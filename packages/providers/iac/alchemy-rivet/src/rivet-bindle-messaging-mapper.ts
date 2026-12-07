@@ -8,6 +8,7 @@ import {
 	type AlchemyPrimitiveMapper,
 	type PrimitiveDeclaration,
 } from "@hobo/iac-alchemy";
+import type { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import { bindRivetHttpSource } from "./rivet.js";
 import {
@@ -31,6 +32,10 @@ import {
 	isRivetSynchronousTrue,
 } from "./rivet-composition-support.js";
 import {
+	createRivetExternalPoolMappers,
+	type RivetExternalPoolOptions,
+} from "./rivet-external-pool-mapper.js";
+import {
 	isRivetHttpTopicBusApplication,
 	type RivetHttpTopicBusApplication,
 } from "./rivet-http-topic-bus.js";
@@ -41,10 +46,14 @@ import {
 } from "./rivet-multi.js";
 import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 
-export interface RivetBindleMessagingMapperOptions
+export interface RivetBindleMessagingMapperOptions<Services = never>
 	extends RivetPoolSource<RivetHttpEntrypoint> {
 	readonly application: RivetBindleMessagingApplication<
 		RivetHttpTopicBusApplication | RivetTopiclessHttpApplication
+	>;
+	readonly externalPool?: Omit<
+		RivetExternalPoolOptions<Services>,
+		"source" | "application"
 	>;
 	readonly verifyPool: (
 		claim: RivetPoolSource<RivetHttpEntrypoint> & {
@@ -108,17 +117,28 @@ function same(left: readonly string[], right: readonly string[]): boolean {
 		(item, index) => item === orderedRight[index],
 	);
 }
-export function createRivetBindleMessagingMappers<Requirements>(
-	options: RivetBindleMessagingMapperOptions,
+export function createRivetBindleMessagingMappers<
+	Requirements,
+	Services = never,
+>(
+	options: RivetBindleMessagingMapperOptions<Services>,
 ): Readonly<
 	Record<
 		"api" | "web" | "service" | "ui",
-		AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
+		AlchemyPrimitiveMapper<
+			RivetHttpEntrypoint,
+			Requirements,
+			Providers | Services | Stack
+		>
 	> &
 		Partial<
 			Record<
 				"data" | "queue" | "topic" | "kv" | "bucket" | "job" | "schedule",
-				AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
+				AlchemyPrimitiveMapper<
+					RivetHttpEntrypoint,
+					Requirements,
+					Providers | Services | Stack
+				>
 			>
 		>
 > {
@@ -126,7 +146,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		AlchemyPrimitiveMapper<
 			RivetHttpEntrypoint,
 			Requirements,
-			Providers
+			Providers | Services | Stack
 		>["build"]
 	>[0];
 	if (typeof options !== "object" || options === null || types.isProxy(options))
@@ -139,6 +159,8 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		"application",
 		"verifyPool",
 	];
+	const hasExternalPool = Object.hasOwn(options, "externalPool");
+	if (hasExternalPool) fields.push("externalPool");
 	if (
 		Reflect.ownKeys(options).length !== fields.length ||
 		someBounded(fields, (key) => {
@@ -157,6 +179,11 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	)
 		return invalid();
 	const source = bindRivetHttpSource(options.source);
+	if (
+		captured.externals.length > 0 !== hasExternalPool ||
+		(hasExternalPool && options.externalPool === undefined)
+	)
+		return invalid();
 	const pool = Object.freeze({ source, poolDigest, isolationDigest, poolHost });
 	const unsortedNames: string[] = [];
 	for (let i = 0; i < captured.topics.length; i++) {
@@ -195,12 +222,18 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		appendBounded(unsortedNames, entry.resourceName);
 	}
 	const names = Object.freeze(sortedBounded(unsortedNames));
+	const externalNames = Object.freeze(
+		sortedBounded(
+			mapBounded(captured.externals, (entry) => entry.grant.resourceName),
+		),
+	);
+	const allNames = Object.freeze(sortedBounded([...names, ...externalNames]));
 	const owner = names[0];
 	if (
 		!owner ||
 		someBounded(
-			names,
-			(name, index) => index > 0 && name === names[index - 1],
+			allNames,
+			(name, index) => index > 0 && name === allNames[index - 1],
 		) ||
 		source.resourceName !== captured.applicationName
 	)
@@ -261,10 +294,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			return false;
 		}
 	};
-	const base = createRivetMultiPoolPrimitiveMappers<
-		RivetHttpEntrypoint,
-		Requirements
-	>([pool], (entry) => {
+	const verifyComposedPool = (entry: RivetPoolSource<RivetHttpEntrypoint>) => {
 		if (
 			!matches() ||
 			entry.source.binding !== application.application.http ||
@@ -295,7 +325,23 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		} catch {
 			return false;
 		}
-	});
+	};
+	const base = createRivetMultiPoolPrimitiveMappers<
+		RivetHttpEntrypoint,
+		Requirements
+	>([pool], verifyComposedPool);
+	const externalOptions = options.externalPool;
+	const externalMappers =
+		externalOptions === undefined
+			? undefined
+			: createRivetExternalPoolMappers<Requirements, Services>({
+					...externalOptions,
+					source,
+					application,
+					verifyPool: (claim) =>
+						isRivetSynchronousTrue(externalOptions.verifyPool(claim)) &&
+						verifyComposedPool({ ...pool, poolHost: claim.poolHost }),
+				});
 	const expectedGrant = (name: string) => {
 		const topic = findBounded(
 			captured.topics,
@@ -336,7 +382,10 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			captured.schedules,
 			(entry) => entry.resourceName === name,
 		);
-		return schedule ? { kind: "schedule", allow: [] } : undefined;
+		if (schedule) return { kind: "schedule", allow: [] };
+		return includesBounded(externalNames, name)
+			? { kind: "external", allow: [] }
+			: undefined;
 	};
 	const validDependency = (declaration: PrimitiveDeclaration) => {
 		const expected = expectedGrant(declaration.name);
@@ -345,9 +394,14 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			declaration.kind === expected.kind &&
 			declaration.stableId === `${expected.kind}:${declaration.name}` &&
 			declaration.dependsOn.length === 0 &&
-			(expected.kind === "job"
-				? hasDisabledJobReplay(declaration.annotations)
-				: declaration.annotations.length === 0) &&
+			(expected.kind === "external"
+				? application.externals.matchesDeclaration(
+						declaration.name,
+						declaration.annotations,
+					)
+				: expected.kind === "job"
+					? hasDisabledJobReplay(declaration.annotations)
+					: declaration.annotations.length === 0) &&
 			same(declaration.declaredAllow, expected.allow)
 		);
 	};
@@ -358,11 +412,11 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			graph.bindleName !== captured.bindleName ||
 			!app ||
 			app.declaration.kind !== source.kind ||
-			!same(app.dependencies, names)
+			!same(app.dependencies, allNames)
 		)
 			return invalid();
-		for (let i = 0; i < names.length; i++) {
-			const name = names[i];
+		for (let i = 0; i < allNames.length; i++) {
+			const name = allNames[i];
 			if (name === undefined) return invalid();
 			const node = graph.nodes[name];
 			if (
@@ -385,11 +439,12 @@ export function createRivetBindleMessagingMappers<Requirements>(
 					row.declaration.kind === "kv" ||
 					row.declaration.kind === "bucket" ||
 					row.declaration.kind === "job" ||
-					row.declaration.kind === "schedule") &&
-					!includesBounded(names, name)) ||
+					row.declaration.kind === "schedule" ||
+					row.declaration.kind === "external") &&
+					!includesBounded(allNames, name)) ||
 				(name !== captured.applicationName &&
 					someBounded(row.dependencies, (dependency) =>
-						includesBounded(names, dependency),
+						includesBounded(allNames, dependency),
 					))
 			)
 				return invalid();
@@ -402,16 +457,16 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			input.entrypoint !== application.application.http.entrypoint ||
 			input.bindleName !== captured.bindleName ||
 			!matches() ||
-			!same(Object.keys(input.dependencyDeclarations), names) ||
+			!same(Object.keys(input.dependencyDeclarations), allNames) ||
 			!same(
 				input.declaration.dependsOn,
-				mapBounded(names, (name) => {
+				mapBounded(allNames, (name) => {
 					const expected = expectedGrant(name);
 					if (!expected) return invalid();
 					return expected.kind;
 				}),
 			) ||
-			someBounded(names, (name) => {
+			someBounded(allNames, (name) => {
 				const dependency = input.dependencyDeclarations[name];
 				return dependency === undefined || !validDependency(dependency);
 			})
@@ -425,7 +480,11 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	};
 	const appMapper = (
 		kind: "api" | "web" | "service" | "ui",
-	): AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers> =>
+	): AlchemyPrimitiveMapper<
+		RivetHttpEntrypoint,
+		Requirements,
+		Providers | Services | Stack
+	> =>
 		Object.freeze({
 			resourceTypes: base[kind].resourceTypes,
 			operations: base[kind].operations,
@@ -443,22 +502,37 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			build: (input: BuildInput) => {
 				base[kind].validate(withoutDependencies(input));
 				const primary = input.dependencies[owner];
-				if (!primary || !same(Object.keys(input.dependencies), names))
+				if (!primary || !same(Object.keys(input.dependencies), allNames))
 					return invalid();
 				return Effect.succeed({
 					primary,
 					resources: [],
 					sharedDependency: owner,
-					boundDependencies: names,
+					boundDependencies: allNames,
 					boundEntrypoint: application.application.http.entrypoint,
 				});
 			},
 		});
 	const dependencyMapper = (
 		kind: "topic" | "queue" | "data" | "kv" | "bucket" | "job" | "schedule",
-	): AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers> =>
+	): AlchemyPrimitiveMapper<
+		RivetHttpEntrypoint,
+		Requirements,
+		Providers | Services | Stack
+	> =>
 		Object.freeze({
-			resourceTypes: Object.freeze(["Rivet.DurableObject"]),
+			resourceTypes:
+				externalMappers?.[source.kind]?.resourceTypes ??
+				Object.freeze(["Rivet.DurableObject"]),
+			buildAfter: (
+				_graph: AlchemyPrimitiveGraph<Requirements>,
+				declaration: PrimitiveDeclaration,
+			) =>
+				externalMappers === undefined
+					? []
+					: declaration.name === owner
+						? externalNames
+						: [owner],
 			operations: Object.freeze(
 				kind === "topic"
 					? filterBounded(["publish", "subscribe"], (op) =>
@@ -563,6 +637,44 @@ export function createRivetBindleMessagingMappers<Requirements>(
 						boundDependencies: [],
 					});
 				}
+				if (externalMappers !== undefined) {
+					const appNode = input.graph?.nodes[captured.applicationName];
+					const mapper = externalMappers[source.kind];
+					if (!appNode || !mapper) return invalid();
+					const dependencies: Record<
+						string,
+						import("alchemy/Resource").ResourceLike
+					> = Object.create(null);
+					const dependencyDeclarations: Record<string, PrimitiveDeclaration> =
+						Object.create(null);
+					for (const name of externalNames) {
+						const resource = input.priorPrimitives?.[name];
+						const declaration = input.priorDeclarations?.[name];
+						if (!resource || !declaration || !validDependency(declaration))
+							return invalid();
+						dependencies[name] = resource;
+						dependencyDeclarations[name] = declaration;
+					}
+					return mapper
+						.build({
+							bindleName: input.bindleName,
+							requirements: input.requirements,
+							declaration: {
+								...appNode.declaration,
+								dependsOn: mapBounded(externalNames, () => "external"),
+							},
+							entrypoint: application.application.http.entrypoint,
+							dependencyDeclarations,
+							dependencies,
+						})
+						.pipe(
+							Effect.map((mapped) => ({
+								primary: mapped.primary,
+								resources: mapped.resources,
+								boundDependencies: [],
+							})),
+						);
+				}
 				const declaration: PrimitiveDeclaration = {
 					kind: source.kind,
 					name: captured.applicationName,
@@ -591,12 +703,20 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		});
 	const mappers: Record<
 		"api" | "web" | "service" | "ui",
-		AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
+		AlchemyPrimitiveMapper<
+			RivetHttpEntrypoint,
+			Requirements,
+			Providers | Services | Stack
+		>
 	> &
 		Partial<
 			Record<
 				"topic" | "queue" | "data" | "kv" | "bucket" | "job" | "schedule",
-				AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
+				AlchemyPrimitiveMapper<
+					RivetHttpEntrypoint,
+					Requirements,
+					Providers | Services | Stack
+				>
 			>
 		> = {
 		api: appMapper("api"),

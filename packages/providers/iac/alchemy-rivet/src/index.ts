@@ -1,4 +1,14 @@
 import { types } from "node:util";
+
+export {
+	rivetExternalEnvironmentKey,
+	verifyRivetExternalEnvironment,
+} from "./rivet-external-environment.js";
+export {
+	createRivetExternalPoolMappers,
+	type RivetExternalPoolOptions,
+} from "./rivet-external-pool-mapper.js";
+
 import type { Providers } from "@alchemy.run/rivet";
 import {
 	AlchemyIacError,
@@ -99,6 +109,7 @@ export {
 export {
 	bindRivetWebSocketCallbacks,
 	bindRivetWebSocketComponent,
+	type RivetWebSocketCallbacks,
 } from "./rivet-websocket-component.js";
 export {
 	createRivetWebSocketDurableHandlers,

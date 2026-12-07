@@ -20,6 +20,8 @@
 		"test/rivet-bindle-topic-bus.test.ts",
 		"test/rivet-bindle-messaging.test.ts",
 		"test/rivet-external-binding.test.ts",
+		"test/rivet-external-pool-mapper.test.ts",
+		"test/rivet-mixed-external-pool.test.ts",
 		"test/rivet-bindle-job-messaging-live.test.ts",
 		"test/rivet-bindle-schedule-messaging-live.test.ts",
 		"test/rivet-bindle-document-messaging.test.ts",

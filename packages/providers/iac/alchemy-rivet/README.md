@@ -1110,6 +1110,79 @@ attempt with no verified delivery stays unknown. Job completion is not reported;
 handlers must tolerate native delivery retries. The bounded models describe
 these decisions under their stated assumptions and do not prove Rivet itself.
 
+An application whose dependencies are external connections can bind them to a
+native Rivet pool. The connection mapper verifies reachability; the pool binding
+creates an Alchemy dependency on that verification and carries the captured
+endpoints into the node environment. For example:
+
+Import `verifyRivetExternalEnvironment` in the application from
+`@hobo-labs/iac-alchemy-rivet/external-environment` (workspace:
+`@hobo/iac-alchemy-rivet/external-environment`).
+
+```ts
+const shop = bindle("shop", (b) => {
+  const catalog = b.external({ endpoints: { api: "https://catalog.example/v1" } });
+  return {
+    catalog,
+    web: b.web().with(sessionReplay({ enabled: false })).dependsOn(catalog),
+  };
+});
+const catalogConnection = existingExternalConnection("Partner.Catalog", {
+  check: host.checkCatalog,
+  timeoutMs: 5000,
+  verify: host.verifyCatalog,
+});
+const application = createRivetBindleMessagingApplication({
+  ...host.topiclessOptionsFor(shop),
+  verifyExternal: (claim) =>
+    host.authorizeExternal(claim) && verifyRivetExternalEnvironment(claim, process.env),
+  application: (_queues, _documents, _kv, _buckets, _jobs, _schedules, externals) =>
+    async () => Response.json(externals.external("catalog")),
+});
+const mappers = createRivetExternalPoolMappers({
+  application,
+  source: host.sourceFor(application),
+  resourceTypes: host.poolResourceTypes,
+  createPoolHost: host.createPoolHost,
+  verifyPool: host.verifyPool,
+});
+const resources = mapBindleToAlchemy(
+  bindRivetBindleMessagingEntrypoint(shop, application),
+  { ...mappers, external: catalogConnection.mapping },
+  { assessRequirements: host.assessRequirements },
+);
+```
+
+Provide the connection's provider layer and the services required by the pool
+host when planning and deploying. Create the pool host inside the mapping's
+Alchemy stack context so its resources can be inventoried. The host must verify
+that those resources run the attested application and carry the pool environment.
+Pricing must cover the external service and every pool and hosting resource;
+external access does not perform a separate budget admission. The external-only
+mapper rejects mixed local resource dependencies and unsupported endpoint forms.
+For an application that also uses the Rivet messaging pool, pass `externalPool`
+to `createRivetBindleMessagingMappers` with the same `resourceTypes`,
+`createPoolHost`, and `verifyPool` fields. Supply the external connection mapper
+alongside the resulting mappers. The host must verify both the messaging pool's
+actor bindings and the native pool's registered hosting resources. A failed
+reachability check or missing, changed, or unverified runtime environment denies
+external access.
+For a mixed pool, the messaging `verifyPool` checks both the configured host
+and the host produced by `createPoolHost`; the external pool verifier receives
+that produced host and the registered resource list.
+With a supplied model covering all three resources, the target participates in
+price ranking and admission holds the verified maximum liability. Without a
+model, price ranking excludes it and admission denies it by default. An
+explicitly authorized unpriced policy can instead admit it with an unbounded
+exposure hold; that decision bypasses the priced budget evaluation. The live
+Rivet test exercises both decisions and an unavailable external connection.
+The bounded `RivetExternalPool` model checks activation with verification,
+binding, inventory, matching declarations and an unchanged pool host; it assumes
+those decisions are faithful and does not prove the provider or application
+implementation.
+`RivetMixedPool` checks the bounded order of an external connection, pool owner,
+shared resource and application under the same assumption.
+
 Recurring schedules can share the same application pool. Add `clock: b.schedule()`
 to the Bindle and make the application depend on it, then supply its actor and
 transport as another captured dependency:

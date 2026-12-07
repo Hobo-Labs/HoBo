@@ -78,6 +78,14 @@
 			"types": "./dist/rivet-bindle-messaging-mapper.d.ts",
 			"default": "./dist/rivet-bindle-messaging-mapper.js"
 		},
+		"./external-pool-mapper": {
+			"types": "./dist/rivet-external-pool-mapper.d.ts",
+			"default": "./dist/rivet-external-pool-mapper.js"
+		},
+		"./external-environment": {
+			"types": "./dist/rivet-external-environment.d.ts",
+			"default": "./dist/rivet-external-environment.js"
+		},
 		"./bindle-kv": {
 			"types": "./dist/rivet-bindle-kv.d.ts",
 			"default": "./dist/rivet-bindle-kv.js"

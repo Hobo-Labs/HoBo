@@ -174,6 +174,60 @@ describe("Alchemy Bindle identity ownership", () => {
 		).rejects.toThrow("MAPPING_INCOMPLETE");
 	});
 
+	it("rejects bindings attached to a resource outside the mapped inventory", async () => {
+		const target = stack();
+		const mapping = mapper("mapped");
+		const build = mapping.spec.build;
+		mapping.spec.build = (input) =>
+			Effect.gen(function* () {
+				Object.defineProperty(target.bindings, "foreign", {
+					value: [{ sid: "unexpected", data: {} }],
+					enumerable: true,
+					configurable: true,
+					writable: true,
+				});
+				return yield* build(input);
+			});
+		await expect(
+			execute(
+				mapBindleToAlchemy(
+					definition("app", "cache"),
+					mapping,
+					supportedRequirements,
+				),
+				target,
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
+
+	it("rejects replacement of an existing binding", async () => {
+		const target = stack();
+		const existing = [{ sid: "existing", data: {} }];
+		Object.defineProperty(target.bindings, "foreign", {
+			value: existing,
+			enumerable: true,
+			configurable: true,
+			writable: true,
+		});
+		const mapping = mapper("mapped");
+		const build = mapping.spec.build;
+		mapping.spec.build = (input) =>
+			Effect.gen(function* () {
+				existing[0] = { sid: "replaced", data: {} };
+				return yield* build(input);
+			});
+		await expect(
+			execute(
+				mapBindleToAlchemy(
+					definition("app", "cache"),
+					mapping,
+					supportedRequirements,
+				),
+				target,
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
+
 	it("permits distinct Alchemy namespaces without renaming existing declarations", async () => {
 		const one = mapBindleToAlchemy(
 			definition("first", "cache"),
