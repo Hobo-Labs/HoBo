@@ -297,6 +297,7 @@ describe("Rivet source and dependency closure fence", () => {
 				composite: {
 					proofRef: "host:immutable-source",
 					environmentDigest: `sha256:${"b".repeat(64)}`,
+					mutableResourceTypes: ["Rivet.DurableObject"],
 					sourceRequirements: [
 						{
 							resourceId: "web",
@@ -308,7 +309,14 @@ describe("Rivet source and dependency closure fence", () => {
 						},
 					],
 					verifyEnvironment: () => true,
-					verifyPlan: ({ sourceClaims, historicalSources, operation }) =>
+					verifyPlan: ({
+						sourceClaims,
+						historicalSources,
+						operation,
+						mutableResourceTypes,
+					}) =>
+						mutableResourceTypes.length === 1 &&
+						mutableResourceTypes[0] === "Rivet.DurableObject" &&
 						sourceClaims.length === 1 &&
 						sourceClaims[0]?.sourcePath === f.main &&
 						(operation === "destroy"
