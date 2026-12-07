@@ -146,6 +146,13 @@ aws-emulator:
   on 2026-12-05 an order that led with a provider with no credit left
   refused every `os: linux` job before it started.
 - A relay holds no token (`permissions: {}`).
+- One relay answers one job, so the lane buckets (`docs/ci/lanes.md`) run
+  in the reusable `.github/workflows/lane-bucket.yml`: its `relay-lane`
+  and `lane` are one pair, and `hobo-ci.yml`'s `lanes` job calls it once
+  per planned bucket. The bucket's `relay` field from
+  `scripts/ci/ci-lanes.mts` fills the relay's `os` or `github` input:
+  `github: ubuntu-latest` for a bucket with a Docker lane, `os: linux` for
+  the rest.
 - The pool probes in `fleet-probe.yml` and the probe job in
   `provider-ledger.yml` are the exception: each asks for the pool label it
   probes, because the job exists only to show that pool picks jobs up. Their

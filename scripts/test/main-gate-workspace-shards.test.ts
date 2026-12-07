@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
+const root = join(import.meta.dirname, "..", "..");
 const workflow = readFileSync(
 	join(import.meta.dirname, "..", "..", ".github", "workflows", "hobo-ci.yml"),
 	"utf8",
@@ -151,15 +153,29 @@ describe("main full gate workspace tests", () => {
 		);
 	});
 
-	it("keeps the deps image job to pull requests and its promotion to the box worker", () => {
-		assert.match(
-			job("ci-deps-image"),
-			/^ {4}needs: \[relay-ci-deps-image, route\]$/mu,
+	it("keeps the deps image off a main run the route sent away from the fleet", () => {
+		const deps = JSON.parse(
+			readFileSync(join(root, "scripts/ci/lanes/ci-deps-image.json"), "utf8"),
 		);
+		assert.deepEqual(deps.events, ["pull_request"]);
+		for (const event of ["push", "schedule", "workflow_dispatch"]) {
+			const scope = spawnSync(
+				"bash",
+				["scripts/ci/lanes/ci-deps-image.scope.sh"],
+				{ cwd: root, env: { ...process.env, EVENT_NAME: event, CI_BASE: "" } },
+			);
+			assert.equal(scope.status, 78, event);
+		}
 		assert.match(
-			job("relay-ci-deps-image"),
-			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && github\.event_name == 'pull_request' \}\}$/mu,
+			job("route"),
+			/- name: Plan the lanes\n {8}id: plan\n {8}if: github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group' \|\| github\.event_name == 'workflow_dispatch'\n/u,
 		);
+		for (const id of ["lanes", "lanes-privileged"])
+			assert.match(
+				job(id),
+				/^ {4}if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && needs\.route\.outputs\.lanes-any(?:-privileged)? == 'true' \}\}$/mu,
+				id,
+			);
 		const plan = job("main-gate-plan");
 		const check = plan.slice(
 			plan.indexOf("      - name: Check current local deps image"),
@@ -181,6 +197,10 @@ describe("main full gate workspace tests", () => {
 			);
 		}
 		assert.doesNotMatch(job("main_workspace_tests"), /ci-deps-image/u);
+		assert.match(
+			job("main_workspace_tests"),
+			/^ {4}needs: \[relay-main_workspace_tests, route, ci-runner-image, main-gate-plan\]$/mu,
+		);
 	});
 
 	it("takes no routing choice from a dispatch or a repository variable", () => {

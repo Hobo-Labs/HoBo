@@ -533,14 +533,24 @@ describe("ci-runner image contract (repo manifests)", () => {
 			"utf8",
 		);
 		expect(workflow).not.toContain("actions/setup-python@");
-		const start = workflow.indexOf("  state-machine-verification:\n");
-		const end = workflow.indexOf("\n  pr-gate:", start);
-		expect(start).toBeGreaterThan(-1);
-		expect(end).toBeGreaterThan(start);
-		const job = workflow.slice(start, end);
-		expect(job).toContain("name: Use locked Python from mise");
-		expect(job).toContain(`mise which ${MISE_PYTHON_TOOL}`);
-		expect(job).toContain("python3 --version");
+		expect(workflow).toContain("tools: ${{ matrix.bucket.tools }}");
+		const lane = JSON.parse(
+			readFileSync(
+				join(root, "scripts/ci/lanes/state-machine-verification.json"),
+				"utf8",
+			),
+		);
+		expect(lane.needs.python).toBe(true);
+		const script = readFileSync(
+			join(root, "scripts/ci/lanes/state-machine-verification.sh"),
+			"utf8",
+		);
+		expect(script).not.toContain("setup-python");
+		expect(script).toContain(`mise which ${MISE_PYTHON_TOOL}`);
+		expect(script).toContain("python3 --version");
+		expect(script.indexOf("python3 --version")).toBeLessThan(
+			script.indexOf("verify:state-machines"),
+		);
 	});
 
 	it("asserts the locked Python image contract in preflight", () => {
