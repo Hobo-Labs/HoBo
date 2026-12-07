@@ -5,13 +5,17 @@ if [ "${ROUTE_ATTESTED:-}" = "true" ] && [[ "${ROUTE_ATTESTED_JOBS:-}" == *'"rel
   exit 78
 fi
 export HOBO_RELEASE_TURBO_BASE=origin/main
+SHARD="${LANE_SHARD:-0}"
+SHARD_TOTAL="${LANE_SHARDS:-1}"
 
-pnpm run lint:shell:changed -- --base=HEAD^1
+if [ "$SHARD" = 0 ]; then
+  pnpm run lint:shell:changed -- --base=HEAD^1
 
-staging="$LANE_TMP/hobo-release-staging"
-mkdir -p "$staging"
-node --no-warnings scripts/release/npm-publish-scope.mts packages/core/kernel/package.json "$staging/package.json"
-grep -q '@hobo-labs/core' "$staging/package.json"
+  staging="$LANE_TMP/hobo-release-staging"
+  mkdir -p "$staging"
+  node --no-warnings scripts/release/npm-publish-scope.mts packages/core/kernel/package.json "$staging/package.json"
+  grep -q '@hobo-labs/core' "$staging/package.json"
+fi
 
 if [ "${EVENT_NAME:-}" = "workflow_dispatch" ] \
   || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-hobo.yml scripts/ci/lanes/release-contract.sh; then
@@ -20,7 +24,15 @@ else
   images="$(HOBO_CHECK_BASE=HEAD^1 node --no-warnings scripts/release/release-oci-affected.mts --explain)"
 fi
 echo "affected: ${images}"
-IMAGE_IDS="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).join(" "))' "$images")"
+IMAGE_IDS="$(node -e '
+const [list, shard, total] = process.argv.slice(1);
+const ids = JSON.parse(list);
+const units = ids.filter((id) => id !== "hobo-cli" && id !== "hobo-mcp").map((id) => [id]);
+const cli = ids.filter((id) => id === "hobo-cli" || id === "hobo-mcp");
+if (cli.length > 0) units.push(cli);
+process.stdout.write(units.filter((_, i) => i % Number(total) === Number(shard)).flat().join(" "));
+' "$images" "$SHARD" "$SHARD_TOTAL")"
+echo "shard ${SHARD}/${SHARD_TOTAL}: ${IMAGE_IDS:-none}"
 if [ -z "$IMAGE_IDS" ]; then
   exit 0
 fi
