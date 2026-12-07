@@ -770,6 +770,18 @@ ${extra}`,
 		expect(codesFor(contract(), [caller, runner])).not.toContain(
 			"workflow.lanes.missing",
 		);
+		expect(
+			codesFor(contract(), [
+				workflow(
+					"jobs:\n  lanes:\n    uses: ./.github/workflows/alternate.yaml\n  pr-gate:\n  main-gate:\n",
+				),
+				{
+					...runner,
+					name: "alternate.yaml",
+					path: ".github/workflows/alternate.yaml",
+				},
+			]),
+		).not.toContain("workflow.lanes.missing");
 		expect(codesFor(contract(), [caller])).toContain("workflow.lanes.missing");
 		expect(
 			codesFor(contract(), [
