@@ -65,7 +65,23 @@ try {
 		config,
 		"NoUnsafeDispatch",
 	);
-	for (const witness of ["WitnessDispatch", "WitnessRevokedAfterInspection"])
+	const assessGuard = String.raw`/\ checked /\ ~assessed /\ ~dispatched /\ Valid`;
+	if (source.split(assessGuard).length !== 2)
+		throw new Error("assessment guard changed");
+	check(
+		"RuntimeEffectStaleAssessment",
+		source.replace(
+			assessGuard,
+			String.raw`/\ checked /\ ~assessed /\ ~dispatched`,
+		),
+		config,
+		"NoUnsafeAssessment",
+	);
+	for (const witness of [
+		"WitnessDispatch",
+		"WitnessAssessment",
+		"WitnessRevokedAfterInspection",
+	])
 		check(
 			`RuntimeEffect${witness}`,
 			source,
