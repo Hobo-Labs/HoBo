@@ -174,6 +174,34 @@ function readCache(
 	return entries;
 }
 
+export function cacheMatches(
+	cacheDir: string,
+	engine: LintEngine,
+	fingerprint: string,
+): boolean {
+	const file = cachePath(cacheDir, engine);
+	if (!existsSync(file)) return false;
+	const text = readFileSync(file, "utf8");
+	const end = text.indexOf("\n");
+	return (end === -1 ? text : text.slice(0, end)) === fingerprint;
+}
+
+export function seedCache(
+	cacheDir: string,
+	engine: LintEngine,
+	fingerprint: string,
+	seed: string,
+): boolean {
+	const end = seed.indexOf("\n");
+	if ((end === -1 ? seed : seed.slice(0, end)) !== fingerprint) return false;
+	mkdirSync(cacheDir, { recursive: true });
+	const file = cachePath(cacheDir, engine);
+	const temporary = `${file}.${process.pid}.tmp`;
+	writeFileSync(temporary, seed);
+	renameSync(temporary, file);
+	return true;
+}
+
 function writeCache(
 	cacheDir: string,
 	engine: LintEngine,

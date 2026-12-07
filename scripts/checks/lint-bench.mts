@@ -108,7 +108,8 @@ function packageLintScripts(): number {
 }
 
 try {
-	const cold = measure(lint, clear);
+	const cold = measure(`HOBO_LINT_SEED=0 ${lint}`, clear);
+	const seededCold = measure(lint, clear);
 	timed(lint);
 	const warm = measure(lint);
 	const oneEdit = measure(lint, touch);
@@ -125,6 +126,7 @@ try {
 		JSON.stringify(
 			{
 				cold,
+				seededCold,
 				warm,
 				oneEdit,
 				precommit,

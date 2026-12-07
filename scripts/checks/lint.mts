@@ -19,6 +19,7 @@ import {
 	dependencyIndex,
 	dependents,
 } from "../lib/lint-graph.mts";
+import { seedLintCache } from "../lib/lint-seed.mts";
 
 const root = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -115,12 +116,18 @@ const crossFileInputs = () => {
 };
 
 const started = performance.now();
+const engines = engineNames.map((name) => {
+	const create = ENGINES.get(name);
+	if (create === undefined) throw new Error(`unknown engine ${name}`);
+	const created = create(root, [...contentIds.keys()]);
+	return forceCrossFile ? { ...created, crossFile: true } : created;
+});
+const seeded =
+	cacheDir === undefined || process.env.HOBO_LINT_SEED === "0"
+		? []
+		: seedLintCache(root, cacheDir, engines);
 const runs: EngineRun[] = await Promise.all(
-	engineNames.map((name) => {
-		const create = ENGINES.get(name);
-		if (create === undefined) throw new Error(`unknown engine ${name}`);
-		const created = create(root, [...contentIds.keys()]);
-		const engine = forceCrossFile ? { ...created, crossFile: true } : created;
+	engines.map((engine) => {
 		const configChanged =
 			!full && engine.fingerprintFiles.some((file) => touched.includes(file));
 		const crossFile = engine.crossFile ? crossFileInputs() : undefined;
@@ -154,5 +161,9 @@ for (const result of runs) {
 		console.log(`ok  lint:${result.engine} — ${summary}.`);
 	}
 }
+if (seeded.length > 0)
+	console.log(
+		`seeded lint:${seeded.join(", lint:")} from the main branch's cache`,
+	);
 console.log(`lint finished in ${elapsed}ms`);
 process.exit(failed ? 1 : 0);

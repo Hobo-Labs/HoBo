@@ -2172,7 +2172,7 @@ jobs:
     runs-on: ${{ needs.relay-main_build_cache.result == 'success' && needs.relay-main_build_cache.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
-      contents: read
+      contents: write
       packages: read
     concurrency:
       group: ${{ github.workflow }}-main-build-cache
@@ -2234,6 +2234,33 @@ jobs:
         run: |
           echo "::error title=hobo-ci-deps-layer-unavailable::published GHCR deps layer missing and no warm pnpm store"
           exit 1
+      - name: Restore lint cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .git/hobo-lint
+          key: hobo-lint-${{ runner.os }}-${{ github.sha }}
+          restore-keys: hobo-lint-${{ runner.os }}-
+      - name: Lint cache (Biome and anti-slop)
+        id: lint-cache
+        if: steps.deps-layer.outputs.match == 'true' || steps.deps-layer-ghcr.outputs.match == 'true' || steps.deps-materialize.outputs.install == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: pnpm run lint:all
+      - name: Save lint cache
+        if: always() && steps.lint-cache.outcome != 'skipped'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .git/hobo-lint
+          key: hobo-lint-${{ runner.os }}-${{ github.sha }}
+      - name: Publish lint cache seed
+        if: always() && steps.lint-cache.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --experimental-strip-types --no-warnings scripts/ci/lint-cache-seed.mts
       - name: Build every package
         if: steps.deps-layer.outputs.match == 'true' || steps.deps-layer-ghcr.outputs.match == 'true' || steps.deps-materialize.outputs.install == 'true'
         timeout-minutes: 15
