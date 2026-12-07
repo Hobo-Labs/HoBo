@@ -90,6 +90,9 @@ it("runs every workflow pricing model in the pricing lane", () => {
 		laneModels.length,
 		"duplicate lane model",
 	);
+	for (const model of laneModels) {
+		assert.ok(existsSync(model), `lane model file missing: ${model}`);
+	}
 	const models = steps.flatMap((step) =>
 		(asText(asObject(step)?.run) ?? "")
 			.split("\n")
