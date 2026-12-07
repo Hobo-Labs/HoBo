@@ -44,6 +44,15 @@ over conflicting repository workflow guidance.
   alternatives and independent work before reporting a blocker. Respect the
   latest explicit stop, pause, cancellation, scope change, and real permission
   or safety boundary; do not invent work or repeat futile attempts.
+- Leave every file you touch better than you found it (the Boy Scout rule).
+  A problem you find while working — a failing or flaky test, a lint or guard
+  finding, a false positive, a stale doc, a broken workflow, an environment
+  mismatch the code can handle — is yours to fix in the same branch, whether
+  or not your change caused it. Fix the root cause, add or adjust a test that
+  proves it, and validate the fix. Do not hand the owner a list of problems
+  you found; report what you fixed. Only a real permission, safety, or access
+  boundary justifies leaving one unfixed, and then record it in Linear. Never
+  weaken a test, guard, or hook to make a problem disappear.
 - An action request is not done until the delivery goal in `PRODUCT.md` is met
   by the evidence it names; merged pull requests are not that evidence.
 - Before adding a credential, flow or provider, search the code and ADRs for
@@ -191,11 +200,11 @@ The skill defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when
 
 ## Repo-local sdlc skill + implementer/reviewer subagents
 
-The repo-local **sdlc** skill is mirrored in `.agents/skills/sdlc` and `.claude/skills/sdlc`. It coordinates implementation and review while following the repository rules above. Do not create planning state or design documents, even when an older skill reference requests them.
+The repo-local **sdlc** skill lives in `.agents/skills/sdlc`; `.claude/skills/sdlc` is a symlink to it. It coordinates implementation and review while following the repository rules above. Do not create planning state or design documents, even when an older skill reference requests them.
 
 **Stacked PRs install:** `gh extension install github/gh-stack` (also via `scripts/agent/setup-tools.sh` common layer). Local git defaults `rerere.enabled=true` and `remote.pushDefault=origin` are applied by `scripts/dev/install-hooks.mts` / the setup script.
 
-Repo-local skills keep Codex-valid `SKILL.md` frontmatter and store Open Knowledge Format concept metadata in their `references/` bundles. `pnpm.cmd run docs:okf` validates the docs OKF bundle plus the `repo` skill reference bundles in both agent mirrors. `pnpm run skills:mirror-check` asserts the `.claude`/`.agents` skill mirrors stay byte-identical (runs automatically via `agent:check` when skill files change).
+Repo-local skills keep Codex-valid `SKILL.md` frontmatter and store Open Knowledge Format concept metadata in their `references/` bundles. `pnpm.cmd run docs:okf` validates the docs OKF bundle plus the `repo` skill reference bundles in both agent mirrors. Each repo-local skill lives once, in `.agents/skills/<name>`; `.claude/skills/<name>` is a relative symlink to it (Claude Code loads symlinked skill folders), so edit the `.agents` copy and add a link with `ln -s ../../.agents/skills/<name> .claude/skills/<name>` for a new skill. `pnpm run skills:mirror-check` fails on a copied, misdirected or dangling `.claude/skills` entry (runs automatically via `agent:check` when skill files change). Vendored per-harness skills (impeccable) stay real directories.
 
 ## Repo-local optimizexp skill
 
@@ -269,7 +278,7 @@ Avoid shared/global files unless the task explicitly requires them:
 - shared fixtures
 - central registry/barrel files
 
-Do not hand-edit generated files. Avoid manual barrel-file edits; prefer direct imports or generated barrels. Split shared fixtures into scenario/domain-local files when a task needs fixture changes. Change `package.json` or lockfiles only for dependency-related tasks.
+Do not hand-edit generated files. Avoid manual barrel-file edits; prefer direct imports or generated barrels. Split shared fixtures into scenario/domain-local files when a task needs fixture changes. Change `package.json` or lockfiles only for dependency-related tasks. After a merge that touches `pnpm-lock.yaml`, run `pnpm install --frozen-lockfile`; if it reports `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`, repair the merged lockfile with `pnpm install --lockfile-only --fix-lockfile`.
 
 The generated-files pre-commit guard (`scripts/checks/generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/runtime/wit` codegen + `wit-lock.json`). A regenerated `@hobo/relay` relay-assets snapshot or sandbox proxy bundle committed alone passes when its generator's `--check` confirms it matches its sources. Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/runtime-wit run wit:gen`) rather than editing outputs.
 

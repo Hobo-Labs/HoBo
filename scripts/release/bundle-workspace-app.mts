@@ -83,6 +83,7 @@ export interface BundleOptions {
 	readonly outdir: string;
 	readonly runtime?: readonly string[];
 	readonly overlay?: string;
+	readonly exclude?: readonly string[];
 	readonly root?: string;
 }
 
@@ -523,11 +524,12 @@ export async function bundleWorkspaceApp(
 		bundle: true,
 		splitting: true,
 		minify: true,
+		keepNames: true,
 		format: "esm",
 		platform: "node",
 		target: "node24",
 		legalComments: "none",
-		external: EXTERNAL,
+		external: [...EXTERNAL, ...(options.exclude ?? [])],
 		metafile: true,
 		write: false,
 		logLevel: "error",
@@ -620,6 +622,7 @@ export async function bundleWorkspaceApp(
 			const installed = installedPackage(name, entry.workspaceDir, root);
 			if (installed !== undefined) packageRoots.set(name, installed);
 		}
+	for (const name of options.exclude ?? []) packageRoots.delete(name);
 	copyDependencyClosure(packageRoots, outdir);
 	if (options.overlay !== undefined)
 		copyOverlay(options.overlay, overlayPackages, outdir);
@@ -642,12 +645,30 @@ export async function bundleWorkspaceApp(
 	};
 }
 
+export function stagePluginClosure(
+	root: string,
+	packageDir: string,
+	pluginDir: string,
+	roots: readonly string[],
+): number {
+	const packageRoots = new Map<string, string>();
+	for (const name of roots) {
+		const installed = installedPackage(name, packageDir, root);
+		if (installed === undefined)
+			throw new Error(`${name} is not installed for ${packageDir}`);
+		packageRoots.set(name, installed);
+	}
+	rmSync(pluginDir, { recursive: true, force: true });
+	return copyDependencyClosure(packageRoots, pluginDir);
+}
+
 interface ParsedBundleArgs {
 	packageDir: string;
 	entries: readonly string[];
 	outdir: string;
 	runtime?: readonly string[];
 	overlay?: string;
+	exclude?: readonly string[];
 }
 
 export function parseBundleArgs(argv: readonly string[]): BundleOptions {
@@ -660,6 +681,7 @@ export function parseBundleArgs(argv: readonly string[]): BundleOptions {
 			!arg.startsWith("--") &&
 			argv[index - 1] !== "--entry" &&
 			argv[index - 1] !== "--runtime" &&
+			argv[index - 1] !== "--exclude" &&
 			argv[index - 1] !== "--overlay",
 	);
 	const entries = valued("--entry");
@@ -682,6 +704,8 @@ export function parseBundleArgs(argv: readonly string[]): BundleOptions {
 		),
 	};
 	if (runtime.length > 0) options.runtime = runtime;
+	const exclude = valued("--exclude");
+	if (exclude.length > 0) options.exclude = exclude;
 	const [overlay] = valued("--overlay");
 	if (overlay !== undefined) options.overlay = resolve(overlay);
 	return options;
@@ -691,7 +715,25 @@ if (
 	process.argv[1] &&
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-	const options = parseBundleArgs(process.argv.slice(2));
+	const argv = process.argv.slice(2);
+	if (argv[0] === "--plugin") {
+		const [, packageDir, pluginDir, ...roots] = argv;
+		if (!packageDir || !pluginDir || roots.length === 0)
+			throw new Error(
+				"usage: bundle-workspace-app.mts --plugin <package-dir> <plugin-dir> <package> [...]",
+			);
+		const entries = stagePluginClosure(
+			repoRoot,
+			packageDir,
+			resolve(pluginDir),
+			roots,
+		);
+		console.log(
+			`${packageDir} plugin: ${entries} store entries at ${pluginDir}`,
+		);
+		process.exit(0);
+	}
+	const options = parseBundleArgs(argv);
 	const summary = await bundleWorkspaceApp(options);
 	console.log(
 		`${options.packageDir} bundle: ${(summary.bytes / 1e6).toFixed(1)} MB with dependencies, ${summary.files} files from ${summary.packages} workspace packages at ${relative(process.cwd(), options.outdir) || "."}`,

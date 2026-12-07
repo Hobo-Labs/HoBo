@@ -29,9 +29,10 @@ import {
 	shouldRetryGithubResponse,
 } from "../lib/release-pages-stale.mts";
 import {
-	loadReleaseHoboPullRequestPathFilters,
 	loadReleasePagesPathFilters,
+	loadReleasePathFilters,
 	parseReleasePagesPathFilters,
+	RELEASE_PATHS_LANE,
 } from "../lib/release-path-filters.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -152,13 +153,31 @@ describe("decidePagesDeploy", () => {
 	});
 
 	it("deploys conservatively if the Pages checkout inputs cannot be parsed", async () => {
-		const unknownFilters = parseReleasePagesPathFilters("env:\n");
-		const decision = await decidePagesDeploy({
-			head,
-			filters: unknownFilters,
-			source: source(`deploy: ${deployed}`, ahead(["unclassified/file"])),
-		});
-		expect(decision.deploy).toBe(true);
+		const laneJson = readFileSync(join(root, RELEASE_PATHS_LANE), "utf8");
+		const workflowYaml = readFileSync(
+			join(root, ".github/workflows/release-hobo.yml"),
+			"utf8",
+		);
+		for (const unknownFilters of [
+			parseReleasePagesPathFilters("env:\n", laneJson),
+			parseReleasePagesPathFilters(workflowYaml, ""),
+			parseReleasePagesPathFilters(workflowYaml, '{"paths":[]}'),
+		]) {
+			expect(unknownFilters).toEqual(["**"]);
+			const decision = await decidePagesDeploy({
+				head,
+				filters: unknownFilters,
+				source: source(`deploy: ${deployed}`, ahead(["unclassified/file"])),
+			});
+			expect(decision.deploy).toBe(true);
+		}
+	});
+
+	it("reads the release paths from the release lanes, not a pull_request trigger", () => {
+		expect(filters).not.toEqual(["**"]);
+		expect(filters).toEqual(
+			expect.arrayContaining(loadReleasePathFilters(root)),
+		);
 	});
 
 	it("publishes when the changed-file list was cut off", async () => {
@@ -891,6 +910,7 @@ describe("release-hobo pages jobs", () => {
 			"scripts/release/check-release-pages-stale.mts",
 			"scripts/lib/release-pages-stale.mts",
 			"scripts/lib/release-path-filters.mts",
+			RELEASE_PATHS_LANE,
 		]) {
 			expect(gate, path).toContain(`            ${path}\n`);
 		}
@@ -1009,7 +1029,7 @@ describe("release-hobo pages jobs", () => {
 			stable.indexOf("deploy-site.mts --stable-only"),
 		);
 		expect(stable).toContain("group: hobo-release-pages");
-		expect(stable).toContain("Link deps layer or install");
+		expect(stable).toContain("uses: $/.github/actions/deps-layer");
 		expect(stable).not.toContain("ci-deps-recovery");
 	});
 
@@ -1046,10 +1066,10 @@ describe("release-hobo pages jobs", () => {
 	});
 
 	it("lists its own script and library among the release paths", () => {
-		expect(loadReleaseHoboPullRequestPathFilters(root)).toContain(
+		expect(loadReleasePathFilters(root)).toContain(
 			"scripts/lib/release-pages-stale.mts",
 		);
-		expect(loadReleaseHoboPullRequestPathFilters(root)).toContain(
+		expect(loadReleasePathFilters(root)).toContain(
 			"scripts/test/release-pages-stale.test.ts",
 		);
 	});
