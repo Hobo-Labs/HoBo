@@ -17,14 +17,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   planned. The rest are packed (first-fit decreasing on `seconds`) into as few standard buckets
   as keep each bucket's lane time within `--target-seconds` (default `LANE_BUDGET_SECONDS`, 480:
   the ten-minute `RUN_LIMIT_SECONDS` less two minutes of bucket setup), up to `--max-buckets`
-  (default 16). A small change stays in one bucket; a wide one fans out instead of stacking serial
-  Turbo lanes. The plan warns about any bucket still over budget, which names a lane that is too
+  (default 16). A small change with one runner class stays in one bucket. A wide change fans out
+  instead of stacking serial Turbo lanes. The plan warns about any bucket still over budget, which names a lane that is too
   slow on its own. Standard buckets hold `contents: read` and `packages: read`; a lane that
   needs more goes into one extra privileged job whose permissions are the widest each such lane
   asked for. Each bucket carries the `relay` request its job sends RelayRunner: a bucket with a
   lane that sets `needs.docker` asks for `github: ubuntu-latest`, the rest for `os: linux`, which
-  `lane-bucket.yml` sends as the named hosted providers (see [runner order](runner-order.md)). The
-  reusable `.github/workflows/lane-bucket.yml` pairs `relay-lane` with `lane`, so each bucket
+  `lane-bucket.yml` sends as the named hosted providers (see [runner order](runner-order.md)).
+  Standard buckets prefer to keep Docker and Docker-free lanes apart so Docker-free work can run on
+  those providers. Once the bucket cap is reached and no same-class bucket can fit a lane within
+  the target, the planner uses the lowest-cost bucket even when the runner classes differ. The reusable `.github/workflows/lane-bucket.yml` pairs `relay-lane` with `lane`, so each bucket
   job runs on the label its own relay answered (see [runner order](runner-order.md)); `hobo-ci.yml`
   calls it once per planned bucket, and `lanes-privileged` has its own `relay-lanes-privileged`.
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
