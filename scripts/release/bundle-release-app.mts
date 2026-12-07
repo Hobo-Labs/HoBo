@@ -15,7 +15,10 @@ import {
 import { dirname, join, relative } from "node:path";
 import { build, type Metafile, type Plugin } from "esbuild";
 
-export type ReleaseAppBundle = Readonly<{ keep: readonly string[] }>;
+export type ReleaseAppBundle = Readonly<{
+	keep: readonly string[];
+	lazy: readonly string[];
+}>;
 
 export type BundledEntry = Readonly<{ name: string; entrypoint: string }>;
 
@@ -60,6 +63,33 @@ export function rebaseModulePaths(source: string, rel: string): string {
 			: contents,
 	].join("\n");
 }
+
+const LAZY_NAMESPACE = "hobo-lazy-package";
+
+export function lazyPackageModule(name: string): string {
+	return `let loaded;\nmodule.exports = Object.create(new Proxy({}, { get: (_target, key) => (loaded ??= require(${JSON.stringify(name)}))[key] }));\n`;
+}
+
+const lazyPackagesPlugin = (names: readonly string[]): Plugin => ({
+	name: "hobo-lazy-packages",
+	setup(context) {
+		const lazy = new Set(names);
+		context.onResolve({ filter: /^[^./]/ }, (args) =>
+			lazy.has(args.path) && args.namespace !== LAZY_NAMESPACE
+				? {
+						path: args.path,
+						namespace: LAZY_NAMESPACE,
+						pluginData: args.resolveDir,
+					}
+				: undefined,
+		);
+		context.onLoad({ filter: /.*/, namespace: LAZY_NAMESPACE }, (args) => ({
+			contents: lazyPackageModule(args.path),
+			loader: "js",
+			resolveDir: args.pluginData,
+		}));
+	},
+});
 
 const rebasePlugin = (appDir: string): Plugin => ({
 	name: "hobo-rebase-module-paths",
@@ -363,7 +393,7 @@ export async function bundleReleaseApp(
 			logLevel: "error",
 			banner: { js: BANNER },
 			external: ["*.node", ...native, ...config.keep],
-			plugins: [rebasePlugin(fullApp)],
+			plugins: [lazyPackagesPlugin(config.lazy), rebasePlugin(fullApp)],
 		});
 		const bundled = new Set(Object.keys(result.metafile.inputs));
 		for (const dir of bundledPackageDirs(result.metafile))

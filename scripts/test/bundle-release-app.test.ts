@@ -128,6 +128,7 @@ describe("bundleReleaseApp", () => {
 			[{ name: "app", entrypoint: "dist/bin/app.js" }],
 			{
 				keep: ["kept"],
+				lazy: [],
 			},
 		);
 		const run = (...args: string[]) =>
@@ -169,6 +170,38 @@ describe("bundleReleaseApp", () => {
 		expect(existsSync(`${app}.full`)).toBe(false);
 	});
 
+	it("evaluates a lazy package on its first property read", async () => {
+		const app = deployedApp();
+		write(
+			join(app, "dist", "bin", "app.js"),
+			[
+				'import * as heavy from "heavy";',
+				'if (process.argv[2] === "--help") console.log("help");',
+				"else { const before = globalThis.heavyLoaded; console.log(`${before} ${heavy.answer} ${globalThis.heavyLoaded}`); }",
+				"",
+			].join("\n"),
+		);
+		storePackage(app, "heavy@1.0.0", "heavy", {
+			"package.json": '{"name":"heavy","main":"./index.js"}',
+			"index.js": "globalThis.heavyLoaded = true;\nexports.answer = 42;\n",
+		});
+		link(
+			join(app, "node_modules", "heavy"),
+			".pnpm/heavy@1.0.0/node_modules/heavy",
+		);
+		await bundleReleaseApp(
+			app,
+			[{ name: "app", entrypoint: "dist/bin/app.js" }],
+			{ keep: [], lazy: ["heavy"] },
+		);
+		const output = spawnSync(
+			process.execPath,
+			[join(app, "dist", "bin", "app.js")],
+			{ encoding: "utf8" },
+		).stdout.trim();
+		expect(output).toBe("undefined 42 true");
+	});
+
 	it("stages a plugin as the closure of its roots in the app's store layout", () => {
 		const app = deployedApp();
 		const plugin = join(dirname(app), "plugins", "kept-plugin");
@@ -194,6 +227,7 @@ describe("bundleReleaseApp", () => {
 		await expect(
 			bundleReleaseApp(app, [{ name: "app", entrypoint: "dist/bin/app.js" }], {
 				keep: [],
+				lazy: [],
 			}),
 		).rejects.toThrow(/bundled app --help differs/u);
 		expect(existsSync(join(app, "dist", "bin", "app.js"))).toBe(true);

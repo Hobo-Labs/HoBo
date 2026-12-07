@@ -96,6 +96,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		],
 		bundle: {
 			keep: ["tsx", "esbuild", "typescript"],
+			lazy: ["typescript-patterns"],
 		},
 	},
 	"hobo-codegen": {
@@ -119,6 +120,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		appPath: "app",
 		bundle: {
 			keep: [],
+			lazy: [],
 			entries: [{ name: "main", entrypoint: "dist/main.js" }],
 		},
 	},
@@ -445,7 +447,10 @@ export function deployPackage(
 	}
 	const bundleEntries = spec.bundle?.entries ?? spec.wrappers ?? [];
 	if (spec.bundle !== undefined && bundleEntries.length > 0)
-		bundleDeployedApp(root, appDir, bundleEntries, { keep: spec.bundle.keep });
+		bundleDeployedApp(root, appDir, bundleEntries, {
+			keep: spec.bundle.keep,
+			lazy: spec.bundle.lazy,
+		});
 	if (spec.toolBinaries?.length)
 		stageToolBinaries(root, appDir, spec.toolBinaries);
 	if (spec.wrappers?.length) {
