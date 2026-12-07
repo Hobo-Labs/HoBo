@@ -314,6 +314,7 @@ export interface ExecutionUnit {
 	readonly residualDefinitions: readonly string[];
 }
 
+// domain-view:
 export interface LocalHostingProof {
 	readonly schemaVersion: "hobo.local-hosting-proof/v1";
 	readonly bindingDigest: ContentHash;
