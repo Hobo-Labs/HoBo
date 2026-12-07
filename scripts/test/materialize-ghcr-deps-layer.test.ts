@@ -2271,7 +2271,7 @@ describe("materialize CLI and main build cache job", () => {
 		const job = text.slice(start, end);
 		assert.deepEqual(
 			[...job.matchAll(/timeout-minutes:\s*(\d+)/g)].map((match) => match[1]),
-			["20", "8", "15"],
+			["20", "8", "5", "3", "15"],
 		);
 		assert.match(job, /packages: read/);
 		assert.equal(job.includes("build-deps.sh"), false);
