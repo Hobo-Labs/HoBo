@@ -96,6 +96,10 @@ function laneShell(id: string): string {
 	return readFileSync(laneFile(`${id}.sh`), "utf8");
 }
 
+function laneScope(id: string): string {
+	return readFileSync(laneFile(`${id}.scope.sh`), "utf8");
+}
+
 function laneSpec(id: string): Lane {
 	return parseLane(
 		readFileSync(laneFile(`${id}.json`), "utf8"),
@@ -213,8 +217,19 @@ describe("merge-group required gate", () => {
 		const shell = laneShell("state-machine-verification");
 		assert.match(
 			shell,
-			/^timeout 20m pnpm run verify:state-machines -- "--jobs=\$\(nproc\)" "--shard=\$\{SHARD\}\/\$\{SHARD_TOTAL\}"$/mu,
+			/^timeout 20m pnpm run verify:state-machines -- "--jobs=\$\(nproc\)" "--shard=\$\{SHARD\}\/\$\{SHARD_TOTAL\}" "\$\{selected\[@\]\}"$/mu,
 		);
+		assert.match(
+			shell,
+			/^read -r -a selected < "\$STATE_MACHINE_SKILLS_OUT"$/mu,
+		);
+		const scope = laneScope("state-machine-verification");
+		assert.match(scope, /--skills-out="\$skills_file"/u);
+		assert.match(
+			scope,
+			/if \[\[ "\$selected" =~ \^verify-\[a-z0-9-\]\+\(\\ verify-\[a-z0-9-\]\+\)\*\$ \]\]; then skills="\$selected"; fi/u,
+		);
+		assert.match(scope, /^\techo "shards=\[\$\{shards\}\]"$/mu);
 		assert.match(
 			shell,
 			/^SHARD="\$\{LANE_SHARD:\?LANE_SHARD is required\}"$/mu,

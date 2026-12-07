@@ -538,6 +538,11 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   a time, each in its own scratch and Java temporary directory, and reports them in sorted order. As one
   job the 79 skills took 628 seconds at the median and 822 at p90, past the 480-second lane budget; in
   three shards the slowest, which holds `verify-ci-pool-routing` (386 seconds alone), takes about 407.
+  The scope script also writes the selected skills: the sorted skills whose own files or walk (without
+  the seven built packages) reach a changed path. It selects `all` when the diff is empty, touches a
+  driver, a workflow or root input, an all-lane input, or a path no single skill accounts for. With a
+  selection it prints `shards=[0..n-1]` for at most one shard per skill, and each shard passes the
+  selection to the verifier. Over 30 `main` commits, 16 selected 2 to 42 of the 79 skills and 14 ran all.
   `scripts/test/state-machine-scope.test.ts` pins the walk on an in-memory tree and checks that the
   repository's own skills scope without giving up.
 
