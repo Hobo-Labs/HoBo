@@ -281,8 +281,10 @@ run unless `dry-run` is false.
   one at a time, on the full release train only (an `sdk-v` or `cli-v` tag
   ships none of them).
 - The authority and the witness are staged from `@hobo/fleet-authority` with
-  `pnpm deploy`, as `hobo-ci-serve` is. The relay has an empty build context:
-  its Dockerfile fetches the pinned, checksum-verified `iroh-relay` itself.
+  `pnpm deploy`, as `hobo-ci-serve` is. The relay's context holds only the
+  pinned `iroh-relay`, downloaded and checked against its SHA-256 at staging.
+  All three are assembled from the toolchain image without `docker build`
+  (see `docs/release/pipelines.md`).
 - Each image is exported as an OCI image layout and published as release
   Freight through `hobo deploy`, like the train's other images. The realizer is
   the only thing that pushes.
@@ -366,7 +368,8 @@ componentize fails indicates a **host vs WASI/preview2-shim view mismatch** (not
 #2995–#2997 still materialize and byte-compare before componentize). PR job
 `release-pages-browser-wit-smoke` on the **`hobo`** runner runs
 [`build-release-browser-wit-on-runner.mts`](../release/build-release-browser-wit-on-runner.mts) — the same
-prebuild + `examples:runtime` chain as Pages publish, without pushing gh-pages.
+`examples:runtime` script Pages publish runs (the site's `astro build` runs it from an
+`astro:build:start` hook, sharing the examples catalog with page generation), without pushing gh-pages.
 The smoke purges `apps/site/public/examples/runtime`, sets `HOBO_BROWSER_WIT_FORCE_COMPONENTIZE=1`,
 and requires `.cache/browser-wit-componentize/componentize-proof.json` after build (cold
 componentize, not a verified runtime cache hit). Spawn results fail closed on `error`,
