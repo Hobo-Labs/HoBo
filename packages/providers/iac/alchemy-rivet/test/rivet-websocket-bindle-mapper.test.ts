@@ -501,6 +501,9 @@ it("requires pricing coverage for an additional native pool resource", async () 
 		).toMatchObject({
 			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
 			admissionPath: { kind: "unavailable" },
+			providerCoverage: {
+				providers: [{ providerId: "rivet", status: "incomplete" }],
+			},
 		});
 		expect(
 			createIacFinancialServices({
@@ -516,6 +519,19 @@ it("requires pricing coverage for an additional native pool resource", async () 
 		).toMatchObject({
 			quote: { ok: true },
 			admissionPath: { kind: "bounded-budget" },
+			providerCoverage: {
+				providers: [
+					{
+						providerId: "rivet",
+						status: "quoted",
+						model: {
+							source: "developer-supplied",
+							modelId: "terms",
+							revision: "1",
+						},
+					},
+				],
+			},
 		});
 	} finally {
 		if (previous === undefined) delete process.env.ALCHEMY_HOME;
