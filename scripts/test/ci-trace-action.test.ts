@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { loadLanes, plan } from "../ci/ci-lanes.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -11,6 +12,10 @@ const ACTION = readFileSync(
 );
 const WORKFLOW = readFileSync(
 	join(root, ".github/workflows/hobo-ci.yml"),
+	"utf8",
+);
+const LANE_BUCKET = readFileSync(
+	join(root, ".github/workflows/lane-bucket.yml"),
 	"utf8",
 );
 
@@ -63,24 +68,50 @@ describe("ci-trace action artifact names", () => {
 		);
 	});
 
-	it("gives each unsharded test job that traces a distinct artifact name", () => {
-		const block = (id: string) => {
-			const start = WORKFLOW.indexOf(`\n  ${id}:\n`);
-			expect(start, id).toBeGreaterThan(-1);
-			const next = WORKFLOW.slice(start + 1).search(/\n {2}[\w-]+:\n/u);
-			return WORKFLOW.slice(start, next === -1 ? undefined : start + 1 + next);
-		};
-		const ids = ["workspace_tests", "scripts-tests", "main_workspace_tests"];
-		const names = new Set(
-			ids.map((id) => {
-				const job = block(id);
-				expect(job, id).not.toMatch(/^ {4}strategy:/mu);
-				expect(job, id).toMatch(
-					/uses: \$\/\.github\/actions\/ci-trace\n\s+with:\n\s+disambiguator: 0\n/u,
-				);
-				return traceArtifactName(id, "0", "1");
-			}),
+	it("gives each lane bucket and the main workspace tests a distinct artifact name", () => {
+		const jobBlock = (text: string, id: string) =>
+			text.split(`\n  ${id}:\n`)[1]?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ?? "";
+		expect(jobBlock(WORKFLOW, "lanes")).toMatch(/matrix:\s*\n\s+bucket:/);
+		expect(jobBlock(WORKFLOW, "lanes")).toContain(
+			"name: ${{ matrix.bucket.name }}",
 		);
-		expect(names.size).toBe(ids.length);
+		expect(jobBlock(WORKFLOW, "lanes-privileged")).toContain(
+			"name: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].name }}",
+		);
+		expect(jobBlock(LANE_BUCKET, "lane")).toMatch(
+			/uses: \$\/\.github\/actions\/ci-trace[\s\S]*disambiguator: \$\{\{ inputs\.name \}\}/,
+		);
+		expect(jobBlock(WORKFLOW, "main_workspace_tests")).not.toMatch(
+			/^ {4}strategy:/mu,
+		);
+		expect(jobBlock(WORKFLOW, "main_workspace_tests")).toMatch(
+			/uses: \$\/\.github\/actions\/ci-trace\n\s+with:\n\s+disambiguator: 0\n/u,
+		);
+		for (const event of ["pull_request", "merge_group"]) {
+			const result = plan({
+				lanes: loadLanes(join(root, "scripts/ci/lanes")),
+				event,
+				changed: null,
+				attestedJobs: [],
+				scope: () => ({ needed: true, reason: "planned" }),
+				targetSeconds: 240,
+				maxBuckets: 6,
+				cpus: 4,
+			});
+			expect(
+				result.planned.filter((id) => id.startsWith("workspace-tests")),
+			).toHaveLength(8);
+			const buckets = [
+				...result.buckets.map(({ name }) => ["lane", name] as const),
+				...result.privileged.map(({ name }) => ["lane", name] as const),
+				["main_workspace_tests", "0"] as const,
+			];
+			const names = new Set(
+				buckets.map(([job, disambiguator]) =>
+					traceArtifactName(job, disambiguator, "1"),
+				),
+			);
+			expect(names.size).toBe(buckets.length);
+		}
 	});
 });
