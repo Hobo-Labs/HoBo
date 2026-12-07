@@ -44,6 +44,7 @@
 		"zod": "^4.1.13"
 	},
 	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/camps": "workspace:*",
 		"@hobo/cloud-vercel": "workspace:*",

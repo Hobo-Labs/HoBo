@@ -9,6 +9,10 @@ import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { DURABLE_MESSAGING_WIT_INTERFACE } from "../src/durable-messaging-host.js";
 
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
+
 const execFileAsync = promisify(execFile);
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const witRoot = join(packageRoot, "..", "wit");
@@ -97,6 +101,7 @@ await writeFiles(output.files, { baseDir: ${JSON.stringify(out)} });
 import { createBindleTopicWitHost, createDurableMessagingWitHost, createDurableMessagingLifecycle, createDurableMessagingLimitsGrant, instantiateDurableMessagingAsync, DURABLE_MESSAGING_WIT_INTERFACE } from ${JSON.stringify(hostUrl)};
 import { DURABLE_MESSAGING_LIMITS } from ${JSON.stringify(coreUrl)};
 import { instantiate } from ${JSON.stringify(moduleUrl)};
+
 let attempts = 0;
 let durable = false;
 const seen = new Map();
@@ -132,7 +137,13 @@ console.log('verified-component-ok');
 		);
 		const { stdout } = await execFileAsync(
 			process.execPath,
-			["--experimental-wasm-stack-switching", "--import", "tsx", driver],
+			[
+				"--experimental-wasm-stack-switching",
+				"--experimental-transform-types",
+				"--import",
+				TS_SOURCE_LOADER,
+				driver,
+			],
 			{ cwd: packageRoot, timeout: 60_000, maxBuffer: 2_000_000 },
 		);
 		expect(stdout).toContain("verified-component-ok");
