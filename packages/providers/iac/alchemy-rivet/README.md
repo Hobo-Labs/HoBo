@@ -1227,7 +1227,9 @@ never receives a handle. The per-socket pending frame count and the activation's
 callback queue are bounded. An oversized frame or queue overflow retires the
 host and requests closure of its outbound sockets. The caller must also clean
 up accepted native sockets; remote closure remains unconfirmed until observed.
-Outbound message and close callbacks are dispatched after active guest callbacks finish.
+The `connected` result is the outbound open notification; `on-open` is used for
+inbound admissions. Outbound message and close callbacks are dispatched after
+active guest callbacks finish.
 Both WebSocket mappers also require `runtimeProgram`, a host attestation for
 Alchemy's executable program effect. Its `fingerprint` is a SHA-256 digest of
 the program and captured environment, and its synchronous `verify` callback
