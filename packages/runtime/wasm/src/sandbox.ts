@@ -137,6 +137,16 @@ function meetsFloor(version: string, floor = PINNED_WASMTIME_VERSION): boolean {
 	return true;
 }
 
+async function downloadToFile(url: string, path: string): Promise<void> {
+	const response = await fetch(url, {
+		redirect: "follow",
+		signal: AbortSignal.timeout(120_000),
+	});
+	if (!response.ok)
+		throw new Error(`HTTP ${response.status} ${response.statusText}`.trim());
+	writeFileSync(path, Buffer.from(await response.arrayBuffer()));
+}
+
 export async function ensureWasmtimeBinary(
 	options: {
 		readonly hoboHome?: string;
@@ -219,13 +229,11 @@ export async function ensureWasmtimeBinary(
 		emit(
 			`hobo: downloading wasmtime ${version} (${triple}) into ${toolsDir(hoboHome)}`,
 		);
-		const curl = spawnSync("curl", ["-fsSL", "-o", archivePath, url], {
-			encoding: "utf8",
-			timeout: 120_000,
-		});
-		if (curl.status !== 0) {
+		try {
+			await downloadToFile(url, archivePath);
+		} catch (error) {
 			throw new Error(
-				`failed to download wasmtime ${version} from ${url}: ${curl.stderr || curl.stdout}`,
+				`failed to download wasmtime ${version} from ${url}: ${error instanceof Error ? error.message : String(error)}`,
 			);
 		}
 
