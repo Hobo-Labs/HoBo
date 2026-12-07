@@ -14,9 +14,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it, vi } from "vitest";
+import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 import { createRivetWebSocketBindleMapper } from "../src/rivet-websocket-bindle-mapper.js";
 import { createRivetWebSocketDurableObject } from "../src/rivet-websocket-durable-object.js";
-import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 
 function objectProviders() {
 	return Layer.effect(
@@ -102,6 +102,10 @@ function setup(
 	const mapperOptions = {
 		object,
 		definition,
+		runtimeProgram: {
+			fingerprint: `sha256:${"d".repeat(64)}`,
+			verify: () => true,
+		},
 		sourceFence: {
 			sourceDigest: `sha256:${"b".repeat(64)}`,
 			environmentDigest: `sha256:${"c".repeat(64)}`,

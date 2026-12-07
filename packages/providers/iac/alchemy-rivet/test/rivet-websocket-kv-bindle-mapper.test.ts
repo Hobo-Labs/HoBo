@@ -1,7 +1,18 @@
+/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
 import { bindle, sessionReplay } from "@hobo/bindles";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	type FinancialPlan,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
+import { inMemoryState, Stack } from "alchemy";
+import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
 import { Self } from "alchemy/Self";
 import { StackContext } from "alchemy/StackContext";
@@ -9,12 +20,25 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it, vi } from "vitest";
 import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "../../../../economics/broker/src/iac-financial-services.js";
+import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "../../../../economics/pricing/test/fixtures.js";
+import {
 	createRivetWebSocketKvDurableObject,
 	type RivetWebSocketKvBinding,
 } from "../src/rivet-websocket-durable-object.js";
 import { createRivetWebSocketKvBindleMappers } from "../src/rivet-websocket-kv-bindle-mapper.js";
+import { testStateOwnership } from "./route-fixture.js";
 
-function setup() {
+function setup(verifyProgram: () => boolean = () => true) {
 	const entrypoint = () => ({});
 	const definition = bindle("chat", (b) => {
 		const store = b.kv().allow("get", "set");
@@ -83,6 +107,10 @@ function setup() {
 	const mappers = createRivetWebSocketKvBindleMappers({
 		object,
 		definition,
+		runtimeProgram: {
+			fingerprint: `sha256:${"d".repeat(64)}`,
+			verify: verifyProgram,
+		},
 		sourceFence: {
 			sourceDigest: `sha256:${"b".repeat(64)}`,
 			environmentDigest: `sha256:${"c".repeat(64)}`,
@@ -144,6 +172,201 @@ it("maps WebSocket and key-value declarations to the same real Alchemy object", 
 			}),
 		}),
 	);
+});
+
+it("assesses and routes the mapped shared object with unknown or supplied pricing", async () => {
+	let programAllowed = true;
+	const { definition, mappers } = setup(() => programAllowed);
+	const providers = Layer.effect(
+		Providers,
+		Provider.collection([DurableObjectResource]),
+	).pipe(
+		Layer.provide(
+			Provider.succeed(DurableObjectResource, {
+				reconcile: () =>
+					Effect.succeed({
+						name: "websocket",
+						pool: "pool",
+						endpoint: "https://example.test",
+						namespace: "test",
+						token: undefined,
+					}),
+				delete: () => Effect.void,
+			}),
+		),
+	);
+	const stack = Stack(
+		"SocketApp",
+		{ providers, state: inMemoryState() },
+		mapBindleToAlchemy(definition, mappers, {
+			assessRequirements: () => ({ status: "supported" }),
+		}).pipe(Effect.map(() => ({}))),
+	);
+	const plans: FinancialPlan[] = [];
+	const observedEffects: unknown[] = [];
+	const directory = mkdtempSync(join(tmpdir(), "hobo-websocket-pricing-"));
+	const previous = process.env.ALCHEMY_HOME;
+	process.env.ALCHEMY_HOME = join(directory, "auth");
+	try {
+		const provider = createAlchemyIacProvider({
+			stateOwnership: testStateOwnership,
+			stack,
+			runtimeLayer: Alchemist.layer(),
+			runtimeDirectory: directory,
+			composite: {
+				proofRef: "host:source",
+				environmentDigest: `sha256:${"c".repeat(64)}`,
+				sourceRequirements: [
+					{
+						resourceId: "websocket",
+						resourceType: "Rivet.DurableObject",
+						bindleName: "chat",
+						applicationName: "websocket",
+						sourceKind: "rivet-native-websocket",
+						sourcePath: "/src/chat.ts",
+					},
+				],
+				verifyEnvironment: () => true,
+				verifyPlan: ({ sourceClaims, effects }) => {
+					observedEffects.push(...effects);
+					return sourceClaims.length === 1;
+				},
+			},
+			target: alchemyTarget({
+				targetId: "yard",
+				tenantId: "tenant-a",
+				stackName: "SocketApp",
+				stage: "test",
+				programResourceId: "app",
+				sourceDigest: `sha256:${"b".repeat(64)}`,
+				inventoryEvidenceRef: "inventory:1",
+				resources: [
+					{
+						resourceId: "websocket",
+						resourceType: "Rivet.DurableObject",
+						providerId: "rivet",
+						providerAccountRef: "account-a",
+						productId: "actor",
+					},
+				],
+			}),
+			financial: {
+				assess: (plan) => {
+					plans.push(plan);
+					return { inventory: plan };
+				},
+				admit: async () => {
+					throw new Error("unexpected admission");
+				},
+				revalidate: () => true,
+				uncertain: () => {},
+			},
+		});
+		const preview = await provider.preview({
+			programId: "app",
+			deploymentId: "d",
+			resourceId: "app",
+			provider: "rivet",
+			driver: "external",
+			action: "apply",
+			stackName: "SocketApp",
+		});
+		expect(preview.changes).toBe(1);
+		expect(observedEffects).toContainEqual({
+			kind: "expression",
+			type: "host-attested-runtime-effect",
+			fingerprint: `sha256:${"d".repeat(64)}`,
+		});
+		const plan = plans[0];
+		if (!plan) throw new Error("missing financial plan");
+		expect(plan.resources.map((resource) => resource.resourceId)).toEqual([
+			"websocket",
+		]);
+		const financial = {
+			authority: {} as IacFinancialServicesOptions["authority"],
+			now: () => "2026-01-02T00:00:00Z",
+			verifyLiability: () => false,
+			authorize: () => {
+				throw new Error("unexpected authorization");
+			},
+			issueLiability: () => {
+				throw new Error("unexpected liability");
+			},
+		};
+		expect(createIacFinancialServices(financial).assess(plan)).toMatchObject({
+			quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
+			budget: { evaluation: "not-evaluated" },
+		});
+		const scenario = makeScenario({
+			charges: [perUnitCharge("runtime", "minute", "0.25")],
+			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+		});
+		const product = scenario.catalog?.products[0];
+		const agreement = scenario.state?.agreements[0];
+		const candidate = scenario.candidate[0];
+		if (!product || !agreement || !candidate)
+			throw new Error("invalid pricing fixture");
+		product.id = "actor";
+		product.providerId = "rivet";
+		agreement.productId = "actor";
+		candidate.productRef = "actor";
+		rehashScenario(scenario);
+		const assessment = createIacFinancialServices({
+			...financial,
+			pricing: {
+				modelId: "terms",
+				revision: "1",
+				scenario,
+				bindings: [{ resourceId: "websocket", candidateIndex: 0 }],
+			},
+		}).assess(plan);
+		expect(assessment).toMatchObject({
+			quote: { ok: true },
+			admissionPath: { kind: "bounded-budget" },
+		});
+		if (
+			assessment.pricing.state.case !== "model" ||
+			!assessment.pricing.state.value.scenario
+		)
+			throw new Error("pricing model missing");
+		const { action, at, horizon } = assessment.pricing.state.value.scenario;
+		expect(
+			rankIacTargets({
+				tenantId: "tenant-a",
+				workloadRef: "workload:1",
+				action,
+				at,
+				horizon,
+				candidates: [
+					{
+						workloadRef: "workload:1",
+						inventory: assessment.inventory,
+						pricing: assessment.pricing,
+					},
+				],
+			}).ranking.map((item) => item.targetId),
+		).toEqual(["yard"]);
+		const program = {
+			programId: "app",
+			deploymentId: "d",
+			resourceId: "app",
+			provider: "rivet",
+			driver: "external",
+			action: "apply" as const,
+			stackName: "SocketApp",
+		};
+		await expect(provider.preview(program)).resolves.toMatchObject({
+			changes: 1,
+		});
+		programAllowed = false;
+		await expect(provider.preview(program)).rejects.toMatchObject({
+			code: "PLAN_UNAVAILABLE",
+		});
+	} finally {
+		if (previous === undefined) delete process.env.ALCHEMY_HOME;
+		else process.env.ALCHEMY_HOME = previous;
+		rmSync(directory, { recursive: true, force: true });
+	}
 });
 
 it("rejects changed key-value grants", () => {
