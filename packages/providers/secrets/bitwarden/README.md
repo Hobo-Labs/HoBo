@@ -36,6 +36,10 @@ listing a created secret to every later reader and on its creation timestamps
 ordering the creates. If a losing caller stops before its delete, the extra
 secret stays in the project but is never read.
 
+`hobo cd up` relies on this claim before it creates a CD journal database:
+`apps/cli/test/cd-journal-provisioners.test.ts` runs two machines against one
+Secrets Manager store and checks that one database is made.
+
 ## Gates
 
 - **Protobuf + CUE**: [`data-models/adapter_bitwarden.proto`](data-models/adapter_bitwarden.proto)

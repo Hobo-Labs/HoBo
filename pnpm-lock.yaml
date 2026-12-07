@@ -657,6 +657,9 @@ importers:
       '@hobo/runners-agent37':
         specifier: workspace:*
         version: link:../../packages/providers/runners/agent37
+      '@hobo/secrets-bitwarden':
+        specifier: workspace:*
+        version: link:../../packages/providers/secrets/bitwarden
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../packages/testing/contract-harness

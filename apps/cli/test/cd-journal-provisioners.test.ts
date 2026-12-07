@@ -1,6 +1,12 @@
 import type { OpenedSecretStore } from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
+	type BitwardenSdkClient,
+	type BitwardenSecret,
+	bitwardenBinding,
+	createBitwardenSecretsPort,
+} from "@hobo/secrets-bitwarden";
+import {
 	createInfisicalClient,
 	createInfisicalSecretsPort,
 	oidcAuth,
@@ -34,6 +40,65 @@ const created = {
 	created_at: "2026-08-08T12:00:00.000Z",
 	updated_at: "2026-08-08T12:00:00.000Z",
 };
+
+function secretsManager() {
+	const secrets = new Map<string, BitwardenSecret>();
+	let clock = Date.parse("2026-12-07T00:00:00Z");
+	let ids = 0;
+	const client: BitwardenSdkClient = {
+		secrets: () => ({
+			list: async (organizationId) => ({
+				data: [...secrets.values()].map(({ id, key }) => ({
+					id,
+					key,
+					organizationId,
+				})),
+			}),
+			get: async (id) => {
+				const secret = secrets.get(id);
+				if (secret === undefined) throw new Error("secret not found");
+				return secret;
+			},
+			create: async (organizationId, key, value, note, projectIds) => {
+				clock += 1000;
+				ids += 1;
+				const at = new Date(clock).toISOString();
+				const secret: BitwardenSecret = {
+					id: `00000000-0000-4000-8000-${String(ids).padStart(12, "0")}`,
+					key,
+					value,
+					note,
+					organizationId,
+					projectId: projectIds[0] ?? null,
+					revisionDate: at,
+					creationDate: at,
+				};
+				secrets.set(secret.id, secret);
+				return secret;
+			},
+			update: async (organizationId, id, key, value, note, projectIds) => {
+				clock += 1000;
+				const secret: BitwardenSecret = {
+					id,
+					key,
+					value,
+					note,
+					organizationId,
+					projectId: projectIds[0] ?? null,
+					revisionDate: new Date(clock).toISOString(),
+					creationDate: secrets.get(id)?.creationDate ?? null,
+				};
+				secrets.set(id, secret);
+				return secret;
+			},
+			delete: async (deleted) => {
+				for (const id of deleted) secrets.delete(id);
+				return { data: deleted.map((id) => ({ id, error: null })) };
+			},
+		}),
+	};
+	return { client, secrets };
+}
 
 const fixtureClaims = (store: OpenedSecretStore) =>
 	secretStoreClaims(store, {
@@ -111,6 +176,45 @@ describe("the CD journal provisioner", () => {
 					message: expect.stringMatching(/durable.*atomic/u),
 				});
 		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it("guards journal creates with a Bitwarden Secrets Manager store", async () => {
+		const manager = secretsManager();
+		const binding = bitwardenBinding({
+			organizationId: "11111111-1111-4111-8111-111111111111",
+			projectId: "22222222-2222-4222-8222-222222222222",
+		});
+		const store: OpenedSecretStore = {
+			id: "bitwarden",
+			port: createBitwardenSecretsPort({ client: manager.client, binding }),
+			reference: (name) => `bitwarden://fixture/${name}`,
+		};
+		const fetch = vi.fn<typeof globalThis.fetch>(async (input) =>
+			String(input).endsWith("/database")
+				? Response.json(created, { status: 201 })
+				: Response.json(created),
+		);
+		const provisioner = neonJournalProvisioner(fetch);
+		const input = {
+			member: "journal-1",
+			idempotencyKey: "hobo-cd-journal:journal-1",
+			store,
+		};
+		const attempts = await Promise.allSettled([
+			provisioner.create(input),
+			provisioner.create(input),
+		]);
+		expect(attempts.filter((a) => a.status === "fulfilled")).toHaveLength(1);
+		for (const result of attempts)
+			if (result.status === "rejected")
+				expect(result.reason).not.toMatchObject({
+					name: "ClaimStoreUnavailableError",
+				});
+		expect(
+			fetch.mock.calls.filter(([, init]) => init?.method === "POST"),
+		).toHaveLength(1);
+		const again = await provisioner.create(input);
+		expect(again.connectionString).toBe(created.connection_string);
 	});
 
 	it("creates once under a claim in the owner's store, and adopts on a re-run", async () => {
