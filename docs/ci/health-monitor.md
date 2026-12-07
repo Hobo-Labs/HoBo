@@ -39,8 +39,10 @@ on. A run that could not read its window (rate limit, request budget, API failur
 **Requests.** At most 100 runs, newest first (`truncated` in the report when more fell in the window); each
 run's jobs (one page); the annotations of two check runs per run, the route job (**Route runners**) and, on
 older main-gate runs, **Main workspace plan**, whose `reroute` step printed the same titles. RelayRunner
-results come from the existing jobs page. With the artifact, the
-relay freshness reads and the issue calls, a run makes at most 315 requests against a hard budget of 350. A rate-limit answer ends the run as failed (exit 2) without opening an issue.
+results come from the existing jobs page. The artifact, relay freshness reads and issue calls bring the total
+to at most 315 requests before retries, against a hard budget of 350. A GitHub API GET can retry once after
+250 ms for HTTP 500, 502, 503 or 504, with at most five retries per run counted against the same budget.
+A rate-limit answer ends the run as failed (exit 2) without opening an issue.
 
 **Relay freshness.** `GET /healthz` on the same origin names the commit the relay serves; the repository's
 default branch is compared with it (`GET /repos/{owner}/{repo}` and one `compare`), and the files changed since

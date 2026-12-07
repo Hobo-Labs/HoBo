@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import {
 	ABSENT_SLIP_WHYS,
+	createHttp,
 	evaluate,
 	type HealthReport,
 	h2Breaches,
@@ -559,6 +560,7 @@ type Call = Readonly<{ method: string; url: string; body: string }>;
 type ApiOptions = Readonly<{
 	previous?: Buffer;
 	rateLimitAt?: RegExp;
+	oneBadGatewayAt?: RegExp;
 	openIssues?: readonly JsonValue[];
 	refuseAssignees?: boolean;
 	relay?: Readonly<{
@@ -639,7 +641,11 @@ function fakeApi(
 		const url = String(input);
 		const method = init?.method ?? "GET";
 		const body = String(init?.body ?? "");
+		const failOnce =
+			options.oneBadGatewayAt?.test(url) &&
+			!calls.some((call) => call.url === url);
 		calls.push({ method, url, body });
+		if (failOnce) return json({}, 502);
 		return answer(url, method, body);
 	};
 }
@@ -853,9 +859,65 @@ describe("ci-health run", () => {
 		assert.match(result.report.failure, /rate limit/);
 		assert.equal(result.report.windowEnd, "2026-11-12T10:30:00.000Z");
 		assert.equal(
+			result.calls.filter((call) => call.url.includes("/jobs?")).length,
+			1,
+		);
+		assert.equal(
 			result.calls.some((call) => call.method === "POST"),
 			false,
 		);
+	});
+
+	it("reads the full window when a jobs endpoint returns one HTTP 502", async () => {
+		const result = await runMain(
+			breach,
+			{ oneBadGatewayAt: /\/runs\/201\/jobs/ },
+			["--dry-run"],
+		);
+		assert.equal(result.code, 0);
+		assert.equal(result.report.outcome, "breach");
+		assert.equal(result.report.windowEnd, new Date(breach.now).toISOString());
+		assert.equal(result.report.requests, result.calls.length);
+		assert.equal(
+			result.calls.filter((call) => call.url.includes("/runs/201/jobs")).length,
+			2,
+		);
+	});
+
+	it("retries a failed GET only once and does not retry a failed POST", async () => {
+		const http = createHttp({
+			token: "",
+			apiUrl: "https://api.github.com",
+			fetch: async () => json({}, 502),
+		});
+		await assert.rejects(http.github("/runs"), /GitHub answered 502/);
+		assert.equal(http.requests(), 2);
+		await assert.rejects(
+			http.github("/issues", { method: "POST", body: "{}" }),
+			/GitHub answered 502/,
+		);
+		assert.equal(http.requests(), 3);
+	});
+
+	it("stops retrying after five retries or at the request budget", async () => {
+		const options = {
+			token: "",
+			apiUrl: "https://api.github.com",
+			fetch: async (url: string | URL | Request) =>
+				json({}, String(url).endsWith("/transient") ? 503 : 200),
+		};
+		const http = createHttp(options);
+		for (let retry = 0; retry < 5; retry++)
+			await assert.rejects(http.github("/transient"), /GitHub answered 503/);
+		assert.equal(http.requests(), 10);
+		await assert.rejects(http.github("/transient"), /GitHub answered 503/);
+		assert.equal(http.requests(), 11);
+
+		const capped = createHttp(options);
+		for (let request = 1; request < REQUEST_BUDGET; request++)
+			await capped.github("/runs");
+		await assert.rejects(capped.github("/transient"), /GitHub answered 503/);
+		assert.equal(capped.requests(), REQUEST_BUDGET);
 	});
 
 	it(`B7: the largest window takes at most ${REQUEST_BUDGET} requests, issues included`, async () => {

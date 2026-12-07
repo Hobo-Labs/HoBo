@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { inflateRawSync } from "node:zlib";
 
@@ -22,6 +23,11 @@ export const DEFAULT_WINDOW_MS = 2 * 60 * 60 * 1000;
 export const DEFAULT_STALL_MINUTES = 30;
 export const DEFAULT_PAID_MINUTES_PER_WINDOW = 150;
 export const REQUEST_TIMEOUT_MS = 15_000;
+const GITHUB_READ_RETRY_LIMIT = 5;
+const GITHUB_READ_RETRY_DELAY_MS = 250;
+const GITHUB_TRANSIENT_STATUSES: ReadonlySet<number> = new Set([
+	500, 502, 503, 504,
+]);
 
 export const ARTIFACT_NAME = "ci-health-report";
 export const REPORT_FILE = "ci-health-report.json";
@@ -752,6 +758,7 @@ export type HttpOptions = Readonly<{
 
 export function createHttp(options: HttpOptions): Http {
 	let count = 0;
+	let retries = 0;
 	const send = (url: string, init: RequestInit): Promise<Response> => {
 		if (count >= REQUEST_BUDGET)
 			throw new BudgetSpent(`request budget of ${REQUEST_BUDGET} spent`);
@@ -779,7 +786,19 @@ export function createHttp(options: HttpOptions): Http {
 				init.method = request.method;
 				init.body = request.body;
 			}
-			const response = await send(`${options.apiUrl}${path}`, init);
+			const url = `${options.apiUrl}${path}`;
+			let response = await send(url, init);
+			if (
+				init.method === "GET" &&
+				GITHUB_TRANSIENT_STATUSES.has(response.status) &&
+				retries < GITHUB_READ_RETRY_LIMIT &&
+				count < REQUEST_BUDGET
+			) {
+				retries += 1;
+				await response.body?.cancel().catch(() => {});
+				await delay(GITHUB_READ_RETRY_DELAY_MS);
+				response = await send(url, init);
+			}
 			const text = await response.text().catch(() => "");
 			if (
 				response.status === 429 ||
