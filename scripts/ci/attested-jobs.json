@@ -11,7 +11,6 @@
 				"GIT_HTTP_LOW_SPEED_TIME": "30"
 			},
 			"env": {
-				"HOBO_CI_BOAT_DISPATCH": "${{ needs.route.outputs.tier == 'boat' }}",
 				"GITHUB_EVENT_MERGE_GROUP_BASE_SHA": "${{ github.event.merge_group.base_sha }}",
 				"PROVEN_BASE": "${{ needs.route.outputs.proven-base }}",
 				"PROVEN_TREE": "${{ needs.route.outputs.proven-tree }}",
@@ -32,12 +31,6 @@
 					"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
 					"local": "skip",
 					"reason": "the run happens in the developer's own checkout of the tested tree"
-				},
-				{
-					"if": "env.HOBO_CI_BOAT_DISPATCH == 'true'",
-					"uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
-					"local": "skip",
-					"reason": "the developer's toolchain already supplies the pinned Node runtime"
 				},
 				{
 					"uses": "$/.github/actions/ci-runner-preflight",
@@ -311,56 +304,7 @@
 					"reason": "restores or saves a CI cache; a local run uses the developer's own Turbo cache"
 				},
 				{
-					"name": "Restore main test results (shard 0)",
-					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-					"continueOnError": true,
-					"local": "skip",
-					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
-				},
-				{
-					"name": "Restore main test results (shard 1)",
-					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-					"continueOnError": true,
-					"local": "skip",
-					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
-				},
-				{
-					"name": "Restore main test results (shard 2)",
-					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-					"continueOnError": true,
-					"local": "skip",
-					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
-				},
-				{
-					"name": "Restore main test results (shard 3)",
-					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-					"continueOnError": true,
-					"local": "skip",
-					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
-				},
-				{
-					"name": "Restore main test results (shard 4)",
-					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-					"continueOnError": true,
-					"local": "skip",
-					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
-				},
-				{
-					"name": "Restore main test results (shard 5)",
-					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-					"continueOnError": true,
-					"local": "skip",
-					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
-				},
-				{
-					"name": "Restore main test results (shard 6)",
-					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
-					"continueOnError": true,
-					"local": "skip",
-					"reason": "restores CI test results saved by main; a local run uses the developer's own Turbo cache"
-				},
-				{
-					"name": "Restore main test results (shard 7)",
+					"name": "Restore main test results",
 					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
 					"continueOnError": true,
 					"local": "skip",
@@ -408,16 +352,14 @@
 				},
 				{
 					"name": "Workspace tests",
-					"run": "set -euo pipefail\nunset GITHUB_HEAD_REF GITHUB_BASE_REF\ncase \"$EVENT_NAME\" in\n  pull_request) TESTS=affected; BASE=\"$PR_BASE\" ;;\n  merge_group) TESTS=\"$MERGE_TESTS\"; BASE=\"$MERGE_BASE\" ;;\n  *) echo \"Unexpected event: $EVENT_NAME\" >&2; exit 1 ;;\nesac\nif [ \"$EVENT_NAME\" = \"merge_group\" ] && [ -n \"$MERGE_TREE\" ]; then\n  proven=\"$(node --experimental-strip-types --no-warnings scripts/ci/proven-tree.mts \\\n    --proven=\"$MERGE_BASE\" --tree=\"$MERGE_TREE\" --base=\"$MERGE_GROUP_BASE\")\" || proven=\"\"\n  if [ \"$proven\" != \"$MERGE_BASE\" ]; then BASE=\"$MERGE_GROUP_BASE\"; TESTS=\"all\"; fi\nfi\ncase \"$TESTS\" in\n  affected)\n    # Changed packages run whole; their dependents run only the tests\n    # whose import closure reaches a change. A missing base is an error.\n    if [ -z \"$BASE\" ] || ! git cat-file -e \"${BASE}^{commit}\"; then\n      echo \"Merge-group base is missing or unreachable\" >&2\n      exit 1\n    fi\n    git diff --name-only \"$BASE\" HEAD |\n      node --experimental-strip-types --no-warnings scripts/ci/dependent-tests.mts \\\n        --base=\"$BASE\" --shard=\"$SHARD/$SHARD_TOTAL\" --run --anon-profile=turbo-profile.json\n    ;;\n  all)\n    printf '' | node --experimental-strip-types --no-warnings scripts/ci/dependent-tests.mts \\\n      --shard=\"$SHARD/$SHARD_TOTAL\" --run --anon-profile=turbo-profile.json\n    ;;\n  *) echo \"Invalid or missing merge-group test scope: $TESTS\" >&2; exit 1 ;;\nesac\n",
+					"run": "set -euo pipefail\nunset GITHUB_HEAD_REF GITHUB_BASE_REF\ncase \"$EVENT_NAME\" in\n  pull_request) TESTS=affected; BASE=\"$PR_BASE\" ;;\n  merge_group) TESTS=\"$MERGE_TESTS\"; BASE=\"$MERGE_BASE\" ;;\n  *) echo \"Unexpected event: $EVENT_NAME\" >&2; exit 1 ;;\nesac\nif [ \"$EVENT_NAME\" = \"merge_group\" ] && [ -n \"$MERGE_TREE\" ]; then\n  proven=\"$(node --experimental-strip-types --no-warnings scripts/ci/proven-tree.mts \\\n    --proven=\"$MERGE_BASE\" --tree=\"$MERGE_TREE\" --base=\"$MERGE_GROUP_BASE\")\" || proven=\"\"\n  if [ \"$proven\" != \"$MERGE_BASE\" ]; then BASE=\"$MERGE_GROUP_BASE\"; TESTS=\"all\"; fi\nfi\ncase \"$TESTS\" in\n  affected)\n    # Changed packages run whole; their dependents run only the tests\n    # whose import closure reaches a change. A missing base is an error.\n    if [ -z \"$BASE\" ] || ! git cat-file -e \"${BASE}^{commit}\"; then\n      echo \"Merge-group base is missing or unreachable\" >&2\n      exit 1\n    fi\n    git diff --name-only \"$BASE\" HEAD |\n      node --experimental-strip-types --no-warnings scripts/ci/dependent-tests.mts \\\n        --base=\"$BASE\" --run --anon-profile=turbo-profile.json\n    ;;\n  all)\n    printf '' | node --experimental-strip-types --no-warnings scripts/ci/dependent-tests.mts \\\n      --run --anon-profile=turbo-profile.json\n    ;;\n  *) echo \"Invalid or missing merge-group test scope: $TESTS\" >&2; exit 1 ;;\nesac\n",
 					"env": {
 						"EVENT_NAME": "${{ github.event_name }}",
 						"PR_BASE": "${{ needs.pr_gate_plan.outputs.pr_base }}",
 						"MERGE_TESTS": "${{ needs.pr_gate_plan.outputs.merge_tests }}",
 						"MERGE_BASE": "${{ needs.pr_gate_plan.outputs.merge_base }}",
 						"MERGE_TREE": "${{ needs.pr_gate_plan.outputs.merge_tree }}",
-						"MERGE_GROUP_BASE": "${{ github.event.merge_group.base_sha }}",
-						"SHARD": "${{ strategy.job-index }}",
-						"SHARD_TOTAL": "${{ strategy.job-total }}"
+						"MERGE_GROUP_BASE": "${{ github.event.merge_group.base_sha }}"
 					},
 					"local": "run"
 				},
@@ -432,7 +374,7 @@
 				},
 				{
 					"name": "Save Turbo cache",
-					"if": "always() && (github.event_name == 'merge_group' || matrix.shard == 0) && steps.turbo-prune.outputs.save != 'false'",
+					"if": "always() && steps.turbo-prune.outputs.save != 'false'",
 					"uses": "$/.github/actions/turbo-cache",
 					"local": "skip",
 					"reason": "restores or saves a CI cache; a local run uses the developer's own Turbo cache"
@@ -445,8 +387,7 @@
 					"reason": "exports CI timing spans; it checks nothing"
 				}
 			],
-			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.pr_gate_plan.result == 'success' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"workspace_tests\"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}",
-			"matrix": "${{ fromJSON(needs.pr_gate_plan.outputs.shards || '[0, 1, 2, 3, 4, 5, 6, 7]') }}"
+			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.pr_gate_plan.result == 'success' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"workspace_tests\"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}"
 		},
 		{
 			"id": "pr_affected",
@@ -565,9 +506,7 @@
 				"GIT_HTTP_LOW_SPEED_LIMIT": "1000",
 				"GIT_HTTP_LOW_SPEED_TIME": "30"
 			},
-			"env": {
-				"HOBO_CI_BOAT_DISPATCH": "${{ needs.route.outputs.tier == 'boat' }}"
-			},
+			"env": {},
 			"outputs": {},
 			"steps": [
 				{
@@ -579,12 +518,6 @@
 					"name": "Test from a detached HEAD, as the merge queue does",
 					"run": "git checkout --quiet --detach HEAD",
 					"local": "run"
-				},
-				{
-					"if": "env.HOBO_CI_BOAT_DISPATCH == 'true'",
-					"uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1",
-					"local": "skip",
-					"reason": "the developer's toolchain already supplies the pinned Node runtime"
 				},
 				{
 					"uses": "$/.github/actions/ci-runner-preflight",
@@ -641,27 +574,19 @@
 				{
 					"name": "Build the packages the scripts tests import",
 					"if": "steps.scope.outputs.run == 'true'",
-					"run": "set -euo pipefail\nBASE=\"$(git rev-parse --verify HEAD^1 2>/dev/null || true)\"\nif [ -z \"$BASE\" ]; then\n  echo \"Scripts-test build base is empty\" >&2\n  exit 1\nfi\nnode --import tsx scripts/ci/scripts-test-imports.mts --shard=\"$SHARD/$SHARD_TOTAL\" \\\n  > \"$RUNNER_TEMP/scripts-tests-import-filters\"\nmapfile -t IMPORTED < \"$RUNNER_TEMP/scripts-tests-import-filters\"\ngit diff --name-only \"$BASE\" HEAD \\\n  | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=\"$BASE\" \\\n    > \"$RUNNER_TEMP/scripts-tests-affected-lanes\"\nmapfile -t AFFECTED < \"$RUNNER_TEMP/scripts-tests-affected-lanes\"\nif (( ${#IMPORTED[@]} == 0 && ${#AFFECTED[@]} == 0 )); then\n  echo \"No workspace packages are required for this scripts shard\"\n  exit 0\nfi\npnpm exec turbo run build \\\n  \"${IMPORTED[@]}\" \\\n  \"${AFFECTED[@]}\" \\\n  --output-logs=new-only --concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}\n",
-					"env": {
-						"SHARD": "${{ strategy.job-index }}",
-						"SHARD_TOTAL": "${{ strategy.job-total }}"
-					},
+					"run": "set -euo pipefail\nBASE=\"$(git rev-parse --verify HEAD^1 2>/dev/null || true)\"\nif [ -z \"$BASE\" ]; then\n  echo \"Scripts-test build base is empty\" >&2\n  exit 1\nfi\nnode --import tsx scripts/ci/scripts-test-imports.mts \\\n  > \"$RUNNER_TEMP/scripts-tests-import-filters\"\nmapfile -t IMPORTED < \"$RUNNER_TEMP/scripts-tests-import-filters\"\ngit diff --name-only \"$BASE\" HEAD \\\n  | node --experimental-strip-types --no-warnings scripts/ci/affected-lanes.mts --base=\"$BASE\" \\\n    > \"$RUNNER_TEMP/scripts-tests-affected-lanes\"\nmapfile -t AFFECTED < \"$RUNNER_TEMP/scripts-tests-affected-lanes\"\nif (( ${#IMPORTED[@]} == 0 && ${#AFFECTED[@]} == 0 )); then\n  echo \"No workspace packages are required for the scripts tests\"\n  exit 0\nfi\npnpm exec turbo run build \\\n  \"${IMPORTED[@]}\" \\\n  \"${AFFECTED[@]}\" \\\n  --output-logs=new-only --concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}\n",
 					"local": "run"
 				},
 				{
 					"name": "Scripts tests",
 					"if": "steps.scope.outputs.run == 'true'",
-					"run": "if command -v mise >/dev/null 2>&1; then\n  python_bin=\"$(mise which python3)\"\n  test -x \"$python_bin\"\n  export PATH=\"$(dirname \"$python_bin\"):$PATH\"\nfi\nenv -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard=\"$SHARD/$SHARD_TOTAL\"\n",
-					"env": {
-						"SHARD": "${{ strategy.job-index }}",
-						"SHARD_TOTAL": "${{ strategy.job-total }}"
-					},
+					"run": "if command -v mise >/dev/null 2>&1; then\n  python_bin=\"$(mise which python3)\"\n  test -x \"$python_bin\"\n  export PATH=\"$(dirname \"$python_bin\"):$PATH\"\nfi\nenv -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts\n",
 					"local": "run"
 				},
 				{
 					"name": "Prune Turbo cache",
 					"id": "turbo-prune",
-					"if": "always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && env.TURBO_TOKEN == ''",
+					"if": "always() && steps.scope.outputs.run == 'true' && env.TURBO_TOKEN == ''",
 					"run": "node --experimental-strip-types --no-warnings scripts/ci/turbo-cache-prune.mts",
 					"continueOnError": true,
 					"local": "skip",
@@ -669,7 +594,7 @@
 				},
 				{
 					"name": "Save Turbo cache",
-					"if": "always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && steps.turbo-prune.outputs.save != 'false'",
+					"if": "always() && steps.scope.outputs.run == 'true' && steps.turbo-prune.outputs.save != 'false'",
 					"uses": "$/.github/actions/turbo-cache",
 					"local": "skip",
 					"reason": "checkout, runner setup, cache and trace actions do not run checks on the local checkout"
@@ -682,8 +607,7 @@
 					"reason": "checkout, runner setup, cache and trace actions do not run checks on the local checkout"
 				}
 			],
-			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"scripts-tests\"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}",
-			"matrix": "${{ fromJSON('[0,1,2,3]') }}"
+			"if": "${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"scripts-tests\"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}"
 		},
 		{
 			"id": "pr-offpath",

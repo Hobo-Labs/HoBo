@@ -41,15 +41,19 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  release-integration:
-    name: HoBo release integration shard
+  relay-release-integration:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
-    runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+
+  release-integration:
+    name: HoBo release integration
+    needs: [relay-release-integration]
+    if: ${{ !cancelled() && needs.relay-release-integration.result == 'success' }}
+    runs-on: ${{ needs.relay-release-integration.outputs.runner }}
+    timeout-minutes: 40
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -136,28 +140,33 @@ jobs:
           --output-logs=new-only --concurrency=${HOBO_TURBO_CONCURRENCY:-100%}
       - name: HoBo slow integration suites
         if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 6
-        env:
-          SHARD_INDEX: ${{ matrix.shard }}
+        timeout-minutes: 24
         run: >-
           pnpm --filter @hobo/cli run test:release-integration
-          --shard="$((SHARD_INDEX + 1))/4"
       - name: Prune Turbo cache
         id: turbo-prune
-        if: always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && env.TURBO_TOKEN == ''
+        if: always() && steps.scope.outputs.run == 'true' && env.TURBO_TOKEN == ''
         continue-on-error: true
         run: node --experimental-strip-types --no-warnings scripts/ci/turbo-cache-prune.mts
       - name: Save Turbo cache
-        if: always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && steps.turbo-prune.outputs.save != 'false'
+        if: always() && steps.scope.outputs.run == 'true' && steps.turbo-prune.outputs.save != 'false'
         uses: $/.github/actions/turbo-cache
         with:
           mode: save
 
+  relay-release-integration-gate:
+    needs: [release-integration]
+    if: always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+
   release-integration-gate:
     name: HoBo release integration PR gate
-    if: always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))
-    needs: [release-integration]
-    runs-on: ubuntu-26.04
+    needs: [relay-release-integration-gate, release-integration]
+    if: ${{ always() && needs.relay-release-integration-gate.result != 'skipped' }}
+    runs-on: ${{ needs.relay-release-integration-gate.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - name: Require successful release integration shards
