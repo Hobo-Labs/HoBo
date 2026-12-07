@@ -105,6 +105,7 @@ models=(
   packages/runtime/core/model/check-websocket-admission.mts
   packages/runtime/core/model/check-websocket-component-startup.mts
   packages/runtime/core/model/check-websocket-callback-outcome.mts
+  packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
