@@ -154,6 +154,7 @@ export type SeenJob = Readonly<{
 	finished?: true;
 	abandonedAtMs?: number;
 	failedAtStartMs?: number;
+	runnerGroup?: string;
 }>;
 
 export type RouteLimits = Readonly<{
@@ -679,22 +680,18 @@ export function seenJobs(jobsPage: JsonValue): SeenJob[] {
 		)
 			return [{ runId, labels, createdAtMs, abandonedAtMs: completedAtMs }];
 		if (!asText(job.runner_name) || Number.isNaN(startedAtMs)) return [];
-		if (asText(job.status) !== "completed")
-			return [{ runId, labels, createdAtMs, startedAtMs }];
+		const runnerGroup = asText(job.runner_group_name);
+		const started: SeenJob = runnerGroup
+			? { runId, labels, createdAtMs, startedAtMs, runnerGroup }
+			: { runId, labels, createdAtMs, startedAtMs };
+		if (asText(job.status) !== "completed") return [started];
 		return [
 			asText(job.conclusion) === "failure" &&
 			!Number.isNaN(completedAtMs) &&
 			completedAtMs >= startedAtMs &&
 			seconds(startedAtMs, completedAtMs) <= FAILED_AT_START_SECONDS
-				? {
-						runId,
-						labels,
-						createdAtMs,
-						startedAtMs,
-						finished: true,
-						failedAtStartMs: completedAtMs,
-					}
-				: { runId, labels, createdAtMs, startedAtMs, finished: true },
+				? { ...started, finished: true, failedAtStartMs: completedAtMs }
+				: { ...started, finished: true },
 		];
 	});
 }
@@ -3333,6 +3330,17 @@ export function routeAnnotation(
 	return `::notice title=hobo-ci-route::${escapeCommand(JSON.stringify(record))}`;
 }
 
+export const MERGE_GROUP_HOSTED_RUNNER = "ubuntu-26.04";
+
+export function mergeGroupRunsOn(
+	runner: string,
+	event: string | undefined,
+): string {
+	return event === "merge_group" && runner === DEFAULT_GITHUB_MACHINE_TYPE
+		? MERGE_GROUP_HOSTED_RUNNER
+		: runner;
+}
+
 function report(
 	decision: RouteDecision,
 	env: NodeJS.ProcessEnv,
@@ -3341,11 +3349,12 @@ function report(
 	const line = `runner: ${decision.runner} (${decision.tier}): ${decision.reason}`;
 	console.log(line);
 	console.log(routeAnnotation(decision, workflowFile(env)));
+	const runsOn = mergeGroupRunsOn(decision.runner, env.GITHUB_EVENT_NAME);
 	// The shards follow the run's class: trunk on trunk events, else the run's own.
 	if (env.GITHUB_OUTPUT)
 		appendFileSync(
 			env.GITHUB_OUTPUT,
-			`box_runner=${boxLabel}\nrunner=${decision.runner}\ntier=${decision.tier}\nshard_runner=${decision.runner}\n`,
+			`box_runner=${boxLabel}\nrunner=${runsOn}\ntier=${decision.tier}\nshard_runner=${runsOn}\n`,
 		);
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);

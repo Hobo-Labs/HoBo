@@ -313,6 +313,8 @@ const TRUNK_RUNS_ON =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
 const ROUTED_RUNS_ON = "${{ needs.route.outputs.runner }}";
+export const DOCKER_ROUTED_RUNS_ON =
+	"${{ contains(fromJSON('[\"ubuntu-24.04\",\"boat\"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}";
 const DATA_LIVE_RUNS_ON =
 	"${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}";
 
@@ -409,9 +411,10 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 }
 
 const HOSTED_RUNS_ON = "ubuntu-24.04";
+export const BOX_FREE_HOSTED_RUNS_ON = "ubuntu-26.04";
 const LIGHT_HOSTED_RUNS_ON = "ubuntu-slim";
 
-const DEPS_IMAGE_RUNS_ON = ROUTED_RUNS_ON;
+const DEPS_IMAGE_RUNS_ON = DOCKER_ROUTED_RUNS_ON;
 
 const DEPS_IMAGE_BUILD_SCRIPT =
 	"packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh";
@@ -451,7 +454,9 @@ function isAlwaysHostedJob(
 	runsOn: string | undefined,
 ): boolean {
 	const gateRunsOn =
-		runsOn === HOSTED_RUNS_ON || runsOn === LIGHT_HOSTED_RUNS_ON;
+		runsOn === HOSTED_RUNS_ON ||
+		runsOn === BOX_FREE_HOSTED_RUNS_ON ||
+		runsOn === LIGHT_HOSTED_RUNS_ON;
 	if (/^ {2}route:$/.test(jobLine)) {
 		return (
 			gateRunsOn &&
@@ -693,10 +698,12 @@ function isNpmOidcHostedReleaseJob(
 ): boolean {
 	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
 	return (
-		runsOn === "ubuntu-24.04" &&
-		((file === "release-hobo.yml" &&
+		(runsOn === BOX_FREE_HOSTED_RUNS_ON &&
+			file === "release-hobo.yml" &&
 			(jobId === "release-npm" || jobId === "release-hobo-cli")) ||
-			(file === "release-pricing.yml" && jobId === "pricing-release-publish"))
+		(runsOn === HOSTED_RUNS_ON &&
+			file === "release-pricing.yml" &&
+			jobId === "pricing-release-publish")
 	);
 }
 
@@ -707,9 +714,12 @@ function isHostedReleaseIntegrationJob(
 ): boolean {
 	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
 	return (
-		runsOn === "ubuntu-24.04" &&
-		((file === "release-hobo-pr.yml" && jobId === "release-integration") ||
-			(file === "release-hobo.yml" && jobId === "release-hobo-integration"))
+		(runsOn === BOX_FREE_HOSTED_RUNS_ON &&
+			file === "release-hobo-pr.yml" &&
+			jobId === "release-integration") ||
+		(runsOn === HOSTED_RUNS_ON &&
+			file === "release-hobo.yml" &&
+			jobId === "release-hobo-integration")
 	);
 }
 
@@ -732,7 +742,7 @@ function isHostedReleaseTrainJob(
 ): boolean {
 	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1] ?? "";
 	return (
-		runsOn === HOSTED_RUNS_ON &&
+		runsOn === BOX_FREE_HOSTED_RUNS_ON &&
 		file === "release-hobo.yml" &&
 		HOSTED_RELEASE_TRAIN_JOBS.has(jobId)
 	);
@@ -744,7 +754,7 @@ function isHostedDepsPublishJob(
 	runsOn: string | undefined,
 ): boolean {
 	return (
-		runsOn === HOSTED_RUNS_ON &&
+		runsOn === BOX_FREE_HOSTED_RUNS_ON &&
 		file === "ci-deps-publish.yml" &&
 		/^ {2}publish:$/.test(jobLine)
 	);
@@ -753,7 +763,7 @@ function isHostedDepsPublishJob(
 const acceptanceDigest =
 	"431c63f690bf69cbed136cd784200a5a257fb3abb6a8abbe1b200274f029bb1a";
 const hostingEvidenceDigest =
-	"45a1a19a40a2e3e71662ec761cfdf92541cfc3e162dc4a89a2a53beb0f2e375e";
+	"e3dbe33cebd2effb1fc4a5552b0ca362bf42c448a5b0399653faa055af9f804c";
 const vercelEvidenceDigest =
 	"a5e58d96842e7eb80de1d5a9ca674e39cec37eff67f5953f4819e45f21de384a";
 
@@ -1224,7 +1234,7 @@ const RELAY_USES =
 	/^relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/;
 
 function relayRunsOn(relay: string): string {
-	return `\${{ needs.${relay}.result == 'success' && needs.${relay}.outputs.runner || 'ubuntu-24.04' }}`;
+	return `\${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.${relay}.result == 'success' && needs.${relay}.outputs.runner || 'ubuntu-24.04' }}`;
 }
 
 function relayIf(relay: string): string {
@@ -1359,6 +1369,7 @@ function lintWorkflowYaml(
 			runsOn !== "hobo" &&
 			runsOn !== TRUNK_RUNS_ON &&
 			runsOn !== ROUTED_RUNS_ON &&
+			runsOn !== DOCKER_ROUTED_RUNS_ON &&
 			runsOn !== SHARD_RUNS_ON &&
 			!relayRoute &&
 			!depsRoute &&
@@ -1381,6 +1392,7 @@ function lintWorkflowYaml(
 		}
 		if (
 			(runsOn === ROUTED_RUNS_ON ||
+				runsOn === DOCKER_ROUTED_RUNS_ON ||
 				runsOn === SHARD_RUNS_ON ||
 				depsRoute ||
 				dataLiveRoute) &&
@@ -1399,6 +1411,7 @@ function lintWorkflowYaml(
 			runsOn === "hobo" ||
 			runsOn === TRUNK_RUNS_ON ||
 			runsOn === ROUTED_RUNS_ON ||
+			runsOn === DOCKER_ROUTED_RUNS_ON ||
 			runsOn === SHARD_RUNS_ON ||
 			depsRoute ||
 			dataLiveRoute

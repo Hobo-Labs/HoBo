@@ -12,7 +12,10 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	BOX_FREE_HOSTED_RUNS_ON,
 	COMPOSITE_STEP_UNSUPPORTED_KEYS,
+	DOCKER_ROUTED_RUNS_ON,
+	HOSTED_RELEASE_TRAIN_JOBS,
 	lintCompositeStepFields,
 } from "../checks/lint-actions.ts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
@@ -34,7 +37,7 @@ const trunk =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
 const routed = "${{ needs.route.outputs.runner }}";
-const depsRunner = routed;
+const depsRunner = DOCKER_ROUTED_RUNS_ON;
 const mergeShardRunner =
 	"${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
 
@@ -125,7 +128,7 @@ function relayFixture({
 	github = "      github: ubuntu-24.04\n",
 	uses = "relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52",
 	relayNeeds = "route",
-	runsOn = "${{ needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
+	runsOn = "${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
 	condition = "    if: ${{ !cancelled() && needs.relay-build.result != 'skipped' }}\n",
 	osRequest = "",
 }: {
@@ -187,6 +190,10 @@ describe("Actions runner policy", () => {
 		);
 		assert.notEqual(lintFile("hobo-ci.yml", job("other", depsRunner, deps)), 0);
 		assert.notEqual(
+			lintFile("hobo-ci.yml", job("ci-deps-image", routed, deps)),
+			0,
+		);
+		assert.notEqual(
 			lintFile("hobo-ci.yml", job("ci-deps-image", depsRunner, deps, "")),
 			0,
 		);
@@ -235,26 +242,51 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
+		assert.notEqual(
+			lintRunner(
+				"release-pricing.yml",
+				"pricing-release-publish",
+				BOX_FREE_HOSTED_RUNS_ON,
+			),
+			0,
+		);
 	});
 
 	it("allows the one GitHub-hosted runner needed for npm trusted publishing", () => {
 		assert.equal(
-			lintRunner("release-hobo.yml", "release-npm", "ubuntu-24.04"),
+			lintRunner("release-hobo.yml", "release-npm", "ubuntu-26.04"),
 			0,
 		);
 		// The job that builds the hobo CLI release-npm runs with its OIDC token.
 		assert.equal(
-			lintRunner("release-hobo.yml", "release-hobo-cli", "ubuntu-24.04"),
+			lintRunner("release-hobo.yml", "release-hobo-cli", "ubuntu-26.04"),
 			0,
 		);
 	});
 
+	it("keeps release train jobs off the hosted label a local box registers runners for", () => {
+		for (const id of [
+			"release-npm",
+			"release-hobo-cli",
+			...HOSTED_RELEASE_TRAIN_JOBS,
+		])
+			assert.notEqual(
+				lintRunner("release-hobo.yml", id, "ubuntu-24.04"),
+				0,
+				id,
+			);
+	});
+
 	it("allows exactly the hosted release-integration shard jobs", () => {
-		for (const [file, id] of [
-			["release-hobo-pr.yml", "release-integration"],
-			["release-hobo.yml", "release-hobo-integration"],
+		for (const [file, id, runsOn] of [
+			["release-hobo-pr.yml", "release-integration", "ubuntu-26.04"],
+			["release-hobo.yml", "release-hobo-integration", "ubuntu-24.04"],
 		] as const)
-			assert.equal(lintRunner(file, id, "ubuntu-24.04"), 0, `${file}:${id}`);
+			assert.equal(lintRunner(file, id, runsOn), 0, `${file}:${id}`);
+		assert.notEqual(
+			lintRunner("release-hobo-pr.yml", "release-integration", "ubuntu-24.04"),
+			0,
+		);
 		assert.notEqual(
 			lintRunner("hobo-ci.yml", "release-hobo-integration", "ubuntu-24.04"),
 			0,
@@ -277,9 +309,13 @@ describe("Actions runner policy", () => {
 			"release-tag",
 			"release-github",
 		])
-			assert.equal(lintRunner("release-hobo.yml", id, "ubuntu-24.04"), 0, id);
+			assert.equal(
+				lintRunner("release-hobo.yml", id, BOX_FREE_HOSTED_RUNS_ON),
+				0,
+				id,
+			);
 		assert.notEqual(
-			lintRunner("release-hobo-pr.yml", "release-tag", "ubuntu-24.04"),
+			lintRunner("release-hobo-pr.yml", "release-tag", BOX_FREE_HOSTED_RUNS_ON),
 			0,
 		);
 		assert.notEqual(
@@ -287,18 +323,34 @@ describe("Actions runner policy", () => {
 			0,
 		);
 		assert.notEqual(
-			lintRunner("release-hobo.yml", "release-pages", "ubuntu-24.04"),
+			lintRunner("release-hobo.yml", "release-pages", BOX_FREE_HOSTED_RUNS_ON),
+			0,
+		);
+		assert.notEqual(
+			lintRunner("release-hobo.yml", "release-other", BOX_FREE_HOSTED_RUNS_ON),
 			0,
 		);
 	});
 
 	it("allows the deps image publisher on GitHub-hosted, and only that job", () => {
 		assert.equal(
+			lintRunner("ci-deps-publish.yml", "publish", BOX_FREE_HOSTED_RUNS_ON),
+			0,
+		);
+		assert.notEqual(
 			lintRunner("ci-deps-publish.yml", "publish", "ubuntu-24.04"),
 			0,
 		);
 		assert.notEqual(
 			lintRunner("ci-deps-publish.yml", "runner-image", "ubuntu-24.04"),
+			0,
+		);
+		assert.notEqual(
+			lintRunner(
+				"ci-deps-publish.yml",
+				"runner-image",
+				BOX_FREE_HOSTED_RUNS_ON,
+			),
 			0,
 		);
 		assert.notEqual(lintRunner("hobo-ci.yml", "publish", "ubuntu-24.04"), 0);
@@ -331,13 +383,20 @@ describe("Actions runner policy", () => {
 
 	it("allows the routed label on a job that needs the route job", () => {
 		for (const needs of ["route", "[route, other]", "[other, route]"])
-			assert.equal(
-				lintJobs(
-					`${routeJob}  build:\n    needs: ${needs}\n    runs-on: ${routed}\n    steps:\n      - run: echo ok\n`,
-				),
-				0,
-				needs,
-			);
+			for (const runsOn of [routed, DOCKER_ROUTED_RUNS_ON])
+				assert.equal(
+					lintJobs(
+						`${routeJob}  build:\n    needs: ${needs}\n    runs-on: ${runsOn}\n    steps:\n      - run: echo ok\n`,
+					),
+					0,
+					`${needs} ${runsOn}`,
+				);
+		assert.notEqual(
+			lintJobs(
+				`${routeJob}  build:\n    runs-on: ${DOCKER_ROUTED_RUNS_ON}\n    steps:\n      - run: echo ok\n`,
+			),
+			0,
+		);
 	});
 
 	it("allows a job routed through its RelayRunner relay with a GitHub-hosted fallback", () => {
@@ -351,6 +410,10 @@ describe("Actions runner policy", () => {
 			{ uses: "relayrunner/actions/.github/workflows/relay.yml@v1" },
 			{ relayNeeds: "[route, other]" },
 			{ runsOn: "${{ needs.relay-build.outputs.runner }}" },
+			{
+				runsOn:
+					"${{ needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
+			},
 			{ condition: "" },
 			{ relay: "relay-other" },
 			{ osRequest: "      os: linux\n" },

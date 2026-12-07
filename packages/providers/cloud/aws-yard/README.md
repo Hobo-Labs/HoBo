@@ -572,3 +572,7 @@ applications cannot grant `render` or `drive`. It considers two resource names
 with arbitrary kinds, a web or UI app, and one requested UI operation; it assumes
 snapshots and saved operations are faithful, and
 does not prove the TypeScript implementation or host fencing.
+
+The S3 component host exposes asynchronous blobstore operations and reports pre-dispatch denials separately from unknown mutation outcomes. The `ObjectWitOutcome` model checks those outcomes under its bounded assumptions.
+
+DynamoDB-backed applications can also use the asynchronous key-value component host, which preserves denied and unknown outcomes across the component boundary.

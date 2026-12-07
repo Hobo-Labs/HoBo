@@ -190,12 +190,24 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/BindleKvScope.tla",
 			"packages/runtime/core/model/BindleKvScope.cfg",
 			"packages/runtime/core/model/check-bindle-kv-scope.mts",
+			"packages/runtime/core/model/BindleStorageStartup.tla",
+			"packages/runtime/core/model/BindleStorageStartup.cfg",
+			"packages/runtime/core/model/check-bindle-storage-startup.mts",
 			"packages/runtime/core/model/BindleKvStartup.tla",
 			"packages/runtime/core/model/BindleKvStartup.cfg",
 			"packages/runtime/core/model/check-bindle-kv-startup.mts",
 			"packages/runtime/core/model/BindleBucketObjects.tla",
 			"packages/runtime/core/model/BindleBucketObjects.cfg",
 			"packages/runtime/core/model/check-bindle-bucket-objects.mts",
+			"packages/runtime/core/model/TopicInterfaceOutcome.tla",
+			"packages/runtime/core/model/TopicInterfaceOutcome.cfg",
+			"packages/runtime/core/model/check-topic-interface-outcome.mts",
+			"packages/runtime/core/model/QueueInputOutcome.tla",
+			"packages/runtime/core/model/QueueInputOutcome.cfg",
+			"packages/runtime/core/model/check-queue-input-outcome.mts",
+			"packages/runtime/core/model/ObjectWitOutcome.tla",
+			"packages/runtime/core/model/ObjectWitOutcome.cfg",
+			"packages/runtime/core/model/check-object-wit-outcome.mts",
 			"packages/runtime/core/model/BindleKvTimer.tla",
 			"packages/runtime/core/model/BindleKvTimer.cfg",
 			"packages/runtime/core/model/check-bindle-kv-timer.mts",
@@ -316,7 +328,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.equal(asText(asObject(jobs?.["relay-aws-emulator"])?.needs), "route");
 	assert.equal(
 		asText(simulatorJob?.["runs-on"]),
-		"${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}",
+		"${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}",
 	);
 	const simulatorSteps = asList(simulatorJob?.steps);
 	const checkout = simulatorSteps?.find((step) =>
@@ -337,6 +349,19 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		simulatorBuild >= 0 && simulatorTest > simulatorBuild,
 		"official AWS emulator tests must run after their dependencies build",
 	);
+	for (const file of [
+		"cloudflare-r2-wit.test.ts",
+		"cloudflare-r2-workerd.test.ts",
+	]) {
+		const index =
+			simulatorSteps?.findIndex((step) =>
+				asText(asObject(step)?.run)?.includes(file),
+			) ?? -1;
+		assert.ok(
+			index > simulatorBuild,
+			`${file} must run after dependencies build`,
+		);
+	}
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
@@ -356,7 +381,11 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
 		"packages/runtime/core/model/check-bindle-kv-scope.mts",
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
+		"packages/runtime/core/model/check-bindle-storage-startup.mts",
 		"packages/runtime/core/model/check-bindle-bucket-objects.mts",
+		"packages/runtime/core/model/check-queue-input-outcome.mts",
+		"packages/runtime/core/model/check-topic-interface-outcome.mts",
+		"packages/runtime/core/model/check-object-wit-outcome.mts",
 		"packages/runtime/core/model/check-bindle-kv-timer.mts",
 		"packages/data/core/model/check-document-record-scope.mts",
 		"packages/data/core/model/check-bindle-document-grants.mts",
