@@ -20,7 +20,7 @@
 	"dependencies": {
 		"@bytecodealliance/jco": "1.24.3",
 		"@hobo/core": "workspace:*",
-		"esbuild": "^0.25.0"
+		"esbuild": "^0.28.1"
 	},
 	"devDependencies": {
 		"@types/node": ">=24.0.0"
@@ -30,7 +30,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../vitest.config.ts"
 	},
 	"license": "MIT"
 }

@@ -215,6 +215,8 @@ The full compatibility gate is `pnpm run validate:final`, which runs standards a
 
 Agent edit loops should not use Node test suites for discovery or broad diagnostics. Use `pnpm run search <text>` for exact indexed search, `pnpm run search:structure --filter <rule>` or `pnpm exec ast-grep run -p <pattern> -l ts` for AST search, then the narrowest compatible test command: `pnpm run test:smoke <file>` when Bun can run it, `pnpm run test:file <file>` or `pnpm run test:name <name> <file>` for normal local feedback, `HOBO_CHECK_BASE=origin/main pnpm run test:changed` for changed-scope validation, and `pnpm run validate:final` only after implementation is complete. `scripts/dev/run-tests.ts` refuses broad agent edit-loop categories when `CI_AGENT`, `CODEX`, `CLAUDECODE`, or `CURSOR_AGENT` is set unless `--final` is passed, and `scripts/dev/run-relevant-checks.ts` refuses broad root unit/contract scripts unless the caller explicitly passes `--final` or `--all`. Root `pnpm run lint:code` formats **`scripts/` and `test/` only** (Biome); keep those trees format-clean when editing automation.
 
+Tests run on Vitest 5. Vitest 5 does not look for a config in parent directories, so each package with no `vitest.config.ts` of its own passes the root config in its `test` script (`vitest run --config ../../../vitest.config.ts`). A test process must load one copy of `vitest`, because Vitest 5 keeps its runner and `expect` state inside that package. The root `pnpm.overrides` for `@types/node` and `yaml`, and a single esbuild line, keep pnpm from creating a separate copy per peer combination. After a dependency change, `grep -cE "^  vitest@5\.1\.2\(" pnpm-lock.yaml` should still print 1.
+
 ## The tools
 
 ### superpowers — `obra/Superpowers` (MIT)

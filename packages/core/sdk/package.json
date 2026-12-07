@@ -18,7 +18,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../vitest.config.ts"
 	},
 	"dependencies": {
 		"@hobo/control-plane": "workspace:*",
@@ -26,12 +26,12 @@
 		"@hobo/contracts": "workspace:*",
 		"@hobo/economics-dispatcher": "workspace:*",
 		"@bufbuild/protobuf": "2.12.1",
-		"esbuild": "^0.25.0"
+		"esbuild": "^0.28.1"
 	},
 	"devDependencies": {
 		"typescript": "^6.0.3",
 		"@hobo/testing-contract-harness": "workspace:*",
-		"vitest": "^4.1.9",
+		"vitest": "^5.1.2",
 		"@hobo/runtime-local": "workspace:*",
 		"@hobo/runners-github": "workspace:*"
 	},
