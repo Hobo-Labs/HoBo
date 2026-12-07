@@ -67,6 +67,12 @@ audit reads return `invalid-argument`. A lost reply, timeout, thrown provider ca
 contradictory mutation response likewise returns `unknown`; none is treated as a
 definite rejection.
 
+Component startup checks the bound host's revocation before invocation and
+before reporting a successful start. Revocation during startup yields an unknown
+outcome; it does not prove that a component already invoked has stopped. The
+bounded `MessagingScopeStartup` model checks those decisions for two independent
+hosts and assumes that host revocation is propagated correctly.
+
 `createDurableTopicPolicy` provides a provider-independent allow list for
 application topic access. Each grant names a topic, whether publishing is
 allowed, and the exact consumer groups and dead-letter destinations allowed
@@ -1096,6 +1102,9 @@ can compose it with selected storage and messaging hosts. Startup refuses
 occupied hosts, blocks new admissions while starting and retires the host if
 startup times out or fails. The provider invokes the guest callbacks when socket
 events arrive.
+For a composed component, `bindStartedWebSocketApplication` accepts callbacks
+only from the current verified start for that host. A stale start, a start for
+another host, or a retired host cannot install callbacks.
 
 `model/WebSocketClose.tla` checks a bounded local-close abstraction, including
 unknown outcomes, late completion and callback ordering. It assumes the
