@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { asObject } from "../ci/attestation.mts";
 import {
 	bucketCost,
 	elevated,
@@ -19,6 +20,7 @@ import {
 	RUN_LIMIT_SECONDS,
 	runLanes,
 } from "../ci/ci-lanes.mts";
+import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -39,6 +41,28 @@ function lane(id: string, extra: LaneSpec = {}): Lane {
 }
 
 const always = () => ({ needed: true, reason: "" });
+
+it("keeps a GitHub-hosted fallback for the PR route, lane and gate relays", () => {
+	const ci = workflowDocument(
+		readFileSync(".github/workflows/hobo-ci.yml", "utf8"),
+	);
+	const jobs = asObject(ci.jobs);
+	for (const name of ["relay-route", "relay-pr-gate"]) {
+		assert.equal(
+			asObject(asObject(jobs?.[name])?.with)?.github,
+			"ubuntu-latest",
+			name,
+		);
+	}
+	const bucket = workflowDocument(
+		readFileSync(".github/workflows/lane-bucket.yml", "utf8"),
+	);
+	const bucketJobs = asObject(bucket.jobs);
+	assert.equal(
+		asObject(asObject(bucketJobs?.["relay-lane"])?.with)?.github,
+		"${{ inputs.relay-github || 'ubuntu-latest' }}",
+	);
+});
 
 describe("ci-lanes globs", () => {
 	it("matches GitHub paths-filter semantics, dotfiles included", () => {

@@ -77,7 +77,7 @@ jobs:
       starsling: ${{ inputs.relay-os && 'starsling-ubuntu-24.04-2' || '' }}
       latchkey: ${{ inputs.relay-os && 'latchkey-small' || '' }}
       groundbox: ${{ inputs.relay-os && 'groundbox-2vcpu' || '' }}
-      github: ${{ inputs.relay-github }}
+      github: ${{ inputs.relay-github || 'ubuntu-latest' }}
 
   lane:
     name: ${{ inputs.name }}
