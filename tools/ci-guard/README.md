@@ -9,7 +9,8 @@ Production package for [HOBO-586](https://linear.app/quickdeploy-ai/issue/HOBO-5
 - `loadWorkflowFiles()` reads committed `.github/workflows/*.yml`; `loadLaneFiles()` reads the pull request lanes in
   `scripts/ci/lanes/*.{sh,json}` (see [`docs/ci/lanes.md`](../../docs/ci/lanes.md)). The guard, secret scan,
   `agent:check` and affected Turbo checks must live in lanes that run on `pull_request`, and `hobo-ci.yml` must run
-  them with `scripts/ci/ci-lanes.mts run`.
+  them with `scripts/ci/ci-lanes.mts run`, itself or in a local workflow it calls with `uses: ./.github/workflows/…`
+  (such as `lane-bucket.yml`).
 - `runExampleFixture()` parameterized over `examples/*` with append-only `e2e.*` JSONL events
 - CLIs: `bin/assert-ci-contract.ts`, `bin/run-example-fixture.ts`
 - Labels: `hobo/e2e`, `hobo/e2e-quarantine`
