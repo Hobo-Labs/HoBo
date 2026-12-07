@@ -1,6 +1,7 @@
 import {
 	broadcast,
 	close,
+	connect,
 	send,
 	subscribe,
 } from "hobo:websocket/sockets@0.1.0";
@@ -15,6 +16,12 @@ export const handler = {
 		return { tag: "handled" };
 	},
 	async onMessage(peer, message) {
+		if (message.tag === "text" && message.val.startsWith("connect:")) {
+			const outcome = await connect(message.val.slice(8));
+			if (outcome.tag !== "connected") return { tag: "unknown" };
+			const sent = await send(outcome.val, { tag: "text", val: "probe" });
+			return sent.tag === "accepted" ? { tag: "handled" } : { tag: "unknown" };
+		}
 		if (message.tag === "text" && message.val === "close-other") {
 			const outcome = await close(latest ?? peer, 1000, "done");
 			return outcome.tag === "rejected"
@@ -27,7 +34,9 @@ export const handler = {
 			? { tag: "handled" }
 			: { tag: "rejected", val: result.val };
 	},
-	async onClose() {
+	async onClose(peer) {
+		if (peer.id.startsWith("outbound-"))
+			await broadcast("room", { tag: "text", val: "outbound-closed" });
 		return { tag: "handled" };
 	},
 };

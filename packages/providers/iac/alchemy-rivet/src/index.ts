@@ -34,34 +34,6 @@ import {
 	rivetStandaloneResource,
 } from "./rivet-standalone.js";
 
-export {
-	bindRivetWebSocketSessions,
-	createRivetWebSocketSessions,
-} from "./rivet-websocket-sessions.js";
-export {
-	bindRivetWebSocketCallbacks,
-	bindRivetWebSocketComponent,
-} from "./rivet-websocket-component.js";
-export {
-	createRivetWebSocketDurableHandlers,
-	type RivetWebSocketObservation,
-} from "./rivet-websocket-durable-handlers.js";
-export { createRivetWebSocketDurableObject } from "./rivet-websocket-durable-object.js";
-export {
-	createRivetWebSocketBindleMapper,
-	type RivetWebSocketMapperOptions,
-} from "./rivet-websocket-bindle-mapper.js";
-export { createRivetWebSocketKvBindleMappers } from "./rivet-websocket-kv-bindle-mapper.js";
-export { startRivetWebSocketKvActivation } from "./rivet-websocket-kv-activation.js";
-export {
-	createRivetWebSocketKvDurableObject,
-	type RivetWebSocketKvBinding,
-} from "./rivet-websocket-durable-object.js";
-export {
-	createRivetDurableObjectKvPort,
-	type RivetDurableObjectKvOptions,
-} from "./rivet-durable-object-kv.js";
-
 export type {
 	RivetDurableQueueBinding,
 	RivetDurableQueueContext,
@@ -82,6 +54,10 @@ export type {
 	RivetSchedulerOptions,
 	RivetSchedulerTransport,
 } from "@hobo/runtime-rivet";
+export {
+	createRivetDurableObjectKvPort,
+	type RivetDurableObjectKvOptions,
+} from "./rivet-durable-object-kv.js";
 export {
 	createRivetHttpJobApplication,
 	isRivetHttpJobApplication,
@@ -116,6 +92,30 @@ export {
 	type RivetSchedulerSource,
 	rivetSchedulerResource,
 } from "./rivet-scheduler-mapper.js";
+export {
+	createRivetWebSocketBindleMapper,
+	type RivetWebSocketMapperOptions,
+} from "./rivet-websocket-bindle-mapper.js";
+export {
+	bindRivetWebSocketCallbacks,
+	bindRivetWebSocketComponent,
+} from "./rivet-websocket-component.js";
+export {
+	createRivetWebSocketDurableHandlers,
+	type RivetWebSocketObservation,
+} from "./rivet-websocket-durable-handlers.js";
+export {
+	createRivetWebSocketDurableObject,
+	createRivetWebSocketKvDurableObject,
+	type RivetWebSocketKvBinding,
+} from "./rivet-websocket-durable-object.js";
+export { startRivetWebSocketKvActivation } from "./rivet-websocket-kv-activation.js";
+export { createRivetWebSocketKvBindleMappers } from "./rivet-websocket-kv-bindle-mapper.js";
+export type { RivetWebSocketOutboundOptions } from "./rivet-websocket-outbound.js";
+export {
+	bindRivetWebSocketSessions,
+	createRivetWebSocketSessions,
+} from "./rivet-websocket-sessions.js";
 export {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,

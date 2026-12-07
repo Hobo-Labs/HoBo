@@ -3,9 +3,22 @@ import { once } from "node:events";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { createClient } from "rivetkit/client";
+import { WebSocketServer } from "ws";
 import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
 
 const require = createRequire(import.meta.url);
+const outbound = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+await once(outbound, "listening");
+const address = outbound.address();
+if (!address || typeof address === "string")
+	throw new Error("outbound server unavailable");
+const outboundEndpoint = `ws://127.0.0.1:${address.port}`;
+outbound.on("connection", (socket) =>
+	socket.on("message", (message) => {
+		if (message.toString() !== "probe") return socket.terminate();
+		socket.send("outbound-ok", () => socket.close(1000, "done"));
+	}),
+);
 const engine = await startLocalRivetTestEngine();
 const worker = spawn(
 	process.execPath,
@@ -27,6 +40,7 @@ const worker = spawn(
 			RIVET_TOKEN: engine.token,
 			HOBO_TEST_WEBSOCKET_COMPONENT: process.env.HOBO_TEST_WEBSOCKET_COMPONENT,
 			HOBO_TEST_WEBSOCKET_COMPOSED: process.env.HOBO_TEST_WEBSOCKET_COMPOSED,
+			HOBO_TEST_OUTBOUND_ENDPOINT: outboundEndpoint,
 			ALCHEMY_STACK_NAME: "hobo-websocket-test",
 			ALCHEMY_STAGE: "test",
 		},
@@ -120,6 +134,30 @@ try {
 		}
 	}
 	stage = "second connection";
+	stage = "outbound connection";
+	const outboundMessages = new Promise((resolve, reject) => {
+		const messages = [];
+		const timer = setTimeout(
+			() => reject(new Error("outbound message timeout")),
+			10_000,
+		);
+		const listener = (event) => {
+			messages.push(event.data);
+			if (messages.length === 2) {
+				clearTimeout(timer);
+				first.removeEventListener("message", listener);
+				resolve(messages);
+			}
+		};
+		first.addEventListener("message", listener);
+	});
+	first.send(`connect:${outboundEndpoint}`);
+	if (
+		JSON.stringify(await outboundMessages) !==
+		JSON.stringify(["outbound-ok", "outbound-closed"])
+	)
+		throw new Error("outbound messages did not arrive in order");
+	stage = "second connection";
 	second = await handle.webSocket();
 	await waitReady(second);
 	const received = nextMessage(second);
@@ -199,6 +237,8 @@ try {
 	await workerExited;
 	clearTimeout(killer);
 	await engine.stop();
+	for (const socket of outbound.clients) socket.terminate();
+	await new Promise((resolve) => outbound.close(resolve));
 }
 if (failure) {
 	await new Promise((resolve) =>

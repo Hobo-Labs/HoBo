@@ -5,7 +5,10 @@ import {
 	type WebSocketCallbackLimits,
 	type WebSocketComponentHandler,
 } from "@hobo/runtime-core/websocket-component-callbacks";
-import type { createWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
+import type {
+	createWebSocketWitHost,
+	WebSocketOutboundListeners,
+} from "@hobo/runtime-core/websocket-wit-host";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { bindRivetWebSocketSessions } from "./rivet-websocket-sessions.js";
@@ -33,6 +36,67 @@ export function bindRivetWebSocketCallbacks(
 	const completedLocalClosures = new WeakSet<WebSocket>();
 	const activeCallbacks = new Map<WebSocket, number>();
 	let flushing = false;
+	let outboundDraining = false;
+	const outboundEvents: Array<
+		| {
+				kind: "message";
+				args: Parameters<WebSocketOutboundListeners["message"]>;
+		  }
+		| { kind: "closed"; args: Parameters<WebSocketOutboundListeners["closed"]> }
+	> = [];
+	const scheduleOutbound = () => {
+		queueMicrotask(() => {
+			void drainOutbound().catch(() => host.retire());
+		});
+	};
+	async function drainOutbound() {
+		if (outboundDraining || flushing || activeCallbacks.size > 0) return;
+		outboundDraining = true;
+		try {
+			while (outboundEvents.length && activeCallbacks.size === 0) {
+				const event = outboundEvents.shift();
+				if (!event) break;
+				if (event.kind === "closed") {
+					try {
+						if (host.isAvailable()) {
+							const outcome = await callbacks.onClose(
+								event.args[0],
+								event.args[1],
+							);
+							if (outcome.tag !== "handled") host.retire();
+						}
+					} finally {
+						event.args[2]();
+					}
+				} else if (host.isAvailable()) {
+					const outcome = await callbacks.onMessage(...event.args);
+					if (outcome.tag !== "handled") host.retire();
+				}
+			}
+		} finally {
+			outboundDraining = false;
+			if (localClosures.size && activeCallbacks.size === 0)
+				scheduleLocalFlush();
+			if (outboundEvents.length && activeCallbacks.size === 0)
+				scheduleOutbound();
+		}
+	}
+	const enqueueOutbound = (event: (typeof outboundEvents)[number]) => {
+		if (outboundEvents.length >= Math.min(host.limits.connections * 2, 64)) {
+			host.retire();
+			if (event.kind === "closed") event.args[2]();
+			return;
+		}
+		outboundEvents.push(event);
+		scheduleOutbound();
+	};
+	if (
+		!host.bindOutboundListeners({
+			message: (...args) => enqueueOutbound({ kind: "message", args }),
+			closed: (...args) => enqueueOutbound({ kind: "closed", args }),
+		})
+	)
+		throw new TypeError("WebSocket outbound listeners unavailable");
 	const scheduleLocalFlush = () => {
 		queueMicrotask(() => {
 			void flushLocalCloses().then(
@@ -66,9 +130,11 @@ export function bindRivetWebSocketCallbacks(
 		const count = activeCallbacks.get(socket);
 		if (count === undefined || count <= 1) activeCallbacks.delete(socket);
 		else activeCallbacks.set(socket, count - 1);
+		if (activeCallbacks.size === 0 && outboundEvents.length) scheduleOutbound();
 	};
 	const flushLocalCloses = async () => {
-		if (flushing || activeCallbacks.size > 0) return undefined;
+		if (flushing || outboundDraining || activeCallbacks.size > 0)
+			return undefined;
 		flushing = true;
 		try {
 			let uncertain = false;
@@ -102,6 +168,8 @@ export function bindRivetWebSocketCallbacks(
 			flushing = false;
 			if (localClosures.size > 0 && activeCallbacks.size === 0)
 				scheduleLocalFlush();
+			if (outboundEvents.length > 0 && activeCallbacks.size === 0)
+				scheduleOutbound();
 		}
 	};
 	const accept = Effect.fnUntraced(function* (

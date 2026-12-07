@@ -1188,18 +1188,46 @@ returns HTTP 426 and reports `not-upgrade` before allocating a connection.
 for a WebSocket-only component. It captures the declared Bindle grants and
 component metadata, creates a separate bounded host for each activation, and
 starts the component before serving connections. Set the Bindle's session
-replay annotation to `enabled: false`; outbound `connect` and additional ports
-are rejected by this factory. The caller supplies the
+replay annotation to `enabled: false`; additional ports are rejected by this
+factory. The caller supplies the
 artifact verifier and must include pool activity in its pricing model. Composed
 components with additional ports use the explicit host and dispatcher APIs.
 Supply the Alchemy pool layer and export the class from `main` under the
 specified `handler` (default `default`); the layer is built during the class
 phase. `createRivetWebSocketBindleMapper` binds the matching SDK declaration and
 entrypoint to that class. Its source fence and binding verifier must attest the
-source, component, entrypoint and pool. Supply every resource type the pool
+source, component, entrypoint, pool and outbound configuration. Supply every resource type the pool
 declares; the mapper rejects undisclosed types and reports the generated
 resources for inventory and pricing. The mapper supports the WebSocket-only
-case and rejects additional ports, replay and outbound connections.
+case and rejects additional ports and replay.
+
+To allow a component to open an outbound connection, include `"connect"` in
+its WebSocket `.allow(...)` and supply `outbound` to either Durable Object
+factory or the composed activation:
+
+```ts
+const outbound = {
+  verify: (endpoint: string) => endpoint === "wss://example.test/socket",
+  pendingFrames: 4,
+};
+```
+
+The synchronous verifier must authenticate each endpoint. The host checks it
+before dispatch and again before returning the connection handle; a connection
+already issued is not automatically revoked when the verifier changes. Retire
+the activation to fence existing handles. URLs must use `ws:` or `wss:` and
+cannot contain credentials or fragments. Without `outbound`, a connect grant
+is rejected and the mapper reports that connect is unavailable. The mapper's
+binding verifier receives the captured outbound configuration for attestation.
+
+Outbound sends report `accepted` when the local socket queues the frame, not
+when the peer receives it. A timeout or uncertain open returns `unknown` and
+keeps capacity reserved until closure is observed; a late open is closed and
+never receives a handle. The per-socket pending frame count and the activation's
+callback queue are bounded. An oversized frame or queue overflow retires the
+host and requests closure of its outbound sockets. The caller must also clean
+up accepted native sockets; remote closure remains unconfirmed until observed.
+Outbound message and close callbacks are dispatched after active guest callbacks finish.
 Both WebSocket mappers also require `runtimeProgram`, a host attestation for
 Alchemy's executable program effect. Its `fingerprint` is a SHA-256 digest of
 the program and captured environment, and its synchronous `verify` callback
