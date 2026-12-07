@@ -22,11 +22,11 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 		"No verified Rivet durable topic mapping was supplied. Use createRivetBindleMessagingMappers from @hobo-labs/iac-alchemy-rivet/bindle-messaging-mapper (workspace: @hobo/iac-alchemy-rivet/bindle-messaging-mapper); DurableStream alone does not supply HoBo consumer-group leases, acknowledgements or dead letters.",
 	secret:
 		"HoBo secret creation, access and configuration bindings are not implemented for Rivet.",
-	data: "No verified Rivet document mapper was supplied. The selected mapper supports scoped reads and atomic writes; query and administration remain unsupported.",
+	data: "No verified Rivet document mapper was supplied. Use createRivetDocumentMapper or createRivetHttpDocumentMappers from @hobo-labs/iac-alchemy-rivet; they support scoped reads and atomic writes, but not query or administration.",
 	schedule:
 		"No verified Rivet scheduler mapper was supplied. Use createRivetSchedulerMapper from @hobo-labs/iac-alchemy-rivet/scheduler-mapper or createRivetHttpSchedulerMappers from @hobo-labs/iac-alchemy-rivet/http-scheduler-mapper; standalone clients require host binding.",
 	project:
-		"No Rivet namespace mapper was supplied. Its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
+		"No Rivet namespace mapper was supplied. Use rivetNamespaceBindleMappers from @hobo-labs/iac-alchemy-rivet/namespace; its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
 	websocket:
 		"No verified Rivet Bindle WebSocket mapper was supplied. Use createRivetWebSocketBindleMapper or createRivetWebSocketKvBindleMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet); outbound connections and session replay remain unsupported.",
 	job: "No verified Rivet job mapper was supplied. Use createRivetJobMapper from @hobo-labs/iac-alchemy-rivet/job-mapper or createRivetHttpJobMappers from @hobo-labs/iac-alchemy-rivet/http-job-mapper; job completion is not reported.",

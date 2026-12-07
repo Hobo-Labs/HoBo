@@ -71,6 +71,26 @@ it("identifies the standalone and HTTP scheduler and job mappers", () => {
 	expect(report[1]?.reason).toContain("job completion is not reported");
 });
 
+it("identifies document and project mapper entry points without selecting them", () => {
+	const report = describeRivetPrimitiveSupport(
+		[
+			{ factory: "data", allowVerbs: [] },
+			{ factory: "project", allowVerbs: [] },
+		],
+		{},
+	);
+	expect(report[0]?.status).toBe("unsupported");
+	expect(report[0]?.reason).toContain("createRivetDocumentMapper");
+	expect(report[0]?.reason).toContain("createRivetHttpDocumentMappers");
+	expect(report[0]?.reason).toContain("not query or administration");
+	expect(report[1]?.status).toBe("unsupported");
+	expect(report[1]?.reason).toContain("rivetNamespaceBindleMappers");
+	expect(report[1]?.reason).toContain("@hobo-labs/iac-alchemy-rivet/namespace");
+	expect(report[1]?.reason).toContain(
+		"does not bind ownership or resource dependencies",
+	);
+});
+
 it.each([
 	"map",
 	"join",
