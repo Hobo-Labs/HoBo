@@ -7,6 +7,13 @@ import {
 	type SchedulerPort,
 } from "@hobo/core";
 import type * as Wit from "@hobo/runtime-wit/scheduler";
+import {
+	type AsyncComponentLifecycle,
+	type AsyncComponentStart,
+	registerAsyncComponentHost,
+	revokeAsyncComponentHost,
+	startAsyncComponent,
+} from "./bindle-async-component.js";
 import { isJsonBigInt } from "./json.js";
 import { synchronousResult } from "./synchronous-result.js";
 import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
@@ -15,6 +22,34 @@ export interface SchedulerWitHost {
 	readonly every: typeof Wit.every;
 	readonly cron: typeof Wit.cron;
 	readonly revoke: () => void;
+}
+export const SCHEDULER_WIT_INTERFACE = "hobo:scheduler/scheduler@0.1.0";
+export const SCHEDULER_WIT_ALIAS = "hobo:scheduler/scheduler";
+export type SchedulerAsyncImports = Readonly<{
+	readonly [SCHEDULER_WIT_INTERFACE]: SchedulerWitHost;
+	readonly [SCHEDULER_WIT_ALIAS]: SchedulerWitHost;
+}>;
+export interface SchedulerAsyncComponent<T> {
+	readonly digest: string;
+	readonly imports: readonly string[];
+	readonly instantiate: (imports: SchedulerAsyncImports) => T | Promise<T>;
+}
+export function instantiateSchedulerAsync<T>(
+	host: SchedulerWitHost,
+	options: {
+		readonly component: SchedulerAsyncComponent<T>;
+		readonly verify: (
+			component: SchedulerAsyncComponent<T>,
+			host: SchedulerWitHost,
+		) => boolean;
+		readonly timeoutMs?: number;
+	},
+): Promise<AsyncComponentStart<T>> {
+	return startAsyncComponent(host, options, {
+		interfaceName: SCHEDULER_WIT_INTERFACE,
+		alias: SCHEDULER_WIT_ALIAS,
+		errorPrefix: "scheduler",
+	});
 }
 
 export function createSchedulerWitHost(
@@ -41,9 +76,25 @@ export function createSchedulerWitHost(
 	const boundary = createTimedOperationBoundary(maxInFlight, timeoutMs);
 	let revoked = false;
 	let quarantined = false;
+	const lifecycle: AsyncComponentLifecycle = {
+		available: () => !revoked && !quarantined,
+		occupied: boundary.occupied,
+		fail: () => {
+			revoked = true;
+		},
+		starting: false,
+		unresolved: false,
+		deadline: 0,
+	};
 	const permitted = (id: string): boolean => {
 		try {
-			if (revoked || quarantined || port.every !== every) return false;
+			if (
+				revoked ||
+				quarantined ||
+				(lifecycle.starting && performance.now() >= lifecycle.deadline) ||
+				port.every !== every
+			)
+				return false;
 			const decision: unknown = synchronousResult(verify(id));
 			if (
 				(typeof decision === "object" && decision !== null) ||
@@ -100,7 +151,7 @@ export function createSchedulerWitHost(
 			return unknown(id);
 		}
 	};
-	return Object.freeze({
+	const host: SchedulerWitHost = Object.freeze({
 		async every(request: Wit.EveryRequest): Promise<Wit.ScheduleOutcome> {
 			let id: ReturnType<typeof parseScheduleId>;
 			let spec: ReturnType<typeof parseIntervalCronSpec>;
@@ -137,23 +188,33 @@ export function createSchedulerWitHost(
 			return boundary.run<Wit.ScheduleOutcome>(
 				{ tag: "denied", val: "unavailable" },
 				unknown(id),
-				() =>
-					Promise.resolve(
-						permitted(id)
-							? invoke(id, spec)
-							: { tag: "denied" as const, val: "unavailable" as const },
-					).then(
+				() => {
+					if (!permitted(id))
+						return Promise.resolve({ tag: "denied", val: "unavailable" });
+					return Promise.resolve(invoke(id, spec)).then(
 						(outcome) => translate(id, spec.everyMs, outcome),
 						() => unknown(id),
-					),
+					);
+				},
 			);
 		},
 		async cron(): Promise<Wit.ScheduleOutcome> {
-			return { tag: "denied", val: "unsupported" };
+			return {
+				tag: "denied",
+				val:
+					revoked ||
+					quarantined ||
+					(lifecycle.starting && performance.now() >= lifecycle.deadline)
+						? "unavailable"
+						: "unsupported",
+			};
 		},
 		revoke() {
 			revoked = true;
+			revokeAsyncComponentHost(host);
 		},
 	});
+	registerAsyncComponentHost(host, lifecycle);
+	return host;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */
