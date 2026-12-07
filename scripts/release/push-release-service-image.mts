@@ -18,6 +18,7 @@ import {
 	exportReleaseOciLayout,
 	guardReleaseOciDisk,
 } from "./build-release-oci-image.mts";
+import { ensureReleaseRuntimeImage } from "./build-release-runtime-image.mts";
 import {
 	publishReleaseGhcrImages,
 	type ReleaseImage,
@@ -281,8 +282,7 @@ async function main(): Promise<void> {
 		revision,
 		toolchain:
 			process.env.HOBO_RELEASE_TOOLCHAIN_IMAGE?.trim() ||
-			process.env.HOBO_CI_WORKER_IMAGE?.trim() ||
-			"hobo-ci-worker:local",
+			ensureReleaseRuntimeImage(root),
 	});
 	try {
 		await publishReleaseGhcrImages({
