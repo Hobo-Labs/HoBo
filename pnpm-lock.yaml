@@ -824,10 +824,10 @@ importers:
       '@bufbuild/protobuf':
         specifier: ^2.13.0
         version: 2.13.0
-    devDependencies:
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/core/kernel
+    devDependencies:
       '@types/node':
         specifier: 24.13.2
         version: 24.13.2
@@ -1736,6 +1736,10 @@ importers:
         version: 4.12.27
 
   packages/core/policy:
+    dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../kernel
     devDependencies:
       '@types/node':
         specifier: 24.13.2
@@ -1771,6 +1775,9 @@ importers:
       '@hobo/control-plane':
         specifier: workspace:*
         version: link:../control-plane
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../kernel
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../identity/core
@@ -2189,13 +2196,13 @@ importers:
 
   packages/economics/dispatcher:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
       '@hobo/economics-pricing':
         specifier: workspace:*
         version: link:../pricing
     devDependencies:
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../core/kernel
       '@hobo/fleet-connectivity':
         specifier: workspace:*
         version: link:../../providers/runtime/connectivity
@@ -2400,6 +2407,10 @@ importers:
         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.13.2)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.1.2(@types/node@24.13.2)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.48.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/identity/auth-adapter-contract:
+    dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../core/kernel
     devDependencies:
       '@types/node':
         specifier: 24.13.2
@@ -2824,13 +2835,13 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../../core/bindles
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../../runtime/core
     devDependencies:
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../../core/kernel
       '@types/node':
         specifier: 24.13.2
         version: 24.13.2
@@ -2920,6 +2931,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
       sigstore:
         specifier: 5.0.1
         version: 5.0.1
@@ -4402,6 +4416,9 @@ importers:
 
   packages/providers/packs/framework:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../../../manifest/bindings
@@ -4433,6 +4450,9 @@ importers:
 
   packages/providers/packs/postgres-oci:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../../../manifest/bindings
@@ -4455,6 +4475,9 @@ importers:
 
   packages/providers/packs/valkey-oci:
     dependencies:
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../../../manifest/bindings
@@ -4480,12 +4503,18 @@ importers:
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../../core/contracts
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
 
   packages/providers/policy/opa:
     dependencies:
       '@hobo/contracts':
         specifier: workspace:*
         version: link:../../../core/contracts
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
 
   packages/providers/runners/agent37:
     dependencies:
@@ -6401,6 +6430,10 @@ packages:
     resolution: {integrity: sha512-CXvKMFvM80ihI7Vox9jb+kQjnyjESQNPM+vB7U0Zz6TWuZA+Z/FL0QPMH300h33qJtIx+REeBhXqWOPW48TcAQ==}
     engines: {node: '>=6.9.0'}
 
+  '@babel/helper-string-parser@7.29.7':
+    resolution: {integrity: sha512-Pb5ijPrZ89GDH8223L4UP8i6QApWxs04RbPQJTeWDV0/keR2E36MeKnyr6LYmUUvqRRI+Iv87SuF1W6ErINzYw==}
+    engines: {node: '>=6.9.0'}
+
   '@babel/helper-string-parser@8.0.0':
     resolution: {integrity: sha512-6mJgmFFFIIO82vvoLt9XtRC7/TkzXfts1t/SpRX4IHSzMgqoPYCWesVu1udUPUWioAE/2fcG6WuI8zrkE1gwrg==}
     engines: {node: ^22.18.0 || >=24.11.0}
@@ -6550,6 +6583,10 @@ packages:
 
   '@babel/types@7.29.14':
     resolution: {integrity: sha512-UjI/dKmwJwT9pOszJitq2G6EObZPnsZUfdCr92z2TlF3EZK9J3EdfOKUrCzHl6wFthbzwhzl1Soc/UIwxRiq6w==}
+    engines: {node: '>=6.9.0'}
+
+  '@babel/types@7.29.7':
+    resolution: {integrity: sha512-4zBIxpPzowiZpusoFkyGVwakdRJUyuH5PxQ/PrqghfdFWWasvnCdPfQXHrenDai+gyLARulZjZowCOj6fjT4pA==}
     engines: {node: '>=6.9.0'}
 
   '@babel/types@8.0.4':
@@ -20340,10 +20377,10 @@ snapshots:
       '@babel/helper-compilation-targets': 7.29.7
       '@babel/helper-module-transforms': 7.29.7(@babel/core@7.29.7)
       '@babel/helpers': 7.29.7
-      '@babel/parser': 7.29.14
+      '@babel/parser': 7.29.7
       '@babel/template': 7.29.7
       '@babel/traverse': 7.29.8
-      '@babel/types': 7.29.14
+      '@babel/types': 7.29.7
       '@jridgewell/remapping': 2.3.5
       convert-source-map: 2.0.0
       debug: 4.4.3(supports-color@10.2.2)
@@ -20479,6 +20516,8 @@ snapshots:
 
   '@babel/helper-string-parser@7.29.14': {}
 
+  '@babel/helper-string-parser@7.29.7': {}
+
   '@babel/helper-string-parser@8.0.0': {}
 
   '@babel/helper-validator-identifier@7.29.7': {}
@@ -20505,7 +20544,7 @@ snapshots:
 
   '@babel/parser@7.29.7':
     dependencies:
-      '@babel/types': 7.29.14
+      '@babel/types': 7.29.7
 
   '@babel/parser@8.0.4':
     dependencies:
@@ -20641,6 +20680,11 @@ snapshots:
   '@babel/types@7.29.14':
     dependencies:
       '@babel/helper-string-parser': 7.29.14
+      '@babel/helper-validator-identifier': 7.29.7
+
+  '@babel/types@7.29.7':
+    dependencies:
+      '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
 
   '@babel/types@8.0.4':
@@ -25056,7 +25100,7 @@ snapshots:
       jiti: 2.7.0
       lightningcss: 1.32.0
       magic-string: 0.30.21
-      source-map-js: 1.2.2
+      source-map-js: 1.2.1
       tailwindcss: 4.3.3
 
   '@tailwindcss/oxide-android-arm64@4.3.3':
@@ -32475,7 +32519,7 @@ snapshots:
       rolldown: 1.2.16
       rolldown-plugin-dts: 0.13.14(@typescript/native-preview@7.0.0-dev.20260630.1)(rolldown@1.2.16)(typescript@6.0.3)
       semver: 7.8.5
-      tinyexec: 1.5.1
+      tinyexec: 1.2.4
       tinyglobby: 0.2.17
       unconfig: 7.5.0
     optionalDependencies:

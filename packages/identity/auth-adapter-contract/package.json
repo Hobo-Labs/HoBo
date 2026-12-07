@@ -33,5 +33,8 @@
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../../vitest.config.ts test/",
 		"test:unit": "vitest run --config ../../../vitest.config.ts test/"
+	},
+	"dependencies": {
+		"@hobo/core": "workspace:*"
 	}
 }

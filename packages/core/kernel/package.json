@@ -16,6 +16,14 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./json": {
+			"types": "./dist/json.d.ts",
+			"default": "./dist/json.js"
+		},
+		"./json-value": {
+			"types": "./dist/json-value.d.ts",
+			"default": "./dist/json-value.js"
+		},
 		"./job": {
 			"types": "./dist/ports/job.d.ts",
 			"default": "./dist/ports/job.js"

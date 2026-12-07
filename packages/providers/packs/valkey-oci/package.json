@@ -18,6 +18,7 @@
 		"access": "public"
 	},
 	"dependencies": {
+		"@hobo/core": "workspace:*",
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/packs-framework": "workspace:*",

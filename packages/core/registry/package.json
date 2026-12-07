@@ -22,6 +22,7 @@
 	},
 	"dependencies": {
 		"@hobo/control-plane": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/identity-core": "workspace:*"
 	},
 	"description": "HoBo Registry catalog service: wraps the @hobo/control-plane registry catalog engine and adds bundle-manifest ingest (registry.BundleImported facts), fail-closed signature/provenance verification over the @hobo/identity-core issuer surface, and a deterministic in-memory bundle search index.",

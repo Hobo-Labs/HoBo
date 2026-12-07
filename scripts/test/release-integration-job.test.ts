@@ -220,7 +220,11 @@ describe("release integration pull-request and merge-queue lane", () => {
 	it("runs four hosted shards with bash-derived one-based indexes everywhere it is shimmed", () => {
 		for (const [label, workflow, id] of integrationJobs) {
 			const entry = job(workflow, id);
-			assert.equal(entry.runsOn, "ubuntu-24.04", label);
+			assert.equal(
+				entry.runsOn,
+				workflow === pr ? "ubuntu-26.04" : "ubuntu-24.04",
+				label,
+			);
 			assert.equal(entry.timeout, 20, label);
 			assert.deepEqual(entry.shards, [0, 1, 2, 3], label);
 			const build = namedStep(entry, "Build HoBo integration dependencies");
