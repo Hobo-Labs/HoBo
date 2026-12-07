@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
+import { DOCKER_ROUTED_RUNS_ON } from "../../../../../scripts/checks/lint-actions.ts";
 import { evaluateExpression } from "../../../../../scripts/ci/attested-jobs.mts";
 
 const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
@@ -160,9 +161,7 @@ describe("CI deps image push scope", () => {
 		// PR validation follows the chosen fleet or hosted runner; the publisher
 		// alone promotes the box's image after a green main run.
 		expect(depsJob.if).toContain("github.event_name == 'pull_request'");
-		expect(depsJob["runs-on"]).toBe(
-			"${{ needs.route.outputs.runner == 'ubuntu-24.04' && 'ubuntu-26.04' || needs.route.outputs.runner }}",
-		);
+		expect(depsJob["runs-on"]).toBe(DOCKER_ROUTED_RUNS_ON);
 		expect(depsJob.if).toContain("needs.route.result == 'success'");
 		expect(job["runs-on"]).not.toContain("needs.route.outputs.runner");
 		expect(job["runs-on"]).toBe("ubuntu-26.04");
@@ -200,6 +199,8 @@ describe("CI deps image push scope", () => {
 		expect(selected("fleet", "hobo", "hobo-local-host")).toBe("hobo");
 		expect(selected("fleet", "hobo", "")).toBe("hobo");
 		expect(selected("github", "ubuntu-24.04", "")).toBe("ubuntu-26.04");
+		expect(selected("boat", "boat", "")).toBe("ubuntu-26.04");
+		expect(selected("fleet", "hobo-trunk", "")).toBe("hobo-trunk");
 		expect(selected("local", "hobo-local-host", "")).toBe("hobo-local-host");
 		expect(selected("", "", "")).toBe("");
 		expect(depsJob.needs).toEqual(["route"]);

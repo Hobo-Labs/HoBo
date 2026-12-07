@@ -314,7 +314,7 @@ const TRUNK_RUNS_ON =
 
 const ROUTED_RUNS_ON = "${{ needs.route.outputs.runner }}";
 export const DOCKER_ROUTED_RUNS_ON =
-	"${{ needs.route.outputs.runner == 'ubuntu-24.04' && 'ubuntu-26.04' || needs.route.outputs.runner }}";
+	"${{ contains(fromJSON('[\"ubuntu-24.04\",\"boat\"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}";
 const DATA_LIVE_RUNS_ON =
 	"${{ needs.route.outputs.runner == 'hobo' && 'ubuntu-24.04' || needs.route.outputs.runner }}";
 

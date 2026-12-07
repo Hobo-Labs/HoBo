@@ -46,12 +46,38 @@ type WorkflowJob = Readonly<{
 	mintsToken: boolean;
 }>;
 
-const TOKEN_GRANT = /^ {2}(?:attestations|id-token): write$/mu;
-
 function workflowGrantsToken(text: string): boolean {
+	if (/^permissions: write-all\b/mu.test(text)) return true;
 	const permissions = /^permissions:\n((?: {2}.+\n)+)/mu.exec(text)?.[1] ?? "";
-	return TOKEN_GRANT.test(permissions);
+	return /^ {2}(?:attestations|id-token): write\b/mu.test(permissions);
 }
+
+type CiConfig = Readonly<{
+	runnerRouting: Readonly<{
+		labels: Readonly<Record<string, string>>;
+		externalPools?: readonly Readonly<{ labels: readonly string[] }>[];
+	}>;
+	integrations?: readonly Readonly<{ runsOn?: readonly string[] }>[];
+}>;
+
+const ciConfig = JSON.parse(
+	readFileSync(join(ROOT, ".hobo/ci.json"), "utf8"),
+) as CiConfig;
+const ROUTE_LABELS: readonly string[] = [
+	...new Set([
+		HOSTED_FALLBACK_RUNNER,
+		...Object.values(ciConfig.runnerRouting.labels),
+		...(ciConfig.runnerRouting.externalPools ?? []).flatMap(
+			(pool) => pool.labels,
+		),
+		...(ciConfig.integrations ?? []).flatMap(
+			(integration) => integration.runsOn ?? [],
+		),
+	]),
+];
+const DOCKER_ROUTE_MAPPED = JSON.parse(
+	/fromJSON\('(\[[^']*\])'\)/u.exec(DOCKER_ROUTED_RUNS_ON)?.[1] ?? "[]",
+) as readonly string[];
 
 function jobsOf(workflow: string, text: string): WorkflowJob[] {
 	const jobs = text.split(/^jobs:\n/mu)[1] ?? "";
@@ -70,7 +96,8 @@ function jobsOf(workflow: string, text: string): WorkflowJob[] {
 				.join(", ");
 			const ownPermissions = /^ {4}permissions:/mu.test(block);
 			const mintsToken =
-				/^ {6}(?:attestations|id-token): write$/mu.test(block) ||
+				/^ {6}(?:attestations|id-token): write\b/mu.test(block) ||
+				/^ {4}permissions: write-all\b/mu.test(block) ||
 				(inherited && !ownPermissions);
 			return {
 				workflow,
@@ -84,17 +111,23 @@ function jobsOf(workflow: string, text: string): WorkflowJob[] {
 		.filter((job) => job.id !== "");
 }
 
-function reachableLabels(runsOn: string): string[] {
-	if (runsOn === DOCKER_ROUTED_RUNS_ON) return [BOX_FREE_HOSTED_RUNS_ON];
+function reachableLabels(declared: string): string[] {
+	const runsOn = declared.replace(/\s+#.*$/u, "").trim();
+	if (runsOn === DOCKER_ROUTED_RUNS_ON)
+		return [
+			...new Set(
+				ROUTE_LABELS.map((label) =>
+					DOCKER_ROUTE_MAPPED.includes(label) ? BOX_FREE_HOSTED_RUNS_ON : label,
+				),
+			),
+		];
 	if (runsOn.startsWith("${{"))
 		return [
 			...new Set([
 				...[...runsOn.matchAll(/'([\w.-]+)'/gu)].flatMap((match) =>
 					match[1] === undefined ? [] : [match[1]],
 				),
-				...(/outputs\.(?:shard_)?runner\b/u.test(runsOn)
-					? [HOSTED_FALLBACK_RUNNER]
-					: []),
+				...(/outputs\.\w*runner\b/u.test(runsOn) ? ROUTE_LABELS : []),
 			]),
 		];
 	return runsOn
@@ -183,7 +216,7 @@ describe("local pool and Docker-dependent jobs", () => {
 		const boxLabels = new Set<string>(JOB_MATCHERS.local.labelsAny);
 		const guarded = allJobs.filter(
 			(job) =>
-				job.runsOn !== "" &&
+				!/^ {4}uses: /mu.test(job.body) &&
 				((job.mintsToken &&
 					!/outputs\.(?:shard_)?runner\b/u.test(job.runsOn)) ||
 					(NEEDS_DOCKER.test(expanded(job.body)) &&
@@ -205,6 +238,13 @@ describe("local pool and Docker-dependent jobs", () => {
 			assert.ok(ids.includes(expected), `${expected} not detected`);
 		assert.deepEqual(
 			guarded
+				.filter((job) => reachableLabels(job.runsOn).length === 0)
+				.map((job) => `${job.workflow}#${job.id}: ${job.runsOn}`),
+			[],
+			"a guarded job whose runner labels this test cannot read",
+		);
+		assert.deepEqual(
+			guarded
 				.filter(
 					(job) =>
 						reachableLabels(job.runsOn).some((label) => boxLabels.has(label)) &&
@@ -216,6 +256,11 @@ describe("local pool and Docker-dependent jobs", () => {
 		for (const id of Object.keys(BOX_LABEL_EXPOSURE))
 			assert.ok(ids.includes(id), `${id} no longer needs an exposure reason`);
 		assert.ok(!boxLabels.has(BOX_FREE_HOSTED_RUNS_ON));
+		assert.deepEqual(
+			[...DOCKER_ROUTE_MAPPED].sort(),
+			[...boxLabels].sort(),
+			"the Docker route expression maps every label the local pool serves",
+		);
 	});
 
 	it("reads every form a runs-on label can take", () => {
@@ -229,18 +274,40 @@ describe("local pool and Docker-dependent jobs", () => {
 				"${{ needs.relay-x.result == 'success' && needs.relay-x.outputs.runner || 'ubuntu-24.04' }}",
 			).includes("ubuntu-24.04"),
 		);
-		assert.deepEqual(reachableLabels("${{ needs.route.outputs.runner }}"), [
-			HOSTED_FALLBACK_RUNNER,
+		assert.deepEqual(
+			reachableLabels("${{ needs.route.outputs.runner }}"),
+			ROUTE_LABELS,
+		);
+		assert.ok(ROUTE_LABELS.includes(HOSTED_FALLBACK_RUNNER));
+		assert.ok(ROUTE_LABELS.includes("boat"));
+		assert.deepEqual(
+			reachableLabels("${{ needs.route.outputs.box_runner }}"),
+			ROUTE_LABELS,
+		);
+		const dockerRoute = reachableLabels(DOCKER_ROUTED_RUNS_ON);
+		assert.ok(dockerRoute.includes(BOX_FREE_HOSTED_RUNS_ON));
+		for (const label of JOB_MATCHERS.local.labelsAny)
+			assert.ok(!dockerRoute.includes(label), label);
+		assert.deepEqual(reachableLabels("ubuntu-24.04 # hosted"), [
+			"ubuntu-24.04",
 		]);
-		assert.deepEqual(reachableLabels(DOCKER_ROUTED_RUNS_ON), [
-			BOX_FREE_HOSTED_RUNS_ON,
-		]);
+		assert.deepEqual(reachableLabels("${{ matrix.label }}"), []);
 		const [job] = jobsOf(
 			"w.yml",
 			"permissions:\n  id-token: write\njobs:\n  a:\n    runs-on:\n      - ubuntu-24.04\n",
 		);
 		assert.equal(job?.runsOn, "ubuntu-24.04");
 		assert.equal(job?.mintsToken, true);
+		const [writeAll] = jobsOf(
+			"w.yml",
+			"jobs:\n  a:\n    runs-on: ubuntu-26.04\n    permissions: write-all\n",
+		);
+		assert.equal(writeAll?.mintsToken, true);
+		const [commented] = jobsOf(
+			"w.yml",
+			"jobs:\n  a:\n    runs-on: ubuntu-26.04\n    permissions:\n      id-token: write # sign\n",
+		);
+		assert.equal(commented?.mintsToken, true);
 	});
 
 	it("leaves ordinary single-label hosted jobs to the local pool", () => {

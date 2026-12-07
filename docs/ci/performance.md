@@ -765,7 +765,9 @@ Biome-formatted (`pnpm run lint:code`).
 Every routed workflow starts with a **Route runners** job on a GitHub-hosted
 machine. The run's jobs ask for the label it chose: the fleet (`hobo`, or
 `hobo-trunk` for trunk events) while it is taking jobs, an enrolled local box
-(`hobo-local-host`) when it is not, and `ubuntu-24.04` when neither is. A
+(`hobo-local-host`) when it is not, and `ubuntu-24.04` when neither is (the
+Docker-dependent routed jobs ask for `ubuntu-26.04` instead, a label the box's
+Docker-less local pool never serves; see the [release pipelines](../release/pipelines.md)). A
 backend is taking jobs when a runner took a job for its label in the last 15
 minutes, no such job has waited 120 seconds, none it took in the last hour
 had, and fewer than 4 are waiting. The hour is deliberate: the probe is one

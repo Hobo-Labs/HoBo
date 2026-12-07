@@ -11,7 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
-import { lintActionsRepository } from "../scripts/checks/lint-actions.ts";
+import {
+	DOCKER_ROUTED_RUNS_ON,
+	lintActionsRepository,
+} from "../scripts/checks/lint-actions.ts";
 
 const template = await readFile(
 	new URL(
@@ -311,8 +314,7 @@ const routedRunsOn = "${{ needs.route.outputs.runner }}";
 /** The main gate's shards: the plan job's second ask, then the run's route, then GitHub-hosted. */
 const shardRunsOn =
 	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
-const dockerRoutedRunsOn =
-	"${{ needs.route.outputs.runner == 'ubuntu-24.04' && 'ubuntu-26.04' || needs.route.outputs.runner }}";
+const dockerRoutedRunsOn = DOCKER_ROUTED_RUNS_ON;
 const dockerRoutedJobs: ReadonlySet<string> = new Set([
 	"release-hobo.yml:  release-contract:",
 	"hobo-ci.yml:  ci-runner-image:",
