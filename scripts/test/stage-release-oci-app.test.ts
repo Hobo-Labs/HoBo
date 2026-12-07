@@ -22,6 +22,7 @@ import {
 	moveExtractedPackageDir,
 	RELEASE_OCI_STAGE_SPECS,
 	releaseOciAffectedImageIds,
+	releaseOciBundleArgs,
 	releaseOciDeployArgs,
 	releaseOciDockerignore,
 	releaseOciDockerignoreExcludes,
@@ -112,6 +113,55 @@ describe("release OCI app staging", () => {
 			buildFilter,
 			appPath: "app",
 		});
+	});
+
+	it.each([
+		["hobo-codegen", ["dist/cli.js"], ["@bufbuild/protoc-gen-es"]],
+		["hobo-ci-serve", ["dist/main.js"], undefined],
+		["hobo-cli", ["dist/bin/hobo.js", "dist/bin/hobo-mcp.js"], undefined],
+	])("bundles %s from its entry points", (imageId, entries, runtime) => {
+		const spec = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
+			([id]) => id === imageId,
+		)?.[1];
+		expect(spec).toMatchObject({
+			bundle: runtime === undefined ? { entries } : { entries, runtime },
+		});
+	});
+
+	it("passes a bundle's entries and run-time packages to the bundler", () => {
+		expect(
+			releaseOciBundleArgs("/repo", "tools/schema-tools", "/stage/app", {
+				entries: ["dist/cli.js"],
+				runtime: ["@bufbuild/protoc-gen-es"],
+			}),
+		).toEqual([
+			"--experimental-strip-types",
+			"--no-warnings",
+			"/repo/scripts/release/bundle-workspace-app.mts",
+			"tools/schema-tools",
+			"/stage/app",
+			"--entry",
+			"dist/cli.js",
+			"--runtime",
+			"@bufbuild/protoc-gen-es",
+		]);
+	});
+
+	it("hands the bundler the SDK overlay when the image has one", () => {
+		expect(
+			releaseOciBundleArgs(
+				"/repo",
+				"apps/cli",
+				"/stage/app",
+				{ entries: ["dist/bin/hobo.js"] },
+				"/stage/.sdk-overlay-x",
+			).slice(-4),
+		).toEqual([
+			"--entry",
+			"dist/bin/hobo.js",
+			"--overlay",
+			"/stage/.sdk-overlay-x",
+		]);
 	});
 
 	it("limits every deploy to the build host architecture", () => {
