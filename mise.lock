@@ -56,36 +56,43 @@ specifiers = ["0.14.0"]
 
 [tools.cue."platforms.linux-arm64"]
 checksum = "sha256:f987b1f8cba359973a3050ac276d01e29162cda1de6a4ddb135ff6186bfa6f02"
+checksum_source = "mise-versions"
 url = "https://github.com/cue-lang/cue/releases/download/v0.14.0/cue_v0.14.0_linux_arm64.tar.gz"
 url_api = "https://api.github.com/repos/cue-lang/cue/releases/assets/278444698"
 
 [tools.cue."platforms.linux-arm64-musl"]
 checksum = "sha256:f987b1f8cba359973a3050ac276d01e29162cda1de6a4ddb135ff6186bfa6f02"
+checksum_source = "mise-versions"
 url = "https://github.com/cue-lang/cue/releases/download/v0.14.0/cue_v0.14.0_linux_arm64.tar.gz"
 url_api = "https://api.github.com/repos/cue-lang/cue/releases/assets/278444698"
 
 [tools.cue."platforms.linux-x64"]
 checksum = "sha256:5733fe3a138eaacf8f8298f22c568e3ad55b3141971c1be9151906217fc2ee6a"
+checksum_source = "mise-versions"
 url = "https://github.com/cue-lang/cue/releases/download/v0.14.0/cue_v0.14.0_linux_amd64.tar.gz"
 url_api = "https://api.github.com/repos/cue-lang/cue/releases/assets/278444696"
 
 [tools.cue."platforms.linux-x64-musl"]
 checksum = "sha256:5733fe3a138eaacf8f8298f22c568e3ad55b3141971c1be9151906217fc2ee6a"
+checksum_source = "mise-versions"
 url = "https://github.com/cue-lang/cue/releases/download/v0.14.0/cue_v0.14.0_linux_amd64.tar.gz"
 url_api = "https://api.github.com/repos/cue-lang/cue/releases/assets/278444696"
 
 [tools.cue."platforms.macos-arm64"]
 checksum = "sha256:9f1a88e2ccabe12f24bbd3934ab8a487ccfa78df2aae1183b9b39c26bded9a7a"
+checksum_source = "mise-versions"
 url = "https://github.com/cue-lang/cue/releases/download/v0.14.0/cue_v0.14.0_darwin_arm64.tar.gz"
 url_api = "https://api.github.com/repos/cue-lang/cue/releases/assets/278444695"
 
 [tools.cue."platforms.macos-x64"]
 checksum = "sha256:bcbe7d6c2139f6b116945112c17687a25cf60a36deef4f3d5af873bc7e4260bf"
+checksum_source = "mise-versions"
 url = "https://github.com/cue-lang/cue/releases/download/v0.14.0/cue_v0.14.0_darwin_amd64.tar.gz"
 url_api = "https://api.github.com/repos/cue-lang/cue/releases/assets/278444697"
 
 [tools.cue."platforms.windows-x64"]
 checksum = "sha256:9041f014820924e4fde7bb2c295f4da63e9ad6590f92d73e6c4bc37abe5f2077"
+checksum_source = "mise-versions"
 url = "https://github.com/cue-lang/cue/releases/download/v0.14.0/cue_v0.14.0_windows_amd64.zip"
 url_api = "https://api.github.com/repos/cue-lang/cue/releases/assets/278444694"
 
@@ -162,36 +169,43 @@ specifiers = ["10.33.4"]
 
 [tools.pnpm."platforms.linux-arm64"]
 checksum = "sha256:d29649c7380b5cd522f574208fbd35335846686498f45004604d3f5b8658b5cb"
+checksum_source = "mise-versions"
 url = "https://github.com/pnpm/pnpm/releases/download/v10.33.4/pnpm-linux-arm64"
 url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/413534380"
 
 [tools.pnpm."platforms.linux-arm64-musl"]
 checksum = "sha256:d29649c7380b5cd522f574208fbd35335846686498f45004604d3f5b8658b5cb"
+checksum_source = "mise-versions"
 url = "https://github.com/pnpm/pnpm/releases/download/v10.33.4/pnpm-linux-arm64"
 url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/413534380"
 
 [tools.pnpm."platforms.linux-x64"]
 checksum = "sha256:ff1795595535a10d0dfe327303f3dd02377be141190b1f5756de68edde2cf813"
+checksum_source = "mise-versions"
 url = "https://github.com/pnpm/pnpm/releases/download/v10.33.4/pnpm-linux-x64"
 url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/413534376"
 
 [tools.pnpm."platforms.linux-x64-musl"]
 checksum = "sha256:ff1795595535a10d0dfe327303f3dd02377be141190b1f5756de68edde2cf813"
+checksum_source = "mise-versions"
 url = "https://github.com/pnpm/pnpm/releases/download/v10.33.4/pnpm-linux-x64"
 url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/413534376"
 
 [tools.pnpm."platforms.macos-arm64"]
 checksum = "sha256:7aae186a04e1ffaa0047d43cd07d68a98dec303304f28be52234ba955d26c671"
+checksum_source = "mise-versions"
 url = "https://github.com/pnpm/pnpm/releases/download/v10.33.4/pnpm-macos-arm64"
 url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/413534374"
 
 [tools.pnpm."platforms.macos-x64"]
 checksum = "sha256:3b0c97b9f794cdda293949a8ee0e0151ca08f512f4a832408386221c7c73eec6"
+checksum_source = "mise-versions"
 url = "https://github.com/pnpm/pnpm/releases/download/v10.33.4/pnpm-macos-x64"
 url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/413534373"
 
 [tools.pnpm."platforms.windows-x64"]
 checksum = "sha256:3268b2f29defe0dce8a3a26c0ef01488f0d4aa4872923173186ef618ab7d68ef"
+checksum_source = "mise-versions"
 url = "https://github.com/pnpm/pnpm/releases/download/v10.33.4/pnpm-win-x64.exe"
 url_api = "https://api.github.com/repos/pnpm/pnpm/releases/assets/413534378"
 
