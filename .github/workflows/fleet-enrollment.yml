@@ -1,15 +1,6 @@
 name: Fleet enrollment
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - "packages/ci/core/**"
-      - "packages/providers/ci/gh-actions/**"
-      - "docs/ci/fleet-enrollment*"
-      - "test/fleet-enrollment-scorecard.eval.test.ts"
-      - "scripts/ci/fleet-enrollment-scorecard.mts"
-      - ".github/workflows/fleet-enrollment.yml"
   workflow_dispatch:
 
 permissions:

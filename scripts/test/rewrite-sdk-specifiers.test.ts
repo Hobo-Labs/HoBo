@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { decode, encode } from "@jridgewell/sourcemap-codec";
 import { describe, expect, it } from "vitest";
 import {
-	loadReleaseHoboPullRequestPathFilters,
+	loadReleasePathFilters,
 	pathMatchesReleaseHoboFilter,
 } from "../lib/release-path-filters.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
@@ -73,7 +73,7 @@ describe("stage-sdk-artifacts", () => {
 		}
 	});
 	it("runs release checks when the specifier rewrite changes", () => {
-		const filters = loadReleaseHoboPullRequestPathFilters(
+		const filters = loadReleasePathFilters(
 			join(import.meta.dirname, "..", ".."),
 		);
 		expect(
