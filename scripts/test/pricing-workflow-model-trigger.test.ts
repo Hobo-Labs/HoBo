@@ -545,7 +545,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.equal(models.needs.java, true);
 	assert.ok(
 		models.script.includes(
-			"export JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2\n",
+			'export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=$LANE_TMP"\n',
 		),
 	);
 	assert.equal(emulator.needs.docker, true);
