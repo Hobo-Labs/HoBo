@@ -99,6 +99,7 @@ models=(
   packages/runtime/core/model/check-messaging-scope-startup.mts
   packages/runtime/core/model/check-messaging-operation-timer.mts
   packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
+  packages/runtime/core/model/check-topic-host-composition.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
