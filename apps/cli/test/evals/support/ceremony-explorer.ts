@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	constants,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -19,6 +26,10 @@ import { z } from "zod";
 import type { JsonObject } from "../../../src/json.js";
 import { composeHoboMcp } from "../../../src/mcp-serve.js";
 import { localOperatorAuth, serveMcpStdio } from "../../../src/mcp-stdio.js";
+import {
+	type OwnerWriteGuardPlatform,
+	ownerWriteGuard,
+} from "../../../src/owner-write-guard.js";
 import { copiedSession, startFakeInfisical } from "./fake-infisical-api.js";
 import { fakeNeon, fakeVercel, fakeVercelCli } from "./fake-providers.js";
 import { startTlsWorld } from "./tls-world.js";
@@ -47,6 +58,11 @@ export function explorerEnvironment(host: {
 	};
 }
 
+const UNSYNCED_GUARD: OwnerWriteGuardPlatform = {
+	noFollow: constants.O_NOFOLLOW,
+	sync: () => undefined,
+};
+const SCRATCH = existsSync("/dev/shm") ? "/dev/shm" : tmpdir();
 const REPO = fileURLToPath(new URL("../../../../../", import.meta.url));
 const LIVE_HOST = {
 	roots: { listChanged: true },
@@ -97,7 +113,7 @@ export async function runSchedule(
 	const api = await startFakeInfisical("org-1");
 	api.seedJournalFleet();
 	const vercelCli = fakeVercelCli(
-		mkdtempSync(path.join(tmpdir(), "hobo-explore-vercel-")),
+		mkdtempSync(path.join(SCRATCH, "hobo-explore-vercel-")),
 		path.join(
 			REPO,
 			"packages",
@@ -115,7 +131,7 @@ export async function runSchedule(
 		"api.vercel.com": vercel.handle,
 		"neon.new": neon.handle,
 	});
-	const config = mkdtempSync(path.join(tmpdir(), "hobo-explore-"));
+	const config = mkdtempSync(path.join(SCRATCH, "hobo-explore-"));
 	for (const where of new Set([REPO, process.cwd()])) {
 		const locator = secretStoreLocatorPath(where, { XDG_CONFIG_HOME: config });
 		mkdirSync(path.dirname(locator), { recursive: true });
@@ -143,6 +159,7 @@ export async function runSchedule(
 	const wire: WireMessage[] = [];
 	const secrets: string[] = [];
 	const story: string[] = [];
+	const retryWaits: number[] = [];
 	const clock = virtualClock();
 	const owner = { ...schedule };
 	let vercelActed = Promise.withResolvers<void>();
@@ -156,6 +173,11 @@ export async function runSchedule(
 			projectDir: config,
 			remote: true,
 			clock,
+			retrySleep: async (ms) => {
+				retryWaits.push(ms);
+			},
+			ownerWriteGuardFor: (scope, project) =>
+				ownerWriteGuard(scope, project, UNSYNCED_GUARD),
 		});
 		const serving = serveMcpStdio({
 			server: composed.server,
@@ -347,6 +369,7 @@ export async function runSchedule(
 		secrets,
 		blocked: world.blocked,
 		story,
+		retryWaits,
 	};
 }
 
@@ -360,6 +383,8 @@ export function expectedOutcome(
 	schedule: Schedule,
 	run: Awaited<ReturnType<typeof runSchedule>>,
 ): boolean {
+	if (schedule.infisicalFault === "503" && !run.retryWaits.includes(500))
+		return false;
 	const reached = check(REACHES_FRONTIER, run.events).holds;
 	if (schedule.denyVercel === 0) return reached;
 	const result = run.events.filter((event) => event.kind === "result").at(-1);
