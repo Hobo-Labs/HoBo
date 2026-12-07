@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
+import { DOCKER_ROUTED_RUNS_ON } from "../checks/lint-actions.ts";
 import { depsContextPaths } from "../lib/deps-key.mts";
 
 const WORKER_STORAGE_FS =
@@ -540,7 +541,7 @@ describe("CI deps workflow contract", () => {
 			job,
 			"if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}",
 		);
-		includes(job, "    runs-on: ${{ needs.route.outputs.runner }}");
+		includes(job, `    runs-on: ${DOCKER_ROUTED_RUNS_ON}\n`);
 		includes(workflow, "box_runner: ${{ steps.route.outputs.box_runner }}");
 		includes(
 			job,
