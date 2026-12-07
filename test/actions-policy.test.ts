@@ -14,10 +14,12 @@ import { onTestFinished, test } from "vitest";
 import {
 	gateRelayIf,
 	gateRelayRunsOn,
+	HOSTED_RELAY_LABELS,
 	lintActionsRepository,
 	relayIf,
 	relayRunsOn,
 } from "../scripts/checks/lint-actions.ts";
+import { loadLanes, plan } from "../scripts/ci/ci-lanes.mts";
 
 const template = await readFile(
 	new URL(
@@ -84,42 +86,46 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		return lines.slice(start, end === -1 ? lines.length : end).join("\n");
 	};
 
-	for (const job of ["main-gate", "pr_gate_validation"]) {
-		const text = jobText(job);
-		assert.match(
-			text,
-			/- name: CI runner image contract \(manifest\)\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import tsx --test scripts\/test\/ci-runner-image-contract\.test\.ts/u,
-			`${job} runs the runner image contract`,
-		);
-		assert.match(
-			text,
-			/- name: Assert CI fabric contract\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import tsx tools\/ci-guard\/bin\/assert-ci-contract\.ts/u,
-			`${job} asserts the CI fabric contract`,
-		);
-	}
+	const main = jobText("main-gate");
 	assert.match(
-		jobText("pr_gate_validation"),
-		/- name: CI runner image contract \(manifest\)\n[ \t]+if: github\.event_name == 'merge_group'/u,
+		main,
+		/- name: CI runner image contract \(manifest\)\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import tsx --test scripts\/test\/ci-runner-image-contract\.test\.ts/u,
+		"main-gate runs the runner image contract",
 	);
 	assert.match(
-		jobText("pr_gate_validation"),
-		/- name: Assert CI fabric contract\n[ \t]+if: github\.event_name == 'merge_group'/u,
+		main,
+		/- name: Assert CI fabric contract\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import tsx tools\/ci-guard\/bin\/assert-ci-contract\.ts/u,
+		"main-gate asserts the CI fabric contract",
 	);
-	// Pull requests only, and skipped there only for a signed local run the
-	// route job verified as covering this job by id.
+	const lane = (name: string) =>
+		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
+	const contract =
+		"node --import tsx --test scripts/test/ci-runner-image-contract.test.ts\n\tnode --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
+	const validation = await lane("pr-gate-validation.sh");
 	assert.ok(
-		jobText("ci-guard")
-			.split("\n")
-			.includes(
-				"    if: ${{ !cancelled() && needs.relay-ci-guard.result == 'success' }}",
-			),
+		validation.includes(
+			`if [ "$EVENT_NAME" = "merge_group" ]; then\n\t${contract}\nfi`,
+		),
+		"pr-gate-validation runs both contracts in merge groups",
 	);
+	assert.deepEqual(JSON.parse(await lane("pr-gate-validation.json")).events, [
+		"pull_request",
+		"merge_group",
+	]);
+	const guard = JSON.parse(await lane("ci-guard.json"));
+	assert.deepEqual(guard.events, ["pull_request"]);
+	assert.deepEqual(guard.jobs, ["ci-guard"]);
+	const guardScript = await lane("ci-guard.sh");
+	const scope = guardScript.indexOf("ci-guard.scope.sh");
+	assert.ok(scope >= 0, "ci-guard asks its scope first");
 	assert.ok(
-		jobText("relay-ci-guard")
-			.split("\n")
-			.includes(
-				"    if: ${{ !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') && github.event_name == 'pull_request' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"ci-guard\"')) }}",
-			),
+		guardScript.indexOf("ci-runner-image-contract.test.ts") > scope &&
+			guardScript.indexOf("tools/ci-guard/bin/assert-ci-contract.ts") > scope,
+		"ci-guard runs both contracts on pull requests",
+	);
+	assert.match(
+		await lane("ci-guard.scope.sh"),
+		/if \[ "\$\{EVENT_NAME:-\}" != "pull_request" \]; then\n[^\n]*\n {2}exit 78/u,
 	);
 });
 
@@ -141,17 +147,45 @@ function hostedPlaywrightPreflightWithInputs(withBlock: string): boolean {
 	);
 }
 
+function preflightInputs(block: string): string | undefined {
+	return block.match(
+		/- uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n((?: {10}[^\n]+\n)+)/u,
+	)?.[1];
+}
+
 function assertFabricShardHostedPlaywrightPreflight(
 	workflow: string,
 	job: string,
 ): void {
-	const block = fabricJobBlock(workflow, job);
-	const match = block.match(
-		/- uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n((?: {10}[^\n]+\n)+)/u,
-	);
+	const inputs = preflightInputs(fabricJobBlock(workflow, job));
 	assert.ok(
-		match?.[1] && hostedPlaywrightPreflightWithInputs(match[1]),
+		inputs && hostedPlaywrightPreflightWithInputs(inputs),
 		`${job} must run ci-runner-preflight with browser: "true" and save its Playwright cache`,
+	);
+}
+
+const LANE_BUCKET_BROWSER = new Map([
+	["lanes", "browser: ${{ matrix.bucket.browser }}"],
+	[
+		"lanes-privileged",
+		"browser: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].browser }}",
+	],
+]);
+const LANE_BUCKET_PREFLIGHT_BROWSER =
+	"browser: ${{ inputs.browser && 'true' || 'false' }}";
+
+function assertLaneBucketPlaywrightPreflight(
+	workflow: string,
+	laneBucket: string,
+	job: string,
+): void {
+	const inputs = preflightInputs(fabricJobBlock(laneBucket, "lane"));
+	assert.ok(
+		inputs?.includes(`          ${LANE_BUCKET_PREFLIGHT_BROWSER}\n`) &&
+			fabricJobBlock(workflow, job).includes(
+				`      ${LANE_BUCKET_BROWSER.get(job)}\n`,
+			),
+		`${job} must run ci-runner-preflight with the bucket's browser need`,
 	);
 }
 
@@ -169,8 +203,38 @@ test("Fabric workspace tests use a pinned Chromium or install one", async () => 
 	);
 	assert.doesNotMatch(workflow, /Decide Playwright install/u);
 	assert.doesNotMatch(workflow, /job-needs-playwright-browser\.mts/u);
-	for (const job of ["workspace_tests", "main_workspace_tests"])
-		assertFabricShardHostedPlaywrightPreflight(workflow, job);
+	assertFabricShardHostedPlaywrightPreflight(workflow, "main_workspace_tests");
+	const laneBucket = await readFile(
+		new URL("../.github/workflows/lane-bucket.yml", import.meta.url),
+		"utf8",
+	);
+	for (const job of LANE_BUCKET_BROWSER.keys())
+		assertLaneBucketPlaywrightPreflight(workflow, laneBucket, job);
+	const lanes = loadLanes(
+		new URL("../scripts/ci/lanes", import.meta.url).pathname,
+	);
+	assert.equal(
+		lanes.find(({ id }) => id === "workspace-tests")?.needs.browser,
+		true,
+	);
+	for (const event of ["pull_request", "merge_group"]) {
+		const planned = plan({
+			lanes,
+			event,
+			changed: null,
+			attestedJobs: [],
+			scope: () => ({ needed: true, reason: "planned" }),
+			targetSeconds: 240,
+			maxBuckets: 3,
+			cpus: 4,
+		});
+		const buckets = [...planned.buckets, ...planned.privileged];
+		const shards = buckets.filter(({ lanes }) =>
+			lanes.split(",").some((id) => id.startsWith("workspace-tests")),
+		);
+		assert.ok(shards.length > 0, event);
+		for (const bucket of shards) assert.equal(bucket.browser, true, event);
+	}
 	assert.match(
 		preflight,
 		/Save Playwright headless shell \(fallback\)[\s\S]*inputs\.save-playwright-cache == 'true'/u,
@@ -206,26 +270,56 @@ test("Fabric workspace Playwright preflight guard rejects missing browser or pre
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	for (const job of ["workspace_tests", "main_workspace_tests"]) {
-		const block = fabricJobBlock(workflow, job);
-		const browserOff = workflow.replace(
-			block,
-			block.replace('browser: "true"', 'browser: "false"'),
+	const laneBucket = await readFile(
+		new URL("../.github/workflows/lane-bucket.yml", import.meta.url),
+		"utf8",
+	);
+	const job = "main_workspace_tests";
+	const block = fabricJobBlock(workflow, job);
+	const browserOff = workflow.replace(
+		block,
+		block.replace('browser: "true"', 'browser: "false"'),
+	);
+	assert.throws(
+		() => assertFabricShardHostedPlaywrightPreflight(browserOff, job),
+		/ci-runner-preflight with browser: "true"/u,
+	);
+	const stepRemoved = workflow.replace(
+		block,
+		block.replace(
+			/ {6}- uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"\n {10}save-playwright-cache: "true"\n/,
+			"",
+		),
+	);
+	assert.throws(
+		() => assertFabricShardHostedPlaywrightPreflight(stepRemoved, job),
+		/ci-runner-preflight/u,
+	);
+	for (const [lane, browser] of LANE_BUCKET_BROWSER) {
+		const laneBlock = fabricJobBlock(workflow, lane);
+		assert.throws(
+			() =>
+				assertLaneBucketPlaywrightPreflight(
+					workflow.replace(
+						laneBlock,
+						laneBlock.replace(browser, 'browser: "false"'),
+					),
+					laneBucket,
+					lane,
+				),
+			/bucket's browser need/u,
 		);
 		assert.throws(
-			() => assertFabricShardHostedPlaywrightPreflight(browserOff, job),
-			/ci-runner-preflight with browser: "true"/u,
-		);
-		const stepRemoved = workflow.replace(
-			block,
-			block.replace(
-				/ {6}- uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"\n {10}save-playwright-cache: "true"\n/,
-				"",
-			),
-		);
-		assert.throws(
-			() => assertFabricShardHostedPlaywrightPreflight(stepRemoved, job),
-			/ci-runner-preflight/u,
+			() =>
+				assertLaneBucketPlaywrightPreflight(
+					workflow,
+					laneBucket.replace(
+						"- uses: $/.github/actions/ci-runner-preflight",
+						"- uses: $/.github/actions/pnpm-store",
+					),
+					lane,
+				),
+			/bucket's browser need/u,
 		);
 	}
 });
@@ -281,7 +375,9 @@ function relayed(
 	id: string,
 	condition: string,
 	steps: string,
-	request = "os: linux",
+	request = HOSTED_RELAY_LABELS.map(
+		([provider, label]) => `${provider}: ${label}`,
+	).join("\n      "),
 ): string {
 	const relay = `relay-${id}`;
 	return `  ${relay}:
@@ -390,13 +486,20 @@ jobs:
 	);
 });
 
+function withBlock(lines: readonly string[]): RegExp {
+	const escaped = lines.map(
+		(line) => ` {6}${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+	);
+	return new RegExp(`^ {4}with:\\n${escaped.join("\\n")}\\n?$`, "m");
+}
+
 test("every CI and release job runs on the runner its own pinned relay chose", async () => {
 	for (const file of [
 		"hobo-ci.yml",
+		"lane-bucket.yml",
 		"examples-e2e.yml",
 		"dev-env-smoke.yml",
 		"release-hobo.yml",
-		"release-hobo-pr.yml",
 		"pricing-ci.yml",
 		"release-pricing.yml",
 	]) {
@@ -434,9 +537,27 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
 				assert.match(
 					block,
-					/^ {4}with:\n {6}(?:os: linux|github: ubuntu-latest)\n?$/m,
+					file === "lane-bucket.yml"
+						? withBlock([
+								...HOSTED_RELAY_LABELS.map(
+									([provider, label]) =>
+										`${provider}: \${{ inputs.relay-os && '${label}' || '' }}`,
+								),
+								"github: ${{ inputs.relay-github }}",
+							])
+						: new RegExp(
+								`${withBlock(HOSTED_RELAY_LABELS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
+								"m",
+							),
 					at,
 				);
+				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
+				continue;
+			}
+			if (
+				/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/m.test(block)
+			) {
+				assert.equal(file, "hobo-ci.yml", at);
 				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
 				continue;
 			}
