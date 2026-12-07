@@ -693,6 +693,8 @@ not brokered. `src/credentials-opensesame.ts`. An invocation that runs no verb
 (`--help`, no verb, an unknown verb or option) needs no credential: it is answered
 without starting OpenSesame, composed with none.
 
+`hobo` registers the tsx loader for TypeScript bindle sources (`src/bindle.ts`) only when a verb runs, so `--help` and usage errors load neither tsx nor esbuild.
+
 `hobo-mcp` relaunches the same way (its tools run the same verbs), stdin and stdout
 passing through to the relaunched server, but only with `OPENSESAME_STORE_PASSWORD`
 in its environment: its stdin is the MCP stream, which OpenSesame would otherwise
