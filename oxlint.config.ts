@@ -1,33 +1,8 @@
 import { defineConfig } from "oxlint";
+import { NOT_LINTED_GLOBS } from "./scripts/lib/lint-scope.mts";
 
 export default defineConfig({
-	ignorePatterns: [
-		".agent/**",
-		".agents/**",
-		".claude/**",
-		".codex/**",
-		".continue/**",
-		".cursor/**",
-		".gemini/**",
-		".opencode/**",
-		".pi/**",
-		".roo/**",
-		".windsurf/**",
-		".hobo/**",
-		".impeccable/**",
-		".optimizexp/**",
-		".serena/**",
-		".tools/**",
-		".worktrees/**",
-		".github/skills/**",
-		"barebones/**",
-		"demo/**",
-		"external/**",
-		"tools/oxlint/anti-slop/**",
-		"**/_generated/**",
-		"**/dist/**",
-		"**/node_modules/**",
-	],
+	ignorePatterns: [...NOT_LINTED_GLOBS],
 	categories: { correctness: "off" },
 	jsPlugins: [
 		{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },

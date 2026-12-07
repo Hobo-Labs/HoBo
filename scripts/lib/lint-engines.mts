@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { defaultShards, type LintEngine } from "./lint-cache.mts";
+import { isLinted } from "./lint-scope.mts";
 
 const OXLINT_SOURCE = /\.(?:[cm]?[jt]s|[jt]sx|astro|vue|svelte)$/u;
 const BIOME_PROJECT_SCOPE =
@@ -10,7 +11,7 @@ const BIOME_PROJECT_SCOPE =
 const BIOME_CONFIG = /(?:^|\/)biome\.jsonc?$/u;
 
 const BIOME_SOURCE =
-	/\.(?:[cm]?[jt]s|[jt]sx|jsonc?|css|graphql|gql|html|astro|vue|svelte|svg)$/u;
+	/\.(?:[cm]?[jt]s|[jt]sx|jsonc|css|graphql|gql|html|astro|vue|svelte|svg)$/u;
 
 const UNIX_FINDING = /^(.+?):\d+:\d+: /u;
 const GITHUB_FINDING = /^::(?:error|warning) [^:]*?file=([^,:]+)/u;
@@ -49,7 +50,7 @@ export function slopEngine(
 			"node_modules/@oxlint/plugins/package.json",
 			...files.filter((file) => file.startsWith("tools/oxlint/")),
 		],
-		selects: (file) => OXLINT_SOURCE.test(file),
+		selects: (file) => OXLINT_SOURCE.test(file) && isLinted(file),
 		crossFile: false,
 		shards: defaultShards(),
 		command: (files) => [
@@ -91,7 +92,7 @@ export function biomeEngine(
 			".editorconfig",
 			"node_modules/@biomejs/biome/package.json",
 		],
-		selects: (file) => BIOME_SOURCE.test(file),
+		selects: (file) => BIOME_SOURCE.test(file) && isLinted(file),
 		crossFile: projectScoped,
 		shards: 1,
 		command: (files) => [

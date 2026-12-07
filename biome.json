@@ -2,21 +2,37 @@
 	"$schema": "https://biomejs.dev/schemas/2.5.2/schema.json",
 	"files": {
 		"includes": [
-			"packages/**",
-			"apps/**",
-			"tools/**",
-			"!tools/oxlint",
-			"scripts/**",
-			"test/**",
+			"**",
+			"!.agent",
+			"!.agents",
+			"!.claude",
+			"!.codex",
+			"!.continue",
+			"!.cursor",
+			"!.gemini",
+			"!.github/skills",
+			"!.opencode",
+			"!.pi",
+			"!.roo",
+			"!.windsurf",
+			"!.impeccable",
+			"!.optimizexp",
+			"!.serena",
+			"!.tools",
+			"!.worktrees",
 			"!test/output",
-			"examples/**",
-			"!**/dist",
-			"!**/node_modules",
-			"!**/generated",
-			"!**/_generated",
+			"!external",
+			"!examples/convex-swaghaus",
+			"!tools/oxlint/anti-slop",
+			"!scripts/test/fixtures/fleet-vocabulary",
+			"!**/.astro",
 			"!**/.hobo",
 			"!**/.wasp",
-			"!**/.astro",
+			"!**/dist",
+			"!**/node_modules",
+			"!**/_generated",
+			"!**/_generated-assets",
+			"!**/generated",
 			"!**/*.snap",
 			"!**/contracts/api.snapshot.d.ts",
 			"!**/*.json"
@@ -43,9 +59,16 @@
 	},
 	"overrides": [
 		{
-			"includes": ["examples/wasp-opensaas/**", "examples/convex-swaghaus/**"],
+			"includes": ["examples/wasp-opensaas/**"],
 			"formatter": {
 				"enabled": false
+			}
+		},
+		{
+			"includes": ["vitest.config.ts"],
+			"formatter": {
+				"indentStyle": "space",
+				"indentWidth": 2
 			}
 		}
 	]
