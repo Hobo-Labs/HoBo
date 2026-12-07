@@ -102,9 +102,17 @@ export function registerAlchemyRuntimeEffect(
 	}
 	const fingerprint = own(proof, "fingerprint");
 	const verify = own(proof, "verify");
-	let value: unknown;
+	let value: object;
 	try {
-		value = at(resource, captured);
+		const candidate = at(resource, captured);
+		if (
+			typeof candidate !== "object" ||
+			candidate === null ||
+			isProxy(candidate) ||
+			!isEffect(candidate)
+		)
+			throw new TypeError("alchemy_runtime_effect.invalid");
+		value = candidate;
 	} catch {
 		throw new TypeError("alchemy_runtime_effect.invalid");
 	}
@@ -112,11 +120,7 @@ export function registerAlchemyRuntimeEffect(
 		typeof fingerprint !== "string" ||
 		apply(regexpExec, /^sha256:[a-f0-9]{64}$/u, [fingerprint]) === null ||
 		typeof verify !== "function" ||
-		isProxy(verify) ||
-		typeof value !== "object" ||
-		value === null ||
-		isProxy(value) ||
-		!isEffect(value)
+		isProxy(verify)
 	)
 		throw new TypeError("alchemy_runtime_effect.invalid");
 	const previous: readonly CapturedAlchemyRuntimeEffect[] =
