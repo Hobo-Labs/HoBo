@@ -59,6 +59,21 @@ describe("scheduler component host", () => {
 			tag: "denied",
 			val: "unsupported",
 		});
+		host.revoke();
+		expect(await host.cron({ expr: "* * * * *" })).toEqual({
+			tag: "denied",
+			val: "unavailable",
+		});
+	});
+	it("denies a withdrawn grant before dispatch", async () => {
+		const every = vi.fn(accepted().every);
+		const verify = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+		const host = createSchedulerWitHost({ every }, { ...options, verify });
+		expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
+			tag: "denied",
+			val: "unavailable",
+		});
+		expect(every).not.toHaveBeenCalled();
 	});
 	it("treats exceptions and inconsistent provider results as uncertain", async () => {
 		const failing = createSchedulerWitHost(
