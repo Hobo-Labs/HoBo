@@ -1034,6 +1034,12 @@ The relay can route the `actions lock` job to a hobo-local runner that has no
 so the job installs the checksum-pinned `gh` 2.106.0 the main gate uses before
 it installs the extension, and skips that when `gh` is already on PATH.
 
+Some runners (celesto) use umask 002. A test fixture whose file modes or
+directory permissions it asserts, or which a permission check reads, sets
+them explicitly (`chmodSync`, `mkdirSync(..., { mode: 0o700 })`) rather than
+relying on the default umask: `scripts/test/oci-assemble.test.ts` and the
+ceremony explorer under `apps/cli/test/evals/support/` do.
+
 Hosted Fabric workspace shards pass `save-playwright-cache: true` on
 `matrix.shard == 0` only so parallel shards do not race on a cold Playwright
 browser cache save (the same pattern as Turbo cache save on shard 0).
