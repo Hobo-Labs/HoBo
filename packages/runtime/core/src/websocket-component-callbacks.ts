@@ -1,5 +1,6 @@
 import type * as Handler from "@hobo/runtime-wit/websocket-handler";
 import type * as Wit from "@hobo/runtime-wit/websocket";
+import { types } from "node:util";
 import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 import type { createWebSocketWitHost } from "./websocket-wit-host.js";
 
@@ -12,6 +13,8 @@ export interface WebSocketCallbackLimits {
 	readonly timeoutMs: number;
 }
 const encoder = new TextEncoder();
+const callbacksByHost = new WeakMap<object, object>();
+const hostsByCallbacks = new WeakMap<object, object>();
 const rejectionCodes: readonly Wit.RejectionCode[] = [
 	"invalid-argument",
 	"forbidden",
@@ -34,23 +37,25 @@ function knownOutcome(
 
 /* oxlint-disable anti-slop/no-runtime-typeof */
 function validHandler(handler: WebSocketComponentHandler): boolean {
-	return (
-		handler !== null &&
-		typeof handler === "object" &&
-		typeof handler.onOpen === "function" &&
-		typeof handler.onMessage === "function" &&
-		typeof handler.onClose === "function"
-	);
+	if (handler === null || typeof handler !== "object" || types.isProxy(handler))
+		return false;
+	for (const name of ["onOpen", "onMessage", "onClose"]) {
+		const field = Object.getOwnPropertyDescriptor(handler, name);
+		if (
+			!field ||
+			!Object.hasOwn(field, "value") ||
+			typeof field.value !== "function" ||
+			types.isProxy(field.value)
+		)
+			return false;
+	}
+	return true;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */
 
-export function createWebSocketComponentCallbacks(
-	host: ReturnType<typeof createWebSocketWitHost>,
-	handler: WebSocketComponentHandler,
+export function assertWebSocketCallbackLimits(
 	limits: WebSocketCallbackLimits,
-) {
-	if (!validHandler(handler))
-		throw new TypeError("Invalid WebSocket component handler");
+): void {
 	if (
 		!Number.isSafeInteger(limits.inFlight) ||
 		limits.inFlight < 1 ||
@@ -60,6 +65,18 @@ export function createWebSocketComponentCallbacks(
 		limits.timeoutMs > 300_000
 	)
 		throw new TypeError("Invalid WebSocket callback limits");
+}
+
+export function createWebSocketComponentCallbacks(
+	host: ReturnType<typeof createWebSocketWitHost>,
+	handler: WebSocketComponentHandler,
+	limits: WebSocketCallbackLimits,
+) {
+	if (!validHandler(handler))
+		throw new TypeError("Invalid WebSocket component handler");
+	assertWebSocketCallbackLimits(limits);
+	if (callbacksByHost.has(host))
+		throw new TypeError("WebSocket callback dispatcher already bound");
 	const boundary = createTimedOperationBoundary(
 		limits.inFlight,
 		limits.timeoutMs,
@@ -94,7 +111,7 @@ export function createWebSocketComponentCallbacks(
 		if (outcome.tag === "unknown") host.retire();
 		return host.isAvailable() ? outcome : { tag: "unknown" };
 	}
-	return Object.freeze({
+	const callbacks = Object.freeze({
 		onOpen(peer: Wit.Connection, metadata: Handler.OpenMetadata) {
 			if (
 				!bounded(metadata.path, 4096) ||
@@ -142,4 +159,20 @@ export function createWebSocketComponentCallbacks(
 			return dispatch(selected, "receive", () => onClose(selected, captured));
 		},
 	});
+	callbacksByHost.set(host, callbacks);
+	hostsByCallbacks.set(callbacks, host);
+	return callbacks;
+}
+
+export function ownsWebSocketComponentCallbacks(
+	host: ReturnType<typeof createWebSocketWitHost>,
+	callbacks: ReturnType<typeof createWebSocketComponentCallbacks>,
+): boolean {
+	return hostsByCallbacks.get(callbacks) === host;
+}
+
+export function hasWebSocketComponentCallbacks(
+	host: ReturnType<typeof createWebSocketWitHost>,
+): boolean {
+	return callbacksByHost.has(host);
 }

@@ -1142,3 +1142,6 @@ and, when attached, the component callback outcome. An attached or unknown
 admission has already upgraded the socket; the caller must handle rejected or
 uncertain callbacks and clean up that socket. `close` dispatches at most one
 close callback and releases the session after the callback settles or times out.
+When using `instantiateBindleWebSocketApplication`, pass its callbacks to
+`bindRivetWebSocketCallbacks(host, callbacks)`. Each host has one callback
+dispatcher, so all events share the same concurrency limit.

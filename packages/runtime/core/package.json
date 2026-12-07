@@ -32,6 +32,10 @@
 			"types": "./dist/bindle-websocket-component.d.ts",
 			"default": "./dist/bindle-websocket-component.js"
 		},
+		"./bindle-websocket-application": {
+			"types": "./dist/bindle-websocket-application.d.ts",
+			"default": "./dist/bindle-websocket-application.js"
+		},
 		"./durable-messaging-host": {
 			"types": "./dist/durable-messaging-host.d.ts",
 			"default": "./dist/durable-messaging-host.js"

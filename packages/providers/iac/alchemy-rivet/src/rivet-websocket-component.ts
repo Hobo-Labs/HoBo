@@ -1,6 +1,7 @@
 import type { UpgradeOptions, WebSocket } from "@alchemy.run/rivet";
 import {
 	createWebSocketComponentCallbacks,
+	ownsWebSocketComponentCallbacks,
 	type WebSocketCallbackLimits,
 	type WebSocketComponentHandler,
 } from "@hobo/runtime-core/websocket-component-callbacks";
@@ -18,8 +19,17 @@ export function bindRivetWebSocketComponent(
 	handler: WebSocketComponentHandler,
 	limits: WebSocketCallbackLimits,
 ) {
-	const sessions = bindRivetWebSocketSessions(host);
 	const callbacks = createWebSocketComponentCallbacks(host, handler, limits);
+	return bindRivetWebSocketCallbacks(host, callbacks);
+}
+
+export function bindRivetWebSocketCallbacks(
+	host: Host,
+	callbacks: ReturnType<typeof createWebSocketComponentCallbacks>,
+) {
+	if (!ownsWebSocketComponentCallbacks(host, callbacks))
+		throw new TypeError("WebSocket callbacks belong to a different host");
+	const sessions = bindRivetWebSocketSessions(host);
 	const closing = new WeakSet<WebSocket>();
 	const peerFor = (socket: WebSocket) => {
 		const connection = sessions.connectionFor(socket);

@@ -5,9 +5,9 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DurableObject } from "@alchemy.run/rivet";
 import * as Effect from "effect/Effect";
-import { createBindleWebSocketWitHost } from "../../../../../runtime/core/src/websocket-wit-host.js";
-import { instantiateBindleWebSocketAsync } from "../../../../../runtime/core/src/bindle-websocket-component.js";
-import { bindRivetWebSocketComponent } from "../../src/rivet-websocket-component.js";
+import { createBindleWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
+import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
+import { bindRivetWebSocketCallbacks } from "../../src/rivet-websocket-component.js";
 
 const require = createRequire(import.meta.url);
 const root = dirname(require.resolve("@alchemy.run/rivet/package.json"));
@@ -55,7 +55,7 @@ const instance = Effect.promise(async () => {
 	const digest = `sha256:${createHash("sha256")
 		.update(await readFile(join(dirname(componentDirectory), "guest.wasm")))
 		.digest("hex")}`;
-	const started = await instantiateBindleWebSocketAsync(host.wit, {
+	const started = await instantiateBindleWebSocketApplication(host, {
 		component: {
 			digest,
 			imports: ["hobo:websocket/sockets@0.1.0"],
@@ -65,17 +65,11 @@ const instance = Effect.promise(async () => {
 			candidate.digest === digest &&
 			candidate.instantiate === factory &&
 			selected === host.wit,
+		callbacks: { inFlight: 4, timeoutMs: 2000 },
 	});
 	if (started.status !== "started")
 		throw new Error(`WebSocket component startup: ${started.status}`);
-	const component = started.value;
-	const handler =
-		component["hobo:websocket/handler@0.1.0"] ?? component.handler;
-	if (!handler) throw new Error("WebSocket component handler is missing");
-	const sockets = bindRivetWebSocketComponent(host, handler, {
-		inFlight: 4,
-		timeoutMs: 2000,
-	});
+	const sockets = bindRivetWebSocketCallbacks(host, started.callbacks);
 	return {
 		fetch: Effect.gen(function* () {
 			const accepted = yield* sockets.accept(`connection-${++next}`, {

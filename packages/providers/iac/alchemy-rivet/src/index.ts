@@ -38,7 +38,10 @@ export {
 	bindRivetWebSocketSessions,
 	createRivetWebSocketSessions,
 } from "./rivet-websocket-sessions.js";
-export { bindRivetWebSocketComponent } from "./rivet-websocket-component.js";
+export {
+	bindRivetWebSocketCallbacks,
+	bindRivetWebSocketComponent,
+} from "./rivet-websocket-component.js";
 
 export type {
 	RivetDurableQueueBinding,
