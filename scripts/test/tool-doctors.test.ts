@@ -20,6 +20,10 @@ const CLEAN = {
 		output:
 			"configuration ━━━\n\n  i Migration results:\n  - /repo/biome.json: no migration needed.\n",
 	},
+	"sh -c git ls-files -z '*.cue' | xargs -0 cue fmt --check": {
+		status: 0,
+		output: "",
+	},
 };
 
 describe("tool doctors", () => {
@@ -27,6 +31,7 @@ describe("tool doctors", () => {
 		assert.deepEqual(runToolDoctors(TOOL_DOCTORS, runnerFor(CLEAN)), [
 			{ name: "pnpm doctor", problems: [] },
 			{ name: "biome migrate", problems: [] },
+			{ name: "cue fmt", problems: [] },
 		]);
 	});
 
@@ -65,6 +70,26 @@ describe("tool doctors", () => {
 		assert.deepEqual(outcomes[0], {
 			name: "pnpm doctor",
 			problems: ["WARN  global bin dir is not in PATH"],
+		});
+	});
+
+	it("names each CUE file that cue fmt would change", () => {
+		const outcomes = runToolDoctors(
+			TOOL_DOCTORS,
+			runnerFor({
+				...CLEAN,
+				"sh -c git ls-files -z '*.cue' | xargs -0 cue fmt --check": {
+					status: 1,
+					output: "schemas/a.cue\nschemas/b.cue\n",
+				},
+			}),
+		);
+		assert.deepEqual(outcomes[2], {
+			name: "cue fmt",
+			problems: [
+				"schemas/a.cue needs cue fmt",
+				"schemas/b.cue needs cue fmt",
+			],
 		});
 	});
 

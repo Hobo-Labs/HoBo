@@ -47,6 +47,17 @@ export const TOOL_DOCTORS: readonly ToolDoctor[] = [
 				.map((line) => line.replace(/\s*━+$/u, ""));
 		},
 	},
+	{
+		name: "cue fmt",
+		command: "sh",
+		args: ["-c", "git ls-files -z '*.cue' | xargs -0 cue fmt --check"],
+		problems: (output, status) =>
+			status === 0
+				? []
+				: nonEmptyLines(output)
+						.slice(0, 20)
+						.map((line) => `${line} needs cue fmt`),
+	},
 ];
 
 export const runToolDoctor: ToolDoctorRunner = (command, args) => {

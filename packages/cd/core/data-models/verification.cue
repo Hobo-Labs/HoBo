@@ -32,20 +32,21 @@ import (
 #Comparator:       "COMPARATOR_LT" | "COMPARATOR_LTE" | "COMPARATOR_GT" | "COMPARATOR_GTE"
 #Aggregation:      "AGGREGATION_MEAN" | "AGGREGATION_P50" | "AGGREGATION_P95" | "AGGREGATION_P99" | "AGGREGATION_MAX" | "AGGREGATION_SUM"
 #Direction:        "DIRECTION_HIGHER_IS_WORSE" | "DIRECTION_LOWER_IS_WORSE"
+
 // UNSPECIFIED takes the CD_DEFAULTS sensitivity (MEDIUM, alpha 0.05).
 #Sensitivity:         "SENSITIVITY_UNSPECIFIED" | "SENSITIVITY_LOW" | "SENSITIVITY_MEDIUM" | "SENSITIVITY_HIGH"
 #VerificationVerdict: "VERIFICATION_VERDICT_UNSPECIFIED" | "VERIFICATION_VERDICT_PASS" | "VERIFICATION_VERDICT_FAIL" | "VERIFICATION_VERDICT_INCONCLUSIVE"
 
 #HealthQueryRecord: {
 	_posture: bool
-	name:          #Name
+	name:     #Name
 	{source: #HealthSourceKind & !="HEALTH_SOURCE_KIND_HOBO_POSTURE", sourceRef?: _|_, _posture: false} |
-		{source: "HEALTH_SOURCE_KIND_HOBO_POSTURE", sourceRef?: _|_, _posture: true} |
-		{source?: _|_, sourceRef: #Name, _posture: false}
-	query:         string & !="" & strings.MaxRunes(4096)
-	unit?:         #Text
+	{source: "HEALTH_SOURCE_KIND_HOBO_POSTURE", sourceRef?: _|_, _posture: true} |
+	{source?: _|_, sourceRef: #Name, _posture: false}
+	query:          string & !="" & strings.MaxRunes(4096)
+	unit?:          #Text
 	credentialRef?: #Text
-	cohortLabel?:  =~"^[A-Za-z_.][A-Za-z0-9_.:/-]{0,127}$"
+	cohortLabel?:   =~"^[A-Za-z_.][A-Za-z0-9_.:/-]{0,127}$"
 	// Posture reads the journal: endpoint_ref is empty or a Rail digest.
 	if _posture {
 		endpointRef?: =~"^sha256:[0-9a-f]{64}$"
@@ -73,10 +74,10 @@ import (
 }
 
 #ProbeCheckRecord: {
-	name:              #Name
-	urlRef:            #Https
-	expectStatus?:     int & >=100 & <=599
-	intervalMs?:       #Uint64
+	name:          #Name
+	urlRef:        #Https
+	expectStatus?: int & >=100 & <=599
+	intervalMs?:   #Uint64
 	// 0 (unset) means 1: every attempt must succeed.
 	minSuccessRatio?: number & >0 & <=1
 }
@@ -103,6 +104,7 @@ import (
 	if comparisons != _|_ {_c: comparisons}
 	if probes != _|_ {_p: probes}
 	if suites != _|_ {_s: suites}
+
 	// A spec with no checks would pass on absent evidence. (Vetting this
 	// definition with no instance reports the hidden field as false; that is
 	// the artifact scripts/check-cue-schemas.ts ignores, not a defect.)
