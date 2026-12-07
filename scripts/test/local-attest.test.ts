@@ -650,6 +650,19 @@ async function runIn(
 	};
 }
 
+function workflowJobOf(id: string): string {
+	const job = parsePlan(
+		readFileSync("scripts/ci/attested-jobs.json", "utf8"),
+	).find((entry) => entry.id === id);
+	return job?.workflowJob ?? id;
+}
+
+function addToWorkflowJob(text: string, job: string, lines: string): string {
+	const header = `\n  ${job}:\n`;
+	assert.ok(text.includes(header), `the workflow has no job ${job}`);
+	return text.replace(header, `${header}${lines}`);
+}
+
 const SHADOW_REPORTS = ["pull request", "merge group"].map((label) => ({
 	name: "Impact classification (shadow)",
 	run: `node scripts/ci/impact-classifier.mts --label="${label}"`,
@@ -2027,10 +2040,15 @@ describe("local gh-signoff", () => {
 		});
 		if (drift) {
 			const path = ".github/workflows/hobo-ci.yml";
-			files[path] = (files[path] ?? "").replace(
-				"  ci-guard:\n",
-				"  ci-guard:\n    env:\n      HOBO_SIGNOFF_DRIFT: test\n",
+			const original = files[path] ?? "";
+			files[path] = original.replace(
+				new RegExp(
+					`(\\n  ${workflowJobOf("ci-guard")}:\\n(?:    .*\\n)*?    env:\\n)`,
+					"u",
+				),
+				"$1      HOBO_SIGNOFF_DRIFT: test\n",
 			);
+			assert.notEqual(files[path], original);
 		}
 		mutateFiles?.(files);
 		const run = await runIn(
@@ -2370,25 +2388,29 @@ exit "\${HOBO_SIGNOFF_TEST_EXIT:-0}"
 		const run = await fixture();
 		const result = run.command();
 		assert.equal(result.status, 0, result.stderr);
+		const posted = [
+			"pr_gate_validation",
+			"workspace_tests",
+			"pr_affected",
+			"scripts-tests",
+			"ci-guard",
+			"secret-scan",
+		].map((job) => `hobo-ci/local/pull_request/${job}`);
 		assert.deepEqual(readFileSync(run.calls, "utf8").trim().split("\n"), [
 			"signoff",
 			"create",
 			"--commit",
 			run.head,
-			...[
-				"pr_gate_validation",
-				"workspace_tests",
-				"pr_affected",
-				"scripts-tests",
-				"ci-guard",
-				"secret-scan",
-			].map((job) => `hobo-ci/local/pull_request/${job}`),
+			...posted,
 		]);
 		assert.deepEqual(readFileSync(run.ghEnv, "utf8").trim().split("\n"), [
 			"github.com",
 			"github.com/acme/app",
 		]);
-		assert.match(result.stdout, /posted 7 local signoff/u);
+		assert.match(
+			result.stdout,
+			new RegExp(`posted ${posted.length} local signoff`, "u"),
+		);
 	});
 
 	it("signs only an exact active merge-group commit and rechecks it around publication", async () => {
@@ -3441,7 +3463,8 @@ exec /usr/bin/git "$@"
 			(job: { id: string }) => job.id === "ci-guard",
 		);
 		const check = guard.steps.find(
-			(step: { name?: string }) => step.name === "Assert CI fabric contract",
+			(step: { name?: string; local?: string }) =>
+				step.name === "Run lanes" && step.local === "run",
 		);
 		check.local = "skip";
 		check.reason = "incorrectly skip a substantive assertion";
@@ -3456,9 +3479,12 @@ exec /usr/bin/git "$@"
 		const releasePlan = JSON.parse(
 			readFileSync(join(releaseRun.repo, planPath), "utf8"),
 		);
-		delete releasePlan.jobs.find(
-			(job: { id: string }) => job.id === "release-contract",
-		).uncoveredWhen;
+		Reflect.deleteProperty(
+			releasePlan.jobs.find(
+				(job: { id: string }) => job.id === "release-contract",
+			),
+			"uncoveredWhen",
+		);
 		const unguarded = rebindToChangedHead(releaseRun, {
 			[planPath]: JSON.stringify(releasePlan),
 		});
@@ -3473,9 +3499,10 @@ exec /usr/bin/git "$@"
 	it("refuses workflow semantics or skipped local action changes absent from the base", async () => {
 		const workflowRun = await fixture(false);
 		const path = ".github/workflows/hobo-ci.yml";
-		const workflow = readFileSync(join(workflowRun.repo, path), "utf8").replace(
-			"  ci-guard:\n",
-			"  ci-guard:\n    strategy:\n      matrix:\n        node: [20, 24]\n",
+		const workflow = addToWorkflowJob(
+			readFileSync(join(workflowRun.repo, path), "utf8"),
+			workflowJobOf("ci-guard"),
+			"    continue-on-error: true\n",
 		);
 		const changedWorkflow = rebindToChangedHead(workflowRun, {
 			[path]: workflow,
@@ -3855,9 +3882,16 @@ exec /usr/bin/git "$@"
 	it("keeps safe jobs signable when an unrelated workflow job changes", async () => {
 		const run = await fixture(false);
 		const path = ".github/workflows/hobo-ci.yml";
-		const workflow = readFileSync(join(run.repo, path), "utf8").replace(
-			"  workspace_tests:\n",
-			"  workspace_tests:\n    env:\n      UNRELATED_TEST_FLAG: value\n",
+		const unrelated = "main_workspace_tests";
+		assert.ok(
+			!parsePlan(readFileSync("scripts/ci/attested-jobs.json", "utf8")).some(
+				(job) => (job.workflowJob ?? job.id) === unrelated,
+			),
+		);
+		const workflow = addToWorkflowJob(
+			readFileSync(join(run.repo, path), "utf8"),
+			unrelated,
+			"    continue-on-error: false\n",
 		);
 		const result = rebindToChangedHead(run, { [path]: workflow });
 		assert.equal(result.status, 0, result.stderr);
