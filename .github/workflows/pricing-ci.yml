@@ -148,7 +148,12 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
+      blacksmith: blacksmith-2vcpu-ubuntu-2404
+      depot: depot-ubuntu-24.04
+      starsling: starsling-ubuntu-24.04-2
+      latchkey: latchkey-small
+      groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   aws-emulator:
     name: Alchemy AWS simulator and budget routing
@@ -191,7 +196,12 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
+      blacksmith: blacksmith-2vcpu-ubuntu-2404
+      depot: depot-ubuntu-24.04
+      starsling: starsling-ubuntu-24.04-2
+      latchkey: latchkey-small
+      groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   pricing-models:
     name: Check bounded IaC budget, routing, grant and pricing models
