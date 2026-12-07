@@ -1,49 +1,6 @@
 name: HoBo Pricing CI
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - "packages/economics/pricing/**"
-      - "packages/economics/broker/**"
-      - "packages/economics/backend-routing/**"
-      - "packages/core/control-plane/**"
-      - "packages/*/core/**"
-      - "packages/core/**"
-      - "packages/**/package.json"
-      - "apps/*/package.json"
-      - "tools/*/package.json"
-      - "examples/*/package.json"
-      - "media/package.json"
-      - "external/ts-autocode"
-      - "pnpm-workspace.yaml"
-      - "packages/core/kernel/**"
-      - "packages/data/core/**"
-      - "packages/data/sqlite/**"
-      - "packages/runtime/core/**"
-      - "packages/providers/runtime/rivet/**"
-      - "packages/testing/conformance/**"
-      - "packages/runtime/wit/**"
-      - "packages/providers/iac/alchemy/**"
-      - "packages/providers/cloud/aws-yard/**"
-      - "packages/providers/cloud/cloudflare-yard/**"
-      - "test/iac-alchemy-core-boundary.test.ts"
-      - "test/iac-alchemy-integration.test.ts"
-      - "test/iac-alchemy-cloudflare-catalog.test.ts"
-      - "packages/providers/iac/alchemy-rivet/**"
-      - "packages/manifest/provider/**"
-      - "packages/economics/broker/test/pricing-authorization.test.ts"
-      - "packages/data/events/src/pricing-event-contracts.ts"
-      - "packages/data/events/test/pricing-upcaster-gate.test.ts"
-      - "packages/data/events/corpus/golden-replay-baseline.json"
-      - "packages/economics/dispatcher/**"
-      - "scripts/checks/iac-models.ts"
-      - "scripts/checks/durable-topic-model.ts"
-      - "scripts/lib/bounded-tlc.ts"
-      - "scripts/test/bounded-tlc.test.ts"
-      - "scripts/test/pricing-workflow-model-trigger.test.ts"
-      - "docs/reference/provider-pricing-scorecard.md"
-      - ".github/workflows/pricing-ci.yml"
   push:
     branches: [main]
     paths:
@@ -191,7 +148,11 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
+      blacksmith: blacksmith-2vcpu-ubuntu-2404
+      depot: depot-ubuntu-24.04
+      starsling: starsling-ubuntu-24.04-2
+      latchkey: latchkey-small
+      groundbox: groundbox-2vcpu
 
   aws-emulator:
     name: Alchemy AWS simulator and budget routing
@@ -240,7 +201,11 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
+      blacksmith: blacksmith-2vcpu-ubuntu-2404
+      depot: depot-ubuntu-24.04
+      starsling: starsling-ubuntu-24.04-2
+      latchkey: latchkey-small
+      groundbox: groundbox-2vcpu
 
   pricing-models:
     name: Check bounded IaC budget, routing, grant and pricing models
