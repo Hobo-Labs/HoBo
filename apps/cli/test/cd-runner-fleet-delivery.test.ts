@@ -120,7 +120,7 @@ import {
 	imageAt,
 	runnerHostResolvedSet,
 } from "./fixtures/runner-host-fake.js";
-import { agentRunDuration, slow } from "./support/slow.js";
+import { slow } from "./support/slow.js";
 
 const PACKAGE = join(import.meta.dirname, "..");
 const REPO = join(PACKAGE, "..", "..");
@@ -129,7 +129,7 @@ const MODULE = join(
 	REPO,
 	"packages/providers/ci/gh-actions/deploy/runner-fleet/hobo.delivery.ts",
 );
-const AGENT_RUN_MS = agentRunDuration();
+const AGENT_STOP_BACKSTOP_MS = slow(60_000);
 // SAFETY: the runner fleet's Camp id for host `box` (hobo-ci-runners/<host id>).
 const BOX = "hobo-ci-runners/box" as CampId;
 const FLEET = "hobo-ci-runner-fleet";
@@ -450,7 +450,7 @@ describe
 	.skipIf(!existsSync(BIN))
 	.concurrent(
 		"the runner fleet through the built binary",
-		{ timeout: slow(Math.max(180_000, AGENT_RUN_MS * 2 + 60_000)) },
+		{ timeout: slow(180_000) },
 		() => {
 			it("refuses agent enrollment without a fleet authority and a token on the command line, and decides the fleet's Placement fail-closed", async ({
 				onTestFinished,
@@ -580,7 +580,7 @@ describe
 							[CD_RUNNER_HOST_ENV]: config,
 							...boxFeed.env,
 						},
-						AGENT_RUN_MS,
+						AGENT_STOP_BACKSTOP_MS,
 						boxFeed.firstRequest,
 					).finally(boxFeed.close),
 					runAgentFor(
@@ -591,7 +591,7 @@ describe
 							[CD_RUNNER_HOST_ENV]: localConfig,
 							...localFeed.env,
 						},
-						AGENT_RUN_MS,
+						AGENT_STOP_BACKSTOP_MS,
 						localFeed.firstRequest,
 					).finally(localFeed.close),
 				]);
