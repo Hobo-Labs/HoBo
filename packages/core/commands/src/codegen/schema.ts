@@ -1,7 +1,6 @@
 import { Script } from "node:vm";
 import { create, toJson } from "@bufbuild/protobuf";
 import { pascalCase } from "ts-autocode-grounding";
-import ts from "typescript";
 import {
 	type CodegenFieldSchema,
 	CodegenFieldSchemaSchema,
@@ -12,6 +11,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "../json.js";
+import { typescript } from "../lazy-typescript.js";
 import { CodegenError } from "./types.js";
 
 function invalid(path: string, message: string): never {
@@ -305,10 +305,10 @@ type RuntimeSchemaParser = (
 let exampleParser: RuntimeSchemaParser | undefined;
 function parserForExamples(): RuntimeSchemaParser {
 	if (exampleParser) return exampleParser;
-	const compiled = ts.transpileModule(schemaRuntimeSource(), {
+	const compiled = typescript.transpileModule(schemaRuntimeSource(), {
 		compilerOptions: {
-			module: ts.ModuleKind.CommonJS,
-			target: ts.ScriptTarget.ES2022,
+			module: typescript.ModuleKind.CommonJS,
+			target: typescript.ScriptTarget.ES2022,
 		},
 	}).outputText;
 	exampleParser = new Script(

@@ -163,6 +163,7 @@ module graph. Canonical `hobo new` projects combine catalog seed regeneration
 with the compiler-backed app imprint. Customized starter metadata follows the
 actual TypeScript app rather than requiring a fixture-shaped JSON migration.
 `hobo stub` and the build freshness gate select the same engine.
+The compiler itself loads on first use: modules import TypeScript's types only and reach the API through `typescript` from `src/lazy-typescript.ts`, so commands that never compile anything (including `--help`) do not pay for loading it.
 
 ### TypeScript app imprints and native builds
 
