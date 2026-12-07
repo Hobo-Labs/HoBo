@@ -14,8 +14,12 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   file matches, lanes a verified signed local run covers (`jobs`), and lanes whose optional
   `<id>.scope.sh` exits 78. A scope script runs before any bucket exists, with node but no
   `node_modules`; it may print `shards=[…]` to choose shards. With no known base every lane is
-  planned. The rest are packed (first-fit decreasing on `seconds`) into at most `--max-buckets`
-  (default 3) standard buckets, which hold `contents: read` and `packages: read`; a lane that
+  planned. The rest are packed (first-fit decreasing on `seconds`) into as few standard buckets
+  as keep each bucket's lane time within `--target-seconds` (default `LANE_BUDGET_SECONDS`, 480:
+  the ten-minute `RUN_LIMIT_SECONDS` less two minutes of bucket setup), up to `--max-buckets`
+  (default 12). A small change stays in one bucket; a wide one fans out instead of stacking serial
+  Turbo lanes. The plan warns about any bucket still over budget, which names a lane that is too
+  slow on its own. Standard buckets hold `contents: read` and `packages: read`; a lane that
   needs more goes into one extra privileged job whose permissions are the widest each such lane
   asked for. Each bucket carries the `runner` its job runs on, taken from the route job's answers
   (`--runner` and `--docker-runner`, the route step's `runner` and `docker_runner`): a bucket
@@ -34,8 +38,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`).
 
 Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the route job plans the lanes, then
-`lanes` (a matrix of at most three buckets), `lanes-privileged` (only when a lane needs more than
-read access) and `pr-gate` run: at most five jobs, one more for a lane that writes packages. The sidecar workflows (actions lock, pricing,
+`lanes` (a matrix of buckets sized to the ten-minute budget, one for most changes),
+`lanes-privileged` (only when a lane needs more than read access) and `pr-gate` run: three jobs
+for a typical change, more only when the lane time would otherwise pass ten minutes. The sidecar workflows (actions lock, pricing,
 pricing release, ts-autocode release, fleet enrollment, dev environment smoke, examples, the
 release PR checks) keep only their push, tag, schedule and dispatch triggers; their PR checks are
 lanes. The lane jobs use the Turbo cache without the stored Turbo token, like merge groups and
