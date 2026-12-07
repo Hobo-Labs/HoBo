@@ -25,10 +25,15 @@ import {
 	type RivetBindleMessagingApplication,
 	type RivetTopiclessHttpApplication,
 } from "./rivet-bindle-messaging.js";
+import { everyBounded } from "./rivet-bounded-array.js";
 import {
 	inspectRivetRegistry,
 	isRivetSynchronousTrue,
 } from "./rivet-composition-support.js";
+import {
+	isRivetHttpTopicBusApplication,
+	type RivetHttpTopicBusApplication,
+} from "./rivet-http-topic-bus.js";
 import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 
 function invalid(): never {
@@ -69,7 +74,9 @@ export function verifyRivetExternalEnvironment(
 
 export interface RivetExternalPoolOptions<Services> {
 	readonly source: RivetHttpSource<RivetHttpEntrypoint>;
-	readonly application: RivetBindleMessagingApplication<RivetTopiclessHttpApplication>;
+	readonly application: RivetBindleMessagingApplication<
+		RivetTopiclessHttpApplication | RivetHttpTopicBusApplication
+	>;
 	readonly resourceTypes: readonly string[];
 	readonly createPoolHost: Effect.Effect<PoolHost["Service"], never, Services>;
 	readonly verifyPool: (
@@ -94,13 +101,6 @@ export function createRivetExternalPoolMappers<Requirements, Services>(
 	if (
 		!captured ||
 		captured.externals.length === 0 ||
-		captured.topics.length ||
-		captured.queues.length ||
-		captured.documents.length ||
-		captured.kv.length ||
-		captured.buckets.length ||
-		captured.jobs.length ||
-		captured.schedules.length ||
 		source.binding !== app.application.http ||
 		source.resourceName !== captured.applicationName ||
 		!Effect.isEffect(options.createPoolHost) ||
@@ -129,11 +129,51 @@ export function createRivetExternalPoolMappers<Requirements, Services>(
 	const matchesApplication = () => {
 		try {
 			const registry = inspectRivetRegistry(source.registry);
+			const application = app.application;
+			const bus = isRivetHttpTopicBusApplication(application)
+				? application.bus
+				: undefined;
 			return (
 				inspectRivetBindleMessagingApplication(app) === captured &&
-				source.sourceFence.environmentDigest === captured.environmentDigest &&
-				registry?.names.length === 1 &&
-				registry.actor(source.actorName) === app.application.http.actor
+				source.sourceFence.environmentDigest ===
+					(bus?.semanticDigest ?? captured.environmentDigest) &&
+				registry?.names.length ===
+					1 +
+						Number(bus !== undefined) +
+						captured.queues.length +
+						captured.documents.length +
+						captured.kv.length +
+						captured.buckets.length +
+						captured.jobs.length +
+						captured.schedules.length &&
+				registry.actor(source.actorName) === application.http.actor &&
+				(bus === undefined || registry.actor(bus.actorName) === bus.actor) &&
+				everyBounded(
+					captured.queues,
+					({ queue }) => registry.actor(queue.actorName) === queue.actor,
+				) &&
+				everyBounded(
+					captured.documents,
+					({ document }) =>
+						registry.actor(document.actorName) === document.actor,
+				) &&
+				everyBounded(
+					captured.kv,
+					({ storage }) => registry.actor(storage.actorName) === storage.actor,
+				) &&
+				everyBounded(
+					captured.buckets,
+					({ storage }) => registry.actor(storage.actorName) === storage.actor,
+				) &&
+				everyBounded(
+					captured.jobs,
+					({ job }) => registry.actor(job.actorName) === job.actor,
+				) &&
+				everyBounded(
+					captured.schedules,
+					({ scheduler }) =>
+						registry.actor(scheduler.actorName) === scheduler.actor,
+				)
 			);
 		} catch {
 			return false;
