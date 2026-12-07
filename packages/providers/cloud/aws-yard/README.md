@@ -204,10 +204,9 @@ The runner includes the secret runtime and HTTP ingress, mapper, and financial
 preview specifications alongside the storage and emulator tests.
 The queue export scenario uses a fresh mapped queue identity for each run so
 previous simulator messages cannot satisfy or obscure its delivery check.
-The Vercel SQS scenario supplies a test-only adapter for queue tagging, which
-that emulator does not implement. Queue creation and message routing still run
-through the emulator; the official AWS Emulator separately checks routing and
-reconciliation without that adapter.
+The Vercel AWS emulator does not implement the SQS queue tag lookup required by
+Alchemy. A test asserts that limitation after queue creation; the official AWS
+Emulator checks mapped queue routing and reconciliation.
 The pricing workflow uses HoBo's routed CI runner for the simulator job, with
 the same hosted fallback as the other pricing checks and a 40-minute job limit.
 
