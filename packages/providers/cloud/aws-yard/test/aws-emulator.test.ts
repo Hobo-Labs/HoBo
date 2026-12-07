@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -23,7 +24,7 @@ import * as SNS from "@distilled.cloud/aws/sns";
 import * as SQS from "@distilled.cloud/aws/sqs";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
-import { createServer } from "@emulators/core";
+import { createServer, serve } from "@emulators/core";
 import { durableMessagingOperation } from "@hobo/core";
 import {
 	createAtomicDocumentEngine,
@@ -445,6 +446,52 @@ async function reconcileTable(
 }
 
 describe("mapped Alchemy AWS resources in emulators", () => {
+	it("routes a compiled bucket component through the Vercel Labs AWS emulator", async () => {
+		const { app } = createServer(awsPlugin);
+		const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
+		try {
+			await once(server, "listening");
+			const address = server.address();
+			/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
+			if (address === null || typeof address === "string")
+				throw new Error("emulator endpoint missing");
+			const endpoint = `http://127.0.0.1:${address.port}`;
+			const layer = Layer.mergeAll(
+				environment(endpoint),
+				FetchHttpClient.layer,
+			);
+			const { bucket } = await mappedResources(false, true);
+			const mapped = await precreate(bucket, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-bucket-component-live.mts", import.meta.url),
+					),
+					mapped.bucketName,
+				],
+				{
+					timeout: 120_000,
+					maxBuffer: 2_000_000,
+					env: {
+						...process.env,
+						HOBO_ALCHEMY_AWS_ENDPOINT: endpoint,
+						HOBO_ALCHEMY_AWS_CA: "",
+					},
+				},
+			);
+			expect(stdout).toContain("aws-bucket-component-ok");
+		} finally {
+			if (server.listening)
+				await new Promise<void>((resolve, reject) =>
+					server.close((error) => (error ? reject(error) : resolve())),
+				);
+		}
+	}, 180_000);
+
 	it("precreates the mapped S3 bucket through Vercel Labs AWS emulator", async () => {
 		const { app, store } = createServer(awsPlugin, {
 			baseUrl: "http://localhost:4566",

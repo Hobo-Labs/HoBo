@@ -1,6 +1,6 @@
 import type { Providers } from "@alchemy.run/aws";
+import { captureTopicBusNames } from "@hobo/iac-alchemy/adapter-support";
 import * as Effect from "effect/Effect";
-import { captureAwsTopicBusNames } from "./aws-topic-bus-choice.js";
 import { awsDynamoDurableTopicMappers } from "./aws-topic-mapper.js";
 
 export {
@@ -15,7 +15,7 @@ export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 	resourceNames: readonly string[],
 	base = awsDynamoDurableTopicMappers<Entrypoint, Requirements>(),
 ) {
-	const names = captureAwsTopicBusNames(resourceNames);
+	const names = captureTopicBusNames(resourceNames);
 	const owner = names[0];
 	if (owner === undefined)
 		throw new AlchemyIacError(
@@ -76,7 +76,7 @@ export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 		build(input) {
 			if (input.declaration.name === owner) return base.topic.build(input);
 			const prior = input.priorPrimitives?.[owner];
-			if (prior?.Type !== "AWS.DynamoDB.Table" || prior.FQN !== owner)
+			if (prior?.Type !== "AWS.DynamoDB.Table")
 				throw new AlchemyIacError(
 					"BINDLE_GRAPH_UNSUPPORTED",
 					"Topic bus owner table is missing",
