@@ -239,7 +239,7 @@ jobs:
     name: Alchemy AWS simulator and budget routing
     needs: [relay-aws-emulator, route]
     if: ${{ !cancelled() && needs.relay-aws-emulator.result != 'skipped' }}
-    runs-on: ${{ needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -301,7 +301,7 @@ jobs:
     name: Check bounded IaC budget, routing, grant and pricing models
     needs: [relay-pricing-models, route]
     if: ${{ !cancelled() && needs.relay-pricing-models.result != 'skipped' }}
-    runs-on: ${{ needs.relay-pricing-models.result == 'success' && needs.relay-pricing-models.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-pricing-models.result == 'success' && needs.relay-pricing-models.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
