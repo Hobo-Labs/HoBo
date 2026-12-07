@@ -1,10 +1,7 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-export function motoEmulatorEnvironment(endpoint: string | undefined): {
-	HOBO_ALCHEMY_KMS_EMULATOR: string | undefined;
-	HOBO_ALCHEMY_MOTO_ENDPOINT: string | undefined;
-} {
+export function motoEmulatorEnvironment(endpoint: string | undefined) {
 	return {
 		HOBO_ALCHEMY_KMS_EMULATOR: endpoint,
 		HOBO_ALCHEMY_MOTO_ENDPOINT: endpoint,
