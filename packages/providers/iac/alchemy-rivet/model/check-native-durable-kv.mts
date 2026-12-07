@@ -20,9 +20,15 @@ const root = dirname(fileURLToPath(import.meta.url));
 const model = readFileSync(join(root, "NativeDurableKv.tla"), "utf8");
 const config = readFileSync(join(root, "NativeDurableKv.cfg"), "utf8");
 const scratch = mkdtempSync(join(tmpdir(), "hobo-native-kv-model-"));
-function check(name: string, source: string, cfg: string, invariant?: string) {
+function check(
+	name: string,
+	source: string,
+	cfg: string,
+	invariant?: string,
+	moduleName = "NativeDurableKv",
+) {
 	const path = join(scratch, name);
-	writeFileSync(`${path}.tla`, source.replaceAll("NativeDurableKv", name));
+	writeFileSync(`${path}.tla`, source.replaceAll(moduleName, name));
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
 		jar,
@@ -97,6 +103,43 @@ try {
 			model,
 			`${config}\nINVARIANT ${witness}\n`,
 			witness,
+		);
+	const socket = readFileSync(
+		join(root, "NativeWebSocketLifecycle.tla"),
+		"utf8",
+	);
+	const socketConfig = readFileSync(
+		join(root, "NativeWebSocketLifecycle.cfg"),
+		"utf8",
+	);
+	check(
+		"NativeWebSocketLifecycle",
+		socket,
+		socketConfig,
+		undefined,
+		"NativeWebSocketLifecycle",
+	);
+	const guard = String.raw`/\ (~NeedsClose \/ closeCompleted)`;
+	if (socket.split(guard).length !== 2)
+		throw new Error("socket mutation target changed");
+	check(
+		"NativeWebSocketEarlyObservation",
+		socket.replace(guard, ""),
+		socketConfig,
+		"FailureObservedAfterClose",
+		"NativeWebSocketLifecycle",
+	);
+	for (const witness of [
+		"WitnessRejected",
+		"WitnessUnknownAdmission",
+		"WitnessHandled",
+	])
+		check(
+			`NativeWebSocket${witness}`,
+			socket,
+			`${socketConfig}\nINVARIANT ${witness}\n`,
+			witness,
+			"NativeWebSocketLifecycle",
 		);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
