@@ -20,6 +20,7 @@ it("checks an existing external bucket through the Vercel Labs AWS emulator", as
 		const origin = `http://127.0.0.1:${address.port}`;
 		const existingUrl = `${origin}/existing-bucket`;
 		expect((await fetch(existingUrl, { method: "PUT" })).status).toBe(200);
+		let checks = 0;
 		async function deploy(bucketUrl: string) {
 			const external = existingExternalConnection("Example.ExistingBucket", {
 				timeoutMs: 3000,
@@ -28,6 +29,7 @@ it("checks an existing external bucket through the Vercel Labs AWS emulator", as
 					claim.resourceName === "bucket" &&
 					claim.configuration.endpoints?.s3 === bucketUrl,
 				check: Effect.tryPromise(async () => {
+					checks++;
 					const response = await fetch(bucketUrl, { method: "HEAD" });
 					if (!response.ok) throw new Error("bucket unavailable");
 				}),
@@ -57,12 +59,15 @@ it("checks an existing external bucket through the Vercel Labs AWS emulator", as
 			});
 		}
 		await deploy(existingUrl);
+		expect(checks).toBe(1);
 		expect((await fetch(existingUrl, { method: "HEAD" })).status).toBe(200);
 		await deploy(existingUrl);
+		expect(checks).toBe(2);
 		expect((await fetch(existingUrl, { method: "HEAD" })).status).toBe(200);
 		await expect(deploy(`${origin}/missing-bucket`)).rejects.toThrow(
 			/connection could not be verified/i,
 		);
+		expect(checks).toBe(3);
 		expect((await fetch(existingUrl, { method: "HEAD" })).status).toBe(200);
 	} finally {
 		if (server.listening)

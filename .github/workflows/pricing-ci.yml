@@ -245,6 +245,8 @@ jobs:
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-composed-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-composition.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-financial.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-http-workerd-compat.test.ts
       - name: Exercise Cloudflare schedule mappings in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule-plan.test.ts
+      - name: Check Cloudflare capability reporting
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-support-report.test.ts
 
   relay-pricing-models:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
@@ -304,6 +306,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
+          node --experimental-strip-types packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-scheduler-outcome.mts

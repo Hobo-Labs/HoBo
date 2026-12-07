@@ -2,6 +2,25 @@ import { expect, it } from "vitest";
 import { describeCloudflarePrimitiveSupport } from "../src/cloudflare.js";
 import { cloudflareNativeR2BindleMappers } from "../src/cloudflare-native-r2.js";
 
+it("identifies opt-in container and external mappers without claiming runtime binding", () => {
+	const [container, external] = describeCloudflarePrimitiveSupport([
+		{ factory: "container", allowVerbs: [] },
+		{ factory: "external", allowVerbs: [] },
+	]);
+	expect(container).toMatchObject({ status: "unsupported" });
+	expect(container?.reason).toContain(
+		"@hobo-labs/yard-cloudflare/container-mapper",
+	);
+	expect(container?.reason).toContain("@hobo/yard-cloudflare/container-mapper");
+	expect(container?.reason).toContain("application binding");
+	expect(external).toMatchObject({ status: "unsupported" });
+	expect(external?.reason).toContain(
+		"@hobo-labs/iac-alchemy/existing-connection",
+	);
+	expect(external?.reason).toContain("@hobo/iac-alchemy/existing-connection");
+	expect(external?.reason).toContain("application binding");
+});
+
 it("retains Cloudflare support rows and reasons when Array.map is replaced", () => {
 	const catalog = [
 		{ factory: "web", allowVerbs: [] },
