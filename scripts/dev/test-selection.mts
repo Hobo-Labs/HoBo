@@ -10,6 +10,8 @@ export type SelectionWorkspace = Readonly<{
 	testScript: string | undefined;
 	hasDist: boolean;
 	ownConfigs?: ReadonlyMap<string, readonly string[]>;
+	lifecycle?: string;
+	configInputs?: readonly string[];
 }>;
 
 export type TestRunner = "vitest" | "node-test";
@@ -32,10 +34,15 @@ export type SelectionPlan =
 			build: readonly string[];
 	  }>;
 
+export type AffectedResult = Readonly<{
+	files: readonly string[];
+	opaque: readonly string[];
+}>;
+
 export type AffectedTests = (
 	testFiles: readonly string[],
 	changes: readonly string[],
-) => readonly string[];
+) => AffectedResult;
 
 export type SelectionInput = Readonly<{
 	changes: readonly Change[];
@@ -166,8 +173,12 @@ export function inDefaultRun(
 	return !command.excludes.some((pattern) => matchesGlob(relative, pattern));
 }
 
-function isWorkspaceInput(relative: string): boolean {
+function isWorkspaceInput(
+	relative: string,
+	workspace: SelectionWorkspace,
+): boolean {
 	if (WORKSPACE_INPUTS.some((pattern) => pattern.test(relative))) return true;
+	if (workspace.configInputs?.includes(relative)) return true;
 	if (DOCS.test(relative)) return false;
 	return !CODE.test(relative);
 }
@@ -201,8 +212,10 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 			workspace.dir === "."
 				? change.path
 				: change.path.slice(workspace.dir.length + 1);
-		if (DOCS.test(relative)) continue;
-		if (workspace.dir === "." && !CODE.test(relative)) {
+		if (
+			DOCS.test(relative) ||
+			(workspace.dir === "." && !CODE.test(relative))
+		) {
 			for (const test of input.mentioning(change.path)) mentioned.add(test);
 			continue;
 		}
@@ -218,7 +231,7 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 			else if (workspace.dir !== ".") graphChanges.add(`npm:${workspace.name}`);
 			continue;
 		}
-		if (isWorkspaceInput(relative)) {
+		if (isWorkspaceInput(relative, workspace)) {
 			note(workspace.dir, `${change.path} is a workspace input`);
 			if (workspace.dir !== ".") graphChanges.add(`npm:${workspace.name}`);
 			continue;
@@ -230,12 +243,21 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 			graphChanges.add(`npm:${workspace.name}`);
 	}
 
-	const hit = new Set(
+	const graph =
 		graphChanges.size === 0
-			? []
-			: input.affected(input.testFiles, [...graphChanges]),
-	);
+			? { files: [], opaque: [] }
+			: input.affected(input.testFiles, [...graphChanges]);
+	const hit = new Set(graph.files);
 	for (const test of mentioned) hit.add(test);
+	const changedWorkspaces = new Set(
+		changes.map((change) => workspaceOf(change.path, workspaces)?.dir),
+	);
+	for (const test of graph.opaque)
+		if (
+			TEST_FILE.test(test) &&
+			changedWorkspaces.has(workspaceOf(test, workspaces)?.dir)
+		)
+			hit.add(test);
 	for (const change of changes)
 		if (change.kind !== "deleted" && TEST_FILE.test(change.path))
 			hit.add(change.path);
@@ -263,14 +285,20 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 			.map((file) => file.slice(workspace.dir.length + 1))
 			.filter((file) => command === undefined || inDefaultRun(file, command))
 			.sort();
-		if (reasons !== undefined || command === undefined) {
+		if (
+			reasons !== undefined ||
+			command === undefined ||
+			workspace.lifecycle !== undefined
+		) {
 			units.push({
 				workspace: workspace.dir,
 				runner: "vitest",
 				files: [],
 				whole: true,
 				reasons: reasons ?? [
-					`its test script is not a plain vitest run, so it runs whole for ${relative.length} hit(s)`,
+					command === undefined
+						? `its test script is not a plain vitest run, so it runs whole for ${relative.length} hit(s)`
+						: `${workspace.lifecycle}, so it runs whole for ${relative.length} hit(s)`,
 				],
 			});
 			continue;

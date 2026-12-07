@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { unitSteps, watchStep } from "../dev/run-changed-tests.mts";
+import {
+	broadScope,
+	lifecycleOf,
+	opaqueFiles,
+	unitSteps,
+	watchSteps,
+} from "../dev/run-changed-tests.mts";
 import {
 	type Change,
 	distCounterpart,
@@ -58,7 +64,7 @@ function input(
 		exists: (path) => path.includes("/dist/"),
 		affected: (tests, changed) => {
 			const hit = new Set(changed.flatMap((change) => graph[change] ?? []));
-			return tests.filter((test) => hit.has(test));
+			return { files: tests.filter((test) => hit.has(test)), opaque: [] };
 		},
 		mentioning: () => [],
 		...overrides,
@@ -135,7 +141,7 @@ describe("test selection", () => {
 					exists: () => false,
 					affected: (_tests, changes) => {
 						seen = changes;
-						return [];
+						return { files: [], opaque: [] };
 					},
 				},
 			),
@@ -201,6 +207,86 @@ describe("test selection", () => {
 			input([modified("packages/core/lib/README.md"), modified("docs/x.md")]),
 		);
 		assert.equal(plan.mode, "none");
+	});
+
+	it("runs a package whole when its pretest or posttest would be skipped by a subset run", () => {
+		const plan = planTestSelection(
+			input(
+				[modified("packages/core/lib/src/sum.ts")],
+				{
+					"packages/core/lib/src/sum.ts": ["packages/core/lib/test/a.test.ts"],
+				},
+				{
+					workspaces: [
+						{ ...lib, lifecycle: "it has a posttest script" },
+						rootWorkspace,
+					],
+				},
+			),
+		);
+		assert.equal(plan.mode, "selected");
+		if (plan.mode !== "selected") return;
+		assert.equal(plan.units[0]?.whole, true);
+		assert.match(plan.units[0]?.reasons[0] ?? "", /posttest/u);
+	});
+
+	it("runs a package whole when a file its Vitest config imports changes", () => {
+		const plan = planTestSelection(
+			input(
+				[modified("packages/core/lib/test/support/lists.ts")],
+				{},
+				{
+					workspaces: [
+						{ ...lib, configInputs: ["test/support/lists.ts"] },
+						rootWorkspace,
+					],
+				},
+			),
+		);
+		assert.equal(plan.mode, "selected");
+		if (plan.mode !== "selected") return;
+		assert.equal(plan.units[0]?.whole, true);
+	});
+
+	it("selects a test Sovra could not fully resolve whenever its own workspace changes", () => {
+		const opaque = (changed: string) =>
+			planTestSelection(
+				input(
+					[modified(changed)],
+					{},
+					{
+						affected: () => ({
+							files: [],
+							opaque: [
+								"packages/core/lib/test/b.test.ts",
+								"packages/core/lib/src/loader.ts",
+							],
+						}),
+					},
+				),
+			);
+		const plan = opaque("packages/core/lib/src/sum.ts");
+		assert.equal(plan.mode, "selected");
+		if (plan.mode !== "selected") return;
+		assert.deepEqual(plan.units[0]?.files, ["test/b.test.ts"]);
+		assert.equal(opaque("apps/app/src/x.ts").mode, "none");
+	});
+
+	it("selects root tests that name a changed document by its path", () => {
+		const asked: string[] = [];
+		planTestSelection(
+			input(
+				[modified("packages/core/lib/README.md")],
+				{},
+				{
+					mentioning: (path) => {
+						asked.push(path);
+						return [];
+					},
+				},
+			),
+		);
+		assert.deepEqual(asked, ["packages/core/lib/README.md"]);
 	});
 
 	it("always runs a changed test file", () => {
@@ -283,14 +369,75 @@ describe("selected unit commands", () => {
 		);
 	});
 
-	it("watches the whole package so Vitest's own graph picks reruns", () => {
-		assert.equal(
-			watchStep(subset, [app])?.label,
-			"pnpm --dir apps/app exec vitest watch --passWithNoTests --exclude **/*.integration.test.ts",
+	it("watches the package's own test run so Vitest's graph picks reruns", () => {
+		assert.deepEqual(
+			watchSteps(subset, [app])?.map((step) => step.label),
+			[
+				"pnpm --dir apps/app exec vitest watch --passWithNoTests --exclude **/*.integration.test.ts test/",
+			],
+		);
+		assert.deepEqual(
+			watchSteps(subset, [
+				{ ...app, lifecycle: "it has a posttest script" },
+			])?.map((step) => step.label)[0],
+			"pnpm --dir apps/app run --if-present pretest",
 		);
 		assert.equal(
-			watchStep({ ...subset, workspace: ".", runner: "node-test" }, [app]),
+			watchSteps({ ...subset, workspace: ".", runner: "node-test" }, [app]),
 			undefined,
+		);
+	});
+});
+
+describe("selection inputs from the repository", () => {
+	it("keeps the ensure-built pretest narrow and widens any other lifecycle script", () => {
+		assert.equal(
+			lifecycleOf({
+				pretest:
+					"node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
+			}),
+			undefined,
+		);
+		assert.match(
+			lifecycleOf({ pretest: "pnpm run fetch:bin" }) ?? "",
+			/pretest/u,
+		);
+		assert.match(
+			lifecycleOf({ posttest: "node cleanup.mjs" }) ?? "",
+			/posttest/u,
+		);
+	});
+
+	it("reads Sovra errors into the files whose imports it could not see, ignoring Node builtins", () => {
+		assert.deepEqual(
+			opaqueFiles([
+				"[packages/core/lib/test/a.test.ts]\nCannot find module 'node:fs'",
+				"[packages/core/lib/test/b.test.ts]\nCannot find module '@prisma/client'",
+				"\n  x Import call must not have dynamic template literals\n     ,-[apps/app/test/c.test.ts:298:9]\n 298 | await import(`${x}`)",
+			]),
+			["apps/app/test/c.test.ts", "packages/core/lib/test/b.test.ts"],
+		);
+	});
+
+	it("sweeps every workspace only when broad runs are allowed, otherwise the changed ones", () => {
+		const changes = [
+			modified("pnpm-lock.yaml"),
+			modified("apps/app/package.json"),
+		];
+		const workspaces = [lib, app, rootWorkspace];
+		assert.deepEqual(broadScope(changes, workspaces, {}), [
+			"--filter=./apps/app",
+		]);
+		assert.deepEqual(broadScope(changes, workspaces, { CI: "true" }), [
+			"--affected",
+		]);
+		assert.deepEqual(
+			broadScope(changes, workspaces, { HOBO_ALLOW_BROAD_TESTS: "1" }),
+			["--affected"],
+		);
+		assert.deepEqual(
+			broadScope([modified("pnpm-lock.yaml")], workspaces, {}),
+			[],
 		);
 	});
 });

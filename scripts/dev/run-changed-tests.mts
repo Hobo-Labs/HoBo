@@ -1,14 +1,16 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createRequire, isBuiltin } from "node:module";
 import { availableParallelism } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, posix, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { readWorkspaces } from "../ci/job-scope.mts";
 import { commandForPlatform, sanitizeNodeOptions } from "../lib/env.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { isNodeTestFile } from "../lib/unit-test-selection.ts";
 import {
+	type AffectedResult,
 	type AffectedTests,
 	type Change,
 	type ChangeKind,
@@ -18,6 +20,7 @@ import {
 	type SelectionPlan,
 	type SelectionUnit,
 	type SelectionWorkspace,
+	workspaceOf,
 } from "./test-selection.mts";
 
 const args = process.argv.slice(2);
@@ -33,11 +36,15 @@ const root = process.cwd();
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const SKIPPED = /^(?:external|node_modules)\/|\/node_modules\//u;
 
-function git(gitArgs: readonly string[]): string {
-	const result = spawnSync("git", gitArgs, {
+function tryGit(gitArgs: readonly string[]) {
+	return spawnSync("git", gitArgs, {
 		encoding: "utf8",
 		maxBuffer: GIT_OUTPUT_MAX_BUFFER,
 	});
+}
+
+function git(gitArgs: readonly string[]): string {
+	const result = tryGit(gitArgs);
 	if (result.status !== 0) {
 		console.error(
 			`fail  test selection — git ${gitArgs.join(" ")} failed: ${result.stderr.trim()}`,
@@ -47,8 +54,8 @@ function git(gitArgs: readonly string[]): string {
 	return result.stdout;
 }
 
-const lines = (text: string) =>
-	text.split(/\r?\n/u).filter((line) => line !== "");
+const entries = (text: string) =>
+	text.split("\0").filter((entry) => entry !== "");
 
 function kindOf(status: string): ChangeKind {
 	if (status.startsWith("D")) return "deleted";
@@ -58,23 +65,22 @@ function kindOf(status: string): ChangeKind {
 
 export function collectChanges(): Change[] {
 	const changes = new Map<string, ChangeKind>();
+	const since =
+		base === undefined
+			? "HEAD"
+			: tryGit(["merge-base", base, "HEAD"]).stdout?.trim() || base;
 	const diffArgs = staged
-		? ["diff", "--cached", "--name-status", "--no-renames"]
-		: [
-				"diff",
-				"--name-status",
-				"--no-renames",
-				base === undefined
-					? "HEAD"
-					: git(["merge-base", base, "HEAD"]).trim() || base,
-			];
-	for (const line of lines(git(diffArgs))) {
-		const [status = "", path = ""] = line.split("\t");
-		if (path !== "" && !SKIPPED.test(path)) changes.set(path, kindOf(status));
+		? ["diff", "--cached", "--name-status", "--no-renames", "-z"]
+		: ["diff", "--name-status", "--no-renames", "-z", since];
+	const fields = entries(git(diffArgs));
+	for (let index = 0; index + 1 < fields.length; index += 2) {
+		const status = fields[index] ?? "";
+		const path = fields[index + 1] ?? "";
+		if (!SKIPPED.test(path)) changes.set(path, kindOf(status));
 	}
 	if (!staged)
-		for (const path of lines(
-			git(["ls-files", "--others", "--exclude-standard"]),
+		for (const path of entries(
+			git(["ls-files", "-z", "--others", "--exclude-standard"]),
 		))
 			if (!SKIPPED.test(path)) changes.set(path, "added");
 	return [...changes].map(([path, kind]) => ({ path, kind }));
@@ -86,23 +92,64 @@ function selectionWorkspaces(): SelectionWorkspace[] {
 		? listed
 		: [...listed, { dir: ".", name: "hobo-design", dependencies: [] }];
 	return dirs.map((workspace) => {
-		let testScript: string | undefined;
+		let scripts: Readonly<Record<string, string>> = {};
 		try {
-			const manifest: { scripts?: { test?: string } } = JSON.parse(
+			const manifest: { scripts?: Record<string, string> } = JSON.parse(
 				readFileSync(join(workspace.dir, "package.json"), "utf8"),
 			);
-			testScript = manifest.scripts?.test;
+			scripts = manifest.scripts ?? {};
 		} catch {
-			testScript = undefined;
+			scripts = {};
 		}
-		return {
+		const selected: SelectionWorkspace = {
 			dir: workspace.dir,
 			name: workspace.name,
-			testScript,
+			testScript: scripts.test,
 			hasDist: existsSync(join(workspace.dir, "dist")),
 			ownConfigs: ownConfigs(workspace.dir),
+			configInputs: configInputs(workspace.dir),
 		};
+		const lifecycle = lifecycleOf(scripts);
+		if (lifecycle === undefined) return selected;
+		return { ...selected, lifecycle };
 	});
+}
+
+const ENSURE_BUILT =
+	/^node --experimental-strip-types (?:\.\.\/)+scripts\/dev\/ensure-built\.mts$/u;
+
+export function lifecycleOf(
+	scripts: Readonly<Record<string, string>>,
+): string | undefined {
+	if (scripts.posttest !== undefined) return "it has a posttest script";
+	if (scripts.pretest !== undefined && !ENSURE_BUILT.test(scripts.pretest))
+		return "it has a pretest script beyond ensure-built";
+	return undefined;
+}
+
+const VITEST_CONFIG = /^vitest(?:\.[\w-]+)?\.config\.[cm]?[jt]s$/u;
+const RELATIVE_IMPORT = /\bfrom\s+["'](\.{1,2}\/[^"']+)["']/gu;
+
+function configInputs(dir: string): string[] {
+	if (dir === ".") return [];
+	let configs: string[];
+	try {
+		configs = readdirSync(dir).filter((name) => VITEST_CONFIG.test(name));
+	} catch {
+		return [];
+	}
+	const inputs = new Set<string>();
+	for (const config of configs) {
+		const text = readFileSync(join(dir, config), "utf8");
+		for (const match of text.matchAll(RELATIVE_IMPORT)) {
+			const target = posix.normalize(
+				posix.join(posix.dirname(config), match[1] ?? ""),
+			);
+			for (const candidate of [target, target.replace(/\.(m?)js$/u, ".$1ts")])
+				if (existsSync(join(dir, candidate))) inputs.add(candidate);
+		}
+	}
+	return [...inputs];
 }
 
 const RELEASE_INTEGRATION_CONFIG = "vitest.release-integration.config.ts";
@@ -124,8 +171,8 @@ function ownConfigs(dir: string): ReadonlyMap<string, readonly string[]> {
 function testFiles(): string[] {
 	return [
 		...new Set([
-			...lines(git(["ls-files"])),
-			...lines(git(["ls-files", "--others", "--exclude-standard"])),
+			...entries(git(["ls-files", "-z"])),
+			...entries(git(["ls-files", "-z", "--others", "--exclude-standard"])),
 		]),
 	].filter(
 		(path) => TEST_FILE.test(path) && !SKIPPED.test(path) && existsSync(path),
@@ -147,7 +194,7 @@ function sovraAffected(): AffectedTests | undefined {
 				options: SovraResolveOptions,
 				ignoreTypeImports: boolean,
 				requireAliases: string[],
-			) => { files: string[] };
+			) => { files: string[]; errors?: string[] };
 		};
 		const options: SovraResolveOptions = {
 			extensions: [
@@ -169,13 +216,19 @@ function sovraAffected(): AffectedTests | undefined {
 		};
 		const absolute = (path: string) =>
 			path.startsWith("npm:") ? path : resolve(root, path);
-		return (tests, changes) =>
-			getAffected(tests.map(absolute), changes.map(absolute), options, true, [
-				"vi.importActual",
-				"vi.importMock",
-				"vi.mock",
-				"vi.doMock",
-			]).files.map((file) => file.slice(root.length + 1));
+		return (tests, changes): AffectedResult => {
+			const result = getAffected(
+				tests.map(absolute),
+				changes.map(absolute),
+				options,
+				true,
+				["vi.importActual", "vi.importMock", "vi.mock", "vi.doMock"],
+			);
+			return {
+				files: result.files.map((file) => relativeToRoot(file)),
+				opaque: opaqueFiles(result.errors ?? []),
+			};
+		};
 	} catch (cause) {
 		console.error(
 			`test selection: sovra is unavailable here (${cause instanceof Error ? cause.message : String(cause)})`,
@@ -184,14 +237,42 @@ function sovraAffected(): AffectedTests | undefined {
 	}
 }
 
+function relativeToRoot(path: string): string {
+	return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
+}
+
+const UNRESOLVED_MODULE = /Cannot find module '([^']+)'/u;
+const ERROR_FILE = /^\[([^\]]+)\]|,-\[([^:\]]+):\d+/mu;
+
+export function opaqueFiles(errors: readonly string[]): string[] {
+	const files = new Set<string>();
+	for (const error of errors) {
+		const module = UNRESOLVED_MODULE.exec(error)?.[1];
+		if (module !== undefined && isBuiltin(module)) continue;
+		const match = ERROR_FILE.exec(error);
+		const file = match?.[1] ?? match?.[2];
+		if (file !== undefined) files.add(relativeToRoot(file));
+	}
+	return [...files].sort();
+}
+
+const ROOT_TESTS = /^(?:scripts|test)\//u;
+const DOC = /\.(?:md|mdx|txt)$/u;
+
 function mentioning(tests: readonly string[]) {
+	const contents = new Map<string, string>();
+	const read = (test: string) => {
+		const cached = contents.get(test);
+		if (cached !== undefined) return cached;
+		const text = readFileSync(test, "utf8");
+		contents.set(test, text);
+		return text;
+	};
+	const rootTests = tests.filter((test) => ROOT_TESTS.test(test));
 	return (path: string): string[] => {
-		const name = basename(path);
-		return tests.filter(
-			(test) =>
-				test.startsWith("scripts/") &&
-				readFileSync(test, "utf8").includes(name),
-		);
+		const needle =
+			DOC.test(path) && dirname(path) !== "." ? path : basename(path);
+		return rootTests.filter((test) => read(test).includes(needle));
 	};
 }
 
@@ -300,45 +381,73 @@ export function unitSteps(
 	];
 }
 
-export function watchStep(
+export function watchSteps(
 	unit: SelectionUnit,
 	workspaces: readonly SelectionWorkspace[],
-): Step | undefined {
+): Step[] | undefined {
 	if (unit.runner !== "vitest") return undefined;
 	if (unit.workspace === ".")
-		return pnpm([
-			"exec",
-			"vitest",
-			"watch",
-			"--config",
-			"vitest.config.ts",
-			"--passWithNoTests",
-			...unit.files,
-		]);
+		return [
+			pnpm([
+				"exec",
+				"vitest",
+				"watch",
+				"--config",
+				"vitest.config.ts",
+				"--passWithNoTests",
+				...unit.files,
+			]),
+		];
 	if (unit.config !== undefined)
-		return pnpm([
+		return [
+			pnpm([
+				"--dir",
+				unit.workspace,
+				"exec",
+				"vitest",
+				"watch",
+				"--config",
+				unit.config,
+			]),
+		];
+	const workspace = workspaces.find(
+		(candidate) => candidate.dir === unit.workspace,
+	);
+	const command = parseVitestScript(workspace?.testScript);
+	if (command === undefined) return undefined;
+	return [
+		...(workspace?.lifecycle === undefined
+			? []
+			: [pnpm(["--dir", unit.workspace, "run", "--if-present", "pretest"])]),
+		...command.prelude.map((segment) =>
+			pnpm(["--dir", unit.workspace, "exec", "sh", "-c", segment]),
+		),
+		pnpm([
 			"--dir",
 			unit.workspace,
 			"exec",
 			"vitest",
 			"watch",
-			"--config",
-			unit.config,
-		]);
-	const command = parseVitestScript(
-		workspaces.find((workspace) => workspace.dir === unit.workspace)
-			?.testScript,
-	);
-	if (command === undefined) return undefined;
-	return pnpm([
-		"--dir",
-		unit.workspace,
-		"exec",
-		"vitest",
-		"watch",
-		"--passWithNoTests",
-		...command.flags,
-	]);
+			"--passWithNoTests",
+			...command.flags,
+			...command.filters,
+		]),
+	];
+}
+
+export function broadScope(
+	changes: readonly Change[],
+	workspaces: readonly SelectionWorkspace[],
+	env: NodeJS.ProcessEnv = process.env,
+): string[] {
+	if (env.HOBO_ALLOW_BROAD_TESTS === "1" || env.CI === "true" || env.CI === "1")
+		return ["--affected"];
+	const dirs = new Set<string>();
+	for (const change of changes) {
+		const dir = workspaceOf(change.path, workspaces)?.dir;
+		if (dir !== undefined && dir !== ".") dirs.add(dir);
+	}
+	return [...dirs].sort().map((dir) => `--filter=./${dir}`);
 }
 
 function runStep(step: Step): Promise<number> {
@@ -387,8 +496,9 @@ async function runBounded(
 	return failed;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-	const plan = selectTests(collectChanges());
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+	const changes = collectChanges();
+	const plan = selectTests(changes);
 	if (json) {
 		console.log(JSON.stringify(plan));
 		process.exit(0);
@@ -402,6 +512,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		process.exit(2);
 	}
 	if (plan.mode === "all") {
+		const scope = broadScope(changes, selectionWorkspaces());
+		if (scope.length === 0) {
+			console.log(
+				"skip  test selection — every workspace is affected; set HOBO_ALLOW_BROAD_TESTS=1 to run them all",
+			);
+			process.exit(0);
+		}
 		process.exit(
 			await runSequence([
 				pnpm([
@@ -409,7 +526,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 					"turbo",
 					"run",
 					"test",
-					"--affected",
+					...scope,
 					"--continue",
 					"--output-logs=new-only",
 					...(process.env.HOBO_TURBO_CONCURRENCY
@@ -435,12 +552,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	}
 	if (watch) {
 		const watchers = plan.units.flatMap((unit) => {
-			const step = watchStep(unit, workspaces);
-			if (step === undefined)
+			const steps = watchSteps(unit, workspaces);
+			if (steps === undefined)
 				console.log(
 					`skip  ${unit.workspace} [${unit.runner}] has no vitest watch mode; run pnpm run test:changed for it`,
 				);
-			return step === undefined ? [] : [[step]];
+			return steps === undefined ? [] : [steps];
 		});
 		if (plan.build.length > 0)
 			watchers.push([

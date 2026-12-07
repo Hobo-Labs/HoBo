@@ -321,7 +321,7 @@ test("fixture ${index}", async () => {
 			testFiles: [],
 			runnerOf: () => "vitest",
 			exists: () => false,
-			affected: () => [],
+			affected: () => ({ files: [], opaque: [] }),
 			mentioning: () => [],
 		});
 		assert.equal(selection.mode, "selected");
