@@ -276,7 +276,8 @@ function withCalledWorkflows(
 	return [
 		content,
 		...[...new Set(called)].flatMap((name) => {
-			const file = name === undefined ? undefined : findWorkflow(workflows, name);
+			const file =
+				name === undefined ? undefined : findWorkflow(workflows, name);
 			return file === undefined ? [] : [file.content];
 		}),
 	].join("\n");
