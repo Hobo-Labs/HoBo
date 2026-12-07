@@ -107,6 +107,22 @@ it("parses entries, run-time packages and an output directory", () => {
 			outdir: "/out",
 		},
 	);
+	assert.deepEqual(
+		parseBundleArgs([
+			"apps/cli",
+			"/out",
+			"--entry",
+			"dist/bin/hobo.js",
+			"--exclude",
+			"@bytecodealliance/jco",
+		]),
+		{
+			packageDir: "apps/cli",
+			entries: ["dist/bin/hobo.js"],
+			outdir: "/out",
+			exclude: ["@bytecodealliance/jco"],
+		},
+	);
 	assert.throws(() => parseBundleArgs(["apps/cli"]), /usage/u);
 });
 
