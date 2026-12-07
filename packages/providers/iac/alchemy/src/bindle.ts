@@ -985,6 +985,8 @@ export function mapBindleToAlchemy<
 		for (const row of order) {
 			ownedActions.clear();
 			const previousResources = new Set(ownedResources);
+			const stackResources = new Map(Object.entries(stack.resources));
+			const stackActions = new Map(Object.entries(stack.actions));
 			const previousResourceWrites = resourceWrites;
 			const previousActionWrites = actionWrites;
 			const previousBindings = new Map(
@@ -1039,6 +1041,24 @@ export function mapBindleToAlchemy<
 					dependencyDeclarations: Object.freeze(dependencyDeclarations),
 				})
 				.pipe(Effect.provideService(StackContext, guardedStack));
+			if (
+				[...stackResources].some(
+					([name, value]) => stack.resources[name] !== value,
+				) ||
+				[...stackActions].some(
+					([name, value]) => stack.actions[name] !== value,
+				) ||
+				Object.keys(stack.resources).some(
+					(name) => !stackResources.has(name) && !ownedResources.has(name),
+				) ||
+				Object.keys(stack.actions).some(
+					(name) => !stackActions.has(name) && !ownedActions.has(name),
+				)
+			)
+				throw new AlchemyIacError(
+					"MAPPING_INCOMPLETE",
+					`mapping for ${row.declaration.name} changed the stack outside its reported resources`,
+				);
 			const shared = mapped.sharedDependency ?? mapped.sharedPrimitive;
 			if (
 				resources.length + mapped.resources.length > 256 ||

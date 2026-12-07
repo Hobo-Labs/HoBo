@@ -64,6 +64,10 @@
 			"types": "./dist/durable-queue-host.d.ts",
 			"default": "./dist/durable-queue-host.js"
 		},
+		"./bindle-external-host": {
+			"types": "./dist/bindle-external-host.d.ts",
+			"default": "./dist/bindle-external-host.js"
+		},
 		"./bindle-named-component": {
 			"types": "./dist/bindle-named-component.d.ts",
 			"default": "./dist/bindle-named-component.js"

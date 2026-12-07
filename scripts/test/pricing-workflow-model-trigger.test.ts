@@ -278,6 +278,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/BindleStorageStartup.tla",
 			"packages/runtime/core/model/BindleStorageStartup.cfg",
 			"packages/runtime/core/model/check-bindle-storage-startup.mts",
+			"packages/runtime/core/model/BindleExternalScope.tla",
+			"packages/runtime/core/model/BindleExternalScope.cfg",
+			"packages/runtime/core/model/check-bindle-external-scope.mts",
 			"packages/runtime/core/model/WebSocketSessions.tla",
 			"packages/runtime/core/model/WebSocketSessions.cfg",
 			"packages/runtime/core/model/check-websocket-sessions.mts",
@@ -579,6 +582,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
 		"packages/runtime/core/model/check-messaging-scope-startup.mts",
 		"packages/runtime/core/model/check-bindle-storage-startup.mts",
+		"packages/runtime/core/model/check-bindle-external-scope.mts",
 		"packages/runtime/core/model/check-websocket-sessions.mts",
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",
@@ -645,6 +649,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
 		"packages/providers/iac/alchemy/model/check-container-ports.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
+		"packages/providers/iac/alchemy/model/check-stack-inventory.mts",
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 	])
 		assert.ok(
