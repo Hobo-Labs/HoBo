@@ -55,7 +55,7 @@
 		"lint:code:fix": "biome check --write",
 		"lint:slop": "node --experimental-strip-types --no-warnings scripts/checks/lint.mts --engine=slop",
 		"lint:slop:changed": "node --experimental-strip-types --no-warnings scripts/checks/lint-slop-changed.mts",
-		"lint:shell:changed": "node --import tsx scripts/checks/lint-shell-changed.mts",
+		"lint:shell:changed": "node --experimental-transform-types --no-warnings scripts/checks/lint-shell-changed.mts",
 		"lint:docs": "node --import tsx scripts/checks/run-linters.ts --all",
 		"lint:docs:changed": "node --import tsx scripts/checks/run-linters.ts",
 		"lint:docs:staged": "node --import tsx scripts/checks/run-linters.ts --staged",
