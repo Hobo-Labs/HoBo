@@ -1144,7 +1144,7 @@ function splitImage(ref: string): ImageRefParts {
 	return { repositoryPath: name.slice(0, colon), tag: name.slice(colon + 1) };
 }
 
-async function materializeFromRegistry(input: {
+type RegistryMaterializeInput = {
 	ref: string;
 	payloadDir: string;
 	actor: string;
@@ -1156,8 +1156,33 @@ async function materializeFromRegistry(input: {
 	maxBytes: number;
 	onPayloadReset: () => void;
 	progress?: MaterializeProgress | undefined;
-}): Promise<void> {
-	const signal = AbortSignal.timeout(Math.max(1, input.deadline - Date.now()));
+};
+
+async function materializeFromRegistry(
+	input: RegistryMaterializeInput,
+): Promise<void> {
+	const deadline = new AbortController();
+	const timer = setTimeout(
+		() =>
+			deadline.abort(
+				new DOMException(
+					"The operation was aborted due to timeout",
+					"TimeoutError",
+				),
+			),
+		Math.max(1, input.deadline - Date.now()),
+	);
+	try {
+		await materializeBeforeDeadline(input, deadline.signal);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+async function materializeBeforeDeadline(
+	input: RegistryMaterializeInput,
+	signal: AbortSignal,
+): Promise<void> {
 	const fetchImpl: typeof fetch = (url, init) =>
 		reportingUnreachable(() => input.fetchImpl(url, init));
 	const { repositoryPath, tag } = splitImage(input.ref);
