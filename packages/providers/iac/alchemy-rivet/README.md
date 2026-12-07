@@ -1172,6 +1172,14 @@ declares; the mapper rejects undisclosed types and reports the generated
 resources for inventory and pricing. The mapper supports the WebSocket-only
 case and rejects additional ports, replay and outbound connections.
 
+For a WebSocket component with one key-value dependency,
+`startRivetWebSocketKvActivation` creates both scoped ports over the same native
+Durable Object and starts them as one lifecycle. It returns the host and
+callbacks for `createRivetWebSocketDurableHandlers`. Supply a stable exclusive
+storage namespace, bounded concurrency and timeouts, and verifiers for the
+component and key-value operations. A failed or uncertain start retires both
+ports. This activation API does not yet supply the corresponding IaC mapping.
+
 `createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
 Durable Object's storage to the asynchronous HoBo key-value port. Assign each
 Bindle resource and tenant an exclusive, stable namespace, then pass the port

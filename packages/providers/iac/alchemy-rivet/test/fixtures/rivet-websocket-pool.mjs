@@ -8,16 +8,9 @@ import { PoolHost } from "@alchemy.run/rivet/Host";
 import { bindle, sessionReplay } from "@hobo/bindles";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { createBindleWebSocketWitHostForDefinition } from "@hobo/runtime-core/websocket-wit-host";
-import {
-	bindStartedWebSocketApplication,
-	instantiateBindleWebSocketApplication,
-} from "@hobo/runtime-core/bindle-websocket-application";
-import { createBindleKvScope } from "@hobo/runtime-core/bindle-kv-host";
-import { instantiateBindleAsync } from "@hobo/runtime-core/bindle-storage-component";
 import { createRivetWebSocketDurableHandlers } from "../../src/rivet-websocket-durable-handlers.js";
 import { createRivetWebSocketDurableObject } from "../../src/rivet-websocket-durable-object.js";
-import { createRivetDurableObjectKvPort } from "../../src/rivet-durable-object-kv.js";
+import { startRivetWebSocketKvActivation } from "../../src/rivet-websocket-kv-activation.js";
 
 const require = createRequire(import.meta.url);
 const root = dirname(require.resolve("@alchemy.run/rivet/package.json"));
@@ -33,31 +26,14 @@ const { instantiate } = await import(
 const instance = Effect.gen(function* () {
 	const state = yield* DurableObjectState;
 	return yield* Effect.promise(async () => {
-		const composed = process.env.HOBO_TEST_WEBSOCKET_COMPOSED === "yes";
 		const definition = bindle("chat", (b) => {
 			const store = b.kv().allow("get", "set");
 			const websocket = b
 				.websocket()
 				.allow("accept", "send", "subscribe", "broadcast")
 				.with(sessionReplay({ enabled: false }));
-			return composed
-				? { websocket: websocket.dependsOn(store), store }
-				: { websocket };
+			return { websocket: websocket.dependsOn(store), store };
 		});
-		const host = createBindleWebSocketWitHostForDefinition(
-			definition,
-			"websocket",
-			{
-				scope: "local-activation",
-				limits: {
-					connections: 4,
-					topicsPerConnection: 2,
-					frameBytes: 100,
-					inFlight: 4,
-					sendTimeoutMs: 2000,
-				},
-			},
-		);
 		const factory = (imports) =>
 			instantiate(
 				async (name) =>
@@ -67,72 +43,57 @@ const instance = Effect.gen(function* () {
 		const digest = `sha256:${createHash("sha256")
 			.update(await readFile(join(dirname(componentDirectory), "guest.wasm")))
 			.digest("hex")}`;
-		let started;
-		if (composed) {
-			const graph = {
+		const started = await startRivetWebSocketKvActivation({
+			graph: {
 				bindleName: definition.name,
 				applicationName: "websocket",
 				resources: definition.resources,
 				edges: definition.edges,
-			};
-			const port = createRivetDurableObjectKvPort(state.storage, {
+			},
+			resourceName: "store",
+			storage: state.storage,
+			storageOptions: {
 				namespace: "chat:store",
 				maxInFlight: 4,
 				timeoutMs: 5000,
-			});
-			const kv = createBindleKvScope(graph, "store", port, {
+			},
+			scopeLimits: {
 				maxInFlight: 4,
 				timeoutMs: 5000,
 				verify: () => true,
-			});
-			const result = await instantiateBindleAsync(
-				{ websocket: host.wit, kv: kv.wit },
-				{
-					component: {
-						digest,
-						imports: [
-							"hobo:websocket/sockets@0.1.0",
-							"hobo:keyvalue/store@0.1.0",
-						],
-						instantiate: factory,
-					},
-					verify: (candidate, selected) =>
-						candidate.digest === digest &&
-						candidate.instantiate === factory &&
-						selected.websocket === host.wit &&
-						selected.kv === kv.wit,
-				},
-			);
-			started = bindStartedWebSocketApplication(host, result, {
+			},
+			socketLimits: {
+				connections: 4,
+				topicsPerConnection: 2,
+				frameBytes: 100,
 				inFlight: 4,
-				timeoutMs: 5000,
-			});
-		} else {
-			started = await instantiateBindleWebSocketApplication(host, {
-				component: {
-					digest,
-					imports: ["hobo:websocket/sockets@0.1.0"],
-					instantiate: factory,
-				},
-				verify: (candidate, selected) =>
-					candidate.digest === digest &&
-					candidate.instantiate === factory &&
-					selected === host.wit,
-				callbacks: { inFlight: 4, timeoutMs: 2000 },
-			});
-		}
+				sendTimeoutMs: 2000,
+			},
+			callbackLimits: { inFlight: 4, timeoutMs: 5000 },
+			component: {
+				digest,
+				imports: ["hobo:websocket/sockets@0.1.0", "hobo:keyvalue/store@0.1.0"],
+				instantiate: factory,
+			},
+			verify: (candidate) =>
+				candidate.digest === digest && candidate.instantiate === factory,
+		});
 		if (started.status !== "started")
 			throw new Error(`WebSocket component startup: ${started.status}`);
-		return createRivetWebSocketDurableHandlers(host, started.callbacks, {
-			nextConnection: () => ({
-				id: `connection-${++next}`,
-				metadata: { path: "/" },
-			}),
-			observe: ({ event, outcome }) => {
-				if (event !== "admission" && outcome.tag !== "handled")
-					throw new Error(`component ${event}: ${outcome.tag}`);
+		return createRivetWebSocketDurableHandlers(
+			started.host,
+			started.callbacks,
+			{
+				nextConnection: () => ({
+					id: `connection-${++next}`,
+					metadata: { path: "/" },
+				}),
+				observe: ({ event, outcome }) => {
+					if (event !== "admission" && outcome.tag !== "handled")
+						throw new Error(`component ${event}: ${outcome.tag}`);
+				},
 			},
-		});
+		);
 	});
 });
 globalThis.__ALCHEMY_RUNTIME__ = true;

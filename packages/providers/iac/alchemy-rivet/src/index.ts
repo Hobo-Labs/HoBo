@@ -48,6 +48,7 @@ export {
 } from "./rivet-websocket-durable-handlers.js";
 export { createRivetWebSocketDurableObject } from "./rivet-websocket-durable-object.js";
 export { createRivetWebSocketBindleMapper } from "./rivet-websocket-bindle-mapper.js";
+export { startRivetWebSocketKvActivation } from "./rivet-websocket-kv-activation.js";
 export {
 	createRivetDurableObjectKvPort,
 	type RivetDurableObjectKvOptions,
