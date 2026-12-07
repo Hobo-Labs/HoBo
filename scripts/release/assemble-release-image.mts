@@ -110,6 +110,7 @@ export async function assembleReleaseImage(
 		labels: input.labels,
 		baseLayout: toolchainLayout(input.toolchainRef, cacheDir),
 		contextDir: input.contextDir,
+		stageLayout: (ref) => assembledLayoutFor(ref, env),
 		outDir,
 		refName: input.candidateRef,
 		cache: { dir: join(cacheDir, "layers") },
@@ -176,16 +177,14 @@ function linkTree(from: string, to: string): void {
 	}
 }
 
-export function reuseAssembledLayout(
-	localTag: string,
-	dir: string,
+export function assembledLayoutFor(
+	ref: string,
 	env: NodeJS.ProcessEnv = process.env,
-): boolean {
-	const cacheDir = releaseOciCacheDir(env);
-	const candidates = join(cacheDir, "candidates");
-	if (!existsSync(candidates)) return false;
-	const id = dockerText(["image", "inspect", "--format", "{{.Id}}", localTag]);
-	if (!id) return false;
+): string | undefined {
+	const candidates = join(releaseOciCacheDir(env), "candidates");
+	if (!existsSync(candidates)) return undefined;
+	const id = dockerText(["image", "inspect", "--format", "{{.Id}}", ref]);
+	if (!id) return undefined;
 	for (const imageId of readdirSync(candidates)) {
 		const layout = join(candidates, imageId);
 		const indexPath = join(layout, "index.json");
@@ -193,15 +192,24 @@ export function reuseAssembledLayout(
 		const index = JSON.parse(readFileSync(indexPath, "utf8")) as {
 			manifests?: { digest?: string }[];
 		};
-		if (index.manifests?.[0]?.digest !== id) continue;
-		mkdirSync(dir, { recursive: true });
-		linkTree(layout, dir);
-		process.stdout.write(
-			`release OCI: reused the assembled layout for ${localTag} (${relative(cacheDir, layout)})\n`,
-		);
-		return true;
+		if (index.manifests?.[0]?.digest === id) return layout;
 	}
-	return false;
+	return undefined;
+}
+
+export function reuseAssembledLayout(
+	localTag: string,
+	dir: string,
+	env: NodeJS.ProcessEnv = process.env,
+): boolean {
+	const layout = assembledLayoutFor(localTag, env);
+	if (layout === undefined) return false;
+	mkdirSync(dir, { recursive: true });
+	linkTree(layout, dir);
+	process.stdout.write(
+		`release OCI: reused the assembled layout for ${localTag} (${relative(releaseOciCacheDir(env), layout)})\n`,
+	);
+	return true;
 }
 
 type AssembleReleaseArgs = Readonly<{
