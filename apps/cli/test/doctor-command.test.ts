@@ -167,4 +167,50 @@ describe("createDoctorCommand", () => {
 			"Set CLOUDFLARE_ACCOUNT_ID to deploy for real via cloudflare.",
 		);
 	});
+	it("reports the project toolchain and carries its remediation", async () => {
+		const projectDir = mkdtempSync(join(tmpdir(), "hobo-doctor-toolchain-"));
+		try {
+			const seen: string[] = [];
+			const command = createDoctorCommand({
+				env: { VERCEL_TOKEN: "vc" },
+				toolchain: (dir) => {
+					seen.push(dir);
+					return {
+						report: {
+							applicable: true,
+							projectDir: dir,
+							versions: [
+								{
+									tool: "pnpm",
+									version: "10.33.4",
+									source: "mise.toml",
+									installed: "10.32.0",
+									matches: false,
+								},
+							],
+							doctors: [],
+						},
+						remediation: [
+							"pnpm 10.32.0 does not match 10.33.4 pinned in mise.toml. Run `mise install`.",
+						],
+					};
+				},
+			});
+			const input = runInput(() => {});
+			const result = await command.run({
+				...input,
+				// SAFETY: assertion required at this I/O or test boundary.
+				context: { cwd: projectDir, projectDir } as never,
+			});
+			expect(seen).toEqual([projectDir]);
+			expect(result.data).toMatchObject({
+				toolchain: { applicable: true, projectDir },
+			});
+			expect(result.remediation).toContain(
+				"pnpm 10.32.0 does not match 10.33.4 pinned in mise.toml. Run `mise install`.",
+			);
+		} finally {
+			rmSync(projectDir, { recursive: true, force: true });
+		}
+	});
 });

@@ -38,7 +38,7 @@ summaries may not list a retired or rejected one.
 | `can-deploy` | read-only | Compatibility-matrix diagnostic for producer/consumer skew; an input to `verify` and `up`. | HOBO-123, HOBO-146 |
 | `inspect` | read-only | Render projections and time-travel views such as `run`, `deploy`, and `topology`. | HOBO-140, HOBO-216 |
 | `logs` | read-only | Live-tail logs and streams through the Camp runtime Streamer. | HOBO-143, HOBO-216 |
-| `doctor` | diagnostics | Report environment, credential, connectivity, and portability hazards. | HOBO-147, HOBO-184, HOBO-190 |
+| `doctor` | diagnostics | Report environment, credential, connectivity, and portability hazards, plus toolchain drift against `mise.toml`/`package.json` pins and the findings of `mise doctor` and `pnpm doctor`. | HOBO-147, HOBO-184, HOBO-190 |
 | `messaging` | diagnostics | Inspect messaging capability + delivery-guarantee readiness (Kafka/Redpanda, optional Dapr Camp runtime); pure readiness section also surfaces in `hobo doctor`. | ADR-0138 |
 | `codegen` | authoring | Regenerate checked-in `_generated/`; `--check` fails on drift. | HOBO-152 |
 | `build` | authoring | Compile services to wasm components with an OCI fallback; fails on generated drift. | HOBO-156 |
