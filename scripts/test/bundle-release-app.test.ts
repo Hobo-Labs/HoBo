@@ -3,6 +3,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -11,8 +12,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-	bundledEntrypoint,
 	bundleReleaseApp,
+	entrypointShim,
 	externalPackageName,
 	rebaseModulePaths,
 	shipsBesideBundle,
@@ -58,9 +59,11 @@ function deployedApp(): string {
 		[
 			"#!/usr/bin/env node",
 			'import { readFileSync } from "node:fs";',
+			'import { pathToFileURL } from "node:url";',
 			'import { greeting } from "greeter";',
 			'import { kept } from "kept";',
 			'const wit = readFileSync(new URL("../../wit/world.wit", import.meta.url), "utf8");',
+			"if (import.meta.url !== pathToFileURL(process.argv[1]).href) process.exit(3);",
 			'if (process.argv[2] === "--help") console.log(greeting(), kept(), wit.trim());',
 			'else import("not-installed").catch(() => console.log("optional import missing"));',
 			"",
@@ -116,7 +119,7 @@ describe("bundleReleaseApp", () => {
 		const run = (...args: string[]) =>
 			spawnSync(
 				process.execPath,
-				[join(app, bundledEntrypoint("app")), ...args],
+				[join(app, "dist", "bin", "app.js"), ...args],
 				{
 					encoding: "utf8",
 				},
@@ -142,7 +145,10 @@ describe("bundleReleaseApp", () => {
 				join(store, "greeter@1.0.0", "node_modules", "greeter", "README.md"),
 			),
 		).toBe(false);
-		expect(existsSync(join(app, "dist", "bin", "app.js"))).toBe(false);
+		expect(readFileSync(join(app, "dist", "bin", "app.js"), "utf8")).toBe(
+			'import "../../bundle/app.js";\n',
+		);
+		expect(existsSync(join(app, "bundle", "app.js"))).toBe(true);
 		expect(existsSync(`${app}.full`)).toBe(false);
 	});
 
@@ -150,7 +156,7 @@ describe("bundleReleaseApp", () => {
 		const app = deployedApp();
 		write(
 			join(app, "dist", "bin", "app.js"),
-			'console.log(process.argv[1].includes("/bundle/") ? "bundled" : "full");\n',
+			'console.log(typeof __hoboAppRoot === "undefined" ? "full" : "bundled");\n',
 		);
 		await expect(
 			bundleReleaseApp(app, [{ name: "app", entrypoint: "dist/bin/app.js" }], {
@@ -190,6 +196,15 @@ describe("bundle path rules", () => {
 		expect(shipsBesideBundle(`${third}/src/index.ts`, false)).toBe(false);
 		expect(shipsBesideBundle(`${third}/README.md`, false)).toBe(false);
 		expect(shipsBesideBundle(`${third}/index.js.map`, false)).toBe(false);
+	});
+
+	it("imports the bundle from the original entry path", () => {
+		expect(entrypointShim({ name: "main", entrypoint: "main.js" })).toBe(
+			'import "./bundle/main.js";\n',
+		);
+		expect(entrypointShim({ name: "main", entrypoint: "dist/main.js" })).toBe(
+			'import "../bundle/main.js";\n',
+		);
 	});
 
 	it("names the package an external specifier belongs to", () => {

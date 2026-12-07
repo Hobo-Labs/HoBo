@@ -10,6 +10,7 @@ import {
 	renameSync,
 	rmSync,
 	symlinkSync,
+	writeFileSync,
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { build, type Metafile, type Plugin } from "esbuild";
@@ -238,10 +239,29 @@ function bundledPackageDirs(metafile: Metafile): Set<string> {
 function helpOutput(appDir: string, entrypoint: string): string {
 	const result = spawnSync(
 		process.execPath,
-		[join(appDir, entrypoint), "--help"],
+		["--no-warnings", join(appDir, entrypoint), "--help"],
 		{ cwd: dirname(appDir), encoding: "utf8", timeout: 120_000 },
 	);
-	return `${result.status}\n${result.stdout}`;
+	return `${result.status}\n${result.stdout}\n${result.stderr}`;
+}
+
+export function entrypointShim(entry: BundledEntry): string {
+	const target = relative(
+		dirname(entry.entrypoint),
+		bundledEntrypoint(entry.name),
+	);
+	return `import ${JSON.stringify(target.startsWith(".") ? target : `./${target}`)};\n`;
+}
+
+function writeEntrypointShims(
+	appDir: string,
+	entries: readonly BundledEntry[],
+): void {
+	for (const entry of entries) {
+		const shim = join(appDir, entry.entrypoint);
+		mkdirSync(dirname(shim), { recursive: true });
+		writeFileSync(shim, entrypointShim(entry));
+	}
 }
 
 export async function bundleReleaseApp(
@@ -286,9 +306,10 @@ export async function bundleReleaseApp(
 			...new Set([...importedExternals(result.metafile), ...config.keep]),
 		];
 		copyExternalClosure(fullApp, appDir, roots);
+		writeEntrypointShims(appDir, entries);
 		for (const entry of entries) {
 			const expected = helpOutput(fullApp, entry.entrypoint);
-			const actual = helpOutput(appDir, bundledEntrypoint(entry.name));
+			const actual = helpOutput(appDir, entry.entrypoint);
 			if (actual !== expected)
 				throw new Error(
 					`bundled ${entry.name} --help differs from the unbundled app`,

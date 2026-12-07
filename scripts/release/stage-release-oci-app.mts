@@ -27,7 +27,6 @@ import {
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import {
 	type BundledEntry,
-	bundledEntrypoint,
 	type ReleaseAppBundle,
 } from "./bundle-release-app.mts";
 import {
@@ -48,7 +47,8 @@ export type DeployStage = {
 		entrypoint: string;
 		help?: string;
 	}[];
-	readonly bundle?: ReleaseAppBundle;
+	readonly bundle?: ReleaseAppBundle &
+		Readonly<{ entries?: readonly BundledEntry[] }>;
 };
 
 type SdkStage = {
@@ -101,6 +101,10 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		packageName: "@hobo/ci-gh-actions",
 		buildFilter: "@hobo/ci-gh-actions...",
 		appPath: "app",
+		bundle: {
+			keep: [],
+			entries: [{ name: "main", entrypoint: "dist/main.js" }],
+		},
 	},
 	"hobo-sdk": { kind: "sdk", artifactsPath: "artifacts" },
 	"hobo-site": { kind: "site", distPath: "dist", serverPath: "server.mjs" },
@@ -417,10 +421,9 @@ export function deployPackage(
 	if (sdkArtifactsDir) {
 		installSdkTarballsIntoApp(appDir, sdkArtifactsDir);
 	}
-	const bundled =
-		spec.bundle !== undefined && spec.wrappers?.length
-			? bundleDeployedApp(root, appDir, spec.wrappers, spec.bundle)
-			: false;
+	const bundleEntries = spec.bundle?.entries ?? spec.wrappers ?? [];
+	if (spec.bundle !== undefined && bundleEntries.length > 0)
+		bundleDeployedApp(root, appDir, bundleEntries, { keep: spec.bundle.keep });
 	if (spec.wrappers?.length) {
 		const binDir = join(appDir, "bin");
 		mkdirSync(binDir, { recursive: true });
@@ -431,7 +434,7 @@ export function deployPackage(
 			const executable = join(binDir, wrapper.name);
 			writeFileSync(
 				executable,
-				`#!/bin/sh\n${help}exec node "$(dirname "$0")/../${bundled ? bundledEntrypoint(wrapper.name) : wrapper.entrypoint}" "$@"\n`,
+				`#!/bin/sh\n${help}exec node "$(dirname "$0")/../${wrapper.entrypoint}" "$@"\n`,
 				{ flag: "wx" },
 			);
 			chmodSync(executable, 0o755);
@@ -444,7 +447,7 @@ function bundleDeployedApp(
 	appDir: string,
 	wrappers: readonly BundledEntry[],
 	bundle: ReleaseAppBundle,
-): boolean {
+): void {
 	const result = spawnSync(
 		process.execPath,
 		[
@@ -458,11 +461,10 @@ function bundleDeployedApp(
 		],
 		{ cwd: root, encoding: "utf8", stdio: ["ignore", "inherit", "pipe"] },
 	);
-	if (result.status === 0) return true;
+	if (result.status === 0) return;
 	process.stderr.write(
 		`::warning::release app bundling failed, shipping the full pnpm deploy: ${result.stderr.trim().split("\n").slice(-3).join(" ")}\n`,
 	);
-	return false;
 }
 
 function stageSdk(
