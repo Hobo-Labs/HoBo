@@ -136,6 +136,7 @@ describe("relay GitHub environment protection", () => {
 		const result = await verifyEnvironmentProtection(
 			"hobo-ci-deploy",
 			fake.send,
+			"",
 		);
 		assert.equal(result.ok, true, result.detail);
 		assert.deepEqual(fake.paths, [
