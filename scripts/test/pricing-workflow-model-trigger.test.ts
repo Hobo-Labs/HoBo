@@ -359,6 +359,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"official AWS emulator tests must run after their dependencies build",
 	);
 	for (const file of [
+		"cloudflare-kv-wit.test.ts",
+		"cloudflare-kv-workerd.test.ts",
+		"cloudflare-native-kv.test.ts",
 		"cloudflare-r2-wit.test.ts",
 		"cloudflare-r2-workerd.test.ts",
 	]) {
