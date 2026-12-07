@@ -28,11 +28,13 @@ import {
 	upsertMutation,
 } from "@hobo/data-core";
 import {
+	type AlchemyBindleMapping,
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type IacProgram,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -71,10 +73,6 @@ import {
 } from "../../../../economics/pricing/test/fixtures.js";
 import { createDurableQueueWitHost } from "../../../../runtime/core/src/durable-queue-host.js";
 import { awsBindleMappers } from "../src/aws.js";
-import {
-	awsRolloutStrategyMappers,
-	withAwsRolloutStrategies,
-} from "../src/aws-rollout-strategy.js";
 import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
 import {
 	awsKmsCryptographyMappers,
@@ -97,6 +95,10 @@ import {
 	awsDynamoDurableQueueMappers,
 	withAwsDynamoDurableQueue,
 } from "../src/aws-queue-mapper.js";
+import {
+	awsRolloutStrategyMappers,
+	withAwsRolloutStrategies,
+} from "../src/aws-rollout-strategy.js";
 import {
 	awsDynamoDurableTopicBusMappers,
 	withAwsDynamoDurableTopicBus,
@@ -141,6 +143,7 @@ function fixture(
 	allowUnpriced = false,
 	official = false,
 	resource:
+		| "external"
 		| "bucket"
 		| "queue"
 		| "topic-bus"
@@ -289,6 +292,23 @@ function fixture(
 		),
 		fetchLayers,
 	);
+	const external = existingExternalConnection("Example.ExternalBucket", {
+		timeoutMs: 3000,
+		verify: (claim) =>
+			claim.bindleName === "shop" &&
+			claim.resourceName === "objects" &&
+			claim.configuration.endpoints?.s3 ===
+				"http://localhost:4566/existing-bucket",
+		check: Effect.tryPromise(async () => {
+			recordEffect();
+			const response = await server.app.fetch(
+				new Request("http://localhost:4566/existing-bucket", {
+					method: "HEAD",
+				}),
+			);
+			if (!response.ok) throw new Error("external bucket unavailable");
+		}),
+	});
 	const definition =
 		resource === "rollout"
 			? mapBindleToAlchemy(
@@ -378,33 +398,53 @@ function fixture(
 												awsBindleMappers(),
 												{ assessRequirements: () => ({ status: "supported" }) },
 											);
+	const selectedDefinition: Effect.Effect<
+		AlchemyBindleMapping,
+		never,
+		| Effect.Services<typeof definition>
+		| Effect.Services<ReturnType<typeof external.mapping.build>>
+	> =
+		resource === "external"
+			? mapBindleToAlchemy(
+					bindle("shop", (b) => ({
+						objects: b.external({
+							endpoints: { s3: "http://localhost:4566/existing-bucket" },
+						}),
+					})),
+					{ external: external.mapping },
+					{ assessRequirements: () => ({ status: "supported" }) },
+				)
+			: definition;
 	const stack = Stack(
 		"Demo",
 		{
-			providers: Layer.effect(
-				Providers,
-				Provider.collection([
-					Bucket,
-					Table,
-					UserPool,
-					Topic,
-					Api,
-					Key,
-					DeploymentStrategy,
-				]),
-			).pipe(
-				Layer.provideMerge(BucketProvider()),
-				Layer.provideMerge(TableProvider()),
-				Layer.provideMerge(UserPoolProvider()),
-				Layer.provideMerge(TopicProvider()),
-				Layer.provideMerge(ApiProvider()),
-				Layer.provideMerge(KeyProvider()),
-				Layer.provideMerge(DeploymentStrategyProvider()),
-				Layer.provideMerge(awsLayers),
+			providers: Layer.merge(
+				external.providers(),
+				Layer.effect(
+					Providers,
+					Provider.collection([
+						Bucket,
+						Table,
+						UserPool,
+						Topic,
+						Api,
+						Key,
+						DeploymentStrategy,
+					]),
+				).pipe(
+					Layer.provideMerge(BucketProvider()),
+					Layer.provideMerge(TableProvider()),
+					Layer.provideMerge(UserPoolProvider()),
+					Layer.provideMerge(TopicProvider()),
+					Layer.provideMerge(ApiProvider()),
+					Layer.provideMerge(KeyProvider()),
+					Layer.provideMerge(DeploymentStrategyProvider()),
+					Layer.provideMerge(awsLayers),
+				),
 			),
 			state: inMemoryState(),
 		},
-		definition.pipe(
+		selectedDefinition.pipe(
 			Effect.map((mapped) => {
 				if (resource === "notify") {
 					const topic = mapped.primary.objects;
@@ -570,21 +610,23 @@ function fixture(
 				{
 					resourceId: resource === "document" ? documentName : "objects",
 					resourceType:
-						resource === "rollout"
-							? DeploymentStrategy.Type
-							: resource === "crypto"
-								? Key.Type
-								: resource === "websocket"
-									? Api.Type
-									: resource === "notify"
-										? Topic.Type
-										: resource === "queue" ||
-												resource === "topic-bus" ||
-												resource === "document"
-											? Table.Type
-											: resource === "auth"
-												? UserPool.Type
-												: Bucket.Type,
+						resource === "external"
+							? "Example.ExternalBucket"
+							: resource === "rollout"
+								? DeploymentStrategy.Type
+								: resource === "crypto"
+									? Key.Type
+									: resource === "websocket"
+										? Api.Type
+										: resource === "notify"
+											? Topic.Type
+											: resource === "queue" ||
+													resource === "topic-bus" ||
+													resource === "document"
+												? Table.Type
+												: resource === "auth"
+													? UserPool.Type
+													: Bucket.Type,
 					providerId: "sandbox",
 					providerAccountRef: "account-a",
 					productId: "sandbox",
@@ -666,6 +708,102 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 		return { targetId, inventoryHash, modelHash, quoteHash };
 	}
+	it.each([
+		{
+			priced: true,
+			unpriced: false,
+			budgetEvaluation: "allowed",
+			expected: { reservedMicros: 1_500_000, unbounded: 0 },
+		},
+		{
+			priced: false,
+			unpriced: true,
+			budgetEvaluation: "bypassed",
+			expected: { reservedMicros: 0, unbounded: 1 },
+		},
+	])("admits an external emulator bucket before checking it: $priced", async ({
+		priced,
+		unpriced,
+		budgetEvaluation,
+		expected,
+	}) => {
+		const f = fixture(priced, unpriced, false, "external");
+		try {
+			expect(
+				(
+					await f.server.app.fetch(
+						new Request("http://localhost:4566/existing-bucket", {
+							method: "PUT",
+						}),
+					)
+				).status,
+			).toBe(200);
+			const selected = priced ? await pricedSelection(f) : undefined;
+			if (!priced) await f.provider.assessPricing(program);
+			expect(f.effects()).toBe(0);
+			const result = await f.provider.applyWithAdmission(
+				program,
+				"request-1",
+				selected,
+			);
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: budgetEvaluation, reservation: "held" },
+			});
+			expect(f.effects()).toBe(1);
+			expect(f.exposuresAtEffects()).toEqual([expected]);
+		} finally {
+			f.authority.close();
+			f.routeAuthority.close();
+		}
+	});
+	it("refuses an unpriced external emulator bucket before checking it", async () => {
+		const f = fixture(false, false, false, "external");
+		try {
+			await f.provider.assessPricing(program);
+			await expect(f.provider.apply(program)).rejects.toMatchObject({
+				code: "PRICING_MODEL_UNAVAILABLE",
+			});
+			expect(f.effects()).toBe(0);
+		} finally {
+			f.authority.close();
+			f.routeAuthority.close();
+		}
+	});
+	it.each([
+		{
+			priced: true,
+			unpriced: false,
+			expected: { reservedMicros: 1_500_000, unbounded: 0 },
+		},
+		{
+			priced: false,
+			unpriced: true,
+			expected: { reservedMicros: 0, unbounded: 1 },
+		},
+	])("retains admission when an external emulator check fails: $priced", async ({
+		priced,
+		unpriced,
+		expected,
+	}) => {
+		const f = fixture(priced, unpriced, false, "external");
+		try {
+			const selected = priced ? await pricedSelection(f) : undefined;
+			if (!priced) await f.provider.assessPricing(program);
+			await expect(
+				f.provider.applyWithAdmission(program, "request-1", selected),
+			).rejects.toMatchObject({ code: "APPLY_OUTCOME_UNKNOWN" });
+			expect(f.exposuresAtEffects()).toEqual([expected]);
+			const snapshot = f.authority.read(NOW);
+			expect({
+				reservedMicros: snapshot.reservedMicros,
+				unbounded: snapshot.unboundedExposureCount,
+			}).toEqual(expected);
+		} finally {
+			f.authority.close();
+			f.routeAuthority.close();
+		}
+	});
 	official(
 		"reserves supplied pricing before creating and using a mapped document table",
 		async () => {
