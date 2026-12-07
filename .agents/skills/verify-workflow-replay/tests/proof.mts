@@ -6,4 +6,7 @@ const proof = (name: string) =>
 
 checkProofs([
 	{ proof: proof("timers.py") },
+	{ proof: proof("local_lease.py") },
+	{ proof: proof("replay_binding.py") },
+	{ proof: proof("run_identity.py") },
 ]);
