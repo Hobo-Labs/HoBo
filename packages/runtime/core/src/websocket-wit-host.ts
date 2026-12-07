@@ -106,9 +106,10 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 	>();
 	let generation = 0n;
 	let enabled = true;
+	let callbackBound = false;
 	const lifecycle: AsyncComponentLifecycle = {
 		available: () => enabled,
-		occupied: sessions.occupied,
+		occupied: () => sessions.occupied() || callbackBound,
 		fail: () => {
 			enabled = false;
 		},
@@ -283,6 +284,11 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 		limits,
 		hasGrant: (operation: WebSocketWitOperation) => allowed.has(operation),
 		isAvailable: available,
+		claimCallbackDispatcher: () => {
+			if (callbackBound || !available() || lifecycle.starting) return false;
+			callbackBound = true;
+			return true;
+		},
 		isCurrent: (peer: Wit.Connection) =>
 			available() && resolve(peer) !== undefined,
 		retire: () => {

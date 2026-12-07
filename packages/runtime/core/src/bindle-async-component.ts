@@ -28,6 +28,8 @@ export type AsyncComponentStart<T> =
 	| { readonly status: "busy" | "unknown" };
 const lifecycles = new WeakMap<object, AsyncComponentLifecycle>();
 const hostRevocations = new WeakMap<object, { revoked: boolean }>();
+const latestStarts = new WeakMap<AsyncComponentLifecycle, object>();
+const startedHosts = new WeakMap<object, ReadonlySet<object>>();
 const apply = Reflect.apply;
 const descriptor = Object.getOwnPropertyDescriptor;
 const hasOwn = Object.hasOwn;
@@ -72,6 +74,22 @@ export function revokeAsyncComponentHost(host: object): void {
 }
 export function isAsyncComponentHostRevoked(host: object): boolean {
 	return hostRevocations.get(host)?.revoked !== false;
+}
+export function isStartedAsyncComponentForHost(
+	start: AsyncComponentStart<unknown>,
+	host: object,
+): boolean {
+	const lifecycle = lifecycles.get(host);
+	return (
+		start.status === "started" &&
+		lifecycle !== undefined &&
+		latestStarts.get(lifecycle) === start &&
+		startedHosts.get(start)?.has(host) === true &&
+		hostRevocations.get(host)?.revoked === false &&
+		!lifecycle.starting &&
+		!lifecycle.unresolved &&
+		lifecycle.available()
+	);
 }
 export interface AsyncComponentBinding {
 	readonly host: object;
@@ -284,7 +302,10 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 			fail();
 			return { status: "unknown" };
 		}
-		return { status: "started", value };
+		const started = Object.freeze({ status: "started", value } as const);
+		startedHosts.set(started, new Set(bindings.map((binding) => binding.host)));
+		for (const scope of scopes) latestStarts.set(scope, started);
+		return started;
 	} catch {
 		fail();
 		return { status: "unknown" };

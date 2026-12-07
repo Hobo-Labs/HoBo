@@ -1,6 +1,10 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import {
+	type AsyncComponentStart,
+	isStartedAsyncComponentForHost,
+} from "./bindle-async-component.js";
+import {
 	type BindleWebSocketAsyncComponent,
 	instantiateBindleWebSocketAsync,
 } from "./bindle-websocket-component.js";
@@ -36,7 +40,20 @@ export async function instantiateBindleWebSocketApplication(
 		verify: options.verify,
 		timeoutMs: options.timeoutMs ?? 30_000,
 	});
+	return bindStartedWebSocketApplication(host, start, callbackLimits);
+}
+
+export function bindStartedWebSocketApplication(
+	host: Host,
+	start: AsyncComponentStart<unknown>,
+	limits: WebSocketCallbackLimits,
+) {
+	const callbackLimits = Object.freeze({ ...limits });
+	assertWebSocketCallbackLimits(callbackLimits);
 	if (start.status !== "started") return start;
+	if (hasWebSocketComponentCallbacks(host)) return { status: "busy" } as const;
+	if (!isStartedAsyncComponentForHost(start, host.wit))
+		return { status: "unverified-start" } as const;
 	const value = start.value;
 	if (typeof value !== "object" || value === null || types.isProxy(value)) {
 		host.retire();
