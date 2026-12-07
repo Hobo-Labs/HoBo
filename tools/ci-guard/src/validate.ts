@@ -233,20 +233,6 @@ function validateE2eContract(
 	}
 }
 
-function withCalledWorkflows(
-	caller: WorkflowFile,
-	workflows: readonly WorkflowFile[],
-): string {
-	const called = [
-		...caller.content.matchAll(
-			/^\s+uses:\s*\.\/\.github\/workflows\/([^\s@]+\.ya?ml)\s*$/gmu,
-		),
-	]
-		.map((match) => findWorkflow(workflows, match[1] ?? "")?.content)
-		.filter((content): content is string => content !== undefined);
-	return [caller.content, ...new Set(called)].join("\n");
-}
-
 function validateWorkflowFiles(
 	contract: CiFabricContract,
 	workflows: readonly WorkflowFile[],
@@ -270,7 +256,7 @@ function validateWorkflowFiles(
 
 	if (hoboCi) {
 		validateHoboCiWorkflow(
-			withCalledWorkflows(hoboCi, workflows),
+			withCalledWorkflows(hoboCi.content, workflows),
 			workflows.filter((file) => file.name.startsWith(LANE_FILE_PREFIX)),
 			violations,
 		);
@@ -278,6 +264,23 @@ function validateWorkflowFiles(
 	if (examplesE2e) {
 		validateExamplesE2eWorkflow(examplesE2e.content, contract, violations);
 	}
+}
+
+function withCalledWorkflows(
+	content: string,
+	workflows: readonly WorkflowFile[],
+): string {
+	const called = [
+		...content.matchAll(/uses:\s*\.\/\.github\/workflows\/([\w.-]+\.ya?ml)/gu),
+	].map((match) => match[1]);
+	return [
+		content,
+		...[...new Set(called)].flatMap((name) => {
+			const file =
+				name === undefined ? undefined : findWorkflow(workflows, name);
+			return file === undefined ? [] : [file.content];
+		}),
+	].join("\n");
 }
 
 function laneFile(

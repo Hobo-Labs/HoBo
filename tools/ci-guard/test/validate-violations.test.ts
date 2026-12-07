@@ -592,24 +592,6 @@ describe("workflow files", () => {
 		expect(codes).toContain("workflow.secret-scan.missing");
 	});
 
-	it("lanes run in a reusable workflow that hobo-ci.yml calls count", () => {
-		const hoboCi = {
-			name: "hobo-ci.yml",
-			path: ".github/workflows/hobo-ci.yml",
-			content:
-				"jobs:\n  lanes:\n    uses: ./.github/workflows/lane-bucket.yml\n",
-		};
-		const laneBucket = {
-			name: "lane-bucket.yml",
-			path: ".github/workflows/lane-bucket.yml",
-			content: "      - run: node scripts/ci/ci-lanes.mts run --lanes=x\n",
-		};
-		expect(codesFor(contract(), [hoboCi])).toContain("workflow.lanes.missing");
-		expect(codesFor(contract(), [hoboCi, laneBucket])).not.toContain(
-			"workflow.lanes.missing",
-		);
-	});
-
 	it("a pr-gate that does not run agent:check is reported", () => {
 		const codes = codesFor(contract(), [
 			{
@@ -742,6 +724,20 @@ ${extra}`,
 			...lanes(["pull_request"]),
 		]);
 		expect(noLaneRun).toContain("workflow.lanes.missing");
+		const laneRunInCalledWorkflow = codesFor(contract(), [
+			{
+				...hoboCi,
+				content:
+					"jobs:\n  pr-gate:\n  main-gate:\n  lanes:\n    uses: ./.github/workflows/lane-bucket.yml\n",
+			},
+			{
+				name: "lane-bucket.yml",
+				path: ".github/workflows/lane-bucket.yml",
+				content: "run: node scripts/ci/ci-lanes.mts run --lanes=all\n",
+			},
+			...lanes(["pull_request"]),
+		]);
+		expect(laneRunInCalledWorkflow).not.toContain("workflow.lanes.missing");
 		const guardWithoutContract = codesFor(contract(), [
 			hoboCi,
 			...lanes(["pull_request"]).map((file) =>
