@@ -702,6 +702,10 @@ package pins can change shape across minor versions (zod 4.6's `toJSONSchema`
 inlines a root union that 4.4 emitted under `$defs`, which breaks
 `@hobo/ci-gh-actions`' shipped provider schema), so such a dependency stays on
 its version while the rest of the lockfile dedupes.
+A dedupe cannot merge versions a dependent pins exactly. Root `pnpm.overrides`
+entries such as `vercel>esbuild` move those pins onto a version already in the
+tree (esbuild 0.27.0 to 0.27.7, `@esbuild-kit/core-utils`' 0.18 to 0.25), so the
+install carries one native esbuild binary per remaining version instead of five.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 
