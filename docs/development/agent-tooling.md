@@ -661,6 +661,7 @@ Agent-tooling changes count as repo behavior changes. Prefer cross-agent config 
 | First full run in a new worktree of a warm clone | 18.5 s | 0.4 s |
 | First full run in a fresh clone (`seededCold`) | 20.1 s | 0.29 s |
 | `cold` wall / CPU after Biome 2.5.2 → 2.6.10 | 20,118 ms / 78,886 ms | 14,004 ms / 51,456 ms |
+| `cold` wall / CPU after Oxlint 1.79 → 1.96 | 14,004 ms / 51,456 ms | 13,064 ms / 50,914 ms |
 
 The cold run is bounded by the engines themselves (Biome 2.6 parses, formats and lints about 12,000 files in about 23 CPU-seconds, half what 2.5 took, and the anti-slop JS plugin costs about 3 s a process to receive each file's AST), and a warm run by process start, TypeScript stripping and `git status`, about 50 ms each. On a GitHub-hosted runner with no restored cache, the first `lint:all` gate took 35 s and still caught an import-order finding that a merge from `main` had brought in. The cache is what moves the everyday cases: a commit or PR pays only for the files whose content no earlier run has seen.
 
