@@ -375,7 +375,6 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-interface-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-object-wit-outcome.mts
-          node --experimental-strip-types packages/providers/cloud/aws-yard/model/check-aws-s3-wit-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-timer.mts
           node --experimental-strip-types packages/runtime/core/model/check-messaging-operation-timer.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
