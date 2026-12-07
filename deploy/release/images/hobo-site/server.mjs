@@ -1,5 +1,5 @@
-import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,7 +20,10 @@ const mime = {
 
 createServer(async (req, res) => {
 	try {
-		const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+		const url = new URL(
+			req.url ?? "/",
+			`http://${req.headers.host ?? "localhost"}`,
+		);
 		let path = decodeURIComponent(url.pathname);
 		if (base && path.startsWith(base)) path = path.slice(base.length) || "/";
 		if (path.endsWith("/")) path += "index.html";

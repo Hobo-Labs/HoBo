@@ -20,7 +20,9 @@ export default defineConfig({
     globalSetup: [
       // One root of throwaway HOBO_HOMEs for the run, removed when it ends
       // (test/setup/hobo-test-homes.ts; see the setup file below).
-      fileURLToPath(new URL("./test/setup/hobo-test-homes.ts", import.meta.url)),
+      fileURLToPath(
+        new URL("./test/setup/hobo-test-homes.ts", import.meta.url),
+      ),
       fileURLToPath(
         new URL(
           "./packages/runtime/wasm/test/wasmtime-global-setup.ts",
@@ -31,7 +33,9 @@ export default defineConfig({
     // Every test file gets a throwaway HOBO_HOME, so a test that omits an
     // explicit one cannot write into the developer's real ~/.hobo.
     setupFiles: [
-    	fileURLToPath(new URL("./test/setup/isolate-hobo-home.ts", import.meta.url)),
+      fileURLToPath(
+        new URL("./test/setup/isolate-hobo-home.ts", import.meta.url),
+      ),
     ],
     // What a bare root run must not collect.
     //
@@ -64,7 +68,9 @@ export default defineConfig({
     // inlines it: Vite transforms the whole compiler per worker and warns that
     // the typescript.js.map it names is not shipped.
     server: {
-      deps: { external: [/\/node_modules\/(?:.*\/)?typescript\/lib\/typescript\.js$/] },
+      deps: {
+        external: [/\/node_modules\/(?:.*\/)?typescript\/lib\/typescript\.js$/],
+      },
     },
     testTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
     hookTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
