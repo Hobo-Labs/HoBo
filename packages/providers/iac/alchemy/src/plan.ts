@@ -35,6 +35,7 @@ const isPlanProxy = utilTypes.isProxy;
 const NativePlanMap = Map;
 const planMapGet = NativePlanMap.prototype.get;
 const planMapSet = NativePlanMap.prototype.set;
+const planMapHas = NativePlanMap.prototype.has;
 const createNull = Object.create;
 const defineProperty = Object.defineProperty;
 const freezeCaptured = Object.freeze;
@@ -409,9 +410,16 @@ function encode(
 		references !== undefined &&
 		(typeof value === "object" || typeof value === "function")
 	) {
-		const reference = references.get(value);
+		const reference: PlanReference | undefined = reflectApply(
+			planMapGet,
+			references,
+			[value],
+		);
 		if (reference?.runtimeEffect !== undefined) {
 			const runtime = reference.runtimeEffect;
+			let pathMatches = true;
+			for (let index = 0; index < runtime.path.length; index++)
+				if (path[index + 3] !== `p:${runtime.path[index]}`) pathMatches = false;
 			if (
 				effects === undefined ||
 				effects.length >= MAX_EFFECTS ||
@@ -419,22 +427,32 @@ function encode(
 				path[0] !== "p:resources" ||
 				path[1] !== `i:${runtime.row}` ||
 				(path[2] !== "p:props" && path[2] !== "p:resourceProps") ||
-				runtime.path.some((part, index) => path[index + 3] !== `p:${part}`)
+				!pathMatches
 			)
 				throw inspectionFailure(
 					"PLAN_UNINSPECTABLE",
 					"an attested runtime effect appeared outside its resource path",
 				);
-			effects.push({
+			appendOwnData(effects, {
 				kind: "expression",
 				type: "host-attested-runtime-effect",
 				fingerprint: runtime.fingerprint,
 			});
+			const capturedPath: string[] = [];
+			for (let index = 0; index < runtime.path.length; index++) {
+				const part = runtime.path[index];
+				if (part === undefined)
+					throw inspectionFailure(
+						"PLAN_UNINSPECTABLE",
+						"an attested runtime effect path is unavailable",
+					);
+				appendOwnData(capturedPath, part);
+			}
 			return [
 				"host-attested-runtime-effect",
 				reference.resourceId,
 				reference.resourceType,
-				[...runtime.path],
+				capturedPath,
 				runtime.fingerprint,
 			];
 		}
@@ -1401,37 +1419,53 @@ function inspectUnverified(
 				state,
 			});
 		}
-		if (references.has(node.resource))
+		if (reflectApply(planMapHas, references, [node.resource]))
 			throw inspectionFailure(
 				"PLAN_UNINSPECTABLE",
 				"a resource conflicts with an attested runtime effect",
 			);
-		references.set(node.resource, {
-			resourceId: scope.resourceId,
-			resourceType: scope.resourceType,
-		});
+		reflectApply(planMapSet, references, [
+			node.resource,
+			{
+				resourceId: scope.resourceId,
+				resourceType: scope.resourceType,
+			},
+		]);
 		const registeredEffects = alchemyRuntimeEffectsFor(node.resource);
-		for (const runtimeEffect of registeredEffects) {
+		for (
+			let effectIndex = 0;
+			effectIndex < registeredEffects.length;
+			effectIndex++
+		) {
+			const runtimeEffect = registeredEffects[effectIndex];
+			if (runtimeEffect === undefined)
+				throw inspectionFailure(
+					"SOURCE_FENCE_UNVERIFIED",
+					"an attested runtime effect is unavailable",
+				);
 			if (
 				!source ||
 				runtimeEffect.claim.source !== source.claim ||
 				guard === undefined ||
-				references.has(runtimeEffect.claim.effect) ||
+				reflectApply(planMapHas, references, [runtimeEffect.claim.effect]) ||
 				(verifySourceCallbacks && !runtimeEffect.verify())
 			)
 				throw inspectionFailure(
 					"SOURCE_FENCE_UNVERIFIED",
 					"an attested runtime effect is missing, duplicated or unavailable",
 				);
-			references.set(runtimeEffect.claim.effect, {
-				resourceId: row.fqn,
-				resourceType: row.resourceType,
-				runtimeEffect: {
-					row: rowIndex,
-					path: runtimeEffect.claim.path,
-					fingerprint: runtimeEffect.claim.fingerprint,
+			reflectApply(planMapSet, references, [
+				runtimeEffect.claim.effect,
+				{
+					resourceId: row.fqn,
+					resourceType: row.resourceType,
+					runtimeEffect: {
+						row: rowIndex,
+						path: runtimeEffect.claim.path,
+						fingerprint: runtimeEffect.claim.fingerprint,
+					},
 				},
-			});
+			]);
 			appendOwnData(runtimeEffects, runtimeEffect);
 		}
 		if (node.resource.Type.startsWith("Command.")) {
@@ -1550,8 +1584,11 @@ function inspectUnverified(
 					return false;
 				}
 			}
-			for (const runtimeEffect of runtimeEffects)
-				if (!runtimeEffect.verify()) return false;
+			for (let index = 0; index < runtimeEffects.length; index++) {
+				const runtimeEffect = runtimeEffects[index];
+				if (runtimeEffect === undefined || !runtimeEffect.verify())
+					return false;
+			}
 			return true;
 		},
 	};

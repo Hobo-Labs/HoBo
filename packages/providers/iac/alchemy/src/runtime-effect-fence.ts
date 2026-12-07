@@ -25,11 +25,34 @@ export interface CapturedAlchemyRuntimeEffect {
 	readonly verify: () => boolean;
 }
 const effects = new WeakMap<object, readonly CapturedAlchemyRuntimeEffect[]>();
+const weakGet = WeakMap.prototype.get;
+const weakSet = WeakMap.prototype.set;
+const apply = Reflect.apply;
+const isProxy = types.isProxy;
+const descriptor = Object.getOwnPropertyDescriptor;
+const ownKeys = Reflect.ownKeys;
+const hasOwn = Object.hasOwn;
+const freeze = Object.freeze;
+const defineProperty = Object.defineProperty;
+const create = Object.create;
+const nativeString = String;
+const isArray = Array.isArray;
+const prototype = Object.getPrototypeOf;
+const isEffect = Effect.isEffect;
+const regexpExec = RegExp.prototype.exec;
+function append<Value>(values: Value[], value: Value): void {
+	const field: PropertyDescriptor = create(null);
+	field.value = value;
+	field.enumerable = true;
+	field.configurable = true;
+	field.writable = true;
+	defineProperty(values, nativeString(values.length), freeze(field));
+}
 function own(value: unknown, key: string): unknown {
-	if (typeof value !== "object" || value === null || types.isProxy(value))
+	if (typeof value !== "object" || value === null || isProxy(value))
 		return undefined;
-	const field = Object.getOwnPropertyDescriptor(value, key);
-	return field && Object.hasOwn(field, "value") && field.enumerable
+	const field = descriptor(value, key);
+	return field && hasOwn(field, "value") && field.enumerable
 		? field.value
 		: undefined;
 }
@@ -53,57 +76,59 @@ export function registerAlchemyRuntimeEffect(
 	const source = alchemySourceFor(resource);
 	if (
 		!source ||
-		!Array.isArray(path) ||
-		types.isProxy(path) ||
-		Object.getPrototypeOf(path) !== Array.prototype ||
+		!isArray(path) ||
+		isProxy(path) ||
+		prototype(path) !== Array.prototype ||
 		path.length < 1 ||
 		path.length > 8 ||
-		Reflect.ownKeys(path).length !== path.length + 1 ||
+		ownKeys(path).length !== path.length + 1 ||
 		typeof proof !== "object" ||
 		proof === null ||
-		types.isProxy(proof)
+		isProxy(proof)
 	)
 		throw new TypeError("alchemy_runtime_effect.invalid");
 	const captured: string[] = [];
 	for (let index = 0; index < path.length; index++) {
-		const part = own(path, String(index));
+		const part = own(path, nativeString(index));
 		if (
 			typeof part !== "string" ||
 			part.length < 1 ||
 			part.length > 200 ||
-			/[\p{Cc}]/u.test(part)
+			apply(regexpExec, /[\p{Cc}]/u, [part]) !== null
 		)
 			throw new TypeError("alchemy_runtime_effect.invalid");
-		captured.push(part);
+		append(captured, part);
 	}
 	const fingerprint = own(proof, "fingerprint");
 	const verify = own(proof, "verify");
 	const value = at(resource, captured);
 	if (
 		typeof fingerprint !== "string" ||
-		!/^sha256:[a-f0-9]{64}$/u.test(fingerprint) ||
+		apply(regexpExec, /^sha256:[a-f0-9]{64}$/u, [fingerprint]) === null ||
 		typeof verify !== "function" ||
-		types.isProxy(verify) ||
+		isProxy(verify) ||
 		typeof value !== "object" ||
 		value === null ||
-		types.isProxy(value) ||
-		!Effect.isEffect(value)
+		isProxy(value) ||
+		!isEffect(value)
 	)
 		throw new TypeError("alchemy_runtime_effect.invalid");
-	const previous = effects.get(resource) ?? [];
-	if (
-		previous.length >= 64 ||
-		previous.some(
-			(entry) =>
-				entry.claim.effect === value ||
-				(entry.claim.path.length === captured.length &&
-					entry.claim.path.every((part, index) => captured[index] === part)),
-		)
-	)
-		throw new TypeError("alchemy_runtime_effect.duplicate");
-	const claim: AlchemyRuntimeEffectClaim = Object.freeze({
+	const previous: readonly CapturedAlchemyRuntimeEffect[] =
+		apply(weakGet, effects, [resource]) ?? [];
+	let duplicate = previous.length >= 64;
+	for (let index = 0; index < previous.length; index++) {
+		const entry = previous[index];
+		if (entry === undefined)
+			throw new TypeError("alchemy_runtime_effect.invalid");
+		let samePath = entry.claim.path.length === captured.length;
+		for (let part = 0; part < captured.length; part++)
+			if (entry.claim.path[part] !== captured[part]) samePath = false;
+		if (entry.claim.effect === value || samePath) duplicate = true;
+	}
+	if (duplicate) throw new TypeError("alchemy_runtime_effect.duplicate");
+	const claim: AlchemyRuntimeEffectClaim = freeze({
 		source: source.claim,
-		path: Object.freeze(captured),
+		path: freeze(captured),
 		fingerprint,
 		effect: value,
 	});
@@ -121,13 +146,18 @@ export function registerAlchemyRuntimeEffect(
 		}
 	};
 	if (!check()) throw new TypeError("alchemy_runtime_effect.unverified");
-	effects.set(
-		resource,
-		Object.freeze([...previous, Object.freeze({ claim, verify: check })]),
-	);
+	const updated: CapturedAlchemyRuntimeEffect[] = [];
+	for (let index = 0; index < previous.length; index++) {
+		const entry = previous[index];
+		if (entry === undefined)
+			throw new TypeError("alchemy_runtime_effect.invalid");
+		append(updated, entry);
+	}
+	append(updated, freeze({ claim, verify: check }));
+	apply(weakSet, effects, [resource, freeze(updated)]);
 }
 export function alchemyRuntimeEffectsFor(
 	resource: AlchemySourceResource,
 ): readonly CapturedAlchemyRuntimeEffect[] {
-	return effects.get(resource) ?? [];
+	return apply(weakGet, effects, [resource]) ?? [];
 }

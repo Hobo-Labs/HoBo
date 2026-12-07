@@ -294,6 +294,19 @@ describe("native Alchemy plan inspection", () => {
 		expect(() => inspectAlchemyPlan(f.plan as never, f.target, guard)).toThrow(
 			"PLAN_UNINSPECTABLE",
 		);
+		const originalSome = Array.prototype.some;
+		let rejected: unknown;
+		try {
+			Reflect.set(Array.prototype, "some", () => false);
+			try {
+				inspectAlchemyPlan(f.plan as never, f.target, guard);
+			} catch (error) {
+				rejected = error;
+			}
+		} finally {
+			Reflect.set(Array.prototype, "some", originalSome);
+		}
+		expect(rejected).toMatchObject({ code: "PLAN_UNINSPECTABLE" });
 		await new Promise<void>((resolve) => setImmediate(resolve));
 	});
 	it("refuses and observes rejected composite and source verifiers", async () => {
