@@ -4,14 +4,13 @@ import { checkProofs } from "../../../../scripts/checks/z3-proof.mts";
 
 const skillRoot = fileURLToPath(new URL("..", import.meta.url));
 
-checkProofs(
+await checkProofs(
 	[
-		"broker_induction.py",
-		"scope_induction.py",
-		"authorization_induction.py",
+		"broker_induction.mts",
+		"scope_induction.mts",
+		"authorization_induction.mts",
 	].map((name) => ({ proof: path.join(skillRoot, "proof", name) })),
 	{
-		cwd: path.resolve(skillRoot, "../../.."),
 		unset: [
 			"BROKER_PROOF_MUTATION",
 			"BROKER_SCOPE_PROOF_MUTATION",

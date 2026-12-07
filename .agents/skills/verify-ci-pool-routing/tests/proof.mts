@@ -4,9 +4,9 @@ import { checkProofs, mutants } from "../../../../scripts/checks/z3-proof.mts";
 const proof = (name: string) =>
 	fileURLToPath(new URL(`../proof/${name}`, import.meta.url));
 
-checkProofs([
-	{ proof: proof("pool_routing_induction.py"), env: { POOL_PROOF_MUTATION: "none" } },
-	...mutants(proof("pool_routing_induction.py"), "POOL_PROOF_MUTATION", [
+await checkProofs([
+	{ proof: proof("pool_routing_induction.mts"), env: { POOL_PROOF_MUTATION: "none" } },
+	...mutants(proof("pool_routing_induction.mts"), "POOL_PROOF_MUTATION", [
 		"admit-down",
 		"unproven-zero",
 		"probational-equal",

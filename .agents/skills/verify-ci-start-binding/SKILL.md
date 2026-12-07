@@ -26,7 +26,7 @@ description: Check transactional CI fleet start-binding, GitHub assignment evide
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-start-binding
 ```
 
-The command runs the shared conformance suite on SQLite, the hook tests against a local HTTP server, mocked GitHub lookup and handler tests, bounded TLC 1.7.4 models, expected race counterexamples, and an abstract unbounded uniqueness induction with Z3 4.15.4. It checks PostgreSQL too when `TESTCONTAINERS=1`, `HOBO_FLEET_ENROLLMENT_CI=1`, or `HOBO_CI_TEST_POSTGRES` supplies a test database. The container route requires Docker and the test's pinned PostgreSQL image. Java 11+, Python, Node, Bash, curl, Vitest, fast-check, and installed workspace dependencies are required. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to pinned installations for an offline run. Use `/statechart` with the `models/*view.mts` projections to regenerate the charts.
+The command runs the shared conformance suite on SQLite, the hook tests against a local HTTP server, mocked GitHub lookup and handler tests, bounded TLC 1.7.4 models, expected race counterexamples, and an abstract unbounded uniqueness induction with Z3 4.15.4. It checks PostgreSQL too when `TESTCONTAINERS=1`, `HOBO_FLEET_ENROLLMENT_CI=1`, or `HOBO_CI_TEST_POSTGRES` supplies a test database. The container route requires Docker and the test's pinned PostgreSQL image. Java 11+, Node, Bash, curl, Vitest, fast-check, and installed workspace dependencies are required. Set `TLA2TOOLS` and `HOBO_Z3` to pinned installations for an offline run. Use `/statechart` with the `models/*view.mts` projections to regenerate the charts.
 
 ## Scope and evidence
 

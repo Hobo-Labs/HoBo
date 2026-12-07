@@ -29,7 +29,7 @@ description: Check GitHub runner-job correlation and teardown decisions when cha
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-runner-correlation
 ```
 
-The command runs the focused TypeScript tests with fast-check, TLC 1.7.4, and Z3 4.15.4. It requires installed workspace dependencies, Node, Java 11+, Python, and the pinned tools available through `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH`, or network access to install them. Use `/statechart` with the `models/*-view.mts` projections to inspect results and regenerate the charts.
+The command runs the focused TypeScript tests with fast-check, TLC 1.7.4, and Z3 4.15.4. It requires installed workspace dependencies, Node, Java 11+, and the pinned tools available through `TLA2TOOLS` and `HOBO_Z3`, or network access to install them. Use `/statechart` with the `models/*-view.mts` projections to inspect results and regenerate the charts.
 
 ## Scope and evidence
 
