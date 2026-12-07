@@ -555,6 +555,11 @@ describe("Cloudflare R2 Bindle mapping", () => {
 				}),
 				composite: {
 					proofRef: "test:host",
+					mutableResourceTypes: [
+						"Cloudflare.KV.Namespace",
+						"Cloudflare.R2.Bucket",
+						"Cloudflare.Worker",
+					],
 					environmentDigest: `sha256:${"b".repeat(64)}`,
 					sourceRequirements: allSources,
 					verifyEnvironment: () => true,
