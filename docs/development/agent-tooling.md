@@ -683,7 +683,7 @@ Use `pnpm run check:changed:build -- --base=<ref>` only when you intentionally n
 `standards:check` accepts `--base=<ref>` and falls back to `HEAD~1` when that ref is unavailable in a sandbox checkout without remotes; normal clones should still pass `origin/main` or the PR base.
 
 - `node --experimental-strip-types scripts/dev/run-script.mts check:relevant:staged` (or `pnpm run check:relevant:staged`) before commit; this is the hook path and should stay fast.
-- `pnpm run agent:check` after committing a focused fix; it compares the latest commit with `HEAD~1`.
+- `pnpm run agent:check` after committing a focused fix; it compares the latest commit with `HEAD~1`. A planned step that cannot start, such as a `pnpm exec turbo` step with turbo not installed, fails with its reason rather than a stack trace.
 - `pnpm run check:relevant -- --base=origin/main` when intentionally validating the whole branch against the PR base.
 - `pnpm run test:fast` for root test-runner smoke checks; it is root-only, quiet, and writes no runner log artifacts.
 - `pnpm run test:unit:quiet` when the full unit lane is needed without heartbeat/pass spam or runner log artifacts.
