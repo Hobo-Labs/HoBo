@@ -12,7 +12,9 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+	BOX_FREE_HOSTED_RUNS_ON,
 	COMPOSITE_STEP_UNSUPPORTED_KEYS,
+	HOSTED_RELEASE_TRAIN_JOBS,
 	lintCompositeStepFields,
 } from "../checks/lint-actions.ts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
@@ -239,14 +241,27 @@ describe("Actions runner policy", () => {
 
 	it("allows the one GitHub-hosted runner needed for npm trusted publishing", () => {
 		assert.equal(
-			lintRunner("release-hobo.yml", "release-npm", "ubuntu-24.04"),
+			lintRunner("release-hobo.yml", "release-npm", "ubuntu-26.04"),
 			0,
 		);
 		// The job that builds the hobo CLI release-npm runs with its OIDC token.
 		assert.equal(
-			lintRunner("release-hobo.yml", "release-hobo-cli", "ubuntu-24.04"),
+			lintRunner("release-hobo.yml", "release-hobo-cli", "ubuntu-26.04"),
 			0,
 		);
+	});
+
+	it("keeps release train jobs off the hosted label a local box registers runners for", () => {
+		for (const id of [
+			"release-npm",
+			"release-hobo-cli",
+			...HOSTED_RELEASE_TRAIN_JOBS,
+		])
+			assert.notEqual(
+				lintRunner("release-hobo.yml", id, "ubuntu-24.04"),
+				0,
+				id,
+			);
 	});
 
 	it("allows exactly the hosted release-integration shard jobs", () => {
@@ -277,9 +292,13 @@ describe("Actions runner policy", () => {
 			"release-tag",
 			"release-github",
 		])
-			assert.equal(lintRunner("release-hobo.yml", id, "ubuntu-24.04"), 0, id);
+			assert.equal(
+				lintRunner("release-hobo.yml", id, BOX_FREE_HOSTED_RUNS_ON),
+				0,
+				id,
+			);
 		assert.notEqual(
-			lintRunner("release-hobo-pr.yml", "release-tag", "ubuntu-24.04"),
+			lintRunner("release-hobo-pr.yml", "release-tag", BOX_FREE_HOSTED_RUNS_ON),
 			0,
 		);
 		assert.notEqual(
@@ -287,13 +306,17 @@ describe("Actions runner policy", () => {
 			0,
 		);
 		assert.notEqual(
-			lintRunner("release-hobo.yml", "release-pages", "ubuntu-24.04"),
+			lintRunner("release-hobo.yml", "release-pages", BOX_FREE_HOSTED_RUNS_ON),
 			0,
 		);
 	});
 
 	it("allows the deps image publisher on GitHub-hosted, and only that job", () => {
 		assert.equal(
+			lintRunner("ci-deps-publish.yml", "publish", BOX_FREE_HOSTED_RUNS_ON),
+			0,
+		);
+		assert.notEqual(
 			lintRunner("ci-deps-publish.yml", "publish", "ubuntu-24.04"),
 			0,
 		);
