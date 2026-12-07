@@ -300,7 +300,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
-          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-container-ports.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-scheduler-outcome.mts

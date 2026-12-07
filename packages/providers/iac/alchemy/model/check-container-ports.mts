@@ -17,15 +17,12 @@ if (
 )
 	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = dirname(fileURLToPath(import.meta.url));
-const model = readFileSync(join(root, "CloudflareContainerPorts.tla"), "utf8");
-const config = readFileSync(join(root, "CloudflareContainerPorts.cfg"), "utf8");
-const scratch = mkdtempSync(join(tmpdir(), "hobo-cloudflare-container-ports-"));
+const model = readFileSync(join(root, "ContainerPorts.tla"), "utf8");
+const config = readFileSync(join(root, "ContainerPorts.cfg"), "utf8");
+const scratch = mkdtempSync(join(tmpdir(), "hobo-container-ports-"));
 function check(name: string, source: string, cfg: string, invariant?: string) {
 	const path = join(scratch, name);
-	writeFileSync(
-		`${path}.tla`,
-		source.replaceAll("CloudflareContainerPorts", name),
-	);
+	writeFileSync(`${path}.tla`, source.replaceAll("ContainerPorts", name));
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
 		jar,
@@ -58,7 +55,7 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 	process.stdout.write(`${name}: ${invariant} counterexample found\n`);
 }
 try {
-	check("CloudflareContainerPorts", model, config);
+	check("ContainerPorts", model, config);
 	const guard = String.raw`/\ ~mapped /\ NonEmpty /\ Private /\ Unique`;
 	if (model.split(guard).length !== 2) throw new Error("model guard changed");
 	for (const [index, replacement] of [
@@ -67,7 +64,7 @@ try {
 		String.raw`/\ ~mapped /\ NonEmpty /\ Private /\ TRUE`,
 	].entries())
 		check(
-			`CloudflareContainerPortsGuard${index}`,
+			`ContainerPortsGuard${index}`,
 			model.replace(guard, replacement),
 			config,
 			"SafeMapping",
@@ -76,7 +73,7 @@ try {
 	if (model.split(assignment).length !== 2)
 		throw new Error("model output changed");
 	check(
-		"CloudflareContainerPortsDropped",
+		"ContainerPortsDropped",
 		model.replace(
 			assignment,
 			`output' = [name \\in Names |-> IF name = "metrics" THEN Absent ELSE declared[name]]`,
@@ -85,7 +82,7 @@ try {
 		"SafeMapping",
 	);
 	check(
-		"CloudflareContainerPortsWitness",
+		"ContainerPortsWitness",
 		model,
 		`${config}\nINVARIANT WitnessTwoPorts\n`,
 		"WitnessTwoPorts",
