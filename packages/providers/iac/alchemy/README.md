@@ -348,6 +348,13 @@ A zero estimate alone does not establish a zero maximum liability.
 `mapBindleToAlchemy` accepts provider-owned primitive mappers and assesses the
 Bindle's requirements, operations, annotations, dependencies and entrypoints.
 It refuses missing mappings and unbound dependencies.
+Mappers may supply `buildAfter` to order resource registration after other
+declared primitives. This ordering does not add an application dependency or
+an Alchemy plan edge: the mapper must bind every declared dependency and create
+any required native resource dependency itself. Invalid names, duplicate names,
+asynchronous results and cycles are rejected before resources are built.
+The bounded `BuildPrecedence` model checks a three-resource ordering; it does
+not prove the callback, mapper, or Alchemy implementation.
 During each mapper build, the adapter rejects changes to existing stack
 resources or actions and registrations that bypass its ownership accounting.
 Bindings may only be added to inventoried resources, and previously registered

@@ -70,6 +70,10 @@ export interface AlchemyPrimitiveMapper<Entrypoint, Requirements, Services> {
 
 	readonly limitations?: readonly string[];
 	readonly validateGraph?: (graph: AlchemyPrimitiveGraph<Requirements>) => void;
+	readonly buildAfter?: (
+		graph: AlchemyPrimitiveGraph<Requirements>,
+		declaration: PrimitiveDeclaration,
+	) => readonly string[];
 	readonly validate?: (
 		input: AlchemyPrimitiveInput<Entrypoint, Requirements>,
 	) => void;
@@ -80,6 +84,9 @@ export interface AlchemyPrimitiveMapper<Entrypoint, Requirements, Services> {
 				Record<string, readonly ResourceLike[]>
 			>;
 			readonly priorPrimitives?: Readonly<Record<string, ResourceLike>>;
+			readonly priorDeclarations?: Readonly<
+				Record<string, PrimitiveDeclaration>
+			>;
 		},
 	) => Effect.Effect<AlchemyMappedPrimitive<Entrypoint>, never, Services>;
 }
@@ -724,6 +731,19 @@ export function mapBindleToAlchemy<
 		if (candidate.validate !== undefined) mapper.validate = candidate.validate;
 		if (candidate.validateGraph !== undefined)
 			mapper.validateGraph = candidate.validateGraph;
+		if (candidate.buildAfter !== undefined) {
+			/* oxlint-disable anti-slop/no-runtime-typeof */
+			if (
+				typeof candidate.buildAfter !== "function" ||
+				isProxy(candidate.buildAfter)
+			)
+				throw new AlchemyIacError(
+					"BINDLE_VALIDATION_UNAVAILABLE",
+					`build precedence for ${name} is unavailable`,
+				);
+			/* oxlint-enable anti-slop/no-runtime-typeof */
+			mapper.buildAfter = candidate.buildAfter;
+		}
 		Object.freeze(mapper);
 		if (
 			mapper.resourceTypes.length === 0 ||
@@ -809,13 +829,59 @@ export function mapBindleToAlchemy<
 				`resource ${row.declaration.name} has an unrepresented dependency`,
 			);
 	}
+	const graphNodes: Record<
+		string,
+		AlchemyPrimitiveGraph<Requirements>["nodes"][string]
+	> = Object.create(null);
+	for (const [name, row] of rows)
+		graphNodes[name] = Object.freeze({
+			declaration: row.declaration,
+			dependencies: Object.freeze([...row.dependencies]),
+		});
+	const graph = Object.freeze({
+		bindleName,
+		requirements,
+		nodes: Object.freeze(graphNodes),
+	});
+	const precedence = new Map<string, readonly string[]>();
+	let extraEdges = 0;
+	for (const [name, row] of rows) {
+		let result: unknown;
+		try {
+			result =
+				row.mapper.buildAfter === undefined
+					? []
+					: row.mapper.buildAfter(graph, row.declaration);
+		} catch {
+			throw new AlchemyIacError(
+				"BINDLE_VALIDATION_UNAVAILABLE",
+				`build precedence for ${name} failed`,
+			);
+		}
+		const after = supportNames(result, true);
+		if (
+			after === undefined ||
+			after.some((prior) => prior === name || !rows.has(prior)) ||
+			extraEdges + after.length > 1024
+		) {
+			observeUnexpectedSynchronousResult(result);
+			throw new AlchemyIacError(
+				"BINDLE_GRAPH_UNSUPPORTED",
+				`invalid build precedence for ${name}`,
+			);
+		}
+		extraEdges += after.length;
+		precedence.set(name, after);
+	}
 	const pending = new Set(rows.keys());
 	const order: OrderedPrimitive<Entrypoint, Requirements, Services>[] = [];
 	while (pending.size > 0) {
 		const ready = [...pending]
 			.sort()
-			.filter((name) =>
-				rows.get(name)?.dependencies.every((dep) => !pending.has(dep)),
+			.filter(
+				(name) =>
+					rows.get(name)?.dependencies.every((dep) => !pending.has(dep)) &&
+					precedence.get(name)?.every((dep) => !pending.has(dep)),
 			);
 		if (ready.length === 0)
 			throw new AlchemyIacError(
@@ -833,20 +899,6 @@ export function mapBindleToAlchemy<
 			pending.delete(name);
 		}
 	}
-	const graphNodes: Record<
-		string,
-		AlchemyPrimitiveGraph<Requirements>["nodes"][string]
-	> = Object.create(null);
-	for (const [name, row] of rows)
-		graphNodes[name] = Object.freeze({
-			declaration: row.declaration,
-			dependencies: Object.freeze([...row.dependencies]),
-		});
-	const graph = Object.freeze({
-		bindleName,
-		requirements,
-		nodes: Object.freeze(graphNodes),
-	});
 	for (const row of order) {
 		const graphValidation: unknown = row.mapper.validateGraph?.(graph);
 		if (graphValidation !== undefined) {
@@ -1007,6 +1059,17 @@ export function mapBindleToAlchemy<
 				);
 			};
 			const dependencies: Record<string, ResourceLike> = Object.create(null);
+			const priorDeclarations: Record<string, PrimitiveDeclaration> =
+				Object.create(null);
+			for (const name of Object.keys(primary)) {
+				const previous = rows.get(name);
+				if (previous === undefined)
+					throw new AlchemyIacError(
+						"BINDLE_INVALID",
+						"prior declaration vanished",
+					);
+				priorDeclarations[name] = previous.declaration;
+			}
 			const dependencyDeclarations: Record<string, PrimitiveDeclaration> =
 				Object.create(null);
 			const dependencyResources: Record<string, readonly ResourceLike[]> =
@@ -1038,6 +1101,7 @@ export function mapBindleToAlchemy<
 					priorPrimitives: Object.freeze(
 						Object.assign(Object.create(null), primary),
 					),
+					priorDeclarations: Object.freeze(priorDeclarations),
 					dependencyDeclarations: Object.freeze(dependencyDeclarations),
 				})
 				.pipe(Effect.provideService(StackContext, guardedStack));
