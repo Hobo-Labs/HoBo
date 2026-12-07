@@ -394,6 +394,35 @@ restores the Turbo cache, builds `@hobo/cli` and runs the realize test; the
 release PR gate requires it, so a cache miss on that build never runs the
 release contract's image builds past their limit.
 
+`pnpm run bundle:cli [outdir]` builds a standalone, minified `hobo` with
+`scripts/release/bundle-workspace-app.mts` (default output
+`node_modules/.cache/hobo-bundle/apps-cli`); `pnpm run bundle:app <package-dir>
+[outdir] --entry <dist/file.js> [--runtime <package>]` does the same for any
+workspace package. esbuild bundles the entry points and the worker scripts
+their dependency tree starts, laid out from the package's own directory so
+`dist/bin/hobo.js` stays `dist/bin/hobo.js`; other workspace packages' data
+files (`patterns/`, `templates/`, `wit/`, built clients) sit at their relative
+paths beside it, and every bundled module's `import.meta.url` points at its own
+path in the bundle, so code that reads files beside itself finds them. What
+cannot be bundled is copied from the workspace's pnpm store with its whole
+dependency tree: external native addons (esbuild, iroh, the Bitwarden SDK),
+packages a bundled module loads by name at run time
+(`createRequire(...)("typescript")`, `require.resolve("@bufbuild/buf/package.json")`,
+`tsx`, the `jco` WebAssembly toolchain) and the `--runtime` packages a tool runs
+as commands. Measured on Linux x64: the `hobo` bundle is 36 MB of code and
+545 MB with those packages, of which about 400 MB is `jco`, against 3.0 GB for
+`pnpm --filter @hobo/cli deploy --prod`; its `hobo` runs `new`, `dev --once`
+and `doctor` with no other `node_modules`. The release images
+`hobo-ci-serve` (1.2 GB deployed, 1.8 MB bundled), `hobo-fleet-authority` and
+`hobo-fleet-witness` (86 MB, 0.8 MB) and `hobo-codegen` (155 MB either way,
+nearly all of it the `buf` binary) are staged this way, and so are `hobo-cli`
+and `hobo-mcp` (2.6 GB deployed, 1.6 GB bundled): their stage extracts the
+published SDK tarballs into an overlay, the bundle resolves `@hobo/*` and
+`@hobo-labs/*` imports from those tarballs (their own bare imports from the
+workspace package each was built from), and the tarballs land in the app's
+`node_modules` with their dependencies and peers, so the SDK stays importable
+from the image as before.
+
 1. `freight record`: the manifest names each artifact by sha256 digest, the
    release commit, the run id and the workflow as builder, and a declaration
    (a Bindle with one resource on the family's product) under its canonical
