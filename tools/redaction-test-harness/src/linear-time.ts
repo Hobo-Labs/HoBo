@@ -431,3 +431,42 @@ export async function assertGrowsLinearlyAsync(
 	await onceAsync(run, input(options.finalLength ?? 1_000_000), 1);
 	return growth;
 }
+
+export const SCREEN_LENGTH = 65_536;
+
+export const SCREEN_RUNS = 3;
+
+export const SCREEN_ESCALATE_RATIO = 6;
+
+export type ScreenOptions = GrowthOptions & {
+	readonly screenLength?: number;
+	readonly screenRuns?: number;
+};
+
+export async function screenGrowthAsync(
+	run: (input: string) => Promise<void>,
+	input: (length: number) => string,
+	options: ScreenOptions = {},
+): Promise<number> {
+	const length = options.screenLength ?? SCREEN_LENGTH;
+	const small = input(length);
+	const large = input(length * 4);
+	const smallMs: number[] = [];
+	const largeMs: number[] = [];
+	for (let round = 0; round < (options.screenRuns ?? SCREEN_RUNS); round++) {
+		smallMs.push(await onceAsync(run, small, 1));
+		largeMs.push(await onceAsync(run, large, 1));
+	}
+	return minCpuMs(largeMs) / Math.max(minCpuMs(smallMs), 0.001);
+}
+
+export async function assertScreensLinearAsync(
+	run: (input: string) => Promise<void>,
+	input: (length: number) => string,
+	options: ScreenOptions = {},
+): Promise<number> {
+	const ratio = await screenGrowthAsync(run, input, options);
+	if (ratio < SCREEN_ESCALATE_RATIO) return ratio;
+	await assertGrowsLinearlyAsync(run, input, options);
+	return ratio;
+}
