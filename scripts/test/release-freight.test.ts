@@ -1023,6 +1023,40 @@ describe("transient realizer blocks", () => {
 		}
 	});
 
+	it("names the registry failure behind a provider rejection it reconciles again", async () => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		const { cd } = drivenBy([
+			{
+				...blocked("RESOLVER_PROVIDER_REJECTED"),
+				observedReasons: [
+					{
+						code: "RESOLVER_PROVIDER_REJECTED",
+						message: "upload blob answered HTTP 502",
+					},
+				],
+			},
+			promoted,
+		]);
+		try {
+			await promoteReleaseFreight(cd, {
+				family: "oci",
+				channel: "candidate",
+				freightId: "freight-1",
+				drive: { passes: 20, intervalMs: 1 },
+			});
+			expect(
+				error.mock.calls.some((call) =>
+					String(call[0]).includes(
+						"reconcile blocked (RESOLVER_PROVIDER_REJECTED: oci operation=upload blob http=502), reconciling again (1/",
+					),
+				),
+			).toBe(true);
+		} finally {
+			error.mockRestore();
+			rmSync(cd.home, { recursive: true, force: true });
+		}
+	});
+
 	it("blocks once the provider rejection persists", async () => {
 		const error = vi.spyOn(console, "error").mockImplementation(() => {});
 		const { cd, calls } = drivenBy([blocked("RESOLVER_PROVIDER_REJECTED")]);
@@ -1165,8 +1199,8 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	// kind of runner: a self-hosted box never produces code inside that job.
 	it("builds the hobo CLI on the GitHub-hosted runner release-npm uses", () => {
 		const block = job("release-hobo-cli");
-		expect(block).toMatch(/\n {4}runs-on: ubuntu-24\.04\n/u);
-		expect(job("release-npm")).toMatch(/\n {4}runs-on: ubuntu-24\.04\n/u);
+		expect(block).toMatch(/\n {4}runs-on: ubuntu-26\.04\n/u);
+		expect(job("release-npm")).toMatch(/\n {4}runs-on: ubuntu-26\.04\n/u);
 		expect(block).toContain("uses: jdx/mise-action@");
 		expect(block).not.toContain("ci-runner-preflight");
 	});
@@ -1288,7 +1322,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			"release-github",
 		] as const) {
 			const block = job(name);
-			expect(block).toContain("    runs-on: ubuntu-24.04\n");
+			expect(block).toContain("    runs-on: ubuntu-26.04\n");
 			expect(block).not.toContain("hobo-trunk");
 		}
 		const pages = job("release-pages");
