@@ -128,7 +128,7 @@ function relayFixture({
 	github = "      github: ubuntu-24.04\n",
 	uses = "relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52",
 	relayNeeds = "route",
-	runsOn = "${{ needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
+	runsOn = "${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
 	condition = "    if: ${{ !cancelled() && needs.relay-build.result != 'skipped' }}\n",
 	osRequest = "",
 }: {
@@ -410,6 +410,10 @@ describe("Actions runner policy", () => {
 			{ uses: "relayrunner/actions/.github/workflows/relay.yml@v1" },
 			{ relayNeeds: "[route, other]" },
 			{ runsOn: "${{ needs.relay-build.outputs.runner }}" },
+			{
+				runsOn:
+					"${{ needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
+			},
 			{ condition: "" },
 			{ relay: "relay-other" },
 			{ osRequest: "      os: linux\n" },

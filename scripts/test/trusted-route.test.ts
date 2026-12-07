@@ -362,7 +362,7 @@ describe("base-controlled attestation verification", () => {
 			const route = asObject(asObject(doc.jobs)?.route);
 			assert.equal(
 				route?.["runs-on"],
-				workflow === "hobo-ci.yml" ? "ubuntu-slim" : "ubuntu-24.04",
+				workflow === "hobo-ci.yml" ? "ubuntu-slim" : "ubuntu-26.04",
 			);
 			assert.equal(asObject(doc.jobs)?.["mq-route-surface"], undefined);
 			const steps = asList(route?.steps)?.map(asObject) ?? [];
