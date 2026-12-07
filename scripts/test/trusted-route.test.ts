@@ -19,7 +19,7 @@ const PROVEN_NONE =
 	"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\nsmoke=false\n";
 
 describe("base-controlled attestation verification", () => {
-	for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
+	for (const workflow of ["hobo-ci.yml", "route-runner.yml"]) {
 		it(`${workflow} loads the route action and verifier from the event base`, () => {
 			const doc = workflowDocument(
 				readFileSync(`.github/workflows/${workflow}`, "utf8"),
@@ -57,39 +57,53 @@ describe("base-controlled attestation verification", () => {
 		});
 	}
 
-	for (const workflow of [
-		"pricing-ci.yml",
-		"release-pricing.yml",
-		"release-ts-autocode.yml",
-	]) {
-		it(`${workflow} loads routing from the event base`, () => {
+	for (const [workflow, inputs] of [
+		["fleet-enrollment.yml", {}],
+		["pricing-ci.yml", { route: "github" }],
+		["relay-deploy.yml", {}],
+		["release-hobo.yml", { attest: true }],
+		["release-pricing.yml", {}],
+		["release-ts-autocode.yml", {}],
+	] as const) {
+		it(`${workflow} routes through the shared route workflow`, () => {
 			const doc = workflowDocument(
 				readFileSync(`.github/workflows/${workflow}`, "utf8"),
 			);
 			const route = asObject(asObject(doc.jobs)?.route);
-			const steps = asList(route?.steps)?.map(asObject) ?? [];
-			const checkout = steps.find((step) =>
-				asText(step?.uses)?.startsWith("actions/checkout@"),
-			);
-			assert.ok(checkout);
-			const options = asObject(checkout.with);
-			assert.equal(options?.ref, "${{ steps.routing-base.outputs.sha }}");
-			assert.equal(options?.["persist-credentials"], false);
-			const sparse = asText(options?.["sparse-checkout"]) ?? "";
-			for (const path of [
-				".github/actions/route-runner",
-				".hobo/ci.json",
-				"scripts/ci/route-runner.mts",
-				"scripts/ci/runner-routing.mts",
-				"scripts/ci/pool-routing.mts",
-			])
-				assert.ok(sparse.split(/\s+/u).includes(path), path);
-			assert.equal(
-				steps.find((step) => step?.id === "route")?.uses,
-				"./.github/actions/route-runner",
-			);
+			assert.equal(route?.uses, "./.github/workflows/route-runner.yml");
+			assert.equal(route?.steps, undefined);
+			assert.equal(route?.["runs-on"], undefined);
+			assert.deepEqual(asObject(route?.with) ?? {}, inputs);
+			assert.deepEqual(asObject(route?.permissions), {
+				actions: "read",
+				contents: "read",
+			});
 		});
 	}
+
+	it("route-runner.yml verifies a signed local run only when its caller asks", () => {
+		const doc = workflowDocument(
+			readFileSync(".github/workflows/route-runner.yml", "utf8"),
+		);
+		const inputs = asObject(asObject(asObject(doc.on)?.workflow_call)?.inputs);
+		assert.equal(asObject(inputs?.attest)?.default, false);
+		assert.equal(asObject(inputs?.route)?.default, "auto");
+		const steps =
+			asList(asObject(asObject(doc.jobs)?.route)?.steps)?.map(asObject) ?? [];
+		const head = steps.find(
+			(step) =>
+				asText(step?.uses)?.startsWith("actions/checkout@") &&
+				asObject(step?.with)?.path === undefined,
+		);
+		assert.equal(head?.if, "inputs.attest");
+		assert.equal(asObject(head?.with)?.ref, undefined);
+		assert.equal(asObject(head?.with)?.["persist-credentials"], false);
+		const routeStep = asObject(
+			steps.find((step) => step?.id === "route")?.with,
+		);
+		assert.equal(routeStep?.attest, "${{ inputs.attest }}");
+		assert.equal(routeStep?.route, "${{ inputs.route }}");
+	});
 
 	it("exposes the merge-group PR Fabric reuse answer from the trusted base only (hobo-ci.yml)", () => {
 		const doc = workflowDocument(
@@ -136,13 +150,7 @@ describe("base-controlled attestation verification", () => {
 	it("refuses a missing or invalid event base instead of trusting the candidate", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-routing-base-"));
 		try {
-			for (const workflow of [
-				"hobo-ci.yml",
-				"release-hobo.yml",
-				"pricing-ci.yml",
-				"release-pricing.yml",
-				"release-ts-autocode.yml",
-			]) {
+			for (const workflow of ["hobo-ci.yml", "route-runner.yml"]) {
 				const doc = workflowDocument(
 					readFileSync(`.github/workflows/${workflow}`, "utf8"),
 				);
@@ -354,7 +362,7 @@ describe("base-controlled attestation verification", () => {
 		}
 	});
 
-	for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
+	for (const workflow of ["hobo-ci.yml", "route-runner.yml"]) {
 		it(`${workflow} routes merge groups from a GitHub-hosted route job`, () => {
 			const doc = workflowDocument(
 				readFileSync(`.github/workflows/${workflow}`, "utf8"),
@@ -370,7 +378,9 @@ describe("base-controlled attestation verification", () => {
 			const withBlock = asObject(routeStep?.with);
 			assert.equal(
 				asText(withBlock?.route),
-				workflow === "hobo-ci.yml" ? "${{ inputs.route || 'auto' }}" : "auto",
+				workflow === "hobo-ci.yml"
+					? "${{ inputs.route || 'auto' }}"
+					: "${{ inputs.route }}",
 			);
 			assert.equal(
 				steps.some((step) => step?.id === "trusted-route"),

@@ -869,6 +869,52 @@ describe("Actions runner policy", () => {
 		);
 	});
 
+	const sharedRoute = (inputs = "") =>
+		`  route:\n    name: Route runners\n    permissions:\n      actions: read\n      contents: read\n    uses: ./.github/workflows/route-runner.yml\n${inputs}`;
+
+	it("lets a route job without its own runner call the shared route workflow and nothing else", () => {
+		assert.equal(lintJobs(sharedRoute()), 0);
+		assert.notEqual(
+			lintJobs(sharedRoute().replace("route-runner.yml", "other.yml")),
+			0,
+		);
+	});
+
+	it("makes a workflow that skips a job for a signed local run ask the shared route workflow to verify one", () => {
+		const skipped = skippable("ci-guard", skipFor("ci-guard"));
+		assert.equal(
+			lintJobs(`${sharedRoute("    with:\n      attest: true\n")}${skipped}`),
+			0,
+		);
+		assert.notEqual(lintJobs(`${sharedRoute()}${skipped}`), 0);
+		assert.notEqual(
+			lintJobs(`${sharedRoute("    with:\n      attest: false\n")}${skipped}`),
+			0,
+		);
+	});
+
+	it("keeps the shared route workflow to one hosted route job", () => {
+		const shared = readFileSync(
+			new URL("../../.github/workflows/route-runner.yml", import.meta.url),
+			"utf8",
+		);
+		assert.equal(lintFile("route-runner.yml", shared), 0);
+		assert.notEqual(
+			lintFile(
+				"route-runner.yml",
+				shared.replace("runs-on: ubuntu-24.04", "runs-on: hobo"),
+			),
+			0,
+		);
+		assert.notEqual(
+			lintFile(
+				"route-runner.yml",
+				`${shared}  build:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo ok\n`,
+			),
+			0,
+		);
+	});
+
 	it("makes a gate that waits on a covered job decide with the shared helper, unchanged", () => {
 		const helper = [
 			"attested() {",

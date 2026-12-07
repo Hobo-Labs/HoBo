@@ -362,9 +362,20 @@ describe("skipping a covered job in the workflows", () => {
 	it("checks for an attestation in the route job of each workflow with a covered job", () => {
 		for (const path of workflows) {
 			const text = readFileSync(path, "utf8");
-			const route =
+			const caller =
 				text.match(/\n  route:\n[\s\S]*?(?=\n  [A-Za-z0-9_-]+:\n|$)/u)?.[0] ??
 				"";
+			const shared = caller.includes(
+				"uses: ./.github/workflows/route-runner.yml",
+			);
+			if (shared)
+				assert.ok(
+					caller.includes("attest: true"),
+					`${path}: route job does not ask the route workflow to verify an attestation`,
+				);
+			const route = shared
+				? readFileSync(".github/workflows/route-runner.yml", "utf8")
+				: caller;
 			for (const needed of [
 				"scripts/ci/attestation.mts",
 				"scripts/ci/verify-attestation.mts",

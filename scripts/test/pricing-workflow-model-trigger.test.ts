@@ -290,10 +290,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			);
 	}
 	const jobs = asObject(workflow.jobs);
-	const routeStep = asList(asObject(jobs?.route)?.steps)?.find(
-		(step) => asText(asObject(step)?.uses) === "./.github/actions/route-runner",
-	);
-	assert.equal(asText(asObject(asObject(routeStep)?.with)?.route), "github");
+	const route = asObject(jobs?.route);
+	assert.equal(asText(route?.uses), "./.github/workflows/route-runner.yml");
+	assert.equal(asText(asObject(route?.with)?.route), "github");
 	const pricingSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
 	assert.ok(
 		pricingSteps?.some((step) =>

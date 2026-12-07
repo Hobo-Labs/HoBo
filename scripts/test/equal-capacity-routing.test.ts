@@ -638,6 +638,15 @@ describe("batch fit while an idle alternative exists (2026-12-04 merge queue)", 
 			job("skipped lane", ["hobo"], "skipped"),
 		];
 		assert.equal(batchJobCount({ jobs: fabric }), 31);
+		assert.equal(
+			batchJobCount({
+				jobs: [
+					job("Route runners / Route runners", ["ubuntu-24.04"], "success"),
+					...fabric.slice(1),
+				],
+			}),
+			31,
+		);
 		const jobsOf = new Map([
 			[30, fabric.slice(0, 4)],
 			[31, fabric],

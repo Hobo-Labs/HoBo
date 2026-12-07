@@ -90,72 +90,12 @@ jobs:
   route:
     name: Route runners
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
     permissions:
       actions: read
       contents: read
-    outputs:
-      runner: ${{ steps.route.outputs.runner }}
-      docker_runner: ${{ steps.route.outputs.docker_runner }}
-      tier: ${{ steps.route.outputs.tier }}
-      # A signed local run verified for this tree (scripts/ci/verify-attestation.mts):
-      # the jobs it covers are skipped. `false` and `[]` when there is none.
-      attested: ${{ steps.route.outputs.attested }}
-      attested-jobs: ${{ steps.route.outputs.attested-jobs }}
-    steps:
-      - id: routing-base
-        shell: bash
-        env:
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          MERGE_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-        run: |
-          case "$GITHUB_EVENT_NAME" in
-            pull_request) base="$PR_BASE_SHA" ;;
-            merge_group) base="$MERGE_BASE_SHA" ;;
-            *) base="$GITHUB_SHA" ;;
-          esac
-          if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::The trusted routing base is unavailable"
-            exit 1
-          fi
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            .github/actions/route-runner
-            .github/workflows/release-hobo.yml
-            scripts/ci/route-runner.mts
-            packages/ci/core/src/pool-authorization.ts
-            scripts/ci/runner-routing.mts
-            scripts/ci/pool-routing.mts
-            .hobo/ci.json
-            scripts/ci/attestation.mts
-            scripts/ci/verify-attestation.mts
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ steps.routing-base.outputs.sha }}
-          path: .ci-trusted
-          persist-credentials: false
-          fetch-depth: 1
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            .github/actions/route-runner
-            .hobo/ci.json
-            scripts/ci/route-runner.mts
-            packages/ci/core/src/pool-authorization.ts
-            scripts/ci/runner-routing.mts
-            scripts/ci/pool-routing.mts
-            scripts/ci/attestation.mts
-            scripts/ci/verify-attestation.mts
-      - id: route
-        uses: ./.ci-trusted/.github/actions/route-runner
-        with:
-          token: ${{ github.token }}
-          route: auto
+    uses: ./.github/workflows/route-runner.yml
+    with:
+      attest: true
 
   release-main-train-gate:
     name: Main train release gate (nbgv)

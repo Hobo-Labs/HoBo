@@ -673,6 +673,11 @@ describe("the workflows that route", () => {
 		.filter((path) =>
 			/uses: [^\n]*\.github\/actions\/route-runner/u.test(read(path)),
 		);
+	const callers = readdirSync(join(root, ".github/workflows"))
+		.map((name) => `.github/workflows/${name}`)
+		.filter((path) =>
+			read(path).includes("uses: ./.github/workflows/route-runner.yml"),
+		);
 
 	it("check out every file the routing script loads", () => {
 		const needed = loadedBy("scripts/ci/route-runner.mts");
@@ -682,7 +687,11 @@ describe("the workflows that route", () => {
 			"scripts/ci/route-runner.mts",
 			"scripts/ci/runner-routing.mts",
 		]);
-		assert.ok(routed.length >= 6, `found ${routed.length} routed workflows`);
+		assert.deepEqual([...routed].sort(), [
+			".github/workflows/hobo-ci.yml",
+			".github/workflows/route-runner.yml",
+		]);
+		assert.ok(callers.length >= 6, `found ${callers.length} route callers`);
 		for (const path of routed) {
 			const lines = new Set(
 				read(path)
@@ -715,7 +724,11 @@ describe("the workflows that route", () => {
 
 	it("hand the routing step nothing about routing but what the run chose", () => {
 		const action = read(".github/actions/route-runner/action.yml");
-		for (const path of [".github/actions/route-runner/action.yml", ...routed])
+		for (const path of [
+			".github/actions/route-runner/action.yml",
+			...routed,
+			...callers,
+		])
 			assert.doesNotMatch(
 				read(path),
 				/fleet-state|fleet-capacity|vars\.HOBO_CI_|HOBO_CI_(ROUTE|TRUNK_RUNNER|LOCAL_RUNNER|INCLUDE_OWN_RUN|ATTESTED|FLEET_)|local-runner:|trunk-runner:|max-wait-seconds:|max-queued:/,

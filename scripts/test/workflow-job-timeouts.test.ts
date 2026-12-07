@@ -355,12 +355,23 @@ describe("GitHub Actions job timeouts", () => {
 		const jobs = jobBlocks(workflow);
 		const route = jobs.find(({ id }) => id === "route");
 		assert.ok(route);
-		assert.match(route.block, /runs-on: ubuntu-24\.04/u);
 		assert.match(
 			route.block,
+			/^ {4}uses: \.\/\.github\/workflows\/route-runner\.yml$/mu,
+		);
+		const shared = jobBlocks(
+			readFileSync(join(workflowDir, "route-runner.yml"), "utf8"),
+		).find(({ id }) => id === "route");
+		assert.ok(shared);
+		assert.match(shared.block, /runs-on: ubuntu-24\.04/u);
+		assert.match(
+			shared.block,
 			/ref: \$\{\{ steps\.routing-base\.outputs\.sha \}\}/u,
 		);
-		assert.match(route.block, /uses: \.\/\.github\/actions\/route-runner/u);
+		assert.match(
+			shared.block,
+			/uses: \.\/\.ci-trusted\/\.github\/actions\/route-runner/u,
+		);
 		for (const [id, runsOn] of [
 			["scorecard", "${{ needs.route.outputs.runner }}"],
 			["strict-store", DOCKER_ROUTED_RUNS_ON],

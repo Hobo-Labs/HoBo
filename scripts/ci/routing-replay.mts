@@ -17,6 +17,7 @@ import {
 	type divertSaturatedPrBatch,
 	type ExternalCandidate,
 	externalCandidates,
+	isRouteJobName,
 	labelLoad,
 	MERGE_GROUP_HOSTED_LIMITS,
 	mergeGroupHostedHasIdleCapacity,
@@ -1409,7 +1410,7 @@ export function capture(input: {
 				startedAt: asText(head?.run_started_at) ?? asText(run.created_at) ?? "",
 				jobs,
 			});
-			const route = jobs.find((job) => job.name === "Route runners");
+			const route = jobs.find((job) => isRouteJobName(job.name));
 			if (
 				route?.completedAt &&
 				ROUTED_WORKFLOW_PATHS.has(path) &&

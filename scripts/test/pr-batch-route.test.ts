@@ -1211,17 +1211,26 @@ describe("PR batch routing", () => {
 	});
 
 	it("checks out the exact workflow bytes for both batch scopes", () => {
-		for (const name of ["hobo-ci.yml", "release-hobo.yml"]) {
-			const source = readFileSync(
-				join(root, ".github/workflows", name),
-				"utf8",
-			);
-			const route =
-				source.split("\n  route:")[1]?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ?? "";
-			assert.ok(
-				route.includes(`            .github/workflows/${name}\n`),
-				name,
-			);
-		}
+		const routeJob = (name: string) =>
+			readFileSync(join(root, ".github/workflows", name), "utf8")
+				.split("\n  route:")[1]
+				?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ?? "";
+		assert.ok(
+			routeJob("hobo-ci.yml").includes(
+				"            .github/workflows/hobo-ci.yml\n",
+			),
+		);
+		const release = routeJob("release-hobo.yml");
+		assert.ok(
+			release.includes("uses: ./.github/workflows/route-runner.yml") &&
+				release.includes("attest: true"),
+		);
+		const shared = routeJob("route-runner.yml");
+		const head =
+			shared
+				.split("- name: Check out the tree a signed local run must match")[1]
+				?.split("\n      - ")[0] ?? "";
+		assert.match(head, /^ {8}if: inputs\.attest$/mu);
+		assert.match(head, /^ {12}\.github\/workflows$/mu);
 	});
 });

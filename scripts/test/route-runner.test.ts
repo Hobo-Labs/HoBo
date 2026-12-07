@@ -4183,6 +4183,11 @@ describe("the workflows that route", () => {
 				text.includes("uses: ./.ci-trusted/.github/actions/route-runner")
 			);
 		});
+	const callers = readdirSync(join(root, ".github/workflows"))
+		.map((name) => `.github/workflows/${name}`)
+		.filter((path) =>
+			read(path).includes("uses: ./.github/workflows/route-runner.yml"),
+		);
 
 	// A file the script loads and a workflow does not check out stops the
 	// script before it decides, and the step then falls back to GitHub-hosted.
@@ -4195,8 +4200,11 @@ describe("the workflows that route", () => {
 			"scripts/ci/runner-routing.mts",
 		]);
 		assert.deepEqual([...routed].sort(), [
-			".github/workflows/fleet-enrollment.yml",
 			".github/workflows/hobo-ci.yml",
+			".github/workflows/route-runner.yml",
+		]);
+		assert.deepEqual([...callers].sort(), [
+			".github/workflows/fleet-enrollment.yml",
 			".github/workflows/pricing-ci.yml",
 			".github/workflows/relay-deploy.yml",
 			".github/workflows/release-hobo.yml",
@@ -4250,7 +4258,11 @@ describe("the workflows that route", () => {
 		// The script reads the slip and runnerRouting at decision time; no
 		// repository variable, input or environment variable carries them.
 		const action = read(".github/actions/route-runner/action.yml");
-		for (const path of [".github/actions/route-runner/action.yml", ...routed])
+		for (const path of [
+			".github/actions/route-runner/action.yml",
+			...routed,
+			...callers,
+		])
 			assert.doesNotMatch(
 				read(path),
 				/fleet-state|fleet-capacity|vars\.HOBO_CI_|HOBO_CI_(ROUTE|TRUNK_RUNNER|LOCAL_RUNNER|INCLUDE_OWN_RUN|ATTESTED|FLEET_)|local-runner:|trunk-runner:|max-wait-seconds:|max-queued:/,

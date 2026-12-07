@@ -1505,6 +1505,10 @@ export const BATCH_WAVE_LIMIT = 2;
 export const BATCH_DEMAND_RUNS = 5;
 export const ROUTE_JOB_NAME = "Route runners";
 
+export function isRouteJobName(name = ""): boolean {
+	return name === ROUTE_JOB_NAME || name.endsWith(` / ${ROUTE_JOB_NAME}`);
+}
+
 export type BatchDemand = Readonly<{
 	jobs: number;
 	idleAlternative: boolean;
@@ -1515,7 +1519,7 @@ export function batchJobCount(jobsPage: JsonValue): number {
 		const job = asObject(entry);
 		return (
 			job !== undefined &&
-			asText(job.name) !== ROUTE_JOB_NAME &&
+			!isRouteJobName(asText(job.name)) &&
 			asList(job.labels).length > 0 &&
 			asText(job.conclusion) !== "skipped"
 		);

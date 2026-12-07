@@ -91,8 +91,12 @@ const appCredentialsFile = "app-credentials.yml";
  */
 const actionsLockFile = "actions-lock.yml";
 const providerLedgerFile = "provider-ledger.yml";
+/** The one route job every routed workflow but hobo-ci.yml calls. */
+const routeWorkflowFile = "route-runner.yml";
+export const ROUTE_WORKFLOW_USES = `./.github/workflows/${routeWorkflowFile}`;
 const allowedEnabled = new Set([
 	acceptanceFile,
+	routeWorkflowFile,
 	providerLedgerFile,
 	appCredentialsFile,
 	actionsLockFile,
@@ -541,6 +545,50 @@ function needsJob(block: readonly string[], job: string): boolean {
 		.split(/[\s[\],]+/)
 		.filter((entry) => entry !== "" && entry !== "-")
 		.includes(job);
+}
+
+function callsRouteWorkflow(block: readonly string[]): boolean {
+	return block.some((line) => line.trim() === `uses: ${ROUTE_WORKFLOW_USES}`);
+}
+
+/**
+ * A route job either runs the route action itself on a hosted runner or calls
+ * the shared route workflow, which does; a workflow that skips jobs for a
+ * signed local run must ask that workflow to verify one.
+ */
+function lintRouteJob(
+	errors: string[],
+	file: string,
+	text: string,
+	jobLine: string,
+	block: readonly string[],
+	runsOn: string | undefined,
+	line: number,
+): void {
+	if (file === routeWorkflowFile) {
+		if (
+			!/^ {2}route:$/.test(jobLine) ||
+			!isAlwaysHostedJob(jobLine, block, runsOn)
+		)
+			errors.push(
+				`${file}:${line}: the route workflow runs one job, route, on a hosted runner with the route action from the trusted base`,
+			);
+		return;
+	}
+	if (!/^ {2}route:$/.test(jobLine) || runsOn !== undefined) return;
+	if (!callsRouteWorkflow(block)) {
+		errors.push(
+			`${file}:${line}: a route job without its own runner must call ${ROUTE_WORKFLOW_USES}`,
+		);
+		return;
+	}
+	if (
+		text.includes("needs.route.outputs.attested") &&
+		!block.some((entry) => entry.trim() === "attest: true")
+	)
+		errors.push(
+			`${file}:${line}: a workflow that reads the attestation must call ${ROUTE_WORKFLOW_USES} with attest: true`,
+		);
 }
 
 function needsRoute(block: readonly string[]): boolean {
@@ -1475,6 +1523,8 @@ function lintWorkflowYaml(
 			}
 		}
 		lintLocalActionsNeedCheckoutFirst(errors, file, block, start + 1);
+		if (!requireDisabledJobs)
+			lintRouteJob(errors, file, text, jobLine, block, runsOn, start + 1);
 		if (!requireDisabledJobs)
 			lintAttestedSkips(errors, file, jobLine, block, start + 1);
 	}

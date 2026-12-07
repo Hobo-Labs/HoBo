@@ -14,8 +14,8 @@ import { onTestFinished, test } from "vitest";
 import {
 	DOCKER_ROUTED_RUNS_ON,
 	LANES_RUNS_ON,
-	PRIVILEGED_LANES_RUNS_ON,
 	lintActionsRepository,
+	PRIVILEGED_LANES_RUNS_ON,
 } from "../scripts/checks/lint-actions.ts";
 import { loadLanes, plan } from "../scripts/ci/ci-lanes.mts";
 
@@ -734,6 +734,15 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				);
 				continue;
 			}
+			if ((lines[start] ?? "") === "  route:" && file !== "hobo-ci.yml") {
+				assert.match(
+					block,
+					/^ {4}uses: \.\/\.github\/workflows\/route-runner\.yml$/m,
+					`${file}: route`,
+				);
+				assert.doesNotMatch(block, /^ {4}runs-on:/m, `${file}: route`);
+				continue;
+			}
 			const runsOn = block.match(/^ {4}runs-on: (.*)$/m)?.[1];
 			assert.ok(runsOn, `${file}:${lines[start]} has no runs-on`);
 			const relay = `relay-${(lines[start] ?? "").trim().slice(0, -1)}`;
@@ -808,14 +817,10 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				continue;
 			}
 			if ((lines[start] ?? "") === "  route:") {
-				assert.equal(
-					runsOn,
-					file === "hobo-ci.yml" ? "ubuntu-slim" : "ubuntu-24.04",
-					`${file}: route`,
-				);
+				assert.equal(runsOn, "ubuntu-slim", `${file}: route`);
 				assert.match(
 					block,
-					/uses: (?:[$.]\/\.github|\.\/\.ci-trusted\/\.github)\/actions\/route-runner$/m,
+					/uses: \.\/\.ci-trusted\/\.github\/actions\/route-runner$/m,
 				);
 				continue;
 			}

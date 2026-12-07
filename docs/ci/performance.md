@@ -767,7 +767,13 @@ Biome-formatted (`pnpm run lint:code`).
 ## Which runner a run uses
 
 Every routed workflow starts with a **Route runners** job on a GitHub-hosted
-machine. The run's jobs ask for the label it chose: the fleet (`hobo`, or
+machine. `hobo-ci.yml` runs its own, which also plans the lanes; every other
+routed workflow calls the shared route workflow
+`.github/workflows/route-runner.yml` (inputs `route` and `attest`, outputs
+`runner`, `docker_runner`, `tier`, `attested` and `attested-jobs`), which loads
+the route action from the event's base commit. A called route job is reported
+as **Route runners / Route runners**, which the route script, the routing replay
+and the health monitor read as the route job. The run's jobs ask for the label it chose: the fleet (`hobo`, or
 `hobo-trunk` for trunk events) while it is taking jobs, an enrolled local box
 (`hobo-local-host`) when it is not, and `ubuntu-24.04` when neither is (the
 Docker-dependent routed jobs ask for `ubuntu-26.04` instead, a label the box's

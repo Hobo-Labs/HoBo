@@ -162,8 +162,10 @@ not artifact provenance or publishing authority; no credential or new bypass is
 introduced. Non-publishing bundle markers must still match the simulated event,
 run, attempt, commit, and bundle digest.
 
-The `hobo-ci` and `release-hobo` route jobs load their route action and
-attestation verifier from a separate checkout of the event's base commit. The
+The `hobo-ci.yml` route job and the shared route workflow
+`.github/workflows/route-runner.yml`, which `release-hobo.yml` calls with
+`attest: true`, load their route action and attestation verifier from a
+separate checkout of the event's base commit. The
 verifier still inspects the tested checkout's tree. A missing base verifier
 fails closed. The workflow definitions themselves come from the tested event;
 a protected required workflow or review of workflow changes is still needed to
