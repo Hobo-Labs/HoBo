@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DOCKER_ROUTED_RUNS_ON } from "../checks/lint-actions.ts";
+import { relayIf, relayRunsOn } from "../checks/lint-actions.ts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -19,6 +19,20 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		{
 			minutes: 60,
 			why: "A cold self-hosted runner spent sixteen minutes installing and exhausted forty minutes while building the pricing integration cone on 2026-12-04; the gate restores the pnpm store cache and does not run on merge groups, so sixty minutes covers cold setup and the bounded tests",
+		},
+	],
+	[
+		"hobo-ci.yml:main_workspace_tests",
+		{
+			minutes: 90,
+			why: "RelayRunner runs the main workspace tests as one unsharded job, so every former shard's suites share one runner; the 80-minute test step and 90-minute job cover a cold install and Turbo cache restore before the whole workspace suite",
+		},
+	],
+	[
+		"release-hobo.yml:release-hobo-integration",
+		{
+			minutes: 40,
+			why: "RelayRunner runs the release integration suites as one unsharded job instead of four shards; the 24-minute suite step and 40-minute job cover setup, the prerequisite build and all four former shards' suites",
 		},
 	],
 	[
@@ -320,10 +334,9 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "strict-store");
 		assert.ok(job);
-		assert.match(job.block, /^    needs: route$/mu);
-		assert.match(
-			job.block,
-			/^    runs-on: \$\{\{ needs\.route\.outputs\.docker_runner \}\}$/mu,
+		assert.match(job.block, /^    needs: \[relay-strict-store\]$/mu);
+		assert.ok(
+			job.block.includes(`    runs-on: ${relayRunsOn("relay-strict-store")}\n`),
 		);
 		assert.equal(jobTimeoutLine(job.block), "60");
 		assert.doesNotMatch(workflow, /^  merge_group:/mu);
@@ -338,8 +351,10 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "scorecard");
 		assert.ok(job);
-		assert.match(job.block, /^    needs: route$/mu);
-		assert.match(job.block, /^    runs-on: .*needs\.route\.outputs\.runner/mu);
+		assert.match(job.block, /^    needs: \[relay-scorecard\]$/mu);
+		assert.ok(
+			job.block.includes(`    runs-on: ${relayRunsOn("relay-scorecard")}\n`),
+		);
 		assert.doesNotMatch(job.block, /pnpm install/u);
 		assert.match(
 			job.block,
@@ -347,28 +362,28 @@ describe("GitHub Actions job timeouts", () => {
 		);
 	});
 
-	it("routes fleet enrollment jobs through the trusted runner decision", () => {
+	it("runs fleet enrollment jobs on the runner their relay job chose", () => {
 		const workflow = readFileSync(
 			join(workflowDir, "fleet-enrollment.yml"),
 			"utf8",
 		);
 		const jobs = jobBlocks(workflow);
-		const route = jobs.find(({ id }) => id === "route");
-		assert.ok(route);
-		assert.match(route.block, /runs-on: ubuntu-24\.04/u);
-		assert.match(
-			route.block,
-			/ref: \$\{\{ steps\.routing-base\.outputs\.sha \}\}/u,
+		assert.equal(
+			jobs.find(({ id }) => id === "route"),
+			undefined,
 		);
-		assert.match(route.block, /uses: \.\/\.github\/actions\/route-runner/u);
-		for (const [id, runsOn] of [
-			["scorecard", "${{ needs.route.outputs.runner }}"],
-			["strict-store", DOCKER_ROUTED_RUNS_ON],
-		] as const) {
+		for (const id of ["scorecard", "strict-store"]) {
+			const relay = `relay-${id}`;
 			const job = jobs.find((candidate) => candidate.id === id);
-			assert.ok(job);
-			assert.match(job.block, /needs: route/u);
-			assert.ok(job.block.includes(`    runs-on: ${runsOn}\n`), id);
+			const relayJob = jobs.find((candidate) => candidate.id === relay);
+			assert.ok(job, id);
+			assert.ok(relayJob, relay);
+			assert.match(
+				relayJob.block,
+				/^    uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/mu,
+			);
+			assert.ok(job.block.includes(`    if: ${relayIf(relay)}\n`), id);
+			assert.ok(job.block.includes(`    runs-on: ${relayRunsOn(relay)}\n`), id);
 		}
 	});
 
@@ -463,12 +478,19 @@ describe("GitHub Actions job timeouts", () => {
 			readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8"),
 		);
 		const timeout = (id: string) =>
-			jobTimeoutLine(jobs.find((job) => job.id === id)?.block ?? "");
+			jobs
+				.find((job) => job.id === id)
+				?.block.match(/^      timeout:\s*(.*)$/mu)?.[1]
+				?.trim();
 		assert.equal(timeout("lanes"), "${{ matrix.bucket.timeout }}");
 		assert.equal(
 			timeout("lanes-privileged"),
 			"${{ fromJSON(needs.route.outputs.lanes-privileged)[0].timeout }}",
 		);
+		const lane = jobBlocks(
+			readFileSync(join(workflowDir, "lane-bucket.yml"), "utf8"),
+		).find((job) => job.id === "lane");
+		assert.equal(jobTimeoutLine(lane?.block ?? ""), "${{ inputs.timeout }}");
 	});
 
 	it("lists only long lanes that still exist", () => {

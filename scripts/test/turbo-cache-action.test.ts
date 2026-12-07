@@ -460,9 +460,19 @@ describe("turbo-cache action on the box", () => {
 				hoboCi
 					.split(`\n  ${job}:\n`)[1]
 					?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ?? "";
-			assert.match(block, /\/\.github\/actions\/turbo-cache/u, job);
+			assert.match(
+				block,
+				/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/mu,
+				job,
+			);
 			assert.doesNotMatch(block, /turbo-token|TURBO_TOKEN/u, job);
 		}
+		assert.ok(callers.includes("lane-bucket.yml"));
+		const laneBucket = readFileSync(
+			new URL("lane-bucket.yml", workflowDir),
+			"utf8",
+		);
+		assert.doesNotMatch(laneBucket, /turbo-token|TURBO_TOKEN/u);
 		const laneDir = new URL("../../scripts/ci/lanes/", import.meta.url);
 		for (const name of readdirSync(laneDir).filter((file) =>
 			file.endsWith(".sh"),

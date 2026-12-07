@@ -36,13 +36,36 @@ const cacheAction = readFileSync(
 const lanesDir = join(process.cwd(), "scripts/ci/lanes");
 const lanes = loadLanes(lanesDir);
 
-function job(name: string): string {
-	const lines = workflow.split("\n");
+const laneBucket = readFileSync(".github/workflows/lane-bucket.yml", "utf8");
+
+function job(name: string, text = workflow): string {
+	const lines = text.split("\n");
 	const start = lines.indexOf(`  ${name}:`);
 	assert.ok(start >= 0, `missing job ${name}`);
 	const rest = lines.slice(start + 1);
 	const end = rest.findIndex((line) => /^  [A-Za-z0-9_-]+:$/u.test(line));
 	return rest.slice(0, end < 0 ? rest.length : end).join("\n");
+}
+
+function relayed(name: string): string {
+	const routed = job(name);
+	const relay = `relay-${name}`;
+	const relayJob = job(relay);
+	const gate = /^ {4}if: .*\balways\(\)/mu.test(relayJob);
+	assert.match(routed, new RegExp(`^ {4}needs: \\[${relay}[,\\]]`, "mu"));
+	for (const line of [
+		gate
+			? `    if: \${{ always() && needs.${relay}.result != 'skipped' }}`
+			: `    if: \${{ !cancelled() && needs.${relay}.result == 'success' }}`,
+		gate
+			? `    runs-on: \${{ needs.${relay}.outputs.runner || 'ubuntu-latest' }}`
+			: `    runs-on: \${{ needs.${relay}.outputs.runner }}`,
+	])
+		assert.ok(
+			routed.split("\n").includes(line),
+			`${name} must run on its relay's runner, and a gate even when the relay fails`,
+		);
+	return relayJob;
 }
 
 function shellForStep(block: string, name: string): string {
@@ -93,7 +116,6 @@ function plannedLanes(
 		targetSeconds: 240,
 		maxBuckets: 3,
 		cpus: 4,
-		runners: { runner: "hobo", docker: "ubuntu-26.04" },
 	});
 	return new Set(result.planned.map((run) => run.split(":")[0] ?? run));
 }
@@ -167,8 +189,6 @@ function runRoutePlan(
 				...process.env,
 				PATH: `${directory}:${process.env.PATH ?? ""}`,
 				CI_BASE: "a".repeat(40),
-				ROUTE_RUNNER: "boat",
-				ROUTE_DOCKER_RUNNER: "ubuntu-26.04",
 				...env,
 			},
 		});
@@ -182,8 +202,7 @@ function runRoutePlan(
 			return line.slice(flag.length + 3);
 		};
 		assert.equal(value("base"), "a".repeat(40));
-		assert.equal(value("runner"), "boat");
-		assert.equal(value("docker-runner"), "ubuntu-26.04");
+		assert.ok(!lines.some((entry) => /^--(?:docker-)?runner=/u.test(entry)));
 		return { event: value("event"), attested: value("attested-jobs") };
 	});
 }
@@ -600,11 +619,27 @@ describe("merge-group required gate", () => {
 		);
 		assert.match(
 			buckets,
-			/CI_BASE: \$\{\{ needs\.route\.outputs\.ci-base \}\}/u,
+			/^ {4}uses: \.\/\.github\/workflows\/lane-bucket\.yml$/mu,
 		);
-		assert.match(gate, /^ {4}needs: \[route, lanes, lanes-privileged\]$/mu);
+		assert.match(
+			buckets,
+			/^ {6}ci-base: \$\{\{ needs\.route\.outputs\.ci-base \}\}$/mu,
+		);
+		assert.match(
+			job("lane", laneBucket),
+			/^ {6}CI_BASE: \$\{\{ inputs\.ci-base \}\}$/mu,
+		);
+		assert.match(
+			gate,
+			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]$/mu,
+		);
+		const gateRelay = relayed("pr-gate");
+		assert.match(
+			gateRelay,
+			/^ {4}needs: \[route, lanes, lanes-privileged\]$/mu,
+		);
 		assert.equal(
-			gate.match(/^ {4}if: (.*)$/mu)?.[1],
+			gateRelay.match(/^ {4}if: (.*)$/mu)?.[1],
 			"${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}",
 		);
 		assert.match(gate, /ROUTE_RESULT: \$\{\{ needs\.route\.result \}\}/u);
@@ -644,7 +679,6 @@ describe("merge-group required gate", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
-			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(chosen.planned, [
 			"workspace-tests:1/2",
@@ -729,15 +763,18 @@ describe("merge-group required gate", () => {
 			laneShell("workspace-tests"),
 			/HOBO_TURBO_CONCURRENCY=/u,
 		);
-		for (const name of ["lanes", "lanes-privileged", "main_workspace_tests"])
-			assert.match(job(name), /ci-runner-preflight/u, name);
-		const buckets = job("lanes");
+		const buckets = job("lane", laneBucket);
+		for (const [name, block] of [
+			["lane-bucket.yml lane", buckets],
+			["main_workspace_tests", job("main_workspace_tests")],
+		] as const)
+			assert.match(block, /ci-runner-preflight/u, name);
 		const save = buckets.slice(
 			buckets.indexOf("      - name: Save Turbo cache"),
 		);
 		assert.match(
 			save,
-			/^ {8}if: always\(\) && steps\.turbo-prune\.outputs\.save != 'false'$/mu,
+			/^ {8}if: always\(\) && !inputs\.privileged && steps\.turbo-prune\.outputs\.save != 'false'$/mu,
 		);
 		assert.doesNotMatch(
 			save.split("\n      - ")[0] ?? "",
@@ -745,7 +782,7 @@ describe("merge-group required gate", () => {
 		);
 		assert.match(
 			job("main_workspace_tests"),
-			/if: always\(\) && matrix\.shard == 0 && steps\.turbo-prune\.outputs\.save != 'false'/u,
+			/if: always\(\) && steps\.turbo-prune\.outputs\.save != 'false'/u,
 		);
 	});
 
@@ -1124,17 +1161,18 @@ describe("merge-group required gate", () => {
 	});
 
 	it("prefers same-run lane bucket caches before older entries", () => {
-		for (const [name, uses] of [
-			["lanes", 2],
-			["lanes-privileged", 1],
-		] as const)
-			assert.equal(
-				job(name).match(
-					/shared-run: \$\{\{ github\.event_name == 'merge_group' \}\}/gu,
-				)?.length,
-				uses,
-				name,
-			);
+		const buckets = job("lane", laneBucket);
+		assert.equal(
+			buckets.match(
+				/shared-run: \$\{\{ github\.event_name == 'merge_group' \}\}/gu,
+			)?.length,
+			2,
+		);
+		const save = buckets.slice(
+			buckets.indexOf("      - name: Save Turbo cache"),
+		);
+		assert.match(save, /^ {8}if: always\(\) && !inputs\.privileged && /mu);
+		assert.match(job("lanes-privileged"), /^ {6}privileged: true$/mu);
 		assert.match(
 			cacheAction,
 			/github\.run_id.*github\.run_attempt.*inputs\.preferred-job/u,

@@ -22,7 +22,7 @@ computed and their numbers are not reused.
 | Script (node builtins only, runs straight from a checkout) | [`scripts/ci/ci-health.mts`](../../scripts/ci/ci-health.mts) |
 | Tests and recorded fixtures | `scripts/test/ci-health.test.ts`, `scripts/test/fixtures/ci-health/` |
 | Workflow (every two hours and on dispatch; a push to `main` runs only the transport probe) | [`.github/workflows/ci-health.yml`](../../.github/workflows/ci-health.yml) |
-| Lint allowance: one GitHub-hosted job, `ci-health`, that runs the monitor and nothing else, beside the pinned `routing-slip-probe` job | `scripts/checks/lint-actions.ts` (`lintHealthWorkflow`) |
+| Lint allowance: one job, `ci-health`, routed through its RelayRunner relay like every other job | `scripts/checks/lint-actions.ts` (`lintRelayRoutes`) |
 
 The workflow holds `actions: read`, `checks: read`, `issues: write`, and `contents: read` for its sparse
 checkout of the monitor, `.hobo/ci.json`, `pnpm-lock.yaml` and the relay's input closure
@@ -72,15 +72,6 @@ repository`, `slip malformed`, an HTTP status, `the routing slip was not read in
 step summary, and the absent-slip counts in H3's summary, for example `3 runs refused with no current routing
 slip (no routing slip 2, slip expired 1)`. A box relay that stopped writing shows as `no routing slip` or
 `slip expired` climbing from one report to the next.
-
-**The transport itself** is proved by the workflow's second job, **Routing slip transport**
-(`routing-slip-probe`): it runs `scripts/ci/routing-slip-probe.mts --write` with its own `GITHUB_TOKEN` and
-`contents: write` (that job only), writing `refs/hobo/routing-slip-probe` through the same Git Data API calls
-the box relay uses, reading it back as the route job does, and deleting it. It fails when the read-back is
-not a valid slip or the probe ref cannot be deleted, so a GitHub change that breaks the slip's transport
-shows as a failed run, not as `no routing slip`. It runs on every push to `main` (where it is the only job
-that runs, in its own concurrency group) as well as on the schedule, one probe at a time. It never touches
-`refs/hobo/routing-slip`.
 
 ## Issues
 
