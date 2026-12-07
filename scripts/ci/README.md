@@ -316,8 +316,10 @@ run unless `dry-run` is false.
   one at a time, on the full release train only (an `sdk-v` or `cli-v` tag
   ships none of them).
 - The authority and the witness are staged from `@hobo/fleet-authority` with
-  `pnpm deploy`, as `hobo-ci-serve` is. The relay has an empty build context:
-  its Dockerfile fetches the pinned, checksum-verified `iroh-relay` itself.
+  `pnpm deploy`, as `hobo-ci-serve` is. The relay's context holds only the
+  pinned `iroh-relay`, downloaded and checked against its SHA-256 at staging.
+  All three are assembled from the toolchain image without `docker build`
+  (see `docs/release/pipelines.md`).
 - Each image is exported as an OCI image layout and published as release
   Freight through `hobo deploy`, like the train's other images. The realizer is
   the only thing that pushes.
