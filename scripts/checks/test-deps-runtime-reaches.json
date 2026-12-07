@@ -1,6 +1,31 @@
 {
 	"reaches": [
 		{
+			"from": "packages/runtime/core/test/bindle-named-async-component.test.ts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds a named component using WIT tools and sources reached through a computed workspace path"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-job-component-live.mts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds a job component using WIT tools and sources reached through a computed workspace path"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-scheduler-live.mts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds a scheduler component using WIT tools and sources reached through a computed workspace path"
+		},
+		{
+			"from": "packages/runtime/core/test/bindle-operations-async-component.test.ts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds an operation component using WIT tools and sources reached through a computed workspace path"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-notification-component-live.mts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds a notification component using WIT tools and sources reached through a computed workspace path"
+		},
+		{
 			"from": "packages/runtime/core/test/websocket-wit-component.test.ts",
 			"needs": ["@hobo/runtime-wit#build"],
 			"why": "builds a WebSocket component using WIT tools and sources reached through computed workspace paths"
@@ -227,7 +252,8 @@
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-job-messaging-live.mjs",
 			"needs": [
 				"@hobo/runtime-core#build",
-				"@hobo/runtime-rivet#build"
+				"@hobo/runtime-rivet#build",
+				"@hobo/runtime-wit#build"
 			],
 			"why": "loads the topic journal and Rivet runtime through computed paths in the live job composition fixture"
 		},
