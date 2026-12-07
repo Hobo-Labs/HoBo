@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { createServer } from "node:net";
+import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
@@ -23,6 +23,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
+import type { TestContext } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpSchedulerApplication } from "../src/rivet-http-scheduler.js";
@@ -90,12 +91,19 @@ const rivetRequire = createRequire(require.resolve("rivetkit"));
 const { getEnginePath } = rivetRequire("@rivetkit/engine-cli");
 
 const reservePort = () =>
-	new Promise((resolve, reject) => {
+	new Promise<readonly [number, Server]>((resolve, reject) => {
 		const server = createServer();
 		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () =>
-			resolve([server.address().port, server]),
-		);
+		server.listen(0, "127.0.0.1", () => {
+			const address = server.address();
+			// oxlint-disable-next-line anti-slop/no-runtime-typeof
+			if (address === null || typeof address === "string") {
+				server.close();
+				reject(new Error("could not reserve a TCP port"));
+				return;
+			}
+			resolve([address.port, server]);
+		});
 	});
 
 const MAX_ATTEMPTS = 3;
@@ -159,6 +167,13 @@ for (let attempt = 1; ; attempt++) {
 	const [enginePort, peerPort, metricsPort, httpPort] = ports.map(
 		([port]) => port,
 	);
+	if (
+		enginePort === undefined ||
+		peerPort === undefined ||
+		metricsPort === undefined ||
+		httpPort === undefined
+	)
+		throw new Error("could not reserve all engine ports");
 	for (const [, server] of ports)
 		await new Promise((resolve) => server.close(resolve));
 
@@ -228,7 +243,12 @@ for (let attempt = 1; ; attempt++) {
 		await engine.done;
 		clearTimeout(timer);
 	};
-	const callbacks = [];
+	const callbacks: Array<Parameters<TestContext["onTestFinished"]>[0]> = [];
+	const context = {
+		onTestFinished(callback: Parameters<TestContext["onTestFinished"]>[0]) {
+			callbacks.push(callback);
+		},
+	} as TestContext;
 	const registry = setup({
 		use: { scheduler: scheduler.actor, web: application.http.actor },
 		noWelcome: true,
@@ -246,7 +266,7 @@ for (let attempt = 1; ; attempt++) {
 			main: "/src/app-main.ts",
 			resourceName: "web",
 			actorName: "web",
-			kind: "web",
+			kind: "web" as const,
 			sourceDigest,
 			sourceFence: {
 				sourceDigest,
@@ -319,14 +339,7 @@ for (let attempt = 1; ; attempt++) {
 		)
 			throw new Error("incorrect Alchemy application schedule mapping");
 
-		const { client } = await setupTest(
-			{
-				onTestFinished(callback) {
-					callbacks.push(callback);
-				},
-			},
-			registry,
-		);
+		const { client } = await setupTest(context, registry);
 		invokeScheduler = (input) =>
 			client.scheduler.getOrCreate(["test"]).every(input);
 		const web = client.web.getOrCreate(["test"]);
@@ -359,7 +372,7 @@ for (let attempt = 1; ; attempt++) {
 	} catch (error) {
 		failure = error;
 	} finally {
-		for (const callback of callbacks) await callback();
+		for (const callback of callbacks) await callback(context);
 		await registry.shutdown();
 		await stopEngine();
 	}
