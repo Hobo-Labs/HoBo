@@ -54,6 +54,16 @@ export interface RejectedCandidate {
 	reason: string;
 }
 
+export interface FinancialRoutingDisclosure {
+	budgetEvaluation: "eligibility-checked" | "not-evaluated";
+	budgetReservation: "not-created";
+	pricingSource: "hosting-quote" | "catalog";
+	rankingOrder: ["specificity", "priority", "price", "definition-id"];
+	unpricedCandidates: string[];
+	unparseableCandidates: string[];
+	costOptimumClaimed: false;
+}
+
 // domain-view:
 export interface MatchDecided {
 	deploymentId: string;
@@ -68,6 +78,7 @@ export interface MatchDecided {
 	objective: string;
 	region?: string;
 	rationale: string;
+	financialRouting: FinancialRoutingDisclosure;
 	catalogContentHash: string;
 	productId?: string;
 	appliedRows?: readonly string[];
