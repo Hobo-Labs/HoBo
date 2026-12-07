@@ -1,6 +1,13 @@
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+export function motoEmulatorEnvironment(endpoint: string | undefined) {
+	return {
+		HOBO_ALCHEMY_KMS_EMULATOR: endpoint,
+		HOBO_ALCHEMY_MOTO_ENDPOINT: endpoint,
+	};
+}
+
 export function prepareAwsEmulatorImage(
 	scratch: string,
 	executable: string,
