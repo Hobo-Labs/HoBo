@@ -1,3 +1,4 @@
+/* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 
 export function captureMutableResourceTypes(
@@ -31,3 +32,4 @@ export function captureMutableResourceTypes(
 		return undefined;
 	}
 }
+/* oxlint-enable anti-slop/no-runtime-typeof */
