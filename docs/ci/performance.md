@@ -538,6 +538,11 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   a time, each in its own scratch and Java temporary directory, and reports them in sorted order. As one
   job the 79 skills took 628 seconds at the median and 822 at p90, past the 480-second lane budget; in
   three shards the slowest, which holds `verify-ci-pool-routing` (386 seconds alone), takes about 407.
+  The scope script also writes the selected skills: the sorted skills whose own files or walk (without
+  the seven built packages) reach a changed path. It selects `all` when the diff is empty, touches a
+  driver, a workflow or root input, an all-lane input, or a path no single skill accounts for. With a
+  selection it prints `shards=[0..n-1]` for at most one shard per skill, and each shard passes the
+  selection to the verifier. Over 30 `main` commits, 16 selected 2 to 42 of the 79 skills and 14 ran all.
   `scripts/test/state-machine-scope.test.ts` pins the walk on an in-memory tree and checks that the
   repository's own skills scope without giving up.
 
@@ -1033,6 +1038,12 @@ The relay can route the `actions lock` job to a hobo-local runner that has no
 `gh` (the 2026-12-05 merge group for #3525 failed with `gh: command not found`),
 so the job installs the checksum-pinned `gh` 2.106.0 the main gate uses before
 it installs the extension, and skips that when `gh` is already on PATH.
+
+Some runners (celesto) use umask 002. A test fixture whose file modes or
+directory permissions it asserts, or which a permission check reads, sets
+them explicitly (`chmodSync`, `mkdirSync(..., { mode: 0o700 })`) rather than
+relying on the default umask: `scripts/test/oci-assemble.test.ts` and the
+ceremony explorer under `apps/cli/test/evals/support/` do.
 
 Hosted Fabric workspace shards pass `save-playwright-cache: true` on
 `matrix.shard == 0` only so parallel shards do not race on a cold Playwright
