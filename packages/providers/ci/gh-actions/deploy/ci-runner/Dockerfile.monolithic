@@ -25,7 +25,8 @@ RUN mise trust ./mise.toml \
   && mise exec -- betterleaks version \
   && mise exec -- shellcheck --version \
   && mise exec -- syft version \
-  && mise exec -- turbo --version
+  && mise exec -- turbo --version \
+  && mise exec -- z3 --version
 
 ARG BETTERLEAKS_VERSION=1.10.1
 ARG BETTERLEAKS_SHA256_X64=c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e

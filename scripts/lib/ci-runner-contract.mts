@@ -20,6 +20,7 @@ export const JOB_SCOPED_MISE_TOOLS: readonly string[] = [
 	"betterleaks",
 	MISE_PYTHON_TOOL,
 	"syft",
+	"z3",
 ];
 
 export function requestedJobTools(

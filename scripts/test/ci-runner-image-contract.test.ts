@@ -420,6 +420,7 @@ describe("ci-runner image contract (repo manifests)", () => {
 			"shellcheck",
 			"syft",
 			"turbo",
+			"z3",
 		]);
 		expect(
 			lockedMiseToolVersion(lock, MISE_PYTHON_TOOL)?.startsWith(
@@ -523,7 +524,7 @@ describe("ci-runner image contract (repo manifests)", () => {
 		}
 	});
 
-	it("uses mise-pinned Python in state-machine verification", () => {
+	it("uses the mise-pinned z3 in state-machine verification", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/hobo-ci.yml"),
 			"utf8",
@@ -536,15 +537,17 @@ describe("ci-runner image contract (repo manifests)", () => {
 				"utf8",
 			),
 		);
-		expect(lane.needs.python).toBe(true);
+		expect(lane.needs.python).toBe(false);
+		expect(lane.needs.tools).toEqual(["z3"]);
+		expect(JOB_SCOPED_MISE_TOOLS).toContain("z3");
 		const script = readFileSync(
 			join(root, "scripts/ci/lanes/state-machine-verification.sh"),
 			"utf8",
 		);
-		expect(script).not.toContain("setup-python");
-		expect(script).toContain(`mise which ${MISE_PYTHON_TOOL}`);
-		expect(script).toContain("python3 --version");
-		expect(script.indexOf("python3 --version")).toBeLessThan(
+		expect(script).not.toContain("python");
+		expect(script).toContain("mise which z3");
+		expect(script.indexOf('"$HOBO_Z3" --version')).toBeGreaterThan(-1);
+		expect(script.indexOf('"$HOBO_Z3" --version')).toBeLessThan(
 			script.indexOf("verify:state-machines"),
 		);
 	});
@@ -624,6 +627,7 @@ describe("ci-runner image contract (repo manifests)", () => {
 			"shellcheck",
 			"syft",
 			"turbo",
+			"z3",
 		];
 		const resolveCalls = calls.filter(
 			(call) => call.cmd === "mise" && call.args[2] === "which",
@@ -999,7 +1003,9 @@ describe("ci-runner job-scoped mise tools", () => {
 		).toEqual([MISE_PYTHON_TOOL]);
 		expect(
 			jobMiseTools(configured, { [JOB_TOOLS_ENV]: "betterleaks, syft" }),
-		).toEqual(configured.filter((tool) => tool !== MISE_PYTHON_TOOL));
+		).toEqual(
+			configured.filter((tool) => tool !== MISE_PYTHON_TOOL && tool !== "z3"),
+		);
 	});
 
 	it("names requested tools that are not job-scoped", () => {
