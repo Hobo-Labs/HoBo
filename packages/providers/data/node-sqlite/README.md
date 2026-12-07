@@ -57,9 +57,12 @@ file-backed WAL event-store workload (2 CPUs, median of three runs).
 | node-sqlite3-wasm 0.8.61 | 16/20 | 143k/s | 0.7k/s | 0.1k/s | 1.4 MB |
 
 Turso locks the database file to one process and gates `VACUUM` behind an
-experimental flag. Its WASM build needs a browser (Web Worker and OPFS).
+experimental flag. Turso 0.9.0-pre.8 (2026-12-02) still does both, and also
+lets a connection opened `readonly` write; run beside `node:sqlite` on Node 22,
+it matched its bulk inserts but managed half its point selects and CAS appends. Its WASM build needs a browser (Web Worker and OPFS).
 node-sqlite3-wasm has no WAL mode, so it cannot open a database another HoBo
-process uses. sql.js and `@sqlite.org/sqlite-wasm` have no file storage in
-Node, and sql.js returns 64-bit integers as lossy numbers. libsql 0.5.29 aborts
+process uses. sql.js has no file storage and returns 64-bit integers as lossy numbers.
+`@sqlite.org/sqlite-wasm` has no file storage in Node either; in a browser worker
+it stores databases in OPFS, through the `@hobo/data-wasm-sqlite` plugin. libsql 0.5.29 aborts
 the process when a blob is bound. Any of them can be installed as a provider
 once it passes `contracts/sqlite-provider-port.pact.json`.

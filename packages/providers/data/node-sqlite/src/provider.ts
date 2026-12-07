@@ -9,6 +9,7 @@ export const NODE_SQLITE_PROVIDER_ID = "node:sqlite";
 
 export const nodeSqliteProvider: SqliteProvider = Object.freeze({
 	id: NODE_SQLITE_PROVIDER_ID,
+	storage: "filesystem",
 	installModule: new URL("./install.js", import.meta.url).href,
 	open(location: string, options: SqliteOpenOptions = {}): SqliteConnection {
 		return new DatabaseSync(location, options);
