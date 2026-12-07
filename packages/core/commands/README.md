@@ -146,6 +146,8 @@ install story yet. Prefer the monorepo workspace until publish hygiene lands.
 The composed product provides persistent self-hosted local deployments and
 explicitly selected live provider paths; see [`apps/cli/README.md`](../../../apps/cli/README.md).
 
+JSON helpers come from `@hobo/core/json`; the `JsonObject` and `JsonValue` types are imported from the `@hobo/core` root so the bundled CLI SDK declarations name each type once.
+
 ## Contracts
 
 - `contracts/cli-command-path.pact.json` — shell ↔ command registry boundary

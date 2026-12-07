@@ -427,6 +427,16 @@ tsrs reports declarations it cannot name portably (TS2883) that `tsc` and
 the cause — two resolutions of one dependency, or a missing dependency — or
 annotate the export with a type its package can name.
 
+
+Builds emit no source maps (`"sourceMap": false` in `tsconfig.base.json`):
+the emitted JavaScript keeps the source's names and line structure, and the
+release images already dropped `*.map`. That took the workspace's `dist/`
+trees from 113 MB to 87 MB. `turbo.json` evicts local cache entries older than
+seven days and keeps the local cache under 100 MB (`cacheMaxAge`,
+`cacheMaxSize`); a full `turbo run build` of every package caches 30 MB, where
+the unbounded local cache had grown to 329 MB. CI keeps pruning its restored
+cache with `scripts/ci/turbo-cache-prune.mts`.
+
 ### One build graph, not two
 
 Turbo owns the per-package build graph and its cache. `tasks.build.dependsOn` is `["^build"]`, so a
