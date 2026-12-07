@@ -1026,6 +1026,7 @@ with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects 
 
 GitHub's native `.github/workflows/actions.lock` must be regenerated with
 `gh actions-lock` when verify fails: apply the CI `actions-lock-patch` artifact
+(lanes runs carry it as `artifacts/actions-lock/actions-lock.patch` in the `lanes-<bucket>` artifact)
 (do not hand-add `actions/cache/restore` or `actions/cache/save` lock keys;
 composites pin restore/save in YAML under the existing `actions/cache@` entry).
 Each workflow that calls an action has its own entry, `lane-bucket.yml` included, and a deleted
