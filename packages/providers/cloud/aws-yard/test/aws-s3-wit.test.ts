@@ -64,3 +64,31 @@ it("rejects an object accessor without invoking it", async () => {
 	expect(invoked).toBe(false);
 	expect(store.write).not.toHaveBeenCalled();
 });
+
+it("reports unclassifiable failures without throwing from the component interface", async () => {
+	const thrown = new Proxy(
+		{},
+		{
+			getPrototypeOf() {
+				throw new Error("unavailable");
+			},
+		},
+	);
+	const fail = async () => {
+		throw thrown;
+	};
+	const host = createAwsS3WitHost({ read: fail, write: fail, delete: fail });
+	const object = {
+		name: "file",
+		contentType: "text/plain",
+		digest: `sha256:${"a".repeat(64)}`,
+		size: 1n,
+		body: new Uint8Array([1]),
+	};
+	expect(await host.read("file")).toEqual({
+		tag: "denied",
+		val: "unavailable",
+	});
+	expect(await host.write(object)).toEqual({ tag: "unknown", val: undefined });
+	expect(await host.delete("file")).toEqual({ tag: "unknown", val: undefined });
+});
