@@ -1008,12 +1008,30 @@ const DEPS_LAYER_INLINE_JOBS = new Set([
 	),
 ]);
 
-export const LANE_BUCKET_RELAY_REQUEST =
-	"os: ${{ inputs.relay-os }}, github: ${{ inputs.relay-github }}";
+export const HOSTED_RELAY_LABELS: readonly (readonly [string, string])[] = [
+	["blacksmith", "blacksmith-2vcpu-ubuntu-2404"],
+	["depot", "depot-ubuntu-24.04"],
+	["starsling", "starsling-ubuntu-24.04-2"],
+	["latchkey", "latchkey-small"],
+	["groundbox", "groundbox-2vcpu"],
+	["github", "ubuntu-latest"],
+];
+
+export const HOSTED_RELAY_REQUEST = HOSTED_RELAY_LABELS.map(
+	([provider, label]) => `${provider}: ${label}`,
+).join(", ");
+
+export const LANE_BUCKET_RELAY_REQUEST = [
+	...HOSTED_RELAY_LABELS.filter(([provider]) => provider !== "github").map(
+		([provider, label]) =>
+			`${provider}: \${{ inputs.relay-os && '${label}' || '' }}`,
+	),
+	"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
+].join(", ");
 
 function allowedRelayRequest(file: string, request: string): boolean {
 	return (
-		request === "os: linux" ||
+		request === HOSTED_RELAY_REQUEST ||
 		request === "github: ubuntu-latest" ||
 		(file === LANE_BUCKET_FILE && request === LANE_BUCKET_RELAY_REQUEST)
 	);
@@ -1052,7 +1070,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 						.join(",")
 			)
 				errors.push(
-					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with only os: linux or github: ubuntu-latest, and the needs of job ${targetId}`,
+					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with only the hosted provider labels or github: ubuntu-latest, and the needs of job ${targetId}`,
 				);
 			continue;
 		}
