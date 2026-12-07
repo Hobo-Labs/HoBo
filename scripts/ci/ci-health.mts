@@ -58,6 +58,7 @@ export const RUNNER_LABELS: ReadonlySet<string> = new Set([
 export const PAID_HOSTED_LABELS: ReadonlySet<string> = new Set([
 	"ubuntu-24.04",
 	"ubuntu-26.04",
+	"ubuntu-latest",
 ]);
 
 export const NOTICE_TITLE = "hobo-ci-route";
@@ -217,7 +218,7 @@ export type SignalResult = Readonly<{
 export type RouteNotice = Readonly<{
 	slip: "used" | "refused" | "unasked";
 	why: string;
-	refusedBy: "slip" | "none";
+	refusedBy: "slip" | "queue" | "none";
 }>;
 
 export type Refusal = "pin" | "fleet" | "fallback" | "unrouted";
@@ -289,7 +290,7 @@ export function parseRouteNotice(message: string): RouteNotice | undefined {
 	if (
 		asNumber(record?.v) !== 2 ||
 		(slip !== "used" && slip !== "refused" && slip !== "unasked") ||
-		(refusedBy !== "slip" && refusedBy !== "none")
+		(refusedBy !== "slip" && refusedBy !== "queue" && refusedBy !== "none")
 	)
 		return undefined;
 	return {
@@ -314,11 +315,23 @@ export type RouteEvidence = Readonly<{
 	run: WorkflowRun;
 	notices: readonly RouteNotice[];
 	fallbacks: readonly string[];
+	routingFailures: readonly string[];
 }>;
 
 export function routeEvidence(pages: RunPages): RouteEvidence {
 	const notices: RouteNotice[] = [];
 	const fallbacks: string[] = [];
+	const routingFailures = pages.jobs
+		.filter(
+			(job) =>
+				/(?:^| \/ )relay-[\w-]+ \/ RelayRunner$/u.test(job.name) &&
+				job.status === "completed" &&
+				(job.conclusion === "failure" || job.conclusion === "timed_out"),
+		)
+		.map(
+			(job) =>
+				`${job.htmlUrl || pages.run.htmlUrl}: ${job.name} finished with ${job.conclusion}`,
+		);
 	const checks = [...routeCheckRuns(pages.jobs)].sort(
 		(a, b) => Number(b.name === ROUTE_JOB) - Number(a.name === ROUTE_JOB),
 	);
@@ -330,27 +343,31 @@ export function routeEvidence(pages: RunPages): RouteEvidence {
 			return notice ? [notice] : [];
 		});
 		notices.push(...decisions);
-		if (!decisions.some((notice) => notice.refusedBy === "slip"))
-			fallbacks.push(
-				...annotations
-					.filter((annotation) => annotation.title === FALLBACK_TITLE)
-					.map((annotation) => annotation.message),
+		if (decisions.some((notice) => notice.refusedBy === "slip")) continue;
+		const warnings = annotations
+			.filter((annotation) => annotation.title === FALLBACK_TITLE)
+			.map((annotation) => annotation.message);
+		fallbacks.push(...warnings);
+		if (!decisions.some((notice) => notice.refusedBy === "queue"))
+			routingFailures.push(
+				...warnings.map((warning) => `${pages.run.htmlUrl}: ${warning}`),
 			);
 	}
-	return { run: pages.run, notices, fallbacks };
+	return { run: pages.run, notices, fallbacks, routingFailures };
 }
 
 export function signalH1(evidence: readonly RouteEvidence[]): SignalResult {
-	const hits = evidence.filter((entry) => entry.fallbacks.length > 0);
-	const count = hits.reduce((sum, entry) => sum + entry.fallbacks.length, 0);
+	const hits = evidence.filter((entry) => entry.routingFailures.length > 0);
+	const count = hits.reduce(
+		(sum, entry) => sum + entry.routingFailures.length,
+		0,
+	);
 	if (count === 0)
-		return { state: "clear", summary: "no routing fallback", evidence: [] };
+		return { state: "clear", summary: "no routing failures", evidence: [] };
 	return {
 		state: "breach",
-		summary: `${plural(count, "routing fallback")} in ${plural(hits.length, "run")}`,
-		evidence: cap(
-			hits.map((entry) => `${entry.run.htmlUrl}: ${entry.fallbacks[0]}`),
-		),
+		summary: `${plural(count, "routing failure")} in ${plural(hits.length, "run")}`,
+		evidence: cap(hits.flatMap((entry) => entry.routingFailures)),
 	};
 }
 
@@ -467,13 +484,18 @@ export function signalH6(
 export function runRefusal(entry: RouteEvidence): Refusal {
 	if (entry.fallbacks.length > 0) return "fallback";
 	const last = entry.notices.at(-1);
-	if (!last || last.refusedBy === "slip") return "unrouted";
+	if (!last) return "unrouted";
+	if (last.refusedBy !== "none") return "fallback";
 	return last.slip === "unasked" ? "pin" : "fleet";
 }
 
 export function paidMinutes(job: WorkflowJob): number {
 	if (!job.labels.some((label) => PAID_HOSTED_LABELS.has(label))) return 0;
-	if (PAID_EXCLUDED_JOBS.has(job.name) || !job.runnerName) return 0;
+	if (
+		PAID_EXCLUDED_JOBS.has(job.name) ||
+		!/^GitHub Actions \d+$/.test(job.runnerName)
+	)
+		return 0;
 	const started = ms(job.startedAt);
 	const completed = ms(job.completedAt);
 	if (started === undefined || completed === undefined) return 0;
@@ -496,11 +518,19 @@ export function signalH8(
 		fallback: 0,
 		unrouted: 0,
 	};
-	for (const pages of runs)
-		byRefusal[runRefusal(routeEvidence(pages))] += pages.jobs.reduce(
-			(sum, job) => sum + paidMinutes(job),
-			0,
-		);
+	const paidJobs: { minutes: number; evidence: string }[] = [];
+	for (const pages of runs) {
+		const refusal = runRefusal(routeEvidence(pages));
+		for (const job of pages.jobs) {
+			const minutes = paidMinutes(job);
+			if (minutes === 0) continue;
+			byRefusal[refusal] += minutes;
+			paidJobs.push({
+				minutes,
+				evidence: `${job.htmlUrl || pages.run.htmlUrl}: ${job.name} used ${plural(minutes, "paid minute")}`,
+			});
+		}
+	}
 	const parts = Object.entries(byRefusal).filter(([, minutes]) => minutes > 0);
 	const total = parts.reduce((sum, [, minutes]) => sum + minutes, 0);
 	const split = parts
@@ -510,7 +540,11 @@ export function signalH8(
 		result: {
 			state: total > limit ? "breach" : "clear",
 			summary: `${plural(total, "paid minute")} (limit ${limit})${split ? `: ${split}` : ""}`,
-			evidence: [],
+			evidence: cap(
+				paidJobs
+					.sort((a, b) => b.minutes - a.minutes)
+					.map((job) => job.evidence),
+			),
 		},
 		byRefusal,
 		total,

@@ -8,11 +8,11 @@ tags: [hobo, ci, relay, routing, fleet, monitoring]
 # CI health monitor: loud fallbacks
 
 Every fallback to a default must leave a record something reads. The monitor is that reader: it turns the
-route job's notices, the fleet's queue waits and paid minutes into issues,
+RelayRunner job outcomes, legacy route notices, fleet queue waits and hosted runner minutes into issues,
 so a signal that stops carrying a value is raised within two monitor runs instead of failing silently. Design:
-ADR-0180; routing authority: the box relay's
-routing slip, which replaced the hosted relay's verdict
-as what route jobs read. Of the relay it reads only the public `/healthz` (H11). H4
+ADR-0180. RelayRunner now selects a runner for each HoBo workflow job. H2 and H3 read legacy route notices
+when present. The transport probe checks GitHub ref operations and reports the live slip status separately.
+The monitor reads the HoBo relay's public `/healthz` (H11). H4
 (reporter silent) and H10 (allowance spent) read the hosted relay's reporter status route, which was retired
 with the verdict, so they are no longer
 computed and their numbers are not reused.
@@ -38,7 +38,8 @@ on. A run that could not read its window (rate limit, request budget, API failur
 
 **Requests.** At most 100 runs, newest first (`truncated` in the report when more fell in the window); each
 run's jobs (one page); the annotations of two check runs per run, the route job (**Route runners**) and, on
-main-gate runs, **Main workspace plan**, whose `reroute` step prints the same titles. With the artifact, the
+older main-gate runs, **Main workspace plan**, whose `reroute` step printed the same titles. RelayRunner
+results come from the existing jobs page. With the artifact, the
 relay freshness reads and the issue calls, a run makes at most 315 requests against a hard budget of 350. A rate-limit answer ends the run as failed (exit 2) without opening an issue.
 
 **Relay freshness.** `GET /healthz` on the same origin names the commit the relay serves; the repository's
@@ -48,21 +49,23 @@ workspace package in its pnpm-lock closure). The relay deploys only through HoBo
 never from a workflow, so nothing else notices a relay left behind its sources. A `/healthz` without a commit,
 an unreadable comparison, or a comparison past GitHub's 300-file list with no relay file in it reads `unknown`.
 
-**Route notices.** A `hobo-ci-route` notice records the workflow, slip status and reason. A valid slip is `used` whether it admits the class or declines it. A declined class records `refusedBy: slip`. An unusable or absent slip is `refused`. A declined class and an unusable or absent slip both keep the run on the committed GitHub-hosted label, with a second notice recording `slip: fallback`, `refusedBy: slip` and that label, and a `hobo-ci-route-fallback` warning. An explicit pin is `unasked` with reason `pinned`. Admitted jobs record their tier, label and `refusedBy: none`. H1 counts a shell failure warning when that job has no structured refusal.
+**Route notices.** A `hobo-ci-route` notice records the workflow, slip status and reason. A valid slip is `used` whether it admits the class or declines it. A declined class records `refusedBy: slip`. An unusable or absent slip is `refused`. A declined class and an unusable or absent slip both keep the run on the committed GitHub-hosted label, with a second notice recording `slip: fallback`, `refusedBy: slip` and that label, and a `hobo-ci-route-fallback` warning. An explicit pin is `unasked` with reason `pinned`. Admitted jobs record their tier, label and `refusedBy: none`. A structured refusal from the slip or queue counts toward fallback paid minutes. H1 counts legacy fallback warnings without a structured refusal and failed or timed-out RelayRunner jobs.
 
 ## Signals
 
 | Signal | Computed from | Breach | First thing to check |
 | --- | --- | --- | --- |
-| **H1** routing did not run | `hobo-ci-route-fallback` warnings in jobs without a structured refusal | any | The route job's log: the route script or its sparse checkout failed |
+| **H1** routing did not run | Failed or timed-out `relay-… / RelayRunner` jobs and legacy `hobo-ci-route-fallback` warnings without a structured refusal | any | The RelayRunner job log or, on older runs, the route script's log |
 | **H2** routing slip unusable | route notices with `slip: refused` for any reason but `no routing slip` or `slip expired`, over those plus `slip: used` | more than 5% of at least 20, or all of at least 5 | The `why` in the evidence: a malformed slip or an unknown label points at the box relay's writer; an HTTP status or `not read in time` at the Git API |
 | **H3** no routing slip | route notices with `slip: refused` and `why` `no routing slip` or `slip expired` | any | The box relay: down, not restarted onto code that writes slips, or not the mesh leader |
 | **H6** stall | jobs on `hobo` or `hobo-trunk` that waited, or have been queued, more than `CI_HEALTH_STALL_MINUTES` (default 30) for a runner; **Main full gate** is left out (it waits on its concurrency group) | any | The fleet and the slip that assigned the queued job |
-| **H8** paid minutes | per job on `ubuntu-24.04` or `ubuntu-26.04` (`PAID_HOSTED_LABELS`), started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the gates and this monitor; split by the route (`pin`, `fleet`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | Which split carries the minutes |
+| **H8** paid minutes | per GitHub Actions runner job on `ubuntu-latest`, `ubuntu-24.04`, or `ubuntu-26.04` (`PAID_HOSTED_LABELS`), started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the gates and this monitor; split by the route (`pin`, `fleet`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | The jobs with the most paid minutes, linked in descending order |
 | **H11** relay stale | `/healthz` commit against the default branch, filtered to the relay's source directories | any relay source changed since the served commit | Deploy the relay from an owner store session |
 
-`unrouted` minutes belong to runs without an authorized runner, including workflows without a route job, and every run before
-the route step printed notices.
+The split uses the legacy route job's notices. `unrouted` includes jobs whose runs have no usable legacy
+route notice, including jobs placed by RelayRunner. RelayRunner selects runners per job, so inspect the
+job links and their relay results to distinguish GitHub-hosted overflow from jobs that request a GitHub
+runner for Docker or npm publishing.
 
 **Routing slip refusals by reason.** Besides the signals, every report counts route decisions of the window
 that were refused because no routing slip could be used, by the `why` the route job gave
