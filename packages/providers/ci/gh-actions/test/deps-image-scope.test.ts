@@ -163,7 +163,7 @@ describe("CI deps image push scope", () => {
 		expect(depsJob["runs-on"]).toBe("${{ needs.route.outputs.runner }}");
 		expect(depsJob.if).toContain("needs.route.result == 'success'");
 		expect(job["runs-on"]).not.toContain("needs.route.outputs.runner");
-		expect(job["runs-on"]).toBe("ubuntu-24.04");
+		expect(job["runs-on"]).toBe("ubuntu-26.04");
 		expect(mainPlan["runs-on"]).toBe("${{ needs.route.outputs.runner }}");
 		expect(JSON.stringify(mainPlan.steps)).toContain(
 			'\\"${HOBO_CI_PNPM_STORE_MOUNTED:-}\\" != \\"1\\"',
