@@ -115,7 +115,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		],
 		bundle: {
 			keep: ["tsx", "esbuild", "typescript"],
-			lazy: ["typescript-patterns"],
+			lazy: ["typescript"],
 		},
 		drop: [
 			"esbuild/bin/esbuild",

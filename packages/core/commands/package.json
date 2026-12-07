@@ -32,7 +32,7 @@
 		"esbuild": "0.28.1",
 		"ts-autocode-grounding": "workspace:*",
 		"ts-autocode-training": "workspace:*",
-		"typescript": "^5.9.3"
+		"typescript": "^6.0.3"
 	},
 	"devDependencies": {
 		"@hobo/runtime-local": "workspace:*",
