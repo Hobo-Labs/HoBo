@@ -678,7 +678,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			) {
 				assert.equal(
 					runsOn,
-					"ubuntu-24.04",
+					"ubuntu-26.04",
 					`${file}:${lines[start]} must use GitHub-hosted runners for npm OIDC`,
 				);
 				continue;
@@ -699,7 +699,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			) {
 				assert.equal(
 					runsOn,
-					"ubuntu-24.04",
+					"ubuntu-26.04",
 					`${file}:${lines[start]} pulls GHCR images or attests, which trunk pods were too slow for`,
 				);
 				continue;
