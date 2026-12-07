@@ -88,7 +88,7 @@ import (
 	constraints?: [...close({key: string & !="", workload: string & !="", unit: string & !="", maximum: int & >=0 & <=9007199254740991, target?: string})]
 }
 
-#Manifest: close({
+#Manifest: {
 	schema:         "hobo.manifest/v1"
 	componentHost:  #ComponentHost
 	resources: {
@@ -124,7 +124,7 @@ import (
 			"placeholder_ref_\(rid)_\(key)": resources[match[1]].type
 		}
 	}
-})
+}
 
 ComponentHost: #ComponentHost
 Link:          #Link

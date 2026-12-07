@@ -15,7 +15,7 @@ import "strings"
 #Time:    string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3})?Z$"
 #B64u:    string & =~"^[A-Za-z0-9_-]+$"
 
-#SecretCaptureSpec: close({
+#SecretCaptureSpec: {
 	name:     #Name
 	target:   #Target
 	label:    string & =~"^[^\\n]{1,80}$"
@@ -24,16 +24,16 @@ import "strings"
 	maxBytes: int & >=minBytes & <=32768
 	charset:  "printable-line" | "printable-multiline"
 	pattern?: string & =~"^\\^.*\\$$"
-})
+}
 
-#SecretCaptureKey: close({
+#SecretCaptureKey: {
 	kty: "EC"
 	crv: "P-256"
 	x:   #B64u & =~"^.{43}$"
 	y:   #B64u & =~"^.{43}$"
-})
+}
 
-#SecretCaptureTicket: close({
+#SecretCaptureTicket: {
 	ticketId:  #Ticket
 	name:      #Name
 	target:    #Target
@@ -50,32 +50,32 @@ import "strings"
 	// Only the fallback channels have a page; only the app channel seals in
 	// the host.
 	if channel == "mcp-app" {url?: _|_}
-})
+}
 
-#SecretCaptureSealed: close({
+#SecretCaptureSealed: {
 	ticketId:   #Ticket
 	epk:        #SecretCaptureKey
 	iv:         #B64u & =~"^.{16}$"
 	ciphertext: #B64u & strings.MinRunes(22) & strings.MaxRunes(44000)
-})
+}
 
-#SecretCaptureReceipt: close({
+#SecretCaptureReceipt: {
 	ticketId: #Ticket
 	name:     #Name
 	stored:   bool
 	status:   "stored" | "authorized"
 	if status == "stored" {stored: true}
 	if status == "authorized" {stored: false}
-})
+}
 
-#SecretCaptureRefusal: close({
+#SecretCaptureRefusal: {
 	code:      string & =~"^(SECRET_[A-Z_]+|MCP_APPS_NOT_NEGOTIATED)$"
 	message:   string & =~"^[^\\n]{1,400}$"
 	nextStep?: string & =~"^[^\\n]{1,400}$"
 	name?:     #Name
-})
+}
 
-#SecretCaptureEvent: close({
+#SecretCaptureEvent: {
 	schemaVersion: "hobo.secret-capture/v1"
 	type:          "secret.CaptureOpened" | "secret.CaptureStored" | "secret.CaptureAuthorized" | "secret.CaptureRejected" | "secret.CaptureRefused" | "secret.CaptureExpired" | "secret.CaptureClosed"
 	seq:           int & >=1
@@ -85,7 +85,7 @@ import "strings"
 	target?:       #Target
 	channel?:      #Channel
 	code?:         string & =~"^[A-Za-z0-9_-]{1,64}$"
-})
+}
 
 // The scoped fixture corpus (fixtures/secret_capture/) is vetted against
 // this union.

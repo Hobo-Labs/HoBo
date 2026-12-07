@@ -251,7 +251,7 @@ import "list"
 #RelayCacheQueuedScan: {cursor: #RelayCacheQueuedCursor, dueMs?: number & >=0, touchedMs?: number & >=0}
 
 // Sealed records carry ciphertext only: no account, token or verifier field.
-#RelayCacheSealed: close({keyId: string & =~"^[a-f0-9]{16}$", nonce: string & !="", ciphertext: string & !=""})
+#RelayCacheSealed: {keyId: string & =~"^[a-f0-9]{16}$", nonce: string & !="", ciphertext: string & !=""}
 
 // Sealed payloads: never stored in the clear, so outside the stored union.
 #RelayCacheOAuthState: {browserDigest: string & =~"^[a-f0-9]{64}$", accountId: #RelayCacheAccountId, verifier: string & !="", controlToken: string & !="", expiresAtMs: number & >0}

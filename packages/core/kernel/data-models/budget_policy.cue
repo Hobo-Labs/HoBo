@@ -4,14 +4,14 @@ import "list"
 
 #BudgetPolicyIdentifier: string & =~"^[^\\p{Cc}]{1,200}$"
 #BudgetPolicyInteger:    int & >=0 & <=9007199254740991
-#BudgetPolicyConstraintRecord: close({
+#BudgetPolicyConstraintRecord: {
 	key:      string & =~"^[a-z][a-z0-9_-]*([.][a-z][a-z0-9_-]*)+$"
 	workload: "*" | (string & =~"^[a-z][a-z0-9_.-]{0,79}$")
 	unit:     string & =~"^[A-Za-z][A-Za-z0-9_.:/-]{0,79}$"
 	maximum:  #BudgetPolicyInteger
 	target?:  string & =~"^[^\\p{Cc}]{0,200}$"
-})
-#BudgetPolicyRecord: close({
+}
+#BudgetPolicyRecord: {
 	schemaVersion: "hobo.budget-policy/v1"
 	tenantId:      #BudgetPolicyIdentifier
 	budgetId:      #BudgetPolicyIdentifier
@@ -39,7 +39,7 @@ import "list"
 		periodStartsAtMs?: _|_
 		periodEndsAtMs?:   _|_
 	}
-})
+}
 #BudgetScopeIdentityRecord: {
 	tenantId: #BudgetPolicyIdentifier, budgetId:       #BudgetPolicyIdentifier
 	periodId: #BudgetPolicyIdentifier, policyRevision: #BudgetPolicyIdentifier

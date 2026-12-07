@@ -91,7 +91,7 @@ import (
 
 // A node that lists its Camps: no placement, no fan-out, failover or departure.
 #ListNode: {
-	#NodeCommon
+	#NodeCommon...
 	campIds: [string & !="", ...string & !=""]
 	placement?:    ""
 	previewTtlMs?: #UInt64
@@ -99,7 +99,7 @@ import (
 
 // A fleet node: exactly a Placement (D21), never a Camp list, never a preview.
 #PlacedNode: {
-	#NodeCommon
+	#NodeCommon...
 	campIds?: []
 	placement: #Slug
 	fanout?:    #FanoutRecord
@@ -111,7 +111,7 @@ import (
 // Exactly one of campIds or placement. policy_mode appears only in RAIL
 // pipelines, and every RAIL node has one (D24).
 #BindleNode: #ListNode | #PlacedNode
-#RailNode:   {#ListNode, policyMode: #PolicyMode} | {#PlacedNode, policyMode: #PolicyMode}
+#RailNode:   {#ListNode..., policyMode: #PolicyMode} | {#PlacedNode..., policyMode: #PolicyMode}
 
 // Any node of either kind of pipeline.
 #PipelineNodeRecord: #BindleNode | #RailNode
@@ -124,11 +124,11 @@ import (
 }
 
 #PipelineRecord: {
-	#PipelineBase
+	#PipelineBase...
 	subject: "FREIGHT_SUBJECT_BINDLE"
 	nodes: [#BindleNode, ...#BindleNode]
 } | {
-	#PipelineBase
+	#PipelineBase...
 	subject: "FREIGHT_SUBJECT_RAIL"
 	nodes: [#RailNode, ...#RailNode]
 }
