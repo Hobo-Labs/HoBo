@@ -67,6 +67,12 @@ audit reads return `invalid-argument`. A lost reply, timeout, thrown provider ca
 contradictory mutation response likewise returns `unknown`; none is treated as a
 definite rejection.
 
+Component startup checks the bound host's revocation before invocation and
+before reporting a successful start. Revocation during startup yields an unknown
+outcome; it does not prove that a component already invoked has stopped. The
+bounded `MessagingScopeStartup` model checks those decisions for two independent
+hosts and assumes that host revocation is propagated correctly.
+
 `createDurableTopicPolicy` provides a provider-independent allow list for
 application topic access. Each grant names a topic, whether publishing is
 allowed, and the exact consumer groups and dead-letter destinations allowed
