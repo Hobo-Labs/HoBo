@@ -317,7 +317,9 @@ function jcoBinFrom(packageDir: string): string | undefined {
 	const manifest: { bin?: string | { jco?: string } } = JSON.parse(
 		readFileSync(manifestPath, "utf8"),
 	);
-	const relative = isJsonString(manifest.bin) ? manifest.bin : manifest.bin?.jco;
+	const relative = isJsonString(manifest.bin)
+		? manifest.bin
+		: manifest.bin?.jco;
 	if (!isJsonString(relative)) return undefined;
 	const path = join(packageDir, relative);
 	return existsSync(path) ? path : undefined;
