@@ -296,6 +296,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy-rivet/model/NativeDurableKv.cfg",
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketLifecycle.tla",
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketLifecycle.cfg",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketMapping.cfg",
 			"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
 			"packages/runtime/core/model/check-websocket-callback-outcome.mts",
 			"packages/runtime/core/src/websocket-sessions.ts",

@@ -141,6 +141,65 @@ try {
 			witness,
 			"NativeWebSocketLifecycle",
 		);
+	const mapping = readFileSync(
+		join(root, "NativeWebSocketMapping.tla"),
+		"utf8",
+	);
+	const mappingConfig = readFileSync(
+		join(root, "NativeWebSocketMapping.cfg"),
+		"utf8",
+	);
+	check(
+		"NativeWebSocketMapping",
+		mapping,
+		mappingConfig,
+		undefined,
+		"NativeWebSocketMapping",
+	);
+	for (const [name, before, after, invariant] of [
+		[
+			"Source",
+			String.raw`/\ ~mapped /\ source /\ entry /\ grants`,
+			String.raw`/\ ~mapped /\ entry /\ grants`,
+			"VerifiedAtMapping",
+		],
+		[
+			"Undisclosed",
+			String.raw`/\ source /\ entry /\ grants /\ (~extra \/ allowed)`,
+			String.raw`/\ source /\ entry /\ grants`,
+			"VerifiedAtMapping",
+		],
+		[
+			"Inventory",
+			String.raw`IF extra THEN {"object", "pool"} ELSE {"object"}`,
+			String.raw`{"object"}`,
+			"InventoryCoversPool",
+		],
+		[
+			"StaleUse",
+			String.raw`/\ mapped /\ source /\ ~used`,
+			String.raw`/\ mapped /\ ~used`,
+			"NoUnverifiedUse",
+		],
+	] as const) {
+		if (mapping.split(before).length !== 2)
+			throw new Error("mapping mutation target changed");
+		check(
+			`NativeWebSocketMapping${name}`,
+			mapping.replace(before, after),
+			mappingConfig,
+			invariant,
+			"NativeWebSocketMapping",
+		);
+	}
+	for (const witness of ["WitnessMappedPool", "WitnessRevoked", "WitnessUsed"])
+		check(
+			`NativeWebSocketMapping${witness}`,
+			mapping,
+			`${mappingConfig}\nINVARIANT ${witness}\n`,
+			witness,
+			"NativeWebSocketMapping",
+		);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }
