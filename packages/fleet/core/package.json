@@ -66,6 +66,7 @@
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/cloud-catalog": "workspace:*",
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.3.0",
 		"vitest": "^5.1.2"

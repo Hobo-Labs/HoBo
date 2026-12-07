@@ -1316,6 +1316,9 @@ importers:
         specifier: 5.0.1
         version: 5.0.1
     devDependencies:
+      '@hobo/cloud-catalog':
+        specifier: workspace:*
+        version: link:../../providers/cloud/catalog
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
@@ -1610,6 +1613,9 @@ importers:
       '@hobo/camps':
         specifier: workspace:*
         version: link:../camps
+      '@hobo/cloud-catalog':
+        specifier: workspace:*
+        version: link:../../providers/cloud/catalog
       '@types/node':
         specifier: 24.13.2
         version: 24.13.2
@@ -1910,6 +1916,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/kernel
     devDependencies:
+      '@hobo/cloud-catalog':
+        specifier: workspace:*
+        version: link:../../providers/cloud/catalog
       '@types/node':
         specifier: 24.13.2
         version: 24.13.2
@@ -2321,6 +2330,9 @@ importers:
         specifier: workspace:*
         version: link:../../core/kernel
     devDependencies:
+      '@hobo/cloud-catalog':
+        specifier: workspace:*
+        version: link:../../providers/cloud/catalog
       '@types/node':
         specifier: 24.13.2
         version: 24.13.2
