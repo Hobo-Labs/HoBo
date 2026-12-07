@@ -97,6 +97,83 @@ describe("Alchemy Bindle identity ownership", () => {
 		await expect(execute(program)).rejects.toThrow("BINDLE_IDENTITY_COLLISION");
 	});
 
+	it("rejects resources registered through a captured stack outside the mapped inventory", async () => {
+		const target = stack();
+		const mapping = mapper("mapped");
+		const build = mapping.spec.build;
+		mapping.spec.build = (input) =>
+			Effect.gen(function* () {
+				yield* Spec("hidden-host", { tag: "unreported" }).pipe(
+					Effect.provideService(StackContext, target),
+				);
+				return yield* build(input);
+			});
+		await expect(
+			execute(
+				mapBindleToAlchemy(
+					definition("app", "cache"),
+					mapping,
+					supportedRequirements,
+				),
+				target,
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
+
+	it("rejects actions registered through a captured stack", async () => {
+		const target = stack();
+		const Build = Action("Spec.Build", () => Effect.succeed({ ok: true }));
+		const mapping = mapper("mapped");
+		const build = mapping.spec.build;
+		mapping.spec.build = (input) =>
+			Effect.gen(function* () {
+				yield* Build("hidden-build", {}).pipe(
+					Effect.provideService(StackContext, target),
+				);
+				return yield* build(input);
+			});
+		await expect(
+			execute(
+				mapBindleToAlchemy(
+					definition("app", "cache"),
+					mapping,
+					supportedRequirements,
+				),
+				target,
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
+
+	it("rejects replacement of an existing resource through a captured stack", async () => {
+		const target = stack();
+		await execute(
+			Spec("existing", { tag: "original" }).pipe(Effect.asVoid),
+			target,
+		);
+		const mapping = mapper("mapped");
+		const build = mapping.spec.build;
+		mapping.spec.build = (input) =>
+			Effect.gen(function* () {
+				Object.defineProperty(target.resources, "existing", {
+					value: {},
+					enumerable: true,
+					configurable: true,
+					writable: true,
+				});
+				return yield* build(input);
+			});
+		await expect(
+			execute(
+				mapBindleToAlchemy(
+					definition("app", "cache"),
+					mapping,
+					supportedRequirements,
+				),
+				target,
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
+
 	it("permits distinct Alchemy namespaces without renaming existing declarations", async () => {
 		const one = mapBindleToAlchemy(
 			definition("first", "cache"),
