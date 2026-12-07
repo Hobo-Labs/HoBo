@@ -750,6 +750,7 @@ function resources(
 							"value must be bounded bytes",
 						);
 				}
+				let dispatched = false;
 				try {
 					if (byteBuffer === undefined)
 						throw new Error("byte buffer unavailable");
@@ -774,7 +775,10 @@ function resources(
 					if (typeof fetch !== "function")
 						throw new Error("service unavailable");
 					const result = await awaitCloudflareNative<unknown>(
-						() => applyKvNative(fetch, proxy, [request]),
+						() => {
+							dispatched = true;
+							return applyKvNative(fetch, proxy, [request]);
+						},
 						() => applyKvNative(abortController, controller, []),
 						cloudflareDiscardResponse,
 					);
@@ -800,10 +804,14 @@ function resources(
 					throw new CloudflareKvError(
 						operation === "get"
 							? "KV_READ_UNAVAILABLE"
-							: "KV_MUTATION_OUTCOME_UNKNOWN",
+							: dispatched
+								? "KV_MUTATION_OUTCOME_UNKNOWN"
+								: "KV_MUTATION_UNAVAILABLE",
 						operation === "get"
 							? "KV read failed"
-							: "KV mutation may have taken effect; reconcile before retry",
+							: dispatched
+								? "KV mutation may have taken effect; reconcile before retry"
+								: "KV mutation was not dispatched",
 					);
 				}
 			};
