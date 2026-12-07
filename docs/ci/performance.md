@@ -535,11 +535,12 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   merge group when `pr-fabric-green` is `true`; `pr-gate` accepts a skipped run only in those two
   cases. A skipped plan (a signed local run) leaves the output empty, so the job runs. The job is not
   an attestation-covered job: a local run would need Java and TLC. Its build step uses
-  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. It is one job rather than a four-shard
-  matrix: it builds once and runs `pnpm run verify:state-machines -- "--jobs=$(nproc)"`, which checks
-  up to that many skills at a time, each in its own scratch and Java temporary directory, and reports
-  them in sorted order. On four vCPUs the 20 skills took 165 seconds against 375 serially, and each run
-  saves three runner pickups and their queue waits.
+  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. The lane has three shards. Each builds and
+  runs `pnpm run verify:state-machines -- "--jobs=$(nproc)" "--shard=${SHARD}/${SHARD_TOTAL}"` from
+  `LANE_SHARD` and `LANE_SHARDS`, which checks every third skill of the sorted list, up to that many at
+  a time, each in its own scratch and Java temporary directory, and reports them in sorted order. As one
+  job the 79 skills took 628 seconds at the median and 822 at p90, past the 480-second lane budget; in
+  three shards the slowest, which holds `verify-ci-pool-routing` (386 seconds alone), takes about 407.
   `scripts/test/state-machine-scope.test.ts` pins the walk on an in-memory tree and checks that the
   repository's own skills scope without giving up.
 
