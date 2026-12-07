@@ -41,6 +41,8 @@ export type EligiblePool<Tier extends string = string> = Readonly<{
 
 export const HOSTED_FALLBACK_RUNNER = "ubuntu-24.04";
 
+export const BOX_FREE_HOSTED_RUNNER = "ubuntu-26.04";
+
 export type PoolChoice<Tier extends string = string> =
 	| Readonly<{
 			kind: "pool";
@@ -320,6 +322,13 @@ export const JOB_MATCHERS = {
 		minAgeSeconds: 120,
 	},
 } as const satisfies Record<string, JobMatcher>;
+
+export const LOCAL_POOL_LABELS: readonly string[] =
+	JOB_MATCHERS.local.labelsAny;
+
+export function dockerRunner(runner: string): string {
+	return LOCAL_POOL_LABELS.includes(runner) ? BOX_FREE_HOSTED_RUNNER : runner;
+}
 
 export function jobEligible(
 	job: QueuedJob,
