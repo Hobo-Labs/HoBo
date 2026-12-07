@@ -1,4 +1,8 @@
-import ts from "typescript";
+import { createRequire } from "node:module";
+
+import type TS from "typescript";
+
+const ts: typeof TS = createRequire(import.meta.url)("typescript");
 
 export interface ImportSpecifier {
 	readonly specifier: string;
@@ -7,7 +11,7 @@ export interface ImportSpecifier {
 
 const VI_LOADERS = new Set(["mock", "doMock", "importActual", "importMock"]);
 
-function literal(node: ts.Node | undefined): string | undefined {
+function literal(node: TS.Node | undefined): string | undefined {
 	if (
 		node !== undefined &&
 		(ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
@@ -16,14 +20,14 @@ function literal(node: ts.Node | undefined): string | undefined {
 	return undefined;
 }
 
-function scriptKind(fileName: string): ts.ScriptKind {
+function scriptKind(fileName: string): TS.ScriptKind {
 	if (fileName.endsWith(".tsx")) return ts.ScriptKind.TSX;
 	if (fileName.endsWith(".jsx")) return ts.ScriptKind.JSX;
 	if (/\.[cm]?js$/u.test(fileName)) return ts.ScriptKind.JS;
 	return ts.ScriptKind.TS;
 }
 
-function isCreateRequire(node: ts.Expression): boolean {
+function isCreateRequire(node: TS.Expression): boolean {
 	if (!ts.isCallExpression(node)) return false;
 	const callee = node.expression;
 	return (
@@ -45,7 +49,7 @@ interface LoaderNames {
 const TSX_ESM_API = "tsx/esm/api";
 const CHILD_PROCESS = new Set(["child_process", "node:child_process"]);
 
-function unwrap(node: ts.Expression): ts.Expression {
+function unwrap(node: TS.Expression): TS.Expression {
 	let inner = node;
 	while (
 		ts.isParenthesizedExpression(inner) ||
@@ -58,7 +62,7 @@ function unwrap(node: ts.Expression): ts.Expression {
 	return inner;
 }
 
-function isChildProcess(node: ts.Expression, names: LoaderNames): boolean {
+function isChildProcess(node: TS.Expression, names: LoaderNames): boolean {
 	const inner = unwrap(node);
 	if (ts.isIdentifier(inner)) return names.processes.has(inner.text);
 	if (!ts.isCallExpression(inner)) return false;
@@ -70,7 +74,7 @@ function isChildProcess(node: ts.Expression, names: LoaderNames): boolean {
 	);
 }
 
-function isTsxNamespace(node: ts.Expression, names: LoaderNames): boolean {
+function isTsxNamespace(node: TS.Expression, names: LoaderNames): boolean {
 	const inner = unwrap(node);
 	return ts.isIdentifier(inner)
 		? names.tsxNamespaces.has(inner.text)
@@ -79,7 +83,7 @@ function isTsxNamespace(node: ts.Expression, names: LoaderNames): boolean {
 				literal(inner.arguments[0]) === TSX_ESM_API;
 }
 
-function isTsImport(node: ts.Expression, names: LoaderNames): boolean {
+function isTsImport(node: TS.Expression, names: LoaderNames): boolean {
 	const inner = unwrap(node);
 	return ts.isIdentifier(inner)
 		? names.tsImports.has(inner.text)
@@ -88,7 +92,7 @@ function isTsImport(node: ts.Expression, names: LoaderNames): boolean {
 				isTsxNamespace(inner.expression, names);
 }
 
-function isLoader(node: ts.Expression, names: LoaderNames): boolean {
+function isLoader(node: TS.Expression, names: LoaderNames): boolean {
 	const inner = unwrap(node);
 	if (ts.isIdentifier(inner))
 		return COMPUTED_LOADERS.has(inner.text) || names.aliases.has(inner.text);
@@ -102,7 +106,7 @@ function isLoader(node: ts.Expression, names: LoaderNames): boolean {
 	return ts.isCallExpression(inner) && isPromisified(inner, names);
 }
 
-function isPromisified(node: ts.CallExpression, names: LoaderNames): boolean {
+function isPromisified(node: TS.CallExpression, names: LoaderNames): boolean {
 	const callee = node.expression;
 	const first = node.arguments[0];
 	if (ts.isPropertyAccessExpression(callee) && callee.name.text === "bind")
@@ -125,7 +129,7 @@ function boundCount(names: LoaderNames): number {
 	);
 }
 
-function loaderNames(file: ts.SourceFile): LoaderNames {
+function loaderNames(file: TS.SourceFile): LoaderNames {
 	const names: LoaderNames = {
 		requires: new Set(["require"]),
 		vis: new Set(["vi"]),
@@ -134,14 +138,14 @@ function loaderNames(file: ts.SourceFile): LoaderNames {
 		processes: new Set(),
 		aliases: new Set(),
 	};
-	const bind = (name: string, value: ts.Expression) => {
+	const bind = (name: string, value: TS.Expression) => {
 		if (isCreateRequire(value)) names.requires.add(name);
 		if (isChildProcess(value, names)) names.processes.add(name);
 		if (isTsxNamespace(value, names)) names.tsxNamespaces.add(name);
 		if (isTsImport(value, names)) names.tsImports.add(name);
 		if (isLoader(value, names)) names.aliases.add(name);
 	};
-	const visit = (node: ts.Node): void => {
+	const visit = (node: TS.Node): void => {
 		if (
 			ts.isVariableDeclaration(node) &&
 			ts.isIdentifier(node.name) &&
@@ -214,7 +218,7 @@ function loaderNames(file: ts.SourceFile): LoaderNames {
 	return names;
 }
 
-function importClauseIsTypeOnly(clause: ts.ImportClause | undefined): boolean {
+function importClauseIsTypeOnly(clause: TS.ImportClause | undefined): boolean {
 	if (clause === undefined) return false;
 	if (clause.isTypeOnly) return true;
 	const bindings = clause.namedBindings;
@@ -227,7 +231,7 @@ function importClauseIsTypeOnly(clause: ts.ImportClause | undefined): boolean {
 	);
 }
 
-function exportIsTypeOnly(node: ts.ExportDeclaration): boolean {
+function exportIsTypeOnly(node: TS.ExportDeclaration): boolean {
 	if (node.isTypeOnly) return true;
 	const clause = node.exportClause;
 	return (
@@ -239,7 +243,7 @@ function exportIsTypeOnly(node: ts.ExportDeclaration): boolean {
 }
 
 function calledSpecifier(
-	node: ts.CallExpression,
+	node: TS.CallExpression,
 	names: LoaderNames,
 ): string | undefined {
 	const { requires, vis } = names;
@@ -310,15 +314,15 @@ const COMPUTED_LOADERS = new Set([
 ]);
 const PATH_BUILDERS = new Set(["join", "resolve"]);
 
-function calleeName(node: ts.Expression): string | undefined {
+function calleeName(node: TS.Expression): string | undefined {
 	if (ts.isIdentifier(node)) return node.text;
 	if (ts.isPropertyAccessExpression(node)) return node.name.text;
 	return undefined;
 }
 
 function templateText(
-	node: ts.Node,
-	part: (expression: ts.Expression) => string = () => COMPUTED,
+	node: TS.Node,
+	part: (expression: TS.Expression) => string = () => COMPUTED,
 ): string | undefined {
 	if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node))
 		return node.text;
@@ -341,7 +345,7 @@ const ROOT_KEEPING = new Set([
 	"realpathSync",
 ]);
 
-function isTemporary(node: ts.Expression, names: ReadonlySet<string>): boolean {
+function isTemporary(node: TS.Expression, names: ReadonlySet<string>): boolean {
 	const inner = unwrap(node);
 	if (ts.isIdentifier(inner)) return names.has(inner.text);
 	const text = literal(inner);
@@ -380,12 +384,12 @@ function isTemporary(node: ts.Expression, names: ReadonlySet<string>): boolean {
 	);
 }
 
-function temporaryNames(file: ts.SourceFile): Set<string> {
-	const bindings = new Map<string, (ts.Expression | undefined)[]>();
-	const bind = (name: string, value: ts.Expression | undefined) => {
+function temporaryNames(file: TS.SourceFile): Set<string> {
+	const bindings = new Map<string, (TS.Expression | undefined)[]>();
+	const bind = (name: string, value: TS.Expression | undefined) => {
 		bindings.set(name, [...(bindings.get(name) ?? []), value]);
 	};
-	const visit = (node: ts.Node): void => {
+	const visit = (node: TS.Node): void => {
 		if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
 			const statement = node.parent.parent;
 			if (node.initializer !== undefined)
@@ -423,11 +427,11 @@ function temporaryNames(file: ts.SourceFile): Set<string> {
 	return names;
 }
 
-const isPlus = (node: ts.Node): node is ts.BinaryExpression =>
+const isPlus = (node: TS.Node): node is TS.BinaryExpression =>
 	ts.isBinaryExpression(node) &&
 	node.operatorToken.kind === ts.SyntaxKind.PlusToken;
 
-function operands(node: ts.Expression): ts.Expression[] {
+function operands(node: TS.Expression): TS.Expression[] {
 	let inner = node;
 	while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
 	return isPlus(inner)
@@ -435,17 +439,17 @@ function operands(node: ts.Expression): ts.Expression[] {
 		: [inner];
 }
 
-function insidePlus(node: ts.Node): boolean {
+function insidePlus(node: TS.Node): boolean {
 	let parent = node.parent;
 	while (ts.isParenthesizedExpression(parent)) parent = parent.parent;
 	return isPlus(parent);
 }
 
 function arrayBindings(
-	file: ts.SourceFile,
-): Map<string, ts.ArrayLiteralExpression> {
-	const arrays = new Map<string, ts.ArrayLiteralExpression>();
-	const visit = (node: ts.Node): void => {
+	file: TS.SourceFile,
+): Map<string, TS.ArrayLiteralExpression> {
+	const arrays = new Map<string, TS.ArrayLiteralExpression>();
+	const visit = (node: TS.Node): void => {
 		if (
 			ts.isVariableDeclaration(node) &&
 			ts.isIdentifier(node.name) &&
@@ -470,9 +474,9 @@ export function readModule(source: string, fileName: string): ModuleFacts {
 	const loaders = loaderNames(file);
 	const arrays = arrayBindings(file);
 	const temporary = temporaryNames(file);
-	const part = (expression: ts.Expression) =>
+	const part = (expression: TS.Expression) =>
 		isTemporary(expression, temporary) ? TEMPORARY : COMPUTED;
-	const inTemporaryPath = (node: ts.Node) => {
+	const inTemporaryPath = (node: TS.Node) => {
 		const parent = node.parent;
 		const first = ts.isCallExpression(parent) ? parent.arguments[0] : undefined;
 		if (
@@ -484,7 +488,7 @@ export function readModule(source: string, fileName: string): ModuleFacts {
 			isTemporary(first, temporary)
 		)
 			return true;
-		let chain: ts.Node | undefined;
+		let chain: TS.Node | undefined;
 		for (
 			let up = node.parent;
 			ts.isParenthesizedExpression(up) || isPlus(up);
@@ -497,11 +501,11 @@ export function readModule(source: string, fileName: string): ModuleFacts {
 			throw new Error("a + expression must have at least one operand");
 		return head !== node && isTemporary(head, temporary);
 	};
-	const piece = (expression: ts.Expression) => {
+	const piece = (expression: TS.Expression) => {
 		const text = templateText(expression, part);
 		return { text: text ?? part(expression), literal: text !== undefined };
 	};
-	const segments = (args: readonly ts.Expression[]) =>
+	const segments = (args: readonly TS.Expression[]) =>
 		args.flatMap((argument) => {
 			if (!ts.isSpreadElement(argument)) return [piece(argument)];
 			const spread = argument.expression;
@@ -520,15 +524,15 @@ export function readModule(source: string, fileName: string): ModuleFacts {
 		});
 	const imports: ImportSpecifier[] = [];
 	const paths: string[] = [];
-	const specifiers = new Set<ts.Node>();
+	const specifiers = new Set<TS.Node>();
 	let loadsComputed = false;
-	const add = (node: ts.Node | undefined, typeOnly: boolean) => {
+	const add = (node: TS.Node | undefined, typeOnly: boolean) => {
 		const specifier = literal(node);
 		if (node === undefined || specifier === undefined) return;
 		specifiers.add(node);
 		imports.push({ specifier, typeOnly });
 	};
-	const visit = (node: ts.Node): void => {
+	const visit = (node: TS.Node): void => {
 		if (ts.isImportDeclaration(node))
 			add(node.moduleSpecifier, importClauseIsTypeOnly(node.importClause));
 		else if (ts.isExportDeclaration(node))

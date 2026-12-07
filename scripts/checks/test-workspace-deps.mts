@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import {
 	dirname,
 	isAbsolute,
@@ -12,7 +13,7 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import ts from "typescript";
+import type TS from "typescript";
 
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import type { ModuleFactsCache } from "../lib/module-facts-cache.mts";
@@ -38,6 +39,8 @@ import {
 	UnreadYaml,
 	type WorkspaceIndex,
 } from "../lib/turbo-task-graph.mts";
+
+const ts: typeof TS = createRequire(import.meta.url)("typescript");
 
 export interface Violation {
 	readonly package: string;
@@ -387,7 +390,7 @@ function isRelative(specifier: string): boolean {
 	);
 }
 
-const OPTIONS_ONLY: ts.ParseConfigHost = {
+const OPTIONS_ONLY: TS.ParseConfigHost = {
 	...ts.sys,
 	readDirectory: () => [],
 };
