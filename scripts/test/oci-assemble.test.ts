@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	chmodSync,
+	linkSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -138,6 +140,15 @@ function context(): string {
 	writeFileSync(join(dir, "app", "dist", "test", "spec.js"), "spec");
 	writeFileSync(join(dir, "app", "bin", "run"), "#!/bin/sh\n", { mode: 0o755 });
 	symlinkSync("run", join(dir, "app", "bin", "alias"));
+	for (const path of ["app", "app/bin", "app/dist", "app/dist/test"])
+		chmodSync(join(dir, path), 0o755);
+	for (const path of [
+		"app/main.js",
+		"app/main.js.map",
+		"app/README.md",
+		"app/dist/test/spec.js",
+	])
+		chmodSync(join(dir, path), 0o644);
 	writeFileSync(
 		join(dir, ".dockerignore"),
 		"*\n!app/\n!app/**\napp/**/*.map\napp/**/test/**\napp/**/README.md\n",
@@ -161,7 +172,12 @@ function readLayout(layout: string) {
 	return { index, manifest, config, listing: listing.stdout };
 }
 
-async function assemble(ctx: string, base: string, cache?: string) {
+async function assemble(
+	ctx: string,
+	base: string,
+	cache?: string,
+	stageLayout: (ref: string) => string | undefined = () => undefined,
+) {
 	const outDir = join(scratch(), "out");
 	const image = await assembleOciImage({
 		dockerfile: join(ctx, "Dockerfile"),
@@ -173,6 +189,7 @@ async function assemble(ctx: string, base: string, cache?: string) {
 		refName: "test-image:candidate",
 		cache: { dir: cache ?? scratch() },
 		created: "2026-12-07T00:00:00.000Z",
+		stageLayout,
 	});
 	return { image, outDir, ...readLayout(outDir) };
 }
@@ -275,6 +292,101 @@ describe("oci-assemble", () => {
 		const ctx = context();
 		writeFileSync(join(ctx, "Dockerfile"), "FROM base\nCOPY app /home\n");
 		await expect(assemble(ctx, baseLayout())).rejects.toThrow(/existing home/u);
+	});
+
+	it("copies a path out of an assembled stage image, keeping hard links", async () => {
+		const base = baseLayout();
+		const cliContext = context();
+		linkSync(
+			join(cliContext, "app", "main.js"),
+			join(cliContext, "app", "copy.js"),
+		);
+		const cli = await assemble(cliContext, base);
+		const mcp = context();
+		writeFileSync(
+			join(mcp, "Dockerfile"),
+			"ARG CLI=cli:candidate\nFROM ${CLI} AS cli\nFROM base\nUSER root\nCOPY --from=cli --chown=2000:2000 /app /srv/app\n",
+		);
+		const cache = scratch();
+		const refs: string[] = [];
+		const stageLayout = (ref: string) => {
+			refs.push(ref);
+			return ref === "cli:candidate" ? cli.outDir : undefined;
+		};
+		const first = await assemble(mcp, base, cache, stageLayout);
+		expect(refs).toEqual(["cli:candidate"]);
+		const rows = first.listing
+			.trim()
+			.split("\n")
+			.map((line) => {
+				const cols = line.split(/\s+/u);
+				return `${cols[0]} ${cols[1]} ${cols.slice(5).join(" ")}`;
+			});
+		expect(rows).toEqual([
+			"drwxr-xr-x 2000/2000 srv/",
+			"drwxr-xr-x 2000/2000 srv/app/",
+			"drwxr-xr-x 2000/2000 srv/app/bin/",
+			"lrwxrwxrwx 2000/2000 srv/app/bin/alias -> run",
+			"-rwxr-xr-x 2000/2000 srv/app/bin/run",
+			"-rw-r--r-- 2000/2000 srv/app/copy.js",
+			"drwxr-xr-x 2000/2000 srv/app/dist/",
+			"drwxr-xr-x 2000/2000 srv/app/dist/test/",
+			"hrw-r--r-- 2000/2000 srv/app/main.js link to srv/app/copy.js",
+		]);
+		const contents = spawnSync(
+			"tar",
+			[
+				"-xzOf",
+				join(
+					first.outDir,
+					"blobs",
+					"sha256",
+					first.manifest.layers.at(-1).digest.slice(7),
+				),
+				"srv/app/copy.js",
+			],
+			{ encoding: "utf8" },
+		);
+		expect(contents.stdout).toBe("console.log('hi')\n");
+		const second = await assemble(mcp, base, cache, stageLayout);
+		expect(second.image.digest).toBe(first.image.digest);
+		expect(
+			readdirSync(cache).some((name) => name.startsWith("stage-sha256-")),
+		).toBe(true);
+		await expect(
+			assemble(mcp, base, scratch(), () => undefined),
+		).rejects.toThrow(/needs an assembled cli:candidate layout/u);
+		await expect(
+			assemble(mcp, base, scratch(), () => baseLayout()),
+		).rejects.toThrow(/does not extend the toolchain image/u);
+	});
+
+	it("reuses the stage layer when the copy reproduces it byte for byte", async () => {
+		const base = baseLayout();
+		const cache = scratch();
+		const cliContext = context();
+		writeFileSync(
+			join(cliContext, "Dockerfile"),
+			"FROM base\nUSER root\nCOPY --chown=1000:1000 app /app\n",
+		);
+		const cli = await assemble(cliContext, base, cache);
+		const mcp = context();
+		writeFileSync(
+			join(mcp, "Dockerfile"),
+			'FROM cli AS cli\nFROM base\nUSER root\nCOPY --from=cli --chown=1000:1000 /app /app\nENTRYPOINT ["mcp"]\n',
+		);
+		const copied = await assemble(mcp, base, cache, () => cli.outDir);
+		expect(copied.image.layer).toEqual(cli.image.layer);
+		expect(copied.image.digest).not.toBe(cli.image.digest);
+		expect(copied.config.config.Entrypoint).toEqual(["mcp"]);
+		const changed = context();
+		writeFileSync(
+			join(changed, "Dockerfile"),
+			"FROM cli AS cli\nFROM base\nUSER root\nCOPY --from=cli --chown=1000:1001 /app /app\n",
+		);
+		const rebuilt = await assemble(changed, base, cache, () => cli.outDir);
+		expect(rebuilt.image.layer.digest).not.toBe(cli.image.layer.digest);
+		expect(rebuilt.listing).toMatch(/1000\/1001 .* app\/main\.js/u);
 	});
 
 	it("matches .dockerignore exclusions, negations and parent directories", () => {

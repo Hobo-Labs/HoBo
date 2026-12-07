@@ -2,6 +2,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	copyFileSync,
 	cpSync,
 	existsSync,
 	mkdirSync,
@@ -26,6 +27,7 @@ import {
 } from "node:path";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import { packageDirsByName } from "../lib/workspace-packages.mts";
+import type { ReleaseBase } from "./build-release-runtime-image.mts";
 import {
 	orderedSdkTarballPaths,
 	type SdkArtifactManifest,
@@ -44,9 +46,13 @@ export type DeployStage = {
 		entrypoint: string;
 		help?: string;
 	}[];
+	readonly toolBinaries?: readonly string[];
+	readonly drop?: readonly string[];
+	readonly stub?: readonly string[];
 	readonly bundle?: {
 		readonly entries: readonly string[];
 		readonly runtime?: readonly string[];
+		readonly exclude?: readonly string[];
 	};
 };
 
@@ -58,7 +64,7 @@ type SdkStage = {
 type SiteStage = {
 	readonly kind: "site";
 	readonly distPath: "dist";
-	readonly serverPath: "server.mjs";
+	readonly configPath: "httpd.conf";
 };
 
 type McpStage = {
@@ -66,7 +72,39 @@ type McpStage = {
 	readonly markerPath: ".hobo-cli-candidate";
 };
 
-export type ReleaseOciStageSpec = DeployStage | SdkStage | SiteStage | McpStage;
+export type StagedPlugin = Readonly<{
+	name: string;
+	packageName: string;
+	roots: readonly string[];
+}>;
+
+export type PluginStage = {
+	readonly kind: "plugin";
+	readonly plugins: readonly StagedPlugin[];
+};
+
+export type ReleaseOciStageSpec =
+	| DeployStage
+	| SdkStage
+	| SiteStage
+	| McpStage
+	| PluginStage;
+
+const TYPESCRIPT_LOCALES = [
+	"cs",
+	"de",
+	"es",
+	"fr",
+	"it",
+	"ja",
+	"ko",
+	"pl",
+	"pt-br",
+	"ru",
+	"tr",
+	"zh-cn",
+	"zh-tw",
+];
 
 export const RELEASE_OCI_STAGE_SPECS = {
 	"hobo-cli": {
@@ -75,10 +113,26 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		buildFilter: "@hobo/cli...",
 		appPath: "app",
 		wrappers: [
-			{ name: "hobo", entrypoint: "dist/bin/hobo.js" },
+			{ name: "hobo", entrypoint: "dist/bin/hobo-launcher.js" },
 			{ name: "hobo-mcp", entrypoint: "dist/bin/hobo-mcp.js" },
 		],
-		bundle: { entries: ["dist/bin/hobo.js", "dist/bin/hobo-mcp.js"] },
+		bundle: {
+			entries: [
+				"dist/bin/hobo-launcher.js",
+				"dist/bin/hobo.js",
+				"dist/bin/hobo-mcp.js",
+			],
+			exclude: [
+				"@bytecodealliance/jco",
+				"@1password/sdk",
+				"@bitwarden/sdk-napi",
+			],
+		},
+		drop: [
+			"esbuild/bin/esbuild",
+			"typescript/lib/_tsc.js",
+			...TYPESCRIPT_LOCALES.map((locale) => `typescript/lib/${locale}`),
+		],
 	},
 	"hobo-codegen": {
 		kind: "deploy",
@@ -96,6 +150,12 @@ export const RELEASE_OCI_STAGE_SPECS = {
 				help: "usage: hobo-codegen [--check] [--json] [--packages-root <path>] [--filter <package>]",
 			},
 		],
+		toolBinaries: ["cue"],
+		drop: [
+			"@bufbuild/buf-linux-x64/bin/protoc-gen-buf-breaking",
+			"@bufbuild/buf-linux-x64/bin/protoc-gen-buf-lint",
+		],
+		stub: ["typescript", "@typescript/vfs"],
 	},
 	"hobo-ci-serve": {
 		kind: "deploy",
@@ -104,10 +164,39 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		appPath: "app",
 		bundle: { entries: ["dist/main.js"] },
 	},
+	"hobo-wasm-toolchain": {
+		kind: "plugin",
+		plugins: [
+			{
+				name: "wasm-toolchain",
+				packageName: "@hobo/runtime-wasm",
+				roots: ["@bytecodealliance/jco"],
+			},
+			{
+				name: "secret-store-1password",
+				packageName: "@hobo/ci",
+				roots: ["@1password/sdk"],
+			},
+			{
+				name: "secret-store-bitwarden",
+				packageName: "@hobo/ci",
+				roots: ["@bitwarden/sdk-napi"],
+			},
+		],
+	},
 	"hobo-sdk": { kind: "sdk", artifactsPath: "artifacts" },
-	"hobo-site": { kind: "site", distPath: "dist", serverPath: "server.mjs" },
+	"hobo-site": { kind: "site", distPath: "dist", configPath: "httpd.conf" },
 	"hobo-mcp": { kind: "mcp", markerPath: ".hobo-cli-candidate" },
 } satisfies Record<string, ReleaseOciStageSpec>;
+
+export function releaseImageBase(imageId: string): ReleaseBase {
+	const kind = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
+		([id]) => id === imageId,
+	)?.[1].kind;
+	return kind === "sdk" || kind === "plugin" || kind === "site"
+		? "carrier"
+		: "runtime";
+}
 
 function run(root: string, command: string, args: readonly string[]): void {
 	const result = spawnSync(command, args, {
@@ -411,7 +500,25 @@ export function releaseOciBundleArgs(
 		appDir,
 		...bundle.entries.flatMap((entry) => ["--entry", entry]),
 		...(bundle.runtime ?? []).flatMap((name) => ["--runtime", name]),
+		...(bundle.exclude ?? []).flatMap((name) => ["--exclude", name]),
 		...(overlay === undefined ? [] : ["--overlay", overlay]),
+	];
+}
+
+export function releaseOciPluginArgs(
+	root: string,
+	packageDir: string,
+	pluginDir: string,
+	roots: readonly string[],
+): string[] {
+	return [
+		"--experimental-strip-types",
+		"--no-warnings",
+		join(root, "scripts/release/bundle-workspace-app.mts"),
+		"--plugin",
+		packageDir,
+		pluginDir,
+		...roots,
 	];
 }
 
@@ -436,6 +543,48 @@ export function writeSdkOverlay(overlay: string, artifactsDir: string): void {
 			})),
 		)}\n`,
 	);
+}
+
+export const COMPILE_CACHE_DIR = ".node-compile-cache";
+export const RELEASE_IMAGE_UID = 1000;
+
+export function compileCacheForUser(
+	name: string,
+	builderUid: number,
+	imageUid: number,
+): string {
+	const suffix = `-${builderUid}`;
+	return name.endsWith(suffix)
+		? `${name.slice(0, -suffix.length)}-${imageUid}`
+		: name;
+}
+
+export function compileCacheEnv(appDir: string) {
+	return {
+		NODE_COMPILE_CACHE: join(appDir, COMPILE_CACHE_DIR),
+		NODE_COMPILE_CACHE_PORTABLE: "1",
+	};
+}
+
+function fillCompileCache(appDir: string, entries: readonly string[]): void {
+	for (const entry of entries)
+		spawnSync(process.execPath, [join(appDir, entry), "--help"], {
+			cwd: appDir,
+			env: {
+				...process.env,
+				...compileCacheEnv(appDir),
+				NODE_ENV: "production",
+			},
+			stdio: "ignore",
+			timeout: 60_000,
+		});
+	const cache = join(appDir, COMPILE_CACHE_DIR);
+	if (!existsSync(cache) || process.getuid === undefined) return;
+	const builderUid = process.getuid();
+	for (const name of readdirSync(cache)) {
+		const target = compileCacheForUser(name, builderUid, RELEASE_IMAGE_UID);
+		if (target !== name) renameSync(join(cache, name), join(cache, target));
+	}
 }
 
 function bundlePackage(
@@ -479,9 +628,10 @@ export function deployPackage(
 ): void {
 	if (!skipBuild) turboBuild(root, [spec.buildFilter]);
 	const appDir = join(stagingRoot, spec.appPath);
-	if (spec.bundle !== undefined)
+	if (spec.bundle !== undefined) {
 		bundlePackage(root, stagingRoot, spec, spec.bundle, sdkArtifactsDir);
-	else
+		fillCompileCache(appDir, spec.bundle.entries);
+	} else
 		run(
 			root,
 			"pnpm",
@@ -495,6 +645,10 @@ export function deployPackage(
 	if (sdkArtifactsDir && spec.bundle === undefined) {
 		installSdkTarballsIntoApp(appDir, sdkArtifactsDir);
 	}
+	if (spec.drop?.length) dropPackageFiles(appDir, spec.drop);
+	if (spec.stub?.length) stubPackages(appDir, spec.stub);
+	if (spec.toolBinaries?.length)
+		stageToolBinaries(root, appDir, spec.toolBinaries);
 	if (spec.wrappers?.length) {
 		const binDir = join(appDir, "bin");
 		mkdirSync(binDir, { recursive: true });
@@ -510,6 +664,111 @@ export function deployPackage(
 			);
 			chmodSync(executable, 0o755);
 		}
+	}
+}
+
+export function stagePlugin(
+	root: string,
+	stagingRoot: string,
+	spec: PluginStage,
+): void {
+	for (const plugin of spec.plugins)
+		run(
+			root,
+			process.execPath,
+			releaseOciPluginArgs(
+				root,
+				workspacePackageDir(root, plugin.packageName),
+				join(stagingRoot, "plugins", plugin.name),
+				plugin.roots,
+			),
+		);
+}
+
+function stagedPackageDir(modules: string, name: string): string | undefined {
+	const linked = join(modules, ...name.split("/"));
+	if (existsSync(linked)) return realpathSync(linked);
+	const store = join(modules, ".pnpm");
+	if (!existsSync(store)) return undefined;
+	for (const entry of readdirSync(store)) {
+		const candidate = join(store, entry, "node_modules", ...name.split("/"));
+		if (existsSync(candidate)) return realpathSync(candidate);
+	}
+	return undefined;
+}
+
+export function dropPackageFiles(
+	appDir: string,
+	drop: readonly string[],
+): void {
+	const modules = join(appDir, "node_modules");
+	for (const path of drop) {
+		const parts = path.split("/");
+		const nameParts = path.startsWith("@") ? 2 : 1;
+		const dir = stagedPackageDir(modules, parts.slice(0, nameParts).join("/"));
+		const target =
+			dir === undefined ? undefined : join(dir, ...parts.slice(nameParts));
+		if (target === undefined || !existsSync(target))
+			throw new Error(`release drop path is not staged: ${path}`);
+		rmSync(target, { recursive: true });
+	}
+	const bin = join(modules, ".bin");
+	if (!existsSync(bin)) return;
+	for (const name of readdirSync(bin))
+		if (!existsSync(join(bin, name))) rmSync(join(bin, name));
+}
+
+export function stubPackageModule(name: string): string {
+	return `module.exports = Object.create(new Proxy({}, { get: (_target, key) => { if (key === "__esModule" || typeof key === "symbol") return undefined; throw new Error(${JSON.stringify(`${name} is not shipped in this image`)}); } }));\n`;
+}
+
+export function stubPackages(appDir: string, names: readonly string[]): void {
+	const modules = join(appDir, "node_modules");
+	for (const name of names) {
+		const dir = stagedPackageDir(modules, name);
+		if (dir === undefined)
+			throw new Error(`release stub package is not staged: ${name}`);
+		const { version } = JSON.parse(
+			readFileSync(join(dir, "package.json"), "utf8"),
+		);
+		rmSync(dir, { recursive: true });
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(
+			join(dir, "package.json"),
+			`${JSON.stringify({ name, version, main: "index.cjs" })}\n`,
+		);
+		writeFileSync(join(dir, "index.cjs"), stubPackageModule(name));
+	}
+	const bin = join(modules, ".bin");
+	if (!existsSync(bin)) return;
+	for (const entry of readdirSync(bin))
+		if (!existsSync(join(bin, entry))) rmSync(join(bin, entry));
+}
+
+export function pinnedToolBinary(root: string, tool: string): string {
+	const result = spawnSync("mise", ["which", tool], {
+		cwd: root,
+		encoding: "utf8",
+	});
+	const path = result.stdout.trim();
+	if (result.status !== 0 || !path)
+		throw new Error(
+			`release OCI: ${tool} is not installed from mise.lock (mise which ${tool}: ${result.stderr.trim()})`,
+		);
+	return realpathSync(path);
+}
+
+function stageToolBinaries(
+	root: string,
+	appDir: string,
+	tools: readonly string[],
+): void {
+	const binDir = join(appDir, "bin");
+	mkdirSync(binDir, { recursive: true });
+	for (const tool of tools) {
+		const target = join(binDir, tool);
+		copyFileSync(pinnedToolBinary(root, tool), target);
+		chmodSync(target, 0o755);
 	}
 }
 
@@ -544,8 +803,8 @@ function stageSite(
 		recursive: true,
 	});
 	cpSync(
-		join(root, "deploy/release/images/hobo-site/server.mjs"),
-		join(stagingRoot, spec.serverPath),
+		join(root, "deploy/release/images/hobo-site/httpd.conf"),
+		join(stagingRoot, spec.configPath),
 	);
 }
 
@@ -583,9 +842,11 @@ export function releaseOciDockerignore(spec: ReleaseOciStageSpec): string {
 		case "sdk":
 			return "*\n!.dockerignore\n!artifacts/\n!artifacts/**\n";
 		case "site":
-			return "*\n!.dockerignore\n!dist/\n!dist/**\n!server.mjs\n";
+			return "*\n!.dockerignore\n!dist/\n!dist/**\n!httpd.conf\n";
 		case "mcp":
 			return `*\n!.dockerignore\n!${spec.markerPath}\n`;
+		case "plugin":
+			return "*\n!.dockerignore\n!plugins/\n!plugins/**\n";
 	}
 }
 
@@ -685,6 +946,9 @@ export function stageReleaseOciApp(
 			break;
 		case "site":
 			stageSite(root, output, spec, options.skipBuild ?? false);
+			break;
+		case "plugin":
+			stagePlugin(root, output, spec);
 			break;
 		case "mcp":
 			writeFileSync(

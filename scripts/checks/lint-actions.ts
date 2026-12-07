@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
 	asList,
@@ -11,7 +11,7 @@ import {
 	COVERED_JOBS,
 	type JsonValue,
 } from "../ci/attestation.mts";
-import { evaluateExpression } from "../ci/attested-jobs.mts";
+import { evaluateExpression, loadPlan } from "../ci/attested-jobs.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
@@ -82,6 +82,7 @@ const allowedEnabled = new Set([
 	hostingEvidenceFile,
 	vercelEvidenceFile,
 	"hobo-ci.yml",
+	"lane-bucket.yml",
 	"ci-deps-publish.yml",
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
@@ -349,6 +350,24 @@ function needsJob(block: readonly string[], job: string): boolean {
 		.split(/[\s[\],]+/)
 		.filter((entry) => entry !== "" && entry !== "-")
 		.includes(job);
+}
+
+export const DEPS_LAYER_ACTION_USES = "$/.github/actions/deps-layer";
+
+function lintDepsLayerSteps(
+	errors: string[],
+	file: string,
+	jobLine: string,
+	block: readonly string[],
+	line: number,
+): void {
+	const jobId = /^ {2}([A-Za-z0-9_-]+):$/.exec(jobLine)?.[1] ?? "";
+	if (DEPS_LAYER_INLINE_JOBS.has(`${file}:${jobId}`)) return;
+	for (const [index, entry] of block.entries())
+		if (entry.includes("scripts/ci/deps-layer.mts link"))
+			errors.push(
+				`${file}:${line + index}: deps-layer-steps: link the runner's deps layer with uses: ${DEPS_LAYER_ACTION_USES}, not inline steps`,
+			);
 }
 
 function needsRoute(block: readonly string[]): boolean {
@@ -625,10 +644,6 @@ const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 		key,
 		"always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))",
 	]),
-	[
-		"release-hobo.yml:release-integration-measure-gate",
-		"always() && github.event_name == 'pull_request' && github.event.pull_request.draft == false",
-	],
 ]);
 
 export function normalizeDraftIfExpression(expression: string): string {
@@ -982,6 +997,50 @@ function relayRequest(job: Record<string, JsonValue>): string {
 		.join(", ");
 }
 
+export const LANE_BUCKET_FILE = "lane-bucket.yml";
+
+const DEPS_LAYER_INLINE_JOBS = new Set([
+	"hobo-ci.yml:main_workspace_tests",
+	"hobo-ci.yml:main_build_cache",
+	`${LANE_BUCKET_FILE}:lane`,
+	...loadPlan().map(
+		(job) => `${basename(job.workflow)}:${job.workflowJob ?? job.id}`,
+	),
+]);
+
+// The hosted providers a Linux job may run on, each at the size the relay picked
+// for a bare `os: linux` request. Naming them leaves out every other provider in
+// the dashboard's runner order: Celesto, reached first since 2026-12-07 20:47Z,
+// has too few runners, and its overflow "move" fails the job with no steps.
+export const HOSTED_RELAY_LABELS: readonly (readonly [string, string])[] = [
+	["blacksmith", "blacksmith-2vcpu-ubuntu-2404"],
+	["depot", "depot-ubuntu-24.04"],
+	["starsling", "starsling-ubuntu-24.04-2"],
+	["latchkey", "latchkey-small"],
+	["groundbox", "groundbox-2vcpu"],
+	["github", "ubuntu-latest"],
+];
+
+export const HOSTED_RELAY_REQUEST = HOSTED_RELAY_LABELS.map(
+	([provider, label]) => `${provider}: ${label}`,
+).join(", ");
+
+export const LANE_BUCKET_RELAY_REQUEST = [
+	...HOSTED_RELAY_LABELS.filter(([provider]) => provider !== "github").map(
+		([provider, label]) =>
+			`${provider}: \${{ inputs.relay-os && '${label}' || '' }}`,
+	),
+	"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
+].join(", ");
+
+function allowedRelayRequest(file: string, request: string): boolean {
+	return (
+		request === HOSTED_RELAY_REQUEST ||
+		request === "github: ubuntu-latest" ||
+		(file === LANE_BUCKET_FILE && request === LANE_BUCKET_RELAY_REQUEST)
+	);
+}
+
 function isPoolProbe(
 	file: string,
 	job: NonNullable<ReturnType<typeof asObject>>,
@@ -1008,14 +1067,14 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				!RELAY_USES.test(asText(job.uses) ?? "") ||
 				permissions === undefined ||
 				Object.keys(permissions).length > 0 ||
-				(request !== "os: linux" && request !== "github: ubuntu-latest") ||
+				!allowedRelayRequest(file, request) ||
 				needsList(job.needs).join(",") !==
 					needsList(target.needs)
 						.filter((need) => need !== id)
 						.join(",")
 			)
 				errors.push(
-					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with only os: linux or github: ubuntu-latest, and the needs of job ${targetId}`,
+					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with only the hosted provider labels or github: ubuntu-latest, and the needs of job ${targetId}`,
 				);
 			continue;
 		}
@@ -1085,6 +1144,7 @@ function lintWorkflowYaml(
 		}
 		const jobLine = lines[start] ?? "";
 		lintLocalActionsNeedCheckoutFirst(errors, file, block, start + 1);
+		lintDepsLayerSteps(errors, file, jobLine, block, start + 1);
 		const relayStart = lines.indexOf(`  relay-${jobLine.trim().slice(0, -1)}:`);
 		const relayEnd = jobStarts.find((index) => index > relayStart);
 		if (!requireDisabledJobs)

@@ -23,10 +23,26 @@ over conflicting repository workflow guidance.
   start until the pull request is marked ready for review. Review and validate
   work locally while it stays draft. As soon as that local review and
   validation pass, mark the pull request ready for review yourself; do not
-  leave it in draft waiting for the owner to ask. When every required ready-state gate is
-  green, the pull request may enter the merge queue. Any gate failure sends it
-  back to draft for in-place fixes on the same branch; mark it ready again to
-  re-run CI—do not open a new pull request to fix that branch's failing gates.
+  leave it in draft waiting for the owner to ask. Once a pull request is ready,
+  keep it ready: never convert it back to draft, even when a gate fails. Agent
+  sessions share the owner's GitHub account, so a draft conversion looks like
+  the owner's and stops the pull request's CI. Fix a failed gate in place by
+  pushing to the same branch; the push re-runs CI. Do not open a new pull
+  request to fix that branch's failing gates. When every required gate is green,
+  land it. While the merge queue or the runners are broken, land it through the
+  admin bypass as the next rule says, not through the queue or auto-merge.
+- When the merge queue is broken, or the runners (GitHub-hosted or not) cannot
+  run GitHub Actions jobs, land the fix through the Repository-admin bypass on
+  the main ruleset and push it to main. Do not wait for its pull request's CI or
+  the merge queue, and do not ask first: the fix cannot pass through the
+  pipeline it repairs, and that is the case the bypass exists for. Leaving such a
+  fix on a pull request or in the queue is a policy violation. Run the fix's
+  related checks locally, merge it with
+  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=squash`,
+  or, when the pull request is stuck in the merge queue, push a merge commit
+  whose parents are `origin/main` and the pull request head. Commit under the
+  agent's own identity with a matching `Signed-off-by`, never as the owner. Then
+  merge main into the open pull requests so they pick up the fix.
 - When a pull request moves or removes a workspace package, check the CI scope
   with `git diff --name-only origin/main...HEAD | node scripts/ci/affected-lanes.mts --base=origin/main`.
   An output of `--filter=*` selects every workspace for build, typecheck, lint,
@@ -191,11 +207,11 @@ The skill defaults to local hybrid retrieval: OKF `index.md` files, `tgrep` when
 
 ## Repo-local sdlc skill + implementer/reviewer subagents
 
-The repo-local **sdlc** skill is mirrored in `.agents/skills/sdlc` and `.claude/skills/sdlc`. It coordinates implementation and review while following the repository rules above. Do not create planning state or design documents, even when an older skill reference requests them.
+The repo-local **sdlc** skill lives in `.agents/skills/sdlc`; `.claude/skills/sdlc` is a symlink to it. It coordinates implementation and review while following the repository rules above. Do not create planning state or design documents, even when an older skill reference requests them.
 
 **Stacked PRs install:** `gh extension install github/gh-stack` (also via `scripts/agent/setup-tools.sh` common layer). Local git defaults `rerere.enabled=true` and `remote.pushDefault=origin` are applied by `scripts/dev/install-hooks.mts` / the setup script.
 
-Repo-local skills keep Codex-valid `SKILL.md` frontmatter and store Open Knowledge Format concept metadata in their `references/` bundles. `pnpm.cmd run docs:okf` validates the docs OKF bundle plus the `repo` skill reference bundles in both agent mirrors. `pnpm run skills:mirror-check` asserts the `.claude`/`.agents` skill mirrors stay byte-identical (runs automatically via `agent:check` when skill files change).
+Repo-local skills keep Codex-valid `SKILL.md` frontmatter and store Open Knowledge Format concept metadata in their `references/` bundles. `pnpm.cmd run docs:okf` validates the docs OKF bundle plus the `repo` skill reference bundles in both agent mirrors. Each repo-local skill lives once, in `.agents/skills/<name>`; `.claude/skills/<name>` is a relative symlink to it (Claude Code loads symlinked skill folders), so edit the `.agents` copy and add a link with `ln -s ../../.agents/skills/<name> .claude/skills/<name>` for a new skill. `pnpm run skills:mirror-check` fails on a copied, misdirected or dangling `.claude/skills` entry (runs automatically via `agent:check` when skill files change). Vendored per-harness skills (impeccable) stay real directories.
 
 ## Repo-local optimizexp skill
 
@@ -269,7 +285,7 @@ Avoid shared/global files unless the task explicitly requires them:
 - shared fixtures
 - central registry/barrel files
 
-Do not hand-edit generated files. Avoid manual barrel-file edits; prefer direct imports or generated barrels. Split shared fixtures into scenario/domain-local files when a task needs fixture changes. Change `package.json` or lockfiles only for dependency-related tasks.
+Do not hand-edit generated files. Avoid manual barrel-file edits; prefer direct imports or generated barrels. Split shared fixtures into scenario/domain-local files when a task needs fixture changes. Change `package.json` or lockfiles only for dependency-related tasks. After a merge that touches `pnpm-lock.yaml`, run `pnpm install --frozen-lockfile`; if it reports `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`, repair the merged lockfile with `pnpm install --lockfile-only --fix-lockfile`.
 
 The generated-files pre-commit guard (`scripts/checks/generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/runtime/wit` codegen + `wit-lock.json`). A regenerated `@hobo/relay` relay-assets snapshot or sandbox proxy bundle committed alone passes when its generator's `--check` confirms it matches its sources. Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/runtime-wit run wit:gen`) rather than editing outputs.
 

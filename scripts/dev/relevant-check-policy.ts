@@ -23,6 +23,7 @@ export type RelevantCheckPolicyOptions = {
 	 */
 	workspaceTestsCoveredExternally?: boolean;
 	pluginCheckCoveredExternally?: boolean;
+	formatCoveredExternally?: boolean;
 	rootPackageJsonScriptsOnlyChanged?: boolean;
 	workspacePackageExists?: (workspace: string) => boolean;
 	/** Whether a changed TypeScript file under packages/ names a ts-autocode module (default: reads it). */
@@ -347,12 +348,13 @@ export function selectRelevantChecks(
 			],
 			reason: "architecture-sensitive source or automation changed",
 		});
-		checks.push({
-			command: "pnpm",
-			args: ["run", "lint:code"],
-			reason:
-				"Biome code formatting is enforced for source or automation changes",
-		});
+		if (!options.formatCoveredExternally)
+			checks.push({
+				command: "pnpm",
+				args: ["run", "lint:code"],
+				reason:
+					"Biome code formatting is enforced for source or automation changes",
+			});
 	}
 
 	const slopLintChanged =

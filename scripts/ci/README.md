@@ -55,9 +55,9 @@ workflow carries `github.event_name != 'pull_request' || github.event.pull_reque
 (for example `pr-gate` in `hobo-ci.yml`) run only when the pull request is not a
 draft; their scripts fail closed if prerequisites were skipped without an
 attestation or merge-group PR Fabric reuse. A ready pull request whose gates are
-all green may enter the merge queue; any required failure sends the pull request
-back to draft for in-place fixes, then it is marked ready for review again to
-re-run CI. `decidePrFabricReuse` treats a green workflow conclusion without an
+all green lands (through the admin bypass while the merge queue or the runners are
+broken); a required failure is fixed in place by a push to the same branch, which
+re-runs CI, and the pull request stays ready. `decidePrFabricReuse` treats a green workflow conclusion without an
 executed route job or `pr-fabric-tested` artifact as non-reuseable evidence.
 Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 `scripts/test/pr-fabric-reuse.test.ts`, `scripts/test/merge-group-gate.test.ts`.
@@ -281,8 +281,10 @@ run unless `dry-run` is false.
   one at a time, on the full release train only (an `sdk-v` or `cli-v` tag
   ships none of them).
 - The authority and the witness are staged from `@hobo/fleet-authority` with
-  `pnpm deploy`, as `hobo-ci-serve` is. The relay has an empty build context:
-  its Dockerfile fetches the pinned, checksum-verified `iroh-relay` itself.
+  `pnpm deploy`, as `hobo-ci-serve` is. The relay's context holds only the
+  pinned `iroh-relay`, downloaded and checked against its SHA-256 at staging.
+  All three are assembled from the toolchain image without `docker build`
+  (see `docs/release/pipelines.md`).
 - Each image is exported as an OCI image layout and published as release
   Freight through `hobo deploy`, like the train's other images. The realizer is
   the only thing that pushes.
@@ -321,11 +323,7 @@ packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
 `scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
 checkouts can load release diagnostics from the compiled `@hobo/cd-release` package
 and compare the broker and core delivery policies using the built broker package.
-When `scripts/ci/attested-jobs.json` changes, bump `SHADOW_PLAN_BLOB` in
-`attestation.mts` to the git blob id
-`scripts/test/attested-jobs.test.ts` asserts. When
-`.github/workflows/hobo-ci.yml` changes, bump `SHADOW_WORKFLOW_BLOB` in
-`attestation.mts` to `git hash-object` of that file; the same test pins it. The
+The
 main-gate **Verify agent plugin attestation** step passes the job
 `GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
 That check shells out to `gh`, which the Agent37 runners do not have on PATH (Fabric

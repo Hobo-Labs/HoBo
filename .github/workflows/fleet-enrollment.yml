@@ -1,15 +1,6 @@
 name: Fleet enrollment
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      - "packages/ci/core/**"
-      - "packages/providers/ci/gh-actions/**"
-      - "docs/ci/fleet-enrollment*"
-      - "test/fleet-enrollment-scorecard.eval.test.ts"
-      - "scripts/ci/fleet-enrollment-scorecard.mts"
-      - ".github/workflows/fleet-enrollment.yml"
   workflow_dispatch:
 
 permissions:
@@ -28,7 +19,12 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
+      blacksmith: blacksmith-2vcpu-ubuntu-2404
+      depot: depot-ubuntu-24.04
+      starsling: starsling-ubuntu-24.04-2
+      latchkey: latchkey-small
+      groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   scorecard:
     name: Scorecard eval
