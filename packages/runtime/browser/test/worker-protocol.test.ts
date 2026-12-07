@@ -27,15 +27,12 @@ describe("parseBrowserStorageRequest", () => {
 		expect(parsed.stream).toBe("yard");
 	});
 
-	it.each([
-		null,
-		undefined,
-		7,
-		"request",
-		true,
-	])("refuses the non-object payload %s", (raw) => {
-		expect(() => parseBrowserStorageRequest(raw)).toThrow(TypeError);
-	});
+	it.each([null, undefined, 7, "request", true])(
+		"refuses the non-object payload %s",
+		(raw) => {
+			expect(() => parseBrowserStorageRequest(raw)).toThrow(TypeError);
+		},
+	);
 
 	it("refuses an array, which is an object but not a request", () => {
 		expect(() => parseBrowserStorageRequest([])).toThrow(/must be an object/u);
@@ -91,15 +88,12 @@ describe("isBrowserStorageResponse", () => {
 		expect(isBrowserStorageResponse({ id: "r1", ok: false })).toBe(true);
 	});
 
-	it.each([
-		null,
-		undefined,
-		7,
-		"response",
-		true,
-	])("rejects the non-object value %s", (raw) => {
-		expect(isBrowserStorageResponse(raw)).toBe(false);
-	});
+	it.each([null, undefined, 7, "response", true])(
+		"rejects the non-object value %s",
+		(raw) => {
+			expect(isBrowserStorageResponse(raw)).toBe(false);
+		},
+	);
 
 	it("rejects a message with no id", () => {
 		expect(isBrowserStorageResponse({ ok: true })).toBe(false);

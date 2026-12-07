@@ -73,34 +73,35 @@ describe("relay cache store: CI store contract", () => {
 		revision = harness.config.revision();
 	});
 
-	it.each([
-		1, 2,
-	])("keeps the hold after GitHub assigns job %i", async (assignedId) => {
-		const { store } = harness;
-		const demand = { ...job(1), queueDeadlineAt: LATER };
-		await store.queue(demand, NOW, revision);
-		const lease = await store.reserve(account(), demand, NOW, revision);
-		if (!lease) throw new Error("missing funded host");
-		const running = {
-			...job(assignedId),
-			action: "in_progress",
-			runnerName: lease.runnerName,
-			queueDeadlineAt: LATER,
-		};
-		await store.observe(running, NOW, revision);
-		await store.queue(demand, NOW, revision);
-		expect((await store.pendingJobs()).map((job) => job.id)).toEqual(
-			assignedId === demand.id ? [] : [demand.id],
-		);
-		expect(await store.expireQueued(demand, LATER, revision)).toBe(
-			assignedId !== demand.id,
-		);
-		expect(await store.pendingJobs()).toEqual([]);
-		expect(await store.expireQueued(running, LATER, revision)).toBe(false);
-		await store.cancelAndRequeue(lease.id, demand, LATER);
-		expect((await store.get(lease.id))?.state).toBe("reserved");
-		expect((await store.assignedJob(running))?.leaseId).toBe(lease.id);
-	});
+	it.each([1, 2])(
+		"keeps the hold after GitHub assigns job %i",
+		async (assignedId) => {
+			const { store } = harness;
+			const demand = { ...job(1), queueDeadlineAt: LATER };
+			await store.queue(demand, NOW, revision);
+			const lease = await store.reserve(account(), demand, NOW, revision);
+			if (!lease) throw new Error("missing funded host");
+			const running = {
+				...job(assignedId),
+				action: "in_progress",
+				runnerName: lease.runnerName,
+				queueDeadlineAt: LATER,
+			};
+			await store.observe(running, NOW, revision);
+			await store.queue(demand, NOW, revision);
+			expect((await store.pendingJobs()).map((job) => job.id)).toEqual(
+				assignedId === demand.id ? [] : [demand.id],
+			);
+			expect(await store.expireQueued(demand, LATER, revision)).toBe(
+				assignedId !== demand.id,
+			);
+			expect(await store.pendingJobs()).toEqual([]);
+			expect(await store.expireQueued(running, LATER, revision)).toBe(false);
+			await store.cancelAndRequeue(lease.id, demand, LATER);
+			expect((await store.get(lease.id))?.state).toBe("reserved");
+			expect((await store.assignedJob(running))?.leaseId).toBe(lease.id);
+		},
+	);
 
 	it("keeps an assigned host when GitHub gives its original demand to a different runner", async () => {
 		const { store } = harness;

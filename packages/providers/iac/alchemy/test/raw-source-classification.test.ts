@@ -183,82 +183,86 @@ describe("raw Alchemy resource source classification", () => {
 		["worker", "sourceRequirements"],
 		["rivet", "composite"],
 		["rivet", "sourceRequirements"],
-	] as const)("rejects raw %s missing %s before executing stack code", (kind, missing) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-raw-source-"));
-		try {
-			const f = fixture(kind, directory, "deny");
-			Reflect.deleteProperty(
-				missing === "composite" ? f.options : f.composite,
-				missing,
-			);
-			expect(() => createAlchemyIacProvider(f.options)).toThrow(
-				"COMPOSITE_ENVIRONMENT_UNVERIFIED",
-			);
-			expect(f.declarations()).toBe(0);
-			expect(f.effects()).toBe(0);
-		} finally {
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	] as const)(
+		"rejects raw %s missing %s before executing stack code",
+		(kind, missing) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-raw-source-"));
+			try {
+				const f = fixture(kind, directory, "deny");
+				Reflect.deleteProperty(
+					missing === "composite" ? f.options : f.composite,
+					missing,
+				);
+				expect(() => createAlchemyIacProvider(f.options)).toThrow(
+					"COMPOSITE_ENVIRONMENT_UNVERIFIED",
+				);
+				expect(f.declarations()).toBe(0);
+				expect(f.effects()).toBe(0);
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 
-	it.each([
-		"worker",
-		"rivet",
-	] as const)("rejects an unregistered raw %s when the host expects a source", async (kind) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-raw-source-"));
-		const previousHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(kind, directory, "expected");
-			await expect(
-				createAlchemyIacProvider(f.options).preview(f.program),
-			).rejects.toThrow("SOURCE_FENCE_INCOMPLETE");
-			expect(f.effects()).toBe(0);
-		} finally {
-			if (previousHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = previousHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	it.each(["worker", "rivet"] as const)(
+		"rejects an unregistered raw %s when the host expects a source",
+		async (kind) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-raw-source-"));
+			const previousHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(kind, directory, "expected");
+				await expect(
+					createAlchemyIacProvider(f.options).preview(f.program),
+				).rejects.toThrow("SOURCE_FENCE_INCOMPLETE");
+				expect(f.effects()).toBe(0);
+			} finally {
+				if (previousHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = previousHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 
-	it.each([
-		"worker",
-		"rivet",
-	] as const)("lets the host reject a false empty classification for a raw %s", async (kind) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-raw-source-"));
-		const previousHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(kind, directory, "deny");
-			await expect(
-				createAlchemyIacProvider(f.options).preview(f.program),
-			).rejects.toThrow("COMPOSITE_PLAN_UNVERIFIED");
-			expect(f.verifyPlan).toHaveBeenCalled();
-			expect(f.effects()).toBe(0);
-		} finally {
-			if (previousHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = previousHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	it.each(["worker", "rivet"] as const)(
+		"lets the host reject a false empty classification for a raw %s",
+		async (kind) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-raw-source-"));
+			const previousHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(kind, directory, "deny");
+				await expect(
+					createAlchemyIacProvider(f.options).preview(f.program),
+				).rejects.toThrow("COMPOSITE_PLAN_UNVERIFIED");
+				expect(f.verifyPlan).toHaveBeenCalled();
+				expect(f.effects()).toBe(0);
+			} finally {
+				if (previousHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = previousHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 
-	it.each([
-		"worker",
-		"rivet",
-	] as const)("accepts a raw %s only with an exact host-authorized source claim", async (kind) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-raw-source-"));
-		const previousHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(kind, directory, "registered");
-			expect(
-				(await createAlchemyIacProvider(f.options).preview(f.program)).changes,
-			).toBe(1);
-			expect(f.effects()).toBe(0);
-		} finally {
-			if (previousHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = previousHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	it.each(["worker", "rivet"] as const)(
+		"accepts a raw %s only with an exact host-authorized source claim",
+		async (kind) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-raw-source-"));
+			const previousHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(kind, directory, "registered");
+				expect(
+					(await createAlchemyIacProvider(f.options).preview(f.program))
+						.changes,
+				).toBe(1);
+				expect(f.effects()).toBe(0);
+			} finally {
+				if (previousHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = previousHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 });

@@ -32,22 +32,23 @@ const signal = (kind: string, payload: JsonObject = {}) => ({
 });
 
 describe("digitalocean generation progress", () => {
-	it.each([
-		"vpc.created",
-	])("maps %s to a started GenerationProgressed", (kind) => {
-		const [event, ...rest] = normalizeDigitalOceanYardSignal(
-			signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
-		);
-		expect(rest).toEqual([]);
-		expect(event?.type).toBe("yard.GenerationProgressed");
-		expect(event?.data).toMatchObject({
-			attemptId: "a1",
-			idempotencyKey: "k1",
-			providerId: "digitalocean",
-			status: "started",
-		});
-		expect(event?.occurredAt).toBe(AT);
-	});
+	it.each(["vpc.created"])(
+		"maps %s to a started GenerationProgressed",
+		(kind) => {
+			const [event, ...rest] = normalizeDigitalOceanYardSignal(
+				signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
+			);
+			expect(rest).toEqual([]);
+			expect(event?.type).toBe("yard.GenerationProgressed");
+			expect(event?.data).toMatchObject({
+				attemptId: "a1",
+				idempotencyKey: "k1",
+				providerId: "digitalocean",
+				status: "started",
+			});
+			expect(event?.occurredAt).toBe(AT);
+		},
+	);
 
 	it.each(["app.created"])("maps %s to GenerationProvisioned", (kind) => {
 		const [event, ...rest] = normalizeDigitalOceanYardSignal(

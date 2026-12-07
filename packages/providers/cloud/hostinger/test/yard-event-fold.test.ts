@@ -31,22 +31,23 @@ const signal = (kind: string, payload: JsonObject = {}) => ({
 });
 
 describe("hostinger generation progress", () => {
-	it.each([
-		"dns.zone.created",
-	])("maps %s to a started GenerationProgressed", (kind) => {
-		const [event, ...rest] = normalizeHostingerYardSignal(
-			signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
-		);
-		expect(rest).toEqual([]);
-		expect(event?.type).toBe("yard.GenerationProgressed");
-		expect(event?.data).toMatchObject({
-			attemptId: "a1",
-			idempotencyKey: "k1",
-			providerId: "hostinger",
-			status: "started",
-		});
-		expect(event?.occurredAt).toBe(AT);
-	});
+	it.each(["dns.zone.created"])(
+		"maps %s to a started GenerationProgressed",
+		(kind) => {
+			const [event, ...rest] = normalizeHostingerYardSignal(
+				signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
+			);
+			expect(rest).toEqual([]);
+			expect(event?.type).toBe("yard.GenerationProgressed");
+			expect(event?.data).toMatchObject({
+				attemptId: "a1",
+				idempotencyKey: "k1",
+				providerId: "hostinger",
+				status: "started",
+			});
+			expect(event?.occurredAt).toBe(AT);
+		},
+	);
 
 	it.each(["vps.created"])("maps %s to GenerationProvisioned", (kind) => {
 		const [event, ...rest] = normalizeHostingerYardSignal(

@@ -108,51 +108,50 @@ describe("in-process schedules", () => {
 		}
 	});
 
-	it.each([
-		"driver",
-		"port",
-		"clock",
-	] as const)("keeps the original %s schedule while replacing its handler", async (source) => {
-		const emulator = createScheduleEmulator();
-		const { driver, clock } = emulator;
-		if (!driver || !clock) throw new Error("Schedule driver unavailable.");
-		const id = parseScheduleId("repair");
-		const start = clock.nowMs();
-		const originalSpec = { everyMs: 1000, startAtMs: start + 1000 };
-		const handled: string[] = [];
-		const oldHandler = () => {
-			handled.push("old");
-		};
-		const registered =
-			source === "driver"
-				? driver.registerJob(id, originalSpec, oldHandler)
-				: source === "port"
-					? emulator.port.every(id, originalSpec)
-					: clock.cron(id, originalSpec);
-		expect(registered.deduped).toBe(false);
-		if (source !== "driver")
-			expect(driver.registerJob(id, originalSpec, oldHandler).deduped).toBe(
-				true,
+	it.each(["driver", "port", "clock"] as const)(
+		"keeps the original %s schedule while replacing its handler",
+		async (source) => {
+			const emulator = createScheduleEmulator();
+			const { driver, clock } = emulator;
+			if (!driver || !clock) throw new Error("Schedule driver unavailable.");
+			const id = parseScheduleId("repair");
+			const start = clock.nowMs();
+			const originalSpec = { everyMs: 1000, startAtMs: start + 1000 };
+			const handled: string[] = [];
+			const oldHandler = () => {
+				handled.push("old");
+			};
+			const registered =
+				source === "driver"
+					? driver.registerJob(id, originalSpec, oldHandler)
+					: source === "port"
+						? emulator.port.every(id, originalSpec)
+						: clock.cron(id, originalSpec);
+			expect(registered.deduped).toBe(false);
+			if (source !== "driver")
+				expect(driver.registerJob(id, originalSpec, oldHandler).deduped).toBe(
+					true,
+				);
+			const replacement = driver.registerJob(
+				id,
+				{ everyMs: 5000, startAtMs: start + 9000 },
+				() => {
+					handled.push("new");
+				},
 			);
-		const replacement = driver.registerJob(
-			id,
-			{ everyMs: 5000, startAtMs: start + 9000 },
-			() => {
-				handled.push("new");
-			},
-		);
-		expect(replacement).toMatchObject({
-			scheduleId: id,
-			deduped: true,
-			everyMs: 1000,
-			nextFireAt: registered.nextFireAt,
-		});
-		expect((await driver.advance(1000)).map((fire) => fire.occurrence)).toEqual(
-			[1],
-		);
-		expect(handled).toEqual(["new"]);
-		await emulator.close?.();
-	});
+			expect(replacement).toMatchObject({
+				scheduleId: id,
+				deduped: true,
+				everyMs: 1000,
+				nextFireAt: registered.nextFireAt,
+			});
+			expect(
+				(await driver.advance(1000)).map((fire) => fire.occurrence),
+			).toEqual([1]);
+			expect(handled).toEqual(["new"]);
+			await emulator.close?.();
+		},
+	);
 
 	it("retains the collected batch's handler after re-registration", async () => {
 		const emulator = createScheduleEmulator();
@@ -499,84 +498,84 @@ describe("in-process schedules", () => {
 		await expect(driver.advance(1000)).rejects.toThrow(/closed/u);
 	});
 
-	it.each([
-		"harness",
-		"in-process",
-	] as const)("refuses reentrant %s teardown before closing dependencies", async (kind) => {
-		const closed: string[] = [];
-		const { driver, destroy } = await scheduleLifecycle(
-			kind,
-			() => {
-				closed.push("schedule");
-			},
-			() => {
-				closed.push("queue");
-			},
-		);
-		driver.registerJob(
-			parseScheduleId("repair"),
-			{ everyMs: 1000 },
-			async () => {
-				await expect(destroy()).rejects.toThrow(
-					/cannot destroy its own graph/u,
-				);
-				expect(closed).toEqual([]);
-			},
-		);
-		expect(await driver.advance(1000)).toHaveLength(1);
-		expect(closed).toEqual([]);
-		await destroy();
-		expect(closed).toEqual(["schedule", "queue"]);
-	});
+	it.each(["harness", "in-process"] as const)(
+		"refuses reentrant %s teardown before closing dependencies",
+		async (kind) => {
+			const closed: string[] = [];
+			const { driver, destroy } = await scheduleLifecycle(
+				kind,
+				() => {
+					closed.push("schedule");
+				},
+				() => {
+					closed.push("queue");
+				},
+			);
+			driver.registerJob(
+				parseScheduleId("repair"),
+				{ everyMs: 1000 },
+				async () => {
+					await expect(destroy()).rejects.toThrow(
+						/cannot destroy its own graph/u,
+					);
+					expect(closed).toEqual([]);
+				},
+			);
+			expect(await driver.advance(1000)).toHaveLength(1);
+			expect(closed).toEqual([]);
+			await destroy();
+			expect(closed).toEqual(["schedule", "queue"]);
+		},
+	);
 
-	it.each([
-		"harness",
-		"in-process",
-	] as const)("refuses reentrant %s teardown even after external teardown starts", async (kind) => {
-		const closed: string[] = [];
-		let markClosing = () => {};
-		const startedClosing = new Promise<void>((resolve) => {
-			markClosing = resolve;
-		});
-		const { driver, destroy } = await scheduleLifecycle(
-			kind,
-			() => {
-				closed.push("schedule");
-				markClosing();
-			},
-			() => {
-				closed.push("queue");
-			},
-		);
-		let markRunning = () => {};
-		let release = () => {};
-		const running = new Promise<void>((resolve) => {
-			markRunning = resolve;
-		});
-		const wait = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		driver.registerJob(
-			parseScheduleId("repair"),
-			{ everyMs: 1000 },
-			async () => {
-				markRunning();
-				await wait;
-				await expect(destroy()).rejects.toThrow(
-					/cannot destroy its own graph/u,
-				);
-				expect(closed).toEqual(["schedule"]);
-			},
-		);
-		const advancing = driver.advance(1000);
-		await running;
-		const closing = destroy();
-		await startedClosing;
-		release();
-		await advancing;
-		await closing;
-		expect(closed).toEqual(["schedule", "queue"]);
-	});
+	it.each(["harness", "in-process"] as const)(
+		"refuses reentrant %s teardown even after external teardown starts",
+		async (kind) => {
+			const closed: string[] = [];
+			let markClosing = () => {};
+			const startedClosing = new Promise<void>((resolve) => {
+				markClosing = resolve;
+			});
+			const { driver, destroy } = await scheduleLifecycle(
+				kind,
+				() => {
+					closed.push("schedule");
+					markClosing();
+				},
+				() => {
+					closed.push("queue");
+				},
+			);
+			let markRunning = () => {};
+			let release = () => {};
+			const running = new Promise<void>((resolve) => {
+				markRunning = resolve;
+			});
+			const wait = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			driver.registerJob(
+				parseScheduleId("repair"),
+				{ everyMs: 1000 },
+				async () => {
+					markRunning();
+					await wait;
+					await expect(destroy()).rejects.toThrow(
+						/cannot destroy its own graph/u,
+					);
+					expect(closed).toEqual(["schedule"]);
+				},
+			);
+			const advancing = driver.advance(1000);
+			await running;
+			const closing = destroy();
+			await startedClosing;
+			release();
+			await advancing;
+			await closing;
+			expect(closed).toEqual(["schedule", "queue"]);
+		},
+	);
 
 	it("preserves a replacement graph when an older worker tries teardown", async () => {
 		let markClosing = () => {};

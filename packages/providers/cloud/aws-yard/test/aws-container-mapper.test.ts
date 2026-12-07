@@ -96,10 +96,13 @@ describe("AWS Fargate container mapping", () => {
 			env: { INVALID: "🚀".repeat(1025) },
 		},
 		{ image },
-	])("rejects unsupported container shapes rather than losing semantics", (config) => {
-		const app = bindle("shop", (b) => ({ worker: b.container(config) }));
-		expect(() => run(app)).toThrow();
-	});
+	])(
+		"rejects unsupported container shapes rather than losing semantics",
+		(config) => {
+			const app = bindle("shop", (b) => ({ worker: b.container(config) }));
+			expect(() => run(app)).toThrow();
+		},
+	);
 	it("rejects empty or malformed network authority", () => {
 		expect(() =>
 			awsFargateContainerMappers({ ...options, subnets: [] }),

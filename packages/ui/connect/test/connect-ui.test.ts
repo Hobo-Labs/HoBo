@@ -56,17 +56,18 @@ const STEPS: readonly ConnectStep[] = [
 ];
 
 describe("stepView: the exact component each step needs", () => {
-	it.each(
-		STEPS.map((step) => [step.kind, step] as const),
-	)("generates a named view for %s", (_kind, step) => {
-		const view = stepView(step);
-		expect(view.step).toBe(step.kind);
-		expect(view.title.length).toBeGreaterThan(0);
-		for (const field of view.fields)
-			expect(field.label.length).toBeGreaterThan(0);
-		for (const action of view.actions)
-			expect(action.label.length).toBeGreaterThan(0);
-	});
+	it.each(STEPS.map((step) => [step.kind, step] as const))(
+		"generates a named view for %s",
+		(_kind, step) => {
+			const view = stepView(step);
+			expect(view.step).toBe(step.kind);
+			expect(view.title.length).toBeGreaterThan(0);
+			for (const field of view.fields)
+				expect(field.label.length).toBeGreaterThan(0);
+			for (const action of view.actions)
+				expect(action.label.length).toBeGreaterThan(0);
+		},
+	);
 
 	it("asks for the store as one choice, recommended store preselected", () => {
 		const view = stepView(STORE_STEP);

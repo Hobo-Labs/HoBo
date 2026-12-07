@@ -204,21 +204,25 @@ describe("verified durable IaC route recovery", () => {
 		"version",
 		"tenant",
 		"request",
-	] as const)("rejects forged or unverified %s without changing the route", async (kind) => {
-		const f = await started();
-		if (kind === "authorization") f.deps.authorize = async () => false;
-		if (kind === "provider") f.deps.verifyProvider = async () => false;
-		if (kind === "financial") f.deps.verifyFinancial = async () => false;
-		if (kind === "fence") f.deps.verifyFence = async () => false;
-		const claim = { ...f.claim };
-		if (kind === "version") claim.expectedVersion = `sha256:${"b".repeat(64)}`;
-		if (kind === "tenant") claim.tenantId = "other";
-		if (kind === "request") claim.requestId = "other";
-		const result = await recoverIacRoute(f.deps, claim);
-		expect(result.status).toBe("denied");
-		expect(await f.authority.verifyAttempt(f.permit)).toBe(true);
-		expect(await f.store.get(f.identity)).toBeUndefined();
-	});
+	] as const)(
+		"rejects forged or unverified %s without changing the route",
+		async (kind) => {
+			const f = await started();
+			if (kind === "authorization") f.deps.authorize = async () => false;
+			if (kind === "provider") f.deps.verifyProvider = async () => false;
+			if (kind === "financial") f.deps.verifyFinancial = async () => false;
+			if (kind === "fence") f.deps.verifyFence = async () => false;
+			const claim = { ...f.claim };
+			if (kind === "version")
+				claim.expectedVersion = `sha256:${"b".repeat(64)}`;
+			if (kind === "tenant") claim.tenantId = "other";
+			if (kind === "request") claim.requestId = "other";
+			const result = await recoverIacRoute(f.deps, claim);
+			expect(result.status).toBe("denied");
+			expect(await f.authority.verifyAttempt(f.permit)).toBe(true);
+			expect(await f.store.get(f.identity)).toBeUndefined();
+		},
+	);
 
 	it("rejects evidence for another selected target or inventory", async () => {
 		const f = await started();
@@ -874,39 +878,35 @@ const verificationStates = [false, true].flatMap((fence) =>
 		),
 	),
 );
-it.each(
-	verificationStates,
-)("requires every verifier for $kind (fence=$fence, provider=$provider, financial=$financial)", async ({
-	fence,
-	provider,
-	financial,
-	kind,
-}) => {
-	const f = await started();
-	const outcome =
-		kind === "no-effect"
-			? f.claim.outcome
-			: {
-					kind: "selected" as const,
-					targetId: "yard-a",
-					inventoryHash,
-					financial: { disposition: "held" as const, reservationId: "hold" },
-				};
-	const result = await recoverIacRoute(
-		{
-			...f.deps,
-			verifyFence: async () => fence,
-			verifyProvider: async () => provider,
-			verifyFinancial: async () => financial,
-		},
-		{ ...f.claim, outcome },
-	);
-	const verified = fence && provider && financial;
-	expect(result.status).toBe(verified ? "recovered" : "denied");
-	expect(await f.authority.verifyAttempt(f.permit)).toBe(!verified);
-	const record = await f.store.get(f.identity);
-	expect(record !== undefined).toBe(verified);
-});
+it.each(verificationStates)(
+	"requires every verifier for $kind (fence=$fence, provider=$provider, financial=$financial)",
+	async ({ fence, provider, financial, kind }) => {
+		const f = await started();
+		const outcome =
+			kind === "no-effect"
+				? f.claim.outcome
+				: {
+						kind: "selected" as const,
+						targetId: "yard-a",
+						inventoryHash,
+						financial: { disposition: "held" as const, reservationId: "hold" },
+					};
+		const result = await recoverIacRoute(
+			{
+				...f.deps,
+				verifyFence: async () => fence,
+				verifyProvider: async () => provider,
+				verifyFinancial: async () => financial,
+			},
+			{ ...f.claim, outcome },
+		);
+		const verified = fence && provider && financial;
+		expect(result.status).toBe(verified ? "recovered" : "denied");
+		expect(await f.authority.verifyAttempt(f.permit)).toBe(!verified);
+		const record = await f.store.get(f.identity);
+		expect(record !== undefined).toBe(verified);
+	},
+);
 
 it("recovers an exhausted denied route and executes exactly its authorized successor", async () => {
 	const f = await started();
@@ -1023,18 +1023,21 @@ describe("recovery store trust boundary", () => {
 	it.each([
 		"file::memory:?cache=shared",
 		"file:recovery-volatile?mode=memory&cache=shared",
-	])("rejects a memory-backed SQLite URI even with a complete journal schema: %s", (path) => {
-		const db = new DatabaseSync(path);
-		db.exec(`CREATE TABLE iac_routes(tenant TEXT,request TEXT,PRIMARY KEY(tenant,request));
+	])(
+		"rejects a memory-backed SQLite URI even with a complete journal schema: %s",
+		(path) => {
+			const db = new DatabaseSync(path);
+			db.exec(`CREATE TABLE iac_routes(tenant TEXT,request TEXT,PRIMARY KEY(tenant,request));
 			CREATE TABLE iac_route_attempts(consumed INTEGER);
 			CREATE TABLE iac_route_operations(tenant TEXT);
 			CREATE TABLE iac_route_successors(tenant TEXT);`);
-		expect(() => {
-			const store = createSqliteIacRouteRecoveryStore({ path });
-			store.close();
-		}).toThrow();
-		db.close();
-	});
+			expect(() => {
+				const store = createSqliteIacRouteRecoveryStore({ path });
+				store.close();
+			}).toThrow();
+			db.close();
+		},
+	);
 
 	it("rejects accessor-based identity redirection before reading the ledger", async () => {
 		const f = await started();

@@ -113,136 +113,145 @@ describe("policy-directed unpriced IaC admission", () => {
 		["suspended", true],
 		["trialing", false],
 		["future-status", false],
-	] as const)("does not turn an unavailable %s agreement into unpriced authorization", async (status, referenced) => {
-		const { authority, plan, authorize } = fixture();
-		try {
-			const scenario = makeScenario({
-				charges: [perUnitCharge("runtime", "minute", "0.25")],
-				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-			});
-			const state = scenario.state;
-			const agreement = state?.agreements[0];
-			const product = scenario.catalog?.products[0];
-			const candidate = scenario.candidate[0];
-			if (!state || !agreement || !product || !candidate)
-				throw new Error("missing pricing fixture");
-			state.tenantId = "tenant";
-			agreement.tenantId = "tenant";
-			agreement.providerAccountRef = "account";
-			agreement.productId = "compute";
-			agreement.status = status;
-			product.id = "compute";
-			product.providerId = "provider";
-			candidate.productRef = "compute";
-			const active = clone(ProviderAgreementSchema, agreement);
-			active.id = "agreement-b";
-			active.status = "active";
-			state.agreements.push(active);
-			if (!referenced) candidate.agreementRef = active.id;
-			rehashScenario(scenario);
-			const unpriced = vi.fn(authorize);
-			const financial = createIacFinancialServices({
-				authority,
-				now: () => now,
-				pricing: {
-					modelId: "terms",
-					revision: "1",
-					scenario,
-					bindings: [{ resourceId: "worker", candidateIndex: 0 }],
-				},
-				unpriced: { authorize: unpriced },
-			});
-			expect(financial.assess(plan)).toMatchObject({
-				quote: { ok: false, code: "PRICING_AGREEMENT_UNAVAILABLE" },
-				admissionPath: {
-					kind: "unavailable",
-					code: "PRICING_AGREEMENT_UNAVAILABLE",
-				},
-			});
-			expect(await financial.admit("inactive-agreement", plan)).toMatchObject({
-				status: "denied",
-				code: "PRICING_AGREEMENT_UNAVAILABLE",
-				budget: { evaluation: "unavailable", reservation: "not-created" },
-			});
-			expect(unpriced).not.toHaveBeenCalled();
-			expect(authority.read(now).unboundedExposureCount).toBe(0);
-		} finally {
-			authority.close();
-		}
-	});
+	] as const)(
+		"does not turn an unavailable %s agreement into unpriced authorization",
+		async (status, referenced) => {
+			const { authority, plan, authorize } = fixture();
+			try {
+				const scenario = makeScenario({
+					charges: [perUnitCharge("runtime", "minute", "0.25")],
+					candidate: [
+						workload("agreement-a", [usage("minute", "4", "minute")]),
+					],
+				});
+				const state = scenario.state;
+				const agreement = state?.agreements[0];
+				const product = scenario.catalog?.products[0];
+				const candidate = scenario.candidate[0];
+				if (!state || !agreement || !product || !candidate)
+					throw new Error("missing pricing fixture");
+				state.tenantId = "tenant";
+				agreement.tenantId = "tenant";
+				agreement.providerAccountRef = "account";
+				agreement.productId = "compute";
+				agreement.status = status;
+				product.id = "compute";
+				product.providerId = "provider";
+				candidate.productRef = "compute";
+				const active = clone(ProviderAgreementSchema, agreement);
+				active.id = "agreement-b";
+				active.status = "active";
+				state.agreements.push(active);
+				if (!referenced) candidate.agreementRef = active.id;
+				rehashScenario(scenario);
+				const unpriced = vi.fn(authorize);
+				const financial = createIacFinancialServices({
+					authority,
+					now: () => now,
+					pricing: {
+						modelId: "terms",
+						revision: "1",
+						scenario,
+						bindings: [{ resourceId: "worker", candidateIndex: 0 }],
+					},
+					unpriced: { authorize: unpriced },
+				});
+				expect(financial.assess(plan)).toMatchObject({
+					quote: { ok: false, code: "PRICING_AGREEMENT_UNAVAILABLE" },
+					admissionPath: {
+						kind: "unavailable",
+						code: "PRICING_AGREEMENT_UNAVAILABLE",
+					},
+				});
+				expect(await financial.admit("inactive-agreement", plan)).toMatchObject(
+					{
+						status: "denied",
+						code: "PRICING_AGREEMENT_UNAVAILABLE",
+						budget: { evaluation: "unavailable", reservation: "not-created" },
+					},
+				);
+				expect(unpriced).not.toHaveBeenCalled();
+				expect(authority.read(now).unboundedExposureCount).toBe(0);
+			} finally {
+				authority.close();
+			}
+		},
+	);
 
-	it.each([
-		"quantity",
-		"selector",
-	] as const)("does not turn a missing fixed %s into unpriced authorization", async (missing) => {
-		const { authority, plan, authorize } = fixture();
-		try {
-			const scenario = makeScenario({
-				charges: [perUnitCharge("runtime", "minute", "0.25")],
-				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-			});
-			const state = scenario.state;
-			const catalog = scenario.catalog;
-			const agreement = state?.agreements[0];
-			const product = catalog?.products[0];
-			const card = catalog?.rateCards[0];
-			const candidate = scenario.candidate[0];
-			if (!state || !catalog || !agreement || !product || !card || !candidate)
-				throw new Error("missing pricing fixture");
-			state.tenantId = "tenant";
-			agreement.tenantId = "tenant";
-			agreement.providerAccountRef = "account";
-			agreement.productId = "compute";
-			product.id = "compute";
-			candidate.productRef = "compute";
-			product.providerId = "provider";
-			const other = clone(ProviderAgreementSchema, agreement);
-			other.id = "agreement-b";
-			other.providerAccountRef = "other-account";
-			for (const entry of other.rateSchedule) entry.rateCardId = "card-b";
-			if (missing === "selector") other.quantities.seat = "0";
-			state.agreements.push(other);
-			const otherCard = clone(RateCardSchema, card);
-			otherCard.id = "card-b";
-			const fixed = makeScenario({ charges: [fixedCharge("seat", "10")] })
-				.catalog?.rateCards[0]?.charges[0];
-			if (fixed?.variant.case !== "fixed" || !fixed.base)
-				throw new Error("missing fixed charge fixture");
-			fixed.variant.value.quantityDimension = "seat";
-			if (missing === "selector") fixed.base.selectors.region = "west";
-			otherCard.charges.push(fixed);
-			catalog.rateCards.push(otherCard);
-			rehashScenario(scenario);
-			const unpriced = vi.fn(authorize);
-			const financial = createIacFinancialServices({
-				authority,
-				now: () => now,
-				pricing: {
-					modelId: "terms",
-					revision: "1",
-					scenario,
-					bindings: [{ resourceId: "worker", candidateIndex: 0 }],
-				},
-				unpriced: { authorize: unpriced },
-			});
-			expect(financial.assess(plan)).toMatchObject({
-				quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
-				admissionPath: {
-					kind: "unavailable",
+	it.each(["quantity", "selector"] as const)(
+		"does not turn a missing fixed %s into unpriced authorization",
+		async (missing) => {
+			const { authority, plan, authorize } = fixture();
+			try {
+				const scenario = makeScenario({
+					charges: [perUnitCharge("runtime", "minute", "0.25")],
+					candidate: [
+						workload("agreement-a", [usage("minute", "4", "minute")]),
+					],
+				});
+				const state = scenario.state;
+				const catalog = scenario.catalog;
+				const agreement = state?.agreements[0];
+				const product = catalog?.products[0];
+				const card = catalog?.rateCards[0];
+				const candidate = scenario.candidate[0];
+				if (!state || !catalog || !agreement || !product || !card || !candidate)
+					throw new Error("missing pricing fixture");
+				state.tenantId = "tenant";
+				agreement.tenantId = "tenant";
+				agreement.providerAccountRef = "account";
+				agreement.productId = "compute";
+				product.id = "compute";
+				candidate.productRef = "compute";
+				product.providerId = "provider";
+				const other = clone(ProviderAgreementSchema, agreement);
+				other.id = "agreement-b";
+				other.providerAccountRef = "other-account";
+				for (const entry of other.rateSchedule) entry.rateCardId = "card-b";
+				if (missing === "selector") other.quantities.seat = "0";
+				state.agreements.push(other);
+				const otherCard = clone(RateCardSchema, card);
+				otherCard.id = "card-b";
+				const fixed = makeScenario({ charges: [fixedCharge("seat", "10")] })
+					.catalog?.rateCards[0]?.charges[0];
+				if (fixed?.variant.case !== "fixed" || !fixed.base)
+					throw new Error("missing fixed charge fixture");
+				fixed.variant.value.quantityDimension = "seat";
+				if (missing === "selector") fixed.base.selectors.region = "west";
+				otherCard.charges.push(fixed);
+				catalog.rateCards.push(otherCard);
+				rehashScenario(scenario);
+				const unpriced = vi.fn(authorize);
+				const financial = createIacFinancialServices({
+					authority,
+					now: () => now,
+					pricing: {
+						modelId: "terms",
+						revision: "1",
+						scenario,
+						bindings: [{ resourceId: "worker", candidateIndex: 0 }],
+					},
+					unpriced: { authorize: unpriced },
+				});
+				expect(financial.assess(plan)).toMatchObject({
+					quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
+					admissionPath: {
+						kind: "unavailable",
+						code: "TARGET_PRICING_INCOMPLETE",
+					},
+				});
+				expect(await financial.admit("incomplete-fixed", plan)).toMatchObject({
+					status: "denied",
 					code: "TARGET_PRICING_INCOMPLETE",
-				},
-			});
-			expect(await financial.admit("incomplete-fixed", plan)).toMatchObject({
-				status: "denied",
-				code: "TARGET_PRICING_INCOMPLETE",
-				budget: { evaluation: "unavailable", reservation: "not-created" },
-			});
-			expect(unpriced).not.toHaveBeenCalled();
-			expect(authority.read(now).unboundedExposureCount).toBe(0);
-		} finally {
-			authority.close();
-		}
-	});
+					budget: { evaluation: "unavailable", reservation: "not-created" },
+				});
+				expect(unpriced).not.toHaveBeenCalled();
+				expect(authority.read(now).unboundedExposureCount).toBe(0);
+			} finally {
+				authority.close();
+			}
+		},
+	);
 
 	it("requires explicit unpriced policy for a destroy without a model", async () => {
 		const { authority, plan, authorize } = fixture();
@@ -543,107 +552,108 @@ describe("policy-directed unpriced IaC admission", () => {
 		expect(calls).toBe(0);
 	});
 
-	it.each([
-		"top-level",
-		"resource",
-	])("rejects %s unknown inventory data before cloning or policy", async (location) => {
-		const { plan } = fixture();
-		const inventory = createTargetPricingInventory({ ...plan, complete: true });
-		const target =
-			location === "top-level" ? inventory : inventory.resources[0];
-		if (target === undefined) throw new Error("missing resource");
-		Object.defineProperty(target, "unknownScope", {
-			value: "additional account",
-			enumerable: true,
-		});
-		let authorityCalls = 0;
-		const deps = {
-			get authority() {
-				authorityCalls++;
-				throw new Error("authority");
-			},
-			now: () => {
-				authorityCalls++;
-				throw new Error("clock");
-			},
-			authorizeUnpriced: () => {
-				authorityCalls++;
-				throw new Error("policy");
-			},
-		};
-		const result = await admitUnpricedIacTarget(
-			{
-				requestId: "request",
-				inventory,
-				pricing: targetPricingUnavailable("no model"),
-			},
-			deps as never,
-		);
-		expect(result).toMatchObject({
-			status: "denied",
-			code: "TARGET_INVENTORY_INCOMPLETE",
-			budget: { reservation: "not-created" },
-		});
-		expect(authorityCalls).toBe(0);
-	});
+	it.each(["top-level", "resource"])(
+		"rejects %s unknown inventory data before cloning or policy",
+		async (location) => {
+			const { plan } = fixture();
+			const inventory = createTargetPricingInventory({
+				...plan,
+				complete: true,
+			});
+			const target =
+				location === "top-level" ? inventory : inventory.resources[0];
+			if (target === undefined) throw new Error("missing resource");
+			Object.defineProperty(target, "unknownScope", {
+				value: "additional account",
+				enumerable: true,
+			});
+			let authorityCalls = 0;
+			const deps = {
+				get authority() {
+					authorityCalls++;
+					throw new Error("authority");
+				},
+				now: () => {
+					authorityCalls++;
+					throw new Error("clock");
+				},
+				authorizeUnpriced: () => {
+					authorityCalls++;
+					throw new Error("policy");
+				},
+			};
+			const result = await admitUnpricedIacTarget(
+				{
+					requestId: "request",
+					inventory,
+					pricing: targetPricingUnavailable("no model"),
+				},
+				deps as never,
+			);
+			expect(result).toMatchObject({
+				status: "denied",
+				code: "TARGET_INVENTORY_INCOMPLETE",
+				budget: { reservation: "not-created" },
+			});
+			expect(authorityCalls).toBe(0);
+		},
+	);
 
 	/* oxlint-enable anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion */
-	it.each([
-		"surcharge",
-		"undefined",
-		"sparse-array",
-		"array-property",
-	])("does not bypass budget when the declared model contains %s", (kind) => {
-		const { authority, authorize } = fixture();
-		try {
-			const scenario = makeScenario({
-				charges: [perUnitCharge("runtime", "minute", "0.25")],
-				candidate: [workload("agreement", [usage("minute", "4", "minute")])],
-			});
-			const charges = scenario.catalog?.rateCards[0]?.charges;
-			const charge = charges?.[0];
-			if (!charges || !charge) throw new Error("charge missing");
-			if (kind === "surcharge")
-				Object.defineProperty(charge, "surcharge", {
-					value: "100",
-					enumerable: true,
+	it.each(["surcharge", "undefined", "sparse-array", "array-property"])(
+		"does not bypass budget when the declared model contains %s",
+		(kind) => {
+			const { authority, authorize } = fixture();
+			try {
+				const scenario = makeScenario({
+					charges: [perUnitCharge("runtime", "minute", "0.25")],
+					candidate: [workload("agreement", [usage("minute", "4", "minute")])],
 				});
-			if (kind === "undefined")
-				Object.defineProperty(charge, "unknown", {
-					value: undefined,
-					enumerable: true,
-				});
-			if (kind === "sparse-array") charges.length = 2;
-			if (kind === "array-property")
-				Object.defineProperty(charges, "extra", {
-					value: "fee",
-					enumerable: true,
-				});
-			let calls = 0;
-			expect(() =>
-				createIacFinancialServices({
-					authority,
-					now: () => now,
-					pricing: {
-						modelId: "terms",
-						revision: "1",
-						scenario,
-						bindings: [{ resourceId: "worker", candidateIndex: 0 }],
-					},
-					unpriced: {
-						authorize: (input) => {
-							calls++;
-							return authorize(input);
+				const charges = scenario.catalog?.rateCards[0]?.charges;
+				const charge = charges?.[0];
+				if (!charges || !charge) throw new Error("charge missing");
+				if (kind === "surcharge")
+					Object.defineProperty(charge, "surcharge", {
+						value: "100",
+						enumerable: true,
+					});
+				if (kind === "undefined")
+					Object.defineProperty(charge, "unknown", {
+						value: undefined,
+						enumerable: true,
+					});
+				if (kind === "sparse-array") charges.length = 2;
+				if (kind === "array-property")
+					Object.defineProperty(charges, "extra", {
+						value: "fee",
+						enumerable: true,
+					});
+				let calls = 0;
+				expect(() =>
+					createIacFinancialServices({
+						authority,
+						now: () => now,
+						pricing: {
+							modelId: "terms",
+							revision: "1",
+							scenario,
+							bindings: [{ resourceId: "worker", candidateIndex: 0 }],
 						},
-					},
-				}),
-			).toThrow();
-			expect(calls).toBe(0);
-			expect(authority.read(now).unboundedExposureCount).toBe(0);
-		} finally {
-			authority.close();
-		}
-	});
+						unpriced: {
+							authorize: (input) => {
+								calls++;
+								return authorize(input);
+							},
+						},
+					}),
+				).toThrow();
+				expect(calls).toBe(0);
+				expect(authority.read(now).unboundedExposureCount).toBe(0);
+			} finally {
+				authority.close();
+			}
+		},
+	);
 
 	it("does not authorize a malformed explicit unavailable state", async () => {
 		const { authority, plan, authorize } = fixture();
@@ -846,78 +856,81 @@ describe("policy-directed unpriced IaC admission", () => {
 		"unknown-proof",
 		"unknown-scope",
 		"accessor",
-	])("rejects malformed unpriced policy decisions (%s) before claiming exposure", async (kind) => {
-		const { authority, plan, authorize } = fixture();
-		try {
-			let getters = 0;
-			const financial = createIacFinancialServices({
-				authority,
-				now: () => now,
-				unpriced: {
-					authorize: async (input) => {
-						const decision = authorize(input);
-						if (kind === "missing-gate")
-							Object.defineProperty(decision, "gate", { value: undefined });
-						if (kind === "missing-reasons")
-							Object.defineProperty(decision.gate, "reasons", {
-								value: undefined,
-							});
-						if (kind === "unknown-gate")
-							Object.defineProperty(decision.gate, "condition", {
-								value: "unfulfilled",
-								enumerable: true,
-							});
-						if (kind === "unknown-decision")
-							Object.defineProperty(decision, "condition", {
-								value: undefined,
-								enumerable: true,
-							});
-						if (kind === "non-json-event")
-							Object.defineProperty(decision.gate, "events", {
-								value: [
-									Object.defineProperty({}, "future", {
-										value: undefined,
-										enumerable: true,
-									}),
-								],
-							});
-						if (kind === "truthy-obligation")
-							Object.defineProperty(decision.proof, "obligationsSatisfied", {
-								value: "yes",
-							});
-						if (kind === "unknown-proof")
-							Object.defineProperty(decision.proof, "unfulfilledObligation", {
-								value: true,
-								enumerable: true,
-							});
-						if (kind === "unknown-scope")
-							Object.defineProperty(decision.scopeProof, "sharedAccount", {
-								value: true,
-								enumerable: true,
-							});
-						if (kind === "accessor")
-							Object.defineProperty(decision, "proof", {
-								enumerable: true,
-								get: () => {
-									getters++;
-									return undefined;
-								},
-							});
-						return decision;
+	])(
+		"rejects malformed unpriced policy decisions (%s) before claiming exposure",
+		async (kind) => {
+			const { authority, plan, authorize } = fixture();
+			try {
+				let getters = 0;
+				const financial = createIacFinancialServices({
+					authority,
+					now: () => now,
+					unpriced: {
+						authorize: async (input) => {
+							const decision = authorize(input);
+							if (kind === "missing-gate")
+								Object.defineProperty(decision, "gate", { value: undefined });
+							if (kind === "missing-reasons")
+								Object.defineProperty(decision.gate, "reasons", {
+									value: undefined,
+								});
+							if (kind === "unknown-gate")
+								Object.defineProperty(decision.gate, "condition", {
+									value: "unfulfilled",
+									enumerable: true,
+								});
+							if (kind === "unknown-decision")
+								Object.defineProperty(decision, "condition", {
+									value: undefined,
+									enumerable: true,
+								});
+							if (kind === "non-json-event")
+								Object.defineProperty(decision.gate, "events", {
+									value: [
+										Object.defineProperty({}, "future", {
+											value: undefined,
+											enumerable: true,
+										}),
+									],
+								});
+							if (kind === "truthy-obligation")
+								Object.defineProperty(decision.proof, "obligationsSatisfied", {
+									value: "yes",
+								});
+							if (kind === "unknown-proof")
+								Object.defineProperty(decision.proof, "unfulfilledObligation", {
+									value: true,
+									enumerable: true,
+								});
+							if (kind === "unknown-scope")
+								Object.defineProperty(decision.scopeProof, "sharedAccount", {
+									value: true,
+									enumerable: true,
+								});
+							if (kind === "accessor")
+								Object.defineProperty(decision, "proof", {
+									enumerable: true,
+									get: () => {
+										getters++;
+										return undefined;
+									},
+								});
+							return decision;
+						},
 					},
-				},
-			});
-			expect(await financial.admit("bad-policy", plan)).toMatchObject({
-				status: "denied",
-				code: "UNPRICED_POLICY_UNAVAILABLE",
-				budget: { reservation: "not-created" },
-			});
-			expect(getters).toBe(0);
-			expect(authority.read(now).unboundedExposureCount).toBe(0);
-		} finally {
-			authority.close();
-		}
-	});
+				});
+				expect(await financial.admit("bad-policy", plan)).toMatchObject({
+					status: "denied",
+					code: "UNPRICED_POLICY_UNAVAILABLE",
+					budget: { reservation: "not-created" },
+				});
+				expect(getters).toBe(0);
+				expect(authority.read(now).unboundedExposureCount).toBe(0);
+			} finally {
+				authority.close();
+			}
+		},
+	);
 
 	it("rejects unknown policy and scope proof fields before revalidation", async () => {
 		const { authority, plan, authorize } = fixture();

@@ -215,23 +215,23 @@ it("counts each occurrence even if two entries share the same workload object", 
 	expect(result.incremental?.billed?.decimal).toBe("2");
 });
 
-it.each([
-	"missing",
-	"duplicate",
-])("rejects %s charge IDs for deterministic groups", (kind) => {
-	const scenario = makeScenario({
-		charges: [charge("a", "a", 1), charge("b", "b", 2)],
-		candidate: [job("a", 1), job("b", 1)],
-	});
-	const charges = scenario.catalog?.rateCards[0]?.charges;
-	if (!charges?.[0]?.base || !charges[1]?.base)
-		throw new Error("missing charge");
-	charges[1].base.id = kind === "missing" ? "" : charges[0].base.id;
-	const result = quoteScenario(rehashScenario(scenario));
-	if (isQuoteVector(result))
-		throw new Error("ambiguous charge identity accepted");
-	expect(result.code).toBe("INVALID_PRICING_INPUT");
-});
+it.each(["missing", "duplicate"])(
+	"rejects %s charge IDs for deterministic groups",
+	(kind) => {
+		const scenario = makeScenario({
+			charges: [charge("a", "a", 1), charge("b", "b", 2)],
+			candidate: [job("a", 1), job("b", 1)],
+		});
+		const charges = scenario.catalog?.rateCards[0]?.charges;
+		if (!charges?.[0]?.base || !charges[1]?.base)
+			throw new Error("missing charge");
+		charges[1].base.id = kind === "missing" ? "" : charges[0].base.id;
+		const result = quoteScenario(rehashScenario(scenario));
+		if (isQuoteVector(result))
+			throw new Error("ambiguous charge identity accepted");
+		expect(result.code).toBe("INVALID_PRICING_INPUT");
+	},
+);
 
 it("rejects a workload whose product differs from its agreement", () => {
 	const scenario = makeScenario({
@@ -273,18 +273,18 @@ it("rejects repeated meter dimensions rather than charging twice", () => {
 	expect(result.code).toBe("INVALID_PRICING_INPUT");
 });
 
-it.each([
-	"dimension",
-	"unit",
-] as const)("rejects a meter with a missing %s", (field) => {
-	const scenario = makeScenario({ charges: [charge("a", "a", 1)] });
-	const meter = scenario.catalog?.products[0]?.meters[0];
-	if (!meter) throw new Error("missing meter");
-	meter[field] = "";
-	const result = quoteScenario(rehashScenario(scenario));
-	if (isQuoteVector(result)) throw new Error("invalid meter accepted");
-	expect(result.code).toBe("INVALID_PRICING_INPUT");
-});
+it.each(["dimension", "unit"] as const)(
+	"rejects a meter with a missing %s",
+	(field) => {
+		const scenario = makeScenario({ charges: [charge("a", "a", 1)] });
+		const meter = scenario.catalog?.products[0]?.meters[0];
+		if (!meter) throw new Error("missing meter");
+		meter[field] = "";
+		const result = quoteScenario(rehashScenario(scenario));
+		if (isQuoteVector(result)) throw new Error("invalid meter accepted");
+		expect(result.code).toBe("INVALID_PRICING_INPUT");
+	},
+);
 
 it("rates baseline and candidate selector groups independently before subtracting", () => {
 	const scenario = makeScenario({

@@ -86,12 +86,13 @@ describe("Azure admission edge states", () => {
 		const f = await fixture([state]);
 		await expect(f.run()).rejects.toThrow(/self-hosted/);
 	});
-	it.each([
-		401, 404, 429, 500, 503,
-	])("does not retry or echo the HTTP %s error body", async (status) => {
-		const f = await fixture([`pool HTTP ${status}`]);
-		await expect(f.run()).rejects.toThrow(new RegExp(`HTTP ${status}$`));
-	});
+	it.each([401, 404, 429, 500, 503])(
+		"does not retry or echo the HTTP %s error body",
+		async (status) => {
+			const f = await fixture([`pool HTTP ${status}`]);
+			await expect(f.run()).rejects.toThrow(new RegExp(`HTTP ${status}$`));
+		},
+	);
 	it("accepts vendor extensions without relaxing required fields", async () => {
 		const f = await fixture(["unknown vendor fields", ...adoSuccess.slice(1)]);
 		await expect(f.run()).resolves.toMatchObject({ runId: 42 });
@@ -136,26 +137,24 @@ describe("Azure admission edge states", () => {
 });
 
 describe("Azure execution and shutdown edge states", () => {
-	it.each([
-		"notStarted",
-		"postponed",
-	])("polls %s until terminal success", async (state) => {
-		const f = await fixture([
-			...adoPrelude,
-			`pipeline state ${state}`,
-			...adoSuccess.slice(5),
-		]);
-		await expect(f.run()).resolves.toMatchObject({ result: "succeeded" });
-	});
-	it.each([
-		"canceled",
-		"partiallySucceeded",
-		"none",
-		"unexpected",
-	])("does not accept terminal result %s", async (result) => {
-		const f = await fixture([...adoPrelude, `pipeline result ${result}`]);
-		await expect(f.run()).rejects.toThrow(/did not succeed/);
-	});
+	it.each(["notStarted", "postponed"])(
+		"polls %s until terminal success",
+		async (state) => {
+			const f = await fixture([
+				...adoPrelude,
+				`pipeline state ${state}`,
+				...adoSuccess.slice(5),
+			]);
+			await expect(f.run()).resolves.toMatchObject({ result: "succeeded" });
+		},
+	);
+	it.each(["canceled", "partiallySucceeded", "none", "unexpected"])(
+		"does not accept terminal result %s",
+		async (result) => {
+			const f = await fixture([...adoPrelude, `pipeline result ${result}`]);
+			await expect(f.run()).rejects.toThrow(/did not succeed/);
+		},
+	);
 	it.each([
 		"wrong completed run identity",
 		"missing run pool",
@@ -173,20 +172,20 @@ describe("Azure execution and shutdown edge states", () => {
 		await expect(f.run()).rejects.toThrow();
 		expect(f.broker.served.at(-1)).toBe("observe cancelled pipeline");
 	});
-	it.each([
-		"wrong cancelled identity",
-		"malformed cancellation status",
-	])("refuses to confirm cancellation with %s", async (state) => {
-		const f = await fixture([
-			...adoPrelude,
-			"observe wrong source",
-			"cancel unfinished pipeline",
-			state,
-		]);
-		await expect(f.run()).rejects.toThrow(
-			/cancellation could not be confirmed/,
-		);
-	});
+	it.each(["wrong cancelled identity", "malformed cancellation status"])(
+		"refuses to confirm cancellation with %s",
+		async (state) => {
+			const f = await fixture([
+				...adoPrelude,
+				"observe wrong source",
+				"cancel unfinished pipeline",
+				state,
+			]);
+			await expect(f.run()).rejects.toThrow(
+				/cancellation could not be confirmed/,
+			);
+		},
+	);
 	it("polls cancellation and ignores an irrelevant PATCH response body", async () => {
 		const f = await fixture([
 			...adoPrelude,
@@ -197,15 +196,13 @@ describe("Azure execution and shutdown edge states", () => {
 		]);
 		await expect(f.run()).rejects.toThrow(/provenance/);
 	});
-	it.each([
-		"checks",
-		"publish",
-		"download",
-		"hashes",
-	])("requires successful timeline %s", async (name) => {
-		const f = await fixture([...completed, `failed timeline ${name}`]);
-		await expect(f.run()).rejects.toThrow(/acceptance step/);
-	});
+	it.each(["checks", "publish", "download", "hashes"])(
+		"requires successful timeline %s",
+		async (name) => {
+			const f = await fixture([...completed, `failed timeline ${name}`]);
+			await expect(f.run()).rejects.toThrow(/acceptance step/);
+		},
+	);
 	it.each([
 		"unfinished verifier job",
 		"failed verifier job",
@@ -226,10 +223,13 @@ describe("Azure execution and shutdown edge states", () => {
 	it.each([
 		["timeline HTTP 403", completed],
 		["artifacts HTTP 503", verified],
-	] as const)("does not cancel an already finished run after %s", async (state, prefix) => {
-		const f = await fixture([...prefix, state]);
-		await expect(f.run()).rejects.toThrow(/HTTP/);
-	});
+	] as const)(
+		"does not cancel an already finished run after %s",
+		async (state, prefix) => {
+			const f = await fixture([...prefix, state]);
+			await expect(f.run()).rejects.toThrow(/HTTP/);
+		},
+	);
 });
 
 describe("Azure authentication and transport edges", () => {
@@ -256,16 +256,15 @@ describe("Azure authentication and transport edges", () => {
 			else process.env.ADO_TEST_PAT = previous;
 		}
 	});
-	it.each([
-		Number.NaN,
-		Number.POSITIVE_INFINITY,
-		Number.NEGATIVE_INFINITY,
-	])("rejects non-finite polling interval %# without issuing requests", async (pollMilliseconds) => {
-		const f = await fixture([]);
-		await expect(f.run({ pollMilliseconds })).rejects.toThrow(
-			/polling interval/,
-		);
-	});
+	it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+		"rejects non-finite polling interval %# without issuing requests",
+		async (pollMilliseconds) => {
+			const f = await fixture([]);
+			await expect(f.run({ pollMilliseconds })).rejects.toThrow(
+				/polling interval/,
+			);
+		},
+	);
 	it.each([
 		undefined,
 		"",
@@ -381,30 +380,28 @@ describe("response framing and deadline edges", () => {
 			runId: 42,
 		});
 	});
-	it.each([
-		"oversized",
-		"truncated",
-		"empty",
-		"broken-stream",
-	])("refuses %s delivery of a recorded response", async (kind) => {
-		const f = await fixture([adoPrelude[0]]);
-		const transport: typeof fetch = async (input, init) => {
-			const response = await f.broker.fetch(input, init);
-			const text = await response.text();
-			if (kind === "empty") return new Response(null);
-			if (kind === "truncated") return new Response(text.slice(0, -1));
-			if (kind === "oversized")
-				return new Response(text.padEnd(1024 * 1024 + 1, " "));
-			return new Response(
-				new ReadableStream({
-					start(controller) {
-						controller.error(new Error("fixture-pat stream error"));
-					},
-				}),
-			);
-		};
-		await expect(f.run({ fetch: transport })).rejects.toThrow(/Azure/);
-	});
+	it.each(["oversized", "truncated", "empty", "broken-stream"])(
+		"refuses %s delivery of a recorded response",
+		async (kind) => {
+			const f = await fixture([adoPrelude[0]]);
+			const transport: typeof fetch = async (input, init) => {
+				const response = await f.broker.fetch(input, init);
+				const text = await response.text();
+				if (kind === "empty") return new Response(null);
+				if (kind === "truncated") return new Response(text.slice(0, -1));
+				if (kind === "oversized")
+					return new Response(text.padEnd(1024 * 1024 + 1, " "));
+				return new Response(
+					new ReadableStream({
+						start(controller) {
+							controller.error(new Error("fixture-pat stream error"));
+						},
+					}),
+				);
+			};
+			await expect(f.run({ fetch: transport })).rejects.toThrow(/Azure/);
+		},
+	);
 	it("does not wait indefinitely for an HTTP error body's cancellation", async () => {
 		const f = await fixture(["pool HTTP 503"]);
 		let finishCancel: (() => void) | undefined;

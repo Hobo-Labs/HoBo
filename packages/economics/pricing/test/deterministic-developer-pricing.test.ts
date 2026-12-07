@@ -32,41 +32,41 @@ function scenario(reverse: boolean) {
 }
 
 describe("deterministic developer pricing", () => {
-	it.each([
-		false,
-		true,
-	])("consumes tied credits by code-unit ID in target quotes (reverse=%s)", (reverse) => {
-		const inventory = createTargetPricingInventory({
-			targetId: "target-a",
-			tenantId: "tenant-a",
-			planDigest: digest,
-			complete: true,
-			evidenceRef: "inventory:1",
-			resources: [
-				{
-					resourceId: "service",
-					providerId: "sandbox",
-					providerAccountRef: "account-a",
-					productId: "sandbox",
+	it.each([false, true])(
+		"consumes tied credits by code-unit ID in target quotes (reverse=%s)",
+		(reverse) => {
+			const inventory = createTargetPricingInventory({
+				targetId: "target-a",
+				tenantId: "tenant-a",
+				planDigest: digest,
+				complete: true,
+				evidenceRef: "inventory:1",
+				resources: [
+					{
+						resourceId: "service",
+						providerId: "sandbox",
+						providerAccountRef: "account-a",
+						productId: "sandbox",
+					},
+				],
+			});
+			const pricing = targetPricingModel({
+				modelId: "terms",
+				revision: "1",
+				planDigest: digest,
+				scenario: scenario(reverse),
+				bindings: [{ resourceId: "service", candidateIndex: 0 }],
+			});
+			expect(quoteTargetPricing(inventory, pricing)).toMatchObject({
+				ok: true,
+				quote: {
+					ratingAlgorithmVersion: "pricing-rating/v1",
+					incremental: { effective: { decimal: "0", currency: "USD" } },
+					consumption: [{ sourceId: "Z-credit", kind: "credit" }],
 				},
-			],
-		});
-		const pricing = targetPricingModel({
-			modelId: "terms",
-			revision: "1",
-			planDigest: digest,
-			scenario: scenario(reverse),
-			bindings: [{ resourceId: "service", candidateIndex: 0 }],
-		});
-		expect(quoteTargetPricing(inventory, pricing)).toMatchObject({
-			ok: true,
-			quote: {
-				ratingAlgorithmVersion: "pricing-rating/v1",
-				incremental: { effective: { decimal: "0", currency: "USD" } },
-				consumption: [{ sourceId: "Z-credit", kind: "credit" }],
-			},
-		});
-	});
+			});
+		},
+	);
 
 	it("uses the same deterministic algorithm for a single-offering model", () => {
 		const availability = developerPricing(

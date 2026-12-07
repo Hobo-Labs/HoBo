@@ -18,67 +18,70 @@ afterEach(async () => {
 });
 
 describe("browser WIT runtime cache", () => {
-	it.each([
-		"station.js",
-		"station.core.wasm",
-	])("rejects a cache with tampered %s", async (tamperedAsset) => {
-		const root = await mkdtemp(path.join(tmpdir(), "hobo-runtime-cache-"));
-		temporaryRoots.push(root);
-		const assets = {
-			"station.component.wasm": new Uint8Array([0, 97, 115, 109]),
-			"station.core.wasm": new Uint8Array([1, 2, 3]),
-			"station.js": new TextEncoder().encode("export const ready = true;"),
-		};
-		const sourceDigest = digest(new TextEncoder().encode("guest source"));
-		const buildDigest = digest(new TextEncoder().encode("build inputs"));
-		const toolchain = {
-			jco: "1.24.3",
-			componentizeJs: "0.21.0",
-			esbuild: "0.25.0",
-		};
-		await Promise.all(
-			Object.entries(assets).map(([name, bytes]) =>
-				writeFile(path.join(root, name), bytes),
-			),
-		);
-		await writeFile(
-			path.join(root, "manifest.json"),
-			JSON.stringify({
-				schemaVersion: "hobo.browser-wit-runtime/v1",
-				componentDigest: digest(assets["station.component.wasm"]),
-				sourceDigest,
-				buildDigest,
-				witWorld: "hobo:try/browser-station@0.1.0",
-				entryModule: "station.js",
-				toolchain,
-				assets: Object.keys(assets),
-				assetDigests: Object.fromEntries(
-					Object.entries(assets).map(([name, bytes]) => [name, digest(bytes)]),
+	it.each(["station.js", "station.core.wasm"])(
+		"rejects a cache with tampered %s",
+		async (tamperedAsset) => {
+			const root = await mkdtemp(path.join(tmpdir(), "hobo-runtime-cache-"));
+			temporaryRoots.push(root);
+			const assets = {
+				"station.component.wasm": new Uint8Array([0, 97, 115, 109]),
+				"station.core.wasm": new Uint8Array([1, 2, 3]),
+				"station.js": new TextEncoder().encode("export const ready = true;"),
+			};
+			const sourceDigest = digest(new TextEncoder().encode("guest source"));
+			const buildDigest = digest(new TextEncoder().encode("build inputs"));
+			const toolchain = {
+				jco: "1.24.3",
+				componentizeJs: "0.21.0",
+				esbuild: "0.25.0",
+			};
+			await Promise.all(
+				Object.entries(assets).map(([name, bytes]) =>
+					writeFile(path.join(root, name), bytes),
 				),
-			}),
-		);
+			);
+			await writeFile(
+				path.join(root, "manifest.json"),
+				JSON.stringify({
+					schemaVersion: "hobo.browser-wit-runtime/v1",
+					componentDigest: digest(assets["station.component.wasm"]),
+					sourceDigest,
+					buildDigest,
+					witWorld: "hobo:try/browser-station@0.1.0",
+					entryModule: "station.js",
+					toolchain,
+					assets: Object.keys(assets),
+					assetDigests: Object.fromEntries(
+						Object.entries(assets).map(([name, bytes]) => [
+							name,
+							digest(bytes),
+						]),
+					),
+				}),
+			);
 
-		expect(
-			await reuseVerifiedRuntime(root, {
-				sourceDigest,
-				buildDigest,
-				toolchain,
-			}),
-		).toBe(digest(assets["station.component.wasm"]));
-		const original = await readFile(path.join(root, tamperedAsset));
-		await writeFile(
-			path.join(root, tamperedAsset),
-			Buffer.concat([original, Buffer.from([0])]),
-		);
+			expect(
+				await reuseVerifiedRuntime(root, {
+					sourceDigest,
+					buildDigest,
+					toolchain,
+				}),
+			).toBe(digest(assets["station.component.wasm"]));
+			const original = await readFile(path.join(root, tamperedAsset));
+			await writeFile(
+				path.join(root, tamperedAsset),
+				Buffer.concat([original, Buffer.from([0])]),
+			);
 
-		expect(
-			await reuseVerifiedRuntime(root, {
-				sourceDigest,
-				buildDigest,
-				toolchain,
-			}),
-		).toBeNull();
-	});
+			expect(
+				await reuseVerifiedRuntime(root, {
+					sourceDigest,
+					buildDigest,
+					toolchain,
+				}),
+			).toBeNull();
+		},
+	);
 
 	it("rejects cache reuse when WIT or toolchain inputs drift", async () => {
 		const root = await mkdtemp(path.join(tmpdir(), "hobo-runtime-cache-"));

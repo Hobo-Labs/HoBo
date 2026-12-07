@@ -18,17 +18,18 @@ import { adversarial, MB } from "./adversarial.js";
 // against a linear scan (`assertInputLinear`): about a millisecond for a linear
 // redactor, and a growth measurement only for one that looks quadratic.
 describe("each hostile input a review found", () => {
-	it.each(
-		adversarial.map((entry) => [entry.name, entry] as const),
-	)("%s: the whole redactor screens linear", (name, entry) => {
-		assertInputLinear(
-			(text) => {
-				redactProviderText(text, 8 * MB);
-			},
-			entry.text,
-			name,
-		);
-	});
+	it.each(adversarial.map((entry) => [entry.name, entry] as const))(
+		"%s: the whole redactor screens linear",
+		(name, entry) => {
+			assertInputLinear(
+				(text) => {
+					redactProviderText(text, 8 * MB);
+				},
+				entry.text,
+				name,
+			);
+		},
+	);
 });
 
 // Round 5's leaks, each as the input that showed it.
@@ -63,18 +64,21 @@ describe("round 5's leaks", () => {
 	it.each([
 		["ſ", "\u017F"],
 		["K", "\u212A"],
-	])("finds a credential after %s, now that run starts hold it", (_case, letter) => {
-		for (const credential of [
-			"ghp_SECRB2GHPabcdefghijklmnop",
-			"sk_live_SECRB2SKabcdefghijkl",
-			"Bearer SECRB2BEARER",
-			"password=SECRB2PW",
-			"https://user:SECRB2URL@host",
-		])
-			expect(redactProviderText(`x ${letter}${credential} y`)).not.toContain(
-				"SECRB2",
-			);
-	});
+	])(
+		"finds a credential after %s, now that run starts hold it",
+		(_case, letter) => {
+			for (const credential of [
+				`ghp_${"SECRB2GHPabcdefghijklmnop"}`,
+				"sk_live_SECRB2SKabcdefghijkl",
+				"Bearer SECRB2BEARER",
+				"password=SECRB2PW",
+				"https://user:SECRB2URL@host",
+			])
+				expect(redactProviderText(`x ${letter}${credential} y`)).not.toContain(
+					"SECRB2",
+				);
+		},
+	);
 });
 
 // Round 6's leak: a kept locator kept whatever was glued to it. A locator is

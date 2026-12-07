@@ -142,34 +142,34 @@ describe("GitHub runner listing completeness", () => {
 			listInProgressWorkflowRunIds(api, 1, "org/repo", 3),
 		).rejects.toThrow(/invalid.*page/i);
 	});
-	it.each([
-		false,
-		true,
-	])("distinguishes an exhausted run listing from a truncated one (extra: %s)", async (extra) => {
-		const api = {
-			async request(_installationId: number, path: string) {
-				if (path.includes("/actions/runs?")) {
-					if (path.includes("page=1"))
-						return Response.json({
-							workflow_runs: [{ id: 10 }, { id: 11 }, { id: 12 }],
-						});
-					return Response.json({ workflow_runs: extra ? [{ id: 13 }] : [] });
-				}
-				if (path.includes("/jobs?")) return Response.json({ jobs: [] });
-				throw new Error(`unexpected ${path}`);
-			},
-		};
-		const call = resolveRunnerAssignedJob(
-			api,
-			1,
-			"org/repo",
-			"hobo-runner",
-			42,
-			{ preferRunIds: [], inProgressRunLimit: 3 },
-		);
-		if (extra) await expect(call).rejects.toThrow(/incomplete/i);
-		else await expect(call).resolves.toBeUndefined();
-	});
+	it.each([false, true])(
+		"distinguishes an exhausted run listing from a truncated one (extra: %s)",
+		async (extra) => {
+			const api = {
+				async request(_installationId: number, path: string) {
+					if (path.includes("/actions/runs?")) {
+						if (path.includes("page=1"))
+							return Response.json({
+								workflow_runs: [{ id: 10 }, { id: 11 }, { id: 12 }],
+							});
+						return Response.json({ workflow_runs: extra ? [{ id: 13 }] : [] });
+					}
+					if (path.includes("/jobs?")) return Response.json({ jobs: [] });
+					throw new Error(`unexpected ${path}`);
+				},
+			};
+			const call = resolveRunnerAssignedJob(
+				api,
+				1,
+				"org/repo",
+				"hobo-runner",
+				42,
+				{ preferRunIds: [], inProgressRunLimit: 3 },
+			);
+			if (extra) await expect(call).rejects.toThrow(/incomplete/i);
+			else await expect(call).resolves.toBeUndefined();
+		},
+	);
 	it("finds an assigned job at generated positions beyond page one", async () => {
 		await fc.assert(
 			fc.asyncProperty(fc.integer({ min: 100, max: 250 }), async (index) => {

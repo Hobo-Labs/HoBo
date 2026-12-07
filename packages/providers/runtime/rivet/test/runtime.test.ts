@@ -39,18 +39,21 @@ describe("@hobo/runtime-rivet", () => {
 		);
 	});
 
-	it.each([
-		"rivetkit",
-		"@rivetkit/rivetkit-wasm",
-	])("installs the pinned Rivet 3 %s artifact", (packageName) => {
-		const packageJson = JSON.parse(
-			readFileSync(
-				new URL(`../node_modules/${packageName}/package.json`, import.meta.url),
-				"utf8",
-			),
-		);
-		expect(packageJson.version).toBe(RIVETKIT_PIN.version);
-	});
+	it.each(["rivetkit", "@rivetkit/rivetkit-wasm"])(
+		"installs the pinned Rivet 3 %s artifact",
+		(packageName) => {
+			const packageJson = JSON.parse(
+				readFileSync(
+					new URL(
+						`../node_modules/${packageName}/package.json`,
+						import.meta.url,
+					),
+					"utf8",
+				),
+			);
+			expect(packageJson.version).toBe(RIVETKIT_PIN.version);
+		},
+	);
 
 	it("installs the engine CLI at the pinned Rivet 3 version", () => {
 		const require = createRequire(import.meta.url);
@@ -227,20 +230,19 @@ describe("@hobo/runtime-rivet", () => {
 		}
 	});
 
-	it.each([
-		"runner",
-		"serverless",
-		"managed",
-	] as const)("rejects %s mode until a real Rivet-backed host exists", (mode) => {
-		expect(() =>
-			createRivetRuntimeHost({
-				tenantId: "t1",
-				campId: "c1",
-				mode,
-				journalPath: ":memory:",
-			}),
-		).toThrow(/only local-sqlite.*implemented/i);
-	});
+	it.each(["runner", "serverless", "managed"] as const)(
+		"rejects %s mode until a real Rivet-backed host exists",
+		(mode) => {
+			expect(() =>
+				createRivetRuntimeHost({
+					tenantId: "t1",
+					campId: "c1",
+					mode,
+					journalPath: ":memory:",
+				}),
+			).toThrow(/only local-sqlite.*implemented/i);
+		},
+	);
 
 	it("cannot label a local journal as RivetKit fidelity", () => {
 		const journal = createActorLocalJournal();

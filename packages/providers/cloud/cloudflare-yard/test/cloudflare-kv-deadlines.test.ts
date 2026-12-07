@@ -19,91 +19,91 @@ function failNextTimer(mode: TimerFailure) {
 	return timer;
 }
 
-it.each([
-	"setup-failure",
-	"early-fire",
-] as const)("does not dispatch native KV work when its timer has %s", async (mode) => {
-	const get = vi.fn(async () => null);
-	const native = {
-		get,
-		put: vi.fn(async () => {}),
-		delete: vi.fn(async () => {}),
-	};
-	const request = new Request("https://hobo-kv.internal/get", {
-		method: "POST",
-		headers: { "x-hobo-kv-key": "key" },
-	});
-	vi.resetModules();
-	const timer = failNextTimer(mode);
-	let response: Response;
-	try {
-		const { cloudflareKvProxy: timedProxy } = await import(
-			"../src/cloudflare-kv-proxy.js"
-		);
-		response = await timedProxy.fetch(request, {
-			HOBO_KV_MODE: "read-only",
-			HOBO_KV_ALLOW: "get",
-			HOBO_KV_NAMESPACE: native,
+it.each(["setup-failure", "early-fire"] as const)(
+	"does not dispatch native KV work when its timer has %s",
+	async (mode) => {
+		const get = vi.fn(async () => null);
+		const native = {
+			get,
+			put: vi.fn(async () => {}),
+			delete: vi.fn(async () => {}),
+		};
+		const request = new Request("https://hobo-kv.internal/get", {
+			method: "POST",
+			headers: { "x-hobo-kv-key": "key" },
 		});
-	} finally {
-		timer.mockRestore();
-	}
-	expect(response.status).toBe(502);
-	expect(get).not.toHaveBeenCalled();
-});
+		vi.resetModules();
+		const timer = failNextTimer(mode);
+		let response: Response;
+		try {
+			const { cloudflareKvProxy: timedProxy } = await import(
+				"../src/cloudflare-kv-proxy.js"
+			);
+			response = await timedProxy.fetch(request, {
+				HOBO_KV_MODE: "read-only",
+				HOBO_KV_ALLOW: "get",
+				HOBO_KV_NAMESPACE: native,
+			});
+		} finally {
+			timer.mockRestore();
+		}
+		expect(response.status).toBe(502);
+		expect(get).not.toHaveBeenCalled();
+	},
+);
 
-it.each([
-	"setup-failure",
-	"early-fire",
-] as const)("does not pull a KV byte stream when its timer has %s", async (mode) => {
-	let pulls = 0;
-	let cancellations = 0;
-	const stream = new ReadableStream<Uint8Array>({
-		type: "bytes",
-		pull(controller) {
-			pulls++;
-			controller.close();
-		},
-		cancel() {
-			cancellations++;
-		},
-	});
-	vi.resetModules();
-	const timer = failNextTimer(mode);
-	try {
-		const { readCloudflareKvBytes: timedRead } = await import(
-			"../src/cloudflare-kv-protocol.js"
-		);
-		await expect(timedRead(stream)).rejects.toThrow();
-	} finally {
-		timer.mockRestore();
-	}
-	expect(pulls).toBe(0);
-	expect(cancellations).toBe(1);
-});
-
-it.each([
-	"setup-failure",
-	"early-fire",
-] as const)("does not dispatch a KV service mutation when its timer has %s", async (mode) => {
-	const fetch = vi.fn(async () => new Response(null, { status: 204 }));
-	const request = new Request("https://application.test/");
-	vi.resetModules();
-	const timer = failNextTimer(mode);
-	try {
-		const { default: timedWriter } = await import(
-			"./fixtures/cloudflare-kv-writer-app.js"
-		);
-		await expect(
-			timedWriter.fetch(request, { HOBO_RESOURCE_0: { fetch } }),
-		).rejects.toMatchObject({
-			code: "KV_MUTATION_OUTCOME_UNKNOWN",
+it.each(["setup-failure", "early-fire"] as const)(
+	"does not pull a KV byte stream when its timer has %s",
+	async (mode) => {
+		let pulls = 0;
+		let cancellations = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			type: "bytes",
+			pull(controller) {
+				pulls++;
+				controller.close();
+			},
+			cancel() {
+				cancellations++;
+			},
 		});
-	} finally {
-		timer.mockRestore();
-	}
-	expect(fetch).not.toHaveBeenCalled();
-});
+		vi.resetModules();
+		const timer = failNextTimer(mode);
+		try {
+			const { readCloudflareKvBytes: timedRead } = await import(
+				"../src/cloudflare-kv-protocol.js"
+			);
+			await expect(timedRead(stream)).rejects.toThrow();
+		} finally {
+			timer.mockRestore();
+		}
+		expect(pulls).toBe(0);
+		expect(cancellations).toBe(1);
+	},
+);
+
+it.each(["setup-failure", "early-fire"] as const)(
+	"does not dispatch a KV service mutation when its timer has %s",
+	async (mode) => {
+		const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+		const request = new Request("https://application.test/");
+		vi.resetModules();
+		const timer = failNextTimer(mode);
+		try {
+			const { default: timedWriter } = await import(
+				"./fixtures/cloudflare-kv-writer-app.js"
+			);
+			await expect(
+				timedWriter.fetch(request, { HOBO_RESOURCE_0: { fetch } }),
+			).rejects.toMatchObject({
+				code: "KV_MUTATION_OUTCOME_UNKNOWN",
+			});
+		} finally {
+			timer.mockRestore();
+		}
+		expect(fetch).not.toHaveBeenCalled();
+	},
+);
 
 it("retires a native KV read that resolves after its timeout", async () => {
 	vi.useFakeTimers();

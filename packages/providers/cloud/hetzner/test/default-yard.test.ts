@@ -21,11 +21,14 @@ describe("the Hetzner Yard is an allocatable catalog", () => {
 		["api", "api.http/v1", "hetzner.load-balancer/v1"],
 		["service", "service.worker/v1", "hetzner.cloud-server/v1"],
 		["bucket", "bucket.s3-compatible/v1", "hetzner.object-storage/v1"],
-	] as const)("declares %s from the landed factories", (slot, profile, productId) => {
-		const entries = slotEntries(slot);
-		expect(entries.map((entry) => entry.profile)).toContain(profile);
-		expect(entries.map((entry) => entry.productId)).toContain(productId);
-	});
+	] as const)(
+		"declares %s from the landed factories",
+		(slot, profile, productId) => {
+			const entries = slotEntries(slot);
+			expect(entries.map((entry) => entry.profile)).toContain(profile);
+			expect(entries.map((entry) => entry.productId)).toContain(productId);
+		},
+	);
 
 	it("holds a non-empty list per slot", () => {
 		for (const entries of Object.values(HETZNER_DEFAULT_BINDINGS)) {

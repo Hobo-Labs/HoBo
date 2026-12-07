@@ -282,17 +282,20 @@ describe("Vercel immutable static deployments", () => {
 		"https://immutable.vercel.app.evil.example",
 		"https://user:pass@immutable.vercel.app",
 		"https://immutable.vercel.app/path?token=private",
-	])("refuses native serving endpoint outside immutable hosting scope %s", async (deploymentUrl) => {
-		const f = fixture({ deploymentUrl });
-		f.setCreated();
-		await expect(
-			f.resolver.read?.(
-				{ ...request, ref: { ...request.ref, physicalId: "dpl_owned" } },
-				f.transport,
-			),
-		).rejects.toThrow(/hosting authority/);
-		expect(f.calls.every((c) => new URL(c.url).host === "api.vercel.com")).toBe(
-			true,
-		);
-	});
+	])(
+		"refuses native serving endpoint outside immutable hosting scope %s",
+		async (deploymentUrl) => {
+			const f = fixture({ deploymentUrl });
+			f.setCreated();
+			await expect(
+				f.resolver.read?.(
+					{ ...request, ref: { ...request.ref, physicalId: "dpl_owned" } },
+					f.transport,
+				),
+			).rejects.toThrow(/hosting authority/);
+			expect(
+				f.calls.every((c) => new URL(c.url).host === "api.vercel.com"),
+			).toBe(true);
+		},
+	);
 });

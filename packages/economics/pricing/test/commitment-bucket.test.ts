@@ -80,17 +80,20 @@ describe("commitment balance buckets", () => {
 			"2025-02-28T06:00:00Z",
 			"2026-02-28T06:00:00Z",
 		],
-	])("%s balance at %s / %s has evidenced UTC bounds", (interval, anchor, at, start, end) => {
-		const result = quoteScenario(scenarioAt(at, at, interval, anchor));
-		expect(result).toMatchObject({
-			projectedWaste: [
-				{
-					bucketStart: new Date(start).toISOString(),
-					bucketEnd: new Date(end).toISOString(),
-				},
-			],
-		});
-	});
+	])(
+		"%s balance at %s / %s has evidenced UTC bounds",
+		(interval, anchor, at, start, end) => {
+			const result = quoteScenario(scenarioAt(at, at, interval, anchor));
+			expect(result).toMatchObject({
+				projectedWaste: [
+					{
+						bucketStart: new Date(start).toISOString(),
+						bucketEnd: new Date(end).toISOString(),
+					},
+				],
+			});
+		},
+	);
 
 	it("accepts an action ending at the boundary and refuses crossing into the next balance", () => {
 		const scenario = scenarioAt(

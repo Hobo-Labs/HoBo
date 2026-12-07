@@ -205,16 +205,18 @@ describe("the committed binding", () => {
 		"data-models",
 		"fixtures",
 	);
-	it.each(
-		readdirSync(path.join(fixtures, "valid")),
-	)("reads valid %s", (name) => {
-		const text = readFileSync(path.join(fixtures, "valid", name), "utf8");
-		expect(readSecretStoreBinding(text).endpoint).toMatch(/^https:\/\//u);
-	});
-	it.each(
-		readdirSync(path.join(fixtures, "invalid")),
-	)("refuses invalid %s", (name) => {
-		const text = readFileSync(path.join(fixtures, "invalid", name), "utf8");
-		expect(() => readSecretStoreBinding(text)).toThrow(/constraints|kind/u);
-	});
+	it.each(readdirSync(path.join(fixtures, "valid")))(
+		"reads valid %s",
+		(name) => {
+			const text = readFileSync(path.join(fixtures, "valid", name), "utf8");
+			expect(readSecretStoreBinding(text).endpoint).toMatch(/^https:\/\//u);
+		},
+	);
+	it.each(readdirSync(path.join(fixtures, "invalid")))(
+		"refuses invalid %s",
+		(name) => {
+			const text = readFileSync(path.join(fixtures, "invalid", name), "utf8");
+			expect(() => readSecretStoreBinding(text)).toThrow(/constraints|kind/u);
+		},
+	);
 });

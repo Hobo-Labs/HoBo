@@ -33,36 +33,38 @@ const signal = (kind: string, payload: JsonObject = {}) => ({
 });
 
 describe("kubernetes generation progress", () => {
-	it.each([
-		"namespace.created",
-	])("maps %s to a started GenerationProgressed", (kind) => {
-		const [event, ...rest] = normalizeKubernetesYardSignal(
-			signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
-		);
-		expect(rest).toEqual([]);
-		expect(event?.type).toBe("yard.GenerationProgressed");
-		expect(event?.data).toMatchObject({
-			attemptId: "a1",
-			idempotencyKey: "k1",
-			providerId: "kubernetes",
-			status: "started",
-		});
-		expect(event?.occurredAt).toBe(AT);
-	});
+	it.each(["namespace.created"])(
+		"maps %s to a started GenerationProgressed",
+		(kind) => {
+			const [event, ...rest] = normalizeKubernetesYardSignal(
+				signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
+			);
+			expect(rest).toEqual([]);
+			expect(event?.type).toBe("yard.GenerationProgressed");
+			expect(event?.data).toMatchObject({
+				attemptId: "a1",
+				idempotencyKey: "k1",
+				providerId: "kubernetes",
+				status: "started",
+			});
+			expect(event?.occurredAt).toBe(AT);
+		},
+	);
 
-	it.each([
-		"deployment.created",
-	])("maps %s to GenerationProvisioned", (kind) => {
-		const [event, ...rest] = normalizeKubernetesYardSignal(
-			signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
-		);
-		expect(rest).toEqual([]);
-		expect(event?.type).toBe("yard.GenerationProvisioned");
-		expect(event?.data).toMatchObject({
-			attemptId: "a1",
-			providerId: "kubernetes",
-		});
-	});
+	it.each(["deployment.created"])(
+		"maps %s to GenerationProvisioned",
+		(kind) => {
+			const [event, ...rest] = normalizeKubernetesYardSignal(
+				signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
+			);
+			expect(rest).toEqual([]);
+			expect(event?.type).toBe("yard.GenerationProvisioned");
+			expect(event?.data).toMatchObject({
+				attemptId: "a1",
+				providerId: "kubernetes",
+			});
+		},
+	);
 
 	it("defaults missing identifiers to empty strings rather than undefined", () => {
 		const [event] = normalizeKubernetesYardSignal(signal("namespace.created"));

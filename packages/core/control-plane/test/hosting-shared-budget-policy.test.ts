@@ -202,16 +202,14 @@ describe("shared hosting BudgetPolicy", () => {
 		).toBe(false);
 	});
 
-	it.each([
-		"tenantId",
-		"budgetId",
-		"periodId",
-		"revision",
-	])("rejects a foreign %s even when authored and pinned policies agree", (field) => {
-		const result = run(evidence(policy({ [field]: "other" })));
-		expect(result.ok).toBe(false);
-		if (!result.ok) expect(result.reason).toContain("identity differ");
-	});
+	it.each(["tenantId", "budgetId", "periodId", "revision"])(
+		"rejects a foreign %s even when authored and pinned policies agree",
+		(field) => {
+			const result = run(evidence(policy({ [field]: "other" })));
+			expect(result.ok).toBe(false);
+			if (!result.ok) expect(result.reason).toContain("identity differ");
+		},
+	);
 
 	it("uses the policy objective by default and refuses a conflicting caller objective", () => {
 		const input = evidence(policy({ objective: "maximize-credits" }));

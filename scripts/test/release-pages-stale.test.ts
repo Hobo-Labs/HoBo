@@ -661,31 +661,32 @@ describe("githubPagesSource", () => {
 	it.each([
 		{ label: "malformed JSON", answer: { status: 200, text: "not json" } },
 		{ label: "an unexpected shape", answer: { status: 200, body: {} } },
-	])("preserves the branch failure when the commit fallback returns $label", async ({
-		answer,
-	}) => {
-		const commitPath = `/repos/${repository}/commits/gh-pages`;
-		const blocked = api({
-			[branchPath]: [
-				{
-					status: 403,
-					headers: { "x-accepted-github-permissions": "contents=read" },
-					body: { message: "Resource not accessible by integration" },
-				},
-			],
-			[commitPath]: [answer],
-		});
-		const pages = githubPagesSource({
-			repository,
-			token: "t",
-			request: blocked.request,
-		});
-		await expect(pages.deployedMessage()).rejects.toThrow(/HTTP 403/);
-		expect(blocked.calls).toEqual([
-			`https://api.github.com${branchPath}`,
-			`https://api.github.com${commitPath}`,
-		]);
-	});
+	])(
+		"preserves the branch failure when the commit fallback returns $label",
+		async ({ answer }) => {
+			const commitPath = `/repos/${repository}/commits/gh-pages`;
+			const blocked = api({
+				[branchPath]: [
+					{
+						status: 403,
+						headers: { "x-accepted-github-permissions": "contents=read" },
+						body: { message: "Resource not accessible by integration" },
+					},
+				],
+				[commitPath]: [answer],
+			});
+			const pages = githubPagesSource({
+				repository,
+				token: "t",
+				request: blocked.request,
+			});
+			await expect(pages.deployedMessage()).rejects.toThrow(/HTTP 403/);
+			expect(blocked.calls).toEqual([
+				`https://api.github.com${branchPath}`,
+				`https://api.github.com${commitPath}`,
+			]);
+		},
+	);
 
 	it("does not use the commit fallback when the budget stops a retryable 403", async () => {
 		const commitPath = `/repos/${repository}/commits/gh-pages`;

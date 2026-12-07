@@ -226,18 +226,20 @@ describe("guardTransport refusals", () => {
 		);
 	});
 
-	it.each([
-		301, 302, 307, 308,
-	])("refuses a %s carrying a Location instead of following it", async (status) => {
-		const guarded = guardTransport(
-			stub(reply({ status, headers: { Location: "https://evil.test/steal" } }))
-				.transport,
-			policy,
-		);
-		await expect(codeOf(() => guarded(request()))).resolves.toBe(
-			"TRANSPORT_REDIRECT_REFUSED",
-		);
-	});
+	it.each([301, 302, 307, 308])(
+		"refuses a %s carrying a Location instead of following it",
+		async (status) => {
+			const guarded = guardTransport(
+				stub(
+					reply({ status, headers: { Location: "https://evil.test/steal" } }),
+				).transport,
+				policy,
+			);
+			await expect(codeOf(() => guarded(request()))).resolves.toBe(
+				"TRANSPORT_REDIRECT_REFUSED",
+			);
+		},
+	);
 
 	it("never echoes the redirect target, which is attacker-controlled text", async () => {
 		const guarded = guardTransport(

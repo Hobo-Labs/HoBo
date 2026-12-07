@@ -157,16 +157,17 @@ describe("capability requirement round trip over existing repo fixtures", () => 
 		]);
 	});
 
-	it.each(
-		FIXTURES.map((fixture) => [fixture.origin, fixture] as const),
-	)("survives the wire byte-identically: %s", (_origin, fixture) => {
-		const parsed = parseCapabilityRequirement(fixture.input);
-		const encoded = toCapabilityRequirementWire(parsed);
-		const decoded = fromCapabilityRequirementWire(
-			JSON.parse(JSON.stringify(encoded)),
-		);
-		expect(JSON.stringify(decoded)).toBe(JSON.stringify(parsed));
-	});
+	it.each(FIXTURES.map((fixture) => [fixture.origin, fixture] as const))(
+		"survives the wire byte-identically: %s",
+		(_origin, fixture) => {
+			const parsed = parseCapabilityRequirement(fixture.input);
+			const encoded = toCapabilityRequirementWire(parsed);
+			const decoded = fromCapabilityRequirementWire(
+				JSON.parse(JSON.stringify(encoded)),
+			);
+			expect(JSON.stringify(decoded)).toBe(JSON.stringify(parsed));
+		},
+	);
 
 	it("preserves presence for the optionals the fixtures never populate", () => {
 		const parsed = parseCapabilityRequirement({

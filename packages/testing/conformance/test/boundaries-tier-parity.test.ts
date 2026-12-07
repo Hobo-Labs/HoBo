@@ -477,12 +477,13 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 ];
 
 describe("package directory tier parity", () => {
-	it.each(
-		PACKAGE_DIRECTORY_TIERS,
-	)("classifies %s (moved to %s) as %s", (_from, to, tier) => {
-		const { kind, layer } = classifyPackage(to);
-		expect(`${kind}:${layer}`).toBe(tier);
-	});
+	it.each(PACKAGE_DIRECTORY_TIERS)(
+		"classifies %s (moved to %s) as %s",
+		(_from, to, tier) => {
+			const { kind, layer } = classifyPackage(to);
+			expect(`${kind}:${layer}`).toBe(tier);
+		},
+	);
 });
 
 describe("apps and tools", () => {

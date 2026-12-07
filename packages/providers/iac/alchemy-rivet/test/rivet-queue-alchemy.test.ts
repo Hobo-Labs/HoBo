@@ -93,22 +93,21 @@ test.each([
 		supported: ["enqueue", "dequeue"],
 		unsupported: [],
 	},
-] as const)("reports only the queue actor's granted operations: $allow", ({
-	allow,
-	supported,
-	unsupported,
-}) => {
-	const f = fixture(allow);
-	const mapper = createRivetDurableQueueMapper(f.source);
-	const [queue] = describeAlchemyPrimitiveSupport(
-		[{ factory: "queue", allowVerbs: ["enqueue", "dequeue"] }],
-		{ queue: mapper },
-	);
-	expect(queue).toMatchObject({
-		supportedOperations: supported,
-		unsupportedOperations: unsupported,
-	});
-});
+] as const)(
+	"reports only the queue actor's granted operations: $allow",
+	({ allow, supported, unsupported }) => {
+		const f = fixture(allow);
+		const mapper = createRivetDurableQueueMapper(f.source);
+		const [queue] = describeAlchemyPrimitiveSupport(
+			[{ factory: "queue", allowVerbs: ["enqueue", "dequeue"] }],
+			{ queue: mapper },
+		);
+		expect(queue).toMatchObject({
+			supportedOperations: supported,
+			unsupportedOperations: unsupported,
+		});
+	},
+);
 
 test("queue source binds the exact actor, registry and semantic environment", () => {
 	const f = fixture();

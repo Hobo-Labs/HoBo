@@ -2128,37 +2128,36 @@ describe("provider-neutral Bindle topic provisioning", () => {
 			vi.mocked(port.ensureTopic).mock.calls.map(([entry]) => entry.topic),
 		).toEqual(["orders", "orders-dead-a", "orders-dead-b"]);
 	});
-	it.each([
-		"rejected",
-		"unknown",
-		"expired",
-	] as const)("does not expose an application host after a %s provisioning outcome", async (status) => {
-		const { port } = fixture({
-			ensureTopic: async (input) =>
-				status === "rejected"
-					? { status, code: "capacity-exceeded" }
-					: { status, operation: input.operation },
-		});
-		const result = await prepareBindleTopicWitHost(
-			port,
-			{ ...binding, bindleName: "shop" },
-			operations,
-			{
-				provisioning: options(),
-				application: {
-					limitsGrant: createDurableMessagingLimitsGrant(),
-					lifecycle: createDurableMessagingLifecycle(),
-					verify: () => true,
+	it.each(["rejected", "unknown", "expired"] as const)(
+		"does not expose an application host after a %s provisioning outcome",
+		async (status) => {
+			const { port } = fixture({
+				ensureTopic: async (input) =>
+					status === "rejected"
+						? { status, code: "capacity-exceeded" }
+						: { status, operation: input.operation },
+			});
+			const result = await prepareBindleTopicWitHost(
+				port,
+				{ ...binding, bindleName: "shop" },
+				operations,
+				{
+					provisioning: options(),
+					application: {
+						limitsGrant: createDurableMessagingLimitsGrant(),
+						lifecycle: createDurableMessagingLifecycle(),
+						verify: () => true,
+					},
 				},
-			},
-		);
-		expect(result).toMatchObject({
-			status: "unavailable",
-			provisioning: { status: "incomplete", outcome: { tag: status } },
-		});
-		expect(result).not.toHaveProperty("application");
-		expect(port.publish).not.toHaveBeenCalled();
-	});
+			);
+			expect(result).toMatchObject({
+				status: "unavailable",
+				provisioning: { status: "incomplete", outcome: { tag: status } },
+			});
+			expect(result).not.toHaveProperty("application");
+			expect(port.publish).not.toHaveBeenCalled();
+		},
+	);
 	it("does not expose an unprovisioned topic when bindings change during preparation", async () => {
 		const { port } = fixture();
 		const mutable = {
@@ -2316,35 +2315,35 @@ describe("provider-neutral Bindle topic provisioning", () => {
 		});
 		expect(await prepare()).toBe(result);
 	});
-	it.each([
-		"rejected",
-		"unknown",
-		"expired",
-	] as const)("stops at a %s outcome and reports the partial result", async (status) => {
-		const ensureTopic = vi.fn<DurableMessaging["ensureTopic"]>(
-			async (input) => {
-				if (input.topic !== "orders-dead-a")
-					return { status: "committed", value: { topic: input.topic } };
-				if (status === "rejected") return { status, code: "capacity-exceeded" };
-				return { status, operation: input.operation };
-			},
-		);
-		const { port } = fixture({ ensureTopic });
-		const result = await provisionBindleTopics(
-			port,
-			binding,
-			operations,
-			options(),
-		);
-		expect(result).toMatchObject({
-			status: "incomplete",
-			completed: [{ topic: "orders" }],
-			failed: { topic: "orders-dead-a" },
-			outcome: { tag: status },
-			notAttempted: ["orders-dead-b"],
-		});
-		expect(ensureTopic).toHaveBeenCalledTimes(2);
-	});
+	it.each(["rejected", "unknown", "expired"] as const)(
+		"stops at a %s outcome and reports the partial result",
+		async (status) => {
+			const ensureTopic = vi.fn<DurableMessaging["ensureTopic"]>(
+				async (input) => {
+					if (input.topic !== "orders-dead-a")
+						return { status: "committed", value: { topic: input.topic } };
+					if (status === "rejected")
+						return { status, code: "capacity-exceeded" };
+					return { status, operation: input.operation };
+				},
+			);
+			const { port } = fixture({ ensureTopic });
+			const result = await provisionBindleTopics(
+				port,
+				binding,
+				operations,
+				options(),
+			);
+			expect(result).toMatchObject({
+				status: "incomplete",
+				completed: [{ topic: "orders" }],
+				failed: { topic: "orders-dead-a" },
+				outcome: { tag: status },
+				notAttempted: ["orders-dead-b"],
+			});
+			expect(ensureTopic).toHaveBeenCalledTimes(2);
+		},
+	);
 	it("reports uncertainty when authorization changes after the provider commits", async () => {
 		const { port } = fixture();
 		const result = await provisionBindleTopics(port, binding, operations, {

@@ -40,71 +40,74 @@ function scenario(mode: Mode, bounds: readonly Boundary[], quantity = "4") {
 }
 
 describe("tier coverage", () => {
-	it.each([
-		"graduated",
-		"volume",
-	] as const)("rejects malformed %s tier intervals", (mode) => {
-		const malformed: readonly (readonly Boundary[])[] = [
-			[{ from: "1", price: "1" }],
-			[
-				{ from: "0", to: "2", price: "1" },
-				{ from: "3", price: "2" },
-			],
-			[
-				{ from: "0", to: "4", price: "1" },
-				{ from: "3", price: "2" },
-			],
-			[
-				{ from: "0", price: "1" },
-				{ from: "0", price: "2" },
-			],
-			[{ from: "0", to: "0", price: "1" }],
-			[{ from: "0", to: "-1", price: "1" }],
-			[{ from: "-1", price: "1" }],
-		];
-		for (const bounds of malformed)
-			expect(quoteScenario(scenario(mode, bounds))).toMatchObject({
-				code: "INVALID_PRICING_INPUT",
-			});
-	});
-
-	it.each([
-		"graduated",
-		"volume",
-	] as const)("rejects %s usage beyond a finite last tier", (mode) => {
-		expect(
-			quoteScenario(
-				scenario(mode, [
+	it.each(["graduated", "volume"] as const)(
+		"rejects malformed %s tier intervals",
+		(mode) => {
+			const malformed: readonly (readonly Boundary[])[] = [
+				[{ from: "1", price: "1" }],
+				[
 					{ from: "0", to: "2", price: "1" },
-					{ from: "2", to: "3", price: "2" },
-				]),
-			),
-		).toMatchObject({ code: "RATE_CARD_NOT_FOUND" });
-	});
+					{ from: "3", price: "2" },
+				],
+				[
+					{ from: "0", to: "4", price: "1" },
+					{ from: "3", price: "2" },
+				],
+				[
+					{ from: "0", price: "1" },
+					{ from: "0", price: "2" },
+				],
+				[{ from: "0", to: "0", price: "1" }],
+				[{ from: "0", to: "-1", price: "1" }],
+				[{ from: "-1", price: "1" }],
+			];
+			for (const bounds of malformed)
+				expect(quoteScenario(scenario(mode, bounds))).toMatchObject({
+					code: "INVALID_PRICING_INPUT",
+				});
+		},
+	);
+
+	it.each(["graduated", "volume"] as const)(
+		"rejects %s usage beyond a finite last tier",
+		(mode) => {
+			expect(
+				quoteScenario(
+					scenario(mode, [
+						{ from: "0", to: "2", price: "1" },
+						{ from: "2", to: "3", price: "2" },
+					]),
+				),
+			).toMatchObject({ code: "RATE_CARD_NOT_FOUND" });
+		},
+	);
 
 	it.each([
 		["graduated", "6"],
 		["volume", "8"],
-	] as const)("rates contiguous %s tiers regardless of input order", (mode, expected) => {
-		for (const bounds of [
-			[
-				{ from: "0", to: "2", price: "1" },
-				{ from: "2", price: "2" },
-			],
-			[
-				{ from: "2", price: "2" },
-				{ from: "0", to: "2", price: "1" },
-			],
-			[
-				{ from: "0", price: "1" },
-				{ from: "2", price: "2" },
-			],
-		])
-			expect(quoteScenario(scenario(mode, bounds))).toMatchObject({
-				$typeName: "hobo.pricing.QuoteVector",
-				incremental: { billed: { decimal: expected, currency: "USD" } },
-			});
-	});
+	] as const)(
+		"rates contiguous %s tiers regardless of input order",
+		(mode, expected) => {
+			for (const bounds of [
+				[
+					{ from: "0", to: "2", price: "1" },
+					{ from: "2", price: "2" },
+				],
+				[
+					{ from: "2", price: "2" },
+					{ from: "0", to: "2", price: "1" },
+				],
+				[
+					{ from: "0", price: "1" },
+					{ from: "2", price: "2" },
+				],
+			])
+				expect(quoteScenario(scenario(mode, bounds))).toMatchObject({
+					$typeName: "hobo.pricing.QuoteVector",
+					incremental: { billed: { decimal: expected, currency: "USD" } },
+				});
+		},
+	);
 
 	it.each([
 		["graduated", "4"],

@@ -18,23 +18,25 @@ const configs = (kind: "valid" | "invalid") =>
 		.map((name) => [name, readFileSync(join(fixtures, kind, name), "utf8")]);
 
 describe("agent configuration", () => {
-	it.each(
-		configs("valid"),
-	)("parses the CUE-valid fixture %s", (_name, json) => {
-		const config = parseAgentConfig(json);
-		expect(Object.isFrozen(config)).toBe(true);
-		expect(agentPolicies(config).resolution.protectedPaths).toEqual(
-			expect.arrayContaining([...ALWAYS_PROTECTED_PATHS]),
-		);
-	});
+	it.each(configs("valid"))(
+		"parses the CUE-valid fixture %s",
+		(_name, json) => {
+			const config = parseAgentConfig(json);
+			expect(Object.isFrozen(config)).toBe(true);
+			expect(agentPolicies(config).resolution.protectedPaths).toEqual(
+				expect.arrayContaining([...ALWAYS_PROTECTED_PATHS]),
+			);
+		},
+	);
 
-	it.each(
-		configs("invalid"),
-	)("rejects the CUE-invalid fixture %s", (_name, json) => {
-		expect(() => parseAgentConfig(json)).toThrow(
-			"invalid CI agent configuration",
-		);
-	});
+	it.each(configs("invalid"))(
+		"rejects the CUE-invalid fixture %s",
+		(_name, json) => {
+			expect(() => parseAgentConfig(json)).toThrow(
+				"invalid CI agent configuration",
+			);
+		},
+	);
 
 	it("parses the shipped example block", () => {
 		const example = JSON.parse(

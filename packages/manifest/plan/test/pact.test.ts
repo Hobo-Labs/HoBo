@@ -70,28 +70,32 @@ describe(`PACT ${pact.consumer.name} -> ${pact.provider.name}`, () => {
 		expect(golden?.request.body.plan).toEqual(currentPlan);
 	});
 
-	it.each(
-		digestCases.map((i) => [i.description, i] as const),
-	)("%s", (_description, interaction) => {
-		const parsed = parseDeploymentPlan(interaction.request.body.plan);
-		expect(hashDeploymentPlan(parsed)).toBe(interaction.response.body.planHash);
-	});
+	it.each(digestCases.map((i) => [i.description, i] as const))(
+		"%s",
+		(_description, interaction) => {
+			const parsed = parseDeploymentPlan(interaction.request.body.plan);
+			expect(hashDeploymentPlan(parsed)).toBe(
+				interaction.response.body.planHash,
+			);
+		},
+	);
 
-	it.each(
-		refusalCases.map((i) => [i.description, i] as const),
-	)("%s", (_description, interaction) => {
-		let thrown: ResourcePlanError | undefined;
-		try {
-			parseDeploymentPlan(interaction.request.body.plan);
-		} catch (error) {
-			if (error instanceof ResourcePlanError) thrown = error;
-			else throw error;
-		}
-		expect(thrown).toBeInstanceOf(ResourcePlanError);
-		if (thrown === undefined) {
-			throw new Error("expected ResourcePlanError");
-		}
-		expect(thrown.code).toBe(interaction.response.body.error);
-		expect(thrown.path).toBe(interaction.response.body.path);
-	});
+	it.each(refusalCases.map((i) => [i.description, i] as const))(
+		"%s",
+		(_description, interaction) => {
+			let thrown: ResourcePlanError | undefined;
+			try {
+				parseDeploymentPlan(interaction.request.body.plan);
+			} catch (error) {
+				if (error instanceof ResourcePlanError) thrown = error;
+				else throw error;
+			}
+			expect(thrown).toBeInstanceOf(ResourcePlanError);
+			if (thrown === undefined) {
+				throw new Error("expected ResourcePlanError");
+			}
+			expect(thrown.code).toBe(interaction.response.body.error);
+			expect(thrown.path).toBe(interaction.response.body.path);
+		},
+	);
 });

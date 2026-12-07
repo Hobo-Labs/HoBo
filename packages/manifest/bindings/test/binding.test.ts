@@ -53,23 +53,21 @@ describe("capability binding", () => {
 		expect(result.endpoints[0]?.protocol).toBe(endpoint.protocol);
 	});
 
-	it.each([
-		"null",
-		"123",
-		'["https"]',
-		'{"toString":null,"valueOf":null}',
-	])("refuses a non-string protocol from a wire binding (%s)", (wireProtocol) => {
-		const endpoint = {
-			protocol: JSON.parse(wireProtocol),
-			addressRef: { host: "db.example.test", tls: true },
-		};
-		expect(() =>
-			parseCapabilityBinding(
-				{ ...base, endpoints: [endpoint] },
-				parseSecretRef,
-			),
-		).toThrow(/protocol identifier/u);
-	});
+	it.each(["null", "123", '["https"]', '{"toString":null,"valueOf":null}'])(
+		"refuses a non-string protocol from a wire binding (%s)",
+		(wireProtocol) => {
+			const endpoint = {
+				protocol: JSON.parse(wireProtocol),
+				addressRef: { host: "db.example.test", tls: true },
+			};
+			expect(() =>
+				parseCapabilityBinding(
+					{ ...base, endpoints: [endpoint] },
+					parseSecretRef,
+				),
+			).toThrow(/protocol identifier/u);
+		},
+	);
 
 	it("keeps credential material out of the serialized binding", () => {
 		const binding = parseCapabilityBinding(base, parseSecretRef);

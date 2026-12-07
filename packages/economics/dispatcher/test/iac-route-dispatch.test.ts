@@ -77,69 +77,72 @@ describe("ranked routes share durable execution ownership", () => {
 		"candidate-callback-proxy",
 		"revoked-candidate",
 		"sparse-candidates",
-	] as const)("rejects %s before claiming or invoking an effect", async (kind) => {
-		const { authority } = connect();
-		let traps = 0;
-		let calls = 0;
-		const fail = () => {
-			traps++;
-			throw new Error("untrusted getter or proxy");
-		};
-		const handler = {
-			get: fail,
-			ownKeys: fail,
-			getOwnPropertyDescriptor: fail,
-			getPrototypeOf: fail,
-		};
-		const item = {
-			targetId: "first",
-			run: async () => {
-				calls++;
-				throw new Error("must not run");
-			},
-		};
-		const input = {
-			authority,
-			tenantId: "tenant",
-			requestId: "request",
-			operation: { operationId: digest, authorization: "host-proof" },
-			ranking: ranking("first"),
-			candidates: [item],
-		};
-		let received = input;
-		if (kind === "root-accessor")
-			Object.defineProperty(input, "tenantId", { get: fail });
-		if (kind === "root-proxy") received = new Proxy(input, handler);
-		if (kind === "ranking-accessor")
-			Object.defineProperty(input.ranking.ranking[0], "quoteHash", {
+	] as const)(
+		"rejects %s before claiming or invoking an effect",
+		async (kind) => {
+			const { authority } = connect();
+			let traps = 0;
+			let calls = 0;
+			const fail = () => {
+				traps++;
+				throw new Error("untrusted getter or proxy");
+			};
+			const handler = {
 				get: fail,
+				ownKeys: fail,
+				getOwnPropertyDescriptor: fail,
+				getPrototypeOf: fail,
+			};
+			const item = {
+				targetId: "first",
+				run: async () => {
+					calls++;
+					throw new Error("must not run");
+				},
+			};
+			const input = {
+				authority,
+				tenantId: "tenant",
+				requestId: "request",
+				operation: { operationId: digest, authorization: "host-proof" },
+				ranking: ranking("first"),
+				candidates: [item],
+			};
+			let received = input;
+			if (kind === "root-accessor")
+				Object.defineProperty(input, "tenantId", { get: fail });
+			if (kind === "root-proxy") received = new Proxy(input, handler);
+			if (kind === "ranking-accessor")
+				Object.defineProperty(input.ranking.ranking[0], "quoteHash", {
+					get: fail,
+				});
+			if (kind === "nested-ranking-proxy")
+				input.ranking.ranking[0].incrementalBilled = new Proxy(
+					input.ranking.ranking[0].incrementalBilled,
+					handler,
+				);
+			if (kind === "candidates-proxy")
+				input.candidates = new Proxy(input.candidates, handler);
+			if (kind === "candidate-accessor")
+				Object.defineProperty(item, "run", { get: fail });
+			if (kind === "candidate-callback-proxy")
+				item.run = new Proxy(item.run, { apply: fail });
+			if (kind === "revoked-candidate") {
+				const revoked = Proxy.revocable(item, handler);
+				revoked.revoke();
+				input.candidates[0] = revoked.proxy;
+			}
+			if (kind === "sparse-candidates") input.candidates.length = 2;
+			expect(await executeWithOperation(received)).toMatchObject({
+				status: "uncertain",
+				budget: { evaluation: "unavailable", reservation: "unknown" },
 			});
-		if (kind === "nested-ranking-proxy")
-			input.ranking.ranking[0].incrementalBilled = new Proxy(
-				input.ranking.ranking[0].incrementalBilled,
-				handler,
-			);
-		if (kind === "candidates-proxy")
-			input.candidates = new Proxy(input.candidates, handler);
-		if (kind === "candidate-accessor")
-			Object.defineProperty(item, "run", { get: fail });
-		if (kind === "candidate-callback-proxy")
-			item.run = new Proxy(item.run, { apply: fail });
-		if (kind === "revoked-candidate") {
-			const revoked = Proxy.revocable(item, handler);
-			revoked.revoke();
-			input.candidates[0] = revoked.proxy;
-		}
-		if (kind === "sparse-candidates") input.candidates.length = 2;
-		expect(await executeWithOperation(received)).toMatchObject({
-			status: "uncertain",
-			budget: { evaluation: "unavailable", reservation: "unknown" },
-		});
-		expect(
-			await authority.inspect({ tenantId: "tenant", requestId: "request" }),
-		).toBeUndefined();
-		expect({ traps, calls }).toEqual({ traps: 0, calls: 0 });
-	});
+			expect(
+				await authority.inspect({ tenantId: "tenant", requestId: "request" }),
+			).toBeUndefined();
+			expect({ traps, calls }).toEqual({ traps: 0, calls: 0 });
+		},
+	);
 	it("blocks a retried route when denial evidence was a proxy", async () => {
 		const first = connect();
 		let firstEffects = 0;
@@ -453,73 +456,71 @@ describe("ranked routes share durable execution ownership", () => {
 		expect(result).toMatchObject({ status: "selected", targetId: "second" });
 	});
 
-	it.each([
-		"missing",
-		"inherited",
-		"accessor",
-		"contradictory",
-	] as const)("does not fall back on a %s outcome marker", async (mode) => {
-		const { authority } = connect();
-		const first = ranking("first").ranking[0];
-		const second = { ...first, targetId: "second", rank: 2 };
-		let next = 0;
-		const admission = {
-			requestId: "marker",
-			targetId: "first",
-			status: "denied",
-			code: "budget.exhausted",
-			message: "",
-			budget: { evaluation: "denied", reservation: "not-created" },
-		};
-		const failure = (() => {
-			if (mode === "inherited")
-				return Object.assign(
-					Object.create({
+	it.each(["missing", "inherited", "accessor", "contradictory"] as const)(
+		"does not fall back on a %s outcome marker",
+		async (mode) => {
+			const { authority } = connect();
+			const first = ranking("first").ranking[0];
+			const second = { ...first, targetId: "second", rank: 2 };
+			let next = 0;
+			const admission = {
+				requestId: "marker",
+				targetId: "first",
+				status: "denied",
+				code: "budget.exhausted",
+				message: "",
+				budget: { evaluation: "denied", reservation: "not-created" },
+			};
+			const failure = (() => {
+				if (mode === "inherited")
+					return Object.assign(
+						Object.create({
+							requiresReconciliation: false,
+							executionOutcome: "not-started",
+						}),
+						{ admission },
+					);
+				if (mode === "accessor") {
+					const value = { admission, executionOutcome: "not-started" };
+					Object.defineProperty(value, "requiresReconciliation", {
+						get() {
+							throw new Error("must not invoke getter");
+						},
+					});
+					return value;
+				}
+				if (mode === "contradictory")
+					return {
+						admission,
 						requiresReconciliation: false,
-						executionOutcome: "not-started",
-					}),
-					{ admission },
-				);
-			if (mode === "accessor") {
-				const value = { admission, executionOutcome: "not-started" };
-				Object.defineProperty(value, "requiresReconciliation", {
-					get() {
-						throw new Error("must not invoke getter");
+						executionOutcome: "unknown",
+					};
+				return { admission };
+			})();
+			const result = await executeRankedIacTargets({
+				authority,
+				tenantId: "tenant",
+				requestId: "marker",
+				ranking: { ...ranking("first"), ranking: [first, second] },
+				candidates: [
+					{
+						targetId: "first",
+						run: async (_id, _expected, permit) => {
+							expect(await authority.consumeAttempt(permit)).toBe(true);
+							throw failure;
+						},
 					},
-				});
-				return value;
-			}
-			if (mode === "contradictory")
-				return {
-					admission,
-					requiresReconciliation: false,
-					executionOutcome: "unknown",
-				};
-			return { admission };
-		})();
-		const result = await executeRankedIacTargets({
-			authority,
-			tenantId: "tenant",
-			requestId: "marker",
-			ranking: { ...ranking("first"), ranking: [first, second] },
-			candidates: [
-				{
-					targetId: "first",
-					run: async (_id, _expected, permit) => {
-						expect(await authority.consumeAttempt(permit)).toBe(true);
-						throw failure;
+					{
+						targetId: "second",
+						run: async () => {
+							next++;
+							throw new Error("must not run");
+						},
 					},
-				},
-				{
-					targetId: "second",
-					run: async () => {
-						next++;
-						throw new Error("must not run");
-					},
-				},
-			],
-		});
-		expect(result.status).toBe("uncertain");
-		expect(next).toBe(0);
-	});
+				],
+			});
+			expect(result.status).toBe("uncertain");
+			expect(next).toBe(0);
+		},
+	);
 });

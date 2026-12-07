@@ -880,55 +880,58 @@ describe("durable workflow: journal, restart, replay", () => {
 		["run.Completed", "run.Failed"],
 		["run.Failed", "run.Completed"],
 		["run.Failed", "run.Failed"],
-	] as const)("rejects duplicate terminal facts %s then %s", async (first, second) => {
-		const engine = createWorkflowEngine();
-		await engine.store.append(
-			{
-				id: "start",
-				streamId: "run/dup-terminal",
-				seq: 1,
-				type: "run.Started",
-				data: {
-					args: {},
-					seed: "dup-terminal-seed",
-					workflowName: "dup",
+	] as const)(
+		"rejects duplicate terminal facts %s then %s",
+		async (first, second) => {
+			const engine = createWorkflowEngine();
+			await engine.store.append(
+				{
+					id: "start",
+					streamId: "run/dup-terminal",
+					seq: 1,
+					type: "run.Started",
+					data: {
+						args: {},
+						seed: "dup-terminal-seed",
+						workflowName: "dup",
+					},
 				},
-			},
-			0,
-		);
-		await engine.store.append(
-			{
-				id: "completed",
-				streamId: "run/dup-terminal",
-				seq: 2,
-				type: first,
-				data: { result: "first" },
-			},
-			1,
-		);
-		await engine.store.append(
-			{
-				id: "completed-again",
-				streamId: "run/dup-terminal",
-				seq: 3,
-				type: second,
-				data: { result: "second" },
-			},
-			2,
-		);
-		let runs = 0;
-		const wf = defineWorkflow({
-			name: "dup",
-			run() {
-				runs++;
-				return "live";
-			},
-		});
-		await expect(engine.resume(wf, "dup-terminal", {})).rejects.toThrow(
-			/duplicate terminal/,
-		);
-		expect(runs).toBe(0);
-	});
+				0,
+			);
+			await engine.store.append(
+				{
+					id: "completed",
+					streamId: "run/dup-terminal",
+					seq: 2,
+					type: first,
+					data: { result: "first" },
+				},
+				1,
+			);
+			await engine.store.append(
+				{
+					id: "completed-again",
+					streamId: "run/dup-terminal",
+					seq: 3,
+					type: second,
+					data: { result: "second" },
+				},
+				2,
+			);
+			let runs = 0;
+			const wf = defineWorkflow({
+				name: "dup",
+				run() {
+					runs++;
+					return "live";
+				},
+			});
+			await expect(engine.resume(wf, "dup-terminal", {})).rejects.toThrow(
+				/duplicate terminal/,
+			);
+			expect(runs).toBe(0);
+		},
+	);
 
 	it("rejects a gapped step journal before running the workflow", async () => {
 		const engine = createWorkflowEngine();
@@ -1579,56 +1582,59 @@ describe("durable workflow: journal, restart, replay", () => {
 				return data;
 			},
 		],
-	])("rejects %s preserved by the journal snapshot", async (_label, buildData) => {
-		const engine = createWorkflowEngine();
-		const streamId = "run/bad-snapshot-shape";
-		await engine.store.append(
-			{
-				id: "start",
-				streamId,
-				seq: 1,
-				type: "run.Started",
-				data: {
-					args: {},
-					seed: "bad-snapshot-shape",
-					workflowName: "bad-snapshot-shape",
+	])(
+		"rejects %s preserved by the journal snapshot",
+		async (_label, buildData) => {
+			const engine = createWorkflowEngine();
+			const streamId = "run/bad-snapshot-shape";
+			await engine.store.append(
+				{
+					id: "start",
+					streamId,
+					seq: 1,
+					type: "run.Started",
+					data: {
+						args: {},
+						seed: "bad-snapshot-shape",
+						workflowName: "bad-snapshot-shape",
+					},
 				},
-			},
-			0,
-		);
-		await engine.store.append(
-			{
-				id: "done",
-				streamId,
-				seq: 2,
-				type: "run.StepCompleted",
-				data: buildData(),
-			},
-			1,
-		);
-		let runs = 0;
-		let readEffects = 0;
-		const wf = defineWorkflow({
-			name: "bad-snapshot-shape",
-			run: (ctx) => {
-				runs += 1;
-				return ctx.step("read", () => {
-					readEffects += 1;
-					return "live";
-				});
-			},
-		});
-		const journalBefore = await engine.journal("bad-snapshot-shape");
-		await expect(
-			engine.resume(wf, "bad-snapshot-shape", {}),
-		).rejects.toMatchObject({
-			name: "TypeError",
-			message: "invalid run.StepCompleted",
-		});
-		expect(runs).toBe(0);
-		expect(readEffects).toBe(0);
-		expect(await engine.journal("bad-snapshot-shape")).toEqual(journalBefore);
-	});
+				0,
+			);
+			await engine.store.append(
+				{
+					id: "done",
+					streamId,
+					seq: 2,
+					type: "run.StepCompleted",
+					data: buildData(),
+				},
+				1,
+			);
+			let runs = 0;
+			let readEffects = 0;
+			const wf = defineWorkflow({
+				name: "bad-snapshot-shape",
+				run: (ctx) => {
+					runs += 1;
+					return ctx.step("read", () => {
+						readEffects += 1;
+						return "live";
+					});
+				},
+			});
+			const journalBefore = await engine.journal("bad-snapshot-shape");
+			await expect(
+				engine.resume(wf, "bad-snapshot-shape", {}),
+			).rejects.toMatchObject({
+				name: "TypeError",
+				message: "invalid run.StepCompleted",
+			});
+			expect(runs).toBe(0);
+			expect(readEffects).toBe(0);
+			expect(await engine.journal("bad-snapshot-shape")).toEqual(journalBefore);
+		},
+	);
 
 	it("replays a journaled result with an own __proto__ key", async () => {
 		const engine = createWorkflowEngine();
@@ -1867,21 +1873,24 @@ describe("durable workflow: journal, restart, replay", () => {
 		["negative", -1],
 		["non-integer", 10.5],
 		["non-safe-integer", Number.MAX_SAFE_INTEGER + 1],
-	])("rejects invalid ctx.sleep delayMs on write: %s", async (_label, delayMs) => {
-		const engine = createWorkflowEngine();
-		const wf = defineWorkflow({
-			name: "invalid-write-sleep",
-			async run(ctx) {
-				await ctx.sleep(delayMs);
-				return "done";
-			},
-		});
-		await expect(
-			engine.start(wf, {}, { runId: "invalid-write-sleep" }),
-		).rejects.toThrow(/invalid run\.SleepScheduled/);
-		const journal = await engine.journal("invalid-write-sleep");
-		expect(journal.map((event) => event.type)).toEqual(["run.Started"]);
-	});
+	])(
+		"rejects invalid ctx.sleep delayMs on write: %s",
+		async (_label, delayMs) => {
+			const engine = createWorkflowEngine();
+			const wf = defineWorkflow({
+				name: "invalid-write-sleep",
+				async run(ctx) {
+					await ctx.sleep(delayMs);
+					return "done";
+				},
+			});
+			await expect(
+				engine.start(wf, {}, { runId: "invalid-write-sleep" }),
+			).rejects.toThrow(/invalid run\.SleepScheduled/);
+			const journal = await engine.journal("invalid-write-sleep");
+			expect(journal.map((event) => event.type)).toEqual(["run.Started"]);
+		},
+	);
 
 	it("cannot hide an invalid ctx.sleep delayMs by catching it", async () => {
 		const engine = createWorkflowEngine();
@@ -1962,58 +1971,61 @@ describe("durable workflow: journal, restart, replay", () => {
 	it.each([
 		{ delayMs: 20, index: 0 },
 		{ delayMs: 10, index: 0, label: "other" },
-	])("rejects conflicting duplicate run.SleepScheduled %j", async (duplicate) => {
-		const engine = createWorkflowEngine();
-		const streamId = "run/dup-sleep";
-		await engine.store.append(
-			{
-				id: "start",
-				streamId,
-				seq: 1,
-				type: "run.Started",
-				data: {
-					args: {},
-					seed: "dup-sleep",
-					workflowName: "dup-sleep",
+	])(
+		"rejects conflicting duplicate run.SleepScheduled %j",
+		async (duplicate) => {
+			const engine = createWorkflowEngine();
+			const streamId = "run/dup-sleep";
+			await engine.store.append(
+				{
+					id: "start",
+					streamId,
+					seq: 1,
+					type: "run.Started",
+					data: {
+						args: {},
+						seed: "dup-sleep",
+						workflowName: "dup-sleep",
+					},
 				},
-			},
-			0,
-		);
-		await engine.store.append(
-			{
-				id: "sleep-1",
-				streamId,
-				seq: 2,
-				type: "run.SleepScheduled",
-				data: { delayMs: 10, index: 0, scheduledAtMs: 0, deadlineMs: 10 },
-			},
-			1,
-		);
-		await engine.store.append(
-			{
-				id: "sleep-2",
-				streamId,
-				seq: 3,
-				type: "run.SleepScheduled",
-				data: duplicate,
-			},
-			2,
-		);
-		let runs = 0;
-		const wf = defineWorkflow({
-			name: "dup-sleep",
-			async run(ctx) {
-				runs += 1;
-				await ctx.sleep(10);
-				return "unexpected";
-			},
-		});
-		await expect(engine.resume(wf, "dup-sleep", {})).rejects.toThrow(
-			/invalid run\.SleepScheduled/,
-		);
-		expect(runs).toBe(0);
-		expect(await engine.journal("dup-sleep")).toHaveLength(3);
-	});
+				0,
+			);
+			await engine.store.append(
+				{
+					id: "sleep-1",
+					streamId,
+					seq: 2,
+					type: "run.SleepScheduled",
+					data: { delayMs: 10, index: 0, scheduledAtMs: 0, deadlineMs: 10 },
+				},
+				1,
+			);
+			await engine.store.append(
+				{
+					id: "sleep-2",
+					streamId,
+					seq: 3,
+					type: "run.SleepScheduled",
+					data: duplicate,
+				},
+				2,
+			);
+			let runs = 0;
+			const wf = defineWorkflow({
+				name: "dup-sleep",
+				async run(ctx) {
+					runs += 1;
+					await ctx.sleep(10);
+					return "unexpected";
+				},
+			});
+			await expect(engine.resume(wf, "dup-sleep", {})).rejects.toThrow(
+				/invalid run\.SleepScheduled/,
+			);
+			expect(runs).toBe(0);
+			expect(await engine.journal("dup-sleep")).toHaveLength(3);
+		},
+	);
 
 	it("rejects an orphan SleepScheduled without appending run.Completed", async () => {
 		const engine = createWorkflowEngine();
@@ -2589,69 +2601,69 @@ describe("durable workflow: journal, restart, replay", () => {
 		expect(journal.some((event) => event.type === "run.Completed")).toBe(false);
 	});
 
-	it.each([
-		false,
-		true,
-	])("replays compensation after a caught step failure (crash: %s)", async (crash) => {
-		const engine = createWorkflowEngine();
-		let attempts = 0;
-		let compensations = 0;
-		let crashed = false;
-		const wf = defineWorkflow({
-			name: "compensation",
-			async run(ctx) {
-				try {
-					await ctx.step(
-						"charge",
-						() => {
-							attempts += 1;
-							throw new Error("declined");
-						},
-						{ retries: 0 },
-					);
-				} catch (error) {
-					if (!(error instanceof WorkflowFailure)) throw error;
-					await ctx.step("compensate", () => {
-						compensations += 1;
-						return "recovered";
-					});
-				}
-				if (crash && !crashed) {
-					crashed = true;
-					throw new Error("SIMULATED_HOST_CRASH");
-				}
-				return "recovered";
-			},
-		});
-		if (crash) {
-			await expect(
-				engine.start(wf, {}, { runId: "compensation" }),
-			).rejects.toThrow("SIMULATED_HOST_CRASH");
-		} else {
-			expect(
-				(await engine.start(wf, {}, { runId: "compensation" })).result,
-			).toBe("recovered");
-		}
-		const resumed = createWorkflowEngine({ store: engine.store });
-		const result = await resumed.resume(wf, "compensation", {});
-		expect(result.status).toBe("completed");
-		expect(result.result).toBe("recovered");
-		const journal = await resumed.journal("compensation");
-		expect(journal.map((event) => event.type)).toEqual([
-			"run.Started",
-			"run.StepScheduled",
-			"run.StepFailed",
-			"run.StepScheduled",
-			"run.StepCompleted",
-			"run.Completed",
-		]);
-		expect((await resumed.resume(wf, "compensation", {})).result).toBe(
-			"recovered",
-		);
-		expect(await resumed.journal("compensation")).toEqual(journal);
-		expect(attempts).toBe(1);
-		expect(compensations).toBe(1);
-	});
+	it.each([false, true])(
+		"replays compensation after a caught step failure (crash: %s)",
+		async (crash) => {
+			const engine = createWorkflowEngine();
+			let attempts = 0;
+			let compensations = 0;
+			let crashed = false;
+			const wf = defineWorkflow({
+				name: "compensation",
+				async run(ctx) {
+					try {
+						await ctx.step(
+							"charge",
+							() => {
+								attempts += 1;
+								throw new Error("declined");
+							},
+							{ retries: 0 },
+						);
+					} catch (error) {
+						if (!(error instanceof WorkflowFailure)) throw error;
+						await ctx.step("compensate", () => {
+							compensations += 1;
+							return "recovered";
+						});
+					}
+					if (crash && !crashed) {
+						crashed = true;
+						throw new Error("SIMULATED_HOST_CRASH");
+					}
+					return "recovered";
+				},
+			});
+			if (crash) {
+				await expect(
+					engine.start(wf, {}, { runId: "compensation" }),
+				).rejects.toThrow("SIMULATED_HOST_CRASH");
+			} else {
+				expect(
+					(await engine.start(wf, {}, { runId: "compensation" })).result,
+				).toBe("recovered");
+			}
+			const resumed = createWorkflowEngine({ store: engine.store });
+			const result = await resumed.resume(wf, "compensation", {});
+			expect(result.status).toBe("completed");
+			expect(result.result).toBe("recovered");
+			const journal = await resumed.journal("compensation");
+			expect(journal.map((event) => event.type)).toEqual([
+				"run.Started",
+				"run.StepScheduled",
+				"run.StepFailed",
+				"run.StepScheduled",
+				"run.StepCompleted",
+				"run.Completed",
+			]);
+			expect((await resumed.resume(wf, "compensation", {})).result).toBe(
+				"recovered",
+			);
+			expect(await resumed.journal("compensation")).toEqual(journal);
+			expect(attempts).toBe(1);
+			expect(compensations).toBe(1);
+		},
+	);
 
 	it("refuses a terminal result while an unawaited step is still pending", async () => {
 		const engine = createWorkflowEngine();

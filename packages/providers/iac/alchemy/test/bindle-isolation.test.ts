@@ -61,29 +61,31 @@ function execute<A, E, R>(effect: Effect.Effect<A, E, R>, target = stack()) {
 }
 
 describe("Alchemy Bindle identity ownership", () => {
-	it.each([
-		"sequential",
-		"concurrent",
-	] as const)("rejects %s mappings that would alias an existing resource", async (mode) => {
-		const first = mapBindleToAlchemy(
-			definition("first", "cache"),
-			mapper("first"),
-			supportedRequirements,
-		);
-		const second = mapBindleToAlchemy(
-			definition("second", "cache"),
-			mapper("second"),
-			supportedRequirements,
-		);
-		const program =
-			mode === "sequential"
-				? Effect.gen(function* () {
-						yield* first;
-						yield* second;
-					})
-				: Effect.all([first, second], { concurrency: "unbounded" });
-		await expect(execute(program)).rejects.toThrow("BINDLE_IDENTITY_COLLISION");
-	});
+	it.each(["sequential", "concurrent"] as const)(
+		"rejects %s mappings that would alias an existing resource",
+		async (mode) => {
+			const first = mapBindleToAlchemy(
+				definition("first", "cache"),
+				mapper("first"),
+				supportedRequirements,
+			);
+			const second = mapBindleToAlchemy(
+				definition("second", "cache"),
+				mapper("second"),
+				supportedRequirements,
+			);
+			const program =
+				mode === "sequential"
+					? Effect.gen(function* () {
+							yield* first;
+							yield* second;
+						})
+					: Effect.all([first, second], { concurrency: "unbounded" });
+			await expect(execute(program)).rejects.toThrow(
+				"BINDLE_IDENTITY_COLLISION",
+			);
+		},
+	);
 
 	it("rejects a raw resource registered before the Bindle", async () => {
 		const program = Effect.gen(function* () {

@@ -42,28 +42,26 @@ it("permits the final safe revision, then refuses a new reservation without chan
 	expect(ledger.events()).toEqual(events);
 	expect(reserve(ledger, "first", MAX - 1).ok).toBe(true);
 });
-it.each([
-	"start",
-	"release",
-	"confirm",
-	"expire",
-] as const)("refuses %s at sequence exhaustion without changing state", (action) => {
-	const ledger = createReservationLedger(view(MAX - 1));
-	expect(reserve(ledger, "first", MAX - 1).ok).toBe(true);
-	const before = ledger.snapshot(),
-		events = ledger.events();
-	const run = () =>
-		action === "start"
-			? ledger.start({ reservationId: "first" })
-			: action === "release"
-				? ledger.release({ reservationId: "first" })
-				: action === "confirm"
-					? ledger.confirm({ reservationId: "first" })
-					: ledger.expire({ now: "2026-07-03T00:00:00.000Z" });
-	expect(run).toThrow(/sequence.*exhaust/i);
-	expect(ledger.snapshot()).toEqual(before);
-	expect(ledger.events()).toEqual(events);
-});
+it.each(["start", "release", "confirm", "expire"] as const)(
+	"refuses %s at sequence exhaustion without changing state",
+	(action) => {
+		const ledger = createReservationLedger(view(MAX - 1));
+		expect(reserve(ledger, "first", MAX - 1).ok).toBe(true);
+		const before = ledger.snapshot(),
+			events = ledger.events();
+		const run = () =>
+			action === "start"
+				? ledger.start({ reservationId: "first" })
+				: action === "release"
+					? ledger.release({ reservationId: "first" })
+					: action === "confirm"
+						? ledger.confirm({ reservationId: "first" })
+						: ledger.expire({ now: "2026-07-03T00:00:00.000Z" });
+		expect(run).toThrow(/sequence.*exhaust/i);
+		expect(ledger.snapshot()).toEqual(before);
+		expect(ledger.events()).toEqual(events);
+	},
+);
 it("does not partially advance time or expire holds when there are too few remaining revisions", () => {
 	const ledger = createReservationLedger(view(MAX - 3));
 	expect(reserve(ledger, "first", MAX - 3).ok).toBe(true);

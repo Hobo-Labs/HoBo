@@ -545,109 +545,105 @@ describe("cloudflare resolver registry", () => {
 	});
 });
 
-describe.each(HARNESSES)("$name resolver reconciles convergently", ({
-	productId,
-	double,
-	desired,
-	createMethod,
-	createPath,
-	physicalId,
-}) => {
-	it("creates the resource when the provider does not have it", async () => {
-		const fake = fakeTransport(double());
-		const outcome = await resolverFor(productId).reconcile(
-			request(productId, { desired }),
-			fake.transport,
-		);
-		expect(outcome.action).toBe("create");
-		expect(outcome.physicalId).toBe(physicalId);
-		expect(outcome.contract).toBe("hobo.resource-resolver/v1");
-		expect(fake.countOf(createMethod, createPath)).toBe(1);
-	});
-
-	it("reconciles twice into one resource with the same physical id", async () => {
-		const fake = fakeTransport(double());
-		const resolver = resolverFor(productId);
-		const first = await resolver.reconcile(
-			request(productId, { desired }),
-			fake.transport,
-		);
-		const second = await resolver.reconcile(
-			request(productId, { desired }),
-			fake.transport,
-		);
-		expect(second.physicalId).toBe(first.physicalId);
-		expect(second.action).not.toBe("create");
-		// Workers share one endpoint for create and update, so the count is
-		// asserted per product below; every other product must not create twice.
-		if (createMethod === "POST") {
-			expect(fake.countOf(createMethod, createPath)).toBe(1);
-		}
-	});
-
-	it("reads back nothing before the resource exists", async () => {
-		const fake = fakeTransport(double());
-		const resolver = resolverFor(productId);
-		expect(resolver.read).toBeTypeOf("function");
-		expect(
-			await resolver.read?.(request(productId, { desired }), fake.transport),
-		).toBeUndefined();
-	});
-
-	it("reads back the resource once it exists", async () => {
-		const fake = fakeTransport(double());
-		const resolver = resolverFor(productId);
-		await resolver.reconcile(request(productId, { desired }), fake.transport);
-		const found = await resolver.read?.(
-			request(productId, { desired }),
-			fake.transport,
-		);
-		expect(found?.physicalId).toBe(physicalId);
-	});
-
-	it("adopts an existing resource the request did not name, and noops one it did", async () => {
-		const fake = fakeTransport(double());
-		const resolver = resolverFor(productId);
-		await resolver.reconcile(request(productId, { desired }), fake.transport);
-		const adopted = await resolver.reconcile(
-			request(productId, { desired }),
-			fake.transport,
-		);
-		const known = await resolver.reconcile(
-			request(productId, { desired, physicalId }),
-			fake.transport,
-		);
-		// Native source readback makes an unchanged Worker an adoption/noop too.
-		const expected = "adopt";
-		expect(adopted.action).toBe(expected);
-		expect(known.action).toBe("noop");
-	});
-
-	it("deletes the resource, and deleting a missing one succeeds", async () => {
-		const fake = fakeTransport(double());
-		const resolver = resolverFor(productId);
-		await resolver.reconcile(request(productId, { desired }), fake.transport);
-		await expect(
-			resolver.delete(request(productId, { desired }), fake.transport),
-		).resolves.toBeUndefined();
-		await expect(
-			resolver.delete(request(productId, { desired }), fake.transport),
-		).resolves.toBeUndefined();
-		expect(
-			await resolver.read?.(request(productId, { desired }), fake.transport),
-		).toBeUndefined();
-	});
-
-	it("deleting a resource that never existed succeeds", async () => {
-		const fake = fakeTransport(double());
-		await expect(
-			resolverFor(productId).delete(
+describe.each(HARNESSES)(
+	"$name resolver reconciles convergently",
+	({ productId, double, desired, createMethod, createPath, physicalId }) => {
+		it("creates the resource when the provider does not have it", async () => {
+			const fake = fakeTransport(double());
+			const outcome = await resolverFor(productId).reconcile(
 				request(productId, { desired }),
 				fake.transport,
-			),
-		).resolves.toBeUndefined();
-	});
-});
+			);
+			expect(outcome.action).toBe("create");
+			expect(outcome.physicalId).toBe(physicalId);
+			expect(outcome.contract).toBe("hobo.resource-resolver/v1");
+			expect(fake.countOf(createMethod, createPath)).toBe(1);
+		});
+
+		it("reconciles twice into one resource with the same physical id", async () => {
+			const fake = fakeTransport(double());
+			const resolver = resolverFor(productId);
+			const first = await resolver.reconcile(
+				request(productId, { desired }),
+				fake.transport,
+			);
+			const second = await resolver.reconcile(
+				request(productId, { desired }),
+				fake.transport,
+			);
+			expect(second.physicalId).toBe(first.physicalId);
+			expect(second.action).not.toBe("create");
+			// Workers share one endpoint for create and update, so the count is
+			// asserted per product below; every other product must not create twice.
+			if (createMethod === "POST") {
+				expect(fake.countOf(createMethod, createPath)).toBe(1);
+			}
+		});
+
+		it("reads back nothing before the resource exists", async () => {
+			const fake = fakeTransport(double());
+			const resolver = resolverFor(productId);
+			expect(resolver.read).toBeTypeOf("function");
+			expect(
+				await resolver.read?.(request(productId, { desired }), fake.transport),
+			).toBeUndefined();
+		});
+
+		it("reads back the resource once it exists", async () => {
+			const fake = fakeTransport(double());
+			const resolver = resolverFor(productId);
+			await resolver.reconcile(request(productId, { desired }), fake.transport);
+			const found = await resolver.read?.(
+				request(productId, { desired }),
+				fake.transport,
+			);
+			expect(found?.physicalId).toBe(physicalId);
+		});
+
+		it("adopts an existing resource the request did not name, and noops one it did", async () => {
+			const fake = fakeTransport(double());
+			const resolver = resolverFor(productId);
+			await resolver.reconcile(request(productId, { desired }), fake.transport);
+			const adopted = await resolver.reconcile(
+				request(productId, { desired }),
+				fake.transport,
+			);
+			const known = await resolver.reconcile(
+				request(productId, { desired, physicalId }),
+				fake.transport,
+			);
+			// Native source readback makes an unchanged Worker an adoption/noop too.
+			const expected = "adopt";
+			expect(adopted.action).toBe(expected);
+			expect(known.action).toBe("noop");
+		});
+
+		it("deletes the resource, and deleting a missing one succeeds", async () => {
+			const fake = fakeTransport(double());
+			const resolver = resolverFor(productId);
+			await resolver.reconcile(request(productId, { desired }), fake.transport);
+			await expect(
+				resolver.delete(request(productId, { desired }), fake.transport),
+			).resolves.toBeUndefined();
+			await expect(
+				resolver.delete(request(productId, { desired }), fake.transport),
+			).resolves.toBeUndefined();
+			expect(
+				await resolver.read?.(request(productId, { desired }), fake.transport),
+			).toBeUndefined();
+		});
+
+		it("deleting a resource that never existed succeeds", async () => {
+			const fake = fakeTransport(double());
+			await expect(
+				resolverFor(productId).delete(
+					request(productId, { desired }),
+					fake.transport,
+				),
+			).resolves.toBeUndefined();
+		});
+	},
+);
 
 describe("mutable deltas are applied, immutable drift is only reported", () => {
 	it("d1 patches read replication when the observed mode differs", async () => {

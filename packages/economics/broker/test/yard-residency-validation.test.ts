@@ -48,22 +48,19 @@ function input(tag: string) {
 }
 
 describe("Yard residency attestation validation", () => {
-	it.each([
-		"atlantis",
-		"unknown:eu",
-		"pii:atlantis",
-		":eu",
-		"pii:",
-	])("rejects invalid %s even if the Yard repeats it", (tag) => {
-		const item = input(tag);
-		const decision = matchYard(item.request.yard, item.inventory, {
-			ownerTenantId: "local",
-		});
-		expect(decision.outcome).toBe("rejected");
-		expect(decision.candidates[0]?.hardFailures).toContain(
-			`residency-invalid:${tag}`,
-		);
-	});
+	it.each(["atlantis", "unknown:eu", "pii:atlantis", ":eu", "pii:"])(
+		"rejects invalid %s even if the Yard repeats it",
+		(tag) => {
+			const item = input(tag);
+			const decision = matchYard(item.request.yard, item.inventory, {
+				ownerTenantId: "local",
+			});
+			expect(decision.outcome).toBe("rejected");
+			expect(decision.candidates[0]?.hardFailures).toContain(
+				`residency-invalid:${tag}`,
+			);
+		},
+	);
 
 	it("accepts a valid explicit classification and jurisdiction attestation", () => {
 		const item = input("pii:eu");
@@ -73,26 +70,25 @@ describe("Yard residency attestation validation", () => {
 		).toBe("existing-yard");
 	});
 
-	it.each([
-		"atlantis",
-		"unknown:eu",
-		"pii:atlantis",
-	])("refuses invalid %s before preparing a quote", (tag) => {
-		const item = input(tag);
-		expect(() =>
-			parseBindleDeploymentRequest(cloneAsJson(item.request)),
-		).toThrow(/invalid tag/);
-		expect(() =>
-			prepareYardHostingWork({
-				request: item.request,
-				brokerId: "broker:test",
-				ownerTenantId: "local",
-				catalog: createLocalHostCatalog(),
-				yardId: item.yard.yardId,
-				providerId: LOCAL_HOST_PROVIDER_ID,
-			}),
-		).toThrow(/invalid tag/);
-	});
+	it.each(["atlantis", "unknown:eu", "pii:atlantis"])(
+		"refuses invalid %s before preparing a quote",
+		(tag) => {
+			const item = input(tag);
+			expect(() =>
+				parseBindleDeploymentRequest(cloneAsJson(item.request)),
+			).toThrow(/invalid tag/);
+			expect(() =>
+				prepareYardHostingWork({
+					request: item.request,
+					brokerId: "broker:test",
+					ownerTenantId: "local",
+					catalog: createLocalHostCatalog(),
+					yardId: item.yard.yardId,
+					providerId: LOCAL_HOST_PROVIDER_ID,
+				}),
+			).toThrow(/invalid tag/);
+		},
+	);
 
 	it("rejects generated invalid jurisdiction names even when explicitly asserted", () => {
 		fc.assert(

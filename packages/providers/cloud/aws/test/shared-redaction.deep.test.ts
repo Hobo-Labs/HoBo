@@ -56,18 +56,20 @@ describe("redactAwsText", () => {
 // pattern this caller adds is linear on every class and pair of classes.
 describe("against the redactor it replaced", () => {
 	const LONG = 1_000_000;
-	it.each(
-		DEEP_SEEDS,
-	)("hides every marker the base branch's redactor hid (seed %i)", {
-		timeout: 600_000,
-	}, (seed) => {
-		const hidden = assertRevealsNoMore(
-			(text) => baseRedact(text, undefined, LONG),
-			(text) => redactAwsText(text, undefined, LONG),
-			{ count: 50_000, seed, kept: KEPT_LOCATOR },
-		);
-		expect(hidden).toBeGreaterThan(1000);
-	});
+	it.each(DEEP_SEEDS)(
+		"hides every marker the base branch's redactor hid (seed %i)",
+		{
+			timeout: 600_000,
+		},
+		(seed) => {
+			const hidden = assertRevealsNoMore(
+				(text) => baseRedact(text, undefined, LONG),
+				(text) => redactAwsText(text, undefined, LONG),
+				{ count: 50_000, seed, kept: KEPT_LOCATOR },
+			);
+			expect(hidden).toBeGreaterThan(1000);
+		},
+	);
 	it.each(
 		profilePatterns(AWS_REDACTION_PROFILE).map(
 			(pattern) => [pattern.source, pattern] as const,

@@ -302,30 +302,29 @@ describe("untrusted Alchemy error boundaries", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
-	it.each([
-		"revalidate",
-		"apply",
-		"complete-finalizer",
-	] as const)("retains the hold when %s fails after admission", async (failure) => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-secret-error-"));
-		try {
-			const f = fixture(dir);
-			await f.provider.preview(program);
-			f.fail(failure);
-			await sanitized(
-				f.provider.applyWithAdmission(program, failure),
-				failure === "revalidate"
-					? "ADMISSION_REVALIDATION_FAILED"
-					: failure === "complete-finalizer"
-						? "APPLY_CLEANUP_UNCERTAIN"
-						: "APPLY_OUTCOME_UNKNOWN",
-				true,
-			);
-			expect(f.effects()).toBe(failure === "revalidate" ? 0 : 1);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+	it.each(["revalidate", "apply", "complete-finalizer"] as const)(
+		"retains the hold when %s fails after admission",
+		async (failure) => {
+			const dir = mkdtempSync(join(tmpdir(), "hobo-secret-error-"));
+			try {
+				const f = fixture(dir);
+				await f.provider.preview(program);
+				f.fail(failure);
+				await sanitized(
+					f.provider.applyWithAdmission(program, failure),
+					failure === "revalidate"
+						? "ADMISSION_REVALIDATION_FAILED"
+						: failure === "complete-finalizer"
+							? "APPLY_CLEANUP_UNCERTAIN"
+							: "APPLY_OUTCOME_UNKNOWN",
+					true,
+				);
+				expect(f.effects()).toBe(failure === "revalidate" ? 0 : 1);
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		},
+	);
 	it.each([
 		"plan",
 		"plan-forged",
@@ -352,43 +351,46 @@ describe("untrusted Alchemy error boundaries", () => {
 		"route-finalizer",
 		"admit-finalizer",
 		"malformed-finalizer",
-	] as const)("retains uncertainty when %s fails during scoped cleanup", async (failure) => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-secret-error-"));
-		try {
-			const f = fixture(dir);
-			await f.provider.preview(program);
-			f.fail(failure);
-			const requestId = failure;
+	] as const)(
+		"retains uncertainty when %s fails during scoped cleanup",
+		async (failure) => {
+			const dir = mkdtempSync(join(tmpdir(), "hobo-secret-error-"));
 			try {
-				await f.provider.applyWithAdmission(program, requestId);
-				throw new Error("unexpected success");
-			} catch (error) {
-				expect(String(error)).not.toContain(SECRET);
-				expect(error).toMatchObject({
-					code:
-						failure === "route-finalizer"
-							? "ROUTE_OUTCOME_UNKNOWN"
-							: "ADMISSION_OUTCOME_UNKNOWN",
-					requiresReconciliation: true,
-					...(failure === "malformed-finalizer"
-						? { reservationId: `iac:${requestId}` }
-						: undefined),
-				});
+				const f = fixture(dir);
+				await f.provider.preview(program);
+				f.fail(failure);
+				const requestId = failure;
+				try {
+					await f.provider.applyWithAdmission(program, requestId);
+					throw new Error("unexpected success");
+				} catch (error) {
+					expect(String(error)).not.toContain(SECRET);
+					expect(error).toMatchObject({
+						code:
+							failure === "route-finalizer"
+								? "ROUTE_OUTCOME_UNKNOWN"
+								: "ADMISSION_OUTCOME_UNKNOWN",
+						requiresReconciliation: true,
+						...(failure === "malformed-finalizer"
+							? { reservationId: `iac:${requestId}` }
+							: undefined),
+					});
+				}
+				expect(f.effects()).toBe(0);
+				expect(f.routeCalls.denied).toBe(0);
+				if (failure === "malformed-finalizer")
+					expect(f.uncertain).toContain(`iac:${requestId}`);
+				await expect(
+					f.provider.applyWithAdmission(
+						{ ...program, operationGeneration: "retry" },
+						"retry",
+					),
+				).rejects.toMatchObject({ requiresReconciliation: true });
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
 			}
-			expect(f.effects()).toBe(0);
-			expect(f.routeCalls.denied).toBe(0);
-			if (failure === "malformed-finalizer")
-				expect(f.uncertain).toContain(`iac:${requestId}`);
-			await expect(
-				f.provider.applyWithAdmission(
-					{ ...program, operationGeneration: "retry" },
-					"retry",
-				),
-			).rejects.toMatchObject({ requiresReconciliation: true });
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
+		},
+	);
 	it("sanitizes drift and destroy failures after a persisted apply", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-secret-error-"));
 		try {

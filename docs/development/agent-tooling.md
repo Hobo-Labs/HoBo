@@ -11,8 +11,8 @@ Every harness follows the repository rules in [`AGENTS.md`](../../AGENTS.md):
 write self-documenting code, finish deferred work, and do not create planning or
 design documents. Agent edit hooks, the shared pre-commit hook, and CI run the
 common `source:guard` ([`scripts/checks/source-policy.mts`](../../scripts/checks/source-policy.mts)) on new
-comments (a comment that only moved or changed whitespace, as a formatter
-leaves it, is not new) and added or changed planning or design documents in the languages it
+comments (a comment whose text changed only in whitespace, as a formatter
+re-indents it, is not new) and added or changed planning or design documents in the languages it
 recognizes: JavaScript, TypeScript, shell, Python, CSS, and HTML; YAML, Rust,
 Go, C, C++, Java, Kotlin, Ruby, Lua, and Swift through ast-grep; and the
 contract languages — Prisma, CUE, Protobuf, WIT, SQL, and TOML — lexed by
@@ -660,8 +660,9 @@ Agent-tooling changes count as repo behavior changes. Prefer cross-agent config 
 | `warm`, verdict replay and leaner change detection | 225 ms | 152 ms |
 | First full run in a new worktree of a warm clone | 18.5 s | 0.4 s |
 | First full run in a fresh clone (`seededCold`) | 20.1 s | 0.29 s |
+| `cold` wall / CPU after Biome 2.5.2 → 2.6.10 | 20,118 ms / 78,886 ms | 14,004 ms / 51,456 ms |
 
-The cold run is bounded by the engines themselves (Biome parses and lints about 12,000 files in about 11 s, and the anti-slop JS plugin costs about 3 s a process to receive each file's AST), and a warm run by process start, TypeScript stripping and `git status`, about 50 ms each. On a GitHub-hosted runner with no restored cache, the first `lint:all` gate took 35 s and still caught an import-order finding that a merge from `main` had brought in. The cache is what moves the everyday cases: a commit or PR pays only for the files whose content no earlier run has seen.
+The cold run is bounded by the engines themselves (Biome 2.6 parses, formats and lints about 12,000 files in about 23 CPU-seconds, half what 2.5 took, and the anti-slop JS plugin costs about 3 s a process to receive each file's AST), and a warm run by process start, TypeScript stripping and `git status`, about 50 ms each. On a GitHub-hosted runner with no restored cache, the first `lint:all` gate took 35 s and still caught an import-order finding that a merge from `main` had brought in. The cache is what moves the everyday cases: a commit or PR pays only for the files whose content no earlier run has seen.
 
 No machine has to pay the cold run. On every push to `main`, the `Main build cache` job runs `lint:all` from the previous main cache, saves `.git/hobo-lint/` to the Actions cache under the `hobo-lint-` key that pull-request jobs restore, and publishes each engine's result file as a commit on `refs/hobo/lint-cache` ([`scripts/ci/lint-cache-seed.mts`](../../scripts/ci/lint-cache-seed.mts)). Only that trusted main-branch job writes the ref; pull requests never do. The lint step is capped at 5 minutes and the publication at 3, and a lint failure there never fails the job. When an engine's local cache is missing or was made under another fingerprint, `lint:all` copies the matching result file from the local `refs/hobo/lint-cache`, and fetches the ref from `origin` once (20 s timeout, no prompt) if the local copy is absent or does not match. Results are keyed by content and fingerprint, so a seed made under different rules, linter versions or config is never used, and a seed entry only answers for a file whose path and blob id are identical. A fresh clone's first full run then lints only the files that differ from `main`: 0.29 s instead of 20 s on the 4-core container. `HOBO_LINT_SEED=0` turns seeding off. [`scripts/test/lint-seed.test.ts`](../../scripts/test/lint-seed.test.ts) covers seeding from the local ref, refusing a seed made under another config, fetching from a remote, and the publication calls.
 

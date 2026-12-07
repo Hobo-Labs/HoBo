@@ -112,18 +112,18 @@ describe("Pact-brokered Azure acceptance connections", () => {
 		const f = await fixture([...adoPrelude, "observe failed pipeline"]);
 		await expect(f.run()).rejects.toThrow(/did not succeed/);
 	});
-	it.each([
-		"observe wrong source",
-		"observe wrong pool",
-	])("brokers cancellation and reconciliation after %s", async (interaction) => {
-		const f = await fixture([
-			...adoPrelude,
-			interaction,
-			"cancel unfinished pipeline",
-			"observe cancelled pipeline",
-		]);
-		await expect(f.run()).rejects.toThrow(/provenance/);
-	});
+	it.each(["observe wrong source", "observe wrong pool"])(
+		"brokers cancellation and reconciliation after %s",
+		async (interaction) => {
+			const f = await fixture([
+				...adoPrelude,
+				interaction,
+				"cancel unfinished pipeline",
+				"observe cancelled pipeline",
+			]);
+			await expect(f.run()).rejects.toThrow(/provenance/);
+		},
+	);
 	it("brokers cancellation and confirms terminal state on interruption", async () => {
 		const f = await fixture([
 			...adoPrelude,

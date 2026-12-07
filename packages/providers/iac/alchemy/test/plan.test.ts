@@ -518,64 +518,62 @@ describe("native Alchemy plan inspection", () => {
 		);
 	});
 
-	it.each([
-		"delete",
-		"replace",
-		"update",
-		"noop",
-	] as const)("exposes the exact prior non-source resource state for %s", (action) => {
-		const f = fixture();
-		const state = {
-			fqn: "store",
-			resourceType: "Spec.Store",
-			logicalId: "store",
-			instanceId: "instance-1",
-			status: "created",
-			downstream: [],
-			bindings: [],
-			props: {},
-			attr: { physicalId: "bucket-a" },
-		};
-		const digest = hashAlchemyPriorState(state);
-		Object.assign(f.node, { action, state });
-		if (action === "replace") Object.assign(f.node, { deleteFirst: false });
-		Object.assign(f.plan.resources[0] ?? {}, { action });
-		if (action === "delete")
-			Object.assign(f.native, {
-				resources: {},
-				deletions: { store: f.node },
-				destroy: true,
-			});
-		let observations = 0;
-		const guard: AlchemyCompositeGuard = {
-			proofRef: "host:proof",
-			environmentDigest: `sha256:${"b".repeat(64)}`,
-			sourceRequirements: [],
-			verifyEnvironment: () => true,
-			verifyPlan: ({ historicalResources, historicalSources }) => {
-				observations++;
-				expect(Object.isFrozen(historicalResources)).toBe(true);
-				expect(Object.isFrozen(historicalResources[0])).toBe(true);
-				expect(historicalSources).toEqual([]);
-				expect(historicalResources).toEqual([
-					{
-						resourceId: "store",
-						resourceType: "Spec.Store",
-						priorResourceType: "Spec.Store",
-						action,
-						priorStateDigest: digest,
-						renamedFrom: [],
-					},
-				]);
-				return true;
-			},
-		};
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: deliberately constructed plans isolate observation semantics.
-		expect(() =>
-			inspectAlchemyPlan(f.plan as never, f.target, guard),
-		).not.toThrow();
-		expect(observations).toBe(1);
-	});
+	it.each(["delete", "replace", "update", "noop"] as const)(
+		"exposes the exact prior non-source resource state for %s",
+		(action) => {
+			const f = fixture();
+			const state = {
+				fqn: "store",
+				resourceType: "Spec.Store",
+				logicalId: "store",
+				instanceId: "instance-1",
+				status: "created",
+				downstream: [],
+				bindings: [],
+				props: {},
+				attr: { physicalId: "bucket-a" },
+			};
+			const digest = hashAlchemyPriorState(state);
+			Object.assign(f.node, { action, state });
+			if (action === "replace") Object.assign(f.node, { deleteFirst: false });
+			Object.assign(f.plan.resources[0] ?? {}, { action });
+			if (action === "delete")
+				Object.assign(f.native, {
+					resources: {},
+					deletions: { store: f.node },
+					destroy: true,
+				});
+			let observations = 0;
+			const guard: AlchemyCompositeGuard = {
+				proofRef: "host:proof",
+				environmentDigest: `sha256:${"b".repeat(64)}`,
+				sourceRequirements: [],
+				verifyEnvironment: () => true,
+				verifyPlan: ({ historicalResources, historicalSources }) => {
+					observations++;
+					expect(Object.isFrozen(historicalResources)).toBe(true);
+					expect(Object.isFrozen(historicalResources[0])).toBe(true);
+					expect(historicalSources).toEqual([]);
+					expect(historicalResources).toEqual([
+						{
+							resourceId: "store",
+							resourceType: "Spec.Store",
+							priorResourceType: "Spec.Store",
+							action,
+							priorStateDigest: digest,
+							renamedFrom: [],
+						},
+					]);
+					return true;
+				},
+			};
+			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: deliberately constructed plans isolate observation semantics.
+			expect(() =>
+				inspectAlchemyPlan(f.plan as never, f.target, guard),
+			).not.toThrow();
+			expect(observations).toBe(1);
+		},
+	);
 
 	it("lets the host reject a bucket whose exact prior state differs from its trusted record", () => {
 		const f = fixture();
@@ -967,39 +965,37 @@ describe("native Alchemy plan inspection", () => {
 		state.fqn = "other";
 		expect(inspect).toThrow("STATE_IDENTITY_UNVERIFIED");
 	});
-	it.each([
-		"resources",
-		"deletions",
-	] as const)("rejects an unsummarized native %s node", (kind) => {
-		const { native, node, inspect } = fixture();
-		Object.assign(native[kind], {
-			extra: { ...node, resource: { ...node.resource, FQN: "extra" } },
-		});
-		expect(inspect).toThrow("PLAN_UNINSPECTABLE");
-	});
+	it.each(["resources", "deletions"] as const)(
+		"rejects an unsummarized native %s node",
+		(kind) => {
+			const { native, node, inspect } = fixture();
+			Object.assign(native[kind], {
+				extra: { ...node, resource: { ...node.resource, FQN: "extra" } },
+			});
+			expect(inspect).toThrow("PLAN_UNINSPECTABLE");
+		},
+	);
 
-	it.each([
-		"actions",
-		"actionDeletions",
-	] as const)("rejects an unsummarized native %s node", (kind) => {
-		const { native, inspect } = fixture();
-		Object.assign(native[kind], { extra: { kind: "action" } });
-		expect(inspect).toThrow("PLAN_UNINSPECTABLE");
-	});
+	it.each(["actions", "actionDeletions"] as const)(
+		"rejects an unsummarized native %s node",
+		(kind) => {
+			const { native, inspect } = fixture();
+			Object.assign(native[kind], { extra: { kind: "action" } });
+			expect(inspect).toThrow("PLAN_UNINSPECTABLE");
+		},
+	);
 
-	it.each([
-		"deleteFirst",
-		"restart",
-		"adopting",
-		"drift",
-	] as const)("fingerprints the native %s field", (field) => {
-		const { node, inspect } = fixture();
-		const before = inspect().digest;
-		Object.assign(node, {
-			[field]: field === "drift" ? { missing: true } : true,
-		});
-		expect(inspect().digest).not.toBe(before);
-	});
+	it.each(["deleteFirst", "restart", "adopting", "drift"] as const)(
+		"fingerprints the native %s field",
+		(field) => {
+			const { node, inspect } = fixture();
+			const before = inspect().digest;
+			Object.assign(node, {
+				[field]: field === "drift" ? { missing: true } : true,
+			});
+			expect(inspect().digest).not.toBe(before);
+		},
+	);
 
 	it("fingerprints the native default provider mode", () => {
 		const { native, inspect } = fixture();

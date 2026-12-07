@@ -234,24 +234,21 @@ function fixture(
 }
 
 describe("Alchemy state-key identity", () => {
-	it.each([
-		"a__b",
-		"a_/b",
-		"a/_b",
-		"__stack_output__",
-		"a\\b",
-	])("rejects unsafe resource FQN %s before evaluating the stack", (fqn) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
-		try {
-			const f = fixture(directory, fqn, "local");
-			expect(() => createAlchemyIacProvider(f.options)).toThrow(
-				"STATE_IDENTITY_INVALID",
-			);
-			expect(f.effects()).toBe(0);
-		} finally {
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	it.each(["a__b", "a_/b", "a/_b", "__stack_output__", "a\\b"])(
+		"rejects unsafe resource FQN %s before evaluating the stack",
+		(fqn) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
+			try {
+				const f = fixture(directory, fqn, "local");
+				expect(() => createAlchemyIacProvider(f.options)).toThrow(
+					"STATE_IDENTITY_INVALID",
+				);
+				expect(f.effects()).toBe(0);
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 	it.each([
 		["../other", "test"],
 		["App", "."],
@@ -267,44 +264,44 @@ describe("Alchemy state-key identity", () => {
 			rmSync(directory, { recursive: true, force: true });
 		}
 	});
-	it.each([
-		"local",
-		"bucket",
-	] as const)("detects an ambiguous pre-existing resource row in real %s state", async (store) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
-		const oldHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(directory, "a/b", store, "a__b");
-			const provider = createAlchemyIacProvider(f.options);
-			await expect(provider.preview(program)).rejects.toThrow(
-				"PLAN_UNAVAILABLE",
-			);
-			expect(f.effects()).toBe(0);
-		} finally {
-			if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = oldHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
-	it.each([
-		"local",
-		"bucket",
-	] as const)("accepts a matching nested resource row in real %s state", async (store) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
-		const oldHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(directory, "a/b", store, "a/b");
-			const provider = createAlchemyIacProvider(f.options);
-			await expect(provider.preview(program)).resolves.toBeDefined();
-			expect(f.effects()).toBe(0);
-		} finally {
-			if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = oldHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	it.each(["local", "bucket"] as const)(
+		"detects an ambiguous pre-existing resource row in real %s state",
+		async (store) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
+			const oldHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(directory, "a/b", store, "a__b");
+				const provider = createAlchemyIacProvider(f.options);
+				await expect(provider.preview(program)).rejects.toThrow(
+					"PLAN_UNAVAILABLE",
+				);
+				expect(f.effects()).toBe(0);
+			} finally {
+				if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = oldHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
+	it.each(["local", "bucket"] as const)(
+		"accepts a matching nested resource row in real %s state",
+		async (store) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
+			const oldHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(directory, "a/b", store, "a/b");
+				const provider = createAlchemyIacProvider(f.options);
+				await expect(provider.preview(program)).resolves.toBeDefined();
+				expect(f.effects()).toBe(0);
+			} finally {
+				if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = oldHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 	it("exhaustively accepts only round-tripping distinct storage keys for bounded identities", () => {
 		const alphabet = ["a", "b", "_", "/", "."];
 		let frontier = [""];
@@ -331,164 +328,164 @@ describe("Alchemy state-key identity", () => {
 		);
 	});
 
-	it.each([
-		"revalidate",
-		"verifyPlan",
-	] as const)("retains the claimed reservation if %s corrupts state immediately before apply", async (boundary) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
-		const oldHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(directory, "a/b", "local", "a/b");
-			const uncertain: string[] = [];
-			let revalidated = false;
-			const corrupt = () =>
-				writeFileSync(
-					join(directory, "state", "App", "test", "a__b.json"),
-					JSON.stringify(persisted("a__b")),
-				);
-			const provider = createAlchemyIacProvider({
-				...f.options,
-				composite: {
-					...f.options.composite,
-					verifyPlan: () => {
-						if (boundary === "verifyPlan" && revalidated) corrupt();
-						return true;
+	it.each(["revalidate", "verifyPlan"] as const)(
+		"retains the claimed reservation if %s corrupts state immediately before apply",
+		async (boundary) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
+			const oldHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(directory, "a/b", "local", "a/b");
+				const uncertain: string[] = [];
+				let revalidated = false;
+				const corrupt = () =>
+					writeFileSync(
+						join(directory, "state", "App", "test", "a__b.json"),
+						JSON.stringify(persisted("a__b")),
+					);
+				const provider = createAlchemyIacProvider({
+					...f.options,
+					composite: {
+						...f.options.composite,
+						verifyPlan: () => {
+							if (boundary === "verifyPlan" && revalidated) corrupt();
+							return true;
+						},
 					},
-				},
-				financial: {
-					...f.options.financial,
-					admit: async (id: string) => receipt(id),
-					revalidate: () => {
-						revalidated = true;
-						if (boundary === "revalidate") corrupt();
-						return true;
+					financial: {
+						...f.options.financial,
+						admit: async (id: string) => receipt(id),
+						revalidate: () => {
+							revalidated = true;
+							if (boundary === "revalidate") corrupt();
+							return true;
+						},
+						uncertain: (id: string) => {
+							uncertain.push(id);
+						},
 					},
-					uncertain: (id: string) => {
-						uncertain.push(id);
-					},
-				},
-			});
-			await provider.preview(program);
-			await expect(
-				provider.applyWithAdmission(program, "request"),
-			).rejects.toMatchObject({
-				code: "STATE_IDENTITY_UNVERIFIED",
-				requiresReconciliation: true,
-				executionOutcome: "not-started",
-				reservationId: "iac:request",
-			});
-			expect(uncertain).toEqual(["iac:request"]);
-			expect(f.effects()).toBe(0);
-		} finally {
-			if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = oldHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+				});
+				await provider.preview(program);
+				await expect(
+					provider.applyWithAdmission(program, "request"),
+				).rejects.toMatchObject({
+					code: "STATE_IDENTITY_UNVERIFIED",
+					requiresReconciliation: true,
+					executionOutcome: "not-started",
+					reservationId: "iac:request",
+				});
+				expect(uncertain).toEqual(["iac:request"]);
+				expect(f.effects()).toBe(0);
+			} finally {
+				if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = oldHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 
-	it.each([
-		"local",
-		"bucket",
-	] as const)("rejects an ambiguous row inside the independent %s drift scope", async (store) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
-		const oldHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(directory, "a/b", store, "a__b");
-			const provider = createAlchemyIacProvider(f.options);
-			await expect(provider.refresh(program)).rejects.toThrow(
-				"PLAN_UNAVAILABLE",
-			);
-			expect(f.effects()).toBe(0);
-		} finally {
-			if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = oldHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
-	it.each([
-		"local",
-		"bucket",
-	] as const)("preserves a real %s store through apply and destroy", async (store) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
-		const oldHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(directory, "widget", store);
-			const provider = createAlchemyIacProvider({
-				...f.options,
-				financial: {
-					...f.options.financial,
-					admit: async (requestId: string) => receipt(requestId),
-				},
-			});
-			await provider.preview(program);
-			await provider.applyWithAdmission(program, "create");
-			const destroy = { ...program, action: "destroy" as const };
-			await provider.preview(destroy);
-			await provider.destroyWithAdmission(destroy, "destroy");
-			expect(f.effects()).toBe(2);
-		} finally {
-			if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = oldHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
-	it.each([
-		"local",
-		"bucket",
-	] as const)("rejects a historical action alias in real %s state", async (store) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
-		const oldHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(
-				directory,
-				"a/b",
-				store,
-				"a__b",
-				"App",
-				"test",
-				"action",
-			);
-			const provider = createAlchemyIacProvider(f.options);
-			await expect(provider.preview(program)).rejects.toThrow(
-				"PLAN_UNAVAILABLE",
-			);
-			expect(f.effects()).toBe(0);
-		} finally {
-			if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = oldHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
-	it.each([
-		"local",
-		"bucket",
-	] as const)("accepts a matching historical action in real %s state", async (store) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
-		const oldHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(
-				directory,
-				"a/b",
-				store,
-				"a/b",
-				"App",
-				"test",
-				"action",
-			);
-			const provider = createAlchemyIacProvider(f.options);
-			await expect(provider.preview(program)).resolves.toBeDefined();
-			expect(f.effects()).toBe(0);
-		} finally {
-			if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = oldHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	it.each(["local", "bucket"] as const)(
+		"rejects an ambiguous row inside the independent %s drift scope",
+		async (store) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
+			const oldHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(directory, "a/b", store, "a__b");
+				const provider = createAlchemyIacProvider(f.options);
+				await expect(provider.refresh(program)).rejects.toThrow(
+					"PLAN_UNAVAILABLE",
+				);
+				expect(f.effects()).toBe(0);
+			} finally {
+				if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = oldHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
+	it.each(["local", "bucket"] as const)(
+		"preserves a real %s store through apply and destroy",
+		async (store) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
+			const oldHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(directory, "widget", store);
+				const provider = createAlchemyIacProvider({
+					...f.options,
+					financial: {
+						...f.options.financial,
+						admit: async (requestId: string) => receipt(requestId),
+					},
+				});
+				await provider.preview(program);
+				await provider.applyWithAdmission(program, "create");
+				const destroy = { ...program, action: "destroy" as const };
+				await provider.preview(destroy);
+				await provider.destroyWithAdmission(destroy, "destroy");
+				expect(f.effects()).toBe(2);
+			} finally {
+				if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = oldHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
+	it.each(["local", "bucket"] as const)(
+		"rejects a historical action alias in real %s state",
+		async (store) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
+			const oldHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(
+					directory,
+					"a/b",
+					store,
+					"a__b",
+					"App",
+					"test",
+					"action",
+				);
+				const provider = createAlchemyIacProvider(f.options);
+				await expect(provider.preview(program)).rejects.toThrow(
+					"PLAN_UNAVAILABLE",
+				);
+				expect(f.effects()).toBe(0);
+			} finally {
+				if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = oldHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
+	it.each(["local", "bucket"] as const)(
+		"accepts a matching historical action in real %s state",
+		async (store) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
+			const oldHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(
+					directory,
+					"a/b",
+					store,
+					"a/b",
+					"App",
+					"test",
+					"action",
+				);
+				const provider = createAlchemyIacProvider(f.options);
+				await expect(provider.preview(program)).resolves.toBeDefined();
+				expect(f.effects()).toBe(0);
+			} finally {
+				if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = oldHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 	it("rechecks the independently opened drift state after host authorization", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
 		const oldHome = process.env.ALCHEMY_HOME;
@@ -522,38 +519,38 @@ describe("Alchemy state-key identity", () => {
 			rmSync(directory, { recursive: true, force: true });
 		}
 	});
-	it.each([
-		"local",
-		"bucket",
-	] as const)("does not hide legacy resource state in the %s stack output key", async (store) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
-		const oldHome = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			const f = fixture(
-				directory,
-				"widget",
-				store,
-				"__stack_output__",
-				"App",
-				"test",
-				"resource",
-				"__stack_output__",
-			);
-			const provider = createAlchemyIacProvider(f.options);
-			await expect(provider.preview(program)).rejects.toThrow(
-				"PLAN_UNAVAILABLE",
-			);
-			await expect(provider.refresh(program)).rejects.toThrow(
-				"PLAN_UNAVAILABLE",
-			);
-			expect(f.effects()).toBe(0);
-		} finally {
-			if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = oldHome;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+	it.each(["local", "bucket"] as const)(
+		"does not hide legacy resource state in the %s stack output key",
+		async (store) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-fqn-"));
+			const oldHome = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				const f = fixture(
+					directory,
+					"widget",
+					store,
+					"__stack_output__",
+					"App",
+					"test",
+					"resource",
+					"__stack_output__",
+				);
+				const provider = createAlchemyIacProvider(f.options);
+				await expect(provider.preview(program)).rejects.toThrow(
+					"PLAN_UNAVAILABLE",
+				);
+				await expect(provider.refresh(program)).rejects.toThrow(
+					"PLAN_UNAVAILABLE",
+				);
+				expect(f.effects()).toBe(0);
+			} finally {
+				if (oldHome === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = oldHome;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 	it("bounds replacement ancestry, downstream references and cyclic history", () => {
 		type Row = { fqn: string; downstream: string[]; old?: Row };
 		let row: Row = { fqn: "widget", downstream: Array(1024).fill("other") };

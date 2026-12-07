@@ -88,16 +88,19 @@ describe("Vercel older resource scope and replay defenses", () => {
 		{ id: "ecfg_foreign", slug: "flags", ownerId: "team_expected" },
 		{ id: "ecfg_owned", slug: "flags", ownerId: "team_foreign" },
 		{ id: "ecfg_owned", slug: "flags" },
-	])("refuses foreign or unscoped edge config readback %j before mutation", async (record) => {
-		const methods: string[] = [];
-		await expect(
-			edge().reconcile(edgeRequest, async (call) => {
-				methods.push(call.method);
-				return { status: 200, headers: {}, body: JSON.stringify(record) };
-			}),
-		).rejects.toThrow(/identity|team/);
-		expect(methods).toEqual(["GET"]);
-	});
+	])(
+		"refuses foreign or unscoped edge config readback %j before mutation",
+		async (record) => {
+			const methods: string[] = [];
+			await expect(
+				edge().reconcile(edgeRequest, async (call) => {
+					methods.push(call.method);
+					return { status: 200, headers: {}, body: JSON.stringify(record) };
+				}),
+			).rejects.toThrow(/identity|team/);
+			expect(methods).toEqual(["GET"]);
+		},
+	);
 	it("does not allocate a new edge config after its pinned physical ID disappears", async () => {
 		const methods: string[] = [];
 		await expect(

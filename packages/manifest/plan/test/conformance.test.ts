@@ -97,32 +97,28 @@ describe("parseResourcePlan: required fields", () => {
 });
 
 describe("parseResourcePlan: optional fields under exactOptionalPropertyTypes", () => {
-	it.each([
-		"strategy",
-		"region",
-		"deploymentId",
-		"productId",
-	])("refuses %s present holding undefined", (field) => {
-		const error = refusal(() =>
-			parseResourcePlan(node({ [field]: undefined })),
-		);
-		expect(error.path).toBe(`resource.${field}`);
-		expect(error.message).toContain(
-			"an optional field must be absent, not empty-valued",
-		);
-		expect(error.message).toContain("present holding undefined");
-	});
+	it.each(["strategy", "region", "deploymentId", "productId"])(
+		"refuses %s present holding undefined",
+		(field) => {
+			const error = refusal(() =>
+				parseResourcePlan(node({ [field]: undefined })),
+			);
+			expect(error.path).toBe(`resource.${field}`);
+			expect(error.message).toContain(
+				"an optional field must be absent, not empty-valued",
+			);
+			expect(error.message).toContain("present holding undefined");
+		},
+	);
 
-	it.each([
-		"strategy",
-		"region",
-		"deploymentId",
-		"productId",
-	])("refuses %s present holding null", (field) => {
-		const error = refusal(() => parseResourcePlan(node({ [field]: null })));
-		expect(error.path).toBe(`resource.${field}`);
-		expect(error.message).toContain("present holding null");
-	});
+	it.each(["strategy", "region", "deploymentId", "productId"])(
+		"refuses %s present holding null",
+		(field) => {
+			const error = refusal(() => parseResourcePlan(node({ [field]: null })));
+			expect(error.path).toBe(`resource.${field}`);
+			expect(error.message).toContain("present holding null");
+		},
+	);
 
 	it("omits an absent optional rather than setting it to undefined", () => {
 		const parsed = parseResourcePlan(node());

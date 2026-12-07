@@ -266,16 +266,19 @@ describe.skipIf(!runnable)(
 				// The CSP blocks the script, so nothing clears the code.
 				"nothing_left_in_the_address_bar",
 			],
-		])("the hand-off spec catches a page that %s", async (_name, route, property) => {
-			const run = await explore(
-				`${pages.origin}${route}`,
-				"github-app-handoff.spec.ts",
-			);
-			expect(
-				run.violated.map((violation) => violation.property),
-				run.said,
-			).toContain(property);
-		});
+		])(
+			"the hand-off spec catches a page that %s",
+			async (_name, route, property) => {
+				const run = await explore(
+					`${pages.origin}${route}`,
+					"github-app-handoff.spec.ts",
+				);
+				expect(
+					run.violated.map((violation) => violation.property),
+					run.said,
+				).toContain(property);
+			},
+		);
 
 		it("secret-capture page the HoBo MCP server serves", async () => {
 			const owner = createMcpOwnerChannel();

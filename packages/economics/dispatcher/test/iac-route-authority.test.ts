@@ -299,55 +299,59 @@ describe("durable shared IaC route claims", () => {
 		"value-accessor",
 		"value-proxy",
 		"missing-value",
-	] as const)("blocks the route when callback %s cannot be inspected", async (kind) => {
-		const { authority, path } = connect();
-		let traps = 0;
-		let attempts = 0;
-		const fail = () => {
-			traps++;
-			throw new Error("untrusted value");
-		};
-		const result = await runIacRoute({
-			authority,
-			tenantId: "tenant",
-			requestId: "request",
-			run: async (route) => {
-				await route.beginAttempt({ targetId: "a", inventoryHash: hash });
-				attempts++;
-				const response = {
-					value: {},
-					outcome: { status: "selected" as const, targetId: "a" },
-				};
-				if (kind === "outcome-accessor")
-					Object.defineProperty(response, "outcome", { get: fail });
-				if (kind === "value-accessor")
-					Object.defineProperty(response.value, "field", {
-						enumerable: true,
-						get: fail,
-					});
-				if (kind === "value-proxy")
-					response.value = new Proxy(
-						{},
-						{ ownKeys: fail, getPrototypeOf: fail },
-					);
-				if (kind === "missing-value") Reflect.deleteProperty(response, "value");
-				return response;
-			},
-		});
-		expect(result).toMatchObject({ status: "uncertain", targetId: "a" });
-		const reopened = connect(path);
-		const retry = await runIacRoute({
-			authority: reopened.authority,
-			tenantId: "tenant",
-			requestId: "request",
-			run: async () => {
-				attempts++;
-				throw new Error("must not run");
-			},
-		});
-		expect(retry.status).toBe("uncertain");
-		expect({ traps, attempts }).toEqual({ traps: 0, attempts: 1 });
-	});
+	] as const)(
+		"blocks the route when callback %s cannot be inspected",
+		async (kind) => {
+			const { authority, path } = connect();
+			let traps = 0;
+			let attempts = 0;
+			const fail = () => {
+				traps++;
+				throw new Error("untrusted value");
+			};
+			const result = await runIacRoute({
+				authority,
+				tenantId: "tenant",
+				requestId: "request",
+				run: async (route) => {
+					await route.beginAttempt({ targetId: "a", inventoryHash: hash });
+					attempts++;
+					const response = {
+						value: {},
+						outcome: { status: "selected" as const, targetId: "a" },
+					};
+					if (kind === "outcome-accessor")
+						Object.defineProperty(response, "outcome", { get: fail });
+					if (kind === "value-accessor")
+						Object.defineProperty(response.value, "field", {
+							enumerable: true,
+							get: fail,
+						});
+					if (kind === "value-proxy")
+						response.value = new Proxy(
+							{},
+							{ ownKeys: fail, getPrototypeOf: fail },
+						);
+					if (kind === "missing-value")
+						Reflect.deleteProperty(response, "value");
+					return response;
+				},
+			});
+			expect(result).toMatchObject({ status: "uncertain", targetId: "a" });
+			const reopened = connect(path);
+			const retry = await runIacRoute({
+				authority: reopened.authority,
+				tenantId: "tenant",
+				requestId: "request",
+				run: async () => {
+					attempts++;
+					throw new Error("must not run");
+				},
+			});
+			expect(retry.status).toBe("uncertain");
+			expect({ traps, attempts }).toEqual({ traps: 0, attempts: 1 });
+		},
+	);
 	it("blocks concurrent and reopened callers before another target or policy can run", async () => {
 		const first = connect();
 		const second = connect(first.path);
@@ -618,61 +622,61 @@ describe("durable shared IaC route claims", () => {
 		expect(second).toBe(0);
 	});
 
-	it.each([
-		"proxy",
-		"accessor",
-	] as const)("stops on an uninspectable denial acknowledgement: %s", async (kind) => {
-		const { authority, path } = connect();
-		let traps = 0;
-		let second = 0;
-		const broken = {
-			...authority,
-			async denyAttempt(input: Parameters<typeof authority.denyAttempt>[0]) {
-				await authority.denyAttempt(input);
-				const receipt = { status: "denied" as const };
-				if (kind === "proxy")
-					return new Proxy(receipt, {
-						getOwnPropertyDescriptor: (target, key) => {
+	it.each(["proxy", "accessor"] as const)(
+		"stops on an uninspectable denial acknowledgement: %s",
+		async (kind) => {
+			const { authority, path } = connect();
+			let traps = 0;
+			let second = 0;
+			const broken = {
+				...authority,
+				async denyAttempt(input: Parameters<typeof authority.denyAttempt>[0]) {
+					await authority.denyAttempt(input);
+					const receipt = { status: "denied" as const };
+					if (kind === "proxy")
+						return new Proxy(receipt, {
+							getOwnPropertyDescriptor: (target, key) => {
+								traps++;
+								return Reflect.getOwnPropertyDescriptor(target, key);
+							},
+						});
+					return Object.defineProperty(receipt, "status", {
+						get: () => {
 							traps++;
-							return Reflect.getOwnPropertyDescriptor(target, key);
+							return "denied";
 						},
 					});
-				return Object.defineProperty(receipt, "status", {
-					get: () => {
-						traps++;
-						return "denied";
-					},
-				});
-			},
-		};
-		const attempt = await runIacRoute({
-			authority: broken,
-			tenantId: "tenant",
-			requestId: "denial",
-			run: async (route) => {
-				const first = await route.beginAttempt({
-					targetId: "a",
-					inventoryHash: hash,
-				});
-				await route.denyAttempt(first);
-				second++;
-				return { value: "wrong", outcome: { status: "denied" } };
-			},
-		});
-		expect(attempt.status).toBe("uncertain");
-		const reopened = connect(path);
-		const retry = await runIacRoute({
-			authority: reopened.authority,
-			tenantId: "tenant",
-			requestId: "denial",
-			run: async () => {
-				second++;
-				throw new Error("must not run");
-			},
-		});
-		expect(retry.status).toBe("uncertain");
-		expect({ second, traps }).toEqual({ second: 0, traps: 0 });
-	});
+				},
+			};
+			const attempt = await runIacRoute({
+				authority: broken,
+				tenantId: "tenant",
+				requestId: "denial",
+				run: async (route) => {
+					const first = await route.beginAttempt({
+						targetId: "a",
+						inventoryHash: hash,
+					});
+					await route.denyAttempt(first);
+					second++;
+					return { value: "wrong", outcome: { status: "denied" } };
+				},
+			});
+			expect(attempt.status).toBe("uncertain");
+			const reopened = connect(path);
+			const retry = await runIacRoute({
+				authority: reopened.authority,
+				tenantId: "tenant",
+				requestId: "denial",
+				run: async () => {
+					second++;
+					throw new Error("must not run");
+				},
+			});
+			expect(retry.status).toBe("uncertain");
+			expect({ second, traps }).toEqual({ second: 0, traps: 0 });
+		},
+	);
 
 	it("shares route identity between direct and ranked execution", async () => {
 		const { authority } = connect();

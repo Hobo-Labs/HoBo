@@ -69,20 +69,20 @@ function targetQuote(scenario: ReturnType<typeof selectedScenario>) {
 }
 
 describe("workload selectors and shared agreements", () => {
-	it.each([
-		false,
-		true,
-	])("rates different selected attributes for two candidates per workload in either order (reverse=%s)", (reverse) => {
-		const scenario = selectedScenario();
-		if (reverse) scenario.candidate.reverse();
-		expect(quoteScenario(scenario)).toMatchObject({
-			incremental: { billed: { decimal: "101", currency: "USD" } },
-		});
-		expect(targetQuote(scenario)).toMatchObject({
-			ok: true,
-			quote: { incremental: { billed: { decimal: "101", currency: "USD" } } },
-		});
-	});
+	it.each([false, true])(
+		"rates different selected attributes for two candidates per workload in either order (reverse=%s)",
+		(reverse) => {
+			const scenario = selectedScenario();
+			if (reverse) scenario.candidate.reverse();
+			expect(quoteScenario(scenario)).toMatchObject({
+				incremental: { billed: { decimal: "101", currency: "USD" } },
+			});
+			expect(targetQuote(scenario)).toMatchObject({
+				ok: true,
+				quote: { incremental: { billed: { decimal: "101", currency: "USD" } } },
+			});
+		},
+	);
 
 	it("rates selected attributes that differ between baseline and candidate per workload", () => {
 		const scenario = selectedScenario();

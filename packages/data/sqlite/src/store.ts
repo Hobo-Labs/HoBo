@@ -585,7 +585,7 @@ export class SqliteDatasetStore {
 					assignments.length === 0
 						? "NOTHING"
 						: `UPDATE SET ${assignments.join(", ")}`
-}`,
+				}`,
 			...values,
 		);
 	}

@@ -38,11 +38,12 @@ describe("hostinger option blocks", () => {
 		expect(block.optionName.length).toBeGreaterThan(0);
 	});
 
-	it.each(
-		factories,
-	)("%s supplies defaults with no arguments", (_n, factory) => {
-		expect(Object.keys(factory().options).length).toBeGreaterThan(0);
-	});
+	it.each(factories)(
+		"%s supplies defaults with no arguments",
+		(_n, factory) => {
+			expect(Object.keys(factory().options).length).toBeGreaterThan(0);
+		},
+	);
 
 	it.each(factories)("%s lets the caller override a default", (_n, factory) => {
 		const [key] = Object.keys(factory().options);
@@ -55,14 +56,15 @@ describe("hostinger option blocks", () => {
 		expect(factory({ somethingNew: 7 }).options.somethingNew).toBe(7);
 	});
 
-	it.each(
-		factories,
-	)("%s does not share option state between calls", (_n, f) => {
-		const first = f({ leaked: true });
-		const second = f();
-		expect(second.options.leaked).toBeUndefined();
-		expect(first.options.leaked).toBe(true);
-	});
+	it.each(factories)(
+		"%s does not share option state between calls",
+		(_n, f) => {
+			const first = f({ leaked: true });
+			const second = f();
+			expect(second.options.leaked).toBeUndefined();
+			expect(first.options.leaked).toBe(true);
+		},
+	);
 
 	it("gives each factory a distinct option name", () => {
 		const names = factories.map(([, f]) => f().optionName);

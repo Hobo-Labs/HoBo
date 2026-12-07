@@ -134,13 +134,12 @@ describe("refusedAddress", () => {
 		expect(refusedAddress(address)).toBe(reason);
 	});
 
-	it.each([
-		"93.184.216.34",
-		"10.1.2.3",
-		"2606:2800:220:1:248:1893:25c8:1946",
-	])("allows %s", (address) => {
-		expect(refusedAddress(address)).toBeUndefined();
-	});
+	it.each(["93.184.216.34", "10.1.2.3", "2606:2800:220:1:248:1893:25c8:1946"])(
+		"allows %s",
+		(address) => {
+			expect(refusedAddress(address)).toBeUndefined();
+		},
+	);
 
 	it("normalises hosts: lower case, no trailing dot, no IPv6 brackets", () => {
 		expect(normaliseHost("Example.COM.")).toBe("example.com");

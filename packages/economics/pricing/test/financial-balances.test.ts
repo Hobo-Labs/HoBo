@@ -87,23 +87,22 @@ describe("financial balances", () => {
 		});
 	});
 
-	it.each([
-		"missing-used",
-		"invalid-currency",
-		"empty-unit",
-	] as const)("rejects a %s balance", (field) => {
-		const scenario = scenarioWithBalances();
-		const allowance = scenario.state?.allowances[0];
-		const credit = scenario.state?.credits[0];
-		if (!allowance?.used || !credit?.remainingBasis)
-			throw new Error("missing balance fixture");
-		const used = allowance.used;
-		if (field === "missing-used") allowance.used = undefined;
-		if (field === "invalid-currency") credit.remainingBasis.currency = "usd";
-		if (field === "empty-unit") used.unit = "";
-		rehashScenario(scenario);
-		expect(quoteScenario(scenario)).toMatchObject({
-			code: "INVALID_PRICING_INPUT",
-		});
-	});
+	it.each(["missing-used", "invalid-currency", "empty-unit"] as const)(
+		"rejects a %s balance",
+		(field) => {
+			const scenario = scenarioWithBalances();
+			const allowance = scenario.state?.allowances[0];
+			const credit = scenario.state?.credits[0];
+			if (!allowance?.used || !credit?.remainingBasis)
+				throw new Error("missing balance fixture");
+			const used = allowance.used;
+			if (field === "missing-used") allowance.used = undefined;
+			if (field === "invalid-currency") credit.remainingBasis.currency = "usd";
+			if (field === "empty-unit") used.unit = "";
+			rehashScenario(scenario);
+			expect(quoteScenario(scenario)).toMatchObject({
+				code: "INVALID_PRICING_INPUT",
+			});
+		},
+	);
 });

@@ -697,68 +697,74 @@ describe("hobo down is a teardown Delta", () => {
 		"no desired Set",
 		"a different CD estate",
 		"an empty teardown Set",
-	] as const)("reports the active journaled resources when the Camp has %s", async (campState) => {
-		await withProject(HELLO_BINDLE, async (cwd) => {
-			const { runtime, store, fake } = harness(
-				{},
-				{ campFor: () => "dest-camp" },
-			);
-			const directRuntime: YardRuntime = {
-				...runtime,
-				deployment: { kind: "cloud" },
-			};
-			const direct = cliFor(directRuntime);
-			const composed = cliFor(runtime);
-			if (campState !== "no desired Set") {
-				expect((await composed.run(["up", "--json"], { cwd })).exitCode).toBe(
+	] as const)(
+		"reports the active journaled resources when the Camp has %s",
+		async (campState) => {
+			await withProject(HELLO_BINDLE, async (cwd) => {
+				const { runtime, store, fake } = harness(
+					{},
+					{ campFor: () => "dest-camp" },
+				);
+				const directRuntime: YardRuntime = {
+					...runtime,
+					deployment: { kind: "cloud" },
+				};
+				const direct = cliFor(directRuntime);
+				const composed = cliFor(runtime);
+				if (campState !== "no desired Set") {
+					expect((await composed.run(["up", "--json"], { cwd })).exitCode).toBe(
+						0,
+					);
+					if (campState === "an empty teardown Set") {
+						expect(
+							(await composed.run(["down", "--json"], { cwd })).exitCode,
+						).toBe(0);
+					}
+				}
+				expect((await direct.run(["up", "--json"], { cwd })).exitCode).toBe(0);
+				const before = await journal(store);
+				const previousPromotions = fake.calls.filter(
+					(call) => call.port === "promotions.promote",
+				).length;
+				const result = await composed.run(["down", "--json"], { cwd });
+				const envelope = envelopeOf(result.stdout);
+				expect(result.exitCode).toBe(1);
+				expect(envelope).toMatchObject({
+					ok: false,
+					status: "needs-human",
+					code: DELIVERY_REFUSAL.teardownUnverified,
+					data: {
+						destroyed: [],
+						unverifiedResources: ["assets", "service", "sessions"],
+						delivery: {
+							refusal: DELIVERY_REFUSAL.teardownUnverified,
+							passes: 0,
+						},
+					},
+				});
+				expect(
+					envelope.data.progress
+						.filter((e) => e.type === "deployment.TeardownBlocked")
+						.map((e) => e.resourceId),
+				).toEqual(["assets", "service", "sessions"]);
+				expect(await journal(store)).toEqual(before);
+				expect(
+					fake.calls.filter((call) => call.port === "promotions.promote"),
+				).toHaveLength(previousPromotions);
+
+				const tornDown = await direct.run(["down", "--json"], { cwd });
+				expect(tornDown.exitCode).toBe(0);
+				expect(envelopeOf(tornDown.stdout).data.destroyed.sort()).toEqual([
+					"assets",
+					"service",
+					"sessions",
+				]);
+				expect((await composed.run(["down", "--json"], { cwd })).exitCode).toBe(
 					0,
 				);
-				if (campState === "an empty teardown Set") {
-					expect(
-						(await composed.run(["down", "--json"], { cwd })).exitCode,
-					).toBe(0);
-				}
-			}
-			expect((await direct.run(["up", "--json"], { cwd })).exitCode).toBe(0);
-			const before = await journal(store);
-			const previousPromotions = fake.calls.filter(
-				(call) => call.port === "promotions.promote",
-			).length;
-			const result = await composed.run(["down", "--json"], { cwd });
-			const envelope = envelopeOf(result.stdout);
-			expect(result.exitCode).toBe(1);
-			expect(envelope).toMatchObject({
-				ok: false,
-				status: "needs-human",
-				code: DELIVERY_REFUSAL.teardownUnverified,
-				data: {
-					destroyed: [],
-					unverifiedResources: ["assets", "service", "sessions"],
-					delivery: { refusal: DELIVERY_REFUSAL.teardownUnverified, passes: 0 },
-				},
 			});
-			expect(
-				envelope.data.progress
-					.filter((e) => e.type === "deployment.TeardownBlocked")
-					.map((e) => e.resourceId),
-			).toEqual(["assets", "service", "sessions"]);
-			expect(await journal(store)).toEqual(before);
-			expect(
-				fake.calls.filter((call) => call.port === "promotions.promote"),
-			).toHaveLength(previousPromotions);
-
-			const tornDown = await direct.run(["down", "--json"], { cwd });
-			expect(tornDown.exitCode).toBe(0);
-			expect(envelopeOf(tornDown.stdout).data.destroyed.sort()).toEqual([
-				"assets",
-				"service",
-				"sessions",
-			]);
-			expect((await composed.run(["down", "--json"], { cwd })).exitCode).toBe(
-				0,
-			);
-		});
-	});
+		},
+	);
 
 	it("reports only outstanding physical resources belonging to this tenant", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {

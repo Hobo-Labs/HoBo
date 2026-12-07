@@ -69,11 +69,12 @@ describe("@hobo/manifest-profiles re-exports rather than re-declares", () => {
 		expect(RE_EXPORTED.length).toBe(13);
 	});
 
-	it.each(
-		RE_EXPORTED,
-	)("%s is the identical binding, not a copy", (_name, reExported, original) => {
-		expect(reExported).toBe(original);
-	});
+	it.each(RE_EXPORTED)(
+		"%s is the identical binding, not a copy",
+		(_name, reExported, original) => {
+			expect(reExported).toBe(original);
+		},
+	);
 
 	it("instanceof holds across the seam for every error class", () => {
 		expect(() => capability.parseProfileId("not-a-profile-id")).toThrow(
