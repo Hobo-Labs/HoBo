@@ -123,10 +123,25 @@ describe("release OCI app staging", () => {
 		});
 	});
 
+	it("bundles every wrapper entrypoint", () => {
+		for (const [imageId, spec] of Object.entries(RELEASE_OCI_STAGE_SPECS)) {
+			if (!("bundle" in spec) || !spec.bundle || !("wrappers" in spec))
+				continue;
+			for (const wrapper of spec.wrappers ?? [])
+				expect(spec.bundle.entries, `${imageId} ${wrapper.name}`).toContain(
+					wrapper.entrypoint,
+				);
+		}
+	});
+
 	it.each([
 		["hobo-codegen", ["dist/cli.js"], ["@bufbuild/protoc-gen-es"]],
 		["hobo-ci-serve", ["dist/main.js"], undefined],
-		["hobo-cli", ["dist/bin/hobo.js", "dist/bin/hobo-mcp.js"], undefined],
+		[
+			"hobo-cli",
+			["dist/bin/hobo-launcher.js", "dist/bin/hobo.js", "dist/bin/hobo-mcp.js"],
+			undefined,
+		],
 	])("bundles %s from its entry points", (imageId, entries, runtime) => {
 		const spec = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
 			([id]) => id === imageId,

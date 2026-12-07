@@ -13,10 +13,7 @@ interface TestCommandContext {
 	readonly projectDir?: string;
 }
 
-function runInput(
-	emit: (m: string) => void,
-	context: TestCommandContext = {},
-) {
+function runInput(emit: (m: string) => void, context: TestCommandContext = {}) {
 	return {
 		// SAFETY: assertion required at this I/O or test boundary.
 		context: context as never,

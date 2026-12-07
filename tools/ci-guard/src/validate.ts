@@ -233,6 +233,20 @@ function validateE2eContract(
 	}
 }
 
+function withCalledWorkflows(
+	caller: WorkflowFile,
+	workflows: readonly WorkflowFile[],
+): string {
+	const called = [
+		...caller.content.matchAll(
+			/^\s+uses:\s*\.\/\.github\/workflows\/([^\s@]+\.ya?ml)\s*$/gmu,
+		),
+	]
+		.map((match) => findWorkflow(workflows, match[1] ?? "")?.content)
+		.filter((content): content is string => content !== undefined);
+	return [caller.content, ...new Set(called)].join("\n");
+}
+
 function validateWorkflowFiles(
 	contract: CiFabricContract,
 	workflows: readonly WorkflowFile[],
@@ -256,7 +270,7 @@ function validateWorkflowFiles(
 
 	if (hoboCi) {
 		validateHoboCiWorkflow(
-			hoboCi.content,
+			withCalledWorkflows(hoboCi, workflows),
 			workflows.filter((file) => file.name.startsWith(LANE_FILE_PREFIX)),
 			violations,
 		);
@@ -279,9 +293,7 @@ function laneEvents(lanes: readonly WorkflowFile[], id: string): string[] {
 	if (text === undefined) return [];
 	try {
 		const events: unknown = JSON.parse(text).events;
-		return Array.isArray(events)
-			? events.map(String)
-			: [];
+		return Array.isArray(events) ? events.map(String) : [];
 	} catch {
 		return [];
 	}
