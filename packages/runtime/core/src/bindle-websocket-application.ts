@@ -2,7 +2,9 @@
 import { types } from "node:util";
 import {
 	type AsyncComponentStart,
+	claimStartedAsyncComponent,
 	isStartedAsyncComponentForHost,
+	retireStartedAsyncComponent,
 } from "./bindle-async-component.js";
 import {
 	type BindleWebSocketAsyncComponent,
@@ -56,7 +58,7 @@ export function bindStartedWebSocketApplication(
 		return { status: "unverified-start" } as const;
 	const value = start.value;
 	if (typeof value !== "object" || value === null || types.isProxy(value)) {
-		host.retire();
+		retireStartedAsyncComponent(start);
 		return { status: "invalid-handler" } as const;
 	}
 	const canonical = Object.getOwnPropertyDescriptor(value, handlerName);
@@ -68,10 +70,21 @@ export function bindStartedWebSocketApplication(
 			alias !== undefined &&
 			canonical.value !== alias.value)
 	) {
-		host.retire();
+		retireStartedAsyncComponent(start);
 		return { status: "invalid-handler" } as const;
 	}
 	const handler: WebSocketComponentHandler = canonical?.value ?? alias?.value;
+	if (!claimStartedAsyncComponent(start, host.wit))
+		return { status: "busy" } as const;
+	if (
+		!host.linkRetirement(
+			() => retireStartedAsyncComponent(start),
+			() => isStartedAsyncComponentForHost(start, host.wit),
+		)
+	) {
+		retireStartedAsyncComponent(start);
+		return { status: "unknown" } as const;
+	}
 	try {
 		const callbacks = createWebSocketComponentCallbacks(
 			host,
@@ -80,7 +93,7 @@ export function bindStartedWebSocketApplication(
 		);
 		return { status: "started", handler, callbacks } as const;
 	} catch {
-		host.retire();
+		retireStartedAsyncComponent(start);
 		return { status: "invalid-handler" } as const;
 	}
 }

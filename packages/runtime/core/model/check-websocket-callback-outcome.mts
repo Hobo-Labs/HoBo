@@ -198,6 +198,57 @@ try {
 			"WebSocketCompositionBound",
 		);
 	}
+	const ports = readFileSync(join(root, "WebSocketCompositePorts.tla"), "utf8");
+	const portsConfig = readFileSync(
+		join(root, "WebSocketCompositePorts.cfg"),
+		"utf8",
+	);
+	check(
+		"WebSocketCompositePorts",
+		ports,
+		portsConfig,
+		undefined,
+		"WebSocketCompositePorts",
+	);
+	for (const [name, before, after, invariant] of [
+		[
+			"StaleStore",
+			String.raw`/\ tokenSocket = socketEpoch /\ tokenStore = storeEpoch`,
+			String.raw`/\ tokenSocket = socketEpoch`,
+			"CurrentAtBind",
+		],
+		[
+			"RestartStore",
+			String.raw`/\ storeEpoch = 1 /\ ~bound /\ storeLive`,
+			String.raw`/\ storeEpoch = 1 /\ storeLive`,
+			"StableAfterBind",
+		],
+		[
+			"PartialRetire",
+			String.raw`/\ socketLive' = FALSE /\ storeLive' = FALSE`,
+			String.raw`/\ socketLive' = FALSE /\ storeLive' = storeLive`,
+			"CohortRetired",
+		],
+	] as const) {
+		if (ports.split(before).length !== 2)
+			throw new Error("composite ports mutation target changed");
+		check(
+			`WebSocketPorts${name}Mutation`,
+			ports.replace(before, after),
+			portsConfig,
+			invariant,
+			"WebSocketCompositePorts",
+		);
+	}
+	for (const witness of ["WitnessBound", "WitnessRetired"]) {
+		check(
+			`WebSocketPorts${witness}`,
+			ports,
+			`${portsConfig}\nINVARIANT ${witness}\n`,
+			witness,
+			"WebSocketCompositePorts",
+		);
+	}
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }

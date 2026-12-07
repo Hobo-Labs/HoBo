@@ -290,6 +290,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/WebSocketDispatcherBound.cfg",
 			"packages/runtime/core/model/WebSocketCompositionBound.tla",
 			"packages/runtime/core/model/WebSocketCompositionBound.cfg",
+			"packages/runtime/core/model/WebSocketCompositePorts.tla",
+			"packages/runtime/core/model/WebSocketCompositePorts.cfg",
 			"packages/providers/iac/alchemy-rivet/model/NativeDurableKv.tla",
 			"packages/providers/iac/alchemy-rivet/model/NativeDurableKv.cfg",
 			"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
