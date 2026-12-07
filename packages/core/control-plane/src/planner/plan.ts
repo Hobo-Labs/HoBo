@@ -1,10 +1,11 @@
 import type { HoboManifest } from "@hobo/bindles";
+import type { JsonObject } from "@hobo/core";
 import {
 	BudgetPolicyError,
 	canonicalBudgetPolicyJson,
 	parseBudgetPolicy,
 } from "@hobo/core";
-import type { JsonBag, JsonObject } from "@hobo/core/json";
+import type { JsonBag } from "@hobo/core/json";
 import type {
 	CapabilityProfileRegistry,
 	CapabilityRequirement,

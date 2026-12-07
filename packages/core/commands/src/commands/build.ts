@@ -9,7 +9,7 @@ import {
 	FREIGHT_MANIFEST_SCHEMA,
 	FreightManifestRecordSchema,
 } from "@hobo/cd-core";
-import type { JsonObject } from "@hobo/core/json";
+import type { JsonObject } from "@hobo/core";
 import { BuildError, remediationFor } from "../build/errors.js";
 import type {
 	ArtifactKind as BuildArtifactKind,

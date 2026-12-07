@@ -9,7 +9,7 @@ import {
 	parseManifest,
 	serializeManifest,
 } from "@hobo/bindles";
-import type { JsonObject } from "@hobo/core/json";
+import type { JsonObject } from "@hobo/core";
 import { stubResult } from "../cloud/stub.js";
 import type { CommandModule } from "../shell/registry.js";
 

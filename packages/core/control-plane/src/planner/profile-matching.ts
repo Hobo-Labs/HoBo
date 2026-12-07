@@ -1,5 +1,6 @@
 import type { BindleRequirements } from "@hobo/bindles";
-import type { JsonBag, JsonObject, JsonValue } from "@hobo/core/json";
+import type { JsonObject, JsonValue } from "@hobo/core";
+import type { JsonBag } from "@hobo/core/json";
 import {
 	BINDING_UNAVAILABLE_REMEDIATION,
 	type BindingResolvedEvent,

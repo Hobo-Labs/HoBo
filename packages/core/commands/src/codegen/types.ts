@@ -1,4 +1,4 @@
-import type { JsonObject } from "@hobo/core/json";
+import type { JsonObject } from "@hobo/core";
 
 export type {
 	CodegenArtifact,

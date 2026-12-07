@@ -11,12 +11,8 @@ import {
 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type BindleDefinition, bindle } from "@hobo/bindles";
-import {
-	isJsonObject,
-	isJsonString,
-	type JsonValue,
-	parseJsonValue,
-} from "@hobo/core/json";
+import type { JsonValue } from "@hobo/core";
+import { isJsonObject, isJsonString, parseJsonValue } from "@hobo/core/json";
 import { textDigest } from "ts-autocode-grounding";
 import { sha256Bytes } from "../build/events.js";
 import { parseBuildManifest } from "../build/parse.js";

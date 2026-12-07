@@ -2,7 +2,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { create } from "@bufbuild/protobuf";
-import { isJsonObject, type JsonValue } from "@hobo/core/json";
+import type { JsonValue } from "@hobo/core";
+import { isJsonObject } from "@hobo/core/json";
 import {
 	pascalCase,
 	stableStringify,
