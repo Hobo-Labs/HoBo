@@ -61,6 +61,10 @@ describe("notification component host", () => {
 				...accepted(input.attemptId),
 				receipt: "🌍".repeat(100),
 			}),
+			async (input: ReturnType<typeof request>) => ({
+				...accepted(input.attemptId),
+				receipt: "\ud800",
+			}),
 		]) {
 			const host = createNotificationWitHost({ send }, options);
 			expect(await host.send(request())).toEqual({
