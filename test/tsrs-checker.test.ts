@@ -55,9 +55,9 @@ describe("tsrs mutation checker", () => {
 		expect(importers.get("/r/d.ts")?.size).toBe(0);
 	});
 
-	it("treats mirror files of a live process as in use", () => {
-		expect(isStale(`__tsrs${process.pid}__x.ts`)).toBe(false);
-		expect(isStale("__tsrs2147483646__x.ts")).toBe(true);
-		expect(isStale("x.ts")).toBe(false);
+	it("treats the mirror of a live process as in use", () => {
+		expect(isStale(`tsrs-${process.pid}`)).toBe(false);
+		expect(isStale("tsrs-2147483646")).toBe(true);
+		expect(isStale("backup-1")).toBe(false);
 	});
 });

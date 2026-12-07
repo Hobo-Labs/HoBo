@@ -1,9 +1,12 @@
 import { execFile } from "node:child_process";
 import {
+	copyFileSync,
+	existsSync,
 	mkdirSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -93,7 +96,7 @@ export function importersOf(
 }
 
 export function isStale(name: string): boolean {
-	const pid = /^__tsrs(\d+)/.exec(name)?.[1];
+	const pid = /^tsrs-(\d+)$/.exec(name)?.[1];
 	if (pid === undefined) return false;
 	try {
 		process.kill(Number(pid), 0);
@@ -103,18 +106,24 @@ export function isStale(name: string): boolean {
 	}
 }
 
+export function packageDirOf(file: string, top: string): string | undefined {
+	for (let dir = dirname(file); dir.startsWith(top); dir = dirname(dir))
+		if (existsSync(join(dir, "package.json"))) return dir;
+	return undefined;
+}
+
 type Options = StrykerOptions & { tsconfigFile?: string };
 
 export class TsrsChecker {
 	static inject = tokens(commonTokens.logger, commonTokens.options);
-	private readonly tag = `__tsrs${process.pid}`;
+	private readonly top = resolve(".");
+	private readonly scratch = resolve(".stryker-tmp");
+	private readonly root = join(this.scratch, `tsrs-${process.pid}`);
 	private readonly tsconfig: string;
+	private readonly logger: Logger;
 	private sources = new Map<string, string>();
 	private importers = new Map<string, Set<string>>();
 	private readonly written = new Set<string>();
-	private readonly mirror = new Set<string>();
-
-	private readonly logger: Logger;
 
 	constructor(logger: Logger, options: Options) {
 		this.logger = logger;
@@ -136,28 +145,36 @@ export class TsrsChecker {
 				(f) =>
 					f.endsWith(".ts") &&
 					!f.endsWith(".d.ts") &&
-					!f.includes("/node_modules/"),
+					!f.includes("/node_modules/") &&
+					f.startsWith(this.top),
 			);
-		for (const dir of new Set(files.map((f) => dirname(f))))
-			for (const name of readdirSync(dir))
-				if (isStale(name)) rmSync(join(dir, name), { force: true });
 		this.sources = new Map(files.map((f) => [f, readFileSync(f, "utf8")]));
-		process.once("exit", () => void this.dispose());
+		this.importers = importersOf(this.sources);
+		if (existsSync(this.scratch))
+			for (const name of readdirSync(this.scratch))
+				if (isStale(name))
+					rmSync(join(this.scratch, name), { recursive: true, force: true });
+		process.once("exit", () => this.removeMirror());
 		for (const signal of ["SIGINT", "SIGTERM"] as const)
 			process.once(signal, () => {
-				void this.dispose();
+				this.removeMirror();
 				process.exit(1);
 			});
-		this.importers = importersOf(this.sources);
+		for (const dir of new Set(files.map((f) => packageDirOf(f, this.top)))) {
+			if (dir === undefined) continue;
+			const copy = this.mirrorOf(dir);
+			mkdirSync(copy, { recursive: true });
+			copyFileSync(join(dir, "package.json"), join(copy, "package.json"));
+			if (existsSync(join(dir, "node_modules")))
+				symlinkSync(
+					join(dir, "node_modules"),
+					join(copy, "node_modules"),
+					"dir",
+				);
+		}
 		for (const [file, text] of this.sources) {
-			const copy = join(dirname(file), this.pristine(file));
-			writeFileSync(
-				copy,
-				rewriteImports(file, text, (t) =>
-					this.sources.has(t) ? this.pristine(t) : undefined,
-				),
-			);
-			this.mirror.add(copy);
+			mkdirSync(dirname(this.mirrorOf(file)), { recursive: true });
+			writeFileSync(this.mirrorOf(file), text);
 		}
 		const errors = await this.compile([]);
 		if (errors.size > 0)
@@ -165,7 +182,7 @@ export class TsrsChecker {
 				`tsrs found errors in the unmutated program: ${[...errors.values()].flat().join("\n")}`,
 			);
 		this.logger.info(
-			`tsrs checker ready: ${this.sources.size} source files mirrored`,
+			`tsrs checker ready: ${this.sources.size} source files mirrored in ${relative(this.top, this.root)}`,
 		);
 	}
 
@@ -198,30 +215,26 @@ export class TsrsChecker {
 	}
 
 	dispose(): Promise<void> {
-		this.clean();
-		for (const file of this.mirror) rmSync(file, { force: true });
-		this.mirror.clear();
+		this.removeMirror();
 		return Promise.resolve();
 	}
 
-	private pristine(file: string): string {
-		return `${this.tag}__${basename(file)}`;
+	private removeMirror(): void {
+		rmSync(this.root, { recursive: true, force: true });
+	}
+
+	private mirrorOf(file: string): string {
+		return join(this.root, relative(this.top, file));
 	}
 
 	private variant(id: string, file: string): string {
-		return `${this.tag}m${id}__${basename(file)}`;
-	}
-
-	private write(file: string, text: string): string {
-		writeFileSync(file, text);
-		this.written.add(file);
-		return file;
+		return `m${id}__${basename(file)}`;
 	}
 
 	private async compile(
 		mutants: readonly Mutant[],
 	): Promise<Map<string, string[]>> {
-		const roots = [...this.mirror];
+		const roots = [...this.sources.keys()].map((f) => this.mirrorOf(f));
 		const owner = new Map<string, string>();
 		for (const mutant of mutants) {
 			const file = resolve(mutant.fileName);
@@ -229,23 +242,22 @@ export class TsrsChecker {
 			for (const member of closure) {
 				const source = this.sources.get(member) ?? "";
 				const text = member === file ? applyMutant(source, mutant) : source;
-				const copy = this.write(
-					join(dirname(member), this.variant(mutant.id, member)),
+				const copy = join(
+					dirname(this.mirrorOf(member)),
+					this.variant(mutant.id, member),
+				);
+				writeFileSync(
+					copy,
 					rewriteImports(member, text, (t) =>
-						closure.has(t)
-							? this.variant(mutant.id, t)
-							: this.sources.has(t)
-								? this.pristine(t)
-								: undefined,
+						closure.has(t) ? this.variant(mutant.id, t) : undefined,
 					),
 				);
+				this.written.add(copy);
 				roots.push(copy);
 				owner.set(copy, mutant.id);
 			}
 		}
-		const dir = join(dirname(this.tsconfig), `${this.tag}-${Date.now()}`);
-		mkdirSync(dir, { recursive: true });
-		const config = join(dir, "tsconfig.json");
+		const config = join(this.root, "tsconfig.json");
 		writeFileSync(
 			config,
 			JSON.stringify({ extends: this.tsconfig, files: roots }),
@@ -254,9 +266,7 @@ export class TsrsChecker {
 			const out = await run(
 				TSRS,
 				["-p", config, "--noEmit", "--pretty", "false"],
-				{
-					maxBuffer: 1 << 26,
-				},
+				{ maxBuffer: 1 << 26 },
 			).then(
 				(r) => r.stdout,
 				(e: { stdout?: string; code?: number }) => {
@@ -268,20 +278,14 @@ export class TsrsChecker {
 			for (const line of out.split("\n")) {
 				const match = DIAGNOSTIC.exec(line);
 				if (match === null) continue;
-				const file = resolve(match[1] ?? "");
-				const id = owner.get(file) ?? "";
+				const id = owner.get(resolve(match[1] ?? "")) ?? "";
 				errors.set(id, [...(errors.get(id) ?? []), line]);
 			}
 			return errors;
 		} finally {
-			rmSync(dir, { recursive: true, force: true });
-			this.clean();
+			for (const file of this.written) rmSync(file, { force: true });
+			this.written.clear();
 		}
-	}
-
-	private clean(): void {
-		for (const file of this.written) rmSync(file, { force: true });
-		this.written.clear();
 	}
 }
 
