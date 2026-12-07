@@ -46,26 +46,30 @@ export class SqliteProviderMissingError extends Error {
 	}
 }
 
-let installed: SqliteProvider | undefined;
+declare global {
+	var hoboSqliteProvider: SqliteProvider | undefined;
+}
 
 export function installSqliteProvider(
 	provider: SqliteProvider,
 	options: { readonly ifAbsent?: boolean } = {},
 ): SqliteProvider {
+	const installed = globalThis.hoboSqliteProvider;
 	if (options.ifAbsent && installed) return installed;
-	installed = provider;
+	globalThis.hoboSqliteProvider = provider;
 	return provider;
 }
 
 export function installedSqliteProvider(): SqliteProvider | undefined {
-	return installed;
+	return globalThis.hoboSqliteProvider;
 }
 
 export function uninstallSqliteProvider(): void {
-	installed = undefined;
+	globalThis.hoboSqliteProvider = undefined;
 }
 
 export function sqliteProvider(): SqliteProvider {
+	const installed = globalThis.hoboSqliteProvider;
 	if (!installed) throw new SqliteProviderMissingError();
 	return installed;
 }
