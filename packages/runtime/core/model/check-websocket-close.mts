@@ -128,7 +128,11 @@ try {
 		"PassBound",
 		"WebSocketCloseQueue",
 	);
-	for (const witness of ["WitnessResume", "WitnessArrivalDuringFlush"])
+	for (const witness of [
+		"WitnessResume",
+		"WitnessArrivalDuringFlush",
+		"WitnessOverflow",
+	])
 		check(
 			`WebSocketCloseQueue${witness}`,
 			queueSource,
