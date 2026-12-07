@@ -2,27 +2,7 @@
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { z } from "zod";
-
-import { replayOrRun } from "../lib/check-verdict.mts";
-
-const DomainBoundaryReport = z.object({
-	checkedFiles: z.array(z.string()),
-	checkedModels: z.array(z.string()),
-	violations: z.array(
-		z.object({
-			file: z.string(),
-			rule: z.enum([
-				"domain-no-raw-io",
-				"domain-no-secret-fields",
-				"domain-no-host-layer-import",
-				"domain-verify-required",
-				"domain-story-required",
-			]),
-			message: z.string(),
-		}),
-	),
-});
+import { domainBoundariesVerdict, replayLane } from "../lib/lane-verdicts.mts";
 
 const rootArg = process.argv
 	.slice(2)
@@ -33,19 +13,12 @@ const rootDir =
 		? join(dirname(fileURLToPath(import.meta.url)), "..", "..")
 		: resolve(rootArg);
 
-const report = await replayOrRun(
-	rootDir,
-	"domain-boundaries",
-	["node_modules/typescript/package.json"],
-	[],
-	DomainBoundaryReport,
-	async () => {
-		const { checkDomainBoundaries } = await import(
-			"../lib/domain-boundaries-scan.mts"
-		);
-		return checkDomainBoundaries(rootDir);
-	},
-);
+const report = await replayLane(rootDir, domainBoundariesVerdict, async () => {
+	const { checkDomainBoundaries } = await import(
+		"../lib/domain-boundaries-scan.mts"
+	);
+	return checkDomainBoundaries(rootDir);
+});
 
 if (report.violations.length === 0) {
 	console.log(

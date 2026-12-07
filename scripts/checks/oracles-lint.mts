@@ -3,22 +3,15 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Rendered, replayOrRun } from "../lib/check-verdict.mts";
+import { oraclesVerdict, replayLane } from "../lib/lane-verdicts.mts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PACKAGES =
 	"packages/{ci/core,core/commands,core/control-plane,economics/dispatcher}";
 
-const verdict = await replayOrRun(
+const verdict = await replayLane(
 	root,
-	"oracles",
-	[
-		"node_modules/eslint/package.json",
-		"node_modules/@tanstack/eslint-plugin-oracles/package.json",
-		"node_modules/@typescript-eslint/parser/package.json",
-	],
-	process.argv.slice(2),
-	Rendered,
+	oraclesVerdict(process.argv.slice(2)),
 	() => {
 		const result = spawnSync(
 			join(root, "node_modules", ".bin", "eslint"),
