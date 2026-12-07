@@ -3,6 +3,10 @@ import { types } from "node:util";
 import { compileBindleDocumentGrants } from "@hobo/data-core";
 import { AlchemyIacError, type BindleForAlchemy } from "@hobo/iac-alchemy";
 import { compileBindleBucketGrants } from "@hobo/runtime-core/bindle-bucket-grants";
+import {
+	type BindleExternalClaim,
+	createBindleExternalScope,
+} from "@hobo/runtime-core/bindle-external-host";
 import { compileBindleJobGrants } from "@hobo/runtime-core/bindle-job-grants";
 import {
 	type BindleJobClaim,
@@ -111,6 +115,7 @@ export interface RivetBindleMessagingOptions
 			readonly transport: RivetJobTransport;
 		},
 	) => boolean;
+	readonly verifyExternal?: (claim: BindleExternalClaim) => boolean;
 	readonly documents?: readonly RivetDocumentRecordBinding[];
 	readonly kv?: readonly RivetKvRecordBinding[];
 	readonly buckets?: readonly RivetBucketRecordBinding[];
@@ -128,6 +133,7 @@ export interface RivetBindleMessagingOptions
 		buckets: RivetBindleBucketHost,
 		jobs: ReturnType<typeof createBindleJobWitHost>,
 		schedules: ReturnType<typeof createBindleSchedulerWitHost>,
+		externals: ReturnType<typeof createBindleExternalScope>,
 	) => (request: Request) => Response | Promise<Response>;
 }
 
@@ -157,6 +163,7 @@ export interface RivetTopiclessMessagingOptions
 		buckets: RivetBindleBucketHost,
 		jobs: ReturnType<typeof createBindleJobWitHost>,
 		schedules: ReturnType<typeof createBindleSchedulerWitHost>,
+		externals: ReturnType<typeof createBindleExternalScope>,
 	) => (request: Request) => Response | Promise<Response>;
 }
 
@@ -186,12 +193,14 @@ export interface RivetBindleMessagingApplication<
 	readonly buckets: RivetBindleBucketHost;
 	readonly jobs: ReturnType<typeof createBindleJobWitHost>;
 	readonly schedules: ReturnType<typeof createBindleSchedulerWitHost>;
+	readonly externals: ReturnType<typeof createBindleExternalScope>;
 }
 export interface RivetBindleMessagingCapture {
 	readonly bindleName: string;
 	readonly applicationName: string;
 	readonly environmentDigest?: string;
 	readonly topics: ReturnType<typeof compileBindleTopicGrants>;
+	readonly externals: readonly BindleExternalClaim[];
 	readonly documents: readonly RivetDocumentRecordBinding[];
 	readonly kv: readonly RivetKvRecordBinding[];
 	readonly buckets: readonly RivetBucketRecordBinding[];
@@ -236,6 +245,8 @@ export function inspectRivetBindleMessagingApplication(
 			!everyBounded(captured.documents, isRivetDocumentRecordBinding) ||
 			!everyBounded(captured.kv, isRivetKvRecordBinding) ||
 			!everyBounded(captured.buckets, isRivetBucketRecordBinding) ||
+			input.externals.claims !== captured.externals ||
+			!input.externals.available() ||
 			!everyBounded(captured.jobs, (entry) => isRivetJobBinding(entry.job)) ||
 			!everyBounded(captured.schedules, (entry) =>
 				isRivetSchedulerBinding(entry.scheduler),
@@ -397,6 +408,7 @@ export function createRivetBindleMessagingApplication(
 			"verifyJob",
 			"schedules",
 			"verifySchedule",
+			"verifyExternal",
 		],
 	);
 	if (
@@ -428,6 +440,7 @@ export function createRivetBindleMessagingApplication(
 		verifyJob,
 		schedules = [],
 		verifySchedule,
+		verifyExternal,
 		documents = [],
 		kv = [],
 		buckets = [],
@@ -497,6 +510,14 @@ export function createRivetBindleMessagingApplication(
 	]);
 	const bindleName = topicOptions.bindle.bindleName;
 	const applicationName = topicOptions.bindle.applicationName;
+	const externals = createBindleExternalScope(topicOptions.bindle, {
+		verify: verifyExternal ?? (() => false),
+	});
+	if (
+		externals.claims.length > 0 &&
+		(typeof verifyExternal !== "function" || types.isProxy(verifyExternal))
+	)
+		return invalid();
 	const scheduleGrants = compileBindleScheduleGrants(topicOptions.bindle);
 	if (
 		!Array.isArray(schedules) ||
@@ -890,6 +911,7 @@ export function createRivetBindleMessagingApplication(
 			environmentDigest,
 		});
 		const resourcesValid = () =>
+			externals.available() &&
 			everyBounded(capturedDocuments, isRivetDocumentRecordBinding) &&
 			everyBounded(capturedKv, isRivetKvRecordBinding) &&
 			everyBounded(capturedBuckets, isRivetBucketRecordBinding) &&
@@ -927,6 +949,7 @@ export function createRivetBindleMessagingApplication(
 					bucketHost,
 					jobsHost,
 					schedulesHost,
+					externals,
 				]);
 				if (
 					isRivetAsyncResult(handler) ||
@@ -957,6 +980,7 @@ export function createRivetBindleMessagingApplication(
 					bucketHost,
 					jobsHost,
 					schedulesHost,
+					externals,
 				),
 		});
 	}
@@ -968,11 +992,13 @@ export function createRivetBindleMessagingApplication(
 		buckets: bucketHost,
 		jobs: jobsHost,
 		schedules: schedulesHost,
+		externals,
 	});
 	const capture = {
 		bindleName,
 		applicationName,
 		topics: topicGrants,
+		externals: externals.claims,
 		documents: Object.freeze(capturedDocuments),
 		kv: Object.freeze(capturedKv),
 		buckets: Object.freeze(capturedBuckets),
