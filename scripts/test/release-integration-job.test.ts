@@ -275,7 +275,11 @@ describe("release integration pull-request and merge-queue lane", () => {
 		);
 		assert.equal(entry.needs[0], "relay-release-hobo-integration");
 		assert.deepEqual(job(train, "relay-release-hobo-integration").with, {
-			os: "linux",
+			blacksmith: "blacksmith-2vcpu-ubuntu-2404",
+			depot: "depot-ubuntu-24.04",
+			starsling: "starsling-ubuntu-24.04-2",
+			latchkey: "latchkey-small",
+			groundbox: "groundbox-2vcpu",
 		});
 		assert.equal(entry.timeout, 40);
 		assert.deepEqual(entry.shards, []);
