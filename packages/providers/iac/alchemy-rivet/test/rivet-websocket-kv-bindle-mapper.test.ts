@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
+import { create } from "@bufbuild/protobuf";
 import { bindle, sessionReplay } from "@hobo/bindles";
 import {
 	alchemyTarget,
@@ -23,6 +24,16 @@ import {
 	createIacFinancialServices,
 	type IacFinancialServicesOptions,
 } from "../../../../economics/broker/src/iac-financial-services.js";
+import {
+	BudgetLedgerSnapshotSchema,
+	BudgetProviderAccountSchema,
+	createSqliteBudgetAdmissionAuthority,
+	HostingPolicyProofSchema,
+	hostingQuoteDigest,
+	IacTargetLiabilityEvidenceSchema,
+} from "../../../../economics/broker/src/index.js";
+import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.js";
+import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.js";
 import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
 import {
 	makeScenario,
@@ -375,6 +386,229 @@ it("assesses and routes the mapped shared object with unknown or supplied pricin
 		rmSync(directory, { recursive: true, force: true });
 	}
 });
+
+it.each([
+	true,
+	false,
+])("enforces a supplied budget before running the shared object (allowed: %s)", async (allowed) => {
+	const { definition, mappers } = setup();
+	const directory = mkdtempSync(join(tmpdir(), "hobo-websocket-budget-"));
+	const previous = process.env.ALCHEMY_HOME;
+	process.env.ALCHEMY_HOME = join(directory, "auth");
+	const now = "2026-01-02T00:00:00Z";
+	const end = "2026-01-31T23:59:59Z";
+	const limit = allowed ? 3_000_000 : 500_000;
+	const authority = createSqliteBudgetAdmissionAuthority({
+		path: join(directory, "budget.sqlite"),
+		now: () => now,
+		iacPricedSettlementTrust: { verify: () => false },
+		snapshot: create(BudgetLedgerSnapshotSchema, {
+			identity: {
+				tenantId: "tenant-a",
+				budgetId: "hosting",
+				periodId: "2026-01",
+				policyRevision: "r1",
+			},
+			limitMicros: limit,
+			observedAt: "2026-01-01T00:00:00Z",
+			validUntil: end,
+			providerAccounts: [
+				create(BudgetProviderAccountSchema, {
+					providerAccountId: "account-a",
+					limitMicros: limit,
+				}),
+			],
+		}),
+	});
+	const routeAuthority = createSqliteIacRouteAuthority({
+		path: join(directory, "route.sqlite"),
+		verifyOperation: () => true,
+	});
+	let effects = 0;
+	let reservedAtEffect = -1;
+	try {
+		const providers = Layer.effect(
+			Providers,
+			Provider.collection([DurableObjectResource]),
+		).pipe(
+			Layer.provide(
+				Provider.succeed(DurableObjectResource, {
+					reconcile: () =>
+						Effect.sync(() => {
+							effects++;
+							reservedAtEffect = authority.read(now).reservedMicros;
+							return {
+								name: "websocket",
+								pool: "pool",
+								endpoint: "https://example.test",
+								namespace: "test",
+								token: undefined,
+							};
+						}),
+					delete: () => Effect.void,
+				}),
+			),
+		);
+		const stack = Stack(
+			"SocketApp",
+			{ providers, state: inMemoryState() },
+			mapBindleToAlchemy(definition, mappers, {
+				assessRequirements: () => ({ status: "supported" }),
+			}).pipe(Effect.map(() => ({}))),
+		);
+		const scenario = makeScenario({
+			charges: [perUnitCharge("runtime", "minute", "0.25")],
+			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+		});
+		const product = scenario.catalog?.products[0];
+		const agreement = scenario.state?.agreements[0];
+		const candidate = scenario.candidate[0];
+		if (!product || !agreement || !candidate)
+			throw new Error("pricing fixture incomplete");
+		product.id = "actor";
+		product.providerId = "rivet";
+		agreement.productId = "actor";
+		candidate.productRef = "actor";
+		rehashScenario(scenario);
+		const financial = createIacFinancialServices({
+			authority,
+			now: () => now,
+			verifyLiability: () => true,
+			pricing: {
+				modelId: "terms",
+				revision: "1",
+				scenario,
+				bindings: [{ resourceId: "websocket", candidateIndex: 0 }],
+			},
+			issueLiability: ({ inventory, priced }) =>
+				create(IacTargetLiabilityEvidenceSchema, {
+					evidenceRef: "bound:1",
+					targetId: inventory.targetId,
+					tenantId: inventory.tenantId,
+					planDigest: inventory.planDigest,
+					inventoryHash: priced.inventoryHash,
+					modelHash: priced.modelHash,
+					quoteHash: priced.quote.quoteHash,
+					maximumMicrosExact: 1_500_000n,
+					observedAt: "2026-01-01T00:00:00Z",
+					validUntil: end,
+					providerAccounts: [
+						{ providerAccountId: "account-a", liabilityMicros: 1_500_000 },
+					],
+				}),
+			authorize: ({ requestDigest, quote, identity }) => ({
+				gate: { effect: "allow", reasons: [], events: [] },
+				proof: create(HostingPolicyProofSchema, {
+					requestDigest,
+					quoteId: quote.quoteId,
+					quoteDigest: hostingQuoteDigest(quote),
+					identity,
+					effect: "allow",
+					policyHash: "policy:1",
+					evidenceRef: "gate:1",
+					obligationsSatisfied: true,
+				}),
+			}),
+		});
+		const route = createDirectRoutePort({
+			authority: routeAuthority,
+			hashInventory: (plan: Parameters<typeof financial.assess>[0]) => {
+				const hash = financial.assess(plan).inventoryHash;
+				if (!hash) throw new Error("inventory hash missing");
+				return hash;
+			},
+		});
+		const provider = createAlchemyIacProvider({
+			stack,
+			stateOwnership: testStateOwnership,
+			runtimeLayer: Alchemist.layer(),
+			runtimeDirectory: join(directory, "runtime"),
+			financial,
+			route,
+			resolveRoute: ({ requestId }) => ({
+				requestId: requestId ?? "request-1",
+				operation: {
+					operationId: `sha256:${"f".repeat(64)}`,
+					authorization: "host:proof",
+				},
+			}),
+			composite: {
+				proofRef: "host:source",
+				environmentDigest: `sha256:${"c".repeat(64)}`,
+				sourceRequirements: [
+					{
+						resourceId: "websocket",
+						resourceType: "Rivet.DurableObject",
+						bindleName: "chat",
+						applicationName: "websocket",
+						sourceKind: "rivet-native-websocket",
+						sourcePath: "/src/chat.ts",
+					},
+				],
+				verifyEnvironment: () => true,
+				verifyPlan: ({ sourceClaims, effects: observed }) =>
+					sourceClaims.length === 1 &&
+					observed.some(
+						(effect) => effect.type === "host-attested-runtime-effect",
+					),
+			},
+			target: alchemyTarget({
+				targetId: "yard",
+				tenantId: "tenant-a",
+				stackName: "SocketApp",
+				stage: "test",
+				programResourceId: "app",
+				sourceDigest: `sha256:${"b".repeat(64)}`,
+				inventoryEvidenceRef: "inventory:1",
+				resources: [
+					{
+						resourceId: "websocket",
+						resourceType: "Rivet.DurableObject",
+						providerId: "rivet",
+						providerAccountRef: "account-a",
+						productId: "actor",
+					},
+				],
+			}),
+		});
+		const program = {
+			programId: "app",
+			deploymentId: "d",
+			resourceId: "app",
+			provider: "rivet",
+			driver: "external",
+			action: "apply" as const,
+			stackName: "SocketApp",
+			operationGeneration: "generation-1",
+		};
+		const assessment = await provider.assessPricing(program);
+		expect(assessment).toMatchObject({
+			quote: { ok: true },
+			admissionPath: { kind: "bounded-budget" },
+		});
+		if (allowed) {
+			const result = await provider.applyWithAdmission(program, "request-1");
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "allowed", reservation: "held" },
+			});
+			expect(effects).toBe(1);
+			expect(reservedAtEffect).toBe(1_500_000);
+		} else {
+			await expect(
+				provider.applyWithAdmission(program, "request-1"),
+			).rejects.toMatchObject({ admission: { status: "denied" } });
+			expect(effects).toBe(0);
+			expect(authority.read(now).reservedMicros).toBe(0);
+		}
+	} finally {
+		authority.close();
+		routeAuthority.close();
+		if (previous === undefined) delete process.env.ALCHEMY_HOME;
+		else process.env.ALCHEMY_HOME = previous;
+		rmSync(directory, { recursive: true, force: true });
+	}
+}, 30_000);
 
 it("rejects changed key-value grants", () => {
 	const { definition, mappers } = setup();
