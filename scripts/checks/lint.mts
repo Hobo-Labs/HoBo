@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { reachRemedy } from "../lib/base-ref.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import {
+	defaultLintCacheDir,
 	type EngineRun,
 	runEngine,
 	workingTreeContentIds,
@@ -92,8 +93,7 @@ const staged = args.includes("--staged");
 const base = flag("base");
 const cacheDir = args.includes("--no-cache")
 	? undefined
-	: (process.env.HOBO_LINT_CACHE_DIR ??
-		path.join(root, "node_modules", ".cache", "hobo-lint"));
+	: (process.env.HOBO_LINT_CACHE_DIR ?? defaultLintCacheDir(root));
 
 const scope = args.includes("--here")
 	? path.relative(root, process.cwd()).split(path.sep).join("/")
@@ -119,7 +119,7 @@ const runs: EngineRun[] = await Promise.all(
 	engineNames.map((name) => {
 		const create = ENGINES.get(name);
 		if (create === undefined) throw new Error(`unknown engine ${name}`);
-		const created = create(root);
+		const created = create(root, [...contentIds.keys()]);
 		const engine = forceCrossFile ? { ...created, crossFile: true } : created;
 		const configChanged =
 			!full && engine.fingerprintFiles.some((file) => touched.includes(file));

@@ -214,7 +214,7 @@
 					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
 					"continueOnError": true,
 					"local": "skip",
-					"reason": "restores the CI lint cache; a local run uses the developer's own node_modules/.cache/hobo-lint"
+					"reason": "restores the CI lint cache; a local run uses the developer's own .git/hobo-lint"
 				},
 				{
 					"name": "Lint gate (cached Biome and anti-slop)",
@@ -542,7 +542,7 @@
 					"uses": "actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9",
 					"continueOnError": true,
 					"local": "skip",
-					"reason": "restores the CI lint cache so package lint tasks replay cached results; a local run uses the developer's own node_modules/.cache/hobo-lint"
+					"reason": "restores the CI lint cache so package lint tasks replay cached results; a local run uses the developer's own .git/hobo-lint"
 				},
 				{
 					"name": "Affected package lanes",

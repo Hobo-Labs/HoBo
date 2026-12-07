@@ -1,41 +1,13 @@
-import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { GIT_OUTPUT_MAX_BUFFER } from "./git-output.ts";
 import { defaultShards, type LintEngine } from "./lint-cache.mts";
 
 const OXLINT_SOURCE = /\.(?:[cm]?[jt]s|[jt]sx|astro|vue|svelte)$/u;
 const BIOME_PROJECT_SCOPE =
 	/"domains"|noPrivateImports|noImportCycles|noUnresolvedImports|noFloatingPromises|noMisusedPromises|noUndeclaredDependencies|noDeprecatedImports/u;
 
-function trackedUnder(root: string, prefix: string): string[] {
-	const result = spawnSync("git", ["ls-files", "-z", "--", prefix], {
-		cwd: root,
-		encoding: "utf8",
-		maxBuffer: GIT_OUTPUT_MAX_BUFFER,
-	});
-	return result.status === 0 ? result.stdout.split("\0").filter(Boolean) : [];
-}
-
-function biomeConfigs(root: string): string[] {
-	const result = spawnSync(
-		"git",
-		[
-			"ls-files",
-			"-z",
-			"--",
-			"biome.json",
-			"biome.jsonc",
-			"**/biome.json",
-			"**/biome.jsonc",
-		],
-		{ cwd: root, encoding: "utf8", maxBuffer: GIT_OUTPUT_MAX_BUFFER },
-	);
-	return result.status === 0
-		? result.stdout.split("\0").filter(Boolean)
-		: ["biome.json"];
-}
+const BIOME_CONFIG = /(?:^|\/)biome\.jsonc?$/u;
 
 const BIOME_SOURCE =
 	/\.(?:[cm]?[jt]s|[jt]sx|jsonc?|css|graphql|gql|html|astro|vue|svelte|svg)$/u;
@@ -57,7 +29,10 @@ function findingsByFile(pattern: RegExp) {
 	};
 }
 
-export function slopEngine(root: string, oxlint: string): LintEngine {
+export function slopEngine(
+	oxlint: string,
+	files: readonly string[],
+): LintEngine {
 	return {
 		name: "slop",
 		fingerprintFiles: [
@@ -65,7 +40,7 @@ export function slopEngine(root: string, oxlint: string): LintEngine {
 			".gitignore",
 			"node_modules/oxlint/package.json",
 			"node_modules/@oxlint/plugins/package.json",
-			...trackedUnder(root, "tools/oxlint"),
+			...files.filter((file) => file.startsWith("tools/oxlint/")),
 		],
 		selects: (file) => OXLINT_SOURCE.test(file),
 		crossFile: false,
@@ -83,9 +58,12 @@ export function slopEngine(root: string, oxlint: string): LintEngine {
 	};
 }
 
-export function biomeEngine(root: string): LintEngine {
+export function biomeEngine(
+	root: string,
+	files: readonly string[],
+): LintEngine {
 	const biome = path.join(root, "node_modules", ".bin", "biome");
-	const configs = biomeConfigs(root);
+	const configs = files.filter((file) => BIOME_CONFIG.test(file));
 	const projectScoped = configs.some((config) => {
 		const absolute = path.join(root, config);
 		return (
@@ -125,8 +103,8 @@ export function biomeEngine(root: string): LintEngine {
 export const ENGINES = new Map([
 	[
 		"slop",
-		(root: string) =>
-			slopEngine(root, path.join(root, "node_modules", ".bin", "oxlint")),
+		(root: string, files: readonly string[]) =>
+			slopEngine(path.join(root, "node_modules", ".bin", "oxlint"), files),
 	],
 	["biome", biomeEngine],
 ]);
