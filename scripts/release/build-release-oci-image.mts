@@ -222,20 +222,20 @@ export function assemblyFromDockerBuild(
 	};
 }
 
-function buildCandidate(
-	image: ReleaseOciImage,
+export function buildCandidate(
+	imageId: string,
 	toolchain: string,
 	args: readonly string[],
 ): void {
 	if (assemblerEnabled()) {
 		try {
 			const outcome = assembleReleaseImageSync(
-				assemblyFromDockerBuild(image.id, toolchain, args),
+				assemblyFromDockerBuild(imageId, toolchain, args),
 			);
 			if (outcome === "assembled") return;
 		} catch (error) {
 			process.stderr.write(
-				`::warning::release OCI assembly of ${image.id} failed, building with docker: ${(error as Error).message}\n`,
+				`::warning::release OCI assembly of ${imageId} failed, building with docker: ${(error as Error).message}\n`,
 			);
 		}
 	}
@@ -463,7 +463,7 @@ export function buildReleaseImage(options: {
 		stageReleaseOciApp(image.id, staging.stagingRoot, stageOptions);
 		if (image.id === "hobo-mcp") ensureCliCandidate();
 		buildCandidate(
-			image,
+			image.id,
 			toolchain,
 			buildArgs(image, toolchain, version, revision, staging.stagingRoot),
 		);
