@@ -44,6 +44,7 @@ import {
 	MAX_PROBE_LOOKUPS,
 	MAX_RUN_LOOKUPS,
 	main,
+	mergeGroupRunsOn,
 	mergeGroupTrunkHasIdleCapacity,
 	NO_ROUTING_SLIP,
 	observeQueue,
@@ -4581,5 +4582,19 @@ describe("reading GitHub within the shared GITHUB_TOKEN budget", () => {
 			)("/x"),
 			/GitHub answered 403/u,
 		);
+	});
+});
+
+describe("merge-group hosted label", () => {
+	it("keeps merge-group hosted jobs off the label the box's local pool registers", () => {
+		assert.equal(
+			mergeGroupRunsOn("ubuntu-24.04", "merge_group"),
+			"ubuntu-26.04",
+		);
+		assert.equal(
+			mergeGroupRunsOn("ubuntu-24.04", "pull_request"),
+			"ubuntu-24.04",
+		);
+		assert.equal(mergeGroupRunsOn("hobo-trunk", "merge_group"), "hobo-trunk");
 	});
 });

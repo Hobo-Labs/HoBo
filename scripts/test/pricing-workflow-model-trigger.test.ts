@@ -235,9 +235,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/QueueInputOutcome.tla",
 			"packages/runtime/core/model/QueueInputOutcome.cfg",
 			"packages/runtime/core/model/check-queue-input-outcome.mts",
-			"packages/providers/cloud/aws-yard/model/AwsS3WitOutcome.tla",
-			"packages/providers/cloud/aws-yard/model/AwsS3WitOutcome.cfg",
-			"packages/providers/cloud/aws-yard/model/check-aws-s3-wit-outcome.mts",
+			"packages/runtime/core/model/ObjectWitOutcome.tla",
+			"packages/runtime/core/model/ObjectWitOutcome.cfg",
+			"packages/runtime/core/model/check-object-wit-outcome.mts",
 			"packages/runtime/core/model/BindleKvTimer.tla",
 			"packages/runtime/core/model/BindleKvTimer.cfg",
 			"packages/runtime/core/model/check-bindle-kv-timer.mts",
@@ -379,6 +379,19 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		simulatorBuild >= 0 && simulatorTest > simulatorBuild,
 		"official AWS emulator tests must run after their dependencies build",
 	);
+	for (const file of [
+		"cloudflare-r2-wit.test.ts",
+		"cloudflare-r2-workerd.test.ts",
+	]) {
+		const index =
+			simulatorSteps?.findIndex((step) =>
+				asText(asObject(step)?.run)?.includes(file),
+			) ?? -1;
+		assert.ok(
+			index > simulatorBuild,
+			`${file} must run after dependencies build`,
+		);
+	}
 	const [gate, models, emulator] = pricingLanes as [
 		(typeof pricingLanes)[number],
 		(typeof pricingLanes)[number],
@@ -407,7 +420,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/runtime/core/model/check-bindle-bucket-objects.mts",
 		"packages/runtime/core/model/check-queue-input-outcome.mts",
 		"packages/runtime/core/model/check-topic-interface-outcome.mts",
-		"packages/providers/cloud/aws-yard/model/check-aws-s3-wit-outcome.mts",
+		"packages/runtime/core/model/check-object-wit-outcome.mts",
 		"packages/runtime/core/model/check-bindle-kv-timer.mts",
 		"packages/data/core/model/check-document-record-scope.mts",
 		"packages/data/core/model/check-bindle-document-grants.mts",
@@ -533,6 +546,18 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"pnpm --filter @hobo/yard-aws run test:aws-emulator",
 	);
 	assert.ok(emulatorBuild >= 0 && emulatorTest > emulatorBuild);
+	assert.ok(
+		emulatorCommands[emulatorBuild]?.includes("--filter=@hobo/yard-cloudflare"),
+	);
+	for (const file of [
+		"cloudflare-r2-wit.test.ts",
+		"cloudflare-r2-workerd.test.ts",
+	])
+		assert.ok(
+			emulatorCommands.findIndex((command) => command.includes(file)) >
+				emulatorBuild,
+			`${file} must run after dependencies build`,
+		);
 });
 
 it("runs the core provider-boundary check when source or workspace dependencies change", () => {

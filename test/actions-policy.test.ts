@@ -14,8 +14,8 @@ import { onTestFinished, test } from "vitest";
 import {
 	DOCKER_ROUTED_RUNS_ON,
 	LANES_RUNS_ON,
-	PRIVILEGED_LANES_RUNS_ON,
 	lintActionsRepository,
+	PRIVILEGED_LANES_RUNS_ON,
 } from "../scripts/checks/lint-actions.ts";
 import { loadLanes, plan } from "../scripts/ci/ci-lanes.mts";
 
@@ -752,7 +752,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				file === "release-hobo.yml" &&
 				lines[start] === "  release-hobo-integration:"
 			) {
-				assert.equal(runsOn, "ubuntu-24.04", `${file}:${lines[start]}`);
+				assert.equal(
+					runsOn,
+					file === "release-hobo-pr.yml" ? "ubuntu-26.04" : "ubuntu-24.04",
+					`${file}:${lines[start]}`,
+				);
 				continue;
 			}
 			// release-hobo-cli builds the CLI release-npm runs with its OIDC token.
@@ -810,7 +814,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			if ((lines[start] ?? "") === "  route:") {
 				assert.equal(
 					runsOn,
-					file === "hobo-ci.yml" ? "ubuntu-slim" : "ubuntu-24.04",
+					file === "hobo-ci.yml"
+						? "ubuntu-slim"
+						: file === "release-hobo.yml"
+							? "ubuntu-26.04"
+							: "ubuntu-24.04",
 					`${file}: route`,
 				);
 				assert.match(
@@ -822,7 +830,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			// A required gate runs no action on GitHub-hosted too. `always()` is for
 			// PR gates that still summarize upstream jobs; `!cancelled()` is for
 			// release train gates that must drop when the run is cancelled.
-			if (runsOn === "ubuntu-24.04" || runsOn === "ubuntu-slim") {
+			if (
+				runsOn === "ubuntu-24.04" ||
+				runsOn === "ubuntu-26.04" ||
+				runsOn === "ubuntu-slim"
+			) {
 				assert.match(
 					condition,
 					/always\(\)|!cancelled\(\)/,
