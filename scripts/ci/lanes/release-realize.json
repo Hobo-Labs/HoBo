@@ -84,7 +84,7 @@
     "apps/cli/test/cd-md-examples.test.ts"
   ],
   "turbo": true,
-  "seconds": 126,
+  "seconds": 70,
   "needs": {
     "install": true,
     "browser": false,
@@ -95,5 +95,5 @@
   },
   "privileged": null,
   "timeout_minutes": 40,
-  "notes": "Same paths/merge_group caveat as release-contract. Must pass (no attestation). HOBO_RELEASE_REALIZE_REQUIRED=1; vitest report log goes to LANE_ARTIFACTS. Old checkout sparse RELEASE_SPARSE_PATHS, fetch-depth 1. seconds is an estimate."
+  "notes": "Same paths/merge_group caveat as release-contract. Must pass (no attestation). HOBO_RELEASE_REALIZE_REQUIRED=1; vitest report log goes to LANE_ARTIFACTS. Old checkout sparse RELEASE_SPARSE_PATHS, fetch-depth 1. seconds is the old job's time less setup at p75 over 38 successful runs (median 40 s, p90 99 s; p75 run 47717264048, job 146297568074)."
 }
