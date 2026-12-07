@@ -1,18 +1,13 @@
 import { createHash } from "node:crypto";
 import type { HoboManifest } from "@hobo/bindles";
 import { canonicalJson } from "@hobo/contracts";
+import type { JsonObject, JsonValue } from "@hobo/core";
 import {
 	type BudgetPolicy,
 	evaluateBudgetPolicy,
 	parseBudgetPolicy,
 } from "@hobo/core";
-import {
-	cloneAsJson,
-	isJsonNumber,
-	isJsonObject,
-	type JsonObject,
-	type JsonValue,
-} from "@hobo/core/json";
+import { cloneAsJson, isJsonNumber, isJsonObject } from "@hobo/core/json";
 import type {
 	HostingResourceCommitment as AllocationWire,
 	HostingBudgetSnapshot as BudgetWire,

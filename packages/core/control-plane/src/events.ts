@@ -6,8 +6,8 @@
 // fact body's `resource`/`deploymentId` fields, never in the type string.
 
 import { isMessage, toJson } from "@bufbuild/protobuf";
-import type { EventInput } from "@hobo/core";
-import { isJsonString, type JsonObject, type JsonValue } from "@hobo/core/json";
+import type { EventInput, JsonObject, JsonValue } from "@hobo/core";
+import { isJsonString } from "@hobo/core/json";
 import { MatchDecidedSchema } from "./_generated/cloud_pb.js";
 import {
 	type DeploymentPlan,

@@ -1,11 +1,7 @@
 import { Script } from "node:vm";
 import { create, toJson } from "@bufbuild/protobuf";
-import {
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "@hobo/core/json";
+import type { JsonObject, JsonValue } from "@hobo/core";
+import { isJsonObject, isJsonString } from "@hobo/core/json";
 import { pascalCase } from "ts-autocode-grounding";
 import ts from "typescript";
 import {

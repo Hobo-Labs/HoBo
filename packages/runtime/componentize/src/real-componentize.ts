@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { JsonValue } from "@hobo/core/json";
+import type { JsonValue } from "@hobo/core";
 import {
 	buildOciDescriptor,
 	COMPONENT_MEDIA_TYPE,

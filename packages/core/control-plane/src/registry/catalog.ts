@@ -1,13 +1,6 @@
 import { createHash } from "node:crypto";
-
-import type { EventStore } from "@hobo/core";
-import {
-	isJsonNumber,
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "@hobo/core/json";
+import type { EventStore, JsonObject, JsonValue } from "@hobo/core";
+import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import {
 	CLOUD_EVENTS,

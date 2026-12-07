@@ -4,13 +4,8 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
-import {
-	isJsonNumber,
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "@hobo/core/json";
+import type { JsonObject, JsonValue } from "@hobo/core";
+import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
 import { sourceDateEpochToUnixSeconds } from "@hobo/runtime-componentize";
 import { BuildError } from "./errors.js";
 import { sha256Bytes } from "./events.js";

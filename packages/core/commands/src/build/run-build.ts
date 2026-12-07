@@ -2,13 +2,8 @@ import type { Dirent } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { create } from "@bufbuild/protobuf";
-import {
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-	parseJsonValue,
-} from "@hobo/core/json";
+import type { JsonObject, JsonValue } from "@hobo/core";
+import { isJsonObject, isJsonString, parseJsonValue } from "@hobo/core/json";
 import { createRealComponentize } from "@hobo/runtime-componentize";
 import { recordedAppInputsMatch } from "../cloud/typescript-app-loader.js";
 import type { CodegenFixtureOptions } from "../codegen/fixture.js";

@@ -1,5 +1,5 @@
 import { toJson } from "@bufbuild/protobuf";
-import type { JsonObject } from "@hobo/core/json";
+import type { JsonObject } from "@hobo/core";
 import { runCodegen } from "../codegen/run-codegen.js";
 import {
 	type CodegenEngine,
