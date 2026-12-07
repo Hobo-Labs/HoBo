@@ -98,6 +98,7 @@ export function instantiateNamedBindleAsync<
 			!hostField?.enumerable ||
 			!Object.hasOwn(hostField, "value") ||
 			typeof kind !== "string" ||
+			kind.length > 16 ||
 			typeof host !== "object" ||
 			host === null ||
 			types.isProxy(host) ||
