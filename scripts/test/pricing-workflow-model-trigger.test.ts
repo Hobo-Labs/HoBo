@@ -329,6 +329,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/check-object-wit-outcome.mts",
 			"packages/runtime/core/model/WebSocketClose.tla",
 			"packages/runtime/core/model/WebSocketClose.cfg",
+			"packages/runtime/core/model/WebSocketCloseQueue.tla",
+			"packages/runtime/core/model/WebSocketCloseQueue.cfg",
 			"packages/runtime/core/model/check-websocket-close.mts",
 			"packages/runtime/core/model/BindleKvTimer.tla",
 			"packages/runtime/core/model/BindleKvTimer.cfg",
