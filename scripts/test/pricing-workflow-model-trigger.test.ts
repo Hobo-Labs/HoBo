@@ -743,6 +743,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy-rivet/model/check-rivet-mixed-pool.mts",
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 	]) {
+		assert.ok(existsSync(checker), `model file missing: ${checker}`);
 		assert.ok(
 			modelSteps?.some((step) =>
 				asText(asObject(step)?.run)?.includes(checker),
