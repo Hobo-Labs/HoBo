@@ -226,6 +226,8 @@ jobs:
         run: |
           pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
           pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
+      - name: Exercise Cloudflare KV component bindings in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
 
   relay-pricing-models:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}

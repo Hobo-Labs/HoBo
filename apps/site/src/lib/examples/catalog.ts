@@ -130,7 +130,15 @@ function importAppModule(appPath: string): Promise<ExampleAppModule> {
 	return loaded;
 }
 
-const catalogCache = new Map<string, Promise<readonly ExampleCatalogEntry[]>>();
+const CATALOG_CACHE: unique symbol = Symbol.for("hobo.site.examplesCatalog");
+const sharedScope: typeof globalThis & {
+	[CATALOG_CACHE]?: Map<string, Promise<readonly ExampleCatalogEntry[]>>;
+} = globalThis;
+const catalogCache: Map<
+	string,
+	Promise<readonly ExampleCatalogEntry[]>
+> = sharedScope[CATALOG_CACHE] ?? new Map();
+sharedScope[CATALOG_CACHE] = catalogCache;
 
 export function loadExamplesCatalog(
 	repoRoot = examplesWorkspaceRoot(),
