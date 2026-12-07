@@ -1,2 +1,2 @@
 import { fileURLToPath } from 'node:url';
-export default { test: { setupFiles: [fileURLToPath(new URL('../../../../test/setup/install-sqlite-provider.ts', import.meta.url))], include: ['test/optimizer-selection.test.ts'] } };
+export default { test: { setupFiles: [fileURLToPath(new URL('../../../../test/setup/install-sqlite-provider.ts', import.meta.url))], experimental: { fsModuleCache: true }, include: ['test/optimizer-selection.test.ts'] } };
