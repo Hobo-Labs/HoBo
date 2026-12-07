@@ -18,6 +18,7 @@ import type { Metafile, Plugin } from "esbuild";
 export type ReleaseAppBundle = Readonly<{
 	keep: readonly string[];
 	lazy: readonly string[];
+	omit: readonly string[];
 }>;
 
 export type BundledEntry = Readonly<{ name: string; entrypoint: string }>;
@@ -71,12 +72,21 @@ export function lazyPackageModule(name: string): string {
 	return `let loaded;\nmodule.exports = Object.create(new Proxy({}, { get: (_target, key) => (loaded ??= require(${JSON.stringify(name)}))[key] }));\n`;
 }
 
-const lazyPackagesPlugin = (names: readonly string[]): Plugin => ({
+export function omittedPackageModule(name: string): string {
+	return `module.exports = Object.create(new Proxy({}, { get: (_target, key) => { if (key === "__esModule" || typeof key === "symbol") return undefined; throw new Error(${JSON.stringify(`${name} is not shipped in this image`)}); } }));\n`;
+}
+
+const lazyPackagesPlugin = (
+	lazyNames: readonly string[],
+	omitNames: readonly string[],
+): Plugin => ({
 	name: "hobo-lazy-packages",
 	setup(context) {
-		const lazy = new Set(names);
+		const lazy = new Set(lazyNames);
+		const omit = new Set(omitNames);
 		context.onResolve({ filter: /^[^./]/ }, (args) =>
-			lazy.has(args.path) && args.namespace !== LAZY_NAMESPACE
+			(lazy.has(args.path) || omit.has(args.path)) &&
+			args.namespace !== LAZY_NAMESPACE
 				? {
 						path: args.path,
 						namespace: LAZY_NAMESPACE,
@@ -85,7 +95,9 @@ const lazyPackagesPlugin = (names: readonly string[]): Plugin => ({
 				: undefined,
 		);
 		context.onLoad({ filter: /.*/, namespace: LAZY_NAMESPACE }, (args) => ({
-			contents: lazyPackageModule(args.path),
+			contents: omit.has(args.path)
+				? omittedPackageModule(args.path)
+				: lazyPackageModule(args.path),
 			loader: "js",
 			resolveDir: args.pluginData,
 		}));
@@ -426,7 +438,10 @@ export async function bundleReleaseApp(
 			logLevel: "error",
 			banner: { js: BANNER },
 			external: ["*.node", ...native, ...config.keep],
-			plugins: [lazyPackagesPlugin(config.lazy), rebasePlugin(fullApp)],
+			plugins: [
+				lazyPackagesPlugin(config.lazy, config.omit),
+				rebasePlugin(fullApp),
+			],
 		});
 		const bundled = new Set(Object.keys(result.metafile.inputs));
 		for (const dir of bundledPackageDirs(result.metafile))

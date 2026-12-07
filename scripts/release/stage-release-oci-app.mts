@@ -116,6 +116,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		bundle: {
 			keep: ["tsx", "esbuild", "typescript"],
 			lazy: ["typescript"],
+			omit: [],
 		},
 		drop: [
 			"esbuild/bin/esbuild",
@@ -134,8 +135,17 @@ export const RELEASE_OCI_STAGE_SPECS = {
 				entrypoint: "dist/cli.js",
 				help: "usage: hobo-codegen [--check] [--json] [--packages-root <path>] [--filter <package>]",
 			},
+			{
+				name: "protoc-gen-es",
+				entrypoint: "node_modules/@bufbuild/protoc-gen-es/bin/protoc-gen-es",
+			},
 		],
 		toolBinaries: ["cue"],
+		bundle: {
+			keep: ["@bufbuild/buf"],
+			lazy: [],
+			omit: ["typescript", "@typescript/vfs"],
+		},
 		drop: [
 			"@bufbuild/buf-linux-x64/bin/protoc-gen-buf-breaking",
 			"@bufbuild/buf-linux-x64/bin/protoc-gen-buf-lint",
@@ -149,6 +159,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		bundle: {
 			keep: [],
 			lazy: [],
+			omit: [],
 			entries: [{ name: "main", entrypoint: "dist/main.js" }],
 		},
 	},
@@ -487,6 +498,7 @@ export function deployPackage(
 		bundleDeployedApp(root, appDir, bundleEntries, {
 			keep: spec.bundle.keep,
 			lazy: spec.bundle.lazy,
+			omit: spec.bundle.omit,
 		});
 	if (spec.drop?.length) dropPackageFiles(appDir, spec.drop);
 	if (spec.toolBinaries?.length)

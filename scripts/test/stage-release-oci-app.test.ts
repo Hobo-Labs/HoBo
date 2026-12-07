@@ -252,7 +252,14 @@ describe("release OCI app staging", () => {
 			],
 		});
 		expect(RELEASE_OCI_STAGE_SPECS["hobo-codegen"]).toMatchObject({
-			wrappers: [{ name: "hobo-codegen", entrypoint: "dist/cli.js" }],
+			wrappers: [
+				{ name: "hobo-codegen", entrypoint: "dist/cli.js" },
+				{
+					name: "protoc-gen-es",
+					entrypoint: "node_modules/@bufbuild/protoc-gen-es/bin/protoc-gen-es",
+				},
+			],
+			bundle: { omit: ["typescript", "@typescript/vfs"] },
 		});
 	});
 

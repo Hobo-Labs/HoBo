@@ -136,6 +136,7 @@ describe("bundleReleaseApp", () => {
 			{
 				keep: ["kept"],
 				lazy: [],
+				omit: [],
 			},
 		);
 		const run = (...args: string[]) =>
@@ -226,7 +227,7 @@ describe("bundleReleaseApp", () => {
 		await bundleReleaseApp(
 			app,
 			[{ name: "app", entrypoint: "dist/bin/app.js" }],
-			{ keep: [], lazy: ["heavy"] },
+			{ keep: [], lazy: ["heavy"], omit: [] },
 		);
 		const output = spawnSync(
 			process.execPath,
@@ -234,6 +235,41 @@ describe("bundleReleaseApp", () => {
 			{ encoding: "utf8" },
 		).stdout.trim();
 		expect(output).toBe("undefined 42 true");
+	});
+
+	it("ships no omitted package and throws only when it is read", async () => {
+		const app = deployedApp();
+		write(
+			join(app, "dist", "bin", "app.js"),
+			[
+				'import heavy from "heavy";',
+				'if (process.argv[2] === "--help") console.log("help");',
+				"else { try { heavy.answer; } catch (error) { console.log(error.message); } }",
+				"",
+			].join("\n"),
+		);
+		storePackage(app, "heavy@1.0.0", "heavy", {
+			"package.json": '{"name":"heavy","main":"./index.js"}',
+			"index.js": "exports.answer = 42;\n",
+		});
+		link(
+			join(app, "node_modules", "heavy"),
+			".pnpm/heavy@1.0.0/node_modules/heavy",
+		);
+		await bundleReleaseApp(
+			app,
+			[{ name: "app", entrypoint: "dist/bin/app.js" }],
+			{ keep: [], lazy: [], omit: ["heavy"] },
+		);
+		const output = spawnSync(
+			process.execPath,
+			[join(app, "dist", "bin", "app.js")],
+			{ encoding: "utf8" },
+		).stdout.trim();
+		expect(output).toBe("heavy is not shipped in this image");
+		expect(existsSync(join(app, "node_modules", ".pnpm", "heavy@1.0.0"))).toBe(
+			false,
+		);
 	});
 
 	it("stages a plugin as the closure of its roots in the app's store layout", () => {
@@ -262,6 +298,7 @@ describe("bundleReleaseApp", () => {
 			bundleReleaseApp(app, [{ name: "app", entrypoint: "dist/bin/app.js" }], {
 				keep: [],
 				lazy: [],
+				omit: [],
 			}),
 		).rejects.toThrow(/bundled app --help differs/u);
 		expect(existsSync(join(app, "dist", "bin", "app.js"))).toBe(true);
