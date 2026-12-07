@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { DOCKER_ROUTED_RUNS_ON } from "../../../../../scripts/checks/lint-actions.ts";
+import {
+	relayIf,
+	relayRunsOn,
+} from "../../../../../scripts/checks/lint-actions.ts";
 import { evaluateExpression } from "../../../../../scripts/ci/attested-jobs.mts";
 
 const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
@@ -13,6 +16,7 @@ const publisher = parse(
 	readFileSync(join(root, ".github/workflows/ci-deps-publish.yml"), "utf8"),
 );
 const depsJob = workflow.jobs["ci-deps-image"];
+const depsRelay = workflow.jobs["relay-ci-deps-image"];
 const prGate = workflow.jobs["pr-gate"];
 const prPlan = workflow.jobs.pr_gate_plan;
 const prValidation = workflow.jobs.pr_gate_validation;
@@ -20,6 +24,7 @@ const workspaceTests = workflow.jobs.workspace_tests;
 const prAffected = workflow.jobs.pr_affected;
 const mainGate = workflow.jobs["main-gate"];
 const mainPlan = workflow.jobs["main-gate-plan"];
+const mainPlanRelay = workflow.jobs["relay-main-gate-plan"];
 
 function publisherInputs(conclusion: string, event = "workflow_run") {
 	return (path: string) => {
@@ -57,16 +62,20 @@ describe("CI deps image push scope", () => {
 		// Finding 154: on main the check takes seconds, and as a job it cost a
 		// fourth trunk pickup. Still no commit file-list filtering.
 		// The route job (#2022) gates pull-request work before it queues.
-		expect(depsJob.if).toBe(
+		expect(depsRelay.if).toBe(
 			"${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}",
 		);
-		expect(mainPlan.if).toContain(
+		expect(depsJob.if).toBe(relayIf("relay-ci-deps-image"));
+		expect(mainPlan.if).toBe(relayIf("relay-main-gate-plan"));
+		expect(mainPlanRelay.if).toContain(
 			"(github.event_name == 'push' && github.ref == 'refs/heads/main') ||",
 		);
-		expect(mainPlan.if).toContain("github.event_name == 'schedule'");
-		expect(mainPlan.if).toContain("github.event_name == 'workflow_dispatch'");
-		expect(mainPlan.if).not.toContain("github.event.commits");
-		expect(mainPlan.if).not.toContain("merge_group");
+		expect(mainPlanRelay.if).toContain("github.event_name == 'schedule'");
+		expect(mainPlanRelay.if).toContain(
+			"github.event_name == 'workflow_dispatch'",
+		);
+		expect(mainPlanRelay.if).not.toContain("github.event.commits");
+		expect(mainPlanRelay.if).not.toContain("merge_group");
 		const names = mainPlan.steps.map((step) => step.name);
 		expect(names).toContain("Compute deps key");
 		expect(names).toContain("Promote verified deps image");
@@ -134,7 +143,7 @@ describe("CI deps image push scope", () => {
 		);
 	});
 
-	it("publishes separately from routed PR validation", () => {
+	it("publishes separately from relayed PR validation", () => {
 		expect(publisher.on.workflow_run).toEqual({
 			workflows: ["HoBo CI Fabric"],
 			types: ["completed"],
@@ -142,6 +151,7 @@ describe("CI deps image push scope", () => {
 		});
 		expect(publisher.on.workflow_dispatch).toBeNull();
 		const job = publisher.jobs.publish;
+		const jobRelay = publisher.jobs["relay-publish"];
 		// Per job, so the worker image build is never cancelled with it. Keyed by
 		// the CI run's conclusion (finding 113): a skipped completion must not
 		// cancel a publish a green run started.
@@ -160,24 +170,25 @@ describe("CI deps image push scope", () => {
 		expect(job["timeout-minutes"]).toBe(40);
 		// PR validation follows the chosen fleet or hosted runner; the publisher
 		// alone promotes the box's image after a green main run.
-		expect(depsJob.if).toContain("github.event_name == 'pull_request'");
-		expect(depsJob["runs-on"]).toBe(DOCKER_ROUTED_RUNS_ON);
-		expect(depsJob.if).toContain("needs.route.result == 'success'");
-		expect(job["runs-on"]).not.toContain("needs.route.outputs.runner");
-		expect(job["runs-on"]).toBe("ubuntu-26.04");
-		expect(mainPlan["runs-on"]).toBe("${{ needs.route.outputs.runner }}");
+		expect(depsRelay.if).toContain("github.event_name == 'pull_request'");
+		expect(depsJob["runs-on"]).toBe(relayRunsOn("relay-ci-deps-image"));
+		expect(depsRelay.if).toContain("needs.route.result == 'success'");
+		expect(job["runs-on"]).toBe(relayRunsOn("relay-publish"));
+		expect(job.if).toBe(relayIf("relay-publish"));
+		expect(jobRelay.with).toEqual({ github: "ubuntu-latest" });
+		expect(mainPlan["runs-on"]).toBe(relayRunsOn("relay-main-gate-plan"));
 		expect(JSON.stringify(mainPlan.steps)).toContain(
 			'\\"${HOBO_CI_PNPM_STORE_MOUNTED:-}\\" != \\"1\\"',
 		);
 		expect(job.permissions).toEqual({ contents: "read", packages: "write" });
-		expect(publisherCondition(job.if, "success")).toBe(true);
-		expect(publisherCondition(job.if, "failure")).toBe(true);
-		expect(publisherCondition(job.if, "cancelled")).toBe(false);
-		expect(publisherCondition(job.if, "", "workflow_dispatch")).toBe(true);
-		expect(job.if).toContain(
+		expect(publisherCondition(jobRelay.if, "success")).toBe(true);
+		expect(publisherCondition(jobRelay.if, "failure")).toBe(true);
+		expect(publisherCondition(jobRelay.if, "cancelled")).toBe(false);
+		expect(publisherCondition(jobRelay.if, "", "workflow_dispatch")).toBe(true);
+		expect(jobRelay.if).toContain(
 			'contains(fromJSON(\'["success","failure"]\'), github.event.workflow_run.conclusion)',
 		);
-		expect(job.if).not.toContain('cancelled"');
+		expect(jobRelay.if).not.toContain('cancelled"');
 		expect(job.steps[0].with.ref).toContain(
 			"github.event.workflow_run.head_sha",
 		);
@@ -186,24 +197,10 @@ describe("CI deps image push scope", () => {
 		);
 	});
 
-	it("routes the PR deps build to an available Docker runner without promoting it", () => {
-		const expression = depsJob["runs-on"].slice(3, -2).trim();
-		const selected = (tier: string, runner: string, box: string) => {
-			return evaluateExpression(expression, (path) => {
-				if (path === "needs.route.outputs.tier") return tier;
-				if (path === "needs.route.outputs.runner") return runner;
-				if (path === "needs.route.outputs.box_runner") return box;
-				throw new Error(`unexpected route input: ${path}`);
-			});
-		};
-		expect(selected("fleet", "hobo", "hobo-local-host")).toBe("hobo");
-		expect(selected("fleet", "hobo", "")).toBe("hobo");
-		expect(selected("github", "ubuntu-24.04", "")).toBe("ubuntu-26.04");
-		expect(selected("boat", "boat", "")).toBe("ubuntu-26.04");
-		expect(selected("fleet", "hobo-trunk", "")).toBe("hobo-trunk");
-		expect(selected("local", "hobo-local-host", "")).toBe("hobo-local-host");
-		expect(selected("", "", "")).toBe("");
-		expect(depsJob.needs).toEqual(["route"]);
+	it("builds the PR deps image on a GitHub-hosted Docker runner without promoting it", () => {
+		expect(depsRelay.with).toEqual({ github: "ubuntu-latest" });
+		expect(depsRelay.needs).toEqual(["route"]);
+		expect(depsJob.needs).toEqual(["relay-ci-deps-image", "route"]);
 		const build = depsJob.steps.find(
 			(step) => step.name === "Build deps image and verify offline install",
 		);
@@ -216,18 +213,19 @@ describe("CI deps image push scope", () => {
 		// Finding 113: a dropped main push's image change is built by no later
 		// push, and release jobs on ARC pull the worker from GHCR.
 		const job = publisher.jobs["runner-image"];
-		expect(publisherCondition(job.if, "success")).toBe(true);
-		expect(publisherCondition(job.if, "failure")).toBe(true);
-		expect(publisherCondition(job.if, "cancelled")).toBe(false);
-		expect(publisherCondition(job.if, "", "workflow_dispatch")).toBe(true);
-		expect(job.if).toContain(
+		const jobRelay = publisher.jobs["relay-runner-image"];
+		expect(publisherCondition(jobRelay.if, "success")).toBe(true);
+		expect(publisherCondition(jobRelay.if, "failure")).toBe(true);
+		expect(publisherCondition(jobRelay.if, "cancelled")).toBe(false);
+		expect(publisherCondition(jobRelay.if, "", "workflow_dispatch")).toBe(true);
+		expect(jobRelay.if).toContain(
 			'contains(fromJSON(\'["success","failure"]\'), github.event.workflow_run.conclusion)',
 		);
-		expect(job.if).not.toContain('cancelled"');
+		expect(jobRelay.if).not.toContain('cancelled"');
+		expect(job.if).toBe(relayIf("relay-runner-image"));
 		expect(job.concurrency["cancel-in-progress"]).toBe(false);
-		expect(job["runs-on"]).toBe(
-			'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}',
-		);
+		expect(job["runs-on"]).toBe(relayRunsOn("relay-runner-image"));
+		expect(jobRelay.with).toEqual({ github: "ubuntu-latest" });
 		expect(job.permissions).toEqual({ contents: "read", packages: "write" });
 		expect(job.steps[0].with.ref).toContain(
 			"github.event.workflow_run.head_sha",
@@ -252,8 +250,12 @@ describe("CI deps image push scope", () => {
 		expect(build.env.HOBO_CI_WORKER_BUILD_BUDGET_SEC).toBe("900");
 		expect(publisher.jobs["runner-image"]["timeout-minutes"]).toBe(20);
 		// The deps build waits, so it pulls the image instead of racing build.sh.
-		expect(publisher.jobs.publish.needs).toEqual(["runner-image"]);
-		expect(publisher.jobs.publish.if).toMatch(
+		expect(publisher.jobs.publish.needs).toEqual([
+			"relay-publish",
+			"runner-image",
+		]);
+		expect(publisher.jobs["relay-publish"].needs).toEqual(["runner-image"]);
+		expect(publisher.jobs["relay-publish"].if).toMatch(
 			/^!cancelled\(\) && needs\.runner-image\.result != 'cancelled' &&/u,
 		);
 		expect(build.run).toContain("HOBO_CI_SKIP_GHCR_PULL=1");
@@ -262,17 +264,20 @@ describe("CI deps image push scope", () => {
 
 	it("does not make either gate wait for the deps image", () => {
 		expect(mainGate.needs).toEqual([
+			"relay-main-gate",
 			"route",
 			"ci-runner-image",
 			"agent-plugin-provenance",
 		]);
-		expect(prPlan.needs).toEqual(["route"]);
+		expect(prPlan.needs).toEqual(["relay-pr_gate_plan", "route"]);
 		expect(prValidation.needs).toEqual([
+			"relay-pr_gate_validation",
 			"route",
 			"ci-runner-image",
 			"pr_gate_plan",
 		]);
 		expect(prGate.needs).toEqual([
+			"relay-pr-gate",
 			"route",
 			"pr_gate_plan",
 			"pr_gate_validation",
@@ -283,11 +288,13 @@ describe("CI deps image push scope", () => {
 			"merge-group-smoke",
 		]);
 		expect(workspaceTests.needs).toEqual([
+			"relay-workspace_tests",
 			"route",
 			"ci-runner-image",
 			"pr_gate_plan",
 		]);
 		expect(prAffected.needs).toEqual([
+			"relay-pr_affected",
 			"route",
 			"ci-runner-image",
 			"pr_gate_plan",
@@ -298,10 +305,10 @@ describe("CI deps image push scope", () => {
 		expect(prGate.needs).not.toContain("ci-deps-image");
 		// The deps job is not routed: it builds in the box's Docker context and
 		// starts from route so it can overlap runner image materialize (#1872).
-		expect(depsJob.needs).toEqual(["route"]);
+		expect(depsJob.needs).toEqual(["relay-ci-deps-image", "route"]);
 	});
 
-	it("resolves base, scope, and shards before validation so shards overlap the S0 gate", () => {
+	it("resolves base and scope before validation so workspace tests overlap the S0 gate", () => {
 		expect(prPlan.outputs).toEqual({
 			merge_base: "${{ steps.merge-group-base.outputs.base }}",
 			merge_tree: "${{ steps.merge-group-base.outputs.tree }}",
@@ -328,14 +335,16 @@ describe("CI deps image push scope", () => {
 		const s0 = prValidation.steps.find((step) => step.name === "S0 gate set");
 		expect(s0.env.SCOPE).toBe("${{ needs.pr_gate_plan.outputs.merge_scope }}");
 		expect(s0.env.BASE).toBe("${{ needs.pr_gate_plan.outputs.merge_base }}");
-		expect(workspaceTests.strategy.matrix.shard).toBe(
-			"${{ fromJSON(needs.pr_gate_plan.outputs.shards || '[0, 1, 2, 3, 4, 5, 6, 7]') }}",
-		);
-		expect(workspaceTests.if).toContain(
+		expect(workspaceTests.strategy).toBeUndefined();
+		const workspaceRelay = workflow.jobs["relay-workspace_tests"];
+		expect(workspaceTests.if).toBe(relayIf("relay-workspace_tests"));
+		expect(workspaceRelay.if).toContain(
 			"needs.pr_gate_plan.result == 'success'",
 		);
-		expect(workspaceTests.if).not.toContain("pr_gate_validation");
-		expect(prAffected.if).toContain("needs.pr_gate_plan.result == 'success'");
+		expect(workspaceRelay.if).not.toContain("pr_gate_validation");
+		expect(workflow.jobs["relay-pr_affected"].if).toContain(
+			"needs.pr_gate_plan.result == 'success'",
+		);
 	});
 });
 

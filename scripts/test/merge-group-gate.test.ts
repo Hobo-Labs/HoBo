@@ -35,6 +35,27 @@ function job(name: string): string {
 	return rest.slice(0, end < 0 ? rest.length : end).join("\n");
 }
 
+function relayed(name: string): string {
+	const routed = job(name);
+	const relay = `relay-${name}`;
+	const relayJob = job(relay);
+	const gate = /^ {4}if: .*\balways\(\)/mu.test(relayJob);
+	assert.match(routed, new RegExp(`^ {4}needs: \\[${relay}[,\\]]`, "mu"));
+	for (const line of [
+		gate
+			? `    if: \${{ always() && needs.${relay}.result != 'skipped' }}`
+			: `    if: \${{ !cancelled() && needs.${relay}.result == 'success' }}`,
+		gate
+			? `    runs-on: \${{ needs.${relay}.outputs.runner || 'ubuntu-latest' }}`
+			: `    runs-on: \${{ needs.${relay}.outputs.runner }}`,
+	])
+		assert.ok(
+			routed.split("\n").includes(line),
+			`${name} must run on its relay's runner, and a gate even when the relay fails`,
+		);
+	return relayJob;
+}
+
 function shellForStep(block: string, name: string): string {
 	const start = block.indexOf(`      - name: ${name}\n`);
 	assert.ok(start >= 0, `missing step ${name}`);
@@ -61,12 +82,18 @@ describe("merge-group required gate", () => {
 	const workspace = job("workspace_tests");
 	const affected = job("pr_affected");
 	const gate = job("pr-gate");
+	const plannerRelay = relayed("pr_gate_plan");
+	const validationRelay = relayed("pr_gate_validation");
+	const workspaceRelay = relayed("workspace_tests");
+	const affectedRelay = relayed("pr_affected");
+	const gateRelay = relayed("pr-gate");
 
 	it("runs state-machine verification unless the plan rules it out or a green PR run is reused", () => {
 		const verification = job("state-machine-verification");
+		const verificationRelay = relayed("state-machine-verification");
 		assert.match(verification, /pnpm run verify:state-machines/u);
 		assert.match(
-			verification,
+			verificationRelay,
 			/needs: \[route, ci-runner-image, pr_gate_plan\]/u,
 		);
 		assert.doesNotMatch(verification, /matrix:|--shard=|FORMAL_SHARD/u);
@@ -82,7 +109,7 @@ describe("merge-group required gate", () => {
 			/--concurrency=\$\{HOBO_TURBO_BUILD_CONCURRENCY:-100%\}/u,
 		);
 		assert.doesNotMatch(verification, /--concurrency=1\b/u);
-		const condition = verification.match(/^ {4}if: (.*)$/mu)?.[1] ?? "";
+		const condition = verificationRelay.match(/^ {4}if: (.*)$/mu)?.[1] ?? "";
 		assert.ok(
 			condition.startsWith(
 				"${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')",
@@ -158,9 +185,11 @@ describe("merge-group required gate", () => {
 	});
 
 	it("accepts skipped state-machine verification only for a successful plan that ruled it out or a reused green PR run", () => {
-		const verification = job("state-machine-verification");
 		assert.match(gate, /needs: \[[^\]]*state-machine-verification/u);
-		assert.match(verification, /github\.event_name == 'merge_group'/u);
+		assert.match(
+			relayed("state-machine-verification"),
+			/github\.event_name == 'merge_group'/u,
+		);
 		const script = shellForStep(
 			gate,
 			"Require successful validation and workspace tests",
@@ -299,8 +328,8 @@ describe("merge-group required gate", () => {
 		assert.match(mergeGroup.stderr, /PR impact plan did not succeed: skipped/u);
 	});
 
-	it("requires the plan, validation, all workspace shards, and the PR package lanes", () => {
-		assert.match(planner, /needs: \[route\]/u);
+	it("requires the plan, validation, the workspace tests, and the PR package lanes", () => {
+		assert.match(plannerRelay, /needs: \[route\]/u);
 		assert.match(
 			planner,
 			/merge_scope: \$\{\{ steps\.merge-group-base\.outputs\.scope \}\}/u,
@@ -331,10 +360,10 @@ describe("merge-group required gate", () => {
 		assert.doesNotMatch(planner, /deps-layer\.mts/u, planUsesNodeBuiltinsOnly);
 		assert.doesNotMatch(planner, /turbo-cache/u, planUsesNodeBuiltinsOnly);
 		assert.match(
-			validation,
+			validationRelay,
 			/needs: \[route, ci-runner-image, pr_gate_plan\]/u,
 		);
-		assert.match(validation, /needs\.pr_gate_plan\.result == 'success'/u);
+		assert.match(validationRelay, /needs\.pr_gate_plan\.result == 'success'/u);
 		assert.match(validation, /name: S0 gate set/u);
 		assert.match(
 			validation,
@@ -348,27 +377,40 @@ describe("merge-group required gate", () => {
 			validation,
 			/BASE: \$\{\{ needs\.pr_gate_plan\.outputs\.merge_base \}\}/u,
 		);
-		assert.match(workspace, /needs: \[route, ci-runner-image, pr_gate_plan\]/u);
-		assert.match(workspace, /needs\.pr_gate_plan\.result == 'success'/u);
-		assert.doesNotMatch(workspace, /needs\.pr_gate_validation\.result/u);
+		assert.match(
+			workspaceRelay,
+			/needs: \[route, ci-runner-image, pr_gate_plan\]/u,
+		);
+		assert.match(workspaceRelay, /needs\.pr_gate_plan\.result == 'success'/u);
+		assert.doesNotMatch(
+			`${workspaceRelay}\n${workspace}`,
+			/needs\.pr_gate_validation\.result/u,
+		);
 		assert.match(workspace, /needs\.pr_gate_plan\.outputs\.merge_base/u);
 		assert.match(workspace, /needs\.pr_gate_plan\.outputs\.merge_tests/u);
 		assert.match(workspace, /needs\.pr_gate_plan\.outputs\.pr_base/u);
-		assert.match(workspace, /fail-fast: false/u);
+		assert.doesNotMatch(workspace, /strategy:|matrix:/u);
 		assert.match(workspace, /scripts\/ci\/dependent-tests\.mts/u);
-		assert.match(affected, /needs: \[route, ci-runner-image, pr_gate_plan\]/u);
+		assert.match(
+			affectedRelay,
+			/needs: \[route, ci-runner-image, pr_gate_plan\]/u,
+		);
 		assert.match(
 			affected,
 			/turbo run build typecheck lint test:unit test:schema test:contract:consumer/u,
 		);
 		assert.match(
-			gate,
+			gateRelay,
 			/needs: \[route, pr_gate_plan, pr_gate_validation, workspace_tests, pr_affected, scripts-tests, state-machine-verification, merge-group-smoke\]/u,
 		);
-		assert.match(gate, /if: \$\{\{ always\(\)/u);
+		assert.match(
+			gate,
+			/needs: \[relay-pr-gate, route, pr_gate_plan, pr_gate_validation, workspace_tests, pr_affected, scripts-tests, state-machine-verification, merge-group-smoke\]/u,
+		);
+		assert.match(gateRelay, /if: \$\{\{ always\(\)/u);
 	});
 
-	it("runs the planned shards, all eight when the plan is missing, and splits by job position", () => {
+	it("plans at most eight shards and runs every workspace suite in one unsharded job", () => {
 		const plan = planner.slice(
 			planner.indexOf("name: Plan workspace test shards"),
 		);
@@ -380,36 +422,31 @@ describe("merge-group required gate", () => {
 			/\[\[ "\$planned" =~ \^\\\[\[0-7\]\(,\\ \[0-7\]\)\*\\\]\$ \]\]/u,
 		);
 		assert.match(plan, /\[ "\$TESTS" = "affected" \] && \[ -n "\$BASE" \]/u);
-		assert.match(
+		assert.doesNotMatch(
 			workspace,
-			/shard: \$\{\{ fromJSON\(needs\.pr_gate_plan\.outputs\.shards \|\| '\[0, 1, 2, 3, 4, 5, 6, 7\]'\) \}\}/u,
+			/needs\.pr_gate_plan\.outputs\.shards|strategy\.job-(index|total)|--shard=|SHARD/u,
 		);
-		// The split follows the matrix GitHub actually built, not the plan's
-		// own count: a list and a count could disagree and drop a suite.
-		assert.match(workspace, /SHARD: \$\{\{ strategy\.job-index \}\}/u);
-		assert.match(workspace, /SHARD_TOTAL: \$\{\{ strategy\.job-total \}\}/u);
 		assert.equal(
-			workspace.match(/--shard="\$SHARD\/\$SHARD_TOTAL"/gu)?.length,
-			2,
+			workspace.match(/name: Restore main test results$/gmu)?.length,
+			1,
 		);
-		assert.doesNotMatch(workspace, /--shard="\$SHARD\/8"/u);
 	});
 
-	it("leaves turbo concurrency to memory-env and gives merge-group shards independent saves", () => {
+	it("leaves turbo concurrency to memory-env and saves the cache from the single workspace job", () => {
 		const testsStep = workspace.slice(
 			workspace.indexOf("name: Workspace tests"),
 		);
 		assert.doesNotMatch(testsStep, /HOBO_TURBO_CONCURRENCY:/u);
 		for (const name of ["workspace_tests", "main_workspace_tests"])
 			assert.match(job(name), /ci-runner-preflight/u, name);
-		assert.match(
-			workspace,
-			/if: always\(\) && \(github\.event_name == 'merge_group' \|\| matrix\.shard == 0\) && steps\.turbo-prune\.outputs\.save != 'false'/u,
-		);
-		assert.match(
-			job("main_workspace_tests"),
-			/if: always\(\) && matrix\.shard == 0 && steps\.turbo-prune\.outputs\.save != 'false'/u,
-		);
+		for (const name of ["workspace_tests", "main_workspace_tests"]) {
+			assert.match(
+				job(name),
+				/if: always\(\) && steps\.turbo-prune\.outputs\.save != 'false'/u,
+				name,
+			);
+			assert.doesNotMatch(job(name), /matrix\.shard/u, name);
+		}
 	});
 
 	it("never treats a failed, cancelled, skipped, or unknown prerequisite as success", {
@@ -595,7 +632,7 @@ describe("merge-group required gate", () => {
 	});
 
 	it("skips each of the gate's jobs for an attestation that names it, and nothing else", () => {
-		for (const [block, id] of [[affected, "pr_affected"]] as const) {
+		for (const [block, id] of [[affectedRelay, "pr_affected"]] as const) {
 			const condition = block.match(/^ {4}if: (.*)$/mu)?.[1] ?? "";
 			assert.ok(
 				condition.endsWith(
@@ -605,9 +642,9 @@ describe("merge-group required gate", () => {
 			);
 		}
 		for (const [block, id] of [
-			[planner, "pr_gate_plan"],
-			[validation, "pr_gate_validation"],
-			[workspace, "workspace_tests"],
+			[plannerRelay, "pr_gate_plan"],
+			[validationRelay, "pr_gate_validation"],
+			[workspaceRelay, "workspace_tests"],
 		] as const) {
 			const condition = block.match(/^ {4}if: (.*)$/mu)?.[1] ?? "";
 			assert.ok(
@@ -624,13 +661,17 @@ describe("merge-group required gate", () => {
 			);
 		}
 		const scriptsCondition =
-			job("scripts-tests").match(/^ {4}if: (.*)$/mu)?.[1] ?? "";
+			relayed("scripts-tests").match(/^ {4}if: (.*)$/mu)?.[1] ?? "";
 		assert.ok(
 			scriptsCondition.endsWith(
 				"&& !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '\"scripts-tests\"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}",
 			),
 		);
-		for (const condition of [validation, workspace, job("scripts-tests")])
+		for (const condition of [
+			validationRelay,
+			workspaceRelay,
+			relayed("scripts-tests"),
+		])
 			assert.equal(
 				condition.match(/attested-jobs/gu)?.length,
 				1,
@@ -814,10 +855,11 @@ describe("merge-group required gate", () => {
 
 	it("runs the smoke only for a merge group the classifier reused", () => {
 		const smoke = job("merge-group-smoke");
+		const smokeRelay = relayed("merge-group-smoke");
 		assert.match(smoke, /^ {4}name: Merge group smoke$/mu);
-		assert.match(smoke, /^ {4}needs: \[route\]$/mu);
+		assert.match(smokeRelay, /^ {4}needs: \[route\]$/mu);
 		assert.equal(
-			smoke.match(/^ {4}if: (.*)$/mu)?.[1],
+			smokeRelay.match(/^ {4}if: (.*)$/mu)?.[1],
 			"${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'merge_group' && needs.route.outputs.pr-fabric-green == 'true' && needs.route.outputs.merge-group-smoke != 'false' }}",
 		);
 		assert.match(smoke, /^ {4}timeout-minutes: 15$/mu);
@@ -1188,6 +1230,9 @@ describe("release required gate", () => {
 	const rest = lines.slice(start + 1);
 	const end = rest.findIndex((line) => /^  [A-Za-z0-9_-]+:$/u.test(line));
 	const gate = rest.slice(0, end < 0 ? rest.length : end).join("\n");
+	const relayStart = lines.indexOf("  relay-release-pr-gate:");
+	assert.ok(relayStart >= 0, "missing job relay-release-pr-gate");
+	const relay = lines.slice(relayStart + 1, start).join("\n");
 	const script = shellForStep(gate, "Fail closed when release contract is red");
 
 	it("uses the same attested() helper as the PR impact gate", () => {
@@ -1203,8 +1248,20 @@ describe("release required gate", () => {
 		assert.equal(helper(script), helper(prGate));
 		assert.match(gate, /name: HoBo release PR gate \(required\)/u);
 		assert.match(
-			gate,
+			relay,
 			/needs: \[route, release-contract, release-realize, release-pages-browser-wit-smoke\]/u,
+		);
+		assert.match(
+			gate,
+			/needs: \[relay-release-pr-gate, route, release-contract, release-realize, release-pages-browser-wit-smoke\]/u,
+		);
+		assert.match(
+			gate,
+			/runs-on: \$\{\{ needs\.relay-release-pr-gate\.outputs\.runner \|\| 'ubuntu-latest' \}\}/u,
+		);
+		assert.match(
+			gate,
+			/if: \$\{\{ always\(\) && needs\.relay-release-pr-gate\.result != 'skipped' \}\}/u,
 		);
 		assert.match(gate, /BROWSER_WIT_SMOKE_RESULT/u);
 		assert.doesNotMatch(gate, /release-hobo-integration|INTEGRATION_RESULT/u);
