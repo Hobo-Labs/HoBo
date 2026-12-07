@@ -134,7 +134,7 @@ export async function runSchedule(
 	const config = mkdtempSync(path.join(SCRATCH, "hobo-explore-"));
 	for (const where of new Set([REPO, process.cwd()])) {
 		const locator = secretStoreLocatorPath(where, { XDG_CONFIG_HOME: config });
-		mkdirSync(path.dirname(locator), { recursive: true });
+		mkdirSync(path.dirname(locator), { recursive: true, mode: 0o700 });
 		writeFileSync(
 			locator,
 			JSON.stringify({
