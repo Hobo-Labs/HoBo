@@ -40,6 +40,12 @@ it("rejects sparse arrays, proxies and accessors without invoking them", () => {
 });
 
 it("rejects ambiguous or unbounded declarations and escapes WIT keywords", () => {
+	expect(() =>
+		// oxlint-disable-next-line anti-slop/no-reflect-apply
+		Reflect.apply(renderNamedBindleImports, undefined, [
+			[{ name: "first", kind: "x".repeat(1000) }],
+		]),
+	).toThrow("invalid_declaration");
 	expect(() => renderNamedBindleImports([])).toThrow("invalid_declarations");
 	expect(() =>
 		renderNamedBindleImports(
