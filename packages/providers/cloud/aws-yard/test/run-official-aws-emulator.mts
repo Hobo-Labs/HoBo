@@ -14,6 +14,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	awsEmulatorRunArgs,
+	motoEmulatorEnvironment,
 	prepareAwsEmulatorImage,
 } from "./aws-emulator-container.mts";
 
@@ -215,10 +216,7 @@ try {
 				HOBO_ALCHEMY_AWS_EMULATOR: "1",
 				HOBO_ALCHEMY_AWS_ENDPOINT: `https://localhost:${port}`,
 				HOBO_ALCHEMY_AWS_CA: ca,
-				HOBO_ALCHEMY_KMS_EMULATOR: motoUrl,
-				HOBO_ALCHEMY_MOTO_ENDPOINT: officialOnly
-					? undefined
-					: process.env.HOBO_ALCHEMY_MOTO_ENDPOINT,
+				...motoEmulatorEnvironment(motoUrl),
 			},
 			timeout: 600_000,
 		},
