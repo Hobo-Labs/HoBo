@@ -14,6 +14,10 @@ const WORKFLOW = readFileSync(
 	join(root, ".github/workflows/hobo-ci.yml"),
 	"utf8",
 );
+const LANE_BUCKET = readFileSync(
+	join(root, ".github/workflows/lane-bucket.yml"),
+	"utf8",
+);
 
 function traceArtifactName(
 	jobId: string,
@@ -64,17 +68,25 @@ describe("ci-trace action artifact names", () => {
 		);
 	});
 
-	it("gives each lane bucket, workspace shards included, a distinct artifact name", () => {
-		const jobBlock = (id: string) =>
-			WORKFLOW.split(`\n  ${id}:\n`)[1]?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ??
+	it("gives each lane bucket and the main workspace tests a distinct artifact name", () => {
+		const jobBlock = (text: string, id: string) =>
+			text.split(`\n  ${id}:\n`)[1]?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ??
 			"";
-		const lanesBlock = jobBlock("lanes");
-		expect(lanesBlock).toMatch(/matrix:\s*\n\s+bucket:/);
-		expect(lanesBlock).toMatch(
-			/uses: \$\/\.github\/actions\/ci-trace[\s\S]*disambiguator: \$\{\{ matrix\.bucket\.name \}\}/,
+		expect(jobBlock(WORKFLOW, "lanes")).toMatch(/matrix:\s*\n\s+bucket:/);
+		expect(jobBlock(WORKFLOW, "lanes")).toContain(
+			"name: ${{ matrix.bucket.name }}",
 		);
-		expect(jobBlock("lanes-privileged")).toMatch(
-			/uses: \$\/\.github\/actions\/ci-trace[\s\S]*disambiguator: privileged/,
+		expect(jobBlock(WORKFLOW, "lanes-privileged")).toContain(
+			"name: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].name }}",
+		);
+		expect(jobBlock(LANE_BUCKET, "lane")).toMatch(
+			/uses: \$\/\.github\/actions\/ci-trace[\s\S]*disambiguator: \$\{\{ inputs\.name \}\}/,
+		);
+		expect(jobBlock(WORKFLOW, "main_workspace_tests")).not.toMatch(
+			/^ {4}strategy:/mu,
+		);
+		expect(jobBlock(WORKFLOW, "main_workspace_tests")).toMatch(
+			/uses: \$\/\.github\/actions\/ci-trace\n\s+with:\n\s+disambiguator: 0\n/u,
 		);
 		for (const event of ["pull_request", "merge_group"]) {
 			const result = plan({
@@ -86,16 +98,14 @@ describe("ci-trace action artifact names", () => {
 				targetSeconds: 240,
 				maxBuckets: 6,
 				cpus: 4,
-				runners: { runner: "hobo", docker: "ubuntu-26.04" },
 			});
 			expect(
 				result.planned.filter((id) => id.startsWith("workspace-tests")),
 			).toHaveLength(8);
 			const buckets = [
-				...result.buckets.map(({ name }) => ["lanes", name] as const),
-				...result.privileged.map(
-					() => ["lanes-privileged", "privileged"] as const,
-				),
+				...result.buckets.map(({ name }) => ["lane", name] as const),
+				...result.privileged.map(({ name }) => ["lane", name] as const),
+				["main_workspace_tests", "0"] as const,
 			];
 			const names = new Set(
 				buckets.map(([job, disambiguator]) =>

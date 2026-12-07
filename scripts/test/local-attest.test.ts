@@ -1708,6 +1708,7 @@ describe("local gh-signoff", () => {
 		const sourcePaths = [
 			"scripts/ci/attested-jobs.json",
 			".github/workflows/hobo-ci.yml",
+			".github/workflows/lane-bucket.yml",
 			".github/workflows/release-hobo.yml",
 			"scripts/ci/memory-env.mts",
 			...[
@@ -1731,13 +1732,11 @@ describe("local gh-signoff", () => {
 			"pnpm-workspace.yaml": "packages: []\n",
 		});
 		if (drift) {
-			const path = ".github/workflows/hobo-ci.yml";
+			assert.equal(workflowJobOf("ci-guard"), "lanes");
+			const path = ".github/workflows/lane-bucket.yml";
 			const original = files[path] ?? "";
 			files[path] = original.replace(
-				new RegExp(
-					`(\\n  ${workflowJobOf("ci-guard")}:\\n(?:    .*\\n)*?    env:\\n)`,
-					"u",
-				),
+				/(\n {2}lane:\n(?: {4}.*\n)*? {4}env:\n)/u,
 				"$1      HOBO_SIGNOFF_DRIFT: test\n",
 			);
 			assert.notEqual(files[path], original);

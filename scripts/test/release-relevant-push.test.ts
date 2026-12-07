@@ -201,12 +201,21 @@ describe("as the release workflow runs it", () => {
 		return end < 0 ? rest : rest.slice(0, end + 1);
 	}
 	function jobIf(id: string): string {
-		const body = job(id);
+		expect(job(id)).toContain(
+			`    if: \${{ !cancelled() && needs.relay-${id}.result == 'success' }}\n`,
+		);
+		expect(job(id)).toContain(
+			`    runs-on: \${{ needs.relay-${id}.outputs.runner }}\n`,
+		);
+		const body = job(`relay-${id}`);
 		const start = body.indexOf("if: >-");
-		expect(start, `${id}: job-level if`).toBeGreaterThan(-1);
-		const runsOn = body.indexOf("runs-on:", start);
-		expect(runsOn, `${id}: runs-on after the job-level if`).toBeGreaterThan(-1);
-		return body.slice(start, runsOn);
+		expect(start, `relay-${id}: job-level if`).toBeGreaterThan(-1);
+		const permissions = body.indexOf("permissions:", start);
+		expect(
+			permissions,
+			`relay-${id}: permissions after the job-level if`,
+		).toBeGreaterThan(-1);
+		return body.slice(start, permissions);
 	}
 
 	const releaseLanes = [
@@ -376,7 +385,7 @@ describe("as the release workflow runs it", () => {
 		]) {
 			expect(
 				jobIf(id),
-				`${id}: a failed route falls back to the pinned hosted runner, and the GHCR/npm publish train behind these gates must still run`,
+				`${id}: a failed route still relays these gates to a runner, and the GHCR/npm publish train behind them must still run`,
 			).toContain(
 				"(needs.route.result == 'success' || needs.route.result == 'failure')",
 			);

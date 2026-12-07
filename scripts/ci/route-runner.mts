@@ -1505,10 +1505,6 @@ export const BATCH_WAVE_LIMIT = 2;
 export const BATCH_DEMAND_RUNS = 5;
 export const ROUTE_JOB_NAME = "Route runners";
 
-export function isRouteJobName(name = ""): boolean {
-	return name === ROUTE_JOB_NAME || name.endsWith(` / ${ROUTE_JOB_NAME}`);
-}
-
 export type BatchDemand = Readonly<{
 	jobs: number;
 	idleAlternative: boolean;
@@ -1519,7 +1515,7 @@ export function batchJobCount(jobsPage: JsonValue): number {
 		const job = asObject(entry);
 		return (
 			job !== undefined &&
-			!isRouteJobName(asText(job.name)) &&
+			asText(job.name) !== ROUTE_JOB_NAME &&
 			asList(job.labels).length > 0 &&
 			asText(job.conclusion) !== "skipped"
 		);
@@ -2314,7 +2310,6 @@ export type RouteArgs = Readonly<{
 	route: RouteMode;
 	includeOwnRun: boolean;
 	attested: boolean;
-	classOnly: boolean;
 }>;
 
 /**
@@ -2439,8 +2434,7 @@ export function parseRouteArgs(argv: readonly string[]): RouteArgs {
 	const values = new Map<string, string>();
 	for (let index = 0; index < argv.length; index += 1) {
 		const arg = argv[index] ?? "";
-		const match =
-			/^--(route|include-own-run|attested|class-only)(?:=(.*))?$/u.exec(arg);
+		const match = /^--(route|include-own-run|attested)(?:=(.*))?$/u.exec(arg);
 		if (!match?.[1]) throw new Error(`unknown argument ${arg}`);
 		const value = match[2] ?? argv[(index += 1)];
 		if (value === undefined) throw new Error(`${arg} needs a value`);
@@ -2450,20 +2444,7 @@ export function parseRouteArgs(argv: readonly string[]): RouteArgs {
 		route: parseRouteMode(values.get("route")),
 		includeOwnRun: values.get("include-own-run") === "true",
 		attested: values.get("attested") === "true",
-		classOnly: values.get("class-only") === "true",
 	};
-}
-
-export function reportClassRunner(
-	env: NodeJS.ProcessEnv,
-	config: string | undefined,
-): string {
-	const { labels } = routeSettings(readRunnerRouting(config));
-	const label = fleetLabelFor(env.GITHUB_EVENT_NAME ?? "", labels);
-	console.log(`class runner: ${label}`);
-	if (env.GITHUB_OUTPUT)
-		appendFileSync(env.GITHUB_OUTPUT, `class_runner=${label}\n`);
-	return label;
 }
 
 export function routeClass(
@@ -2775,12 +2756,7 @@ export async function main(
 	if (mode === "local" && routeClass(event, eventPayload) === "fork")
 		throw new Error("a local runner pin cannot admit a fork pull request");
 	const publish = (decision: RouteDecision, environment: NodeJS.ProcessEnv) =>
-		report(
-			decision,
-			environment,
-			mergeBatch ? "" : settings.boxRunner,
-			fleetLabel,
-		);
+		report(decision, environment, mergeBatch ? "" : settings.boxRunner);
 	const localEnrolled = settings.localRunner;
 	const now = io.now ?? Date.now;
 	const authorizePrepaid = (runner: string) =>
@@ -3370,7 +3346,6 @@ function report(
 	decision: RouteDecision,
 	env: NodeJS.ProcessEnv,
 	boxLabel: string,
-	classLabel: string,
 ): RouteDecision {
 	const line = `runner: ${decision.runner} (${decision.tier}): ${decision.reason}`;
 	console.log(line);
@@ -3385,7 +3360,6 @@ runner=${runsOn}
 tier=${decision.tier}
 shard_runner=${runsOn}
 docker_runner=${dockerRunner(runsOn)}
-class_runner=${classLabel}
 `,
 		);
 	if (env.GITHUB_STEP_SUMMARY)
@@ -3417,11 +3391,7 @@ export function ledgerObserverFromEnv(
 
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(entry).href) {
-	const argv = process.argv.slice(2);
-	if (parseRouteArgs(argv).classOnly)
-		reportClassRunner(process.env, readRoutingPolicy());
-	else
-		await main(argv, process.env, {
-			observePrepaid: ledgerObserverFromEnv(process.env),
-		});
+	await main(process.argv.slice(2), process.env, {
+		observePrepaid: ledgerObserverFromEnv(process.env),
+	});
 }

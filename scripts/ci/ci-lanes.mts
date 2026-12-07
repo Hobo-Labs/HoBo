@@ -10,7 +10,6 @@ import {
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { dockerRunner } from "./pool-routing.mts";
 
 export type LaneNeeds = Readonly<{
 	install: boolean;
@@ -58,11 +57,19 @@ export type Bucket = Readonly<{
 	docker: boolean;
 	tools_all: boolean;
 	tools: string;
-	runner: string;
+	relay: RelayRequest;
 	timeout: number;
 	seconds: number;
 	permissions?: string | undefined;
 }>;
+
+export type RelayRequest =
+	| Readonly<{ os: "linux" }>
+	| Readonly<{ github: "ubuntu-latest" }>;
+
+export function relayRequest(docker: boolean): RelayRequest {
+	return docker ? { github: "ubuntu-latest" } : { os: "linux" };
+}
 
 export type Plan = Readonly<{
 	planned: readonly string[];
@@ -271,12 +278,6 @@ export type PlanInput = Readonly<{
 	targetSeconds: number;
 	maxBuckets: number;
 	cpus: number;
-	runners: LaneRunners;
-}>;
-
-export type LaneRunners = Readonly<{
-	runner: string;
-	docker: string;
 }>;
 
 export function bucketCost(runs: readonly LaneRun[], cpus: number): number {
@@ -324,7 +325,6 @@ function toBucket(
 	name: string,
 	runs: readonly LaneRun[],
 	cpus: number,
-	runners: LaneRunners,
 	permissions?: Privilege,
 ): Bucket {
 	const any = (key: Exclude<keyof LaneNeeds, "tools">) =>
@@ -339,7 +339,7 @@ function toBucket(
 		docker: any("docker"),
 		tools_all: any("tools_all"),
 		tools: jobTools(runs),
-		runner: any("docker") ? runners.docker : runners.runner,
+		relay: relayRequest(any("docker")),
 		timeout: Math.max(...runs.map(({ lane }) => lane.timeout_minutes)) + 5,
 		seconds: Math.round(bucketCost(runs, cpus)),
 	};
@@ -438,10 +438,7 @@ export function plan(input: PlanInput): Plan {
 		input.maxBuckets,
 		input.cpus,
 	).map((bucket, i) =>
-		withinQueue(
-			toBucket(`lanes-${i + 1}`, bucket, input.cpus, input.runners),
-			input.event,
-		),
+		withinQueue(toBucket(`lanes-${i + 1}`, bucket, input.cpus), input.event),
 	);
 	return {
 		planned: runs.map(runId),
@@ -456,7 +453,6 @@ export function plan(input: PlanInput): Plan {
 								"privileged",
 								privileged,
 								input.cpus,
-								input.runners,
 								mergePermissions(
 									privileged
 										.map((run) => run.lane.privileged)
@@ -529,20 +525,6 @@ function summary(text: string): void {
 	if (file) appendFileSync(file, `${text}\n`);
 }
 
-function laneRunners(args: readonly string[]): LaneRunners {
-	const runner = arg(args, "runner", process.env.ROUTE_RUNNER ?? "");
-	if (runner === "")
-		throw new Error(
-			"ci-lanes plan needs --runner, the route job's runner for this run",
-		);
-	const docker = arg(
-		args,
-		"docker-runner",
-		process.env.ROUTE_DOCKER_RUNNER ?? "",
-	);
-	return { runner, docker: docker === "" ? dockerRunner(runner) : docker };
-}
-
 function planCommand(args: readonly string[]): number {
 	const lanes = loadLanes(arg(args, "dir", LANE_DIR));
 	const base = arg(args, "base", process.env.CI_BASE ?? "");
@@ -563,7 +545,6 @@ function planCommand(args: readonly string[]): number {
 		),
 		maxBuckets: Number(arg(args, "max-buckets", String(MAX_BUCKETS))),
 		cpus: Number(arg(args, "cpus", "4")),
-		runners: laneRunners(args),
 	});
 	output("buckets", JSON.stringify(result.buckets));
 	output("privileged", JSON.stringify(result.privileged));
@@ -582,10 +563,13 @@ function planCommand(args: readonly string[]): number {
 		[
 			"### Planned lanes",
 			"",
-			"| bucket | lanes | runner | est. s |",
+			"| bucket | lanes | relay | est. s |",
 			"|---|---|---|---|",
 			...[...result.buckets, ...result.privileged].map(
-				(b) => `| ${b.name} | ${b.lanes} | ${b.runner} | ${b.seconds} |`,
+				(b) =>
+					`| ${b.name} | ${b.lanes} | ${Object.entries(b.relay)
+						.map(([key, value]) => `${key}: ${value}`)
+						.join(", ")} | ${b.seconds} |`,
 			),
 			"",
 			"<details><summary>Not planned</summary>",

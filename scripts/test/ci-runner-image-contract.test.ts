@@ -483,7 +483,13 @@ describe("ci-runner image contract (repo manifests)", () => {
 	it("installs every tool from mise.lock in both runner image build paths", () => {
 		const build = readFileSync(join(root, CI_RUNNER_BUILD_SCRIPT), "utf8");
 		expect(build).toContain("mise install --locked\n");
-		expect(build).toContain("mise --locked oci build ");
+		expect(build).toContain("mise --locked oci build --no-mise ");
+		expect(build).toContain(
+			'install -m 0755 "$(readlink -f "$(command -v mise)")" "${staged_mise}"',
+		);
+		expect(readFileSync(join(root, CI_RUNNER_BASE_DOCKERFILE), "utf8")).toMatch(
+			/^COPY base\/mise \/usr\/local\/bin\/mise$/mu,
+		);
 		// The image's baked pins come from whichever commit built it last; the
 		// build must read this checkout's. Set before the first mise call.
 		const ignore = build.indexOf(

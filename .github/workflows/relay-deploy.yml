@@ -23,25 +23,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  route:
-    name: Route runners
-    if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main'
-    permissions:
-      actions: read
-      contents: read
-    uses: ./.github/workflows/route-runner.yml
+  relay-app-credentials:
+    if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_call'
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
 
-  # The GitHub App's credentials, from GitHub straight into the relay's
-  # secrets manager (ADR-0179 amendment "Secretless first"): no person and no
-  # machine but this job ever holds them, and this job holds no credential:
-  # it signs in as hobo-ci-writer with its GitHub OIDC token (write-capable role).
   app-credentials:
     name: Deposit the GitHub App's credentials
-    needs: route
+    needs: [relay-app-credentials]
+    if: ${{ !cancelled() && needs.relay-app-credentials.result == 'success' }}
     environment: hobo-ci-app-credentials
-    if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_call'
-    # The route job picks the label; scripts/lint-actions.ts allows this expression.
-    runs-on: ${{ needs.route.outputs.runner }}
+    runs-on: ${{ needs.relay-app-credentials.outputs.runner }}
     timeout-minutes: 15
     permissions:
       contents: read
