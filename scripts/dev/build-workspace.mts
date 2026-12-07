@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -40,19 +40,43 @@ export function parseBuildScript(script: string): BuildSteps {
 	};
 }
 
+const PNPM_RUN = /^pnpm run (\S+)$/u;
+
+export function inlineScripts(
+	script: string,
+	scripts: Readonly<Record<string, string>>,
+	seen: ReadonlySet<string> = new Set(),
+): string[] {
+	return script
+		.split("&&")
+		.map((segment) => segment.trim())
+		.filter((segment) => segment !== "")
+		.flatMap((segment) => {
+			const name = PNPM_RUN.exec(segment)?.[1];
+			const body = name === undefined ? undefined : scripts[name];
+			if (name === undefined || body === undefined || seen.has(name))
+				return [segment];
+			return inlineScripts(body, scripts, new Set([...seen, name]));
+		});
+}
+
 export function withLifecycle(
 	steps: BuildSteps,
 	scripts: Readonly<Record<string, string>>,
 ): BuildSteps {
 	return {
 		pre: [
-			...(scripts.prebuild === undefined ? [] : ["pnpm run prebuild"]),
+			...(scripts.prebuild === undefined
+				? []
+				: inlineScripts(scripts.prebuild, scripts)),
 			...steps.pre,
 		],
 		configs: steps.configs,
 		post: [
 			...steps.post,
-			...(scripts.postbuild === undefined ? [] : ["pnpm run postbuild"]),
+			...(scripts.postbuild === undefined
+				? []
+				: inlineScripts(scripts.postbuild, scripts)),
 		],
 	};
 }
@@ -122,7 +146,11 @@ export function readWorkspace(root: string = REPO_ROOT): WorkspacePackage[] {
 			manifest.scripts?.build === undefined
 				? parseBuildScript("")
 				: withLifecycle(
-						parseBuildScript(manifest.scripts.build),
+						parseBuildScript(
+							inlineScripts(manifest.scripts.build, manifest.scripts).join(
+								" && ",
+							),
+						),
 						manifest.scripts,
 					),
 	}));
@@ -346,33 +374,45 @@ function run(
 	args: readonly string[],
 	cwd: string,
 	root: string,
-): void {
+): Promise<void> {
 	const bin = [
 		join(cwd, "node_modules", ".bin"),
 		join(root, "node_modules", ".bin"),
 	];
-	const result = spawnSync(command, args, {
-		cwd,
-		stdio: "inherit",
-		shell: args.length === 0,
-		env: {
-			...process.env,
-			PATH: [...bin, process.env.PATH ?? ""].join(":"),
-		},
+	const started = performance.now();
+	const label = `${relative(root, cwd) || "."}: ${[command, ...args].join(" ")}`;
+	return new Promise((resolvePromise, reject) => {
+		const child = spawn(command, args, {
+			cwd,
+			stdio: "inherit",
+			shell: args.length === 0,
+			env: {
+				...process.env,
+				PATH: [...bin, process.env.PATH ?? ""].join(":"),
+			},
+		});
+		child.on("error", reject);
+		child.on("close", (code, signal) => {
+			if (code !== 0) {
+				reject(new Error(`${label} exited ${code ?? signal}`));
+				return;
+			}
+			if (process.env.HOBO_BUILD_TIMINGS === "1")
+				console.error(
+					`build-workspace: ${((performance.now() - started) / 1000).toFixed(2)}s ${label.slice(0, 160)}`,
+				);
+			resolvePromise();
+		});
 	});
-	if (result.status !== 0)
-		throw new Error(
-			`${relative(root, cwd) || "."}: ${[command, ...args].join(" ")} exited ${result.status ?? result.signal}`,
-		);
 }
 
 function compile(
 	root: string,
 	projects: readonly string[],
 	flags: readonly string[],
-) {
-	if (projects.length === 0) return;
-	run("tsrs", ["-b", ...projects, ...flags], root, root);
+): Promise<void> {
+	if (projects.length === 0) return Promise.resolve();
+	return run("tsrs", ["-b", ...projects, ...flags], root, root);
 }
 
 export function dependencyClosure(
@@ -393,7 +433,68 @@ export function dependencyClosure(
 	return [...seen].flatMap((dep) => plan.projects.get(dep) ?? []);
 }
 
-export function buildWorkspace(
+export type Pipeline = Readonly<{
+	generated: readonly WorkspacePackage[];
+	standalone: readonly WorkspacePackage[];
+	standaloneClosure: readonly Project[];
+	waitsForMain: ReadonlySet<string>;
+	compiledPost: readonly WorkspacePackage[];
+}>;
+
+export function pipelinePlan(
+	plan: BuildPlan,
+	workspace: readonly WorkspacePackage[],
+): Pipeline {
+	const byName = new Map(workspace.map((pkg) => [pkg.name, pkg]));
+	const closureNames = (name: string): Set<string> => {
+		const seen = new Set<string>();
+		const walk = (current: string): void => {
+			for (const dep of byName.get(current)?.dependencies ?? []) {
+				if (seen.has(dep)) continue;
+				seen.add(dep);
+				walk(dep);
+			}
+		};
+		walk(name);
+		return seen;
+	};
+	const compiles = (pkg: WorkspacePackage) => pkg.steps.configs.length > 0;
+	const standalone = plan.packages.filter(
+		(pkg) => !compiles(pkg) && pkg.steps.pre.length + pkg.steps.post.length > 0,
+	);
+	const closure = new Map<string, Project>();
+	const waitsForMain = new Set<string>();
+	for (const pkg of standalone) {
+		const names = closureNames(pkg.name);
+		for (const project of dependencyClosure(plan, pkg.name, workspace))
+			closure.set(project.wrapper, project);
+		if (
+			[...names].some((name) => (byName.get(name)?.steps.post.length ?? 0) > 0)
+		)
+			waitsForMain.add(pkg.name);
+	}
+	return {
+		generated: plan.packages.filter(
+			(pkg) => compiles(pkg) && pkg.steps.pre.length > 0,
+		),
+		standalone,
+		standaloneClosure: [...closure.values()],
+		waitsForMain,
+		compiledPost: plan.packages.filter(
+			(pkg) => compiles(pkg) && pkg.steps.post.length > 0,
+		),
+	};
+}
+
+async function runSteps(
+	steps: readonly string[],
+	cwd: string,
+	root: string,
+): Promise<void> {
+	for (const step of steps) await run(step, [], cwd, root);
+}
+
+export async function buildWorkspace(
 	options: Readonly<{
 		root?: string;
 		packages?: readonly string[];
@@ -401,7 +502,7 @@ export function buildWorkspace(
 		clean?: boolean;
 		noCheck?: boolean;
 	}> = {},
-): void {
+): Promise<void> {
 	const root = options.root ?? REPO_ROOT;
 	const flags = [
 		"--builders",
@@ -416,20 +517,55 @@ export function buildWorkspace(
 		: staleBuildInfo(all))
 		rmSync(path, { force: true });
 	writePlan(plan);
-	for (const pkg of plan.packages) {
-		if (pkg.steps.pre.length === 0) continue;
-		compile(
+	const pipeline = pipelinePlan(plan, workspace);
+	const upfront = new Map(
+		pipeline.standaloneClosure.map((project) => [project.wrapper, project]),
+	);
+	for (const pkg of pipeline.generated)
+		for (const project of dependencyClosure(plan, pkg.name, workspace))
+			upfront.set(project.wrapper, project);
+	const generatedNames = new Set(pipeline.generated.map((pkg) => pkg.name));
+	const blocked = [...upfront.values()].some((project) =>
+		generatedNames.has(project.pkg),
+	);
+	const generate = async () => {
+		for (const pkg of pipeline.generated) {
+			if (blocked)
+				await compile(
+					root,
+					dependencyClosure(plan, pkg.name, workspace).map(
+						(project) => project.wrapper,
+					),
+					flags,
+				);
+			await runSteps(pkg.steps.pre, join(root, pkg.dir), root);
+		}
+	};
+	if (blocked) await generate();
+	else
+		await compile(
 			root,
-			dependencyClosure(plan, pkg.name, workspace).map(
-				(project) => project.wrapper,
-			),
+			[...upfront.values()].map((project) => project.wrapper),
 			flags,
 		);
-		for (const step of pkg.steps.pre) run(step, [], join(root, pkg.dir), root);
-	}
-	compile(root, all.length === 0 ? [] : [plan.solutionPath], flags);
-	for (const pkg of plan.packages)
-		for (const step of pkg.steps.post) run(step, [], join(root, pkg.dir), root);
+	const main = (async () => {
+		if (!blocked) await generate();
+		await compile(root, all.length === 0 ? [] : [plan.solutionPath], flags);
+		await Promise.all(
+			pipeline.compiledPost.map((pkg) =>
+				runSteps(pkg.steps.post, join(root, pkg.dir), root),
+			),
+		);
+	})();
+	await Promise.all([
+		main,
+		...pipeline.standalone.map(async (pkg) => {
+			const cwd = join(root, pkg.dir);
+			await runSteps(pkg.steps.pre, cwd, root);
+			if (pipeline.waitsForMain.has(pkg.name)) await main;
+			await runSteps(pkg.steps.post, cwd, root);
+		}),
+	]);
 }
 
 export function parseArgs(argv: readonly string[]): {
@@ -464,7 +600,7 @@ export function parseArgs(argv: readonly string[]): {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 	try {
 		const started = performance.now();
-		buildWorkspace(parseArgs(process.argv.slice(2)));
+		await buildWorkspace(parseArgs(process.argv.slice(2)));
 		console.error(
 			`build-workspace: done in ${((performance.now() - started) / 1000).toFixed(1)}s`,
 		);
