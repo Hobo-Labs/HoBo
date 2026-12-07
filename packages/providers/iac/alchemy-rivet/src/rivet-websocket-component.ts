@@ -32,9 +32,8 @@ export function bindRivetWebSocketCallbacks(
 	const localClosures = new Map<WebSocket, CloseMetadata>();
 	const completedLocalClosures = new WeakSet<WebSocket>();
 	const activeCallbacks = new Map<WebSocket, number>();
-	let flushing: Promise<{ readonly tag: "unknown" } | undefined> | undefined;
-	const sessions = bindRivetWebSocketSessions(host, (socket, code, reason) => {
-		localClosures.set(socket, { code, reason, clean: false });
+	let flushing = false;
+	const scheduleLocalFlush = () => {
 		queueMicrotask(() => {
 			void flushLocalCloses().then(
 				(outcome) => {
@@ -43,6 +42,10 @@ export function bindRivetWebSocketCallbacks(
 				() => host.retire(),
 			);
 		});
+	};
+	const sessions = bindRivetWebSocketSessions(host, (socket, code, reason) => {
+		localClosures.set(socket, { code, reason, clean: false });
+		scheduleLocalFlush();
 	});
 	const closing = new WeakSet<WebSocket>();
 	const peerFor = (socket: WebSocket) => {
@@ -57,16 +60,19 @@ export function bindRivetWebSocketCallbacks(
 		if (count === undefined || count <= 1) activeCallbacks.delete(socket);
 		else activeCallbacks.set(socket, count - 1);
 	};
-	const flushLocalCloses = () => {
-		if (flushing) return flushing;
-		if (activeCallbacks.size > 0) return Promise.resolve(undefined);
-		const work = (async () => {
+	const flushLocalCloses = async () => {
+		if (flushing || activeCallbacks.size > 0) return undefined;
+		flushing = true;
+		try {
 			let uncertain = false;
 			let progressed = true;
-			while (progressed) {
+			let processed = 0;
+			while (progressed && processed < host.limits.connections) {
 				progressed = false;
 				for (const [socket, metadata] of localClosures) {
 					if (activeCallbacks.has(socket)) continue;
+					if (processed >= host.limits.connections) break;
+					processed++;
 					progressed = true;
 					localClosures.delete(socket);
 					if (closing.has(socket)) continue;
@@ -85,13 +91,11 @@ export function bindRivetWebSocketCallbacks(
 				}
 			}
 			return uncertain ? ({ tag: "unknown" } as const) : undefined;
-		})();
-		flushing = work;
-		const finish = () => {
-			if (flushing === work) flushing = undefined;
-		};
-		void work.then(finish, finish);
-		return work;
+		} finally {
+			flushing = false;
+			if (localClosures.size > 0 && activeCallbacks.size === 0)
+				scheduleLocalFlush();
+		}
 	};
 	const accept = Effect.fnUntraced(function* (
 		id: string,
