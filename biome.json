@@ -47,7 +47,6 @@
 			"!**/dist",
 			"!**/node_modules",
 			"!**/_generated",
-			"!**/_generated-assets",
 			"!**/generated",
 			"!**/*.snap",
 			"!**/contracts/api.snapshot.d.ts",

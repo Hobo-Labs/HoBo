@@ -118,7 +118,7 @@ const BUILD_OUTPUT_DIRECTORIES = [
 	"node_modules",
 ];
 
-const GENERATED_DIRECTORIES = ["_generated", "_generated-assets", "generated"];
+const GENERATED_DIRECTORIES = ["_generated", "generated"];
 
 const GENERATED_FILES = ["*.snap", "contracts/api.snapshot.d.ts"];
 
