@@ -2,7 +2,9 @@
 import { types } from "node:util";
 import {
 	type AsyncComponentStart,
+	claimStartedAsyncComponent,
 	isAsyncComponentHostKind,
+	retireStartedAsyncComponent,
 	startAsyncComponentSet,
 } from "./bindle-async-component.js";
 import type { AsyncBucketWitHost } from "./bindle-bucket-host.js";
@@ -109,6 +111,24 @@ export function instantiateNamedBindleAsync<
 		bindings.push({ host, interfaceName: key, alias: key });
 	}
 	Object.freeze(captured);
-	return startAsyncComponentSet(captured, options, bindings, prefix, true);
+	return startAsyncComponentSet(captured, options, bindings, prefix, true).then(
+		(started) => {
+			const first = bindings[0];
+			if (
+				started.status === "started" &&
+				(!first || !claimStartedAsyncComponent(started, first.host))
+			) {
+				retireStartedAsyncComponent(started);
+				return { status: "unknown" };
+			}
+			return started;
+		},
+	);
+}
+
+export function retireNamedBindleComponent(
+	started: AsyncComponentStart<unknown>,
+): void {
+	retireStartedAsyncComponent(started);
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

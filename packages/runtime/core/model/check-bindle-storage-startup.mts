@@ -113,6 +113,21 @@ try {
 		"MatchingKinds",
 	);
 	checkNamed(
+		"NamedIncompleteRetirement",
+		mutateNamed(
+			String.raw`state' = "retired" /\ live' = {}`,
+			String.raw`state' = "retired" /\ live' = live`,
+		),
+		namedConfig,
+		"AllHostsRetired",
+	);
+	checkNamed(
+		"NamedRetiredWitness",
+		named,
+		`${namedConfig}\nINVARIANT WitnessRetired\n`,
+		"WitnessRetired",
+	);
+	checkNamed(
 		"NamedStartedWitness",
 		named,
 		`${namedConfig}\nINVARIANT WitnessStarted\n`,
