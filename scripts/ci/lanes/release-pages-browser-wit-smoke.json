@@ -84,7 +84,7 @@
     "apps/cli/test/cd-md-examples.test.ts"
   ],
   "turbo": true,
-  "seconds": 337,
+  "seconds": 225,
   "needs": {
     "install": true,
     "browser": false,
@@ -104,5 +104,5 @@
     "reason": "the old job had packages: read and passed the token to ci-deps-recovery to pull the published GHCR deps layer; the lane drops that install step, so this grant is likely removable"
   },
   "timeout_minutes": 45,
-  "notes": "Same paths/merge_group caveat as release-contract. Old job ran on the route runner (named hobo runner), checkout sparse RELEASE_PAGES_SPARSE_PATHS with materialize-paths examples/browser-runtime/wit, which the full checkout covers. Dropped setup: pins:fetch, ci-deps-recovery, deps-layer link, zstd install for cache decompression, filtered pnpm install (@hobo/site..., hobo-design, ts-autocode-training..., @hobo/example-try-site..., @hobo/runtime-wasm...; the bucket's full install is a superset), turbo main-build restore. The script purges cold componentize state in the checkout before building, so it must not share outputs with another browser-wit lane. seconds is an estimate."
+  "notes": "Same paths/merge_group caveat as release-contract. Old job ran on the route runner (named hobo runner), checkout sparse RELEASE_PAGES_SPARSE_PATHS with materialize-paths examples/browser-runtime/wit, which the full checkout covers. Dropped setup: pins:fetch, ci-deps-recovery, deps-layer link, zstd install for cache decompression, filtered pnpm install (@hobo/site..., hobo-design, ts-autocode-training..., @hobo/example-try-site..., @hobo/runtime-wasm...; the bucket's full install is a superset), turbo main-build restore. The script purges cold componentize state in the checkout before building, so it must not share outputs with another browser-wit lane. seconds is the old job's time less setup at p75 over 38 successful runs (median 146 s, p90 287 s; p75 run 47747615109, job 146397725138)."
 }

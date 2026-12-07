@@ -5,14 +5,18 @@ import { join } from "node:path";
 import {
 	bucketCost,
 	elevated,
-	laneEnv,
 	globToRegExp,
+	LANE_BUDGET_SECONDS,
 	type Lane,
+	laneEnv,
 	loadLanes,
+	MAX_BUCKETS,
 	matchesAny,
+	overBudget,
 	packBuckets,
 	parseLane,
 	plan,
+	RUN_LIMIT_SECONDS,
 	runLanes,
 } from "../ci/ci-lanes.mts";
 import { testRunner } from "./support/test-runner.ts";
@@ -352,5 +356,59 @@ describe("ci-lanes runner", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("the ten-minute run limit", () => {
+	const turboLanes = Array.from({ length: MAX_BUCKETS - 2 }, (_, i) =>
+		lane(`t${i}`, { seconds: 300, turbo: true }),
+	);
+	const budgeted = (lanes: readonly Lane[]) =>
+		plan({
+			lanes,
+			event: "pull_request",
+			changed: ["x"],
+			attestedJobs: [],
+			scope: always,
+			targetSeconds: LANE_BUDGET_SECONDS,
+			maxBuckets: MAX_BUCKETS,
+			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
+		});
+
+	it("leaves setup time inside ten minutes", () => {
+		assert.equal(RUN_LIMIT_SECONDS, 600);
+		assert.ok(LANE_BUDGET_SECONDS < RUN_LIMIT_SECONDS);
+	});
+
+	it("opens as many buckets as the budget needs instead of stacking serial lanes", () => {
+		const result = budgeted(turboLanes);
+		assert.equal(result.buckets.length, MAX_BUCKETS - 2);
+		assert.deepEqual(overBudget(result.buckets, LANE_BUDGET_SECONDS), []);
+	});
+
+	it("keeps a small change in one bucket", () => {
+		const result = budgeted(turboLanes.slice(0, 1));
+		assert.equal(result.buckets.length, 1);
+	});
+
+	it("packs lanes that fit together into the same bucket", () => {
+		const result = budgeted(
+			Array.from({ length: 6 }, (_, i) =>
+				lane(`s${i}`, { seconds: 150, turbo: true }),
+			),
+		);
+		assert.equal(result.buckets.length, 2);
+		assert.deepEqual(overBudget(result.buckets, LANE_BUDGET_SECONDS), []);
+	});
+
+	it("names a single lane that alone exceeds the budget", () => {
+		const result = budgeted([
+			lane("slow", { seconds: LANE_BUDGET_SECONDS + 60, turbo: true }),
+		]);
+		assert.deepEqual(
+			overBudget(result.buckets, LANE_BUDGET_SECONDS).map((b) => b.lanes),
+			["slow"],
+		);
 	});
 });

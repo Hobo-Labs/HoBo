@@ -17,7 +17,7 @@
     ".github/workflows/fleet-enrollment.yml"
   ],
   "turbo": true,
-  "seconds": 480,
+  "seconds": 45,
   "needs": {
     "install": true,
     "browser": false,
@@ -28,5 +28,5 @@
   },
   "privileged": null,
   "timeout_minutes": 60,
-  "notes": "Needs the Docker socket at /var/run/docker.sock (Postgres Testcontainers). HOBO_FLEET_ENROLLMENT_CI=1. Old checkout fetch-depth 2 (bucket has full history). Old turbo-cache used main-build: true like the bucket. seconds is an estimate."
+  "notes": "Needs the Docker socket at /var/run/docker.sock (Postgres Testcontainers). HOBO_FLEET_ENROLLMENT_CI=1. Old checkout fetch-depth 2 (bucket has full history). Old turbo-cache used main-build: true like the bucket. seconds is the old job's time less setup at p75 over 40 successful runs (median 41 s, p90 145 s; p75 run 47729048377, job 146334810298)."
 }

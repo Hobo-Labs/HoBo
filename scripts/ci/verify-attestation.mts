@@ -19,7 +19,6 @@ import {
 	ATTESTATION_BRANCH,
 	ATTESTORS_PATH,
 	type AttestationVerdict,
-	asList,
 	asObject,
 	asText,
 	attestationPath,

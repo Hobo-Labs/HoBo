@@ -72,7 +72,6 @@ import {
 	laneBuckets,
 	loadPlan,
 	type PlannedJob,
-	type PlannedStep,
 	parsePlan,
 	substituteExpressions,
 } from "./attested-jobs.mts";

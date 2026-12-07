@@ -479,13 +479,29 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		command.includes("pnpm exec turbo run build test"),
 	);
 	assert.ok(gateTest);
-	assert.deepEqual(
-		new Set(
-			gateTest.split(/\s+/u).filter((word) => word.startsWith("--filter=")),
+	const gateSuite = gateCommands.find((command) =>
+		/pnpm exec turbo run test\s+--filter=@hobo\/iac-alchemy-rivet\s/u.test(
+			command,
 		),
+	);
+	assert.ok(gateSuite);
+	assert.match(gateSuite, / -- "\$@"$/u);
+	assert.ok(
+		gateCommands.includes("rivet_suite test/rivet-composed-live.test.ts"),
+	);
+	assert.ok(
+		gateCommands.includes(
+			"rivet_suite --exclude=test/rivet-composed-live.test.ts",
+		),
+	);
+	const filters = (command: string) =>
+		command.split(/\s+/u).filter((word) => word.startsWith("--filter="));
+	assert.deepEqual(
+		new Set([...filters(gateTest), ...filters(gateSuite)]),
 		new Set([...words].filter((word) => word.startsWith("--filter="))),
 	);
 	assert.ok(gateTest.startsWith("HOBO_TEST_TIMEOUT=120000 "));
+	assert.ok(gateSuite.startsWith("HOBO_TEST_TIMEOUT=120000 "));
 	assert.ok(
 		gateCommands.includes("pnpm --filter @hobo/runtime-wit run wit:check"),
 	);

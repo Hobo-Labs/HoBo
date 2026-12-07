@@ -479,6 +479,18 @@ export function laneEnv(env: NodeJS.ProcessEnv, lane: Lane): NodeJS.ProcessEnv {
 
 export const MERGE_QUEUE_TIMEOUT_MINUTES = 45;
 
+export const RUN_LIMIT_SECONDS = 600;
+export const BUCKET_SETUP_SECONDS = 120;
+export const LANE_BUDGET_SECONDS = RUN_LIMIT_SECONDS - BUCKET_SETUP_SECONDS;
+export const MAX_BUCKETS = 16;
+
+export function overBudget(
+	buckets: readonly Bucket[],
+	budget: number,
+): readonly Bucket[] {
+	return buckets.filter((bucket) => bucket.seconds > budget);
+}
+
 function withinQueue(bucket: Bucket, event: string): Bucket {
 	return event.startsWith("merge_group")
 		? {
@@ -546,8 +558,10 @@ function planCommand(args: readonly string[]): number {
 			...process.env,
 			CI_BASE: base,
 		}),
-		targetSeconds: Number(arg(args, "target-seconds", "240")),
-		maxBuckets: Number(arg(args, "max-buckets", "3")),
+		targetSeconds: Number(
+			arg(args, "target-seconds", String(LANE_BUDGET_SECONDS)),
+		),
+		maxBuckets: Number(arg(args, "max-buckets", String(MAX_BUCKETS))),
 		cpus: Number(arg(args, "cpus", "4")),
 		runners: laneRunners(args),
 	});
@@ -556,6 +570,14 @@ function planCommand(args: readonly string[]): number {
 	output("planned", JSON.stringify(result.planned));
 	output("any", String(result.buckets.length > 0));
 	output("any-privileged", String(result.privileged.length > 0));
+	const slow = overBudget(
+		[...result.buckets, ...result.privileged],
+		LANE_BUDGET_SECONDS,
+	);
+	for (const bucket of slow)
+		process.stderr.write(
+			`::warning::${bucket.name} plans ${bucket.seconds}s of lanes, over the ${LANE_BUDGET_SECONDS}s that keeps a run within ${RUN_LIMIT_SECONDS / 60} minutes (${bucket.lanes})\n`,
+		);
 	summary(
 		[
 			"### Planned lanes",
