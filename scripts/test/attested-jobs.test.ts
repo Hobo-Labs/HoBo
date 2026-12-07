@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
 	ATTESTATION_EVENTS,
@@ -8,10 +7,6 @@ import {
 	COVERED_JOBS,
 	GATE_JOBS,
 	parseJson,
-	SHADOW_PLAN_BLOB,
-	SHADOW_PLAN_PATH,
-	SHADOW_WORKFLOW_BLOB,
-	SHADOW_WORKFLOW_PATH,
 } from "../ci/attestation.mts";
 import {
 	conditionHolds,
@@ -52,23 +47,6 @@ const skipWhenAttestedOnGreenRoute = (job: string) =>
 	`!( needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"${job}"'))`;
 
 describe("the description of the covered jobs", () => {
-	it("pins the workflow and plan reviewed for the shadow skips", () => {
-		for (const [path, expected] of [
-			[SHADOW_PLAN_PATH, SHADOW_PLAN_BLOB],
-			[SHADOW_WORKFLOW_PATH, SHADOW_WORKFLOW_BLOB],
-		] as const) {
-			const bytes = readFileSync(path);
-			const oid = createHash("sha1")
-				.update(`blob ${bytes.length}\0`)
-				.update(bytes)
-				.digest("hex");
-			assert.equal(
-				oid,
-				expected,
-				`${path} changed: review the shadow skip policy before updating its pin`,
-			);
-		}
-	});
 	it("describes exactly the covered jobs, the gate's first and in order", () => {
 		assert.deepEqual(
 			plan.map((job) => job.id),

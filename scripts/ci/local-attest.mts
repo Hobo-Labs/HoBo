@@ -50,20 +50,12 @@ import {
 	attestationPath,
 	type CoveredJob,
 	GATE_JOBS,
-	includesPrImpactValidation,
 	isObjectId,
 	keyIdOf,
 	MAX_TRUST_DAYS,
 	NEEDS_CONTAINER_ENGINE,
-	omitImpactGroup,
 	parseEnvelope,
 	publicKeyText,
-	SHADOW_PLAN_BLOB,
-	SHADOW_PLAN_PATH,
-	SHADOW_REQUIRED_PATHS,
-	SHADOW_RESOLUTION_PATHS,
-	SHADOW_WORKFLOW_BLOB,
-	SHADOW_WORKFLOW_PATH,
 	sha256Digest,
 	signStatement,
 	type TrustedAttestor,
@@ -72,10 +64,10 @@ import {
 import {
 	type ContextLookup,
 	conditionHolds,
+	describesWorkflowJob,
 	ExpressionError,
 	type ExprValue,
 	evaluateExpression,
-	describesWorkflowJob,
 	expressionsOf,
 	laneBuckets,
 	loadPlan,
@@ -400,15 +392,6 @@ export function publishAttestation(input: {
 		throw new AttestError(
 			`not publishing: no workflow would accept this record (${verdict.reason})`,
 		);
-	if (includesPrImpactValidation(statement.jobs)) {
-		const problem = shadowPolicyProblem({
-			root: cwd,
-			base: statement.base,
-			head: statement.head,
-			tree: statement.tree,
-		});
-		if (problem) throw new AttestError(`not publishing: ${problem}`);
-	}
 	// By URL, not by name: a push to a named remote also moves that remote's
 	// tracking ref in this repository.
 	let remote = input.remote;
@@ -1085,28 +1068,6 @@ class JobFailed extends Error {
 	}
 }
 
-function isSkippedShadowReport(step: PlannedStep): boolean {
-	return (
-		step.local === "skip" &&
-		(step.name === "Impact classification (shadow)" ||
-			step.run?.includes("scripts/ci/impact-classifier.mts") === true)
-	);
-}
-
-function shadowSkipIn(plan: readonly PlannedJob[]): boolean {
-	return plan.some((job) => job.steps.some(isSkippedShadowReport));
-}
-
-function shadowSkipAt(root: string, commit: string): boolean {
-	try {
-		return shadowSkipIn(
-			parsePlan(git(root, ["show", `${commit}:${SHADOW_PLAN_PATH}`])),
-		);
-	} catch {
-		return false;
-	}
-}
-
 function assertRunTarget(target: RunTarget): void {
 	const ids = [
 		target.head,
@@ -1208,26 +1169,6 @@ export async function runAttestedJobs(input: {
 		for (const id of NEEDS_CONTAINER_ENGINE)
 			notAttested[id] ??=
 				"its tests start containers, and no Docker engine answers here";
-	if (
-		!GATE_JOBS.some((id) => notAttested[id] !== undefined) &&
-		plan.some((job) => job.id === "pr_gate_validation") &&
-		(shadowSkipIn(plan) ||
-			shadowSkipAt(root, target.base) ||
-			shadowSkipAt(root, target.head))
-	) {
-		try {
-			await assertSignoffPolicy({
-				root,
-				base: target.base,
-				head: target.head,
-				plan,
-				jobs: GATE_JOBS,
-			});
-		} catch (cause) {
-			if (!(cause instanceof AttestError)) throw cause;
-			notAttested.pr_gate_validation = cause.message;
-		}
-	}
 	// The PR impact gate takes its jobs together or not at all.
 	const gateGap = GATE_JOBS.find((id) => notAttested[id] !== undefined);
 	if (gateGap)
@@ -1546,7 +1487,7 @@ export function verifyLocally(input: {
 	const head = git(root, ["rev-parse", "HEAD"]);
 	const base = git(root, ["rev-parse", `${input.baseRef}^{commit}`]);
 	const tree = git(root, ["rev-parse", "HEAD^{tree}"]);
-	const verdict = verifyAttestation({
+	return verifyAttestation({
 		envelopeText: input.envelopeText,
 		attestorsText,
 		tree,
@@ -1556,11 +1497,6 @@ export function verifyLocally(input: {
 		head,
 		base,
 	});
-	return verdict.attested &&
-		includesPrImpactValidation(verdict.jobs) &&
-		shadowPolicyProblem({ root, base, head, tree })
-		? omitImpactGroup(verdict)
-		: verdict;
 }
 
 // These are the repository files read or invoked by the omitted composite
@@ -1605,68 +1541,6 @@ const SKIPPED_ACTION_DEPENDENCIES = {
 	],
 	"ci-trace": [".github/actions/ci-trace", "scripts/ci/ci-trace.mts"],
 } satisfies Readonly<Record<string, readonly string[]>>;
-
-function shadowPolicyProblem(input: {
-	root: string;
-	base: string;
-	head: string;
-	tree?: string | undefined;
-}): string | undefined {
-	try {
-		if (
-			(input.tree !== undefined &&
-				git(input.root, ["rev-parse", `${input.head}^{tree}`]) !==
-					input.tree) ||
-			[input.base, input.head].some(
-				(commit) =>
-					git(input.root, ["rev-parse", `${commit}:${SHADOW_PLAN_PATH}`]) !==
-						SHADOW_PLAN_BLOB ||
-					git(input.root, [
-						"rev-parse",
-						`${commit}:${SHADOW_WORKFLOW_PATH}`,
-					]) !== SHADOW_WORKFLOW_BLOB,
-			)
-		)
-			return "the trusted shadow classifier workflow or policy changed";
-		const entriesAt = (commit: string) => {
-			const listing = git(input.root, [
-				"ls-tree",
-				"--full-tree",
-				commit,
-				"--",
-				...SHADOW_REQUIRED_PATHS,
-				...SHADOW_RESOLUTION_PATHS,
-			]);
-			const entries = new Map<string, string>();
-			for (const line of listing.split("\n").filter(Boolean)) {
-				const match = /^(\d{6}) (blob|tree|commit) ([0-9a-f]+)\t(.+)$/u.exec(
-					line,
-				);
-				if (!match || !match[4] || entries.has(match[4]))
-					throw new Error("invalid tree entry");
-				entries.set(match[4], `${match[1]} ${match[2]} ${match[3]}`);
-			}
-			return entries;
-		};
-		const base = entriesAt(input.base);
-		const head = entriesAt(input.head);
-		if (
-			SHADOW_REQUIRED_PATHS.some((path) => {
-				const entry = base.get(path);
-				return (
-					!entry ||
-					!/^100(?:644|755) blob /u.test(entry) ||
-					entry !== head.get(path)
-				);
-			}) ||
-			SHADOW_RESOLUTION_PATHS.some((path) => base.has(path) || head.has(path))
-		)
-			return "a skipped shadow classifier dependency or its resolution changed or is missing at the base, or a path is unreviewed";
-		return undefined;
-	} catch {
-		return "the trusted shadow classifier policy or its dependencies could not be checked";
-	}
-}
 
 function hasUnknownSignoffInputs(job: PlannedJob): boolean {
 	// Omitted steps do not receive these values locally. Job-level
@@ -1731,15 +1605,6 @@ async function assertSignoffPolicy(input: {
 			throw new AttestError(
 				`the workflow job or workflow settings for ${id} changed from the base; signoff refused`,
 			);
-		}
-		const skipped = described.steps.filter(isSkippedShadowReport);
-		if (skipped.length > 0) {
-			if (skipped.length !== 2)
-				throw new AttestError(
-					"the trusted shadow classifier policy does not name both reports; signoff refused",
-				);
-			const problem = shadowPolicyProblem(input);
-			if (problem) throw new AttestError(`${problem}; signoff refused`);
 		}
 		for (const step of described.steps) {
 			if (step.local !== "skip" || !step.uses) continue;

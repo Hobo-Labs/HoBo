@@ -70,37 +70,6 @@ export const NEEDS_CONTAINER_ENGINE: readonly CoveredJob[] = [
 	"workspace_tests",
 ];
 
-export const SHADOW_WORKFLOW_BLOB = "8354b84eedb82a77ad6e403b3af9e884ebc23389";
-export const SHADOW_PLAN_BLOB = "8d35ec3dfab1da86acfe963c37faf76293d85518";
-export const SHADOW_WORKFLOW_PATH = ".github/workflows/hobo-ci.yml";
-export const SHADOW_PLAN_PATH = "scripts/ci/attested-jobs.json";
-export const SHADOW_REQUIRED_PATHS = [
-	"scripts/ci/impact-classifier.mts",
-	"scripts/ci/affected-lanes.mts",
-	"scripts/lib/read-stdin.mts",
-	".gitattributes",
-	"package.json",
-	"pnpm-lock.yaml",
-	"pnpm-workspace.yaml",
-] as const;
-export const SHADOW_RESOLUTION_PATHS = [
-	".npmrc",
-	".pnpmfile.cjs",
-	"pnpmfile.cjs",
-	".pnp.cjs",
-	".pnp.loader.mjs",
-	".yarnrc.yml",
-	"package-lock.json",
-	"yarn.lock",
-	"patches",
-	"node_modules",
-	"scripts/node_modules",
-	"scripts/ci/node_modules",
-	"scripts/.gitattributes",
-	"scripts/ci/.gitattributes",
-	"scripts/lib/.gitattributes",
-] as const;
-
 export const COMMIT_BOUND_JOBS: readonly CoveredJob[] = [
 	"secret-scan",
 	"scripts-tests",
@@ -575,24 +544,6 @@ export function signStatement(
 export type AttestationVerdict =
 	| Readonly<{ attested: true; jobs: readonly CoveredJob[]; attestor: string }>
 	| Readonly<{ attested: false; reason: string }>;
-
-export const includesPrImpactValidation = (jobs: readonly string[]): boolean =>
-	jobs.includes("pr_gate_validation");
-
-export function omitImpactGroup(
-	verdict: AttestationVerdict,
-): AttestationVerdict {
-	if (!verdict.attested || !includesPrImpactValidation(verdict.jobs))
-		return verdict;
-	const jobs = verdict.jobs.filter((job) => !GATE_JOBS.includes(job));
-	return jobs.length > 0
-		? { ...verdict, jobs }
-		: {
-				attested: false,
-				reason:
-					"the PR impact group's shadow policy or dependencies could not be verified",
-			};
-}
 
 const refused = (reason: string): AttestationVerdict => ({
 	attested: false,
