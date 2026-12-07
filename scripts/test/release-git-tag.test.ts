@@ -14,9 +14,9 @@ import {
 	ensureGitHubRelease,
 	previousSeriesTag,
 	RELEASE_BODY_LIMIT,
-	releaseTagSeriesPrefix,
 	type ReleaseApiRequest,
 	releaseNotesWithinLimit,
+	releaseTagSeriesPrefix,
 } from "../release/create-github-release.mts";
 import {
 	ephemeralReleaseSigningKey,
