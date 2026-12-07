@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 
 import type TS from "typescript";
 
-const ts: typeof TS = createRequire(import.meta.url)("typescript");
+let ts: typeof TS;
 
 export interface ImportSpecifier {
 	readonly specifier: string;
@@ -464,6 +464,7 @@ function arrayBindings(
 }
 
 export function readModule(source: string, fileName: string): ModuleFacts {
+	ts ??= createRequire(import.meta.url)("typescript");
 	const file = ts.createSourceFile(
 		fileName,
 		source,
