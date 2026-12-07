@@ -54,6 +54,7 @@ export interface RejectedCandidate {
 	reason: string;
 }
 
+// domain-view:
 export interface FinancialRoutingDisclosure {
 	budgetEvaluation: "eligibility-checked" | "not-evaluated";
 	budgetReservation: "not-created";

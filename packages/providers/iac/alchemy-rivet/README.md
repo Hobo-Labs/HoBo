@@ -1233,7 +1233,9 @@ Outbound sends report `accepted` when the local socket queues the frame, not
 when the peer receives it. A timeout or uncertain open returns `unknown` and
 keeps capacity reserved until closure is observed; a late open is closed and
 never receives a handle. The per-socket pending frame count and the activation's
-callback queue are bounded. An oversized frame or queue overflow retires the
+callback queue are bounded. Connection attempts share the host's `inFlight`
+limit and `sendTimeoutMs` deadline; the callback queue holds at most twice the
+connection limit, capped at 64 events. An oversized frame or queue overflow retires the
 host and requests closure of its outbound sockets. The caller must also clean
 up accepted native sockets; remote closure remains unconfirmed until observed.
 The `connected` result is the outbound open notification; `on-open` is used for
