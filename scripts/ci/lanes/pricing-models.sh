@@ -111,6 +111,10 @@ models=(
   packages/runtime/core/model/check-websocket-close.mts
   packages/runtime/core/model/check-bindle-external-scope.mts
   packages/providers/iac/alchemy/model/check-stack-inventory.mts
+  packages/providers/iac/alchemy/model/check-stack-bindings.mts
+  packages/providers/iac/alchemy/model/check-build-precedence.mts
+  packages/providers/iac/alchemy-rivet/model/check-rivet-external-pool.mts
+  packages/providers/iac/alchemy-rivet/model/check-rivet-mixed-pool.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
