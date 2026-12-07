@@ -32,6 +32,7 @@ export type SelectionPlan =
 			mode: "selected";
 			units: readonly SelectionUnit[];
 			build: readonly string[];
+			skipped: readonly string[];
 	  }>;
 
 export type AffectedResult = Readonly<{
@@ -52,6 +53,7 @@ export type SelectionInput = Readonly<{
 	exists: (path: string) => boolean;
 	affected: AffectedTests;
 	mentioning: (path: string) => readonly string[];
+	nestedPackages?: readonly string[];
 }>;
 
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
@@ -90,6 +92,19 @@ export function workspaceOf(
 			best = workspace;
 	}
 	return best ?? workspaces.find((workspace) => workspace.dir === ".");
+}
+
+function inNestedPackage(
+	path: string,
+	workspaces: readonly SelectionWorkspace[],
+	nestedPackages: readonly string[],
+): boolean {
+	const owner = workspaceOf(path, workspaces)?.dir ?? ".";
+	return nestedPackages.some(
+		(dir) =>
+			path.startsWith(`${dir}/`) &&
+			(owner === "." || dir.startsWith(`${owner}/`)),
+	);
 }
 
 export function distCounterpart(
@@ -263,7 +278,12 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 			hit.add(change.path);
 
 	const byWorkspace = new Map<string, Set<string>>();
+	const skipped: string[] = [];
 	for (const file of hit) {
+		if (inNestedPackage(file, workspaces, input.nestedPackages ?? [])) {
+			skipped.push(file);
+			continue;
+		}
 		const workspace = workspaceOf(file, workspaces);
 		if (workspace === undefined) continue;
 		const files = byWorkspace.get(workspace.dir) ?? new Set<string>();
@@ -333,10 +353,21 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 	}
 
 	if (units.length === 0)
-		return { mode: "none", reason: "no test imports the changed files" };
+		return {
+			mode: "none",
+			reason:
+				skipped.length === 0
+					? "no test imports the changed files"
+					: `only tests of nested non-workspace packages import the changed files: ${skipped.sort().join(", ")}`,
+		};
 	for (const unit of units)
 		if (unit.workspace !== ".") built.add(unit.workspace);
-	return { mode: "selected", units, build: [...built].sort() };
+	return {
+		mode: "selected",
+		units,
+		build: [...built].sort(),
+		skipped: skipped.sort(),
+	};
 }
 
 function rootUnits(
@@ -375,6 +406,10 @@ export function describeSelection(plan: SelectionPlan): string {
 	for (const unit of plan.units)
 		lines.push(
 			`  ${unit.whole ? "whole " : "subset"} ${posix.join(unit.workspace)} [${unit.runner}] ${unit.reasons.join("; ")}`,
+		);
+	for (const file of plan.skipped)
+		lines.push(
+			`  skip   ${file} belongs to a nested package that is not a workspace member`,
 		);
 	return lines.join("\n");
 }

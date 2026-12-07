@@ -3,12 +3,14 @@ import { describe, it } from "node:test";
 import {
 	broadScope,
 	lifecycleOf,
+	nestedPackages,
 	opaqueFiles,
 	unitSteps,
 	watchSteps,
 } from "../dev/run-changed-tests.mts";
 import {
 	type Change,
+	describeSelection,
 	distCounterpart,
 	inDefaultRun,
 	parseVitestScript,
@@ -289,6 +291,35 @@ describe("test selection", () => {
 		assert.deepEqual(asked, ["packages/core/lib/README.md"]);
 	});
 
+	it("skips tests inside a nested package that is not a workspace member instead of running them under the root config", () => {
+		const nested = "examples/site/app/test/page.test.tsx";
+		const plan = planTestSelection(
+			input(
+				[modified("scripts/release/tool.mts"), modified(nested)],
+				{},
+				{
+					testFiles: [...TESTS, nested],
+					nestedPackages: ["examples/site/app"],
+					affected: () => ({
+						files: ["scripts/test/tool.test.ts"],
+						opaque: [nested],
+					}),
+				},
+			),
+		);
+		assert.equal(plan.mode, "selected");
+		if (plan.mode !== "selected") return;
+		assert.deepEqual(
+			plan.units.map((unit) => [unit.workspace, unit.files]),
+			[[".", ["scripts/test/tool.test.ts"]]],
+		);
+		assert.deepEqual(plan.skipped, [nested]);
+		assert.match(
+			describeSelection(plan),
+			/skip {3}examples\/site\/app\/test\/page\.test\.tsx/u,
+		);
+	});
+
 	it("always runs a changed test file", () => {
 		const plan = planTestSelection(
 			input([modified("packages/core/lib/test/b.test.ts")]),
@@ -405,6 +436,22 @@ describe("selection inputs from the repository", () => {
 		assert.match(
 			lifecycleOf({ posttest: "node cleanup.mjs" }) ?? "",
 			/posttest/u,
+		);
+	});
+
+	it("lists tracked package manifests outside the workspace as nested packages", () => {
+		assert.deepEqual(
+			nestedPackages(
+				[
+					"package.json",
+					"apps/app/package.json",
+					"examples/site/app/package.json",
+					"external/vendor/package.json",
+					"packages/core/lib/node_modules/dep/package.json",
+				],
+				[app, lib, rootWorkspace],
+			),
+			["examples/site/app"],
 		);
 	});
 
