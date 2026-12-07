@@ -292,7 +292,10 @@ describe("draft pull request CI policy", () => {
 			block,
 			/runs-on: \$\{\{ needs\.relay-pr-gate\.outputs\.runner \|\| 'ubuntu-latest' \}\}/u,
 		);
-		assert.match(block, /^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]$/mu);
+		assert.match(
+			block,
+			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]$/mu,
+		);
 		assert.match(
 			block,
 			/\[ "\$ROUTE_RESULT" = "success" \] \|\| \{[^}]*exit 1; \}/u,

@@ -70,8 +70,7 @@ describe("ci-trace action artifact names", () => {
 
 	it("gives each lane bucket and the main workspace tests a distinct artifact name", () => {
 		const jobBlock = (text: string, id: string) =>
-			text.split(`\n  ${id}:\n`)[1]?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ??
-			"";
+			text.split(`\n  ${id}:\n`)[1]?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ?? "";
 		expect(jobBlock(WORKFLOW, "lanes")).toMatch(/matrix:\s*\n\s+bucket:/);
 		expect(jobBlock(WORKFLOW, "lanes")).toContain(
 			"name: ${{ matrix.bucket.name }}",

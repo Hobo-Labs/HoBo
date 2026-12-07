@@ -64,9 +64,7 @@ describe("release browser-wit runner smoke", () => {
 		expect(script).not.toContain("XDG_CACHE_HOME");
 		expect(script).not.toContain("'agent37'");
 		const privileged = fabricJob("lanes-privileged");
-		expect(privileged).toContain(
-			"uses: ./.github/workflows/lane-bucket.yml",
-		);
+		expect(privileged).toContain("uses: ./.github/workflows/lane-bucket.yml");
 		expect(privileged).toContain("privileged: true");
 		expect(privileged).toContain("needs.route.result == 'success'");
 		expect(privileged).toContain(
@@ -74,9 +72,7 @@ describe("release browser-wit runner smoke", () => {
 		);
 		expect(privileged).not.toContain("'agent37'");
 		const bucket = read(".github/workflows/lane-bucket.yml");
-		expect(bucket).toContain(
-			"runs-on: ${{ needs.relay-lane.outputs.runner }}",
-		);
+		expect(bucket).toContain("runs-on: ${{ needs.relay-lane.outputs.runner }}");
 		expect(bucket).toContain("ci-lanes.mts run");
 	});
 
@@ -90,7 +86,9 @@ describe("release browser-wit runner smoke", () => {
 	it("PR impact gate requires browser-wit smoke whenever it is planned", () => {
 		expect(lane().jobs ?? []).toEqual([]);
 		const gate = fabricJob("pr-gate");
-		expect(gate).toContain("needs: [relay-pr-gate, route, lanes, lanes-privileged]");
+		expect(gate).toContain(
+			"needs: [relay-pr-gate, route, lanes, lanes-privileged]",
+		);
 		expect(gate).toContain(
 			"PRIVILEGED_RESULT: ${{ needs.lanes-privileged.result }}",
 		);

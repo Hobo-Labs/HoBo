@@ -13,6 +13,7 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	COMPOSITE_STEP_UNSUPPORTED_KEYS,
+	DEPS_LAYER_ACTION_USES,
 	gateRelayIf,
 	gateRelayRunsOn,
 	LANE_BUCKET_FILE,
@@ -588,6 +589,63 @@ describe("Actions runner policy", () => {
 			})}`;
 		assert.notEqual(lintJobs(blind(covered)), 0);
 		assert.equal(lintJobs(blind(["route"])), 0);
+	});
+
+	it("makes a job reuse the deps layer through the deps-layer action, never inline steps", () => {
+		const depsJob = (steps: string) =>
+			lintJobs(
+				relayed({
+					steps: `      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          clean: false\n${steps}`,
+				}),
+			);
+		assert.equal(
+			depsJob(
+				`      - uses: ${DEPS_LAYER_ACTION_USES}\n        with:\n          mode: release\n`,
+			),
+			0,
+		);
+		assert.notEqual(
+			depsJob(
+				"      - name: Link deps layer\n        run: node --experimental-strip-types scripts/ci/deps-layer.mts link\n",
+			),
+			0,
+		);
+		assert.notEqual(
+			depsJob(
+				"      - name: Link deps layer or install\n        run: |\n          node --experimental-strip-types scripts/ci/deps-layer.mts link || pnpm install\n",
+			),
+			0,
+		);
+	});
+
+	it("keeps the deps-layer action's two modes the sequences its callers ran inline", () => {
+		const action = readFileSync(
+			new URL("../../.github/actions/deps-layer/action.yml", import.meta.url),
+			"utf8",
+		);
+		assert.equal(lintAction(action), 0);
+		const step = (name: string) => {
+			const at = action.indexOf(`    - name: ${name}\n`);
+			assert.ok(at > 0, name);
+			const next = action.indexOf("\n    - ", at + 1);
+			return action.slice(at, next === -1 ? undefined : next);
+		};
+		const release = step("Link deps layer or install");
+		assert.match(release, /if: inputs\.mode == 'release'/);
+		assert.match(release, /deps-layer\.mts check --require; then/);
+		assert.match(
+			release,
+			/pnpm install --frozen-lockfile --config\.confirmModulesPurge=false/,
+		);
+		assert.match(step("Check deps layer match"), /id: deps-layer\n/);
+		assert.match(
+			step("Verify deps layer sibling links"),
+			/if: inputs\.mode == 'lane' && steps\.deps-layer\.outputs\.match == 'true'/,
+		);
+		assert.match(
+			step("Install dependencies"),
+			/if: inputs\.mode == 'lane' && \(steps\.deps-layer\.outputs\.match != 'true' \|\| inputs\.force-install == 'true'\)\n.*scripts\/ci\/pnpm-install\.mts --frozen-lockfile --config\.confirmModulesPurge=false/s,
+		);
 	});
 
 	it("rejects unsupported keys on composite action steps", () => {

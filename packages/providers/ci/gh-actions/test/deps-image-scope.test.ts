@@ -26,6 +26,9 @@ const laneDir = join(root, "scripts/ci/lanes");
 const lanes = loadLanes(laneDir);
 const depsLane = lanes.find((lane) => lane.id === "ci-deps-image");
 const depsScript = readFileSync(join(laneDir, "ci-deps-image.sh"), "utf8");
+const depsLayerAction = parse(
+	readFileSync(join(root, ".github/actions/deps-layer/action.yml"), "utf8"),
+);
 const bucket = laneBucket.jobs.lane;
 const bucketRelay = laneBucket.jobs["relay-lane"];
 const route = workflow.jobs.route;
@@ -300,15 +303,20 @@ describe("CI deps image push scope", () => {
 
 describe("exact deps layer matches", () => {
 	it("skips install on a matching deps layer in every test job", () => {
-		for (const job of [bucket, mainGate]) {
-			const payload = job.steps.find((step) => step.name === "Link deps layer");
-			const report = job.steps.find(
+		expect(
+			mainGate.steps.filter(
+				(step) => step.uses === "$/.github/actions/deps-layer",
+			),
+		).toHaveLength(1);
+		for (const steps of [bucket.steps, depsLayerAction.runs.steps]) {
+			const payload = steps.find((step) => step.name === "Link deps layer");
+			const report = steps.find(
 				(step) => step.name === "Check deps layer match",
 			);
-			const links = job.steps.find(
+			const links = steps.find(
 				(step) => step.name === "Verify deps layer sibling links",
 			);
-			const install = job.steps.find(
+			const install = steps.find(
 				(step) => step.name === "Install dependencies",
 			);
 			expect(payload.run).toBe(
