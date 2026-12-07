@@ -626,10 +626,10 @@ describe("the workflow lane and the script agree", () => {
 		assert.ok(STALE_AFTER_MS > SERVER_LIFETIME_SECONDS * 1000);
 	});
 
-	it("uses a hosted runner when the cold single-slot fleet runner is selected", () => {
+	it("runs on the bucket's runner, which the planner sets to the route's Docker runner", () => {
 		const runsOn = bucketJob.match(/^ {4}runs-on: (.+)$/mu)?.[1] ?? "";
-		assert.match(runsOn, /needs\.route\.outputs\.runner == 'hobo' && /u);
-		assert.match(runsOn, /'ubuntu-24\.04'/u);
+		assert.equal(runsOn, "${{ matrix.bucket.runner }}");
+		assert.equal(definition.needs.docker, true);
 	});
 
 	it("bounds every slow step, with room left for checkout and install", () => {

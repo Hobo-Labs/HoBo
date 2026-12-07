@@ -12,6 +12,7 @@ import {
 	type JsonValue,
 } from "../ci/attestation.mts";
 import { evaluateExpression } from "../ci/attested-jobs.mts";
+import { BOX_FREE_HOSTED_RUNNER } from "../ci/pool-routing.mts";
 import { verifyPinnedActionSha } from "../lib/verify-action-pins.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
@@ -313,11 +314,32 @@ const TRUNK_RUNS_ON =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
 const ROUTED_RUNS_ON = "${{ needs.route.outputs.runner }}";
-export const DOCKER_ROUTED_RUNS_ON =
-	"${{ contains(fromJSON('[\"ubuntu-24.04\",\"boat\"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}";
+export const DOCKER_ROUTED_RUNS_ON = "${{ needs.route.outputs.docker_runner }}";
 
-const SHARD_RUNS_ON =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
+const SHARD_RUNS_ON = "${{ needs.main-gate-plan.outputs.shard_runner }}";
+
+export const LANES_RUNS_ON = "${{ matrix.bucket.runner }}";
+export const PRIVILEGED_LANES_RUNS_ON =
+	"${{ fromJSON(needs.route.outputs.lanes-privileged)[0].runner }}";
+
+const BARE_OUTPUT_RUNS_ON =
+	/^\$\{\{ needs\.[A-Za-z0-9_-]+\.outputs\.[A-Za-z0-9_-]+ \}\}$/;
+
+export function routedRunsOnError(
+	jobId: string,
+	runsOn: string | undefined,
+): string | undefined {
+	if (runsOn === undefined) return undefined;
+	if (!/\bneeds\.|\bmatrix\.bucket\b/.test(runsOn)) return undefined;
+	if (
+		BARE_OUTPUT_RUNS_ON.test(runsOn) ||
+		runsOn === LANES_RUNS_ON ||
+		runsOn === PRIVILEGED_LANES_RUNS_ON ||
+		runsOn === relayRunsOn(`relay-${jobId}`)
+	)
+		return undefined;
+	return `runs-on must be one route or relay output as it is (\${{ needs.<job>.outputs.<name> }}, ${LANES_RUNS_ON} or ${PRIVILEGED_LANES_RUNS_ON}), with no label, condition or fallback: choosing a runner belongs to the route runtime (scripts/ci/route-runner.mts, scripts/ci/pool-routing.mts, .hobo/ci.json), not to workflow expressions`;
+}
 
 /**
  * No repository variable reaches a workflow, an action or a template as
@@ -409,7 +431,7 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 }
 
 const HOSTED_RUNS_ON = "ubuntu-24.04";
-export const BOX_FREE_HOSTED_RUNS_ON = "ubuntu-26.04";
+export const BOX_FREE_HOSTED_RUNS_ON = BOX_FREE_HOSTED_RUNNER;
 const LIGHT_HOSTED_RUNS_ON = "ubuntu-slim";
 
 const DEPS_IMAGE_RUNS_ON = DOCKER_ROUTED_RUNS_ON;
@@ -1348,6 +1370,11 @@ function lintWorkflowYaml(
 		const depsRoute =
 			runsOn === DEPS_IMAGE_RUNS_ON &&
 			isNonPromotingDepsJob(file, jobLine, block);
+		const routedRunsOn = routedRunsOnError(jobLine.trim().slice(0, -1), runsOn);
+		if (routedRunsOn !== undefined)
+			errors.push(`${file}:${start + 1}: ${routedRunsOn}`);
+		const laneRoute =
+			runsOn === LANES_RUNS_ON || runsOn === PRIVILEGED_LANES_RUNS_ON;
 		if (
 			activeCiFiles.has(file) &&
 			runsOn !== undefined &&
@@ -1356,6 +1383,7 @@ function lintWorkflowYaml(
 			runsOn !== ROUTED_RUNS_ON &&
 			runsOn !== DOCKER_ROUTED_RUNS_ON &&
 			runsOn !== SHARD_RUNS_ON &&
+			!laneRoute &&
 			!relayRoute &&
 			!depsRoute &&
 			!npmOidcHosted &&
@@ -1365,7 +1393,7 @@ function lintWorkflowYaml(
 			!alwaysHosted
 		) {
 			errors.push(
-				`${file}:${start + 1}: runs-on must be hobo or the trunk label expression, or the routed or shard label expression`,
+				`${file}:${start + 1}: runs-on must be hobo or the trunk label expression, or the routed, Docker-routed, lane or shard runner output`,
 			);
 		}
 		// The special route is limited to the non-promoting deps-image job.
@@ -1378,6 +1406,7 @@ function lintWorkflowYaml(
 			(runsOn === ROUTED_RUNS_ON ||
 				runsOn === DOCKER_ROUTED_RUNS_ON ||
 				runsOn === SHARD_RUNS_ON ||
+				laneRoute ||
 				depsRoute) &&
 			!needsRoute(block)
 		) {
@@ -1396,6 +1425,7 @@ function lintWorkflowYaml(
 			runsOn === ROUTED_RUNS_ON ||
 			runsOn === DOCKER_ROUTED_RUNS_ON ||
 			runsOn === SHARD_RUNS_ON ||
+			laneRoute ||
 			depsRoute
 		) {
 			for (const [index, line] of block.entries()) {
@@ -1486,6 +1516,8 @@ function lintWorkflowYaml(
 		!/runs-on:\s*hobo\b/m.test(text) &&
 		!text.includes(TRUNK_RUNS_ON) &&
 		!text.includes(ROUTED_RUNS_ON) &&
+		!text.includes(LANES_RUNS_ON) &&
+		!text.includes(PRIVILEGED_LANES_RUNS_ON) &&
 		!text.includes(DEPS_IMAGE_RUNS_ON)
 	) {
 		errors.push(

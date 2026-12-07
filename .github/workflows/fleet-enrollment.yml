@@ -24,6 +24,7 @@ jobs:
       contents: read
     outputs:
       runner: ${{ steps.route.outputs.runner }}
+      docker_runner: ${{ steps.route.outputs.docker_runner }}
       tier: ${{ steps.route.outputs.tier }}
     steps:
       - id: routing-base
@@ -86,7 +87,7 @@ jobs:
     name: Strict v2 store + start fence
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     needs: route
-    runs-on: ${{ contains(fromJSON('["ubuntu-24.04","boat"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}
+    runs-on: ${{ needs.route.outputs.docker_runner }}
     timeout-minutes: 60
     env:
       HOBO_FLEET_ENROLLMENT_CI: "1"

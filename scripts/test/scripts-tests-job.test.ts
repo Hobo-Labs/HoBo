@@ -109,6 +109,7 @@ function planned(attestedJobs: readonly string[]): boolean {
 		targetSeconds: 240,
 		maxBuckets: 3,
 		cpus: 4,
+		runners: { runner: "hobo", docker: "ubuntu-26.04" },
 	}).planned.some((run) => run.startsWith("scripts-tests:"));
 }
 
@@ -154,18 +155,17 @@ describe("the scripts lane is a pull-request gate", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.ok(result.buckets.length > 0);
 		for (const bucket of result.buckets) {
 			assert.equal(bucket.python, true);
 			assert.match(bucket.tools, /\bpython\b/u);
 			assert.equal(bucket.install, true);
+			assert.equal(bucket.runner, "hobo");
 		}
 		const bucketJob = fabricJob("lanes");
-		assert.equal(
-			bucketJob.runsOn,
-			"${{ needs.route.outputs.runner }}",
-		);
+		assert.equal(bucketJob.runsOn, "${{ matrix.bucket.runner }}");
 		const preflight = bucketJob.steps.find(
 			(entry) => entry.uses === "$/.github/actions/ci-runner-preflight",
 		);
@@ -241,6 +241,7 @@ describe("the scripts lane is a pull-request gate", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(
 			[...result.planned].sort(),
@@ -515,9 +516,6 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.equal(fabricText.includes("id: merge-group-boat"), false);
 		assert.equal(fabricText.includes("merge-group-aux-runner"), false);
 		assert.equal(/\n\s+route: boat\n/u.test(fabricText), false);
-		assert.equal(
-			fabricJob("lanes").runsOn,
-			"${{ needs.route.outputs.runner }}",
-		);
+		assert.equal(fabricJob("lanes").runsOn, "${{ matrix.bucket.runner }}");
 	});
 });

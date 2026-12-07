@@ -97,6 +97,7 @@ jobs:
       contents: read
     outputs:
       runner: ${{ steps.route.outputs.runner }}
+      docker_runner: ${{ steps.route.outputs.docker_runner }}
       tier: ${{ steps.route.outputs.tier }}
       # A signed local run verified for this tree (scripts/ci/verify-attestation.mts):
       # the jobs it covers are skipped. `false` and `[]` when there is none.
@@ -235,7 +236,7 @@ jobs:
       needs.route.result == 'success' &&
       needs.route.outputs.attested == 'true' &&
       contains(needs.route.outputs.attested-jobs, '"release-contract"'))
-    runs-on: ${{ contains(fromJSON('["ubuntu-24.04","boat"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}
+    runs-on: ${{ needs.route.outputs.docker_runner }}
     # The realize proof (and its @hobo/hobo build) is release-realize's, so a
     # Turbo cache miss here costs only the affected images.
     timeout-minutes: 40

@@ -13,6 +13,8 @@ import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
 import {
 	DOCKER_ROUTED_RUNS_ON,
+	LANES_RUNS_ON,
+	PRIVILEGED_LANES_RUNS_ON,
 	lintActionsRepository,
 } from "../scripts/checks/lint-actions.ts";
 import { loadLanes, plan } from "../scripts/ci/ci-lanes.mts";
@@ -209,6 +211,7 @@ test("Fabric workspace shards use a pinned Chromium or install one", async () =>
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		const buckets = [...planned.buckets, ...planned.privileged];
 		const shards = buckets.filter(({ lanes }) =>
@@ -391,9 +394,7 @@ ${routeWithDraftGate}  pr-lane:
 const trunkRunsOn =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 const routedRunsOn = "${{ needs.route.outputs.runner }}";
-/** The main gate's shards: the plan job's second ask, then the run's route, then GitHub-hosted. */
-const shardRunsOn =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
+const shardRunsOn = "${{ needs.main-gate-plan.outputs.shard_runner }}";
 const dockerRoutedRunsOn = DOCKER_ROUTED_RUNS_ON;
 const dockerRoutedJobs: ReadonlySet<string> = new Set([
 	"release-hobo.yml:  release-contract:",
@@ -845,8 +846,15 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				);
 				continue;
 			}
-			// The main gate's shards and finish job follow the plan job's second
-			// ask, then the run's route, so they need both.
+			if (runsOn === LANES_RUNS_ON || runsOn === PRIVILEGED_LANES_RUNS_ON) {
+				assert.equal(file, "hobo-ci.yml", `${file}:${lines[start]}`);
+				assert.equal(
+					lines[start],
+					runsOn === LANES_RUNS_ON ? "  lanes:" : "  lanes-privileged:",
+				);
+				assert.match(block, /^ {4}needs: \[route\]$/m);
+				continue;
+			}
 			if (runsOn === shardRunsOn) {
 				assert.equal(file, "hobo-ci.yml", `${file}:${lines[start]}`);
 				assert.match(

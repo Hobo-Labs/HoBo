@@ -10,6 +10,7 @@ import {
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { dockerRunner } from "./pool-routing.mts";
 
 export type LaneNeeds = Readonly<{
 	install: boolean;
@@ -17,7 +18,6 @@ export type LaneNeeds = Readonly<{
 	java: boolean;
 	python: boolean;
 	docker: boolean;
-	hosted: boolean;
 	github_token: boolean;
 	tools_all: boolean;
 	tools: readonly string[];
@@ -56,9 +56,9 @@ export type Bucket = Readonly<{
 	java: boolean;
 	python: boolean;
 	docker: boolean;
-	hosted: boolean;
 	tools_all: boolean;
 	tools: string;
+	runner: string;
 	timeout: number;
 	seconds: number;
 	permissions?: string | undefined;
@@ -79,7 +79,6 @@ const DEFAULT_NEEDS: LaneNeeds = {
 	java: false,
 	python: false,
 	docker: false,
-	hosted: false,
 	github_token: false,
 	tools_all: false,
 	tools: [],
@@ -155,7 +154,6 @@ function parseNeeds(raw: RawNeeds | null | undefined): LaneNeeds {
 		java: flag("java"),
 		python: flag("python"),
 		docker: flag("docker"),
-		hosted: flag("hosted"),
 		github_token: flag("github_token"),
 		tools_all: flag("tools_all"),
 		tools: strings(raw?.tools) ?? [],
@@ -273,6 +271,12 @@ export type PlanInput = Readonly<{
 	targetSeconds: number;
 	maxBuckets: number;
 	cpus: number;
+	runners: LaneRunners;
+}>;
+
+export type LaneRunners = Readonly<{
+	runner: string;
+	docker: string;
 }>;
 
 export function bucketCost(runs: readonly LaneRun[], cpus: number): number {
@@ -320,6 +324,7 @@ function toBucket(
 	name: string,
 	runs: readonly LaneRun[],
 	cpus: number,
+	runners: LaneRunners,
 	permissions?: Privilege,
 ): Bucket {
 	const any = (key: Exclude<keyof LaneNeeds, "tools">) =>
@@ -332,9 +337,9 @@ function toBucket(
 		java: any("java"),
 		python: any("python"),
 		docker: any("docker"),
-		hosted: any("hosted"),
 		tools_all: any("tools_all"),
 		tools: jobTools(runs),
+		runner: any("docker") ? runners.docker : runners.runner,
 		timeout: Math.max(...runs.map(({ lane }) => lane.timeout_minutes)) + 5,
 		seconds: Math.round(bucketCost(runs, cpus)),
 	};
@@ -433,7 +438,10 @@ export function plan(input: PlanInput): Plan {
 		input.maxBuckets,
 		input.cpus,
 	).map((bucket, i) =>
-		withinQueue(toBucket(`lanes-${i + 1}`, bucket, input.cpus), input.event),
+		withinQueue(
+			toBucket(`lanes-${i + 1}`, bucket, input.cpus, input.runners),
+			input.event,
+		),
 	);
 	return {
 		planned: runs.map(runId),
@@ -448,6 +456,7 @@ export function plan(input: PlanInput): Plan {
 								"privileged",
 								privileged,
 								input.cpus,
+								input.runners,
 								mergePermissions(
 									privileged
 										.map((run) => run.lane.privileged)
@@ -508,6 +517,20 @@ function summary(text: string): void {
 	if (file) appendFileSync(file, `${text}\n`);
 }
 
+function laneRunners(args: readonly string[]): LaneRunners {
+	const runner = arg(args, "runner", process.env.ROUTE_RUNNER ?? "");
+	if (runner === "")
+		throw new Error(
+			"ci-lanes plan needs --runner, the route job's runner for this run",
+		);
+	const docker = arg(
+		args,
+		"docker-runner",
+		process.env.ROUTE_DOCKER_RUNNER ?? "",
+	);
+	return { runner, docker: docker === "" ? dockerRunner(runner) : docker };
+}
+
 function planCommand(args: readonly string[]): number {
 	const lanes = loadLanes(arg(args, "dir", LANE_DIR));
 	const base = arg(args, "base", process.env.CI_BASE ?? "");
@@ -526,6 +549,7 @@ function planCommand(args: readonly string[]): number {
 		targetSeconds: Number(arg(args, "target-seconds", "240")),
 		maxBuckets: Number(arg(args, "max-buckets", "3")),
 		cpus: Number(arg(args, "cpus", "4")),
+		runners: laneRunners(args),
 	});
 	output("buckets", JSON.stringify(result.buckets));
 	output("privileged", JSON.stringify(result.privileged));
@@ -536,10 +560,10 @@ function planCommand(args: readonly string[]): number {
 		[
 			"### Planned lanes",
 			"",
-			"| bucket | lanes | est. s |",
-			"|---|---|---|",
+			"| bucket | lanes | runner | est. s |",
+			"|---|---|---|---|",
 			...[...result.buckets, ...result.privileged].map(
-				(b) => `| ${b.name} | ${b.lanes} | ${b.seconds} |`,
+				(b) => `| ${b.name} | ${b.lanes} | ${b.runner} | ${b.seconds} |`,
 			),
 			"",
 			"<details><summary>Not planned</summary>",

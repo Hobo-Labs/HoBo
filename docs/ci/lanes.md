@@ -17,7 +17,12 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   planned. The rest are packed (first-fit decreasing on `seconds`) into at most `--max-buckets`
   (default 3) standard buckets, which hold `contents: read` and `packages: read`; a lane that
   needs more goes into one extra privileged job whose permissions are the widest each such lane
-  asked for.
+  asked for. Each bucket carries the `runner` its job runs on, taken from the route job's answers
+  (`--runner` and `--docker-runner`, the route step's `runner` and `docker_runner`): a bucket
+  with a lane that sets `needs.docker` gets the Docker runner, which is never a label the
+  Docker-less local pool serves, and the rest get the run's runner. The bucket jobs run on
+  `${{ matrix.bucket.runner }}` and `${{ fromJSON(needs.route.outputs.lanes-privileged)[0].runner }}`
+  and choose nothing themselves.
 - **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
   the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
   non-Turbo lanes concurrently, `turbo: true` lanes one at a time in file order. Each lane gets a

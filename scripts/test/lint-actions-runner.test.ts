@@ -16,7 +16,10 @@ import {
 	COMPOSITE_STEP_UNSUPPORTED_KEYS,
 	DOCKER_ROUTED_RUNS_ON,
 	HOSTED_RELEASE_TRAIN_JOBS,
+	LANES_RUNS_ON,
 	lintCompositeStepFields,
+	PRIVILEGED_LANES_RUNS_ON,
+	routedRunsOnError,
 } from "../checks/lint-actions.ts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { testRunner } from "./support/test-runner.ts";
@@ -59,9 +62,7 @@ function lintJobs(jobs: string): number | null {
 	}
 }
 
-/** What the main gate's shards ask for: the plan job's second ask, then the run's route. */
-const shardRunner =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
+const shardRunner = "${{ needs.main-gate-plan.outputs.shard_runner }}";
 
 /** Lints a repository holding one composite action and no workflow. */
 function lintAction(text: string): number | null {
@@ -159,8 +160,9 @@ describe("Actions runner policy", () => {
 	it("refuses a workflow-chosen runner fallback for the routed lane buckets", () => {
 		const workflow = (selected: string) =>
 			`name: fixture\n${pullRequestOn}jobs:\n${routeJob}  lanes:\n    needs: route\n    runs-on: ${selected}\n    steps:\n      - run: echo ok\n`;
+		assert.equal(lintFile("hobo-ci.yml", workflow(LANES_RUNS_ON)), 0);
 		assert.equal(
-			lintFile("hobo-ci.yml", workflow("${{ needs.route.outputs.runner }}")),
+			lintFile("hobo-ci.yml", workflow(PRIVILEGED_LANES_RUNS_ON)),
 			0,
 		);
 		assert.notEqual(
@@ -172,7 +174,52 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
+		assert.notEqual(
+			lintFile(
+				"hobo-ci.yml",
+				workflow(
+					"${{ matrix.bucket.docker && needs.route.outputs.docker_runner || matrix.bucket.runner }}",
+				),
+			),
+			0,
+		);
 		assert.notEqual(lintFile("hobo-ci.yml", workflow("ubuntu-24.04")), 0);
+	});
+	it("takes a route or relay answer only as it is, so runner choice stays in the route runtime", () => {
+		for (const runsOn of [
+			routed,
+			DOCKER_ROUTED_RUNS_ON,
+			shardRunner,
+			LANES_RUNS_ON,
+			PRIVILEGED_LANES_RUNS_ON,
+			"${{ needs.route.outputs.box_runner }}",
+			"${{ needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-24.04' }}",
+			"ubuntu-26.04",
+			"${{ matrix.label }}",
+		])
+			assert.equal(routedRunsOnError("build", runsOn), undefined, runsOn);
+		for (const runsOn of [
+			"${{ contains(fromJSON('[\"ubuntu-24.04\",\"boat\"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}",
+			"${{ needs.route.outputs.runner || 'ubuntu-24.04' }}",
+			"${{ needs.route.outputs.runner == 'boat' && 'ubuntu-26.04' || needs.route.outputs.runner }}",
+			"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}",
+			"${{ matrix.bucket.docker && 'ubuntu-26.04' || matrix.bucket.runner }}",
+			"${{ fromJSON(needs.route.outputs.lanes-buckets)[0].runner }}",
+			"${{ needs.relay-other.result == 'success' && needs.relay-other.outputs.runner || 'ubuntu-24.04' }}",
+			"${{ needs.relay-build.result == 'success' && needs.relay-build.outputs.runner || 'ubuntu-26.04' }}",
+			"'${{ needs.route.outputs.runner }}'",
+		])
+			assert.match(
+				routedRunsOnError("build", runsOn) ?? "",
+				/choosing a runner belongs to the route runtime/u,
+				runsOn,
+			);
+		assert.notEqual(
+			lintJobs(
+				`${routeJob}  build:\n    needs: route\n    runs-on: \${{ needs.route.outputs.runner || 'ubuntu-24.04' }}\n    steps:\n      - run: echo ok\n`,
+			),
+			0,
+		);
 	});
 	it("allows the routed deps image only for PR validation without promotion", () => {
 		const deps =

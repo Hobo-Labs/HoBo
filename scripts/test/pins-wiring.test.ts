@@ -62,7 +62,7 @@ describe("pins wiring", () => {
 			assert.ok(lanes > install, `${name}: lanes run after the install`);
 			assert.match(
 				job,
-				/runs-on:\s*\$\{\{ needs\.route\.outputs\.runner( == 'hobo' && matrix\.bucket\.hosted && 'ubuntu-24\.04' \|\| needs\.route\.outputs\.runner)? \}\}/u,
+				/runs-on: \$\{\{ (?:matrix\.bucket|fromJSON\(needs\.route\.outputs\.lanes-privileged\)\[0\])\.runner \}\}/u,
 			);
 		}
 	});

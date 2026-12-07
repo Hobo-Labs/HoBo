@@ -410,6 +410,7 @@ describe("skipping a covered job in the workflows", () => {
 						targetSeconds: 600,
 						maxBuckets: 3,
 						cpus: 4,
+						runners: { runner: "hobo", docker: "ubuntu-26.04" },
 					}).planned.map((run) => run.split(":")[0]);
 				for (const id of job.lanes ?? []) {
 					const lane = lanes.find((entry) => entry.id === id);

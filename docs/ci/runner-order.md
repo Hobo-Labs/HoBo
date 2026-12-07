@@ -116,6 +116,31 @@ check job claimed with no billed minute (case R01), and that run has not been
 made. Turning it on for this repository on the deployed relay changes
 production state, so it was not done from the build session.
 
+## Workflows take the route's answer as it is
+
+A workflow never chooses or rebalances a runner. The route job
+(`.github/actions/route-runner`, `scripts/ci/route-runner.mts`, policy in
+`.hobo/ci.json`, pool knowledge in `scripts/ci/pool-routing.mts`) answers
+with step outputs, and a job whose `runs-on` reads one names that output
+alone:
+
+- `runner`: the run's runner, and `shard_runner`: the main gate's shards,
+  through `main-gate-plan`'s output after its second ask.
+- `docker_runner`: for a job that needs a Docker engine, attests or holds an
+  OIDC token. It is `runner`, unless the Docker-less local pool serves that
+  label (`JOB_MATCHERS.local`), and then the box-free hosted
+  `ubuntu-26.04` (`dockerRunner` and `BOX_FREE_HOSTED_RUNNER`).
+- A lane bucket's `runner`, which the lane planner writes from `runner` and
+  `docker_runner` (`docs/ci/lanes.md`): `${{ matrix.bucket.runner }}` and
+  `${{ fromJSON(needs.route.outputs.lanes-privileged)[0].runner }}`.
+
+`actions:lint` refuses any other `runs-on` that reads a route or relay
+output: a label literal, `&&`, `||`, `contains(` or `fromJSON('[...]')` there
+is runner choice, which belongs to the route runtime. The one exception is a
+relayed job's hosted fallback below, checked character for character: a
+relay that fails leaves no output to read, and the relay is a pinned
+third-party workflow whose outputs this repository cannot change.
+
 ## Jobs routed through RelayRunner
 
 Ten jobs ask RelayRunner for their runner: `ci-guard`, `artifact-trust`, `dev-cold-loop-gate`,

@@ -76,6 +76,7 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 6,
 			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(result.planned, ["a"]);
 		assert.deepEqual(
@@ -94,6 +95,7 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 6,
 			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(result.planned, ["w:0/2", "w:3/2"]);
 	});
@@ -113,6 +115,7 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 6,
 			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.equal(result.buckets.length, 1);
 		assert.equal(result.buckets[0]?.java, true);
@@ -141,6 +144,7 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(
 			result.buckets.map((b) => b.lanes),
@@ -158,6 +162,50 @@ describe("ci-lanes planning", () => {
 		);
 	});
 
+	it("writes the route's Docker runner into every bucket with a Docker lane and its runner into the rest", () => {
+		const result = plan({
+			lanes: [
+				lane("plain", { seconds: 200 }),
+				lane("engine", { seconds: 200, needs: { docker: true } }),
+				lane("push", {
+					needs: { docker: true },
+					privileged: { permissions: { packages: "write" } },
+				}),
+			],
+			event: "pull_request",
+			changed: ["x"],
+			attestedJobs: [],
+			scope: always,
+			targetSeconds: 240,
+			maxBuckets: 3,
+			cpus: 1,
+			runners: { runner: "boat", docker: "ubuntu-26.04" },
+		});
+		assert.deepEqual(
+			result.buckets.map((b) => [b.lanes, b.runner]),
+			[
+				["engine", "ubuntu-26.04"],
+				["plain", "boat"],
+			],
+		);
+		assert.equal(result.privileged[0]?.runner, "ubuntu-26.04");
+		const mixed = plan({
+			lanes: [lane("plain"), lane("engine", { needs: { docker: true } })],
+			event: "pull_request",
+			changed: ["x"],
+			attestedJobs: [],
+			scope: always,
+			targetSeconds: 240,
+			maxBuckets: 1,
+			cpus: 4,
+			runners: { runner: "ubuntu-24.04", docker: "ubuntu-26.04" },
+		});
+		assert.deepEqual(
+			mixed.buckets.map((b) => [b.lanes, b.runner]),
+			[["engine,plain", "ubuntu-26.04"]],
+		);
+	});
+
 	it("keeps merge-group buckets inside the queue's check timeout", () => {
 		const lanes = [lane("slow", { timeout_minutes: 45 })];
 		const input = {
@@ -168,6 +216,7 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		};
 		assert.equal(
 			plan({ ...input, event: "pull_request" }).buckets[0]?.timeout,
@@ -203,6 +252,7 @@ describe("ci-lanes planning", () => {
 			targetSeconds: 240,
 			maxBuckets: 6,
 			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.equal(result.privileged.length, 1);
 		assert.equal(result.privileged[0]?.lanes, "img,pull");

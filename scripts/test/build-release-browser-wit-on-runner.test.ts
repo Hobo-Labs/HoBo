@@ -64,7 +64,9 @@ describe("release browser-wit runner smoke", () => {
 		expect(script).not.toContain("XDG_CACHE_HOME");
 		expect(script).not.toContain("'agent37'");
 		const privileged = fabricJob("lanes-privileged");
-		expect(privileged).toContain("runs-on: ${{ needs.route.outputs.runner }}");
+		expect(privileged).toContain(
+			"runs-on: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].runner }}",
+		);
 		expect(privileged).toContain("needs.route.result == 'success'");
 		expect(privileged).toContain(
 			"needs.route.outputs.lanes-any-privileged == 'true'",

@@ -5,9 +5,19 @@ import { describe, it } from "node:test";
 import {
 	BOX_FREE_HOSTED_RUNS_ON,
 	DOCKER_ROUTED_RUNS_ON,
+	LANES_RUNS_ON,
+	PRIVILEGED_LANES_RUNS_ON,
 } from "../checks/lint-actions.ts";
-import { elevated, LANE_DIR, loadLanes } from "../ci/ci-lanes.mts";
 import {
+	elevated,
+	LANE_DIR,
+	type Lane,
+	loadLanes,
+	parseLane,
+	plan,
+} from "../ci/ci-lanes.mts";
+import {
+	dockerRunner,
 	HOSTED_FALLBACK_RUNNER,
 	JOB_MATCHERS,
 	jobEligible,
@@ -45,6 +55,7 @@ type WorkflowJob = Readonly<{
 	runsOn: string;
 	body: string;
 	mintsToken: boolean;
+	labels?: readonly string[];
 }>;
 
 function workflowGrantsToken(text: string): boolean {
@@ -76,9 +87,9 @@ const ROUTE_LABELS: readonly string[] = [
 		),
 	]),
 ];
-const DOCKER_ROUTE_MAPPED = JSON.parse(
-	/fromJSON\('(\[[^']*\])'\)/u.exec(DOCKER_ROUTED_RUNS_ON)?.[1] ?? "[]",
-) as readonly string[];
+const DOCKER_ROUTE_LABELS: readonly string[] = [
+	...new Set(ROUTE_LABELS.map(dockerRunner)),
+];
 
 function jobsOf(workflow: string, text: string): WorkflowJob[] {
 	const jobs = text.split(/^jobs:\n/mu)[1] ?? "";
@@ -114,14 +125,7 @@ function jobsOf(workflow: string, text: string): WorkflowJob[] {
 
 function reachableLabels(declared: string): string[] {
 	const runsOn = declared.replace(/\s+#.*$/u, "").trim();
-	if (runsOn === DOCKER_ROUTED_RUNS_ON)
-		return [
-			...new Set(
-				ROUTE_LABELS.map((label) =>
-					DOCKER_ROUTE_MAPPED.includes(label) ? BOX_FREE_HOSTED_RUNS_ON : label,
-				),
-			),
-		];
+	if (/outputs\.docker_runner\b/u.test(runsOn)) return [...DOCKER_ROUTE_LABELS];
 	if (runsOn.startsWith("${{"))
 		return [
 			...new Set([
@@ -166,17 +170,63 @@ function expanded(text: string, seen = new Set<string>()): string {
 	return parts.join("\n");
 }
 
-function mayQueueOnHostedLabel(runsOn: string): boolean {
-	return (
-		runsOn.includes("ubuntu-24.04") ||
-		runsOn.includes("outputs.runner") ||
-		runsOn.includes("outputs.shard_runner")
-	);
+function mayQueueOnRoutedOrHostedLabel(runsOn: string): boolean {
+	return /ubuntu-24\.04|\brunner\b|_runner\b/u.test(runsOn);
 }
 
+function jobLabels(job: WorkflowJob): readonly string[] {
+	return job.labels ?? reachableLabels(job.runsOn);
+}
+
+function laneLabels(lane: Lane): string[] {
+	return [
+		...new Set(
+			ROUTE_LABELS.flatMap((label) => {
+				const planned = plan({
+					lanes: [{ ...lane, events: ["pull_request"] }],
+					event: "pull_request",
+					changed: null,
+					attestedJobs: [],
+					scope: () => ({ needed: true, reason: "" }),
+					targetSeconds: 240,
+					maxBuckets: 1,
+					cpus: 4,
+					runners: { runner: label, docker: dockerRunner(label) },
+				});
+				return [...planned.buckets, ...planned.privileged].map(
+					(bucket) => bucket.runner,
+				);
+			}),
+		),
+	];
+}
+
+const DOCKER_BUCKET_GATES = new Map([
+	[LANES_RUNS_ON, "if: matrix.bucket.docker"],
+	[
+		PRIVILEGED_LANES_RUNS_ON,
+		"if: fromJSON(needs.route.outputs.lanes-privileged)[0].docker",
+	],
+]);
+const dockerBucketLabels = laneLabels(
+	parseLane(
+		JSON.stringify({
+			id: "docker-bucket",
+			events: ["pull_request"],
+			seconds: 1,
+			needs: { docker: true },
+		}),
+		"docker-bucket.json",
+	),
+);
 const workflowJobs = readdirSync(WORKFLOWS)
 	.filter((file) => /\.ya?ml$/u.test(file))
-	.flatMap((file) => jobsOf(file, readFileSync(join(WORKFLOWS, file), "utf8")));
+	.flatMap((file) => jobsOf(file, readFileSync(join(WORKFLOWS, file), "utf8")))
+	.map((job) =>
+		DOCKER_BUCKET_GATES.has(job.runsOn)
+			? { ...job, labels: dockerBucketLabels }
+			: job,
+	);
 const laneJobs = loadLanes(join(ROOT, LANE_DIR)).map((lane): WorkflowJob => {
 	const bucket = workflowJobs.find(
 		(job) =>
@@ -190,19 +240,22 @@ const laneJobs = loadLanes(join(ROOT, LANE_DIR)).map((lane): WorkflowJob => {
 		name: bucket.name,
 		runsOn: bucket.runsOn,
 		body: `${LANE_DIR}/${lane.id}.sh`,
+		mintsToken: false,
+		labels: laneLabels(lane),
 	};
 });
 const allJobs = [...workflowJobs, ...laneJobs];
 const dockerJobs = allJobs.filter(
 	(job) =>
-		mayQueueOnHostedLabel(job.runsOn) && NEEDS_DOCKER.test(expanded(job.body)),
+		mayQueueOnRoutedOrHostedLabel(job.runsOn) &&
+		NEEDS_DOCKER.test(expanded(job.body)),
 );
 const requiredDockerJobs = dockerJobs.filter(
 	(job) => !Object.hasOwn(DOCKER_OPTIONAL, `${job.workflow}#${job.id}`),
 );
 
 describe("local pool and Docker-dependent jobs", () => {
-	it("finds the Docker-dependent jobs that can queue on ubuntu-24.04, through composite actions and scripts", () => {
+	it("finds the Docker-dependent jobs on a routed or hosted label, through composite actions and scripts", () => {
 		const ids = requiredDockerJobs.map((job) => `${job.workflow}#${job.id}`);
 		for (const expected of [
 			"lanes#ci-deps-image",
@@ -269,7 +322,7 @@ describe("local pool and Docker-dependent jobs", () => {
 			assert.ok(ids.includes(expected), `${expected} not detected`);
 		assert.deepEqual(
 			guarded
-				.filter((job) => reachableLabels(job.runsOn).length === 0)
+				.filter((job) => jobLabels(job).length === 0)
 				.map((job) => `${job.workflow}#${job.id}: ${job.runsOn}`),
 			[],
 			"a guarded job whose runner labels this test cannot read",
@@ -278,7 +331,7 @@ describe("local pool and Docker-dependent jobs", () => {
 			guarded
 				.filter(
 					(job) =>
-						reachableLabels(job.runsOn).some((label) => boxLabels.has(label)) &&
+						jobLabels(job).some((label) => boxLabels.has(label)) &&
 						!Object.hasOwn(BOX_LABEL_EXPOSURE, `${job.workflow}#${job.id}`),
 				)
 				.map((job) => `${job.workflow}#${job.id}: ${job.runsOn}`),
@@ -287,11 +340,41 @@ describe("local pool and Docker-dependent jobs", () => {
 		for (const id of Object.keys(BOX_LABEL_EXPOSURE))
 			assert.ok(ids.includes(id), `${id} no longer needs an exposure reason`);
 		assert.ok(!boxLabels.has(BOX_FREE_HOSTED_RUNS_ON));
-		assert.deepEqual(
-			[...DOCKER_ROUTE_MAPPED].sort(),
-			[...boxLabels].sort(),
-			"the Docker route expression maps every label the local pool serves",
+		for (const label of boxLabels)
+			assert.equal(
+				dockerRunner(label),
+				BOX_FREE_HOSTED_RUNS_ON,
+				`the route's Docker runner maps ${label}, a label the local pool serves`,
+			);
+	});
+
+	it("runs the lane buckets on the runner the planner wrote from the route's answers", () => {
+		const runsOn = new Map(
+			workflowJobs
+				.filter((job) => job.workflow === "hobo-ci.yml")
+				.map((job) => [job.id, job.runsOn]),
 		);
+		assert.equal(runsOn.get("lanes"), LANES_RUNS_ON);
+		assert.equal(runsOn.get("lanes-privileged"), PRIVILEGED_LANES_RUNS_ON);
+		for (const [expression, gate] of DOCKER_BUCKET_GATES) {
+			const job = workflowJobs.find((entry) => entry.runsOn === expression);
+			assert.ok(
+				job?.body.includes(gate),
+				`${job?.id} logs in only for a Docker bucket`,
+			);
+		}
+		assert.deepEqual(dockerBucketLabels, DOCKER_ROUTE_LABELS);
+		const lanes = new Map(
+			loadLanes(join(ROOT, LANE_DIR)).map((lane) => [lane.id, lane]),
+		);
+		const docker = lanes.get("ci-deps-image");
+		assert.ok(docker?.needs.docker);
+		assert.deepEqual(laneLabels(docker), DOCKER_ROUTE_LABELS);
+		const plain = [...lanes.values()].find(
+			(lane) => !lane.needs.docker && !elevated(lane),
+		);
+		assert.ok(plain);
+		assert.deepEqual(laneLabels(plain), ROUTE_LABELS);
 	});
 
 	it("reads every form a runs-on label can take", () => {
@@ -316,6 +399,7 @@ describe("local pool and Docker-dependent jobs", () => {
 			ROUTE_LABELS,
 		);
 		const dockerRoute = reachableLabels(DOCKER_ROUTED_RUNS_ON);
+		assert.deepEqual(dockerRoute, DOCKER_ROUTE_LABELS);
 		assert.ok(dockerRoute.includes(BOX_FREE_HOSTED_RUNS_ON));
 		for (const label of JOB_MATCHERS.local.labelsAny)
 			assert.ok(!dockerRoute.includes(label), label);

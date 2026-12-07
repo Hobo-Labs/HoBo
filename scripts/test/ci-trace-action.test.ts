@@ -86,6 +86,7 @@ describe("ci-trace action artifact names", () => {
 				targetSeconds: 240,
 				maxBuckets: 6,
 				cpus: 4,
+				runners: { runner: "hobo", docker: "ubuntu-26.04" },
 			});
 			expect(
 				result.planned.filter((id) => id.startsWith("workspace-tests")),

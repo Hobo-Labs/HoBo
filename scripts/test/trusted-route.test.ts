@@ -568,7 +568,7 @@ describe("base-controlled attestation verification", () => {
 			);
 		}
 		const runner = String(asObject(jobs?.lanes)?.["runs-on"] ?? "");
-		assert.match(runner, /needs\.route\.outputs\.runner \}\}$/u);
+		assert.equal(runner, "${{ matrix.bucket.runner }}");
 		assert.doesNotMatch(runner, /shard_runner|shard-route/u);
 	});
 

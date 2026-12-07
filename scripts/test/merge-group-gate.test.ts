@@ -93,6 +93,7 @@ function plannedLanes(
 		targetSeconds: 240,
 		maxBuckets: 3,
 		cpus: 4,
+		runners: { runner: "hobo", docker: "ubuntu-26.04" },
 	});
 	return new Set(result.planned.map((run) => run.split(":")[0] ?? run));
 }
@@ -166,6 +167,8 @@ function runRoutePlan(
 				...process.env,
 				PATH: `${directory}:${process.env.PATH ?? ""}`,
 				CI_BASE: "a".repeat(40),
+				ROUTE_RUNNER: "boat",
+				ROUTE_DOCKER_RUNNER: "ubuntu-26.04",
 				...env,
 			},
 		});
@@ -179,6 +182,8 @@ function runRoutePlan(
 			return line.slice(flag.length + 3);
 		};
 		assert.equal(value("base"), "a".repeat(40));
+		assert.equal(value("runner"), "boat");
+		assert.equal(value("docker-runner"), "ubuntu-26.04");
 		return { event: value("event"), attested: value("attested-jobs") };
 	});
 }
@@ -631,6 +636,7 @@ describe("merge-group required gate", () => {
 			targetSeconds: 240,
 			maxBuckets: 3,
 			cpus: 4,
+			runners: { runner: "hobo", docker: "ubuntu-26.04" },
 		});
 		assert.deepEqual(chosen.planned, [
 			"workspace-tests:1/2",

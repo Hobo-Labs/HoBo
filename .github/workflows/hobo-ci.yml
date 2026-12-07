@@ -61,6 +61,7 @@ jobs:
       contents: read
     outputs:
       runner: ${{ steps.route.outputs.runner }}
+      docker_runner: ${{ steps.route.outputs.docker_runner }}
       tier: ${{ steps.route.outputs.tier }}
       box_runner: ${{ steps.route.outputs.box_runner }}
       # The main gate's shards: the run's class (the trunk class on trunk events).
@@ -225,6 +226,8 @@ jobs:
           MERGE_GROUP_HEAD_REF: ${{ github.event.merge_group.head_ref }}
           PR_HEAD_REPO_FORK: ${{ github.event.pull_request.head.repo.fork || false }}
           PR_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
+          ROUTE_RUNNER: ${{ steps.route.outputs.runner }}
+          ROUTE_DOCKER_RUNNER: ${{ steps.route.outputs.docker_runner }}
           ROUTE_ATTESTED: ${{ steps.route.outputs.attested }}
           ROUTE_ATTESTED_JOBS: ${{ steps.route.outputs.attested-jobs }}
           PR_FABRIC_GREEN: ${{ steps.route.outputs.pr-fabric-green }}
@@ -243,7 +246,8 @@ jobs:
           if [ "${ROUTE_ATTESTED:-}" = "true" ] && [ -n "${ROUTE_ATTESTED_JOBS:-}" ]; then attested="$ROUTE_ATTESTED_JOBS"; fi
           export EVENT_NAME="$GITHUB_EVENT_NAME"
           node --experimental-strip-types --no-warnings scripts/ci/ci-lanes.mts plan \
-            --base="$CI_BASE" --event="$event" --attested-jobs="$attested" >/dev/null
+            --base="$CI_BASE" --event="$event" --attested-jobs="$attested" \
+            --runner="$ROUTE_RUNNER" --docker-runner="$ROUTE_DOCKER_RUNNER" >/dev/null
       - name: Leave a full worktree for the next job on this runner
         if: always() && github.event_name == 'merge_group' && runner.environment == 'self-hosted'
         continue-on-error: true
@@ -284,7 +288,7 @@ jobs:
     # the runner the box launched for a main job went to an older PR job instead. A route job
     # that itself failed leaves GitHub-hosted. scripts/lint-actions.ts allows this expression,
     # the trunk expression and `hobo`.
-    runs-on: ${{ contains(fromJSON('["ubuntu-24.04","boat"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}
+    runs-on: ${{ needs.route.outputs.docker_runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -412,7 +416,7 @@ jobs:
     name: Lanes ${{ matrix.bucket.name }}${{ matrix.bucket.docker && ' (docker)' || '' }}
     needs: [route]
     if: ${{ !cancelled() && needs.route.result == 'success' && needs.route.outputs.lanes-any == 'true' }}
-    runs-on: ${{ needs.route.outputs.runner }}
+    runs-on: ${{ matrix.bucket.runner }}
     timeout-minutes: ${{ matrix.bucket.timeout }}
     permissions:
       contents: read
@@ -520,7 +524,7 @@ jobs:
     name: Lanes privileged${{ fromJSON(needs.route.outputs.lanes-privileged)[0].docker && ' (docker)' || '' }}
     needs: [route]
     if: ${{ !cancelled() && needs.route.result == 'success' && needs.route.outputs.lanes-any-privileged == 'true' }}
-    runs-on: ${{ needs.route.outputs.runner }}
+    runs-on: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].runner }}
     timeout-minutes: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].timeout }}
     permissions:
       contents: read
@@ -1115,10 +1119,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.main-gate-plan.outputs.shards || '[0]') }}
-    # The plan job's second ask, else the run's route, else GitHub-hosted, so a failed
-    # or skipped plan job never leaves runs-on empty. Off the box a shard installs
-    # for itself.
-    runs-on: ${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}
+    runs-on: ${{ needs.main-gate-plan.outputs.shard_runner }}
     timeout-minutes: 20
     permissions:
       contents: read

@@ -243,6 +243,7 @@ export function laneBuckets(
 			targetSeconds: Number.POSITIVE_INFINITY,
 			maxBuckets: 1,
 			cpus: 1,
+			runners: { runner: "local", docker: "local" },
 		}).buckets,
 	];
 }

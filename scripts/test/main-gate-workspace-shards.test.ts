@@ -133,8 +133,6 @@ describe("main full gate workspace sharding", () => {
 	});
 
 	it("shards use the plan job's own route", () => {
-		// The plan job and the full gate follow the route job; the shards
-		// follow the plan job's second ask, then the run's route.
 		for (const name of ["main-gate-plan", "main-gate"])
 			assert.equal(runsOn(job(name)), ROUTED, name);
 		assert.equal(runsOn(job("main_workspace_tests")), SHARD);
@@ -183,13 +181,13 @@ describe("main full gate workspace sharding", () => {
 			step,
 			/vars\.|local-runner|trunk-runner|max-wait|max-queued/u,
 		);
-		// A second ask that cannot decide outputs no runner (the action's
-		// fallback, route-runner.test.ts), so the run's route stands; a skipped
-		// or failed plan job leaves the shards on the run's route, then GitHub-hosted.
-		assert.ok(
-			SHARD.includes(
-				"needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner",
-			),
+		assert.match(
+			job("main-gate-plan"),
+			/^ {6}shard_runner: \$\{\{ steps\.reroute\.outputs\.shard_runner \|\| needs\.route\.outputs\.shard_runner \}\}$/mu,
+		);
+		assert.match(
+			job("main_workspace_tests"),
+			/needs\.main-gate-plan\.result == 'success'/u,
 		);
 	});
 
@@ -260,8 +258,7 @@ describe("main full gate workspace sharding", () => {
 });
 
 const ROUTED = "${{ needs.route.outputs.runner }}";
-const SHARD =
-	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
+const SHARD = "${{ needs.main-gate-plan.outputs.shard_runner }}";
 
 /** One job's block of the workflow, up to the next job. */
 function job(name: string): string {

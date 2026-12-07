@@ -30,6 +30,13 @@ outputs:
   shard_runner:
     description: The runs-on label for the main gate's shards (the run's class).
     value: ${{ steps.route.outputs.shard_runner }}
+  docker_runner:
+    description: >-
+      The runs-on label for a job that needs a Docker engine, attests or holds
+      an OIDC token: runner, unless the Docker-less local pool serves that
+      label, then the box-free GitHub-hosted label (dockerRunner in
+      scripts/ci/pool-routing.mts).
+    value: ${{ steps.route.outputs.docker_runner }}
   box_runner:
     description: >-
       runnerRouting.labels.box when committed runnerRouting.boxRunner is true,

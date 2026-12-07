@@ -569,10 +569,11 @@ describe("CI deps workflow contract", () => {
 			assert.equal(scopeRun({ EVENT_NAME: event }).status, 78, event);
 		assert.equal(scopeRun({ EVENT_NAME: "pull_request" }).status, 0);
 		assert.equal(laneDefinition.turbo, false);
-		assert.equal(laneDefinition.needs.hosted, false);
+		assert.equal(laneDefinition.needs.docker, true);
+		includes(bucketJob, "    runs-on: ${{ matrix.bucket.runner }}\n");
 		includes(
-			bucketJob,
-			"    runs-on: ${{ needs.route.outputs.runner }}\n",
+			workflow,
+			'--runner="$ROUTE_RUNNER" --docker-runner="$ROUTE_DOCKER_RUNNER"',
 		);
 		includes(bucketJob, "      ROUTE_TIER: ${{ needs.route.outputs.tier }}\n");
 		includes(workflow, "box_runner: ${{ steps.route.outputs.box_runner }}");

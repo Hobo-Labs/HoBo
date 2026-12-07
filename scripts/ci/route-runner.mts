@@ -8,6 +8,7 @@ import { authorizeObservedPools } from "../../packages/ci/core/src/pool-authoriz
 import {
 	choosePool,
 	classifyPoolHealth,
+	dockerRunner,
 	drawFor,
 	FAILED_AT_START_LIMIT,
 	HEALTHY_POOL_PICKUP_RATIO,
@@ -3342,7 +3343,7 @@ function report(
 	if (env.GITHUB_OUTPUT)
 		appendFileSync(
 			env.GITHUB_OUTPUT,
-			`box_runner=${boxLabel}\nrunner=${decision.runner}\ntier=${decision.tier}\nshard_runner=${decision.runner}\n`,
+			`box_runner=${boxLabel}\nrunner=${decision.runner}\ntier=${decision.tier}\nshard_runner=${decision.runner}\ndocker_runner=${dockerRunner(decision.runner)}\n`,
 		);
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);

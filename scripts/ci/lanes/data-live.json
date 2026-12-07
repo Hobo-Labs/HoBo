@@ -14,8 +14,7 @@
     "java": false,
     "python": false,
     "docker": true,
-    "tools_all": false,
-    "hosted": true
+    "tools_all": false
   },
   "privileged": null,
   "timeout_minutes": 20,
