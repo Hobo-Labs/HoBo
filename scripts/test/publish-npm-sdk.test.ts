@@ -8,7 +8,7 @@ import {
 } from "../release/publish-npm-sdk.mts";
 
 describe("release-hobo release-npm hosted runner contract", () => {
-	it("signs and publishes on ubuntu-24.04 with the job's OIDC identity", async () => {
+	it("signs and publishes on ubuntu-26.04 with the job's OIDC identity", async () => {
 		const { readFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
 		const root = join(import.meta.dirname, "..", "..");
@@ -25,7 +25,7 @@ describe("release-hobo release-npm hosted runner contract", () => {
 			nextJob === -1
 				? workflow.slice(start)
 				: workflow.slice(start, start + 1 + nextJob);
-		expect(block).toMatch(/runs-on:\s*ubuntu-24\.04/u);
+		expect(block).toMatch(/runs-on:\s*ubuntu-26\.04/u);
 		expect(block).toMatch(/environment:\s*release/u);
 		// Keyless Sigstore signing needs the job's GitHub OIDC token.
 		expect(block).toMatch(/id-token:\s*write/u);
