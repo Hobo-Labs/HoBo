@@ -318,10 +318,10 @@ function captureCommandDirectory(input: {
 	root: string;
 	location: FeatureLocation;
 	meta: FeatureMeta;
-	projects?: string;
-	command?: string;
+	projects?: string | undefined;
+	command?: string | undefined;
 	explicitCommand: boolean;
-	override?: string;
+	override?: string | undefined;
 }): { absolute: string; relative: string } {
 	if (input.override !== undefined && input.override !== "root" && input.override !== "project") {
 		throw new Error("--cwd must be root or project");
