@@ -230,6 +230,28 @@ describe("workspace test shards", () => {
 });
 
 describe("workspace test shards on this repository", () => {
+	it("keeps CLI test file filters unambiguous", () => {
+		const prefix = "apps/cli/";
+		const files = [...readRepo().files]
+			.filter(
+				(file) =>
+					file.startsWith(prefix) &&
+					/\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/u.test(file),
+			)
+			.map((file) => file.slice(prefix.length).toLocaleLowerCase());
+		assert.equal(
+			new Set(files).size,
+			files.length,
+			"case-insensitive test paths must be unique",
+		);
+		for (const selected of files)
+			for (const candidate of files)
+				if (candidate !== selected)
+					assert.ok(
+						!candidate.includes(selected),
+						`${selected} also matches ${candidate}`,
+					);
+	});
 	it("carries every workspace turbo would test in exactly one shard", () => {
 		const tasks = turboTestGraph([]);
 		const tested = [
