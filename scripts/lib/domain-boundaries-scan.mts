@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { importSpecifiersOf } from "./test-import-specifiers.mts";
+import { defaultLintCacheDir } from "./lint-cache.mts";
+import { moduleFactsCache } from "./module-facts-cache.mts";
+import { readModule } from "./test-import-specifiers.mts";
 
 export type DomainBoundaryViolation = Readonly<{
 	file: string;
@@ -186,6 +188,9 @@ function findPackagesWithDomainDir(packagesRoot: string): string[] {
 export function checkDomainBoundaries(rootDir: string): DomainBoundaryReport {
 	const packagesRoot = join(rootDir, "packages");
 	const packageDirs = findPackagesWithDomainDir(packagesRoot);
+	const facts = moduleFactsCache(rootDir, defaultLintCacheDir(rootDir));
+	const importsOf = (file: string, source: string) =>
+		facts.read(file, source, () => readModule(source, file)).imports;
 	const checkedFiles: string[] = [];
 	const checkedModels: string[] = [];
 	const violations: DomainBoundaryViolation[] = [];
@@ -199,7 +204,7 @@ export function checkDomainBoundaries(rootDir: string): DomainBoundaryReport {
 			checkedFiles.push(relFile);
 			const source = readFileSync(absFile, "utf8");
 
-			for (const entry of importSpecifiersOf(source, absFile)) {
+			for (const entry of importsOf(relFile, source)) {
 				if (isHostLayerEscape(entry.specifier)) {
 					violations.push({
 						file: relFile,
@@ -283,7 +288,7 @@ export function checkDomainBoundaries(rootDir: string): DomainBoundaryReport {
 			const relFile = toPosix(relative(rootDir, absFile));
 			checkedFiles.push(relFile);
 			const source = readFileSync(absFile, "utf8");
-			for (const entry of importSpecifiersOf(source, absFile)) {
+			for (const entry of importsOf(relFile, source)) {
 				if (isHostLayerEscape(entry.specifier)) {
 					violations.push({
 						file: relFile,
@@ -295,5 +300,6 @@ export function checkDomainBoundaries(rootDir: string): DomainBoundaryReport {
 		}
 	}
 
+	facts.save();
 	return { checkedFiles, checkedModels, violations };
 }
