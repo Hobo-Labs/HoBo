@@ -160,8 +160,9 @@ export function createNotificationWitHost(
 									result.status !== "accepted" ||
 									result.attemptId !== id ||
 									typeof result.receipt !== "string" ||
-									!isJsonString(result.receipt) ||
 									result.receipt.length < 1 ||
+									result.receipt.length > 256 ||
+									!isJsonString(result.receipt) ||
 									new TextEncoder().encode(result.receipt).byteLength > 256
 								)
 									return unknown(id);
