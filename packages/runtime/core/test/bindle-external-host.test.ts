@@ -79,6 +79,7 @@ it("captures only declared external dependencies and rechecks their exact claim"
 	const input = graph();
 	const verify = vi.fn(() => true);
 	const scope = createBindleExternalScope(input, { verify });
+	expect(scope.available()).toBe(true);
 	const annotation = input.resources.catalog.annotations[0];
 	if (!annotation) throw new Error("annotation missing");
 	annotation.config.endpoints.api = "https://changed.example/";
@@ -100,6 +101,7 @@ it("captures only declared external dependencies and rechecks their exact claim"
 		reason: "unknown-resource",
 	});
 	scope.revoke();
+	expect(scope.available()).toBe(false);
 	expect(scope.external("catalog")).toEqual({
 		status: "denied",
 		reason: "unavailable",

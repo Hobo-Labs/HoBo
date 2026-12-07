@@ -165,6 +165,9 @@ export function createBindleExternalScope(
 	let checking = false;
 	return Object.freeze({
 		claims,
+		available() {
+			return active && !quarantined;
+		},
 		external(name: string): BindleExternalAccess {
 			if (!active || quarantined || checking)
 				return { status: "denied", reason: "unavailable" };
