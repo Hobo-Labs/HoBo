@@ -1,0 +1,311 @@
+import {
+	DurableObjectResource,
+	Namespace,
+	Providers,
+} from "@alchemy.run/rivet";
+import { PoolHost } from "@alchemy.run/rivet/Host";
+import { bindle, sessionReplay } from "@hobo/bindles";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { alchemySourceFor } from "@hobo/iac-alchemy/adapter-support";
+import * as Provider from "alchemy/Provider";
+import { Self } from "alchemy/Self";
+import { StackContext } from "alchemy/StackContext";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import { expect, it, vi } from "vitest";
+import { createRivetWebSocketBindleMapper } from "../src/rivet-websocket-bindle-mapper.js";
+import { createRivetWebSocketDurableObject } from "../src/rivet-websocket-durable-object.js";
+import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
+
+function setup(
+	extraPoolResource = false,
+	resourceTypes = ["Rivet.DurableObject"],
+) {
+	const entrypoint = () => ({});
+	const definition = bindle("chat", (b) => ({
+		websocket: b
+			.websocket(entrypoint)
+			.allow("accept", "send")
+			.with(sessionReplay({ enabled: false })),
+	}));
+	const pool = Layer.effect(
+		PoolHost,
+		Effect.gen(function* () {
+			if (extraPoolResource)
+				yield* Namespace("pool-namespace", {
+					endpoint: "https://example.test",
+					token: Redacted.make("fixture"),
+					name: "test",
+				});
+			const self = yield* Self;
+			yield* self.registerPool(() => Effect.void);
+			return {
+				deployExternal: () => Effect.void,
+				deployCrate: () => Effect.void,
+			};
+		}),
+	);
+	const component = {
+		digest: `sha256:${"a".repeat(64)}`,
+		imports: ["hobo:websocket/sockets@0.1.0"],
+		instantiate: async () => ({}),
+	};
+	const object = createRivetWebSocketDurableObject({
+		id: "websocket",
+		main: "/src/chat.ts",
+		definition,
+		applicationName: "websocket",
+		pool,
+		limits: {
+			connections: 2,
+			topicsPerConnection: 2,
+			frameBytes: 100,
+			inFlight: 2,
+			sendTimeoutMs: 1000,
+		},
+		callbackLimits: { inFlight: 2, timeoutMs: 1000 },
+		component,
+		verify: () => true,
+		nextConnection: () => ({ id: "one", metadata: { path: "/" } }),
+		observe: () => {},
+	});
+	const verifyBinding = vi.fn(() => true);
+	const mapper = createRivetWebSocketBindleMapper({
+		object,
+		entrypoint,
+		sourceFence: {
+			sourceDigest: `sha256:${"b".repeat(64)}`,
+			environmentDigest: `sha256:${"c".repeat(64)}`,
+			proofRef: "host:source",
+			verify: () => true,
+		},
+		resourceTypes,
+		verifyBinding,
+	});
+	return { definition, object, mapper, entrypoint, verifyBinding };
+}
+
+it("rejects a different entrypoint, changed grants, or unavailable verification", () => {
+	const { definition, mapper, entrypoint, verifyBinding } = setup();
+	const declaration = definition.resources.websocket;
+	if (!declaration) throw new Error("missing WebSocket declaration");
+	const input = {
+		bindleName: "chat",
+		declaration,
+		requirements: {},
+		entrypoint,
+		dependencyDeclarations: {},
+	};
+	expect(() => mapper.validate?.(input)).not.toThrow();
+	expect(() => mapper.validate?.({ ...input, entrypoint: () => ({}) })).toThrow(
+		"BINDLE_GRAPH_UNSUPPORTED",
+	);
+	expect(() =>
+		mapper.validate?.({
+			...input,
+			declaration: { ...declaration, declaredAllow: ["accept", "accept"] },
+		}),
+	).toThrow("BINDLE_GRAPH_UNSUPPORTED");
+	verifyBinding.mockReturnValue(false);
+	expect(() => mapper.validate?.(input)).toThrow("RIVET_SOURCE_UNVERIFIED");
+});
+
+it("rechecks the binding before an already-created mapping effect runs", async () => {
+	const { definition, mapper, entrypoint, verifyBinding } = setup();
+	const declaration = definition.resources.websocket;
+	if (!declaration) throw new Error("missing WebSocket declaration");
+	const effect = mapper.build({
+		bindleName: "chat",
+		declaration,
+		requirements: {},
+		entrypoint,
+		dependencyDeclarations: {},
+		dependencies: {},
+	});
+	verifyBinding.mockReturnValue(false);
+	await expect(
+		Effect.runPromise(
+			effect.pipe(
+				Effect.provideService(StackContext, {
+					name: "App",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			),
+		),
+	).rejects.toThrow("RIVET_SOURCE_UNVERIFIED");
+});
+
+it("rejects accessor-backed resource types without executing them", () => {
+	const getter = vi.fn(() => "Rivet.DurableObject");
+	const allowed = ["Rivet.DurableObject"];
+	Object.defineProperty(allowed, "0", { enumerable: true, get: getter });
+	expect(() => setup(false, allowed)).toThrow("RIVET_SOURCE_INVALID");
+	expect(getter).not.toHaveBeenCalled();
+});
+
+it("rejects an accessor-backed replay policy without invoking it", () => {
+	const { definition, mapper, entrypoint } = setup();
+	const declaration = definition.resources.websocket;
+	if (!declaration) throw new Error("missing WebSocket declaration");
+	const getter = vi.fn(() => false);
+	const config = Object.defineProperty({}, "enabled", {
+		enumerable: true,
+		get: getter,
+	});
+	const input = {
+		bindleName: "chat",
+		declaration: {
+			...declaration,
+			annotations: [{ provider: "hobo", option: "session-replay", config }],
+		},
+		requirements: {},
+		entrypoint,
+		dependencyDeclarations: {},
+	};
+	expect(() => mapper.validate?.(input)).toThrow("BINDLE_GRAPH_UNSUPPORTED");
+	expect(getter).not.toHaveBeenCalled();
+});
+
+it.each([
+	false,
+	true,
+])("accounts for pool resources; namespace type allowed: %s", async (allowed) => {
+	const { definition, mapper } = setup(
+		true,
+		allowed
+			? ["Rivet.DurableObject", "Rivet.Namespace"]
+			: ["Rivet.DurableObject"],
+	);
+	const mapped = mapBindleToAlchemy(
+		definition,
+		{ websocket: mapper },
+		{ assessRequirements: () => ({ status: "supported" }) },
+	);
+	const providers = Layer.effect(
+		Providers,
+		Provider.collection([DurableObjectResource, Namespace]),
+	).pipe(
+		Layer.provide(
+			Layer.merge(
+				Provider.succeed(DurableObjectResource, {
+					reconcile: () =>
+						Effect.succeed({
+							name: "websocket",
+							pool: "pool",
+							endpoint: "https://example.test",
+							namespace: "test",
+							token: undefined,
+						}),
+					delete: () => Effect.void,
+				}),
+				Provider.succeed(Namespace, {
+					reconcile: () =>
+						Effect.succeed({
+							name: "test",
+							endpoint: "https://example.test",
+							createdAt: 0,
+						}),
+					delete: () => Effect.void,
+				}),
+			),
+		),
+	);
+	const execution = Effect.runPromise(
+		Effect.provide(mapped, providers).pipe(
+			Effect.provideService(StackContext, {
+				name: "App",
+				stage: "test",
+				resources: {},
+				bindings: {},
+				actions: {},
+			}),
+		),
+	);
+	if (!allowed)
+		return expect(execution).rejects.toThrow("PRIMITIVE_UNSUPPORTED");
+	const result = await execution;
+	expect(result.resources.map((resource) => resource.Type).sort()).toEqual([
+		"Rivet.DurableObject",
+		"Rivet.Namespace",
+	]);
+});
+
+it("reports the supported operations and explicit WebSocket limitations", () => {
+	const { mapper } = setup();
+	const [support] = describeRivetPrimitiveSupport(
+		[
+			{
+				factory: "websocket",
+				allowVerbs: ["accept", "connect", "send", "broadcast", "subscribe"],
+			},
+		],
+		{ websocket: mapper },
+	);
+	expect(support).toMatchObject({
+		status: "partial",
+		bindsEntrypoint: true,
+		unsupportedOperations: ["connect"],
+	});
+	expect(support?.reason).toContain(
+		"replay and additional ports are unsupported",
+	);
+});
+
+it("maps the SDK declaration to an actual native Alchemy DurableObject", async () => {
+	const { definition, mapper } = setup();
+	const mapped = mapBindleToAlchemy(
+		definition,
+		{ websocket: mapper },
+		{ assessRequirements: () => ({ status: "supported" }) },
+	);
+	const providers = Layer.effect(
+		Providers,
+		Provider.collection([DurableObjectResource]),
+	).pipe(
+		Layer.provide(
+			Provider.succeed(DurableObjectResource, {
+				reconcile: () =>
+					Effect.succeed({
+						name: "websocket",
+						pool: "pool",
+						endpoint: "https://example.test",
+						namespace: "test",
+						token: undefined,
+					}),
+				delete: () => Effect.void,
+			}),
+		),
+	);
+	const result = await Effect.runPromise(
+		Effect.provide(mapped, providers).pipe(
+			Effect.provideService(StackContext, {
+				name: "App",
+				stage: "test",
+				resources: {},
+				bindings: {},
+				actions: {},
+			}),
+		),
+	);
+	expect(result.primary.websocket).toMatchObject({
+		FQN: "websocket",
+		Type: "Rivet.DurableObject",
+	});
+	const resource = result.primary.websocket;
+	if (!resource) throw new Error("missing mapped resource");
+	const source = alchemySourceFor(resource);
+	expect(source?.claim).toMatchObject({
+		sourceKind: "rivet-native-websocket",
+		sourcePath: "/src/chat.ts",
+		bindleName: "chat",
+		applicationName: "websocket",
+	});
+	expect(source?.verify(source.claim)).toBe(true);
+	expect(source?.verify({ ...source.claim, sourcePath: "/src/other.ts" })).toBe(
+		false,
+	);
+});

@@ -1123,8 +1123,7 @@ native upgrade, the result is `unknown` and includes the socket for cleanup. Use
 confirm that an open socket accepted the frame, so the adapter reports its
 outcome as `unknown`, including when the effect completes successfully.
 
-This adapter is not yet a Bindle WebSocket mapper. It does not provide outbound
-connections or session replay.
+This session adapter does not provide outbound connections or session replay.
 
 Use `bindRivetWebSocketSessions(host)` with a `createWebSocketWitHost` registry
 to share the same connections with a component. The caller supplies a unique
@@ -1166,7 +1165,12 @@ artifact verifier and must include pool activity in its pricing model. Composed
 components with additional ports use the explicit host and dispatcher APIs.
 Supply the Alchemy pool layer and export the class from `main` under the
 specified `handler` (default `default`); the layer is built during the class
-phase. Creating the native class does not itself provide a Bindle IaC mapper.
+phase. `createRivetWebSocketBindleMapper` binds the matching SDK declaration and
+entrypoint to that class. Its source fence and binding verifier must attest the
+source, component, entrypoint and pool. Supply every resource type the pool
+declares; the mapper rejects undisclosed types and reports the generated
+resources for inventory and pricing. The mapper supports the WebSocket-only
+case and rejects additional ports, replay and outbound connections.
 
 `createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
 Durable Object's storage to the asynchronous HoBo key-value port. Assign each
