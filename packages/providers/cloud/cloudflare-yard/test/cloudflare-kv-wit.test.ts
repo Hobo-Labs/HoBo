@@ -28,3 +28,23 @@ it("distinguishes forbidden operations, unavailable reads, and uncertain mutatio
 	).toEqual({ tag: "denied", val: "invalid-argument" });
 	expect(store.set).toHaveBeenCalledTimes(1);
 });
+
+it("reports a mutation that was never dispatched as unavailable", async () => {
+	const unavailable = async () => {
+		throw new CloudflareKvError("KV_MUTATION_UNAVAILABLE", "not dispatched");
+	};
+	const host = createCloudflareKvWitHost({
+		get: async () => undefined,
+		exists: async () => false,
+		set: unavailable,
+		delete: unavailable,
+	});
+	expect(await host.set("key", new Uint8Array([1]))).toEqual({
+		tag: "denied",
+		val: "unavailable",
+	});
+	expect(await host.delete("key")).toEqual({
+		tag: "denied",
+		val: "unavailable",
+	});
+});
