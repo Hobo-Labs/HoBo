@@ -482,7 +482,7 @@ export const MERGE_QUEUE_TIMEOUT_MINUTES = 45;
 export const RUN_LIMIT_SECONDS = 600;
 export const BUCKET_SETUP_SECONDS = 120;
 export const LANE_BUDGET_SECONDS = RUN_LIMIT_SECONDS - BUCKET_SETUP_SECONDS;
-export const MAX_BUCKETS = 12;
+export const MAX_BUCKETS = 16;
 
 export function overBudget(
 	buckets: readonly Bucket[],

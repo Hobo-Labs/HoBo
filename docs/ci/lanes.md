@@ -17,7 +17,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   planned. The rest are packed (first-fit decreasing on `seconds`) into as few standard buckets
   as keep each bucket's lane time within `--target-seconds` (default `LANE_BUDGET_SECONDS`, 480:
   the ten-minute `RUN_LIMIT_SECONDS` less two minutes of bucket setup), up to `--max-buckets`
-  (default 12). A small change stays in one bucket; a wide one fans out instead of stacking serial
+  (default 16). A small change stays in one bucket; a wide one fans out instead of stacking serial
   Turbo lanes. The plan warns about any bucket still over budget, which names a lane that is too
   slow on its own. Standard buckets hold `contents: read` and `packages: read`; a lane that
   needs more goes into one extra privileged job whose permissions are the widest each such lane
