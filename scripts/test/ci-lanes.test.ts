@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	bucketCost,
 	elevated,
@@ -345,6 +347,48 @@ describe("ci-lanes runner", () => {
 				t1: "passed",
 				t2: "passed",
 			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("writes a failed lane's whole log and its error line before exiting", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-lanes-"));
+		try {
+			writeFileSync(
+				join(dir, "loud.json"),
+				JSON.stringify({ id: "loud", events: ["pull_request"] }),
+			);
+			writeFileSync(
+				join(dir, "loud.sh"),
+				'for i in $(seq 1 4000); do printf "line %05d %0100d\\n" "$i" 0; done\necho last-lane-line\nexit 1\n',
+			);
+			const child = spawn(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					"--no-warnings",
+					fileURLToPath(new URL("../ci/ci-lanes.mts", import.meta.url)),
+					"run",
+					"--lanes=loud",
+					`--dir=${dir}`,
+					`--out=${join(dir, "out")}`,
+				],
+				{
+					stdio: ["ignore", "pipe", "inherit"],
+					env: { ...process.env, GITHUB_STEP_SUMMARY: join(dir, "summary") },
+				},
+			);
+			const chunks: Buffer[] = [];
+			for await (const chunk of child.stdout) chunks.push(chunk as Buffer);
+			const code = await new Promise<number | null>((resolve) =>
+				child.once("close", resolve),
+			);
+			const output = Buffer.concat(chunks).toString("utf8");
+			assert.equal(code, 1);
+			assert.match(output, /last-lane-line\n/u);
+			assert.match(output, /::endgroup::\n/u);
+			assert.match(output, /::error title=lane loud failed::/u);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
