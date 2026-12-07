@@ -184,14 +184,6 @@ export function createRivetBindleMessagingMappers<
 		(hasExternalPool && options.externalPool === undefined)
 	)
 		return invalid();
-	const externalMappers =
-		options.externalPool === undefined
-			? undefined
-			: createRivetExternalPoolMappers<Requirements, Services>({
-					...options.externalPool,
-					source,
-					application,
-				});
 	const pool = Object.freeze({ source, poolDigest, isolationDigest, poolHost });
 	const unsortedNames: string[] = [];
 	for (let i = 0; i < captured.topics.length; i++) {
@@ -302,10 +294,7 @@ export function createRivetBindleMessagingMappers<
 			return false;
 		}
 	};
-	const base = createRivetMultiPoolPrimitiveMappers<
-		RivetHttpEntrypoint,
-		Requirements
-	>([pool], (entry) => {
+	const verifyComposedPool = (entry: RivetPoolSource<RivetHttpEntrypoint>) => {
 		if (
 			!matches() ||
 			entry.source.binding !== application.application.http ||
@@ -336,7 +325,23 @@ export function createRivetBindleMessagingMappers<
 		} catch {
 			return false;
 		}
-	});
+	};
+	const base = createRivetMultiPoolPrimitiveMappers<
+		RivetHttpEntrypoint,
+		Requirements
+	>([pool], verifyComposedPool);
+	const externalOptions = options.externalPool;
+	const externalMappers =
+		externalOptions === undefined
+			? undefined
+			: createRivetExternalPoolMappers<Requirements, Services>({
+					...externalOptions,
+					source,
+					application,
+					verifyPool: (claim) =>
+						isRivetSynchronousTrue(externalOptions.verifyPool(claim)) &&
+						verifyComposedPool({ ...pool, poolHost: claim.poolHost }),
+				});
 	const expectedGrant = (name: string) => {
 		const topic = findBounded(
 			captured.topics,

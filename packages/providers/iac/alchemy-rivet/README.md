@@ -1154,6 +1154,9 @@ alongside the resulting mappers. The host must verify both the messaging pool's
 actor bindings and the native pool's registered hosting resources. A failed
 reachability check or missing, changed, or unverified runtime environment denies
 external access.
+For a mixed pool, the messaging `verifyPool` checks both the configured host
+and the host produced by `createPoolHost`; the external pool verifier receives
+that produced host and the registered resource list.
 The bounded `RivetExternalPool` model checks activation with verification,
 binding, inventory and matching declarations; it assumes those decisions are
 faithful and does not prove the provider or application implementation.

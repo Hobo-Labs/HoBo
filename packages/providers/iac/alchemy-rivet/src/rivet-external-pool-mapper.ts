@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
 import { createHash } from "node:crypto";
 import { types } from "node:util";
 import type { Pool, Providers } from "@alchemy.run/rivet";
@@ -35,6 +35,7 @@ import {
 	type RivetHttpTopicBusApplication,
 } from "./rivet-http-topic-bus.js";
 import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
+import { rivetOwnData } from "./rivet-source-boundary.js";
 
 function invalid(): never {
 	throw new AlchemyIacError(
@@ -83,6 +84,7 @@ export interface RivetExternalPoolOptions<Services> {
 		claim: Readonly<{
 			source: RivetHttpSource<RivetHttpEntrypoint>;
 			pool: Pool;
+			poolHost: PoolHost["Service"];
 			resources: readonly ResourceLike[];
 			externals: readonly BindleExternalClaim[];
 		}>,
@@ -263,6 +265,28 @@ export function createRivetExternalPoolMappers<Requirements, Services>(
 				const stack = yield* StackContext;
 				const prior = new Set(Object.keys(stack.resources));
 				const host = yield* createPoolHost;
+				const deployExternal = rivetOwnData<
+					PoolHost["Service"]["deployExternal"]
+				>(host, "deployExternal");
+				const deployCrate = rivetOwnData<PoolHost["Service"]["deployCrate"]>(
+					host,
+					"deployCrate",
+				);
+				if (
+					typeof deployExternal !== "function" ||
+					typeof deployCrate !== "function" ||
+					types.isProxy(deployExternal) ||
+					types.isProxy(deployCrate)
+				)
+					return invalid();
+				const hostUnchanged = () =>
+					rivetOwnData(host, "deployExternal") === deployExternal &&
+					rivetOwnData(host, "deployCrate") === deployCrate;
+				const stableHost: PoolHost["Service"] = Object.freeze({
+					deployExternal: (value) =>
+						Reflect.apply(deployExternal, host, [value]),
+					deployCrate: (value) => Reflect.apply(deployCrate, host, [value]),
+				});
 				const mapped = yield* base[source.kind]
 					.build({
 						...input,
@@ -270,7 +294,8 @@ export function createRivetExternalPoolMappers<Requirements, Services>(
 						dependencyDeclarations: {},
 						dependencies: {},
 					})
-					.pipe(Effect.provideService(PoolHost, host));
+					.pipe(Effect.provideService(PoolHost, stableHost));
+				if (!hostUnchanged()) return invalid();
 				const resources = Object.keys(stack.resources)
 					.filter((name) => !prior.has(name))
 					.map((name) => stack.resources[name])
@@ -313,12 +338,17 @@ export function createRivetExternalPoolMappers<Requirements, Services>(
 				const attestation = Object.freeze({
 					source,
 					pool,
+					poolHost: host,
 					resources: frozenResources,
 					externals: captured.externals,
 				});
 				const verified = () => {
 					try {
-						return isRivetSynchronousTrue(verifyPool(attestation));
+						return (
+							hostUnchanged() &&
+							isRivetSynchronousTrue(verifyPool(attestation)) &&
+							hostUnchanged()
+						);
 					} catch {
 						return false;
 					}
@@ -336,4 +366,4 @@ export function createRivetExternalPoolMappers<Requirements, Services>(
 	});
 	return Object.freeze({ [source.kind]: mapper });
 }
-/* oxlint-enable anti-slop/no-runtime-typeof */
+/* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
