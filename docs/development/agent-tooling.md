@@ -694,6 +694,9 @@ removed (for example a `vitest@…(tsx@<old>)` peer string after a tsx bump), an
 --frozen-lockfile` reports `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`. Point the
 importer at the snapshot the workspace resolves, or run
 `pnpm install --lockfile-only --fix-lockfile`, and confirm with a frozen install.
+After dependency bumps, run `pnpm dedupe` so transitive packages that several
+ranges can share collapse onto one version; a plain install keeps whatever
+older versions the lockfile already holds.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 
