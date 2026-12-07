@@ -3335,6 +3335,17 @@ export function routeAnnotation(
 	return `::notice title=hobo-ci-route::${escapeCommand(JSON.stringify(record))}`;
 }
 
+export const MERGE_GROUP_HOSTED_RUNNER = "ubuntu-26.04";
+
+export function mergeGroupRunsOn(
+	runner: string,
+	event: string | undefined,
+): string {
+	return event === "merge_group" && runner === DEFAULT_GITHUB_MACHINE_TYPE
+		? MERGE_GROUP_HOSTED_RUNNER
+		: runner;
+}
+
 function report(
 	decision: RouteDecision,
 	env: NodeJS.ProcessEnv,
@@ -3343,11 +3354,17 @@ function report(
 	const line = `runner: ${decision.runner} (${decision.tier}): ${decision.reason}`;
 	console.log(line);
 	console.log(routeAnnotation(decision, workflowFile(env)));
+	const runsOn = mergeGroupRunsOn(decision.runner, env.GITHUB_EVENT_NAME);
 	// The shards follow the run's class: trunk on trunk events, else the run's own.
 	if (env.GITHUB_OUTPUT)
 		appendFileSync(
 			env.GITHUB_OUTPUT,
-			`box_runner=${boxLabel}\nrunner=${decision.runner}\ntier=${decision.tier}\nshard_runner=${decision.runner}\ndocker_runner=${dockerRunner(decision.runner)}\n`,
+			`box_runner=${boxLabel}
+runner=${runsOn}
+tier=${decision.tier}
+shard_runner=${runsOn}
+docker_runner=${dockerRunner(runsOn)}
+`,
 		);
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);

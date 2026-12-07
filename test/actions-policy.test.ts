@@ -761,7 +761,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 				file === "release-hobo.yml" &&
 				lines[start] === "  release-hobo-integration:"
 			) {
-				assert.equal(runsOn, "ubuntu-24.04", `${file}:${lines[start]}`);
+				assert.equal(
+					runsOn,
+					file === "release-hobo-pr.yml" ? "ubuntu-26.04" : "ubuntu-24.04",
+					`${file}:${lines[start]}`,
+				);
 				continue;
 			}
 			// release-hobo-cli builds the CLI release-npm runs with its OIDC token.
@@ -827,7 +831,11 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			// A required gate runs no action on GitHub-hosted too. `always()` is for
 			// PR gates that still summarize upstream jobs; `!cancelled()` is for
 			// release train gates that must drop when the run is cancelled.
-			if (runsOn === "ubuntu-24.04" || runsOn === "ubuntu-slim") {
+			if (
+				runsOn === "ubuntu-24.04" ||
+				runsOn === "ubuntu-26.04" ||
+				runsOn === "ubuntu-slim"
+			) {
 				assert.match(
 					condition,
 					/always\(\)|!cancelled\(\)/,
