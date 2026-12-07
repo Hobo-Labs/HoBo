@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import {
 	BOX_FREE_HOSTED_RUNS_ON,
 	COMPOSITE_STEP_UNSUPPORTED_KEYS,
+	DOCKER_ROUTED_RUNS_ON,
 	HOSTED_RELEASE_TRAIN_JOBS,
 	lintCompositeStepFields,
 } from "../checks/lint-actions.ts";
@@ -36,7 +37,7 @@ const trunk =
 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
 
 const routed = "${{ needs.route.outputs.runner }}";
-const depsRunner = routed;
+const depsRunner = DOCKER_ROUTED_RUNS_ON;
 const mergeShardRunner =
 	"${{ needs.pr_gate_plan.outputs.shard_runner || needs.route.outputs.runner || 'ubuntu-24.04' }}";
 
@@ -189,6 +190,10 @@ describe("Actions runner policy", () => {
 		);
 		assert.notEqual(lintFile("hobo-ci.yml", job("other", depsRunner, deps)), 0);
 		assert.notEqual(
+			lintFile("hobo-ci.yml", job("ci-deps-image", routed, deps)),
+			0,
+		);
+		assert.notEqual(
 			lintFile("hobo-ci.yml", job("ci-deps-image", depsRunner, deps, "")),
 			0,
 		);
@@ -234,6 +239,14 @@ describe("Actions runner policy", () => {
 				"release-pricing.yml",
 				"pricing-release-build",
 				"ubuntu-24.04",
+			),
+			0,
+		);
+		assert.notEqual(
+			lintRunner(
+				"release-pricing.yml",
+				"pricing-release-publish",
+				BOX_FREE_HOSTED_RUNS_ON,
 			),
 			0,
 		);
@@ -309,6 +322,10 @@ describe("Actions runner policy", () => {
 			lintRunner("release-hobo.yml", "release-pages", BOX_FREE_HOSTED_RUNS_ON),
 			0,
 		);
+		assert.notEqual(
+			lintRunner("release-hobo.yml", "release-other", BOX_FREE_HOSTED_RUNS_ON),
+			0,
+		);
 	});
 
 	it("allows the deps image publisher on GitHub-hosted, and only that job", () => {
@@ -322,6 +339,14 @@ describe("Actions runner policy", () => {
 		);
 		assert.notEqual(
 			lintRunner("ci-deps-publish.yml", "runner-image", "ubuntu-24.04"),
+			0,
+		);
+		assert.notEqual(
+			lintRunner(
+				"ci-deps-publish.yml",
+				"runner-image",
+				BOX_FREE_HOSTED_RUNS_ON,
+			),
 			0,
 		);
 		assert.notEqual(lintRunner("hobo-ci.yml", "publish", "ubuntu-24.04"), 0);
@@ -354,13 +379,20 @@ describe("Actions runner policy", () => {
 
 	it("allows the routed label on a job that needs the route job", () => {
 		for (const needs of ["route", "[route, other]", "[other, route]"])
-			assert.equal(
-				lintJobs(
-					`${routeJob}  build:\n    needs: ${needs}\n    runs-on: ${routed}\n    steps:\n      - run: echo ok\n`,
-				),
-				0,
-				needs,
-			);
+			for (const runsOn of [routed, DOCKER_ROUTED_RUNS_ON])
+				assert.equal(
+					lintJobs(
+						`${routeJob}  build:\n    needs: ${needs}\n    runs-on: ${runsOn}\n    steps:\n      - run: echo ok\n`,
+					),
+					0,
+					`${needs} ${runsOn}`,
+				);
+		assert.notEqual(
+			lintJobs(
+				`${routeJob}  build:\n    runs-on: ${DOCKER_ROUTED_RUNS_ON}\n    steps:\n      - run: echo ok\n`,
+			),
+			0,
+		);
 	});
 
 	it("allows a job routed through its RelayRunner relay with a GitHub-hosted fallback", () => {
