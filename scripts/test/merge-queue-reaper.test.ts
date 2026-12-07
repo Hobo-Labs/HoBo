@@ -181,6 +181,16 @@ describe("the reaper workflow", () => {
 			/permissions:\n {2}actions: write\n {2}contents: read\n/,
 		);
 		assert.match(workflow, /run: node scripts\/ci\/merge-queue-reaper\.mts/);
+	});
+	it("asks GitHub-hosted runners for the reaper and the reroute, so neither waits on the pool it repairs", () => {
+		for (const relay of ["relay-reaper", "relay-reroute"]) {
+			assert.match(
+				workflow,
+				new RegExp(
+					` {2}${relay}:\\n(?: {4}.*\\n)*? {4}with:\\n {6}github: ubuntu-latest\\n`,
+				),
+			);
+		}
 		assert.match(
 			workflow,
 			/MERGE_QUEUE_REAPER_DRY_RUN: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.dry-run \|\| 'false' \}\}/,
