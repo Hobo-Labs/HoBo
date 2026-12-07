@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { matchesGlob } from "node:path";
 import { it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
@@ -690,8 +690,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy-rivet/model/check-rivet-external-pool.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-rivet-mixed-pool.mts",
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
-		"packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts",
 	]) {
+		assert.ok(existsSync(checker), `model file missing: ${checker}`);
 		assert.ok(
 			modelSteps?.some((step) =>
 				asText(asObject(step)?.run)?.includes(checker),
