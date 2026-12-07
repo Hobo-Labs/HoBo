@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { DOCKER_ROUTED_RUNS_ON } from "../checks/lint-actions.ts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -357,14 +358,14 @@ describe("GitHub Actions job timeouts", () => {
 			/ref: \$\{\{ steps\.routing-base\.outputs\.sha \}\}/u,
 		);
 		assert.match(route.block, /uses: \.\/\.github\/actions\/route-runner/u);
-		for (const id of ["scorecard", "strict-store"]) {
+		for (const [id, runsOn] of [
+			["scorecard", "${{ needs.route.outputs.runner }}"],
+			["strict-store", DOCKER_ROUTED_RUNS_ON],
+		] as const) {
 			const job = jobs.find((candidate) => candidate.id === id);
 			assert.ok(job);
 			assert.match(job.block, /needs: route/u);
-			assert.match(
-				job.block,
-				/runs-on: \$\{\{ needs\.route\.outputs\.runner \}\}/u,
-			);
+			assert.ok(job.block.includes(`    runs-on: ${runsOn}\n`), id);
 		}
 	});
 

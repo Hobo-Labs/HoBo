@@ -284,7 +284,7 @@ jobs:
     # the runner the box launched for a main job went to an older PR job instead. A route job
     # that itself failed leaves GitHub-hosted. scripts/lint-actions.ts allows this expression,
     # the trunk expression and `hobo`.
-    runs-on: ${{ needs.route.outputs.runner }}
+    runs-on: ${{ contains(fromJSON('["ubuntu-24.04","boat"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -412,7 +412,7 @@ jobs:
     name: Lanes ${{ matrix.bucket.name }}${{ matrix.bucket.docker && ' (docker)' || '' }}
     needs: [route]
     if: ${{ !cancelled() && needs.route.result == 'success' && needs.route.outputs.lanes-any == 'true' }}
-    runs-on: ${{ needs.route.outputs.runner == 'hobo' && matrix.bucket.hosted && 'ubuntu-24.04' || needs.route.outputs.runner }}
+    runs-on: ${{ needs.route.outputs.runner }}
     timeout-minutes: ${{ matrix.bucket.timeout }}
     permissions:
       contents: read

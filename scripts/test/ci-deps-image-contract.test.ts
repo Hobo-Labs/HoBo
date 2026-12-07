@@ -572,7 +572,7 @@ describe("CI deps workflow contract", () => {
 		assert.equal(laneDefinition.needs.hosted, false);
 		includes(
 			bucketJob,
-			"    runs-on: ${{ needs.route.outputs.runner == 'hobo' && matrix.bucket.hosted && 'ubuntu-24.04' || needs.route.outputs.runner }}\n",
+			"    runs-on: ${{ needs.route.outputs.runner }}\n",
 		);
 		includes(bucketJob, "      ROUTE_TIER: ${{ needs.route.outputs.tier }}\n");
 		includes(workflow, "box_runner: ${{ steps.route.outputs.box_runner }}");

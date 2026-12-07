@@ -164,7 +164,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		const bucketJob = fabricJob("lanes");
 		assert.equal(
 			bucketJob.runsOn,
-			"${{ needs.route.outputs.runner == 'hobo' && matrix.bucket.hosted && 'ubuntu-24.04' || needs.route.outputs.runner }}",
+			"${{ needs.route.outputs.runner }}",
 		);
 		const preflight = bucketJob.steps.find(
 			(entry) => entry.uses === "$/.github/actions/ci-runner-preflight",
@@ -517,7 +517,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.equal(/\n\s+route: boat\n/u.test(fabricText), false);
 		assert.equal(
 			fabricJob("lanes").runsOn,
-			"${{ needs.route.outputs.runner == 'hobo' && matrix.bucket.hosted && 'ubuntu-24.04' || needs.route.outputs.runner }}",
+			"${{ needs.route.outputs.runner }}",
 		);
 	});
 });

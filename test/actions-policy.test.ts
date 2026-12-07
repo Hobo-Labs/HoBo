@@ -11,7 +11,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
-import { lintActionsRepository } from "../scripts/checks/lint-actions.ts";
+import {
+	DOCKER_ROUTED_RUNS_ON,
+	lintActionsRepository,
+} from "../scripts/checks/lint-actions.ts";
 import { loadLanes, plan } from "../scripts/ci/ci-lanes.mts";
 
 const template = await readFile(
@@ -391,7 +394,13 @@ const routedRunsOn = "${{ needs.route.outputs.runner }}";
 /** The main gate's shards: the plan job's second ask, then the run's route, then GitHub-hosted. */
 const shardRunsOn =
 	"${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner }}";
-const depsImageRunsOn = routedRunsOn;
+const dockerRoutedRunsOn = DOCKER_ROUTED_RUNS_ON;
+const dockerRoutedJobs: ReadonlySet<string> = new Set([
+	"release-hobo.yml:  release-contract:",
+	"hobo-ci.yml:  ci-runner-image:",
+	"fleet-enrollment.yml:  strict-store:",
+]);
+const depsImageRunsOn = dockerRoutedRunsOn;
 const releasePagesRunsOn =
 	"${{ needs.route.outputs.tier == 'github' && (needs.route.outputs.runner || 'ubuntu-24.04') || contains(fromJSON('[\"push\",\"workflow_dispatch\",\"merge_group\",\"workflow_run\"]'), github.event_name) && 'hobo-trunk' || 'hobo' }}";
 
@@ -823,7 +832,12 @@ test("every trunk-capable CI and release job requests the trunk label by default
 			}
 			// A routed job asks for the label the route job chose, which is the
 			// trunk label for trunk events when the fleet is taking jobs.
-			if (runsOn === routedRunsOn) {
+			if (runsOn === dockerRoutedRunsOn)
+				assert.ok(
+					dockerRoutedJobs.has(`${file}:${lines[start]}`),
+					`${file}:${lines[start]} takes the Docker route fallback`,
+				);
+			if (runsOn === routedRunsOn || runsOn === dockerRoutedRunsOn) {
 				assert.match(
 					block,
 					/^ {4}needs: (route|\[route[,\]])/m,
@@ -840,15 +854,6 @@ test("every trunk-capable CI and release job requests the trunk label by default
 					/^ {2}(main_workspace_tests|main_gate_finish):$/,
 				);
 				assert.match(block, /^ {4}needs: \[route, [^\n]*main-gate-plan/m);
-				continue;
-			}
-			if (
-				runsOn ===
-				"${{ needs.route.outputs.runner == 'hobo' && matrix.bucket.hosted && 'ubuntu-24.04' || needs.route.outputs.runner }}"
-			) {
-				assert.equal(file, "hobo-ci.yml", `${file}:${lines[start]}`);
-				assert.match(lines[start] ?? "", /^ {2}lanes:$/);
-				assert.match(block, /^ {4}needs: \[route\]/m);
 				continue;
 			}
 			if (runsOn === releasePagesRunsOn) {

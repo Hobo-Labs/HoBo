@@ -769,7 +769,9 @@ Biome-formatted (`pnpm run lint:code`).
 Every routed workflow starts with a **Route runners** job on a GitHub-hosted
 machine. The run's jobs ask for the label it chose: the fleet (`hobo`, or
 `hobo-trunk` for trunk events) while it is taking jobs, an enrolled local box
-(`hobo-local-host`) when it is not, and `ubuntu-24.04` when neither is. A
+(`hobo-local-host`) when it is not, and `ubuntu-24.04` when neither is (the
+Docker-dependent routed jobs ask for `ubuntu-26.04` instead, a label the box's
+Docker-less local pool never serves; see the [release pipelines](../release/pipelines.md)). A
 backend is taking jobs when a runner took a job for its label in the last 15
 minutes, no such job has waited 120 seconds, none it took in the last hour
 had, and fewer than 4 are waiting. The hour is deliberate: the probe is one
@@ -794,16 +796,18 @@ Its publish job has 40 minutes: after a lockfile change it waits up to five
 minutes for other isolated jobs and then builds the new deps image from scratch,
 which ran past the former 20-minute limit and left main's release jobs without
 the image.
-The publish job runs on GitHub-hosted `ubuntu-24.04`, not `hobo-trunk`. From
+The publish job runs on GitHub-hosted `ubuntu-26.04`, not `hobo-trunk`. From
 2026-12-03 the trunk label was served by ARC pods with no shared pnpm store, where
 the cold build downloaded every package from the registry, ran into the 40-minute
 limit or was cancelled by the next main run, and never pushed. Release OCI builds
 on `hobo-trunk` then failed as `hobo-ci-deps-layer-unavailable` because main's
 deps tag was missing. The deps key names only the platform (`linux/amd64`), so a
 hosted build publishes the tag that trunk consumers look up. The Actions runner
-lint (`scripts/checks/lint-actions.ts`) allows `ubuntu-24.04` for that one job
-(`ci-deps-publish.yml`'s `publish`) and no other job in the workflow.
-The main-train release jobs that consume that image left `hobo-trunk` for the same reason: those pods pulled it for 15 minutes and failed every image leg at the 900-second materialize budget, so they run on `ubuntu-24.04` too (see the [release pipelines](../release/pipelines.md)).
+lint (`scripts/checks/lint-actions.ts`) allows `ubuntu-26.04` for that one job
+(`ci-deps-publish.yml`'s `publish`) and no other job in the workflow; it asks
+for `ubuntu-26.04` rather than `ubuntu-24.04` because the box's Docker-less local
+pool registers runners for `ubuntu-24.04` (see the [release pipelines](../release/pipelines.md)).
+The main-train release jobs that consume that image left `hobo-trunk` for the same reason: those pods pulled it for 15 minutes and failed every image leg at the 900-second materialize budget, so they run on GitHub-hosted `ubuntu-26.04` too (see the [release pipelines](../release/pipelines.md)).
 Before tagging, `build-deps.sh` runs `scripts/ci/deps-layer.mts link` in the new
 image with only the deps context and the files it stages. It stages that script and
 every local module it imports (`scripts/lib/workspace-packages.mts`). Without that
