@@ -257,6 +257,7 @@ function validateWorkflowFiles(
 	if (hoboCi) {
 		validateHoboCiWorkflow(
 			hoboCi.content,
+			findWorkflow(workflows, "lane-bucket.yml")?.content,
 			workflows.filter((file) => file.name.startsWith(LANE_FILE_PREFIX)),
 			violations,
 		);
@@ -279,9 +280,7 @@ function laneEvents(lanes: readonly WorkflowFile[], id: string): string[] {
 	if (text === undefined) return [];
 	try {
 		const events: unknown = JSON.parse(text).events;
-		return Array.isArray(events)
-			? events.map(String)
-			: [];
+		return Array.isArray(events) ? events.map(String) : [];
 	} catch {
 		return [];
 	}
@@ -308,8 +307,17 @@ function pullRequestLaneScripts(lanes: readonly WorkflowFile[]): string {
 		.join("\n");
 }
 
+function workflowJob(workflow: string, name: string): string | undefined {
+	const heading = new RegExp(`^  ${name}:[ \\t]*$`, "mu").exec(workflow);
+	if (!heading) return undefined;
+	const rest = workflow.slice(heading.index + heading[0].length);
+	const next = /^  [A-Za-z0-9_-]+:[ \t]*$/mu.exec(rest);
+	return next ? rest.slice(0, next.index) : rest;
+}
+
 function validateHoboCiWorkflow(
 	workflow: string,
+	laneBucket: string | undefined,
 	lanes: readonly WorkflowFile[],
 	violations: ContractViolation[],
 ): void {
@@ -325,11 +333,22 @@ function validateHoboCiWorkflow(
 			message: "hobo-ci.yml must define main-gate job",
 		});
 	}
-	if (!workflow.includes("scripts/ci/ci-lanes.mts run")) {
+	const laneJob = workflowJob(workflow, "lanes") ?? "";
+	const runner =
+		/^[ \t]*(?:-[ \t]*)?run:[ \t]*[^\r\n]*\bscripts\/ci\/ci-lanes\.mts[ \t]+run\b/mu;
+	const inline = runner.test(laneJob);
+	const reusable =
+		/^ {4}uses:[ \t]*\.\/\.github\/workflows\/lane-bucket\.yml[ \t]*$/mu.test(
+			laneJob,
+		) &&
+		laneBucket !== undefined &&
+		/^  workflow_call:[ \t]*$/mu.test(laneBucket) &&
+		runner.test(workflowJob(laneBucket, "lane") ?? "");
+	if (!inline && !reusable) {
 		violations.push({
 			code: "workflow.lanes.missing",
 			message:
-				"hobo-ci.yml must run the pull request lanes with scripts/ci/ci-lanes.mts run",
+				"hobo-ci.yml must run pull request lanes directly or through the lane-bucket reusable workflow",
 		});
 	}
 	if (
