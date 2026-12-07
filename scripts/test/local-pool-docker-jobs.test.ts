@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { BOX_FREE_HOSTED_RUNS_ON } from "../checks/lint-actions.ts";
 import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -17,6 +18,11 @@ const DOCKER_OPTIONAL = {
 		"its Docker steps run only when HOBO_CI_PNPM_STORE_MOUNTED=1, which only the isolated-worker daemon sets",
 	"hobo-ci.yml#dev-cold-loop-gate":
 		"without the worker image it isolates the network with sudo unshare --net instead of docker run",
+} satisfies Readonly<Record<string, string>>;
+
+const BOX_LABEL_EXPOSURE = {
+	"release-pricing.yml#pricing-release-publish":
+		"publishes the pricing package with an OIDC token and no Docker; it stays on ubuntu-24.04 with the pricing release",
 } satisfies Readonly<Record<string, string>>;
 
 const DOCKER_GUARDED_ACTIONS = {
@@ -81,14 +87,13 @@ function mayQueueOnHostedLabel(runsOn: string): boolean {
 	);
 }
 
-const dockerJobs = readdirSync(WORKFLOWS)
+const allJobs = readdirSync(WORKFLOWS)
 	.filter((file) => /\.ya?ml$/u.test(file))
-	.flatMap((file) => jobsOf(file, readFileSync(join(WORKFLOWS, file), "utf8")))
-	.filter(
-		(job) =>
-			mayQueueOnHostedLabel(job.runsOn) &&
-			NEEDS_DOCKER.test(expanded(job.body)),
-	);
+	.flatMap((file) => jobsOf(file, readFileSync(join(WORKFLOWS, file), "utf8")));
+const dockerJobs = allJobs.filter(
+	(job) =>
+		mayQueueOnHostedLabel(job.runsOn) && NEEDS_DOCKER.test(expanded(job.body)),
+);
 const requiredDockerJobs = dockerJobs.filter(
 	(job) => !Object.hasOwn(DOCKER_OPTIONAL, `${job.workflow}#${job.id}`),
 );
@@ -110,13 +115,8 @@ describe("local pool and Docker-dependent jobs", () => {
 	it("finds the Docker-dependent jobs that can queue on ubuntu-24.04, through composite actions and scripts", () => {
 		const ids = requiredDockerJobs.map((job) => `${job.workflow}#${job.id}`);
 		for (const expected of [
-			"release-hobo.yml#release-publish",
-			"release-hobo.yml#release-attest",
-			"release-hobo.yml#release-service-images",
-			"release-hobo.yml#release-toolchain-image",
 			"hobo-ci.yml#ci-deps-image",
 			"fleet-enrollment.yml#strict-store",
-			"ci-deps-publish.yml#publish",
 		])
 			assert.ok(ids.includes(expected), `${expected} not detected`);
 	});
@@ -148,69 +148,38 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 	});
 
-	it("keeps release Docker jobs off a box still running the earlier matcher copy", () => {
-		const boxCopyFragments = [
-			"emulator",
-			"docker",
-			"oci image",
-			"container",
-			"live data engines",
-			"testcontainers",
-		];
-		const exposed = requiredDockerJobs
-			.filter((job) => job.workflow === "release-hobo.yml")
-			.filter(
-				(job) =>
-					!boxCopyFragments.some((fragment) =>
-						job.name.toLowerCase().includes(fragment),
-					),
-			);
-		assert.deepEqual(
-			exposed.map((job) => `${job.id}: ${job.name}`),
-			[],
-		);
-	});
-
-	it("keeps release jobs that attest or exchange an OIDC token on GitHub-hosted runners", () => {
-		const boxCopyFragments = [
-			"emulator",
-			"docker",
-			"oci image",
-			"container",
-			"live data engines",
-			"testcontainers",
-		];
-		const boxCopyExposure = {
-			"release-npm":
-				"npm publishing is off; refresh the box's engine copy before HOBO_NPM_PUBLISH is turned on",
-		} satisfies Readonly<Record<string, string>>;
-		const releaseJobs = jobsOf(
-			"release-hobo.yml",
-			readFileSync(join(WORKFLOWS, "release-hobo.yml"), "utf8"),
-		).filter(
+	it("puts every job that needs Docker, attests or holds an OIDC token, and asks for a fixed hosted label, on one the Docker-less local pool never registers runners for", () => {
+		const boxLabels = new Set<string>(JOB_MATCHERS.local.labelsAny);
+		const fixedHosted = allJobs.filter(
 			(job) =>
-				job.runsOn === "ubuntu-24.04" &&
-				/^ {6}(?:attestations|id-token): write$/mu.test(job.body),
+				/^[\w.-]+$/u.test(job.runsOn) &&
+				(NEEDS_DOCKER.test(expanded(job.body)) ||
+					/^ {6}(?:attestations|id-token): write$/mu.test(job.body)),
 		);
-		assert.ok(releaseJobs.some((job) => job.id === "release-tag"));
+		const ids = fixedHosted.map((job) => `${job.workflow}#${job.id}`);
+		for (const expected of [
+			"release-hobo.yml#release-publish",
+			"release-hobo.yml#release-attest",
+			"release-hobo.yml#release-service-images",
+			"release-hobo.yml#release-toolchain-image",
+			"release-hobo.yml#release-tag",
+			"release-hobo.yml#release-npm",
+			"ci-deps-publish.yml#publish",
+		])
+			assert.ok(ids.includes(expected), `${expected} not detected`);
 		assert.deepEqual(
-			releaseJobs
-				.filter(takenByLocalPool)
-				.map((job) => `${job.id}: ${job.name}`),
-			[],
-		);
-		assert.deepEqual(
-			releaseJobs
-				.filter((job) => !Object.hasOwn(boxCopyExposure, job.id))
+			fixedHosted
 				.filter(
 					(job) =>
-						!boxCopyFragments.some((fragment) =>
-							job.name.toLowerCase().includes(fragment),
-						),
+						boxLabels.has(job.runsOn) &&
+						!Object.hasOwn(BOX_LABEL_EXPOSURE, `${job.workflow}#${job.id}`),
 				)
-				.map((job) => `${job.id}: ${job.name}`),
+				.map((job) => `${job.workflow}#${job.id}: ${job.runsOn}`),
 			[],
 		);
+		for (const id of Object.keys(BOX_LABEL_EXPOSURE))
+			assert.ok(ids.includes(id), `${id} no longer needs an exposure reason`);
+		assert.ok(!boxLabels.has(BOX_FREE_HOSTED_RUNS_ON));
 	});
 
 	it("leaves ordinary single-label hosted jobs to the local pool", () => {
