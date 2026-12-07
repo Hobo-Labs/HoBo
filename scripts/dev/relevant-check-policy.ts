@@ -23,6 +23,7 @@ export type RelevantCheckPolicyOptions = {
 	 */
 	workspaceTestsCoveredExternally?: boolean;
 	pluginCheckCoveredExternally?: boolean;
+	formatCoveredExternally?: boolean;
 	rootPackageJsonScriptsOnlyChanged?: boolean;
 	workspacePackageExists?: (workspace: string) => boolean;
 	/** Whether a changed TypeScript file under packages/ names a ts-autocode module (default: reads it). */
@@ -397,7 +398,7 @@ export function selectRelevantChecks(
 			/^tools\/oxlint\//u,
 			/^biome\.jsonc?$/u,
 		]);
-	if (lintChanged) {
+	if (lintChanged && !options.formatCoveredExternally) {
 		checks.push({
 			command: "pnpm",
 			args: [
