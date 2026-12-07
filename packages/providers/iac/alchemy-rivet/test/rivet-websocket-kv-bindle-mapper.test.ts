@@ -49,6 +49,10 @@ import {
 import { createRivetWebSocketKvBindleMappers } from "../src/rivet-websocket-kv-bindle-mapper.js";
 import { testStateOwnership } from "./route-fixture.js";
 
+type MutableFinancialOptions = {
+	-readonly [K in keyof IacFinancialServicesOptions]: IacFinancialServicesOptions[K];
+};
+
 function setup(verifyProgram: () => boolean = () => true) {
 	const entrypoint = () => ({});
 	const definition = bindle("chat", (b) => {
@@ -388,16 +392,19 @@ it("assesses and routes the mapped shared object with unknown or supplied pricin
 });
 
 it.each([
-	true,
-	false,
-])("enforces a supplied budget before running the shared object (allowed: %s)", async (allowed) => {
+	"priced",
+	"limited",
+	"zero",
+	"missing",
+	"incomplete",
+] as const)("enforces shared-object admission with %s pricing", async (mode) => {
 	const { definition, mappers } = setup();
 	const directory = mkdtempSync(join(tmpdir(), "hobo-websocket-budget-"));
 	const previous = process.env.ALCHEMY_HOME;
 	process.env.ALCHEMY_HOME = join(directory, "auth");
 	const now = "2026-01-02T00:00:00Z";
 	const end = "2026-01-31T23:59:59Z";
-	const limit = allowed ? 3_000_000 : 500_000;
+	const limit = mode === "limited" ? 500_000 : 3_000_000;
 	const authority = createSqliteBudgetAdmissionAuthority({
 		path: join(directory, "budget.sqlite"),
 		now: () => now,
@@ -457,7 +464,9 @@ it.each([
 			}).pipe(Effect.map(() => ({}))),
 		);
 		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "0.25")],
+			charges: [
+				perUnitCharge("runtime", "minute", mode === "zero" ? "0" : "0.25"),
+			],
 			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
 		});
 		const product = scenario.catalog?.products[0];
@@ -470,16 +479,10 @@ it.each([
 		agreement.productId = "actor";
 		candidate.productRef = "actor";
 		rehashScenario(scenario);
-		const financial = createIacFinancialServices({
+		const financialOptions: MutableFinancialOptions = {
 			authority,
 			now: () => now,
 			verifyLiability: () => true,
-			pricing: {
-				modelId: "terms",
-				revision: "1",
-				scenario,
-				bindings: [{ resourceId: "websocket", candidateIndex: 0 }],
-			},
 			issueLiability: ({ inventory, priced }) =>
 				create(IacTargetLiabilityEvidenceSchema, {
 					evidenceRef: "bound:1",
@@ -509,7 +512,26 @@ it.each([
 					obligationsSatisfied: true,
 				}),
 			}),
-		});
+		};
+		if (mode !== "missing")
+			financialOptions.pricing = {
+				modelId: "terms",
+				revision: "1",
+				scenario,
+				bindings:
+					mode === "incomplete"
+						? []
+						: [{ resourceId: "websocket", candidateIndex: 0 }],
+			};
+		if (mode === "incomplete")
+			financialOptions.unpriced = {
+				authorize: () => {
+					throw new Error(
+						"incomplete pricing must not fall back to unpriced admission",
+					);
+				},
+			};
+		const financial = createIacFinancialServices(financialOptions);
 		const route = createDirectRoutePort({
 			authority: routeAuthority,
 			hashInventory: (plan: Parameters<typeof financial.assess>[0]) => {
@@ -582,11 +604,45 @@ it.each([
 			operationGeneration: "generation-1",
 		};
 		const assessment = await provider.assessPricing(program);
-		expect(assessment).toMatchObject({
-			quote: { ok: true },
-			admissionPath: { kind: "bounded-budget" },
-		});
-		if (allowed) {
+		if (mode === "missing" || mode === "incomplete") {
+			const code =
+				mode === "missing"
+					? "PRICING_MODEL_UNAVAILABLE"
+					: "TARGET_PRICING_INCOMPLETE";
+			expect(assessment).toMatchObject({
+				quote: { ok: false, code },
+				admissionPath: { kind: "unavailable" },
+			});
+			await expect(provider.apply(program)).rejects.toMatchObject({
+				code,
+				admission: { status: "denied" },
+			});
+			expect(effects).toBe(0);
+			expect(authority.read(now).reservedMicros).toBe(0);
+		} else if (mode === "priced" || mode === "zero") {
+			expect(assessment).toMatchObject({
+				quote: { ok: true },
+				admissionPath: { kind: "bounded-budget" },
+			});
+			if (mode === "zero") {
+				const ranking = rankIacTargets({
+					tenantId: "tenant-a",
+					workloadRef: "workload:1",
+					action: scenario.action,
+					at: scenario.at,
+					horizon: scenario.horizon,
+					candidates: [
+						{
+							workloadRef: "workload:1",
+							inventory: assessment.inventory,
+							pricing: assessment.pricing,
+						},
+					],
+				});
+				expect(ranking.ranking).toMatchObject([
+					{ targetId: "yard", incrementalBilled: { decimal: "0" } },
+				]);
+			}
 			const result = await provider.applyWithAdmission(program, "request-1");
 			expect(result.admission).toMatchObject({
 				status: "admitted",
@@ -595,6 +651,10 @@ it.each([
 			expect(effects).toBe(1);
 			expect(reservedAtEffect).toBe(1_500_000);
 		} else {
+			expect(assessment).toMatchObject({
+				quote: { ok: true },
+				admissionPath: { kind: "bounded-budget" },
+			});
 			await expect(
 				provider.applyWithAdmission(program, "request-1"),
 			).rejects.toMatchObject({ admission: { status: "denied" } });
