@@ -1154,8 +1154,9 @@ explicitly authorized unpriced policy can instead admit it with an unbounded
 exposure hold; that decision bypasses the priced budget evaluation. The live
 Rivet test exercises both decisions and an unavailable external connection.
 The bounded `RivetExternalPool` model checks activation with verification,
-binding, inventory and matching declarations; it assumes those decisions are
-faithful and does not prove the provider or application implementation.
+binding, inventory, matching declarations and an unchanged pool host; it assumes
+those decisions are faithful and does not prove the provider or application
+implementation.
 `RivetMixedPool` checks the bounded order of an external connection, pool owner,
 shared resource and application under the same assumption.
 

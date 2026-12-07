@@ -80,6 +80,15 @@ try {
 		);
 	}
 	check(
+		"RivetExternalHostDriftMutation",
+		mutate(
+			String.raw`/\ matched /\ hostStable`,
+			String.raw`/\ matched /\ TRUE`,
+		),
+		config,
+		"SafeActivation",
+	);
+	check(
 		"RivetExternalActivationWitness",
 		model,
 		`${config}\nINVARIANT WitnessActivation\n`,
