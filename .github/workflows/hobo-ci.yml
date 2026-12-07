@@ -60,11 +60,11 @@ jobs:
       actions: read
       contents: read
     outputs:
-      runner: ${{ steps.route.outputs.runner }}
+      runner: ${{ github.event_name == 'merge_group' && steps.route.outputs.runner == 'ubuntu-24.04' && 'ubuntu-26.04' || steps.route.outputs.runner }}
       tier: ${{ steps.route.outputs.tier }}
       box_runner: ${{ steps.route.outputs.box_runner }}
       # The main gate's shards: the run's class (the trunk class on trunk events).
-      shard_runner: ${{ steps.route.outputs.shard_runner }}
+      shard_runner: ${{ github.event_name == 'merge_group' && steps.route.outputs.shard_runner == 'ubuntu-24.04' && 'ubuntu-26.04' || steps.route.outputs.shard_runner }}
       # A signed local run verified for this tree (scripts/ci/verify-attestation.mts):
       # the jobs it covers are skipped. `false` and `[]` when there is none.
       attested: ${{ steps.route.outputs.attested }}
@@ -2147,7 +2147,7 @@ jobs:
     name: Main build cache
     needs: [relay-main_build_cache, route]
     if: ${{ !cancelled() && needs.relay-main_build_cache.result != 'skipped' }}
-    runs-on: ${{ needs.relay-main_build_cache.result == 'success' && needs.relay-main_build_cache.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-main_build_cache.result == 'success' && needs.relay-main_build_cache.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -2360,7 +2360,7 @@ jobs:
     name: artifact signing and install verification
     needs: [relay-artifact-trust, route]
     if: ${{ !cancelled() && needs.relay-artifact-trust.result != 'skipped' }}
-    runs-on: ${{ needs.relay-artifact-trust.result == 'success' && needs.relay-artifact-trust.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-artifact-trust.result == 'success' && needs.relay-artifact-trust.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -2407,7 +2407,7 @@ jobs:
     name: hobo dev cold loop (offline <=60s)
     needs: [relay-dev-cold-loop-gate, route, ci-runner-image]
     if: ${{ !cancelled() && needs.relay-dev-cold-loop-gate.result != 'skipped' }}
-    runs-on: ${{ needs.relay-dev-cold-loop-gate.result == 'success' && needs.relay-dev-cold-loop-gate.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-dev-cold-loop-gate.result == 'success' && needs.relay-dev-cold-loop-gate.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 35
     permissions:
       contents: read
@@ -2611,7 +2611,7 @@ jobs:
     needs: [relay-ci-guard, route]
     # On other events, these steps run inside Main full gate or PR impact gate.
     if: ${{ !cancelled() && needs.relay-ci-guard.result != 'skipped' }}
-    runs-on: ${{ needs.relay-ci-guard.result == 'success' && needs.relay-ci-guard.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-ci-guard.result == 'success' && needs.relay-ci-guard.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -2645,7 +2645,7 @@ jobs:
     # Skipped (which satisfies the required check) on merge_group and trunk events; trunk runs
     # scan the full history inside Main full gate in parallel with its checks.
     if: ${{ !cancelled() && needs.relay-secret-scan.result != 'skipped' }}
-    runs-on: ${{ needs.relay-secret-scan.result == 'success' && needs.relay-secret-scan.outputs.runner || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-secret-scan.result == 'success' && needs.relay-secret-scan.outputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
