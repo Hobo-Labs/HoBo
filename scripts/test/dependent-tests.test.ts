@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -457,6 +460,52 @@ describe("vitest file shards of a heavy whole suite", () => {
 			assert.equal(commands.length, 1);
 			assert.ok(commands[0]?.some((arg) => /^--shard=[123]\/3$/u.test(arg)));
 			for (const file of files) assert.ok(commands[0]?.includes(file));
+		}
+	});
+
+	it("executes each selected file exactly once across real Vitest shards", () => {
+		const root = mkdtempSync(join(tmpdir(), "hobo selected tests "));
+		try {
+			const config = join(root, "vitest.config.mjs");
+			writeFileSync(
+				config,
+				'export default { test: { globals: true, include: ["*.test.ts"], maxWorkers: 1, fileParallelism: false } };\n',
+			);
+			const files = ["one.test.ts", "two.test.ts", "three.test.ts"];
+			for (const file of files)
+				writeFileSync(
+					join(root, file),
+					`test(${JSON.stringify(file)}, () => {});\n`,
+				);
+			const ran: string[] = [];
+			for (let index = 1; index <= 3; index++) {
+				const report = join(root, `result-${index}.json`);
+				const result = spawnSync(
+					"pnpm",
+					[
+						"exec",
+						"vitest",
+						"run",
+						"--config",
+						config,
+						"--root",
+						root,
+						"--reporter=json",
+						`--outputFile=${report}`,
+						`--shard=${index}/3`,
+						...files,
+					],
+					{ encoding: "utf8", timeout: 30_000 },
+				);
+				assert.equal(result.status, 0, result.stderr);
+				const output = JSON.parse(readFileSync(report, "utf8")) as {
+					testResults: { name: string }[];
+				};
+				ran.push(...output.testResults.map((item) => basename(item.name)));
+			}
+			assert.deepEqual(ran.sort(), files.sort());
+		} finally {
+			rmSync(root, { recursive: true, force: true });
 		}
 	});
 
