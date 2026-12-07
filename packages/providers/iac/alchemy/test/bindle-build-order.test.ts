@@ -62,6 +62,10 @@ it("builds prerequisites first without changing declared dependency bindings", a
 				if (input.declaration.name === "alpha") {
 					expect(input.priorDeclarations?.zulu).toEqual(resource("zulu"));
 					expect(Object.isFrozen(input.priorDeclarations)).toBe(true);
+					expect(input.graph?.nodes.zulu?.declaration).toEqual(
+						resource("zulu"),
+					);
+					expect(Object.isFrozen(input.graph?.nodes)).toBe(true);
 				}
 				expect(input.dependencies).toEqual({});
 				const primary = yield* Thing(input.declaration.name, {});

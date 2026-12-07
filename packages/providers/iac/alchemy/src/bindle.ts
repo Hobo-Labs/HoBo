@@ -87,6 +87,7 @@ export interface AlchemyPrimitiveMapper<Entrypoint, Requirements, Services> {
 			readonly priorDeclarations?: Readonly<
 				Record<string, PrimitiveDeclaration>
 			>;
+			readonly graph?: AlchemyPrimitiveGraph<Requirements>;
 		},
 	) => Effect.Effect<AlchemyMappedPrimitive<Entrypoint>, never, Services>;
 }
@@ -1102,6 +1103,7 @@ export function mapBindleToAlchemy<
 						Object.assign(Object.create(null), primary),
 					),
 					priorDeclarations: Object.freeze(priorDeclarations),
+					graph,
 					dependencyDeclarations: Object.freeze(dependencyDeclarations),
 				})
 				.pipe(Effect.provideService(StackContext, guardedStack));
