@@ -724,6 +724,21 @@ ${extra}`,
 			...lanes(["pull_request"]),
 		]);
 		expect(noLaneRun).toContain("workflow.lanes.missing");
+		const laneRunInCalledWorkflow = codesFor(contract(), [
+			{
+				...hoboCi,
+				content:
+					"jobs:\n  pr-gate:\n  main-gate:\n  lanes:\n    uses: ./.github/workflows/lane-bucket.yml\n",
+			},
+			{
+				name: "lane-bucket.yml",
+				path: ".github/workflows/lane-bucket.yml",
+				content:
+					"on:\n  workflow_call:\njobs:\n  lane:\n    steps:\n      - run: node scripts/ci/ci-lanes.mts run --lanes=all\n",
+			},
+			...lanes(["pull_request"]),
+		]);
+		expect(laneRunInCalledWorkflow).not.toContain("workflow.lanes.missing");
 		const guardWithoutContract = codesFor(contract(), [
 			hoboCi,
 			...lanes(["pull_request"]).map((file) =>

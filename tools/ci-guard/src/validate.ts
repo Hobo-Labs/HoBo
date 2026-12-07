@@ -257,7 +257,7 @@ function validateWorkflowFiles(
 	if (hoboCi) {
 		validateHoboCiWorkflow(
 			hoboCi.content,
-			findWorkflow(workflows, "lane-bucket.yml")?.content,
+			workflows,
 			workflows.filter((file) => file.name.startsWith(LANE_FILE_PREFIX)),
 			violations,
 		);
@@ -311,13 +311,13 @@ function workflowJob(workflow: string, name: string): string | undefined {
 	const heading = new RegExp(`^  ${name}:[ \\t]*$`, "mu").exec(workflow);
 	if (!heading) return undefined;
 	const rest = workflow.slice(heading.index + heading[0].length);
-	const next = /^  [A-Za-z0-9_-]+:[ \t]*$/mu.exec(rest);
+	const next = /^ {2}[A-Za-z0-9_-]+:[ \t]*$/mu.exec(rest);
 	return next ? rest.slice(0, next.index) : rest;
 }
 
 function validateHoboCiWorkflow(
 	workflow: string,
-	laneBucket: string | undefined,
+	workflows: readonly WorkflowFile[],
 	lanes: readonly WorkflowFile[],
 	violations: ContractViolation[],
 ): void {
@@ -337,18 +337,28 @@ function validateHoboCiWorkflow(
 	const runner =
 		/^[ \t]*(?:-[ \t]*)?run:[ \t]*[^\r\n]*\bscripts\/ci\/ci-lanes\.mts[ \t]+run\b/mu;
 	const inline = runner.test(laneJob);
-	const reusable =
-		/^ {4}uses:[ \t]*\.\/\.github\/workflows\/lane-bucket\.yml[ \t]*$/mu.test(
+	const calledName =
+		/^ {4}uses:[ \t]*\.\/\.github\/workflows\/([\w.-]+\.ya?ml)[ \t]*$/mu.exec(
 			laneJob,
-		) &&
-		laneBucket !== undefined &&
-		/^  workflow_call:[ \t]*$/mu.test(laneBucket) &&
-		runner.test(workflowJob(laneBucket, "lane") ?? "");
+		)?.[1];
+	const called =
+		calledName === undefined
+			? undefined
+			: findWorkflow(workflows, calledName)?.content;
+	const calledJobs =
+		called === undefined
+			? undefined
+			: /^jobs:[ \t]*\r?\n([\s\S]*)/mu.exec(called)?.[1];
+	const reusable =
+		called !== undefined &&
+		/^ {2}workflow_call:[ \t]*$/mu.test(called) &&
+		calledJobs !== undefined &&
+		runner.test(calledJobs);
 	if (!inline && !reusable) {
 		violations.push({
 			code: "workflow.lanes.missing",
 			message:
-				"hobo-ci.yml must run pull request lanes directly or through the lane-bucket reusable workflow",
+				"hobo-ci.yml must run pull request lanes directly or through a callable local workflow",
 		});
 	}
 	if (
