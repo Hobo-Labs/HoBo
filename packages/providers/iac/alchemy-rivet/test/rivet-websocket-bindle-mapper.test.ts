@@ -512,6 +512,21 @@ it("requires pricing coverage for an additional native pool resource", async () 
 					...pricing,
 					bindings: [
 						{ resourceId: "websocket", candidateIndex: 0 },
+						{ resourceId: "pool-namespace", candidateIndex: 0 },
+					],
+				},
+			}).assess(plan),
+		).toMatchObject({
+			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
+			admissionPath: { kind: "unavailable" },
+		});
+		expect(
+			createIacFinancialServices({
+				...base,
+				pricing: {
+					...pricing,
+					bindings: [
+						{ resourceId: "websocket", candidateIndex: 0 },
 						{ resourceId: "pool-namespace", candidateIndex: 1 },
 					],
 				},
