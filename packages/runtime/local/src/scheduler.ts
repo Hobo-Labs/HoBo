@@ -16,7 +16,7 @@ import {
 	isJsonObject,
 	isJsonString,
 	type JsonValue,
-} from "./json.js";
+} from "@hobo/core/json";
 
 export type ScheduledJobHandler = (fire: FiredTimer) => void;
 
