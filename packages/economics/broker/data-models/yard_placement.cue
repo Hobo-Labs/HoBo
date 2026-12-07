@@ -201,7 +201,7 @@ import "list"
 	financial_plan_hash: *"" | string
 	unbounded_exposure?: false
 }
-#YardLocalHostingProof: {
+#LocalHostingProof: {
 	schema_version:         "hobo.local-hosting-proof/v1"
 	binding_digest:         string & =~"^sha256:[0-9a-f]{64}$"
 	effect:                 "allow" | "allow-degraded"
@@ -226,7 +226,7 @@ import "list"
 		cost_routing!:         "catalog"
 		budget_evaluation!:    "not-evaluated"
 		funding_source!:       "local-proof"
-		local_hosting_proof:   #YardLocalHostingProof
+		local_hosting_proof:   #LocalHostingProof
 		hosting_quote?:        _|_
 		hosting_policy_proof?: _|_
 		budget_reservation?:   _|_
