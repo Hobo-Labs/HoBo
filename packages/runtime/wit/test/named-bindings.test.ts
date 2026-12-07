@@ -37,6 +37,14 @@ it("rejects sparse arrays, proxies and accessors without invoking them", () => {
 			new Proxy([{ name: "first", kind: "job" as const }], {}),
 		),
 	).toThrow("invalid_declarations");
+	const revoked = Proxy.revocable(
+		[{ name: "first", kind: "job" as const }],
+		{},
+	);
+	revoked.revoke();
+	expect(() => renderNamedBindleImports(revoked.proxy)).toThrow(
+		"invalid_declarations",
+	);
 });
 
 it("rejects ambiguous or unbounded declarations and escapes WIT keywords", () => {
