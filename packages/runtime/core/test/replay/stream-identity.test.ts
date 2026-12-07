@@ -1,4 +1,3 @@
-import fc from "fast-check";
 import { expect, it } from "vitest";
 import { ReplayDivergenceError } from "../../src/replay/divergence.js";
 import {
@@ -235,25 +234,19 @@ it("refuses foreign journal events before resume, terminal reuse, replay and jou
 });
 
 it("keeps generated nonempty primitive stream IDs distinct", () => {
-	fc.assert(
-		fc.property(
-			fc.constantFrom("s", "__proto__", "constructor", "é", "e\u0301"),
-			(streamId) => {
-				const event = {
-					id: "one",
-					streamId,
-					seq: 1,
-					type: "value",
-					data: null,
-				};
-				expect(seqVector([event])[streamId]).toBe(1);
-				expect(() =>
-					seqVector([{ ...event, streamId: Object(streamId) }]),
-				).toThrow();
-			},
-		),
-		{ seed: 614618, numRuns: 100 },
-	);
+	for (const streamId of ["s", "__proto__", "constructor", "é", "e\u0301"]) {
+		const event = {
+			id: "one",
+			streamId,
+			seq: 1,
+			type: "value",
+			data: null,
+		};
+		expect(seqVector([event])[streamId]).toBe(1);
+		expect(() =>
+			seqVector([{ ...event, streamId: Object(streamId) }]),
+		).toThrow();
+	}
 });
 
 it("uses captured journal events when the caller changes the original during replay", async () => {
