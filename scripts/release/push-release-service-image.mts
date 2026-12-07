@@ -56,6 +56,7 @@ export const SERVICE_IMAGES = {
 					entrypoint: "dist/bin/hobo-fleet-authority.js",
 				},
 			],
+			bundle: { entries: ["dist/bin/hobo-fleet-authority.js"] },
 		},
 	},
 	"hobo-fleet-witness": {
@@ -69,6 +70,7 @@ export const SERVICE_IMAGES = {
 					entrypoint: "dist/bin/hobo-fleet-witness.js",
 				},
 			],
+			bundle: { entries: ["dist/bin/hobo-fleet-witness.js"] },
 		},
 	},
 	"hobo-fleet-relay": {
