@@ -3,6 +3,8 @@ import type { DurableObjectShape as RivetDurableLifecycle } from "@alchemy.run/r
 import type { createWebSocketComponentCallbacks } from "@hobo/runtime-core/websocket-component-callbacks";
 import type { createWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
 import * as Effect from "effect/Effect";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { bindRivetWebSocketCallbacks } from "./rivet-websocket-component.js";
 
 type Host = ReturnType<typeof createWebSocketWitHost>;
@@ -15,7 +17,7 @@ export type RivetWebSocketObservation =
 	| {
 			readonly event: "admission";
 			readonly outcome: {
-				readonly kind: Admission["admission"]["result"]["kind"];
+				readonly kind: Admission["admission"]["result"]["kind"] | "not-upgrade";
 			};
 	  }
 	| {
@@ -44,6 +46,14 @@ export function createRivetWebSocketDurableHandlers(
 			: ([1008, "callback rejected"] as const);
 	return {
 		fetch: Effect.gen(function* () {
+			const request = yield* HttpServerRequest.HttpServerRequest;
+			if (request.headers.upgrade?.toLowerCase() !== "websocket") {
+				yield* observe({
+					event: "admission",
+					outcome: { kind: "not-upgrade" },
+				});
+				return HttpServerResponse.empty({ status: 426 });
+			}
 			const { id, metadata } = yield* Effect.sync(nextConnection);
 			const accepted = yield* sockets.accept(id, metadata);
 			const { admission } = accepted;

@@ -1,0 +1,116 @@
+/* oxlint-disable anti-slop/no-runtime-typeof */
+import { randomUUID } from "node:crypto";
+import { types } from "node:util";
+import { DurableObject } from "@alchemy.run/rivet";
+import type { BindleWebSocketAsyncComponent } from "@hobo/runtime-core/bindle-websocket-component";
+import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
+import {
+	compileBindleWebSocketDefinitionGrant,
+	type BindleWebSocketDefinition,
+} from "@hobo/runtime-core/bindle-websocket-grants";
+import type { WebSocketCallbackLimits } from "@hobo/runtime-core/websocket-component-callbacks";
+import {
+	createWebSocketWitHost,
+	type WebSocketWitHostOptions,
+} from "@hobo/runtime-core/websocket-wit-host";
+import * as Effect from "effect/Effect";
+import {
+	createRivetWebSocketDurableHandlers,
+	type RivetWebSocketObservation,
+} from "./rivet-websocket-durable-handlers.js";
+
+type Host = ReturnType<typeof createWebSocketWitHost>;
+function captureComponent(
+	component: BindleWebSocketAsyncComponent<unknown>,
+): BindleWebSocketAsyncComponent<unknown> {
+	if (
+		typeof component !== "object" ||
+		component === null ||
+		types.isProxy(component)
+	)
+		throw new TypeError("rivet_websocket.invalid_component");
+	const fields = ["digest", "imports", "instantiate"] as const;
+	if (Reflect.ownKeys(component).length !== fields.length)
+		throw new TypeError("rivet_websocket.invalid_component");
+	for (const field of fields) {
+		const property = Object.getOwnPropertyDescriptor(component, field);
+		if (!property?.enumerable || !Object.hasOwn(property, "value"))
+			throw new TypeError("rivet_websocket.invalid_component");
+	}
+	const { digest, imports, instantiate } = component;
+	if (
+		!Array.isArray(imports) ||
+		types.isProxy(imports) ||
+		imports.length > 64 ||
+		Reflect.ownKeys(imports).length !== imports.length + 1
+	)
+		throw new TypeError("rivet_websocket.invalid_component");
+	const captured: string[] = [];
+	for (let index = 0; index < imports.length; index++) {
+		const entry = Object.getOwnPropertyDescriptor(imports, String(index));
+		if (
+			!entry?.enumerable ||
+			!Object.hasOwn(entry, "value") ||
+			typeof entry.value !== "string"
+		)
+			throw new TypeError("rivet_websocket.invalid_component");
+		captured.push(entry.value);
+	}
+	return Object.freeze({
+		digest,
+		imports: Object.freeze(captured),
+		instantiate,
+	});
+}
+export function createRivetWebSocketDurableObject(options: {
+	readonly id: string;
+	readonly main: string;
+	readonly definition: BindleWebSocketDefinition;
+	readonly applicationName: string;
+	readonly limits: WebSocketWitHostOptions["limits"];
+	readonly callbackLimits: WebSocketCallbackLimits;
+	readonly component: BindleWebSocketAsyncComponent<unknown>;
+	readonly verify: (
+		component: BindleWebSocketAsyncComponent<unknown>,
+		host: Host["wit"],
+	) => boolean;
+	readonly startupTimeoutMs?: number;
+	readonly nextConnection: () => {
+		readonly id: string;
+		readonly metadata: { readonly path: string; readonly protocol?: string };
+	};
+	readonly observe: (observation: RivetWebSocketObservation) => void;
+}) {
+	const grant = compileBindleWebSocketDefinitionGrant(
+		options.definition,
+		options.applicationName,
+	);
+	const { id, main, nextConnection, observe, verify, startupTimeoutMs } =
+		options;
+	const component = captureComponent(options.component);
+	const limits = Object.freeze({ ...options.limits });
+	const callbackLimits = Object.freeze({ ...options.callbackLimits });
+	const instance = Effect.promise(async () => {
+		const host = createWebSocketWitHost({
+			scope: randomUUID(),
+			limits,
+			allow: grant.allow,
+		});
+		const started = await instantiateBindleWebSocketApplication(host, {
+			component,
+			verify,
+			callbacks: callbackLimits,
+			timeoutMs: startupTimeoutMs ?? 30_000,
+		});
+		if (started.status !== "started")
+			throw new Error(`rivet_websocket.start.${started.status}`);
+		return {
+			...createRivetWebSocketDurableHandlers(host, started.callbacks, {
+				nextConnection,
+				observe,
+			}),
+		};
+	});
+	return DurableObject<never>()(id, { main }, Effect.succeed(instance));
+}
+/* oxlint-enable anti-slop/no-runtime-typeof */

@@ -14,6 +14,7 @@ import {
 import { createBindleKvScope } from "@hobo/runtime-core/bindle-kv-host";
 import { instantiateBindleAsync } from "@hobo/runtime-core/bindle-storage-component";
 import { createRivetWebSocketDurableHandlers } from "../../src/rivet-websocket-durable-handlers.js";
+import { createRivetWebSocketDurableObject } from "../../src/rivet-websocket-durable-object.js";
 import { createRivetDurableObjectKvPort } from "../../src/rivet-durable-object-kv.js";
 
 const require = createRequire(import.meta.url);
@@ -133,9 +134,55 @@ const instance = Effect.gen(function* () {
 	});
 });
 globalThis.__ALCHEMY_RUNTIME__ = true;
-const WebSocketObject = DurableObject()(
-	"websocket",
-	{ main: import.meta.url },
-	Effect.succeed(instance),
-);
+const definition = bindle("chat", (b) => ({
+	websocket: b
+		.websocket()
+		.allow("accept", "send", "subscribe", "broadcast")
+		.with(sessionReplay({ enabled: false })),
+}));
+const factory = (imports) =>
+	instantiate(
+		async (name) =>
+			WebAssembly.compile(await readFile(join(componentDirectory, name))),
+		imports,
+	);
+const digest = `sha256:${createHash("sha256")
+	.update(await readFile(join(dirname(componentDirectory), "guest.wasm")))
+	.digest("hex")}`;
+const WebSocketObject =
+	process.env.HOBO_TEST_WEBSOCKET_COMPOSED === "yes"
+		? DurableObject()(
+				"websocket",
+				{ main: import.meta.url },
+				Effect.succeed(instance),
+			)
+		: createRivetWebSocketDurableObject({
+				id: "websocket",
+				main: import.meta.url,
+				definition,
+				applicationName: "websocket",
+				limits: {
+					connections: 4,
+					topicsPerConnection: 2,
+					frameBytes: 100,
+					inFlight: 4,
+					sendTimeoutMs: 2000,
+				},
+				callbackLimits: { inFlight: 4, timeoutMs: 2000 },
+				component: {
+					digest,
+					imports: ["hobo:websocket/sockets@0.1.0"],
+					instantiate: factory,
+				},
+				verify: (candidate) =>
+					candidate.digest === digest && candidate.instantiate === factory,
+				nextConnection: () => ({
+					id: `connection-${++next}`,
+					metadata: { path: "/" },
+				}),
+				observe: ({ event, outcome }) => {
+					if (event !== "admission" && outcome.tag !== "handled")
+						throw new Error(`component ${event}: ${outcome.tag}`);
+				},
+			});
 await bootstrap([WebSocketObject]);

@@ -1153,7 +1153,16 @@ outcomes through `observe`. Rejected callbacks close the affected socket with
 code 1008; unknown outcomes close it with code 1011. Retirement fences the
 other connections in that activation, which are closed when they next dispatch
 an event. The observations describe callback outcomes, not confirmation that
-the peer received the close frame.
+the peer received the close frame. A request without a WebSocket upgrade
+returns HTTP 426 and reports `not-upgrade` before allocating a connection.
+
+`createRivetWebSocketDurableObject` constructs an Alchemy Rivet Durable Object
+for a WebSocket-only component. It captures the declared Bindle grants and
+component metadata, creates a separate bounded host for each activation, and
+starts the component before serving connections. The caller supplies the
+artifact verifier and must include pool activity in its pricing model. Composed
+components with additional ports use the explicit host and dispatcher APIs.
+Creating the native class does not itself provide a Bindle IaC mapper or a pool.
 
 `createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
 Durable Object's storage to the asynchronous HoBo key-value port. Assign each
