@@ -1,10 +1,12 @@
 import { types } from "node:util";
 
 export {
-	createRivetExternalPoolMappers,
-	type RivetExternalPoolOptions,
 	rivetExternalEnvironmentKey,
 	verifyRivetExternalEnvironment,
+} from "./rivet-external-environment.js";
+export {
+	createRivetExternalPoolMappers,
+	type RivetExternalPoolOptions,
 } from "./rivet-external-pool-mapper.js";
 
 import type { Providers } from "@alchemy.run/rivet";
