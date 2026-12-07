@@ -61,11 +61,7 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 try {
 	check("YardQuoteEnumeration", model, config);
 	for (const [index, [before, after, invariant]] of [
-		[
-			"Cardinality(first) * Cardinality(second) <= Limit",
-			"TRUE",
-			"Bounded",
-		],
+		["Cardinality(first) * Cardinality(second) <= Limit", "TRUE", "Bounded"],
 		[
 			String.raw`plans' = first \X second`,
 			String.raw`plans' = {CHOOSE p \in first \X second: TRUE}`,
