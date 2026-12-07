@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { DOCKER_ROUTED_RUNS_ON } from "../checks/lint-actions.ts";
+import { relayIf, relayRunsOn } from "../checks/lint-actions.ts";
 import { depsContextPaths } from "../lib/deps-key.mts";
 
 const WORKER_STORAGE_FS =
@@ -474,6 +474,8 @@ describe("CI deps workflow contract", () => {
 	const start = workflow.indexOf("  ci-deps-image:");
 	const end = workflow.indexOf("  pr_gate_plan:", start);
 	const job = workflow.slice(start, end);
+	const relayStart = workflow.indexOf("  relay-ci-deps-image:");
+	const relay = workflow.slice(relayStart, start);
 
 	// A cluster runner has no worker image. build-deps.sh then asks
 	// ensure-ci-worker-image for it, which pulls the published image only when
@@ -509,8 +511,8 @@ describe("CI deps workflow contract", () => {
 		assert.ok(start > -1);
 		assert.ok(end > start);
 		includes(job, "name: CI deps layer (pnpm)");
-		includes(job, "needs: [route]");
-		includes(job, "needs.route.outputs.runner");
+		includes(job, "needs: [relay-ci-deps-image, route]");
+		includes(job, relayRunsOn("relay-ci-deps-image"));
 		includes(job, "packages/providers/ci/gh-actions/deploy/ci-runner/deps");
 		includes(job, "scripts/ci/deps-layer-buckets.mts");
 		includes(
@@ -537,16 +539,23 @@ describe("CI deps workflow contract", () => {
 	});
 
 	it("runs as its own job on pull requests only, and never promotes there", () => {
+		assert.ok(relayStart > -1);
+		assert.ok(relayStart < start);
+		includes(relay, "    needs: [route]\n");
 		includes(
-			job,
+			relay,
 			"if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}",
 		);
-		includes(job, `    runs-on: ${DOCKER_ROUTED_RUNS_ON}\n`);
-		includes(workflow, "box_runner: ${{ steps.route.outputs.box_runner }}");
+		includes(relay, "      github: ubuntu-latest\n");
+		includes(job, `    if: ${relayIf("relay-ci-deps-image")}\n`);
+		includes(job, `    runs-on: ${relayRunsOn("relay-ci-deps-image")}\n`);
+		assert.ok(!workflow.includes("box_runner"));
+		assert.ok(!job.includes("needs.route.outputs.tier"));
 		includes(
 			job,
-			"if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'",
+			"      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1\n        if: steps.scope.outputs.run == 'true'\n",
 		);
+		includes(job, '          HOBO_CI_DEPS_VALIDATE_ONLY: "1"\n');
 		includes(job, 'node-version: "24"');
 		assert.ok(!job.includes("vars."));
 		assert.ok(!job.includes('docker tag "$candidate" hobo-ci-deps:local'));
@@ -759,6 +768,7 @@ describe("CI deps workflow contract", () => {
 				`${id} waits for the deps image`,
 			);
 		assert.deepEqual(job("main-gate").needs, [
+			"relay-main-gate",
 			"route",
 			"ci-runner-image",
 			"agent-plugin-provenance",
@@ -775,8 +785,13 @@ describe("CI deps workflow contract", () => {
 				.map(([id]) => id),
 			[],
 		);
-		assert.deepEqual(job("main-gate-plan").needs, ["route", "ci-runner-image"]);
+		assert.deepEqual(job("main-gate-plan").needs, [
+			"relay-main-gate-plan",
+			"route",
+			"ci-runner-image",
+		]);
 		assert.deepEqual(job("main_workspace_tests").needs, [
+			"relay-main_workspace_tests",
 			"route",
 			"ci-runner-image",
 			"main-gate-plan",
@@ -784,7 +799,7 @@ describe("CI deps workflow contract", () => {
 		includes(job("main-gate-plan").block, "Promote verified deps image");
 		// A shard installs on a layer miss, so a deferred promotion costs time,
 		// never correctness.
-		for (const id of ["main_workspace_tests"]) {
+		for (const id of ["relay-main_workspace_tests"]) {
 			assert.match(job(id).block, /^ {4}if: >-\n {6}!cancelled\(\) && /mu, id);
 		}
 		includes(job("main_workspace_tests").block, "Check deps layer match");
