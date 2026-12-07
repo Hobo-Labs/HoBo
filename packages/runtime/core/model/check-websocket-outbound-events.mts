@@ -72,9 +72,14 @@ try {
 			"OverflowRetires",
 		],
 		[
-			"Append(delivered, Head(pending))",
-			"Append(delivered, events[Len(events)])",
+			"Append(processed, Head(pending))",
+			"Append(processed, events[Len(events)])",
 			"Ordered",
+		],
+		[
+			'IF closing /\\ Head(pending) # "close"',
+			"IF FALSE",
+			"NoMessageAfterClose",
 		],
 	].entries()) {
 		if (source.split(before).length !== 2)
@@ -86,7 +91,7 @@ try {
 			invariant,
 		);
 	}
-	for (const witness of ["WitnessOverflow", "WitnessClose"])
+	for (const witness of ["WitnessOverflow", "WitnessClose", "WitnessDropped"])
 		check(
 			`WebSocketOutboundEvents${witness}`,
 			source,
