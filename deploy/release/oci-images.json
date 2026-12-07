@@ -38,7 +38,7 @@
 			"id": "hobo-wasm-toolchain",
 			"name": "hobo-wasm-toolchain",
 			"title": "HoBo wasm-toolchain plugin",
-			"description": "The hobo CLI's wasm-toolchain plugin (jco, componentize-js, wasm-tools); copies itself into a mounted HOBO_HOME",
+			"description": "The hobo CLI's plugins: wasm-toolchain (jco, componentize-js, wasm-tools) and the 1Password and Bitwarden secret-store SDKs; copies them into a mounted HOBO_HOME",
 			"dockerfile": "deploy/release/images/hobo-wasm-toolchain/Dockerfile",
 			"workdir": "/plugins",
 			"user": "1000:1000",

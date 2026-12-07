@@ -454,10 +454,11 @@ describe("release OCI app staging", () => {
 					staged.push(spec.markerPath);
 					break;
 				case "plugin":
-					staged.push(
-						`plugins/${spec.plugin}/node_modules/.pnpm/x@1/node_modules/x/index.js`,
-						`plugins/${spec.plugin}/node_modules/x/core.wasm`,
-					);
+					for (const plugin of spec.plugins)
+						staged.push(
+							`plugins/${plugin.name}/node_modules/.pnpm/x@1/node_modules/x/index.js`,
+							`plugins/${plugin.name}/node_modules/x/core.wasm`,
+						);
 					break;
 			}
 			for (const path of staged)

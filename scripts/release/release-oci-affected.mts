@@ -298,8 +298,9 @@ function imagePackages(
 	if (!spec) throw new Error(`release image ${id} has no stage spec`);
 	switch (spec.kind) {
 		case "deploy":
-		case "plugin":
 			return [spec.packageName];
+		case "plugin":
+			return [...new Set(spec.plugins.map((plugin) => plugin.packageName))];
 		case "sdk":
 			return revisionSdkPackages(roots);
 		case "site":

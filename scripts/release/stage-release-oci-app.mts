@@ -73,11 +73,15 @@ type McpStage = {
 	readonly markerPath: ".hobo-cli-candidate";
 };
 
+export type StagedPlugin = Readonly<{
+	name: string;
+	packageName: string;
+	roots: readonly string[];
+}>;
+
 export type PluginStage = {
 	readonly kind: "plugin";
-	readonly packageName: string;
-	readonly plugin: string;
-	readonly roots: readonly string[];
+	readonly plugins: readonly StagedPlugin[];
 };
 
 export type ReleaseOciStageSpec =
@@ -116,7 +120,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		bundle: {
 			keep: ["tsx", "esbuild", "typescript"],
 			lazy: ["typescript"],
-			omit: [],
+			omit: ["@1password/sdk", "@bitwarden/sdk-napi"],
 		},
 		drop: [
 			"esbuild/bin/esbuild",
@@ -165,9 +169,23 @@ export const RELEASE_OCI_STAGE_SPECS = {
 	},
 	"hobo-wasm-toolchain": {
 		kind: "plugin",
-		packageName: "@hobo/runtime-wasm",
-		plugin: "wasm-toolchain",
-		roots: ["@bytecodealliance/jco"],
+		plugins: [
+			{
+				name: "wasm-toolchain",
+				packageName: "@hobo/runtime-wasm",
+				roots: ["@bytecodealliance/jco"],
+			},
+			{
+				name: "secret-store-1password",
+				packageName: "@hobo/ci",
+				roots: ["@1password/sdk"],
+			},
+			{
+				name: "secret-store-bitwarden",
+				packageName: "@hobo/ci",
+				roots: ["@bitwarden/sdk-napi"],
+			},
+		],
 	},
 	"hobo-sdk": { kind: "sdk", artifactsPath: "artifacts" },
 	"hobo-site": { kind: "site", distPath: "dist", configPath: "httpd.conf" },
@@ -528,24 +546,29 @@ export function stagePlugin(
 	hardlink: boolean,
 ): void {
 	const deployed = join(stagingRoot, ".deploy");
-	run(
-		root,
-		"pnpm",
-		releaseOciDeployArgs(
-			spec.packageName,
-			deployed,
-			releasePnpmStore(root),
-			hardlink,
-		),
-	);
-	try {
-		stagePluginClosure(
-			deployed,
-			join(stagingRoot, "plugins", spec.plugin),
-			spec.roots,
-		);
-	} finally {
+	for (const packageName of new Set(spec.plugins.map((p) => p.packageName))) {
 		rmSync(deployed, { recursive: true, force: true });
+		run(
+			root,
+			"pnpm",
+			releaseOciDeployArgs(
+				packageName,
+				deployed,
+				releasePnpmStore(root),
+				hardlink,
+			),
+		);
+		try {
+			for (const plugin of spec.plugins)
+				if (plugin.packageName === packageName)
+					stagePluginClosure(
+						deployed,
+						join(stagingRoot, "plugins", plugin.name),
+						plugin.roots,
+					);
+		} finally {
+			rmSync(deployed, { recursive: true, force: true });
+		}
 	}
 }
 
