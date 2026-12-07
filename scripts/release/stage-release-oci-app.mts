@@ -117,7 +117,11 @@ export const RELEASE_OCI_STAGE_SPECS = {
 			{ name: "hobo-mcp", entrypoint: "dist/bin/hobo-mcp.js" },
 		],
 		bundle: {
-			entries: ["dist/bin/hobo.js", "dist/bin/hobo-mcp.js"],
+			entries: [
+				"dist/bin/hobo-launcher.js",
+				"dist/bin/hobo.js",
+				"dist/bin/hobo-mcp.js",
+			],
 			exclude: [
 				"@bytecodealliance/jco",
 				"@1password/sdk",

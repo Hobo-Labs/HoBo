@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+	chmodSync,
 	linkSync,
 	mkdirSync,
 	mkdtempSync,
@@ -139,6 +140,15 @@ function context(): string {
 	writeFileSync(join(dir, "app", "dist", "test", "spec.js"), "spec");
 	writeFileSync(join(dir, "app", "bin", "run"), "#!/bin/sh\n", { mode: 0o755 });
 	symlinkSync("run", join(dir, "app", "bin", "alias"));
+	for (const path of ["app", "app/bin", "app/dist", "app/dist/test"])
+		chmodSync(join(dir, path), 0o755);
+	for (const path of [
+		"app/main.js",
+		"app/main.js.map",
+		"app/README.md",
+		"app/dist/test/spec.js",
+	])
+		chmodSync(join(dir, path), 0o644);
 	writeFileSync(
 		join(dir, ".dockerignore"),
 		"*\n!app/\n!app/**\napp/**/*.map\napp/**/test/**\napp/**/README.md\n",
