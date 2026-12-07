@@ -78,7 +78,8 @@ on:
       - "apps/cli/test/support/release-integration-test-files.ts"
       - "apps/cli/vitest.release-integration.config.ts"
       - "apps/cli/test/vercel-project.test.ts"
-      - "apps/cli/test/evals/ceremony-explorer.eval.test.ts"
+      - "apps/cli/test/evals/ceremony-explorer*.eval.test.ts"
+      - "apps/cli/test/evals/support/**"
       - "apps/cli/test/cd-runner-fleet-delivery.test.ts"
       - "apps/cli/test/cd-md-examples.test.ts"
   push:
@@ -157,7 +158,8 @@ on:
       - "apps/cli/test/support/release-integration-test-files.ts"
       - "apps/cli/vitest.release-integration.config.ts"
       - "apps/cli/test/vercel-project.test.ts"
-      - "apps/cli/test/evals/ceremony-explorer.eval.test.ts"
+      - "apps/cli/test/evals/ceremony-explorer*.eval.test.ts"
+      - "apps/cli/test/evals/support/**"
       - "apps/cli/test/cd-runner-fleet-delivery.test.ts"
       - "apps/cli/test/cd-md-examples.test.ts"
   workflow_dispatch:
@@ -241,13 +243,13 @@ jobs:
   route:
     name: Route runners
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       actions: read
       contents: read
     outputs:
-      runner: ${{ steps.route.outputs.runner }}
+      runner: ${{ github.event_name == 'merge_group' && steps.route.outputs.runner == 'ubuntu-24.04' && 'ubuntu-26.04' || steps.route.outputs.runner }}
       tier: ${{ steps.route.outputs.tier }}
       # A signed local run verified for this tree (scripts/ci/verify-attestation.mts):
       # the jobs it covers are skipped. `false` and `[]` when there is none.
@@ -386,7 +388,7 @@ jobs:
       needs.route.result == 'success' &&
       needs.route.outputs.attested == 'true' &&
       contains(needs.route.outputs.attested-jobs, '"release-contract"'))
-    runs-on: ${{ needs.route.outputs.runner }}
+    runs-on: ${{ contains(fromJSON('["ubuntu-24.04","boat"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}
     # The realize proof (and its @hobo/hobo build) is release-realize's, so a
     # Turbo cache miss here costs only the affected images.
     timeout-minutes: 40
@@ -2332,7 +2334,7 @@ jobs:
     needs: [route, release-contract, release-realize, release-pages-browser-wit-smoke]
     # GitHub-hosted: it runs no repository code, and on the fleet a superseded
     # run's gate held the next run until a runner was free.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Fail closed when release contract is red
