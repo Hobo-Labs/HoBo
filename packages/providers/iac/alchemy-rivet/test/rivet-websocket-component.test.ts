@@ -287,6 +287,74 @@ it("does not hold an unrelated admission behind a local close callback", async (
 	expect(outcome.admission.result.kind).toBe("attached");
 });
 
+it("retires the host if pending local close notifications reach their bound", async () => {
+	const host = createWebSocketWitHost({
+		scope: "instance",
+		limits: {
+			connections: 2,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 2,
+			sendTimeoutMs: 1000,
+		},
+		allow: ["accept", "close"],
+	});
+	let entered!: () => void;
+	let finish!: () => void;
+	const started = new Promise<void>((resolve) => {
+		entered = resolve;
+	});
+	const waiting = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	const component = bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage: async () => {
+				entered();
+				await waiting;
+				return { tag: "handled" };
+			},
+			onClose: async () => ({ tag: "handled" }),
+		},
+		{ inFlight: 2, timeoutMs: 1000 },
+	);
+	const accept = async (id: string, native: WebSocket) => {
+		const result = await Effect.runPromise(
+			component.accept(id, { path: "/" }).pipe(
+				Effect.provideService(PendingWebSocket, {
+					accept: () => Effect.succeed(native),
+				}),
+			),
+		);
+		if (result.admission.result.kind !== "attached")
+			throw new Error("missing connection");
+		return result.admission.result.connection;
+	};
+	const first = socket();
+	await accept("first", first);
+	const second = await accept("second", socket());
+	const active = Effect.runPromise(component.message(first, "wait"));
+	await started;
+	const secondPeer = host.connectionRef(second);
+	if (!secondPeer) throw new Error("missing second peer");
+	await host.wit.close(secondPeer, 1000, "");
+	host.detach(second);
+	const third = await accept("third", socket());
+	const thirdPeer = host.connectionRef(third);
+	if (!thirdPeer) throw new Error("missing third peer");
+	await host.wit.close(thirdPeer, 1000, "");
+	host.detach(third);
+	const fourth = await accept("fourth", socket());
+	const peer = host.connectionRef(fourth);
+	if (!peer) throw new Error("missing peer");
+	expect(await host.wit.close(peer, 1000, "")).toEqual({ tag: "unknown" });
+	expect(host.isAvailable()).toBe(false);
+	finish();
+	expect(await active).toEqual({ tag: "unknown" });
+});
+
 it("reports an uncertain local close callback to the triggering event", async () => {
 	const host = createWebSocketWitHost({
 		scope: "instance",

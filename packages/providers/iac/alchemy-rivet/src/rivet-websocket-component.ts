@@ -44,6 +44,13 @@ export function bindRivetWebSocketCallbacks(
 		});
 	};
 	const sessions = bindRivetWebSocketSessions(host, (socket, code, reason) => {
+		if (
+			!localClosures.has(socket) &&
+			localClosures.size >= host.limits.connections
+		) {
+			host.retire();
+			return;
+		}
 		localClosures.set(socket, { code, reason, clean: false });
 		scheduleLocalFlush();
 	});
