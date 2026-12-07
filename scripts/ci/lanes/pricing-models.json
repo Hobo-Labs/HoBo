@@ -63,5 +63,5 @@
   },
   "privileged": null,
   "timeout_minutes": 60,
-  "notes": "Runs 100 distinct bounded model checkers across the configured shards, plus the bounded TLC runner test on shard zero. Each shard uses its own Java temporary directory to isolate TLC standard modules."
+  "notes": "Runs 101 distinct bounded model checkers across the configured shards, plus the bounded TLC runner test on shard zero. Each shard uses its own Java temporary directory to isolate TLC standard modules."
 }

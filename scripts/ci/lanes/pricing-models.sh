@@ -108,6 +108,7 @@ models=(
   packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts
   packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
   packages/providers/iac/alchemy/model/check-resource-lifecycle.mts
+  packages/runtime/core/model/check-websocket-close.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
