@@ -15,7 +15,10 @@ import {
 	parseReleaseFreightAuthorMessage,
 	releaseFreightStructuredFromFields,
 } from "../../packages/providers/cd/release/src/release-freight-detail.ts";
+import { loadLanes } from "../ci/ci-lanes.mts";
+import { RELEASE_CONTRACT_TESTS } from "../ci/scripts-test-selection.mts";
 import { RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS } from "../lib/release-contract-script-build.mts";
+import { loadReleasePathFilters } from "../lib/release-path-filters.mts";
 import {
 	announceVerdict,
 	awaitReleasePagesWall,
@@ -1235,22 +1238,47 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(block).not.toMatch(/workflow_run\.conclusion == 'success'/u);
 	});
 
+	const repoRoot = join(import.meta.dirname, "..", "..");
+	const laneScript = (id: string) =>
+		readFileSync(join(repoRoot, "scripts/ci/lanes", `${id}.sh`), "utf8");
+	const lane = (id: string) => {
+		const found = loadLanes(join(repoRoot, "scripts/ci/lanes")).find(
+			(candidate) => candidate.id === id,
+		);
+		expect(found, id).toBeDefined();
+		if (!found) throw new Error(`missing lane ${id}`);
+		return found;
+	};
+	const fabric = readFileSync(
+		join(repoRoot, ".github/workflows/hobo-ci.yml"),
+		"utf8",
+	);
+
 	// The realize proof builds @hobo/hobo; with the affected images in the same
 	// job a Turbo cache miss could run release-contract past its limit.
-	it("runs the realize proof in its own pull-request job, gated by the PR gate", () => {
-		const contract = job("release-contract");
-		expect(contract).not.toContain("--filter=@hobo/cli...");
-		expect(contract).not.toContain("release-freight-realize.test.ts");
-		const realize = job("release-realize");
-		expect(relayed("release-realize")).toContain(
-			"(needs.route.result == 'success' || needs.route.result == 'failure')",
-		);
-		before(realize, "name: Turbo cache", "--filter=@hobo/cli...");
+	it("runs the realize proof in its own pull-request lane, gated by the PR impact gate", () => {
+		for (const contract of [
+			job("release-contract"),
+			laneScript("release-contract"),
+		]) {
+			expect(contract).not.toContain("--filter=@hobo/cli...");
+			expect(contract).not.toContain("release-freight-realize.test.ts");
+		}
+		expect(workflow).not.toMatch(/\n {2}release-realize:\n/u);
+		const realize = laneScript("release-realize");
 		before(realize, "--filter=@hobo/cli...", "release-freight-realize.test.ts");
-		expect(realize).toContain('HOBO_RELEASE_REALIZE_REQUIRED: "1"');
-		const gate = job("release-pr-gate");
-		expect(gate).toMatch(/needs: \[[^\]]*\brelease-realize\b[^\]]*\]/u);
-		expect(gate).toContain("needs.release-realize.result");
+		expect(realize).toContain("HOBO_RELEASE_REALIZE_REQUIRED=1 ");
+		const entry = lane("release-realize");
+		expect(entry.events).toEqual(
+			expect.arrayContaining(["pull_request", "merge_group"]),
+		);
+		expect(entry.jobs ?? []).toEqual([]);
+		expect(entry.paths).toEqual(loadReleasePathFilters(repoRoot));
+		expect(entry.turbo).toBe(true);
+		expect(fabric).toMatch(
+			/\n {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]\n/u,
+		);
+		expect(fabric).toContain("true:success|false:skipped) ;;");
 	});
 
 	it("builds script package dist before release-contract vitest", () => {
@@ -1258,9 +1286,8 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS).toContain(
 			"@hobo/economics-broker",
 		);
-		for (const pkg of RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS) {
+		for (const pkg of RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS)
 			expect(contract).toContain(`--filter=${pkg}`);
-		}
 		before(
 			contract,
 			"Build release-contract script dependencies",
@@ -1268,13 +1295,31 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		);
 	});
 
+	it("leaves the static contract tests to the scripts lane, which owns them", () => {
+		const script = laneScript("release-contract");
+		for (const test of RELEASE_CONTRACT_TESTS)
+			expect(
+				script.replace(
+					/HOBO_RELEASE_OCI_CONTRACT=live [^\n]*\\\n\s*pnpm exec vitest run scripts\/test\/release-oci-image-contract\.test\.ts/u,
+					"",
+				),
+			).not.toContain(test);
+		expect(script).not.toContain("pnpm exec turbo run build");
+	});
+
 	it("runs and triggers on the release Freight CLI tests", () => {
-		const contract = job("release-contract");
-		expect(contract).toContain("scripts/test/release-freight-cli.test.ts");
-		const filters = workflow.match(
-			/- "scripts\/test\/release-freight-cli\.test\.ts"/gu,
+		expect(job("release-contract")).toContain(
+			"scripts/test/release-freight-cli.test.ts",
 		);
-		expect(filters?.length).toBe(2);
+		expect(RELEASE_CONTRACT_TESTS).toContain(
+			"scripts/test/release-freight-cli.test.ts",
+		);
+		expect(loadReleasePathFilters(repoRoot)).toContain(
+			"scripts/test/release-freight-cli.test.ts",
+		);
+		expect(lane("release-contract").events).toEqual(
+			expect.arrayContaining(["pull_request", "merge_group"]),
+		);
 	});
 
 	for (const [name, deploy] of Object.entries(consumers))
@@ -1343,7 +1388,10 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		for (const name of ["release-pages", "release-pages-stable"] as const) {
 			const relay = relayed(name);
 			expect(relay).toContain("needs.route.result == 'success'");
-			expect(relay).toMatch(/\n {4}with:\n {6}os: linux\n/u);
+			expect(relay).toMatch(
+				/\n {4}with:\n {6}blacksmith: blacksmith-2vcpu-ubuntu-2404\n/u,
+			);
+			expect(relay).not.toMatch(/os: linux|celesto/u);
 			expect(job(name)).not.toContain("needs.route.outputs.runner");
 		}
 	});
