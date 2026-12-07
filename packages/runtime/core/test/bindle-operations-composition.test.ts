@@ -2,6 +2,7 @@
 import { afterEach, expect, expectTypeOf, it, vi } from "vitest";
 import { registerAsyncComponentHost } from "../src/bindle-async-component.js";
 import { BINDLE_KV_WIT_INTERFACE } from "../src/bindle-kv-host.js";
+import { instantiateNamedBindleAsync } from "../src/bindle-named-component.js";
 import {
 	type BindleAsyncImports,
 	instantiateBindleAsync,
@@ -40,6 +41,48 @@ function hosts() {
 		),
 	};
 }
+
+it("routes and retires named job, notification and scheduler hosts as one component", async () => {
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	const selected = hosts();
+	const result = await instantiateNamedBindleAsync(
+		{
+			worker: { kind: "job", host: selected.job },
+			alerts: { kind: "notification", host: selected.notification },
+			clock: { kind: "scheduler", host: selected.scheduler },
+		},
+		{
+			component: {
+				digest: `sha256:${"d".repeat(64)}`,
+				imports: ["worker", "alerts", "clock"],
+				instantiate: async (imports) => [
+					await imports.worker.submit({
+						attemptId: "attempt_1234567890123456",
+						payload: new Uint8Array(),
+					}),
+					await imports.alerts.send({
+						attemptId: "attempt_1234567890123456",
+						body: "hello",
+					}),
+					await imports.clock.every({ scheduleId: "nightly", everyMs: 5000n }),
+				],
+			},
+			verify: () => true,
+		},
+	);
+	expect(result).toEqual({
+		status: "started",
+		value: [
+			{ tag: "rejected", val: "unavailable" },
+			{ tag: "rejected", val: "capacity" },
+			{ tag: "denied", val: "unsupported" },
+		],
+	});
+	selected.notification.revoke();
+	expect(
+		await selected.scheduler.every({ scheduleId: "nightly", everyMs: 5000n }),
+	).toEqual({ tag: "denied", val: "unavailable" });
+});
 
 it("exposes selected operation interfaces in composed component types", () => {
 	type Selected = BindleAsyncImports<{
