@@ -1135,7 +1135,7 @@ returns an HTTP error without accepting the socket. A successful result includes
 the native socket and its HoBo connection handle. If the host retires after the
 native upgrade, the result is `unknown` and includes the socket for cleanup. Use
 `connectionFor(socket)` in `webSocketMessage` and call `closed(socket)` in both
-`webSocketClose` and `webSocketError`. `send`, `subscribe`, `unsubscribe` and
+`webSocketClose` and `webSocketError`. `send`, `close`, `subscribe`, `unsubscribe` and
 `broadcast` operate on the returned handles. Rivet's send effect does not
 confirm that an open socket accepted the frame, so the adapter reports its
 outcome as `unknown`, including when the effect completes successfully.
@@ -1148,7 +1148,9 @@ callback with `clean: false` and releases the session after active guest
 callbacks finish. A later native close event is ignored for that
 connection. If the native close effect fails or times out, its outcome remains
 unknown and the session stays occupied until the effect later completes, an
-observed close, or retirement.
+observed close, or retirement. Pending local close callbacks are bounded by
+the connection limit; attempting to exceed it retires the host and requires
+cleanup of its native sockets.
 
 This session adapter does not provide outbound connections or session replay.
 
