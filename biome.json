@@ -119,6 +119,16 @@
 	"formatter": {
 		"enabled": true
 	},
+	"markdown": {
+		"formatter": {
+			"enabled": false
+		}
+	},
+	"yaml": {
+		"formatter": {
+			"enabled": false
+		}
+	},
 	"html": {
 		"experimentalFullSupportEnabled": true
 	},
