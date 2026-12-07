@@ -1018,6 +1018,7 @@ export const HOSTED_RELAY_LABELS: readonly (readonly [string, string])[] = [
 	["starsling", "starsling-ubuntu-24.04-2"],
 	["latchkey", "latchkey-small"],
 	["groundbox", "groundbox-2vcpu"],
+	["github", "ubuntu-latest"],
 ];
 
 export const HOSTED_RELAY_REQUEST = HOSTED_RELAY_LABELS.map(
@@ -1025,11 +1026,11 @@ export const HOSTED_RELAY_REQUEST = HOSTED_RELAY_LABELS.map(
 ).join(", ");
 
 export const LANE_BUCKET_RELAY_REQUEST = [
-	...HOSTED_RELAY_LABELS.map(
+	...HOSTED_RELAY_LABELS.filter(([provider]) => provider !== "github").map(
 		([provider, label]) =>
 			`${provider}: \${{ inputs.relay-os && '${label}' || '' }}`,
 	),
-	"github: ${{ inputs.relay-github }}",
+	"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
 ].join(", ");
 
 function allowedRelayRequest(file: string, request: string): boolean {
