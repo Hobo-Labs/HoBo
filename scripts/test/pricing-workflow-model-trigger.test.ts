@@ -70,6 +70,48 @@ it("selects each pricing lane when its own configuration or script changes", () 
 	}
 });
 
+it("runs every workflow pricing model in the pricing lane", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
+	);
+	const jobs = asObject(workflow.jobs);
+	const steps = asList(asObject(jobs?.["pricing-models"])?.steps);
+	assert.ok(steps);
+	const lane = pricingLanes[1]?.script;
+	assert.ok(lane);
+	const modelBlock = /models=\(\n([\s\S]*?)\n\)/u.exec(lane)?.[1];
+	assert.ok(modelBlock);
+	const laneModels = modelBlock
+		.split("\n")
+		.map((line) => line.trim())
+		.filter(Boolean);
+	assert.equal(
+		new Set(laneModels).size,
+		laneModels.length,
+		"duplicate lane model",
+	);
+	for (const model of laneModels) {
+		assert.ok(existsSync(model), `lane model file missing: ${model}`);
+	}
+	const models = steps.flatMap((step) =>
+		(asText(asObject(step)?.run) ?? "")
+			.split("\n")
+			.map(
+				(line) => /^\s*node --experimental-strip-types (\S+)/u.exec(line)?.[1],
+			)
+			.filter(
+				(path): path is string =>
+					path !== undefined &&
+					(path.includes("/model/") || path.startsWith("scripts/checks/")),
+			),
+	);
+	assert.ok(models.length > 0);
+	for (const model of models) {
+		assert.ok(existsSync(model), `model file missing: ${model}`);
+		assert.ok(laneModels.includes(model), `pricing-models lane: ${model}`);
+	}
+});
+
 it("runs pricing models and affected suites for stacked pull requests", () => {
 	const workflow = workflowDocument(
 		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
