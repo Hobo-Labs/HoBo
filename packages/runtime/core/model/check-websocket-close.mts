@@ -19,11 +19,25 @@ if (
 const directory = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(directory, "WebSocketClose.tla"), "utf8");
 const config = readFileSync(join(directory, "WebSocketClose.cfg"), "utf8");
+const queueSource = readFileSync(
+	join(directory, "WebSocketCloseQueue.tla"),
+	"utf8",
+);
+const queueConfig = readFileSync(
+	join(directory, "WebSocketCloseQueue.cfg"),
+	"utf8",
+);
 const scratch = mkdtempSync(join(tmpdir(), "hobo-websocket-close-model-"));
 
-function check(name: string, model: string, cfg: string, violation?: string) {
+function check(
+	name: string,
+	model: string,
+	cfg: string,
+	violation?: string,
+	module = "WebSocketClose",
+) {
 	const path = join(scratch, name);
-	writeFileSync(`${path}.tla`, model.replaceAll("WebSocketClose", name));
+	writeFileSync(`${path}.tla`, model.replaceAll(module, name));
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedTlc(
 		jar,
@@ -96,6 +110,31 @@ try {
 			source,
 			`${config}\nINVARIANT ${witness}\n`,
 			witness,
+		);
+	check(
+		"WebSocketCloseQueue",
+		queueSource,
+		queueConfig,
+		undefined,
+		"WebSocketCloseQueue",
+	);
+	const guard = "/\\ processed < Max";
+	if (queueSource.split(guard).length !== 2)
+		throw new Error("queue mutation target changed");
+	check(
+		"WebSocketCloseQueueMutation",
+		queueSource.replace(guard, "/\\ TRUE"),
+		queueConfig,
+		"PassBound",
+		"WebSocketCloseQueue",
+	);
+	for (const witness of ["WitnessResume", "WitnessArrivalDuringFlush"])
+		check(
+			`WebSocketCloseQueue${witness}`,
+			queueSource,
+			`${queueConfig}\nINVARIANT ${witness}\n`,
+			witness,
+			"WebSocketCloseQueue",
 		);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
