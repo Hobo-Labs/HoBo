@@ -125,7 +125,9 @@ async function runScenario(page: Page, browser: Browser) {
 		null,
 		{ timeout: 10_000 },
 	);
-	const source = await page.locator("[data-pool-source]").innerText();
+	const source = (
+		await page.locator("[data-pool-source]").allInnerTexts()
+	).join("\n");
 	for (const pattern of BANNED_YARD_PATTERNS) {
 		if (pattern.test(source)) {
 			throw new Error(
@@ -151,7 +153,9 @@ async function runScenario(page: Page, browser: Browser) {
 
 	log("Scenario: Deploy stations → live Temporary Accounts workers.dev");
 	await page.selectOption("[data-yard-select]", ["cloudflare"]);
-	const planLine = await page.locator("[data-station-plan-line]").innerText();
+	const planLine = (
+		await page.locator("[data-station-plan-line]").allInnerTexts()
+	).join("\n");
 	if (planLine.includes("not-in-resource-pool")) {
 		throw new Error(`Cloudflare still blocked by policy: ${planLine}`);
 	}
@@ -265,7 +269,7 @@ async function runScenario(page: Page, browser: Browser) {
 							.getAttribute("data-hobo-station")
 					: null,
 			);
-		lastBody = await stationPage.locator("body").innerText();
+		lastBody = (await stationPage.locator("body").allInnerTexts()).join("\n");
 		if (marker === "cloudflare") break;
 		if (/error code:\s*10(42|41|4)|nothing here yet|1104/i.test(lastBody)) {
 			log(`· edge not ready (attempt ${attempt}/40)`);
@@ -277,15 +281,16 @@ async function runScenario(page: Page, browser: Browser) {
 			`expected data-hobo-station=cloudflare, got ${marker}. body=${lastBody.slice(0, 400)}`,
 		);
 	}
-	await stationPage.goto(`${snap.endpointUrl.replace(/\/$/u, "")}/health`, {
-		waitUntil: "domcontentloaded",
-		timeout: 30_000,
-	});
+	const healthResponse = await stationPage.goto(
+		`${snap.endpointUrl.replace(/\/$/u, "")}/health`,
+		{
+			waitUntil: "domcontentloaded",
+			timeout: 30_000,
+		},
+	);
 	type StationHealth = { provider?: string; ok?: boolean };
 	// SAFETY: station health JSON is decoded at this test boundary.
-	const healthJson = (await stationPage.evaluate(() =>
-		JSON.parse(document.body.innerText),
-	)) as StationHealth;
+	const healthJson = (await healthResponse?.json()) as StationHealth;
 	if (!healthJson?.ok || healthJson.provider !== "cloudflare") {
 		throw new Error(
 			`station health JSON unexpected: ${JSON.stringify(healthJson)}`,

@@ -99,7 +99,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 				btn.textContent = "Copy";
 				btn.setAttribute("aria-label", "Copy code to clipboard");
 				btn.addEventListener("click", async () => {
-					await navigator.clipboard.writeText(pre.innerText);
+					await navigator.clipboard.writeText(pre.textContent ?? "");
 					btn.textContent = "Copied ✓";
 					btn.classList.add("copied");
 					setTimeout(() => {

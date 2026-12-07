@@ -76,8 +76,7 @@ function subtractFloor(total: Units, used: readonly SandboxAllowance[]) {
 function take(requested: Units, available: Units) {
 	const result = { ...requested };
 	for (const field of fields)
-		result[field] =
-			requested[field] < available[field] ? requested[field] : available[field];
+		if (available[field] < requested[field]) result[field] = available[field];
 	return result;
 }
 export function validateSandboxPricing(pricing: SandboxPricing): void {

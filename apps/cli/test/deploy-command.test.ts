@@ -256,10 +256,12 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		expect(out.code).toBe("HOBO_CD_PROMOTION_PROPOSED");
 		expect(
 			(
-				calls.find((c) => c.method === "promote")?.args[0] as {
-					proposal?: boolean;
-				}
-			).proposal,
+				calls.find((c) => c.method === "promote")?.args[0] as
+					| {
+							proposal?: boolean;
+					  }
+					| undefined
+			)?.proposal,
 		).toBe(true);
 	});
 
@@ -283,7 +285,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		expect(out.status).toBe("refused");
 		expect(out.code).toBe("lineage-unsatisfied");
 		expect(out.remediation).toEqual(["Qualify the Freight in staging first."]);
-		expect((out.data?.reasons as unknown[]).length).toBe(1);
+		expect((out.data?.reasons as unknown[] | undefined)?.length).toBe(1);
 	});
 
 	it("usage errors name the missing flag and the usage line as the next step", async () => {
@@ -349,7 +351,9 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 		const out = await runCdDeploySubcommand(host(cd), ["freight", "list"], {
 			format: "json",
 		});
-		const freight = (out.data?.freight as Record<string, unknown>[])[0];
+		const freight = (
+			out.data?.freight as Record<string, unknown>[] | undefined
+		)?.[0];
 		expect(freight?.alias).toBe("brave-otter");
 		expect(freight?.freightId).toBe(FREIGHT.freightId);
 		expect(out.data?.simulated).toBe(false);
@@ -467,9 +471,11 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 			reason: "outage",
 		});
 		const taint = (
-			calls[0]?.args[0] as { taint: { effect: TaintEffect; source: number } }
-		).taint;
-		expect(taint.effect).toBe(TaintEffect.NO_RUN);
+			calls[0]?.args[0] as
+				| { taint: { effect: TaintEffect; source: number } }
+				| undefined
+		)?.taint;
+		expect(taint?.effect).toBe(TaintEffect.NO_RUN);
 		const bad = await runCdDeploySubcommand(
 			host(cd),
 			["camp", "taint", "prod"],
@@ -674,7 +680,7 @@ describe("hobo incident (migrated to the CD rollback)", () => {
 		}).run(runInput(["status"]));
 		expect(out.data?.active).toBe(true);
 		expect(
-			(out.data?.promotions as { promotionId: string }[]).map(
+			(out.data?.promotions as { promotionId: string }[] | undefined)?.map(
 				(p) => p.promotionId,
 			),
 		).toEqual(["a", "c"]);

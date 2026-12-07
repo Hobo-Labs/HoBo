@@ -66,7 +66,7 @@ it("chooses equal-priority credits independently of input order", () => {
 			const reversed = quoteScenario(scenario([...grants].reverse()));
 			if (!isQuoteVector(first) || !isQuoteVector(reversed))
 				throw new Error("quote rejected");
-			const expected = paid < promo ? paid : promo;
+			const [expected] = [paid, promo].sort();
 			expect(first.consumption.map((item) => item.sourceId)).toEqual([
 				expected,
 			]);

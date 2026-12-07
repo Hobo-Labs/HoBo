@@ -131,7 +131,7 @@ async function runScenario(page: Page, browser: Browser) {
 			waitUntil: "domcontentloaded",
 			timeout: 60_000,
 		});
-		last = await appPage.locator("body").innerText();
+		last = (await appPage.locator("body").allInnerTexts()).join("\n");
 		if (/Open SaaS|OpenSaaS|Pricing|Get started|My Open SaaS/i.test(last)) {
 			ok = true;
 			break;
