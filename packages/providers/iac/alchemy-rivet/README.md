@@ -1171,6 +1171,14 @@ source, component, entrypoint and pool. Supply every resource type the pool
 declares; the mapper rejects undisclosed types and reports the generated
 resources for inventory and pricing. The mapper supports the WebSocket-only
 case and rejects additional ports, replay and outbound connections.
+Both WebSocket mappers also require `runtimeProgram`, a host attestation for
+Alchemy's executable program effect. Its `fingerprint` is a SHA-256 digest of
+the program and captured environment, and its synchronous `verify` callback
+must authenticate that digest and the exact `effect`, source claim, and path
+each time it is called. The plan exposes this as a
+`host-attested-runtime-effect` to `verifyPlan`; the provider rechecks the
+attestation before use. Returning `true` without authenticating the program
+does not establish this proof.
 
 For a WebSocket component with one key-value dependency,
 `startRivetWebSocketKvActivation` creates both scoped ports over the same native
@@ -1186,6 +1194,12 @@ replay opt-out as the WebSocket-only class.
 key-value dependency to that shared class. The binding verifier receives the
 storage namespace, operation grants and bounds, and the pool's resources must
 all be included in the pricing inventory.
+The shared Durable Object is one inventory resource, not a separate charge for
+each declaration. A supplied model must cover its pool and storage activity.
+Without a supplied model its price is unavailable, and budget routing cannot
+rank it as a free resource. Any use under an unpriced policy is an explicit
+budget bypass; individual WebSocket and storage operations are not separately
+admitted by the budget engine.
 
 `createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
 Durable Object's storage to the asynchronous HoBo key-value port. Assign each
