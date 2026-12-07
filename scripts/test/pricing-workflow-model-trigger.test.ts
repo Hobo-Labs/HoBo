@@ -5,21 +5,51 @@ import { it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
+type PullRequestLane = Readonly<{
+	events: readonly string[];
+	paths: readonly string[];
+	needs: Readonly<Record<string, boolean>>;
+}>;
+
+function pullRequestLane(id: string): PullRequestLane & { script: string } {
+	const lane = JSON.parse(
+		readFileSync(`scripts/ci/lanes/${id}.json`, "utf8"),
+	) as PullRequestLane;
+	assert.deepEqual(lane.events, ["pull_request"], id);
+	return {
+		...lane,
+		script: readFileSync(`scripts/ci/lanes/${id}.sh`, "utf8"),
+	};
+}
+
+function laneCommands(script: string): string[] {
+	return script
+		.replace(/\\\n\s*/gu, " ")
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line !== "" && !line.startsWith("#"));
+}
+
+const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
+	pullRequestLane,
+);
+
 it("runs pricing models and affected suites for stacked pull requests", () => {
 	const workflow = workflowDocument(
 		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
 	);
 	const events = asObject(workflow.on);
-	const pull = asObject(events?.pull_request);
 	const push = asObject(events?.push);
-	assert.ok(pull);
+	assert.equal(events?.pull_request, undefined);
+	assert.equal(events?.merge_group, undefined);
 	assert.ok(push);
-	assert.equal(pull.branches, undefined);
-	assert.equal(pull["branches-ignore"], undefined);
 	assert.deepEqual(asList(push.branches), ["main"]);
-	for (const event of [pull, push]) {
-		const patterns = asList(event.paths)?.map(asText);
-		assert.ok(patterns?.every((pattern) => pattern !== undefined));
+	const pushPatterns = asList(push.paths)?.map(asText);
+	assert.ok(pushPatterns?.every((pattern) => pattern !== undefined));
+	for (const patterns of [
+		pushPatterns as string[],
+		...pricingLanes.map((lane) => [...lane.paths]),
+	]) {
 		for (const path of [
 			"packages/economics/pricing/model/IacDestroyPricing.tla",
 			"packages/economics/pricing/model/IacFixedPricing.tla",
@@ -396,10 +426,10 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		asText(relay?.uses) ?? "",
 		/^relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/u,
 	);
-	const gate = asObject(jobs?.["pricing-gate"]);
-	assert.deepEqual(asList(gate?.needs), ["relay-pricing-gate"]);
+	const pricingGate = asObject(jobs?.["pricing-gate"]);
+	assert.deepEqual(asList(pricingGate?.needs), ["relay-pricing-gate"]);
 	assert.equal(
-		asText(gate?.["runs-on"]),
+		asText(pricingGate?.["runs-on"]),
 		"${{ needs.relay-pricing-gate.outputs.runner }}",
 	);
 	const pricingSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
@@ -545,6 +575,11 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			`${file} must run after dependencies build`,
 		);
 	}
+	const [gate, models, emulator] = pricingLanes as [
+		(typeof pricingLanes)[number],
+		(typeof pricingLanes)[number],
+		(typeof pricingLanes)[number],
+	];
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
@@ -646,12 +681,101 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-container-ports.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
-	])
+		"packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts",
+	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
 				asText(asObject(step)?.run)?.includes(checker),
 			),
 			checker,
+		);
+		assert.ok(
+			models.script.includes(checker),
+			`pricing-models lane: ${checker}`,
+		);
+	}
+	const gateCommands = laneCommands(gate.script);
+	assert.ok(
+		gateCommands.includes(
+			"node --experimental-strip-types --test scripts/test/pricing-workflow-model-trigger.test.ts",
+		),
+	);
+	assert.ok(
+		gateCommands.includes(
+			"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
+		),
+	);
+	const gateTest = gateCommands.find((command) =>
+		command.includes("pnpm exec turbo run build test"),
+	);
+	assert.ok(gateTest);
+	const gateSuite = gateCommands.find((command) =>
+		/pnpm exec turbo run test\s+--filter=@hobo\/iac-alchemy-rivet\s/u.test(
+			command,
+		),
+	);
+	assert.ok(gateSuite);
+	assert.match(gateSuite, / -- "\$@"$/u);
+	assert.ok(
+		gateCommands.includes("rivet_suite test/rivet-composed-live.test.ts"),
+	);
+	assert.ok(
+		gateCommands.includes(
+			"rivet_suite --exclude=test/rivet-composed-live.test.ts",
+		),
+	);
+	const filters = (command: string) =>
+		command.split(/\s+/u).filter((word) => word.startsWith("--filter="));
+	assert.deepEqual(
+		new Set([...filters(gateTest), ...filters(gateSuite)]),
+		new Set([...words].filter((word) => word.startsWith("--filter="))),
+	);
+	assert.ok(gateTest.startsWith("HOBO_TEST_TIMEOUT=120000 "));
+	assert.ok(gateSuite.startsWith("HOBO_TEST_TIMEOUT=120000 "));
+	assert.ok(
+		gateCommands.includes("pnpm --filter @hobo/runtime-wit run wit:check"),
+	);
+	const gatePrerequisites = gateCommands.findIndex(
+		(command) =>
+			command.includes("turbo run build") &&
+			command.includes("--filter=@hobo/bindles") &&
+			command.includes("--filter=@hobo/runtime-local"),
+	);
+	const gateIntegration = gateCommands.findIndex((command) =>
+		command.includes("test/iac-alchemy-integration.test.ts"),
+	);
+	assert.ok(gatePrerequisites >= 0 && gatePrerequisites < gateIntegration);
+	assert.equal(gate.needs.install, true);
+	assert.equal(models.needs.java, true);
+	assert.ok(
+		models.script.includes(
+			'export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=$LANE_TMP"\n',
+		),
+	);
+	assert.equal(emulator.needs.docker, true);
+	assert.equal(emulator.needs.install, true);
+	const emulatorCommands = laneCommands(emulator.script);
+	const emulatorBuild = emulatorCommands.findIndex((command) =>
+		command.startsWith("pnpm exec turbo run build"),
+	);
+	const emulatorTest = emulatorCommands.indexOf(
+		"pnpm --filter @hobo/yard-aws run test:aws-emulator",
+	);
+	assert.ok(emulatorBuild >= 0 && emulatorTest > emulatorBuild);
+	assert.ok(
+		emulatorCommands[emulatorBuild]?.includes("--filter=@hobo/yard-cloudflare"),
+	);
+	for (const file of [
+		"cloudflare-kv-wit.test.ts",
+		"cloudflare-kv-workerd.test.ts",
+		"cloudflare-native-kv.test.ts",
+		"cloudflare-r2-wit.test.ts",
+		"cloudflare-r2-workerd.test.ts",
+	])
+		assert.ok(
+			emulatorCommands.findIndex((command) => command.includes(file)) >
+				emulatorBuild,
+			`${file} must run after dependencies build`,
 		);
 });
 
@@ -660,12 +784,12 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
 	);
 	const events = asObject(workflow.on);
-	for (const event of [
-		asObject(events?.pull_request),
-		asObject(events?.push),
+	const pushPatterns = asList(asObject(events?.push)?.paths)?.map(asText);
+	assert.ok(pushPatterns?.every((pattern) => pattern !== undefined));
+	for (const patterns of [
+		pushPatterns as string[],
+		...pricingLanes.map((lane) => [...lane.paths]),
 	]) {
-		const patterns = asList(event?.paths)?.map(asText);
-		assert.ok(patterns?.every((pattern) => pattern !== undefined));
 		for (const path of [
 			"packages/testing/core/src/json.ts",
 			"packages/manifest/trust/package.json",
@@ -692,6 +816,11 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			asText(asObject(step)?.run)?.includes(
 				"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
 			),
+		),
+	);
+	assert.ok(
+		laneCommands(pricingLanes[0]?.script ?? "").includes(
+			"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
 		),
 	);
 });
