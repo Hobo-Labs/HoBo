@@ -29,6 +29,7 @@ import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import {
 	type BundledEntry,
 	type ReleaseAppBundle,
+	stagePluginClosure,
 } from "./bundle-release-app.mts";
 import {
 	orderedSdkTarballPaths,
@@ -69,7 +70,19 @@ type McpStage = {
 	readonly markerPath: ".hobo-cli-candidate";
 };
 
-export type ReleaseOciStageSpec = DeployStage | SdkStage | SiteStage | McpStage;
+export type PluginStage = {
+	readonly kind: "plugin";
+	readonly packageName: string;
+	readonly plugin: string;
+	readonly roots: readonly string[];
+};
+
+export type ReleaseOciStageSpec =
+	| DeployStage
+	| SdkStage
+	| SiteStage
+	| McpStage
+	| PluginStage;
 
 export const RELEASE_OCI_STAGE_SPECS = {
 	"hobo-cli": {
@@ -108,6 +121,12 @@ export const RELEASE_OCI_STAGE_SPECS = {
 			keep: [],
 			entries: [{ name: "main", entrypoint: "dist/main.js" }],
 		},
+	},
+	"hobo-wasm-toolchain": {
+		kind: "plugin",
+		packageName: "@hobo/runtime-wasm",
+		plugin: "wasm-toolchain",
+		roots: ["@bytecodealliance/jco"],
 	},
 	"hobo-sdk": { kind: "sdk", artifactsPath: "artifacts" },
 	"hobo-site": { kind: "site", distPath: "dist", serverPath: "server.mjs" },
@@ -447,6 +466,34 @@ export function deployPackage(
 	}
 }
 
+export function stagePlugin(
+	root: string,
+	stagingRoot: string,
+	spec: PluginStage,
+	hardlink: boolean,
+): void {
+	const deployed = join(stagingRoot, ".deploy");
+	run(
+		root,
+		"pnpm",
+		releaseOciDeployArgs(
+			spec.packageName,
+			deployed,
+			releasePnpmStore(root),
+			hardlink,
+		),
+	);
+	try {
+		stagePluginClosure(
+			deployed,
+			join(stagingRoot, "plugins", spec.plugin),
+			spec.roots,
+		);
+	} finally {
+		rmSync(deployed, { recursive: true, force: true });
+	}
+}
+
 export function pinnedToolBinary(root: string, tool: string): string {
 	const result = spawnSync("mise", ["which", tool], {
 		cwd: root,
@@ -572,6 +619,8 @@ export function releaseOciDockerignore(spec: ReleaseOciStageSpec): string {
 			return "*\n!.dockerignore\n!dist/\n!dist/**\n!server.mjs\n";
 		case "mcp":
 			return `*\n!.dockerignore\n!${spec.markerPath}\n`;
+		case "plugin":
+			return "*\n!.dockerignore\n!plugins/\n!plugins/**\n";
 	}
 }
 
@@ -671,6 +720,9 @@ export function stageReleaseOciApp(
 			break;
 		case "site":
 			stageSite(root, output, spec, options.skipBuild ?? false);
+			break;
+		case "plugin":
+			stagePlugin(root, output, spec, options.hardlink ?? false);
 			break;
 		case "mcp":
 			writeFileSync(

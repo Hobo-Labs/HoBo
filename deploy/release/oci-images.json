@@ -35,6 +35,20 @@
 			"envDoc": ["HOBO_HOME — MCP state and config root"]
 		},
 		{
+			"id": "hobo-wasm-toolchain",
+			"name": "hobo-wasm-toolchain",
+			"title": "HoBo wasm-toolchain plugin",
+			"description": "The hobo CLI's wasm-toolchain plugin (jco, componentize-js, wasm-tools); copies itself into a mounted HOBO_HOME",
+			"dockerfile": "deploy/release/images/hobo-wasm-toolchain/Dockerfile",
+			"workdir": "/plugins",
+			"user": "1000:1000",
+			"entrypoint": ["/bin/sh"],
+			"cmd": ["-c", "mkdir -p \"$HOBO_HOME/plugins\" && for p in /plugins/*; do rm -rf \"$HOBO_HOME/plugins/${p##*/}\" && cp -RP \"$p\" \"$HOBO_HOME/plugins/\" || exit 1; done && ls \"$HOBO_HOME/plugins\""],
+			"versionProbe": ["sh", "-c", "cat /plugins/wasm-toolchain/node_modules/@bytecodealliance/jco/package.json"],
+			"volumes": ["/home/hobo/.hobo"],
+			"envDoc": ["HOBO_HOME — HoBo home the plugin is copied into (mount the hobo-cli volume here)"]
+		},
+		{
 			"id": "hobo-codegen",
 			"name": "hobo-codegen",
 			"title": "HoBo schema-tools codegen",

@@ -1049,7 +1049,7 @@ jobs:
       fail-fast: false
       max-parallel: 6
       matrix:
-        image_id: [hobo-sdk, hobo-codegen, hobo-ci-serve, hobo-site]
+        image_id: [hobo-sdk, hobo-codegen, hobo-wasm-toolchain, hobo-ci-serve, hobo-site]
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1364,8 +1364,8 @@ jobs:
           set -euo pipefail
           case "${RELEASE_REF}" in
             sdk-v*) images='["hobo-sdk"]' ;;
-            cli-v*) images='["hobo-cli","hobo-mcp"]' ;;
-            *) images='["hobo-sdk","hobo-codegen","hobo-cli","hobo-mcp","hobo-ci-serve","hobo-site"]' ;;
+            cli-v*) images='["hobo-cli","hobo-mcp","hobo-wasm-toolchain"]' ;;
+            *) images='["hobo-sdk","hobo-codegen","hobo-cli","hobo-mcp","hobo-wasm-toolchain","hobo-ci-serve","hobo-site"]' ;;
           esac
           echo "${RELEASE_REF}: ${images}"
           echo "images=${images}" >> "$GITHUB_OUTPUT"

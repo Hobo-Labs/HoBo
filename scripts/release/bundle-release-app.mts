@@ -206,6 +206,21 @@ function copyExternalClosure(
 	return seen.size;
 }
 
+export function stagePluginClosure(
+	deployedApp: string,
+	pluginDir: string,
+	roots: readonly string[],
+): void {
+	const missing = roots.filter(
+		(name) => locatePackage(deployedApp, name) === undefined,
+	);
+	if (missing.length > 0)
+		throw new Error(
+			`plugin roots are not installed in ${deployedApp}: ${missing.join(", ")}`,
+		);
+	copyExternalClosure(deployedApp, pluginDir, roots);
+}
+
 export function binShimPackage(shim: string): string | undefined {
 	return /"\$basedir\/\.\.\/((?:@[^/"]+\/)?[^/@"][^/"]*)\//u.exec(shim)?.[1];
 }

@@ -446,6 +446,12 @@ describe("release OCI app staging", () => {
 				case "mcp":
 					staged.push(spec.markerPath);
 					break;
+				case "plugin":
+					staged.push(
+						`plugins/${spec.plugin}/node_modules/.pnpm/x@1/node_modules/x/index.js`,
+						`plugins/${spec.plugin}/node_modules/x/core.wasm`,
+					);
+					break;
 			}
 			for (const path of staged)
 				expect(

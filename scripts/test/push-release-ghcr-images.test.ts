@@ -25,7 +25,7 @@ describe("releaseImagesToPublish", () => {
 		expect(releaseImagesToPublish("v0.0.0-alpha.149", "hobo-cli")).toEqual([
 			"hobo-cli",
 		]);
-		expect(releaseImagesToPublish("v0.0.0-alpha.149")).toHaveLength(6);
+		expect(releaseImagesToPublish("v0.0.0-alpha.149")).toHaveLength(7);
 	});
 
 	it("publishes nothing for an image the train does not ship", async () => {
@@ -166,7 +166,7 @@ describe("release-hobo publish and attest, one image per job", () => {
 			);
 		const matrix = job("release-oci-build-tag", "release-oci-build-cli");
 		expect(matrix).toContain(
-			"image_id: [hobo-sdk, hobo-codegen, hobo-ci-serve, hobo-site]",
+			"image_id: [hobo-sdk, hobo-codegen, hobo-wasm-toolchain, hobo-ci-serve, hobo-site]",
 		);
 		expect(matrix).not.toContain("build-release-oci-image.mts hobo-sdk");
 		expect(matrix).not.toContain("build-release-oci-image.mts hobo-cli");

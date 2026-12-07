@@ -17,6 +17,7 @@ const RELEASE_IMAGE_ORDER = [
 	"hobo-codegen",
 	"hobo-cli",
 	"hobo-mcp",
+	"hobo-wasm-toolchain",
 	"hobo-ci-serve",
 	"hobo-site",
 ] as const;
@@ -297,6 +298,7 @@ function imagePackages(
 	if (!spec) throw new Error(`release image ${id} has no stage spec`);
 	switch (spec.kind) {
 		case "deploy":
+		case "plugin":
 			return [spec.packageName];
 		case "sdk":
 			return revisionSdkPackages(roots);
