@@ -15,7 +15,7 @@ export interface LintEngine {
 	readonly name: string;
 	readonly fingerprintFiles: readonly string[];
 	readonly selects: (file: string) => boolean;
-	readonly bypassCache: boolean;
+	readonly crossFile: boolean;
 	readonly shards: number;
 	readonly command: (files: readonly string[]) => readonly string[];
 	readonly findingsByFile: (output: string) => ReadonlyMap<string, string>;
@@ -232,7 +232,7 @@ export async function runEngine(
 ): Promise<EngineRun> {
 	const { root, cacheDir } = inputs;
 	const selected = inputs.candidates.filter(engine.selects);
-	const useCache = cacheDir !== undefined && !engine.bypassCache;
+	const useCache = cacheDir !== undefined;
 	const fingerprint = useCache ? engineFingerprint(root, engine) : "";
 	const cached = useCache
 		? readCache(cacheDir, engine, fingerprint)

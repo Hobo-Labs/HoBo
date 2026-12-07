@@ -68,7 +68,7 @@ export function slopEngine(root: string, oxlint: string): LintEngine {
 			...trackedUnder(root, "tools/oxlint"),
 		],
 		selects: (file) => OXLINT_SOURCE.test(file),
-		bypassCache: false,
+		crossFile: false,
 		shards: defaultShards(),
 		command: (files) => [
 			oxlint,
@@ -107,7 +107,7 @@ export function biomeEngine(root: string): LintEngine {
 			"node_modules/@biomejs/biome/package.json",
 		],
 		selects: (file) => BIOME_SOURCE.test(file),
-		bypassCache: projectScoped,
+		crossFile: projectScoped,
 		shards: 1,
 		command: (files) => [
 			biome,

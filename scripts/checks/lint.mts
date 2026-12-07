@@ -13,6 +13,11 @@ import {
 	workingTreeContentIds,
 } from "../lib/lint-cache.mts";
 import { ENGINES } from "../lib/lint-engines.mts";
+import {
+	type DependencyIndex,
+	dependencyIndex,
+	dependents,
+} from "../lib/lint-graph.mts";
 
 const root = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -20,13 +25,18 @@ const root = path.resolve(
 	"..",
 );
 
-function changedFiles(staged: boolean, base: string): string[] {
+interface ChangedFiles {
+	readonly present: string[];
+	readonly gone: string[];
+}
+
+function changedFiles(staged: boolean, base: string): ChangedFiles {
 	const diff = [
 		"diff",
 		"--name-status",
 		"--find-renames",
 		"-l0",
-		"--diff-filter=ACMR",
+		"--diff-filter=ACMRD",
 		"-z",
 	];
 	const mergeBase = staged
@@ -54,10 +64,17 @@ function changedFiles(staged: boolean, base: string): string[] {
 		const status = fields[index] ?? "";
 		const width = status.startsWith("R") || status.startsWith("C") ? 2 : 1;
 		const file = fields[index + width];
+		if (status.startsWith("R")) {
+			const source = fields[index + 1];
+			if (source !== undefined) files.push(source);
+		}
 		if (file !== undefined && status !== "R100") files.push(file);
 		index += width + 1;
 	}
-	return files.filter((file) => existsSync(path.join(root, file)));
+	return {
+		present: files.filter((file) => existsSync(path.join(root, file))),
+		gone: files.filter((file) => !existsSync(path.join(root, file))),
+	};
 }
 
 const args = process.argv.slice(2);
@@ -85,23 +102,38 @@ const inScope = (file: string) => scope === "" || file.startsWith(`${scope}/`);
 const full = !staged && base === undefined;
 const contentIds = await workingTreeContentIds(root);
 const everyFile = [...contentIds.keys()].filter(inScope).sort();
-const candidates = full
-	? everyFile
-	: changedFiles(staged, base ?? "origin/main").filter(inScope);
+const changed = full
+	? { present: everyFile, gone: [] }
+	: changedFiles(staged, base ?? "origin/main");
+const touched = [...changed.present, ...changed.gone];
+const candidates = changed.present.filter(inScope);
+const forceCrossFile = args.includes("--cross-file");
+let index: DependencyIndex | undefined;
+const crossFileInputs = () => {
+	index ??= dependencyIndex(root, contentIds, cacheDir);
+	return index;
+};
 
 const started = performance.now();
 const runs: EngineRun[] = await Promise.all(
 	engineNames.map((name) => {
 		const create = ENGINES.get(name);
 		if (create === undefined) throw new Error(`unknown engine ${name}`);
-		const engine = create(root);
+		const created = create(root);
+		const engine = forceCrossFile ? { ...created, crossFile: true } : created;
 		const configChanged =
-			!full &&
-			engine.fingerprintFiles.some((file) => candidates.includes(file));
+			!full && engine.fingerprintFiles.some((file) => touched.includes(file));
+		const crossFile = engine.crossFile ? crossFileInputs() : undefined;
+		const affected =
+			crossFile === undefined || full || configChanged
+				? candidates
+				: [...dependents(crossFile.graph(), touched)]
+						.filter((file) => contentIds.has(file) && inScope(file))
+						.sort();
 		return runEngine(engine, {
 			root,
-			candidates: configChanged ? everyFile : candidates,
-			contentIds,
+			candidates: configChanged ? everyFile : affected,
+			contentIds: crossFile === undefined ? contentIds : crossFile.keys,
 			cacheDir,
 			prune: full && scope === "",
 		});
