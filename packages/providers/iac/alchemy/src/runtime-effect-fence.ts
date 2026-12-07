@@ -102,7 +102,12 @@ export function registerAlchemyRuntimeEffect(
 	}
 	const fingerprint = own(proof, "fingerprint");
 	const verify = own(proof, "verify");
-	const value = at(resource, captured);
+	let value: unknown;
+	try {
+		value = at(resource, captured);
+	} catch {
+		throw new TypeError("alchemy_runtime_effect.invalid");
+	}
 	if (
 		typeof fingerprint !== "string" ||
 		apply(regexpExec, /^sha256:[a-f0-9]{64}$/u, [fingerprint]) === null ||

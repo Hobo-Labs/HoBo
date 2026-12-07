@@ -124,6 +124,38 @@ function compositeFixture() {
 }
 
 describe("native Alchemy plan inspection", () => {
+	it("classifies an unavailable Alchemy resource property as an invalid effect", () => {
+		const f = fixture();
+		const resource = new Proxy(f.node.resource, {
+			get(target, key) {
+				if (key === "Props") throw new Error("resource unavailable");
+				return target[key as keyof typeof target];
+			},
+		});
+		registerAlchemySource(resource, {
+			claim: {
+				resourceId: "store",
+				resourceType: "Spec.Store",
+				bindleName: "app",
+				applicationName: "store",
+				sourceKind: "test",
+				sourcePath: "/source/store",
+				sourceDigest: f.target.sourceDigest,
+				environmentDigest: `sha256:${"b".repeat(64)}`,
+				proofRef: "host:proof",
+			},
+			verify: () => true,
+		});
+		const verify = () => {
+			throw new Error("must not run");
+		};
+		expect(() =>
+			registerAlchemyRuntimeEffect(resource, ["exports", "program"], {
+				fingerprint: `sha256:${"d".repeat(64)}`,
+				verify,
+			}),
+		).toThrow("alchemy_runtime_effect.invalid");
+	});
 	it("attests executable resource properties and revokes them before use", () => {
 		const f = fixture();
 		const program = Effect.sync(() => "program");
