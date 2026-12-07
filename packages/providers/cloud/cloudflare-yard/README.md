@@ -65,6 +65,9 @@ Cloudflare Worker runtime modules import only the dependency-free
 pull in the deploy-time Alchemy adapter. Tests that run the emitted adapters in
 a fresh Node realm import this package's `dist/`; the workerd tests load
 `worker-boundary` from the built `@hobo/iac-alchemy` package.
+The root `package.json` overrides the `workerd` that `miniflare` and `wrangler`
+would pin to the one `@alchemy.run/cloudflare` resolves, so the miniflare tests
+run on the same workerd build as Alchemy and the install keeps one copy.
 
 `@hobo/yard-cloudflare/git` describes a self-hosted `@alchemy.run/git` host on
 R2 (`describeAlchemyGitHostSpec`), rejecting the Git registry's reserved owners.
