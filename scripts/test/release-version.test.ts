@@ -117,7 +117,11 @@ describe("GHCR tags for prereleases", () => {
 
 	it("selects train-specific images", () => {
 		expect(releaseImageIdsForTrain("sdk")).toEqual(["hobo-sdk"]);
-		expect(releaseImageIdsForTrain("cli")).toEqual(["hobo-cli", "hobo-mcp"]);
+		expect(releaseImageIdsForTrain("cli")).toEqual([
+			"hobo-cli",
+			"hobo-mcp",
+			"hobo-wasm-toolchain",
+		]);
 	});
 });
 
