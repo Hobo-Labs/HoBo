@@ -419,6 +419,8 @@ export async function bundleReleaseApp(
 			chunkNames: "[name]-[hash]",
 			metafile: true,
 			legalComments: "none",
+			minify: true,
+			keepNames: true,
 			logLevel: "error",
 			banner: { js: BANNER },
 			external: ["*.node", ...native, ...config.keep],
