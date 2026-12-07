@@ -10,6 +10,7 @@ curl --fail --location --silent --show-error --retry 3 --max-time 60 \
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
   scripts/checks/durable-topic-model.ts
@@ -76,6 +77,11 @@ models=(
   packages/providers/iac/alchemy/model/check-http-ui-mapping.mts
   packages/providers/iac/alchemy/model/check-cloudflare-secret.mts
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
+  packages/runtime/core/model/check-atomic-topic-bus.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
+  packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
