@@ -302,17 +302,23 @@ describe("state-machine-scope", () => {
 	});
 
 	it("builds the packages the scope starts from", () => {
-		const workflow = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
-		const start = workflow.indexOf("  state-machine-verification:\n");
-		const end = workflow.indexOf("\n  pr-gate:", start);
-		const job = workflow.slice(start, end);
-		const build = job.slice(
-			job.indexOf("name: Build verification dependencies"),
+		const lane = readFileSync(
+			"scripts/ci/lanes/state-machine-verification.sh",
+			"utf8",
+		);
+		const build = lane.slice(
+			lane.indexOf("pnpm exec turbo run build"),
+			lane.indexOf("--output-logs"),
 		);
 		const filters = [...build.matchAll(/--filter=(\S+)/gu)].map(
 			(match) => match[1],
 		);
 		assert.deepEqual([...filters].sort(), [...BUILT_PACKAGES].sort());
+		assert.ok(
+			lane.indexOf("state-machine-verification.scope.sh") <
+				lane.indexOf("pnpm exec turbo run build"),
+			"the lane asks its scope before it builds",
+		);
 	});
 
 	it("imports node builtins and the planning scripts only, so it runs before pnpm install", () => {

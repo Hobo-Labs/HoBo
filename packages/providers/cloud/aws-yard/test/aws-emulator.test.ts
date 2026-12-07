@@ -1289,13 +1289,51 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					connect: { ca, servername: "localhost" },
 				}),
 			);
-			const { queue } = await mappedResources();
+			const { queue } = await mappedResources(
+				false,
+				false,
+				false,
+				false,
+				`jobs${randomUUID().replaceAll("-", "")}`,
+			);
 			const first = await precreateQueue(queue, layer);
 			const second = await precreateQueue(queue, layer);
 			expect(first.queueArn).toBe(
 				`arn:aws:sqs:us-east-1:000000000000:${first.queueName}`,
 			);
 			expect(second.queueName).toBe(first.queueName);
+			const other = await precreateQueue(
+				(
+					await mappedResources(
+						false,
+						false,
+						false,
+						false,
+						`other${randomUUID().replaceAll("-", "")}`,
+					)
+				).queue,
+				layer,
+			);
+			const body = `queue-route:${randomUUID()}`;
+			await Effect.runPromise(
+				SQS.sendMessage({ QueueUrl: first.queueUrl, MessageBody: body }).pipe(
+					Effect.provide(layer),
+				) as Effect.Effect<unknown, unknown, never>,
+			);
+			const receive = (queueUrl: string) =>
+				Effect.runPromise(
+					SQS.receiveMessage({ QueueUrl: queueUrl }).pipe(
+						Effect.provide(layer),
+					) as Effect.Effect<
+						{ Messages?: { Body?: string }[] },
+						unknown,
+						never
+					>,
+				);
+			expect((await receive(other.queueUrl)).Messages ?? []).toEqual([]);
+			expect((await receive(first.queueUrl)).Messages).toMatchObject([
+				{ Body: body },
+			]);
 		},
 	);
 	moto(
