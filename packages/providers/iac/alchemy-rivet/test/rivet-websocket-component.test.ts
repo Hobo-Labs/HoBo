@@ -215,6 +215,78 @@ it("suppresses a native close racing a local close callback", async () => {
 	expect(await message).toEqual({ tag: "handled" });
 });
 
+it("does not hold an unrelated admission behind a local close callback", async () => {
+	const host = createWebSocketWitHost({
+		scope: "instance",
+		limits: {
+			connections: 2,
+			topicsPerConnection: 1,
+			frameBytes: 100,
+			inFlight: 2,
+			sendTimeoutMs: 1000,
+		},
+		allow: ["accept", "close"],
+	});
+	let target: Parameters<typeof host.wit.close>[0] | undefined;
+	let entered!: () => void;
+	let finish!: () => void;
+	const started = new Promise<void>((resolve) => {
+		entered = resolve;
+	});
+	const waiting = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	const component = bindRivetWebSocketComponent(
+		host,
+		{
+			onOpen: async () => ({ tag: "handled" }),
+			onMessage: async () => {
+				if (!target) throw new Error("missing peer");
+				await host.wit.close(target, 1000, "done");
+				return { tag: "handled" };
+			},
+			onClose: async () => {
+				entered();
+				await waiting;
+				return { tag: "handled" };
+			},
+		},
+		{ inFlight: 2, timeoutMs: 1000 },
+	);
+	const accept = (id: string, native: WebSocket) =>
+		Effect.runPromise(
+			component.accept(id, { path: "/" }).pipe(
+				Effect.provideService(PendingWebSocket, {
+					accept: () => Effect.succeed(native),
+				}),
+			),
+		);
+	const first = socket();
+	const firstAdmission = await accept("first", first);
+	const secondAdmission = await accept("second", socket());
+	if (
+		firstAdmission.admission.result.kind !== "attached" ||
+		secondAdmission.admission.result.kind !== "attached"
+	)
+		throw new Error("missing connection");
+	target = host.connectionRef(secondAdmission.admission.result.connection);
+	const triggering = Effect.runPromise(component.message(first, "close"));
+	await started;
+	expect(host.detach(firstAdmission.admission.result.connection)).toBe(true);
+	const third = accept("third", socket());
+	const outcome = await Promise.race([
+		third,
+		new Promise<"blocked">((resolve) =>
+			setTimeout(() => resolve("blocked"), 100),
+		),
+	]);
+	finish();
+	await triggering;
+	expect(outcome).not.toBe("blocked");
+	if (outcome === "blocked") throw new Error("unrelated admission was blocked");
+	expect(outcome.admission.result.kind).toBe("attached");
+});
+
 it("reports an uncertain local close callback to the triggering event", async () => {
 	const host = createWebSocketWitHost({
 		scope: "instance",
