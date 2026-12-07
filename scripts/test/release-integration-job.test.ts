@@ -161,6 +161,9 @@ function scopeRepository() {
 		"apps/cli/test/support/release-integration-test-files.ts",
 		"apps/cli/test/vercel-project.test.ts",
 		"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
+		"apps/cli/test/evals/ceremony-explorer-expired.eval.test.ts",
+		"apps/cli/test/evals/ceremony-explorer-healthy.eval.test.ts",
+		"apps/cli/test/evals/ceremony-explorer-unavailable.eval.test.ts",
 		"apps/cli/test/cd-runner-fleet-delivery.test.ts",
 		"apps/cli/test/cd-md-examples.test.ts",
 	])
@@ -220,7 +223,11 @@ describe("release integration pull-request and merge-queue lane", () => {
 	it("runs four hosted shards with bash-derived one-based indexes everywhere it is shimmed", () => {
 		for (const [label, workflow, id] of integrationJobs) {
 			const entry = job(workflow, id);
-			assert.equal(entry.runsOn, "ubuntu-24.04", label);
+			assert.equal(
+				entry.runsOn,
+				workflow === pr ? "ubuntu-26.04" : "ubuntu-24.04",
+				label,
+			);
 			assert.equal(entry.timeout, 20, label);
 			assert.deepEqual(entry.shards, [0, 1, 2, 3], label);
 			const build = namedStep(entry, "Build HoBo integration dependencies");
@@ -300,7 +307,8 @@ describe("release integration pull-request and merge-queue lane", () => {
 			"apps/cli/vitest.release-integration.config.ts",
 			"apps/cli/test/support/release-integration-test-files.ts",
 			"apps/cli/test/vercel-project.test.ts",
-			"apps/cli/test/evals/ceremony-explorer.eval.test.ts",
+			"apps/cli/test/evals/ceremony-explorer*.eval.test.ts",
+			"apps/cli/test/evals/support/**",
 			"apps/cli/test/cd-runner-fleet-delivery.test.ts",
 			"apps/cli/test/cd-md-examples.test.ts",
 		];
