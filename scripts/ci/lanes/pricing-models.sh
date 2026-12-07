@@ -109,6 +109,8 @@ models=(
   packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
   packages/providers/iac/alchemy/model/check-resource-lifecycle.mts
   packages/runtime/core/model/check-websocket-close.mts
+  packages/runtime/core/model/check-bindle-external-scope.mts
+  packages/providers/iac/alchemy/model/check-stack-inventory.mts
 )
 if [ "$SHARD" -eq 0 ]; then
   node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
