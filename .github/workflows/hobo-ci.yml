@@ -210,7 +210,7 @@ jobs:
     # the runner the box launched for a main job went to an older PR job instead. A route job
     # that itself failed leaves GitHub-hosted. scripts/lint-actions.ts allows this expression,
     # the trunk expression and `hobo`.
-    runs-on: ${{ needs.route.outputs.runner }}
+    runs-on: ${{ contains(fromJSON('["ubuntu-24.04","boat"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -310,7 +310,7 @@ jobs:
     # takes seconds, so Main workspace plan now runs it as steps (finding 154).
     if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
 
-    runs-on: ${{ needs.route.outputs.runner }}
+    runs-on: ${{ contains(fromJSON('["ubuntu-24.04","boat"]'), needs.route.outputs.runner) && 'ubuntu-26.04' || needs.route.outputs.runner }}
     timeout-minutes: 20
     # A PR that changes the deps image inputs builds the image and runs the contract;
     # it never promotes. Main promotes from Main workspace plan and the daemon.
