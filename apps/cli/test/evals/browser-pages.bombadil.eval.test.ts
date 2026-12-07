@@ -39,7 +39,7 @@ const bombadilCli = path.join(
 	packageDir,
 	"node_modules/@antithesishq/bombadil/bin/bombadil.js",
 );
-/** Playwright's Chromium, or a full or headless-shell build its browsers directory holds. */
+/** Playwright's Chromium, or the build its browsers directory holds. */
 const browser =
 	[
 		chromium.executablePath(),
@@ -243,8 +243,7 @@ afterAll(async () => {
 
 describe.skipIf(!runnable)(
 	"EVAL browser pages under Bombadil: every reachable state satisfies the spec",
-	// Each case is one exploration of EXPLORE plus a browser start. An
-	// exploration mostly waits out its budget, so the cases run side by side.
+	// Each case is one exploration of EXPLORE plus a browser start.
 	{ timeout: 90_000, concurrent: true },
 	() => {
 		it.each([
