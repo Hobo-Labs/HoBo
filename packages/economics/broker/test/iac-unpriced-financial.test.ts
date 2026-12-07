@@ -328,6 +328,15 @@ describe("policy-directed unpriced IaC admission", () => {
 			plan.operation = "destroy";
 			expect(financial.assess(plan)).toMatchObject({
 				quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
+				providerCoverage: {
+					providers: [
+						{
+							providerId: "provider",
+							status: "unavailable",
+							resources: [{ resourceId: "worker", binding: "unavailable" }],
+						},
+					],
+				},
 				admissionPath:
 					policy !== "missing"
 						? { kind: "unpriced-policy", budget: "bypassed-if-authorized" }
