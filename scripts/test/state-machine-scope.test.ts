@@ -9,6 +9,7 @@ import {
 	type SkillTree,
 	stateMachineReach,
 	stateMachineScope,
+	stateMachineSelection,
 } from "../ci/state-machine-scope.mts";
 import { testRunner } from "./support/test-runner.ts";
 
@@ -244,6 +245,50 @@ describe("state-machine-scope", () => {
 			true,
 			"missing built package",
 		);
+	});
+
+	it("selects only the skills a change reaches", () => {
+		const tree = memoryTree({
+			".agents/skills/verify-b/SKILL.md":
+				"- `packages/providers/provider-x/src/a.ts`: routing.",
+			".agents/skills/verify-b/models/B.tla": "---- MODULE B ----",
+		});
+		const pick = (paths: string[]) => stateMachineSelection(paths, tree).skills;
+		assert.deepEqual(pick(["packages/providers/provider-x/src/a.ts"]), [
+			"verify-b",
+		]);
+		assert.deepEqual(pick(["packages/economics/pricing/src/quote.ts"]), [
+			"verify-a",
+		]);
+		assert.deepEqual(pick([".agents/skills/verify-b/models/B.tla"]), [
+			"verify-b",
+		]);
+		assert.deepEqual(
+			pick([
+				"packages/providers/provider-x/src/a.ts",
+				"packages/economics/broker/src/budget.ts",
+			]),
+			["verify-a", "verify-b"],
+		);
+		assert.deepEqual(pick(["docs/a.md"]), []);
+	});
+
+	it("selects every skill when a change reaches no single one or is shared", () => {
+		const tree = memoryTree({
+			".agents/skills/verify-b/SKILL.md":
+				"- `packages/providers/provider-x/src/a.ts`: routing.",
+		});
+		for (const paths of [
+			[],
+			[DRIVERS[0] ?? ""],
+			["package.json"],
+			["apps/cli/src/main.ts"],
+		])
+			assert.equal(
+				stateMachineSelection(paths, tree).skills,
+				"all",
+				paths.join(","),
+			);
 	});
 
 	it("widens a named path that is in no reached package to its nearest existing directory", () => {
