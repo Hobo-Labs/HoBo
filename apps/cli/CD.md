@@ -411,8 +411,8 @@ packages a bundled module loads by name at run time
 `tsx`, the `jco` WebAssembly toolchain) and the `--runtime` packages a tool runs
 as commands. Measured on Linux x64: the `hobo` bundle is 36 MB of code and
 545 MB with those packages, of which about 400 MB is `jco`, against 3.0 GB for
-`pnpm --filter @hobo/cli deploy --prod`; `hobo new`, `hobo dev --once` and
-`hobo doctor` run from it with no other `node_modules`. The release images
+`pnpm --filter @hobo/cli deploy --prod`; its `hobo` runs `new`, `dev --once`
+and `doctor` with no other `node_modules`. The release images
 `hobo-ci-serve` (1.2 GB deployed, 1.8 MB bundled), `hobo-fleet-authority` and
 `hobo-fleet-witness` (86 MB, 0.8 MB) and `hobo-codegen` (155 MB either way,
 nearly all of it the `buf` binary) are staged this way. `hobo-cli` and
