@@ -705,7 +705,7 @@ Chosen stack:
 - Bundler/dev server: none by default; add Vite only for runnable browser apps, not for docs/proof packages where it would add startup and dependency cost without serving a hot-reload UI.
 - Bun: not default. Use only for isolated proof packages that deliberately target Bun APIs or can prove Node-compatibility parity and faster measured gates.
 
-pnpm v11 build-script security is configured in `pnpm-workspace.yaml`: only `esbuild` and `protobufjs` may run install-time build scripts. Workspace packages pin the same `esbuild` version as `tsx` (0.28.1), so installs and the bundled `hobo-cli` image carry one esbuild tree; a package that bumps it should bump them all. The recent `turbo` and `@typescript/native-preview` platform packages are listed in `minimumReleaseAgeExclude` so the repo can intentionally use current toolchain binaries while retaining pnpm's supply-chain policy checks for the rest of the graph.
+pnpm v11 build-script security is configured in `pnpm-workspace.yaml`: only `esbuild` and `protobufjs` may run install-time build scripts. Workspace packages pin the same `esbuild` version as `tsx` (0.28.1), so installs and the bundled `hobo-cli` image carry one esbuild tree; a package that bumps it should bump them all, including the `esbuild` entries the CLI SDK bundle expects in `scripts/release/bundle-cli-sdk.mts`. The recent `turbo` and `@typescript/native-preview` platform packages are listed in `minimumReleaseAgeExclude` so the repo can intentionally use current toolchain binaries while retaining pnpm's supply-chain policy checks for the rest of the graph.
 
 ### Isolated test temp/log directories
 
