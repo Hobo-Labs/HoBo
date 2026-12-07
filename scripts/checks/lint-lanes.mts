@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { treeDigest } from "../lib/check-verdict.mts";
 import {
+	docsVerdict,
 	domainBoundariesVerdict,
 	oraclesVerdict,
 	packageBoundariesVerdict,
@@ -70,7 +71,7 @@ function run(lane: string): Promise<LaneResult> {
 }
 
 const started = performance.now();
-const tree = await treeDigest(root);
+const tree = treeDigest(root);
 const REPLAYED = {
 	"lint:test-deps": () =>
 		passedFromCache(root, testDepsVerdict([], process.env.CI), tree),
@@ -79,6 +80,7 @@ const REPLAYED = {
 	"lint:oracles": () => passedFromCache(root, oraclesVerdict([]), tree),
 	"lint:domain-boundaries": () =>
 		passedFromCache(root, domainBoundariesVerdict, tree),
+	"lint:docs": () => passedFromCache(root, docsVerdict, tree),
 } satisfies Partial<Record<(typeof LANES)[number], () => Promise<boolean>>>;
 
 async function replayOrSpawn(

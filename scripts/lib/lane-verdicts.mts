@@ -59,6 +59,14 @@ export function testDepsVerdict(
 	};
 }
 
+export const docsVerdict: LaneVerdict<Rendered> = {
+	name: "docs",
+	extraInputs: [],
+	keyParts: ["--all"],
+	schema: Rendered,
+	passed: (verdict) => verdict.exitCode === 0,
+};
+
 export const domainBoundariesVerdict: LaneVerdict<ScannedDomainReport> = {
 	name: "domain-boundaries",
 	extraInputs: [TYPESCRIPT],
@@ -78,7 +86,7 @@ export const packageBoundariesVerdict: LaneVerdict<BoundaryVerdict> = {
 export async function passedFromCache<T>(
 	root: string,
 	lane: LaneVerdict<T>,
-	tree: string,
+	tree: string | Promise<string>,
 ): Promise<boolean> {
 	const verdict = await storedVerdict(
 		root,
@@ -86,7 +94,7 @@ export async function passedFromCache<T>(
 		lane.extraInputs,
 		lane.keyParts,
 		lane.schema,
-		tree,
+		await tree,
 	);
 	return verdict !== undefined && lane.passed(verdict);
 }
