@@ -55,6 +55,7 @@ export function slopEngine(
 		command: (files) => [
 			oxlint,
 			"--format=unix",
+			"--threads=1",
 			"--deny-warnings",
 			"--no-error-on-unmatched-pattern",
 			...files,
