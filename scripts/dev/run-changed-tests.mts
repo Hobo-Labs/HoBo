@@ -179,6 +179,18 @@ function testFiles(): string[] {
 	);
 }
 
+export function nestedPackages(
+	files: readonly string[],
+	workspaces: readonly SelectionWorkspace[],
+): string[] {
+	const members = new Set(workspaces.map((workspace) => workspace.dir));
+	return files
+		.filter((path) => basename(path) === "package.json" && !SKIPPED.test(path))
+		.map((path) => dirname(path))
+		.filter((dir) => !members.has(dir))
+		.sort();
+}
+
 type SovraResolveOptions = Readonly<{
 	extensions: readonly string[];
 	extensionAlias: Readonly<Record<string, readonly string[]>>;
@@ -281,15 +293,20 @@ export function selectTests(changes: readonly Change[]): SelectionPlan {
 	if (affected === undefined)
 		return { mode: "all", reason: "the sovra import graph is unavailable" };
 	const tests = testFiles();
+	const workspaces = selectionWorkspaces();
 	return planTestSelection({
 		changes,
-		workspaces: selectionWorkspaces(),
+		workspaces,
 		testFiles: tests,
 		runnerOf: (file) =>
 			existsSync(file) && isNodeTestFile(file) ? "node-test" : "vitest",
 		exists: existsSync,
 		affected,
 		mentioning: mentioning(tests),
+		nestedPackages: nestedPackages(
+			entries(git(["ls-files", "-z", "--", "package.json", "**/package.json"])),
+			workspaces,
+		),
 	});
 }
 
