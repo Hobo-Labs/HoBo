@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { alchemyTarget, ResourceScopeSchema } from "../src/index.js";
 import {
@@ -8,6 +9,7 @@ import {
 	inspectAlchemyPlan,
 	verifyCompositeEnvironment,
 } from "../src/plan.js";
+import { registerAlchemyRuntimeEffect } from "../src/runtime-effect-fence.js";
 import { registerAlchemySource } from "../src/source-fence.js";
 
 function fixture() {
@@ -122,6 +124,178 @@ function compositeFixture() {
 }
 
 describe("native Alchemy plan inspection", () => {
+	it("attests executable resource properties and revokes them before use", () => {
+		const f = fixture();
+		const program = Effect.sync(() => "program");
+		const exports = { program };
+		Object.assign(f.node.props, { exports });
+		Object.assign(f.node.resource.Props, { exports });
+		const claim = {
+			resourceId: "store",
+			resourceType: "Spec.Store",
+			bindleName: "app",
+			applicationName: "store",
+			sourceKind: "test",
+			sourcePath: "/source/store",
+			sourceDigest: f.target.sourceDigest,
+			environmentDigest: `sha256:${"b".repeat(64)}`,
+			proofRef: "host:proof",
+		};
+		registerAlchemySource(f.node.resource, { claim, verify: () => true });
+		const observed: unknown[] = [];
+		const guard: AlchemyCompositeGuard = {
+			proofRef: claim.proofRef,
+			environmentDigest: claim.environmentDigest,
+			sourceRequirements: [
+				{
+					resourceId: claim.resourceId,
+					resourceType: claim.resourceType,
+					bindleName: claim.bindleName,
+					applicationName: claim.applicationName,
+					sourceKind: claim.sourceKind,
+					sourcePath: claim.sourcePath,
+				},
+			],
+			verifyEnvironment: () => true,
+			verifyPlan: ({ effects }) => {
+				observed.push(...effects);
+				return true;
+			},
+		};
+		// SAFETY: this fixture constructs the minimum native plan for inspection.
+		const inspect = () => inspectAlchemyPlan(f.plan as never, f.target, guard);
+		expect(inspect).toThrow("PLAN_UNINSPECTABLE");
+		let valid = true;
+		const fingerprint = `sha256:${"d".repeat(64)}`;
+		registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+			fingerprint,
+			verify: (proof) =>
+				valid &&
+				proof.effect === program &&
+				proof.source.resourceId === "store",
+		});
+		const inspection = inspect();
+		expect(observed).toContainEqual({
+			kind: "expression",
+			type: "host-attested-runtime-effect",
+			fingerprint,
+		});
+		expect(inspection.revalidateSources()).toBe(true);
+		expect(() =>
+			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+				fingerprint,
+				verify: () => true,
+			}),
+		).toThrow("alchemy_runtime_effect.duplicate");
+		valid = false;
+		expect(inspection.revalidateSources()).toBe(false);
+		expect(inspect).toThrow("SOURCE_FENCE_UNVERIFIED");
+		valid = true;
+		exports.program = Effect.sync(() => "replacement");
+		expect(inspection.revalidateSources()).toBe(false);
+		expect(inspect).toThrow("SOURCE_FENCE_UNVERIFIED");
+	});
+
+	it("rejects invalid, asynchronous, and displaced runtime effect proofs", async () => {
+		const f = fixture();
+		const program = Effect.sync(() => "program");
+		const exports = { program };
+		Object.assign(f.node.props, { exports });
+		Object.assign(f.node.resource.Props, { exports });
+		const fingerprint = `sha256:${"d".repeat(64)}`;
+		const proof = { fingerprint, verify: () => true };
+		expect(() =>
+			registerAlchemyRuntimeEffect(
+				f.node.resource,
+				["exports", "program"],
+				proof,
+			),
+		).toThrow("alchemy_runtime_effect.invalid");
+		registerAlchemySource(f.node.resource, {
+			claim: {
+				resourceId: "store",
+				resourceType: "Spec.Store",
+				bindleName: "app",
+				applicationName: "store",
+				sourceKind: "test",
+				sourcePath: "/source/store",
+				sourceDigest: f.target.sourceDigest,
+				environmentDigest: `sha256:${"b".repeat(64)}`,
+				proofRef: "host:proof",
+			},
+			verify: () => true,
+		});
+		expect(() =>
+			registerAlchemyRuntimeEffect(
+				f.node.resource,
+				["exports", "missing"],
+				proof,
+			),
+		).toThrow("alchemy_runtime_effect.invalid");
+		let invoked = false;
+		Object.defineProperty(exports, "program", {
+			configurable: true,
+			enumerable: true,
+			get: () => {
+				invoked = true;
+				return program;
+			},
+		});
+		expect(() =>
+			registerAlchemyRuntimeEffect(
+				f.node.resource,
+				["exports", "program"],
+				proof,
+			),
+		).toThrow("alchemy_runtime_effect.invalid");
+		expect(invoked).toBe(false);
+		Object.defineProperty(exports, "program", {
+			configurable: true,
+			enumerable: true,
+			writable: true,
+			value: program,
+		});
+		expect(() =>
+			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+				fingerprint,
+				verify: () => false,
+			}),
+		).toThrow("alchemy_runtime_effect.unverified");
+		// SAFETY: this intentionally tests an asynchronous verifier in a synchronous contract.
+		expect(() =>
+			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+				fingerprint,
+				verify: (() => Promise.reject(new Error("rejected"))) as never,
+			}),
+		).toThrow("alchemy_runtime_effect.unverified");
+		registerAlchemyRuntimeEffect(
+			f.node.resource,
+			["exports", "program"],
+			proof,
+		);
+		Object.assign(f.node.props, { alias: program });
+		const guard: AlchemyCompositeGuard = {
+			proofRef: "host:proof",
+			environmentDigest: `sha256:${"b".repeat(64)}`,
+			sourceRequirements: [
+				{
+					resourceId: "store",
+					resourceType: "Spec.Store",
+					bindleName: "app",
+					applicationName: "store",
+					sourceKind: "test",
+					sourcePath: "/source/store",
+				},
+			],
+			verifyEnvironment: () => true,
+			verifyPlan: () => true,
+		};
+		// SAFETY: this deliberately places the same effect at an unauthorized path.
+		expect(() => inspectAlchemyPlan(f.plan as never, f.target, guard)).toThrow(
+			"PLAN_UNINSPECTABLE",
+		);
+		await new Promise<void>((resolve) => setImmediate(resolve));
+	});
 	it("refuses and observes rejected composite and source verifiers", async () => {
 		const f = compositeFixture();
 		const reject = () => Promise.reject(new Error("host rejected"));

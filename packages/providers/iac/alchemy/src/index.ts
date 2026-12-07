@@ -187,6 +187,11 @@ export type {
 } from "./port.js";
 export type { CapturedAlchemyProgram } from "./program-boundary.js";
 export { captureAlchemyProgram } from "./program-boundary.js";
+export {
+	type AlchemyRuntimeEffectClaim,
+	type AlchemyRuntimeEffectProof,
+	registerAlchemyRuntimeEffect,
+} from "./runtime-effect-fence.js";
 export type {
 	AlchemyPriorStateSecrets,
 	AlchemySecretFingerprint,

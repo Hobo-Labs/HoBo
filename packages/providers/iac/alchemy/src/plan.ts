@@ -6,6 +6,10 @@ import type { Target } from "./_generated/alchemy_iac_pb.js";
 import { compareCodeUnits } from "./code-unit-order.js";
 import type { FinancialDecision } from "./port.js";
 import {
+	alchemyRuntimeEffectsFor,
+	type CapturedAlchemyRuntimeEffect,
+} from "./runtime-effect-fence.js";
+import {
 	type AlchemyPriorStateSecrets,
 	type AlchemySecretFingerprint,
 	type CapturedAlchemySecrets,
@@ -110,6 +114,16 @@ type JsonValue =
 	| string
 	| JsonValue[]
 	| { [key: string]: JsonValue };
+
+type PlanReference = {
+	readonly resourceId: string;
+	readonly resourceType: string;
+	readonly runtimeEffect?: {
+		readonly row: number;
+		readonly path: readonly string[];
+		readonly fingerprint: string;
+	};
+};
 
 export interface AlchemyCompositeGuard {
 	readonly proofRef: string;
@@ -361,10 +375,7 @@ function encode(
 	ancestors: Set<object>,
 	budget: { remaining: number; characters: number },
 	depth: number,
-	references?: ReadonlyMap<
-		object,
-		{ resourceId: string; resourceType: string }
-	>,
+	references?: ReadonlyMap<object, PlanReference>,
 	effects?: AlchemyCompositeEffect[],
 	secrets?: CapturedAlchemySecrets,
 	path: readonly string[] = [],
@@ -399,6 +410,34 @@ function encode(
 		(typeof value === "object" || typeof value === "function")
 	) {
 		const reference = references.get(value);
+		if (reference?.runtimeEffect !== undefined) {
+			const runtime = reference.runtimeEffect;
+			if (
+				effects === undefined ||
+				effects.length >= MAX_EFFECTS ||
+				path.length !== runtime.path.length + 3 ||
+				path[0] !== "p:resources" ||
+				path[1] !== `i:${runtime.row}` ||
+				(path[2] !== "p:props" && path[2] !== "p:resourceProps") ||
+				runtime.path.some((part, index) => path[index + 3] !== `p:${part}`)
+			)
+				throw inspectionFailure(
+					"PLAN_UNINSPECTABLE",
+					"an attested runtime effect appeared outside its resource path",
+				);
+			effects.push({
+				kind: "expression",
+				type: "host-attested-runtime-effect",
+				fingerprint: runtime.fingerprint,
+			});
+			return [
+				"host-attested-runtime-effect",
+				reference.resourceId,
+				reference.resourceType,
+				[...runtime.path],
+				runtime.fingerprint,
+			];
+		}
 		if (reference !== undefined)
 			return ["alchemy-resource", reference.resourceId, reference.resourceType];
 	}
@@ -745,10 +784,7 @@ export function hashAlchemyPriorState(
 
 function digest(
 	value: unknown,
-	references?: ReadonlyMap<
-		object,
-		{ resourceId: string; resourceType: string }
-	>,
+	references?: ReadonlyMap<object, PlanReference>,
 	effects?: AlchemyCompositeEffect[],
 	secrets?: CapturedAlchemySecrets,
 ): string {
@@ -942,14 +978,12 @@ function inspectUnverified(
 			"TARGET_INVENTORY_INCOMPLETE",
 			"target contains duplicate resource scopes",
 		);
-	const references = new Map<
-		object,
-		{ resourceId: string; resourceType: string }
-	>();
+	const references = new Map<object, PlanReference>();
 	const scopeByName = new Map(scopes.map((scope) => [scope.resourceId, scope]));
 	const effects: AlchemyCompositeEffect[] = [];
 	const sourceClaims: AlchemySourceClaim[] = [];
 	const sourceBindings: AlchemySourceBinding[] = [];
+	const runtimeEffects: CapturedAlchemyRuntimeEffect[] = [];
 	const historicalResources: AlchemyHistoricalResource[] = [];
 	const priorStateChecks: Array<() => boolean> = [];
 	const historicalStates: {
@@ -1012,7 +1046,7 @@ function inspectUnverified(
 			runner: fingerprint,
 		};
 	});
-	const resources = rows.map((row) => {
+	const resources = rows.map((row, rowIndex) => {
 		const scope = scopeByName.get(row.fqn);
 		if (
 			scope === undefined ||
@@ -1367,10 +1401,39 @@ function inspectUnverified(
 				state,
 			});
 		}
+		if (references.has(node.resource))
+			throw inspectionFailure(
+				"PLAN_UNINSPECTABLE",
+				"a resource conflicts with an attested runtime effect",
+			);
 		references.set(node.resource, {
 			resourceId: scope.resourceId,
 			resourceType: scope.resourceType,
 		});
+		const registeredEffects = alchemyRuntimeEffectsFor(node.resource);
+		for (const runtimeEffect of registeredEffects) {
+			if (
+				!source ||
+				runtimeEffect.claim.source !== source.claim ||
+				guard === undefined ||
+				references.has(runtimeEffect.claim.effect) ||
+				(verifySourceCallbacks && !runtimeEffect.verify())
+			)
+				throw inspectionFailure(
+					"SOURCE_FENCE_UNVERIFIED",
+					"an attested runtime effect is missing, duplicated or unavailable",
+				);
+			references.set(runtimeEffect.claim.effect, {
+				resourceId: row.fqn,
+				resourceType: row.resourceType,
+				runtimeEffect: {
+					row: rowIndex,
+					path: runtimeEffect.claim.path,
+					fingerprint: runtimeEffect.claim.fingerprint,
+				},
+			});
+			appendOwnData(runtimeEffects, runtimeEffect);
+		}
 		if (node.resource.Type.startsWith("Command.")) {
 			if (!allowEffects)
 				throw inspectionFailure(
@@ -1487,6 +1550,8 @@ function inspectUnverified(
 					return false;
 				}
 			}
+			for (const runtimeEffect of runtimeEffects)
+				if (!runtimeEffect.verify()) return false;
 			return true;
 		},
 	};
