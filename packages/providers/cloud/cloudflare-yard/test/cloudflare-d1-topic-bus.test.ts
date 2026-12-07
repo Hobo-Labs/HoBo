@@ -7,6 +7,10 @@ import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import {
+	createDurableMessagingLifecycle,
+	createDurableMessagingLimitsGrant,
+} from "@hobo/runtime-core/durable-messaging-host";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
@@ -14,13 +18,24 @@ import * as Effect from "effect/Effect";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
+import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import { cloudflareBindleMappers } from "../src/cloudflare.js";
+import { createCloudflareD1QueueStore } from "../src/cloudflare-d1-queue.js";
 import {
 	cloudflareD1TopicBusesMapper,
 	cloudflareD1TopicBusMapper,
 	withCloudflareD1TopicBus,
 	withCloudflareD1TopicBuses,
 } from "../src/cloudflare-d1-topic-bus.js";
-import { createCloudflareD1TopicBusPort } from "../src/cloudflare-d1-topic-bus-runtime.js";
+import {
+	createCloudflareD1TopicBusPort,
+	createCloudflareD1TopicWorkerHost,
+} from "../src/cloudflare-d1-topic-bus-runtime.js";
+import {
+	bindleCloudflareWorker,
+	cloudflareBindings,
+} from "../src/cloudflare-runtime.js";
+import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-topic-app.js";
 
 const options = {
 	assessRequirements: () => ({ status: "supported" as const }),
@@ -74,6 +89,279 @@ it("maps a bounded topic bus to one primary-read Alchemy D1 database", async () 
 		),
 	).toThrow("must match all declared topics");
 });
+
+it("binds an isolated topic bus to a Worker and revokes it after the request", async () => {
+	let retained:
+		| ReturnType<ReturnType<typeof cloudflareBindings>["topic"]>
+		| undefined;
+	const app = bindle("shop", (b) => {
+		const orders = b.topic().allow("publish", "subscribe");
+		const dead = b.topic().allow("publish");
+		return {
+			orders,
+			dead,
+			web: b
+				.web((context) => async () => {
+					retained = cloudflareBindings(context).topic("orders");
+					const result = await retained.publish({
+						operation: { id: "v1.10000.abcdefghijklmn01", expiresAtMs: 10000n },
+						message: {
+							id: "order",
+							subject: "created",
+							payload: new Uint8Array([1]),
+							attributes: [],
+						},
+					});
+					const subscription = await retained.ensureSubscription({
+						operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
+						consumerGroup: "workers",
+						maxDeliveryAttempts: 1,
+						startAt: "earliest",
+					});
+					const received = await retained.consume({
+						operation: { id: "v1.10000.abcdefghijklmn03", expiresAtMs: 10000n },
+						consumerGroup: "workers",
+						maxMessages: 1,
+						visibilityTimeoutMs: 10n,
+					});
+					return Response.json({
+						tag: result.tag,
+						subscription: subscription.tag,
+						received: received.tag,
+						count: received.tag === "committed" ? received.val.length : -1,
+					});
+				})
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(orders, dead),
+		};
+	});
+	const selected = withCloudflareD1TopicBus(app, ["orders", "dead"]);
+	expect(() => bindleCloudflareWorker(selected, "web")).toThrow(
+		"explicit topic host",
+	);
+	const incomplete = bindle("shop", (b) => {
+		const orders = b.topic().allow("publish");
+		const dead = b.topic().allow("publish");
+		return {
+			orders,
+			dead,
+			web: b
+				.web(() => async () => new Response("ok"))
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(orders),
+		};
+	});
+	expect(() =>
+		bindleCloudflareWorker(
+			withCloudflareD1TopicBus(incomplete, ["orders", "dead"]),
+			"web",
+		),
+	).toThrow("all topic bus members");
+	const simulator = new Miniflare({
+		compatibilityDate: "2026-01-01",
+		modules: true,
+		script: "export default { fetch() { return new Response('ok'); } }",
+		d1Databases: { DB: "topic", OTHER: "other" },
+	});
+	try {
+		const database = await simulator.getD1Database("DB");
+		const other = await simulator.getD1Database("OTHER");
+		const environment = { HOBO_RESOURCE_0: database };
+		let swapOnDisclosure = false;
+		let busKey = "topics";
+		const host = createCloudflareD1TopicWorkerHost({
+			bus: {
+				scope: { tenant: "tenant", instance: "shop" },
+				semanticDigest: `sha256:${"a".repeat(64)}`,
+				now: () => 1000,
+				authorize: () => true,
+			},
+			busKey: () => busKey,
+			subscriptions: (name) =>
+				name === "orders"
+					? [{ consumerGroup: "workers", deadLetterTopic: "dead" }]
+					: [],
+			host: {
+				lifecycle: createDurableMessagingLifecycle({ maxInFlight: 1 }),
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				verify: (claim) => {
+					if (
+						swapOnDisclosure &&
+						claim.request.method === "publish" &&
+						claim.request.phase === "disclose"
+					)
+						environment.HOBO_RESOURCE_0 = other;
+					return claim.database === database && claim.busKey === "topics";
+				},
+			},
+		});
+		const otherBus = createCloudflareD1TopicWorkerHost({
+			bus: {
+				scope: { tenant: "tenant", instance: "shop" },
+				semanticDigest: `sha256:${"a".repeat(64)}`,
+				now: () => 1000,
+				authorize: () => true,
+			},
+			busKey: () => "topics",
+			subscriptions: (name) =>
+				name === "orders"
+					? [{ consumerGroup: "workers", deadLetterTopic: "outside" }]
+					: [],
+			host: {
+				lifecycle: createDurableMessagingLifecycle(),
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				verify: () => true,
+			},
+		});
+		expect(() =>
+			otherBus.createTopicScope({
+				database,
+				bindleName: "shop",
+				applicationName: "web",
+				current: () => true,
+				bindings: [
+					{ name: "dead", allow: ["publish"] },
+					{ name: "orders", allow: ["publish", "subscribe"] },
+				],
+			}),
+		).toThrow("scope_topic_mismatch");
+		expect(
+			await createCloudflareD1QueueStore({
+				database,
+				queueKey: "topics",
+			}).load(),
+		).toMatchObject({ status: "missing" });
+		const worker = bindleCloudflareWorker(selected, "web", host);
+		const response = await worker.fetch(
+			new Request("https://app.test"),
+			environment,
+		);
+		expect(await response.json()).toEqual({
+			tag: "committed",
+			subscription: "committed",
+			received: "committed",
+			count: 1,
+		});
+		expect(
+			await retained?.publish({
+				operation: { id: "v1.10000.abcdefghijklmn02", expiresAtMs: 10000n },
+				message: {
+					id: "later",
+					subject: "created",
+					payload: new Uint8Array([2]),
+					attributes: [],
+				},
+			}),
+		).toMatchObject({ tag: "unknown" });
+		swapOnDisclosure = true;
+		const changed = await worker.fetch(
+			new Request("https://app.test"),
+			environment,
+		);
+		expect(await changed.json()).toEqual({
+			tag: "unknown",
+			subscription: "unknown",
+			received: "unknown",
+			count: -1,
+		});
+		swapOnDisclosure = false;
+		await expect(
+			worker.fetch(new Request("https://app.test"), {
+				HOBO_RESOURCE_0: other,
+				HOBO_RESOURCE_1: other,
+			}),
+		).rejects.toThrow("binding_changed");
+		busKey = "changed";
+		await expect(
+			worker.fetch(new Request("https://app.test"), {
+				HOBO_RESOURCE_0: database,
+			}),
+		).rejects.toThrow("binding_changed");
+	} finally {
+		await simulator.dispose();
+	}
+}, 120_000);
+
+it("maps and runs a Worker with its Alchemy topic database in workerd", async () => {
+	const directory = await mkdtemp(
+		join(tmpdir(), "hobo-d1-topic-bound-worker-"),
+	);
+	let simulator: Miniflare | undefined;
+	try {
+		const main = fileURLToPath(
+			new URL("./fixtures/cloudflare-d1-worker-topic-app.ts", import.meta.url),
+		);
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(
+				workerApplication,
+				{
+					...cloudflareBindleMappers({
+						workerModules: { web: main },
+						sourceFence: {
+							sourceDigest: `sha256:${"a".repeat(64)}`,
+							environmentDigest: `sha256:${"b".repeat(64)}`,
+							proofRef: "test:worker-topic",
+							verify: () => true,
+						},
+					}),
+					topic: cloudflareD1TopicBusMapper(["dead", "orders"]),
+				},
+				options,
+			).pipe(
+				Effect.provideService(StackContext, {
+					name: "shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		);
+		const database = mapped.primary.dead;
+		expect(mapped.primary.orders).toBe(database);
+		expect(database).toMatchObject({ Type: "Cloudflare.D1Database" });
+		expect(mapped.primary.web).toMatchObject({
+			Type: "Cloudflare.Worker",
+			Props: {
+				env: { HOBO_RESOURCE_0: database },
+				compatibility: { date: "2026-01-01", flags: ["nodejs_compat"] },
+			},
+		});
+		if (!database?.FQN) throw new Error("mapped database missing");
+		await Effect.runPromise(
+			Bundle.build(
+				{
+					input: main,
+					platform: "node",
+					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
+					plugins: [],
+				},
+				{
+					dir: directory,
+					format: "esm",
+					entryFileNames: "main.js",
+					codeSplitting: false,
+				},
+			),
+		);
+		simulator = new Miniflare({
+			compatibilityDate: "2026-01-01",
+			compatibilityFlags: ["nodejs_compat"],
+			modules: true,
+			script: await readFile(join(directory, "main.js"), "utf8"),
+			d1Databases: { HOBO_RESOURCE_0: database.FQN },
+		});
+		expect(
+			await (await simulator.dispatchFetch("http://test/")).json(),
+		).toEqual({ tag: "committed" });
+		expect(
+			await (await simulator.dispatchFetch("http://test/")).json(),
+		).toEqual({ tag: "committed" });
+	} finally {
+		await simulator?.dispose();
+		await rm(directory, { recursive: true, force: true });
+	}
+}, 120_000);
 
 it("preserves shared topic identity inside an Alchemy namespace", async () => {
 	const app = bindle("shop", (b) => ({ orders: b.topic(), dead: b.topic() }));

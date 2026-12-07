@@ -61,6 +61,18 @@ export default { async fetch() {
 			{ type: "ESModule", path: "app.js", contents: entry },
 			{
 				type: "ESModule",
+				path: "@hobo/runtime-core/bindle-bucket-host",
+				contents:
+					"export function createBindleBucketScopeFromWit() { throw Error('unused'); }",
+			},
+			{
+				type: "ESModule",
+				path: "@hobo/runtime-core/bindle-kv-host",
+				contents:
+					"export function createBindleKvScopeFromWit() { throw Error('unused'); }",
+			},
+			{
+				type: "ESModule",
 				path: "cloudflare-kv-wit.js",
 				contents:
 					"export function createCloudflareKvWitHost() { throw Error('unused'); }",
