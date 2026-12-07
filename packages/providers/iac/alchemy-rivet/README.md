@@ -720,7 +720,7 @@ resource dependencies. A source for one HTTP kind does not authorize another.
 `describeRivetPrimitiveSupport(catalog, mappers)` also explains every missing
 primitive, including why a Rivet DurableStream is not a HoBo topic and why the
 standalone JSON queue does not satisfy the byte-and-attribute queue port. When a
-verified WIT queue mapping is supplied by `@hobo/alchemy-rivet`, pass that exact
+verified WIT queue mapping is supplied by `@hobo/iac-alchemy-rivet`, pass that exact
 mapper set to the report to see its operations and limitations.
 
 ```ts
