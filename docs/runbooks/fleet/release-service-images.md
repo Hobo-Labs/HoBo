@@ -29,7 +29,8 @@ workflow to this description.
    takes `HOBO_TOOLCHAIN_IMAGE`, `HOBO_RELEASE_VERSION` and
    `HOBO_RELEASE_REVISION`, and all three stay inside the release OCI
    assembler's subset ([`docs/release/pipelines.md`](../../release/pipelines.md)),
-   so each is assembled from the toolchain image without `docker build`.
+   so each is assembled without `docker build` on the `hobo-runtime` base
+   (distroless, busybox and Node; authority and witness 326 MB, relay 232 MB).
 3. Each image is exported as an OCI image layout and promoted as release
    Freight through `hobo deploy`, like the train's other images. The
    realizer is the only thing that pushes; the job never runs `docker push`.
