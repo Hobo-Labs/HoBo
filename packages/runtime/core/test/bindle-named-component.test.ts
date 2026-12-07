@@ -187,6 +187,13 @@ it("rejects wrong kinds, reused hosts, malformed names and unbound imports", asy
 		expect(() =>
 			// oxlint-disable-next-line anti-slop/no-reflect-apply
 			Reflect.apply(instantiateNamedBindleAsync, undefined, [
+				{ first: { kind: "x".repeat(1000), host: first } },
+				options,
+			]),
+		).toThrow("invalid_component");
+		expect(() =>
+			// oxlint-disable-next-line anti-slop/no-reflect-apply
+			Reflect.apply(instantiateNamedBindleAsync, undefined, [
 				{ first: { kind: "job", host: scheduler } },
 				options,
 			]),
