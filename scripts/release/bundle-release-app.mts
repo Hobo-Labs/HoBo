@@ -447,7 +447,7 @@ export async function bundleReleaseApp(
 		for (const dir of bundledPackageDirs(result.metafile))
 			copyBesideBundle(fullApp, appDir, dir, bundled);
 		for (const entry of readdirSync(fullApp))
-			if (entry !== "node_modules" && entry !== "dist")
+			if (!["node_modules", "dist", "pnpm-lock.yaml"].includes(entry))
 				cpSync(join(fullApp, entry), join(appDir, entry), {
 					recursive: true,
 					verbatimSymlinks: true,

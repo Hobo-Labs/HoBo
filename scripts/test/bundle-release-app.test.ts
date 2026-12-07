@@ -61,6 +61,7 @@ function deployedApp(): string {
 	const app = join(root, "app");
 	write(join(app, "package.json"), '{"name":"app","type":"module"}');
 	write(join(app, "wit", "world.wit"), "package app:world;\n");
+	write(join(app, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
 	write(
 		join(app, "dist", "bin", "app.js"),
 		[
@@ -155,6 +156,7 @@ describe("bundleReleaseApp", () => {
 		expect(existsSync(join(store, "unused@1.0.0"))).toBe(false);
 		expect(existsSync(join(app, "node_modules", ".bin", "kept"))).toBe(true);
 		expect(existsSync(join(app, "node_modules", ".bin", "unused"))).toBe(false);
+		expect(existsSync(join(app, "pnpm-lock.yaml"))).toBe(false);
 		expect(
 			existsSync(
 				join(store, "greeter@1.0.0", "node_modules", "greeter", "greeting.txt"),
