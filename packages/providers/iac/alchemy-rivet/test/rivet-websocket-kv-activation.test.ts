@@ -5,7 +5,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it, vi } from "vitest";
 import { startRivetWebSocketKvActivation } from "../src/rivet-websocket-kv-activation.js";
-import { createRivetWebSocketKvDurableObject } from "../src/rivet-websocket-kv-durable-object.js";
+import { createRivetWebSocketBindleMapper } from "../src/rivet-websocket-bindle-mapper.js";
+import {
+	createRivetWebSocketKvDurableObject,
+	inspectRivetWebSocketDurableObject,
+} from "../src/rivet-websocket-durable-object.js";
 
 function options(extra = false) {
 	const definition = bindle("chat", (b) => {
@@ -83,6 +87,28 @@ it("creates a native Alchemy class with both ports and snapshots configuration",
 	expect(
 		Object.getOwnPropertyDescriptor(object, PlatformDeclaration)?.value,
 	).toBeDefined();
+	expect(inspectRivetWebSocketDurableObject(object)).toMatchObject({
+		kind: "websocket-kv",
+		kv: {
+			resourceName: "store",
+			namespace: "chat:store",
+			allow: ["get", "set"],
+		},
+	});
+	expect(() =>
+		createRivetWebSocketBindleMapper({
+			object,
+			definition: input.definition,
+			sourceFence: {
+				sourceDigest: `sha256:${"a".repeat(64)}`,
+				environmentDigest: `sha256:${"b".repeat(64)}`,
+				proofRef: "host:source",
+				verify: () => true,
+			},
+			resourceTypes: ["Rivet.DurableObject"],
+			verifyBinding: () => true,
+		}),
+	).toThrow("RIVET_SOURCE_INVALID");
 });
 
 it("rejects accessor-backed activation settings without invoking them", () => {

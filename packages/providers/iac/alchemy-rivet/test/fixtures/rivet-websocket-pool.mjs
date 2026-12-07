@@ -7,8 +7,10 @@ import { PoolHost } from "@alchemy.run/rivet/Host";
 import { bindle, sessionReplay } from "@hobo/bindles";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { createRivetWebSocketDurableObject } from "../../src/rivet-websocket-durable-object.js";
-import { createRivetWebSocketKvDurableObject } from "../../src/rivet-websocket-kv-durable-object.js";
+import {
+	createRivetWebSocketDurableObject,
+	createRivetWebSocketKvDurableObject,
+} from "../../src/rivet-websocket-durable-object.js";
 
 const require = createRequire(import.meta.url);
 const root = dirname(require.resolve("@alchemy.run/rivet/package.json"));

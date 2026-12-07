@@ -128,6 +128,7 @@ export function createRivetWebSocketBindleMapper<
 	const identity = inspectRivetWebSocketDurableObject(object);
 	if (
 		!identity ||
+		identity.kind !== "websocket" ||
 		identity.id !== identity.applicationName ||
 		!Effect.isEffect(identity.declaration)
 	)
