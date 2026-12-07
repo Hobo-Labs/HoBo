@@ -27,6 +27,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   fleet-verify:
     name: Fleet outcomes (fleet:verify)
@@ -120,6 +121,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   fleet-integration-tests:
     name: Fleet integration tests

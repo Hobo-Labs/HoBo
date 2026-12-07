@@ -42,6 +42,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   ci-health:
     name: CI health
@@ -92,6 +93,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   routing-slip-probe:
     name: Routing slip transport
