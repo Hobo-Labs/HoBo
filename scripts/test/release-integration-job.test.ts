@@ -17,6 +17,7 @@ import {
 	asText,
 	type JsonValue,
 } from "../ci/attestation.mts";
+import { HOSTED_RELAY_LABELS } from "../checks/lint-actions.ts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
@@ -274,13 +275,10 @@ describe("release integration pull-request and merge-queue lane", () => {
 			"${{ !cancelled() && needs.relay-release-hobo-integration.result == 'success' }}",
 		);
 		assert.equal(entry.needs[0], "relay-release-hobo-integration");
-		assert.deepEqual(job(train, "relay-release-hobo-integration").with, {
-			blacksmith: "blacksmith-2vcpu-ubuntu-2404",
-			depot: "depot-ubuntu-24.04",
-			starsling: "starsling-ubuntu-24.04-2",
-			latchkey: "latchkey-small",
-			groundbox: "groundbox-2vcpu",
-		});
+		assert.deepEqual(
+			job(train, "relay-release-hobo-integration").with,
+			Object.fromEntries(HOSTED_RELAY_LABELS),
+		);
 		assert.equal(entry.timeout, 40);
 		assert.deepEqual(entry.shards, []);
 		const build = namedStep(entry, "Build HoBo integration dependencies");
