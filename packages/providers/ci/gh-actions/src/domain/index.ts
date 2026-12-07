@@ -6,6 +6,7 @@ export {
 	AcquireGhMachineSlot,
 	ConnectGhMachine,
 	GhMachineConnected,
+	GhHostedLabelAdvertised,
 	GhMachineNotFound,
 	GhMachinePaused,
 	GhMachinePool,
