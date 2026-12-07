@@ -278,6 +278,10 @@ jobs:
         run: |
           node --experimental-strip-types scripts/checks/iac-models.ts
           node --experimental-strip-types packages/economics/broker/model/check-catalog-pricing.mts
+          node --experimental-strip-types packages/economics/broker/model/check-quoted-catalog.mts
+          node --experimental-strip-types packages/economics/broker/model/check-yard-unpriced-quote.mts
+          node --experimental-strip-types packages/economics/broker/model/check-yard-quote-enumeration.mts
+          node --experimental-strip-types packages/economics/broker/model/check-yard-quote-search.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts

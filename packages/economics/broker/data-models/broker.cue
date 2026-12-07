@@ -1,6 +1,9 @@
 package data_models
 
-import "list"
+import (
+	"list"
+	"strings"
+)
 
 #ScopeKind: "bindle" | "camp" | "yard" | "junction"
 
@@ -186,9 +189,24 @@ import "list"
 	provider_id:    string & !=""
 	definition_id:  string & !=""
 	region:         string & !=""
-	sku:            string & !=""
-	unit:           string & !=""
-	marginal_price: string & !=""
+	sku:            string
+	unit:           string & !="" & strings.MaxRunes(128)
+	marginal_price: string
+	pricing_status: "unknown" | "estimate" | "verified-zero"
+	if pricing_status == "unknown" {
+		marginal_price: ""
+	}
+	if pricing_status != "unknown" {
+		sku:            string & !=""
+		unit:           !~"(?i)^[\\s\\p{Z}\\x{FEFF}]*unknown[\\s\\p{Z}\\x{FEFF}]*$"
+		marginal_price: string & strings.MaxRunes(128) & =~"^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+	}
+	if pricing_status == "verified-zero" {
+		marginal_price: =~"^0(\\.0+)?$"
+	}
+	if pricing_status == "estimate" {
+		marginal_price: !~"^0(\\.0+)?$"
+	}
 }
 
 #ResolutionReceipt: {
@@ -199,12 +217,19 @@ import "list"
 	policy_hash:         string & =~"^sha256:"
 	placement_policy_id: string & !=""
 	placements: [...#PlacementDecision] & [_, ...]
-	station_id?: string
-	rail_hash?:  string
+	station_id?:             string
+	rail_hash?:              string
 	guest?:                  #GuestResolutionEvidence
 	quote_hash?:             string & =~"^sha256:"
 	pricing_binding_digest?: string & =~"^sha256:"
 	authorized_usd?:         number & >=0
+	for placement in placements {
+		if placement.pricing_status == "unknown" {
+			quote_hash:             string & =~"^sha256:"
+			pricing_binding_digest: string & =~"^sha256:"
+			authorized_usd:         number & >=0
+		}
+	}
 }
 
 #RejectionPlane: "policy" | "contracts" | "billing" | "placement" | "connectors" | "residency"
