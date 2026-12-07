@@ -182,7 +182,9 @@ mise --locked oci build -o "${oci_dir}" --from "${endpoint}/${base_image}:local"
 
 echo "Loading image into Docker as ${candidate}"
 # The classic image store's `docker load` reads only docker-save archives, not an OCI layout.
-if command -v skopeo >/dev/null 2>&1; then
+if node --no-warnings scripts/ci/load-worker-oci-layout.mts "${oci_dir}" "${base_image}:local" "${candidate}"; then
+  echo "Loaded only the layers ${base_image}:local does not already hold"
+elif command -v skopeo >/dev/null 2>&1; then
   # Not skopeo's docker-daemon: transport, whose client pins Docker API 1.22; current
   # daemons refuse anything below 1.24.
   archive_dir="$(mktemp -d)"
