@@ -455,6 +455,12 @@ test("package tests are delegated to import-graph test selection", () => {
 	);
 });
 
+test("a workspace's Vitest config change runs that workspace's tests", () => {
+	const result = plan(["packages/cd/core/vitest.config.ts"]);
+
+	assert.equal(selectsWorkspaceTests(result, "packages/cd/core"), true);
+});
+
 test("case-collision helper reports tracked paths that differ only by case", () => {
 	assert.deepEqual(
 		findCaseCollisions([

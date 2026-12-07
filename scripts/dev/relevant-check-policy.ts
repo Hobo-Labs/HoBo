@@ -55,6 +55,7 @@ function workspaceTestRelevant(file: string) {
 			relative,
 		) ||
 		/^(package|tsconfig(?:\.[^.]+)?)\.json$/u.test(relative) ||
+		/^(?:vitest|vite)\.config\.[cm]?[jt]s$/u.test(relative) ||
 		/^(pnpm-lock\.yaml|turbo\.json)$/u.test(relative) ||
 		/\.(?:proto|cue|pact\.json)$/u.test(relative)
 	);
