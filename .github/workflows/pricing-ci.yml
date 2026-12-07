@@ -238,6 +238,8 @@ jobs:
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-document.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-document-plan.test.ts
       - name: Exercise composed Cloudflare Worker bindings and budgets
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-composed-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-composition.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-financial.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-http-workerd-compat.test.ts
+      - name: Exercise Cloudflare schedule mappings in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule-plan.test.ts
 
   relay-pricing-models:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
@@ -290,6 +292,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts

@@ -147,3 +147,14 @@ provisioned separately. The host verifies physical database identity and grants;
 request scopes are revoked when the handler settles. Shared capacity remains
 reserved until in-flight work settles, including after timeouts. The composed
 workerd tests exercise queue, topic, document and pricing behavior together.
+
+`cloudflareStaticScheduleMapper` from `@hobo/yard-cloudflare/static-schedule`
+maps a static schedule to an Alchemy Worker cron. The schedule declares a
+cadence and depends on exactly one HTTP Worker. Supply the scheduled module
+path, a source fence and a synchronous target verifier. Alchemy binds the
+selected Worker as `HOBO_SCHEDULE_TARGET` for the scheduled module. The host
+must attest and fence the module and target through deployment and handle
+repeated or missed events. Cron uses UTC, with numeric, wildcard or step values
+for minute, hour and month and wildcard day and weekday fields. Dynamic
+registration and the scheduler runtime port remain unsupported. A
+supplied pricing model must cover both Workers and scheduled invocations.
