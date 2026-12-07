@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import {
 	type BuildSteps,
 	dependencyClosure,
+	inlineScripts,
 	parseArgs,
 	parseBuildScript,
 	planBuild,
@@ -79,18 +80,40 @@ describe("parseBuildScript", () => {
 });
 
 describe("withLifecycle", () => {
-	it("wraps the build with prebuild and postbuild scripts", () => {
+	it("wraps the build with prebuild and postbuild scripts, inlined", () => {
 		assert.deepEqual(
 			withLifecycle(parseBuildScript("tsrs -p tsconfig.json"), {
-				prebuild: "x",
+				prebuild: "pnpm run gen && node b.mjs",
+				gen: "node a.mjs",
 				postbuild: "y",
 			}),
 			{
-				pre: ["pnpm run prebuild"],
+				pre: ["node a.mjs", "node b.mjs"],
 				configs: ["tsconfig.json"],
-				post: ["pnpm run postbuild"],
+				post: ["y"],
 			},
 		);
+	});
+});
+
+describe("inlineScripts", () => {
+	it("expands pnpm run steps into the package's own scripts", () => {
+		assert.deepEqual(
+			inlineScripts("pnpm run a && astro build", {
+				a: "pnpm run b && node a.mjs",
+				b: "node b.mjs",
+			}),
+			["node b.mjs", "node a.mjs", "astro build"],
+		);
+	});
+
+	it("keeps unknown or recursive scripts as pnpm runs", () => {
+		assert.deepEqual(inlineScripts("pnpm run missing", {}), [
+			"pnpm run missing",
+		]);
+		assert.deepEqual(inlineScripts("pnpm run a", { a: "pnpm run a" }), [
+			"pnpm run a",
+		]);
 	});
 });
 
