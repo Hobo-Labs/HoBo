@@ -78,8 +78,3 @@ void main().catch((error: Error) => {
 });
 
 export const DEFAULT_WIT = join(PACKAGE_ROOT, "wit", "hobo-sdk.wit");
-export const DEFAULT_ARTIFACT = join(
-	PACKAGE_ROOT,
-	"fixtures",
-	"golden-component.imports-exports.json",
-);
