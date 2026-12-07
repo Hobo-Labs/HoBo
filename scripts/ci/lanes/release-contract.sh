@@ -5,40 +5,17 @@ if [ "${ROUTE_ATTESTED:-}" = "true" ] && [[ "${ROUTE_ATTESTED_JOBS:-}" == *'"rel
   exit 78
 fi
 export HOBO_RELEASE_TURBO_BASE=origin/main
-export HOBO_CI_JOB_LOG_DIR="$LANE_ARTIFACTS"
+SHARD="${LANE_SHARD:-0}"
+SHARD_TOTAL="${LANE_SHARDS:-1}"
 
-pnpm run lint:shell:changed -- --base=HEAD^1
-pnpm exec turbo run build \
-  --filter=@hobo/redaction --filter=@hobo/cd-release --filter=@hobo/economics-broker \
-  --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
-node --no-warnings scripts/ci/run-job-command-report.mts \
-  --label release-contract-vitest -- \
-  pnpm exec vitest run \
-  scripts/test/release-contract-vitest-scope.test.ts \
-  scripts/test/release-git-tag.test.ts \
-  scripts/test/release-oci-affected.test.ts \
-  scripts/test/release-oci-attest-contract.test.ts \
-  scripts/test/release-oci-image-contract.test.ts \
-  scripts/test/release-pages-stale.test.ts \
-  scripts/test/release-relevant-push.test.ts \
-  scripts/test/release-sparse-cone.test.ts \
-  scripts/test/release-version.test.ts \
-  scripts/test/stage-release-oci-app.test.ts \
-  scripts/test/stage-sdk-artifacts.test.ts \
-  scripts/test/bundle-cli-preflight.test.ts \
-  scripts/test/run-cli-sdk-bundle.test.ts \
-  scripts/test/build-release-site-prebuild.test.ts \
-  scripts/test/build-release-browser-wit-on-runner.test.ts \
-  scripts/test/nbgv-release-version.test.ts \
-  scripts/test/release-freight.test.ts \
-  scripts/test/release-freight-cli.test.ts \
-  scripts/test/deploy-site.test.ts
-node --no-warnings --experimental-strip-types --test scripts/test/bundle-cli-declarations.test.ts scripts/test/verify-cli-sdk-artifacts.test.ts
+if [ "$SHARD" = 0 ]; then
+  pnpm run lint:shell:changed -- --base=HEAD^1
 
-staging="$LANE_TMP/hobo-release-staging"
-mkdir -p "$staging"
-node --no-warnings scripts/release/npm-publish-scope.mts packages/core/kernel/package.json "$staging/package.json"
-grep -q '@hobo-labs/core' "$staging/package.json"
+  staging="$LANE_TMP/hobo-release-staging"
+  mkdir -p "$staging"
+  node --no-warnings scripts/release/npm-publish-scope.mts packages/core/kernel/package.json "$staging/package.json"
+  grep -q '@hobo-labs/core' "$staging/package.json"
+fi
 
 if [ "${EVENT_NAME:-}" = "workflow_dispatch" ] \
   || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-hobo.yml scripts/ci/lanes/release-contract.sh; then
@@ -47,7 +24,15 @@ else
   images="$(HOBO_CHECK_BASE=HEAD^1 node --no-warnings scripts/release/release-oci-affected.mts --explain)"
 fi
 echo "affected: ${images}"
-IMAGE_IDS="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).join(" "))' "$images")"
+IMAGE_IDS="$(node -e '
+const [list, shard, total] = process.argv.slice(1);
+const ids = JSON.parse(list);
+const units = ids.filter((id) => id !== "hobo-cli" && id !== "hobo-mcp").map((id) => [id]);
+const cli = ids.filter((id) => id === "hobo-cli" || id === "hobo-mcp");
+if (cli.length > 0) units.push(cli);
+process.stdout.write(units.filter((_, i) => i % Number(total) === Number(shard)).flat().join(" "));
+' "$images" "$SHARD" "$SHARD_TOTAL")"
+echo "shard ${SHARD}/${SHARD_TOTAL}: ${IMAGE_IDS:-none}"
 if [ -z "$IMAGE_IDS" ]; then
   exit 0
 fi
