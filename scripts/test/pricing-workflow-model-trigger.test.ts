@@ -393,10 +393,18 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			);
 	}
 	const jobs = asObject(workflow.jobs);
-	const routeStep = asList(asObject(jobs?.route)?.steps)?.find(
-		(step) => asText(asObject(step)?.uses) === "./.github/actions/route-runner",
+	assert.equal(jobs?.route, undefined);
+	const relay = asObject(jobs?.["relay-pricing-gate"]);
+	assert.match(
+		asText(relay?.uses) ?? "",
+		/^relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/u,
 	);
-	assert.equal(asText(asObject(asObject(routeStep)?.with)?.route), "github");
+	const gate = asObject(jobs?.["pricing-gate"]);
+	assert.deepEqual(asList(gate?.needs), ["relay-pricing-gate"]);
+	assert.equal(
+		asText(gate?.["runs-on"]),
+		"${{ needs.relay-pricing-gate.outputs.runner }}",
+	);
 	const pricingSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
 	assert.ok(
 		pricingSteps?.some((step) =>
@@ -454,14 +462,15 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"Alchemy integration prerequisites must build before the test",
 	);
 	const simulatorJob = asObject(jobs?.["aws-emulator"]);
-	assert.deepEqual(asList(simulatorJob?.needs), [
-		"relay-aws-emulator",
-		"route",
-	]);
-	assert.equal(asText(asObject(jobs?.["relay-aws-emulator"])?.needs), "route");
+	assert.deepEqual(asList(simulatorJob?.needs), ["relay-aws-emulator"]);
+	assert.equal(asObject(jobs?.["relay-aws-emulator"])?.needs, undefined);
+	assert.equal(
+		asText(simulatorJob?.if),
+		"${{ !cancelled() && needs.relay-aws-emulator.result == 'success' }}",
+	);
 	assert.equal(
 		asText(simulatorJob?.["runs-on"]),
-		"${{ github.event_name == 'merge_group' && 'ubuntu-26.04' || needs.relay-aws-emulator.result == 'success' && needs.relay-aws-emulator.outputs.runner || 'ubuntu-24.04' }}",
+		"${{ needs.relay-aws-emulator.outputs.runner }}",
 	);
 	const simulatorSteps = asList(simulatorJob?.steps);
 	const checkout = simulatorSteps?.find((step) =>
