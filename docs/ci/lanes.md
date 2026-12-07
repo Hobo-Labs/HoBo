@@ -37,6 +37,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
   non-Turbo lanes concurrently, `turbo: true` lanes one at a time in file order. Each lane gets a
   private `LANE_TMP` and `LANE_ARTIFACTS`. Exit 78 means "not needed for this diff".
+  Each `pricing-models` shard also uses its own `LANE_TMP` as Java's temporary directory,
+  so concurrent TLC runs cannot overwrite one another's standard modules. The AWS emulator
+  runner sends both KMS and Batch scenarios to its Moto instance; official-only mode skips
+  those Moto-backed scenarios.
 - **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
   fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
   when any of its lanes fails), then reports its own result under the required check names the
