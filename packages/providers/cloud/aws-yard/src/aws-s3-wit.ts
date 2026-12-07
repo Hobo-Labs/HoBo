@@ -27,14 +27,16 @@ function field(value: unknown, key: string): unknown {
 		: undefined;
 }
 function denial(error: unknown): Denial | undefined {
-	if (!(error instanceof AwsS3Error)) return undefined;
-	if (error.code === "AWS_S3_DENIED") return "forbidden";
-	if (error.code === "AWS_S3_CAPACITY") return "capacity-exhausted";
-	if (
-		error.code === "AWS_S3_KEY_INVALID" ||
-		error.code === "AWS_S3_OBJECT_INVALID"
-	)
-		return "invalid-argument";
+	try {
+		if (!(error instanceof AwsS3Error)) return undefined;
+		if (error.code === "AWS_S3_DENIED") return "forbidden";
+		if (error.code === "AWS_S3_CAPACITY") return "capacity-exhausted";
+		if (
+			error.code === "AWS_S3_KEY_INVALID" ||
+			error.code === "AWS_S3_OBJECT_INVALID"
+		)
+			return "invalid-argument";
+	} catch {}
 	return undefined;
 }
 export function createAwsS3WitHost(store: AwsS3Store): AsyncBucketWitHost {
