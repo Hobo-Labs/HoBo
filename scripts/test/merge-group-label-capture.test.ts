@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	bindingExitCode,
+	githubHostedOnly,
 	MISBOUND_EXIT_CODE,
 	runnerBinding,
 } from "../../.github/actions/ci-runner-preflight/runner-binding.mts";
@@ -25,6 +26,32 @@ import { JOB_MATCHERS } from "../ci/pool-routing.mts";
 
 const ROOT = join(import.meta.dirname, "../..");
 const WORKFLOWS = join(ROOT, ".github/workflows");
+const MODEL = join(
+	ROOT,
+	".agents/skills/verify-ci-pool-routing/models/LabelCapture.cfg",
+);
+
+function modelSet(name: string): Set<string> {
+	const line = new RegExp(`^\\s*${name} = \\{([^}]*)\\}`, "mu").exec(
+		readFileSync(MODEL, "utf8"),
+	);
+	assert.ok(line, name);
+	return new Set(
+		[...(line[1] ?? "").matchAll(/"([^"]+)"/gu)].map((m) => m[1] ?? ""),
+	);
+}
+
+function eventLabels(event: string): Set<string> {
+	return new Set(
+		[...currentWorkflows()]
+			.filter(([, text]) => triggersOn(text, event))
+			.flatMap(([name, text]) =>
+				mergeGroupJobLabels(name, text, scenario(event)).flatMap(
+					({ labels }) => labels,
+				),
+			),
+	);
+}
 
 function routeLabels(): string[] {
 	const labels = new Set([
@@ -210,5 +237,34 @@ describe("merge-group label capture, emulated", () => {
 				mergeGroupJobLabels(name, text, scenario("pull_request")),
 			);
 		assert.ok(boxCaptures(queued, JOB_MATCHERS.local).length > 0);
+	});
+
+	it("keeps the LabelCapture model's constants equal to the code", () => {
+		const capture = modelSet("CaptureLabels");
+		const hosted = modelSet("HostedImages");
+		const selfHosted = modelSet("SelfHostedLabels");
+		assert.deepEqual(
+			[...capture].sort(),
+			[
+				...new Set(
+					Object.values(JOB_MATCHERS).flatMap((matcher) => matcher.labelsAny),
+				),
+			].sort(),
+		);
+		for (const label of hosted) assert.ok(githubHostedOnly([label]), label);
+		for (const label of selfHosted)
+			assert.ok(!githubHostedOnly([label]), label);
+		for (const [event, constant] of [
+			["merge_group", "MergeGroupRequests"],
+			["pull_request", "PullRequestRequests"],
+		] as const) {
+			const modelled = modelSet(constant);
+			const missing = [...eventLabels(event)].filter(
+				(label) => !modelled.has(label),
+			);
+			assert.deepEqual(missing, [], `${event} labels absent from ${constant}`);
+			for (const label of modelled)
+				assert.ok(hosted.has(label) || selfHosted.has(label), label);
+		}
 	});
 });
