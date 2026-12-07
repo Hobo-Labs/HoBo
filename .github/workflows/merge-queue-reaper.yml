@@ -28,6 +28,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   reaper:
     name: Cancel orphaned merge-queue runs
@@ -64,6 +65,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   reroute:
     needs: [relay-reroute]
