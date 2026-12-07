@@ -46,7 +46,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
   when any of its lanes fails), then reports its own result under the required check names the
   lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
-  `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`). It runs on `!cancelled()`, not `always()`: a run that a newer push cancels skips its gate instead of queuing it on a runner, which would hold the run's concurrency group and leave the newer run pending.
+  `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`). It runs on `!cancelled()`, not `always()`: a run that a newer push cancels skips its gate instead of queuing it on a runner, which would hold the run's concurrency group and leave the newer run pending. `Main full gate (finish)` uses the same guard.
 
 Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the route job plans the lanes, then
 `lanes` (a matrix of buckets sized to the ten-minute budget, one for most changes),
