@@ -1,10 +1,9 @@
 import { createHash } from "node:crypto";
-
+import { isJsonObject, type JsonObject, type JsonValue } from "@hobo/core/json";
 import {
 	DEPLOYMENT_PLAN_SCHEMA,
 	type DeploymentPlanAuthoring as DeploymentPlan,
 } from "@hobo/manifest-plan";
-import { isJsonObject, type JsonObject, type JsonValue } from "./json.js";
 
 export {
 	type Negotiation,

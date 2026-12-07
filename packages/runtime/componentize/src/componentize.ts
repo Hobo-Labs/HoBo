@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isJsonString, type JsonValue } from "./json.js";
+import { isJsonString, type JsonValue } from "@hobo/core/json";
 import { assertSourceDateEpoch } from "./source-date-epoch.js";
 
 export const PINNED_TOOLCHAIN = Object.freeze({

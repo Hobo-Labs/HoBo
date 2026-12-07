@@ -14,7 +14,7 @@ import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isJsonString } from "./json.js";
+import { isJsonString } from "@hobo/core/json";
 
 export type FetchHandler = (input: Request) => Response | Promise<Response>;
 

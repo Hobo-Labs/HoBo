@@ -1,7 +1,6 @@
+import { isJsonObject, isJsonString, type JsonValue } from "@hobo/core/json";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
-
 import { CLOUD_EVENTS } from "../events.js";
-import { isJsonObject, isJsonString, type JsonValue } from "../json.js";
 import type { DeploymentPlan, PlanRemediation } from "../plan-types.js";
 
 export interface DeploymentDecisionRow {

@@ -1,17 +1,17 @@
 import { Script } from "node:vm";
 import { create, toJson } from "@bufbuild/protobuf";
+import {
+	isJsonObject,
+	isJsonString,
+	type JsonObject,
+	type JsonValue,
+} from "@hobo/core/json";
 import { pascalCase } from "ts-autocode-grounding";
 import ts from "typescript";
 import {
 	type CodegenFieldSchema,
 	CodegenFieldSchemaSchema,
 } from "../_generated/project_codegen_pb.js";
-import {
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "../json.js";
 import { CodegenError } from "./types.js";
 
 function invalid(path: string, message: string): never {
