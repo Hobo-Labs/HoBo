@@ -16,7 +16,12 @@ it("refuses a canonical interface that no longer matches the pinned digest", asy
 	try {
 		await mkdir(join(directory, "src"));
 		await mkdir(join(directory, "wit/deps"), { recursive: true });
-		for (const file of ["named-bindings.ts", "index.ts", "json.ts", "wit-gen.ts"])
+		for (const file of [
+			"named-bindings.ts",
+			"index.ts",
+			"json.ts",
+			"wit-gen.ts",
+		])
 			await cp(join(root, "src", file), join(directory, "src", file));
 		await cp(join(root, "wit-lock.json"), join(directory, "wit-lock.json"));
 		await cp(
