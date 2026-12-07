@@ -13,7 +13,7 @@ it("distinguishes a native WebSocket binding from a mapped Bindle", () => {
 	expect(socket?.reason).toContain("createRivetWebSocketKvBindleMappers");
 	expect(socket?.reason).toContain("@hobo-labs/iac-alchemy-rivet");
 	expect(socket?.reason).toContain(
-		"outbound connections and session replay remain unsupported",
+		"outbound connections require an endpoint verifier and session replay remains unsupported",
 	);
 });
 
