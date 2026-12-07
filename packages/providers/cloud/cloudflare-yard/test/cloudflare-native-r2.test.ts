@@ -137,7 +137,9 @@ describe("Cloudflare R2 Bindle mapping", () => {
 		expect(report[0]?.limitations.join(" ")).toContain(
 			"async HoBo blobstore host",
 		);
-		expect(report[0]?.limitations.join(" ")).not.toContain("Synchronous WASI");
+		expect(report[0]?.limitations.join(" ")).toContain(
+			"Synchronous WASI blobstore, blob events, subscriptions, presigned URLs, ranges and multipart are unsupported.",
+		);
 		expect(() =>
 			withCloudflareR2(neutralApplication, { missing: grant }),
 		).toThrow("unknown resource");
