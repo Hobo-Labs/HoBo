@@ -7,15 +7,15 @@ import {
 	type AlchemyPrimitiveMapper,
 	type PrimitiveDeclaration,
 } from "@hobo/iac-alchemy";
-import type { Stack } from "alchemy/Stack";
 import { isResource } from "alchemy/Resource";
+import type { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
+import { isRivetAsyncResult } from "./rivet-synchronous-authority.js";
 import {
 	createNativeWebSocketMapper,
 	type RivetWebSocketMapperOptions,
 } from "./rivet-websocket-bindle-mapper.js";
 import { inspectRivetWebSocketDurableObject } from "./rivet-websocket-durable-object.js";
-import { isRivetAsyncResult } from "./rivet-synchronous-authority.js";
 
 function own(value: unknown, key: string): unknown {
 	if (typeof value !== "object" || value === null || types.isProxy(value))
@@ -261,7 +261,8 @@ export function createRivetWebSocketKvBindleMappers<
 		annotations: base.annotations,
 		bindsEntrypoint: true,
 		limitations: Object.freeze([
-			"Outbound connections and replay are unsupported; one scoped key-value port shares the class and pool.",
+			"Replay is unsupported; one scoped key-value port shares the class and pool.",
+			...(base.limitations ?? []),
 		]),
 		validateGraph,
 		validate: validateApp,
