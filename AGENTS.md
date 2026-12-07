@@ -27,6 +27,18 @@ over conflicting repository workflow guidance.
   green, the pull request may enter the merge queue. Any gate failure sends it
   back to draft for in-place fixes on the same branch; mark it ready again to
   re-run CI—do not open a new pull request to fix that branch's failing gates.
+- When the merge queue is broken, or the runners (GitHub-hosted or not) cannot
+  run GitHub Actions jobs, land the fix through the Repository-admin bypass on
+  the main ruleset and push it to main. Do not wait for its pull request's CI or
+  the merge queue, and do not ask first: the fix cannot pass through the
+  pipeline it repairs, and that is the case the bypass exists for. Leaving such a
+  fix on a pull request or in the queue is a policy violation. Run the fix's
+  related checks locally, merge it with
+  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=squash`,
+  or, when the pull request is stuck in the merge queue, push a merge commit
+  whose parents are `origin/main` and the pull request head. Commit under the
+  agent's own identity with a matching `Signed-off-by`, never as the owner. Then
+  merge main into the open pull requests so they pick up the fix.
 - When a pull request moves or removes a workspace package, check the CI scope
   with `git diff --name-only origin/main...HEAD | node scripts/ci/affected-lanes.mts --base=origin/main`.
   An output of `--filter=*` selects every workspace for build, typecheck, lint,
