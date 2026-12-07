@@ -31,6 +31,8 @@ import {
 	HostingPolicyProofSchema,
 	hostingQuoteDigest,
 	IacTargetLiabilityEvidenceSchema,
+	IacUnpricedPolicyProofSchema,
+	IacUnpricedScopeProofSchema,
 } from "../../../../economics/broker/src/index.js";
 import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.js";
 import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.js";
@@ -397,6 +399,7 @@ it.each([
 	"zero",
 	"missing",
 	"incomplete",
+	"unpriced",
 ] as const)("enforces shared-object admission with %s pricing", async (mode) => {
 	const { definition, mappers } = setup();
 	const directory = mkdtempSync(join(tmpdir(), "hobo-websocket-budget-"));
@@ -409,6 +412,11 @@ it.each([
 		path: join(directory, "budget.sqlite"),
 		now: () => now,
 		iacPricedSettlementTrust: { verify: () => false },
+		unpricedScopeTrust: {
+			verify: (proof) => proof.signature === "scope-signature",
+			isCurrent: (proof) => proof.signature === "scope-signature",
+			settlement: () => false,
+		},
 		snapshot: create(BudgetLedgerSnapshotSchema, {
 			identity: {
 				tenantId: "tenant-a",
@@ -433,6 +441,7 @@ it.each([
 	});
 	let effects = 0;
 	let reservedAtEffect = -1;
+	let unboundedAtEffect = -1;
 	try {
 		const providers = Layer.effect(
 			Providers,
@@ -443,7 +452,9 @@ it.each([
 					reconcile: () =>
 						Effect.sync(() => {
 							effects++;
-							reservedAtEffect = authority.read(now).reservedMicros;
+							const ledger = authority.read(now);
+							reservedAtEffect = ledger.reservedMicros;
+							unboundedAtEffect = ledger.unboundedExposureCount;
 							return {
 								name: "websocket",
 								pool: "pool",
@@ -513,7 +524,7 @@ it.each([
 				}),
 			}),
 		};
-		if (mode !== "missing")
+		if (mode !== "missing" && mode !== "unpriced")
 			financialOptions.pricing = {
 				modelId: "terms",
 				revision: "1",
@@ -530,6 +541,34 @@ it.each([
 						"incomplete pricing must not fall back to unpriced admission",
 					);
 				},
+			};
+		if (mode === "unpriced")
+			financialOptions.unpriced = {
+				authorize: (input) => ({
+					gate: { effect: "allow", reasons: [], events: [] },
+					proof: create(IacUnpricedPolicyProofSchema, {
+						requestDigest: input.requestDigest,
+						inventoryHash: input.inventoryHash,
+						identity: input.identity,
+						policyHash: "policy:1",
+						effect: "allow",
+						evidenceRef: "unpriced-approval:1",
+						obligationsSatisfied: true,
+						observedAt: "2026-01-01T00:00:00Z",
+						validUntil: end,
+					}),
+					scopeProof: create(IacUnpricedScopeProofSchema, {
+						identity: input.identity,
+						providerAccountIds: ["account-a"],
+						authorityRef: "scope-authority",
+						evidenceRef: "exclusive:1",
+						ownershipEpoch: "epoch:1",
+						observedAt: "2026-01-01T00:00:00Z",
+						exclusiveUntilSettled: true,
+						noSharedEntitlements: true,
+						signature: "scope-signature",
+					}),
+				}),
 			};
 		const financial = createIacFinancialServices(financialOptions);
 		const route = createDirectRoutePort({
@@ -615,10 +654,30 @@ it.each([
 			});
 			await expect(provider.apply(program)).rejects.toMatchObject({
 				code,
-				admission: { status: "denied" },
+				admission: {
+					status: "denied",
+					budget: { evaluation: "unavailable", reservation: "not-created" },
+				},
 			});
 			expect(effects).toBe(0);
 			expect(authority.read(now).reservedMicros).toBe(0);
+		} else if (mode === "unpriced") {
+			expect(assessment).toMatchObject({
+				quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
+				admissionPath: {
+					kind: "unpriced-policy",
+					budget: "bypassed-if-authorized",
+				},
+			});
+			const result = await provider.applyWithAdmission(program, "request-1");
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "bypassed", reservation: "held" },
+				reservation: { unboundedExposure: true },
+			});
+			expect(effects).toBe(1);
+			expect(reservedAtEffect).toBe(0);
+			expect(unboundedAtEffect).toBe(1);
 		} else if (mode === "priced" || mode === "zero") {
 			expect(assessment).toMatchObject({
 				quote: { ok: true },
@@ -650,6 +709,7 @@ it.each([
 			});
 			expect(effects).toBe(1);
 			expect(reservedAtEffect).toBe(1_500_000);
+			expect(unboundedAtEffect).toBe(0);
 		} else {
 			expect(assessment).toMatchObject({
 				quote: { ok: true },
@@ -657,7 +717,12 @@ it.each([
 			});
 			await expect(
 				provider.applyWithAdmission(program, "request-1"),
-			).rejects.toMatchObject({ admission: { status: "denied" } });
+			).rejects.toMatchObject({
+				admission: {
+					status: "denied",
+					budget: { evaluation: "denied", reservation: "not-created" },
+				},
+			});
 			expect(effects).toBe(0);
 			expect(authority.read(now).reservedMicros).toBe(0);
 		}
