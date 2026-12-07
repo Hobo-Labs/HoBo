@@ -388,28 +388,36 @@ output is that archive's sha256. Every release job that runs `hobo deploy`
 that digest and its revision is the commit the job checked out; anything else
 fails the job. Building the closure in each of them had run every one past the
 20-minute job limit. The npm job still builds and packs the tarballs it signs
-itself; only the CLI it promotes them with comes from the artifact.
-
-`pnpm run bundle:cli [outdir] [--install]` (`scripts/release/bundle-hobo-cli.mts`,
-default `node_modules/.cache/hobo-cli-bundle`) builds a standalone, minified `hobo` instead: esbuild bundles `hobo`, `hobo-mcp`
-and their worker scripts from the built `dist/`, mirrors each workspace
-package's data files (`patterns/`, `templates/`, `wit/`, built clients) at the
-same repository paths inside the bundle, and points every bundled module's
-`import.meta.url` at its mirrored path, so code that reads files beside itself
-finds them. It writes a `package.json` naming only what cannot be bundled
-(native addons such as esbuild, iroh and the Bitwarden SDK, plus `tsx`,
-`typescript` and the `jco` WebAssembly toolchain loaded at run time), pinned to
-the versions the workspace resolves; `--install` runs `npm install --omit=dev`
-there. Measured on Linux x64: the bundle is 36 MB (9.9 MB gzipped) and 509 MB
-with its dependencies installed, of which about 400 MB is the `jco` toolchain,
-against 3.0 GB for `pnpm --filter @hobo/cli deploy --prod`. `hobo new` and
-`hobo dev --once` run from it in a directory with no other `node_modules`. The
-release still ships the Freight archive above; the bundle is not yet wired into
-it. The
+itself; only the CLI it promotes them with comes from the artifact. The
 pull request's offline realize proof is its own `release-realize` job, which
 restores the Turbo cache, builds `@hobo/cli` and runs the realize test; the
 release PR gate requires it, so a cache miss on that build never runs the
 release contract's image builds past their limit.
+
+`pnpm run bundle:cli [outdir]` builds a standalone, minified `hobo` with
+`scripts/release/bundle-workspace-app.mts` (default output
+`node_modules/.cache/hobo-bundle/apps-cli`); `pnpm run bundle:app <package-dir>
+[outdir] --entry <dist/file.js> [--runtime <package>]` does the same for any
+workspace package. esbuild bundles the entry points and the worker scripts
+their dependency tree starts, laid out from the package's own directory so
+`dist/bin/hobo.js` stays `dist/bin/hobo.js`; other workspace packages' data
+files (`patterns/`, `templates/`, `wit/`, built clients) sit at their relative
+paths beside it, and every bundled module's `import.meta.url` points at its own
+path in the bundle, so code that reads files beside itself finds them. What
+cannot be bundled is copied from the workspace's pnpm store with its whole
+dependency tree: external native addons (esbuild, iroh, the Bitwarden SDK),
+packages a bundled module loads by name at run time
+(`createRequire(...)("typescript")`, `require.resolve("@bufbuild/buf/package.json")`,
+`tsx`, the `jco` WebAssembly toolchain) and the `--runtime` packages a tool runs
+as commands. Measured on Linux x64: the `hobo` bundle is 36 MB of code and
+545 MB with those packages, of which about 400 MB is `jco`, against 3.0 GB for
+`pnpm --filter @hobo/cli deploy --prod`; `hobo new`, `hobo dev --once` and
+`hobo doctor` run from it with no other `node_modules`. The release images
+`hobo-ci-serve` (1.2 GB deployed, 1.8 MB bundled), `hobo-fleet-authority` and
+`hobo-fleet-witness` (86 MB, 0.8 MB) and `hobo-codegen` (155 MB either way,
+nearly all of it the `buf` binary) are staged this way. `hobo-cli` and
+`hobo-mcp` still use `pnpm deploy`, because their image overlays the published
+SDK tarballs on the deployed workspace packages.
 
 1. `freight record`: the manifest names each artifact by sha256 digest, the
    release commit, the run id and the workflow as builder, and a declaration

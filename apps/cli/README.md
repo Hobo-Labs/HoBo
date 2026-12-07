@@ -559,9 +559,9 @@ when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. `test/cd-md-examples.test.ts` runs
 every CD.md example against `dist/bin/hobo.js`.
 
 **Standalone bundle.** `pnpm run bundle:cli` builds a minified, self-contained
-`hobo` (36 MB, 509 MB with the few packages that cannot be bundled installed,
-against 3.0 GB for a production install of this package); see
-[CD.md](CD.md) for how it locates data files and what it installs.
+`hobo` (36 MB of code, 545 MB with the packages that cannot be bundled, against
+3.0 GB for a production install of this package); see [CD.md](CD.md) for how it
+locates data files, what it copies, and which release images ship bundled.
 
 **`hobo ci deploy`: HoBo deploys its own CI relay.** The hosted relay
 (`apps/relay`) is a HoBo app: its Bindle is

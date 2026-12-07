@@ -25,6 +25,7 @@ import {
 	resolve,
 } from "node:path";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
+import { packageDirsByName } from "../lib/workspace-packages.mts";
 import {
 	orderedSdkTarballPaths,
 	type SdkArtifactManifest,
@@ -43,6 +44,10 @@ export type DeployStage = {
 		entrypoint: string;
 		help?: string;
 	}[];
+	readonly bundle?: {
+		readonly entries: readonly string[];
+		readonly runtime?: readonly string[];
+	};
 };
 
 type SdkStage = {
@@ -79,6 +84,10 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		packageName: "@hobo/schema-tools",
 		buildFilter: "@hobo/schema-tools...",
 		appPath: "app",
+		bundle: {
+			entries: ["dist/cli.js"],
+			runtime: ["@bufbuild/protoc-gen-es"],
+		},
 		wrappers: [
 			{
 				name: "hobo-codegen",
@@ -92,6 +101,7 @@ export const RELEASE_OCI_STAGE_SPECS = {
 		packageName: "@hobo/ci-gh-actions",
 		buildFilter: "@hobo/ci-gh-actions...",
 		appPath: "app",
+		bundle: { entries: ["dist/main.js"] },
 	},
 	"hobo-sdk": { kind: "sdk", artifactsPath: "artifacts" },
 	"hobo-site": { kind: "site", distPath: "dist", serverPath: "server.mjs" },
@@ -385,6 +395,30 @@ export function releaseOciDeployArgs(
 	];
 }
 
+export function releaseOciBundleArgs(
+	root: string,
+	packageDir: string,
+	appDir: string,
+	bundle: NonNullable<DeployStage["bundle"]>,
+): string[] {
+	return [
+		"--experimental-strip-types",
+		"--no-warnings",
+		join(root, "scripts/release/bundle-workspace-app.mts"),
+		packageDir,
+		appDir,
+		...bundle.entries.flatMap((entry) => ["--entry", entry]),
+		...(bundle.runtime ?? []).flatMap((name) => ["--runtime", name]),
+	];
+}
+
+function workspacePackageDir(root: string, packageName: string): string {
+	const directory = packageDirsByName(root).get(packageName);
+	if (directory === undefined)
+		throw new Error(`no single workspace package named ${packageName}`);
+	return directory;
+}
+
 export function deployPackage(
 	root: string,
 	stagingRoot: string,
@@ -395,16 +429,28 @@ export function deployPackage(
 ): void {
 	if (!skipBuild) turboBuild(root, [spec.buildFilter]);
 	const appDir = join(stagingRoot, spec.appPath);
-	run(
-		root,
-		"pnpm",
-		releaseOciDeployArgs(
-			spec.packageName,
-			appDir,
-			releasePnpmStore(root),
-			hardlink,
-		),
-	);
+	if (spec.bundle !== undefined && sdkArtifactsDir === undefined)
+		run(
+			root,
+			process.execPath,
+			releaseOciBundleArgs(
+				root,
+				workspacePackageDir(root, spec.packageName),
+				appDir,
+				spec.bundle,
+			),
+		);
+	else
+		run(
+			root,
+			"pnpm",
+			releaseOciDeployArgs(
+				spec.packageName,
+				appDir,
+				releasePnpmStore(root),
+				hardlink,
+			),
+		);
 	if (sdkArtifactsDir) {
 		installSdkTarballsIntoApp(appDir, sdkArtifactsDir);
 	}
