@@ -1223,6 +1223,97 @@ jobs:
         with:
           disambiguator: ${{ matrix.shard }}
 
+  cd-mutation:
+    name: CD mutation shard (${{ matrix.shard }})
+    needs: [route, ci-runner-image]
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'schedule') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    runs-on: ${{ needs.route.outputs.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: recursive
+          clean: false
+          fetch-depth: 2
+      - uses: $/.github/actions/ci-runner-preflight
+      - name: Decide whether the change reaches the cd mutation lane
+        id: scope
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! BASE="$(git rev-parse --verify --quiet HEAD^1)"; then
+            echo "No base to compare with; running the cd mutation lane"
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE" HEAD)"
+          if grep -qE '^(packages/cd/(core|resolver-components)/(src|test)/|examples/cd-conformance-kit/|test/mutation/(stryker|tsconfig|vitest)\.cd\.|\.github/workflows/hobo-ci\.yml$)' <<<"${changed}"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing the cd mutation lane reads changed; skipping it"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: $/.github/actions/pnpm-store
+        if: steps.scope.outputs.run == 'true'
+      - name: Link deps layer
+        if: steps.scope.outputs.run == 'true'
+        run: node --experimental-strip-types scripts/ci/deps-layer.mts link
+      - name: Check deps layer match
+        if: steps.scope.outputs.run == 'true'
+        id: deps-layer
+        run: node --experimental-strip-types scripts/ci/deps-layer.mts check
+      - name: Verify deps layer sibling links
+        if: steps.scope.outputs.run == 'true' && steps.deps-layer.outputs.match == 'true'
+        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
+      - name: Install dependencies
+        if: steps.scope.outputs.run == 'true' && steps.deps-layer.outputs.match != 'true'
+        run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Turbo cache
+        if: steps.scope.outputs.run == 'true'
+        uses: $/.github/actions/turbo-cache
+      - name: Build the packages the lane imports
+        if: steps.scope.outputs.run == 'true'
+        timeout-minutes: 10
+        run: >-
+          pnpm exec turbo run build --filter=@hobo/cd-core --filter=@hobo/cd-resolver-components
+          --filter=@hobo/example-cd-conformance-kit
+          --concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%} --output-logs=new-only
+      - name: Restore incremental mutation results
+        if: steps.scope.outputs.run == 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: reports/mutation/cd-${{ matrix.shard }}-incremental.json
+          key: cd-mutation-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: |
+            cd-mutation-${{ matrix.shard }}-
+      - name: Mutation test the shard
+        if: steps.scope.outputs.run == 'true'
+        timeout-minutes: 10
+        env:
+          HOBO_MUTATION_SHARD: ${{ matrix.shard }}
+        run: pnpm run test:mutation:cd
+      - name: Save incremental mutation results
+        if: always() && steps.scope.outputs.run == 'true' && hashFiles(format('reports/mutation/cd-{0}-incremental.json', matrix.shard)) != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: reports/mutation/cd-${{ matrix.shard }}-incremental.json
+          key: cd-mutation-${{ matrix.shard }}-${{ github.sha }}
+      - name: CI trace
+        if: always()
+        uses: $/.github/actions/ci-trace
+        with:
+          disambiguator: ${{ matrix.shard }}
+
   state-machine-verification:
     name: State-machine verification
     needs: [route, ci-runner-image, pr_gate_plan]
