@@ -409,6 +409,7 @@ function lintTemplates(errors: string[], repoRoot: string): void {
 }
 
 const HOSTED_RUNS_ON = "ubuntu-24.04";
+export const BOX_FREE_HOSTED_RUNS_ON = "ubuntu-26.04";
 const LIGHT_HOSTED_RUNS_ON = "ubuntu-slim";
 
 const DEPS_IMAGE_RUNS_ON = ROUTED_RUNS_ON;
@@ -690,10 +691,12 @@ function isNpmOidcHostedReleaseJob(
 ): boolean {
 	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
 	return (
-		runsOn === "ubuntu-24.04" &&
-		((file === "release-hobo.yml" &&
+		(runsOn === BOX_FREE_HOSTED_RUNS_ON &&
+			file === "release-hobo.yml" &&
 			(jobId === "release-npm" || jobId === "release-hobo-cli")) ||
-			(file === "release-pricing.yml" && jobId === "pricing-release-publish"))
+		(runsOn === HOSTED_RUNS_ON &&
+			file === "release-pricing.yml" &&
+			jobId === "pricing-release-publish")
 	);
 }
 
@@ -729,7 +732,7 @@ function isHostedReleaseTrainJob(
 ): boolean {
 	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1] ?? "";
 	return (
-		runsOn === HOSTED_RUNS_ON &&
+		runsOn === BOX_FREE_HOSTED_RUNS_ON &&
 		file === "release-hobo.yml" &&
 		HOSTED_RELEASE_TRAIN_JOBS.has(jobId)
 	);
@@ -741,7 +744,7 @@ function isHostedDepsPublishJob(
 	runsOn: string | undefined,
 ): boolean {
 	return (
-		runsOn === HOSTED_RUNS_ON &&
+		runsOn === BOX_FREE_HOSTED_RUNS_ON &&
 		file === "ci-deps-publish.yml" &&
 		/^ {2}publish:$/.test(jobLine)
 	);
