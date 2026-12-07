@@ -38,7 +38,7 @@ export interface WebSocketWitHostOptions {
 	readonly scope: string;
 	readonly limits: WebSocketSessionLimits;
 	readonly allow: readonly WebSocketWitOperation[];
-	readonly outboundDriver?: WebSocketConnectDriver;
+	readonly outboundDriver?: WebSocketConnectDriver | undefined;
 }
 export type {
 	WebSocketConnectClose,
@@ -140,6 +140,7 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 			outboundBoundary?.occupied() === true,
 		fail: () => {
 			enabled = false;
+			outboundBoundary?.retire();
 		},
 		starting: false,
 		unresolved: false,
@@ -148,6 +149,7 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 	const available = () => {
 		if (enabled && groupAvailable !== undefined && !groupAvailable()) {
 			enabled = false;
+			outboundBoundary?.retire();
 			retireGroup?.();
 		}
 		return (
@@ -218,6 +220,7 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 	}
 	function retire() {
 		enabled = false;
+		outboundBoundary?.retire();
 		revokeAsyncComponentHost(wit);
 		retireGroup?.();
 	}

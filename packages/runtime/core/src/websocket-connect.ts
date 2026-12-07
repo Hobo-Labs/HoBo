@@ -10,12 +10,14 @@ import type {
 
 export interface WebSocketConnectDriver {
 	verify(endpoint: string): boolean;
+	retire?(): void;
 	open(
 		endpoint: string,
 		context: Readonly<{
 			signal: AbortSignal;
 			closed: (metadata: WebSocketConnectClose) => void;
 			message: (frame: Wit.Frame) => void;
+			failed: () => void;
 		}>,
 	): Promise<
 		| {
@@ -64,6 +66,7 @@ export function createWebSocketConnectBoundary(options: {
 	const { host, driver, maxInFlight, timeoutMs, onClosed, onMessage } = options;
 	const verify = driver.verify;
 	const open = driver.open;
+	const retireDriver = driver.retire;
 	if (
 		!Number.isSafeInteger(maxInFlight) ||
 		maxInFlight < 1 ||
@@ -80,12 +83,22 @@ export function createWebSocketConnectBoundary(options: {
 	let active = 0;
 	let next = 0n;
 	const maxSequence = (1n << 64n) - 1n;
+	let retired = false;
 	const authorized = (endpoint: string) =>
 		synchronousResult(verify.call(driver, endpoint)) === true;
 	return Object.freeze({
+		retire() {
+			if (retired) return;
+			retired = true;
+			try {
+				if (retireDriver instanceof Function)
+					synchronousResult(retireDriver.call(driver));
+			} catch {}
+		},
 		occupied: () => active > 0,
 		async connect(endpoint: string): Promise<Wit.ConnectOutcome> {
-			if (!host.isAvailable()) return { tag: "rejected", val: "unavailable" };
+			if (retired || !host.isAvailable())
+				return { tag: "rejected", val: "unavailable" };
 			if (
 				!isJsonString(endpoint) ||
 				endpoint.length === 0 ||
@@ -199,11 +212,14 @@ export function createWebSocketConnectBoundary(options: {
 							return;
 						}
 						try {
-							if (!host.isAvailable() || !authorized(endpoint)) {
+							if (retired || !host.isAvailable() || !authorized(endpoint)) {
 								host.release(held);
 								finish({
 									tag: "rejected",
-									val: host.isAvailable() ? "forbidden" : "unavailable",
+									val:
+										!retired && host.isAvailable()
+											? "forbidden"
+											: "unavailable",
 								});
 								return;
 							}
@@ -226,6 +242,11 @@ export function createWebSocketConnectBoundary(options: {
 								signal: controller.signal,
 								closed: closedNotice,
 								message: messageNotice,
+								failed: () => {
+									host.retire();
+									controller.abort();
+									finish({ tag: "unknown" });
+								},
 							}),
 						);
 						if (outcome.kind === "closed") {
@@ -244,6 +265,7 @@ export function createWebSocketConnectBoundary(options: {
 						if (
 							completed ||
 							closed ||
+							retired ||
 							!host.isAvailable() ||
 							!stillAuthorized ||
 							performance.now() >= deadline

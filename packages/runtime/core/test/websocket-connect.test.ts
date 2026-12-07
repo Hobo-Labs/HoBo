@@ -284,4 +284,39 @@ describe("bounded WebSocket connection attempts", () => {
 		expect(closed).toHaveBeenCalledTimes(1);
 		expect(host.isCurrent(result.val)).toBe(false);
 	});
+
+	it("retires the driver once when an established connection reports failure", async () => {
+		let fail: (() => void) | undefined;
+		const retire = vi.fn();
+		const host = createWebSocketWitHost({
+			scope: "host",
+			limits,
+			allow: ["connect"],
+			outboundDriver: {
+				verify: () => true,
+				retire,
+				open: async (_endpoint, context) => {
+					fail = context.failed;
+					return {
+						kind: "connected",
+						transport: transport(),
+						bind: () => true,
+					};
+				},
+			},
+		});
+		expect(
+			host.bindOutboundListeners({
+				message: () => {},
+				closed: (_peer, _metadata, release) => release(),
+			}),
+		).toBe(true);
+		expect((await host.wit.connect("wss://example.test")).tag).toBe(
+			"connected",
+		);
+		fail?.();
+		host.retire();
+		expect(retire).toHaveBeenCalledOnce();
+		expect(host.isAvailable()).toBe(false);
+	});
 });
