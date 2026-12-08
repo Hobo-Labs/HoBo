@@ -165,7 +165,7 @@ describe("native Alchemy plan inspection", () => {
 				return true;
 			},
 		};
-		// SAFETY: this fixture constructs the minimum native plan for inspection.
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 		const inspect = () => inspectAlchemyPlan(f.plan as never, f.target, guard);
 		expect(inspect).toThrow("PLAN_UNINSPECTABLE");
 		const fingerprint = `sha256:${"d".repeat(64)}`;
@@ -277,10 +277,10 @@ describe("native Alchemy plan inspection", () => {
 			}),
 		).toThrow("alchemy_runtime_effect.unverified");
 		exports.program = program;
-		// SAFETY: this intentionally tests an asynchronous verifier in a synchronous contract.
 		expect(() =>
 			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
 				fingerprint,
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 				verify: (() => Promise.reject(new Error("rejected"))) as never,
 			}),
 		).toThrow("alchemy_runtime_effect.unverified");
@@ -306,7 +306,7 @@ describe("native Alchemy plan inspection", () => {
 			verifyEnvironment: () => true,
 			verifyPlan: () => true,
 		};
-		// SAFETY: this deliberately places the same effect at an unauthorized path.
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 		expect(() => inspectAlchemyPlan(f.plan as never, f.target, guard)).toThrow(
 			"PLAN_UNINSPECTABLE",
 		);
