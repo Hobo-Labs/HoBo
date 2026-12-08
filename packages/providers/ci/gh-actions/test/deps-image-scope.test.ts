@@ -204,7 +204,7 @@ describe("CI deps image push scope", () => {
 	});
 
 	it("routes the PR deps image through RelayRunner without promoting it", () => {
-		expect(bucketRelay.with).toEqual({ os: "linux" });
+		expect(bucketRelay.with).toBeUndefined();
 		for (const caller of [lanesJob, privilegedLanesJob])
 			expect(caller.with).not.toHaveProperty("relay-github");
 		expect(depsScript).toContain("build-deps.sh --no-promote");

@@ -92,8 +92,8 @@ function hostedRelayImage(relay: WorkflowJob | undefined): string | undefined {
 		return undefined;
 	return (
 		/^ {6}github: (ubuntu-[\w.-]+)$/mu.exec(relay.body)?.[1] ??
-		(relayOnly(relay.workflow)
-			? /^ {6}os: (linux)$/mu.exec(relay.body)?.[1]
+		(relayOnly(relay.workflow) && !/^ {4}with:/mu.test(relay.body)
+			? "relayrunner-default"
 			: undefined)
 	);
 }
@@ -190,13 +190,13 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 	});
 
-	it("lets RelayRunner route every bucket by its Linux requirement", () => {
+	it("lets RelayRunner route every bucket using dashboard defaults", () => {
 		assert.equal(relayOf(laneJob), "relay-lane");
 		const relay = workflowJobs.find(
 			(job) => job.workflow === LANE_BUCKET_FILE && job.id === "relay-lane",
 		);
-		assert.match(relay?.body ?? "", /^ {4}with:\n {6}os: linux$/mu);
-		assert.doesNotMatch(relay?.body ?? "", /^ {6}github:/mu);
+		assert.ok(relay);
+		assert.doesNotMatch(relay.body, /^ {4}with:/mu);
 	});
 
 	it("names a reason only for jobs that really reach Docker", () => {

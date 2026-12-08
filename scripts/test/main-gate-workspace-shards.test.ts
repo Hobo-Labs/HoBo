@@ -19,7 +19,8 @@ describe("main full gate workspace tests", () => {
 		const runnerImage = workflow.indexOf("  ci-runner-image:", routeStart);
 		assert.ok(routeStart > -1);
 		const route = workflow.slice(routeStart, runnerImage);
-		assert.match(route, /scripts\/ci\/route-runner\.mts/u);
+		assert.match(route, /scripts\/ci\/runner-routing\.mts/u);
+		assert.doesNotMatch(route, /scripts\/ci\/route-runner\.mts/u);
 		const trusted = route.indexOf("path: .ci-trusted");
 		assert.ok(trusted > -1);
 		assert.doesNotMatch(

@@ -1024,7 +1024,7 @@ export function relayOnly(file: string): boolean {
 }
 
 function allowedRelayRequest(file: string, request: string): boolean {
-	if (relayOnly(file)) return request === "os: linux";
+	if (relayOnly(file)) return request === "";
 	return request === LINUX_RELAY_REQUEST || request === "github: ubuntu-latest";
 }
 

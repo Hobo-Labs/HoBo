@@ -182,15 +182,14 @@ describe("the reaper workflow", () => {
 		join(import.meta.dirname, "../../.github/workflows/merge-queue-reaper.yml"),
 		"utf8",
 	);
-	it("asks RelayRunner only for Linux for orphan cleanup and stranded-run routing", () => {
+	it("leaves orphan cleanup and stranded-run routing to RelayRunner's dashboard defaults", () => {
 		for (const relay of ["relay-reaper", "relay-reroute"]) {
-			assert.match(
+			const block = new RegExp(`^  ${relay}:\\n(?: {4}[^\\n]*\\n)*`, "mu").exec(
 				workflow,
-				new RegExp(
-					`^  ${relay}:\\n(?: {4}[^\\n]*\\n)*? {4}with:\\n {6}os: linux\\n(?! {6})`,
-					"mu",
-				),
-			);
+			)?.[0];
+			assert.ok(block, relay);
+			assert.match(block, /^ {4}uses: relayrunner\//mu);
+			assert.doesNotMatch(block, /^ {4}with:/mu);
 		}
 	});
 	it("runs every five minutes and after each merge-group CI Fabric run, on its relay runner with only actions: write", () => {

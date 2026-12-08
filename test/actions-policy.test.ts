@@ -371,19 +371,12 @@ const pullRequestTrigger = `  pull_request:
 `;
 const relayUses =
 	"relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52";
-function relayed(
-	id: string,
-	condition: string,
-	steps: string,
-	request = "os: linux",
-): string {
+function relayed(id: string, condition: string, steps: string): string {
 	const relay = `relay-${id}`;
 	return `  ${relay}:
     if: ${condition}
     permissions: {}
     uses: ${relayUses}
-    with:
-      ${request}
   ${id}:
     needs: [${relay}]
     if: ${relayIf(relay)}
@@ -533,18 +526,22 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
-				assert.match(
-					block,
+				if (
 					["hobo-ci.yml", "lane-bucket.yml", "merge-queue-reaper.yml"].includes(
 						file,
 					)
-						? withBlock(["os: linux"])
-						: new RegExp(
-								`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
-								"m",
-							),
-					at,
-				);
+				) {
+					assert.doesNotMatch(block, /^ {4}with:/m, at);
+				} else {
+					assert.match(
+						block,
+						new RegExp(
+							`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
+							"m",
+						),
+						at,
+					);
+				}
 				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
 				continue;
 			}

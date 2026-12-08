@@ -62,8 +62,10 @@ function relayedJob({
 	const jobIf = gate ? gateRelayIf(relay) : relayIf(relay);
 	const runsOn =
 		gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
-	const inputs = relayOnly(file) ? [["os", "linux"]] : LINUX_RELAY_INPUTS;
-	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n    with:\n${inputs.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
+	const withLines = relayOnly(file)
+		? ""
+		: `    with:\n${LINUX_RELAY_INPUTS.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}`;
+	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n${withLines}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
 }
 
 const routeSteps =
