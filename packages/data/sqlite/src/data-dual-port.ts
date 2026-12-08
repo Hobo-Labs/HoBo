@@ -1,4 +1,4 @@
-import type { SQLInputValue } from "node:sqlite";
+import type { SqliteInputValue } from "@hobo/core/sqlite";
 import {
 	compareDigests,
 	type DatasetSchema,
@@ -108,7 +108,7 @@ export function createSqliteDataDualPort(
 
 	const allRows = (store: SqliteDatasetStore): RecordMutation[] => {
 		const rows: RecordMutation[] = [];
-		let after: readonly SQLInputValue[] | undefined;
+		let after: readonly SqliteInputValue[] | undefined;
 		for (;;) {
 			const page = store.page(scope, after, PAGE);
 			rows.push(...page.rows);

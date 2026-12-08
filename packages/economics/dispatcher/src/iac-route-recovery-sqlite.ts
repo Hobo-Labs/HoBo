@@ -1,7 +1,7 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns -- SAFETY: validate persisted SQLite values before using them. */
 import { randomBytes } from "node:crypto";
-import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { types } from "node:util";
+import { openSqlite, type SqliteOutputValue } from "@hobo/core/sqlite";
 import { stableHash } from "./dispatcher.js";
 import {
 	type IacRouteIdentity,
@@ -52,7 +52,7 @@ function assertIdentity(identity: IacRouteIdentity): void {
 		throw new TypeError("invalid route identity");
 }
 function checkRow(
-	row: Record<string, SQLOutputValue>,
+	row: Record<string, SqliteOutputValue>,
 	maxStringLength = 4096,
 ): void {
 	for (const value of Object.values(row)) {
@@ -96,7 +96,7 @@ export function createSqliteIacRouteRecoveryStore(options: {
 		throw new TypeError(
 			"a persistent route authority path and valid clock are required",
 		);
-	const database = new DatabaseSync(path);
+	const database = openSqlite(path);
 	const now = typeof clock === "function" ? clock : Date.now;
 	try {
 		const main = database

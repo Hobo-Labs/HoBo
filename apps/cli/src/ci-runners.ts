@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
 import { toJson } from "@bufbuild/protobuf";
 import {
@@ -22,6 +21,7 @@ import {
 	runnerAdopter,
 } from "@hobo/ci-gh-actions/cli-serve";
 import type { CommandResult } from "@hobo/commands";
+import { openSqlite } from "@hobo/core/sqlite";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
 import {
 	LOCAL_MACHINE_ACCOUNT,
@@ -86,7 +86,7 @@ async function openLocalRegistry(
 ): Promise<OpenedMachineRegistry> {
 	const path = localMachineRegistryPath(context.env);
 	mkdirSync(dirname(path), { recursive: true });
-	const db = new DatabaseSync(path);
+	const db = openSqlite(path);
 	return {
 		registry: new SqliteMachineRegistry(db),
 		where: path,

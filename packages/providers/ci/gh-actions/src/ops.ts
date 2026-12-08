@@ -1,3 +1,4 @@
+import "@hobo/data-node-sqlite/install";
 import { constants } from "node:fs";
 import {
 	chmod,
@@ -9,9 +10,13 @@ import {
 	rm,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { backup, DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import {
+	openSqlite,
+	type SqliteConnection,
+	sqliteProvider,
+} from "@hobo/core/sqlite";
 import { acquirePartitionLock } from "./partition-lock.js";
 
 async function absent(path: string): Promise<void> {
@@ -30,7 +35,7 @@ async function freshDatabase(path: string): Promise<void> {
 		await absent(`${path}${suffix}`);
 }
 
-function integrity(database: DatabaseSync): void {
+function integrity(database: SqliteConnection): void {
 	const rows = database.prepare("PRAGMA integrity_check").all();
 	if (rows.length !== 1 || Object.values(rows[0] ?? {})[0] !== "ok")
 		throw new Error("database integrity check failed");
@@ -65,16 +70,16 @@ export async function backupDatabase(
 	);
 	const snapshot = join(directory, "snapshot.sqlite");
 	try {
-		const source = new DatabaseSync(databasePath, {
+		const source = openSqlite(databasePath, {
 			readOnly: true,
 			timeout: 5000,
 		});
 		try {
-			await backup(source, snapshot);
+			await sqliteProvider().backup(source, snapshot);
 		} finally {
 			source.close();
 		}
-		const checked = new DatabaseSync(snapshot);
+		const checked = openSqlite(snapshot);
 		try {
 			checked.exec("PRAGMA journal_mode=DELETE");
 			integrity(checked);
@@ -97,7 +102,7 @@ export async function restoreDatabase(
 		await freshDatabase(destination);
 		for (const suffix of ["-wal", "-shm", "-journal"])
 			await absent(`${inputPath}${suffix}`);
-		const source = new DatabaseSync(inputPath, {
+		const source = openSqlite(inputPath, {
 			readOnly: true,
 			timeout: 5000,
 		});
@@ -116,7 +121,7 @@ export async function restoreDatabase(
 				const snapshot = join(directory, "snapshot.sqlite");
 				await copyFile(inputPath, snapshot, constants.COPYFILE_EXCL);
 				await chmod(snapshot, 0o600);
-				const checked = new DatabaseSync(snapshot, { readOnly: true });
+				const checked = openSqlite(snapshot, { readOnly: true });
 				try {
 					integrity(checked);
 				} finally {
