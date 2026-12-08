@@ -114,12 +114,18 @@ test("Fabric validation prepares the browser and leaves runner selection to Rela
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	assert.match(workflow, /runs-on: \$\{\{ needs\.relay-validate\.outputs\.runner \}\}/u);
+	assert.match(
+		workflow,
+		/runs-on: \$\{\{ needs\.relay-validate\.outputs\.runner \}\}/u,
+	);
 	assert.match(
 		workflow,
 		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"/u,
 	);
-	assert.doesNotMatch(workflow, /^ {2}(?:route|lanes|main_workspace_tests):$/mu);
+	assert.doesNotMatch(
+		workflow,
+		/^ {2}(?:route|lanes|main_workspace_tests):$/mu,
+	);
 });
 
 test("workflow conditions never read the secrets context", async () => {
@@ -169,21 +175,12 @@ const pullRequestTrigger = `  pull_request:
 `;
 const relayUses =
 	"relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52";
-function relayed(
-	id: string,
-	condition: string,
-	steps: string,
-	request = LINUX_RELAY_INPUTS.map(
-		([provider, label]) => `${provider}: ${label}`,
-	).join("\n      "),
-): string {
+function relayed(id: string, condition: string, steps: string): string {
 	const relay = `relay-${id}`;
 	return `  ${relay}:
     if: ${condition}
     permissions: {}
     uses: ${relayUses}
-    with:
-      ${request}
   ${id}:
     needs: [${relay}]
     if: ${relayIf(relay)}
@@ -333,7 +330,15 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
-				if (["hobo-ci.yml", "lane-bucket.yml", "examples-e2e.yml", "dev-env-smoke.yml", "pricing-ci.yml"].includes(file)) {
+				if (
+					[
+						"hobo-ci.yml",
+						"lane-bucket.yml",
+						"examples-e2e.yml",
+						"dev-env-smoke.yml",
+						"pricing-ci.yml",
+					].includes(file)
+				) {
 					assert.doesNotMatch(block, /^ {4}with:/m, at);
 				} else {
 					assert.match(

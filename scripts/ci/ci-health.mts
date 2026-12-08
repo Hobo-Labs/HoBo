@@ -57,7 +57,6 @@ export const STALL_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 export const PAID_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	ROUTE_JOB,
 	"local box enrolled",
-	"PR impact gate",
 	"HoBo release PR gate (required)",
 	"CI health",
 	"Routing slip transport",

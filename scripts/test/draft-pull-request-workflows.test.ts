@@ -15,7 +15,6 @@ import {
 	draftGateEntryJobs,
 	gateRelayIf,
 	gateRelayRunsOn,
-	LINUX_RELAY_INPUTS,
 	jobLevelIfHasRequiredDraftGate,
 	type LintActionsResult,
 	lintActionsRepository,
@@ -58,7 +57,7 @@ function relayedJob({
 	const gate = /\balways\(\)/.test(condition ?? "");
 	const jobIf = gate ? gateRelayIf(relay) : relayIf(relay);
 	const runsOn = gate ? gateRelayRunsOn(relay) : relayRunsOn(relay);
-	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n    with:\n${LINUX_RELAY_INPUTS.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
+	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
 }
 
 const routeSteps =
@@ -278,7 +277,10 @@ describe("draft pull request CI policy", () => {
 	});
 
 	it("skips the required PR impact gate on drafts but keeps it fail-closed for ready PRs and the queue", () => {
-		const text = readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8");
+		const text = readFileSync(
+			"scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"utf8",
+		);
 		const relay = jobBlockFromText(text, "relay-pr-gate").join("\n");
 		const block = jobBlockFromText(text, "pr-gate").join("\n");
 		assert.match(

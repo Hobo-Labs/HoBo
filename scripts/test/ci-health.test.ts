@@ -144,6 +144,10 @@ describe("ci-health signals from recorded pages", () => {
 		assert.equal(paidMinutes(job("ubuntu-26.04")), 5);
 		assert.equal(paidMinutes(job("ubuntu-latest")), 5);
 		assert.equal(
+			paidMinutes({ ...job("ubuntu-latest"), name: "PR impact gate" }),
+			5,
+		);
+		assert.equal(
 			paidMinutes({ ...job("ubuntu-24.04"), runnerName: "hobo-local" }),
 			0,
 		);
@@ -270,20 +274,21 @@ describe("ci-health signals from recorded pages", () => {
 		]);
 	});
 
-	it("H8 is clear under the paid-minutes limit, leaving out the route job and the gates", () => {
+	it("H8 is clear under the paid-minutes limit, leaving out the route job", () => {
 		assert.equal(clearReport.signals.H8.state, "clear");
-		assert.equal(clearReport.paidMinutes.total, 38);
+		assert.equal(clearReport.paidMinutes.total, 39);
 
-		assert.equal(clearReport.paidMinutes.byRefusal.pin, 38);
+		assert.equal(clearReport.paidMinutes.byRefusal.pin, 39);
 	});
 	it("H8 breaches over the limit, split by what refused the fleet", () => {
 		assert.equal(breachReport.signals.H8.state, "breach");
-		assert.equal(breachReport.paidMinutes.total, 159);
-		assert.equal(breachReport.paidMinutes.byRefusal.fallback, 159);
+		assert.equal(breachReport.paidMinutes.total, 160);
+		assert.equal(breachReport.paidMinutes.byRefusal.fallback, 160);
 		assert.deepEqual(breachReport.signals.H8.evidence, [
 			"https://github.com/Hobo-Labs/HoBo/actions/runs/209/job/2092: Main full gate used 60 paid minutes",
 			"https://github.com/Hobo-Labs/HoBo/actions/runs/209/job/2093: Main workspace test shard 0 used 50 paid minutes",
 			"https://github.com/Hobo-Labs/HoBo/actions/runs/209/job/2094: Main workspace test shard 1 used 49 paid minutes",
+			"https://github.com/Hobo-Labs/HoBo/actions/runs/209/job/2095: PR impact gate used 1 paid minute",
 		]);
 	});
 

@@ -580,7 +580,10 @@ describe("the proof that the live lanes ran", () => {
 });
 
 describe("the workflow lane and the script agree", () => {
-	const workflow = readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8");
+	const workflow = readFileSync(
+		"scripts/test/fixtures/legacy-hobo-fabric.yml",
+		"utf8",
+	);
 	const lane = readFileSync("scripts/ci/lanes/data-live.sh", "utf8");
 	const scope = readFileSync("scripts/ci/lanes/data-live.scope.sh", "utf8");
 	const definition = JSON.parse(

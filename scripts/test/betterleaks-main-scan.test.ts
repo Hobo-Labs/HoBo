@@ -29,7 +29,12 @@ import {
 
 const banner = "\n + ○\n   ▾\n betterleaks 1.10.1\n\n";
 const workflow = readFileSync(
-	join(import.meta.dirname, "..", "..", "scripts/test/fixtures/legacy-hobo-fabric.yml"),
+	join(
+		import.meta.dirname,
+		"..",
+		"..",
+		"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	),
 	"utf8",
 );
 const mainGate = workflow.slice(
