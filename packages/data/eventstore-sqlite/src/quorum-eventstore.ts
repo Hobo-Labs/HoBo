@@ -26,8 +26,8 @@ import {
 	ImmutableJournalError,
 	type ImmutableJournalMember,
 } from "@hobo/economics-backend-routing";
+import { createMemoryNodeSqliteDriver } from "./connection-driver.js";
 import { SqliteJournal } from "./journal.js";
-import { createMemoryNodeSqliteDriver } from "./node-driver.js";
 
 type Packed = null | boolean | number | string | readonly Packed[];
 type Operation =
