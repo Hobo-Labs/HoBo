@@ -176,6 +176,12 @@ aws-emulator:
   other jobs, the ledger, the local-box gate, `reroute` in
   `merge-queue-reaper.yml` and `routing-slip-probe` in `ci-health.yml`, run on
   relays like every other job.
+- The provider ledger reads the runs of a workflow only when the workflow
+  has a `route-runner` job or names a label with included monthly minutes
+  (Blacksmith or Depot). Relay jobs that name those providers, such as
+  the ones in `actions-lock.yml` and `pricing-ci.yml`, count. A workflow
+  that names neither, such as `hobo-ci-acceptance.yml` on HoBo's own
+  runner, is skipped without reading its jobs.
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit
   (`.ci-trusted`), so its sparse checkout still lists every file the base's
