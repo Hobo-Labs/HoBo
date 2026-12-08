@@ -43,7 +43,9 @@ so codegen needs the Go toolchain pinned in `mise.toml`). Output lands in
 - `types.ts`: one type per definition (json-schema-to-typescript);
 - `validate.ts`: Ajv standalone validators with the Ajv runtime inlined;
 - `parse.ts`: `parse<Def>` and `check<Def>` over `@hobo/core/cue`, returning
-  the deep-frozen value branded `Parsed<"Def", T>`;
+  the deep-frozen value branded `Parsed<"Def", T>`. The package whose
+  `package.json` names `@hobo/core` imports its own `src/cue.ts` by relative
+  path; codegen finds it by that name, not by its directory;
 - `coverage.json`: every definition, and for each unsupported one the
   constructs that block it with `file:line`.
 

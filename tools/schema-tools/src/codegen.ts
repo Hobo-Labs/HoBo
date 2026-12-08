@@ -16,7 +16,7 @@ import { delimiter, dirname, join, relative, resolve } from "node:path";
 import { ensureCueBinary, vetCueConstraints } from "./cue.js";
 import { cueDefinitions, emitCuePackage } from "./cue-ts.js";
 import { discoverDataModelPackages, hydrateCueSchemas } from "./discover.js";
-import { isJsonNumber, type JsonObject } from "./json.js";
+import { isJsonNumber, type JsonObject, parseJsonObject } from "./json.js";
 import { resolveFromModule } from "./parse.js";
 import {
 	type CodegenInvocation,
@@ -156,12 +156,16 @@ async function generatePackageProtos(
 	}
 }
 
-const CUE_RUNTIME_PACKAGE = join("packages", "core", "kernel");
+const CUE_RUNTIME_PACKAGE = "@hobo/core";
 
-function cueRuntimeImport(pkg: DataModelPackage, repoRoot: string): string {
-	return resolve(pkg.packageDir) === resolve(repoRoot, CUE_RUNTIME_PACKAGE)
+async function cueRuntimeImport(pkg: DataModelPackage): Promise<string> {
+	const manifestPath = join(pkg.packageDir, "package.json");
+	const manifest = existsSync(manifestPath)
+		? parseJsonObject(await readFile(manifestPath, "utf8"))
+		: {};
+	return manifest.name === CUE_RUNTIME_PACKAGE
 		? "../../../cue.js"
-		: "@hobo/core/cue";
+		: `${CUE_RUNTIME_PACKAGE}/cue`;
 }
 
 async function generatePackageCue(
@@ -181,7 +185,7 @@ async function generatePackageCue(
 	const files = await emitCuePackage(
 		relative(invocation.repoRoot, pkg.dataModelsDir),
 		definitions,
-		cueRuntimeImport(pkg, invocation.repoRoot),
+		await cueRuntimeImport(pkg),
 	);
 	for (const [name, content] of files) {
 		await mkdir(dirname(join(outputDir, name)), { recursive: true });
