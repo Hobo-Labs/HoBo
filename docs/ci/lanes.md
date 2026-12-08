@@ -10,7 +10,8 @@ tags: [hobo, ci, lanes, performance]
 Every check a pull request or merge group needs is a **lane**: `scripts/ci/lanes/<id>.sh`
 plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gates them.
 
-- **Plan** (`ci-lanes.mts plan`): drops lanes for other events, lanes whose `paths` no changed
+- **Plan** (`ci-lanes.mts plan`, in the `route` job, whose root checkout is the whole tree with
+  full history so the planner, the lane files and the base are all there): drops lanes for other events, lanes whose `paths` no changed
   file matches, lanes a verified signed local run covers (`jobs`), and lanes whose optional
   `<id>.scope.sh` exits 78. A scope script runs before any bucket exists, with node but no
   `node_modules`; it may print `shards=[…]` to choose shards. With no known base every lane is

@@ -1175,8 +1175,12 @@ describe("PR batch routing", () => {
 			);
 			const route =
 				source.split("\n  route:")[1]?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ?? "";
+			const checkout =
+				route.split("uses: actions/checkout@")[1]?.split("\n      - ")[0] ?? "";
+			assert.ok(checkout, name);
 			assert.ok(
-				route.includes(`            .github/workflows/${name}\n`),
+				!checkout.includes("sparse-checkout:") ||
+					route.includes(`            .github/workflows/${name}\n`),
 				name,
 			);
 		}
