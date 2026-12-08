@@ -191,14 +191,14 @@ describe("the actionlint configuration and gate", () => {
 		]);
 	});
 
-	it("scopes exceptions for the merge-group filter and concurrency queue to their workflows", () => {
+	it("limits known syntax exceptions to their workflows", () => {
 		assert.match(
 			config,
 			/ref is missing'\n {2}\.github\/workflows\/release-hobo\.yml:\n/u,
 		);
 		assert.match(
 			config,
-			/ {2}\.github\/workflows\/merge-queue-reaper\.yml:\n {4}ignore:\n {6}- 'unexpected key "queue" for "concurrency" section'/u,
+			/\.github\/workflows\/merge-queue-reaper\.yml:\n {4}ignore:\n {6}- 'unexpected key "queue" for "concurrency" section\\\. expected one of "cancel-in-progress", "group"'/u,
 		);
 		assert.equal((config.match(/^ {6}- '/gmu) ?? []).length, 3);
 	});

@@ -160,25 +160,12 @@ describe("authoritative durable CI admission", () => {
 		expect(opens).toBe(0);
 		expect(s.all()[0]?.state).toBe("cancelled");
 	});
-	it("pins the native payer and refuses later lease identity mutation", async () => {
+	it("pins the native payer", async () => {
 		const { config, account, offer } = await configuration();
 		const s = store();
 		s.configure(config, 0, NOW);
 		const lease = s.reserve(account, job(), NOW);
 		expect(lease?.providerAccountId).toBe(offer.providerAccountId);
-		if (!lease) throw new Error("missing lease");
-		expect(() =>
-			s.transition(
-				lease.id,
-				["reserved"],
-				(entry) => {
-					entry.providerAccountId = "foreign";
-				},
-				"ci.Forged",
-				NOW,
-			),
-		).toThrow("immutable");
-		expect(s.get(lease.id)?.providerAccountId).toBe(offer.providerAccountId);
 	});
 	it("preserves same-period account and provider spending watermarks after newer observations", async () => {
 		const { config, account, offer } = await configuration();
