@@ -6,6 +6,16 @@ import { fileURLToPath } from "node:url";
 
 import { z } from "zod";
 
+import { treeDigest } from "../lib/check-verdict.mts";
+import {
+	docsVerdict,
+	domainBoundariesVerdict,
+	oraclesVerdict,
+	packageBoundariesVerdict,
+	passedFromCache,
+	testDepsVerdict,
+} from "../lib/lane-verdicts.mts";
+
 const LANES = [
 	"lint:all",
 	"lint:test-deps",
@@ -61,7 +71,33 @@ function run(lane: string): Promise<LaneResult> {
 }
 
 const started = performance.now();
-const results = await Promise.all(LANES.map(run));
+const tree = treeDigest(root);
+const REPLAYED = {
+	"lint:test-deps": () =>
+		passedFromCache(root, testDepsVerdict([], process.env.CI), tree),
+	"lint:boundaries": () =>
+		passedFromCache(root, packageBoundariesVerdict, tree),
+	"lint:oracles": () => passedFromCache(root, oraclesVerdict([]), tree),
+	"lint:domain-boundaries": () =>
+		passedFromCache(root, domainBoundariesVerdict, tree),
+	"lint:docs": () => passedFromCache(root, docsVerdict, tree),
+} satisfies Partial<Record<(typeof LANES)[number], () => Promise<boolean>>>;
+
+async function replayOrSpawn(
+	lane: (typeof LANES)[number],
+): Promise<LaneResult> {
+	const replayed = performance.now();
+	if (await new Map(Object.entries(REPLAYED)).get(lane)?.())
+		return {
+			lane,
+			code: 0,
+			output: "",
+			elapsed: Math.round(performance.now() - replayed),
+		};
+	return run(lane);
+}
+
+const results = await Promise.all(LANES.map(replayOrSpawn));
 let failed = false;
 for (const result of results) {
 	if (result.code === 0) {

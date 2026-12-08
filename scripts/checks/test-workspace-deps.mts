@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import {
 	dirname,
 	isAbsolute,
@@ -12,7 +13,7 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import ts from "typescript";
+import type TS from "typescript";
 
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import type { ModuleFactsCache } from "../lib/module-facts-cache.mts";
@@ -38,6 +39,8 @@ import {
 	UnreadYaml,
 	type WorkspaceIndex,
 } from "../lib/turbo-task-graph.mts";
+
+const ts: typeof TS = createRequire(import.meta.url)("typescript");
 
 export interface Violation {
 	readonly package: string;
@@ -387,7 +390,7 @@ function isRelative(specifier: string): boolean {
 	);
 }
 
-const OPTIONS_ONLY: ts.ParseConfigHost = {
+const OPTIONS_ONLY: TS.ParseConfigHost = {
 	...ts.sys,
 	readDirectory: () => [],
 };
@@ -502,15 +505,15 @@ export function scanTestWorkspaceDeps(
 	const workspace = readWorkspace(root, files);
 	const { packages, graph } = workspace;
 	const byName = new Map(packages.map((pkg) => [pkg.name, pkg]));
-	const byDir = [...packages].sort((a, b) => b.dir.length - a.dir.length);
-	const owners = new Map<string, WorkspacePackage | undefined>();
+	const byDir = new Map(packages.map((pkg) => [pkg.dir, pkg]));
 	const owner = (path: string): WorkspacePackage | undefined => {
-		if (!owners.has(path))
-			owners.set(
-				path,
-				byDir.find((pkg) => path === pkg.dir || path.startsWith(`${pkg.dir}/`)),
-			);
-		return owners.get(path);
+		for (let dir = path; ; ) {
+			const pkg = byDir.get(dir);
+			if (pkg !== undefined) return pkg;
+			const slash = dir.lastIndexOf("/");
+			if (slash === -1) return undefined;
+			dir = dir.slice(0, slash);
+		}
 	};
 	const tsconfigs = new Map<string, Set<string>>();
 	const compiled = (pkg: WorkspacePackage, file: string) =>
