@@ -97,6 +97,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   route:
     name: Route runners
@@ -175,6 +176,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   release-main-train-gate:
     name: Main train release gate (nbgv)
@@ -471,6 +473,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   release-hobo-integration:
     name: HoBo slow integration suites (release gate)
@@ -1072,6 +1075,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   release-images:
     name: Release train images
@@ -1590,6 +1594,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   release-pages-gate:
     name: Pages freshness gate
@@ -1652,6 +1657,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   release-pages:
     name: Publish GitHub Pages (site/)
@@ -1789,6 +1795,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   release-pages-stable:
     name: Publish GitHub Pages (site/) (stable)
