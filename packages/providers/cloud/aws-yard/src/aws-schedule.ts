@@ -126,8 +126,11 @@ function awsCron(input: AlchemyPrimitiveInput<unknown, unknown>): string {
 	const weekday = fields[4];
 	const numericDay = day === undefined ? NaN : parseNumber(day);
 	const numericMonth = month === undefined ? NaN : parseNumber(month);
+	const dayStep =
+		day === undefined ? null : apply(execRegex, /^\*\/([1-9][0-9]?)$/u, [day]);
 	const dayValid =
 		day === "*" ||
+		(dayStep !== null && parseNumber(dayStep[1]) <= 31) ||
 		(day !== undefined &&
 			apply(execRegex, /^[1-9][0-9]?$/u, [day]) !== null &&
 			numericDay <= 31);
@@ -285,7 +288,7 @@ export function awsStaticScheduleMappers<Entrypoint, Requirements>(
 			bindsEntrypoint: false,
 			limitations: [
 				"Static UTC queue cadence only; the dynamic scheduler port and queue runtime are not bound. The host must authenticate the execution role and IAM scope.",
-				"Day-of-month accepts a number or wildcard; day-of-week accepts 0–6, SUN–SAT or wildcard. At most one day field may be restricted.",
+				"Day-of-month accepts a number, wildcard or wildcard step; day-of-week accepts 0–6, SUN–SAT or wildcard. At most one day field may be restricted.",
 			],
 			validateGraph(graph) {
 				const names = keysOf(schedules);

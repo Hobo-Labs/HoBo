@@ -454,9 +454,10 @@ reconciliation. It does not demonstrate a running container or network route.
 The opt-in static schedule mapper creates an Alchemy `AWS.Scheduler.Schedule`
 for a schedule that depends on exactly one SQS queue. Its cadence is UTC and
 supports numeric, wildcard or step minute, hour and month fields. The day of
-month accepts a number or wildcard; the weekday accepts 0–6 (Sunday–Saturday),
-SUN–SAT or a wildcard. At most one day field may be restricted. Impossible dates
-and other cron forms are rejected before registering resources. February 29 is
+month accepts a number, wildcard or wildcard step; the weekday accepts 0–6
+(Sunday–Saturday), SUN–SAT or a wildcard. At most one day field may be
+restricted. Impossible dates and other cron forms are rejected before
+registering resources. February 29 is
 accepted because it occurs in leap years. Supply a nonempty, valid Unicode SQS
 message body and an existing Scheduler execution role for each declared schedule.
 Message bodies containing Scheduler's `<aws.scheduler.` substitution prefix are

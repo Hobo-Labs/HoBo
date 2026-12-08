@@ -69,6 +69,9 @@ describe("static AWS queue schedules", () => {
 
 	it.each([
 		["0 3 1 * *", "cron(0 3 1 * ? *)"],
+		["0 3 */1 * *", "cron(0 3 */1 * ? *)"],
+		["0 3 */2 * *", "cron(0 3 */2 * ? *)"],
+		["0 3 */31 * *", "cron(0 3 */31 * ? *)"],
 		["30 12 29 2 *", "cron(30 12 29 2 ? *)"],
 		["0 4 * * 0", "cron(0 4 ? * SUN *)"],
 		["0 4 * * 1", "cron(0 4 ? * MON *)"],
@@ -151,10 +154,47 @@ describe("static AWS queue schedules", () => {
 		}
 	});
 
+	it.each(
+		Array.from({ length: 31 }, (_, index) => index + 1),
+	)("maps a day-of-month step of %i", async (step) => {
+		const app = bindle("shop", (b) => {
+			const queue = b.queue();
+			return {
+				queue,
+				tick: b
+					.schedule()
+					.dependsOn(queue)
+					.with(cadence(`0 0 */${step} * *`)),
+			};
+		});
+		const mapping = await Effect.runPromise(
+			mapBindleToAlchemy(
+				app,
+				awsStaticScheduleMappers(awsBindleMappers(), {
+					tick: { roleArn, input: "tick" },
+				}),
+				requirements,
+			).pipe(
+				Effect.provideService(StackContext, {
+					...stack,
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+		);
+		expect(mapping.primary.tick?.Props).toMatchObject({
+			scheduleExpression: `cron(0 0 */${step} * ? *)`,
+		});
+	});
+
 	it.each([
 		"* * 1 * MON",
 		"* * 0 * *",
 		"* * 32 * *",
+		"* * */0 * *",
+		"* * */32 * *",
+		"* * */2 * MON",
 		"* * 30 2 *",
 		"* * 31 4 *",
 		"* * * * 7",

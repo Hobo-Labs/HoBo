@@ -201,6 +201,7 @@ describe("AWS static schedules in the official emulator", () => {
 				scheduleName = output.scheduleName;
 				for (const [id, expression, expected] of [
 					["day", "0 3 1 * *", "cron(0 3 1 * ? *)"],
+					["dayStep", "0 3 */2 * *", "cron(0 3 */2 * ? *)"],
 					["weekday", "0 4 * * 0", "cron(0 4 ? * SUN *)"],
 				] as const) {
 					const calendar = bindle(`${name}-${id}`, (b) => {
