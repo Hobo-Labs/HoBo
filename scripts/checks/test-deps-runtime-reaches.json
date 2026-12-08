@@ -23,6 +23,13 @@
 			"why": "loads WIT sources and component tools from the sibling workspace"
 		},
 		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-wit-queue-live.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a queue probe component from WIT sources and component tools reached through a computed path to the sibling workspace"
+		},
+		{
 			"from": "packages/providers/iac/alchemy/test/core-isolation.test.ts",
 			"needs": [
 				"@hobo/bindles#build",
