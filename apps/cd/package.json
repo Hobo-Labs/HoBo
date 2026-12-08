@@ -21,6 +21,7 @@
 		"./package.json": "./package.json"
 	},
 	"dependencies": {
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/secrets-infisical": "workspace:*",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/commands": "workspace:*",
