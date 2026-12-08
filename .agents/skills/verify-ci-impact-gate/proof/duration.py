@@ -61,3 +61,32 @@ check("Four workers cannot complete the recorded formal skill workload within 16
       assigned + [load <= 160 for load in loads], unsat)
 check("The recorded formal skill workload admits a 161-second four-worker schedule",
       assigned + [load <= 161 for load in loads], sat)
+
+shards_from_run_48122026310 = [542, 504, 483, 823, 699, 727, 542, 453]
+placements = [Int(f"workspace_worker_{i}") for i in range(len(shards_from_run_48122026310))]
+placed = [And(0 <= worker, worker < len(workers)) for worker in placements]
+workspace_loads = [Sum([If(choice == worker, seconds, 0)
+                        for choice, seconds in zip(placements, shards_from_run_48122026310)]) for worker in workers]
+check("Four workers cannot finish the recorded workspace shards in 1275 seconds",
+      placed + [load <= 1275 for load in workspace_loads], unsat)
+check("The recorded workspace shards admit a 1276-second four-worker schedule",
+      placed + [load <= 1276 for load in workspace_loads], sat)
+
+image_count, host_setup, image_work = Ints("image_count host_setup image_work")
+release_inputs = [image_count >= 1, host_setup >= 0, image_work >= 0]
+release_before = image_count * host_setup + image_work
+release_after = host_setup + image_work
+check("A single release-shard setup saves exactly the repeated host setup work",
+      release_inputs + [release_before - release_after != (image_count - 1) * host_setup], unsat)
+
+report_durations = Ints("report_a report_b report_c report_d report_e")
+request_bounds = [duration >= 0 for duration in report_durations]
+report_wall = Int("report_wall")
+simultaneous_wall = report_durations[0]
+for duration in report_durations[1:]:
+    simultaneous_wall = If(duration > simultaneous_wall, duration, simultaneous_wall)
+critical_path = request_bounds + [report_wall >= duration for duration in report_durations]
+check("No schedule finishes the required reports before its longest request",
+      critical_path + [report_wall < simultaneous_wall], unsat)
+check("Starting all five reports together cannot exceed serial time without added contention",
+      request_bounds + [simultaneous_wall > Sum(report_durations)], unsat)

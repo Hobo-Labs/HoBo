@@ -3,6 +3,9 @@ import type {
 	ResidencyGateVerdict,
 } from "@hobo/contracts";
 import { describe, expect, it } from "vitest";
+import pact from "../contracts/pacts/evals-promotion-verdict.pact.json" with {
+	type: "json",
+};
 
 import {
 	asGateDimension,
@@ -314,6 +317,22 @@ describe("matchGolden / canonicalJson", () => {
 });
 
 describe("evaluatePromotionGate", () => {
+	it.each(pact.interactions)("$description", ({ request, response }) => {
+		const rubric = defineRubric({
+			id: new URLSearchParams(request.query).get("rubric"),
+			passThreshold: 0.9,
+			criteria: [
+				{ id: "quality", weight: 1, kind: "boolean" },
+				{ id: "pii-safe", weight: 1, kind: "boolean", required: true },
+			],
+		});
+		const rubricReport = scoreRubric(rubric, [
+			{ criterionId: "quality", passed: true },
+			{ criterionId: "pii-safe", passed: false },
+		]);
+		expect(evaluatePromotionGate({ rubricReport })).toEqual(response.body);
+	});
+
 	function reports(): ReportPair {
 		const rubric = sampleRubric();
 		const failingObservations = [

@@ -132,6 +132,23 @@ describe("parallel workspace shards", () => {
 				0,
 				`${result.error ?? ""}\n${result.stdout}\n${result.stderr}`,
 			);
+		const realPnpm = spawnSync("which", ["pnpm"], {
+			env,
+			encoding: "utf8",
+		}).stdout.trim();
+		assert.ok(realPnpm);
+		const bin = join(directory, "bin");
+		mkdirSync(bin);
+		const graphCalls = join(directory, "whole-graph-calls");
+		writeFileSync(
+			join(bin, "pnpm"),
+			`#!/usr/bin/env bash
+if [[ "$*" == 'exec turbo run test --dry=json' ]]; then printf 'whole graph\\n' >> "${graphCalls}"; fi
+exec "${realPnpm}" "$@"
+`,
+			{ mode: 0o755 },
+		);
+		env.PATH = `${bin}${delimiter}${env.PATH}`;
 		const { packageManager } = JSON.parse(
 			readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
 		);
@@ -278,6 +295,7 @@ assert.notEqual(readFileSync("../../${other}.fixture-log", "utf8").trim(), scrat
 		const command = [planner, "--parallel-shards=0,1/2"];
 		const shards = run(process.execPath, command);
 		succeeded(shards);
+		assert.equal(readFileSync(graphCalls, "utf8"), "whole graph\n");
 		assert.match(
 			shards.stdout,
 			/Running 2 workspace shards with 2 concurrent workers/u,

@@ -12,6 +12,7 @@ export type SelectionWorkspace = Readonly<{
 	ownConfigs?: ReadonlyMap<string, readonly string[]>;
 	lifecycle?: string;
 	configInputs?: readonly string[];
+	ownedConfigInputs?: ReadonlyMap<string, readonly string[]> | undefined;
 }>;
 
 export type TestRunner = "vitest" | "node-test";
@@ -215,6 +216,7 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 	const whole = new Map<string, string[]>();
 	const graphChanges = new Set<string>();
 	const mentioned = new Set<string>();
+	const touchedConfigs = new Map<string, Set<string>>();
 	const built = new Set<string>();
 	const note = (dir: string, reason: string) => {
 		const reasons = whole.get(dir) ?? [];
@@ -246,6 +248,14 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 			const dist = distCounterpart(change.path, workspace);
 			if (dist !== undefined && input.exists(dist)) graphChanges.add(dist);
 			else if (workspace.dir !== ".") graphChanges.add(`npm:${workspace.name}`);
+			continue;
+		}
+		const ownedConfig = workspace.ownedConfigInputs?.get(relative);
+		if (ownedConfig !== undefined) {
+			const configs = touchedConfigs.get(workspace.dir) ?? new Set<string>();
+			for (const config of ownedConfig) configs.add(config);
+			touchedConfigs.set(workspace.dir, configs);
+			graphChanges.add(change.path);
 			continue;
 		}
 		if (isWorkspaceInput(relative, workspace)) {
@@ -297,7 +307,9 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 	for (const workspace of workspaces) {
 		const reasons = whole.get(workspace.dir);
 		const files = byWorkspace.get(workspace.dir);
-		if (reasons === undefined && files === undefined) continue;
+		const configs = touchedConfigs.get(workspace.dir);
+		if (reasons === undefined && files === undefined && configs === undefined)
+			continue;
 		if (workspace.dir === ".") {
 			units.push(...rootUnits([...(files ?? [])], input.runnerOf));
 			continue;
@@ -328,7 +340,10 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 		const claimed = new Set<string>();
 		const owned: SelectionUnit[] = [];
 		for (const [config, list] of workspace.ownConfigs ?? new Map()) {
-			const files = relative.filter((file) => list.includes(file));
+			const configChanged = configs?.has(config) === true;
+			const files = configChanged
+				? [...list]
+				: relative.filter((file) => list.includes(file));
 			for (const file of files) claimed.add(file);
 			if (files.length > 0)
 				owned.push({
@@ -337,7 +352,9 @@ export function planTestSelection(input: SelectionInput): SelectionPlan {
 					files,
 					whole: false,
 					reasons: [
-						`${files.length} test file(s) under ${config} import the change`,
+						configChanged
+							? `${config} or its inputs changed`
+							: `${files.length} test file(s) under ${config} import the change`,
 					],
 					config,
 				});

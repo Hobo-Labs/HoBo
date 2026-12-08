@@ -27,6 +27,22 @@ try {
 			IndependentScratch: "NoUnsafeScratch",
 			NoBlindCache: "NoStaleTestCache",
 		},
+		FabricRunLifecycle: {
+			RequireUniqueArtifact: "NoUnsafeReuse",
+			RequireGreenSource: "NoUnsafeReuse",
+			RequireBinding: "NoUnsafeReuse",
+			RetainPlanOnTimeout: "KeepPlanOnUnavailableEvidence",
+			RequireSuccessfulRun: "NoSuccessAfterFailure",
+			RequireSuccessfulCheckpoint: "NoCheckpointAfterFailure",
+			RequireCompleteRun: "SuccessRequiresCoverage",
+		},
+		ReleaseStage: {
+			KeepDevelopmentCoverage: "DevelopmentCoverage",
+			IsolateReleaseStage: "ReleaseIsolation",
+			BindReleaseRevision: "CandidateRevision",
+			RequireCandidatePass: "CandidateRequired",
+			RequireAllReports: "ReportCompletion",
+		},
 	};
 	for (const [model, invariants] of Object.entries(models)) {
 		const filename = `${model}.tla`;
@@ -40,7 +56,7 @@ try {
 			);
 			writeFileSync(
 				join(scratch, "Mutant.cfg"),
-				`CONSTANTS ${flags.join("\n")}\nSPECIFICATION Spec\nINVARIANT ${invariant}\n`,
+				`CONSTANTS ${flags.join("\n")}\nSPECIFICATION Spec\nINVARIANT ${invariant}\nCHECK_DEADLOCK FALSE\n`,
 			);
 			const result = spawnSync(
 				"java",
