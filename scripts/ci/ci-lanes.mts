@@ -241,13 +241,41 @@ export type ScopeAnswer = Readonly<{
 }>;
 export type ScopeRunner = (lane: Lane) => ScopeAnswer;
 
+const PR_TREE_DELTA_LANES: ReadonlySet<string> = new Set([
+	"scripts-tests",
+	"state-machine-verification",
+	"workspace-tests",
+]);
+
+function prTreeDeltaBase(
+	env: NodeJS.ProcessEnv,
+	lane: Lane,
+): string | undefined {
+	return env.EVENT_NAME === "merge_group" && PR_TREE_DELTA_LANES.has(lane.id)
+		? env.CI_VERIFIED_PR_BASE || undefined
+		: undefined;
+}
+
+function laneBaseEnv(env: NodeJS.ProcessEnv, lane: Lane): NodeJS.ProcessEnv {
+	const base = prTreeDeltaBase(env, lane);
+	return base ? { ...env, CI_BASE: base } : env;
+}
+
 export function shellScope(dir: string, env: NodeJS.ProcessEnv): ScopeRunner {
+	const verifiedDiff =
+		env.EVENT_NAME === "merge_group" && env.CI_VERIFIED_PR_BASE
+			? changedFiles(env.CI_VERIFIED_PR_BASE)
+			: null;
+	const scopeEnv =
+		verifiedDiff === null ? { ...env, CI_VERIFIED_PR_BASE: "" } : env;
 	return (lane) => {
+		if (verifiedDiff?.length === 0 && prTreeDeltaBase(scopeEnv, lane))
+			return { needed: false, reason: "the successful PR tested this tree" };
 		const script = join(dir, `${lane.id}.scope.sh`);
 		if (!existsSync(script)) return { needed: true, reason: "no scope script" };
 		const result = spawnSync("bash", [script], {
 			encoding: "utf8",
-			env: { ...env, LANE_ID: lane.id },
+			env: { ...laneBaseEnv(scopeEnv, lane), LANE_ID: lane.id },
 			timeout: 120_000,
 		});
 		const shardLine = /^shards=(\[[0-9, ]*\])$/mu.exec(result.stdout ?? "");
@@ -462,10 +490,11 @@ export function plan(input: PlanInput): Plan {
 }
 
 export function laneEnv(env: NodeJS.ProcessEnv, lane: Lane): NodeJS.ProcessEnv {
+	const scoped = laneBaseEnv(env, lane);
 	return lane.needs.github_token
-		? { ...env }
+		? { ...scoped }
 		: Object.fromEntries(
-				Object.entries(env).filter(([name]) => !name.endsWith("_TOKEN")),
+				Object.entries(scoped).filter(([name]) => !name.endsWith("_TOKEN")),
 			);
 }
 
@@ -496,14 +525,14 @@ export function changedFiles(base: string): string[] | null {
 	if (!/^[0-9a-f]{40}$/u.test(base)) return null;
 	const diff = spawnSync(
 		"git",
-		["diff", "--name-only", "--no-renames", base, "HEAD"],
+		["diff", "--name-only", "--no-renames", "-z", base, "HEAD"],
 		{
 			encoding: "utf8",
 			maxBuffer: 64 * 1024 * 1024,
 		},
 	);
 	if (diff.status !== 0) return null;
-	return diff.stdout.split("\n").filter(Boolean);
+	return diff.stdout.split("\0").filter(Boolean);
 }
 
 function arg(args: readonly string[], name: string, fallback = ""): string {

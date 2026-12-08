@@ -67,6 +67,34 @@ Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 
 ## Merge-group fast path (Dec 2026)
 
+The PR impact gate publishes the tested merge commit and tree after a successful
+same-repository PR validation. On merge groups it looks up that record using the
+resolver and policy from the common ancestor of the queue base and `origin/main`.
+After the checkout verifies the recorded tree and ancestry, workspace tests,
+scripts tests, and state-machine verification use the delta from the tested PR
+tree when it narrows the group diff. An identical tree skips those three lanes.
+The merge-group validation lane and other checks continue to use the merge-group
+base. A missing or unverifiable record keeps the usual planning path. The gate
+logs planning and execution times.
+
+State-machine verification resolves generated workspace imports to their
+checked-in source before builds. A cold runner can therefore select the same
+verification skills as a warm runner. An unresolved input still selects the
+full suite. The gate passes one planned skill list to every shard.
+The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/SKILL.md)
+checks proof reuse, coverage, sharding, and the conditions for elapsed-time
+savings.
+
+The gate restores the pnpm store before installing and the Turbo task cache
+before planning and running lanes. All lane processes in the validation job
+share that task cache. On trusted jobs, successful Turbo task outputs can also
+cross runs through Actions archives keyed by OS, architecture, toolchain lock,
+and dependency lock. A push to main seeds the dependency and task caches.
+The verified PR tree is the gate's durable validation checkpoint. The lane
+report records outcomes after execution. A stopped run has no independent
+per-lane or per-shard resume record, so a rerun relies on the task cache and
+eligible tested-tree evidence.
+
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
 the full fabric or only the **Merge group smoke** job (`turbo run build
@@ -90,10 +118,10 @@ the archive against the SHA-256 pinned per platform, caches the binary under
 `${XDG_CACHE_HOME:-~/.cache}/hobo-actionlint/<sha256>/`, and runs it with
 `-oneline -shellcheck= -pyflakes=` over `.github/workflows`. The
 **CI fabric contract guard** job runs it on pull requests. `.github/actionlint.yaml`
-declares the fleet's self-hosted labels and ignores two findings: the
-repository's `$/.github/actions/...` local-action syntax, which actionlint does
-not know, and the `paths` filter `release-hobo.yml` sets on its `merge_group`
-trigger, which GitHub ignores for that event. Run it locally with
+declares the fleet's self-hosted labels. It recognizes the repository's
+`$/.github/actions/...` local-action syntax, exempts the legacy `paths` filter
+in `release-hobo.yml`, and accepts GitHub's `queue: max` setting in the reaper.
+Run it locally with
 `node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts`.
 Tests: `scripts/test/actionlint.test.ts`.
 

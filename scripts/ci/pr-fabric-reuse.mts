@@ -854,7 +854,10 @@ async function decideReuse(
 			});
 }
 
-export async function main(env: NodeJS.ProcessEnv): Promise<PrFabricDecision> {
+export async function main(
+	env: NodeJS.ProcessEnv,
+	provenOnly = false,
+): Promise<PrFabricDecision> {
 	const repository = env.GITHUB_REPOSITORY ?? "";
 	const workflowBasename = env.WORKFLOW_BASENAME ?? "hobo-ci.yml";
 	const eventName = env.GITHUB_EVENT_NAME ?? "";
@@ -867,6 +870,22 @@ export async function main(env: NodeJS.ProcessEnv): Promise<PrFabricDecision> {
 		token: env.GITHUB_TOKEN?.trim() ?? "",
 		fetch: ((url, init) => globalThis.fetch(url, init)) satisfies FetchJson,
 	};
+	const readProvenTree = () =>
+		decideProvenTreeDelta({
+			eventName,
+			ref,
+			enabled,
+			repository,
+			workflowBasename,
+			baseSha,
+			reads: provenTreeReads({ ...evidence, repository, workflowBasename }),
+		});
+	if (provenOnly) {
+		const proven = await readProvenTree();
+		logProvenTree(proven);
+		writeProvenTreeOutputs(env, proven);
+		return { reuse: false, reason: proven.reason };
+	}
 	const decision = await decideReuse(
 		{
 			eventName,
@@ -897,15 +916,7 @@ export async function main(env: NodeJS.ProcessEnv): Promise<PrFabricDecision> {
 		writeSmokeOutput(env, false);
 		return decision;
 	}
-	const proven = await decideProvenTreeDelta({
-		eventName,
-		ref,
-		enabled,
-		repository,
-		workflowBasename,
-		baseSha,
-		reads: provenTreeReads({ ...evidence, repository, workflowBasename }),
-	});
+	const proven = await readProvenTree();
 	logProvenTree(proven);
 	const path = await decideMergeGroupPath({
 		proven,
@@ -931,5 +942,5 @@ export async function main(env: NodeJS.ProcessEnv): Promise<PrFabricDecision> {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-	await main(process.env);
+	await main(process.env, process.argv.includes("--proven-only"));
 }

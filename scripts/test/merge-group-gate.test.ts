@@ -220,10 +220,8 @@ describe("merge-group required gate", () => {
 			shell,
 			/^timeout 20m pnpm run verify:state-machines -- "--jobs=\$\(nproc\)" "--shard=\$\{SHARD\}\/\$\{SHARD_TOTAL\}" "\$\{selected\[@\]\}"$/mu,
 		);
-		assert.match(
-			shell,
-			/^read -r -a selected < "\$STATE_MACHINE_SKILLS_OUT"$/mu,
-		);
+		assert.match(shell, /^skills_file="\$\{STATE_MACHINE_PLAN:-\}"$/mu);
+		assert.match(shell, /^read -r -a selected < "\$skills_file"$/mu);
 		const scope = laneScope("state-machine-verification");
 		assert.match(scope, /--skills-out="\$skills_file"/u);
 		assert.match(
@@ -241,7 +239,7 @@ describe("merge-group required gate", () => {
 		);
 		assert.match(
 			shell,
-			/^bash "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)\/state-machine-verification\.scope\.sh"$/mu,
+			/^\tSTATE_MACHINE_SKILLS_OUT="\$skills_file" bash "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)\/state-machine-verification\.scope\.sh"$/mu,
 		);
 		assert.equal(verification.shards, 3);
 		assert.doesNotMatch(shell, /FORMAL_SHARD/u);

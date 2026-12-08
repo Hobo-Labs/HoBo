@@ -20,6 +20,7 @@ import {
 	plan,
 	RUN_LIMIT_SECONDS,
 	runLanes,
+	shellScope,
 } from "../ci/ci-lanes.mts";
 import { testRunner } from "./support/test-runner.ts";
 
@@ -317,6 +318,51 @@ describe("ci-lanes planning", () => {
 });
 
 describe("ci-lanes environment", () => {
+	it("reuses only the shared PR lanes and only on merge groups", () => {
+		const verified = spawnSync("git", ["rev-parse", "HEAD"], {
+			encoding: "utf8",
+		}).stdout.trim();
+		assert.match(verified, /^[0-9a-f]{40}$/u);
+		const mergeGroup = {
+			CI_BASE: "previous",
+			CI_VERIFIED_PR_BASE: verified,
+			EVENT_NAME: "merge_group",
+		};
+		const pullRequest = { ...mergeGroup, EVENT_NAME: "pull_request" };
+		const noScopeScripts = mkdtempSync(join(tmpdir(), "hobo-proven-lanes-"));
+		try {
+			const scope = shellScope(noScopeScripts, mergeGroup);
+			const reused = [
+				"state-machine-verification",
+				"scripts-tests",
+				"workspace-tests",
+			];
+			for (const id of reused) {
+				assert.equal(scope(lane(id)).needed, false);
+				assert.equal(laneEnv(mergeGroup, lane(id)).CI_BASE, verified);
+				assert.equal(laneEnv(pullRequest, lane(id)).CI_BASE, "previous");
+			}
+			for (const id of [
+				"pr-gate-validation",
+				"actions-lock",
+				"release-contract",
+			]) {
+				assert.equal(scope(lane(id)).needed, true);
+				assert.equal(laneEnv(mergeGroup, lane(id)).CI_BASE, "previous");
+			}
+			const missingProof = shellScope(noScopeScripts, {
+				...mergeGroup,
+				CI_VERIFIED_PR_BASE: "f".repeat(40),
+			});
+			assert.equal(
+				missingProof(lane("state-machine-verification")).needed,
+				true,
+			);
+		} finally {
+			rmSync(noScopeScripts, { recursive: true, force: true });
+		}
+	});
+
 	it("hands job tokens only to lanes that declare them", () => {
 		const base = { RUN_TOKEN: "job", PATH: "/bin" };
 		assert.deepEqual(Object.keys(laneEnv(base, lane("plain"))), ["PATH"]);

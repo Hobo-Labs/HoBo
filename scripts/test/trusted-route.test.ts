@@ -18,6 +18,74 @@ import { workflowDocument } from "../lib/workflow-job-steps.mts";
 const PROVEN_NONE =
 	"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\nsmoke=false\n";
 
+it("the current gate records successful PR evidence and consumes it from a trusted base", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/hobo-ci.yml", "utf8"),
+	);
+	const gate = asObject(asObject(workflow.jobs)?.validate);
+	const permissions = asObject(gate?.permissions);
+	assert.equal(permissions?.actions, "read");
+	assert.equal(permissions?.["pull-requests"], "read");
+	const steps = asList(gate?.steps)?.map(asObject) ?? [];
+	const install = steps.findIndex(
+		(step) => step?.name === "Install dependencies",
+	);
+	const store = steps.findIndex(
+		(step) => step?.name === "Restore dependency store",
+	);
+	assert.ok(store >= 0 && store < install);
+	const restore = steps.find(
+		(step) => step?.name === "Restore Turbo task results",
+	);
+	const save = steps.find(
+		(step) => step?.name === "Save new Turbo task results",
+	);
+	assert.equal(
+		asObject(restore?.with)?.["archive-platform"],
+		"${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}",
+	);
+	assert.equal(
+		asObject(save?.with)?.["archive-platform"],
+		asObject(restore?.with)?.["archive-platform"],
+	);
+	const lookup = steps.find((step) => step?.id === "pr-tree");
+	assert.equal(lookup?.if, "github.event_name == 'merge_group'");
+	assert.match(
+		asText(lookup?.run) ?? "",
+		/git merge-base refs\/remotes\/origin\/main "\$BASE_SHA"/u,
+	);
+	assert.match(asText(lookup?.run) ?? "", /git archive "\$trusted_base"/u);
+	const check = steps.find((step) => step?.id === "check");
+	assert.match(asText(check?.run) ?? "", /--verify-only/u);
+	assert.match(
+		asText(check?.run) ?? "",
+		/STATE_MACHINE_SKILLS_OUT="\$STATE_MACHINE_PLAN"/u,
+	);
+	assert.match(asText(check?.run) ?? "", /export STATE_MACHINE_PLAN/u);
+	const record = steps.find((step) => step?.id === "tested");
+	assert.match(asText(record?.if) ?? "", /steps\.check\.outcome == 'success'/u);
+	assert.match(
+		asText(record?.if) ?? "",
+		/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/u,
+	);
+	assert.match(asText(record?.run) ?? "", /git rev-parse HEAD\^2/u);
+	assert.match(
+		asText(record?.run) ?? "",
+		/pr-fabric-tested-\$\{GITHUB_SHA\}-\$\{tree\}/u,
+	);
+	const upload = steps.find((step) =>
+		asText(step?.uses)?.startsWith("actions/upload-artifact@"),
+	);
+	assert.match(
+		asText(upload?.if) ?? "",
+		/steps\.tested\.outcome == 'success'/u,
+	);
+	assert.equal(
+		asObject(upload?.with)?.name,
+		"${{ steps.tested.outputs.name }}",
+	);
+});
+
 describe("base-controlled attestation verification", () => {
 	for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
 		it(`${workflow} loads the route action and verifier from the event base`, () => {
