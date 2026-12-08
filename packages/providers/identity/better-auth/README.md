@@ -187,7 +187,7 @@ Read this before assuming what the package does.
 ## Alchemy runtime
 
 `@hobo/identity-better-auth/alchemy` wraps `@alchemy.run/better-auth` with a
-Node `node:sqlite` Kysely dialect (`createNodeSqliteBetterAuthDatabaseLayer`),
+Kysely dialect over the installed `@hobo/core/sqlite` provider (`node:sqlite` by default) (`createNodeSqliteBetterAuthDatabaseLayer`),
 schema migrations (`runHoboBetterAuthMigrations`), `Config.Redacted("HOBO_AUTH_SECRET")`
 signing (`createHoboBetterAuthLayer`, `fingerprintSigningSecret`), a 5-operation
 `SecondaryStorage` (`createMemorySecondaryStorageLayer`,
