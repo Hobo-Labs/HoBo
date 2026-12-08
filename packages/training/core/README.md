@@ -41,8 +41,8 @@ providers additionally never receive PII-classified trajectory content).
   trajectory, trace spans, and winner. Best score never regresses: a
   proposal only replaces the incumbent on a strict improvement.
   Direct `createSeededPrng` calls require an unsigned 32-bit integer seed;
-  `nextInt` requires a positive safe-integer bound and leaves the stream
-  unchanged when it rejects a bound.
+  `nextInt` takes a `PositiveSafeInteger`, which only `positiveSafeInteger`
+  can build, so an invalid bound cannot reach the stream.
   Iteration and demonstration counts follow the protobuf's positive `uint32`
   range; callers still need practical resource limits for their workloads.
   Reward scores are checked as finite values in `[0, 1]` before optimization

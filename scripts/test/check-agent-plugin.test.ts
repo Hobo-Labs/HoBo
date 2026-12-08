@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildAgentPlugin } from "../agent/build-plugin.mts";
 import {
@@ -43,6 +43,7 @@ import {
 	verifyAgentPluginAttestation,
 	versionPinCommitIsh,
 } from "../agent/check-plugin.ts";
+import { LOCAL_REPO_ENV, gitEnvironment } from "../lib/pins-git-core.ts";
 
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -51,6 +52,12 @@ const repoRoot = path.resolve(
 const realPluginRoot = path.join(repoRoot, "apps/agent-plugin");
 
 const scratches: string[] = [];
+beforeEach(() => {
+	const detached = gitEnvironment();
+	for (const name of LOCAL_REPO_ENV)
+		if (process.env[name] !== undefined && detached[name] === undefined)
+			vi.stubEnv(name, undefined);
+});
 afterEach(async () => {
 	vi.unstubAllEnvs();
 	while (scratches.length > 0) {

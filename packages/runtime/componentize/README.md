@@ -28,18 +28,20 @@ until a real componentize path lands.
 
 ## Parse, don't validate
 
-`componentizeHelloBindle` parses its epoch and pinned-toolchain inputs up front (failing closed on
+`componentizeHelloBindle` takes a `SourceDateEpoch`, which only `parseSourceDateEpoch` builds, and parses its pinned-toolchain input up front (failing closed on
 skew or nondeterminism) and returns parsed, derived types — `WasmComponentArtifact` and
 `ComponentizeResult` — so raw DTOs never cross the build seam. `validateWasmComponentArtifact`
 re-parses artifact bytes and contract metadata before any consumer uses them. Wire forms live in
 `data-models/componentize.proto` with CUE constraints alongside.
 
-Both component builders and the CLI container builder accept a nonnegative whole
+`parseSourceDateEpoch` accepts a nonnegative whole
 number of Unix seconds up to `8640000000000`, a four-digit-year ISO calendar
 date, or an ISO date and time with an explicit `Z` or numeric offset. The time
 may include seconds with up to three fractional digits. Fractional seconds are
 rounded down when passed to the toolchain. Ambiguous local times, impossible
-calendar dates, pre-epoch times and larger values are rejected before the build.
+calendar dates, pre-epoch times and larger values are rejected by the parser, so
+no builder can receive them; `hobo build` parses `SOURCE_DATE_EPOCH` when it reads
+the request.
 Existing configurations using those previously accepted forms need an explicit,
 valid timestamp.
 
