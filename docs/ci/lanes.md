@@ -89,4 +89,7 @@ passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
 `--files-from`. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
 only here: any changed file matching the `release-contract` lane's `paths` selects all
 of them, and the `release-contract` lane keeps only the live OCI image contract
-against the images it builds.
+against the images it builds. The lane's job carries `GITHUB_TOKEN`, so a scripts test that asserts which
+authorization a helper sends passes the token explicitly (as
+`relay-deploy-workflow.test.ts` passes `""` to `verifyEnvironmentProtection`)
+instead of letting it default to the environment.

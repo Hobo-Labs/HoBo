@@ -140,6 +140,7 @@ describe("relay GitHub environment protection", () => {
 		const result = await verifyEnvironmentProtection(
 			"hobo-ci-deploy",
 			fake.send,
+			"",
 		);
 		assert.equal(result.ok, true, result.detail);
 		assert.deepEqual(fake.paths, [
@@ -184,6 +185,7 @@ describe("relay GitHub environment protection", () => {
 			const result = await verifyEnvironmentProtection(
 				"hobo-ci-app-credentials",
 				fake.send,
+				"",
 			);
 			assert.equal(result.ok, false, result.detail);
 		}
@@ -192,10 +194,11 @@ describe("relay GitHub environment protection", () => {
 			async () => {
 				throw new Error("offline");
 			},
+			"",
 		);
 		assert.equal(unavailable.ok, false);
 		assert.equal(
-			(await verifyEnvironmentProtection("other", github(null).send)).ok,
+			(await verifyEnvironmentProtection("other", github(null).send, "")).ok,
 			false,
 		);
 	});
