@@ -85,6 +85,10 @@ workspace), `scripts/test/pr-fabric-reuse.test.ts`,
 
 ## Workflow lint (actionlint)
 
+The pinned actionlint version does not recognize GitHub's `concurrency.queue`
+field. Its exact diagnostic is ignored only for `merge-queue-reaper.yml`; the
+reaper tests check that workflow's `queue: max` setting.
+
 `actionlint.mts` downloads actionlint 1.7.12 from its GitHub release, checks
 the archive against the SHA-256 pinned per platform, caches the binary under
 `${XDG_CACHE_HOME:-~/.cache}/hobo-actionlint/<sha256>/`, and runs it with
