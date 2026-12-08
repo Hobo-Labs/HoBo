@@ -131,6 +131,20 @@ message YardPlacementReceipt {
   BudgetReservation budget_reservation = 9;
   HostingQuote hosting_quote = 10;
   HostingPolicyProof hosting_policy_proof = 11;
+  string cost_routing = 12;
+  LocalHostingProof local_hosting_proof = 13;
+  string budget_evaluation = 14;
+  string funding_source = 15;
+}
+
+message LocalHostingProof {
+  string schema_version = 1;
+  string binding_digest = 2;
+  string effect = 3;
+  bool obligations_satisfied = 4;
+  string policy_hash = 5;
+  string evidence_ref = 6;
+  double liability_bound_micros = 7;
 }
 
 

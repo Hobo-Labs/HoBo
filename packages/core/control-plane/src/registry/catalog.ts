@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
-import type { EventStore, JsonObject, JsonValue } from "@hobo/core";
+import {
+	type EventStore,
+	isUnavailablePricingUnit,
+	type JsonObject,
+	type JsonValue,
+} from "@hobo/core";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import {
@@ -123,7 +128,7 @@ function normalizedPricingStatus(
 	price: string,
 	status: JsonValue | undefined,
 ): ResourceDefinition["cost"]["pricingStatus"] {
-	if (!sku.trim() || !unit.trim() || unit === "unknown" || !price.trim())
+	if (!sku.trim() || isUnavailablePricingUnit(unit) || !price.trim())
 		return "unknown";
 	return parsePricingStatus(status) ?? "estimate";
 }
