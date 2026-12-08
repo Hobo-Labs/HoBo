@@ -11,12 +11,9 @@ selected=()
 read -r -a selected < "$STATE_MACHINE_SKILLS_OUT"
 if [[ "${selected[0]:-all}" == all ]]; then selected=(); fi
 
-python_bin="$(mise which python)"
-python_dir="$(dirname "$python_bin")"
-PYTHON_BIN="$python_bin"
-PATH="$python_dir:$PATH"
-export PYTHON_BIN PATH
-python3 --version
+HOBO_Z3="$(mise which z3)"
+export HOBO_Z3
+"$HOBO_Z3" --version
 
 pnpm exec turbo run build --filter=@hobo/cli --filter=@hobo/economics-dispatcher \
 	--filter=@hobo/ci-core --filter=@hobo/cd-core --filter=@hobo/identity-core \

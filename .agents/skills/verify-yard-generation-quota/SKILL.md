@@ -26,7 +26,7 @@ python3 .agents/skills/verify-yard-generation-quota/mutations/release.py
 python3 .agents/skills/verify-yard-generation-quota/mutations/full.py
 ```
 
-The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let it obtain one. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation or let the check install that pinned version in a temporary directory. Java 11+, Python with pip, Node with SQLite and workspace dependencies are required. Use `/statechart` with the models and adjacent views to inspect transitions and counterexamples.
+The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let it obtain one. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Java 11+, Python, Node with SQLite and workspace dependencies are required. Use `/statechart` with the models and adjacent views to inspect transitions and counterexamples.
 
 ## Scope and evidence
 

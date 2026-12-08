@@ -23,7 +23,7 @@ description: Verify the general broker's quote-backed admission, current evidenc
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-quote-admission
 ```
 
-The runner checks checksum-pinned TLC 1.7.4. Set `TLA2TOOLS` to the jar and `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or allow the runner to obtain them. Java 11+, Python with pip, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` on the model and view to regenerate the user-flow projection.
+The runner checks checksum-pinned TLC 1.7.4. Set `TLA2TOOLS` to the jar and `HOBO_Z3` to a Z3 4.15.4 binary, or allow the runner to obtain them. Java 11+, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` on the model and view to regenerate the user-flow projection.
 
 ## Scope and evidence
 

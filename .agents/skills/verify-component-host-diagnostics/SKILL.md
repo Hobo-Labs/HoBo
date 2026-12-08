@@ -23,7 +23,7 @@ From the repository root with dependencies installed, run:
 bash scripts/checks/state-machine.sh .agents/skills/verify-component-host-diagnostics
 ```
 
-The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations for offline runs. Java 11+, Python, Node and the repository dependencies are required. This separate command runs four deliberately broken scratch implementations through the full skill and reruns the restored code:
+The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. Set `TLA2TOOLS` and `HOBO_Z3` to existing installations for offline runs. Java 11+, Python, Node and the repository dependencies are required. This separate command runs four deliberately broken scratch implementations through the full skill and reruns the restored code:
 
 ```sh
 python3 .agents/skills/verify-component-host-diagnostics/mutations/full.py

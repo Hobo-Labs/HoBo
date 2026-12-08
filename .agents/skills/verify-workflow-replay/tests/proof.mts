@@ -4,9 +4,9 @@ import { checkProofs } from "../../../../scripts/checks/z3-proof.mts";
 const proof = (name: string) =>
 	fileURLToPath(new URL(`../proof/${name}`, import.meta.url));
 
-checkProofs([
-	{ proof: proof("timers.py") },
-	{ proof: proof("local_lease.py") },
-	{ proof: proof("replay_binding.py") },
-	{ proof: proof("run_identity.py") },
+await checkProofs([
+	{ proof: proof("timers.mts") },
+	{ proof: proof("local_lease.mts") },
+	{ proof: proof("replay_binding.mts") },
+	{ proof: proof("run_identity.mts") },
 ]);

@@ -4,7 +4,7 @@ import { checkProofs } from "../../../../scripts/checks/z3-proof.mts";
 const proof = (name: string) =>
 	fileURLToPath(new URL(`../proof/${name}`, import.meta.url));
 
-checkProofs([
-	{ proof: proof("group_induction.py") },
-	{ proof: proof("tier_induction.py") },
+await checkProofs([
+	{ proof: proof("group_induction.mts") },
+	{ proof: proof("tier_induction.mts") },
 ]);

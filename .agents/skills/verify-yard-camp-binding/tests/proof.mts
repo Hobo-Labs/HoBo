@@ -2,10 +2,10 @@ import { fileURLToPath } from "node:url";
 import { checkProofs } from "../../../../scripts/checks/z3-proof.mts";
 
 const proof = fileURLToPath(
-	new URL("../proof/camp_binding.py", import.meta.url),
+	new URL("../proof/camp_binding.mts", import.meta.url),
 );
 
-checkProofs([
+await checkProofs([
 	{ proof },
 	...[
 		["parent", "selected Camp has the Yard prefix"],

@@ -4,9 +4,9 @@ import { checkProofs, mutants } from "../../../../scripts/checks/z3-proof.mts";
 const proof = (name: string) =>
 	fileURLToPath(new URL(`../proof/${name}`, import.meta.url));
 
-checkProofs([
-	{ proof: proof("admission.py") },
-	...mutants(proof("admission.py"), "YARD_FUNDED_PROOF_MUTATION", [
+await checkProofs([
+	{ proof: proof("admission.mts") },
+	...mutants(proof("admission.mts"), "YARD_FUNDED_PROOF_MUTATION", [
 		"selection",
 		"gate_quote",
 		"gate_context",
@@ -16,16 +16,16 @@ checkProofs([
 		"final_context",
 		"hold",
 	]),
-	{ proof: proof("policy_quote.py") },
-	...mutants(proof("policy_quote.py"), "YARD_POLICY_PROOF_MUTATION", [
+	{ proof: proof("policy_quote.mts") },
+	...mutants(proof("policy_quote.mts"), "YARD_POLICY_PROOF_MUTATION", [
 		"presence",
 		"identifier",
 		"digest",
 		"proof_binding",
 		"collision",
 	]),
-	{ proof: proof("quoted_work.py") },
-	...mutants(proof("quoted_work.py"), "YARD_QUOTED_WORK_MUTATION", [
+	{ proof: proof("quoted_work.mts") },
+	...mutants(proof("quoted_work.mts"), "YARD_QUOTED_WORK_MUTATION", [
 		"pre_work",
 		"hold",
 		"claim_plan",

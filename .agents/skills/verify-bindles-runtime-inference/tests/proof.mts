@@ -4,9 +4,9 @@ import { checkProofs, mutants } from "../../../../scripts/checks/z3-proof.mts";
 const proof = (name: string) =>
 	fileURLToPath(new URL(`../proof/${name}`, import.meta.url));
 
-checkProofs([
-	{ proof: proof("runtime_inference.py") },
-	...mutants(proof("runtime_inference.py"), "HOBO_BINDLE_RUNTIME_MUTATION", [
+await checkProofs([
+	{ proof: proof("runtime_inference.mts") },
+	...mutants(proof("runtime_inference.mts"), "HOBO_BINDLE_RUNTIME_MUTATION", [
 		"drop_oci",
 		"drop_wasm",
 		"drop_declared",

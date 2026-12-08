@@ -4,9 +4,9 @@ import { checkProofs, mutants } from "../../../../scripts/checks/z3-proof.mts";
 const proof = (name: string) =>
 	fileURLToPath(new URL(`../proof/${name}`, import.meta.url));
 
-checkProofs([
-	{ proof: proof("authority.py") },
-	...mutants(proof("authority.py"), "YARD_GENERATION_AUTHORITY_MUTATION", [
+await checkProofs([
+	{ proof: proof("authority.mts") },
+	...mutants(proof("authority.mts"), "YARD_GENERATION_AUTHORITY_MUTATION", [
 		"policy",
 		"runtime",
 		"connector",

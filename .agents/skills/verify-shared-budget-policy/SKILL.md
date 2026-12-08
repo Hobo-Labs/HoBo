@@ -28,7 +28,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-shared-budget-policy
 python3 .agents/skills/verify-shared-budget-policy/mutations/implementation.py
 ```
 
-The first command runs fast-check and the CUE contract against the actual policy boundary, TLC 1.7.4, model mutations, and Z3 4.15.4 with deliberately weakened variants. The second runs nine broken implementations in scratch copies and reruns the restored tests. Set `BUDGET_Z3_PYTHONPATH` to the pinned solver or allow a temporary installation. Set `TLA2TOOLS` to the pinned jar or let the shared runner download it. Java 11+, Python, CUE 0.14.0, Node with the repo's `tsx`, Vitest and fast-check are required. Set `HOBO_CUE_BIN` to the pinned executable, put it on `PATH`, or populate the repository CUE cache. Use `/statechart` to read the model result and chart.
+The first command runs fast-check and the CUE contract against the actual policy boundary, TLC 1.7.4, model mutations, and Z3 4.15.4 with deliberately weakened variants. The second runs nine broken implementations in scratch copies and reruns the restored tests. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Set `TLA2TOOLS` to the pinned jar or let the shared runner download it. Java 11+, Python, CUE 0.14.0, Node with the repo's `tsx`, Vitest and fast-check are required. Set `HOBO_CUE_BIN` to the pinned executable, put it on `PATH`, or populate the repository CUE cache. Use `/statechart` to read the model result and chart.
 
 ## Scope and evidence
 
