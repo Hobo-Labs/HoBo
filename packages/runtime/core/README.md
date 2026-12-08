@@ -1094,3 +1094,6 @@ can compose it with selected storage and messaging hosts. Startup refuses
 occupied hosts, blocks new admissions while starting and retires the host if
 startup times out or fails. The provider invokes the guest callbacks when socket
 events arrive.
+For a composed component, `bindStartedWebSocketApplication` accepts callbacks
+only from the current verified start for that host. A stale start, a start for
+another host, or a retired host cannot install callbacks.

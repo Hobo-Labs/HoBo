@@ -19,6 +19,7 @@ models=(
   packages/runtime/core/model/check-websocket-admission.mts
   packages/runtime/core/model/check-websocket-component-startup.mts
   packages/runtime/core/model/check-websocket-callback-outcome.mts
+  packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts
   packages/runtime/core/model/check-job-wit-host.mts
   packages/runtime/core/model/check-bindle-job-grants.mts
   packages/runtime/core/model/check-bindle-schedule-grants.mts
