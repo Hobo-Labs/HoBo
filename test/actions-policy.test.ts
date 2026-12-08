@@ -537,11 +537,8 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
 				assert.match(
 					block,
-					file === "lane-bucket.yml"
-						? withBlock([
-								"os: ${{ inputs.relay-os }}",
-								"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
-							])
+					["hobo-ci.yml", "lane-bucket.yml", "merge-queue-reaper.yml"].includes(file)
+						? withBlock(["os: linux"])
 						: new RegExp(
 								`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
 								"m",
@@ -564,7 +561,7 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 			const header = block.split("\n");
 			assert.ok(
 				header.includes(
-					`    runs-on: ${gate ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
+					`    runs-on: ${gate && file !== "hobo-ci.yml" ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
 				),
 				at,
 			);

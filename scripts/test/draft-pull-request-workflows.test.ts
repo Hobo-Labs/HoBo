@@ -291,7 +291,7 @@ describe("draft pull request CI policy", () => {
 		);
 		assert.match(
 			block,
-			/runs-on: \$\{\{ needs\.relay-pr-gate\.outputs\.runner \|\| 'ubuntu-latest' \}\}/u,
+			/runs-on: \$\{\{ needs\.relay-pr-gate\.outputs\.runner \}\}/u,
 		);
 		assert.match(
 			block,
