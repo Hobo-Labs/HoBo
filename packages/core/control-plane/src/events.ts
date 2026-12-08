@@ -171,7 +171,7 @@ export function deploymentRequested(data: DeploymentRequestedData): EventInput {
 	return { type: CLOUD_EVENTS.DeploymentRequested, data };
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof -- Event data crosses a runtime boundary and must contain JSON primitives. */
+/* oxlint-disable anti-slop/no-runtime-typeof */
 function validFinancialRouting(
 	value:
 		| FinancialRoutingDisclosure
