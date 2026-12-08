@@ -54,7 +54,7 @@ describe("job memory environment", () => {
 		});
 		const pinned: string[] = [];
 		const capped =
-			/capVitestWorkers\((?:1|process\.env\.CI \? 1 : undefined)\)/u;
+			/(?:capVitestWorkers|vitestWorkerLimit)\((?:1|process\.env\.CI \? 1 : undefined)\)/u;
 		const previous = {
 			CI: process.env.CI,
 			HOBO_TEST_MAX_WORKERS: process.env.HOBO_TEST_MAX_WORKERS,

@@ -1011,7 +1011,8 @@ Two script tests were wrong about the tree they guard:
   `capVitestWorkers(process.env.CI ? 2 : undefined)`, which never took effect; it now says
   `capVitestWorkers(1)`. `packages/core/commands/vitest.config.ts` pins one worker in CI only, a form the test
   did not recognise while still listing that config as required, so it failed behind the first
-  failure. The test now loads the configs with `CI` set and accepts both forms.
+  failure. The test now loads the configs with `CI` set and accepts both forms, written with
+  `capVitestWorkers` or with `vitestWorkerLimit` (which returns the same cap as `{ maxWorkers }`).
 - **Git-fixture cases get 30 s.** Three cases in `scripts/test/stage-release-oci-app.test.ts` only
   spawn git against a fresh repository (no remote, no network), and such cases passed the 10 s default
   on a loaded runner.
