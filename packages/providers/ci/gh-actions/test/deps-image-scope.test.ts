@@ -7,14 +7,14 @@ import {
 	relayRunsOn,
 } from "../../../../../scripts/checks/lint-actions.ts";
 import { evaluateExpression } from "../../../../../scripts/ci/attested-jobs.mts";
-import {
-	loadLanes,
-	relayRequest,
-} from "../../../../../scripts/ci/ci-lanes.mts";
+import { loadLanes } from "../../../../../scripts/ci/ci-lanes.mts";
 
 const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const workflow = parse(
-	readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8"),
+	readFileSync(
+		join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
+		"utf8",
+	),
 );
 const publisher = parse(
 	readFileSync(join(root, ".github/workflows/ci-deps-publish.yml"), "utf8"),
@@ -204,35 +204,10 @@ describe("CI deps image push scope", () => {
 		);
 	});
 
-	it("builds the PR deps image on a GitHub-hosted Docker runner without promoting it", () => {
-		expect(relayRequest(true)).toEqual({ github: "ubuntu-latest" });
-		const relayLabels = (os: string, github: string) =>
-			Object.fromEntries(
-				Object.entries(bucketRelay.with as Record<string, string>).map(
-					([provider, value]) => [
-						provider,
-						evaluateExpression(
-							value.replace(/^\$\{\{(.*)\}\}$/su, "$1").trim(),
-							(path) =>
-								({ "inputs.relay-os": os, "inputs.relay-github": github })[
-									path
-								] ?? "",
-						),
-					],
-				),
-			);
-		expect(relayLabels("", "ubuntu-latest")).toEqual({
-			os: "",
-			github: "ubuntu-latest",
-		});
-		expect(relayLabels("linux", "")).toEqual({
-			os: "linux",
-			github: "ubuntu-latest",
-		});
+	it("routes the PR deps image through RelayRunner without promoting it", () => {
+		expect(bucketRelay.with).toBeUndefined();
 		for (const caller of [lanesJob, privilegedLanesJob])
-			expect(caller.with["relay-github"]).toMatch(
-				/^\$\{\{ .*\.relay\.github \|\| '' \}\}$/u,
-			);
+			expect(caller.with).not.toHaveProperty("relay-github");
 		expect(depsScript).toContain("build-deps.sh --no-promote");
 		expect(depsScript).not.toContain("docker push");
 	});

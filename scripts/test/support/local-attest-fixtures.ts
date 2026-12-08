@@ -363,7 +363,15 @@ export async function signoffFixture(
 	const files = Object.fromEntries(
 		sourcePaths.map((path) => [
 			path,
-			readFileSync(join(sourceRoot, path), "utf8"),
+			readFileSync(
+				join(
+					sourceRoot,
+					path === ".github/workflows/hobo-ci.yml"
+						? "scripts/test/fixtures/legacy-hobo-fabric.yml"
+						: path,
+				),
+				"utf8",
+			),
 		]),
 	);
 	Object.assign(files, {

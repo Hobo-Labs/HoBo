@@ -76,7 +76,8 @@ function relayed({
 		.split("\n")
 		.map((line) => `      ${line}\n`)
 		.join("");
-	return `  ${relay}:\n${relayNeeds}${relayCondition}${permissions}    uses: ${uses}\n    with:\n${requestLines}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n${body}    steps:\n${steps}`;
+	const withBlock = request ? `    with:\n${requestLines}` : "";
+	return `  ${relay}:\n${relayNeeds}${relayCondition}${permissions}    uses: ${uses}\n${withBlock}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n${body}    steps:\n${steps}`;
 }
 
 async function lintFixture(
@@ -127,15 +128,14 @@ describe("Actions runner policy", () => {
 			await lintJobs(relayed({ request: "github: ubuntu-latest" })),
 			0,
 		);
-		const bucketRequest =
-			"os: ${{ inputs.relay-os }}\ngithub: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}";
-		const bucket = (file: string) =>
+		const bucket = (request: string) =>
 			lintFile(
-				file,
-				`name: fixture\non:\n  workflow_call:\n    inputs:\n      relay-os:\n        type: string\n      relay-github:\n        type: string\njobs:\n${relayed({ id: "lane", request: bucketRequest })}`,
+				LANE_BUCKET_FILE,
+				`name: fixture\non: workflow_call\njobs:\n${relayed({ id: "lane", request })}`,
 			);
-		assert.equal(await bucket(LANE_BUCKET_FILE), 0);
-		assert.notEqual(await bucket("pricing-ci.yml"), 0);
+		assert.equal(await bucket(""), 0);
+		assert.notEqual(await bucket("os: linux"), 0);
+		assert.notEqual(await bucket(hostedRequest), 0);
 		assert.equal(
 			await lintJobs(
 				`${routeJob}${relayed({
