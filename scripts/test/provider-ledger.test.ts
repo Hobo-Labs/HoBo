@@ -964,11 +964,28 @@ describe("which runs the provider ledger reads", () => {
 			".github/workflows/release-hobo.yml",
 			".github/workflows/actions-lock.yml",
 			".github/workflows/pricing-ci.yml",
+			".github/workflows/hosting-evidence.yml",
 		])
 			assert.equal(unrouted.has(path), false, path);
 		assert.equal(unrouted.has(".github/workflows/app-credentials.yml"), true);
-		assert.equal(unrouted.has(".github/workflows/hosting-evidence.yml"), true);
 		assert.ok(unrouted.size > 0);
+	});
+
+	it("reads a workflow whose only routing is a RelayRunner relay that names no label", () => {
+		const relayed = unroutedWorkflows(
+			[
+				{
+					path: "relayed.yml",
+					text: "jobs:\n  relay-x:\n    uses: relayrunner/actions/.github/workflows/relay.yml@abc\n    with:\n      os: linux\n",
+				},
+				{
+					path: "plain.yml",
+					text: "jobs:\n  x:\n    runs-on: ubuntu-latest\n",
+				},
+			],
+			[],
+		);
+		assert.deepEqual([...relayed], ["plain.yml"]);
 	});
 
 	it("advances past skipped runs without reading their jobs or spending the run budget", async () => {

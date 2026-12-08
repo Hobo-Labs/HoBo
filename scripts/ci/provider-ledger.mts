@@ -32,6 +32,7 @@ export const SCAN_WINDOW_MS = 60 * 60 * 1000;
 export const MAX_RUNS_PER_WINDOW = 1000;
 export const WORKFLOWS_DIR = ".github/workflows";
 export const ROUTE_MARKER = "route-runner";
+export const RELAY_WORKFLOW = "relayrunner/actions/.github/workflows/relay.yml";
 export const RATE_RESERVE = 300;
 
 export class RateReserveReached extends Error {}
@@ -72,6 +73,7 @@ export function unroutedWorkflows(
 			.filter(
 				({ text }) =>
 					!text.includes(ROUTE_MARKER) &&
+					!text.includes(RELAY_WORKFLOW) &&
 					!labels.some((label) => text.includes(label)),
 			)
 			.map(({ path }) => path),
