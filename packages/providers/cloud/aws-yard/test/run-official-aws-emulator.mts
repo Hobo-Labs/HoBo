@@ -197,6 +197,7 @@ try {
 			"test/aws-http-mapper.test.ts",
 			"test/aws-http-plan.test.ts",
 			"test/aws-emulator.test.ts",
+			"test/aws-external-emulator.test.ts",
 			"test/aws-schedule.test.ts",
 			"test/aws-schedule-plan.test.ts",
 			"test/aws-schedule-emulator.test.ts",

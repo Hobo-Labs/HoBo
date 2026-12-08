@@ -572,6 +572,19 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"pnpm --filter @hobo/yard-aws run test:aws-emulator",
 	);
 	assert.ok(emulatorBuild >= 0 && emulatorTest > emulatorBuild);
+	const awsEmulatorRunner = readFileSync(
+		"packages/providers/cloud/aws-yard/test/run-official-aws-emulator.mts",
+		"utf8",
+	);
+	for (const file of [
+		"test/aws-external-emulator.test.ts",
+		"test/aws-budget-emulator.test.ts",
+	])
+		assert.ok(
+			awsEmulatorRunner.includes(file),
+			`${file} must run in the AWS emulator lane`,
+		);
+
 	assert.ok(
 		emulatorCommands[emulatorBuild]?.includes("--filter=@hobo/yard-cloudflare"),
 	);
@@ -633,4 +646,29 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
 		),
 	);
+});
+
+it("runs each bounded pricing model command only once", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
+	);
+	const jobs = asObject(workflow.jobs);
+	const job = asObject(jobs?.["pricing-models"]);
+	const steps = asList(job?.steps);
+	assert.ok(steps);
+	const commands = steps.flatMap((step) => {
+		const run = asText(asObject(step)?.run);
+		return (
+			run
+				?.split("\n")
+				.map((line) => line.trim())
+				.filter(
+					(line) =>
+						line.startsWith("node --experimental-strip-types ") &&
+						line.includes("/model/"),
+				) ?? []
+		);
+	});
+	assert.ok(commands.length > 0);
+	assert.equal(new Set(commands).size, commands.length);
 });
