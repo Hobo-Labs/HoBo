@@ -485,6 +485,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts",
 		"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 		"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
+		"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",
 		"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
 		"packages/providers/iac/alchemy/model/check-aws-graph-capture.mts",
