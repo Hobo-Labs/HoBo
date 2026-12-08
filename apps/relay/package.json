@@ -63,11 +63,11 @@
 		"ws": "8.21.0"
 	},
 	"scripts": {
-		"build": "node --import tsx scripts/generate-assets.mts && node --import tsx scripts/generate-proxy-bundle.mts && node --import tsx scripts/generate-offers.mts && tsrs -p tsconfig.json",
+		"build": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts && node --import ../../scripts/lib/ts-loader.mts scripts/generate-proxy-bundle.mts && node --import ../../scripts/lib/ts-loader.mts scripts/generate-offers.mts && tsrs -p tsconfig.json",
 		"ci:local": "node dist/turbo-ci-cli.js",
 		"typecheck": "tsc --noEmit -p tsconfig.check.json",
 		"lint": "biome check .",
-		"test": "node --import tsx scripts/generate-assets.mts --check && node --import tsx scripts/generate-proxy-bundle.mts --check && node --import tsx scripts/generate-offers.mts --check && vitest run",
+		"test": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts --check && node --import ../../scripts/lib/ts-loader.mts scripts/generate-proxy-bundle.mts --check && node --import ../../scripts/lib/ts-loader.mts scripts/generate-offers.mts --check && vitest run",
 		"deploy:alchemy": "alchemy deploy --stage preview",
 		"deploy:alchemy:production": "alchemy deploy --stage production"
 	}

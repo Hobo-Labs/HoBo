@@ -22,6 +22,10 @@ import { SANDBOX_PASS_ENV, Sandbox } from "./sandbox.js";
 import { canReadProcesses, processesNaming } from "./sweep.js";
 import { startUpstream, type Upstream } from "./tls.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const here = dirname(fileURLToPath(import.meta.url));
 const RUNNER = join(here, "../fixtures/run-adapter.mts");
 const PACKAGE = join(here, "../..");
@@ -75,7 +79,7 @@ async function run(signal: NodeJS.Signals) {
 	mkdirSync(tmp);
 	const runner = spawn(
 		process.execPath,
-		["--import", "tsx", RUNNER, kit.opensesame, out],
+		["--import", TYPESCRIPT_LOADER, RUNNER, kit.opensesame, out],
 		{
 			cwd: PACKAGE,
 			env: {

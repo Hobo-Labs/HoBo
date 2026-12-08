@@ -140,7 +140,7 @@ jobs:
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - name: Verify deps layer sibling links
         if: inputs.install && steps.deps-layer.outputs.match == 'true'
-        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
+        run: node scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: inputs.install && steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false

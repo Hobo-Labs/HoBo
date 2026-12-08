@@ -150,7 +150,7 @@ export async function loadRelayYard(
 		} catch {
 			return refuse(
 				"HOBO_CI_DEPLOY_YARD_UNREADABLE",
-				`${candidate} could not be imported. Run hobo ci deploy under a TypeScript-aware loader (node --import tsx) or build it first.`,
+				`${candidate} could not be imported. Use only TypeScript that Node's type stripping runs (no enums, namespaces or parameter properties), or build it first.`,
 			);
 		}
 		const exported = Object.entries(module).find(

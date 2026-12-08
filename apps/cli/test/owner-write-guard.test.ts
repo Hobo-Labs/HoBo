@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import { OwnerStoreOperationUncertainError } from "@hobo/ci/owner-store-errors";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerWriteGuard } from "../src/owner-write-guard.js";
+import { typescriptLoaderFile } from "../src/typescript-loader-file.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
 
 let home: string;
@@ -57,7 +58,7 @@ function start(action: string, env: NodeJS.ProcessEnv = {}) {
 		process.execPath,
 		[
 			"--import",
-			"tsx",
+			typescriptLoaderFile(),
 			fileURLToPath(
 				new URL("./support/owner-write-guard-child.ts", import.meta.url),
 			),

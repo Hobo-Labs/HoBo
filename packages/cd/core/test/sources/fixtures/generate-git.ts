@@ -1,7 +1,5 @@
 // Records the Git smart-HTTP v2 fixtures in git.json from a real `git
 // upload-pack`, so the driver is tested against bytes a real server produced.
-// Re-run after changing the request builders:
-//   node --import tsx packages/cd/test/sources/fixtures/generate-git.ts
 // Dates and identities are fixed, so the output is reproducible.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";

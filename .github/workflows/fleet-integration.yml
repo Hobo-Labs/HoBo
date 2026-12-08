@@ -72,7 +72,7 @@ jobs:
           cache="${RUNNER_TEMP}/hobo-sandbox"
           probe() {
             set +e
-            report=$(node --import tsx packages/fleet/agent/src/cli/sandbox-provision.ts --cache "$cache" --probe)
+            report=$(node --import ./scripts/lib/ts-loader.mts packages/fleet/agent/src/cli/sandbox-provision.ts --cache "$cache" --probe)
             code=$?
             set -e
             echo "$report"
@@ -165,7 +165,7 @@ jobs:
           cache="${RUNNER_TEMP}/hobo-sandbox"
           probe() {
             set +e
-            report=$(node --import tsx packages/fleet/agent/src/cli/sandbox-provision.ts --cache "$cache" --probe)
+            report=$(node --import ./scripts/lib/ts-loader.mts packages/fleet/agent/src/cli/sandbox-provision.ts --cache "$cache" --probe)
             code=$?
             set -e
             echo "$report"

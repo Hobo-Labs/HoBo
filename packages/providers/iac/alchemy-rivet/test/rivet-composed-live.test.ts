@@ -1,10 +1,13 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 it.each([
 	["web", "yes", "yes", "yes", "yes", "no"],
@@ -36,7 +39,7 @@ it.each([
 	},
 	async (kind, queue, topic, kv, data, bucket) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
-		const loader = createRequire(import.meta.url).resolve("tsx");
+		const loader = TYPESCRIPT_LOADER;
 		const fixture = fileURLToPath(
 			new URL("./rivet-composed-live.mjs", import.meta.url),
 		);

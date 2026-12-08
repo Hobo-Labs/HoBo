@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +11,10 @@ import {
 	loadRivetkitClient,
 } from "../src/load-rivetkit.js";
 
-const require = createRequire(import.meta.url);
-const TSX_LOADER = require.resolve("tsx");
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LIVE_FIXTURE = fileURLToPath(
 	new URL("./fixtures/rivet3-live.mts", import.meta.url),
@@ -32,11 +33,15 @@ async function runLiveFixture(fixture: string): Promise<void> {
 			stderr: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", TSX_LOADER, fixture], {
-				cwd: directory,
-				detached: process.platform !== "win32",
-				env: { PATH: process.env.PATH, NODE_ENV: "test" },
-			});
+			const child = spawn(
+				process.execPath,
+				["--import", TYPESCRIPT_LOADER, fixture],
+				{
+					cwd: directory,
+					detached: process.platform !== "win32",
+					env: { PATH: process.env.PATH, NODE_ENV: "test" },
+				},
+			);
 			let stdout = "";
 			let stderr = "";
 			let timedOut = false;

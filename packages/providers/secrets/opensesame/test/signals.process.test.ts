@@ -22,6 +22,10 @@ import {
 	running,
 } from "./support/procs.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const here = dirname(fileURLToPath(import.meta.url));
 const FAKE = join(here, "fixtures/fake-opensesame.mts");
 const RUNNER = join(here, "fixtures/run-adapter.mts");
@@ -87,7 +91,7 @@ async function signalled(
 	};
 	const runner = spawn(
 		process.execPath,
-		["--import", "tsx", RUNNER, FAKE, out],
+		["--import", TYPESCRIPT_LOADER, RUNNER, FAKE, out],
 		{
 			cwd: PACKAGE,
 			env,

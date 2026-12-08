@@ -4,6 +4,10 @@ import fc from "fast-check";
 import { expect, it } from "vitest";
 import { assertReplayEqualsLive } from "../../src/replay/equivalence.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const event = {
 	id: "one",
 	streamId: "stream",
@@ -148,8 +152,12 @@ it("still restores the clock if restoring random fails", () => {
 	const helper = fileURLToPath(
 		new URL("./helpers/equivalence-unrestorable.ts", import.meta.url),
 	);
-	const child = spawnSync(process.execPath, ["--import", "tsx", helper], {
-		encoding: "utf8",
-	});
+	const child = spawnSync(
+		process.execPath,
+		["--import", TYPESCRIPT_LOADER, helper],
+		{
+			encoding: "utf8",
+		},
+	);
 	expect(child.status, child.stderr).toBe(0);
 });

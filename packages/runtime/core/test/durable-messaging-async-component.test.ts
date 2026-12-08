@@ -9,6 +9,10 @@ import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { DURABLE_MESSAGING_WIT_INTERFACE } from "../src/durable-messaging-host.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const execFileAsync = promisify(execFile);
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const witRoot = join(packageRoot, "..", "wit");
@@ -139,7 +143,12 @@ console.log('verified-component-ok');
 		);
 		const { stdout } = await execFileAsync(
 			process.execPath,
-			["--experimental-wasm-stack-switching", "--import", "tsx", driver],
+			[
+				"--experimental-wasm-stack-switching",
+				"--import",
+				TYPESCRIPT_LOADER,
+				driver,
+			],
 			{ cwd: packageRoot, timeout: 60_000, maxBuffer: 2_000_000 },
 		);
 		expect(stdout).toContain("verified-component-ok");

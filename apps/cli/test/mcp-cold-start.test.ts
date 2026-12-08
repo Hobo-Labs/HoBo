@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { typescriptLoaderFile } from "../src/typescript-loader-file.js";
 
 // SPEC: a host waits a fixed time (30 seconds in Claude Code) for hobo-mcp
 // to answer `initialize`, and gives up on the server for the session if it
@@ -135,7 +136,7 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 			process.execPath,
 			[
 				"--import",
-				"tsx",
+				typescriptLoaderFile(),
 				"--import",
 				"./test/support/hold-mcp-serve.mjs",
 				"src/bin/hobo-mcp.ts",
@@ -218,7 +219,7 @@ describe("SPEC hobo-mcp cold start", { timeout: 120_000 }, () => {
 		// with nothing behind it until the host closed it.
 		const child = spawn(
 			process.execPath,
-			["--import", "tsx", "src/bin/hobo-mcp.ts"],
+			["--import", typescriptLoaderFile(), "src/bin/hobo-mcp.ts"],
 			{
 				cwd: packageDir,
 				stdio: ["pipe", "pipe", "pipe"],

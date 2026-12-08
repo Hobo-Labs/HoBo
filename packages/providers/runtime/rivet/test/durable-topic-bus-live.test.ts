@@ -1,15 +1,18 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const fixture = fileURLToPath(
 	new URL("./fixtures/rivet-topic-bus-live.mjs", import.meta.url),
 );
-const loader = createRequire(import.meta.url).resolve("tsx");
+const loader = TYPESCRIPT_LOADER;
 
 it("executes the durable topic bus and client after reopening a real Rivet registry", {
 	timeout: 90_000,

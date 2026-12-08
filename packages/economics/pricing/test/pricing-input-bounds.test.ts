@@ -22,6 +22,10 @@ import {
 } from "../src/target-pricing.js";
 import { makeScenario, perUnitCharge, usage, workload } from "./fixtures.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 describe("pricing input BigInt bounds", () => {
 	it("enforces the existing 128-character decimal limit at both signed boundaries", () => {
 		const positiveLimit = 10n ** 128n;
@@ -461,7 +465,7 @@ describe("pricing input descriptor inspection", () => {
 			[
 				flag,
 				"--import",
-				"tsx",
+				TYPESCRIPT_LOADER,
 				"--input-type=module",
 				"-e",
 				`import { isSupportedPricingRealm } from "./src/json.ts";

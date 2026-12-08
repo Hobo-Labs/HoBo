@@ -8,6 +8,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const execFileAsync = promisify(execFile);
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const witRoot = join(packageRoot, "..", "..", "..", "runtime", "wit");
@@ -19,7 +23,7 @@ const jcoCli = join(dirname(jcoApi), "jco.js");
 const fixture = fileURLToPath(
 	new URL("./fixtures/rivet-topic-async-live.mjs", import.meta.url),
 );
-const loader = createRequire(import.meta.url).resolve("tsx");
+const loader = TYPESCRIPT_LOADER;
 const interfaceName = "hobo:durable-messaging/messaging@0.1.0";
 
 it("routes a real native async component through the Rivet client to a live bus actor", {

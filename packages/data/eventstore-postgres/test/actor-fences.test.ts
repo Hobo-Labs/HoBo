@@ -13,6 +13,10 @@ import {
 	POSTGRES_URL,
 } from "./support/live.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 describeLive("shared PostgreSQL actor leases", () => {
 	it("does not create a protected stream for an empty append without a lease", async () => {
 		const store = liveStore({ protectedActorStreamPrefixes: ["deployment:"] });
@@ -508,7 +512,7 @@ describeLive("shared PostgreSQL actor leases", () => {
 			process.execPath,
 			[
 				"--import",
-				"tsx",
+				TYPESCRIPT_LOADER,
 				fileURLToPath(
 					new URL("./support/actor-lease-crasher.ts", import.meta.url),
 				),

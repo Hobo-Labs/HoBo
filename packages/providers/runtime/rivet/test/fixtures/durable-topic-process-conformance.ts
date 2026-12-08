@@ -1,7 +1,6 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- SAFETY: this test harness validates IPC replies from its own worker. */
 import { type ChildProcess, fork } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +13,11 @@ import { createRivetDurableTopicMetadataGrant } from "../../src/durable-topic-cl
 import { signFixtureClaim } from "./durable-topic-bus-conformance.js";
 import type { RivetMessagingConformanceHost } from "./durable-topic-conformance.js";
 
-const loader = createRequire(import.meta.url).resolve("tsx");
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
+const loader = TYPESCRIPT_LOADER;
 const workerFile = fileURLToPath(
 	new URL("./durable-topic-bus-process.mjs", import.meta.url),
 );

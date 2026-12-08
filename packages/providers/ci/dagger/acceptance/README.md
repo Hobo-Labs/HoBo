@@ -58,7 +58,7 @@ API session from the package directory:
 
 ```sh
 dagger api with-session --engine=container://my-dagger-engine -- \
-  node --import tsx acceptance/sdk.ts
+  node --import ../../../../scripts/lib/ts-loader.mts acceptance/sdk.ts
 ```
 
 The script requires an existing API session instead of provisioning another

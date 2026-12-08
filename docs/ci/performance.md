@@ -383,7 +383,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   to `main` whose merge-group run took the fast path runs **Main full gate** (merge-queue reuse is
   refused when that run's smoke job succeeded, or its jobs cannot be read), so main still tests every
   merged tree in full. Run the classifier against local history with
-  `node --import tsx scripts/ci/merge-group-classifier.mts --tested=<sha> --base=<sha> --head=<sha>`.
+  `node scripts/ci/merge-group-classifier.mts --tested=<sha> --base=<sha> --head=<sha>`.
 - **Separate workspace budgets.** A cold S0 validation took almost 19 minutes in run 42312939250,
   leaving too little of its 20-minute job for dependent workspace tests. PR and merge-group validation
   now delegate workspace tests to bounded shards; the PR's build, lint, schema, and contract lanes
@@ -599,7 +599,7 @@ them, and each of the rest from the built `dist` where TypeScript loading is not
   lane asks for the TTL under each flag. Its cleanup, and the starter test's, runs `down` only while a
   receipt is left.
 - `composed-temp-dirs` runs its fixture on bare node against `dist`, in seven cases instead of nine.
-- `bin-opensesame` keeps `node --import tsx` only for the case about relaunching with the loader.
+- `bin-opensesame` keeps the CLI's TypeScript loader (`--import` of `apps/cli/src/typescript-loader.ts`) only for the case about relaunching with the loader.
 - `ci-runs` passes its no-op `sleep` from the shared harness, and `runtime-requirements` gives the oci
   placement case a ready stub host instead of equipping kubectl, asserting only that it gets past the
   runtime check.
@@ -665,7 +665,7 @@ file's root-config cases list by name the packages whose vitest config merges th
 says which list to edit. Nothing in CI runs this test file: `test:root` runs only `test/`, the unit
 lanes skip `node:test` files, `scripts/dev/relevant-check-policy.ts` selects `read-stdin.test.ts` and
 `job-scope.test.ts` for a planner change but not this file, and `test:scripts` is in no workflow. Run
-it by hand after changing the planner: `node --import tsx --test scripts/test/dependent-tests.test.ts`
+it by hand after changing the planner: `node --import ./scripts/lib/ts-loader.mts --test scripts/test/dependent-tests.test.ts`
 (or `pnpm run test:scripts` for the whole directory), with `turbo` on `PATH` for the two cases that
 read the real turbo graph. The edge is dropped
 only where the literal is provably a string test: the first argument of `startsWith`, `endsWith`,
@@ -1018,14 +1018,14 @@ Two script tests were wrong about the tree they guard:
 
 `pnpm run test:scripts` runs every `scripts/test/*.test.ts` file and exits 0 on a healthy tree. It
 is `scripts/dev/run-tests.ts --category=scripts`: the Vitest-style files run in one Vitest process, then
-the `node:test`-style files run under `node --import tsx --test`, and a failure in the first no longer
+the `node:test`-style files run under `node --import ./scripts/lib/ts-loader.mts --test`, and a failure in the first no longer
 skips the second. A file is `node:test`-style when it imports `node:test` (`isNodeTestFile`), whatever
 else it imports. The script used to hand the whole directory to `node --test`, which cannot load a
 Vitest-style file, so it reported one failure per such file (25 of them) on any tree and nobody could
 use it as a gate.
 
 No workflow and no commit hook runs that lane. CI names single files instead: `hobo-ci.yml` runs a
-few `node:test` files with `node --import tsx --test`, `release-hobo.yml` runs its Vitest-style files
+few `node:test` files with plain `node --test` (type stripping), `release-hobo.yml` runs its Vitest-style files
 with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects four sets by changed path.
 `scripts/test/script-test-runners.test.ts` holds each of those invocations to the runner
 `test:scripts` gives the same file.

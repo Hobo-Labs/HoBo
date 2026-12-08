@@ -13,7 +13,7 @@ const KILL_COMMANDS = new Set([
 	"taskkill",
 	"stop-process",
 ]);
-const BROAD_PATTERNS = new Set(["node", "tsx", "nodejs"]);
+const BROAD_PATTERNS = new Set(["node", "nodejs"]);
 const OWNER_SUBMISSION_HOLDER =
 	/hobo[-_ ]?mcp|mcp-owner-page|owner[-_ ]page|hobo\.js\s+mcp|bin\/hobo(?:\.[jt]s)?["']?\s+mcp/iu;
 const COMMAND_PREFIXES = new Set([
@@ -491,7 +491,7 @@ export function broadTestSweepIn(
 }
 
 export function broadTestSweepRefusal(matched: string): string {
-	return `Refusing broad test sweep (${matched}): run only tests related to your changes instead of full unrelated suites. Use pnpm --filter <pkg> exec vitest run <file>, pnpm --filter <pkg> test, pnpm exec turbo run test --filter=./packages/<pkg>, pnpm run test:changed, pnpm run test:affected, node --import tsx --test scripts/test/<file>.test.ts, or pnpm run agent:check -- --staged. If the user explicitly requested a full-repo sweep, prefix the command with HOBO_ALLOW_BROAD_TESTS=1.`;
+	return `Refusing broad test sweep (${matched}): run only tests related to your changes instead of full unrelated suites. Use pnpm --filter <pkg> exec vitest run <file>, pnpm --filter <pkg> test, pnpm exec turbo run test --filter=./packages/<pkg>, pnpm run test:changed, pnpm run test:affected, node --test scripts/test/<file>.test.ts, or pnpm run agent:check -- --staged. If the user explicitly requested a full-repo sweep, prefix the command with HOBO_ALLOW_BROAD_TESTS=1.`;
 }
 
 export function sessionPolicyRefusal(

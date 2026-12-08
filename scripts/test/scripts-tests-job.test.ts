@@ -9,8 +9,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asList, asObject, asText } from "../ci/attestation.mts";
 import { relayRunsOn } from "../checks/lint-actions.ts";
+import { asList, asObject, asText } from "../ci/attestation.mts";
 import { type Lane, loadLanes, plan } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
@@ -315,9 +315,7 @@ describe("the scripts lane is a pull-request gate", () => {
 
 	it("builds each scripts-test shard's import roots and the affected-lanes union", () => {
 		const build = laneScript.slice(
-			laneScript.indexOf(
-				"node --import tsx scripts/ci/scripts-test-imports.mts",
-			),
+			laneScript.indexOf("node scripts/ci/scripts-test-imports.mts"),
 			laneScript.indexOf("if command -v mise"),
 		);
 		assert.match(build, /timeout 25m pnpm exec turbo run build\b/u);
@@ -348,11 +346,9 @@ describe("the scripts lane is a pull-request gate", () => {
 			"@hobo/secrets-claim-adapters",
 		])
 			assert.ok(imported.includes(name), `the import graph misses ${name}`);
-		const derived = spawnSync(
-			"node",
-			["--import", "tsx", "scripts/ci/scripts-test-imports.mts"],
-			{ encoding: "utf8" },
-		);
+		const derived = spawnSync("node", ["scripts/ci/scripts-test-imports.mts"], {
+			encoding: "utf8",
+		});
 		assert.equal(derived.status, 0, derived.stderr);
 		const filters = derived.stdout.trim().split("\n");
 		for (const name of imported)
@@ -386,12 +382,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		for (let index = 0; index < 4; index++) {
 			const result = spawnSync(
 				"node",
-				[
-					"--import",
-					"tsx",
-					"scripts/ci/scripts-test-imports.mts",
-					`--shard=${index}/4`,
-				],
+				["scripts/ci/scripts-test-imports.mts", `--shard=${index}/4`],
 				{ encoding: "utf8" },
 			);
 			assert.equal(result.status, 0, result.stderr);
@@ -412,8 +403,6 @@ describe("the scripts lane is a pull-request gate", () => {
 		const empty = spawnSync(
 			"node",
 			[
-				"--import",
-				"tsx",
 				"scripts/ci/scripts-test-imports.mts",
 				`--shard=${emptyIndex}/${files.length + 1}`,
 			],

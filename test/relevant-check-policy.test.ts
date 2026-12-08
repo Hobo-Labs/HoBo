@@ -310,6 +310,12 @@ test("docs-only changes do not select the Biome formatting lane", () => {
 	assert.equal(checks.some(lintCodeCheck), false);
 });
 
+test("docs-only changes select the technical standards check", () => {
+	const { checks } = plan(["docs/development/agent-tooling.md"]);
+
+	assert.equal(checks.some(standardsCheck), true);
+});
+
 test("source changes select the anti-slop changed-file lane", () => {
 	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
 	const check = checks.find(slopLintCheck);
@@ -972,8 +978,7 @@ const isAntiSlopDriftTest = (check: {
 	args: readonly string[];
 }) =>
 	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/anti-slop-vendor.test.ts";
+	check.args.join(" ") === "--test scripts/test/anti-slop-vendor.test.ts";
 
 test("an edit to any vendored anti-slop copy selects its manifest drift test", () => {
 	for (const file of [
@@ -1001,8 +1006,7 @@ const isBetterleaksMainScanTest = (check: {
 	args: readonly string[];
 }) =>
 	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/betterleaks-main-scan.test.ts";
+	check.args.join(" ") === "--test scripts/test/betterleaks-main-scan.test.ts";
 
 test("a main-gate betterleaks hang-contract edit selects its regression test", () => {
 	for (const file of [
@@ -1048,7 +1052,7 @@ test("unrelated changes do not select the betterleaks hang-contract test", () =>
 const isReadStdinTest = (check: { command: string; args: readonly string[] }) =>
 	check.command === "node" &&
 	check.args.join(" ") ===
-		"--import tsx --test scripts/test/read-stdin.test.ts scripts/test/job-scope.test.ts";
+		"--test scripts/test/read-stdin.test.ts scripts/test/job-scope.test.ts";
 
 test("a changed-path stdin reader edit selects its regression tests", () => {
 	for (const file of [
@@ -1069,8 +1073,7 @@ const isStateMachineScopeTest = (check: {
 	args: readonly string[];
 }) =>
 	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/state-machine-scope.test.ts";
+	check.args.join(" ") === "--test scripts/test/state-machine-scope.test.ts";
 
 test("a state-machine relevance input selects the scope tests", () => {
 	for (const file of [
@@ -1099,7 +1102,7 @@ const isTsAutocodeSurfaceTest = (check: {
 }) =>
 	check.command === "node" &&
 	check.args.join(" ") ===
-		"--import tsx --test scripts/test/ts-autocode-consumer-surface.test.ts scripts/test/ts-autocode-grounding-drift.test.ts";
+		"--test scripts/test/ts-autocode-consumer-surface.test.ts scripts/test/ts-autocode-grounding-drift.test.ts";
 
 test("a ts-autocode pin bump or a workspace edit selects the consumer-surface test", () => {
 	for (const file of [
@@ -1231,7 +1234,7 @@ test("a change to anything that guards signed local runs runs those guards", () 
 		);
 		return {
 			tests: guardTests.every((file) => tests?.args.includes(file) === true),
-			nodeTest: tests?.args.slice(0, 3).join(" ") === "--import tsx --test",
+			nodeTest: tests?.args[0] === "--test",
 			actionsLint: checks.some(
 				(check) =>
 					check.command === "pnpm" &&

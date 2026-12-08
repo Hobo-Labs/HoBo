@@ -13,12 +13,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { gitEnvironment } from "../ci/local-attest.mts";
+import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { nodeTestArguments } from "../lib/node-test-arguments.ts";
 import {
 	isNodeTestFile,
 	isNodeTestSource,
 } from "../lib/unit-test-selection.ts";
-import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const scriptTests = globSync("scripts/test/*.test.ts", { cwd: root }).sort();
@@ -84,8 +84,6 @@ describe("script test runners", () => {
 				spawnSync(
 					process.execPath,
 					[
-						"--import",
-						"tsx",
 						join(root, "scripts/dev/run-tests.ts"),
 						"--category=scripts",
 						"--shard=0/1",
@@ -186,7 +184,7 @@ test("fixture ${index}", async () => {
 		);
 		assert.equal(
 			scripts.scripts["test:scripts"],
-			"node --import tsx scripts/dev/run-tests.ts --category=scripts",
+			"node scripts/dev/run-tests.ts --category=scripts",
 		);
 		const runner = readFileSync(join(root, "scripts/dev/run-tests.ts"), "utf8");
 		assert.match(runner, /scripts: \["scripts\/test\/\*\.test\.ts"\]/u);

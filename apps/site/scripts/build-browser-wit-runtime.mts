@@ -407,6 +407,7 @@ if (
 	scriptEntry !== undefined &&
 	pathToFileURL(path.resolve(scriptEntry)).href === import.meta.url
 ) {
-	const result = await buildBrowserWitRuntime();
-	process.stdout.write(`${JSON.stringify(result)}\n`);
+	void buildBrowserWitRuntime().then((result) => {
+		process.stdout.write(`${JSON.stringify(result)}\n`);
+	});
 }

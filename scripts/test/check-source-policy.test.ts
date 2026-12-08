@@ -67,15 +67,11 @@ function write(repo: string, file: string, text: string): void {
 }
 
 function guard(repo: string, ...args: string[]) {
-	return spawnSync(
-		process.execPath,
-		["--import", resolve("node_modules/tsx/dist/loader.mjs"), script, ...args],
-		{
-			cwd: repo,
-			env,
-			encoding: "utf8",
-		},
-	);
+	return spawnSync(process.execPath, [script, ...args], {
+		cwd: repo,
+		env,
+		encoding: "utf8",
+	});
 }
 
 describe("source policy", () => {

@@ -3,8 +3,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 
 if [ "$EVENT_NAME" = "merge_group" ]; then
-	node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
-	node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
+	node --test scripts/test/ci-runner-image-contract.test.ts
+	node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts
 fi
 
 if [ "$EVENT_NAME" = "pull_request" ]; then

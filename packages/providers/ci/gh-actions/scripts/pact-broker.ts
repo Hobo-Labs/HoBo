@@ -15,6 +15,10 @@ import {
 	verifyLocalRunnerPact,
 } from "../contracts/local-runner-pact.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const execute = promisify(execFile);
 const root = fileURLToPath(new URL("../../../../..", import.meta.url));
 const versionName = z
@@ -267,7 +271,7 @@ async function main() {
 			JSON.parse(
 				await record("act-corpus", [
 					"--import",
-					"tsx",
+					TYPESCRIPT_LOADER,
 					"packages/providers/ci/gh-actions/scripts/act-harness.ts",
 					"--act",
 					act,
@@ -278,7 +282,7 @@ async function main() {
 		);
 	await record("local-acceptance", [
 		"--import",
-		"tsx",
+		TYPESCRIPT_LOADER,
 		"packages/providers/ci/gh-actions/scripts/acceptance.ts",
 		"--local",
 		"--act",
@@ -306,7 +310,7 @@ async function main() {
 		await assert.rejects(
 			record(`fault-${fault}`, [
 				"--import",
-				"tsx",
+				TYPESCRIPT_LOADER,
 				"packages/providers/ci/gh-actions/scripts/acceptance.ts",
 				"--local",
 				"--act",
@@ -355,7 +359,7 @@ async function main() {
 		process.execPath,
 		[
 			"--import",
-			"tsx",
+			TYPESCRIPT_LOADER,
 			fileURLToPath(import.meta.url),
 			"--worker",
 			"verify",
@@ -389,7 +393,7 @@ async function main() {
 			process.execPath,
 			[
 				"--import",
-				"tsx",
+				TYPESCRIPT_LOADER,
 				fileURLToPath(import.meta.url),
 				"--worker",
 				"verify",

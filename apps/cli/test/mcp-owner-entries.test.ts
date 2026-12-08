@@ -14,6 +14,7 @@ import {
 	STORE_CHOICE_TOOL_NAMES,
 } from "../src/mcp-store-choice.js";
 import type { OwnerStoreSessions } from "../src/owner-store-session.js";
+import { typescriptLoaderFile } from "../src/typescript-loader-file.js";
 
 const HOSTINGER = "hostinger-fixture-token-0123456789";
 const KUBECONFIG = "apiVersion: v1\nkind: Config\nclusters: []\n";
@@ -185,7 +186,11 @@ describe("a reconnecting host", () => {
 		const home = mkdtempSync(path.join(tmpdir(), "hobo-mcp-list-changed-"));
 		const child = spawn(
 			process.execPath,
-			["--import", "tsx", path.join(here, "../src/bin/hobo-mcp.ts")],
+			[
+				"--import",
+				typescriptLoaderFile(),
+				path.join(here, "../src/bin/hobo-mcp.ts"),
+			],
 			{
 				cwd: path.join(here, ".."),
 				env: {
