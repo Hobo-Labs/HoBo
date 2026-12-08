@@ -80,7 +80,9 @@ checkout of the current commit once (`vercel pull`, `vercel build --prod`,
 names), with the store's coordinates written from the owner's store session to
 `deploy/secret-store.binding.json` just before the build and removed once it is
 staged, and promotes that exact build (`createCdPrebuiltProvider`, the relay's
-prebuilt path). The coordinates are never Vercel variables, never committed and
+prebuilt path). Deliveries from one checkout stage one at a time, so a second
+`hobo up` waits rather than removing the first one's binding or `.vercel`
+output mid-build. The coordinates are never Vercel variables, never committed and
 never printed. Without the owner's store session `hobo cd up` stops with
 `HOBO_CD_UP_STORE_SESSION_REQUIRED`; outside a git checkout, with
 `HOBO_CD_UP_NO_CHECKOUT`; from a project with no `packages/providers/cd/vercel` beside
