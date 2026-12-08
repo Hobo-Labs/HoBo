@@ -158,7 +158,12 @@ const application = createRivetHttpSchedulerApplication({
 			return new Response(await started.value.run());
 		}
 		if (request.url.includes("cron")) {
-			const cron = await wit.cron({ scheduleId: "daily", expr: "0 3 * * *" });
+			const weekly = request.url.includes("weekly");
+			const impossible = request.url.includes("impossible");
+			const cron = await wit.cron({
+				scheduleId: weekly ? "weekly" : impossible ? "impossible" : "daily",
+				expr: weekly ? "0 3 * * 1" : impossible ? "0 3 30 2 *" : "0 3 * * *",
+			});
 			return Response.json(
 				cron.tag === "ok" ? { tag: cron.tag, deduped: cron.val.deduped } : cron,
 			);
@@ -375,6 +380,16 @@ for (let attempt = 1; ; attempt++) {
 		)
 			throw new Error(
 				`application cron registration failed: ${JSON.stringify({ cron, cronDuplicate })}`,
+			);
+		const weekly = await (await web.fetch("/cron-weekly")).json();
+		if (weekly.tag !== "ok" || weekly.deduped)
+			throw new Error(
+				`application weekday registration failed: ${JSON.stringify(weekly)}`,
+			);
+		const impossible = await (await web.fetch("/cron-impossible")).json();
+		if (impossible.tag !== "denied" || impossible.val !== "unsupported")
+			throw new Error(
+				`application invalid calendar was not denied: ${JSON.stringify(impossible)}`,
 			);
 		const componentResult = await (await web.fetch("/component")).text();
 		if (componentResult !== "ok:true")
