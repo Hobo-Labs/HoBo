@@ -278,7 +278,11 @@ export const composition = createRivetBindleMessagingApplication({
 			const scheduled = await schedules
 				.scheduler("clock")
 				.every({ scheduleId: "nightly", everyMs: 5000n });
+			const cron = await schedules
+				.scheduler("clock")
+				.cron({ scheduleId: "daily", expr: "0 3 * * *" });
 			const response = {
+				cronTag: cron.tag,
 				scheduleTag: scheduled.tag,
 				jobTag: submitted.tag,
 				queueTag: enqueued.tag,
