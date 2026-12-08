@@ -43,6 +43,7 @@
 	"devDependencies": {
 		"@hobo/cloud-catalog": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
 		"@hobo/yards": "workspace:*",

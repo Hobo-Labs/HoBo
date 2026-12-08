@@ -5,6 +5,11 @@ The SQLite data engine (ADR-0177): the `@hobo/data-core` SPI over the
 `@hobo/data-node-sqlite` plugin by default), plus the synchronous dual-run and schema-apply ports
 `@hobo/trails` runs its live lanes on.
 
+Tests that hand the provider to a worker thread require
+`@hobo/data-node-sqlite`'s built `install.js`, so this package, `@hobo/economics-broker`,
+`@hobo/runtime-local` and `@hobo/testing-conformance` list it as a dev dependency
+and Turbo builds it before their tests.
+
 Until this package existed those two ports lived inside `@hobo/trails`, which
 imported `node:sqlite` directly — so the runbook engine was where every
 engine's driver would have accumulated. The SQLite code is here now, built on

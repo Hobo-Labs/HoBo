@@ -21,6 +21,7 @@
 		"@hobo/data-eventstore-sqlite": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
 		"@types/node": ">=24.0.0"
 	},

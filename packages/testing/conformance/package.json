@@ -50,6 +50,7 @@
 	},
 	"devDependencies": {
 		"@hobo/cloud-kafka": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@hobo/runtime-dapr": "workspace:*",
 		"@types/node": "^22.15.3",
