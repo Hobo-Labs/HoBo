@@ -151,7 +151,7 @@ function resolveToolchainImage(
 
 function buildArgs(
 	image: ReleaseOciImage,
-	toolchain: string,
+	base: string,
 	version: string,
 	revision: string,
 	stagingDir: string,
@@ -172,8 +172,6 @@ function buildArgs(
 		"-f",
 		join(root, image.dockerfile),
 		"--build-arg",
-		`HOBO_TOOLCHAIN_IMAGE=${toolchain}`,
-		"--build-arg",
 		`HOBO_RELEASE_VERSION=${version}`,
 		"--build-arg",
 		`HOBO_RELEASE_REVISION=${revision}`,
@@ -181,12 +179,9 @@ function buildArgs(
 	for (const label of labels) {
 		args.push("--label", label);
 	}
-	if (image.id === "hobo-mcp") {
-		args.push(
-			"--build-arg",
-			`HOBO_CLI_CANDIDATE=${releaseImageCandidateRef("hobo-cli")}`,
-		);
-	}
+	const baseArg =
+		image.id === "hobo-mcp" ? "HOBO_CLI_CANDIDATE" : "HOBO_TOOLCHAIN_IMAGE";
+	args.push("--build-arg", `${baseArg}=${base}`);
 	args.push("-t", releaseImageCandidateRef(image.id), stagingDir);
 	return args;
 }
@@ -229,7 +224,7 @@ export function buildCandidate(
 	toolchain: string,
 	args: readonly string[],
 ): void {
-	if (assemblerEnabled()) {
+	if (imageId !== "hobo-mcp" && assemblerEnabled()) {
 		try {
 			const outcome = assembleReleaseImageSync(
 				assemblyFromDockerBuild(imageId, toolchain, args),
@@ -432,7 +427,11 @@ export function buildReleaseImage(options: {
 		process.env.HOBO_RELEASE_REVISION ??
 		process.env.GITHUB_SHA ??
 		"local";
-	const toolchain = resolveToolchainImage(manifest, image.id);
+	if (image.id === "hobo-mcp") ensureReleaseImageCandidate("hobo-cli", options);
+	const base =
+		image.id === "hobo-mcp"
+			? releaseImageCandidateRef("hobo-cli")
+			: resolveToolchainImage(manifest, image.id);
 	if (!options.hostPrepared) ensureReleaseBuildHost();
 	const staging = releaseOciStagingLocation(image.id, { root });
 	recordStoreStaging(image.id, staging);
@@ -443,10 +442,6 @@ export function buildReleaseImage(options: {
 			releaseImageCandidateRef("hobo-sdk"),
 		);
 	}
-	if (image.id === "hobo-mcp") {
-		ensureReleaseImageCandidate("hobo-sdk", options);
-		ensureReleaseImageCandidate("hobo-cli", options);
-	}
 	try {
 		const stageOptions: Parameters<typeof stageReleaseOciApp>[2] = {
 			skipBuild: options.skipBuild === true,
@@ -454,22 +449,18 @@ export function buildReleaseImage(options: {
 		};
 		if (sdkArtifactsDir !== undefined)
 			stageOptions.sdkArtifactsDir = sdkArtifactsDir;
-		if (image.id === "hobo-mcp")
-			stageOptions.cliCandidateRef = releaseImageCandidateRef("hobo-cli");
+		if (image.id === "hobo-mcp") stageOptions.cliCandidateRef = base;
 		const requiredImageRefs: string[] = [];
-		if (image.id === "hobo-cli" || image.id === "hobo-mcp") {
+		if (image.id === "hobo-cli") {
 			requiredImageRefs.push(releaseImageCandidateRef("hobo-sdk"));
 		}
-		if (image.id === "hobo-mcp") {
-			requiredImageRefs.push(releaseImageCandidateRef("hobo-cli"));
-		}
-		guardReleaseOciDisk(staging.stagingRoot, requiredImageRefs, [toolchain]);
+		guardReleaseOciDisk(staging.stagingRoot, requiredImageRefs, [base]);
 		stageReleaseOciApp(image.id, staging.stagingRoot, stageOptions);
 		if (image.id === "hobo-mcp") ensureCliCandidate();
 		buildCandidate(
 			image.id,
-			toolchain,
-			buildArgs(image, toolchain, version, revision, staging.stagingRoot),
+			base,
+			buildArgs(image, base, version, revision, staging.stagingRoot),
 		);
 	} finally {
 		if (sdkArtifactsDir)

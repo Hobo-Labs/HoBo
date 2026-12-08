@@ -67,7 +67,7 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		"release-hobo.yml:release-oci-build-mcp",
 		{
 			minutes: 30,
-			why: "On a GitHub-hosted runner the MCP leg loads the SDK and CLI layouts, copies the 2.3 GB CLI app again and gzips it into the containerd store; the CLI leg alone took 12 minutes to reach export in release run 47619175403",
+			why: "GitHub-hosted runner setup, the verified CLI load, and the live MCP probe need to finish before upload",
 		},
 	],
 	[
@@ -399,7 +399,7 @@ describe("GitHub Actions job timeouts", () => {
 		assert.equal(
 			jobTimeoutLine(mcp.block),
 			"30",
-			"the MCP job re-copies and compresses the CLI app on a hosted runner",
+			"the MCP job loads the verified CLI image and runs its live probe",
 		);
 		const tag = jobs.find((entry) => entry.id === "release-oci-build-tag");
 		assert.ok(tag, "missing release-oci-build-tag");
