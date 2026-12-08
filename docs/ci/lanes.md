@@ -20,6 +20,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge groups retain 40 minutes within their 45-minute queue deadline. Runs 48128680996 and
   48129601262 reached the previous PR limit while still testing.
+  The longer PR budget does not extend individual lane timeouts or remove any selected checks.
   Update the Actions lock when the workflow adds or removes an external action.
 
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
