@@ -1,4 +1,13 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PersistenceUnavailableError } from "@hobo/core";
+import {
+	installedSqliteProvider,
+	installSqliteProvider,
+	type SqliteProvider,
+	sqliteProvider,
+} from "@hobo/core/sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createBrowserEventStore } from "../src/browser-store.js";
@@ -9,7 +18,10 @@ const originalNavigator = Object.getOwnPropertyDescriptor(
 	"navigator",
 );
 
+const originalProvider = installedSqliteProvider();
+
 afterEach(() => {
+	if (originalProvider) installSqliteProvider(originalProvider);
 	if (originalNavigator) {
 		Object.defineProperty(globalThis, "navigator", originalNavigator);
 	} else {
@@ -127,6 +139,61 @@ describe("opening a store", () => {
 		await expect(
 			createBrowserEventStore({ partitionId: "tenant-a" }),
 		).rejects.toThrow(/allowTransient/);
+	});
+
+	it("opens the partition durably through a provider that stores databases in OPFS", async () => {
+		withOpfs(true);
+		const directory = mkdtempSync(join(tmpdir(), "hobo-browser-opfs-"));
+		const base = sqliteProvider();
+		const opened: string[] = [];
+		const opfs: SqliteProvider = {
+			...base,
+			storage: "opfs",
+			open(location, options) {
+				opened.push(location);
+				return base.open(
+					join(directory, encodeURIComponent(location)),
+					options,
+				);
+			},
+		};
+		installSqliteProvider(opfs);
+		try {
+			const store = await createBrowserEventStore({
+				partitionId: "tenant a/b",
+			});
+			expect(store.persistenceMode).toBe("opfs-sahpool");
+			await store.append("run:1", [{ type: "run.Started", data: {} }], {
+				expectedSeq: 0,
+				actor: { kind: "system", id: "runtime-browser" },
+				tenant: "tenant-a",
+			});
+			store.close();
+			const reopened = await createBrowserEventStore({
+				partitionId: "tenant a/b",
+			});
+			const seen = [];
+			for await (const event of reopened.read("run:1")) seen.push(event.type);
+			expect(seen).toStrictEqual(["run.Started"]);
+			reopened.close();
+			expect(opened).toStrictEqual([
+				"/hobo/tenant%20a%2Fb.sqlite",
+				"/hobo/tenant%20a%2Fb.sqlite",
+			]);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("does not treat a filesystem provider as OPFS storage", async () => {
+		withOpfs(true);
+		expect(sqliteProvider().storage).toBe("filesystem");
+		const store = await createBrowserEventStore({
+			partitionId: "tenant-a",
+			allowTransient: true,
+		});
+		expect(store.persistenceMode).toBe("transient-memory");
+		store.close();
 	});
 
 	it("still opens transient when OPFS is detected but opted down to", async () => {
