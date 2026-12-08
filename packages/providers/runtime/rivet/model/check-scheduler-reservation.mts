@@ -85,6 +85,7 @@ try {
 	for (const invariant of [
 		"WitnessLostCommit",
 		"WitnessConflict",
+		"WitnessCrossKindConflict",
 		"WitnessReplay",
 		"WitnessForeign",
 	]) {
