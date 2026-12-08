@@ -24,9 +24,10 @@ Reply == /\ phase = "dispatched" /\ effect = "committed" /\ authorized
          /\ UNCHANGED <<effect, authorized, kind, clockFailedBeforeDispatch>>
 Timeout == /\ phase = "dispatched" /\ phase' = "uncertain"
            /\ disclosure' = "unknown" /\ UNCHANGED <<effect, authorized, kind, clockFailedBeforeDispatch>>
+ClockFailureAfterDispatch == Timeout
 Revoke == /\ phase = "dispatched" /\ authorized /\ authorized' = FALSE
           /\ UNCHANGED <<phase, effect, disclosure, kind, clockFailedBeforeDispatch>>
-Spec == Init /\ [][Admit \/ DenyBeforeDispatch \/ ClockFailureBeforeDispatch \/ Commit \/ Reject \/ Reply \/ Timeout \/ Revoke]_vars
+Spec == Init /\ [][Admit \/ DenyBeforeDispatch \/ ClockFailureBeforeDispatch \/ Commit \/ Reject \/ Reply \/ Timeout \/ ClockFailureAfterDispatch \/ Revoke]_vars
 TypeOK == /\ phase \in {"ready", "dispatched", "uncertain", "closed"}
           /\ effect \in {"none", "committed", "rejected"}
           /\ disclosure \in {"none", "ok", "denied", "unknown"}
