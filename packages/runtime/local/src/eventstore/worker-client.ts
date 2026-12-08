@@ -12,6 +12,7 @@ import type {
 } from "@hobo/core";
 import { StorageWorkerTerminatedError } from "@hobo/core";
 import { isJsonObject, isJsonString, type JsonValue } from "@hobo/core/json";
+import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
 
 import type {
 	StorageWorkerRequest,
@@ -46,6 +47,7 @@ export class StorageWorkerClient {
 		);
 		const worker = new Worker(workerPath, {
 			workerData: {
+				sqliteInstall: sqliteProviderInstallModule(),
 				dbPath: this.options.dbPath,
 				partitionId: this.options.partitionId,
 			},
