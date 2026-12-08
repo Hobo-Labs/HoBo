@@ -73,44 +73,44 @@ package data_models
 }
 
 #AuthFlow: {
-	id:              #Slug
-	description?:    string
+	id:           #Slug
+	description?: string
 	scopes?: [...#AuthScope]
 	oauth2?:         #OAuth2Flow
 	authMd?:         #AuthMdFlow
 	oidcFederation?: #OidcFederationFlow
 	apiKey?:         #ApiKeyFlow
 	extension?:      #ExtensionAuthFlow
-	_hasVariant: true & ((oauth2 != _|_) | (authMd != _|_) | (oidcFederation != _|_) | (apiKey != _|_) | (extension != _|_))
+	_hasVariant:     true & ((oauth2 != _|_) | (authMd != _|_) | (oidcFederation != _|_) | (apiKey != _|_) | (extension != _|_))
 	if oauth2 != _|_ {
-		authMd?: _|_
+		authMd?:         _|_
 		oidcFederation?: _|_
-		apiKey?: _|_
-		extension?: _|_
+		apiKey?:         _|_
+		extension?:      _|_
 	}
 	if authMd != _|_ {
-		oauth2?: _|_
+		oauth2?:         _|_
 		oidcFederation?: _|_
-		apiKey?: _|_
-		extension?: _|_
+		apiKey?:         _|_
+		extension?:      _|_
 	}
 	if oidcFederation != _|_ {
-		oauth2?: _|_
-		authMd?: _|_
-		apiKey?: _|_
+		oauth2?:    _|_
+		authMd?:    _|_
+		apiKey?:    _|_
 		extension?: _|_
 	}
 	if apiKey != _|_ {
-		oauth2?: _|_
-		authMd?: _|_
+		oauth2?:         _|_
+		authMd?:         _|_
 		oidcFederation?: _|_
-		extension?: _|_
+		extension?:      _|_
 	}
 	if extension != _|_ {
-		oauth2?: _|_
-		authMd?: _|_
+		oauth2?:         _|_
+		authMd?:         _|_
 		oidcFederation?: _|_
-		apiKey?: _|_
+		apiKey?:         _|_
 	}
 }
 
@@ -183,25 +183,25 @@ package data_models
 	package?:   #PackageRate
 	graduated?: #TierList
 	volume?:    #TierList
-	_hasRate: true & ((unitPrice != _|_) | (package != _|_) | (graduated != _|_) | (volume != _|_))
+	_hasRate:   true & ((unitPrice != _|_) | (package != _|_) | (graduated != _|_) | (volume != _|_))
 	if unitPrice != _|_ {
-		package?: _|_
+		package?:   _|_
 		graduated?: _|_
-		volume?: _|_
+		volume?:    _|_
 	}
 	if package != _|_ {
 		unitPrice?: _|_
 		graduated?: _|_
-		volume?: _|_
+		volume?:    _|_
 	}
 	if graduated != _|_ {
 		unitPrice?: _|_
-		package?: _|_
-		volume?: _|_
+		package?:   _|_
+		volume?:    _|_
 	}
 	if volume != _|_ {
 		unitPrice?: _|_
-		package?: _|_
+		package?:   _|_
 		graduated?: _|_
 	}
 }
@@ -218,18 +218,18 @@ package data_models
 	recurring?:   #RecurringCharge
 	metered?:     #MeteredCharge
 	external?:    #ExternalCharge
-	_hasModel: true & ((recurring != _|_) | (metered != _|_) | (external != _|_))
+	_hasModel:    true & ((recurring != _|_) | (metered != _|_) | (external != _|_))
 	if recurring != _|_ {
-		metered?: _|_
+		metered?:  _|_
 		external?: _|_
 	}
 	if metered != _|_ {
 		recurring?: _|_
-		external?: _|_
+		external?:  _|_
 	}
 	if external != _|_ {
 		recurring?: _|_
-		metered?: _|_
+		metered?:   _|_
 	}
 }
 
@@ -268,11 +268,11 @@ package data_models
 // ---------------------------------------------------------------- api
 
 #ApiSpec: {
-	id:           #Slug
-	format:       "openapi" | "asyncapi" | "graphql" | "grpc" | #ExtensionName
-	url?:         #HttpsUrl
-	path?:        string & !="" & !~"^/" & !~"(^|/)\\.\\.(/|$)"
-	baseUrl?:     #HttpsUrl
+	id:       #Slug
+	format:   "openapi" | "asyncapi" | "graphql" | "grpc" | #ExtensionName
+	url?:     #HttpsUrl
+	path?:    string & !="" & !~"^/" & !~"(^|/)\\.\\.(/|$)"
+	baseUrl?: #HttpsUrl
 	auth?: [...#Slug]
 	description?: string
 	_hasLocation: true & ((url != _|_) | (path != _|_))
@@ -280,9 +280,9 @@ package data_models
 }
 
 #McpServer: {
-	id:           #Slug
-	url:          #HttpsUrl
-	transport?:   "streamable-http" | "sse"
+	id:         #Slug
+	url:        #HttpsUrl
+	transport?: "streamable-http" | "sse"
 	auth?: [...#Slug]
 	description?: string
 }

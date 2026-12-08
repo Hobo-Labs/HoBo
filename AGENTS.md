@@ -60,6 +60,15 @@ over conflicting repository workflow guidance.
   alternatives and independent work before reporting a blocker. Respect the
   latest explicit stop, pause, cancellation, scope change, and real permission
   or safety boundary; do not invent work or repeat futile attempts.
+- Leave every file you touch better than you found it (the Boy Scout rule).
+  A problem you find while working — a failing or flaky test, a lint or guard
+  finding, a false positive, a stale doc, a broken workflow, an environment
+  mismatch the code can handle — is yours to fix in the same branch, whether
+  or not your change caused it. Fix the root cause, add or adjust a test that
+  proves it, and validate the fix. Do not hand the owner a list of problems
+  you found; report what you fixed. Only a real permission, safety, or access
+  boundary justifies leaving one unfixed, and then record it in Linear. Never
+  weaken a test, guard, or hook to make a problem disappear.
 - An action request is not done until the delivery goal in `PRODUCT.md` is met
   by the evidence it names; merged pull requests are not that evidence.
 - Before adding a credential, flow or provider, search the code and ADRs for
@@ -110,6 +119,25 @@ over conflicting repository workflow guidance.
   `pnpm run test:all`, `pnpm run check:all`, `pnpm run verify:full`, `pnpm run validate:final`,
   unfiltered `turbo run test`, or unfiltered root `vitest run` unless the user explicitly
   requests a full-repo sweep (pass `HOBO_ALLOW_BROAD_TESTS=1` only when explicitly authorized).
+- Before adding, changing or deleting a test, proof, model, mutant, property
+  test or static rule, follow `.agents/skills/test-economy/SKILL.md`. In
+  short: a check exists only when nothing cheaper proves the same thing. Make
+  invalid values unrepresentable with a branded type and one constructor, put
+  data rules in CUE and generate the TypeScript from it, and enforce code-shape
+  rules with a static rule. In each case delete the tests that only re-proved
+  the rule, without asking. Never write tests that compare hand-written code
+  with CUE. Run code in process, share fixtures and use fake clocks. Run
+  TypeScript with Node type stripping, never `tsx`. Type-check with `tsrs`,
+  and add no Python or other new runtime for one tool. Swap a tool only with
+  measured CPU and equivalence evidence.
+- Before changing workflows, CI lanes, runner relays, caches or CI images,
+  before diagnosing a slow or red run, and before landing a pull request,
+  follow `.agents/skills/ci-change/SKILL.md`. In short: a new check is a lane
+  of at most 480 s, sharded rather than trimmed, never a new workflow job.
+  Update the tests that pin a workflow before editing it. A relay asks for
+  `os: linux` with a `github: ubuntu-latest` fallback and never names a
+  provider. Never delete the routing engine or disable a provider. Fix CI
+  failures in the repository, not by handing the owner dashboard work.
 - When writing or modifying EffectTS or Alchemy v2 code, use the `@effect/tsgo`
   language service (`tsconfig.base.json` enables `@effect/language-service`; run
   impact-scoped `pnpm run typecheck:effect -- --staged` or `--packages=<pkg>`),

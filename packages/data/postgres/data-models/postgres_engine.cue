@@ -22,7 +22,7 @@ package data_models
 	capture?:   bool
 	// The binding's own metadata tables are not the schema port's to snapshot.
 	schemaTables?: [...(#PostgresIdentifier & !~"^hobo_data_(datasets|fences|watermarks|subscriptions|schema_snapshots)$")]
-	pageSize?:  int & >=1 & <=100000
+	pageSize?:             int & >=1 & <=100000
 	nativePollIntervalMs?: int & >=0 & <=60000
 
 	// An ephemeral binding drops its namespace on close, so it needs one of
@@ -64,8 +64,8 @@ package data_models
 #PostgresExecutorParameter: *{text?: string & !~"\u0000"} | {secret!: true}
 
 #PostgresExecutorRequest: {
-	sql:           string & !=""
-	parameters:    [...#PostgresExecutorParameter]
+	sql: string & !=""
+	parameters: [...#PostgresExecutorParameter]
 	inTransaction: bool
 }
 
@@ -79,7 +79,7 @@ package data_models
 }
 
 #PostgresExecutorResponse: {
-	rows:     [...#PostgresExecutorRow]
+	rows: [...#PostgresExecutorRow]
 	rowCount: int & >=0
 }
 

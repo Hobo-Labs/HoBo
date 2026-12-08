@@ -1,9 +1,8 @@
 package data_models
 
-
 #BindleEventType: "bindle.ResourcesCollected" | "bindle.ManifestProduced"
-#BindleId: string & =~"^[A-Za-z][A-Za-z0-9_-]*$"
-#ManifestHash: string & =~"^sha256:[0-9a-f]{64}$"
+#BindleId:        string & =~"^[A-Za-z][A-Za-z0-9_-]*$"
+#ManifestHash:    string & =~"^sha256:[0-9a-f]{64}$"
 
 #BindleResourcesCollected: {
 	id:        string & !=""
