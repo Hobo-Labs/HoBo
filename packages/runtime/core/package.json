@@ -40,6 +40,10 @@
 			"types": "./dist/durable-queue-host.d.ts",
 			"default": "./dist/durable-queue-host.js"
 		},
+		"./timed-operation-boundary": {
+			"types": "./dist/timed-operation-boundary.d.ts",
+			"default": "./dist/timed-operation-boundary.js"
+		},
 		"./scheduler-wit-host": {
 			"types": "./dist/scheduler-wit-host.d.ts",
 			"default": "./dist/scheduler-wit-host.js"

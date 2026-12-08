@@ -65,8 +65,10 @@ try {
 			"PreDispatchDenial",
 		],
 		[
-			String.raw`/\ disclosure' = "unknown"`,
-			String.raw`/\ disclosure' = "denied"`,
+			String.raw`/\ phase' = "uncertain"
+           /\ disclosure' = "unknown"`,
+			String.raw`/\ phase' = "uncertain"
+           /\ disclosure' = "denied"`,
 			"TimeoutIsUnknown",
 		],
 		[
@@ -84,13 +86,25 @@ try {
 			String.raw`/\ effect = "committed"`,
 			"NoUnauthorizedSuccess",
 		],
+		[
+			String.raw`phase = "checked" /\ authorized /\ phase' = "dispatched"`,
+			String.raw`(phase = "checked" \/ clockFailedBeforeDispatch) /\ authorized /\ phase' = "dispatched"`,
+			"NoEffectAfterClockFailure",
+		],
+		[
+			String.raw`/\ disclosure' = "unknown" /\ clockFailedAfterDispatch' = TRUE`,
+			String.raw`/\ disclosure' = "denied" /\ clockFailedAfterDispatch' = TRUE`,
+			"ClockFailureAfterIsUnknown",
+		],
 	];
 	for (const [index, [from, to, invariant]] of mutations.entries()) {
 		if (!model.includes(from)) throw new Error(`Missing mutation ${index}`);
 		check(
 			`SchedulerMutation${index}`,
 			model.replace(from, to),
-			config,
+			invariant === "ClockFailureAfterIsUnknown"
+				? config.replace("TimeoutIsUnknown ", "")
+				: config,
 			invariant,
 		);
 	}
@@ -99,6 +113,8 @@ try {
 		"WitnessCommittedUnknown",
 		"WitnessDenied",
 		"WitnessSuccess",
+		"WitnessClockFailure",
+		"WitnessClockFailureAfter",
 	]) {
 		check(
 			`Scheduler${invariant}`,
