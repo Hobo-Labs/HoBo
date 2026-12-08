@@ -110,6 +110,17 @@ over conflicting repository workflow guidance.
   `pnpm run test:all`, `pnpm run check:all`, `pnpm run verify:full`, `pnpm run validate:final`,
   unfiltered `turbo run test`, or unfiltered root `vitest run` unless the user explicitly
   requests a full-repo sweep (pass `HOBO_ALLOW_BROAD_TESTS=1` only when explicitly authorized).
+- Before adding, changing or deleting a test, proof, model, mutant, property
+  test or static rule, follow `.agents/skills/test-economy/SKILL.md`. In
+  short: a check exists only when nothing cheaper proves the same thing. Make
+  invalid values unrepresentable with a branded type and one constructor, put
+  data rules in CUE and generate the TypeScript from it, and enforce code-shape
+  rules with a static rule. In each case delete the tests that only re-proved
+  the rule, without asking. Never write tests that compare hand-written code
+  with CUE. Run code in process, share fixtures and use fake clocks. Run
+  TypeScript with Node type stripping, never `tsx`. Type-check with `tsrs`,
+  and add no Python or other new runtime for one tool. Swap a tool only with
+  measured CPU and equivalence evidence.
 - When writing or modifying EffectTS or Alchemy v2 code, use the `@effect/tsgo`
   language service (`tsconfig.base.json` enables `@effect/language-service`; run
   impact-scoped `pnpm run typecheck:effect -- --staged` or `--packages=<pkg>`),
