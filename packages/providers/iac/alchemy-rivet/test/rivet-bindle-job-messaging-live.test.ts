@@ -14,6 +14,12 @@ it.each([
 }, async (kind) => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
 	const loader = createRequire(import.meta.url).resolve("tsx");
+	const sqliteSetup = fileURLToPath(
+		new URL(
+			"../../../../../test/setup/install-sqlite-provider.ts",
+			import.meta.url,
+		),
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-bindle-job-messaging-live.mjs", import.meta.url),
 	);
@@ -25,7 +31,14 @@ it.each([
 		}>((resolve, reject) => {
 			const child = spawn(
 				process.execPath,
-				["--experimental-wasm-stack-switching", "--import", loader, fixture],
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					loader,
+					"--import",
+					sqliteSetup,
+					fixture,
+				],
 				{
 					cwd: directory,
 					env: {
