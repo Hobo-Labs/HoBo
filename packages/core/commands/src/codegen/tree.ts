@@ -12,10 +12,9 @@ import {
 	writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-
 import { create } from "@bufbuild/protobuf";
 import { isJsonString } from "@hobo/core/json";
+import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import {
 	normalizePath,
 	normalizeText,
@@ -170,9 +169,9 @@ interface RecoveryEntry {
 	readonly hadOriginal: boolean;
 }
 
-async function acquireTreeLock(base: string): Promise<DatabaseSync> {
+async function acquireTreeLock(base: string): Promise<SqliteConnection> {
 	await rejectSymlinks(base, ".hobo-codegen.lock");
-	const lock = new DatabaseSync(join(base, ".hobo-codegen.lock"));
+	const lock = openSqlite(join(base, ".hobo-codegen.lock"));
 	try {
 		lock.exec("PRAGMA busy_timeout=0; BEGIN EXCLUSIVE");
 		return lock;
@@ -196,7 +195,7 @@ function prepareRecovery(
 	staging: string,
 	entries: readonly RecoveryEntry[],
 ): void {
-	const journal = new DatabaseSync(join(staging, "recovery.sqlite"));
+	const journal = openSqlite(join(staging, "recovery.sqlite"));
 	try {
 		journal.exec(
 			"PRAGMA synchronous=FULL; BEGIN; CREATE TABLE entries (position INTEGER PRIMARY KEY, path TEXT NOT NULL, had_original INTEGER NOT NULL); CREATE TABLE state (committed INTEGER NOT NULL); INSERT INTO state VALUES (0)",
@@ -212,7 +211,7 @@ function prepareRecovery(
 }
 
 function commitRecovery(staging: string): void {
-	const journal = new DatabaseSync(join(staging, "recovery.sqlite"));
+	const journal = openSqlite(join(staging, "recovery.sqlite"));
 	try {
 		journal.exec("PRAGMA synchronous=FULL; UPDATE state SET committed=1");
 	} finally {
@@ -237,7 +236,7 @@ async function recoverInterruptedTrees(
 		await listFiles(staging);
 		const journalPath = join(staging, "recovery.sqlite");
 		if (await pathExists(journalPath)) {
-			const journal = new DatabaseSync(journalPath);
+			const journal = openSqlite(journalPath);
 			try {
 				const prepared = journal
 					.prepare(
