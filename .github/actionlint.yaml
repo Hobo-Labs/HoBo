@@ -17,4 +17,4 @@ paths:
       - '"paths" filter is not available for merge_group event'
   .github/workflows/merge-queue-reaper.yml:
     ignore:
-      - 'unexpected key "queue" for "concurrency" section'
+      - 'unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"'
