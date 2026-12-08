@@ -62,6 +62,13 @@
 			"why": "runs a spawned bindle topic live fixture that loads the adapter and runtime through computed module paths"
 		},
 		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-wit-queue-live.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "reads WIT sources and component tools from the sibling WIT workspace through a computed path"
+		},
+		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-queue-live.mjs",
 			"needs": [
 				"@hobo/runtime-core#build",
@@ -257,6 +264,13 @@
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-wit-queue-live.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a queue component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
 			"from": "packages/runtime/core/test/bindle-kv-async-component.test.ts",

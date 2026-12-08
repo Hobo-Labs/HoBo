@@ -146,6 +146,7 @@
 		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/bindles": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/economics-broker": "workspace:*",
 		"@hobo/ci-core": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",

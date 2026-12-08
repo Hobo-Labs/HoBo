@@ -11,6 +11,10 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./connection": {
+			"types": "./dist/connection.d.ts",
+			"default": "./dist/connection.js"
 		}
 	},
 	"publishConfig": {

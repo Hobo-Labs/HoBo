@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { create, fromBinary } from "@bufbuild/protobuf";
+import { openSqlite } from "@hobo/core/sqlite";
 import {
 	type AuthorityBus,
 	type FleetEventStore,
@@ -35,7 +35,7 @@ export function sqliteArchiver(dbPath: string): JournalArchiver {
 		format: "sqlite",
 		async dump() {
 			const copy = `${dbPath}.backup-${process.pid}-${Date.now()}`;
-			const db = new DatabaseSync(dbPath, { readOnly: true });
+			const db = openSqlite(dbPath, { readOnly: true });
 			try {
 				db.exec(`VACUUM INTO '${copy.replaceAll("'", "''")}'`);
 			} finally {
