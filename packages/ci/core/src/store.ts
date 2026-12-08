@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import {
 	clone,
 	create,
@@ -9,6 +8,11 @@ import {
 	toJsonString,
 } from "@bufbuild/protobuf";
 import type { BudgetPolicyEvaluationContext } from "@hobo/core";
+import {
+	openSqlite,
+	type SqliteConnection,
+	type SqliteOutputValue,
+} from "@hobo/core/sqlite";
 import {
 	BudgetAdmissionDeniedError,
 	type BudgetReservation,
@@ -428,7 +432,7 @@ export interface RateReattestation {
 }
 
 /** A journal row as the event it stores and its position. */
-function sequenced(row: Record<string, SQLOutputValue>): SequencedCiEvent {
+function sequenced(row: Record<string, SqliteOutputValue>): SequencedCiEvent {
 	return create(SequencedCiEventSchema, {
 		seq: z.number().int().parse(row.seq),
 		event: fromJsonString(CiEventSchema, z.string().parse(row.body)),
@@ -453,18 +457,18 @@ const ACCOUNT_EVENTS =
 
 /** Single-writer partition. Events and their materialized lease view commit together. */
 export class LeaseStore {
-	private readonly db: DatabaseSync;
+	private readonly db: SqliteConnection;
 	private transactionDepth = 0;
 	private savepointSequence = 0;
 	constructor(
 		path: string,
-		database?: DatabaseSync,
+		database?: SqliteConnection,
 		private readonly options: {
 			sharedBudget?: CiSharedBudgetHooks;
 			providers: CiProviderRegistry;
 		} = { providers: new Map() },
 	) {
-		this.db = database ?? new DatabaseSync(path);
+		this.db = database ?? openSqlite(path);
 		this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
    CREATE TABLE IF NOT EXISTS events (seq INTEGER PRIMARY KEY, body TEXT NOT NULL);
    CREATE INDEX IF NOT EXISTS events_account_seq ON events(json_extract(body,'$.accountId'), seq);

@@ -1,3 +1,4 @@
+import "@hobo/data-node-sqlite/install";
 import { clone, create } from "@bufbuild/protobuf";
 import type { Account, ConfigurationState } from "@hobo/ci-core";
 import {

@@ -1,5 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
 import { isJsonNumber, isJsonString } from "@hobo/core/json";
+import { openSqlite } from "@hobo/core/sqlite";
 import { type ContentHash, contentHashOf } from "./types.js";
 
 export interface YardQuotaBaselineEntry {
@@ -181,7 +181,7 @@ export function createSqliteYardGenerationQuotaAuthority(options: {
 	};
 	const baselineHash = contentHashOf(baselineDescriptor);
 	const verifyReady = options.verifyReady;
-	const database = new DatabaseSync(options.path);
+	const database = openSqlite(options.path);
 	function transaction<T>(operation: () => T): T {
 		database.exec("BEGIN IMMEDIATE");
 		try {

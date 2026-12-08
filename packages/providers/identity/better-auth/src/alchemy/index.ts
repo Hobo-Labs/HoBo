@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
 import {
 	BetterAuth,
 	type BetterAuthApiError,
@@ -13,6 +12,7 @@ import {
 	type SecondaryStorageService,
 } from "@alchemy.run/better-auth";
 import { Memory as BetterAuthMemory } from "@alchemy.run/better-auth/Memory";
+import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import { RuntimeContext } from "alchemy/RuntimeContext";
 import { getMigrations } from "better-auth/db/migration";
 import type * as Config from "effect/Config";
@@ -483,7 +483,7 @@ export function createSqliteSecondaryStorageLayer(
 	const now = options?.now ?? (() => Date.now());
 
 	const openStore = () => {
-		const db = new DatabaseSync(filename);
+		const db = openSqlite(filename);
 		db.exec("PRAGMA busy_timeout = 5000;");
 		if (filename !== ":memory:") {
 			db.exec("PRAGMA journal_mode = WAL;");
@@ -500,7 +500,7 @@ export function createSqliteSecondaryStorageLayer(
 
 	const withStore = <A>(
 		operation: string,
-		run: (db: DatabaseSync) => A,
+		run: (db: SqliteConnection) => A,
 	): Effect.Effect<A, BetterAuthStorageError> =>
 		Effect.try({
 			try: () => {
