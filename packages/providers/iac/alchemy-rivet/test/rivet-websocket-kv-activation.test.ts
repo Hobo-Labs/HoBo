@@ -1,15 +1,15 @@
-import { bindle, sessionReplay } from "@hobo/bindles";
 import { PlatformDeclaration } from "@alchemy.run/rivet/DurableObject";
 import { PoolHost } from "@alchemy.run/rivet/Host";
+import { bindle, sessionReplay } from "@hobo/bindles";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it, vi } from "vitest";
-import { startRivetWebSocketKvActivation } from "../src/rivet-websocket-kv-activation.js";
 import { createRivetWebSocketBindleMapper } from "../src/rivet-websocket-bindle-mapper.js";
 import {
 	createRivetWebSocketKvDurableObject,
 	inspectRivetWebSocketDurableObject,
 } from "../src/rivet-websocket-durable-object.js";
+import { startRivetWebSocketKvActivation } from "../src/rivet-websocket-kv-activation.js";
 
 function options(extra = false) {
 	const definition = bindle("chat", (b) => {
@@ -99,6 +99,10 @@ it("creates a native Alchemy class with both ports and snapshots configuration",
 		createRivetWebSocketBindleMapper({
 			object,
 			definition: input.definition,
+			runtimeProgram: {
+				fingerprint: `sha256:${"d".repeat(64)}`,
+				verify: () => true,
+			},
 			sourceFence: {
 				sourceDigest: `sha256:${"a".repeat(64)}`,
 				environmentDigest: `sha256:${"b".repeat(64)}`,

@@ -207,6 +207,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/AwsSourceRevalidation.tla",
 			"packages/providers/iac/alchemy/model/AwsSourceRevalidation.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
+			"packages/providers/iac/alchemy/model/RuntimeEffectFence.tla",
+			"packages/providers/iac/alchemy/model/RuntimeEffectFence.cfg",
+			"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
 			"packages/providers/iac/alchemy/model/IacGrant.tla",
 			"packages/providers/iac/alchemy/model/SharedMapping.tla",
 			"packages/providers/iac/alchemy/model/SharedMapping.cfg",
@@ -539,6 +542,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",
 		"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
+		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
 		"packages/providers/iac/alchemy/model/check-aws-graph-capture.mts",
 		"packages/providers/iac/alchemy/model/check-rivet-queue.mts",
 		"packages/providers/iac/alchemy/model/check-rivet-kv.mts",
@@ -634,6 +638,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.equal(gate.needs.install, true);
 	assert.equal(models.needs.java, true);
 	for (const model of [
+		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
 		"packages/runtime/core/model/check-websocket-sessions.mts",
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",

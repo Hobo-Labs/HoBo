@@ -5,14 +5,16 @@ import { types } from "node:util";
 import type { DurableObject } from "@alchemy.run/rivet";
 import {
 	AlchemyIacError,
-	captureAlchemySourceFence,
-	registerAlchemySource,
-	verifyAlchemySourceFence,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
+	type AlchemyRuntimeEffectProof,
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	type BindleForAlchemy,
+	captureAlchemySourceFence,
+	registerAlchemyRuntimeEffect,
+	registerAlchemySource,
+	verifyAlchemySourceFence,
 } from "@hobo/iac-alchemy";
 import { isResource, type ResourceLike } from "alchemy/Resource";
 import type { Stack } from "alchemy/Stack";
@@ -117,6 +119,7 @@ export interface RivetWebSocketMapperOptions<
 	readonly definition: BindleForAlchemy<Entrypoint, Requirements>;
 	readonly sourceFence: AlchemySourceFence;
 	readonly resourceTypes: readonly string[];
+	readonly runtimeProgram: AlchemyRuntimeEffectProof;
 	readonly verifyBinding: (input: {
 		readonly claim: AlchemySourceClaim;
 		readonly handler: string;
@@ -178,6 +181,22 @@ export function createNativeWebSocketMapper<Entrypoint, Requirements, Services>(
 			"the class source must be an absolute path",
 		);
 	const resourceTypes = captureResourceTypes(options.resourceTypes);
+	const programFingerprint = own(options.runtimeProgram, "fingerprint");
+	const verifyProgram = own(options.runtimeProgram, "verify");
+	if (
+		typeof programFingerprint !== "string" ||
+		!/^sha256:[a-f0-9]{64}$/u.test(programFingerprint) ||
+		typeof verifyProgram !== "function" ||
+		types.isProxy(verifyProgram)
+	)
+		throw new AlchemyIacError(
+			"RIVET_SOURCE_UNVERIFIED",
+			"a host-attested runtime program fingerprint is required",
+		);
+	const runtimeProgram: AlchemyRuntimeEffectProof = Object.freeze({
+		fingerprint: programFingerprint,
+		verify: verifyProgram as AlchemyRuntimeEffectProof["verify"],
+	});
 	const { definition, verifyBinding } = options;
 	if (definition !== identity.definition)
 		throw new AlchemyIacError(
@@ -362,6 +381,18 @@ export function createNativeWebSocketMapper<Entrypoint, Requirements, Services>(
 						"the native declaration returned a different resource",
 					);
 				registerAlchemySource(primary, { claim, verify });
+				try {
+					registerAlchemyRuntimeEffect(
+						primary,
+						["exports", "program"],
+						runtimeProgram,
+					);
+				} catch {
+					throw new AlchemyIacError(
+						"RIVET_SOURCE_UNVERIFIED",
+						"the Alchemy runtime program could not be verified",
+					);
+				}
 				const resources: ResourceLike[] = [];
 				for (const [key, resource] of Object.entries(stack.resources))
 					if (!before.has(key)) {
