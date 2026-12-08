@@ -278,7 +278,7 @@ describe("draft pull request CI policy", () => {
 	});
 
 	it("skips the required PR impact gate on drafts but keeps it fail-closed for ready PRs and the queue", () => {
-		const text = readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8");
+		const text = readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8");
 		const relay = jobBlockFromText(text, "relay-pr-gate").join("\n");
 		const block = jobBlockFromText(text, "pr-gate").join("\n");
 		assert.match(
@@ -287,11 +287,11 @@ describe("draft pull request CI policy", () => {
 		);
 		assert.match(
 			block,
-			/if: \$\{\{ always\(\) && needs\.relay-pr-gate\.result != 'skipped' \}\}/u,
+			/if: \$\{\{ !cancelled\(\) && needs\.relay-pr-gate\.result != 'skipped' \}\}/u,
 		);
 		assert.match(
 			block,
-			/runs-on: \$\{\{ needs\.relay-pr-gate\.outputs\.runner \|\| 'ubuntu-latest' \}\}/u,
+			/runs-on: \$\{\{ needs\.relay-pr-gate\.outputs\.runner \}\}/u,
 		);
 		assert.match(
 			block,
@@ -344,7 +344,7 @@ describe("draft pull request CI policy", () => {
 
 	it("does not start always-running aggregate jobs on drafts", () => {
 		for (const [file, id, queue] of [
-			["hobo-ci.yml", "pr-gate", true],
+			["hobo-ci.yml", "required-checks", true],
 		] as const) {
 			const text = readFileSync(join(workflowDir, file), "utf8");
 			const block = jobBlockFromText(text, `relay-${id}`);

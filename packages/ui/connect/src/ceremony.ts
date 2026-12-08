@@ -57,7 +57,7 @@ export function fileSettingsStore(file: string): SettingsStore {
 			}
 		},
 		async write(values) {
-			await mkdir(path.dirname(file), { recursive: true });
+			await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
 			await writeFile(file, `${JSON.stringify(values, null, 2)}\n`, {
 				mode: 0o600,
 			});

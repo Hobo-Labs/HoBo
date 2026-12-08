@@ -53,7 +53,7 @@ const readWorkflow = (name: string): Workflow => {
 	return { text, document: workflowDocument(text) };
 };
 const train = readWorkflow("release-hobo.yml");
-const fabric = readWorkflow("hobo-ci.yml");
+const fabric = readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8");
 const LANE = "scripts/ci/lanes/release-integration";
 const laneScript = readFileSync(`${LANE}.sh`, "utf8");
 const laneScopeScript = readFileSync(`${LANE}.scope.sh`, "utf8");

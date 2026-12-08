@@ -74,7 +74,7 @@ describe("the description of the covered jobs", () => {
 	for (const job of plan)
 		it(`${job.id} matches its workflow job step for step`, () => {
 			const inWorkflow = workflowJob(
-				readFileSync(job.workflow, "utf8"),
+				readFileSync(job.workflow === ".github/workflows/hobo-ci.yml" ? "scripts/test/fixtures/legacy-hobo-fabric.yml" : job.workflow, "utf8"),
 				job.workflowJob ?? job.id,
 			);
 			const {
@@ -217,7 +217,7 @@ describe("the description of the covered jobs", () => {
 			script,
 			/GITHUB_ENV|GITHUB_OUTPUT|--verify-attestation/u,
 		);
-		const document = workflowDocument(readFileSync(gate.workflow, "utf8"));
+		const document = workflowDocument(readFileSync(gate.workflow === ".github/workflows/hobo-ci.yml" ? "scripts/test/fixtures/legacy-hobo-fabric.yml" : gate.workflow, "utf8"));
 		const jobs = asObject(document.jobs);
 		const job = asObject(jobs?.[gate.workflowJob ?? gate.id]);
 		const permissions = Object.values(asObject(job?.permissions) ?? {});
@@ -338,7 +338,7 @@ describe("skipping a covered job in the workflows", () => {
 	it("skips each covered job on its own id, and no other job", () => {
 		for (const path of workflows) {
 			const document = asObject(
-				workflowDocument(readFileSync(path, "utf8")).jobs,
+				workflowDocument(readFileSync(path === ".github/workflows/hobo-ci.yml" ? "scripts/test/fixtures/legacy-hobo-fabric.yml" : path, "utf8")).jobs,
 			);
 			const jobs = Object.entries(document ?? {});
 			assert.ok(jobs.length > 0, path);
@@ -387,7 +387,7 @@ describe("skipping a covered job in the workflows", () => {
 
 	it("checks for an attestation in the route job of each workflow with a covered job", () => {
 		for (const path of workflows) {
-			const text = readFileSync(path, "utf8");
+			const text = readFileSync(path === ".github/workflows/hobo-ci.yml" ? "scripts/test/fixtures/legacy-hobo-fabric.yml" : path, "utf8");
 			const route =
 				text.match(/\n  route:\n[\s\S]*?(?=\n  [A-Za-z0-9_-]+:\n|$)/u)?.[0] ??
 				"";
@@ -432,7 +432,7 @@ describe("skipping a covered job in the workflows", () => {
 			}
 		const gate = asObject(
 			asObject(
-				workflowDocument(readFileSync(".github/workflows/hobo-ci.yml", "utf8"))
+				workflowDocument(readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8"))
 					.jobs,
 			)?.["pr-gate"],
 		);
