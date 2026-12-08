@@ -1,7 +1,10 @@
 import { defineConfig, mergeConfig } from "vitest/config";
 import { capVitestWorkers } from "../../scripts/ci/vitest-max-workers.mts";
 import rootConfig from "../../vitest.config.js";
-import { RELEASE_INTEGRATION_TEST_FILES } from "./test/support/release-integration-test-files.js";
+import {
+	DEVELOPMENT_CEREMONY_TEST_FILES,
+	RELEASE_CANDIDATE_TEST_FILES,
+} from "./test/support/release-integration-test-files.js";
 
 export default mergeConfig(
 	rootConfig,
@@ -18,16 +21,17 @@ export default mergeConfig(
 					],
 				},
 			},
-			projects: [
-				{
-					extends: true,
-					test: {
-						name: "release-integration",
-						isolate: true,
-						include: [...RELEASE_INTEGRATION_TEST_FILES],
-					},
+			projects: Object.entries({
+				"release-candidate": RELEASE_CANDIDATE_TEST_FILES,
+				"development-ceremony": DEVELOPMENT_CEREMONY_TEST_FILES,
+			}).map(([name, files]) => ({
+				extends: true,
+				test: {
+					name,
+					isolate: true,
+					include: [...files],
 				},
-			],
+			})),
 		},
 	}),
 );

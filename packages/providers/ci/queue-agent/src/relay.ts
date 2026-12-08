@@ -7,7 +7,10 @@ import {
 	type CiAgent,
 	createCiAgent,
 } from "@hobo/ci-agent-core/agent";
-import { createGitWorkspace } from "@hobo/ci-agent-core/git";
+import {
+	createGitWorkspace,
+	gitRepositoryEnvironment,
+} from "@hobo/ci-agent-core/git";
 import type { ResolutionEngine } from "@hobo/ci-agent-core/resolver";
 import type { CommitSigningKey } from "@hobo/ci-agent-core/signing";
 import { createSqliteJournal } from "@hobo/ci-agent-core/sqlite";
@@ -48,19 +51,6 @@ export function createRelayAgent(options: {
 	);
 	const agents = new Map<string, { identity: string; agent: CiAgent }>();
 	const run = promisify(execFile);
-	const gitEnv: NodeJS.ProcessEnv = { ...process.env };
-	for (const name of [
-		"GIT_DIR",
-		"GIT_WORK_TREE",
-		"GIT_INDEX_FILE",
-		"GIT_COMMON_DIR",
-		"GIT_OBJECT_DIRECTORY",
-		"GIT_ALTERNATE_OBJECT_DIRECTORIES",
-		"GIT_NAMESPACE",
-		"GIT_PREFIX",
-		"GIT_QUARANTINE_PATH",
-	])
-		delete gitEnv[name];
 
 	async function agentFor(connection: RelayConnection): Promise<CiAgent> {
 		const { repository, installationId } = connection;
@@ -78,7 +68,9 @@ export function createRelayAgent(options: {
 			`${repository.replace("/", "__")}.git`,
 		);
 		const git = options.git ?? "git";
-		await run(git, ["init", "--quiet", "--bare", directory], { env: gitEnv });
+		await run(git, ["init", "--quiet", "--bare", directory], {
+			env: gitRepositoryEnvironment(),
+		});
 		await run(
 			git,
 			[
@@ -87,7 +79,7 @@ export function createRelayAgent(options: {
 				options.remoteUrl?.(repository) ??
 					`https://github.com/${repository}.git`,
 			],
-			{ cwd: directory, env: gitEnv },
+			{ cwd: directory, env: gitRepositoryEnvironment() },
 		);
 		const queue = createGithubQueue({
 			repository,

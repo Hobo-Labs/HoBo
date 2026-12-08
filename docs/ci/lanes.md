@@ -18,6 +18,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   that checkout. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
   Update the Actions lock when the workflow adds or removes an external action.
+  Agent and queue-relay Git subprocesses clear inherited Git repository and index locations
+  before operating on their own workspaces, including when invoked from a Git hook.
 
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
   checkout, preflight, store restore and install, at the 75th percentile of recent successful runs,

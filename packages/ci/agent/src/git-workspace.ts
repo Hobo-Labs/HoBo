@@ -51,6 +51,31 @@ const REGULAR_FILE = new Set(["100644", "100755"]);
 /** Where fetched refs are kept, and where the agent's own commits stay reachable. */
 const FETCHED = "refs/hobo-agent/fetched/";
 const MADE = "refs/hobo-agent/commits/";
+
+export function gitRepositoryEnvironment(
+	from: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+	const env = { ...from };
+	for (const name of [
+		"GIT_DIR",
+		"GIT_WORK_TREE",
+		"GIT_IMPLICIT_WORK_TREE",
+		"GIT_COMMON_DIR",
+		"GIT_INDEX_FILE",
+		"GIT_OBJECT_DIRECTORY",
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+		"GIT_GRAFT_FILE",
+		"GIT_REPLACE_REF_BASE",
+		"GIT_SHALLOW_FILE",
+		"GIT_PREFIX",
+		"GIT_INTERNAL_SUPER_PREFIX",
+		"GIT_NAMESPACE",
+		"GIT_QUARANTINE_PATH",
+		"GIT_CONFIG",
+	])
+		delete env[name];
+	return env;
+}
 /** A UTC day as `YYYY-MM-DD`, which sorts as it reads. */
 const day = (milliseconds: number) =>
 	new Date(milliseconds).toISOString().slice(0, 10);
@@ -105,8 +130,8 @@ export function createGitWorkspace(options: {
 		throw new Error("invalid commit identity");
 	const remote = options.remote ?? "origin";
 	const maxBlobBytes = options.maxBlobBytes ?? 4 * 1024 * 1024;
-	const environment: NodeJS.ProcessEnv = {
-		...process.env,
+	const environment = {
+		...gitRepositoryEnvironment(),
 		GIT_AUTHOR_NAME: identity.name,
 		GIT_AUTHOR_EMAIL: identity.email,
 		GIT_COMMITTER_NAME: identity.name,
@@ -116,18 +141,6 @@ export function createGitWorkspace(options: {
 		// A path is a path: `a[1].ts` must not match `a1.ts` as a glob.
 		GIT_LITERAL_PATHSPECS: "1",
 	};
-	for (const name of [
-		"GIT_DIR",
-		"GIT_WORK_TREE",
-		"GIT_INDEX_FILE",
-		"GIT_COMMON_DIR",
-		"GIT_OBJECT_DIRECTORY",
-		"GIT_ALTERNATE_OBJECT_DIRECTORIES",
-		"GIT_NAMESPACE",
-		"GIT_PREFIX",
-		"GIT_QUARANTINE_PATH",
-	])
-		delete environment[name];
 	function run(
 		args: readonly string[],
 		extra: {
