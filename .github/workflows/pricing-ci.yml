@@ -194,6 +194,10 @@ jobs:
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-document.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-document-plan.test.ts
       - name: Exercise Cloudflare schedule mappings in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule-plan.test.ts
+      - name: Exercise Cloudflare D1 topic mapping in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-bus.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-bus-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-component.test.ts
+      - name: Exercise composed Cloudflare Worker bindings and budgets
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-composed-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-composition.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-financial.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-http-workerd-compat.test.ts
 
   relay-pricing-models:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
@@ -242,6 +246,8 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts
@@ -265,6 +271,7 @@ jobs:
           node --experimental-strip-types packages/data/core/model/check-bindle-document-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-journal.mts
+          node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-bus.mts
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-dead-letter.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts
