@@ -50,11 +50,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
+      os: linux
       github: ubuntu-latest
 
   route:
@@ -375,11 +371,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
+      os: linux
       github: ubuntu-latest
 
   agent-plugin-provenance:
@@ -473,11 +465,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
+      os: linux
       github: ubuntu-latest
 
   pr-gate:
@@ -723,11 +711,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
+      os: linux
       github: ubuntu-latest
 
   main-gate:
@@ -961,11 +945,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
+      os: linux
       github: ubuntu-latest
 
   main_workspace_tests:
@@ -1094,11 +1074,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
+      os: linux
       github: ubuntu-latest
 
   main_build_cache:
@@ -1197,11 +1173,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
+      os: linux
       github: ubuntu-latest
 
   main_gate_finish:
@@ -1247,11 +1219,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
+      os: linux
       github: ubuntu-latest
 
   hobo_freight:

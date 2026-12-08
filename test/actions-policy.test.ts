@@ -14,7 +14,7 @@ import { onTestFinished, test } from "vitest";
 import {
 	gateRelayIf,
 	gateRelayRunsOn,
-	HOSTED_RELAY_LABELS,
+	LINUX_RELAY_INPUTS,
 	lintActionsRepository,
 	relayIf,
 	relayRunsOn,
@@ -375,7 +375,7 @@ function relayed(
 	id: string,
 	condition: string,
 	steps: string,
-	request = HOSTED_RELAY_LABELS.map(
+	request = LINUX_RELAY_INPUTS.map(
 		([provider, label]) => `${provider}: ${label}`,
 	).join("\n      "),
 ): string {
@@ -539,16 +539,11 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					block,
 					file === "lane-bucket.yml"
 						? withBlock([
-								...HOSTED_RELAY_LABELS.filter(
-									([provider]) => provider !== "github",
-								).map(
-									([provider, label]) =>
-										`${provider}: \${{ inputs.relay-os && '${label}' || '' }}`,
-								),
+								"os: ${{ inputs.relay-os }}",
 								"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
 							])
 						: new RegExp(
-								`${withBlock(HOSTED_RELAY_LABELS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
+								`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
 								"m",
 							),
 					at,
