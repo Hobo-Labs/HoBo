@@ -252,6 +252,13 @@
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-wit-queue-live.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a queue component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
 			"from": "packages/runtime/core/test/bindle-kv-async-component.test.ts",
 			"needs": [
 				"@hobo/runtime-wit#build"
@@ -301,6 +308,13 @@
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds an asynchronous storage and queue component using WIT tools and sources reached through a computed path"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-kv-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		}
 	]
 }
