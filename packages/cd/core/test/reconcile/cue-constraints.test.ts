@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/no-known-value-widening, anti-slop/no-unknown-parameters, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: test fixtures brand ids minted by the fake journal, build partial generated records, and read controlled JSON fixtures at the test boundary. */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,16 +46,6 @@ function cueBinaryOnPath(
 function findCue(): string | undefined {
 	if (process.env.HOBO_CUE_BIN && existsSync(process.env.HOBO_CUE_BIN))
 		return process.env.HOBO_CUE_BIN;
-	let dir = fileURLToPath(new URL(".", import.meta.url));
-	for (let i = 0; i < 12; i++) {
-		const tools = join(dir, ".tools", "cue");
-		if (existsSync(tools))
-			for (const version of readdirSync(tools).sort().reverse()) {
-				const bin = join(tools, version, "cue");
-				if (existsSync(bin)) return bin;
-			}
-		dir = join(dir, "..");
-	}
 	return (
 		cueBinaryOnPath("which", ["cue"]) ??
 		cueBinaryOnPath("mise", ["which", "cue"])

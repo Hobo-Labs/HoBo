@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-chained-type-assertions, anti-slop/no-conditional-empty-object-spread -- SAFETY: tests build generated records with create(), brand ids they mint, and swap one fake method in place. */
 import { create } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { RetentionPolicyRecordSchema } from "../../src/_generated/cd_pb.js";
 import { CD_DEFAULTS } from "../../src/events.js";
 import type { CdFactories } from "../../src/ports.js";
@@ -159,11 +159,20 @@ describe("createCdService — tick loop", () => {
 	});
 
 	it("drives ticks on its own timer after start", async () => {
-		const { service, cd } = setup({ tickIntervalMs: 5 });
-		await service.start();
-		await sleep(60);
-		await service.drain(deadline(1_000));
-		expect(cd.calls.filter((c) => c === "sources").length).toBeGreaterThan(2);
+		vi.useFakeTimers({
+			toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+		});
+		try {
+			const { service, cd } = setup({ tickIntervalMs: 5 });
+			await service.start();
+			await vi.advanceTimersByTimeAsync(60);
+			const drained = service.drain(deadline(1_000));
+			await vi.runOnlyPendingTimersAsync();
+			await drained;
+			expect(cd.calls.filter((c) => c === "sources").length).toBeGreaterThan(2);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 
@@ -229,24 +238,35 @@ describe("createCdService — readiness", () => {
 	});
 
 	it("readiness reflects reconciler leases: a crashed run loop is not ready until restarted", async () => {
-		const { service, reconcilers, sink } = setup();
-		const r1 = reconcilers[0];
-		if (!r1) throw new Error("fixture");
-		r1.crashNext(new Error("lease store refused"));
-		await service.start();
-		expect(service.ready()).toBe(false);
-		const check = service
-			.health()
-			.checks.find((c) => c.name === "reconciler:r1");
-		expect(check?.ok).toBe(false);
-		expect(check?.detail).toMatch(/lease store refused/);
-		await sleep(80);
-		expect(r1.runs).toBe(2);
-		expect(service.ready()).toBe(true);
-		expect(
-			sink.points.some((p) => p.name === "hobo.cd.service.reconciler_restarts"),
-		).toBe(true);
-		await service.drain(deadline(1_000));
+		vi.useFakeTimers({
+			toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+		});
+		try {
+			const { service, reconcilers, sink } = setup();
+			const r1 = reconcilers[0];
+			if (!r1) throw new Error("fixture");
+			r1.crashNext(new Error("lease store refused"));
+			await service.start();
+			expect(service.ready()).toBe(false);
+			const check = service
+				.health()
+				.checks.find((c) => c.name === "reconciler:r1");
+			expect(check?.ok).toBe(false);
+			expect(check?.detail).toMatch(/lease store refused/);
+			await vi.advanceTimersByTimeAsync(80);
+			expect(r1.runs).toBe(2);
+			expect(service.ready()).toBe(true);
+			expect(
+				sink.points.some(
+					(p) => p.name === "hobo.cd.service.reconciler_restarts",
+				),
+			).toBe(true);
+			const drained = service.drain(deadline(1_000));
+			await vi.runOnlyPendingTimersAsync();
+			await drained;
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("is not ready while draining or after drain", async () => {

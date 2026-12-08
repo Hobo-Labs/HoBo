@@ -25,7 +25,7 @@ await cli.run(["up", "--json"], { cwd: projectDir });
 - `createDefaultDevRuntime(options?)` — the default offline dev runtime.
 - `createDefaultCollectionTarget(projectDir?)` — the default collect target.
 
-Composed binaries: `dist/bin/hobo.js` (product `hobo`) and `dist/bin/hobo-mcp.js`.
+Composed binaries: `dist/bin/hobo-launcher.js` (product `hobo`, which loads `dist/bin/hobo.js` for a verb) and `dist/bin/hobo-mcp.js`; the `hobo-cli` image bundles all three.
 `createDefaultYardRuntime()` without a `dataDir` keeps its throwaway event store in a
 `hobo-yard-*` directory under `TMPDIR` that the process owns and removes when it exits,
 an uncaught error included (`src/owned-temp-dir.ts`). The `hobo` binary instead passes a
@@ -1182,3 +1182,4 @@ and off. Built, not proven: no serve has claimed a check job from GitHub yet.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
 - **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, fails closed if the Better Auth cookie is absent or `/sign-out` returns non-2xx, and revokes the session in `AuthOnboarding` only after issuer sign-out succeeds so all boxes fail closed; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
+- **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.

@@ -11,8 +11,8 @@ package cli
 }
 
 #ScaffoldResult: {
-	project_dir:    string
+	project_dir: string
 	created_files: [...string]
-	next_steps:    [...string]
-	offline:        bool & true
+	next_steps: [...string]
+	offline: bool & true
 }

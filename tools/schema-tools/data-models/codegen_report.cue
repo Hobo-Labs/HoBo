@@ -8,9 +8,9 @@ package data_models
 }
 
 #CueViolation: {
-	package: string & !=""
+	package:    string & !=""
 	constraint: string & !=""
-	message: string & !=""
+	message:    string & !=""
 }
 
 #CodegenReport: {
