@@ -64,7 +64,14 @@ import {
 import type { IacUnpricedAuthorizationInput } from "../../../../economics/broker/src/iac-unpriced.js";
 import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.js";
 import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.js";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
+import {
+	executeRankedIacTargets,
+	rankIacTargets,
+} from "../../../../economics/dispatcher/src/iac-target-routing.js";
+import {
+	createTargetPricingInventory,
+	targetPricingUnavailable,
+} from "../../../../economics/pricing/src/index.js";
 import {
 	makeScenario,
 	perUnitCharge,
@@ -800,6 +807,143 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 			f.routeAuthority.close();
 		}
 	});
+	async function routePriced(f: ReturnType<typeof fixture>) {
+		const assessment = await f.provider.assessPricing(program);
+		if (
+			assessment.pricing.state.case !== "model" ||
+			!assessment.pricing.state.value.scenario
+		)
+			throw new Error("pricing missing");
+		const { action, at, horizon } = assessment.pricing.state.value.scenario;
+		const unknownInventory = createTargetPricingInventory({
+			targetId: "yard-unknown",
+			tenantId: "tenant-a",
+			planDigest: assessment.inventory.planDigest,
+			complete: true,
+			evidenceRef: "inventory:unknown",
+			resources: [
+				{
+					resourceId: "objects",
+					providerId: "sandbox",
+					providerAccountRef: "account-a",
+					productId: "sandbox",
+				},
+			],
+		});
+		const ranking = rankIacTargets({
+			tenantId: "tenant-a",
+			workloadRef: "workload:1",
+			action,
+			at,
+			horizon,
+			candidates: [
+				{
+					workloadRef: "workload:1",
+					inventory: unknownInventory,
+					pricing: targetPricingUnavailable("no model supplied"),
+				},
+				{
+					workloadRef: "workload:1",
+					inventory: assessment.inventory,
+					pricing: assessment.pricing,
+				},
+			],
+		});
+		expect(ranking).toMatchObject({
+			coverage: "partial",
+			ranking: [{ targetId: "yard-a" }],
+			rejected: [
+				{ targetId: "yard-unknown", code: "PRICING_MODEL_UNAVAILABLE" },
+			],
+			budget: { evaluation: "not-evaluated", reservation: "not-created" },
+		});
+		let failure: unknown;
+		const result = await executeRankedIacTargets({
+			authority: f.routeAuthority,
+			tenantId: "tenant-a",
+			requestId: "request-1",
+			operation: {
+				operationId: `sha256:${"f".repeat(64)}`,
+				authorization: "host:proof",
+			},
+			ranking,
+			candidates: [
+				{
+					targetId: "yard-a",
+					run: async (requestId, expected, permit) => {
+						try {
+							const applied = await f.provider.applyWithAdmission(
+								program,
+								requestId,
+								expected,
+								permit,
+							);
+							return {
+								outputs: applied.outputs ?? {},
+								admission: applied.admission,
+							};
+						} catch (error) {
+							failure = error;
+							throw error;
+						}
+					},
+				},
+			],
+		});
+		expect(
+			result,
+			`provider failure: ${String(failure)}; route: ${JSON.stringify(result)}`,
+		).toMatchObject({
+			status: "selected",
+			targetId: "yard-a",
+			coverage: "partial",
+			budget: { evaluation: "allowed", reservation: "held" },
+		});
+		expect(f.exposuresAtEffects()).not.toHaveLength(0);
+		expect(
+			f
+				.exposuresAtEffects()
+				.every(
+					(entry) =>
+						entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+				),
+		).toBe(true);
+	}
+	it("routes a priced external bucket around an unpriced target using the Vercel AWS emulator", async () => {
+		const f = fixture(true, false, false, "external");
+		try {
+			expect(
+				(
+					await f.server.app.fetch(
+						new Request("http://localhost:4566/existing-bucket", {
+							method: "PUT",
+						}),
+					)
+				).status,
+			).toBe(200);
+			await routePriced(f);
+			expect(getAwsStore(f.server.store).s3Buckets.all()).toHaveLength(1);
+		} finally {
+			f.authority.close();
+			f.routeAuthority.close();
+		}
+	}, 30_000);
+	official(
+		"routes a priced Alchemy bucket around an unpriced target using the official AWS Emulator",
+		async () => {
+			const f = fixture(true, false, true);
+			try {
+				await routePriced(f);
+				expect(
+					f.mutationRequests().some((request) => request.startsWith("PUT /")),
+				).toBe(true);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
 	it.each([
 		{
 			priced: true,
