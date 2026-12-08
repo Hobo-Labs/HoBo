@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
 import {
 	clone,
 	create,
 	fromJsonString,
 	toJsonString,
 } from "@bufbuild/protobuf";
+import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import {
 	BudgetAdmissionDeniedError,
 	type BudgetSettlementEvidence,
@@ -86,7 +86,7 @@ function jobKey(job: Job): string {
 }
 
 export class SqliteCiStore {
-	private readonly db: DatabaseSync;
+	private readonly db: SqliteConnection;
 	private readonly leases: LeaseStore;
 	constructor(
 		path: string,
@@ -95,7 +95,7 @@ export class SqliteCiStore {
 			providers: CiProviderRegistry;
 		} = { providers: new Map() },
 	) {
-		this.db = new DatabaseSync(path);
+		this.db = openSqlite(path);
 		this.leases = new LeaseStore(path, this.db, options);
 		this.db.exec(`CREATE INDEX IF NOT EXISTS leases_job_key ON leases(job_key);
    CREATE INDEX IF NOT EXISTS leases_state ON leases(json_extract(body,'$.state'));

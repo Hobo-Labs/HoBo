@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { ACTIVE_STATES, type Lease, LeaseSchema } from "@hobo/ci-core";
+import { openSqlite } from "@hobo/core/sqlite";
 import { type Observation, ObservationSchema } from "@hobo/fleet-core";
 import { z } from "zod";
 import type { RunnerHostKind } from "./runner-fleet-delivery.js";
@@ -134,7 +134,7 @@ export async function readWorkerRunnerPresence(
 const Row = z.object({ body: z.string() });
 
 export function readWorkerLeases(database: string): readonly Lease[] {
-	const db = new DatabaseSync(database, { readOnly: true });
+	const db = openSqlite(database, { readOnly: true });
 	try {
 		return db
 			.prepare(
