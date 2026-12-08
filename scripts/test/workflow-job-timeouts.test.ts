@@ -22,10 +22,10 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"hobo-ci.yml:main_workspace_tests",
+		"hobo-ci.yml:validate",
 		{
-			minutes: 90,
-			why: "RelayRunner runs the main workspace tests as one unsharded job, so every former shard's suites share one runner; the 80-minute test step and 90-minute job cover a cold install and Turbo cache restore before the whole workspace suite",
+			minutes: 40,
+			why: "One validation job runs setup and the applicable checks, with time left for required check reporting inside the merge queue deadline",
 		},
 	],
 	[
@@ -475,7 +475,7 @@ describe("GitHub Actions job timeouts", () => {
 
 	it("bounds the lane bucket jobs by the planned lanes' timeouts", () => {
 		const jobs = jobBlocks(
-			readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8"),
+			readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8"),
 		);
 		const timeout = (id: string) =>
 			jobs

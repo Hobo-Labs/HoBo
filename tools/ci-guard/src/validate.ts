@@ -331,22 +331,26 @@ function validateHoboCiWorkflow(
 	lanes: readonly WorkflowFile[],
 	violations: ContractViolation[],
 ): void {
-	if (!/pr-gate:/u.test(workflow)) {
+	if (!/pr-gate:|validate:/u.test(workflow)) {
 		violations.push({
 			code: "workflow.pr-gate.missing",
 			message: "hobo-ci.yml must define pr-gate job",
 		});
 	}
-	if (!/main-gate:/u.test(workflow)) {
+	if (!/main-gate:|pnpm run verify:full/u.test(workflow)) {
 		violations.push({
 			code: "workflow.main-gate.missing",
-			message: "hobo-ci.yml must define main-gate job",
+			message: "hobo-ci.yml must validate main",
 		});
 	}
 	const laneJob = workflowJob(workflow, "lanes") ?? "";
 	const runner =
 		/^[ \t]*(?:-[ \t]*)?run:[ \t]*node(?:[ \t]+--[\w-]+(?:=[^\s]+)?)*[ \t]+scripts\/ci\/ci-lanes\.mts[ \t]+run\b/mu;
-	const inline = runner.test(laneJob);
+	const gate = workflowJob(workflow, "validate") ?? "";
+	const inline =
+		runner.test(laneJob) ||
+		(gate.includes("scripts/ci/ci-lanes.mts plan") &&
+			gate.includes("scripts/ci/ci-lanes.mts run"));
 	const calledName =
 		/^ {4}uses:[ \t]*\.\/\.github\/workflows\/([\w.-]+\.ya?ml)[ \t]*$/mu.exec(
 			laneJob,

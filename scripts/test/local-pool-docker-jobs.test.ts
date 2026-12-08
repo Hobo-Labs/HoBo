@@ -15,8 +15,6 @@ const SHELL_SCRIPT =
 	/(?:^|[\s"'])((?:scripts|packages|\.github)\/[\w./-]+\.sh)\b/gmu;
 
 const DOCKER_OPTIONAL = {
-	"hobo-ci.yml#main-gate-plan":
-		"its Docker steps run only when HOBO_CI_PNPM_STORE_MOUNTED=1, which only the isolated-worker daemon sets",
 	"lanes#dev-cold-loop-gate":
 		"without the worker image it isolates the network with sudo unshare --net instead of docker run",
 } satisfies Readonly<Record<string, string>>;
