@@ -190,6 +190,8 @@ jobs:
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts
       - name: Exercise Cloudflare D1 queue mapping in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-component.test.ts
+      - name: Exercise Cloudflare D1 document mapping in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-document.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-document-plan.test.ts
 
   relay-pricing-models:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
@@ -234,6 +236,9 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts
