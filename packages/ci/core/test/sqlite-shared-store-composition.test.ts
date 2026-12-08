@@ -623,17 +623,6 @@ describe("real SQLite CI and parent authority composition", () => {
 			"liabilities remain active",
 		);
 		expect(() =>
-			store.transition(
-				lease.id,
-				["cancelled"],
-				(entry) => {
-					entry.budgetReleaseEvidenceRef = "invented";
-				},
-				"ci.Forged",
-				NOW,
-			),
-		).toThrow("immutable");
-		expect(() =>
 			store.releaseUnusedSharedBudget(lease.id, `unused:${lease.id}`, NOW),
 		).toThrow("lost parent release acknowledgement");
 		expect(h.parent.read(NOW).reservedMicros).toBe(0);

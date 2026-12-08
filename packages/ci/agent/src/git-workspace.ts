@@ -105,7 +105,7 @@ export function createGitWorkspace(options: {
 		throw new Error("invalid commit identity");
 	const remote = options.remote ?? "origin";
 	const maxBlobBytes = options.maxBlobBytes ?? 4 * 1024 * 1024;
-	const environment = {
+	const environment: NodeJS.ProcessEnv = {
 		...process.env,
 		GIT_AUTHOR_NAME: identity.name,
 		GIT_AUTHOR_EMAIL: identity.email,
@@ -116,6 +116,18 @@ export function createGitWorkspace(options: {
 		// A path is a path: `a[1].ts` must not match `a1.ts` as a glob.
 		GIT_LITERAL_PATHSPECS: "1",
 	};
+	for (const name of [
+		"GIT_DIR",
+		"GIT_WORK_TREE",
+		"GIT_INDEX_FILE",
+		"GIT_COMMON_DIR",
+		"GIT_OBJECT_DIRECTORY",
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+		"GIT_NAMESPACE",
+		"GIT_PREFIX",
+		"GIT_QUARANTINE_PATH",
+	])
+		delete environment[name];
 	function run(
 		args: readonly string[],
 		extra: {
