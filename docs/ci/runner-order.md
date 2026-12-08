@@ -172,9 +172,9 @@ aws-emulator:
   `merge-queue-reaper.yml` and `routing-slip-probe` in `ci-health.yml`, run on
   relays like every other job.
 - The provider ledger reads every workflow that routes runners or names a
-  metered label. `pricing-ci.yml` and `actions-lock.yml` name the hosted
-  providers in their relay requests, so it reads them; a workflow that does
-  neither, such as `app-credentials.yml`, is skipped.
+  metered label. Relays ask for `os: linux` with a `github: ubuntu-latest`
+  fallback and name no metered label, so a workflow whose jobs only use
+  relays, such as `pricing-ci.yml` or `actions-lock.yml`, is skipped.
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit
   (`.ci-trusted`), so its sparse checkout still lists every file the base's
