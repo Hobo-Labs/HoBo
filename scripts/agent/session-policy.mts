@@ -579,10 +579,34 @@ function withoutHeredocBodies(command: string): string {
 	return kept.join("\n");
 }
 
+function unquotedStatements(command: string): string[] {
+	const statements: string[] = [];
+	let current = "";
+	let quote: string | undefined;
+	for (let index = 0; index < command.length; index += 1) {
+		const char = command[index] ?? "";
+		if (quote !== undefined) {
+			if (char === quote) quote = undefined;
+			else current += char;
+			continue;
+		}
+		if (char === "'" || char === '"' || char === "`") {
+			quote = char;
+			continue;
+		}
+		if (char === ";" || char === "|" || char === "&" || char === "\n") {
+			statements.push(current);
+			current = "";
+			continue;
+		}
+		current += char;
+	}
+	statements.push(current);
+	return statements;
+}
+
 export function bannedToolchainIn(command: string): ToolchainBan | undefined {
-	for (const statement of withoutHeredocBodies(command).split(
-		/;|&&|\|\||\||\n/u,
-	)) {
+	for (const statement of unquotedStatements(withoutHeredocBodies(command))) {
 		const banned = bannedToolIn(statement);
 		if (banned !== undefined) return banned;
 	}

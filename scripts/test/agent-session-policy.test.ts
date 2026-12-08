@@ -381,6 +381,7 @@ describe("refusing toolchains HoBo replaced", () => {
 			["node --import=tsx a.ts", "tsx"],
 			["node -r tsx/cjs a.ts", "tsx"],
 			["NODE_OPTIONS=--import=tsx node a.ts", "tsx"],
+			['NODE_OPTIONS="--import tsx" node a.ts', "tsx"],
 			["mise exec -- tsx a.ts", "tsx"],
 			["cd apps/cli && node --import tsx a.ts", "tsx"],
 			["wrangler deploy", "wrangler"],
@@ -400,6 +401,8 @@ describe("refusing toolchains HoBo replaced", () => {
 		for (const command of [
 			"node --experimental-strip-types --test scripts/test/a.test.ts",
 			"rg -- '--import tsx' package.json",
+			"grep -E 'jsx|tsx|wrangler' docs/a.md",
+			'git log --grep="a|tsx"',
 			"git grep -n wrangler",
 			"pnpm --filter @hobo/ui exec vitest run src/view.tsx",
 			"echo done | grep wrangler",
