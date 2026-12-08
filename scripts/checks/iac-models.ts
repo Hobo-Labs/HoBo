@@ -42,6 +42,104 @@ function check(name: string, directory: string, stateDirectory: string) {
 }
 
 try {
+	const expectationDirectory = join(root, "packages/economics/broker/model");
+	const expectationSource = readFileSync(
+		join(expectationDirectory, "IacFinancialExpectation.tla"),
+		"utf8",
+	);
+	const expectationConfig = readFileSync(
+		join(expectationDirectory, "IacFinancialExpectation.cfg"),
+		"utf8",
+	);
+	const expectationResult = check(
+		"IacFinancialExpectation",
+		expectationDirectory,
+		join(scratch, "IacFinancialExpectation"),
+	);
+	if (expectationResult.status !== 0)
+		throw new Error(
+			`IacFinancialExpectation failed:\n${expectationResult.stdout}\n${expectationResult.stderr}`,
+		);
+	process.stdout.write(expectationResult.stdout);
+	const expectationMutations = [
+		[
+			"capturedKind = currentMode /\\ capturedId = currentId",
+			"capturedId = currentId",
+		],
+		[
+			"capturedKind = currentMode /\\ capturedId = currentId",
+			"capturedKind = currentMode",
+		],
+		['currentMode = "unpriced" /\\ allowUnpriced', 'currentMode = "unpriced"'],
+	] as const;
+	for (const [index, [before, after]] of expectationMutations.entries()) {
+		if (expectationSource.split(before).length !== 2)
+			throw new Error("IacFinancialExpectation mutation target changed");
+		const isolated = join(scratch, `expectation-mutation-${index}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "IacFinancialExpectation.tla"),
+			expectationSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "IacFinancialExpectation.cfg"),
+			expectationConfig,
+		);
+		const result = check(
+			"IacFinancialExpectation",
+			isolated,
+			join(isolated, "states"),
+		);
+		if (result.status === 0 || !/Invariant .+ is violated/u.test(result.stdout))
+			throw new Error(
+				"IacFinancialExpectation mutation did not violate an invariant",
+			);
+		process.stdout.write(
+			`IacFinancialExpectation mutation ${index + 1}: counterexample found\n`,
+		);
+	}
+	const implicitKind = join(scratch, "expectation-implicit-kind");
+	mkdirSync(implicitKind);
+	const kindGuard = 'IF submittedKind \\in {"priced", "unpriced"}';
+	const kindCapture = "capturedKind' = submittedKind";
+	if (
+		expectationSource.split(kindGuard).length !== 2 ||
+		expectationSource.split(kindCapture).length !== 2
+	)
+		throw new Error(
+			"IacFinancialExpectation implicit kind mutation target changed",
+		);
+	writeFileSync(
+		join(implicitKind, "IacFinancialExpectation.tla"),
+		expectationSource
+			.replace(
+				kindGuard,
+				'IF submittedKind \\in {"priced", "unpriced", "missing"}',
+			)
+			.replace(
+				kindCapture,
+				'capturedKind\' = (IF submittedKind = "missing" THEN "priced" ELSE submittedKind)',
+			),
+	);
+	writeFileSync(
+		join(implicitKind, "IacFinancialExpectation.cfg"),
+		expectationConfig,
+	);
+	const implicitResult = check(
+		"IacFinancialExpectation",
+		implicitKind,
+		join(implicitKind, "states"),
+	);
+	if (
+		implicitResult.status === 0 ||
+		!implicitResult.stdout.includes("Invariant ExplicitMode is violated")
+	)
+		throw new Error(
+			"IacFinancialExpectation implicit kind mutation did not violate ExplicitMode",
+		);
+	process.stdout.write(
+		"IacFinancialExpectation implicit kind: counterexample found\n",
+	);
 	const transitionDirectory = join(root, "packages/core/control-plane/model");
 	const transitionSource = readFileSync(
 		join(transitionDirectory, "IacTransitions.tla"),
