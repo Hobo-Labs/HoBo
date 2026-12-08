@@ -96,9 +96,15 @@ toolchain lock, and dependency lock. Main seeds those task archives.
 The lane report records outcomes after execution. Only complete passing lanes
 from successful same-repository PR runs receive durable checkpoints. An
 interrupted run can still reuse successful native Turbo task results.
+The install-free workspace planner expects a nonempty Turbo test graph for a
+repository-wide run. An empty or undiscovered graph fails planning.
 
 Fabric runs state-machine verification once per gate and dispatches individual
-skills to its worker pool. Reusable bucket callers retain separate shards.
+skills to its worker pool. The runner starts longer skills first using
+`scripts/checks/formal-skill-seconds.tsv`, seeded with the measured durations
+from hosted merge-group run `48107154843`. Skill selection, shard membership,
+and the report order remain independent of these estimates. Reusable bucket
+callers retain separate shards.
 Fabric runs one workspace build for the test dependencies of all selected
 shards. After that build succeeds, the shards run concurrently with separate
 scratch directories under one runner worker budget. Other Turbo lanes wait for
@@ -107,6 +113,10 @@ serial execution path.
 The shared build uses the normal Turbo task cache. The parallel test commands
 use `--only` to consume that build directly. They obtain reuse through
 verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
+
+The live release-contract shard builds and verifies the SDK candidate once for
+the CLI and MCP images it checks together. Both live contracts still run, and
+the shard removes the SDK candidate on exit.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs

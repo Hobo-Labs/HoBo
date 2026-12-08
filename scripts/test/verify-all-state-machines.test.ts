@@ -178,6 +178,23 @@ describe("state-machine verification jobs", () => {
 		assert.match(result.stdout, /with 1 jobs/u);
 	});
 
+	it("starts the longest selected skill first and preserves result order", () => {
+		const estimates = join(repo, "scripts/checks/formal-skill-seconds.tsv");
+		writeFileSync(estimates, "verify-d\t90\nverify-a\t20\nverify-bad\t100\n");
+		try {
+			const result = run("--jobs=2", "verify-a", "verify-c", "verify-d");
+			assert.equal(result.status, 0, result.stderr);
+			const first = readFileSync(events, "utf8").split("\n").slice(0, 2);
+			assert.deepEqual(first.sort(), ["start verify-a", "start verify-d"]);
+			assert.match(
+				result.stdout,
+				/^PASS verify-a .*\nPASS verify-c .*\nPASS verify-d /u,
+			);
+		} finally {
+			rmSync(estimates, { force: true });
+		}
+	});
+
 	it("fails after every skill ran and prints the failing skill's log", () => {
 		const result = run("--jobs=4");
 		assert.equal(result.status, 1);

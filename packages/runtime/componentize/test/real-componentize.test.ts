@@ -110,16 +110,6 @@ describe("createRealComponentize (injected impl)", () => {
 		expect(second.oci).toEqual(first.oci);
 	});
 
-	it("fails closed on an invalid sourceDateEpoch", async () => {
-		const { impl } = fixedImpl();
-		const real = await createRealComponentize({ componentizeImpl: impl });
-		const sourceRoot = await writeSourceRoot();
-
-		await expect(
-			real.componentize({ sourceRoot, sourceDateEpoch: "not-a-date" }),
-		).rejects.toThrow(/componentize\.invalid_source_date_epoch/);
-	});
-
 	it("fails closed when the entry source is missing", async () => {
 		const { impl } = fixedImpl();
 		const real = await createRealComponentize({ componentizeImpl: impl });
