@@ -206,6 +206,31 @@ describe("ci-lanes planning", () => {
 		);
 	});
 
+	it("keeps Docker-free work eligible for non-GitHub providers when the same lanes would fit in one hosted bucket", () => {
+		const result = plan({
+			lanes: [
+				lane("image", { seconds: 180, needs: { docker: true } }),
+				lane("validate", { seconds: 105 }),
+				lane("scripts", { seconds: 90 }),
+				lane("aws-emulator", { seconds: 70, needs: { docker: true } }),
+			],
+			event: "pull_request",
+			changed: ["x"],
+			attestedJobs: [],
+			scope: always,
+			targetSeconds: 240,
+			maxBuckets: 2,
+			cpus: 2,
+		});
+		assert.deepEqual(
+			result.buckets.map((bucket) => [bucket.lanes, bucket.relay]),
+			[
+				["image,aws-emulator", { github: "ubuntu-latest" }],
+				["validate,scripts", { os: "linux" }],
+			],
+		);
+	});
+
 	it("keeps merge-group buckets inside the queue's check timeout", () => {
 		const lanes = [lane("slow", { timeout_minutes: 45 })];
 		const input = {
