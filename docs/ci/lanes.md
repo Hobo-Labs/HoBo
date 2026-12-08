@@ -32,7 +32,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   non-Turbo lanes concurrently, `turbo: true` lanes one at a time in file order. Each lane gets a
   private `LANE_TMP` and `LANE_ARTIFACTS`; its JVMs use `LANE_TMP` as `java.io.tmpdir`, so TLC runs in parallel lanes never share the standard modules TLC copies there. Exit 78 means "not needed for this diff". The runner sets its
   exit status and lets Node flush standard output, so a long failing lane's whole log reaches the
-  job log instead of being cut off at the pipe buffer.
+  job log instead of being cut off at the pipe buffer; `scripts/test/ci-lanes-output.test.ts`
+  pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
 - **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It

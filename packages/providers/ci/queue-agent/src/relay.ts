@@ -48,6 +48,19 @@ export function createRelayAgent(options: {
 	);
 	const agents = new Map<string, { identity: string; agent: CiAgent }>();
 	const run = promisify(execFile);
+	const gitEnv: NodeJS.ProcessEnv = { ...process.env };
+	for (const name of [
+		"GIT_DIR",
+		"GIT_WORK_TREE",
+		"GIT_INDEX_FILE",
+		"GIT_COMMON_DIR",
+		"GIT_OBJECT_DIRECTORY",
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+		"GIT_NAMESPACE",
+		"GIT_PREFIX",
+		"GIT_QUARANTINE_PATH",
+	])
+		delete gitEnv[name];
 
 	async function agentFor(connection: RelayConnection): Promise<CiAgent> {
 		const { repository, installationId } = connection;
@@ -65,7 +78,7 @@ export function createRelayAgent(options: {
 			`${repository.replace("/", "__")}.git`,
 		);
 		const git = options.git ?? "git";
-		await run(git, ["init", "--quiet", "--bare", directory]);
+		await run(git, ["init", "--quiet", "--bare", directory], { env: gitEnv });
 		await run(
 			git,
 			[
@@ -74,7 +87,7 @@ export function createRelayAgent(options: {
 				options.remoteUrl?.(repository) ??
 					`https://github.com/${repository}.git`,
 			],
-			{ cwd: directory },
+			{ cwd: directory, env: gitEnv },
 		);
 		const queue = createGithubQueue({
 			repository,

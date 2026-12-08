@@ -17,6 +17,19 @@ const FIXED_IDENTITY = {
 	GIT_AUTHOR_DATE: "1794312000 +0000",
 	GIT_COMMITTER_DATE: "1794312000 +0000",
 };
+const GIT_ENV: NodeJS.ProcessEnv = { ...process.env, ...FIXED_IDENTITY };
+for (const name of [
+	"GIT_DIR",
+	"GIT_WORK_TREE",
+	"GIT_INDEX_FILE",
+	"GIT_COMMON_DIR",
+	"GIT_OBJECT_DIRECTORY",
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+	"GIT_NAMESPACE",
+	"GIT_PREFIX",
+	"GIT_QUARANTINE_PATH",
+])
+	delete GIT_ENV[name];
 const FAILED_CONCLUSIONS = new Set([
 	"failure",
 	"timed_out",
@@ -150,7 +163,7 @@ export async function startEmulatedGithub(options: {
 		execFileSync("git", [...UNSIGNED_COMMITS, ...args], {
 			cwd,
 			encoding: "utf8",
-			env: { ...process.env, ...FIXED_IDENTITY },
+			env: GIT_ENV,
 		}).trim();
 	git(workspace, "init", "-q", "--bare", remote);
 
@@ -190,6 +203,7 @@ export async function startEmulatedGithub(options: {
 				await rest("POST", `${repoPath}/git/blobs`, {
 					content: execFileSync("git", ["cat-file", "blob", entry.sha], {
 						cwd: remote,
+						env: GIT_ENV,
 					}).toString("base64"),
 					encoding: "base64",
 				});
@@ -209,6 +223,7 @@ export async function startEmulatedGithub(options: {
 		const raw = execFileSync("git", ["cat-file", "commit", commit], {
 			cwd: remote,
 			encoding: "utf8",
+			env: GIT_ENV,
 		});
 		const headerEnd = raw.indexOf("\n\n");
 		const header = raw.slice(0, headerEnd).split("\n");
@@ -618,7 +633,7 @@ export async function startEmulatedGithub(options: {
 				execFileSync("git", [...UNSIGNED_COMMITS, ...args], {
 					cwd: remote,
 					encoding: "utf8",
-					env: { ...process.env, ...FIXED_IDENTITY, GIT_INDEX_FILE: index },
+					env: { ...GIT_ENV, GIT_INDEX_FILE: index },
 				}).trim();
 			rmSync(index, { force: true });
 			if (parent) withIndex("read-tree", parent);
@@ -627,6 +642,7 @@ export async function startEmulatedGithub(options: {
 					cwd: remote,
 					input: text,
 					encoding: "utf8",
+					env: { ...GIT_ENV, GIT_INDEX_FILE: index },
 				}).trim();
 				withIndex(
 					"update-index",

@@ -13,6 +13,18 @@ const IDENTITY = {
 	GIT_CONFIG_GLOBAL: "/dev/null",
 };
 
+const GIT_LOCATION_VARIABLES = [
+	"GIT_DIR",
+	"GIT_WORK_TREE",
+	"GIT_INDEX_FILE",
+	"GIT_COMMON_DIR",
+	"GIT_OBJECT_DIRECTORY",
+	"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+	"GIT_NAMESPACE",
+	"GIT_PREFIX",
+	"GIT_QUARANTINE_PATH",
+];
+
 /**
  * A real "remote" (bare), an author's clone that pushes branches and
  * `refs/pull/<n>/head` to it, and the agent's own bare repository whose
@@ -20,12 +32,10 @@ const IDENTITY = {
  */
 export function createRepositories() {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-agent-test-"));
+	const env = { ...process.env, ...IDENTITY };
+	for (const name of GIT_LOCATION_VARIABLES) delete env[name];
 	const git = (cwd: string, ...args: string[]) =>
-		execFileSync("git", args, {
-			cwd,
-			env: { ...process.env, ...IDENTITY },
-			encoding: "utf8",
-		}).trim();
+		execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
 	const remote = join(root, "remote.git");
 	const author = join(root, "author");
 	const agent = join(root, "agent.git");
