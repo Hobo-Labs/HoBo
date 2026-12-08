@@ -150,6 +150,33 @@ can state it:
 - Once a rule enforces something, delete the tests that only checked the same
   thing per file.
 
+### Lint engines, measured
+
+Speed comes from caching and scoping, not from swapping linters (#3570,
+#3580). Measured over the same ~9,600 files on four cores:
+
+- Biome is the rule engine and formatter. Oxlint's native rules are 3.5x
+  faster cold, but they lack 47 of Biome's recommended JS/TS rules and every
+  CSS, GraphQL and JSON rule, and oxfmt would reformat 1,094 files Biome
+  accepts.
+- Oxlint runs only the native rules Biome lacks, plus the anti-slop JS plugin.
+  The JS plugin costs about 3 to 5 s per process even with one rule, so add a
+  rule to the existing plugin rather than starting another process.
+- ast-grep (2.6 s for 3 patterns) suits structural patterns without scope
+  analysis. Rules that need scope analysis go in the Oxlint plugin; ast-grep,
+  GritQL and semgrep cannot express them.
+- Rejected: ESLint with typescript-eslint (67 s; it stays only for the
+  `lint:oracles` set), semgrep (13 s for one rule), deno lint (7.3 s).
+- `pnpm run lint:all` caches each file's result by path and git blob, under a
+  fingerprint of the linter version, config and plugin files. A warm full run
+  takes about 0.25 s, against 39 s before. A new lint engine or check goes
+  through that cache, or replays its last verdict while nothing it reads has
+  changed (#3628).
+- What is linted is defined once: the exclusions in `scripts/lib/lint-scope.mts`,
+  which both engines import (#3594). Do not add a third list.
+- Fix every finding, including ones already on `main`. Never add a baseline
+  or waiver; the Biome budget only goes down, and #3580 removes it.
+
 ## 6. Tools and languages
 
 | Need | Use | Never |
