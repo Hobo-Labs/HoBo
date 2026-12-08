@@ -1008,34 +1008,21 @@ const DEPS_LAYER_INLINE_JOBS = new Set([
 	),
 ]);
 
-// The hosted providers a Linux job may run on, each at the size the relay picked
-// for a bare `os: linux` request. Naming them leaves out every other provider in
-// the dashboard's runner order: Celesto, reached first since 2026-12-07 20:47Z,
-// has too few runners, and its overflow "move" fails the job with no steps.
-export const HOSTED_RELAY_LABELS: readonly (readonly [string, string])[] = [
-	["blacksmith", "blacksmith-2vcpu-ubuntu-2404"],
-	["depot", "depot-ubuntu-24.04"],
-	["starsling", "starsling-ubuntu-24.04-2"],
-	["latchkey", "latchkey-small"],
-	["groundbox", "groundbox-2vcpu"],
+export const LINUX_RELAY_INPUTS: readonly (readonly [string, string])[] = [
+	["os", "linux"],
 	["github", "ubuntu-latest"],
 ];
 
-export const HOSTED_RELAY_REQUEST = HOSTED_RELAY_LABELS.map(
-	([provider, label]) => `${provider}: ${label}`,
+export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
+	([input, value]) => `${input}: ${value}`,
 ).join(", ");
 
-export const LANE_BUCKET_RELAY_REQUEST = [
-	...HOSTED_RELAY_LABELS.filter(([provider]) => provider !== "github").map(
-		([provider, label]) =>
-			`${provider}: \${{ inputs.relay-os && '${label}' || '' }}`,
-	),
-	"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
-].join(", ");
+export const LANE_BUCKET_RELAY_REQUEST =
+	"os: ${{ inputs.relay-os }}, github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}";
 
 function allowedRelayRequest(file: string, request: string): boolean {
 	return (
-		request === HOSTED_RELAY_REQUEST ||
+		request === LINUX_RELAY_REQUEST ||
 		request === "github: ubuntu-latest" ||
 		(file === LANE_BUCKET_FILE && request === LANE_BUCKET_RELAY_REQUEST)
 	);
@@ -1074,7 +1061,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 						.join(",")
 			)
 				errors.push(
-					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with only the hosted provider labels or github: ubuntu-latest, and the needs of job ${targetId}`,
+					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with only os: linux plus github: ubuntu-latest, or github: ubuntu-latest alone, and the needs of job ${targetId}`,
 				);
 			continue;
 		}
