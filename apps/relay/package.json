@@ -29,6 +29,7 @@
 		"@hobo/ci-gh-actions": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-kv": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/data-turso": "workspace:*",
 		"@hobo/data-upstash": "workspace:*",
 		"@hobo/data-vercel-blob": "workspace:*",

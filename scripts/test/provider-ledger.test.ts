@@ -967,6 +967,8 @@ describe("which runs the provider ledger reads", () => {
 		])
 			assert.equal(unrouted.has(path), false, path);
 		assert.equal(unrouted.has(".github/workflows/app-credentials.yml"), true);
+		assert.equal(unrouted.has(".github/workflows/hosting-evidence.yml"), true);
+		assert.ok(unrouted.size > 0);
 	});
 
 	it("advances past skipped runs without reading their jobs or spending the run budget", async () => {

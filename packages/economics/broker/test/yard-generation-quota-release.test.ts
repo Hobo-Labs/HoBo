@@ -3,7 +3,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -11,6 +13,8 @@ import {
 	createSqliteYardGenerationQuotaAuthority,
 	type YardGenerationQuotaRequest,
 } from "../src/index.js";
+
+const sqliteInstall = fileURLToPath(sqliteProviderInstallModule());
 
 function request(id: string): YardGenerationQuotaRequest {
 	return {
@@ -197,13 +201,19 @@ describe("durable generation quota cancellation", () => {
 			"../src/yard-placement/generation-quota.ts",
 			import.meta.url,
 		).href;
-		const code = `const {parentPort,workerData}=require('node:worker_threads'); (async()=>{const {tsImport}=await import('tsx/esm/api'); const {createSqliteYardGenerationQuotaAuthority}=await tsImport(workerData.entry,workerData.entry); const a=createSqliteYardGenerationQuotaAuthority(workerData.options); parentPort.on('message',()=>{try{const result=workerData.action==='claim'?a.claimExecution(workerData.request):a.cancelUnclaimed(workerData.request); parentPort.postMessage({kind:result.kind});}catch(e){parentPort.postMessage({kind:'denied'});}finally{a.close();parentPort.close();}});parentPort.postMessage({ready:true});})().catch(e=>parentPort.postMessage({error:String(e)}));`;
+		const code = `const {parentPort,workerData}=require('node:worker_threads'); (async()=>{require(workerData.sqliteInstall); const {tsImport}=await import('tsx/esm/api'); const {createSqliteYardGenerationQuotaAuthority}=await tsImport(workerData.entry,workerData.entry); const a=createSqliteYardGenerationQuotaAuthority(workerData.options); parentPort.on('message',()=>{try{const result=workerData.action==='claim'?a.claimExecution(workerData.request):a.cancelUnclaimed(workerData.request); parentPort.postMessage({kind:result.kind});}catch(e){parentPort.postMessage({kind:'denied'});}finally{a.close();parentPort.close();}});parentPort.postMessage({ready:true});})().catch(e=>parentPort.postMessage({error:String(e)}));`;
 		const workerOptions = { ...options, verifyReady: undefined };
 		const workers = [first, second].map(
 			(action) =>
 				new Worker(code, {
 					eval: true,
-					workerData: { entry, options: workerOptions, request: a, action },
+					workerData: {
+						entry,
+						sqliteInstall,
+						options: workerOptions,
+						request: a,
+						action,
+					},
 				}),
 		);
 		try {
