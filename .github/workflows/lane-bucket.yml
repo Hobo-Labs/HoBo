@@ -72,11 +72,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: ${{ inputs.relay-os && 'blacksmith-2vcpu-ubuntu-2404' || '' }}
-      depot: ${{ inputs.relay-os && 'depot-ubuntu-24.04' || '' }}
-      starsling: ${{ inputs.relay-os && 'starsling-ubuntu-24.04-2' || '' }}
-      latchkey: ${{ inputs.relay-os && 'latchkey-small' || '' }}
-      groundbox: ${{ inputs.relay-os && 'groundbox-2vcpu' || '' }}
+      os: ${{ inputs.relay-os }}
       github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}
 
   lane:
