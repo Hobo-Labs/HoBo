@@ -1031,6 +1031,11 @@ with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects 
 `scripts/test/script-test-runners.test.ts` holds each of those invocations to the runner
 `test:scripts` gives the same file.
 
+`pnpm run test:changed` (`scripts/dev/test-selection.mts`) skips a selected test that sits inside a
+nested package directory that is not a pnpm workspace member, such as `examples/wasp-opensaas/app`,
+and lists it as `skip` in the plan. Such a package has its own manifest, Vitest config and
+dependencies, so the root `vitest.config.ts` cannot load its tests.
+
 GitHub's native `.github/workflows/actions.lock` must be regenerated with
 `gh actions-lock` when verify fails: apply the CI `actions-lock-patch` artifact
 (lanes runs carry it as `artifacts/actions-lock/actions-lock.patch` in the `lanes-<bucket>` artifact)
