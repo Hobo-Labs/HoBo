@@ -269,6 +269,50 @@ describe("ci-health signals from recorded pages", () => {
 		]);
 	});
 
+	it("H6 counts confirmed local disconnects even under a GitHub-hosted label", () => {
+		const [page] = pagesOf(clear);
+		const job = page?.jobs[0];
+		assert.ok(page && job);
+		const localJob: WorkflowJob = {
+			...job,
+			conclusion: "failure",
+			labels: ["ubuntu-24.04"],
+			runnerName: "hobo-local-1796512541",
+		};
+		const data: RunPages = {
+			...page,
+			jobs: [localJob],
+			annotations: new Map(),
+		};
+		const nowMs = Date.parse(clear.now);
+		assert.equal(signalH6([data], nowMs, 30).state, "clear");
+		const result = signalH6(
+			[
+				{
+					...data,
+					annotations: new Map([
+						[
+							job.id,
+							[
+								{
+									level: "failure",
+									title: "",
+									message:
+										"The self-hosted runner lost communication with the server.",
+								},
+							],
+						],
+					]),
+				},
+			],
+			nowMs,
+			30,
+		);
+		assert.equal(result.state, "breach");
+		assert.equal(result.summary, "1 local runner disconnect");
+		assert.match(result.evidence[0] ?? "", /hobo-local-1796512541/);
+	});
+
 	it("H8 is clear under the paid-minutes limit, leaving out the route job and the gates", () => {
 		assert.equal(clearReport.signals.H8.state, "clear");
 		assert.equal(clearReport.paidMinutes.total, 38);

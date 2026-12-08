@@ -2251,7 +2251,6 @@ describe("materialize CLI and main build cache job", () => {
 		}
 	});
 
-
 	it("passes the packages token into ci-deps-recovery instead of the env context", () => {
 		const action = readFileSync(
 			join(

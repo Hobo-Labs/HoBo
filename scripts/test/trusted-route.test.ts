@@ -217,7 +217,7 @@ describe("base-controlled attestation verification", () => {
 		});
 	}
 
-	it("plans checks from the full checkout and cleans up the trusted base on reused runners", () => {
+	it("checks out routing inputs and cleans up the trusted base on reused runners", () => {
 		const doc = workflowDocument(
 			readFileSync(".github/workflows/hobo-ci.yml", "utf8"),
 		);
@@ -228,8 +228,11 @@ describe("base-controlled attestation verification", () => {
 		);
 		assert.equal(checkouts.length, 2);
 		const root = asObject(checkouts[0]?.with);
-		assert.equal(root?.["fetch-depth"], 0);
-		assert.equal(root?.["sparse-checkout"], undefined);
+		assert.equal(root?.["fetch-depth"], 1);
+		assert.match(
+			asText(root?.["sparse-checkout"]) ?? "",
+			/\.github\/actions\/route-runner/u,
+		);
 		assert.equal(asObject(checkouts[1]?.with)?.path, ".ci-trusted");
 		assert.equal(steps.at(-1)?.run, "rm -rf .ci-trusted");
 	});

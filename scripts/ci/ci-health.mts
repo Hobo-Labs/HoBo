@@ -457,6 +457,12 @@ export function waitedMs(job: WorkflowJob, nowMs: number): number | undefined {
 	return end === undefined ? undefined : Math.max(0, end - created);
 }
 
+function failedLocalRunnerJob(job: WorkflowJob): boolean {
+	return (
+		job.runnerName.startsWith("hobo-local-") && job.conclusion === "failure"
+	);
+}
+
 export function signalH6(
 	runs: readonly RunPages[],
 	nowMs: number,
@@ -464,8 +470,22 @@ export function signalH6(
 ): SignalResult {
 	const limitMs = stallMinutes * 60_000;
 	const stalls: string[] = [];
+	const disconnects: string[] = [];
 	for (const pages of runs)
 		for (const job of pages.jobs) {
+			if (
+				failedLocalRunnerJob(job) &&
+				pages.annotations
+					.get(job.id)
+					?.some((annotation) =>
+						annotation.message.startsWith(
+							"The self-hosted runner lost communication with the server.",
+						),
+					)
+			)
+				disconnects.push(
+					`${job.htmlUrl || pages.run.htmlUrl}: ${job.name} lost communication on ${job.runnerName}`,
+				);
 			if (STALL_EXCLUDED_JOBS.has(job.name)) continue;
 			if (!job.labels.some((label) => RUNNER_LABELS.has(label))) continue;
 			const waited = waitedMs(job, nowMs);
@@ -474,16 +494,23 @@ export function signalH6(
 				`${job.htmlUrl || pages.run.htmlUrl}: ${job.name} waited ${Math.round(waited / 60_000)} min for ${job.labels.join(",")}`,
 			);
 		}
-	if (stalls.length === 0)
+	if (stalls.length === 0 && disconnects.length === 0)
 		return {
 			state: "clear",
 			summary: `no fleet job waited more than ${stallMinutes} min`,
 			evidence: [],
 		};
+	const summary: string[] = [];
+	if (stalls.length)
+		summary.push(
+			`${plural(stalls.length, "fleet job")} waited more than ${stallMinutes} min`,
+		);
+	if (disconnects.length)
+		summary.push(`${plural(disconnects.length, "local runner disconnect")}`);
 	return {
 		state: "breach",
-		summary: `${plural(stalls.length, "fleet job")} waited more than ${stallMinutes} min`,
-		evidence: cap(stalls),
+		summary: summary.join(", "),
+		evidence: cap([...disconnects, ...stalls]),
 	};
 }
 
@@ -877,7 +904,10 @@ export async function readWindow(
 			),
 		);
 		const annotations = new Map<number, readonly Annotation[]>();
-		for (const job of routeCheckRuns(jobs))
+		for (const job of new Set([
+			...routeCheckRuns(jobs),
+			...jobs.filter(failedLocalRunnerJob),
+		]))
 			annotations.set(
 				job.id,
 				parseAnnotations(
