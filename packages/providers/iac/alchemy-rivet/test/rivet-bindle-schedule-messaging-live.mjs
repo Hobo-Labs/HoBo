@@ -727,6 +727,7 @@ try {
 		selected === undefined
 			? undefined
 			: {
+					kind: "priced",
 					targetId: selected.targetId,
 					inventoryHash: selected.inventoryHash,
 					modelHash: selected.modelHash,
