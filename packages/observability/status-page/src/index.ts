@@ -67,7 +67,10 @@ export {
 	stationStatusScope,
 } from "./scopes.js";
 export {
+	planStatusSite,
 	type StatusSitePage,
+	type StatusSitePlan,
+	type StatusSiteSlug,
 	type WriteStatusSiteOptions,
 	type WrittenStatusPage,
 	writeStatusSite,
