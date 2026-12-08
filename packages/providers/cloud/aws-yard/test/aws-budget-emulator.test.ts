@@ -560,10 +560,12 @@ function fixture(
 		runtimeLayer: Alchemist.layer(),
 		runtimeDirectory: join(directory, "runtime"),
 		route,
-		resolveRoute: ({ requestId }) => ({
-			requestId: requestId ?? "request-1",
+		resolveRoute: ({ requestId, operation }) => ({
+			requestId:
+				requestId ??
+				(operation === "destroy" ? "destroy-request" : "request-1"),
 			operation: {
-				operationId: `sha256:${"f".repeat(64)}`,
+				operationId: `sha256:${(operation === "destroy" ? "e" : "f").repeat(64)}`,
 				authorization: "host:proof",
 			},
 		}),
@@ -631,6 +633,40 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 		return { targetId, inventoryHash, modelHash, quoteHash };
 	}
+	official(
+		"does not reuse deployment pricing to destroy a mapped AWS bucket",
+		async () => {
+			const f = fixture(true, false, true);
+			try {
+				const selected = await pricedSelection(f);
+				await f.provider.applyWithAdmission(
+					program,
+					"deploy-request",
+					selected,
+				);
+				const effectsBeforeDestroy = f.effects();
+				expect(effectsBeforeDestroy).toBeGreaterThan(0);
+				const destroy = {
+					...program,
+					action: "destroy" as const,
+					operationGeneration: "generation-destroy",
+				};
+				await f.provider.preview(destroy);
+				await expect(f.provider.destroy(destroy)).rejects.toMatchObject({
+					code: "PRICING_MODEL_UNAVAILABLE",
+				});
+				expect(f.effects()).toBe(effectsBeforeDestroy);
+				expect(f.authority.read(NOW)).toMatchObject({
+					reservedMicros: 1_500_000,
+					unboundedExposureCount: 0,
+				});
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
 	official(
 		"reserves supplied pricing before creating and using a mapped document table",
 		async () => {
