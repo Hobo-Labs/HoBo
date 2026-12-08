@@ -1228,6 +1228,9 @@ importers:
         specifier: 4.1.4
         version: 4.1.4
     devDependencies:
+      '@hobo/example-convex-swaghaus':
+        specifier: workspace:*
+        version: link:../convex-swaghaus
       '@types/node':
         specifier: 24.13.2
         version: 24.13.2

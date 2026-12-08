@@ -163,7 +163,7 @@ export async function runSchedule(
 	const api = await startFakeInfisical("org-1");
 	api.seedJournalFleet();
 	const vercelCli = fakeVercelCli(
-		mkdtempSync(path.join(SCRATCH, "hobo-explore-vercel-")),
+		mkdtempSync(path.join(tmpdir(), "hobo-explore-vercel-")),
 		path.join(
 			REPO,
 			"packages",

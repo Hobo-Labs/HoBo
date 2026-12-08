@@ -45,13 +45,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   private `LANE_TMP` and `LANE_ARTIFACTS`; `pricing-models` checks models through
   `scripts/lib/model-check.mts`, which gives every checker run its own temp directory, so
   concurrent shards cannot remove each other's files. Exit 78 means "not needed for this diff".
+  The runner sets its exit status and lets Node flush standard output, so a long failing lane's
+  whole log reaches the job log instead of being cut off at the pipe buffer.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
 - **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
   fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
   when any of its lanes fails), then reports its own result under the required check names the
   lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
-  `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`).
+  `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`). It runs on `!cancelled()`, not `always()`: a run that a newer push cancels skips its gate instead of queuing it on a runner, which would hold the run's concurrency group and leave the newer run pending. `Main full gate (finish)` uses the same guard.
 
 Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the route job plans the lanes, then
 `lanes` (a matrix of buckets sized to the ten-minute budget, one for most changes),

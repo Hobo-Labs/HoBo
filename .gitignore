@@ -151,3 +151,4 @@ apps/agent-plugin/.agent-plugin-nonpublishing.json
 **/deploy/secret-store.binding.json
 
 .alchemy/
+.cloudflare/
