@@ -210,7 +210,10 @@ for (let attempt = 1; ; attempt++) {
 		const handle = client.scheduler.getOrCreate(["test"]);
 		const schedulerPort = createRivetSchedulerClient({
 			binding: scheduler,
-			transport: { every: (input) => handle.every(input) },
+			transport: {
+				every: (input) => handle.every(input),
+				cron: (input) => handle.cron(input),
+			},
 			maxInFlight: 2,
 			timeoutMs: 10_000,
 			verify: () => true,
@@ -227,6 +230,25 @@ for (let attempt = 1; ; attempt++) {
 		const conflict = await schedulerPort.every(id, { everyMs: 6000 });
 		if (conflict.tag !== "denied" || conflict.val !== "conflict")
 			throw new Error(`conflict not detected: ${JSON.stringify(conflict)}`);
+		if (!schedulerPort.cron) throw new Error("cron capability missing");
+		const cronId = parseScheduleId("daily");
+		const cron = await schedulerPort.cron(cronId, { expression: "0 3 * * *" });
+		if (cron.tag !== "ok" || cron.val.deduped)
+			throw new Error(
+				`native cron registration failed: ${JSON.stringify(cron)}`,
+			);
+		const cronDuplicate = await schedulerPort.cron(cronId, {
+			expression: "0 3 * * *",
+		});
+		if (cronDuplicate.tag !== "ok" || !cronDuplicate.val.deduped)
+			throw new Error(
+				`native cron deduplication failed: ${JSON.stringify(cronDuplicate)}`,
+			);
+		const crossKind = await schedulerPort.every(cronId, { everyMs: 5000 });
+		if (crossKind.tag !== "denied" || crossKind.val !== "conflict")
+			throw new Error(
+				`cross-kind conflict missing: ${JSON.stringify(crossKind)}`,
+			);
 		const deadline = Date.now() + 20_000;
 		while (fireCount === 0 && Date.now() < deadline)
 			await new Promise((resolve) => setTimeout(resolve, 100));

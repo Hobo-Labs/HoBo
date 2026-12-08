@@ -224,6 +224,16 @@ export const composition = createRivetBindleMessagingApplication({
 						.getOrCreate(["tenant-a", "clock"])
 						.every(input);
 				},
+				cron: (input) => {
+					queueClient ??= createClient({
+						endpoint: process.env.RIVET_ENDPOINT,
+						token: testRivetToken,
+						disableMetadataLookup: true,
+					});
+					return queueClient.clock
+						.getOrCreate(["tenant-a", "clock"])
+						.cron(input);
+				},
 			},
 			maxInFlight: 2,
 			timeoutMs: 5000,
