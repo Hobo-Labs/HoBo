@@ -1254,7 +1254,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		return found;
 	};
 	const fabric = readFileSync(
-		join(repoRoot, ".github/workflows/hobo-ci.yml"),
+		join(repoRoot, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 		"utf8",
 	);
 
