@@ -4,7 +4,8 @@ Driver-neutral SQLite schema, migrations, codecs, and commit semantics for HoBoâ
 default durable EventStore / runtime journal.
 
 SQLite is the **default engine**, not the public architecture boundary. Callers
-depend on `@hobo/core` ports; native (`node:sqlite`) and browser (SQLite WASM +
+depend on `@hobo/core` ports; native (the installed `@hobo/core/sqlite` provider,
+`node:sqlite` by default) and browser (SQLite WASM +
 OPFS) adapters implement a thin `SqliteDriver` and share this packageâ€™s SQL +
 migration logic.
 
@@ -15,6 +16,10 @@ time. Scale by partitions, not multi-writer WAL over shared network filesystems.
 `createNodeSqliteDriver` requires an actual persistent SQLite file and rejects
 memory databases and temporary paths, including SQLite memory URIs. Use
 `createMemoryNodeSqliteDriver` explicitly for ephemeral tests and views.
+`createSqliteConnectionDriver(connection, kind)` wraps a connection any installed
+provider opened. Browser code imports it, `createMemoryNodeSqliteDriver` and
+`SqliteJournal` from `@hobo/data-eventstore-sqlite/connection`, which reaches no
+Node built-in.
 
 ## Schema version
 
@@ -24,8 +29,8 @@ memory databases and temporary paths, including SQLite memory URIs. Use
 
 | Profile | Driver | Journal | Notes |
 |---|---|---|---|
-| Native Node | `node:sqlite` | WAL + `synchronous=FULL` | Storage worker serializes access |
-| Browser OPFS | `@sqlite.org/sqlite-wasm` | VFS-specific (not blind WAL) | Worker + `opfs-sahpool` default |
+| Native Node | `@hobo/core/sqlite` provider (default `@hobo/data-node-sqlite`) | WAL + `synchronous=FULL` | Storage worker serializes access |
+| Browser OPFS | `@hobo/core/sqlite` provider with `storage: "opfs"` (`@hobo/data-wasm-sqlite`) | WAL + `synchronous=FULL` under exclusive locking | Worker + `opfs-sahpool` default |
 | Component host | WIT import | Host-supplied | No SQLite handles cross the membrane |
 
 ## Architecture rules

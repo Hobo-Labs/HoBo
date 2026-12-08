@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -112,6 +113,7 @@ describe("runtime-local EventStore durability", () => {
 		});
 		const events = await collectStream(store, "durability:crash");
 
+		expect(acked.length).toBeGreaterThanOrEqual(3);
 		for (const seq of acked) {
 			expect(events.some((event) => event.seq === seq)).toBe(true);
 		}
@@ -161,7 +163,14 @@ async function runCrasher(script: string, dataDir: string): Promise<number[]> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			process.execPath,
-			["--import", "tsx", script, dataDir],
+			[
+				"--import",
+				sqliteProviderInstallModule(),
+				"--import",
+				"tsx",
+				script,
+				dataDir,
+			],
 			{
 				stdio: ["ignore", "pipe", "inherit"],
 			},
