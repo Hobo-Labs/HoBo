@@ -27,6 +27,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   pricing-release-contract:
     name: Pricing release contract (static)
@@ -57,6 +58,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   pricing-release-build:
     name: Build and test @hobo/economics-pricing (release cone)
@@ -97,6 +99,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   pricing-release-pack:
     name: Pack and verify @hobo-labs/economics-pricing
