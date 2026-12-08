@@ -60,8 +60,10 @@ try {
 	check("SchedulerOutcome", model, config);
 	const mutations = [
 		[
-			String.raw`/\ disclosure' = "unknown"`,
-			String.raw`/\ disclosure' = "denied"`,
+			String.raw`/\ phase' = "uncertain"
+           /\ disclosure' = "unknown"`,
+			String.raw`/\ phase' = "uncertain"
+           /\ disclosure' = "denied"`,
 			"TimeoutIsUnknown",
 		],
 		[
@@ -79,6 +81,11 @@ try {
 			String.raw`/\ effect = "committed"`,
 			"NoUnauthorizedSuccess",
 		],
+		[
+			String.raw`phase = "ready" /\ authorized /\ phase' = "dispatched"`,
+			String.raw`(phase = "ready" \/ clockFailedBeforeDispatch) /\ authorized /\ phase' = "dispatched"`,
+			"NoEffectAfterClockFailure",
+		],
 	];
 	for (const [index, [from, to, invariant]] of mutations.entries()) {
 		if (!model.includes(from)) throw new Error(`Missing mutation ${index}`);
@@ -93,6 +100,7 @@ try {
 		"WitnessCommittedUnknown",
 		"WitnessDenied",
 		"WitnessSuccess",
+		"WitnessClockFailure",
 	]) {
 		check(
 			`Scheduler${invariant}`,
