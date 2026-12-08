@@ -682,8 +682,12 @@ describe("merge-group required gate", () => {
 			shell,
 			/^SHARD_TOTAL="\$\{LANE_SHARDS:\?LANE_SHARDS is required\}"$/mu,
 		);
-		assert.equal(shell.match(/--shard="\$SHARD\/\$SHARD_TOTAL"/gu)?.length, 2);
-		assert.doesNotMatch(shell, /--shard="\$SHARD\/8"/u);
+		assert.match(shell, /test_args=\("--shard=\$SHARD\/\$SHARD_TOTAL" --run/u);
+		assert.match(
+			shell,
+			/test_args=\("--parallel-shards=\$WORKSPACE_SHARD_BATCH"\)/u,
+		);
+		assert.equal(shell.match(/"\$\{test_args\[@\]\}"/gu)?.length, 2);
 		const chosen = plan({
 			lanes: [laneSpec("workspace-tests")],
 			event: "pull_request",

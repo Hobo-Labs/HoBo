@@ -38,10 +38,6 @@ on:
       ci-base:
         type: string
         required: true
-      verified-pr-base:
-        type: string
-        required: false
-        default: ""
       proven-base:
         type: string
         required: true
@@ -79,7 +75,6 @@ jobs:
     env:
       EVENT_NAME: ${{ github.event_name }}
       CI_BASE: ${{ inputs.ci-base }}
-      CI_VERIFIED_PR_BASE: ${{ inputs.verified-pr-base }}
       PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       PR_BASE_REF: ${{ github.base_ref }}

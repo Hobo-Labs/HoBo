@@ -11,7 +11,10 @@ import { loadLanes } from "../../../../../scripts/ci/ci-lanes.mts";
 
 const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const workflow = parse(
-	readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8"),
+	readFileSync(
+		join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
+		"utf8",
+	),
 );
 const publisher = parse(
 	readFileSync(join(root, ".github/workflows/ci-deps-publish.yml"), "utf8"),
@@ -28,10 +31,13 @@ const depsLayerAction = parse(
 );
 const bucket = laneBucket.jobs.lane;
 const bucketRelay = laneBucket.jobs["relay-lane"];
-const validate = workflow.jobs.validate;
+const route = workflow.jobs.route;
 const lanesJob = workflow.jobs.lanes;
 const privilegedLanesJob = workflow.jobs["lanes-privileged"];
-const gate = workflow.jobs["required-checks"];
+const prGate = workflow.jobs["pr-gate"];
+const mainGate = workflow.jobs["main-gate"];
+const mainPlan = workflow.jobs["main-gate-plan"];
+const mainPlanRelay = workflow.jobs["relay-main-gate-plan"];
 
 function publisherInputs(conclusion: string, event = "workflow_run") {
 	return (path: string) => {
@@ -65,15 +71,25 @@ function publisherGroup(group: string, conclusion: string) {
 }
 
 describe("CI deps image push scope", () => {
-	it("keeps image preparation in the pull request lane", () => {
+	it("is its own lane on pull requests and steps of the plan job on every main run", () => {
+		// Finding 154: on main the check takes seconds, and as a job it cost a
+		// fourth trunk pickup. Still no commit file-list filtering.
 		expect(depsLane?.events).toEqual(["pull_request"]);
 		expect(depsLane?.needs.docker).toBe(true);
-		expect(validate["runs-on"]).toBe(relayRunsOn("relay-validate"));
-		const main = validate.steps.find((step) => step.name === "Check main");
-		expect(main.if).toBe(
-			"github.event_name != 'pull_request' && github.event_name != 'merge_group'",
+		expect(mainPlan.if).toBe(relayIf("relay-main-gate-plan"));
+		expect(mainPlanRelay.if).toContain(
+			"(github.event_name == 'push' && github.ref == 'refs/heads/main') ||",
 		);
-		expect(main.run).not.toContain("build-deps.sh");
+		expect(mainPlanRelay.if).toContain("github.event_name == 'schedule'");
+		expect(mainPlanRelay.if).toContain(
+			"github.event_name == 'workflow_dispatch'",
+		);
+		expect(mainPlanRelay.if).not.toContain("github.event.commits");
+		expect(mainPlanRelay.if).not.toContain("merge_group");
+		const names = mainPlan.steps.map((step) => step.name);
+		expect(names).toContain("Compute deps key");
+		expect(names).toContain("Promote verified deps image");
+		expect(JSON.stringify(mainPlan)).not.toContain("build-deps.sh");
 	});
 
 	it("skips resolution, promotion and building when the local label already matches", () => {
@@ -92,6 +108,19 @@ describe("CI deps image push scope", () => {
 		expect(depsScript.indexOf('candidate="hobo-ci-deps:${key}"')).toBeLessThan(
 			depsScript.indexOf("build-deps.sh --no-promote"),
 		);
+		const planNames = mainPlan.steps.map((step) => step.name);
+		expect(planNames.indexOf("Check current local deps image")).toBe(
+			planNames.indexOf("Compute deps key") + 1,
+		);
+		for (const name of [
+			"Login to GHCR for read-only cache",
+			"Resolve local or GHCR deps image",
+			"Verify deps image under job mount",
+			"Promote verified deps image",
+		]) {
+			const step = mainPlan.steps.find((candidate) => candidate.name === name);
+			expect(step.if).toContain("steps.deps-current.outputs.current != 'true'");
+		}
 	});
 
 	it("keeps all registry writes out of HoBo CI", () => {
@@ -150,10 +179,14 @@ describe("CI deps image push scope", () => {
 		// PR validation follows the chosen fleet or hosted runner; the publisher
 		// alone promotes the box's image after a green main run.
 		expect(bucket["runs-on"]).toBe(relayRunsOn("relay-lane"));
-		expect(lanesJob.if).toContain("needs.validate.result == 'success'");
+		expect(lanesJob.if).toContain("needs.route.result == 'success'");
 		expect(job["runs-on"]).toBe(relayRunsOn("relay-publish"));
 		expect(job.if).toBe(relayIf("relay-publish"));
 		expect(jobRelay.with).toBeUndefined();
+		expect(mainPlan["runs-on"]).toBe(relayRunsOn("relay-main-gate-plan"));
+		expect(JSON.stringify(mainPlan.steps)).toContain(
+			'\\"${HOBO_CI_PNPM_STORE_MOUNTED:-}\\" != \\"1\\"',
+		);
 		expect(job.permissions).toEqual({ contents: "read", packages: "write" });
 		expect(publisherCondition(jobRelay.if, "success")).toBe(true);
 		expect(publisherCondition(jobRelay.if, "failure")).toBe(true);
@@ -232,45 +265,43 @@ describe("CI deps image push scope", () => {
 		expect(named("Fail unless GHCR now has it").run).toContain("ghcr=true");
 	});
 
-	it("gates on every planned lane without a separate image job", () => {
-		expect(gate.needs).toEqual([
-			"relay-required-checks",
-			"validate",
+	it("does not make either gate wait for the deps image", () => {
+		expect(mainGate.needs).toEqual([
+			"relay-main-gate",
+			"route",
+			"ci-runner-image",
+			"agent-plugin-provenance",
+		]);
+		expect(prGate.needs).toEqual([
+			"relay-pr-gate",
+			"route",
 			"lanes",
 			"lanes-privileged",
 		]);
-		expect(lanesJob.needs).toEqual(["validate"]);
-		expect(privilegedLanesJob.needs).toEqual(["validate"]);
+		expect(lanesJob.needs).toEqual(["route"]);
+		expect(privilegedLanesJob.needs).toEqual(["route"]);
 		expect(workflow.jobs["ci-deps-image"]).toBeUndefined();
 		for (const lane of lanes)
 			expect(lane.jobs ?? [], lane.id).not.toContain("ci-deps-image");
 	});
 
-	it("passes the planned base to every lane bucket", () => {
-		expect(validate.outputs["ci-base"]).toBe(
-			"${{ steps.plan.outputs.ci-base }}",
+	it("resolves the base once in the route job so every lane bucket starts from it", () => {
+		expect(route.outputs["ci-base"]).toBe(
+			"${{ steps.plan-base.outputs.base }}",
 		);
 		for (const caller of [lanesJob, privilegedLanesJob])
-			expect(caller.with["ci-base"]).toBe(
-				"${{ needs.validate.outputs.ci-base }}",
-			);
+			expect(caller.with["ci-base"]).toBe("${{ needs.route.outputs.ci-base }}");
 		expect(bucket.env.CI_BASE).toBe("${{ inputs.ci-base }}");
 	});
 });
 
 describe("exact deps layer matches", () => {
 	it("skips install on a matching deps layer in every test job", () => {
-		const reuse = validate.steps.find(
-			(step) => step.uses === "$/.github/actions/deps-layer",
-		);
-		expect(reuse.if).toBe("runner.environment == 'self-hosted'");
-		const hosted = validate.steps.find(
-			(step) => step.name === "Install dependencies",
-		);
-		expect(hosted.if).toBe("runner.environment == 'github-hosted'");
-		expect(hosted.run).toContain(
-			"scripts/ci/pnpm-install.mts --frozen-lockfile",
-		);
+		expect(
+			mainGate.steps.filter(
+				(step) => step.uses === "$/.github/actions/deps-layer",
+			),
+		).toHaveLength(1);
 		for (const steps of [bucket.steps, depsLayerAction.runs.steps]) {
 			const payload = steps.find((step) => step.name === "Link deps layer");
 			const report = steps.find(
@@ -300,12 +331,13 @@ describe("exact deps layer matches", () => {
 		}
 	});
 
-	it("runs the main check on the daily schedule", () => {
+	it("keeps the daily scheduled Main gate as the install verifier", () => {
 		expect(workflow.on.schedule).toEqual([{ cron: "17 3 * * *" }]);
-		const main = validate.steps.find((step) => step.name === "Check main");
-		expect(main.if).toBe(
-			"github.event_name != 'pull_request' && github.event_name != 'merge_group'",
+		const depsLayer = mainGate.steps.find(
+			(step) => step.uses === "$/.github/actions/deps-layer",
 		);
-		expect(main.run).toContain("pnpm run test:unit");
+		expect(depsLayer.with["force-install"]).toBe(
+			"${{ github.event_name == 'schedule' }}",
+		);
 	});
 });

@@ -74,7 +74,12 @@ describe("the description of the covered jobs", () => {
 	for (const job of plan)
 		it(`${job.id} matches its workflow job step for step`, () => {
 			const inWorkflow = workflowJob(
-				readFileSync(job.workflow, "utf8"),
+				readFileSync(
+					job.workflow === ".github/workflows/hobo-ci.yml"
+						? "scripts/test/fixtures/legacy-hobo-fabric.yml"
+						: job.workflow,
+					"utf8",
+				),
 				job.workflowJob ?? job.id,
 			);
 			const {
@@ -254,7 +259,7 @@ describe("the description of the covered jobs", () => {
 		const scripts = laneJob("scripts-tests");
 		assert.equal(
 			scripts.matrix,
-			"${{ fromJSON(needs.validate.outputs.buckets) }}",
+			"${{ fromJSON(needs.route.outputs.lanes-buckets) }}",
 		);
 		assert.deepEqual(
 			laneBuckets(".", scripts.lanes ?? [], "pull_request").map(

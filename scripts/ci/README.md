@@ -67,37 +67,46 @@ Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 
 ## Merge-group fast path (Dec 2026)
 
-The PR impact gate publishes the tested merge commit and tree after the plan and
-every planned bucket succeed on a same-repository PR. On merge groups the
-planner looks up that record using the resolver and policy from the common
-ancestor of the queue base and `origin/main`.
-After the checkout verifies the recorded tree and ancestry, workspace tests,
-scripts tests, and state-machine verification use the delta from the tested PR
-tree when it narrows the group diff. An identical tree skips those three lanes.
-The merge-group validation lane and other checks continue to use the merge-group
-base. A missing or unverifiable record keeps the usual planning path. The gate
-logs planning and execution times.
+The PR impact gate publishes the tested merge commit and tree after a successful
+same-repository PR validation. On merge groups it looks up that record using the
+resolver and policy from the common ancestor of the queue base and `origin/main`.
+The lookup also finds per-lane checkpoints attached to successful runs. After
+planning against the merge-group base, the gate can reuse scripts, workspace,
+and state-machine lanes individually when all planned shards passed in the PR
+run. Reuse requires an identical tested tree and base tree, a matching hosted
+runner image and Node version, and workflow and CI code matching the trusted
+base. A workspace checkpoint uses the affected scope on both events. Missing
+or mismatched records leave the merge-group plan in place. The merge-group
+validation lane always executes.
 
 State-machine verification resolves generated workspace imports to their
 checked-in source before builds. A cold runner can therefore select the same
 verification skills as a warm runner. An unresolved input still selects the
-full suite. The planner passes the verified PR base to each bucket. Each
-state-machine shard computes its skill list from that same base and tree; without
-a verified base it uses the merge-group base.
+full suite. The gate passes one planned skill list to every shard.
 The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/SKILL.md)
 checks proof reuse, coverage, sharding, and the conditions for elapsed-time
 savings.
 
-The planner uses the mounted dependency layer on self-hosted runners and
-installs from the registry on hosted runners. Bucket jobs restore the pnpm store
-and check the dependency layer before installing. Trusted jobs restore Turbo
-task archives keyed by OS, architecture, toolchain lock, and dependency lock.
-Main seeds those task archives. State-machine shards run in separate buckets
-and use the same verified base.
-The verified PR tree is the gate's durable validation checkpoint. The lane
-report records outcomes after execution. A stopped run has no independent
-per-lane or per-shard resume record, so a rerun relies on the task cache and
-eligible tested-tree evidence.
+The gate uses a mounted pnpm store and a verified dependency layer on
+self-hosted runners. A hosted validation job installs from the registry. It
+avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
+restoring it and 19 seconds installing. All lane processes share the Turbo
+task cache, and trusted jobs can restore archives keyed by OS, architecture,
+toolchain lock, and dependency lock. Main seeds those task archives.
+The lane report records outcomes after execution. Only complete passing lanes
+from successful same-repository PR runs receive durable checkpoints. An
+interrupted run can still reuse successful native Turbo task results.
+
+Fabric runs state-machine verification once per gate and dispatches individual
+skills to its worker pool. Reusable bucket callers retain separate shards.
+Fabric runs one workspace build for the test dependencies of all selected
+shards. After that build succeeds, the shards run concurrently with separate
+scratch directories under one runner worker budget. Other Turbo lanes wait for
+the batch, and graphs that require non-build predecessor tasks retain the
+serial execution path.
+The shared build uses the normal Turbo task cache. The parallel test commands
+use `--only` to consume that build directly. They obtain reuse through
+verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
@@ -116,10 +125,6 @@ workspace), `scripts/test/pr-fabric-reuse.test.ts`,
 `scripts/test/merge-group-gate.test.ts`, `scripts/test/merge-queue-reuse.test.ts`.
 
 ## Workflow lint (actionlint)
-
-The pinned actionlint version does not recognize GitHub's `concurrency.queue`
-field. Its exact diagnostic is ignored only for `merge-queue-reaper.yml`; the
-reaper tests check that workflow's `queue: max` setting.
 
 `actionlint.mts` downloads actionlint 1.7.12 from its GitHub release, checks
 the archive against the SHA-256 pinned per platform, caches the binary under

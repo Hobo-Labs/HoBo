@@ -16,6 +16,7 @@ import {
 	UNREAD_RUNS_REASON,
 } from "../ci/pr-fabric-reuse.mts";
 import { type Git, provenTreeBase } from "../ci/proven-tree.mts";
+import { gitEnvironment } from "../lib/pins-git-core.ts";
 
 const repo = "Hobo-Labs/HoBo";
 const base = "b".repeat(40);
@@ -80,7 +81,139 @@ const reason = async (over: Partial<ProvenTreeReads>, extra = {}) => {
 	return decision.reason;
 };
 
+it("round-trips checkpoint evidence through the CLI on real PR and merge-group trees", (context) => {
+	const directory = mkdtempSync(join(tmpdir(), "hobo-checkpoint-git-"));
+	context.after(() => rmSync(directory, { recursive: true, force: true }));
+	const git = (...args: string[]) =>
+		execFileSync("git", args, {
+			cwd: directory,
+			env: gitEnvironment(),
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "pipe"],
+		}).trim();
+	const commit = (message: string) =>
+		git(
+			"-c",
+			"user.name=Fixture",
+			"-c",
+			"user.email=fixture@example.invalid",
+			"-c",
+			"core.hooksPath=/dev/null",
+			"commit",
+			"--no-gpg-sign",
+			"-qm",
+			message,
+		);
+	git("init", "-qb", "main");
+	writeFileSync(join(directory, "base.txt"), "base");
+	git("add", ".");
+	commit("base");
+	const mergeBase = git("rev-parse", "HEAD");
+	git("update-ref", "refs/remotes/origin/main", mergeBase);
+	git("checkout", "-qb", "pr");
+	writeFileSync(join(directory, "change.txt"), "tested");
+	git("add", ".");
+	commit("change");
+	git("checkout", "-q", "main");
+	git(
+		"-c",
+		"user.name=Fixture",
+		"-c",
+		"user.email=fixture@example.invalid",
+		"-c",
+		"core.hooksPath=/dev/null",
+		"merge",
+		"--no-ff",
+		"--no-gpg-sign",
+		"--no-edit",
+		"pr",
+	);
+	const testedCommit = git("rev-parse", "HEAD");
+	const testedTree = git("rev-parse", "HEAD^{tree}");
+	const lane = "scripts-tests:0/1";
+	const gate = "pr-gate-validation";
+	const plan = `${lane},${gate}`;
+	const env = {
+		...gitEnvironment(),
+		RUNNER_ENVIRONMENT: "github-hosted",
+		ImageOS: "ubuntu24",
+		ImageVersion: "fixture",
+		GITHUB_SHA: testedCommit,
+	};
+	const cli = (args: string[], moreEnv: NodeJS.ProcessEnv = {}) =>
+		execFileSync(
+			process.execPath,
+			[
+				new URL("../ci/lane-checkpoints.mts", import.meta.url).pathname,
+				...args,
+			],
+			{
+				cwd: directory,
+				env: { ...env, ...moreEnv },
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "pipe"],
+			},
+		).trim();
+	const results = join(directory, "results.json");
+	writeFileSync(results, JSON.stringify([{ id: lane, status: "passed" }]));
+	const name = cli(["record", results, plan]);
+	assert.match(name, /^pr-fabric-lanes-v1-/u);
+	git("checkout", "-q", "--detach", "pr");
+	assert.notEqual(git("rev-parse", "HEAD"), testedCommit);
+	assert.equal(git("rev-parse", "HEAD^{tree}"), testedTree);
+	const evidence = {
+		PROVEN_LANE_CHECKPOINT: name,
+		PROVEN_PR_TREE: testedTree,
+		PROVEN_PR_BASE: testedCommit,
+		CI_BASE: mergeBase,
+	};
+	assert.equal(cli(["verify", plan], evidence), gate);
+	assert.equal(
+		cli(["verify", plan], { ...evidence, ImageVersion: "other" }),
+		plan,
+	);
+	writeFileSync(join(directory, "change.txt"), "untested");
+	git("add", "change.txt");
+	commit("group adds another change");
+	assert.equal(cli(["verify", plan], evidence), plan);
+});
+
 describe("the proven-tree delta decision", () => {
+	it("only supplies a live checkpoint bound to the tested commit", async () => {
+		const digest = "e".repeat(64);
+		const checkpoint = `pr-fabric-lanes-v1-${proven}-${digest}-131`;
+		const decision = await decideProvenTreeDelta({
+			...input,
+			reads: reads({
+				artifacts: async () => [
+					{ name: prFabricTestedArtifactName(proven, tree) },
+					{ name: `pr-fabric-lanes-v1-${base}-${digest}-131` },
+					{ name: `pr-fabric-lanes-v1-${proven}-${digest}-111`, expired: true },
+					{ name: checkpoint },
+				],
+			}),
+		});
+		assert.equal(decision.laneCheckpoint, checkpoint);
+	});
+	it("falls back to an older verified checkpoint if the newer run has ambiguous receipts", async () => {
+		const prefix = `pr-fabric-lanes-v1-${proven}-${"e".repeat(64)}`;
+		const verifiedName = prFabricTestedArtifactName(proven, tree);
+		const unambiguous = { name: `${prefix}-131` };
+		const ambiguous = { name: `${prefix}-111` };
+		const decision = await decideProvenTreeDelta({
+			...input,
+			reads: reads({
+				runs: async () => [greenRun({ id: 55 }), greenRun({ id: 40 })],
+				artifacts: async (runId) => [
+					{ name: verifiedName },
+					unambiguous,
+					...(runId === 55 ? [ambiguous] : []),
+				],
+			}),
+		});
+		assert.equal(decision.runId, 40);
+		assert.equal(decision.laneCheckpoint, unambiguous.name);
+	});
 	it("names the tested merge commit of the newest green run for the current head", async () => {
 		const decision = await decideProvenTreeDelta({
 			...input,
@@ -489,7 +622,7 @@ describe("the proven-tree checkout", () => {
 				cwd: directory,
 				encoding: "utf8",
 				env: {
-					...process.env,
+					...gitEnvironment(),
 					GIT_AUTHOR_NAME: "t",
 					GIT_AUTHOR_EMAIL: "t@t",
 					GIT_COMMITTER_NAME: "t",
@@ -523,7 +656,7 @@ describe("the proven-tree checkout", () => {
 						cwd: directory,
 						encoding: "utf8",
 						stdio: ["ignore", "pipe", "ignore"],
-						env: { ...process.env, ...env },
+						env: { ...gitEnvironment(), ...env },
 					}).trim();
 				} catch {
 					return undefined;

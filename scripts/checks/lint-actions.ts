@@ -636,12 +636,9 @@ const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 		"examples-e2e.yml:hello-bindle-fixture",
 		"(github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'hobo/e2e'))",
 	],
-	[
-		"hobo-ci.yml:required-checks",
-		"!cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))",
-	],
 	...[
 		"hobo-ci.yml:pr-gate",
+		"hobo-ci.yml:required-checks",
 		"release-hobo-pr.yml:release-integration-gate",
 		"release-hobo.yml:release-pr-gate",
 	].map((key): [string, string] => [
@@ -1074,9 +1071,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 		}
 		if (job.uses !== undefined || isPoolProbe(file, job)) continue;
 		const relay = `relay-${id}`;
-		const gate =
-			/\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "") ||
-			(file === "hobo-ci.yml" && id === "required-checks");
+		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
 		const runsOn =
 			gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
