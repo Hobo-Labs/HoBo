@@ -1,11 +1,7 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- SAFETY: assertions inspect known Camp test fixtures. */
 import { describe, expect, it } from "vitest";
 
-import {
-	attachCampToYard,
-	camp,
-	withResolvers,
-} from "../src/index.js";
+import { attachCampToYard, camp, withResolvers } from "../src/index.js";
 
 describe("camp() — provider-neutral, no bindle ownership", () => {
 	it("authors a camp without bindle or provider", () => {
