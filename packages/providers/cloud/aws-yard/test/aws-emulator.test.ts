@@ -3865,6 +3865,77 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const uiResponse = await ui.fetch(new Request("https://app.test/"));
 			expect(uiResponse.status).toBe(200);
 			expect(await uiResponse.json()).toEqual({ value: [1, 2], body: [4, 5] });
+			const mutableKv = createAwsDynamoKvStore({
+				grant: { ...kvGrant, allow: ["get", "set", "delete"] },
+				verify: () => true,
+				layer: tableLayer,
+			});
+			const mutableBucket = createAwsS3Store({
+				grant: { ...bucketGrant, allow: ["read", "write", "delete"] },
+				verify: () => true,
+				layer: bucketLayer,
+			});
+			const mutable = bindle("shop", (b) => {
+				const sessions = b.kv().allow("get", "set", "delete");
+				const objects = b.bucket().allow("read", "write", "delete");
+				return {
+					sessions,
+					objects,
+					web: b
+						.web((context) => async (request: Request) => {
+							const resources = awsHttpBindings(context);
+							const keyValue = resources.kvWit("sessions");
+							const blob = resources.bucketWit("objects");
+							if (request.method === "PUT")
+								return Response.json({
+									key: await keyValue.set("component-key", body),
+									blob: await blob.write({
+										name: "component-object",
+										contentType: "application/octet-stream",
+										digest,
+										size: BigInt(body.length),
+										body,
+									}),
+								});
+							if (request.method === "DELETE")
+								return Response.json({
+									key: await keyValue.delete("component-key"),
+									blob: await blob.delete("component-object"),
+								});
+							const value = await keyValue.get("component-key");
+							const object = await blob.read("component-object");
+							if (value.tag !== "ok" || object.tag !== "ok")
+								throw new Error("component read denied");
+							return Response.json({
+								value: [...(value.val ?? [])],
+								body: [...(object.val?.body ?? [])],
+							});
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(sessions, objects),
+				};
+			});
+			const mutableApp = createAwsBindleApplication({
+				bindle: withAwsS3(withAwsDynamoKv(mutable, { sessions: true }), {
+					objects: true,
+				}),
+				applicationName: "web",
+				stores: { sessions: mutableKv, objects: mutableBucket },
+				verifyBinding: () => authorized,
+			});
+			for (const method of ["PUT", "GET", "DELETE"] as const) {
+				const actual = await mutableApp.fetch(
+					new Request("https://app.test/", { method }),
+				);
+				expect(actual.status).toBe(200);
+				expect(await actual.json()).toEqual(
+					method === "GET"
+						? { value: [4, 5], body: [4, 5] }
+						: { key: { tag: "ok" }, blob: { tag: "ok" } },
+				);
+			}
+			expect(await kv.get("component-key")).toBeUndefined();
+			expect(await objectStore.read("component-object")).toBeUndefined();
 			authorized = false;
 			expect((await ui.fetch(new Request("https://app.test/"))).status).toBe(
 				503,
@@ -3875,6 +3946,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect((await app.fetch(new Request("https://app.test/"))).status).toBe(
 				503,
 			);
+			expect(
+				(await mutableApp.fetch(new Request("https://app.test/"))).status,
+			).toBe(503);
 		},
 		30_000,
 	);
