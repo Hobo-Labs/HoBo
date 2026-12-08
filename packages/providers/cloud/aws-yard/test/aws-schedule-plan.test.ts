@@ -41,7 +41,11 @@ function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
 	});
 }
 
-it("requires pricing coverage for the mapped schedule and queue", async () => {
+it.each([
+	"* * * * *",
+	"0 3 */2 * *",
+	"0 4 * * MON",
+])("requires pricing coverage for the mapped schedule and queue: %s", async (expression) => {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-schedule-plan-"));
 	const prior = process.env.ALCHEMY_HOME;
 	process.env.ALCHEMY_HOME = join(dir, "auth");
@@ -50,7 +54,7 @@ it("requires pricing coverage for the mapped schedule and queue", async () => {
 			const queue = b.queue();
 			return {
 				queue,
-				tick: b.schedule().dependsOn(queue).with(cadence("* * * * *")),
+				tick: b.schedule().dependsOn(queue).with(cadence(expression)),
 			};
 		});
 		const mappers = awsStaticScheduleMappers(awsBindleMappers(), {
