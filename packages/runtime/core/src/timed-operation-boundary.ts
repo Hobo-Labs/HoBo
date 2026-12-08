@@ -7,6 +7,7 @@ export function createTimedOperationBoundary(
 	const now = performance.now.bind(performance);
 	let active = 0;
 	return Object.freeze({
+		occupied: () => active > 0,
 		run<T>(capacity: T, uncertain: T, dispatch: () => Promise<T>): Promise<T> {
 			if (active >= maxInFlight) return Promise.resolve(capacity);
 			active++;

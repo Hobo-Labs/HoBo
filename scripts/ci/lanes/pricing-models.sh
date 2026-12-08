@@ -15,6 +15,10 @@ models=(
   scripts/checks/durable-topic-model.ts
   packages/runtime/core/model/check-topic-policy.mts
   packages/runtime/core/model/check-scheduler-outcome.mts
+  packages/runtime/core/model/check-websocket-sessions.mts
+  packages/runtime/core/model/check-websocket-admission.mts
+  packages/runtime/core/model/check-websocket-component-startup.mts
+  packages/runtime/core/model/check-websocket-callback-outcome.mts
   packages/runtime/core/model/check-job-wit-host.mts
   packages/runtime/core/model/check-bindle-job-grants.mts
   packages/runtime/core/model/check-bindle-schedule-grants.mts

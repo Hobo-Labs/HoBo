@@ -1,6 +1,16 @@
 {
 	"reaches": [
 		{
+			"from": "packages/runtime/core/test/websocket-wit-component.test.ts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds a WebSocket component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-websocket-live.test.ts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds a WebSocket component for the live Rivet fixture using computed workspace paths"
+		},
+		{
 			"from": "packages/runtime/core/test/durable-messaging-packaging.test.ts",
 			"needs": [
 				"@hobo/core#build",

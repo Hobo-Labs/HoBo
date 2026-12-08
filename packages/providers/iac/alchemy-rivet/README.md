@@ -1097,3 +1097,41 @@ Schedule registration returns `ok`, `denied`, or `unknown`. The Rivet adapter
 requires an interval of at least five seconds and explicitly denies jitter and
 an explicit start time. The pool pricing model must cover scheduled activity;
 individual schedule registrations do not perform budget admission.
+
+### Native WebSocket session adapter
+
+`createRivetWebSocketSessions(limits)` connects the provider-neutral session
+registry to Alchemy's Rivet `WebSocket`. Call `accept(id, options)` from a Rivet
+Durable Object `fetch` handling an upgrade and return its `response`. Admission
+reserves capacity before upgrading; an invalid ID, duplicate ID or full registry
+returns an HTTP error without accepting the socket. A successful result includes
+the native socket and its HoBo connection handle. If the host retires after the
+native upgrade, the result is `unknown` and includes the socket for cleanup. Use
+`connectionFor(socket)` in `webSocketMessage` and call `closed(socket)` in both
+`webSocketClose` and `webSocketError`. `send`, `subscribe`, `unsubscribe` and
+`broadcast` operate on the returned handles. Rivet's send effect does not
+confirm that an open socket accepted the frame, so the adapter reports its
+outcome as `unknown`, including when the effect completes successfully.
+
+This adapter is not yet a Bindle WebSocket mapper. It does not provide outbound
+connections or session replay.
+
+Use `bindRivetWebSocketSessions(host)` with a `createWebSocketWitHost` registry
+to share the same connections with a component. The caller supplies a unique
+activation scope and starts the component. `createWebSocketComponentCallbacks`
+dispatches its exported callbacks with bounded concurrency and deadlines. An
+uncertain callback retires the host: it can no longer admit connections or
+perform host operations, and the caller must clean up any native sockets. A
+callback may have produced side effects before its outcome became uncertain.
+
+`bindRivetWebSocketComponent(host, handler, callbackLimits)` connects the
+started component's handler to the native Rivet lifecycle. Use its `accept`
+in `fetch`, `message` in `webSocketMessage`, and `close` in both
+`webSocketClose` and `webSocketError`. `accept` returns the native admission
+and, when attached, the component callback outcome. An attached or unknown
+admission has already upgraded the socket; the caller must handle rejected or
+uncertain callbacks and clean up that socket. `close` dispatches at most one
+close callback and releases the session after the callback settles or times out.
+When using `instantiateBindleWebSocketApplication`, pass its callbacks to
+`bindRivetWebSocketCallbacks(host, callbacks)`. Each host has one callback
+dispatcher, so all events share the same concurrency limit.

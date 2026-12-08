@@ -40,6 +40,7 @@ const knownAliases = Object.freeze([
 	"hobo:blobstore/store",
 	"hobo:queue/queue",
 	"hobo:durable-messaging/messaging",
+	"hobo:websocket/sockets",
 ]);
 function own(value: unknown, key: string): unknown {
 	if (typeof value !== "object" || value === null || types.isProxy(value))
