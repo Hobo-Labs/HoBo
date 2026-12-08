@@ -159,7 +159,8 @@ aws-emulator:
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit
   (`.ci-trusted`), so its sparse checkout still lists every file the base's
-  copy of that action reads.
+  copy of that action reads. Its own checkout is full (`fetch-depth: 0`,
+  blobless), because it also plans the lanes from the diff against the base.
 - `actions:lint` checks every pair: the pinned `uses`, the empty
   permissions, the request, the copied `needs`, the job's `if` and its
   `runs-on`. Draft gating and local-signoff skips are read on the relay.
