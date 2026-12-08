@@ -17,7 +17,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The job checks out full history, plans lanes from the tested tree, and runs the lane list in
   that checkout. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
+  Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
+  merge groups retain 40 minutes within their 45-minute queue deadline. Runs 48128680996 and
+  48129601262 reached the previous PR limit while still testing.
+  The longer PR budget does not extend individual lane timeouts or remove any selected checks.
   Update the Actions lock when the workflow adds or removes an external action.
+  Agent and queue-relay Git subprocesses clear inherited Git repository and index locations
+  before operating on their own workspaces, including when invoked from a Git hook.
 
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
   checkout, preflight, store restore and install, at the 75th percentile of recent successful runs,
@@ -32,7 +38,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   non-Turbo lanes concurrently, `turbo: true` lanes one at a time in file order. Each lane gets a
   private `LANE_TMP` and `LANE_ARTIFACTS`; its JVMs use `LANE_TMP` as `java.io.tmpdir`, so TLC runs in parallel lanes never share the standard modules TLC copies there. Exit 78 means "not needed for this diff". The runner sets its
   exit status and lets Node flush standard output, so a long failing lane's whole log reaches the
-  job log instead of being cut off at the pipe buffer.
+  job log instead of being cut off at the pipe buffer; `scripts/test/ci-lanes-output.test.ts`
+  pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
 - **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
