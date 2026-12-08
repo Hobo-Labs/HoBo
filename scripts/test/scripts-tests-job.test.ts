@@ -227,10 +227,8 @@ describe("the scripts lane is a pull-request gate", () => {
 		const bucketJob = fabricJob("lanes");
 		assert.equal(bucketJob.runsOn, relayRunsOn("relay-lane"));
 		assert.equal(bucketJob.with.tools, "${{ matrix.bucket.tools }}");
-		assert.equal(
-			bucketJob.with["relay-os"],
-			"${{ matrix.bucket.relay.os || '' }}",
-		);
+		assert.equal(bucketJob.with["relay-os"], undefined);
+		assert.equal(bucketJob.with["relay-github"], undefined);
 		const preflight = bucketJob.steps.find(
 			(entry) => entry.uses === "$/.github/actions/ci-runner-preflight",
 		);
