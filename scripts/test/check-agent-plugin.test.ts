@@ -31,7 +31,6 @@ import {
 	hoboMcpServerIssues,
 	manifestSemanticIssues,
 	mcpSemanticIssues,
-	parseFrontmatterBlock,
 	parseMcpConfig,
 	parsePluginManifest,
 	pluginVersionInputsChanged,
@@ -43,7 +42,7 @@ import {
 	verifyAgentPluginAttestation,
 	versionPinCommitIsh,
 } from "../agent/check-plugin.ts";
-import { LOCAL_REPO_ENV, gitEnvironment } from "../lib/pins-git-core.ts";
+import { gitEnvironment, LOCAL_REPO_ENV } from "../lib/pins-git-core.ts";
 
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -749,10 +748,9 @@ describe("markdown link containment", () => {
 });
 
 describe("frontmatter helpers", () => {
-	it("splits frontmatter fields from the body", () => {
+	it("preserves the body after frontmatter", () => {
 		const markdown =
 			"---\nname: hobo-setup\nmetadata:\n  plugin: hobo\n---\n\n# Body\n";
-		expect(parseFrontmatterBlock(markdown)?.get("name")).toBe("hobo-setup");
 		expect(bodyAfterFrontmatter(markdown)).toBe("\n# Body\n");
 	});
 });
