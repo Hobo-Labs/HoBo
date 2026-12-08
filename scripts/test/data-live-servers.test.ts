@@ -661,6 +661,12 @@ describe("the workflow lane and the script agree", () => {
 		assert.match(lane, /^timeout \d+ pnpm run test:data-live 2>&1 \| tee /mu);
 	});
 
+	it("builds the SQLite provider before the fence test starts a Node worker", () => {
+		const build = lane.split("servers_started=false", 1)[0];
+		assert.ok(build);
+		assert.match(build, /--filter=@hobo\/data-node-sqlite\.\.\./u);
+	});
+
 	it("feeds the URLs to the suites, proves the run, and always tears down", () => {
 		assert.match(lane, /^set -euo pipefail$/mu);
 		assert.match(
