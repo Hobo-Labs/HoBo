@@ -71,6 +71,11 @@ describe("static AWS queue schedules", () => {
 		["0 3 1 * *", "cron(0 3 1 * ? *)"],
 		["30 12 29 2 *", "cron(30 12 29 2 ? *)"],
 		["0 4 * * 0", "cron(0 4 ? * SUN *)"],
+		["0 4 * * 1", "cron(0 4 ? * MON *)"],
+		["0 4 * * 2", "cron(0 4 ? * TUE *)"],
+		["0 4 * * 3", "cron(0 4 ? * WED *)"],
+		["0 4 * * 4", "cron(0 4 ? * THU *)"],
+		["0 4 * * 5", "cron(0 4 ? * FRI *)"],
 		["0 4 * * 6", "cron(0 4 ? * SAT *)"],
 		["0 4 * * MON", "cron(0 4 ? * MON *)"],
 	])("maps calendar cadence %s to %s", async (expression, expected) => {

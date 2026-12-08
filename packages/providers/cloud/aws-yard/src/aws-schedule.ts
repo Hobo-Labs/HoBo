@@ -27,6 +27,7 @@ const stringSlice = String.prototype.slice;
 const charCodeAt = String.prototype.charCodeAt;
 const byteLength = Buffer.byteLength;
 const parseNumber = Number;
+const isInteger = Number.isInteger;
 
 export interface AwsStaticScheduleOptions {
 	readonly roleArn: string;
@@ -132,18 +133,21 @@ function awsCron(input: AlchemyPrimitiveInput<unknown, unknown>): string {
 			numericDay <= 31);
 	let awsWeekday: string | undefined;
 	for (let index = 0; index < weekdays.length; index++) {
-		if (weekday === String(index) || weekday === weekdays[index]) {
+		if (weekday === `${index}` || weekday === weekdays[index]) {
 			awsWeekday = weekdays[index];
 			break;
 		}
 	}
 	const possibleDate =
-		!Number.isInteger(numericDay) ||
-		!Number.isInteger(numericMonth) ||
+		!isInteger(numericDay) ||
+		!isInteger(numericMonth) ||
 		numericDay <=
 			(numericMonth === 2
 				? 29
-				: [4, 6, 9, 11].includes(numericMonth)
+				: numericMonth === 4 ||
+						numericMonth === 6 ||
+						numericMonth === 9 ||
+						numericMonth === 11
 					? 30
 					: 31);
 	if (
