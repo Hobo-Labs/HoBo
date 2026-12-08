@@ -1,3 +1,4 @@
+import { parseIsoInstant, parseScheduleId } from "@hobo-labs/core";
 import { mapBindleToAlchemy } from "@hobo-labs/iac-alchemy";
 import { existingExternalConnection } from "@hobo-labs/iac-alchemy/existing-connection";
 import {
@@ -56,9 +57,9 @@ const application = createRivetHttpSchedulerApplication({
 		cron: async ({ scheduleId, expression }) => ({
 			tag: "ok",
 			val: {
-				scheduleId,
+				scheduleId: parseScheduleId(scheduleId),
 				expression,
-				nextFireAt: "2026-06-26T03:00:00.000Z",
+				nextFireAt: parseIsoInstant("2026-06-26T03:00:00.000Z"),
 				deduped: false,
 			},
 		}),
