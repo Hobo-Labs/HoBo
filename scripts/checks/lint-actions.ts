@@ -1001,7 +1001,6 @@ export const LANE_BUCKET_FILE = "lane-bucket.yml";
 
 const DEPS_LAYER_INLINE_JOBS = new Set([
 	"hobo-ci.yml:main_workspace_tests",
-	"hobo-ci.yml:main_build_cache",
 	`${LANE_BUCKET_FILE}:lane`,
 	...loadPlan().map(
 		(job) => `${basename(job.workflow)}:${job.workflowJob ?? job.id}`,
