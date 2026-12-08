@@ -45,6 +45,8 @@ python3 .agents/skills/verify-workflow-replay/mutations/result-snapshot.py
 python3 .agents/skills/verify-workflow-replay/mutations/input-snapshot.py
 python3 .agents/skills/verify-workflow-replay/mutations/run-id-boundary.py
 python3 .agents/skills/verify-workflow-replay/mutations/terminal-history.py
+node .agents/skills/verify-workflow-replay/mutations/full-local-lease.mts
+node .agents/skills/verify-workflow-replay/mutations/full-replay-binding.mts
 pnpm --filter @hobo/runtime-core build
 pnpm --filter @hobo/commands exec vitest run test/generated-runtime-execution.test.ts --maxWorkers=1 --no-file-parallelism
 ```

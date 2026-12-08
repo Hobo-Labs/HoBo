@@ -465,11 +465,16 @@ export async function eachInPool<T>(
 	items: readonly T[],
 	workers: number,
 	body: (item: T) => Promise<void>,
+	options: { stopOnFailure?: boolean } = {},
 ): Promise<void> {
 	const failures: { index: number; error: unknown }[] = [];
 	let next = 0;
 	const worker = async () => {
-		for (let index = next++; index < items.length; index = next++) {
+		for (
+			let index = next++;
+			index < items.length && !(options.stopOnFailure && failures.length > 0);
+			index = next++
+		) {
 			try {
 				await body(items[index] as T);
 			} catch (error) {
@@ -550,6 +555,7 @@ export async function fullSkillMutants<C>(options: {
 	report?: (name: string, output: string) => string;
 	timeoutMs: number;
 	workers?: number;
+	drain?: boolean;
 	killedMessage?: string;
 	restore?: boolean;
 }): Promise<void> {
@@ -572,7 +578,10 @@ export async function fullSkillMutants<C>(options: {
 		});
 	if (options.workers === undefined)
 		for (const mutant of options.cases) await check(mutant);
-	else await eachInPool(options.cases, options.workers, check);
+	else
+		await eachInPool(options.cases, options.workers, check, {
+			stopOnFailure: !options.drain,
+		});
 	if (options.restore === false) return;
 	const restored = await runStateMachine(options.skill, {
 		timeoutMs: options.timeoutMs,
@@ -581,4 +590,113 @@ export async function fullSkillMutants<C>(options: {
 	if (restored.status)
 		throw new Error(`restored skill failed: ${restored.status}`);
 	say("Restored full skill passed");
+}
+
+export function pythonRepr(text: string): string {
+	const quote = text.includes("'") && !text.includes('"') ? '"' : "'";
+	let body = "";
+	for (const char of text) {
+		const code = char.codePointAt(0) ?? 0;
+		if (char === "\\" || char === quote) body += `\\${char}`;
+		else if (char === "\n") body += "\\n";
+		else if (char === "\r") body += "\\r";
+		else if (char === "\t") body += "\\t";
+		else if (code < 0x20 || (code >= 0x7f && code < 0xa0))
+			body += `\\x${code.toString(16).padStart(2, "0")}`;
+		else body += char;
+	}
+	return `${quote}${body}${quote}`;
+}
+
+export function countedReplace(
+	text: string,
+	before: string,
+	after: string,
+	count = 1,
+	message = (found: number) =>
+		`expected ${count} instances of ${pythonRepr(before)}, got ${found}`,
+): string {
+	const found = occurrences(text, before);
+	if (found !== count) throw new Error(message(found));
+	return replaceEvery(text, before, after);
+}
+
+export interface LoggedRun {
+	name: string;
+	target?: string;
+	mutate?: (text: string) => string;
+	expected?: string;
+}
+
+export async function loggedSkillMutants(options: {
+	skill: string;
+	repo: string;
+	logPrefix: string;
+	packageSource: string;
+	scratchName: string;
+	rootVariable: string;
+	cases: readonly LoggedRun[];
+	workers: number;
+	checking: (name: string) => string;
+	missing: (name: string, log: string) => string;
+	restored: LoggedRun;
+	restoredChecking: string;
+	restoredFailure: (log: string) => string;
+}): Promise<void> {
+	const out = tempDirectory(options.logPrefix);
+	say(`Verification logs: ${out}`);
+	const source = path.join(options.repo, options.packageSource);
+	const run = async (mutant: LoggedRun, restored: boolean) => {
+		const parent = tempDirectory(`${mutant.name}-`, out);
+		try {
+			const scratch = copyPackage(
+				source,
+				path.join(parent, options.scratchName),
+			);
+			if (mutant.mutate && mutant.target) {
+				const file = path.join(scratch, mutant.target);
+				writeFileSync(file, mutant.mutate(readFileSync(file, "utf8")));
+			}
+			const log = path.join(out, `${mutant.name}.log`);
+			say(restored ? options.restoredChecking : options.checking(mutant.name));
+			const result = await runCommand(
+				"bash",
+				["scripts/checks/state-machine.sh", options.skill],
+				{
+					cwd: options.repo,
+					env: { ...process.env, [options.rootVariable]: scratch },
+					timeoutMs: 600_000,
+					log,
+				},
+			);
+			if (restored) {
+				if (result.status) throw new Error(options.restoredFailure(log));
+				say("Restored verification PASS");
+				return;
+			}
+			if (
+				result.status === 0 ||
+				!assertionFailure(result.output, `FAIL  test/${mutant.expected} >`)
+			)
+				throw new Error(options.missing(mutant.name, log));
+			say(`Expected assertion: ${mutant.name}`);
+		} finally {
+			removeDirectory(parent);
+		}
+	};
+	const failures: string[] = [];
+	await eachInPool(options.cases, options.workers, async (mutant) => {
+		try {
+			await run(mutant, false);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			failures.push(message);
+			say(`FAIL: ${message}`);
+		}
+	});
+	if (failures.length > 0) {
+		process.stderr.write(`${failures.join("\n")}\n`);
+		process.exit(1);
+	}
+	await run(options.restored, true);
 }

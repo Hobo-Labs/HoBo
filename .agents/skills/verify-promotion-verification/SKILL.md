@@ -27,7 +27,7 @@ From the repository root:
 
 ```sh
 bash scripts/checks/state-machine.sh .agents/skills/verify-promotion-verification
-python3 .agents/skills/verify-promotion-verification/mutations/full.py
+node .agents/skills/verify-promotion-verification/mutations/full.mts
 ```
 
 The first command runs focused real-code Vitest scenarios, fast-check generated cases, TLC 1.7.4, two Z3 4.15.4 abstractions, and weakened-model checks. The second checks eight broken scratch implementations through the full skill and then reruns the restored code. Set `TLA2TOOLS` to its jar or let the command download and check it. It needs Java 11+, Python, Node with the repo's `tsx`, Vitest and fast-check, `curl`, and `sha256sum`. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`.

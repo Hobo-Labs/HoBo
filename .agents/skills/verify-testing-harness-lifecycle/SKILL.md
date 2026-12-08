@@ -26,7 +26,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-testing-harness-lifec
 The runner checks TLC 1.7.4 and uses Z3 4.15.4. Set `TLA2TOOLS` and `HOBO_Z3` to existing installations for offline runs. Java 11+, Python, Node and repository dependencies are required. The following separate command tests ten broken scratch implementations and reruns the restored skill:
 
 ```sh
-python3 .agents/skills/verify-testing-harness-lifecycle/mutations/full.py
+node .agents/skills/verify-testing-harness-lifecycle/mutations/full.mts
 ```
 
 ## Model and evidence
