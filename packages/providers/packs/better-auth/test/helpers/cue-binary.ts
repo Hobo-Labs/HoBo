@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
 
 export const CUE_VERSION = "v0.18.0";
 
@@ -11,7 +10,7 @@ function pinned(binary: string, source: string): string {
 	} catch (cause) {
 		const reason = cause instanceof Error ? cause.message : String(cause);
 		throw new Error(
-			`cue ${CUE_VERSION} not found (${source} ${binary}: ${reason}): set HOBO_CUE_BIN or put cue ${CUE_VERSION} on PATH`,
+			`cue ${CUE_VERSION} not found (${source} ${binary}: ${reason}): run mise install to put cue ${CUE_VERSION} on PATH, or set HOBO_CUE_BIN`,
 		);
 	}
 	const firstLine = version.split(/\r?\n/u)[0] ?? "";
@@ -23,7 +22,7 @@ function pinned(binary: string, source: string): string {
 	return binary;
 }
 
-export function cueBinary(env: NodeJS.ProcessEnv, repoRoot: string): string {
+export function cueBinary(env: NodeJS.ProcessEnv): string {
 	const configured = env.HOBO_CUE_BIN;
 	if (configured !== undefined && configured !== "") {
 		if (!existsSync(configured)) {
@@ -31,8 +30,5 @@ export function cueBinary(env: NodeJS.ProcessEnv, repoRoot: string): string {
 		}
 		return pinned(configured, "HOBO_CUE_BIN");
 	}
-	const exe = process.platform === "win32" ? "cue.exe" : "cue";
-	const cached = join(repoRoot, ".tools", "cue", CUE_VERSION, exe);
-	if (existsSync(cached)) return pinned(cached, "the cached");
 	return pinned("cue", "PATH's");
 }

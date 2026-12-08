@@ -95,12 +95,12 @@ async function downloadCue(repoRoot: string): Promise<string> {
 		response = await fetch(url);
 	} catch (error) {
 		throw new Error(
-			`CUE ${CUE_VERSION} is not cached at ${target} and download failed (offline?). Install cue ${CUE_VERSION} on PATH or pre-cache under .tools/cue/${CUE_VERSION}/. ${String(error)}`,
+			`CUE ${CUE_VERSION} is not cached at ${target} and download failed (offline?). Run mise install to put cue ${CUE_VERSION} on PATH. ${String(error)}`,
 		);
 	}
 	if (!response.ok || !response.body) {
 		throw new Error(
-			`CUE ${CUE_VERSION} download failed (${response.status}). Cache manually at ${target} or install cue ${CUE_VERSION} on PATH.`,
+			`CUE ${CUE_VERSION} download failed (${response.status}). Run mise install to put cue ${CUE_VERSION} on PATH.`,
 		);
 	}
 

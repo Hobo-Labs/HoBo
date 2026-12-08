@@ -5,36 +5,36 @@
     {
       "name": "SweTask",
       "file": "swe_task.cue",
-      "line": 4,
+      "line": 3,
       "supported": true
     },
     {
       "name": "SweTaskReport",
       "file": "swe_task.cue",
-      "line": 10,
+      "line": 9,
       "supported": true
     },
     {
       "name": "SandboxAccessReport",
       "file": "swe_task.cue",
-      "line": 20,
+      "line": 19,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "swe_task.cue:26:2"
+          "at": "swe_task.cue:25:2"
         }
       ]
     },
     {
       "name": "SweTaskRunResult",
       "file": "swe_task.cue",
-      "line": 31,
+      "line": 30,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "swe_task.cue:26:2",
+          "at": "swe_task.cue:25:2",
           "via": "#SandboxAccessReport"
         }
       ]

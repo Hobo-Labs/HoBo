@@ -360,22 +360,22 @@
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:170:138",
+          "at": "onboarding.cue:166:138",
           "via": "#FleetReporterState"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:175:150",
+          "at": "onboarding.cue:171:150",
           "via": "#FleetReporterStatusList"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:172:35",
+          "at": "onboarding.cue:168:35",
           "via": "#FleetVerdictAllowance"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:196:33",
+          "at": "onboarding.cue:193:33",
           "via": "#RoutingSlip"
         },
         {
@@ -400,7 +400,7 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:217:42",
+          "at": "onboarding.cue:214:42",
           "via": "#RunnerRouting"
         },
         {
@@ -418,87 +418,87 @@
     {
       "name": "MachineId",
       "file": "machine_worker.cue",
-      "line": 4,
+      "line": 3,
       "supported": true
     },
     {
       "name": "MachineTime",
       "file": "machine_worker.cue",
-      "line": 5,
+      "line": 4,
       "supported": true
     },
     {
       "name": "StoredMachine",
       "file": "machine_worker.cue",
-      "line": 7,
+      "line": 6,
       "supported": true
     },
     {
       "name": "WorkerRepository",
       "file": "machine_worker.cue",
-      "line": 12,
+      "line": 11,
       "supported": true
     },
     {
       "name": "WorkerJobId",
       "file": "machine_worker.cue",
-      "line": 13,
+      "line": 12,
       "supported": true
     },
     {
       "name": "WorkerDetail",
       "file": "machine_worker.cue",
-      "line": 14,
+      "line": 13,
       "supported": true
     },
     {
       "name": "WorkerEvent",
       "file": "machine_worker.cue",
-      "line": 16,
+      "line": 15,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "machine_worker.cue:16:1"
+          "at": "machine_worker.cue:15:1"
         }
       ]
     },
     {
       "name": "MachineWorkerRecord",
       "file": "machine_worker.cue",
-      "line": 52,
+      "line": 51,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "machine_worker.cue:52:1"
+          "at": "machine_worker.cue:51:1"
         }
       ]
     },
     {
       "name": "MachineWorker",
       "file": "machine_worker.cue",
-      "line": 53,
+      "line": 52,
       "supported": false,
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:170:138",
+          "at": "onboarding.cue:166:138",
           "via": "#FleetReporterState"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:175:150",
+          "at": "onboarding.cue:171:150",
           "via": "#FleetReporterStatusList"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:172:35",
+          "at": "onboarding.cue:168:35",
           "via": "#FleetVerdictAllowance"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:196:33",
+          "at": "onboarding.cue:193:33",
           "via": "#RoutingSlip"
         },
         {
@@ -523,7 +523,7 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:217:42",
+          "at": "onboarding.cue:214:42",
           "via": "#RunnerRouting"
         },
         {
@@ -801,114 +801,114 @@
     {
       "name": "FleetVerdictReason",
       "file": "onboarding.cue",
-      "line": 155,
+      "line": 153,
       "supported": true
     },
     {
       "name": "FleetVerdictBlock",
       "file": "onboarding.cue",
-      "line": 156,
+      "line": 154,
       "supported": true
     },
     {
       "name": "FleetVerdictBlocked",
       "file": "onboarding.cue",
-      "line": 157,
+      "line": 155,
       "supported": true
     },
     {
       "name": "FleetVerdictTime",
       "file": "onboarding.cue",
-      "line": 158,
+      "line": 156,
       "supported": true
     },
     {
       "name": "FleetVerdict",
       "file": "onboarding.cue",
-      "line": 159,
+      "line": 157,
       "supported": true
     },
     {
       "name": "FleetVerdictMode",
       "file": "onboarding.cue",
-      "line": 160,
+      "line": 158,
       "supported": true
     },
     {
       "name": "FleetVerdictReport",
       "file": "onboarding.cue",
-      "line": 161,
+      "line": 159,
       "supported": true
     },
     {
       "name": "FleetReporterId",
       "file": "onboarding.cue",
-      "line": 165,
+      "line": 161,
       "supported": true
     },
     {
       "name": "FleetVerdictLabel",
       "file": "onboarding.cue",
-      "line": 166,
+      "line": 162,
       "supported": true
     },
     {
       "name": "FleetReporterEnrollment",
       "file": "onboarding.cue",
-      "line": 167,
+      "line": 163,
       "supported": true
     },
     {
       "name": "FleetReporterEnrollments",
       "file": "onboarding.cue",
-      "line": 168,
+      "line": 164,
       "supported": true
     },
     {
       "name": "FleetReporterLabelState",
       "file": "onboarding.cue",
-      "line": 169,
+      "line": 165,
       "supported": true
     },
     {
       "name": "FleetReporterState",
       "file": "onboarding.cue",
-      "line": 170,
+      "line": 166,
       "supported": false,
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:170:138"
+          "at": "onboarding.cue:166:138"
         }
       ]
     },
     {
       "name": "FleetVerdictLabelAllowance",
       "file": "onboarding.cue",
-      "line": 171,
+      "line": 167,
       "supported": true
     },
     {
       "name": "FleetVerdictAllowance",
       "file": "onboarding.cue",
-      "line": 172,
+      "line": 168,
       "supported": false,
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:172:35"
+          "at": "onboarding.cue:168:35"
         }
       ]
     },
     {
       "name": "FleetReporterStatus",
       "file": "onboarding.cue",
-      "line": 173,
+      "line": 169,
       "supported": false,
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:170:138",
+          "at": "onboarding.cue:166:138",
           "via": "#FleetReporterState"
         }
       ]
@@ -916,22 +916,22 @@
     {
       "name": "FleetVerdictAllowanceUse",
       "file": "onboarding.cue",
-      "line": 174,
+      "line": 170,
       "supported": true
     },
     {
       "name": "FleetReporterStatusList",
       "file": "onboarding.cue",
-      "line": 175,
+      "line": 171,
       "supported": false,
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:175:150"
+          "at": "onboarding.cue:171:150"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:170:138",
+          "at": "onboarding.cue:166:138",
           "via": "#FleetReporterState"
         }
       ]
@@ -939,237 +939,237 @@
     {
       "name": "RelayMcpSetupEntry",
       "file": "onboarding.cue",
-      "line": 176,
+      "line": 172,
       "supported": true
     },
     {
       "name": "RelayMcpSetupStatus",
       "file": "onboarding.cue",
-      "line": 177,
+      "line": 173,
       "supported": true
     },
     {
       "name": "RelayMcpSetupResult",
       "file": "onboarding.cue",
-      "line": 178,
+      "line": 174,
       "supported": true
     },
     {
       "name": "RoutingSlipTime",
       "file": "onboarding.cue",
-      "line": 185,
+      "line": 181,
       "supported": true
     },
     {
       "name": "RunnerRoutingLabel",
       "file": "onboarding.cue",
-      "line": 189,
+      "line": 185,
       "supported": true
     },
     {
       "name": "RoutingSlipClass",
       "file": "onboarding.cue",
-      "line": 190,
+      "line": 186,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "onboarding.cue:190:1"
+          "at": "onboarding.cue:186:1"
         }
       ]
     },
     {
       "name": "RoutingSlipRelay",
       "file": "onboarding.cue",
-      "line": 191,
+      "line": 187,
       "supported": true
     },
     {
       "name": "RoutingSlip",
       "file": "onboarding.cue",
-      "line": 192,
+      "line": 189,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:196:33"
+          "at": "onboarding.cue:193:33"
         }
       ]
     },
     {
       "name": "RunnerRoutingPool",
       "file": "onboarding.cue",
-      "line": 203,
+      "line": 200,
       "supported": true
     },
     {
       "name": "RunnerRouting",
       "file": "onboarding.cue",
-      "line": 204,
+      "line": 201,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:217:42"
+          "at": "onboarding.cue:214:42"
         }
       ]
     },
     {
       "name": "RelayCacheJobKey",
       "file": "onboarding.cue",
-      "line": 227,
+      "line": 224,
       "supported": true
     },
     {
       "name": "RelayCacheLeaseId",
       "file": "onboarding.cue",
-      "line": 228,
+      "line": 225,
       "supported": true
     },
     {
       "name": "RelayCacheIntent",
       "file": "onboarding.cue",
-      "line": 229,
+      "line": 226,
       "supported": true
     },
     {
       "name": "RelayCacheLease",
       "file": "onboarding.cue",
-      "line": 230,
+      "line": 227,
       "supported": true
     },
     {
       "name": "RelayCacheAssignment",
       "file": "onboarding.cue",
-      "line": 231,
+      "line": 228,
       "supported": true
     },
     {
       "name": "RelayCacheJob",
       "file": "onboarding.cue",
-      "line": 232,
+      "line": 229,
       "supported": true
     },
     {
       "name": "RelayCacheInflightEntry",
       "file": "onboarding.cue",
-      "line": 243,
+      "line": 240,
       "supported": true
     },
     {
       "name": "RelayCacheInflight",
       "file": "onboarding.cue",
-      "line": 244,
+      "line": 241,
       "supported": true
     },
     {
       "name": "RelayCachePending",
       "file": "onboarding.cue",
-      "line": 245,
+      "line": 242,
       "supported": true
     },
     {
       "name": "RelayCacheDelivery",
       "file": "onboarding.cue",
-      "line": 246,
+      "line": 243,
       "supported": true
     },
     {
       "name": "RelayCacheSandboxEgress",
       "file": "onboarding.cue",
-      "line": 247,
+      "line": 244,
       "supported": true
     },
     {
       "name": "RelayCacheAccountId",
       "file": "onboarding.cue",
-      "line": 248,
+      "line": 245,
       "supported": true
     },
     {
       "name": "RelayCacheWebhookScan",
       "file": "onboarding.cue",
-      "line": 249,
+      "line": 246,
       "supported": true
     },
     {
       "name": "RelayCacheQueuedCursor",
       "file": "onboarding.cue",
-      "line": 250,
+      "line": 247,
       "supported": true
     },
     {
       "name": "RelayCacheQueuedScan",
       "file": "onboarding.cue",
-      "line": 251,
+      "line": 248,
       "supported": true
     },
     {
       "name": "RelayCacheSealed",
       "file": "onboarding.cue",
-      "line": 254,
+      "line": 251,
       "supported": true
     },
     {
       "name": "RelayCacheOAuthState",
       "file": "onboarding.cue",
-      "line": 257,
+      "line": 254,
       "supported": true
     },
     {
       "name": "RelayCacheOAuthSession",
       "file": "onboarding.cue",
-      "line": 258,
+      "line": 255,
       "supported": true
     },
     {
       "name": "RelayCacheOwnerSession",
       "file": "onboarding.cue",
-      "line": 259,
+      "line": 256,
       "supported": true
     },
     {
       "name": "RelayCacheAppState",
       "file": "onboarding.cue",
-      "line": 260,
+      "line": 257,
       "supported": true
     },
     {
       "name": "RelayCacheVerifiedInstallations",
       "file": "onboarding.cue",
-      "line": 261,
+      "line": 258,
       "supported": true
     },
     {
       "name": "RelayCacheProxyMeter",
       "file": "onboarding.cue",
-      "line": 262,
+      "line": 259,
       "supported": true
     },
     {
       "name": "Onboarding",
       "file": "onboarding.cue",
-      "line": 263,
+      "line": 260,
       "supported": false,
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:170:138",
+          "at": "onboarding.cue:166:138",
           "via": "#FleetReporterState"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:175:150",
+          "at": "onboarding.cue:171:150",
           "via": "#FleetReporterStatusList"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:172:35",
+          "at": "onboarding.cue:168:35",
           "via": "#FleetVerdictAllowance"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:196:33",
+          "at": "onboarding.cue:193:33",
           "via": "#RoutingSlip"
         },
         {
@@ -1194,7 +1194,7 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:217:42",
+          "at": "onboarding.cue:214:42",
           "via": "#RunnerRouting"
         },
         {
@@ -1289,22 +1289,22 @@
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:170:138",
+          "at": "onboarding.cue:166:138",
           "via": "#FleetReporterState"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:175:150",
+          "at": "onboarding.cue:171:150",
           "via": "#FleetReporterStatusList"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:172:35",
+          "at": "onboarding.cue:168:35",
           "via": "#FleetVerdictAllowance"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:196:33",
+          "at": "onboarding.cue:193:33",
           "via": "#RoutingSlip"
         },
         {
@@ -1329,7 +1329,7 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:217:42",
+          "at": "onboarding.cue:214:42",
           "via": "#RunnerRouting"
         },
         {
@@ -1412,22 +1412,22 @@
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:170:138",
+          "at": "onboarding.cue:166:138",
           "via": "#FleetReporterState"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:175:150",
+          "at": "onboarding.cue:171:150",
           "via": "#FleetReporterStatusList"
         },
         {
           "construct": "pattern-label",
-          "at": "onboarding.cue:172:35",
+          "at": "onboarding.cue:168:35",
           "via": "#FleetVerdictAllowance"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:196:33",
+          "at": "onboarding.cue:193:33",
           "via": "#RoutingSlip"
         },
         {
@@ -1452,7 +1452,7 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "onboarding.cue:217:42",
+          "at": "onboarding.cue:214:42",
           "via": "#RunnerRouting"
         },
         {

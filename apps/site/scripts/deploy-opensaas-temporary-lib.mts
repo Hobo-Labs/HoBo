@@ -3,7 +3,10 @@ import { access } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { parseWranglerTemporaryOutput } from "../../../packages/providers/cloud/cloudflare/src/wrangler-temporary.ts";
+import {
+	CF_CLI_VERSION,
+	parseCfTemporaryOutput,
+} from "../../../packages/providers/cloud/cloudflare/src/cf-temporary.ts";
 import { resolveWaspRoot } from "@hobo/bindles-wasp";
 import {
 	provisionAnonOpenSaasServer,
@@ -15,6 +18,7 @@ const REPO_ROOT = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
 	"../../..",
 );
+const OPENSAAS_CLIENT_BUILD = ".wasp/out/web-app/build";
 
 export type OpenSaasTemporaryDeployResult = {
 	readonly ok: true;
@@ -71,7 +75,8 @@ async function ensureClientBuild(
 ): Promise<void> {
 	const clientBuild = path.join(
 		waspAbsRoot,
-		".wasp/out/web-app/build/index.html",
+		OPENSAAS_CLIENT_BUILD,
+		"index.html",
 	);
 	if (!force) {
 		try {
@@ -121,7 +126,7 @@ async function ensureClientBuild(
 
 export async function deployOpenSaasTemporaryClient(input: {
 	readonly root: string;
-	readonly wranglerBin?: string;
+	readonly cfBin?: string;
 	readonly skipBuild?: boolean;
 	readonly mockDatabase?: boolean;
 	readonly mockServer?: boolean;
@@ -159,23 +164,28 @@ export async function deployOpenSaasTemporaryClient(input: {
 	if (!input.skipBuild || forceClientRebuild) {
 		await ensureClientBuild(waspAbsRoot, env, forceClientRebuild);
 	} else {
-		await access(path.join(waspAbsRoot, ".wasp/out/web-app/build/index.html"));
+		await access(path.join(waspAbsRoot, OPENSAAS_CLIENT_BUILD, "index.html"));
 	}
 
-	const bin = input.wranglerBin ?? "npx";
+	const bin = input.cfBin ?? "npx";
+	const deployArgs = [
+		"deploy",
+		OPENSAAS_CLIENT_BUILD,
+		"--temporary-account",
+	];
 	const args =
 		bin === "npx"
-			? ["--yes", "wrangler@4.102.0", "deploy", "--temporary"]
-			: ["deploy", "--temporary"];
+			? ["--yes", `cf@${CF_CLI_VERSION}`, ...deployArgs]
+			: deployArgs;
 	const result = await run(bin, args, waspAbsRoot, env);
 	if (result.code !== 0) {
 		throw new Error(
 			result.stderr.trim() ||
 				result.stdout.trim() ||
-				"wrangler deploy --temporary failed for OpenSaaS",
+				"cf deploy --temporary-account failed for OpenSaaS",
 		);
 	}
-	const parsed = parseWranglerTemporaryOutput(result.stdout, result.stderr);
+	const parsed = parseCfTemporaryOutput(result.stdout, result.stderr);
 
 	return {
 		ok: true,

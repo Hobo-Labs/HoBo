@@ -109,7 +109,7 @@
     {
       "name": "SlotBindingRefusalRecord",
       "file": "capability_slot.cue",
-      "line": 40,
+      "line": 41,
       "supported": true
     },
     {
@@ -338,82 +338,82 @@
     {
       "name": "ResourceOfferingRecord",
       "file": "offering_resolution.cue",
-      "line": 4,
+      "line": 3,
       "supported": true
     },
     {
       "name": "ResourceOfferingProfileRecord",
       "file": "offering_resolution.cue",
-      "line": 11,
+      "line": 10,
       "supported": true
     },
     {
       "name": "ResourceOfferingRequestRecord",
       "file": "offering_resolution.cue",
-      "line": 17,
+      "line": 16,
       "supported": true
     },
     {
       "name": "ResourceOfferingMatchRecord",
       "file": "offering_resolution.cue",
-      "line": 22,
+      "line": 21,
       "supported": true
     },
     {
       "name": "ResourceOfferingResolveResultRecord",
       "file": "offering_resolution.cue",
-      "line": 30,
+      "line": 29,
       "supported": true
     },
     {
       "name": "StationOfferingRegistrationRecord",
       "file": "offering_resolution.cue",
-      "line": 39,
+      "line": 38,
       "supported": true
     },
     {
       "name": "DeploymentPhase",
       "file": "phase.cue",
-      "line": 4,
+      "line": 3,
       "supported": true
     },
     {
       "name": "PhaseScopedCapability",
       "file": "phase.cue",
-      "line": 6,
+      "line": 5,
       "supported": true
     },
     {
       "name": "PhaseScopeRecord",
       "file": "phase.cue",
-      "line": 8,
+      "line": 7,
       "supported": true
     },
     {
       "name": "PhaseScopedCapabilityRecord",
       "file": "phase.cue",
-      "line": 13,
+      "line": 12,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "phase.cue:16:2"
+          "at": "phase.cue:15:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "phase.cue:19:2"
+          "at": "phase.cue:18:2"
         }
       ]
     },
     {
       "name": "PhaseViolationRecord",
       "file": "phase.cue",
-      "line": 24,
+      "line": 23,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "phase.cue:28:37"
+          "at": "phase.cue:27:37"
         }
       ]
     },
@@ -564,61 +564,61 @@
     {
       "name": "SqlIdentifier",
       "file": "schema_ir.cue",
-      "line": 6,
+      "line": 5,
       "supported": true
     },
     {
       "name": "SqlTypeToken",
       "file": "schema_ir.cue",
-      "line": 8,
+      "line": 7,
       "supported": true
     },
     {
       "name": "SchemaColumnRecord",
       "file": "schema_ir.cue",
-      "line": 10,
+      "line": 9,
       "supported": true
     },
     {
       "name": "SchemaIndexRecord",
       "file": "schema_ir.cue",
-      "line": 19,
+      "line": 18,
       "supported": true
     },
     {
       "name": "SchemaTableRecord",
       "file": "schema_ir.cue",
-      "line": 25,
+      "line": 24,
       "supported": true
     },
     {
       "name": "SchemaIrRecord",
       "file": "schema_ir.cue",
-      "line": 31,
+      "line": 30,
       "supported": true
     },
     {
       "name": "MigrationPhaseName",
       "file": "schema_ir.cue",
-      "line": 37,
+      "line": 36,
       "supported": true
     },
     {
       "name": "MigrationStepKind",
       "file": "schema_ir.cue",
-      "line": 39,
+      "line": 38,
       "supported": true
     },
     {
       "name": "MigrationStepRecord",
       "file": "schema_ir.cue",
-      "line": 42,
+      "line": 41,
       "supported": true
     },
     {
       "name": "MigrationPlanRecord",
       "file": "schema_ir.cue",
-      "line": 51,
+      "line": 50,
       "supported": true
     },
     {
@@ -935,65 +935,65 @@
     {
       "name": "EphemeralKey",
       "file": "ephemeral_state.cue",
-      "line": 4,
+      "line": 3,
       "supported": true
     },
     {
       "name": "EphemeralVersion",
       "file": "ephemeral_state.cue",
-      "line": 5,
+      "line": 4,
       "supported": true
     },
     {
       "name": "EphemeralTtlMs",
       "file": "ephemeral_state.cue",
-      "line": 6,
+      "line": 5,
       "supported": true
     },
     {
       "name": "EphemeralEntry",
       "file": "ephemeral_state.cue",
-      "line": 8,
+      "line": 7,
       "supported": true
     },
     {
       "name": "EphemeralLockLease",
       "file": "ephemeral_state.cue",
-      "line": 15,
+      "line": 14,
       "supported": true
     },
     {
       "name": "EphemeralRingEntry",
       "file": "ephemeral_state.cue",
-      "line": 21,
+      "line": 20,
       "supported": true
     },
     {
       "name": "EphemeralRingRead",
       "file": "ephemeral_state.cue",
-      "line": 27,
+      "line": 26,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "ephemeral_state.cue:30:23"
+          "at": "ephemeral_state.cue:29:20"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "ephemeral_state.cue:31:24"
+          "at": "ephemeral_state.cue:30:24"
         }
       ]
     },
     {
       "name": "EphemeralCommandCost",
       "file": "ephemeral_state.cue",
-      "line": 35,
+      "line": 34,
       "supported": true
     },
     {
       "name": "EphemeralCommandUsage",
       "file": "ephemeral_state.cue",
-      "line": 40,
+      "line": 39,
       "supported": true
     },
     {
@@ -1016,7 +1016,7 @@
       "unsupported": [
         {
           "construct": "bytes",
-          "at": "event_envelope.cue:24:9"
+          "at": "event_envelope.cue:24:19"
         }
       ]
     },
@@ -1425,55 +1425,55 @@
     {
       "name": "DeliveryGuarantee",
       "file": "messaging_port.cue",
-      "line": 4,
+      "line": 3,
       "supported": true
     },
     {
       "name": "ActorPlacementMode",
       "file": "messaging_port.cue",
-      "line": 6,
+      "line": 5,
       "supported": true
     },
     {
       "name": "TopicSpec",
       "file": "messaging_port.cue",
-      "line": 8,
+      "line": 7,
       "supported": true
     },
     {
       "name": "SubscriptionSpec",
       "file": "messaging_port.cue",
-      "line": 18,
+      "line": 17,
       "supported": true
     },
     {
       "name": "MessagingSpec",
       "file": "messaging_port.cue",
-      "line": 28,
+      "line": 27,
       "supported": true
     },
     {
       "name": "PublishRequest",
       "file": "messaging_port.cue",
-      "line": 36,
+      "line": 35,
       "supported": true
     },
     {
       "name": "PublishedMessage",
       "file": "messaging_port.cue",
-      "line": 46,
+      "line": 45,
       "supported": true
     },
     {
       "name": "ConsumedMessage",
       "file": "messaging_port.cue",
-      "line": 55,
+      "line": 54,
       "supported": true
     },
     {
       "name": "MessagingEventRecord",
       "file": "messaging_port.cue",
-      "line": 66,
+      "line": 65,
       "supported": true
     }
   ]

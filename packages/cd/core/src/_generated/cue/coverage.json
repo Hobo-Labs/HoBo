@@ -164,31 +164,31 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "failover.cue:67:2"
+          "at": "failover.cue:68:2"
         }
       ]
     },
     {
       "name": "RebalanceMoveRecord",
       "file": "failover.cue",
-      "line": 72,
+      "line": 73,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "failover.cue:74:20"
+          "at": "failover.cue:75:20"
         }
       ]
     },
     {
       "name": "RebalanceRecord",
       "file": "failover.cue",
-      "line": 77,
+      "line": 78,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "failover.cue:74:20",
+          "at": "failover.cue:75:20",
           "via": "#RebalanceMoveRecord"
         }
       ]
@@ -196,16 +196,16 @@
     {
       "name": "FailoverBody",
       "file": "failover.cue",
-      "line": 91,
+      "line": 92,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "failover.cue:103:2"
+          "at": "failover.cue:104:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "failover.cue:107:2"
+          "at": "failover.cue:109:2"
         },
         {
           "construct": "if-comprehension",
@@ -214,7 +214,7 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "failover.cue:67:2",
+          "at": "failover.cue:68:2",
           "via": "#FailoverRecord"
         }
       ]
@@ -222,12 +222,12 @@
     {
       "name": "RebalanceRequestedBody",
       "file": "failover.cue",
-      "line": 113,
+      "line": 115,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "failover.cue:74:20",
+          "at": "failover.cue:75:20",
           "via": "#RebalanceMoveRecord"
         }
       ]
@@ -1588,7 +1588,7 @@
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "windows.cue:52:2"
+          "at": "windows.cue:53:2"
         },
         {
           "construct": "pattern-label",
@@ -1610,7 +1610,7 @@
     {
       "name": "ChangeWindow",
       "file": "windows.cue",
-      "line": 57,
+      "line": 58,
       "supported": false,
       "unsupported": [
         {
@@ -1620,7 +1620,7 @@
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "windows.cue:52:2",
+          "at": "windows.cue:53:2",
           "via": "#ChangeWindowRecord"
         },
         {
@@ -1643,13 +1643,13 @@
     {
       "name": "WindowOverrideRecord",
       "file": "windows.cue",
-      "line": 59,
+      "line": 60,
       "supported": true
     },
     {
       "name": "WindowOverride",
       "file": "windows.cue",
-      "line": 68,
+      "line": 69,
       "supported": true
     },
     {
@@ -2135,63 +2135,63 @@
     {
       "name": "Sensitivity",
       "file": "verification.cue",
-      "line": 36,
+      "line": 37,
       "supported": true
     },
     {
       "name": "VerificationVerdict",
       "file": "verification.cue",
-      "line": 37,
+      "line": 38,
       "supported": true
     },
     {
       "name": "HealthQueryRecord",
       "file": "verification.cue",
-      "line": 39,
+      "line": 40,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "verification.cue:40:2"
+          "at": "verification.cue:41:2"
         },
         {
           "construct": "embedding:binaryexpr",
-          "at": "verification.cue:42:2"
+          "at": "verification.cue:43:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:50:2"
+          "at": "verification.cue:51:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:53:2"
+          "at": "verification.cue:54:2"
         }
       ]
     },
     {
       "name": "ThresholdCheckRecord",
       "file": "verification.cue",
-      "line": 58,
+      "line": 59,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "verification.cue:40:2",
+          "at": "verification.cue:41:2",
           "via": "#HealthQueryRecord"
         },
         {
           "construct": "embedding:binaryexpr",
-          "at": "verification.cue:42:2",
+          "at": "verification.cue:43:2",
           "via": "#HealthQueryRecord"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:50:2",
+          "at": "verification.cue:51:2",
           "via": "#HealthQueryRecord"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:53:2",
+          "at": "verification.cue:54:2",
           "via": "#HealthQueryRecord"
         }
       ]
@@ -2199,31 +2199,31 @@
     {
       "name": "ComparisonCheckRecord",
       "file": "verification.cue",
-      "line": 65,
+      "line": 66,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:70:2"
+          "at": "verification.cue:71:2"
         },
         {
           "construct": "hidden-field",
-          "at": "verification.cue:40:2",
+          "at": "verification.cue:41:2",
           "via": "#HealthQueryRecord"
         },
         {
           "construct": "embedding:binaryexpr",
-          "at": "verification.cue:42:2",
+          "at": "verification.cue:43:2",
           "via": "#HealthQueryRecord"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:50:2",
+          "at": "verification.cue:51:2",
           "via": "#HealthQueryRecord"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:53:2",
+          "at": "verification.cue:54:2",
           "via": "#HealthQueryRecord"
         }
       ]
@@ -2231,25 +2231,21 @@
     {
       "name": "ProbeCheckRecord",
       "file": "verification.cue",
-      "line": 75,
+      "line": 76,
       "supported": true
     },
     {
       "name": "SuiteCheckRecord",
       "file": "verification.cue",
-      "line": 84,
+      "line": 85,
       "supported": true
     },
     {
       "name": "VerificationSpecRecord",
       "file": "verification.cue",
-      "line": 87,
+      "line": 88,
       "supported": false,
       "unsupported": [
-        {
-          "construct": "hidden-field",
-          "at": "verification.cue:98:2"
-        },
         {
           "construct": "hidden-field",
           "at": "verification.cue:99:2"
@@ -2263,7 +2259,7 @@
           "at": "verification.cue:101:2"
         },
         {
-          "construct": "if-comprehension",
+          "construct": "hidden-field",
           "at": "verification.cue:102:2"
         },
         {
@@ -2279,48 +2275,52 @@
           "at": "verification.cue:105:2"
         },
         {
-          "construct": "hidden-field",
-          "at": "verification.cue:109:2"
-        },
-        {
-          "construct": "hidden-field",
-          "at": "verification.cue:112:2"
-        },
-        {
-          "construct": "hidden-field",
-          "at": "verification.cue:113:2"
-        },
-        {
           "construct": "if-comprehension",
+          "at": "verification.cue:106:2"
+        },
+        {
+          "construct": "hidden-field",
+          "at": "verification.cue:111:2"
+        },
+        {
+          "construct": "hidden-field",
+          "at": "verification.cue:114:2"
+        },
+        {
+          "construct": "hidden-field",
           "at": "verification.cue:115:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:122:2"
+          "at": "verification.cue:117:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:70:2",
+          "at": "verification.cue:124:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "verification.cue:71:2",
           "via": "#ComparisonCheckRecord"
         },
         {
           "construct": "hidden-field",
-          "at": "verification.cue:40:2",
+          "at": "verification.cue:41:2",
           "via": "#HealthQueryRecord"
         },
         {
           "construct": "embedding:binaryexpr",
-          "at": "verification.cue:42:2",
+          "at": "verification.cue:43:2",
           "via": "#HealthQueryRecord"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:50:2",
+          "at": "verification.cue:51:2",
           "via": "#HealthQueryRecord"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:53:2",
+          "at": "verification.cue:54:2",
           "via": "#HealthQueryRecord"
         }
       ]
@@ -2328,37 +2328,37 @@
     {
       "name": "CheckOutcomeRecord",
       "file": "verification.cue",
-      "line": 130,
+      "line": 132,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:138:2"
+          "at": "verification.cue:140:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:141:2"
+          "at": "verification.cue:143:2"
         }
       ]
     },
     {
       "name": "VerificationResultRecord",
       "file": "verification.cue",
-      "line": 148,
+      "line": 150,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:157:2"
+          "at": "verification.cue:159:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:138:2",
+          "at": "verification.cue:140:2",
           "via": "#CheckOutcomeRecord"
         },
         {
           "construct": "if-comprehension",
-          "at": "verification.cue:141:2",
+          "at": "verification.cue:143:2",
           "via": "#CheckOutcomeRecord"
         }
       ]
@@ -2366,13 +2366,13 @@
     {
       "name": "EvidenceObservationRecord",
       "file": "verification.cue",
-      "line": 163,
+      "line": 165,
       "supported": true
     },
     {
       "name": "VerificationStarted",
       "file": "verification.cue",
-      "line": 174,
+      "line": 176,
       "supported": true
     }
   ]

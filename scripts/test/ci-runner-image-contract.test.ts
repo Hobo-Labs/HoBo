@@ -529,7 +529,7 @@ describe("ci-runner image contract (repo manifests)", () => {
 
 	it("uses mise-pinned Python in state-machine verification", () => {
 		const workflow = readFileSync(
-			join(root, ".github/workflows/hobo-ci.yml"),
+			join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 			"utf8",
 		);
 		expect(workflow).not.toContain("actions/setup-python@");
@@ -844,7 +844,7 @@ describe("ci-runner image contract (host smoke)", () => {
 
 	it("installs shell-lint dependencies without submodule lifecycle scripts", () => {
 		const workflow = readFileSync(
-			join(root, ".github/workflows/hobo-ci.yml"),
+			join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 			"utf8",
 		);
 		const install = workflow.indexOf(

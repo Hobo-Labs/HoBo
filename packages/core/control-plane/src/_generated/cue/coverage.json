@@ -22,11 +22,11 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:14:31"
+          "at": "hosting_planning.cue:14:41"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:21:32"
+          "at": "hosting_planning.cue:21:41"
         }
       ]
     },
@@ -38,7 +38,7 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:29:28"
+          "at": "hosting_planning.cue:29:29"
         }
       ]
     },
@@ -50,11 +50,11 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:45:32"
+          "at": "hosting_planning.cue:45:37"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:55:33",
+          "at": "hosting_planning.cue:55:37",
           "via": "#HostingChargeComponent"
         }
       ]
@@ -67,7 +67,7 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:55:33"
+          "at": "hosting_planning.cue:55:37"
         }
       ]
     },
@@ -79,7 +79,7 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:61:34"
+          "at": "hosting_planning.cue:61:37"
         }
       ]
     },
@@ -103,35 +103,35 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:83:32"
+          "at": "hosting_planning.cue:83:39"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:83:41"
+          "at": "hosting_planning.cue:83:48"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:14:31",
+          "at": "hosting_planning.cue:14:41",
           "via": "#HostingBudgetSnapshot"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:21:32",
+          "at": "hosting_planning.cue:21:41",
           "via": "#HostingBudgetSnapshot"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:45:32",
+          "at": "hosting_planning.cue:45:37",
           "via": "#HostingPriceQuote"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:29:28",
+          "at": "hosting_planning.cue:29:29",
           "via": "#HostingUsageBound"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:55:33",
+          "at": "hosting_planning.cue:55:37",
           "via": "#HostingChargeComponent"
         }
       ]
@@ -144,11 +144,11 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:99:34"
+          "at": "hosting_planning.cue:99:47"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:61:34",
+          "at": "hosting_planning.cue:61:37",
           "via": "#HostingProviderCharge"
         }
       ]
@@ -165,47 +165,47 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:83:32",
+          "at": "hosting_planning.cue:83:39",
           "via": "#HostingPlanningInput"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:83:41",
+          "at": "hosting_planning.cue:83:48",
           "via": "#HostingPlanningInput"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:99:34",
+          "at": "hosting_planning.cue:99:47",
           "via": "#HostingResourceCommitment"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:14:31",
+          "at": "hosting_planning.cue:14:41",
           "via": "#HostingBudgetSnapshot"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:21:32",
+          "at": "hosting_planning.cue:21:41",
           "via": "#HostingBudgetSnapshot"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:45:32",
+          "at": "hosting_planning.cue:45:37",
           "via": "#HostingPriceQuote"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:29:28",
+          "at": "hosting_planning.cue:29:29",
           "via": "#HostingUsageBound"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:61:34",
+          "at": "hosting_planning.cue:61:37",
           "via": "#HostingProviderCharge"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_planning.cue:55:33",
+          "at": "hosting_planning.cue:55:37",
           "via": "#HostingChargeComponent"
         }
       ]

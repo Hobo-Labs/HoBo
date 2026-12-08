@@ -47,37 +47,37 @@
     {
       "name": "EquivalenceMapping",
       "file": "provider_cloudflare.cue",
-      "line": 6,
+      "line": 5,
       "supported": true
     },
     {
       "name": "CapabilityManifestIndex",
       "file": "provider_cloudflare.cue",
-      "line": 14,
+      "line": 13,
       "supported": true
     },
     {
       "name": "HelloBindleResource",
       "file": "provider_cloudflare.cue",
-      "line": 20,
+      "line": 19,
       "supported": true
     },
     {
       "name": "HelloBindlePlan",
       "file": "provider_cloudflare.cue",
-      "line": 27,
+      "line": 26,
       "supported": true
     },
     {
       "name": "PublishedManifest",
       "file": "provider_cloudflare.cue",
-      "line": 35,
+      "line": 34,
       "supported": true
     },
     {
       "name": "EquivalenceClass",
       "file": "provider_cloudflare.cue",
-      "line": 49,
+      "line": 48,
       "supported": true
     }
   ]

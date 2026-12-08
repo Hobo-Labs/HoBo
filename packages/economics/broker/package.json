@@ -21,10 +21,10 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts && tsc --noEmit -p tsconfig.iac-tests.json",
-		"test": "vitest run",
+		"test": "vitest run --config ../../../vitest.config.ts",
 		"test:oracles": "node --experimental-strip-types ../../../scripts/ci/check-oracles.mts --package . --source src/budget-signal-admission.ts --config vitest.oracle.config.ts --pool forks --contexts 2",
-		"test:contract:consumer": "vitest run contracts/consumer",
-		"test:contract:provider": "vitest run contracts/provider"
+		"test:contract:consumer": "vitest run --config ../../../vitest.config.ts contracts/consumer",
+		"test:contract:provider": "vitest run --config ../../../vitest.config.ts contracts/provider"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
@@ -50,7 +50,7 @@
 		"@types/node": "^22.15.29",
 		"@types/pg": "8.15.5",
 		"fast-check": "^4.3.0",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	},
 	"description": "The HoBo Broker: policy-governed brokering of Bindle/Camp/Yard/Junction placements across providers, wrapping the policy (OPA-shaped), contract (Gatekeeper/PACT), billing, delivery (Argo-shaped), and connector-registry planes."
 }

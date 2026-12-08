@@ -202,25 +202,25 @@
     {
       "name": "AgentDocCapability",
       "file": "agent_docs.cue",
-      "line": 4,
+      "line": 3,
       "supported": true
     },
     {
       "name": "AgentDocEntry",
       "file": "agent_docs.cue",
-      "line": 10,
+      "line": 9,
       "supported": true
     },
     {
       "name": "AgentDocsManifest",
       "file": "agent_docs.cue",
-      "line": 19,
+      "line": 18,
       "supported": true
     },
     {
       "name": "AgentDocsArtifact",
       "file": "agent_docs.cue",
-      "line": 28,
+      "line": 27,
       "supported": true
     },
     {

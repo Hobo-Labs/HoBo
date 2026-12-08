@@ -5,97 +5,97 @@
     {
       "name": "PlacementNonblank",
       "file": "yard_placement.cue",
-      "line": 4,
+      "line": 3,
       "supported": true
     },
     {
       "name": "CampNonblank",
       "file": "yard_placement.cue",
-      "line": 5,
+      "line": 4,
       "supported": true
     },
     {
       "name": "YardIdNonblank",
       "file": "yard_placement.cue",
-      "line": 6,
+      "line": 5,
       "supported": true
     },
     {
       "name": "U64",
       "file": "yard_placement.cue",
-      "line": 7,
+      "line": 6,
       "supported": true
     },
     {
       "name": "PlacementLabelEntry",
       "file": "yard_placement.cue",
-      "line": 9,
+      "line": 8,
       "supported": true
     },
     {
       "name": "CampPlacementLayout",
       "file": "yard_placement.cue",
-      "line": 14,
+      "line": 13,
       "supported": true
     },
     {
       "name": "YardShape",
       "file": "yard_placement.cue",
-      "line": 24,
+      "line": 23,
       "supported": true
     },
     {
       "name": "YardPlacementRequest",
       "file": "yard_placement.cue",
-      "line": 39,
+      "line": 38,
       "supported": true
     },
     {
       "name": "BindleRequirements",
       "file": "yard_placement.cue",
-      "line": 52,
+      "line": 51,
       "supported": true
     },
     {
       "name": "YardResourceRequest",
       "file": "yard_placement.cue",
-      "line": 59,
+      "line": 58,
       "supported": true
     },
     {
       "name": "CampPlacementInput",
       "file": "yard_placement.cue",
-      "line": 66,
+      "line": 65,
       "supported": true
     },
     {
       "name": "YardInstanceRegistration",
       "file": "yard_placement.cue",
-      "line": 75,
+      "line": 74,
       "supported": true
     },
     {
       "name": "YardInventorySnapshot",
       "file": "yard_placement.cue",
-      "line": 85,
+      "line": 84,
       "supported": true
     },
     {
       "name": "YardRuntimeRegistration",
       "file": "yard_placement.cue",
-      "line": 93,
+      "line": 92,
       "supported": true
     },
     {
       "name": "BindleDeploymentRequest",
       "file": "yard_placement.cue",
-      "line": 104,
+      "line": 103,
       "supported": true
     },
     {
       "name": "YardPlacementReceipt",
       "file": "yard_placement.cue",
-      "line": 120,
+      "line": 119,
       "supported": true
     },
     {
@@ -312,7 +312,7 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:179:2"
+          "at": "broker.cue:180:2"
         },
         {
           "construct": "if-comprehension",
@@ -324,13 +324,13 @@
     {
       "name": "PlacementDecision",
       "file": "broker.cue",
-      "line": 184,
+      "line": 185,
       "supported": true
     },
     {
       "name": "ResolutionReceipt",
       "file": "broker.cue",
-      "line": 194,
+      "line": 195,
       "supported": false,
       "unsupported": [
         {
@@ -340,7 +340,7 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:179:2",
+          "at": "broker.cue:180:2",
           "via": "#GuestResolutionEvidence"
         },
         {
@@ -353,54 +353,54 @@
     {
       "name": "RejectionPlane",
       "file": "broker.cue",
-      "line": 210,
+      "line": 211,
       "supported": true
     },
     {
       "name": "RejectionReason",
       "file": "broker.cue",
-      "line": 212,
+      "line": 213,
       "supported": true
     },
     {
       "name": "ResolutionRejection",
       "file": "broker.cue",
-      "line": 218,
+      "line": 219,
       "supported": true
     },
     {
       "name": "BrokerEnvironment",
       "file": "broker.cue",
-      "line": 228,
+      "line": 229,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:234:2"
+          "at": "broker.cue:235:2"
         }
       ]
     },
     {
       "name": "ResolutionSignature",
       "file": "broker.cue",
-      "line": 240,
+      "line": 241,
       "supported": true
     },
     {
       "name": "ScaleDirection",
       "file": "broker.cue",
-      "line": 247,
+      "line": 248,
       "supported": true
     },
     {
       "name": "ScaleDirective",
       "file": "broker.cue",
-      "line": 249,
+      "line": 250,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:254:2"
+          "at": "broker.cue:255:2"
         }
       ]
     },

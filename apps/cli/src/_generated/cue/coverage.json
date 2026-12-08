@@ -182,7 +182,7 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_credential_scope.cue:21:22"
+          "at": "hosting_credential_scope.cue:21:27"
         }
       ]
     },
@@ -200,19 +200,19 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_credential_scope.cue:38:20"
+          "at": "hosting_credential_scope.cue:38:23"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_credential_scope.cue:39:21"
+          "at": "hosting_credential_scope.cue:39:23"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_credential_scope.cue:39:35"
+          "at": "hosting_credential_scope.cue:39:37"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_credential_scope.cue:21:22",
+          "at": "hosting_credential_scope.cue:21:27",
           "via": "#HostingCredentialScopeBinding"
         }
       ]
@@ -225,22 +225,22 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_credential_scope.cue:38:20",
+          "at": "hosting_credential_scope.cue:38:23",
           "via": "#HostingCredentialScopeClaims"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_credential_scope.cue:39:21",
+          "at": "hosting_credential_scope.cue:39:23",
           "via": "#HostingCredentialScopeClaims"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_credential_scope.cue:39:35",
+          "at": "hosting_credential_scope.cue:39:37",
           "via": "#HostingCredentialScopeClaims"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_credential_scope.cue:21:22",
+          "at": "hosting_credential_scope.cue:21:27",
           "via": "#HostingCredentialScopeBinding"
         }
       ]
@@ -253,7 +253,7 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_credential_scope.cue:54:21"
+          "at": "hosting_credential_scope.cue:54:23"
         }
       ]
     },

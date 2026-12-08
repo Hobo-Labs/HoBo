@@ -5,91 +5,91 @@
     {
       "name": "ApiBaseUrl",
       "file": "kube_fleet.cue",
-      "line": 4,
+      "line": 3,
       "supported": true
     },
     {
       "name": "K8sLabel",
       "file": "kube_fleet.cue",
-      "line": 6,
+      "line": 5,
       "supported": true
     },
     {
       "name": "K8sName",
       "file": "kube_fleet.cue",
-      "line": 8,
+      "line": 7,
       "supported": true
     },
     {
       "name": "HubKind",
       "file": "kube_fleet.cue",
-      "line": 10,
+      "line": 9,
       "supported": true
     },
     {
       "name": "KubeAuth",
       "file": "kube_fleet.cue",
-      "line": 11,
+      "line": 10,
       "supported": true
     },
     {
       "name": "DepartureAction",
       "file": "kube_fleet.cue",
-      "line": 13,
+      "line": 12,
       "supported": true
     },
     {
       "name": "CampId",
       "file": "kube_fleet.cue",
-      "line": 15,
+      "line": 14,
       "supported": true
     },
     {
       "name": "KubeHubRecord",
       "file": "kube_fleet.cue",
-      "line": 17,
+      "line": 16,
       "supported": true
     },
     {
       "name": "CampClusterRecord",
       "file": "kube_fleet.cue",
-      "line": 27,
+      "line": 26,
       "supported": true
     },
     {
       "name": "OcmRealizerRecord",
       "file": "kube_fleet.cue",
-      "line": 32,
+      "line": 31,
       "supported": true
     },
     {
       "name": "KarmadaRealizerRecord",
       "file": "kube_fleet.cue",
-      "line": 39,
+      "line": 38,
       "supported": true
     },
     {
       "name": "ClusterProfileImportRecord",
       "file": "kube_fleet.cue",
-      "line": 46,
+      "line": 45,
       "supported": false,
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "kube_fleet.cue:56:25"
+          "at": "kube_fleet.cue:55:19"
         }
       ]
     },
     {
       "name": "KubeObjectRefRecord",
       "file": "kube_fleet.cue",
-      "line": 60,
+      "line": 59,
       "supported": true
     },
     {
       "name": "ImportedClusterRecord",
       "file": "kube_fleet.cue",
-      "line": 69,
+      "line": 68,
       "supported": true
     }
   ]

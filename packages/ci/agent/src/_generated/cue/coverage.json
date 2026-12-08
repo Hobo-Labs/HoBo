@@ -10,7 +10,7 @@
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "agent.cue:68:2",
+          "at": "agent.cue:67:2",
           "via": "#AgentConfig"
         },
         {
@@ -35,12 +35,12 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "agent.cue:99:2",
+          "at": "agent.cue:98:2",
           "via": "#PairVerdict"
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "agent.cue:157:2",
+          "at": "agent.cue:156:2",
           "via": "#Resolution"
         },
         {
@@ -55,12 +55,12 @@
         },
         {
           "construct": "float-kind",
-          "at": "agent.cue:40:30",
+          "at": "agent.cue:39:30",
           "via": "#ResolutionPolicy"
         },
         {
           "construct": "float-kind",
-          "at": "agent.cue:134:24",
+          "at": "agent.cue:133:24",
           "via": "#ResolvedFile"
         }
       ]
@@ -110,46 +110,46 @@
     {
       "name": "QueuePolicy",
       "file": "agent.cue",
-      "line": 26,
+      "line": 25,
       "supported": true
     },
     {
       "name": "ResolutionPolicy",
       "file": "agent.cue",
-      "line": 35,
+      "line": 34,
       "supported": false,
       "unsupported": [
         {
           "construct": "float-kind",
-          "at": "agent.cue:40:30"
+          "at": "agent.cue:39:30"
         }
       ]
     },
     {
       "name": "AgentBudget",
       "file": "agent.cue",
-      "line": 46,
+      "line": 45,
       "supported": true
     },
     {
       "name": "CommitPolicy",
       "file": "agent.cue",
-      "line": 54,
+      "line": 53,
       "supported": true
     },
     {
       "name": "AgentConfig",
       "file": "agent.cue",
-      "line": 60,
+      "line": 59,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "agent.cue:68:2"
+          "at": "agent.cue:67:2"
         },
         {
           "construct": "float-kind",
-          "at": "agent.cue:40:30",
+          "at": "agent.cue:39:30",
           "via": "#ResolutionPolicy"
         }
       ]
@@ -157,78 +157,78 @@
     {
       "name": "QueueEntry",
       "file": "agent.cue",
-      "line": 71,
+      "line": 70,
       "supported": true
     },
     {
       "name": "QueueSnapshot",
       "file": "agent.cue",
-      "line": 85,
+      "line": 84,
       "supported": true
     },
     {
       "name": "PairVerdict",
       "file": "agent.cue",
-      "line": 94,
+      "line": 93,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "agent.cue:99:2"
+          "at": "agent.cue:98:2"
         }
       ]
     },
     {
       "name": "PlanBatch",
       "file": "agent.cue",
-      "line": 102,
+      "line": 101,
       "supported": true
     },
     {
       "name": "PlanResolution",
       "file": "agent.cue",
-      "line": 104,
+      "line": 103,
       "supported": true
     },
     {
       "name": "QueuePlan",
       "file": "agent.cue",
-      "line": 110,
+      "line": 109,
       "supported": true
     },
     {
       "name": "TokenUsage",
       "file": "agent.cue",
-      "line": 121,
+      "line": 120,
       "supported": true
     },
     {
       "name": "RecordedRegion",
       "file": "agent.cue",
-      "line": 126,
+      "line": 125,
       "supported": true
     },
     {
       "name": "ResolvedFile",
       "file": "agent.cue",
-      "line": 131,
+      "line": 130,
       "supported": false,
       "unsupported": [
         {
           "construct": "float-kind",
-          "at": "agent.cue:134:24"
+          "at": "agent.cue:133:24"
         }
       ]
     },
     {
       "name": "Resolution",
       "file": "agent.cue",
-      "line": 139,
+      "line": 138,
       "supported": false,
       "unsupported": [
         {
           "construct": "comprehension:multi-clause",
-          "at": "agent.cue:157:2"
+          "at": "agent.cue:156:2"
         },
         {
           "construct": "if-comprehension",
@@ -240,7 +240,7 @@
         },
         {
           "construct": "float-kind",
-          "at": "agent.cue:134:24",
+          "at": "agent.cue:133:24",
           "via": "#ResolvedFile"
         }
       ]
@@ -269,7 +269,7 @@
         },
         {
           "construct": "comprehension:multi-clause",
-          "at": "agent.cue:157:2",
+          "at": "agent.cue:156:2",
           "via": "#Resolution"
         },
         {
@@ -284,7 +284,7 @@
         },
         {
           "construct": "float-kind",
-          "at": "agent.cue:134:24",
+          "at": "agent.cue:133:24",
           "via": "#ResolvedFile"
         }
       ]
