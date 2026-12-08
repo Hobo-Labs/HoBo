@@ -16,7 +16,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 - **Fabric** checks out full history and plans lanes from the tested tree. Each planned bucket
   runs in its own reusable workflow on a runner selected by RelayRunner. The scripts-test lane
   checks the current Fabric workflow alongside the standalone workflows. The `PR impact gate`
-  reports the required check names only after the plan and every planned bucket succeed.
+  reports the required check names only after the plan and every planned bucket succeed. Fabric
+  refuses a malformed plan or a bucket list that omits or duplicates a planned lane.
   Update the Actions lock when the workflow adds or removes an external action.
 
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's

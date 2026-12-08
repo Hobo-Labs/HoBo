@@ -77,6 +77,7 @@ jobs:
           fi
           export CI_BASE
           plan="$(GITHUB_OUTPUT= node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME")"
+          jq -e 'type == "object" and (.buckets | type == "array") and (.privileged | type == "array") and (.planned | type == "array") and (([.buckets[], .privileged[] | .lanes | split(",")[]] | sort) == (.planned | sort))' <<< "$plan" >/dev/null
           printf 'buckets=%s\n' "$(jq -c '.buckets' <<< "$plan")" >> "$GITHUB_OUTPUT"
           printf 'privileged=%s\n' "$(jq -c '.privileged' <<< "$plan")" >> "$GITHUB_OUTPUT"
           printf 'buckets-any=%s\n' "$(jq -r '.buckets | length > 0' <<< "$plan")" >> "$GITHUB_OUTPUT"

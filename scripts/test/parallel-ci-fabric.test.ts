@@ -11,6 +11,42 @@ const jobs = asObject(
 if (!jobs) throw new Error("CI jobs are unavailable");
 
 describe("parallel CI fabric", () => {
+	it("refuses malformed plans or plans that omit or duplicate lanes", () => {
+		const planning = asObject(jobs.validate);
+		const steps = asList(planning?.steps)?.map(asObject) ?? [];
+		const script = asText(steps.find((step) => step?.id === "plan")?.run);
+		const validation = script
+			?.split("\n")
+			.find((line) => line.startsWith("jq -e "));
+		assert.ok(validation);
+		const cases: readonly [unknown, boolean][] = [
+			[{ buckets: [], privileged: [], planned: [] }, true],
+			[
+				{
+					buckets: [{ lanes: "a,b:0/2" }],
+					privileged: [{ lanes: "c" }],
+					planned: ["a", "b:0/2", "c"],
+				},
+				true,
+			],
+			[null, false],
+			[{ buckets: [], privileged: [], planned: ["a"] }, false],
+			[{ buckets: [{ lanes: "a,a" }], privileged: [], planned: ["a"] }, false],
+			[{ buckets: [{ lanes: null }], privileged: [], planned: [] }, false],
+			[{ buckets: null, privileged: [], planned: [] }, false],
+		];
+		for (const [plan, expected] of cases) {
+			const run: { status: number | null } = spawnSync(
+				"bash",
+				["-c", validation],
+				{
+					env: { ...process.env, plan: JSON.stringify(plan) },
+				},
+			);
+			assert.equal(run.status === 0, expected, JSON.stringify(plan));
+		}
+	});
+
 	it("runs each planned bucket in its own reusable workflow", () => {
 		for (const [name, output, privileged] of [
 			["lanes", "buckets", false],
