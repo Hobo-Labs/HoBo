@@ -1,3 +1,4 @@
+import "@hobo/data-node-sqlite/install";
 import { createPrivateKey } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { hostname } from "node:os";

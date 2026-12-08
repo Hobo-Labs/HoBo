@@ -14,6 +14,12 @@ it.each([
 }, async (kind) => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
 	const loader = createRequire(import.meta.url).resolve("tsx");
+	const sqliteSetup = fileURLToPath(
+		new URL(
+			"../../../../../test/setup/install-sqlite-provider.ts",
+			import.meta.url,
+		),
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-bindle-messaging-live.mjs", import.meta.url),
 	);
@@ -23,16 +29,20 @@ it.each([
 			output: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", loader, fixture], {
-				cwd: directory,
-				env: {
-					PATH: process.env.PATH,
-					TMPDIR: process.env.TMPDIR,
-					NODE_ENV: "test",
-					HOBO_TEST_APP_KIND: kind,
+			const child = spawn(
+				process.execPath,
+				["--import", loader, "--import", sqliteSetup, fixture],
+				{
+					cwd: directory,
+					env: {
+						PATH: process.env.PATH,
+						TMPDIR: process.env.TMPDIR,
+						NODE_ENV: "test",
+						HOBO_TEST_APP_KIND: kind,
+					},
+					detached: process.platform !== "win32",
 				},
-				detached: process.platform !== "win32",
-			});
+			);
 			let output = "";
 			let timedOut = false;
 			const stop = () => {
