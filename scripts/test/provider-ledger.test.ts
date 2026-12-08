@@ -962,11 +962,11 @@ describe("which runs the provider ledger reads", () => {
 		for (const path of [
 			".github/workflows/hobo-ci.yml",
 			".github/workflows/release-hobo.yml",
+			".github/workflows/actions-lock.yml",
+			".github/workflows/pricing-ci.yml",
 		])
 			assert.equal(unrouted.has(path), false, path);
-		assert.equal(unrouted.has(".github/workflows/actions-lock.yml"), true);
-		assert.equal(unrouted.has(".github/workflows/pricing-ci.yml"), true);
-		assert.ok(unrouted.size > 0);
+		assert.equal(unrouted.has(".github/workflows/app-credentials.yml"), true);
 	});
 
 	it("advances past skipped runs without reading their jobs or spending the run budget", async () => {
