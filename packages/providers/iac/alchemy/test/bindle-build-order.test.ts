@@ -110,7 +110,7 @@ it.each([
 			return Effect.die("must not build");
 		},
 	};
-	// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-chained-type-assertions -- SAFETY: this intentionally models an invalid callback from a JavaScript provider.
+	// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-chained-type-assertions
 	const untrusted = mapper as unknown as AlchemyPrimitiveMapper<
 		undefined,
 		object,
