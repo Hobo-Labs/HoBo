@@ -23,7 +23,10 @@ describe("HoBo CI Fabric concurrency", () => {
 
 	it("allows broad validation to finish without skipping planned lanes", () => {
 		const validate = asObject(asObject(workflow.jobs)?.validate);
-		assert.equal(validate?.["timeout-minutes"], 90);
+		assert.equal(
+			validate?.["timeout-minutes"],
+			"${{ github.event_name == 'pull_request' && 90 || 40 }}",
+		);
 	});
 
 	it("uses workflow-level concurrency for the validation and reporting jobs", () => {
