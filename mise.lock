@@ -348,6 +348,25 @@ backend = "github:Z3Prover/z3"
 specifiers = ["4.15.4"]
 
 [tools.z3.options]
+asset_pattern = "z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
+version_prefix = "z3-"
+
+[tools.z3."platforms.linux-arm64"]
+checksum = "sha256:62c7e9cbdd711932301f29919ad9158de9b2f58b4d281dd259bbcd0a2f408ba1"
+url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
+url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207427"
+
+[tools.z3."platforms.linux-arm64-musl"]
+checksum = "sha256:62c7e9cbdd711932301f29919ad9158de9b2f58b4d281dd259bbcd0a2f408ba1"
+url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
+url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207427"
+
+[[tools.z3]]
+version = "4.15.4"
+backend = "github:Z3Prover/z3"
+specifiers = ["4.15.4"]
+
+[tools.z3.options]
 asset_pattern = "z3_solver-4.15.4.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
 version_prefix = "z3-"
 
@@ -360,20 +379,6 @@ url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207422"
 checksum = "sha256:7e103a6f203f505b8b8b8e5c931cc407c95b61556512d4921c1ddc0b3f41b08e"
 url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
 url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207422"
-
-[[tools.z3]]
-version = "4.15.4"
-backend = "github:Z3Prover/z3"
-specifiers = ["4.15.4"]
-
-[tools.z3.options]
-asset_pattern = "z3_solver-4.15.4.0-py3-none-macosx_13_0_x86_64.whl"
-version_prefix = "z3-"
-
-[tools.z3."platforms.macos-x64"]
-checksum = "sha256:00bd10c5a6a5f6112d3a9a810d0799227e52f76caa860dafa5e00966bb47eb13"
-url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-macosx_13_0_x86_64.whl"
-url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207421"
 
 [[tools.z3]]
 version = "4.15.4"
@@ -395,18 +400,13 @@ backend = "github:Z3Prover/z3"
 specifiers = ["4.15.4"]
 
 [tools.z3.options]
-asset_pattern = "z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
+asset_pattern = "z3_solver-4.15.4.0-py3-none-macosx_13_0_x86_64.whl"
 version_prefix = "z3-"
 
-[tools.z3."platforms.linux-arm64"]
-checksum = "sha256:62c7e9cbdd711932301f29919ad9158de9b2f58b4d281dd259bbcd0a2f408ba1"
-url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
-url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207427"
-
-[tools.z3."platforms.linux-arm64-musl"]
-checksum = "sha256:62c7e9cbdd711932301f29919ad9158de9b2f58b4d281dd259bbcd0a2f408ba1"
-url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-manylinux_2_34_aarch64.whl"
-url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207427"
+[tools.z3."platforms.macos-x64"]
+checksum = "sha256:00bd10c5a6a5f6112d3a9a810d0799227e52f76caa860dafa5e00966bb47eb13"
+url = "https://github.com/Z3Prover/z3/releases/download/z3-4.15.4/z3_solver-4.15.4.0-py3-none-macosx_13_0_x86_64.whl"
+url_api = "https://api.github.com/repos/Z3Prover/z3/releases/assets/310207421"
 
 [[tools.z3]]
 version = "4.15.4"
