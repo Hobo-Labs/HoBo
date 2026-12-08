@@ -1017,7 +1017,9 @@ export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
 ).join(", ");
 
 function relayOnly(file: string): boolean {
-	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(file);
+	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(
+		file,
+	);
 }
 
 function allowedRelayRequest(file: string, request: string): boolean {
@@ -1065,7 +1067,8 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 		if (job.uses !== undefined || isPoolProbe(file, job)) continue;
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
-		const runsOn = gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+		const runsOn =
+			gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 		if (
 			asText(job["runs-on"]) !== runsOn ||
