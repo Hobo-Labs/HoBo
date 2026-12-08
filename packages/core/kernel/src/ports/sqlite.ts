@@ -30,8 +30,11 @@ export interface SqliteOpenOptions {
 	readonly readBigInts?: boolean;
 }
 
+export type SqliteProviderStorage = "filesystem" | "opfs" | "memory";
+
 export interface SqliteProvider {
 	readonly id: string;
+	readonly storage?: SqliteProviderStorage;
 	readonly installModule?: string;
 	open(location: string, options?: SqliteOpenOptions): SqliteConnection;
 	backup(source: SqliteConnection, destination: string): Promise<number>;

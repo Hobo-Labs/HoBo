@@ -399,6 +399,10 @@ it("rejects SQLite bundle dependency drift", async () => {
 						name: "@hobo/data-eventstore-sqlite",
 						exports: {
 							".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+							"./connection": {
+								types: "./dist/connection.d.ts",
+								default: "./dist/connection.js",
+							},
 						},
 						dependencies: {
 							"@hobo/core": "workspace:*",
@@ -408,6 +412,25 @@ it("rejects SQLite bundle dependency drift", async () => {
 					temp,
 				),
 			/unsupported dependency unexpected-package/,
+		);
+		assert.throws(
+			() =>
+				prepareSqliteSdkManifest(
+					{
+						name: "@hobo/data-eventstore-sqlite",
+						exports: {
+							".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+							"./connection": {
+								types: "./dist/connection.d.ts",
+								default: "./dist/connection.js",
+							},
+							"./journal": { default: "./dist/journal.js" },
+						},
+						dependencies: {},
+					},
+					temp,
+				),
+			/unsupported export map/,
 		);
 	} finally {
 		await rm(temp, { recursive: true, force: true });
