@@ -295,22 +295,24 @@ describe("draft pull request CI policy", () => {
 		);
 		assert.match(
 			block,
-			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]$/mu,
+			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged, lanes-recover, lanes-retry\]$/mu,
 		);
 		assert.match(
 			block,
 			/\[ "\$ROUTE_RESULT" = "success" \] \|\| \{[^}]*exit 1; \}/u,
 		);
-		for (const [planned, result] of [
-			["LANES_ANY", "LANES_RESULT"],
-			["PRIVILEGED_ANY", "PRIVILEGED_RESULT"],
-		])
-			assert.ok(
-				block.includes(
-					`case "$${planned}:$${result}" in\n            true:success|false:skipped) ;;\n            *) echo`,
-				),
-				`${planned} must be planned-and-green or unplanned-and-skipped`,
-			);
+		assert.ok(
+			block.includes(
+				'case "$LANES_ANY:$LANES_RESULT:${RECOVERABLE:-false}:${RETRY_RESULT:-}" in\n            true:success:*|false:skipped:*|true:failure:true:success) ;;\n            *) echo',
+			),
+			"lanes must be planned-and-green, unplanned-and-skipped, or fully recovered by lanes-retry",
+		);
+		assert.ok(
+			block.includes(
+				'case "$PRIVILEGED_ANY:$PRIVILEGED_RESULT" in\n            true:success|false:skipped) ;;\n            *) echo',
+			),
+			"privileged lanes must be planned-and-green or unplanned-and-skipped",
+		);
 	});
 
 	it("keeps the label-gated examples E2E fixture out of pull request and merge queue CI", () => {

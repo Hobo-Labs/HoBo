@@ -46,9 +46,14 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   each other's copies mid-parse. Exit 78 means "not needed for this diff".
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
+- **Recover** (`lanes-recover`, `lanes-retry`): when `lanes` fails, `scripts/ci/lanes-recover.mts`
+  reads the run's `lanes-<bucket>` artifacts. Buckets that never uploaded results (a runner that
+  died before or during the run, such as a provider runner handed over from a cancelled job) run
+  once more through `lane-bucket.yml` on a fresh relay pick. A bucket that reported a failed lane is
+  not retried, and its failure stands.
 - **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
   fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
-  when any of its lanes fails), then reports its own result under the required check names the
+  when any of its lanes fails), or every failed bucket was recovered by `lanes-retry`, then reports its own result under the required check names the
   lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
   `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`).
 

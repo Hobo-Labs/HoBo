@@ -195,7 +195,7 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 		assert.deepEqual(
 			callers.map((job) => job.id),
-			["lanes", "lanes-privileged"],
+			["lanes", "lanes-privileged", "lanes-retry"],
 		);
 		for (const caller of callers)
 			assert.match(

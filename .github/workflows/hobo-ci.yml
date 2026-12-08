@@ -459,8 +459,75 @@ jobs:
       proven-pr: ${{ needs.route.outputs.proven-pr }}
       pr-fabric-green: ${{ needs.route.outputs.pr-fabric-green }}
 
+  relay-lanes-recover:
+    needs: [route, lanes]
+    if: ${{ !cancelled() && needs.route.outputs.lanes-any == 'true' && needs.lanes.result == 'failure' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      os: linux
+      github: ubuntu-latest
+
+  lanes-recover:
+    needs: [relay-lanes-recover, route, lanes]
+    if: ${{ !cancelled() && needs.relay-lanes-recover.result == 'success' }}
+    runs-on: ${{ needs.relay-lanes-recover.outputs.runner }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      retry-buckets: ${{ steps.plan.outputs.retry-buckets || '[]' }}
+      recoverable: ${{ steps.plan.outputs.recoverable || 'false' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          clean: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/ci/lanes-recover.mts
+      - name: Find lane buckets that never reported results
+        id: plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LANES_BUCKETS: ${{ needs.route.outputs.lanes-buckets }}
+        run: node --experimental-strip-types --no-warnings scripts/ci/lanes-recover.mts
+
+  lanes-retry:
+    name: Lanes retry ${{ matrix.bucket.name }}${{ matrix.bucket.docker && ' (docker)' || '' }}
+    needs: [route, lanes-recover]
+    if: ${{ !cancelled() && needs.lanes-recover.outputs.recoverable == 'true' }}
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        bucket: ${{ fromJSON(needs.lanes-recover.outputs.retry-buckets) }}
+    uses: ./.github/workflows/lane-bucket.yml
+    with:
+      name: ${{ matrix.bucket.name }}
+      lanes: ${{ matrix.bucket.lanes }}
+      install: ${{ matrix.bucket.install }}
+      browser: ${{ matrix.bucket.browser }}
+      java: ${{ matrix.bucket.java }}
+      docker: ${{ matrix.bucket.docker }}
+      tools: ${{ matrix.bucket.tools }}
+      timeout: ${{ matrix.bucket.timeout }}
+      relay-os: ${{ matrix.bucket.relay.os || '' }}
+      relay-github: ${{ matrix.bucket.relay.github || '' }}
+      save-playwright-cache: false
+      ci-base: ${{ needs.route.outputs.ci-base }}
+      proven-base: ${{ needs.route.outputs.proven-base }}
+      proven-tree: ${{ needs.route.outputs.proven-tree }}
+      proven-run: ${{ needs.route.outputs.proven-run }}
+      proven-pr: ${{ needs.route.outputs.proven-pr }}
+      pr-fabric-green: ${{ needs.route.outputs.pr-fabric-green }}
+
   relay-pr-gate:
-    needs: [route, lanes, lanes-privileged]
+    needs: [route, lanes, lanes-privileged, lanes-recover, lanes-retry]
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
@@ -470,7 +537,7 @@ jobs:
 
   pr-gate:
     name: PR impact gate
-    needs: [relay-pr-gate, route, lanes, lanes-privileged]
+    needs: [relay-pr-gate, route, lanes, lanes-privileged, lanes-recover, lanes-retry]
     if: ${{ always() && needs.relay-pr-gate.result != 'skipped' }}
     runs-on: ${{ needs.relay-pr-gate.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -482,14 +549,16 @@ jobs:
         env:
           ROUTE_RESULT: ${{ needs.route.result }}
           LANES_RESULT: ${{ needs.lanes.result }}
+          RECOVERABLE: ${{ needs.lanes-recover.outputs.recoverable }}
+          RETRY_RESULT: ${{ needs.lanes-retry.result }}
           PRIVILEGED_RESULT: ${{ needs.lanes-privileged.result }}
           LANES_ANY: ${{ needs.route.outputs.lanes-any }}
           PRIVILEGED_ANY: ${{ needs.route.outputs.lanes-any-privileged }}
         run: |
           set -euo pipefail
           [ "$ROUTE_RESULT" = "success" ] || { echo "Route runners did not succeed: $ROUTE_RESULT" >&2; exit 1; }
-          case "$LANES_ANY:$LANES_RESULT" in
-            true:success|false:skipped) ;;
+          case "$LANES_ANY:$LANES_RESULT:${RECOVERABLE:-false}:${RETRY_RESULT:-}" in
+            true:success:*|false:skipped:*|true:failure:true:success) ;;
             *) echo "Lane buckets: planned=$LANES_ANY result=$LANES_RESULT" >&2; exit 1 ;;
           esac
           case "$PRIVILEGED_ANY:$PRIVILEGED_RESULT" in
