@@ -18,6 +18,12 @@ If the route action cannot execute or cannot produce an authorized decision, it
 fails; downstream jobs require a successful route instead of silently selecting
 a different runner.
 
+The route decision records the slip outcome as `SlipAnswer`. A `used` answer
+carries the relay's reason and source. A `fallback` answer carries the reason
+the slip could not admit the run and selects the configured GitHub-hosted
+label. An `unasked` answer means a pin or batch admission chose the tier
+without reading a slip.
+
 A relay written before the `refused` tier existed declines a class with tier
 `local` or `github`, its runner label, and `no-node`, `no-capacity` or
 `stalled`. Both the dependency-free workflow reader and the package reader
