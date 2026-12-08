@@ -518,6 +518,7 @@ export async function verifyCliSdkArtifacts(
 		let cliArchive: string | undefined;
 		let brokerArchive: string | undefined;
 		let pricingArchive: string | undefined;
+		let sqliteArchive: string | undefined;
 		let protobufRange: string | undefined;
 		for (const pkg of artifacts.packages) {
 			if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.tgz$/u.test(pkg.file))
@@ -537,6 +538,7 @@ export async function verifyCliSdkArtifacts(
 			addPackage(index, { manifest, archive: await readFile(file) });
 			if (pkg.workspace === "@hobo/commands") cliArchive = file;
 			if (pkg.workspace === "@hobo/economics-pricing") pricingArchive = file;
+			if (pkg.workspace === "@hobo/data-node-sqlite") sqliteArchive = file;
 			if (pkg.workspace === "@hobo/economics-broker") {
 				brokerArchive = file;
 				protobufRange = manifest.dependencies?.["@bufbuild/protobuf"];
@@ -547,6 +549,8 @@ export async function verifyCliSdkArtifacts(
 		assertCompleteSdkManifest(artifacts);
 		if (!brokerArchive) throw new Error("Staged SDK has no broker archive");
 		if (!pricingArchive) throw new Error("Staged SDK has no pricing archive");
+		if (!sqliteArchive)
+			throw new Error("Staged SDK has no SQLite provider archive");
 		if (!protobufRange)
 			throw new Error("Staged broker has no protobuf runtime dependency");
 		await indexInstalledPackages(workspace, index);
@@ -594,6 +598,7 @@ export async function verifyCliSdkArtifacts(
 					cliArchive,
 					brokerArchive,
 					pricingArchive,
+					sqliteArchive,
 					`@bufbuild/protobuf@${protobufRange}`,
 				],
 				{
