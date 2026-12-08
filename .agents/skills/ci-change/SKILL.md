@@ -144,6 +144,23 @@ ones already on `main`.
    completes (a running run answers 403). A route that keeps a dead pool needs
    a full run re-run, not "re-run failed jobs", which reuses the old route.
 5. Cancel stale runs that hold the concurrency slot.
+6. A RelayRunner move runner registers under the shared pool label, so GitHub
+   can hand it a sibling job, which then fails with zero steps (#3632: eight
+   lanes). The repository cannot fix this; do not repeat RelayRunner's "took
+   the job by mistake" note as a diagnosis. A re-run of such a job can report
+   the old runner and start time without running: push or merge `main` for a
+   fresh run instead.
+7. After a routing fix lands, re-running an old run reuses the old workflow
+   and the old routing. Merge `main` into each open pull request and cancel
+   its old queued runs.
+8. Before fixing a failure on a pull request, check whether `main` fails the
+   same test, and `git fetch` to see whether another session already landed
+   the fix (#3645, #3684 and #3686 were closed as duplicates). Fix it on
+   `main`, then merge `main` in.
+9. Data sources: `actions/runs?status=queued` and each job's labels and
+   `runner_name`. The `actions/runners` API is blocked in cloud sessions, a
+   run listed as queued may have running jobs, and a job dropped by its runner
+   has an empty log, so read the run's zipped logs.
 
 ## 6. Landing pull requests
 
@@ -157,6 +174,14 @@ ones already on `main`.
   layer locally and retarget it once the layer below lands.
 - Fix a red pull request in place on its branch. Never open a replacement pull
   request, and never close one after landing it.
+- Check the draft flag before calling a pull request ready, and verify every
+  PR number you cite. A pull request title must be a Conventional Commit
+  (`type(scope): summary`); the "PR title" check fails otherwise.
+- Do not merge `main` into a pull request whose CI is running or that sits in
+  the merge queue just because `main` moved: the queue already tests against
+  current `main`, and the push takes the entry out of the queue.
+- A push refused with "fetch first" or GH006 means another session moved the
+  branch or it is in the merge queue: fetch and re-check, never force.
 - Before landing several pull requests, run `git merge-tree` pairwise and
   against `main`, and resolve conflicts on the branches first.
 - Merge `origin/main` into a branch only when it is behind something it needs;
@@ -171,8 +196,12 @@ ones already on `main`.
   runners are broken, and always for a fix to CI or the queue itself:
   `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=squash -f sha=<head>`.
   This is a standing permission; do not ask. Never land a fix through the
-  pipeline it repairs.
+  pipeline it repairs. A pull request stuck in the merge queue refuses this
+  merge; push a merge commit with parents `origin/main` and its head to `main`
+  instead. Then merge `main` into every open pull request.
 - Run `pnpm --filter <pkg> run lint` for every changed package before landing
   directly; the hook runs tests, not every package's lint.
 - Keep working while pull requests run CI: stack the next change on a new
   branch. Report merges, not CI progress; when nothing merged, say nothing.
+  A wake-up that changes nothing gets no visible reply, but keep watching:
+  silence never means unsubscribing from the pull requests.
