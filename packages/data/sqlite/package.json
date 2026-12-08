@@ -2,7 +2,7 @@
 	"name": "@hobo/data-sqlite",
 	"version": "0.0.1",
 	"license": "MIT",
-	"description": "HoBo SQLite data engine: the @hobo/data-core SPI over node:sqlite \u2014 typed tables from the canonical schema, transactional-outbox change capture, idempotent apply with watermarks, bucketed digests, durable write fences, guarded retire, file-snapshot schema apply \u2014 plus the sync dual-run and schema-apply ports @hobo/trails runs its live lanes on.",
+	"description": "HoBo SQLite data engine: the @hobo/data-core SPI over the @hobo/core/sqlite provider port \u2014 typed tables from the canonical schema, transactional-outbox change capture, idempotent apply with watermarks, bucketed digests, durable write fences, guarded retire, file-snapshot schema apply \u2014 plus the sync dual-run and schema-apply ports @hobo/trails runs its live lanes on.",
 	"type": "module",
 	"files": [
 		"LICENSE",
@@ -22,6 +22,7 @@
 		"access": "public"
 	},
 	"dependencies": {
+		"@hobo/core": "workspace:*",
 		"@hobo/data-core": "workspace:*"
 	},
 	"devDependencies": {

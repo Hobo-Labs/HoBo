@@ -41,7 +41,8 @@ also relies on the host's clock not moving backward between observations.
 
 ## Fidelity
 
-- `local-sqlite` uses `node:sqlite` for the local HoBo journal.
+- `local-sqlite` keeps the local HoBo journal in a database opened through the
+  installed `@hobo/core/sqlite` provider (`node:sqlite` by default).
 - `runner`, `serverless`, and `managed` modes are rejected until a Rivet-backed
   implementation of the synchronous `ActorHost` contract exists. Use the
   separate asynchronous Rivet journal for distributed leases and facts; a
