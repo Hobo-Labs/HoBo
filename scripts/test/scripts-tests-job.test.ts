@@ -222,7 +222,14 @@ describe("the scripts lane is a pull-request gate", () => {
 			assert.equal(bucket.python, true);
 			assert.match(bucket.tools, /\bpython\b/u);
 			assert.equal(bucket.install, true);
-			assert.deepEqual(bucket.relay, { os: "linux" });
+			assert.equal(bucket.browser, lane.needs.browser);
+			assert.equal(bucket.docker, lane.needs.docker);
+			assert.deepEqual(
+				bucket.relay,
+				lane.needs.browser || lane.needs.docker
+					? { github: "ubuntu-latest" }
+					: { os: "linux" },
+			);
 		}
 		const bucketJob = fabricJob("lanes");
 		assert.equal(bucketJob.runsOn, relayRunsOn("relay-lane"));
