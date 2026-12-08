@@ -363,23 +363,19 @@ export function packBuckets(
 	);
 	const buckets: LaneRun[][] = [];
 	for (const run of sorted) {
-		let best: LaneRun[] | undefined;
-		let bestCost = Number.POSITIVE_INFINITY;
-		for (const bucket of buckets) {
-			const cost = bucketCost([...bucket, run], cpus);
-			if (cost <= target && cost < bestCost) {
-				best = bucket;
-				bestCost = cost;
-			}
-		}
-		if (best) best.push(run);
+		const candidates = buckets
+			.map((bucket) => ({ bucket, cost: bucketCost([...bucket, run], cpus) }))
+			.sort((a, b) => a.cost - b.cost);
+		const compatible = candidates.find(
+			({ bucket, cost }) =>
+				cost <= target &&
+				bucket.every(({ lane }) => lane.needs.docker === run.lane.needs.docker),
+		);
+		const [cheapest] = candidates;
+		if (compatible) compatible.bucket.push(run);
 		else if (buckets.length < maxBuckets) buckets.push([run]);
-		else {
-			const cheapest = buckets.reduce((a, b) =>
-				bucketCost(a, cpus) <= bucketCost(b, cpus) ? a : b,
-			);
-			cheapest.push(run);
-		}
+		else if (cheapest) cheapest.bucket.push(run);
+		else throw new Error("At least one lane bucket is required");
 	}
 	return buckets;
 }
