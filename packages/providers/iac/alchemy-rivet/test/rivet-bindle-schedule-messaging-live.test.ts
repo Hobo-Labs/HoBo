@@ -54,6 +54,12 @@ it.each([
 }, async ({ kind, external, unavailable, unknown, allow }) => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
 	const loader = createRequire(import.meta.url).resolve("tsx");
+	const sqliteSetup = fileURLToPath(
+		new URL(
+			"../../../../../test/setup/install-sqlite-provider.ts",
+			import.meta.url,
+		),
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-bindle-schedule-messaging-live.mjs", import.meta.url),
 	);
@@ -63,20 +69,24 @@ it.each([
 			output: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", loader, fixture], {
-				cwd: directory,
-				env: {
-					PATH: process.env.PATH,
-					TMPDIR: process.env.TMPDIR,
-					NODE_ENV: "test",
-					HOBO_TEST_APP_KIND: kind,
-					HOBO_TEST_EXTERNAL: external ? "1" : "0",
-					HOBO_TEST_EXTERNAL_FAILURE: unavailable ? "1" : "0",
-					HOBO_TEST_UNKNOWN_PRICING: unknown ? "1" : "0",
-					HOBO_TEST_ALLOW_UNPRICED: allow ? "1" : "0",
+			const child = spawn(
+				process.execPath,
+				["--import", loader, "--import", sqliteSetup, fixture],
+				{
+					cwd: directory,
+					env: {
+						PATH: process.env.PATH,
+						TMPDIR: process.env.TMPDIR,
+						NODE_ENV: "test",
+						HOBO_TEST_APP_KIND: kind,
+						HOBO_TEST_EXTERNAL: external ? "1" : "0",
+						HOBO_TEST_EXTERNAL_FAILURE: unavailable ? "1" : "0",
+						HOBO_TEST_UNKNOWN_PRICING: unknown ? "1" : "0",
+						HOBO_TEST_ALLOW_UNPRICED: allow ? "1" : "0",
+					},
+					detached: process.platform !== "win32",
 				},
-				detached: process.platform !== "win32",
-			});
+			);
 			let output = "";
 			let timedOut = false;
 			const stop = () => {
