@@ -206,6 +206,13 @@
 			"why": "reads the example apps under examples/try-site/apps from the repository root at run time to build the site catalog"
 		},
 		{
+			"from": "examples/try-site/test/app-definitions.test.ts",
+			"needs": [
+				"@hobo/example-convex-swaghaus#build"
+			],
+			"why": "discovers the Convex env of examples/convex-swaghaus from the repository root at run time"
+		},
+		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-messaging-live.mjs",
 			"needs": [
 				"@hobo/runtime-core#build",
