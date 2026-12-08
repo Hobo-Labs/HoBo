@@ -46,9 +46,21 @@ const browser =
 		...(() => {
 			const root = process.env.PLAYWRIGHT_BROWSERS_PATH;
 			if (root === undefined || !existsSync(root)) return [];
-			return readdirSync(root)
-				.filter((name) => /^chromium-\d+$/u.test(name))
-				.map((name) => path.join(root, name, "chrome-linux64/chrome"));
+			const names = readdirSync(root);
+			return [
+				...names
+					.filter((name) => /^chromium-\d+$/u.test(name))
+					.map((name) => path.join(root, name, "chrome-linux64/chrome")),
+				...names
+					.filter((name) => /^chromium_headless_shell-\d+$/u.test(name))
+					.map((name) =>
+						path.join(
+							root,
+							name,
+							"chrome-headless-shell-linux64/chrome-headless-shell",
+						),
+					),
+			];
 		})(),
 	].find((candidate) => existsSync(candidate)) ?? "";
 const runnable = browser !== "" && existsSync(bombadilCli);
@@ -232,7 +244,7 @@ afterAll(async () => {
 describe.skipIf(!runnable)(
 	"EVAL browser pages under Bombadil: every reachable state satisfies the spec",
 	// Each case is one exploration of EXPLORE plus a browser start.
-	{ timeout: 90_000 },
+	{ timeout: 90_000, concurrent: true },
 	() => {
 		it.each([
 			["bare", "/github-app/"],

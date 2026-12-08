@@ -274,6 +274,11 @@ minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
 run unless `dry-run` is false.
 
+The stranded-run sweep also starts when HoBo CI Fabric completes or when
+a merge-group run is requested. An event-triggered sweep skips its five-minute
+window after an earlier eligible run in that window succeeds. Scheduled and
+manually dispatched runs still sweep regardless of the event history.
+
 ## Fleet service release images
 
 `push-release-service-image.mts` publishes the HoBo Fleet service images
