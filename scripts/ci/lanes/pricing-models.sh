@@ -11,6 +11,7 @@ models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
   packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
+  packages/providers/iac/alchemy/model/check-resource-lifecycle.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
   scripts/checks/durable-topic-model.ts
