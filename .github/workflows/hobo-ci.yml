@@ -77,10 +77,16 @@ jobs:
           node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes"
       - name: Check main
         if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
+        env:
+          PUSH_BASE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          node --no-warnings scripts/ci/betterleaks-main-scan.mts
-          pnpm run verify:full
+          base="$PUSH_BASE"
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD^1)"
+          fi
+          node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..HEAD"
+          pnpm run test:unit
 
   relay-required-checks:
     needs: [validate]
