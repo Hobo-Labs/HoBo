@@ -266,25 +266,28 @@ describe("bounded pnpm install", () => {
 	});
 
 	it("routes every workflow install through the bounded wrapper", () => {
-		for (const path of [
-			".github/workflows/hobo-ci.yml",
-			".github/workflows/lane-bucket.yml",
-		]) {
-			const workflow = readFileSync(path, "utf8");
-			const lines = workflow.split("\n");
-			const wrapped = lines.filter((line) =>
-				line.includes("scripts/ci/pnpm-install.mts"),
-			);
-			assert.ok(wrapped.length > 0, path);
-			for (const line of wrapped)
+		const workflow = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+		const bucket = readFileSync(".github/workflows/lane-bucket.yml", "utf8");
+		const layer = readFileSync(".github/actions/deps-layer/action.yml", "utf8");
+		assert.ok(workflow.includes("uses: $/.github/actions/deps-layer"));
+		assert.match(
+			layer,
+			/inputs\.mode == 'lane' && \(steps\.deps-layer\.outputs\.match != 'true' \|\| inputs\.force-install == 'true'\)/u,
+		);
+		for (const source of [workflow, bucket, layer]) {
+			const wrapped = source
+				.split("\n")
+				.filter(
+					(line) =>
+						line.trimStart().startsWith("run: node ") &&
+						line.includes("scripts/ci/pnpm-install.mts"),
+				);
+			assert.ok(wrapped.length > 0);
+			for (const line of wrapped) {
 				assert.ok(line.includes("--frozen-lockfile"), line.trim());
-			assert.deepEqual(
-				lines
-					.filter((line) => /\bpnpm (?:install|i)\b/u.test(line))
-					.map((line) => line.trim()),
-				[],
-			);
-			assert.doesNotMatch(workflow, /^\s*pnpm install --frozen-lockfile/mu);
+			}
 		}
+		for (const source of [workflow, bucket])
+			assert.doesNotMatch(source, /\bpnpm (?:install|i)\b/u);
 	});
 });
