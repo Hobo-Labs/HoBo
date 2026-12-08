@@ -289,7 +289,7 @@ export function createRivetExternalPoolMappers<Requirements, Services>(
 					return invalid();
 				const candidate = pools[0];
 				if (!candidate) return invalid();
-				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the owned Alchemy resource has the Rivet.Pool type; its binding method is checked below.
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 				const pool = candidate as Pool;
 				if (typeof pool.bind !== "function") return invalid();
 				const bindings = stack.bindings[pool.FQN] ?? [];
