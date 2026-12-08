@@ -44,6 +44,8 @@ type CoreApi = {
 	BudgetPolicyError: new (...args: string[]) => Error;
 };
 
+await import(["@hobo-labs", "data-node-sqlite", "install"].join("/"));
+
 const core: CoreApi = await import(["@hobo-labs", "core"].join("/"));
 const cli: CliApi = await import(["@hobo-labs", "commands"].join("/"));
 const argv: ArgvApi = await import(

@@ -1,7 +1,7 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-conditional-empty-object-spread -- SQL row shape is validated before each cast; conformance tests cover transitions */
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
 import { clone, create } from "@bufbuild/protobuf";
+import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import { z } from "zod";
 import {
 	type AssignmentEvent,
@@ -88,13 +88,13 @@ function leaseDuration(value: number): void {
 }
 
 export class SqliteStrictFleetStore implements StrictFleetStore {
-	private readonly db: DatabaseSync;
+	private readonly db: SqliteConnection;
 
 	constructor(
 		path: string,
 		private readonly codec: StrictJsonCodec = strictJson,
 	) {
-		this.db = new DatabaseSync(path);
+		this.db = openSqlite(path);
 		this.db.exec(`
 			PRAGMA foreign_keys = ON;
 			PRAGMA journal_mode = WAL;

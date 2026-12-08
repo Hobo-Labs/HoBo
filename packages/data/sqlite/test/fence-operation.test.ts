@@ -2,6 +2,8 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
 import {
 	canonicalFenceOperationReceipt,
 	encodeRecordKey,
@@ -13,6 +15,8 @@ import {
 } from "@hobo/data-core";
 import { describe, expect, it } from "vitest";
 import { createSqliteEngine } from "../src/index.js";
+
+const sqliteInstall = fileURLToPath(sqliteProviderInstallModule());
 
 const schema = parseDatasetSchema({
 	name: "orders",
@@ -230,6 +234,7 @@ it("serializes a native fence release against operation claims from another proc
 		`
 		const { parentPort, workerData } = require('node:worker_threads');
 		(async () => {
+			require(workerData.sqliteInstall);
 			const { createSqliteEngine } = await import(workerData.entry);
 			const engine = createSqliteEngine({ path: workerData.path, operationReceivers: new Map([['router', workerData.publicKey]]) });
 			parentPort.on('message', async message => {
@@ -245,6 +250,7 @@ it("serializes a native fence release against operation claims from another proc
 			workerData: {
 				path,
 				entry: new URL("../dist/index.js", import.meta.url).href,
+				sqliteInstall,
 				publicKey: key.publicKey.export({ type: "spki", format: "pem" }),
 			},
 		},
