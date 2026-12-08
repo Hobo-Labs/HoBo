@@ -191,6 +191,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/AwsSharedTopicBinding.tla",
 			"packages/providers/iac/alchemy/model/AwsSharedTopicBinding.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts",
+			"packages/providers/iac/alchemy/model/AwsTopicComponentRouting.tla",
+			"packages/providers/iac/alchemy/model/AwsTopicComponentRouting.cfg",
+			"packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts",
 			"packages/providers/iac/alchemy/model/AwsViteMapping.tla",
 			"packages/providers/iac/alchemy/test/run-official-aws-emulator.mts",
 			"packages/providers/iac/alchemy/model/AwsViteMapping.cfg",
@@ -548,6 +551,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-aws-document-retry.mts",
 		"packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts",
 		"packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts",
+		"packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts",
 		"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 		"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
@@ -603,6 +607,13 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/check-messaging-operation-timer.mts",
 		),
 		"asynchronous operation timers must run in the model lane",
+	);
+	assert.equal(
+		models.script.split(
+			"packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts",
+		).length - 1,
+		1,
+		"AWS topic component routing must run once in the model lane",
 	);
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(

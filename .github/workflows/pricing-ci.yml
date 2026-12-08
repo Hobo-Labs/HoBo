@@ -302,6 +302,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-document-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts

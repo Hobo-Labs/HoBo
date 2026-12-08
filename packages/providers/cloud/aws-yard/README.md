@@ -302,10 +302,36 @@ destination. All bus members use one table, and the HTTP source refuses members 
 environment names different tables; pricing covers that table once.
 For an asynchronous Wasm component, use
 `awsHttpBindings(context).topicWit("events")` as its messaging host. Each host
-is scoped to the selected topic and request; it checks the same publish and
+is scoped to the request and the application's declared members of the selected
+bus; calls for undeclared topics are denied. It checks the same publish and
 subscription grants as `topic(...)`, including subscription details before
 dispatch and disclosure. Provisioning and instance-wide administration remain
 host responsibilities. The host is revoked when the HTTP request finishes.
+Use `awsHttpBindings(context).topicsWit()` when a single component needs topics
+from multiple buses. It routes each declared topic to its own bus and applies
+that topic's grants; it does not permit subscriptions to use a dead-letter
+topic from a different bus. The combined host shares the application's topic
+lifecycle and is revoked at the end of the request.
+The bounded `AwsTopicComponentRouting` model checks two topics on distinct
+tables, including grant withdrawal, request closure, unknown outcomes, and a
+wrong-table mutation. It abstracts the table mapping and does not prove the
+provider implementation.
+Looking up an unbound name or looking up a host after the request throws. A
+retained host reports limits as unavailable; valid mutation requests return
+unknown, and valid event reads are rejected with `unavailable` after revocation.
+A priced infrastructure apply uses budget admission; an explicitly authorized
+unpriced apply bypasses the budget and records unbounded exposure. Individual
+topic calls are neither routed nor admitted against the budget; the supplied
+pricing scenario must include the expected table and request usage.
+An `unknown` operation outcome can include a committed journal mutation;
+reconcile it with the same operation ID and request before issuing a new ID.
+If an attempted component startup becomes unresolved, the application's shared
+topic lifecycle is fenced. Resolve any possibly running component before
+restarting the application to create a new lifecycle. An `unknown` result from
+an already-revoked scope alone does not fence other scopes.
+The bounded component-routing model checks topic selection, per-topic grants,
+member revalidation, and request closure; it abstracts the implementation and
+the provider's journal.
 The bounded subscription model covers captured consumer groups, subscription
 dead-letter destinations, all four subscriber operations, and authorization at
 dispatch and disclosure. It assumes the host's verification faithfully
