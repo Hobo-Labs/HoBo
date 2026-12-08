@@ -109,7 +109,7 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 	);
 });
 
-test("Fabric validation prepares the browser and leaves runner selection to RelayRunner", async () => {
+test("Fabric prepares the browser for pull requests and changed merge groups", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -120,7 +120,7 @@ test("Fabric validation prepares the browser and leaves runner selection to Rela
 	);
 	assert.match(
 		workflow,
-		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"/u,
+		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: \$\{\{ steps\.group-tree\.outputs\.unchanged != 'true' \}\}/u,
 	);
 	assert.doesNotMatch(
 		workflow,
@@ -372,10 +372,11 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 			const relay = `relay-${id}`;
 			assert.ok(blocks.has(relay), `${at} has no relay`);
 			const gate = /^ {4}if: .*\balways\(\)/m.test(blocks.get(relay) ?? "");
+			const fabricReporter = file === "hobo-ci.yml" && id === "required-checks";
 			const header = block.split("\n");
 			assert.ok(
 				header.includes(
-					`    runs-on: ${gate && file !== "hobo-ci.yml" ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
+					`    runs-on: ${gate && (file !== "hobo-ci.yml" || fabricReporter) ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
 				),
 				at,
 			);

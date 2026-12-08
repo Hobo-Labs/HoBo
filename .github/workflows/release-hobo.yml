@@ -198,13 +198,6 @@ jobs:
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.event == 'push'
-      - name: Prepare nbgv dotnet (release mise)
-        timeout-minutes: 5
-        if: >-
-          github.event_name == 'workflow_run' &&
-          github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'push'
-        run: node --no-warnings scripts/release/ensure-nbgv-toolchain.mts
       # Measured from the last release tag, not from head^: a commit whose own CI
       # run was cancelled by the next push, or that landed behind another in one
       # merge-queue batch, still ships with the next green run on main.
@@ -221,6 +214,10 @@ jobs:
             --since-last-release \
             --to "${head_sha}" \
             --github-output "$GITHUB_OUTPUT"
+      - name: Prepare nbgv dotnet (release mise)
+        timeout-minutes: 5
+        if: steps.scope.outputs.run == 'true'
+        run: node --no-warnings scripts/release/ensure-nbgv-toolchain.mts
       - name: Resolve fixed alpha train version
         id: version
         if: >-
@@ -1282,7 +1279,7 @@ jobs:
     environment: release
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 3
       matrix:
         image_id: [hobo-fleet-authority, hobo-fleet-witness, hobo-fleet-relay]
     permissions:

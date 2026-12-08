@@ -90,3 +90,36 @@ check("No schedule finishes the required reports before its longest request",
       critical_path + [report_wall < simultaneous_wall], unsat)
 check("Starting all five reports together cannot exceed serial time without added contention",
       request_bounds + [simultaneous_wall > Sum(report_durations)], unsat)
+
+identity, verify, route_report, report = Ints("identity verify route_report report")
+inputs = [identity >= 0, verify >= 0, route_report >= 0, report >= 0]
+finish = Int("finish")
+fork_join = identity + verify
+earliest = If(fork_join > route_report, fork_join, route_report) + report
+schedule = inputs + [finish >= fork_join + report, finish >= route_report + report]
+check("No legal schedule publishes before both validation and reporter routing finish",
+      schedule + [finish < earliest], unsat)
+check("Starting validation and reporter routing together attains the critical-path bound",
+      inputs + [Not(And(earliest >= fork_join + report, earliest >= route_report + report))], unsat)
+check("Serial reporter routing loses exactly the overlap available with validation",
+      inputs + [fork_join + route_report + report - earliest !=
+                If(fork_join < route_report, fork_join, route_report)], unsat)
+
+runner_setup, unchanged_validation = Ints("runner_setup unchanged_validation")
+fast_path = [runner_setup >= 69, unchanged_validation >= 0,
+             identity == runner_setup, verify == unchanged_validation, finish <= 60]
+check("The measured hosted setup alone makes a one-minute workflow infeasible",
+      schedule + fast_path, unsat)
+
+image_build = Int("image_build")
+check("A cold production path with the measured 168-second SDK build cannot meet 60 seconds",
+      [image_build >= 168, finish >= image_build, finish <= 60], unsat)
+
+fleet = Ints("authority_image witness_image relay_image")
+fleet_longest = If(fleet[0] > fleet[1], fleet[0], fleet[1])
+fleet_longest = If(fleet_longest > fleet[2], fleet_longest, fleet[2])
+fleet_bounds = [seconds >= 0 for seconds in fleet]
+check("With three independent runners the Fleet stage attains its longest-image bound",
+      fleet_bounds + [Not(And(*[fleet_longest >= seconds for seconds in fleet]))], unsat)
+check("The Fleet stage cannot finish sooner without shortening an image build",
+      fleet_bounds + [finish >= seconds for seconds in fleet] + [finish < fleet_longest], unsat)

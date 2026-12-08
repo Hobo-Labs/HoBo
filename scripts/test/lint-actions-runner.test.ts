@@ -266,6 +266,32 @@ describe("Actions runner policy", () => {
 		);
 	});
 
+	it("routes the Fabric reporter early but requires validation before publication", () => {
+		const validation = relayed({ id: "validate", request: "" });
+		const report = relayed({
+			id: "required-checks",
+			request: "",
+			condition: "${{ always() }}",
+			needs: ["validate"],
+		});
+		const header = "name: Fabric\non: push\njobs:\n";
+		const early = report.replace("    needs: [validate]\n", "");
+		assert.equal(lintFile("hobo-ci.yml", header + validation + early), 0);
+		assert.notEqual(lintFile("hobo-ci.yml", header + validation + report), 0);
+		assert.notEqual(
+			lintFile(
+				"hobo-ci.yml",
+				header +
+					validation +
+					early.replace(
+						"relay-required-checks, validate",
+						"relay-required-checks",
+					),
+			),
+			0,
+		);
+	});
+
 	it("rejects a relay that asks for more than one runner choice", () => {
 		for (const request of [
 			"os: linux",

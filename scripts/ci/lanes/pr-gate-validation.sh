@@ -45,6 +45,13 @@ if [ "$EVENT_NAME" = "pull_request" ]; then
 fi
 
 if [ "$EVENT_NAME" = "merge_group" ]; then
+	if [ -n "${CI_BASE:-}" ] &&
+		base_tree="$(git rev-parse --verify "${CI_BASE}^{tree}")" &&
+		head_tree="$(git rev-parse --verify 'HEAD^{tree}')" &&
+		[ "$base_tree" = "$head_tree" ]; then
+		echo "Merge-group tree equals its base; changed-file checks are complete"
+		exit 0
+	fi
 	lane_merge_group_plan
 	export HOBO_RELEVANT_CHECK_CONCURRENCY=1
 	SCOPE="$MERGE_SCOPE"

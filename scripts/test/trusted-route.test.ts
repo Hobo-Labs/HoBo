@@ -52,7 +52,50 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		asObject(restore?.with)?.["archive-platform"],
 	);
 	const lookup = steps.find((step) => step?.id === "pr-tree");
-	assert.equal(lookup?.if, "github.event_name == 'merge_group'");
+	const compare = steps.find((step) => step?.id === "group-tree");
+	const preflight = steps.find(
+		(step) => step?.uses === "$/.github/actions/ci-runner-preflight",
+	);
+	assert.ok(steps.indexOf(compare) < steps.indexOf(preflight));
+	assert.equal(
+		asObject(preflight?.with)?.browser,
+		"${{ steps.group-tree.outputs.unchanged != 'true' }}",
+	);
+	const compareShell = asText(compare?.run);
+	assert.ok(compareShell);
+	const dir = mkdtempSync(join(tmpdir(), "hobo-compare-group-tree-"));
+	try {
+		const head = spawnSync("git", ["rev-parse", "HEAD"], {
+			encoding: "utf8",
+		}).stdout.trim();
+		for (const [base, expected] of [
+			[head, "unchanged=true\n"],
+			["f".repeat(40), ""],
+		]) {
+			const output = join(dir, "output");
+			writeFileSync(output, "");
+			const result: SpawnSyncReturns<string> = spawnSync(
+				"bash",
+				["-c", compareShell],
+				{
+					encoding: "utf8",
+					env: {
+						...process.env,
+						MERGE_GROUP_BASE_SHA: base,
+						GITHUB_OUTPUT: output,
+					},
+				},
+			);
+			assert.equal(result.status, 0, result.stderr);
+			assert.equal(readFileSync(output, "utf8"), expected);
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+	assert.equal(
+		lookup?.if,
+		"github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true'",
+	);
 	assert.match(
 		asText(lookup?.run) ?? "",
 		/git merge-base refs\/remotes\/origin\/main "\$BASE_SHA"/u,
@@ -67,7 +110,10 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		/STATE_MACHINE_SKILLS_OUT="\$STATE_MACHINE_PLAN"/u,
 	);
 	assert.match(asText(check?.run) ?? "", /export STATE_MACHINE_PLAN/u);
-	assert.match(asText(check?.run) ?? "", /--coalesce-state-machines/u);
+	assert.match(
+		asText(check?.run) ?? "",
+		/--coalesce-state-machines --coalesce-release-integration/u,
+	);
 	const record = steps.find((step) => step?.id === "tested");
 	assert.match(asText(record?.if) ?? "", /steps\.check\.outcome == 'success'/u);
 	assert.match(

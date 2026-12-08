@@ -51,9 +51,21 @@ jobs:
           fetch-depth: 0
           submodules: recursive
           persist-credentials: false
+      - name: Compare merge-group tree to its base
+        id: group-tree
+        if: github.event_name == 'merge_group'
+        shell: bash
+        run: |
+          set -eu
+          if [[ "$MERGE_GROUP_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] &&
+            base_tree="$(git rev-parse --verify "${MERGE_GROUP_BASE_SHA}^{tree}")" &&
+            head_tree="$(git rev-parse --verify 'HEAD^{tree}')" &&
+            [ "$base_tree" = "$head_tree" ]; then
+            echo "unchanged=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: "true"
+          browser: ${{ steps.group-tree.outputs.unchanged != 'true' }}
           tools: all
           install-toolchain: "false"
       - name: Restore Turbo task results
@@ -64,7 +76,7 @@ jobs:
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
       - name: Look up verified PR tree
         id: pr-tree
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -116,7 +128,7 @@ jobs:
           printf 'all\n' > "$STATE_MACHINE_PLAN"
           export SCRIPTS_TESTS_PLAN
           plan="$(STATE_MACHINE_SKILLS_OUT="$STATE_MACHINE_PLAN" GITHUB_OUTPUT='' \
-            node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME" --coalesce-state-machines)"
+            node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME" --coalesce-state-machines --coalesce-release-integration)"
           echo "PR impact gate planning: $((SECONDS - started))s"
           lanes="$(jq -er '[.buckets[], .privileged[] | .lanes] | join(",")' <<< "$plan")"
           echo "planned-lanes=$lanes" >> "$GITHUB_OUTPUT"
@@ -198,7 +210,6 @@ jobs:
           cache-name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-build' || '' }}
 
   relay-required-checks:
-    needs: [validate]
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
@@ -206,7 +217,7 @@ jobs:
   required-checks:
     needs: [relay-required-checks, validate]
     if: ${{ !cancelled() && needs.relay-required-checks.result != 'skipped' }}
-    runs-on: ${{ needs.relay-required-checks.outputs.runner }}
+    runs-on: ${{ needs.relay-required-checks.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       checks: write

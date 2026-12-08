@@ -14,6 +14,7 @@ try {
 			CheckSubset: "WorkCannotGrow",
 			KeepGate: "Sound",
 			UniqueShard: "ExactOnce",
+			RequireKnownDiff: "Sound",
 		},
 		CacheReuse: {
 			VerifyIdentity: "NoUnsafeReuse",

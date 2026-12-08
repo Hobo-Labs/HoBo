@@ -411,8 +411,17 @@ export function packBuckets(
 export function plan(input: PlanInput): Plan {
 	const skipped: { id: string; reason: string }[] = [];
 	const runs: LaneRun[] = [];
+	const unchangedMergeGroup =
+		input.event.startsWith("merge_group") && input.changed?.length === 0;
 	for (const lane of input.lanes) {
 		if (!lane.events.includes(input.event)) continue;
+		if (
+			unchangedMergeGroup &&
+			(PR_TREE_DELTA_LANES.has(lane.id) || lane.id === "release-integration")
+		) {
+			skipped.push({ id: lane.id, reason: "merge-group tree equals its base" });
+			continue;
+		}
 		const covered =
 			(lane.jobs ?? []).length > 0 &&
 			(lane.jobs ?? []).every((job) => input.attestedJobs.includes(job));
@@ -523,9 +532,25 @@ function withinQueue(bucket: Bucket, event: string): Bucket {
 
 export function changedFiles(base: string): string[] | null {
 	if (!/^[0-9a-f]{40}$/u.test(base)) return null;
+	const trees = spawnSync(
+		"git",
+		["rev-parse", "--verify", `${base}^{commit}`],
+		{
+			encoding: "utf8",
+		},
+	);
+	if (trees.status !== 0) return null;
 	const diff = spawnSync(
 		"git",
-		["diff", "--name-only", "--no-renames", "-z", base, "HEAD"],
+		[
+			"diff",
+			"--name-only",
+			"--no-renames",
+			"--ignore-submodules=none",
+			"-z",
+			base,
+			"HEAD",
+		],
 		{
 			encoding: "utf8",
 			maxBuffer: 64 * 1024 * 1024,
@@ -552,11 +577,13 @@ function summary(text: string): void {
 
 function planCommand(args: readonly string[]): number {
 	const laneDir = arg(args, "dir", LANE_DIR);
-	const coalesceStateMachines = args.includes("--coalesce-state-machines");
+	const coalesced = new Set<string>();
+	if (args.includes("--coalesce-state-machines"))
+		coalesced.add("state-machine-verification");
+	if (args.includes("--coalesce-release-integration"))
+		coalesced.add("release-integration");
 	const lanes = loadLanes(laneDir).map((lane) =>
-		coalesceStateMachines &&
-		lane.id === "state-machine-verification" &&
-		lane.shards
+		coalesced.has(lane.id) && lane.shards
 			? { ...lane, shards: 1, seconds: lane.seconds * lane.shards }
 			: lane,
 	);
@@ -701,9 +728,12 @@ export async function runLanes(
 	jobs: number,
 	isTurbo: (run: string) => boolean,
 	parallelWorkspace = false,
+	estimate: (run: string) => number = () => 0,
 ): Promise<LaneResult[]> {
 	const serial = list.filter(isTurbo);
-	const parallel = list.filter((run) => !isTurbo(run));
+	const parallel = list
+		.filter((run) => !isTurbo(run))
+		.sort((left, right) => estimate(right) - estimate(left));
 	const results: LaneResult[] = [];
 	const workspace = parallelWorkspace
 		? serial.filter((run) => /^workspace-tests:\d+\/\d+$/u.test(run))
@@ -749,16 +779,17 @@ async function runCommand(args: readonly string[]): Promise<number> {
 	);
 	mkdirSync(root, { recursive: true });
 	const lanes = new Map(loadLanes(dir).map((lane) => [lane.id, lane]));
+	const laneFor = (run: string) => lanes.get(run.split(":")[0] ?? "");
 	for (const run of list)
-		if (!lanes.has(run.split(":")[0] ?? ""))
-			throw new Error(`unknown lane ${run}`);
+		if (!laneFor(run)) throw new Error(`unknown lane ${run}`);
 	const results = await runLanes(
 		list,
 		dir,
 		root,
 		Number(arg(args, "jobs", String(availableParallelism()))),
-		(run) => lanes.get(run.split(":")[0] ?? "")?.turbo === true,
+		(run) => laneFor(run)?.turbo === true,
 		args.includes("--parallel-workspace"),
+		(run) => laneFor(run)?.seconds ?? 0,
 	);
 	writeFileSync(
 		join(root, `results-${arg(args, "bucket", "local")}.json`),

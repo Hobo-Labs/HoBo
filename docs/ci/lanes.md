@@ -15,8 +15,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The planner still groups lanes for callers that use bucket jobs.
 - **Fabric** uses one `PR impact gate` runner, selected by RelayRunner's dashboard order.
   The job checks out full history, plans lanes from the tested tree, and runs the lane list in
-  that checkout. The scripts-test lane checks the current Fabric workflow alongside the
+  that checkout. When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
+  scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
+  An unreadable base keeps the full fallback. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
+  Reporter routing starts when the workflow starts. Publication still requires the validation result.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge groups retain 40 minutes within their 45-minute queue deadline. Runs 48128680996 and
   48129601262 reached the previous PR limit while still testing.
@@ -35,7 +38,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and `pricing-models` two halves of its model list.
 - **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
   the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
-  non-Turbo lanes concurrently, `turbo: true` lanes one at a time in file order. Each lane gets a
+  non-Turbo lanes concurrently, starting with the longest estimates, and `turbo: true` lanes one at
+  a time in plan order. Fabric builds release integration dependencies once and lets Vitest schedule
+  both integration projects within the runner's worker budget. Each lane gets a
   private `LANE_TMP` and `LANE_ARTIFACTS`; its JVMs use `LANE_TMP` as `java.io.tmpdir`, so TLC runs in parallel lanes never share the standard modules TLC copies there. Exit 78 means "not needed for this diff". The runner sets its
   exit status and lets Node flush standard output, so a long failing lane's whole log reaches the
   job log instead of being cut off at the pipe buffer; `scripts/test/ci-lanes-output.test.ts`

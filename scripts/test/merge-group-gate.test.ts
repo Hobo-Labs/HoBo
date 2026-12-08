@@ -1265,7 +1265,7 @@ describe("merge-group S0 gate set scope", () => {
 			stub(
 				bin,
 				"git",
-				'case "$1" in cat-file) exit 0 ;; diff) echo packages/x/a.ts ;; *) exit 1 ;; esac',
+				'case "$1" in cat-file) exit 0 ;; diff) echo packages/x/a.ts ;; rev-parse) [[ "$2" == "HEAD^{tree}" || "$EQUAL_TREES" == true ]] && echo fixture-tree ;; *) exit 1 ;; esac',
 			);
 			const result = spawnSync("bash", [script], {
 				cwd: directory,
@@ -1279,6 +1279,7 @@ describe("merge-group S0 gate set scope", () => {
 					PROVEN_TREE: "",
 					PROVEN_OUT: "",
 					PROVEN_RECHECK: "",
+					EQUAL_TREES: "false",
 					...env,
 				},
 			});
@@ -1286,6 +1287,18 @@ describe("merge-group S0 gate set scope", () => {
 			return readFileSync(log, "utf8").trim().split("\n");
 		});
 	}
+
+	it("keeps unconditional merge checks but avoids the repository sweep for the same base tree", () => {
+		const calls = runGate({ SCOPE_OUT: "repo-wide", EQUAL_TREES: "true" });
+		assert.ok(
+			calls.some((call) => call.includes("ci-runner-image-contract.test.ts")),
+		);
+		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
+		assert.ok(calls.includes("pnpm run agent-plugin:build"));
+		assert.ok(calls.includes("pnpm run agent-plugin:check"));
+		assert.ok(!calls.includes("pnpm run check:all"));
+		assert.ok(!calls.some((call) => call.startsWith("pnpm agent:check")));
+	});
 
 	function assertPluginBuildFirst(calls: readonly string[]): void {
 		const build = calls.indexOf("pnpm run agent-plugin:build");

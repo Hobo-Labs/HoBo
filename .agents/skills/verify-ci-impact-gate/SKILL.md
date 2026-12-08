@@ -7,7 +7,9 @@ description: Verify merge-group impact selection, tested PR tree reuse and shard
 
 The gate retains merge-group-only checks. The workflow plans against the full
 merge-group base and accepts checkpoints for complete shared lanes on the same
-tested tree and base tree. Missing evidence keeps the full merge-group plan.
+tested tree and base tree. A known empty merge-group diff skips diff-driven lanes
+while retaining action-lock and required validation. An unreadable diff keeps the
+full merge-group plan.
 Shards cover the selected work exactly once.
 
 Run the model and implementation checks from the repository root with the
@@ -28,7 +30,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
 
 The TLA+ model enumerates three representative inputs, proof and diff
 availability, and one to three shards. It checks coverage, inclusion-minimal
-work, and disjoint complete assignment. Three broken configurations make TLC
+work, and disjoint complete assignment. Four broken configurations make TLC
 report counterexamples. The implementation check enumerates the same path
 subsets against the TypeScript verifier and compares shard lists from the
 production shell entry point. The Z3 proof checks serial elapsed-time arithmetic
