@@ -195,7 +195,9 @@ wired the same way in Claude Code, Codex, Cursor, Gemini and Copilot, also appli
   `tsx` internally are not refused; heredoc bodies and search commands that
   only mention the names are not refused either. Commands split into
   statements at `;`, `|`, `&` and newlines outside quotes only, so a quoted
-  pattern such as `grep -E 'jsx|tsx'` stays one statement.
+  pattern such as `grep -E 'jsx|tsx'` stays one statement. The broad-test-sweep
+  refusal recommends the same native strip-types invocation, so no refusal
+  message names a refused command as its remedy.
 
 [`scripts/test/agent-session-policy.test.ts`](../../scripts/test/agent-session-policy.test.ts)
 and [`scripts/test/staged-merge-files.test.ts`](../../scripts/test/staged-merge-files.test.ts)
