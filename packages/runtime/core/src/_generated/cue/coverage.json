@@ -1,0 +1,48 @@
+{
+  "supported": 7,
+  "total": 7,
+  "definitions": [
+    {
+      "name": "WorkflowRunJournalRecord",
+      "file": "authoring.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "ActorActivationRecord",
+      "file": "authoring.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "AgentToolCallRecord",
+      "file": "authoring.cue",
+      "line": 18,
+      "supported": true
+    },
+    {
+      "name": "CapabilityGrantRecord",
+      "file": "authoring.cue",
+      "line": 24,
+      "supported": true
+    },
+    {
+      "name": "RuntimeScaffoldRecord",
+      "file": "runtime.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "FieldMetadata",
+      "file": "trainable_manifest_fact.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "TrainableManifestFact",
+      "file": "trainable_manifest_fact.cue",
+      "line": 8,
+      "supported": true
+    }
+  ]
+}

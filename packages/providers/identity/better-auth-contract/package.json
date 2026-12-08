@@ -32,6 +32,7 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
+		"@hobo/core": "workspace:*",
 		"@hobo/identity-auth-adapter-contract": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*"
 	}

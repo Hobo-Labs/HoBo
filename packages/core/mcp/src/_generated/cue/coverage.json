@@ -1,0 +1,206 @@
+{
+  "supported": 22,
+  "total": 26,
+  "definitions": [
+    {
+      "name": "McpToolDecisionEffect",
+      "file": "mcp.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "McpCapabilityScope",
+      "file": "mcp.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "McpToolDescriptor",
+      "file": "mcp.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "McpToolCallRequest",
+      "file": "mcp.cue",
+      "line": 21,
+      "supported": true
+    },
+    {
+      "name": "McpToolCallResult",
+      "file": "mcp.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "McpAuthDecisionEvent",
+      "file": "mcp.cue",
+      "line": 36,
+      "supported": true
+    },
+    {
+      "name": "McpToolOutputObservation",
+      "file": "mcp.cue",
+      "line": 49,
+      "supported": true
+    },
+    {
+      "name": "McpQuota",
+      "file": "mcp.cue",
+      "line": 59,
+      "supported": true
+    },
+    {
+      "name": "McpRateLimitPolicy",
+      "file": "mcp.cue",
+      "line": 64,
+      "supported": true
+    },
+    {
+      "name": "McpRateLimitDecision",
+      "file": "mcp.cue",
+      "line": 71,
+      "supported": true
+    },
+    {
+      "name": "McpToolCallThrottledEvent",
+      "file": "mcp.cue",
+      "line": 80,
+      "supported": true
+    },
+    {
+      "name": "Name",
+      "file": "secret_capture.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "Target",
+      "file": "secret_capture.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "Channel",
+      "file": "secret_capture.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "State",
+      "file": "secret_capture.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "Ticket",
+      "file": "secret_capture.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "Time",
+      "file": "secret_capture.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "B64u",
+      "file": "secret_capture.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "SecretCaptureSpec",
+      "file": "secret_capture.cue",
+      "line": 18,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "secret_capture.cue:24:18"
+        }
+      ]
+    },
+    {
+      "name": "SecretCaptureKey",
+      "file": "secret_capture.cue",
+      "line": 29,
+      "supported": true
+    },
+    {
+      "name": "SecretCaptureTicket",
+      "file": "secret_capture.cue",
+      "line": 36,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "secret_capture.cue:52:2"
+        }
+      ]
+    },
+    {
+      "name": "SecretCaptureSealed",
+      "file": "secret_capture.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "SecretCaptureReceipt",
+      "file": "secret_capture.cue",
+      "line": 62,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "secret_capture.cue:67:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "secret_capture.cue:68:2"
+        }
+      ]
+    },
+    {
+      "name": "SecretCaptureRefusal",
+      "file": "secret_capture.cue",
+      "line": 71,
+      "supported": true
+    },
+    {
+      "name": "SecretCaptureEvent",
+      "file": "secret_capture.cue",
+      "line": 78,
+      "supported": true
+    },
+    {
+      "name": "SecretCapture",
+      "file": "secret_capture.cue",
+      "line": 92,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "secret_capture.cue:67:2",
+          "via": "#SecretCaptureReceipt"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "secret_capture.cue:68:2",
+          "via": "#SecretCaptureReceipt"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "secret_capture.cue:24:18",
+          "via": "#SecretCaptureSpec"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "secret_capture.cue:52:2",
+          "via": "#SecretCaptureTicket"
+        }
+      ]
+    }
+  ]
+}

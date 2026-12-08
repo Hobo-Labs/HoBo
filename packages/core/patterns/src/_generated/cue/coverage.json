@@ -1,0 +1,180 @@
+{
+  "supported": 29,
+  "total": 29,
+  "definitions": [
+    {
+      "name": "PatternKind",
+      "file": "patterns.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "PatternMaturity",
+      "file": "patterns.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "RenderingKind",
+      "file": "patterns.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "ParameterKind",
+      "file": "patterns.cue",
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "SearchChannel",
+      "file": "patterns.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "SearchDecision",
+      "file": "patterns.cue",
+      "line": 50,
+      "supported": true
+    },
+    {
+      "name": "WritePolicy",
+      "file": "patterns.cue",
+      "line": 58,
+      "supported": true
+    },
+    {
+      "name": "ValidationKind",
+      "file": "patterns.cue",
+      "line": 67,
+      "supported": true
+    },
+    {
+      "name": "EffectKind",
+      "file": "patterns.cue",
+      "line": 81,
+      "supported": true
+    },
+    {
+      "name": "ReceiptStatus",
+      "file": "patterns.cue",
+      "line": 94,
+      "supported": true
+    },
+    {
+      "name": "UnitInterval",
+      "file": "patterns.cue",
+      "line": 101,
+      "supported": true
+    },
+    {
+      "name": "OntologyFeature",
+      "file": "patterns.cue",
+      "line": 103,
+      "supported": true
+    },
+    {
+      "name": "PatternParameter",
+      "file": "patterns.cue",
+      "line": 108,
+      "supported": true
+    },
+    {
+      "name": "PatternProvenance",
+      "file": "patterns.cue",
+      "line": 120,
+      "supported": true
+    },
+    {
+      "name": "PatternRendering",
+      "file": "patterns.cue",
+      "line": 127,
+      "supported": true
+    },
+    {
+      "name": "StructuralEffect",
+      "file": "patterns.cue",
+      "line": 143,
+      "supported": true
+    },
+    {
+      "name": "ValidationObligation",
+      "file": "patterns.cue",
+      "line": 150,
+      "supported": true
+    },
+    {
+      "name": "PatternManifest",
+      "file": "patterns.cue",
+      "line": 155,
+      "supported": true
+    },
+    {
+      "name": "PatternSearchRequest",
+      "file": "patterns.cue",
+      "line": 182,
+      "supported": true
+    },
+    {
+      "name": "ChannelScore",
+      "file": "patterns.cue",
+      "line": 196,
+      "supported": true
+    },
+    {
+      "name": "PatternSearchCandidate",
+      "file": "patterns.cue",
+      "line": 202,
+      "supported": true
+    },
+    {
+      "name": "PatternSearchReceipt",
+      "file": "patterns.cue",
+      "line": 211,
+      "supported": true
+    },
+    {
+      "name": "VirtualFile",
+      "file": "patterns.cue",
+      "line": 223,
+      "supported": true
+    },
+    {
+      "name": "PatternRenderReceipt",
+      "file": "patterns.cue",
+      "line": 229,
+      "supported": true
+    },
+    {
+      "name": "PatternCompositionReceipt",
+      "file": "patterns.cue",
+      "line": 239,
+      "supported": true
+    },
+    {
+      "name": "PatternApplicationPlan",
+      "file": "patterns.cue",
+      "line": 246,
+      "supported": true
+    },
+    {
+      "name": "PatternApplicationReceipt",
+      "file": "patterns.cue",
+      "line": 253,
+      "supported": true
+    },
+    {
+      "name": "PatternEvalCase",
+      "file": "patterns.cue",
+      "line": 263,
+      "supported": true
+    },
+    {
+      "name": "PatternEvalReport",
+      "file": "patterns.cue",
+      "line": 269,
+      "supported": true
+    }
+  ]
+}

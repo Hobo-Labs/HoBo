@@ -3,6 +3,7 @@ import { mkdtemp } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { compile as compileTypes } from "json-schema-to-typescript";
 import { isJsonObject, type JsonObject } from "./json.js";
 
@@ -81,25 +82,19 @@ function run(
 	});
 }
 
-const builds = new Map<string, Promise<string>>();
+const CUE_TS_DIR = fileURLToPath(new URL("../../cue-ts/", import.meta.url));
 
-export function buildCueTs(repoRoot: string): Promise<string> {
-	let build = builds.get(repoRoot);
-	if (!build) {
-		build = (async () => {
-			const out = join(
-				await mkdtemp(join(tmpdir(), "hobo-cue-ts-")),
-				process.platform === "win32" ? "cue-ts.exe" : "cue-ts",
-			);
-			await run(
-				"go",
-				["build", "-o", out, "."],
-				join(repoRoot, "tools", "cue-ts"),
-			);
-			return out;
-		})();
-		builds.set(repoRoot, build);
-	}
+let build: Promise<string> | undefined;
+
+export function buildCueTs(): Promise<string> {
+	build ??= (async () => {
+		const out = join(
+			await mkdtemp(join(tmpdir(), "hobo-cue-ts-")),
+			process.platform === "win32" ? "cue-ts.exe" : "cue-ts",
+		);
+		await run("go", ["build", "-o", out, "."], CUE_TS_DIR);
+		return out;
+	})();
 	return build;
 }
 
@@ -107,7 +102,7 @@ export async function cueDefinitions(
 	repoRoot: string,
 	dataModelsDir: string,
 ): Promise<readonly CueDefinition[]> {
-	const binary = await buildCueTs(repoRoot);
+	const binary = await buildCueTs();
 	const results = JSON.parse(
 		await run(binary, ["schemas", dataModelsDir], repoRoot),
 	) as CueDirResult[];
@@ -331,7 +326,7 @@ export async function emitCuePackage(
 	for (const cuePackage of packages) {
 		const folder = cuePackage || "unnamed";
 		const pkg = packageSchema(
-			`https://cue.hobo.invalid/${dataModels}/${folder}/`,
+			`https://cue.hobo.invalid/${folder}/`,
 			definitions.filter((d) => d.package === cuePackage),
 		);
 		if (pkg.roots.length === 0) continue;

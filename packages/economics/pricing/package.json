@@ -33,7 +33,8 @@
 		"test:schema": "pnpm --dir ../../.. exec node --import tsx tools/schema-tools/src/cli.ts --check --packages-root packages --filter packages/economics/pricing"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1"
+		"@bufbuild/protobuf": "2.12.1",
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

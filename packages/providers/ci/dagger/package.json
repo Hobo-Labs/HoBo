@@ -30,6 +30,7 @@
   "dependencies": {
     "@bufbuild/protobuf": "2.12.1",
     "@hobo/ci-core": "workspace:*",
-    "@dagger.io/dagger": "0.21.11"
+    "@dagger.io/dagger": "0.21.11",
+    "@hobo/core": "workspace:*"
   }
 }

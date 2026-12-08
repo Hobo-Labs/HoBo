@@ -19,6 +19,7 @@
 	"dependencies": {
 		"@bufbuild/buf": "1.71.0",
 		"@bufbuild/protoc-gen-es": "2.12.1",
+		"@hobo/core": "workspace:*",
 		"ajv": "8.20.0",
 		"json-schema-to-typescript": "16.0.0"
 	},

@@ -1,0 +1,18 @@
+{
+  "supported": 0,
+  "total": 1,
+  "definitions": [
+    {
+      "name": "TopicSourceClaim",
+      "file": "topic_source_claim.cue",
+      "line": 3,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "field-reference",
+          "at": "topic_source_claim.cue:7:21"
+        }
+      ]
+    }
+  ]
+}

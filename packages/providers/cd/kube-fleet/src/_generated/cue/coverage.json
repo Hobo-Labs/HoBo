@@ -1,0 +1,96 @@
+{
+  "supported": 13,
+  "total": 14,
+  "definitions": [
+    {
+      "name": "ApiBaseUrl",
+      "file": "kube_fleet.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "K8sLabel",
+      "file": "kube_fleet.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "K8sName",
+      "file": "kube_fleet.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "HubKind",
+      "file": "kube_fleet.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "KubeAuth",
+      "file": "kube_fleet.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "DepartureAction",
+      "file": "kube_fleet.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "CampId",
+      "file": "kube_fleet.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "KubeHubRecord",
+      "file": "kube_fleet.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "CampClusterRecord",
+      "file": "kube_fleet.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
+      "name": "OcmRealizerRecord",
+      "file": "kube_fleet.cue",
+      "line": 32,
+      "supported": true
+    },
+    {
+      "name": "KarmadaRealizerRecord",
+      "file": "kube_fleet.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "ClusterProfileImportRecord",
+      "file": "kube_fleet.cue",
+      "line": 46,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "pattern-label",
+          "at": "kube_fleet.cue:56:25"
+        }
+      ]
+    },
+    {
+      "name": "KubeObjectRefRecord",
+      "file": "kube_fleet.cue",
+      "line": 60,
+      "supported": true
+    },
+    {
+      "name": "ImportedClusterRecord",
+      "file": "kube_fleet.cue",
+      "line": 69,
+      "supported": true
+    }
+  ]
+}

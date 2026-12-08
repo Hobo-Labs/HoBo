@@ -1,0 +1,138 @@
+{
+  "supported": 15,
+  "total": 18,
+  "definitions": [
+    {
+      "name": "WaiverDeclaration",
+      "file": "sdk.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "ChaosInjection",
+      "file": "sdk.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "ChaosDeclaration",
+      "file": "sdk.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "RunbookTrigger",
+      "file": "sdk.cue",
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "RunbookFixStep",
+      "file": "sdk.cue",
+      "line": 31,
+      "supported": true
+    },
+    {
+      "name": "RunbookDeclaration",
+      "file": "sdk.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
+      "name": "GenerateProviderRequest",
+      "file": "sdk.cue",
+      "line": 46,
+      "supported": true
+    },
+    {
+      "name": "RunnerDeclaration",
+      "file": "sdk.cue",
+      "line": 52,
+      "supported": true
+    },
+    {
+      "name": "PluginExtensionEntry",
+      "file": "sdk.cue",
+      "line": 62,
+      "supported": true
+    },
+    {
+      "name": "PluginDeclaration",
+      "file": "sdk.cue",
+      "line": 68,
+      "supported": true
+    },
+    {
+      "name": "OperatorExecutionFact",
+      "file": "sdk.cue",
+      "line": 75,
+      "supported": true
+    },
+    {
+      "name": "RunbookDiagnosis",
+      "file": "sdk.cue",
+      "line": 83,
+      "supported": true
+    },
+    {
+      "name": "RunbookExecutionResult",
+      "file": "sdk.cue",
+      "line": 88,
+      "supported": true
+    },
+    {
+      "name": "WaiverExecutionState",
+      "file": "sdk.cue",
+      "line": 95,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "sdk.cue:103:2"
+        }
+      ]
+    },
+    {
+      "name": "LocalRunnerJob",
+      "file": "sdk.cue",
+      "line": 109,
+      "supported": true
+    },
+    {
+      "name": "RunnerExecutionResult",
+      "file": "sdk.cue",
+      "line": 118,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "sdk.cue:126:2"
+        }
+      ]
+    },
+    {
+      "name": "GeneratedProviderReceipt",
+      "file": "sdk.cue",
+      "line": 132,
+      "supported": true
+    },
+    {
+      "name": "Sdk",
+      "file": "sdk.cue",
+      "line": 141,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "sdk.cue:126:2",
+          "via": "#RunnerExecutionResult"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "sdk.cue:103:2",
+          "via": "#WaiverExecutionState"
+        }
+      ]
+    }
+  ]
+}

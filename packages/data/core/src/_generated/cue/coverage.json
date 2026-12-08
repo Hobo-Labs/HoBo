@@ -1,0 +1,485 @@
+{
+  "supported": 51,
+  "total": 63,
+  "definitions": [
+    {
+      "name": "Identifier",
+      "file": "data_core.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "Sha256Ref",
+      "file": "data_core.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "HexDigest",
+      "file": "data_core.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "Instant",
+      "file": "data_core.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "OffsetInstant",
+      "file": "data_core.cue",
+      "line": 21,
+      "supported": true
+    },
+    {
+      "name": "FenceOperationText",
+      "file": "data_core.cue",
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "FenceOperationScope",
+      "file": "data_core.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
+      "name": "FenceOperationClaim",
+      "file": "data_core.cue",
+      "line": 31,
+      "supported": true
+    },
+    {
+      "name": "FenceOperationReceipt",
+      "file": "data_core.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
+      "name": "FenceOperationObservation",
+      "file": "data_core.cue",
+      "line": 48,
+      "supported": true
+    },
+    {
+      "name": "CanonicalType",
+      "file": "data_core.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "CanonicalKeyType",
+      "file": "data_core.cue",
+      "line": 59,
+      "supported": true
+    },
+    {
+      "name": "DatasetField",
+      "file": "data_core.cue",
+      "line": 61,
+      "supported": true
+    },
+    {
+      "name": "DatasetSchema",
+      "file": "data_core.cue",
+      "line": 67,
+      "supported": true
+    },
+    {
+      "name": "ChangeOp",
+      "file": "data_core.cue",
+      "line": 76,
+      "supported": true
+    },
+    {
+      "name": "RecordMutation",
+      "file": "data_core.cue",
+      "line": 78,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:87:2"
+        }
+      ]
+    },
+    {
+      "name": "ChangeEnvelope",
+      "file": "data_core.cue",
+      "line": 92,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:105:2"
+        }
+      ]
+    },
+    {
+      "name": "DataClassification",
+      "file": "data_core.cue",
+      "line": 110,
+      "supported": true
+    },
+    {
+      "name": "BucketDigest",
+      "file": "data_core.cue",
+      "line": 114,
+      "supported": true
+    },
+    {
+      "name": "DatasetDigest",
+      "file": "data_core.cue",
+      "line": 120,
+      "supported": true
+    },
+    {
+      "name": "MappingFidelity",
+      "file": "data_core.cue",
+      "line": 131,
+      "supported": true
+    },
+    {
+      "name": "TypeMappingEdge",
+      "file": "data_core.cue",
+      "line": 133,
+      "supported": true
+    },
+    {
+      "name": "TypeMappingAnnex",
+      "file": "data_core.cue",
+      "line": 141,
+      "supported": true
+    },
+    {
+      "name": "MappingFinding",
+      "file": "data_core.cue",
+      "line": 146,
+      "supported": true
+    },
+    {
+      "name": "SpiPort",
+      "file": "data_core.cue",
+      "line": 157,
+      "supported": true
+    },
+    {
+      "name": "NativeMigrationProfile",
+      "file": "data_core.cue",
+      "line": 160,
+      "supported": true
+    },
+    {
+      "name": "NativeProfileId",
+      "file": "data_core.cue",
+      "line": 165,
+      "supported": true
+    },
+    {
+      "name": "NativeTransferRef",
+      "file": "data_core.cue",
+      "line": 167,
+      "supported": true
+    },
+    {
+      "name": "NativeTransferCheckpoint",
+      "file": "data_core.cue",
+      "line": 176,
+      "supported": true
+    },
+    {
+      "name": "EngineDeclaration",
+      "file": "data_core.cue",
+      "line": 183,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:202:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:205:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:209:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:212:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:215:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:218:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:221:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:224:2"
+        }
+      ]
+    },
+    {
+      "name": "CustodyRole",
+      "file": "data_core.cue",
+      "line": 234,
+      "supported": true
+    },
+    {
+      "name": "CustodyProtection",
+      "file": "data_core.cue",
+      "line": 237,
+      "supported": true
+    },
+    {
+      "name": "CustodyPoint",
+      "file": "data_core.cue",
+      "line": 240,
+      "supported": true
+    },
+    {
+      "name": "CustodyPath",
+      "file": "data_core.cue",
+      "line": 248,
+      "supported": true
+    },
+    {
+      "name": "CustodyFinding",
+      "file": "data_core.cue",
+      "line": 253,
+      "supported": true
+    },
+    {
+      "name": "PolicyVerdict",
+      "file": "data_core.cue",
+      "line": 262,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "expression:==",
+          "at": "data_core.cue:272:6"
+        }
+      ]
+    },
+    {
+      "name": "AuthorityMoveRef",
+      "file": "data_core.cue",
+      "line": 279,
+      "supported": true
+    },
+    {
+      "name": "MigrationPatternId",
+      "file": "data_core.cue",
+      "line": 288,
+      "supported": true
+    },
+    {
+      "name": "MigrationPhase",
+      "file": "data_core.cue",
+      "line": 291,
+      "supported": true
+    },
+    {
+      "name": "RollbackPosture",
+      "file": "data_core.cue",
+      "line": 294,
+      "supported": true
+    },
+    {
+      "name": "WriteFreeze",
+      "file": "data_core.cue",
+      "line": 295,
+      "supported": true
+    },
+    {
+      "name": "MigrationPattern",
+      "file": "data_core.cue",
+      "line": 297,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:311:2"
+        }
+      ]
+    },
+    {
+      "name": "SelectionReason",
+      "file": "data_core.cue",
+      "line": 316,
+      "supported": true
+    },
+    {
+      "name": "MigrationCandidate",
+      "file": "data_core.cue",
+      "line": 324,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "expression:==",
+          "at": "data_core.cue:334:12"
+        }
+      ]
+    },
+    {
+      "name": "MigrationDecision",
+      "file": "data_core.cue",
+      "line": 337,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "expression:==",
+          "at": "data_core.cue:334:12",
+          "via": "#MigrationCandidate"
+        }
+      ]
+    },
+    {
+      "name": "MigrationState",
+      "file": "data_core.cue",
+      "line": 350,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "embedding:binaryexpr",
+          "at": "data_core.cue:364:2"
+        }
+      ]
+    },
+    {
+      "name": "MigrationRunResult",
+      "file": "data_core.cue",
+      "line": 367,
+      "supported": true
+    },
+    {
+      "name": "InPlaceEvolveResult",
+      "file": "data_core.cue",
+      "line": 377,
+      "supported": true
+    },
+    {
+      "name": "EngineConformanceResult",
+      "file": "data_core.cue",
+      "line": 386,
+      "supported": true
+    },
+    {
+      "name": "EngineConformanceReport",
+      "file": "data_core.cue",
+      "line": 395,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:406:2"
+        }
+      ]
+    },
+    {
+      "name": "MigrationPlannedEventData",
+      "file": "data_core.cue",
+      "line": 413,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "embedding:binaryexpr",
+          "at": "data_core.cue:424:2"
+        }
+      ]
+    },
+    {
+      "name": "MigrationPhaseAppliedEventData",
+      "file": "data_core.cue",
+      "line": 427,
+      "supported": true
+    },
+    {
+      "name": "MigrationPhaseIntendedEventData",
+      "file": "data_core.cue",
+      "line": 447,
+      "supported": true
+    },
+    {
+      "name": "MigrationVerifiedEventData",
+      "file": "data_core.cue",
+      "line": 455,
+      "supported": true
+    },
+    {
+      "name": "MigrationCutOverEventData",
+      "file": "data_core.cue",
+      "line": 463,
+      "supported": true
+    },
+    {
+      "name": "MigrationRolledBackEventData",
+      "file": "data_core.cue",
+      "line": 481,
+      "supported": true
+    },
+    {
+      "name": "MigrationHeldEventData",
+      "file": "data_core.cue",
+      "line": 492,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "embedding:binaryexpr",
+          "at": "data_core.cue:505:2"
+        }
+      ]
+    },
+    {
+      "name": "MigrationFenceRequestedEventData",
+      "file": "data_core.cue",
+      "line": 517,
+      "supported": true
+    },
+    {
+      "name": "MigrationRollbackDecidedEventData",
+      "file": "data_core.cue",
+      "line": 526,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "data_core.cue:538:2"
+        }
+      ]
+    },
+    {
+      "name": "MigrationFenceRaisedEventData",
+      "file": "data_core.cue",
+      "line": 546,
+      "supported": true
+    },
+    {
+      "name": "MigrationResumedEventData",
+      "file": "data_core.cue",
+      "line": 555,
+      "supported": true
+    },
+    {
+      "name": "MigrationCompletedEventData",
+      "file": "data_core.cue",
+      "line": 561,
+      "supported": true
+    },
+    {
+      "name": "MigrationFailedEventData",
+      "file": "data_core.cue",
+      "line": 567,
+      "supported": true
+    }
+  ]
+}

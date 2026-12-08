@@ -1,0 +1,43 @@
+{
+  "supported": 2,
+  "total": 4,
+  "definitions": [
+    {
+      "name": "SweTask",
+      "file": "swe_task.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "SweTaskReport",
+      "file": "swe_task.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "SandboxAccessReport",
+      "file": "swe_task.cue",
+      "line": 20,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "swe_task.cue:26:2"
+        }
+      ]
+    },
+    {
+      "name": "SweTaskRunResult",
+      "file": "swe_task.cue",
+      "line": 31,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "if-comprehension",
+          "at": "swe_task.cue:26:2",
+          "via": "#SandboxAccessReport"
+        }
+      ]
+    }
+  ]
+}

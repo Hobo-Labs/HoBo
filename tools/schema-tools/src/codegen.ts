@@ -14,6 +14,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, relative, resolve } from "node:path";
 import { ensureCueBinary, vetCueConstraints } from "./cue.js";
+import { cueDefinitions, emitCuePackage } from "./cue-ts.js";
 import { discoverDataModelPackages, hydrateCueSchemas } from "./discover.js";
 import { isJsonNumber, type JsonObject } from "./json.js";
 import { resolveFromModule } from "./parse.js";
@@ -155,6 +156,39 @@ async function generatePackageProtos(
 	}
 }
 
+const CUE_RUNTIME_PACKAGE = join("packages", "core", "kernel");
+
+function cueRuntimeImport(pkg: DataModelPackage, repoRoot: string): string {
+	return resolve(pkg.packageDir) === resolve(repoRoot, CUE_RUNTIME_PACKAGE)
+		? "../../../cue.js"
+		: "@hobo/core/cue";
+}
+
+async function generatePackageCue(
+	pkg: DataModelPackage,
+	invocation: CodegenInvocation,
+	outputDir: string,
+): Promise<void> {
+	await rm(outputDir, { recursive: true, force: true });
+	const entries = await readdir(pkg.dataModelsDir, { recursive: true });
+	if (!entries.some((entry) => entry.endsWith(".cue"))) return;
+	const definitions = await cueDefinitions(
+		invocation.repoRoot,
+		pkg.dataModelsDir,
+	);
+	if (definitions.length === 0) return;
+	await mkdir(outputDir, { recursive: true });
+	const files = await emitCuePackage(
+		relative(invocation.repoRoot, pkg.dataModelsDir),
+		definitions,
+		cueRuntimeImport(pkg, invocation.repoRoot),
+	);
+	for (const [name, content] of files) {
+		await mkdir(dirname(join(outputDir, name)), { recursive: true });
+		await writeFile(join(outputDir, name), content);
+	}
+}
+
 async function _copyGeneratedTree(
 	sourceDir: string,
 	targetDir: string,
@@ -214,7 +248,7 @@ async function compareTrees(
 	for (const [rel] of [...actualRel.entries()].sort(([a], [b]) =>
 		a.localeCompare(b),
 	)) {
-		if (rel.endsWith("_pb.ts")) {
+		if (rel.endsWith("_pb.ts") || rel.startsWith("cue/")) {
 			drift.push({ path: `${labelPrefix}/${rel}`, kind: "added" });
 		}
 	}
@@ -239,6 +273,11 @@ async function generateAll(
 	invocation: CodegenInvocation,
 	write: boolean,
 ): Promise<{ drift: DriftEntry[]; cueViolations: CueViolation[] }> {
+	const cueViolations = await collectCueViolations(
+		packages,
+		invocation.repoRoot,
+	);
+	if (cueViolations.length > 0) return { drift: [], cueViolations };
 	const stagingRoot = write
 		? undefined
 		: await mkdtemp(join(tmpdir(), "hobo-codegen-check-"));
@@ -252,6 +291,7 @@ async function generateAll(
 					: join(stagingRoot, pkg.name, "src", "_generated");
 			const outputDir = stagingDir;
 			await generatePackageProtos(pkg, invocation, outputDir);
+			await generatePackageCue(pkg, invocation, join(outputDir, "cue"));
 
 			if (!write) {
 				const pkgDrift = await compareTrees(
@@ -262,11 +302,6 @@ async function generateAll(
 				drift.push(...pkgDrift);
 			}
 		}
-
-		const cueViolations = await collectCueViolations(
-			packages,
-			invocation.repoRoot,
-		);
 		return { drift, cueViolations };
 	} finally {
 		if (stagingRoot) await rm(stagingRoot, { recursive: true, force: true });

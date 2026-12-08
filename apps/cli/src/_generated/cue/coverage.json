@@ -1,0 +1,395 @@
+{
+  "supported": 40,
+  "total": 49,
+  "definitions": [
+    {
+      "name": "CdTopology",
+      "file": "cd_topology.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "CdTopologyName",
+      "file": "cd_topology.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "CampEnvironmentType",
+      "file": "cd_topology.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "CampManagement",
+      "file": "cd_topology.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "CdTopologyCamp",
+      "file": "cd_topology.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "CdTopologyYardCamp",
+      "file": "cd_topology.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
+      "name": "CdTopologyYard",
+      "file": "cd_topology.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "CiFleetHost",
+      "file": "ci_fleet.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "CiFleetStatus",
+      "file": "ci_fleet.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "CiFleetPowerAction",
+      "file": "ci_fleet.cue",
+      "line": 18,
+      "supported": true
+    },
+    {
+      "name": "KubernetesName",
+      "file": "ci_fleet.cue",
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "CiFleetCachePatchOperation",
+      "file": "ci_fleet.cue",
+      "line": 28,
+      "supported": true
+    },
+    {
+      "name": "CiFleetCachePrewarm",
+      "file": "ci_fleet.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "CiFleetCacheScaleSet",
+      "file": "ci_fleet.cue",
+      "line": 40,
+      "supported": true
+    },
+    {
+      "name": "CiFleetCaches",
+      "file": "ci_fleet.cue",
+      "line": 49,
+      "supported": true
+    },
+    {
+      "name": "Composition",
+      "file": "composition.cue",
+      "line": 3,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "composition.cue:17:27",
+          "via": "#ComposedRuntimeManifest"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "composition.cue:18:23",
+          "via": "#ComposedRuntimeManifest"
+        }
+      ]
+    },
+    {
+      "name": "CiRepositoryLink",
+      "file": "composition.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "ComposedRuntimeManifest",
+      "file": "composition.cue",
+      "line": 11,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "composition.cue:17:27"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "composition.cue:18:23"
+        }
+      ]
+    },
+    {
+      "name": "LocalDeploymentReceipt",
+      "file": "composition.cue",
+      "line": 21,
+      "supported": true
+    },
+    {
+      "name": "LocalDeploymentLaunch",
+      "file": "composition.cue",
+      "line": 41,
+      "supported": true
+    },
+    {
+      "name": "LocalDeploymentLifecycleEvent",
+      "file": "composition.cue",
+      "line": 55,
+      "supported": true
+    },
+    {
+      "name": "HoboConfig",
+      "file": "hobo_config.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "HoboRelayOrigin",
+      "file": "hobo_config.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "HoboRelay",
+      "file": "hobo_config.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "HostingCredentialScopeRequest",
+      "file": "hosting_credential_scope.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "HostingCredentialScopeBinding",
+      "file": "hosting_credential_scope.cue",
+      "line": 12,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_credential_scope.cue:21:22"
+        }
+      ]
+    },
+    {
+      "name": "HostingCredentialScopeChallenge",
+      "file": "hosting_credential_scope.cue",
+      "line": 25,
+      "supported": true
+    },
+    {
+      "name": "HostingCredentialScopeClaims",
+      "file": "hosting_credential_scope.cue",
+      "line": 30,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_credential_scope.cue:38:20"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_credential_scope.cue:39:21"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_credential_scope.cue:39:35"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_credential_scope.cue:21:22",
+          "via": "#HostingCredentialScopeBinding"
+        }
+      ]
+    },
+    {
+      "name": "HostingCredentialScopeAttestation",
+      "file": "hosting_credential_scope.cue",
+      "line": 42,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_credential_scope.cue:38:20",
+          "via": "#HostingCredentialScopeClaims"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_credential_scope.cue:39:21",
+          "via": "#HostingCredentialScopeClaims"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_credential_scope.cue:39:35",
+          "via": "#HostingCredentialScopeClaims"
+        },
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_credential_scope.cue:21:22",
+          "via": "#HostingCredentialScopeBinding"
+        }
+      ]
+    },
+    {
+      "name": "HostingCredentialScopeUse",
+      "file": "hosting_credential_scope.cue",
+      "line": 47,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_credential_scope.cue:54:21"
+        }
+      ]
+    },
+    {
+      "name": "HostingFinancialResourceBinding",
+      "file": "hosting_financial_evidence.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "HostingFinancialLifecycleEvidence",
+      "file": "hosting_financial_evidence.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "HostingFinancialLiabilityEvidence",
+      "file": "hosting_financial_evidence.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "HostingFinancialEvidenceClaims",
+      "file": "hosting_financial_evidence.cue",
+      "line": 20,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_financial_evidence.cue:33:27"
+        }
+      ]
+    },
+    {
+      "name": "HostingFinancialEvidenceAttestation",
+      "file": "hosting_financial_evidence.cue",
+      "line": 37,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_financial_evidence.cue:33:27",
+          "via": "#HostingFinancialEvidenceClaims"
+        }
+      ]
+    },
+    {
+      "name": "HostingFinancialEvidenceUse",
+      "file": "hosting_financial_evidence.cue",
+      "line": 41,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "hosting_financial_evidence.cue:33:27",
+          "via": "#HostingFinancialEvidenceClaims"
+        }
+      ]
+    },
+    {
+      "name": "VercelGitDeployment",
+      "file": "vercel_git_deployment.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "PlainSettingName",
+      "file": "vercel_git_deployment.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "NonSecretSettingName",
+      "file": "vercel_git_deployment.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "NonSecretSettingValue",
+      "file": "vercel_git_deployment.cue",
+      "line": 20,
+      "supported": true
+    },
+    {
+      "name": "VercelPlanSetting",
+      "file": "vercel_git_deployment.cue",
+      "line": 25,
+      "supported": true
+    },
+    {
+      "name": "VercelPlanResource",
+      "file": "vercel_git_deployment.cue",
+      "line": 30,
+      "supported": true
+    },
+    {
+      "name": "VercelPlanGitSource",
+      "file": "vercel_git_deployment.cue",
+      "line": 36,
+      "supported": true
+    },
+    {
+      "name": "VercelPlanRequest",
+      "file": "vercel_git_deployment.cue",
+      "line": 45,
+      "supported": true
+    },
+    {
+      "name": "VercelPlanPlacement",
+      "file": "vercel_git_deployment.cue",
+      "line": 52,
+      "supported": true
+    },
+    {
+      "name": "ProfileId",
+      "file": "vercel_git_deployment.cue",
+      "line": 60,
+      "supported": true
+    },
+    {
+      "name": "VercelPlanBinding",
+      "file": "vercel_git_deployment.cue",
+      "line": 62,
+      "supported": true
+    },
+    {
+      "name": "VercelPlanCliCommand",
+      "file": "vercel_git_deployment.cue",
+      "line": 74,
+      "supported": true
+    },
+    {
+      "name": "VercelGitDeploymentPlan",
+      "file": "vercel_git_deployment.cue",
+      "line": 79,
+      "supported": true
+    }
+  ]
+}

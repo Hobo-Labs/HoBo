@@ -1,0 +1,54 @@
+{
+  "supported": 6,
+  "total": 7,
+  "definitions": [
+    {
+      "name": "LocalSeedProductId",
+      "file": "provider_local.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "LocalDefinitionId",
+      "file": "provider_local.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "LocalLogicalId",
+      "file": "provider_local.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "LocalConformance",
+      "file": "provider_local.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "LocalDefinitionClaimRecord",
+      "file": "provider_local.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "LocalEngineGapRecord",
+      "file": "provider_local.cue",
+      "line": 26,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "regex:parse",
+          "at": "provider_local.cue:29:19"
+        }
+      ]
+    },
+    {
+      "name": "LocalPhysicalNameRecord",
+      "file": "provider_local.cue",
+      "line": 32,
+      "supported": true
+    }
+  ]
+}

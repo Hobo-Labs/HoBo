@@ -28,6 +28,7 @@
 		"vitest": "^4.1.9"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1"
+		"@bufbuild/protobuf": "2.12.1",
+		"@hobo/core": "workspace:*"
 	}
 }
