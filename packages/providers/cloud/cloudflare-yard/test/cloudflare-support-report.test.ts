@@ -1,6 +1,51 @@
+import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { describeCloudflarePrimitiveSupport } from "../src/cloudflare.js";
 import { cloudflareNativeR2BindleMappers } from "../src/cloudflare-native-r2.js";
+
+it("only advertises Cloudflare mapper paths that the package exports", () => {
+	const factories = [
+		"api",
+		"web",
+		"service",
+		"kv",
+		"bucket",
+		"queue",
+		"topic",
+		"secret",
+		"data",
+		"schedule",
+		"project",
+		"websocket",
+		"job",
+		"external",
+		"container",
+		"wasm-component",
+		"flag",
+		"auth",
+		"crypto",
+		"notify",
+		"guardrail",
+		"ui",
+		"experiment",
+		"rollout",
+	];
+	const report = describeCloudflarePrimitiveSupport(
+		factories.map((factory) => ({ factory, allowVerbs: [] })),
+	);
+	const manifest = JSON.parse(
+		readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+	) as { exports: Record<string, { types: string; default: string }> };
+	const paths = report.flatMap(({ reason }) =>
+		Array.from(
+			reason.matchAll(/@hobo(?:-labs)?\/yard-cloudflare\/([a-z0-9-]+)/gu),
+			(match) => match[1],
+		),
+	);
+	expect(paths.length).toBeGreaterThan(0);
+	for (const path of paths)
+		expect(Object.hasOwn(manifest.exports, `./${path}`)).toBe(true);
+});
 
 it("points to optional storage mappers without claiming they are selected", () => {
 	const cases = [
