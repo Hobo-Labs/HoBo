@@ -1,6 +1,10 @@
 import { type KeyObject, randomUUID } from "node:crypto";
 import { constants, copyFileSync, existsSync } from "node:fs";
-import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
+import type {
+	SqliteConnection,
+	SqliteInputValue,
+	SqlitePreparedStatement,
+} from "@hobo/core/sqlite";
 import {
 	type DatasetSchema,
 	type EngineBinding,
@@ -165,7 +169,7 @@ function declarationFor(
 
 export interface SqliteSchemaHost {
 	readonly path: string;
-	connection(): DatabaseSync;
+	connection(): SqliteConnection;
 	transaction<T>(body: () => T): T;
 	reopen(replaceFile: () => void): void;
 	operationFenceEnabled?(): boolean;
@@ -183,7 +187,10 @@ export interface SyncSchemaApplyPort {
 
 const SQL_TRIVIA = /--[^\n]*|\/\*[\s\S]*?\*\/|[\s;]+/gu;
 
-function prepareSole(db: DatabaseSync, sql: string): StatementSync {
+function prepareSole(
+	db: SqliteConnection,
+	sql: string,
+): SqlitePreparedStatement {
 	const statement = db.prepare(sql);
 	const compiled = statement.sourceSQL;
 	const tail = sql.startsWith(compiled) ? sql.slice(compiled.length) : sql;
@@ -197,7 +204,7 @@ function prepareSole(db: DatabaseSync, sql: string): StatementSync {
 	return statement;
 }
 
-function totalChanges(db: DatabaseSync): number {
+function totalChanges(db: SqliteConnection): number {
 	const row = db.prepare("SELECT total_changes() AS total").get();
 	return Number(row?.total ?? 0);
 }
@@ -292,7 +299,7 @@ export function createSqliteEngine(options: SqliteEngineOptions): SqliteEngine {
 		},
 		snapshot: {
 			openSnapshot(request: SnapshotRequest): SnapshotCursor {
-				let after: readonly SQLInputValue[] | undefined;
+				let after: readonly SqliteInputValue[] | undefined;
 				let done = false;
 				return {
 					next(): readonly RecordMutation[] | undefined {
