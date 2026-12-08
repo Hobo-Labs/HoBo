@@ -593,6 +593,8 @@ describe("the scripts lane is a pull-request gate", () => {
 			"route",
 			"lanes",
 			"lanes-privileged",
+			"lanes-recover",
+			"lanes-retry",
 		]);
 		const step = gate.steps.find(
 			(entry) =>

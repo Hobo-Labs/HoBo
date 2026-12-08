@@ -337,6 +337,8 @@ describe("release integration pull-request and merge-queue lane", () => {
 			"route",
 			"lanes",
 			"lanes-privileged",
+			"lanes-recover",
+			"lanes-retry",
 		]);
 	});
 

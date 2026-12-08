@@ -87,7 +87,7 @@ describe("release browser-wit runner smoke", () => {
 		expect(lane().jobs ?? []).toEqual([]);
 		const gate = fabricJob("pr-gate");
 		expect(gate).toContain(
-			"needs: [relay-pr-gate, route, lanes, lanes-privileged]",
+			"needs: [relay-pr-gate, route, lanes, lanes-privileged, lanes-recover, lanes-retry]",
 		);
 		expect(gate).toContain(
 			"PRIVILEGED_RESULT: ${{ needs.lanes-privileged.result }}",

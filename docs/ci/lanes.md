@@ -50,7 +50,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   reads the run's `lanes-<bucket>` artifacts. Buckets that never uploaded results (a runner that
   died before or during the run, such as a provider runner handed over from a cancelled job) run
   once more through `lane-bucket.yml` on a fresh relay pick. A bucket that reported a failed lane is
-  not retried, and its failure stands.
+  not retried, and its failure stands. `pr-gate` and its relay need both jobs, so the gate waits
+  for the retry before it reports.
 - **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
   fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
   when any of its lanes fails), or every failed bucket was recovered by `lanes-retry`, then reports its own result under the required check names the

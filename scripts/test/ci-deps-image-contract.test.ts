@@ -808,6 +808,8 @@ describe("CI deps workflow contract", () => {
 			"route",
 			"lanes",
 			"lanes-privileged",
+			"lanes-recover",
+			"lanes-retry",
 		]);
 
 		for (const id of ["main-gate", "main_workspace_tests", "main_gate_finish"])

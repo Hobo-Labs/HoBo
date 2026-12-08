@@ -1276,7 +1276,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(entry.paths).toEqual(loadReleasePathFilters(repoRoot));
 		expect(entry.turbo).toBe(true);
 		expect(fabric).toMatch(
-			/\n {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]\n/u,
+			/\n {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged, lanes-recover, lanes-retry\]\n/u,
 		);
 		expect(fabric).toContain("true:success|false:skipped) ;;");
 	});
