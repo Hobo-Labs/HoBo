@@ -2,7 +2,9 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
+import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,6 +12,8 @@ import {
 	createSqliteYardGenerationQuotaAuthority,
 	type YardGenerationQuotaRequest,
 } from "../src/index.js";
+
+const sqliteInstall = fileURLToPath(sqliteProviderInstallModule());
 
 function request(id: string, tenant = "tenant-a"): YardGenerationQuotaRequest {
 	return {
@@ -310,6 +314,7 @@ describe("durable Yard generation quota authority", () => {
 		const source = `
 			const { parentPort, workerData } = require('node:worker_threads');
 			(async () => {
+			  require(workerData.sqliteInstall);
 			  const { tsImport } = await import('tsx/esm/api');
 			  const { createSqliteYardGenerationQuotaAuthority } = await tsImport(workerData.entry, workerData.entry);
 			  const authority = createSqliteYardGenerationQuotaAuthority(workerData.options);
@@ -326,6 +331,7 @@ describe("durable Yard generation quota authority", () => {
 			execArgv: ["--import", "tsx"],
 			workerData: {
 				entry,
+				sqliteInstall,
 				options: workerOptions,
 				request: request("a", "tenant-a"),
 			},
@@ -335,6 +341,7 @@ describe("durable Yard generation quota authority", () => {
 			execArgv: ["--import", "tsx"],
 			workerData: {
 				entry,
+				sqliteInstall,
 				options: workerOptions,
 				request: request("b", "tenant-b"),
 			},
