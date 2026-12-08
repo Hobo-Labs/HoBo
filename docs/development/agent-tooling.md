@@ -187,6 +187,18 @@ wired the same way in Claude Code, Codex, Cursor, Gemini and Copilot, also appli
   also intersects staged diffs across merge parents (`scripts/lib/staged-merge-files.mts`)
   so merging `origin/main` checks only conflict-resolved or merge-introduced files
   instead of unrelated upstream commits.
+- It refuses running the toolchains HoBo replaced: TypeScript through `tsx`
+  (`tsx <file>`, `npx`/`pnpm exec`/`pnpm dlx`/`mise exec` `tsx`, and `node`
+  with `--import`, `--loader` or `-r` `tsx`, including through
+  `NODE_OPTIONS`), and Cloudflare through `wrangler`. The refusal names the
+  replacement: `node --experimental-strip-types` to run TypeScript, tsrs to
+  type-check it, and Cloudflare's `cf` CLI. Package scripts that still start
+  `tsx` internally are not refused; heredoc bodies and search commands that
+  only mention the names are not refused either. Commands split into
+  statements at `;`, `|`, `&` and newlines outside quotes only, so a quoted
+  pattern such as `grep -E 'jsx|tsx'` stays one statement. The broad-test-sweep
+  refusal recommends the same native strip-types invocation, so no refusal
+  message names a refused command as its remedy.
 
 [`scripts/test/agent-session-policy.test.ts`](../../scripts/test/agent-session-policy.test.ts)
 and [`scripts/test/staged-merge-files.test.ts`](../../scripts/test/staged-merge-files.test.ts)
