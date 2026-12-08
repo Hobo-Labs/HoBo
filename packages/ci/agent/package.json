@@ -74,6 +74,7 @@
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.12.1",
+    "@hobo/core": "workspace:*",
     "typescript": "^6.0.3",
     "yaml": "2.9.0",
     "zod": "^4.1.13"

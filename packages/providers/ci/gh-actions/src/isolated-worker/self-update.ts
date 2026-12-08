@@ -29,6 +29,7 @@ export const SELF_UPDATE_PATHS: readonly string[] = Object.freeze([
 	"packages/runtime/core",
 	"packages/runtime/wit",
 	"packages/data/eventstore-sqlite",
+	"packages/providers/data/node-sqlite",
 	"pnpm-lock.yaml",
 	"scripts/lib/ci-runner-contract.mts",
 	"scripts/lib/deps-key.mts",
