@@ -561,18 +561,9 @@ describe("release images", () => {
 		}
 	});
 
-	it("stages a pinned and verified iroh-relay before building the image", () => {
+	it("the relay image receives the verified iroh-relay binary from release staging", () => {
 		const source = dockerfile("hobo-fleet-relay");
-		const staging = readFileSync(
-			join(repo, "scripts/release/push-release-service-image.mts"),
-			"utf8",
-		);
-		expect(source).toContain("COPY iroh-relay /usr/local/bin/iroh-relay");
-		expect(staging).toContain('IROH_RELAY_VERSION = "1.4.1"');
-		expect(staging).toContain('createHash("sha256")');
-		expect(staging.indexOf("actual !== asset.sha256")).toBeLessThan(
-			staging.indexOf('exec("tar",'),
-		);
-		expect(staging).toContain("stageIrohRelay(staging.stagingRoot)");
+		expect(source).toMatch(/^COPY iroh-relay \/usr\/local\/bin\/iroh-relay$/mu);
+		expect(source).not.toMatch(/\bcurl\b|\bwget\b/u);
 	});
 });

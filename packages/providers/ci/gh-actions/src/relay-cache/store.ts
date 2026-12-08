@@ -65,9 +65,11 @@ import {
 	compareCiUsageInstants,
 	isOriginalCiWorkflowDemand,
 	isUnassignedCiReservation,
+	type LeaseProgress,
 	leaseFinancialIdentity,
 	leaseRunAttempt,
 	pinCiQueueDeadline,
+	repinnedLease,
 	validCiUsageWindow,
 } from "@hobo/ci-core/store";
 import {
@@ -1529,7 +1531,7 @@ export class RelayCacheStore {
 	transition(
 		id: string,
 		expected: readonly string[],
-		update: (lease: Lease) => void,
+		update: (lease: LeaseProgress) => void,
 		type: string,
 		at: string,
 		expectedRevision?: number,
@@ -1544,10 +1546,36 @@ export class RelayCacheStore {
 		);
 	}
 
+	async repinRun(
+		id: string,
+		fromRunId: number,
+		toRunId: number,
+		at: string,
+		expectedRevision?: number,
+	): Promise<Lease> {
+		await this.checkRevision(expectedRevision);
+		const lease = await this.retry("run re-pin", async () => {
+			const { slot, remembered } = await this.leaseForWrite(id);
+			let repinned: Lease;
+			try {
+				repinned = repinnedLease(slot?.lease, fromRunId, toRunId);
+			} catch (error) {
+				if (remembered) return RETRY;
+				throw error;
+			}
+			if (!slot) return RETRY;
+			return (await this.writeLease(slot, repinned, "ci.RunRepinned", at))
+				? repinned
+				: RETRY;
+		});
+		await this.emitLease(lease, "ci.RunRepinned", at, lease.state);
+		return lease;
+	}
+
 	private async transitionMatching(
 		id: string,
 		matches: (lease: Lease) => boolean,
-		update: (lease: Lease) => void,
+		update: (lease: LeaseProgress) => void,
 		type: string,
 		at: string,
 		expectedRevision?: number,

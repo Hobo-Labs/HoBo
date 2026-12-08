@@ -16,14 +16,14 @@ cases = [
 ]
 
 def make_scratch(root):
-    (root / 'scripts/test').mkdir(parents=True)
-    (root / 'scripts/dev').mkdir(parents=True)
-    (root / 'tools').mkdir()
+    (root / 'tools').mkdir(parents=True)
     shutil.copytree(repo / 'scripts/lib', root / 'scripts/lib')
     shutil.copytree(repo / 'scripts/test/support', root / 'scripts/test/support')
     shutil.copytree(repo / 'tools/pins', root / 'tools/pins')
     for relative in ['scripts/dev/bootstrap.sh', 'scripts/test/dev-env-bootstrap.test.ts', 'scripts/test/mise-install-retry.test.ts', 'mise.toml', 'mise.lock', 'AGENTS.md', 'CLAUDE.md']:
-        shutil.copy2(repo / relative, root / relative)
+        target = root / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(repo / relative, target)
 
 for name, replacements in cases:
     with tempfile.TemporaryDirectory(prefix='hobo-dev-bootstrap-mutant-') as temp:

@@ -37,10 +37,15 @@ if [ -z "$IMAGE_IDS" ]; then
   exit 0
 fi
 
+sdk_attempted=0
 cleanup_images() {
   for id in $IMAGE_IDS hobo-cli; do
+    if [ "$id" = hobo-sdk ]; then continue; fi
     node --no-warnings scripts/release/build-release-oci-image.mts "$id" --cleanup-only || true
   done
+  if [ "$sdk_attempted" = 1 ]; then
+    node --no-warnings scripts/release/build-release-oci-image.mts hobo-sdk --cleanup-only || true
+  fi
 }
 trap cleanup_images EXIT
 
@@ -57,24 +62,37 @@ export HOBO_CI_WORKER_IMAGE=hobo-ci-worker:local
 export HOBO_TURBO_CONCURRENCY=1
 
 build() { node --no-warnings scripts/release/build-release-oci-image.mts "$@"; }
+sdk_built=0
 build_one() {
   local id="$1"
   echo "::group::${id}"
   local ok=1
-  if [ "$id" = "hobo-cli" ] || [ "$id" = "hobo-mcp" ]; then
-    HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-sdk" \
-      build hobo-sdk --keep-candidate || ok=0
+  if [ "$sdk_built" = 0 ] && { [ "$id" = "hobo-cli" ] || [ "$id" = "hobo-mcp" ]; }; then
+    sdk_attempted=1
+    if HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-sdk" \
+      build hobo-sdk --keep-candidate; then
+      sdk_built=1
+    else
+      ok=0
+    fi
   fi
-  if [ "$id" = "hobo-mcp" ] && ! docker image inspect hobo-cli:candidate >/dev/null 2>&1; then
+  if [ "$ok" = 1 ] && [ "$id" = "hobo-mcp" ] && ! docker image inspect hobo-cli:candidate >/dev/null 2>&1; then
     HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-cli" \
       build hobo-cli --keep-candidate || ok=0
   fi
-  if [ "$ok" = 1 ]; then build "$id" --keep-candidate || ok=0; fi
+  if [ "$ok" = 1 ]; then
+    if [ "$id" = hobo-sdk ]; then sdk_attempted=1; fi
+    if build "$id" --keep-candidate; then
+      if [ "$id" = hobo-sdk ]; then sdk_built=1; fi
+    else
+      ok=0
+    fi
+  fi
   if [ "$ok" = 1 ]; then
     HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID="$id" \
       pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts || ok=0
   fi
-  if [ "$id" != "hobo-cli" ] || [[ " $IMAGE_IDS " != *" hobo-mcp "* ]]; then
+  if [ "$id" != hobo-sdk ] && { [ "$id" != hobo-cli ] || [[ " $IMAGE_IDS " != *" hobo-mcp "* ]]; }; then
     build "$id" --cleanup-only
   fi
   echo "::endgroup::"

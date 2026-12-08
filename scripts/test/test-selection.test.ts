@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
 	broadScope,
@@ -77,6 +78,18 @@ function input(
 const modified = (path: string): Change => ({ path, kind: "modified" });
 
 describe("test selection", () => {
+	it("preserves the Node proxy opt-in through test selection and Turbo", () => {
+		const env = testStepEnvironment({
+			NODE_OPTIONS: "--require bad-loader",
+			NODE_USE_ENV_PROXY: "1",
+		});
+		const turbo = JSON.parse(
+			readFileSync(new URL("../../turbo.json", import.meta.url), "utf8"),
+		) as { globalPassThroughEnv: string[] };
+		assert.equal(env.NODE_OPTIONS, "");
+		assert.equal(env.NODE_USE_ENV_PROXY, "1");
+		assert.ok(turbo.globalPassThroughEnv.includes("NODE_USE_ENV_PROXY"));
+	});
 	it("runs selected tests without the invoking Git hook's repository and index", () => {
 		const env = testStepEnvironment({
 			GIT_DIR: "/outer/.git",
