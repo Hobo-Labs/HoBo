@@ -31,7 +31,7 @@ jobs:
     needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
-    timeout-minutes: 90
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 90 || 40 }}
     permissions:
       actions: read
       contents: read
