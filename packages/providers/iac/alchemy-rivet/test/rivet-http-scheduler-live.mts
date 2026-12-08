@@ -109,6 +109,7 @@ const reservePort = () =>
 const MAX_ATTEMPTS = 3;
 const token = "local-test-token";
 let fireCount = 0;
+const calendarHour = (new Date().getUTCHours() + 12) % 24;
 const scheduler = createRivetSchedulerActor({
 	actorName: "scheduler",
 	semanticDigest: `sha256:${"a".repeat(64)}`,
@@ -117,9 +118,9 @@ const scheduler = createRivetSchedulerActor({
 	authorize: () => true,
 	verifyFire: () => true,
 	onFire: (_context, id, fire) => {
-		if (id !== "nightly" || fire.name !== "hobo:nightly")
+		if (fire.name !== `hobo:${id}`)
 			throw new Error("incorrect scheduled delivery");
-		fireCount++;
+		if (id === "nightly") fireCount++;
 	},
 });
 
@@ -162,7 +163,11 @@ const application = createRivetHttpSchedulerApplication({
 			const impossible = request.url.includes("impossible");
 			const cron = await wit.cron({
 				scheduleId: weekly ? "weekly" : impossible ? "impossible" : "daily",
-				expr: weekly ? "0 3 * * 1" : impossible ? "0 3 30 2 *" : "0 3 * * *",
+				expr: weekly
+					? `0 ${calendarHour} * * 1`
+					: impossible
+						? "0 3 30 2 *"
+						: "0 3 * * *",
 			});
 			return Response.json(
 				cron.tag === "ok" ? { tag: cron.tag, deduped: cron.val.deduped } : cron,

@@ -26,6 +26,7 @@ const reservePort = () =>
 const MAX_ATTEMPTS = 3;
 const token = "local-test-token";
 let fireCount = 0;
+const calendarHour = (new Date().getUTCHours() + 12) % 24;
 function nextCalendarFire(
 	now: number,
 	day: number,
@@ -33,14 +34,14 @@ function nextCalendarFire(
 	month?: number,
 ): number {
 	const date = new Date(now);
-	const midnight = Date.UTC(
+	const todayAtHour = Date.UTC(
 		date.getUTCFullYear(),
 		date.getUTCMonth(),
 		date.getUTCDate(),
-		3,
+		calendarHour,
 	);
 	for (let offset = 0; offset < 2928; offset++) {
-		const candidate = midnight + offset * 86_400_000;
+		const candidate = todayAtHour + offset * 86_400_000;
 		const next = new Date(candidate);
 		if (
 			candidate > now &&
@@ -59,9 +60,9 @@ const scheduler = createRivetSchedulerActor({
 	authorize: () => true,
 	verifyFire: () => true,
 	onFire: (_context, id, fire) => {
-		if (id !== "nightly" || fire.name !== "hobo:nightly")
+		if (fire.name !== `hobo:${id}`)
 			throw new Error("incorrect scheduled delivery");
-		fireCount++;
+		if (id === "nightly") fireCount++;
 	},
 });
 
@@ -207,17 +208,29 @@ for (let attempt = 1; ; attempt++) {
 			["bounds", "59 23 * 12 *", undefined],
 			[
 				"month-first",
-				"0 3 1 * *",
+				`0 ${calendarHour} 1 * *`,
 				{ day: 1, weekday: false, month: undefined },
 			],
 			[
 				"month-last",
-				"0 3 31 * *",
+				`0 ${calendarHour} 31 * *`,
 				{ day: 31, weekday: false, month: undefined },
 			],
-			["week-first", "0 3 * * 0", { day: 0, weekday: true, month: undefined }],
-			["week-last", "0 3 * * 6", { day: 6, weekday: true, month: undefined }],
-			["leap-day", "0 3 29 2 *", { day: 29, weekday: false, month: 2 }],
+			[
+				"week-first",
+				`0 ${calendarHour} * * 0`,
+				{ day: 0, weekday: true, month: undefined },
+			],
+			[
+				"week-last",
+				`0 ${calendarHour} * * 6`,
+				{ day: 6, weekday: true, month: undefined },
+			],
+			[
+				"leap-day",
+				`0 ${calendarHour} 29 2 *`,
+				{ day: 29, weekday: false, month: 2 },
+			],
 		] as const) {
 			const before = Date.now();
 			const result = await schedulerPort.cron(parseScheduleId(name), {

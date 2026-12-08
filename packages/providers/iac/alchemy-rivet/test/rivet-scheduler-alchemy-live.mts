@@ -44,9 +44,9 @@ const scheduler = createRivetSchedulerActor({
 	authorize: () => true,
 	verifyFire: () => true,
 	onFire: (_context, id, fire) => {
-		if (id !== "nightly" || fire.name !== "hobo:nightly")
+		if (fire.name !== `hobo:${id}`)
 			throw new Error("incorrect scheduled delivery");
-		fireCount++;
+		if (id === "nightly") fireCount++;
 	},
 });
 
