@@ -92,6 +92,8 @@ describe("generated executable API on the existing durable runtime", () => {
 				[
 					"--import",
 					join(repo, "node_modules/tsx/dist/loader.mjs"),
+					"--import",
+					join(repo, "test/setup/install-sqlite-provider.ts"),
 					join(root, "exercise.ts"),
 				],
 				{ cwd: root, encoding: "utf8", timeout: 30_000 },
