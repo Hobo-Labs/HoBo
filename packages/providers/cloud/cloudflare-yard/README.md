@@ -99,3 +99,5 @@ journal. This mapper does not provision a Cloudflare Queues queue or bind the
 application automatically. Include D1 storage and requests in supplied pricing;
 individual queue calls do not perform budget admission. Workerd tests cover
 competing writes, lost responses, queue replay, delivery, and component calls.
+
+The sharded pricing CI lane runs the bounded D1 queue model and its mutation checks.
