@@ -63,12 +63,12 @@ try {
 	process.stdout.write(expectationResult.stdout);
 	const expectationMutations = [
 		[
-			"capturedKind = currentMode /\\ capturedId = currentId",
-			"capturedId = currentId",
+			'Admit ==\n  /\\ phase = "captured"\n  /\\ capturedKind = currentMode /\\ capturedId = currentId',
+			'Admit ==\n  /\\ phase = "captured"\n  /\\ capturedId = currentId',
 		],
 		[
-			"capturedKind = currentMode /\\ capturedId = currentId",
-			"capturedKind = currentMode",
+			'Admit ==\n  /\\ phase = "captured"\n  /\\ capturedKind = currentMode /\\ capturedId = currentId',
+			'Admit ==\n  /\\ phase = "captured"\n  /\\ capturedKind = currentMode',
 		],
 		['currentMode = "unpriced" /\\ allowUnpriced', 'currentMode = "unpriced"'],
 	] as const;
@@ -140,7 +140,14 @@ try {
 	process.stdout.write(
 		"IacFinancialExpectation implicit kind: counterexample found\n",
 	);
-	for (const invariant of ["NeverPriced", "NeverUnpriced"]) {
+	for (const invariant of [
+		"NeverPriced",
+		"NeverUnpriced",
+		"NeverInvalidMode",
+		"NeverModeChanged",
+		"NeverIdentityChanged",
+		"NeverAuthorizationDenied",
+	]) {
 		const witness = join(scratch, `expectation-witness-${invariant}`);
 		mkdirSync(witness);
 		writeFileSync(
@@ -162,7 +169,7 @@ try {
 		)
 			throw new Error(`IacFinancialExpectation did not reach ${invariant}`);
 		process.stdout.write(
-			`IacFinancialExpectation ${invariant}: admission reached\n`,
+			`IacFinancialExpectation ${invariant}: witness reached\n`,
 		);
 	}
 	const transitionDirectory = join(root, "packages/core/control-plane/model");

@@ -344,7 +344,9 @@ An expectation without a kind is rejected before admission.
 The bounded `IacFinancialExpectation` model checks the mode, reviewed identity,
 and authorization invariants when the supplied selection or current pricing
 changes. Its identity abstracts the target and digest fields together; it does
-not prove the implementation or validate external policy evidence.
+not prove the implementation or validate external policy evidence. It models
+invalid mode, changed mode, changed identity and denied authorization as
+distinct refusal scenarios.
 Destroy has its own price scenario; an apply quote is not assumed to cover it.
 To use an unpriced target, omit the pricing models and configure the broker's
 explicit unpriced policy and exposure authority. Admission otherwise refuses
