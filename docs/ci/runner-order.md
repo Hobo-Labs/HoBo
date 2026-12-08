@@ -153,7 +153,11 @@ aws-emulator:
   on 2026-12-07, out of the order in the dashboard, not in workflow files.
 - Jobs that build or run containers, publish with npm OIDC trusted
   publishing or otherwise need a GitHub-hosted machine request
-  `github: ubuntu-latest` alone.
+  `github: ubuntu-latest` alone. In `hobo-ci.yml`, `lane-bucket.yml` and
+  `merge-queue-reaper.yml` every other relay asks for `os: linux` only;
+  `relay-ci-runner-image` keeps `github: ubuntu-latest` because its job builds
+  the runner image with Docker, which the local pool lacks
+  (`DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE` in `scripts/checks/lint-actions.ts`).
 - The Router order must start with a runner type that can take the job:
   on 2026-12-05 an order that led with a provider with no credit left
   refused every Linux relay job before it started.

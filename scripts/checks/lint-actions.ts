@@ -1018,10 +1018,21 @@ export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
 ).join(", ");
 
 function relayOnly(file: string): boolean {
-	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(file);
+	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(
+		file,
+	);
 }
 
-function allowedRelayRequest(file: string, request: string): boolean {
+export const DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE: ReadonlySet<string> =
+	new Set(["hobo-ci.yml:relay-ci-runner-image"]);
+
+function allowedRelayRequest(
+	file: string,
+	id: string,
+	request: string,
+): boolean {
+	if (DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE.has(`${file}:${id}`))
+		return request === "github: ubuntu-latest";
 	if (relayOnly(file)) return request === "os: linux";
 	return request === LINUX_RELAY_REQUEST || request === "github: ubuntu-latest";
 }
@@ -1052,7 +1063,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				!RELAY_USES.test(asText(job.uses) ?? "") ||
 				permissions === undefined ||
 				Object.keys(permissions).length > 0 ||
-				!allowedRelayRequest(file, request) ||
+				!allowedRelayRequest(file, id, request) ||
 				needsList(job.needs).join(",") !==
 					needsList(target.needs)
 						.filter((need) => need !== id)
@@ -1066,7 +1077,8 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 		if (job.uses !== undefined || isPoolProbe(file, job)) continue;
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
-		const runsOn = gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+		const runsOn =
+			gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 		if (
 			asText(job["runs-on"]) !== runsOn ||
