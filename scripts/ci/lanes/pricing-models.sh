@@ -22,6 +22,7 @@ models=(
   packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
   packages/runtime/core/model/check-scheduler-outcome.mts
   packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+  packages/providers/runtime/rivet/model/check-calendar-schedule.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
   packages/providers/runtime/rivet/model/check-job-reservation.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts

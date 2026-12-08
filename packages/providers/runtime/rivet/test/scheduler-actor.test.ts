@@ -243,6 +243,8 @@ it("accepts bounded calendar fields and rejects ambiguous or invalid days", asyn
 			"0 3 15 * 1",
 			"0 3 30 2 *",
 			"0 3 31 4 *",
+			"0 3 1 0 *",
+			"0 3 1 13 *",
 			"0 3 */32 * *",
 			"0 3 * * */8",
 			"0 3 */0 * *",
@@ -257,6 +259,21 @@ it("accepts bounded calendar fields and rejects ambiguous or invalid days", asyn
 			).toEqual({ tag: "denied", val: "unsupported" });
 		}
 		expect(f.cron.set).toHaveBeenCalledTimes(7);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("accepts every numeric UTC weekday", async () => {
+	const f = fixture({ limit: 7 });
+	try {
+		for (let day = 0; day <= 6; day++) {
+			const result = await f.actions.cron(f.context, {
+				scheduleId: `weekday-${day}`,
+				expression: `0 3 * * ${day}`,
+			});
+			expect(result.tag, `weekday ${day}`).toBe("ok");
+		}
 	} finally {
 		f.sqlite.close();
 	}

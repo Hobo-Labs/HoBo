@@ -336,4 +336,11 @@ JSON parsing and guards come from `@hobo/core/json`; this package keeps no copy 
 
 The Rivet scheduler supports intervals of at least five seconds and a bounded UTC cron subset: numeric, wildcard, or wildcard-step minute, hour, and month fields. A day-of-month may be `1`–`31` or `*/N` for `N` in `1`–`31`; a weekday may be `0`–`6` (Sunday through Saturday) or `*/N` for `N` in `1`–`7`. The other day field must be `*`. Day-of-month steps start at 1 and weekday steps start at 0. Impossible dates, other cron expressions, explicit starts, and jitter are denied as unsupported. Interval and cron registrations share the same identity and capacity. An uncertain result requires reconciliation using the same schedule ID and specification; it does not authorize a second native registration. The host must fence the scheduler namespace so only the verified actor controls its `hobo:` cron names. Pricing supplied to HoBo must cover scheduled activity; individual registrations do not perform budget admission.
 
+The bounded `CalendarSchedule` model checks admission of month/day pairs,
+step bounds, wildcard days, and conflicting day fields. Its mutation checks
+exercise both false acceptance and false denial. The model specifies admission;
+it does not prove the TypeScript implementation or Rivet's timer behavior.
+The Rivet engine test separately checks the next UTC fire time for every
+supported calendar step.
+
 The job and scheduler clients use the shared timed operation boundary. A deadline that cannot be armed, expires before dispatch, or expires while the outcome is unresolved returns `unknown`. Capacity remains occupied until an already-dispatched operation settles. If timer cancellation fails after a verified response, the response is preserved. The finite runtime outcome models cover these boundary transitions under their stated assumptions; they do not prove the Rivet implementation.
