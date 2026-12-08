@@ -172,7 +172,8 @@ aws-emulator:
   `ci-health.yml`, use the dashboard's runner order, so the provider ledger
   reads their runs, `actions-lock.yml` and `pricing-ci.yml` included.
 - The orphan cleanup and stranded-run sweep in `merge-queue-reaper.yml` request
-  only GitHub-hosted `ubuntu-latest` through their relays. This lets them
+  only GitHub-hosted `ubuntu-latest` through their relays, which pass the
+  `github: ubuntu-latest` input and no `os` need. This lets them
   cancel or reroute jobs when a third-party runner pool stops taking jobs.
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit

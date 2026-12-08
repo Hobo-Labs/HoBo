@@ -21,11 +21,11 @@ package connectivity
 }
 
 #PublicDnsEntrypointRecord: {
-	tenant_id:         string & !=""
-	hostname:          string & !=""
-	gateway_hostname:  string & !=""
-	managed_by:        "hobo" | "cloud-provider" | "none"
-	provider:          string & !=""
+	tenant_id:        string & !=""
+	hostname:         string & !=""
+	gateway_hostname: string & !=""
+	managed_by:       "hobo" | "cloud-provider" | "none"
+	provider:         string & !=""
 }
 
 // ADR-0027 secretless connector public lease (credential never on the wire).
@@ -42,22 +42,22 @@ package connectivity
 }
 
 #EnvMembershipRecord: {
-  id: string & != ""
-  principalId: string & != ""
-  isolationClass: "local-dev" | "preview" | "development" | "staging" | "production" | "ephemeral"
-  assignedAt: string & != ""
-  assignedBy: string & != ""
-  expiresAt?: string
-  dualControlRequired: bool
-  controlPlaneGated: true
+	id:                  string & !=""
+	principalId:         string & !=""
+	isolationClass:      "local-dev" | "preview" | "development" | "staging" | "production" | "ephemeral"
+	assignedAt:          string & !=""
+	assignedBy:          string & !=""
+	expiresAt?:          string
+	dualControlRequired: bool
+	controlPlaneGated:   true
 }
 
 #ElevatedAccessCapabilityRecord: {
-  id: string & != ""
-  subject: string & != ""
-  audience: string & != ""
-  isolationClass: "local-dev" | "preview" | "development" | "staging" | "production" | "ephemeral"
-  issuedAt: string & != ""
-  expiresAt: string & != ""
-  tokenRef: =~"^tokenref://"
+	id:             string & !=""
+	subject:        string & !=""
+	audience:       string & !=""
+	isolationClass: "local-dev" | "preview" | "development" | "staging" | "production" | "ephemeral"
+	issuedAt:       string & !=""
+	expiresAt:      string & !=""
+	tokenRef:       =~"^tokenref://"
 }
