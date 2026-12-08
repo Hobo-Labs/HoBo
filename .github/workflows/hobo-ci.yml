@@ -77,6 +77,8 @@ jobs:
           git archive "$trusted_base" .hobo/ci.json pnpm-workspace.yaml \
             scripts/ci/{pr-fabric-reuse,merge-group-classifier,affected-lanes,runner-routing}.mts \
             scripts/lib/workspace-packages.mts | tar -x -C "$trusted_dir"
+          HOBO_CHECKPOINT_HEAD_TREE="$(git rev-parse 'HEAD^{tree}')"
+          export HOBO_CHECKPOINT_HEAD_TREE
           if ! timeout 15s node --no-warnings "$trusted_dir/scripts/ci/pr-fabric-reuse.mts" --proven-only; then
             echo "::notice title=Verified PR tree unavailable::Using the merge-group base"
             exit 1
@@ -109,8 +111,10 @@ jobs:
           export CI_VERIFIED_PR_BASE=""
           started="$SECONDS"
           STATE_MACHINE_PLAN="$(mktemp)"
-          trap 'rm -f "$STATE_MACHINE_PLAN"' EXIT
+          SCRIPTS_TESTS_PLAN="$(mktemp)"
+          trap 'rm -f "$STATE_MACHINE_PLAN" "$SCRIPTS_TESTS_PLAN"' EXIT
           printf 'all\n' > "$STATE_MACHINE_PLAN"
+          export SCRIPTS_TESTS_PLAN
           plan="$(STATE_MACHINE_SKILLS_OUT="$STATE_MACHINE_PLAN" GITHUB_OUTPUT='' \
             node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME" --coalesce-state-machines)"
           echo "PR impact gate planning: $((SECONDS - started))s"
@@ -216,11 +220,20 @@ jobs:
           set -euo pipefail
           conclusion=failure
           [ "$GATE" = success ] && conclusion=success
+          pids=()
           for name in "CI runner image (mise oci)" "CI fabric contract guard" "Secret scan" \
             "artifact signing and install verification" "hobo dev cold loop (offline <=60s)"; do
-            jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$conclusion" \
-              '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:"Result of PR impact gate."}}' \
-              | curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
-                  "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
+            (
+              jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$conclusion" \
+                '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:"Result of PR impact gate."}}' \
+                | curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
+                    "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
+            ) &
+            pids+=("$!")
           done
+          reported=true
+          for pid in "${pids[@]}"; do
+            wait "$pid" || reported=false
+          done
+          [ "$reported" = true ]
           [ "$conclusion" = success ]

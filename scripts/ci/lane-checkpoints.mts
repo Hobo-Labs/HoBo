@@ -3,13 +3,15 @@ import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { affectedLanes, cliRootFileReader } from "./affected-lanes.mts";
-import { LANE_CHECKPOINT_NAME } from "./pr-fabric-reuse.mts";
+import { planDependentTests, readRepo } from "./dependent-tests.mts";
+import { parseLaneCheckpointName } from "./pr-fabric-reuse.mts";
 import { type Git, provenTreeBase, runGit } from "./proven-tree.mts";
 
 const CHECKPOINT_LANES = [
 	"scripts-tests",
 	"workspace-tests",
 	"state-machine-verification",
+	"release-integration",
 ] as const;
 const POLICY = [
 	".github/workflows/hobo-ci.yml",
@@ -99,7 +101,7 @@ export function checkpointName(
 	const binding = checkpointBinding(input.base, input.env, input.git);
 	const counts = completeLaneCounts(input.planned, input.results);
 	return binding && counts.some(Boolean)
-		? `pr-fabric-lanes-v1-${input.commit}-${binding}-${counts.join("")}`
+		? `pr-fabric-lanes-v2-${input.commit}-${binding}-${counts.join("")}`
 		: "";
 }
 
@@ -112,15 +114,15 @@ export function verifiedCheckpointLanes(
 		planned: readonly string[];
 		env: NodeJS.ProcessEnv;
 		git: Git;
-		workspaceAffected: (base: string, git: Git) => boolean;
+		workspaceCovered: (base: string, git: Git) => boolean;
 	}>,
 ): string[] {
 	const { name, proven, tree, base, planned, env, git } = input;
-	const match = LANE_CHECKPOINT_NAME.exec(name);
+	const match = parseLaneCheckpointName(name);
 	if (
 		!match ||
-		match[1] !== proven ||
-		checkpointBinding(base, env, git) !== match[2]
+		match.commit !== proven ||
+		checkpointBinding(base, env, git) !== match.binding
 	)
 		return [];
 	if (
@@ -129,6 +131,8 @@ export function verifiedCheckpointLanes(
 	)
 		return [];
 	if (git(["rev-parse", "HEAD^{tree}"]) !== tree) return [];
+	if (git(["merge-base", "--is-ancestor", base, "HEAD"]) === undefined)
+		return [];
 	const trusted = git(["merge-base", "refs/remotes/origin/main", base]);
 	if (
 		!trusted ||
@@ -136,24 +140,26 @@ export function verifiedCheckpointLanes(
 	)
 		return [];
 	return CHECKPOINT_LANES.flatMap((lane, index) => {
-		const count = Number(match[3 + index]);
+		const count = Number(match.counts[index]);
 		if (!count || shardCount(lane, planned) !== count) return [];
-		if (lane === "workspace-tests" && !input.workspaceAffected(base, git))
+		if (
+			lane === "workspace-tests" &&
+			(env.HOBO_TURBO_USE_AFFECTED === "1" ||
+				!input.workspaceCovered(base, git))
+		)
 			return [];
 		return planned.filter((id) => id.startsWith(`${lane}:`));
 	});
 }
 
-function workspaceAffected(base: string, git: Git): boolean {
+function workspaceCovered(base: string, git: Git): boolean {
 	const diff = git(["diff", "--name-only", base, "HEAD"]);
+	if (diff === undefined) return false;
+	const paths = diff.split("\n");
+	const readRootFile = cliRootFileReader(base);
 	return (
-		diff !== undefined &&
-		affectedLanes(
-			diff.split("\n"),
-			undefined,
-			undefined,
-			cliRootFileReader(base),
-		).mode !== "all"
+		affectedLanes(paths, undefined, undefined, readRootFile).mode !== "all" ||
+		planDependentTests(paths, readRepo(), readRootFile).mode === "all"
 	);
 }
 
@@ -188,7 +194,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 				planned,
 				env,
 				git,
-				workspaceAffected,
+				workspaceCovered,
 			}),
 		);
 		if (covered.size)

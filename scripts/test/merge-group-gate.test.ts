@@ -1573,7 +1573,7 @@ describe("release required gate", () => {
 		});
 	});
 
-	it("shares a successful SDK build across live CLI and MCP checks and retries a failed build", () => {
+	it("prepares the release shard once and shares its successful SDK build across live checks", () => {
 		withDirectory("hobo-release-sdk-", (directory) => {
 			const log = join(directory, "commands");
 			stub(
@@ -1592,6 +1592,15 @@ fi
 case "$2" in
   scripts/release/release-oci-affected.mts) echo '["hobo-wasm-toolchain", "hobo-cli", "hobo-mcp"]' ;;
   scripts/release/build-release-oci-image.mts)
+    if [[ "$3" == --prepare-host ]]; then
+      echo prepare >>"$COMMAND_LOG"
+      if [[ "$SCENARIO" == prepare-fails ]]; then exit 3; fi
+      touch "$COMMAND_LOG.prepared"
+      exit 0
+    fi
+    if [[ "$4" == --keep-candidate ]]; then
+      [[ "$5" == --host-prepared && -e "$COMMAND_LOG.prepared" ]] || exit 4
+    fi
     echo "build $3 $4" >>"$COMMAND_LOG"
     if [[ "$3 $4" == 'hobo-sdk --keep-candidate' && "$FAIL_FIRST" == yes && ! -e "$COMMAND_LOG.retried" ]]; then
       touch "$COMMAND_LOG.retried"
@@ -1607,7 +1616,8 @@ esac`,
 				"pnpm",
 				'echo "test $HOBO_RELEASE_OCI_IMAGE_ID" >>"$COMMAND_LOG"',
 			);
-			for (const failFirst of [false, true]) {
+			for (const scenario of ["success", "sdk-fails", "prepare-fails"]) {
+				const failFirst = scenario === "sdk-fails";
 				writeFileSync(log, "");
 				const result = spawnSync("bash", [laneFile("release-contract.sh")], {
 					encoding: "utf8",
@@ -1620,13 +1630,26 @@ esac`,
 						ROUTE_ATTESTED: "false",
 						COMMAND_LOG: log,
 						FAIL_FIRST: failFirst ? "yes" : "no",
+						SCENARIO: scenario,
 					},
 				});
-				assert.equal(result.status, failFirst ? 1 : 0, result.stderr);
+				assert.equal(
+					result.status,
+					scenario === "prepare-fails" ? 3 : failFirst ? 1 : 0,
+					result.stderr,
+				);
 				const commands = readFileSync(log, "utf8").trim().split("\n");
+				if (scenario === "prepare-fails") {
+					assert.deepEqual(
+						commands.filter((line) => !line.endsWith("--cleanup-only")),
+						["prepare"],
+					);
+					continue;
+				}
 				assert.deepEqual(
 					commands.filter((line) => !line.endsWith("--cleanup-only")),
 					[
+						"prepare",
 						"build hobo-sdk --keep-candidate",
 						...(failFirst ? ["build hobo-sdk --keep-candidate"] : []),
 						"build hobo-cli --keep-candidate",

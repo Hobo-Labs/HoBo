@@ -22,6 +22,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   48129601262 reached the previous PR limit while still testing.
   The longer PR budget does not extend individual lane timeouts or remove any selected checks.
   Update the Actions lock when the workflow adds or removes an external action.
+  Agent and queue-relay Git subprocesses clear inherited Git repository and index locations
+  before operating on their own workspaces, including when invoked from a Git hook.
 
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
   checkout, preflight, store restore and install, at the 75th percentile of recent successful runs,
