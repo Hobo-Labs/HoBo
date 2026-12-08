@@ -9,6 +9,7 @@ import {
 	mayHoldStrandedJobs,
 	PROBE_REFRESH_SECONDS,
 	probeIsStale,
+	SKIPPED_REQUEST_RUN_TITLE,
 	STRANDED_AFTER_SECONDS,
 	SWEEP_WINDOW_SECONDS,
 	type SweptRun,
@@ -463,6 +464,27 @@ describe("keeping the sweep inside the shared GITHUB_TOKEN budget", () => {
 			workflow_runs: page.workflow_runs.filter((run) => run.id !== 10),
 		};
 		assert.equal(sweepsThisWindow(withoutFirst, 30), true);
+	});
+
+	it("allows the first eligible run to sweep after an earlier skipped Fabric request", () => {
+		const earlier = { id: 1, created_at: inWindow(1), conclusion: "success" };
+		const later = { id: 2, created_at: inWindow(2) };
+		assert.equal(
+			sweepsThisWindow({ workflow_runs: [later, earlier] }, 2),
+			false,
+		);
+		assert.equal(
+			sweepsThisWindow(
+				{
+					workflow_runs: [
+						later,
+						{ ...earlier, display_title: SKIPPED_REQUEST_RUN_TITLE },
+					],
+				},
+				2,
+			),
+			true,
+		);
 	});
 
 	it("sweeps in a new window and when it cannot find its own run", () => {
