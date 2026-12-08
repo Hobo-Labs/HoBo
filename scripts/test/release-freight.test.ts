@@ -1389,9 +1389,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			const relay = relayed(name);
 			expect(relay).toContain("needs.route.result == 'success'");
 			expect(relay).toMatch(
-				/\n {4}with:\n {6}blacksmith: blacksmith-2vcpu-ubuntu-2404\n/u,
+				/\n {4}with:\n {6}os: linux\n {6}github: ubuntu-latest\n/u,
 			);
-			expect(relay).not.toMatch(/os: linux|celesto/u);
+			expect(relay).not.toMatch(/blacksmith|celesto/u);
 			expect(job(name)).not.toContain("needs.route.outputs.runner");
 		}
 	});
