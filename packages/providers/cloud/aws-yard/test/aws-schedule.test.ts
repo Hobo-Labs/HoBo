@@ -82,6 +82,13 @@ describe("static AWS queue schedules", () => {
 		["0 4 * * 6", "cron(0 4 ? * SAT *)"],
 		["0 4 * * MON", "cron(0 4 ? * MON *)"],
 		["0 4 * * MON-FRI", "cron(0 4 ? * MON-FRI *)"],
+		["0 4 * * */1", "cron(0 4 ? * SUN,MON,TUE,WED,THU,FRI,SAT *)"],
+		["0 4 * * */2", "cron(0 4 ? * SUN,TUE,THU,SAT *)"],
+		["0 4 * * */3", "cron(0 4 ? * SUN,WED,SAT *)"],
+		["0 4 * * */4", "cron(0 4 ? * SUN,THU *)"],
+		["0 4 * * */5", "cron(0 4 ? * SUN,FRI *)"],
+		["0 4 * * */6", "cron(0 4 ? * SUN,SAT *)"],
+		["0 4 * * */7", "cron(0 4 ? * SUN *)"],
 	])("maps calendar cadence %s to %s", async (expression, expected) => {
 		const app = bindle("shop", (b) => {
 			const queue = b.queue();
@@ -244,7 +251,10 @@ describe("static AWS queue schedules", () => {
 		"* * * * 0-7",
 		"* * * * 5-1",
 		"* * * * FRI-MON",
+		"* * * * */0",
+		"* * * * */8",
 		"* * 1 * MON-FRI",
+		"* * 1 * */2",
 		"* * * * MONDAY",
 		"60 * * * *",
 		"*/0 * * * *",

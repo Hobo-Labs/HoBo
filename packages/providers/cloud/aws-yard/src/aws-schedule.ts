@@ -159,6 +159,23 @@ function awsCron(input: AlchemyPrimitiveInput<unknown, unknown>): string {
 					first === last
 						? weekdays[first]
 						: `${weekdays[first]}-${weekdays[last]}`;
+		} else {
+			const step = apply(execRegex, /^\*\/([1-7])$/u, [weekday]);
+			if (step !== null) {
+				const every = parseNumber(step[1]);
+				let selected = "";
+				for (let dayIndex = 0; dayIndex < weekdays.length; dayIndex += every) {
+					const name = weekdays[dayIndex];
+					if (name === undefined)
+						throw new AlchemyIacError(
+							"PRIMITIVE_UNSUPPORTED",
+							"weekday unavailable",
+						);
+					if (selected.length > 0) selected += ",";
+					selected += name;
+				}
+				awsWeekday = selected;
+			}
 		}
 	}
 	const possibleDate =
@@ -308,7 +325,7 @@ export function awsStaticScheduleMappers<Entrypoint, Requirements>(
 			bindsEntrypoint: false,
 			limitations: [
 				"Static UTC queue cadence only; the dynamic scheduler port and queue runtime are not bound. The host must authenticate the execution role and IAM scope.",
-				"Day-of-month accepts a number, wildcard or wildcard step; day-of-week accepts 0–6, SUN–SAT, ascending ranges or wildcard. At most one day field may be restricted.",
+				"Day-of-month accepts a number, wildcard or wildcard step; day-of-week accepts 0–6, SUN–SAT, ascending ranges, wildcard steps or wildcard. At most one day field may be restricted.",
 			],
 			validateGraph(graph) {
 				const names = keysOf(schedules);
