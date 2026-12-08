@@ -112,6 +112,10 @@ The shared build uses the normal Turbo task cache. The parallel test commands
 use `--only` to consume that build directly. They obtain reuse through
 verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
 
+The live release-contract shard builds and verifies the SDK candidate once for
+the CLI and MCP images it checks together. Both live contracts still run, and
+the shard removes the SDK candidate on exit.
+
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
 the full fabric or only the **Merge group smoke** job (`turbo run build
