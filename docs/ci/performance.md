@@ -255,6 +255,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
 - **Type-check tests.** A test that spawns `tsc --noEmit` declares `{ timeout: 60_000 }`.
   The compile takes about 1.4 s on an idle machine, but on a shared runner it can run past the
   10 s default, which failed a merge-queue run on 2026-12-01.
+- **Changed-test flags.** Selected and watch runs preserve a package’s no-tests option without adding it twice, which keeps strict Vitest versions runnable.
 - **Git test isolation.** Changed-test subprocesses clear inherited repository and index variables, so Git hooks run their temporary checkout tests against the intended repositories.
 - **Root test and typecheck builds.** `test:root`, the root unit-test shards, and root typecheck build the Alchemy adapter before the Cloudflare catalog test imports it. The root typecheck also builds the GitHub Actions and 1Password packages before checking the CI app's imports.
 - **Workspace duration table typing.** `scripts/ci/workspace-test-durations.mts` uses pins-json tag narrowing so root `typecheck:root` accepts the JSON leaf parser on CI.

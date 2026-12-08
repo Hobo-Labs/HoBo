@@ -392,7 +392,12 @@ export function unitSteps(
 			"exec",
 			"vitest",
 			"run",
-			"--passWithNoTests",
+			...(command.flags.some(
+				(flag) =>
+					flag === "--passWithNoTests" || flag.startsWith("--passWithNoTests="),
+			)
+				? []
+				: ["--passWithNoTests"]),
 			...command.flags,
 			...unit.files,
 		]),
@@ -446,7 +451,12 @@ export function watchSteps(
 			"exec",
 			"vitest",
 			"watch",
-			"--passWithNoTests",
+			...(command.flags.some(
+				(flag) =>
+					flag === "--passWithNoTests" || flag.startsWith("--passWithNoTests="),
+			)
+				? []
+				: ["--passWithNoTests"]),
 			...command.flags,
 			...command.filters,
 		]),
