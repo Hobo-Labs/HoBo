@@ -539,11 +539,13 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					block,
 					file === "lane-bucket.yml"
 						? withBlock([
-								...HOSTED_RELAY_LABELS.map(
+								...HOSTED_RELAY_LABELS.filter(
+									([provider]) => provider !== "github",
+								).map(
 									([provider, label]) =>
 										`${provider}: \${{ inputs.relay-os && '${label}' || '' }}`,
 								),
-								"github: ${{ inputs.relay-github }}",
+								"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
 							])
 						: new RegExp(
 								`${withBlock(HOSTED_RELAY_LABELS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
