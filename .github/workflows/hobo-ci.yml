@@ -38,9 +38,12 @@ jobs:
       buckets-any: ${{ steps.plan.outputs.buckets-any }}
       privileged-any: ${{ steps.plan.outputs.privileged-any }}
       ci-base: ${{ steps.plan.outputs.ci-base }}
+      verified-pr-base: ${{ steps.plan.outputs.verified-pr-base }}
     permissions:
+      actions: read
       contents: read
       packages: read
+      pull-requests: read
     env:
       EVENT_NAME: ${{ github.event_name }}
       PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -48,6 +51,7 @@ jobs:
       PR_HEAD_REPO_FORK: ${{ github.event.pull_request.head.repo.fork || false }}
       PR_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
       MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+      TURBO_RUN_SUMMARY: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -58,8 +62,38 @@ jobs:
         with:
           browser: "true"
           tools: all
+          install-toolchain: "false"
+      - name: Restore Turbo task results
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: $/.github/actions/turbo-cache
+        with:
+          main-build: "true"
+          archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
+      - name: Look up verified PR tree
+        id: pr-tree
+        if: github.event_name == 'merge_group'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          trusted_base="$(git merge-base refs/remotes/origin/main "$BASE_SHA")"
+          trusted_dir="$(mktemp -d)"
+          trap 'rm -rf "$trusted_dir"' EXIT
+          git archive "$trusted_base" .hobo/ci.json pnpm-workspace.yaml \
+            scripts/ci/{pr-fabric-reuse,merge-group-classifier,affected-lanes,runner-routing}.mts \
+            scripts/lib/workspace-packages.mts | tar -x -C "$trusted_dir"
+          if ! timeout 15s node --no-warnings "$trusted_dir/scripts/ci/pr-fabric-reuse.mts" --proven-only; then
+            echo "::notice title=Verified PR tree unavailable::Using the merge-group base"
+            exit 1
+          fi
+      - name: Reuse the mounted dependency layer
+        if: runner.environment == 'self-hosted'
+        uses: $/.github/actions/deps-layer
       - name: Install dependencies
-        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile
+        if: runner.environment == 'github-hosted'
+        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Check pull request or merge group
         id: plan
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
@@ -68,6 +102,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GHCR_TOKEN: ${{ github.token }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || '' }}
+          PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "pull_request" ]; then
@@ -76,6 +112,16 @@ jobs:
             CI_BASE="$MERGE_GROUP_BASE_SHA"
           fi
           export CI_BASE
+          export CI_VERIFIED_PR_BASE=""
+          if [ "$EVENT_NAME" = "merge_group" ] && [ -n "$PROVEN_PR_BASE" ]; then
+            verified="$(timeout 10s node --no-warnings scripts/ci/proven-tree.mts --verify-only \
+              --base="$CI_BASE" --proven="$PROVEN_PR_BASE" --tree="$PROVEN_PR_TREE")" || verified=""
+            if [ "$verified" = "$PROVEN_PR_BASE" ]; then
+              export CI_VERIFIED_PR_BASE="$verified"
+            else
+              echo "::notice title=Verified PR tree unavailable::The checkout could not verify the PR tree"
+            fi
+          fi
           plan="$(GITHUB_OUTPUT= node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME")"
           jq -e 'type == "object" and (.buckets | type == "array") and (.privileged | type == "array") and (.planned | type == "array") and (([.buckets[], .privileged[] | .lanes | split(",")[]] | sort) == (.planned | sort))' <<< "$plan" >/dev/null
           printf 'buckets=%s\n' "$(jq -c '.buckets' <<< "$plan")" >> "$GITHUB_OUTPUT"
@@ -83,6 +129,7 @@ jobs:
           printf 'buckets-any=%s\n' "$(jq -r '.buckets | length > 0' <<< "$plan")" >> "$GITHUB_OUTPUT"
           printf 'privileged-any=%s\n' "$(jq -r '.privileged | length > 0' <<< "$plan")" >> "$GITHUB_OUTPUT"
           printf 'ci-base=%s\n' "$CI_BASE" >> "$GITHUB_OUTPUT"
+          printf 'verified-pr-base=%s\n' "${CI_VERIFIED_PR_BASE:-}" >> "$GITHUB_OUTPUT"
       - name: Check main
         if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
         env:
@@ -95,6 +142,19 @@ jobs:
           fi
           node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
           pnpm run test:unit
+      - name: Prune Turbo task results
+        id: turbo-prune
+        if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+        continue-on-error: true
+        run: node --no-warnings scripts/ci/turbo-cache-prune.mts
+      - name: Save new Turbo task results
+        if: "!cancelled() && steps.turbo-prune.outcome == 'success' && steps.turbo-prune.outputs.save != 'false'"
+        continue-on-error: true
+        uses: $/.github/actions/turbo-cache
+        with:
+          mode: save
+          archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
+          cache-name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-build' || '' }}
 
   lanes:
     needs: [validate]
@@ -117,6 +177,7 @@ jobs:
       tools: ${{ matrix.bucket.tools }}
       timeout: ${{ matrix.bucket.timeout }}
       ci-base: ${{ needs.validate.outputs.ci-base }}
+      verified-pr-base: ${{ needs.validate.outputs.verified-pr-base }}
       proven-base: ""
       proven-tree: ""
       proven-run: ""
@@ -145,6 +206,7 @@ jobs:
       timeout: ${{ matrix.bucket.timeout }}
       privileged: true
       ci-base: ${{ needs.validate.outputs.ci-base }}
+      verified-pr-base: ${{ needs.validate.outputs.verified-pr-base }}
       proven-base: ""
       proven-tree: ""
       proven-run: ""
@@ -153,7 +215,7 @@ jobs:
 
   relay-required-checks:
     needs: [validate, lanes, lanes-privileged]
-    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
+    if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
 
@@ -165,8 +227,10 @@ jobs:
     timeout-minutes: 5
     permissions:
       checks: write
+      contents: read
     steps:
       - name: Report the gate under the required check names
+        id: plan-result
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -192,3 +256,37 @@ jobs:
                   "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
           done
           [ "$conclusion" = success ]
+
+      - name: Check out the tested PR tree for reuse
+        id: proof-checkout
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Record the successfully tested PR tree
+        id: tested
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.plan-result.outcome == 'success' && steps.proof-checkout.outcome == 'success'
+        continue-on-error: true
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^2)" = "$PR_HEAD_SHA"
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          base="$(git rev-parse HEAD^1)"
+          jq -n --arg mergeSha "$GITHUB_SHA" --arg tree "$tree" --arg prHead "$PR_HEAD_SHA" --arg base "$base" \
+            '{mergeSha:$mergeSha,tree:$tree,prHead:$prHead,base:$base}' > "$RUNNER_TEMP/pr-fabric-tested.json"
+          echo "name=pr-fabric-tested-${GITHUB_SHA}-${tree}" >> "$GITHUB_OUTPUT"
+      - name: Upload the successfully tested PR tree
+        if: github.event_name == 'pull_request' && steps.tested.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.tested.outputs.name }}
+          path: ${{ runner.temp }}/pr-fabric-tested.json
+          retention-days: 30
+          overwrite: true
+          if-no-files-found: error

@@ -385,6 +385,45 @@ function fakeGit(over: Readonly<Record<string, string | undefined>> = {}) {
 }
 
 describe("the proven-tree checkout", () => {
+	it("verifies a base without creating a commit or changing the checkout", () => {
+		const groupDiff = `diff --name-only --no-renames -z ${base} HEAD`;
+		const provenDiff = `diff --name-only --no-renames -z ${proven} HEAD`;
+		const { git, calls } = fakeGit({
+			[groupDiff]: "a.ts\0b.ts\0",
+			[provenDiff]: "b.ts\0",
+		});
+		assert.equal(
+			provenTreeBase({ proven, tree, base, git, verifyOnly: true }).base,
+			proven,
+		);
+		assert.deepEqual(calls, [
+			`cat-file -e ${proven}^{commit}`,
+			`rev-parse ${proven}^{tree}`,
+			`merge-base --is-ancestor ${proven}^1 ${base}`,
+			groupDiff,
+			provenDiff,
+		]);
+		assert.equal(
+			provenTreeBase({
+				proven,
+				tree: "d".repeat(40),
+				base,
+				git,
+				verifyOnly: true,
+			}).base,
+			"",
+		);
+		const wider = fakeGit({
+			[groupDiff]: "a.ts\0",
+			[provenDiff]: "a.ts\0b.ts\0",
+		});
+		assert.equal(
+			provenTreeBase({ proven, tree, base, git: wider.git, verifyOnly: true })
+				.base,
+			"",
+		);
+	});
+
 	it("checks out the merge group tree over the proven commit and bases on it", () => {
 		const { git, calls } = fakeGit();
 		assert.deepEqual(provenTreeBase({ proven, tree, base, git }), {

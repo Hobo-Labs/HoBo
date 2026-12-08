@@ -374,7 +374,9 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 			}
 			const relay = `relay-${id}`;
 			assert.ok(blocks.has(relay), `${at} has no relay`);
-			const gate = /^ {4}if: .*\balways\(\)/m.test(blocks.get(relay) ?? "");
+			const gate =
+				/^ {4}if: .*\balways\(\)/m.test(blocks.get(relay) ?? "") ||
+				(file === "hobo-ci.yml" && id === "required-checks");
 			const header = block.split("\n");
 			assert.ok(
 				header.includes(

@@ -12,6 +12,7 @@ import {
 	packageName,
 	type Tree,
 	type Workspace,
+	workspaceDistSource,
 } from "./job-scope.mts";
 
 export type StateMachineScope = Readonly<{ needed: boolean; reason: string }>;
@@ -152,6 +153,13 @@ export function stateMachineReach(
 					.replace(/\/+$/u, "");
 				if (base.startsWith("../"))
 					return { unscoped: `${file} imports outside the repository` };
+				const generatedBy = ownerOf(base);
+				if (generatedBy && base.startsWith(`${generatedBy.dir}/dist/`)) {
+					if (!workspaceDistSource(base, generatedBy, tree))
+						return { unscoped: `cannot resolve ${specifier} from ${file}` };
+					addPackage(generatedBy);
+					continue;
+				}
 				const target = candidates(base).find((path) => tree.isFile(path));
 				if (target) queue.push(target);
 				else if (base !== "." && tree.isDir(base)) dirs.add(base);

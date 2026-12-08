@@ -247,6 +247,33 @@ describe("Actions runner policy", () => {
 		);
 	});
 
+	it("keeps the Fabric gate fail closed without queuing its relay after cancellation", () => {
+		const gate = relayed({
+			id: "required-checks",
+			needs: ["build"],
+			condition: "${{ !cancelled() }}",
+			request: "",
+		}).replace(
+			relayIf("relay-required-checks"),
+			gateRelayIf("relay-required-checks"),
+		);
+		const fixture = (job: string) =>
+			`name: fixture\non:\n  push:\njobs:\n${relayed({ request: "" })}${job}`;
+		assert.equal(lintFile("hobo-ci.yml", fixture(gate)), 0);
+		assert.notEqual(
+			lintFile(
+				"hobo-ci.yml",
+				fixture(
+					gate.replace(
+						gateRelayIf("relay-required-checks"),
+						relayIf("relay-required-checks"),
+					),
+				),
+			),
+			0,
+		);
+	});
+
 	it("rejects a relay that routes no job, or whose needs differ from its job's", () => {
 		const ghost = relayed({ id: "ghost" });
 		assert.notEqual(

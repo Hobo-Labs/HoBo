@@ -15,6 +15,7 @@ describe("parallel CI fabric", () => {
 		const planning = asObject(jobs.validate);
 		const steps = asList(planning?.steps)?.map(asObject) ?? [];
 		const script = asText(steps.find((step) => step?.id === "plan")?.run);
+		assert.doesNotMatch(script ?? "", /--coalesce-state-machines/u);
 		const validation = script
 			?.split("\n")
 			.find((line) => line.startsWith("jq -e "));
@@ -72,6 +73,8 @@ describe("parallel CI fabric", () => {
 	});
 
 	it("reports success only when every planned bucket succeeded", () => {
+		const relay = asObject(jobs["relay-required-checks"]);
+		assert.match(asText(relay?.if) ?? "", /!cancelled\(\)/u);
 		const gate = asObject(jobs["required-checks"]);
 		assert.deepEqual(gate?.needs, [
 			"relay-required-checks",

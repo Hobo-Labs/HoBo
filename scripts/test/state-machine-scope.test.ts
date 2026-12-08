@@ -200,6 +200,32 @@ describe("state-machine-scope", () => {
 		assert.equal(scope.needed, false, scope.reason);
 	});
 
+	it("follows a generated workspace module from source on cold and warm runners", () => {
+		const driver = ".agents/skills/verify-a/tests/install.mts";
+		const dir = "packages/providers/provider-x";
+		const source = `${dir}/src/install.ts`;
+		const output = `${dir}/dist/install.js`;
+		const fixtures = {
+			[driver]: `new URL("../../../../${output}", import.meta.url);`,
+			[source]: "export {};",
+		};
+		const cold = memoryTree(fixtures);
+		const warm = memoryTree({ ...fixtures, [output]: "export {};" });
+		for (const tree of [cold, warm]) {
+			assert.deepEqual(stateMachineSelection([source], tree).skills, [
+				"verify-a",
+			]);
+			assert.deepEqual(stateMachineSelection(["docs/a.md"], tree).skills, []);
+		}
+		assert.equal(
+			stateMachineSelection(
+				["docs/a.md"],
+				memoryTree({ ...fixtures, [source]: undefined }),
+			).skills,
+			"all",
+		);
+	});
+
 	it("needs verification whenever the walk cannot be sure", () => {
 		assert.equal(stateMachineScope([], memoryTree()).needed, true, "empty");
 		assert.equal(
