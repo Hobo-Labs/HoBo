@@ -52,6 +52,8 @@ try {
 					"tlc2.TLC",
 					"-workers",
 					"1",
+					"-metadir",
+					join(scratch, `${model}-${badFlag}-states`),
 					"-config",
 					"Mutant.cfg",
 					filename,

@@ -98,7 +98,11 @@ from successful same-repository PR runs receive durable checkpoints. An
 interrupted run can still reuse successful native Turbo task results.
 
 Fabric runs state-machine verification once per gate and dispatches individual
-skills to its worker pool. Reusable bucket callers retain separate shards.
+skills to its worker pool. The runner starts longer skills first using
+`scripts/checks/formal-skill-seconds.tsv`, seeded with the measured durations
+from hosted merge-group run `48107154843`. Skill selection, shard membership,
+and the report order remain independent of these estimates. Reusable bucket
+callers retain separate shards.
 Fabric runs one workspace build for the test dependencies of all selected
 shards. After that build succeeds, the shards run concurrently with separate
 scratch directories under one runner worker budget. Other Turbo lanes wait for

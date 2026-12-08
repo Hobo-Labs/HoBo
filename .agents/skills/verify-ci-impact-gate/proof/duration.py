@@ -1,4 +1,4 @@
-from z3 import And, If, Ints, Not, Solver, sat, unsat
+from z3 import And, If, Int, Ints, Not, Solver, Sum, sat, unsat
 
 
 def check(name, conditions, expected):
@@ -42,3 +42,22 @@ check("A tested-tree checkpoint cannot beat the time spent on required remaining
       [same_work, extra_wait >= 0, after < shared_setup + kept], unsat)
 check("Contention can erase a positive parallel overlap",
       [durations, serial_shards > longest_shard, parallel >= sequential], sat)
+
+setup, verification, publication, wall, baseline = Ints(
+    "setup verification publication wall baseline"
+)
+setup_path = And(setup >= 0, verification >= 0, publication >= 0,
+                 baseline > 0, wall >= setup + verification + publication)
+check("Lane-only acceleration cannot meet a budget already exceeded by mandatory setup",
+      [setup_path, setup * 30 > baseline, wall * 30 <= baseline], unsat)
+
+jobs = [123, 82, 77, 56, 55, 43, 38, 35, 31, 31, 20, 18, 18, 15]
+assignment = [Int(f"formal_worker_{i}") for i in range(len(jobs))]
+workers = range(4)
+assigned = [And(worker >= 0, worker < len(workers)) for worker in assignment]
+loads = [Sum([If(choice == worker, duration, 0)
+              for choice, duration in zip(assignment, jobs)]) for worker in workers]
+check("Four workers cannot complete the recorded formal skill workload within 160 seconds",
+      assigned + [load <= 160 for load in loads], unsat)
+check("The recorded formal skill workload admits a 161-second four-worker schedule",
+      assigned + [load <= 161 for load in loads], sat)
