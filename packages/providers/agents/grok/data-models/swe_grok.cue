@@ -1,6 +1,5 @@
 package hobo
 
-
 #GrokLaunchRecord: {
 	command: "grok-acp"
 	args: []

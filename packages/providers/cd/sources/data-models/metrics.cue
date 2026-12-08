@@ -1,9 +1,9 @@
 package metrics
 
 #CloudWatchMetricStat: {
-	namespace: string
+	namespace:  string
 	metricName: string
-	stat: string
-	period: int & >=1
+	stat:       string
+	period:     int & >=1
 	dimensions?: [string]: string
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { describe, it } from "node:test";
 import { assertTlcExited, runBoundedTlc } from "../lib/bounded-tlc.ts";
 
@@ -19,15 +20,28 @@ describe("TLC process bounds", () => {
 			5_000,
 		);
 		assert.equal(result.status, 0);
-		assert.deepEqual(JSON.parse(result.stdout), [
+		const argv: string[] = JSON.parse(result.stdout);
+		const modules = argv[2]?.replace("-Djava.io.tmpdir=", "") ?? "";
+		assert.match(modules, /hobo-tlc-/u);
+		assert.deepEqual(argv, [
 			"-XX:+UseParallelGC",
 			"-Xmx512m",
+			`-Djava.io.tmpdir=${modules}`,
 			"-cp",
 			"fixture.jar",
 			"tlc2.TLC",
 			"-workers",
 			"1",
 		]);
+	});
+
+	it("gives each checker its own module directory and removes it afterwards", () => {
+		const script =
+			"process.stdout.write(process.argv.find((arg) => arg.startsWith('-Djava.io.tmpdir=')) ?? '')";
+		const first = child(script, 5_000).stdout;
+		const second = child(script, 5_000).stdout;
+		assert.notEqual(first, second);
+		assert.equal(existsSync(first.replace("-Djava.io.tmpdir=", "")), false);
 	});
 
 	it("kills a checker that never finishes and reports a timeout", () => {

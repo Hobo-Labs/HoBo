@@ -1,4 +1,3 @@
-
 package sdk
 
 #WaiverDeclaration: {
@@ -50,11 +49,11 @@ package sdk
 }
 
 #RunnerDeclaration: {
-	schema:      "hobo.sdk/v1.runner"
-	kind:        string & !=""
-	provider_id: string & !=""
-	category:    "runner"
-	behind?:     "relay"
+	schema:         "hobo.sdk/v1.runner"
+	kind:           string & !=""
+	provider_id:    string & !=""
+	category:       "runner"
+	behind?:        "relay"
 	list_unit_cost: number & >=0
 	switching_cost: number & >=0
 }
@@ -74,10 +73,10 @@ package sdk
 
 #OperatorExecutionFact: {
 	execution_id: string & !=""
-	kind: "waiver" | "chaos" | "runbook" | "runner" | "provider-generation"
-	step: string & !=""
-	status: string & !=""
-	detail_json: string
+	kind:         "waiver" | "chaos" | "runbook" | "runner" | "provider-generation"
+	step:         string & !=""
+	status:       string & !=""
+	detail_json:  string
 }
 
 #RunbookDiagnosis: {
@@ -87,19 +86,19 @@ package sdk
 
 #RunbookExecutionResult: {
 	execution_id: string & !=""
-	status: "completed" | "blocked" | "unmatched"
+	status:       "completed" | "blocked" | "unmatched"
 	completed_actions: [...string & !=""]
 	reason: string & !=""
 }
 
 #WaiverExecutionState: {
-	decision_id: string
-	status: "missing" | "requested" | "approved" | "expired" | "revoked"
-	requester?: string & !=""
-	approved_by?: string & !=""
-	declaration?: #WaiverDeclaration
+	decision_id:         string
+	status:              "missing" | "requested" | "approved" | "expired" | "revoked"
+	requester?:          string & !=""
+	approved_by?:        string & !=""
+	declaration?:        #WaiverDeclaration
 	policy_fingerprint?: string & !=""
-	revision: int & >=0
+	revision:            int & >=0
 	if status == "approved" {
 		approved_by: string & !=""
 		declaration: #WaiverDeclaration
@@ -111,18 +110,18 @@ package sdk
 	argv: [string & !="", ...string]
 	cwd: string & !=""
 	env?: [string]: string
-	timeout_ms?: int & >0
+	timeout_ms?:       int & >0
 	max_output_bytes?: int & >0
 }
 
 #RunnerExecutionResult: {
-	job_id: string & !=""
+	job_id:      string & !=""
 	provider_id: string & !=""
-	status: "succeeded" | "failed"
-	exit_code: int
-	stdout: string
-	stderr: string
-	timed_out: bool
+	status:      "succeeded" | "failed"
+	exit_code:   int
+	stdout:      string
+	stderr:      string
+	timed_out:   bool
 	if status == "succeeded" {
 		exit_code: 0
 		timed_out: false
@@ -130,11 +129,11 @@ package sdk
 }
 
 #GeneratedProviderReceipt: {
-	provider_id: string & !=""
-	source_path: string & !=""
-	digest: string & =~"^[a-f0-9]{64}$"
-	signature: string & !=""
-	public_key: string & !=""
+	provider_id:     string & !=""
+	source_path:     string & !=""
+	digest:          string & =~"^[a-f0-9]{64}$"
+	signature:       string & !=""
+	public_key:      string & !=""
 	operation_count: int & >0
 }
 

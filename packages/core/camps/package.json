@@ -29,6 +29,6 @@
 		"typecheck": "tsc -p tsconfig.type-tests.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../vitest.config.ts"
 	}
 }
