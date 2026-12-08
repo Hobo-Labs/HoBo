@@ -205,42 +205,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   matrix-index key, so concurrent saves do not contend for one immutable key. These caches share only
   within the run; fork PRs never opt in. Run-scoped saves contain only entries written for this job's
   misses, avoiding a full copy of every restored shard in every save.
-- **Main seeds a whole-workspace build cache.** The `main_build_cache` job builds every package on
-  each push to main (on the routed runner, with the workspace shards' checkout and install, so the
-  build hashes match theirs; on the box the shared host cache already holds them) and saves `.turbo/cache` under `turbo-<os>-main-build-…`, pruned with
-  `HOBO_TURBO_CACHE_KEEP_DAYS=0` to that tree's builds. On a deps-layer miss it pulls the published
-  `ghcr.io/<repository>/hobo-ci-deps:<checkout-key>` image (`packages: read`) and materializes
-  `/opt/hobo-deps`, then links and checks again. A `docker manifest inspect` miss is checked again
-  against the registry with the job token, since a runner's Docker can miss an image GHCR serves.
-  Only a registry miss, or a registry that cannot be read before `/opt/hobo-deps` is touched, counts as
-  missing after Docker's miss, and neither removes the payload an earlier link step may point at. An
-  unreadable registry is not a confirmed manifest miss, so with no warm store the job still fails. Any
-  other registry answer (a refused token, a digest or key mismatch, an oversized or escaping layer), or
-  a connection that fails once extraction has begun, is a failure that removes the partial payload.
-  Materialize refuses tar members whose ancestor chain
-  inside `/opt/hobo-deps` contains a symlink, so extraction cannot write or delete outside the payload.
-  If key or repository resolution fails before a pull, a warm pnpm store still allows install;
-  otherwise the job fails as `hobo-ci-deps-layer-unavailable`. It does not build a deps image. A confirmed
-  GHCR manifest miss (the tag was never published) is deferred to CI deps image publisher and the daemon
-  ensure loop: Main build cache succeeds without a cold install or a deps image build, and materializes
-  the layer on a later push once the tag exists. `pnpm install` runs
-  only when a warm store is mounted (`HOBO_CI_PNPM_STORE_MOUNTED=1`), `HOBO_CI_PNPM_STORE_DIR` is a
-  non-empty directory, or `pnpm store path` already has entries. A confirmed miss does not start a cold
-  registry install. Other materialize failures with no warm store still fail as
-  `hobo-ci-deps-layer-unavailable` while the 20-minute limit still has time, instead of a cold
-  registry install.
-  When GHCR has the deps tag but the runner does not, materialize streams it from the
-  registry instead of running `docker pull` and then `docker cp`, which unpacked every file
-  twice. On 2026-12-06 that took 855–887 s of the 900 s budget on `hobo-trunk` pods
-  (340–390 s pull, then 510–550 s copy), and timed out the `hobo-sdk` release image build.
-  The registry path reads the image config and fetches only the layers built under
-  `/opt/hobo-deps`, skipping the toolchain base. It falls back to every layer when the
-  history does not line up, and downloads the next layer while the current one unpacks.
-  If the registry fails after a Docker hit, materialize falls back to pull and copy.
-  Turbo-cache input   `main-build: "true"`
-  restores the newest one before the job's own caches; PR impact validation, the workspace shards,
-  PR affected package lanes and both scripts-test jobs set it. A merge-queue-reused push still runs
-  this job. The release workflow's `release-pages-browser-wit-smoke` job runs on the runner its
+- The release workflow's `release-pages-browser-wit-smoke` job runs on the runner its
   route step chose, falling back to `ubuntu-24.04`. Route scoring picks Agent37 only when it
   has verified free slots. A fixed `agent37` label in the merge queue left the job queued with
   no runner online, and the required release gate held every merge group behind it. It uses the same
