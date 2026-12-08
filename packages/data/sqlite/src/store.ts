@@ -6,11 +6,12 @@ import {
 	verify,
 } from "node:crypto";
 import {
-	DatabaseSync,
-	type SQLInputValue,
-	type SQLOutputValue,
-	type StatementSync,
-} from "node:sqlite";
+	openSqlite,
+	type SqliteConnection,
+	type SqliteInputValue,
+	type SqliteOutputValue,
+	type SqlitePreparedStatement,
+} from "@hobo/core/sqlite";
 import {
 	type CanonicalRecord,
 	type CaptureBatch,
@@ -44,7 +45,7 @@ import {
 
 const tagOf = Object.prototype.toString;
 
-type Row = Record<string, SQLOutputValue>;
+type Row = Record<string, SqliteOutputValue>;
 
 const EXTRA_COLUMN = "hobo_extra";
 const TENANT_COLUMN = "tenant_id";
@@ -115,7 +116,7 @@ function parseJson(text: string): JsonValue {
 	return JSON.parse(text) as JsonValue;
 }
 
-function toNative(field: DatasetField, value: JsonValue): SQLInputValue {
+function toNative(field: DatasetField, value: JsonValue): SqliteInputValue {
 	if (value === null) return null;
 	switch (field.type) {
 		case "bool":
@@ -145,7 +146,7 @@ function toNative(field: DatasetField, value: JsonValue): SQLInputValue {
 	}
 }
 
-function fromNative(field: DatasetField, raw: SQLOutputValue): JsonValue {
+function fromNative(field: DatasetField, raw: SqliteOutputValue): JsonValue {
 	if (raw === null) return null;
 	switch (field.type) {
 		case "bool":
@@ -177,7 +178,7 @@ export interface SqliteStoreOptions {
 
 export interface KeysetPage {
 	readonly rows: RecordMutation[];
-	readonly last: readonly SQLInputValue[] | undefined;
+	readonly last: readonly SqliteInputValue[] | undefined;
 }
 
 export interface FenceRow {
@@ -187,9 +188,9 @@ export interface FenceRow {
 
 export class SqliteDatasetStore {
 	readonly path: string;
-	private db: DatabaseSync;
+	private db: SqliteConnection;
 	private readonly clock: () => string;
-	private readonly statements = new Map<string, StatementSync>();
+	private readonly statements = new Map<string, SqlitePreparedStatement>();
 	private readonly schemas = new Map<string, DatasetSchema>();
 	private readonly operationReceivers: ReadonlyMap<
 		string,
@@ -222,7 +223,7 @@ export class SqliteDatasetStore {
 				] as const;
 			}),
 		);
-		this.db = new DatabaseSync(options.path);
+		this.db = openSqlite(options.path);
 		try {
 			this.bootstrap();
 			this.transaction(() => {
@@ -339,7 +340,7 @@ export class SqliteDatasetStore {
 		if (unowed !== undefined) this.prune();
 	}
 
-	connection(): DatabaseSync {
+	connection(): SqliteConnection {
 		return this.db;
 	}
 
@@ -348,7 +349,7 @@ export class SqliteDatasetStore {
 		this.schemas.clear();
 		this.db.close();
 		replaceFile();
-		this.db = new DatabaseSync(this.path);
+		this.db = openSqlite(this.path);
 		this.bootstrap();
 	}
 
@@ -357,7 +358,7 @@ export class SqliteDatasetStore {
 		this.db.close();
 	}
 
-	private statement(sql: string): StatementSync {
+	private statement(sql: string): SqlitePreparedStatement {
 		const cached = this.statements.get(sql);
 		if (cached !== undefined) return cached;
 		const prepared = this.db.prepare(sql);
@@ -366,15 +367,15 @@ export class SqliteDatasetStore {
 		return prepared;
 	}
 
-	private all(sql: string, ...params: SQLInputValue[]): Row[] {
+	private all(sql: string, ...params: SqliteInputValue[]): Row[] {
 		return this.statement(sql).all(...params) as Row[];
 	}
 
-	private get(sql: string, ...params: SQLInputValue[]): Row | undefined {
+	private get(sql: string, ...params: SqliteInputValue[]): Row | undefined {
 		return this.statement(sql).get(...params) as Row | undefined;
 	}
 
-	private run(sql: string, ...params: SQLInputValue[]): number {
+	private run(sql: string, ...params: SqliteInputValue[]): number {
 		return Number(this.statement(sql).run(...params).changes);
 	}
 
@@ -475,7 +476,7 @@ export class SqliteDatasetStore {
 		schema: DatasetSchema,
 		tenant: string,
 		key: string,
-	): SQLInputValue[] {
+	): SqliteInputValue[] {
 		const values = decodeRecordKey(schema, key);
 		return [
 			tenant,
@@ -552,7 +553,7 @@ export class SqliteDatasetStore {
 			TENANT_COLUMN,
 			...schema.fields.map((field) => field.name),
 		];
-		const values: SQLInputValue[] = [
+		const values: SqliteInputValue[] = [
 			mutation.tenant,
 			...schema.fields.map((field) =>
 				toNative(field, record[field.name] ?? null),
@@ -809,7 +810,7 @@ export class SqliteDatasetStore {
 		const from = this.parseReadPosition(after);
 		const inScope =
 			scope.tenant === "" ? "dataset = ?" : "dataset = ? AND tenant_id = ?";
-		const scopeParams: SQLInputValue[] =
+		const scopeParams: SqliteInputValue[] =
 			scope.tenant === "" ? [scope.dataset] : [scope.dataset, scope.tenant];
 		const select = `SELECT seq, tenant_id, key, op, record, tx FROM hobo_data_journal WHERE ${inScope}`;
 		const rows = this.all(
@@ -933,13 +934,13 @@ export class SqliteDatasetStore {
 
 	page(
 		scope: DatasetScope,
-		after: readonly SQLInputValue[] | undefined,
+		after: readonly SqliteInputValue[] | undefined,
 		limit: number,
 	): KeysetPage {
 		const schema = this.schema(scope.dataset);
 		const order = [TENANT_COLUMN, ...schema.keyFields].map(quoteIdentifier);
 		const predicates: string[] = [];
-		const params: SQLInputValue[] = [];
+		const params: SqliteInputValue[] = [];
 		if (scope.tenant !== "") {
 			predicates.push(`${quoteIdentifier(TENANT_COLUMN)} = ?`);
 			params.push(scope.tenant);
@@ -985,7 +986,7 @@ export class SqliteDatasetStore {
 			scope.tenant,
 			buckets,
 		);
-		let after: readonly SQLInputValue[] | undefined;
+		let after: readonly SqliteInputValue[] | undefined;
 		for (;;) {
 			const page = this.page(scope, after, 1000);
 			for (const row of page.rows) {

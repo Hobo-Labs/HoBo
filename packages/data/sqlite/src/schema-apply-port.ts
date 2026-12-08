@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "@hobo/core/sqlite";
 import {
 	createSchemaPort,
 	type SqliteSchemaHost,
@@ -23,7 +23,7 @@ export function createSqliteSchemaApplyPort(
 		);
 	}
 	const clock = options.clock ?? (() => new Date().toISOString());
-	let db = new DatabaseSync(options.path);
+	let db = openSqlite(options.path);
 	const host: SqliteSchemaHost = {
 		path: options.path,
 		connection: () => db,
@@ -41,7 +41,7 @@ export function createSqliteSchemaApplyPort(
 		reopen(replaceFile: () => void): void {
 			db.close();
 			replaceFile();
-			db = new DatabaseSync(options.path);
+			db = openSqlite(options.path);
 		},
 	};
 	const port = createSchemaPort(host, clock);
