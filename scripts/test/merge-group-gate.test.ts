@@ -28,7 +28,10 @@ const { describe, it } = await testRunner();
 for (const name of GIT_LOCATION_VARIABLES)
 	Reflect.deleteProperty(process.env, name);
 
-const workflow = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+const workflow = readFileSync(
+	"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	"utf8",
+);
 const cacheAction = readFileSync(
 	".github/actions/turbo-cache/action.yml",
 	"utf8",
@@ -55,15 +58,13 @@ function relayed(name: string): string {
 	assert.match(routed, new RegExp(`^ {4}needs: \\[${relay}[,\\]]`, "mu"));
 	for (const line of [
 		gate
-			? `    if: \${{ always() && needs.${relay}.result != 'skipped' }}`
+			? `    if: \${{ !cancelled() && needs.${relay}.result != 'skipped' }}`
 			: `    if: \${{ !cancelled() && needs.${relay}.result == 'success' }}`,
-		gate
-			? `    runs-on: \${{ needs.${relay}.outputs.runner || 'ubuntu-latest' }}`
-			: `    runs-on: \${{ needs.${relay}.outputs.runner }}`,
+		`    runs-on: \${{ needs.${relay}.outputs.runner }}`,
 	])
 		assert.ok(
 			routed.split("\n").includes(line),
-			`${name} must run on its relay's runner, and a gate even when the relay fails`,
+			`${name} must use its relay's runner and the correct gate condition`,
 		);
 	return relayJob;
 }

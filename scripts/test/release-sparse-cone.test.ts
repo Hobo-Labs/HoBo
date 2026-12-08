@@ -189,7 +189,7 @@ describe("release sparse cone requirements", () => {
 		assertConeCoversPaths(
 			"ts-autocode-release-contract",
 			tsAutocodeReleaseSparseCones(),
-			requiredPathsForTsAutocodeReleaseContract(),
+			requiredPathsForTsAutocodeReleaseContract(root),
 		);
 	});
 });

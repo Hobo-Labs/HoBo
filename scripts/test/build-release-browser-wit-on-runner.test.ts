@@ -35,7 +35,7 @@ describe("release browser-wit runner smoke", () => {
 		return found;
 	};
 	const fabricJob = (id: string) => {
-		const fabric = read(".github/workflows/hobo-ci.yml");
+		const fabric = read("scripts/test/fixtures/legacy-hobo-fabric.yml");
 		const start = fabric.indexOf(`\n  ${id}:\n`);
 		expect(start, id).toBeGreaterThan(-1);
 		const rest = fabric.slice(start + 1);

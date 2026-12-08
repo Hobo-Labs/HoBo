@@ -274,6 +274,11 @@ minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
 run unless `dry-run` is false.
 
+The stranded-run sweep also starts when HoBo CI Fabric completes or when
+a merge-group run is requested. An event-triggered sweep skips its five-minute
+window after an earlier eligible run in that window succeeds. Scheduled and
+manually dispatched runs still sweep regardless of the event history.
+
 ## Fleet service release images
 
 `push-release-service-image.mts` publishes the HoBo Fleet service images
@@ -347,6 +352,12 @@ The composite materialize step wraps `materialize-ghcr-deps-layer.mts` in a shel
 (capped at 1140s, below the 20-minute job limit). The script logs stage transitions
 and 30s heartbeats (`deps materialize stage=…` / `heartbeat`) so a stall names the
 active step; concurrent trunk `docker pull` calls serialize on a host pull lock.
+
+Every sparse cone that runs root `pnpm install` (S0 `S0_SPARSE_PATHS`, `RELEASE_SPARSE_PATHS`,
+`RELEASE_PAGES_SPARSE_PATHS`, `TS_AUTOCODE_SPARSE_PATHS`) includes the `patches` cone, because
+root `package.json` `pnpm.patchedDependencies` points there and pnpm fails with `ENOENT` on a
+missing patch file. `pnpmPatchFiles` in `scripts/lib/release-sparse-cone.mts` reads those paths for
+the cone contracts.
 
 Pages release sparse checkout lists directory cones only in `RELEASE_PAGES_SPARSE_PATHS`
 (including `src` for the gh-pages deps checkout-key path and `examples` for
@@ -550,3 +561,5 @@ Routing tests that model a fleet must supply an explicit runner list (`{ total_c
 `scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`.
 
 `scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. `fleet-probe.yml` sends Blacksmith and Depot a no-op job every six hours so a dead provider leaves evidence without spending the included minutes every five minutes.
+
+Selected tests clear `NODE_OPTIONS` before starting child processes. When Node must use the environment proxy, set `NODE_USE_ENV_PROXY=1`; Turbo passes this opt-in and the proxy variables through to test tasks.

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://turbo.build/schema.json",
+  "$schema": "https://turborepo.dev/schema.json",
   "cacheMaxAge": "7d",
   "cacheMaxSize": "100MB",
   "globalDependencies": [
@@ -34,6 +34,7 @@
     "TEMP",
     "SOURCE_DATE_EPOCH",
     "NODE_EXTRA_CA_CERTS",
+    "NODE_USE_ENV_PROXY",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
     "CURL_CA_BUNDLE",
@@ -107,6 +108,7 @@
     "@hobo/ci-gh-actions#test": { "dependsOn": ["build"], "passThroughEnv": ["PACT_DO_NOT_TRACK"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/runtime-local#test": { "dependsOn": ["build", "@hobo/data-node-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/data-sqlite#test": { "dependsOn": ["build", "@hobo/data-node-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
+    "@hobo/data-sqlite#test:unit": { "dependsOn": ["build", "@hobo/data-node-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/testing-conformance#test": { "dependsOn": ["build", "@hobo/data-eventstore-sqlite#build", "@hobo/data-node-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/cli#test": { "dependsOn": ["build", "@hobo/bindles-hono#build", "@hobo/training-agentv#build", "@hobo/training-ax#build", "@hobo/cloud-browser-wasm#build", "@hobo/cloud-config#build", "@hobo/data-convex#build", "@hobo/cloud-flux#build", "@hobo/data-turso#build", "@hobo/data-vercel-blob#build", "@hobo/cloud-webernetes#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/site#test": { "dependsOn": ["build", "@hobo/example-try-site#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
@@ -158,6 +160,8 @@
         "test/skill-mirrors.test.ts",
         "test/fleet-enrollment-scorecard.eval.test.ts",
         "test/iac-alchemy-core-boundary.test.ts",
+        "test/tsrs-checker.test.ts",
+        "test/mutation/tsrs-checker.mts",
         "scripts/**",
         "!scripts/test/**",
         "docs/**",

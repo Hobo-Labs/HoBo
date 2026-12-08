@@ -88,7 +88,7 @@
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",
 		"miniflare": "4.20260722.0",
-		"vitest": "^4.1.9",
+		"vitest": "^5.1.2",
 		"ws": "8.21.0"
 	},
 	"peerDependencies": {

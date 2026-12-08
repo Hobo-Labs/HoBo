@@ -149,6 +149,61 @@ mapping declarations are not a conformance proof.
 Alchemy components that generate stack actions or executable plan values remain
 subject to the plan-inspection restrictions below.
 
+An existing external service can be declared with `b.external(...)` and
+represented by an Alchemy resource through `existingExternalConnection` from
+`@hobo/iac-alchemy/existing-connection`:
+
+```ts
+const connection = existingExternalConnection("Partner.Connection", {
+  check: host.checkConnection,
+  timeoutMs: 5000,
+  verify: (claim) => host.verifyExternalConnection(claim),
+});
+const mapped = mapBindleToAlchemy(app, { external: connection.mapping }, {
+  assessRequirements: host.assessRequirements,
+});
+// Add connection.providers() to the Alchemy provider layer for the stack.
+```
+
+For multiple external declarations, use distinct Alchemy resource types and
+compose their mappings by declaration name. Merge each provider layer into the
+stack; an unlisted declaration or duplicate name or resource type is rejected.
+
+```ts
+const external = composeExternalConnections([
+  { name: "customers", mapping: customerConnection.mapping },
+  { name: "payments", mapping: paymentConnection.mapping },
+]);
+const mapped = mapBindleToAlchemy(app, { external }, {
+  assessRequirements: host.assessRequirements,
+});
+const providers = Layer.merge(customerConnection.providers(), paymentConnection.providers());
+```
+
+Create one mapper for each external declaration. The synchronous verifier
+receives the exact Bindle name, resource name, Alchemy type and frozen connection
+metadata; it must bind those values to the actual connection and be safe to call
+before and after the bounded check. A rejected, asynchronous or throwing
+verification and a failed or timed-out check report an unavailable connection.
+Alchemy planning and refresh read cached state without probing the service. A
+`reachable` output records the last successful reconciliation check; it does not
+guarantee current availability. The resource persists only reachability, not connection metadata. The host
+remains responsible for the connection, its runtime binding and a complete
+pricing model; an absent pricing model requires explicit unpriced routing. A
+synchronous verifier cannot be preempted while it blocks the event loop, and a
+timeout requests interruption but cannot guarantee cancellation of external work.
+Only one check
+per mapper may run at a time; retries fail until an outstanding check finishes.
+A check that never finishes therefore keeps that mapper unavailable.
+
+The bounded `ExistingExternal` model checks two configurations and the mapping,
+dispatch, disclosure and check decisions. It abstracts the host verifier and
+provider behavior and does not prove the TypeScript implementation. The
+`ExternalCheckCapacity` model separately checks the single outstanding check
+slot across dispatch, timeout and completion; it abstracts the effect runtime.
+`ExternalAdmission` checks a bounded budget or explicitly authorized unpriced
+decision before a check, assuming the host and admission authority act as modeled.
+
 Create a target with `alchemyTarget({ targetId, tenantId, stackName, stage,
 programResourceId, sourceDigest, inventoryEvidenceRef, resources })`. Each
 resource scope names its Alchemy FQN and resource type plus its underlying
@@ -274,6 +329,14 @@ The host must independently verify the scope and liability of its estimate.
 The host persists the request ID and reuses it for retries of the same
 operation. Reconcile an uncertain route and any issued admission before
 attempting another provider effect.
+When passing a reviewed selection to `applyWithAdmission`, set `kind: "priced"`
+alongside its target, inventory, model, and quote hashes. An explicitly
+unpriced selection uses `kind: "unpriced"` with its target and inventory hash.
+An expectation without a kind is rejected before admission.
+The bounded `IacFinancialExpectation` model checks the mode, reviewed identity,
+and authorization invariants when the supplied selection or current pricing
+changes. Its identity abstracts the target and digest fields together; it does
+not prove the implementation or validate external policy evidence.
 Destroy has its own price scenario; an apply quote is not assumed to cover it.
 To use an unpriced target, omit the pricing models and configure the broker's
 explicit unpriced policy and exposure authority. Admission otherwise refuses
