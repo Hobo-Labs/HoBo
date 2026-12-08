@@ -40,6 +40,10 @@
 			"types": "./dist/durable-queue-host.d.ts",
 			"default": "./dist/durable-queue-host.js"
 		},
+		"./scheduler-wit-host": {
+			"types": "./dist/scheduler-wit-host.d.ts",
+			"default": "./dist/scheduler-wit-host.js"
+		},
 		"./remote-durable-queue-host": {
 			"types": "./dist/remote-durable-queue-host.d.ts",
 			"default": "./dist/remote-durable-queue-host.js"
@@ -99,6 +103,7 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.bindle-queue-tests.json",
 		"lint": "biome check .",
+		"model:check": "node --experimental-strip-types model/check-scheduler-outcome.mts",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "tsc --noEmit -p tsconfig.test.json && vitest run",
 		"test:contract:consumer": "vitest run contracts/consumer"
