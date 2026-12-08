@@ -75,7 +75,12 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts run/u);
+	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts plan/u);
+	const bucketWorkflow = await readFile(
+		new URL("../.github/workflows/lane-bucket.yml", import.meta.url),
+		"utf8",
+	);
+	assert.match(bucketWorkflow, /scripts\/ci\/ci-lanes\.mts run/u);
 	assert.match(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
@@ -122,10 +127,8 @@ test("Fabric validation prepares the browser and leaves runner selection to Rela
 		workflow,
 		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"/u,
 	);
-	assert.doesNotMatch(
-		workflow,
-		/^ {2}(?:route|lanes|main_workspace_tests):$/mu,
-	);
+	assert.doesNotMatch(workflow, /^ {2}(?:route|main_workspace_tests):$/mu);
+	assert.match(workflow, /^ {2}lanes:$/mu);
 });
 
 test("workflow conditions never read the secrets context", async () => {

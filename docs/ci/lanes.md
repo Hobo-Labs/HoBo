@@ -12,11 +12,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 
 - **Plan** (`ci-lanes.mts plan`) selects lanes by event, changed paths, reusable evidence when
   supplied, and optional scope scripts. With an unknown base, it plans every eligible lane.
-  The planner still groups lanes for callers that use bucket jobs.
-- **Fabric** uses one `PR impact gate` runner, selected by RelayRunner's dashboard order.
-  The job checks out full history, plans lanes from the tested tree, and runs the lane list in
-  that checkout. The scripts-test lane checks the current Fabric workflow alongside the
-  standalone workflows. A second job publishes the required check names from validation.
+  The planner groups lanes into independently runnable bucket jobs.
+- **Fabric** checks out full history and plans lanes from the tested tree. Each planned bucket
+  runs in its own reusable workflow on a runner selected by RelayRunner. The scripts-test lane
+  checks the current Fabric workflow alongside the standalone workflows. The `PR impact gate`
+  reports the required check names only after the plan and every planned bucket succeed.
   Update the Actions lock when the workflow adds or removes an external action.
 
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
@@ -35,13 +35,13 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   job log instead of being cut off at the pipe buffer.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
-- **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
-  fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
+- **Gate** (`required-checks`, the required `PR impact gate`): no repository code, on its relay's label. It
+  fails unless the planning job succeeded and every planned bucket job succeeded (a bucket job fails
   when any of its lanes fails), then reports its own result under the required check names the
   lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
   `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`). It runs on `!cancelled()`, not `always()`: a run that a newer push cancels skips its gate instead of queuing it on a runner, which would hold the run's concurrency group and leave the newer run pending. `Main full gate (finish)` uses the same guard.
 
-Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the route job plans the lanes, then
+Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the validation job plans the lanes, then
 `lanes` (a matrix of buckets sized to the ten-minute budget, one for most changes),
 `lanes-privileged` (only when a lane needs more than read access) and `pr-gate` run, each after
 its relay: three routed jobs for a typical change, more only when the lane time would otherwise pass ten minutes. The sidecar workflows (actions lock, pricing,
