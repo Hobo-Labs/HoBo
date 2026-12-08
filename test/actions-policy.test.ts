@@ -385,9 +385,7 @@ function relayed(
     if: ${condition}
     permissions: {}
     uses: ${relayUses}
-    with:
-      ${request}
-  ${id}:
+${request === "" ? "" : `    with:\n      ${request}\n`}  ${id}:
     needs: [${relay}]
     if: ${relayIf(relay)}
     runs-on: ${relayRunsOn(relay)}
@@ -403,7 +401,7 @@ const routeWithDraftGate = relayed(
       - id: route
         uses: ./.github/actions/route-runner
 `,
-	"os: linux",
+	"",
 );
 test("authoritative CI workflows are an allowed enabled set", async () => {
 	const minimalHoboCi = `name: HoBo CI Fabric
@@ -421,7 +419,7 @@ ${routeWithDraftGate}${relayed(
         with:
           node-version: "24"
 `,
-	"os: linux",
+	"",
 )}`;
 	const result = await lint(
 		await fixture({
@@ -538,22 +536,24 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
-				assert.match(
-					block,
-					DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE.has(at)
-						? withBlock(["github: ubuntu-latest"])
-						: [
-									"hobo-ci.yml",
-									"lane-bucket.yml",
-									"merge-queue-reaper.yml",
-								].includes(file)
-							? withBlock(["os: linux"])
-							: new RegExp(
-									`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
-									"m",
-								),
-					at,
-				);
+				if (DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE.has(at)) {
+					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
+				} else if (
+					["hobo-ci.yml", "lane-bucket.yml", "merge-queue-reaper.yml"].includes(
+						file,
+					)
+				) {
+					assert.doesNotMatch(block, /^ {4}with:/m, at);
+				} else {
+					assert.match(
+						block,
+						new RegExp(
+							`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
+							"m",
+						),
+						at,
+					);
+				}
 				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
 				continue;
 			}

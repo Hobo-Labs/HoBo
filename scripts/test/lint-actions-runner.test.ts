@@ -75,7 +75,8 @@ function relayed({
 		.split("\n")
 		.map((line) => `      ${line}\n`)
 		.join("");
-	return `  ${relay}:\n${relayNeeds}${relayCondition}${permissions}    uses: ${uses}\n    with:\n${requestLines}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n${body}    steps:\n${steps}`;
+	const withBlock = request ? `    with:\n${requestLines}` : "";
+	return `  ${relay}:\n${relayNeeds}${relayCondition}${permissions}    uses: ${uses}\n${withBlock}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n${body}    steps:\n${steps}`;
 }
 
 function lintFile(file: string, text: string): number | null {
@@ -130,7 +131,8 @@ describe("Actions runner policy", () => {
 				LANE_BUCKET_FILE,
 				`name: fixture\non: workflow_call\njobs:\n${relayed({ id: "lane", request })}`,
 			);
-		assert.equal(bucket("os: linux"), 0);
+		assert.equal(bucket(""), 0);
+		assert.notEqual(bucket("os: linux"), 0);
 		assert.notEqual(bucket(hostedRequest), 0);
 		assert.equal(
 			lintJobs(
@@ -287,11 +289,8 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
-		assert.notEqual(
-			lintCi(relayed({ id: "ci-runner-image", request: "os: linux" })),
-			0,
-		);
-		assert.equal(lintCi(relayed({ id: "build", request: "os: linux" })), 0);
+		assert.notEqual(lintCi(relayed({ id: "ci-runner-image", request: "" })), 0);
+		assert.equal(lintCi(relayed({ id: "build", request: "" })), 0);
 		assert.notEqual(
 			lintCi(relayed({ id: "build", request: "github: ubuntu-latest" })),
 			0,

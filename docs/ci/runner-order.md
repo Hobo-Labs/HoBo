@@ -128,9 +128,6 @@ relay-aws-emulator:
   if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
   permissions: {}
   uses: relayrunner/actions/.github/workflows/relay.yml@<sha>
-  with:
-    os: linux
-    github: ubuntu-latest
 aws-emulator:
   needs: [relay-aws-emulator]
   if: ${{ !cancelled() && needs.relay-aws-emulator.result == 'success' }}
@@ -139,45 +136,26 @@ aws-emulator:
 
 - The relay carries the job's own `needs` and `if`; the job runs once its
   relay succeeds, on the label the relay answered.
-- A Linux relay asks for `os: linux` with `github: ubuntu-latest` as its
-  fallback (`LINUX_RELAY_INPUTS` in `scripts/checks/lint-actions.ts`). The
-  runner order in the RelayRunner dashboard (Router) picks the provider and
-  its size, skipping any step past its spend cap or marked "Skip for now",
-  and GitHub-hosted takes the job only when no earlier step can. Never name
-  provider labels in a relay: a named label shuts out every provider not
-  named. From 2026-12-07 22:00Z (#3654) to 2026-12-08 relays named only
-  Blacksmith, Depot, StarSling, Latchkey and Groundbox; once those were past
-  their caps, every job queued for GitHub-hosted (about 20 concurrent, a
-  median 18-minute wait) while Monk CI, Runloft, Boat and WarpBuild had
-  budget. Keep a provider that fails jobs, as Celesto's overflow "move" did
-  on 2026-12-07, out of the order in the dashboard, not in workflow files.
-- Jobs that build or run containers, publish with npm OIDC trusted
-  publishing or otherwise need a GitHub-hosted machine request
-  `github: ubuntu-latest` alone. In `hobo-ci.yml`, `lane-bucket.yml` and
-  `merge-queue-reaper.yml` every other relay asks for `os: linux` only;
-  `relay-ci-runner-image` keeps `github: ubuntu-latest` because its job builds
-  the runner image with Docker, which the local pool lacks
+- HoBo CI Fabric, its lane buckets, and merge-queue recovery call the relay
+  without inputs. RelayRunner uses the workspace or repository's runner order
+  and the job size configured on its Router page. The one exception is
+  `relay-ci-runner-image`, which asks for `github: ubuntu-latest` because its
+  job builds the runner image with Docker, which the local pool lacks
   (`DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE` in `scripts/checks/lint-actions.ts`).
+- Workflows outside Fabric and recovery can declare a job's platform needs
+  or an exact label when a job requires a specific provider.
 - The Router order must start with a runner type that can take the job:
   on 2026-12-05 an order that led with a provider with no credit left
   refused every Linux relay job before it started.
 - A relay holds no token (`permissions: {}`).
 - One relay answers one job, so the lane buckets (`docs/ci/lanes.md`) run
   in the reusable `.github/workflows/lane-bucket.yml`: its `relay-lane`
-  and `lane` are one pair, and `hobo-ci.yml`'s `lanes` job calls it once
-  per planned bucket. The bucket's `relay` field from
-  `scripts/ci/ci-lanes.mts` fills the relay's `os` or `github` input:
-  `github: ubuntu-latest` for a bucket with a Docker lane, `os: linux` for
-  the rest, with `github: ubuntu-latest` as the fallback.
+  and `lane` are one pair, and `hobo-ci.yml` calls it once per planned bucket.
 - The pool probes in `fleet-probe.yml` and the probe job in
   `provider-ledger.yml` are the exception: each asks for the pool label it
   probes, because the job exists only to show that pool picks jobs up. Their
   other jobs, the ledger, the local-box gate and `routing-slip-probe` in
   `ci-health.yml`, use the dashboard's runner order.
-- The orphan cleanup and stranded-run sweep in `merge-queue-reaper.yml` request
-  only GitHub-hosted `ubuntu-latest` through their relays, which pass the
-  `github: ubuntu-latest` input and no `os` need. This lets them
-  cancel or reroute jobs when a third-party runner pool stops taking jobs.
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit
   (`.ci-trusted`), so its sparse checkout still lists every file the base's

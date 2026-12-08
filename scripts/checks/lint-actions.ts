@@ -1033,7 +1033,7 @@ function allowedRelayRequest(
 ): boolean {
 	if (DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE.has(`${file}:${id}`))
 		return request === "github: ubuntu-latest";
-	if (relayOnly(file)) return request === "os: linux";
+	if (relayOnly(file)) return request === "";
 	return request === LINUX_RELAY_REQUEST || request === "github: ubuntu-latest";
 }
 

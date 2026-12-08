@@ -49,8 +49,6 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
 
   route:
     name: Route runners
@@ -131,10 +129,7 @@ jobs:
           sparse-checkout: |
             .github/actions/route-runner
             .hobo/ci.json
-            scripts/ci/route-runner.mts
-            packages/ci/core/src/pool-authorization.ts
             scripts/ci/runner-routing.mts
-            scripts/ci/pool-routing.mts
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
             scripts/ci/pr-fabric-reuse.mts
@@ -369,8 +364,6 @@ jobs:
       github.event_name == 'workflow_dispatch')
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
 
   agent-plugin-provenance:
     name: Agent plugin provenance
@@ -458,8 +451,6 @@ jobs:
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
 
   pr-gate:
     name: PR impact gate
@@ -516,8 +507,6 @@ jobs:
       github.event_name == 'workflow_dispatch')
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
 
   main-gate-plan:
     name: Main workspace plan
@@ -703,8 +692,6 @@ jobs:
       github.event_name == 'workflow_dispatch')
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
 
   main-gate:
     name: Main full gate
@@ -937,8 +924,6 @@ jobs:
       github.event_name == 'workflow_dispatch')
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
 
   main_workspace_tests:
     name: Main workspace tests
@@ -1065,8 +1050,6 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
 
   main_build_cache:
     name: Main build cache
@@ -1163,8 +1146,6 @@ jobs:
     if: ${{ always() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
 
   main_gate_finish:
     name: Main full gate (finish)
@@ -1208,8 +1189,6 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.main_gate_finish.result == 'success' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
 
   hobo_freight:
     name: HoBo's own Freight
