@@ -4,10 +4,10 @@ package project_codegen
 #UnitScore:    number & >=0 & <=1
 
 #CodegenArtifact: {
-	path:    #RelativePath
-	content?: string
+	path:           #RelativePath
+	content?:       string
 	binaryContent?: string
-	if binaryContent == _|_ { content: string }
+	if binaryContent == _|_ {content: string}
 }
 
 #DriftEntry: {
@@ -24,9 +24,9 @@ package project_codegen
 }
 
 #TrainableStub: {
-	method_ref:   string & !=""
-	export_name:  string & =~"^[a-zA-Z_$][a-zA-Z0-9_$]*$"
-	origin:       "bindle-step" | "directive" | "declared"
+	method_ref:  string & !=""
+	export_name: string & =~"^[a-zA-Z_$][a-zA-Z0-9_$]*$"
+	origin:      "bindle-step" | "directive" | "declared"
 	if origin == "bindle-step" {
 		resource:     string & !=""
 		type_name:    string & !=""
@@ -50,19 +50,19 @@ package project_codegen
 	items?: #CodegenFieldSchema
 	variants?: [...#CodegenFieldSchema]
 	valuesJson?: [...string]
-	optional?: bool
-	nullable?: bool
+	optional?:  bool
+	nullable?:  bool
 	reference?: string
 	tuple?: [...#CodegenFieldSchema]
 	format?: string
 	closed?: bool
-	if kind == "ref" { reference: string & !="" }
-	if kind == "array" || kind == "record" { items: #CodegenFieldSchema }
-	if kind == "union" || kind == "oneof" || kind == "intersection" { variants: [#CodegenFieldSchema, ...#CodegenFieldSchema] }
-	if kind == "enum" { valuesJson: [string, ...string] }
+	if kind == "ref" {reference: string & !=""}
+	if kind == "array" || kind == "record" {items: #CodegenFieldSchema}
+	if kind == "union" || kind == "oneof" || kind == "intersection" {variants: [#CodegenFieldSchema, ...#CodegenFieldSchema]}
+	if kind == "enum" {valuesJson: [string, ...string]}
 }
 
 #GeneratedJson: null | bool | number | string | [...#GeneratedJson] | {[string]: #GeneratedJson}
-#GeneratedResourcePut: { key: string & !="", value: #GeneratedJson }
-#GeneratedResourceRemoved: { key: string & !="" }
-#GeneratedResourceSnapshot: { values: {[string]: #GeneratedJson} }
+#GeneratedResourcePut: {key: string & !="", value: #GeneratedJson}
+#GeneratedResourceRemoved: {key: string & !=""}
+#GeneratedResourceSnapshot: {values: {[string]: #GeneratedJson}}

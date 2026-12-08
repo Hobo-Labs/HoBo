@@ -1,33 +1,12 @@
-/**
- * Consent evidence and the `wrangler deploy --temporary` driver.
- *
- * These two files sit either side of the anonymous-account path and each holds
- * a property that is invisible in its signature.
- *
- * **Consent is a recorded fact, not a constant in a request body.** Cloudflare
- * requires acceptance of its Terms and Privacy Policy before an account may be
- * created. The temptation is to hard-code `acceptTermsOfService: true` and move
- * on; what this parser enforces instead is that somebody actually accepted, that
- * the evidence names *these* documents rather than some other pair of URLs, and
- * that the subject reference is opaque. A `subjectRef` carrying an email address
- * would put a contact identifier into a ledger that a receipt is allowed to
- * quote — which is the one thing an anonymous-provisioning path must not do.
- *
- * **The wrangler driver must deploy with no credentials present.** The whole
- * point of `--temporary` is a station nobody had to authenticate to create. If a
- * developer's `CLOUDFLARE_API_TOKEN` leaked into the child environment the
- * deploy would silently land in *their real account* and stay there after the
- * temporary TTL expired — a durable resource created by a path that promises
- * nothing durable. The scrub is the safety property; the output parse is what
- * stops an apparently-successful deploy returning a station URL nothing can
- * reach.
- */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-
+import {
+	deployTemporaryWithCf,
+	parseCfTemporaryOutput,
+} from "../src/cf-temporary.js";
 import {
 	CLOUDFLARE_PRIVACY_URL,
 	CLOUDFLARE_TERMS_URL,
@@ -36,10 +15,6 @@ import {
 	parseConsentEvidence,
 } from "../src/temporary-account-consent.js";
 import { TemporaryAccountError } from "../src/temporary-account-errors.js";
-import {
-	deployTemporaryWithWrangler,
-	parseWranglerTemporaryOutput,
-} from "../src/wrangler-temporary.js";
 
 const VALID = {
 	subjectRef: "subject-0001",
@@ -303,25 +278,22 @@ describe("in-memory consent ledger", () => {
 	});
 });
 
-describe("parseWranglerTemporaryOutput", () => {
+describe("parseCfTemporaryOutput", () => {
 	const STATION = "https://hobo-station-abc.workers.dev";
 	const CLAIM = "https://dash.cloudflare.com/claim/xyz";
 
-	it("reads the station and claim URLs out of wrangler's chatter", () => {
+	it("reads the station and claim URLs out of cf's chatter", () => {
 		expect(
-			parseWranglerTemporaryOutput(
+			parseCfTemporaryOutput(
 				`Deployed hobo-station\n  ${STATION}\nClaim: ${CLAIM}\n`,
 				"",
 			),
 		).toEqual({ stationUrl: STATION, claimUrl: CLAIM });
 	});
 
-	it("reads them from stderr as well, because wrangler splits its output", () => {
-		// Both streams are searched. Reading only stdout would make the parse
-		// depend on which stream a given wrangler version chose, and the failure
-		// would look like a deploy that produced no URL.
+	it("reads them from stderr as well, because cf splits its output", () => {
 		expect(
-			parseWranglerTemporaryOutput("", `${STATION}\n${CLAIM}\n`).stationUrl,
+			parseCfTemporaryOutput("", `${STATION}\n${CLAIM}\n`).stationUrl,
 		).toBe(STATION);
 	});
 
@@ -329,8 +301,7 @@ describe("parseWranglerTemporaryOutput", () => {
 		// So the URL can be joined to a path without producing `//`, which some
 		// edges normalise and others route differently.
 		expect(
-			parseWranglerTemporaryOutput(`${STATION}/\nClaim: ${CLAIM}`, "")
-				.stationUrl,
+			parseCfTemporaryOutput(`${STATION}/\nClaim: ${CLAIM}`, "").stationUrl,
 		).toBe(STATION);
 	});
 
@@ -339,7 +310,7 @@ describe("parseWranglerTemporaryOutput", () => {
 		// station would hand back an address that serves a hand-off page instead
 		// of the deployed worker — a station that looks live and serves nothing.
 		const claimOnWorkers = "https://hobo-claim-abc.workers.dev";
-		const parsed = parseWranglerTemporaryOutput(
+		const parsed = parseCfTemporaryOutput(
 			`${claimOnWorkers}\n${STATION}\n`,
 			"",
 		);
@@ -347,21 +318,24 @@ describe("parseWranglerTemporaryOutput", () => {
 	});
 
 	it("falls back to a workers.dev claim URL when no other claim link appears", () => {
-		// The `?? workers.find(…)` arm: some wrangler versions put the claim on
-		// the same domain. Without the fallback a perfectly good deploy would be
-		// reported as unparseable.
 		const claimOnWorkers = "https://hobo-claim-abc.workers.dev";
 		expect(
-			parseWranglerTemporaryOutput(`${STATION}\n${claimOnWorkers}\n`, "")
-				.claimUrl,
+			parseCfTemporaryOutput(`${STATION}\n${claimOnWorkers}\n`, "").claimUrl,
 		).toBe(claimOnWorkers);
 	});
 
+	it("reads the claim URL from cf's temporary-account banner", () => {
+		const claim = "https://dash.cloudflare.com/?to=/:account/workers&token=t1";
+		expect(
+			parseCfTemporaryOutput(
+				`Temporary account ready:\n\tClaim URL: ${claim}\n${STATION}\n`,
+				"",
+			),
+		).toEqual({ stationUrl: STATION, claimUrl: claim });
+	});
+
 	it("refuses output with no workers.dev URL at all", () => {
-		// A zero-exit deploy that printed no URL is not a success — it is a
-		// wrangler whose output shape we no longer understand. Returning an empty
-		// station URL would push that discovery to whoever tried to open it.
-		expect(() => parseWranglerTemporaryOutput("Deployed.", "")).toThrow(
+		expect(() => parseCfTemporaryOutput("Deployed.", "")).toThrow(
 			/no workers\.dev URL was parsed/u,
 		);
 	});
@@ -369,13 +343,13 @@ describe("parseWranglerTemporaryOutput", () => {
 	it("refuses output with a station but no claim link", () => {
 		// A station nobody can claim expires and takes the deployment with it.
 		// Better to fail at the parse, where the output is still in hand.
-		expect(() => parseWranglerTemporaryOutput(STATION, "")).toThrow(
+		expect(() => parseCfTemporaryOutput(STATION, "")).toThrow(
 			/no claim URL was parsed/u,
 		);
 	});
 });
 
-describe("deployTemporaryWithWrangler", () => {
+describe("deployTemporaryWithCf", () => {
 	const created: string[] = [];
 
 	afterEach(() => {
@@ -384,24 +358,17 @@ describe("deployTemporaryWithWrangler", () => {
 		}
 	});
 
-	/** A temp workspace the driver writes its wrangler project into. */
 	function workspace(): string {
-		const dir = mkdtempSync(path.join(tmpdir(), "hobo-cf-wrangler-"));
+		const dir = mkdtempSync(path.join(tmpdir(), "hobo-cf-temporary-"));
 		created.push(dir);
 		return dir;
 	}
 
-	/**
-	 * A stand-in for the `wrangler` binary: a node script that prints `stdout`,
-	 * writes the environment it was given to `env.json`, and exits with `code`.
-	 * Shelling out for real is not an option here — the whole point of the
-	 * driver is what it does to a child process.
-	 */
-	function fakeWrangler(
+	function fakeCf(
 		dir: string,
 		options: { stdout?: string; stderr?: string; code?: number } = {},
 	): string {
-		const bin = path.join(dir, "fake-wrangler.mjs");
+		const bin = path.join(dir, "fake-cf.mjs");
 		writeFileSync(
 			bin,
 			[
@@ -424,10 +391,10 @@ describe("deployTemporaryWithWrangler", () => {
 
 	it("returns a temporary, anonymous station from a successful deploy", async () => {
 		const dir = workspace();
-		const result = await deployTemporaryWithWrangler({
+		const result = await deployTemporaryWithCf({
 			stationId: "s1",
 			cwd: dir,
-			wranglerBin: fakeWrangler(dir, { stdout: OUTPUT }),
+			cfBin: fakeCf(dir, { stdout: OUTPUT }),
 		});
 		expect(result.stationUrl).toBe("https://hobo-station-s1.workers.dev");
 		expect(result.claimUrl).toBe("https://dash.cloudflare.com/claim/s1");
@@ -437,13 +404,11 @@ describe("deployTemporaryWithWrangler", () => {
 	});
 
 	it("reports the account as temporary rather than inventing an id", async () => {
-		// There is no account — that is the point of `--temporary`. A fabricated
-		// account id would make a receipt claim a tenancy that does not exist.
 		const dir = workspace();
-		const result = await deployTemporaryWithWrangler({
+		const result = await deployTemporaryWithCf({
 			stationId: "s1",
 			cwd: dir,
-			wranglerBin: fakeWrangler(dir, { stdout: OUTPUT }),
+			cfBin: fakeCf(dir, { stdout: OUTPUT }),
 		});
 		expect(result.accountId).toBe("temporary");
 	});
@@ -453,21 +418,17 @@ describe("deployTemporaryWithWrangler", () => {
 		// the past — or none — would let a station be treated as permanent
 		// infrastructure.
 		const dir = workspace();
-		const result = await deployTemporaryWithWrangler({
+		const result = await deployTemporaryWithCf({
 			stationId: "s1",
 			cwd: dir,
-			wranglerBin: fakeWrangler(dir, { stdout: OUTPUT }),
+			cfBin: fakeCf(dir, { stdout: OUTPUT }),
 		});
 		expect(Date.parse(result.expiresAt)).toBeGreaterThan(Date.now());
 	});
 
 	it("scrubs every Cloudflare credential from the child environment", async () => {
-		// The safety property of the whole path. If a developer's real token
-		// reached the child, `--temporary` would deploy into their production
-		// account and leave a durable worker behind after the TTL — created by a
-		// path that promised nothing durable, and attributed to nobody.
 		const dir = workspace();
-		const bin = fakeWrangler(dir, { stdout: OUTPUT });
+		const bin = fakeCf(dir, { stdout: OUTPUT });
 		const saved = {
 			CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
 			CLOUDFLARE_API_KEY: process.env.CLOUDFLARE_API_KEY,
@@ -477,10 +438,10 @@ describe("deployTemporaryWithWrangler", () => {
 		process.env.CLOUDFLARE_API_KEY = "leaked-key";
 		process.env.CF_API_TOKEN = "leaked-cf";
 		try {
-			await deployTemporaryWithWrangler({
+			await deployTemporaryWithCf({
 				stationId: "s1",
 				cwd: dir,
-				wranglerBin: bin,
+				cfBin: bin,
 			});
 			const childEnv = JSON.parse(
 				readFileSync(path.join(dir, "env.json"), "utf8"),
@@ -496,32 +457,47 @@ describe("deployTemporaryWithWrangler", () => {
 		}
 	});
 
-	it("invokes wrangler with deploy --temporary", async () => {
-		// The flag is the difference between an anonymous station and a deploy
-		// into whatever account wrangler can find.
+	it("invokes cf with deploy --prebuilt --temporary-account", async () => {
 		const dir = workspace();
-		await deployTemporaryWithWrangler({
+		await deployTemporaryWithCf({
 			stationId: "s1",
 			cwd: dir,
-			wranglerBin: fakeWrangler(dir, { stdout: OUTPUT }),
+			cfBin: fakeCf(dir, { stdout: OUTPUT }),
 		});
 		expect(
 			JSON.parse(readFileSync(path.join(dir, "argv.json"), "utf8")),
-		).toEqual(["deploy", "--temporary"]);
+		).toEqual(["deploy", "--prebuilt", "--temporary-account"]);
 	});
 
-	it("writes a wrangler project naming the derived script", async () => {
+	it("writes prebuilt Build Output naming the derived script", async () => {
 		const dir = workspace();
-		await deployTemporaryWithWrangler({
+		const result = await deployTemporaryWithCf({
 			stationId: "s1",
 			cwd: dir,
-			wranglerBin: fakeWrangler(dir, { stdout: OUTPUT }),
+			cfBin: fakeCf(dir, { stdout: OUTPUT }),
 		});
-		const toml = readFileSync(path.join(dir, "wrangler.toml"), "utf8");
-		expect(toml).toContain('main = "station.js"');
-		expect(toml).toContain("compatibility_date");
+		const output = path.join(dir, ".cloudflare", "output", "v1");
 		expect(
-			readFileSync(path.join(dir, "station.js"), "utf8").length,
+			JSON.parse(readFileSync(path.join(output, "config.json"), "utf8")),
+		).toEqual({ buildContext: { isPreview: false } });
+		const worker = JSON.parse(
+			readFileSync(
+				path.join(output, "workers", "default", "worker.config.json"),
+				"utf8",
+			),
+		);
+		expect(worker.name).toBe(result.scriptName);
+		expect(worker.compatibilityDate).toBe("2024-11-01");
+		expect(worker.manifest).toEqual({
+			type: "complete",
+			mainModule: "station.js",
+			modules: { "station.js": { type: "esm" } },
+		});
+		expect(
+			readFileSync(
+				path.join(output, "workers", "default", "bundle", "station.js"),
+				"utf8",
+			).length,
 		).toBeGreaterThan(0);
 	});
 
@@ -530,10 +506,10 @@ describe("deployTemporaryWithWrangler", () => {
 		// Cloudflare worker names may not, and an invalid name is rejected by the
 		// API rather than sanitised — so the sanitisation has to happen here.
 		const dir = workspace();
-		const result = await deployTemporaryWithWrangler({
+		const result = await deployTemporaryWithCf({
 			stationId: "Tenant/ACME:station 01",
 			cwd: dir,
-			wranglerBin: fakeWrangler(dir, { stdout: OUTPUT }),
+			cfBin: fakeCf(dir, { stdout: OUTPUT }),
 		});
 		expect(result.scriptName).toMatch(/^[a-z0-9-]+$/u);
 		expect(result.scriptName).not.toContain("/");
@@ -541,93 +517,101 @@ describe("deployTemporaryWithWrangler", () => {
 
 	it("truncates a long station id rather than emitting an over-long name", async () => {
 		const dir = workspace();
-		const result = await deployTemporaryWithWrangler({
+		const result = await deployTemporaryWithCf({
 			stationId: "a".repeat(200),
 			cwd: dir,
-			wranglerBin: fakeWrangler(dir, { stdout: OUTPUT }),
+			cfBin: fakeCf(dir, { stdout: OUTPUT }),
 		});
 		expect(result.scriptName.length).toBeLessThanOrEqual(64);
 	});
 
 	it("honours an explicit script name", async () => {
 		const dir = workspace();
-		const result = await deployTemporaryWithWrangler({
+		const result = await deployTemporaryWithCf({
 			stationId: "s1",
 			scriptName: "explicit-name",
 			cwd: dir,
-			wranglerBin: fakeWrangler(dir, { stdout: OUTPUT }),
+			cfBin: fakeCf(dir, { stdout: OUTPUT }),
 		});
 		expect(result.scriptName).toBe("explicit-name");
-		expect(readFileSync(path.join(dir, "wrangler.toml"), "utf8")).toContain(
-			'name = "explicit-name"',
-		);
+		expect(
+			JSON.parse(
+				readFileSync(
+					path.join(
+						dir,
+						".cloudflare/output/v1/workers/default/worker.config.json",
+					),
+					"utf8",
+				),
+			).name,
+		).toBe("explicit-name");
 	});
 
 	it("honours an injected worker module", async () => {
 		// So a caller can deploy something other than the default station worker
 		// without this driver having to know about it.
 		const dir = workspace();
-		await deployTemporaryWithWrangler({
+		await deployTemporaryWithCf({
 			stationId: "s1",
 			workerModule: "export default { fetch: () => new Response('hi') };",
 			cwd: dir,
-			wranglerBin: fakeWrangler(dir, { stdout: OUTPUT }),
+			cfBin: fakeCf(dir, { stdout: OUTPUT }),
 		});
 		expect(readFileSync(path.join(dir, "station.js"), "utf8")).toContain(
 			"new Response('hi')",
 		);
 	});
 
-	it("surfaces wrangler's stderr when the deploy fails", async () => {
+	it("surfaces cf's stderr when the deploy fails", async () => {
 		// The message is the only diagnostic a caller gets. Replacing it with a
 		// generic failure would send an operator to the wrong place — a quota
 		// error and an auth error need opposite responses.
 		const dir = workspace();
 		await expect(
-			deployTemporaryWithWrangler({
+			deployTemporaryWithCf({
 				stationId: "s1",
 				cwd: dir,
-				wranglerBin: fakeWrangler(dir, {
-					stderr: "wrangler: temporary deploys are rate limited",
+				cfBin: fakeCf(dir, {
+					stderr: "cf: temporary deploys are rate limited",
 					code: 1,
 				}),
 			}),
 		).rejects.toThrow(/rate limited/u);
 	});
 
-	it("falls back to stdout when a failing wrangler said nothing on stderr", async () => {
+	it("falls back to stdout when a failing cf said nothing on stderr", async () => {
 		const dir = workspace();
 		await expect(
-			deployTemporaryWithWrangler({
+			deployTemporaryWithCf({
 				stationId: "s1",
 				cwd: dir,
-				wranglerBin: fakeWrangler(dir, { stdout: "no account found", code: 2 }),
+				cfBin: fakeCf(dir, { stdout: "no account found", code: 2 }),
 			}),
 		).rejects.toThrow(/no account found/u);
 	});
 
-	it("reports a generic failure when a failing wrangler said nothing at all", async () => {
+	it("reports a generic failure when a failing cf said nothing at all", async () => {
 		// A silent non-zero exit still has to produce an error a caller can act
 		// on rather than an empty message.
 		const dir = workspace();
 		await expect(
-			deployTemporaryWithWrangler({
+			deployTemporaryWithCf({
 				stationId: "s1",
 				cwd: dir,
-				wranglerBin: fakeWrangler(dir, { code: 3 }),
+				cfBin: fakeCf(dir, { code: 3 }),
 			}),
-		).rejects.toThrow(/wrangler deploy --temporary failed/u);
+		).rejects.toThrow(/cf deploy --temporary-account failed/u);
 	});
 
-	it("reports a missing wrangler binary as a failure rather than hanging", async () => {
+	it("reports a missing cf binary as a failure rather than hanging", async () => {
 		// The spawn `error` handler. Without it a missing binary would reject the
 		// promise from somewhere the caller cannot see, or never settle it.
 		const dir = workspace();
 		await expect(
-			deployTemporaryWithWrangler({
+			deployTemporaryWithCf({
 				stationId: "s1",
 				cwd: dir,
-				wranglerBin: path.join(dir, "does-not-exist"),
+				cfBin: path.join(dir, "does-not-exist"),
 			}),
 		).rejects.toThrow();
 	});
@@ -637,10 +621,10 @@ describe("deployTemporaryWithWrangler", () => {
 		// doing its job at the end of the real driver path.
 		const dir = workspace();
 		await expect(
-			deployTemporaryWithWrangler({
+			deployTemporaryWithCf({
 				stationId: "s1",
 				cwd: dir,
-				wranglerBin: fakeWrangler(dir, { stdout: "Total Upload: 1 KiB\n" }),
+				cfBin: fakeCf(dir, { stdout: "Total Upload: 1 KiB\n" }),
 			}),
 		).rejects.toThrow(/no workers\.dev URL was parsed/u);
 	});
@@ -651,10 +635,10 @@ describe("deployTemporaryWithWrangler", () => {
 		// directory somebody had already made.
 		const dir = workspace();
 		const nested = path.join(dir, "deep", "nested");
-		await deployTemporaryWithWrangler({
+		await deployTemporaryWithCf({
 			stationId: "s1",
 			cwd: nested,
-			wranglerBin: fakeWrangler(dir, { stdout: OUTPUT }),
+			cfBin: fakeCf(dir, { stdout: OUTPUT }),
 		});
 		expect(
 			readFileSync(path.join(nested, "station.js"), "utf8").length,
@@ -662,11 +646,8 @@ describe("deployTemporaryWithWrangler", () => {
 	});
 
 	it("runs node scripts at all in this environment", () => {
-		// Guards the fixture itself: every assertion above depends on the fake
-		// wrangler actually executing. If it silently did not, the failure-path
-		// tests would pass for the wrong reason.
 		const dir = workspace();
-		const bin = fakeWrangler(dir, { stdout: "ok" });
+		const bin = fakeCf(dir, { stdout: "ok" });
 		expect(spawnSync(bin, [], { encoding: "utf8" }).stdout).toBe("ok");
 	});
 });

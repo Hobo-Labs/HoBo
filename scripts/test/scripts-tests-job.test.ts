@@ -38,7 +38,10 @@ const lanes = loadLanes(LANE_DIR);
 const found = lanes.find((candidate) => candidate.id === "scripts-tests");
 assert.ok(found, "missing lane scripts-tests");
 const lane: Lane = found;
-const fabricText = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+const fabricText = readFileSync(
+	"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	"utf8",
+);
 const jobs = asObject(workflowDocument(fabricText).jobs);
 
 function fabricJob(id: string) {
@@ -227,10 +230,8 @@ describe("the scripts lane is a pull-request gate", () => {
 		const bucketJob = fabricJob("lanes");
 		assert.equal(bucketJob.runsOn, relayRunsOn("relay-lane"));
 		assert.equal(bucketJob.with.tools, "${{ matrix.bucket.tools }}");
-		assert.equal(
-			bucketJob.with["relay-os"],
-			"${{ matrix.bucket.relay.os || '' }}",
-		);
+		assert.equal(bucketJob.with["relay-os"], undefined);
+		assert.equal(bucketJob.with["relay-github"], undefined);
 		const preflight = bucketJob.steps.find(
 			(entry) => entry.uses === "$/.github/actions/ci-runner-preflight",
 		);

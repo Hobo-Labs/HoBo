@@ -1,4 +1,3 @@
-
 package core
 
 import "strings"
@@ -40,11 +39,11 @@ import "strings"
 	"backfill-column" | "drop-column" | "drop-index" | "drop-table" | "narrow-column"
 
 #MigrationStepRecord: {
-	phase:   #MigrationPhaseName
-	kind:    #MigrationStepKind
-	table:   #SqlIdentifier
-	column?: #SqlIdentifier
-	index?:  #SqlIdentifier
+	phase:       #MigrationPhaseName
+	kind:        #MigrationStepKind
+	table:       #SqlIdentifier
+	column?:     #SqlIdentifier
+	index?:      #SqlIdentifier
 	destructive: bool
 }
 
