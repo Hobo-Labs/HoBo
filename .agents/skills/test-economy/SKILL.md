@@ -174,6 +174,25 @@ Speed comes from caching and scoping, not from swapping linters (#3570,
   changed (#3628).
 - What is linted is defined once: the exclusions in `scripts/lib/lint-scope.mts`,
   which both engines import (#3594). Do not add a third list.
+- Benchmark the alternatives on this repository before widening an engine,
+  and treat cold-run time as its own target: a warm-cache win alone does not
+  count.
+- Oxlint does not repeat Biome: 78 of its 114 default rules duplicate Biome,
+  so its `correctness` category is off and only the native rules Biome lacks
+  are enabled one by one (#3580). The anti-slop engine runs with
+  `--threads=1`: Oxlint reserves 2 GiB of address space per thread and panics
+  on small runners, and the runner already starts one process per core.
+- Upgrading Biome (2.5 to 2.6 halved cold time, #3580): fix every new finding
+  by hand, keep the Markdown and YAML formatters off, and never run
+  `biome migrate --write`, which rewrote 3,942 files.
+- A rule that reads other files (import cycles, unresolved or undeclared
+  imports, floating promises) invalidates a file's cached result when its
+  imports change: key it on the import graph (`scripts/lib/lint-graph.mts`,
+  #3628), not the file's blob alone. Type-aware Oxlint stays off until its
+  type dependencies are covered by that key.
+- A fact about one file's syntax or scope is a Biome or Oxlint rule; a fact
+  about the package graph (boundaries, test dependencies, oracles) is a
+  `scripts/checks` lane that replays its verdict.
 - Fix every finding, including ones already on `main`. Never add a baseline
   or waiver; the Biome budget only goes down, and #3580 removes it.
 

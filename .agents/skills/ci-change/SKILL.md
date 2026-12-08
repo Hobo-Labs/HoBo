@@ -167,7 +167,8 @@ ones already on `main`.
    (`mise exec`), with the cloud proxy's GitHub token variables removed from
    the environment (tests that read them fail on its placeholder value).
 4. Re-run an infrastructure failure once per run attempt, after the run
-   completes (a running run answers 403). A route that keeps a dead pool needs
+   completes (a running run answers 403). Never re-run a superseded head's
+   run: it joins the same concurrency group and cancels the current head's. A route that keeps a dead pool needs
    a full run re-run, not "re-run failed jobs", which reuses the old route.
 5. Cancel stale runs that hold the concurrency slot.
 6. A RelayRunner move runner registers under the shared pool label, so GitHub
