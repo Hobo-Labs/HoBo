@@ -8,6 +8,7 @@ if (!process.env.TURBO_HASH) {
 			"turbo",
 			"run",
 			"build",
+			"--filter=@hobo/data-node-sqlite",
 			"--filter=@hobo/economics-broker",
 			"--filter=@hobo/economics-dispatcher",
 			"--filter=@hobo/economics-pricing",
