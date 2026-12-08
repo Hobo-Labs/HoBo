@@ -22,7 +22,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   slow on its own. Standard buckets hold `contents: read` and `packages: read`; a lane that
   needs more goes into one extra privileged job whose permissions are the widest each such lane
   asked for. Each bucket carries the `relay` request its job sends RelayRunner: a bucket with a
-  lane that sets `needs.docker` asks for `github: ubuntu-latest`, the rest for `os: linux` with a
+  lane that sets `needs.docker` or `needs.browser` asks for `github: ubuntu-latest`; browser lanes need the system libraries supplied by that image. The rest ask for `os: linux` with a
   `github: ubuntu-latest` fallback (see [runner order](runner-order.md)). The
   reusable `.github/workflows/lane-bucket.yml` pairs `relay-lane` with `lane`, so each bucket
   job runs on the label its own relay answered (see [runner order](runner-order.md)); `hobo-ci.yml`

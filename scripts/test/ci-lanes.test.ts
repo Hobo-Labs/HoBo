@@ -163,6 +163,27 @@ describe("ci-lanes planning", () => {
 		);
 	});
 
+	it("selects a hosted runner when a bucket needs browser system libraries", () => {
+		const result = plan({
+			lanes: [lane("browser", { needs: { browser: true } }), lane("plain")],
+			event: "pull_request",
+			changed: ["x"],
+			attestedJobs: [],
+			scope: always,
+			targetSeconds: 60,
+			maxBuckets: 2,
+			cpus: 1,
+		});
+		assert.deepEqual(
+			result.buckets.find((bucket) => bucket.lanes === "browser")?.relay,
+			{ github: "ubuntu-latest" },
+		);
+		assert.deepEqual(
+			result.buckets.find((bucket) => bucket.lanes === "plain")?.relay,
+			{ os: "linux" },
+		);
+	});
+
 	it("asks a GitHub-hosted relay for every bucket with a Docker lane and a Linux relay for the rest", () => {
 		const result = plan({
 			lanes: [

@@ -67,8 +67,8 @@ export type RelayRequest =
 	| Readonly<{ os: "linux" }>
 	| Readonly<{ github: "ubuntu-latest" }>;
 
-export function relayRequest(docker: boolean): RelayRequest {
-	return docker ? { github: "ubuntu-latest" } : { os: "linux" };
+export function relayRequest(hostedRequired: boolean): RelayRequest {
+	return hostedRequired ? { github: "ubuntu-latest" } : { os: "linux" };
 }
 
 export type Plan = Readonly<{
@@ -339,7 +339,7 @@ function toBucket(
 		docker: any("docker"),
 		tools_all: any("tools_all"),
 		tools: jobTools(runs),
-		relay: relayRequest(any("docker")),
+		relay: relayRequest(any("docker") || any("browser")),
 		timeout: Math.max(...runs.map(({ lane }) => lane.timeout_minutes)) + 5,
 		seconds: Math.round(bucketCost(runs, cpus)),
 	};
