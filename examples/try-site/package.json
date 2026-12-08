@@ -6,7 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
-		"test": "vitest run",
+		"test": "vitest run --config ../../vitest.config.ts",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"routing:demo": "pnpm -w exec turbo run build --filter=@hobo/yard-aws --filter=@hobo/yard-cloudflare --filter=@hobo/iac-alchemy --filter=@hobo/economics-backend-routing --output-logs=errors-only && node --import tsx budget-route.ts"

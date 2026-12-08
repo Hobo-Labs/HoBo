@@ -168,6 +168,8 @@
         "test/skill-mirrors.test.ts",
         "test/fleet-enrollment-scorecard.eval.test.ts",
         "test/iac-alchemy-core-boundary.test.ts",
+        "test/tsrs-checker.test.ts",
+        "test/mutation/tsrs-checker.mts",
         "scripts/**",
         "!scripts/test/**",
         "docs/**",

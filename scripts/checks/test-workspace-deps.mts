@@ -17,6 +17,7 @@ import type TS from "typescript";
 
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import type { ModuleFactsCache } from "../lib/module-facts-cache.mts";
+import { gitEnvironment } from "../lib/pins-git-core.ts";
 import {
 	type ModuleFacts,
 	readModule,
@@ -150,6 +151,7 @@ function trackedFiles(root: string):
 			execFileSync("git", ["-C", cwd, ...args], {
 				encoding: "utf8",
 				maxBuffer: GIT_OUTPUT_MAX_BUFFER,
+				env: gitEnvironment(),
 				stdio: ["ignore", "pipe", "ignore"],
 			});
 		if (
