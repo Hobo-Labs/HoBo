@@ -706,7 +706,13 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		if (!selected) throw new Error("ranking missing");
 		if (expectZero) expect(selected.incrementalBilled.decimal).toBe("0");
 		const { targetId, inventoryHash, modelHash, quoteHash } = selected;
-		return { targetId, inventoryHash, modelHash, quoteHash };
+		return {
+			kind: "priced" as const,
+			targetId,
+			inventoryHash,
+			modelHash,
+			quoteHash,
+		};
 	}
 	it.each([
 		{
@@ -765,6 +771,30 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 				code: "PRICING_MODEL_UNAVAILABLE",
 			});
 			expect(f.effects()).toBe(0);
+		} finally {
+			f.authority.close();
+			f.routeAuthority.close();
+		}
+	});
+	it("rejects a priced selection without its mode before an emulator mutation", async () => {
+		const f = fixture(true);
+		try {
+			const { targetId, inventoryHash, modelHash, quoteHash } =
+				await pricedSelection(f);
+			await expect(
+				f.provider.applyWithAdmission(
+					program,
+					"missing-mode",
+					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this test exercises an invalid runtime input.
+					{ targetId, inventoryHash, modelHash, quoteHash } as never,
+				),
+			).rejects.toMatchObject({
+				code: "EXPECTATION_INVALID",
+				requiresReconciliation: false,
+			});
+			expect(f.effects()).toBe(0);
+			expect(f.authority.read(NOW).reservedMicros).toBe(0);
+			expect(getAwsStore(f.server.store).s3Buckets.all()).toHaveLength(0);
 		} finally {
 			f.authority.close();
 			f.routeAuthority.close();

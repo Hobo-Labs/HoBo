@@ -365,6 +365,7 @@ it.each([
 			const chosen = ranking.ranking[0];
 			if (!chosen) throw new Error("ranking missing");
 			selected = {
+				kind: "priced",
 				targetId: chosen.targetId,
 				inventoryHash: chosen.inventoryHash,
 				modelHash: chosen.modelHash,
