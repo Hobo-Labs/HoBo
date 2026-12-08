@@ -518,6 +518,7 @@ export async function verifyCliSdkArtifacts(
 		let cliArchive: string | undefined;
 		let brokerArchive: string | undefined;
 		let pricingArchive: string | undefined;
+		let dispatcherArchive: string | undefined;
 		let sqliteArchive: string | undefined;
 		let protobufRange: string | undefined;
 		let alchemyArchive: string | undefined;
@@ -547,6 +548,8 @@ export async function verifyCliSdkArtifacts(
 			if (pkg.workspace === "@hobo/yard-cloudflare")
 				cloudflareYardArchive = file;
 			if (pkg.workspace === "@hobo/economics-pricing") pricingArchive = file;
+			if (pkg.workspace === "@hobo/economics-dispatcher")
+				dispatcherArchive = file;
 			if (pkg.workspace === "@hobo/data-node-sqlite") sqliteArchive = file;
 			if (pkg.workspace === "@hobo/economics-broker") {
 				brokerArchive = file;
@@ -558,6 +561,8 @@ export async function verifyCliSdkArtifacts(
 		assertCompleteSdkManifest(artifacts);
 		if (!brokerArchive) throw new Error("Staged SDK has no broker archive");
 		if (!pricingArchive) throw new Error("Staged SDK has no pricing archive");
+		if (!dispatcherArchive)
+			throw new Error("Staged SDK has no dispatcher archive");
 		if (
 			!alchemyArchive ||
 			!rivetArchive ||
@@ -616,6 +621,7 @@ export async function verifyCliSdkArtifacts(
 					cliArchive,
 					brokerArchive,
 					pricingArchive,
+					dispatcherArchive,
 					alchemyArchive,
 					rivetArchive,
 					awsYardArchive,
