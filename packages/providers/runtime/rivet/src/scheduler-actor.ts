@@ -43,13 +43,27 @@ function supportedCron(expression: string): boolean {
 		const number = Number(value);
 		return number >= min && number <= max;
 	};
+	const calendarDay = (value: string | undefined, min: number, max: number) =>
+		value === "*" ||
+		(value !== undefined &&
+			/^(0|[1-9][0-9]?)$/u.test(value) &&
+			Number(value) >= min &&
+			Number(value) <= max);
+	const day = Number(fields[2]);
+	const month = Number(fields[3]);
+	const calendarDateExists =
+		!Number.isInteger(day) ||
+		!Number.isInteger(month) ||
+		day <= (month === 2 ? 29 : [4, 6, 9, 11].includes(month) ? 30 : 31);
 	return (
 		fields.length === 5 &&
 		field(fields[0], 0, 59) &&
 		field(fields[1], 0, 23) &&
-		fields[2] === "*" &&
+		calendarDay(fields[2], 1, 31) &&
 		field(fields[3], 1, 12) &&
-		fields[4] === "*"
+		calendarDay(fields[4], 0, 6) &&
+		(fields[2] === "*" || fields[4] === "*") &&
+		calendarDateExists
 	);
 }
 export interface RivetSchedulerOptions {
@@ -101,7 +115,7 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 	const semanticDigest = `sha256:${createHash("sha256")
 		.update(
 			JSON.stringify([
-				"hobo.rivet.scheduler/v2",
+				"hobo.rivet.scheduler/v3",
 				sourceDigest,
 				actorName,
 				maxSchedules,
