@@ -129,7 +129,10 @@ ones already on `main`.
    including the gate and its mirror checks after a newer push cancelled the
    lanes, are not real.
 2. For a slow run, compare queue wait with run time per runner label before
-   blaming capacity.
+   blaming capacity. If a job sits queued, count the repository's queued runs
+   (`actions/runs?status=queued`): when many runs across branches and the merge
+   queue wait on the same label, the backlog is shared. Do not push, re-run or
+   cancel to get ahead of it; each of those adds another run to the queue.
 3. For a failed job, read the runner name first. `relayrunner-move-*` jobs with
    zero steps are RelayRunner moving a stuck job; `hobo-local-*` is the box's
    pool. Lane results are in the `lanes-<bucket>` artifacts
