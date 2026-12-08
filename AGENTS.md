@@ -367,6 +367,7 @@ These rules are harness-neutral and apply to Claude Code, Cursor, Codex, Copilot
 - Use CUE for invariants and dependent constraints: ranges, formats, cross-field relationships, state transitions, capability predicates, policy obligations, and compatibility rules.
 - Implement "Parse, don't validate": untrusted input crosses one parser boundary and becomes a refined/derivative object definition. Core functions should accept parsed/refined domain types, not raw DTOs plus repeated boolean checks.
 - Require PACT-style consumer-driven contract tests for every integration boundary: SDK/runtime, runtime/provider, CLI/API, event/projection, generated plugin/host, and external service edges.
+- HoBo does not use the `tsx` runner: no `tsx` dependency, and no `tsx` as an `--import` loader, through `npx` or `pnpm exec`, or as a binary. Run TypeScript with plain `node` (Node 24 type stripping) wherever the file has no enums, parameter properties or namespaces and imports `.ts` specifiers; otherwise use `node --import ./scripts/lib/ts-loader.mts` (oxc-transform; decorated files go through esbuild). Vitest runs tests with its own transform, and `tsrs` type-checks.
 - When changing code, automation, package metadata, CI, hooks, or agent tooling, update docs/proof notes to identify the TypeScript, Protobuf, CUE, and PACT gates that protect the change, or document the tracked gap.
 
 Canonical detail lives in [the implementation architecture rules](#hobo-implementation-architecture-rules).

@@ -405,10 +405,10 @@ files (`patterns/`, `templates/`, `wit/`, built clients) sit at their relative
 paths beside it, and every bundled module's `import.meta.url` points at its own
 path in the bundle, so code that reads files beside itself finds them. What
 cannot be bundled is copied from the workspace's pnpm store with its whole
-dependency tree: external native addons (esbuild, iroh, the Bitwarden SDK),
+dependency tree: external native addons (esbuild, oxc-transform, iroh, the Bitwarden SDK),
 packages a bundled module loads by name at run time
 (`createRequire(...)("typescript")`, `require.resolve("@bufbuild/buf/package.json")`,
-`tsx`, the `jco` WebAssembly toolchain) and the `--runtime` packages a tool runs
+the `jco` WebAssembly toolchain) and the `--runtime` packages a tool runs
 as commands. Measured on Linux x64: the `hobo` bundle is 36 MB of code and
 545 MB with those packages, of which about 400 MB is `jco`, against 3.0 GB for
 `pnpm --filter @hobo/cli deploy --prod`; its `hobo` runs `new`, `dev --once`
