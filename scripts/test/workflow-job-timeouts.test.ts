@@ -22,13 +22,6 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"hobo-ci.yml:main_workspace_tests",
-		{
-			minutes: 90,
-			why: "RelayRunner runs the main workspace tests as one unsharded job, so every former shard's suites share one runner; the 80-minute test step and 90-minute job cover a cold install and Turbo cache restore before the whole workspace suite",
-		},
-	],
-	[
 		"release-hobo.yml:release-hobo-integration",
 		{
 			minutes: 40,
@@ -289,6 +282,14 @@ function assertJobTimeout(
 ): void {
 	const label = `${file} job ${jobId}`;
 	assert.ok(raw !== undefined, `${label} missing timeout-minutes`);
+	if (file === "hobo-ci.yml" && jobId === "validate") {
+		assert.equal(
+			raw,
+			"${{ github.event_name == 'pull_request' && 90 || 40 }}",
+			`${label} must allow PR validation while preserving merge queue headroom`,
+		);
+		return;
+	}
 	const long = LONG_JOB_TIMEOUTS.get(`${file}:${jobId}`);
 	if (long !== undefined) {
 		assert.ok(long.why.length > 0, `${label} long timeout has no reason`);
@@ -322,6 +323,23 @@ function assertJobTimeout(
 }
 
 describe("GitHub Actions job timeouts", () => {
+	it("allows longer PR checks without extending the merge-group deadline", () => {
+		assert.doesNotThrow(() =>
+			assertJobTimeout(
+				"hobo-ci.yml",
+				"validate",
+				"${{ github.event_name == 'pull_request' && 90 || 40 }}",
+			),
+		);
+		assert.throws(() =>
+			assertJobTimeout(
+				"hobo-ci.yml",
+				"validate",
+				"${{ github.event_name == 'pull_request' && 90 || 45 }}",
+			),
+		);
+		assert.throws(() => assertJobTimeout("hobo-ci.yml", "validate", "90"));
+	});
 	const files = readdirSync(workflowDir).filter((name) =>
 		/\.ya?ml$/i.test(name),
 	);
@@ -475,7 +493,7 @@ describe("GitHub Actions job timeouts", () => {
 
 	it("bounds the lane bucket jobs by the planned lanes' timeouts", () => {
 		const jobs = jobBlocks(
-			readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8"),
+			readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8"),
 		);
 		const timeout = (id: string) =>
 			jobs

@@ -14,5 +14,5 @@ timeout 12m pnpm exec turbo run build --filter=@hobo/cli... \
   --filter=@hobo/data-vercel-blob... \
   --filter=@hobo/cloud-webernetes... \
   --output-logs=new-only --concurrency="${HOBO_TURBO_CONCURRENCY:-100%}"
-timeout 6m pnpm --filter @hobo/cli run test:release-integration \
+timeout 6m pnpm --filter @hobo/cli exec vitest run --config vitest.release-integration.config.ts \
   --shard="$(( ${LANE_SHARD:-0} + 1 ))/${LANE_SHARDS:-1}"

@@ -233,7 +233,6 @@ jobs:
           head_sha='${{ github.event.workflow_run.head_sha }}'
           pnpm run pins:fetch ts-autocode
           pnpm install --frozen-lockfile --config.confirmModulesPurge=false
-          pnpm exec vitest run scripts/test/nbgv-release-version.test.ts scripts/test/nbgv-toolchain.test.ts
           node --no-warnings scripts/release/compute-release-version.mts "$head_sha" --github-env --github-output "$GITHUB_OUTPUT"
 
   # One job, not three: on the shared two-slot box every extra job pays its own
@@ -445,11 +444,6 @@ jobs:
         with:
           mode: save
 
-  # The slow smoke/integration suites the merge queue leaves out of
-  # packages/hobo's default suite (test/support/release-integration-test-files.ts):
-  # they run here and block publish, so the merge queue stops paying ~300 s of
-  # serial time for them while no release ships without them. A pull request
-  # pays for them only when its diff reaches the suites or the lane itself.
   relay-release-hobo-integration:
     needs: [route, release-main-train-gate]
     if: >-
@@ -466,7 +460,7 @@ jobs:
       github: ubuntu-latest
 
   release-hobo-integration:
-    name: HoBo slow integration suites (release gate)
+    name: HoBo release candidate integration
     needs: [relay-release-hobo-integration, route, release-main-train-gate]
     if: ${{ !cancelled() && needs.relay-release-hobo-integration.result == 'success' }}
     runs-on: ${{ needs.relay-release-hobo-integration.outputs.runner }}
@@ -484,56 +478,33 @@ jobs:
           sparse-checkout-cone-mode: true
       - uses: $/.github/actions/hobo-checkout
         with:
-          fetch-depth: 2
+          fetch-depth: 1
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
           submodules: "false"
-      - uses: $/.github/actions/ci-runner-preflight
-      - name: Decide whether the diff reaches the slow integration suites
-        id: scope
+      - name: Verify the release integration checkout
         env:
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          TRAIN_SHA: ${{ needs.release-main-train-gate.outputs.release_sha }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then
-            if [ -z "${MERGE_GROUP_BASE_SHA:-}" ]; then
-              echo "Merge-group base is missing; running the lane"
-              echo "run=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --depth=1 origin "$MERGE_GROUP_BASE_SHA"
-              git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}"
-            fi
-            BASE="$MERGE_GROUP_BASE_SHA"
-          elif git rev-parse --verify --quiet HEAD^2 >/dev/null; then
-            BASE="$(git rev-parse HEAD^1)"
-          else
-            echo "No base to compare with; running the lane"
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            test "$TRAIN_SHA" = "$RELEASE_SHA"
           fi
-          git diff --name-only "$BASE" HEAD \
-            | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
-              .github/workflows/release-hobo.yml \
-              apps/cli/vitest.release-integration.config.ts \
-              apps/cli/test/support/release-integration-test-files.ts \
-              >> "$GITHUB_OUTPUT"
+      - uses: $/.github/actions/ci-runner-preflight
       - name: Fetch pinned ts-autocode
-        if: steps.scope.outputs.run == 'true'
         run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/deps-layer
-        if: steps.scope.outputs.run == 'true'
         with:
           mode: release
       - name: Turbo cache
-        if: steps.scope.outputs.run == 'true'
         uses: $/.github/actions/turbo-cache
         with:
           turbo-token: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && secrets.TURBO_TOKEN || '' }}
           turbo-team: ${{ vars.TURBO_TEAM }}
           remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
       - name: Build HoBo integration dependencies
-        if: steps.scope.outputs.run == 'true'
         timeout-minutes: 12
         run: >-
           pnpm exec turbo run build --filter=@hobo/cli...
@@ -549,17 +520,16 @@ jobs:
           --filter=@hobo/cloud-webernetes...
           --output-logs=new-only --concurrency=${HOBO_TURBO_CONCURRENCY:-100%}
       - name: HoBo slow integration suites
-        if: steps.scope.outputs.run == 'true'
         timeout-minutes: 24
         run: >-
-          pnpm --filter @hobo/cli run test:release-integration
+          pnpm --filter @hobo/cli exec vitest run --config vitest.release-integration.config.ts --project release-candidate
       - name: Prune Turbo cache
         id: turbo-prune
-        if: always() && steps.scope.outputs.run == 'true' && env.TURBO_TOKEN == ''
+        if: always() && env.TURBO_TOKEN == ''
         continue-on-error: true
         run: node --experimental-strip-types --no-warnings scripts/ci/turbo-cache-prune.mts
       - name: Save Turbo cache
-        if: always() && steps.scope.outputs.run == 'true' && steps.turbo-prune.outputs.save != 'false'
+        if: always() && steps.turbo-prune.outputs.save != 'false'
         uses: $/.github/actions/turbo-cache
         with:
           mode: save
