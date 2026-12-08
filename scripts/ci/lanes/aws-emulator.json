@@ -62,5 +62,5 @@
   },
   "privileged": null,
   "timeout_minutes": 40,
-  "notes": "Needs a Docker engine: test/run-official-aws-emulator.mts docker-builds and runs the AWS emulator and moto containers. Old job was RelayRunner-routed (github label, fallback ubuntu-24.04); relay job dropped. paths = pricing-ci.yml on.pull_request.paths verbatim. Dropped setup: checkout (submodules recursive), preflight, pins:fetch ts-autocode, pnpm-store, pnpm install. seconds is the old job's time less setup at p75 over 40 successful runs (median 242 s, p90 269 s; p75 run 47722599799, job 146313627204)."
+  "notes": "Needs a Docker engine and netfilter socket support: test/run-official-aws-emulator.mts runs the AWS emulator and Moto; workerd exercises Cloudflare storage, messaging, schedules, and the pinned container images. The previous duration estimates predate the added Cloudflare scenarios. Old job was RelayRunner-routed (github label, fallback ubuntu-24.04); relay job dropped. paths = pricing-ci.yml on.pull_request.paths verbatim. Dropped setup: checkout (submodules recursive), preflight, pins:fetch ts-autocode, pnpm-store, pnpm install. seconds is the old job's time less setup at p75 over 40 successful runs (median 242 s, p90 269 s; p75 run 47722599799, job 146313627204)."
 }

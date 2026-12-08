@@ -82,6 +82,7 @@ models=(
   packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
   packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
   packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
 )
 if [ "$SHARD" -eq 0 ]; then

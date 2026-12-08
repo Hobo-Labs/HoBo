@@ -202,6 +202,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.tla",
 			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
+			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.tla",
+			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -537,6 +540,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
 		"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
@@ -626,6 +630,23 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"cloudflare-native-kv.test.ts",
 		"cloudflare-r2-wit.test.ts",
 		"cloudflare-r2-workerd.test.ts",
+		"cloudflare-kv-deadlines.test.ts",
+		"cloudflare-storage-component-workerd.test.ts",
+		"cloudflare-d1-queue.test.ts",
+		"cloudflare-d1-queue-plan.test.ts",
+		"cloudflare-d1-queue-component.test.ts",
+		"cloudflare-d1-document.test.ts",
+		"cloudflare-d1-document-plan.test.ts",
+		"cloudflare-static-schedule.test.ts",
+		"cloudflare-static-schedule-plan.test.ts",
+		"cloudflare-d1-topic-bus.test.ts",
+		"cloudflare-d1-topic-bus-plan.test.ts",
+		"cloudflare-d1-topic-component.test.ts",
+		"cloudflare-d1-composed-plan.test.ts",
+		"cloudflare-r2-queue-composition.test.ts",
+		"cloudflare-r2-queue-financial.test.ts",
+		"cloudflare-http-workerd-compat.test.ts",
+		"cloudflare-container-workerd.test.ts",
 	])
 		assert.ok(
 			emulatorCommands.findIndex((command) => command.includes(file)) >

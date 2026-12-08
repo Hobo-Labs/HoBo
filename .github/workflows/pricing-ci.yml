@@ -180,6 +180,11 @@ jobs:
             --concurrency=1
       - name: Exercise mapped resources and budget routing in AWS emulators
         run: pnpm --filter @hobo/yard-aws run test:aws-emulator
+      - name: Exercise a mapped Cloudflare container through workerd
+        run: |
+          docker pull postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e
+          docker pull cloudflare/proxy-everything:3cb1195@sha256:0ef6716c52430096900b150d84a3302057d6cd2319dae7987128c85d0733e3c8
+          HOBO_CLOUDFLARE_CONTAINER_EMULATOR=1 pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-container-workerd.test.ts
       - name: Exercise Cloudflare R2 component bindings in workerd
         run: |
           pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
@@ -248,6 +253,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts

@@ -160,3 +160,7 @@ reserved until in-flight work settles, including after timeouts. The composed
 workerd tests exercise queue, topic, document and pricing behavior together.
 
 The sharded pricing CI lane runs the D1 queue and document models and their mutation checks.
+
+`cloudflareContainerMapper` from `@hobo/yard-cloudflare/container-mapper` maps a standalone container dependency to Alchemy's `Cloudflare.Container` application. It requires an immutable image digest, one named private TCP endpoint, bounded environment variables, and no dependencies. The host manages execution, service discovery, and ingress; those operations are not supplied by this mapper. Pricing must cover compute, image preparation and transfer, and any external services. An absent pricing model requires an explicit unpriced policy.
+
+The container emulator test uses a test-only Durable Object host to start the mapped image and route its mapped private port through workerd. It requires Docker and a host kernel supporting the Cloudflare proxy container's network rules; this fixture does not implement production application binding.
