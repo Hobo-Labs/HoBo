@@ -200,6 +200,24 @@ describe("durable messaging WIT host boundary", () => {
 		).toThrow();
 	});
 
+	it("rejects nested compositions so source revocation remains explicit", () => {
+		const lifecycle = createDurableMessagingLifecycle();
+		const source = createDurableMessagingWitHost(fixture().port, {
+			lifecycle,
+			limitsGrant: createDurableMessagingLimitsGrant(),
+			authorize: () => true,
+		});
+		const combined = composeDurableMessagingWitHosts([
+			{ topic: "orders", host: source },
+		]);
+		expect(() =>
+			composeDurableMessagingWitHosts([
+				{ topic: "orders", host: combined.host },
+			]),
+		).toThrow();
+		combined.revoke();
+	});
+
 	it("withholds a result if another source is revoked while it is in flight", async () => {
 		const lifecycle = createDurableMessagingLifecycle();
 		let complete: (() => void) | undefined;
@@ -263,6 +281,50 @@ describe("durable messaging WIT host boundary", () => {
 		]);
 		expect(await combined.host.limits()).toEqual({ tag: "unavailable" });
 		combined.revoke();
+	});
+
+	it("does not start a composed limits check when its deadline cannot be scheduled", async () => {
+		const lifecycle = createDurableMessagingLifecycle();
+		const source = createDurableMessagingWitHost(fixture().port, {
+			lifecycle,
+			limitsGrant: createDurableMessagingLimitsGrant(),
+			authorize: () => true,
+		});
+		vi.stubGlobal("setTimeout", () => {
+			throw new Error("timer unavailable");
+		});
+		let combined: ReturnType<typeof composeDurableMessagingWitHosts>;
+		try {
+			combined = composeDurableMessagingWitHosts([
+				{ topic: "orders", host: source },
+			]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		expect(await combined.host.limits()).toEqual({ tag: "unavailable" });
+		expect((await source.limits()).tag).toBe("available");
+		combined.revoke();
+	});
+
+	it("reports unavailable when the combined limits deadline elapses before dispatch", async () => {
+		const lifecycle = createDurableMessagingLifecycle();
+		const source = createDurableMessagingWitHost(fixture().port, {
+			lifecycle,
+			limitsGrant: createDurableMessagingLimitsGrant(),
+			authorize: () => true,
+		});
+		vi.useFakeTimers();
+		try {
+			const combined = composeDurableMessagingWitHosts([
+				{ topic: "orders", host: source },
+			]);
+			const pending = combined.host.limits();
+			vi.advanceTimersByTime(30_000);
+			expect(await pending).toEqual({ tag: "unavailable" });
+			combined.revoke();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("routes subscription, consumption and acknowledgement calls to their selected source", async () => {

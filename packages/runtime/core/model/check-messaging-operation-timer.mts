@@ -94,8 +94,8 @@ try {
 	);
 	capacity = replace(
 		capacity,
-		"<<operation, fault, dispatched, occupied, expired>>",
-		"<<operation, fault, dispatched, expired>>",
+		"<<operation, fault, dispatched, occupied, expired, clockLate>>",
+		"<<operation, fault, dispatched, expired, clockLate>>",
 	);
 	check(
 		"MessagingOperationTimerCapacityMutation",
@@ -113,6 +113,16 @@ try {
 		config,
 		"CancelSafe",
 	);
+	check(
+		"MessagingOperationTimerLateMutation",
+		replace(
+			model,
+			'LateSettle == /\\ phase = "inflight" /\\ clockLate /\\ phase\' = "done"\n              /\\ occupied\' = FALSE /\\ outcome\' = "unknown"',
+			'LateSettle == /\\ phase = "inflight" /\\ clockLate /\\ phase\' = "done"\n              /\\ occupied\' = FALSE /\\ outcome\' = "ok"',
+		),
+		config,
+		"LateOutcomeSafe",
+	);
 	for (const witness of [
 		"WitnessSetupFailure",
 		"WitnessEarlyFire",
@@ -125,6 +135,9 @@ try {
 		"WitnessJob",
 		"WitnessSchedule",
 		"WitnessSqlite",
+		"WitnessAws",
+		"WitnessCloudflare",
+		"WitnessLate",
 	])
 		check(
 			`MessagingOperationTimer${witness}`,

@@ -124,9 +124,8 @@ bucket, queue and topic hosts together against the mapped actor resources.
 The supplied `host` owns source, transport, storage, pool and authorization
 attestations. The scoped store enforces the declared operations and reports
 unknown mutations; reconcile those before retrying. The host must bound actor
-instances and total storage. This mapping exposes the asynchronous JavaScript
-store and does not implement the synchronous WASI key-value interface. The
-capability report marks this limitation and any undeclared operations. The
+instances and total storage. This mapping exposes the asynchronous JavaScript store and async WIT host. The
+capability report describes the host requirement and any undeclared operations. The
 single physical pool still needs a complete supplied price model for bounded
 budget routing, or an explicit unpriced policy. The live test uses a real
 local Rivet engine and runs a compiled component through the scoped async WIT
@@ -159,8 +158,8 @@ This mapping limits a body to 20,480 bytes and requires the host to attest
 exclusive access to the bucket's byte-store namespace and tenant isolation.
 Rivet's actor storage bounds and the shared pool must be included in any
 supplied pricing model. Unknown writes and deletes require reconciliation.
-The mapper reports that blob events, presigned URLs, streaming and synchronous
-WASI blobstore access are unsupported. The live test uses a local Rivet engine;
+The mapper reports that blob events, presigned URLs and streaming are
+unsupported. The live test uses a local Rivet engine;
 its source, pool and transport attestations are test stubs.
 `createRivetBucketRecordBinding` captures the same grant, actor and transport
 for a host that composes multiple application dependencies. Its scope and
@@ -654,22 +653,56 @@ const composition = createRivetBindleMessagingApplication({
 
 The shared mapper validates each captured grant and the exact registry, then
 emits one `Rivet.DurableObject` for the pool. Its `verifyPool` claim includes
-`documentBindings`, `kvBindings` and `bucketBindings`, so the host can attest each actor and its
-semantic digest as well as the topic bus. The source fence must cover the entire
+`topicBus`, `topicBindings`, `queueBindings`, `documentBindings`, `kvBindings`,
+`bucketBindings`, `jobBindings` and `scheduleBindings`, so the host can attest
+each captured grant and actor. The source fence must cover the entire
 executable closure, and the pricing model must cover the shared pool and all of
 its storage and requests. The bounded `BindleComposedMapping` model checks
-one-resource accounting and agreement of grants, registry, graph and bindings;
+one-resource accounting, agreement of grants, registry, graph, bindings and
+the captured resource claim, and the exclusion of topics in topicless mode;
 it is an abstract model of those decisions, not a proof of the Rivet runtime.
 
 The `queues` list may be empty when the Bindle has no queue dependency. The
 mapper only exposes a queue mapper when a queue is captured, and only exposes a
 data mapper when a document binding is captured. Key-value bindings are optional,
-and their mapper reports the synchronous WASI
-limitation. The captured actor and transport must address the same isolated store.
-Topics are optional as well;
-the topic bus actor is still part of this composition and must be included in
-host attestation and pricing even when no topic is declared. Its scope and
-metadata authorities must remain valid for application startup.
+and their mapper reports the async-capable host requirement. The captured actor and transport must address the same isolated store.
+Topics are optional as well. Use `mode: "topicless"` for an application without
+topic dependencies: omit `bus`, `clientOptions`, `operations` and `hostOptions`,
+and supply an empty `bindings` array, an `environmentDigest`, a `verifyScope`
+callback and an HTTP `authorize` callback. The application factory receives
+the queue, document, key-value, bucket, job and schedule hosts in that order.
+Bind the entrypoint with `bindRivetBindleMessagingEntrypoint` and use the same
+composed mapper. Its pool verification claim has an undefined `topicBus` and no
+topic bindings. The registry, source fence and pricing must cover every actor
+that is actually present. Topic declarations are rejected in topicless mode.
+The composed mapper requires at least one captured dependency; use
+`createRivetPrimitiveMappers` for a standalone app with no dependencies.
+
+```ts
+const application = createRivetBindleMessagingApplication({
+  mode: "topicless",
+  actorName: "web",
+  environmentDigest: host.environmentDigest,
+  verifyScope: (claim) => host.verifyScope(claim),
+  authorize: (request) => host.authorize(request),
+  bindle: { ...host.graph, bindings: [] },
+  queues: host.queues,
+  kv: host.kvBindings,
+  now: Date.now,
+  verifyQueue: (claim) => host.verifyQueue(claim),
+  application: (queues, _documents, kv) => async (request) => {
+    const settings = await kv.store("settings").get("greeting");
+    const job = await queues.queue("jobs").enqueue({
+      operation: host.operationFor(request),
+      message: { idempotencyKey: host.jobKey(request), body: new Uint8Array(), attributes: [] },
+    });
+    return Response.json({ settings: settings.status, job: job.tag });
+  },
+});
+const deployed = bindRivetBindleMessagingEntrypoint(bindle, application);
+```
+
+An `unknown` queue outcome requires reconciliation before retrying.
 
 ## Rivet job submissions
 
@@ -822,8 +855,9 @@ delete and exists, with bounded keys, values and storage. Its exported
 `RIVET_ASYNC_KV_CAPABILITIES` reports missing operations, including listing,
 compare-and-set, TTL and watches. It has no durable idempotency or automatic
 retries; an uncertain write requires reconciliation. The host supplies the
-source, pool and ingress authorities and enforces single dispatch. This is not
-yet the synchronous HoBo WASI store or a Bindle storage dependency.
+source, pool and ingress authorities and enforces single dispatch. This
+standalone client does not itself bind a Bindle dependency; the scoped Bindle
+KV mapper and async WIT host are described above.
 The finite [`model/RivetKv.tla`](../alchemy/model/RivetKv.tla) checks one set or delete, a lost reply, late
 commit and fenced retirement. It assumes an independently effective host fence
 and does not prove the implementation, host callbacks or provider behavior.
@@ -832,8 +866,9 @@ and does not prove the implementation, host callbacks or provider behavior.
 key-value actor in one Rivet program. The host must attest the exact registry,
 source, transport, pool and isolation domain. HTTP authorization, storage
 authorization and response disclosure remain distinct decisions, and an
-uncertain write must be reconciled before retrying. This binding does not
-implement the synchronous HoBo WASI store or Bindle storage dependencies.
+uncertain write must be reconciled before retrying. This standalone binding
+does not itself bind a Bindle storage dependency; use the scoped Bindle KV
+mapper and async WIT host described above for that integration.
 The bounded [`model/RivetHttpKv.tla`](../alchemy/model/RivetHttpKv.tla) checks one HTTP request and one write under
 the host authority, fencing and draining assumptions described in the model;
 it does not prove those assumptions or the implementation.
@@ -893,10 +928,10 @@ host assumptions; it does not prove the implementation or external provider.
 
 `@hobo/iac-alchemy-rivet/queue` provides a separate, asynchronous JSON queue
 capability built on a real RivetKit actor and Alchemy `Rivet.DurableObject`.
-It is not an implementation of HoBo's synchronous core `Queue` interface or
-the byte-and-attribute WIT queue port, and does not change Bindle queue support
-reporting. Applications must explicitly use the async client. It is also not a
-publish/subscribe topic.
+It does not implement the byte-and-attribute WIT queue port or change Bindle
+queue support reporting. Applications must explicitly use this client. The
+separate asynchronous WIT queue mapping is described above; this JSON queue is
+not a publish/subscribe topic.
 
 The host supplies an independently authenticated authorizer for each actor
 key and operation, and a trusted clock that remains monotonic across actor
