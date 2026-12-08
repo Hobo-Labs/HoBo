@@ -113,7 +113,7 @@ const calendarHour = (new Date().getUTCHours() + 12) % 24;
 const scheduler = createRivetSchedulerActor({
 	actorName: "scheduler",
 	semanticDigest: `sha256:${"a".repeat(64)}`,
-	maxSchedules: 4,
+	maxSchedules: 5,
 	maxInFlight: 8,
 	authorize: () => true,
 	verifyFire: () => true,
@@ -162,11 +162,17 @@ const application = createRivetHttpSchedulerApplication({
 			const weekly = request.url.includes("weekly");
 			const stepped = request.url.includes("stepped");
 			const impossible = request.url.includes("impossible");
+			const range = request.url.includes("range");
 			let schedule = { scheduleId: "daily", expr: "0 3 * * *" };
 			if (weekly)
 				schedule = { scheduleId: "weekly", expr: `0 ${calendarHour} * * MON` };
 			else if (stepped)
 				schedule = { scheduleId: "stepped", expr: `0 ${calendarHour} * * */2` };
+			else if (range)
+				schedule = {
+					scheduleId: "range",
+					expr: `0 ${calendarHour} * * MON-FRI`,
+				};
 			else if (impossible)
 				schedule = { scheduleId: "impossible", expr: "0 3 30 2 *" };
 			const cron = await wit.cron(schedule);
@@ -401,6 +407,17 @@ for (let attempt = 1; ; attempt++) {
 		if (impossible.tag !== "denied" || impossible.val !== "unsupported")
 			throw new Error(
 				`application invalid calendar was not denied: ${JSON.stringify(impossible)}`,
+			);
+		const range = await (await web.fetch("/cron-range")).json();
+		const rangeDuplicate = await (await web.fetch("/cron-range")).json();
+		if (
+			range.tag !== "ok" ||
+			range.deduped ||
+			rangeDuplicate.tag !== "ok" ||
+			!rangeDuplicate.deduped
+		)
+			throw new Error(
+				`application weekday range failed: ${JSON.stringify({ range, rangeDuplicate })}`,
 			);
 		const componentResult = await (await web.fetch("/component")).text();
 		if (componentResult !== "ok:true")

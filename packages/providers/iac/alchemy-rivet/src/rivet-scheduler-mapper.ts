@@ -75,6 +75,7 @@ export function createRivetSchedulerMapper<Entrypoint, Requirements>(
 			"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields.",
 			"Day-of-month 1–31 or weekday 0–6 may use numeric or wildcard-step values, but not both; impossible dates are denied.",
 			"Weekdays also accept SUN, MON, TUE, WED, THU, FRI and SAT.",
+			"Weekday numeric or uppercase named ranges must ascend; mixed endpoints are unsupported.",
 			"Reconcile uncertain registrations before retrying.",
 			"The supplied pricing model must cover actor execution and storage; individual scheduling calls do not perform budget admission.",
 		]),

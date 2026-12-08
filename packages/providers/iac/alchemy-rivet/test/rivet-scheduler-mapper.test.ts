@@ -86,6 +86,7 @@ it("maps the verified scheduler actor to an Alchemy Rivet durable object", async
 	expect(support?.reason).toContain("five seconds");
 	expect(support?.reason).toContain("weekday 0–6");
 	expect(support?.reason).toContain("SUN, MON, TUE, WED, THU, FRI and SAT");
+	expect(support?.reason).toContain("ranges must ascend");
 	expect(support?.reason).toContain("but not both");
 	expect(support?.reason).toContain("pricing model must cover actor execution");
 	const providers = Layer.effect(

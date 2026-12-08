@@ -14,7 +14,7 @@ five seconds. Cron expressions use UTC and accept numeric, wildcard, or
 wildcard-step minute, hour, and month fields. A day-of-month (`1`–`31`) or
 weekday (`0`–`6`, Sunday through Saturday) can be numeric or use `*/N` when
 the other day field is `*`. Weekdays also accept uppercase `SUN`, `MON`,
-`TUE`, `WED`, `THU`, `FRI`, and `SAT`. Steps range from 1 to 31 for the day-of-month
+`TUE`, `WED`, `THU`, `FRI`, and `SAT`, plus ascending numeric or named ranges such as `1-5` or `MON-FRI`. Mixed and reversed ranges are denied. Steps range from 1 to 31 for the day-of-month
 and 1 to 7 for the weekday, starting at 1 and 0 respectively; impossible
 dates are denied. Explicit
 start times, jitter, and other cron expressions are unsupported. Include
