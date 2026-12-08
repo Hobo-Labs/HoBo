@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
-	HOSTED_RELAY_LABELS,
 	relayIf,
 	relayRunsOn,
 } from "../../../../../scripts/checks/lint-actions.ts";
@@ -143,7 +142,7 @@ describe("CI deps image push scope", () => {
 			(step) => step.name === "Log in to GHCR for image lanes",
 		);
 		expect(login.if).toBe("inputs.docker");
-		expect(bucket.env).toMatchObject({ GHCR_TOKEN: "${{ github.token }}" });
+		expect(bucket.env.GHCR_TOKEN).toBe("${{ github.token }}");
 		expect(login.run).toContain("docker login ghcr.io");
 		expect(login.run).toContain("--password-stdin");
 		expect(names.indexOf("Log in to GHCR for image lanes")).toBeLessThan(
@@ -207,32 +206,11 @@ describe("CI deps image push scope", () => {
 
 	it("builds the PR deps image on a GitHub-hosted Docker runner without promoting it", () => {
 		expect(relayRequest(true)).toEqual({ github: "ubuntu-latest" });
-		const relayLabels = (os: string, github: string) =>
-			Object.fromEntries(
-				Object.entries(bucketRelay.with as Record<string, string>).map(
-					([provider, value]) => [
-						provider,
-						evaluateExpression(
-							value.replace(/^\$\{\{(.*)\}\}$/su, "$1").trim(),
-							(path) =>
-								({ "inputs.relay-os": os, "inputs.relay-github": github })[
-									path
-								] ?? "",
-						),
-					],
-				),
-			);
-		expect(relayLabels("", "ubuntu-latest")).toEqual(
-			Object.fromEntries(
-				HOSTED_RELAY_LABELS.map(([provider, label]) => [
-					provider,
-					provider === "github" ? label : "",
-				]),
-			),
-		);
-		expect(relayLabels("linux", "")).toEqual(
-			Object.fromEntries(HOSTED_RELAY_LABELS),
-		);
+		expect(bucketRelay.with).toEqual({
+			os: "${{ inputs.relay-os }}",
+			github:
+				"${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
+		});
 		for (const caller of [lanesJob, privilegedLanesJob])
 			expect(caller.with["relay-github"]).toMatch(
 				/^\$\{\{ .*\.relay\.github \|\| '' \}\}$/u,
