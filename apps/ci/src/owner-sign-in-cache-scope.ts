@@ -13,9 +13,8 @@ import {
 	writeSync,
 } from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
-
 import type { TrustedVault } from "@hobo/core";
+import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import { z } from "zod";
 import { KEPT_STORE_SIGN_INS } from "./owner-channel.js";
 import {
@@ -131,9 +130,9 @@ function guardGeneration(file: string): string | undefined {
 		!ownedByCurrentUser(info.uid)
 	)
 		throw new OwnerSignInCacheUnavailableError();
-	let database: DatabaseSync | undefined;
+	let database: SqliteConnection | undefined;
 	try {
-		database = new DatabaseSync(file, { readOnly: true });
+		database = openSqlite(file, { readOnly: true });
 		const parsed = generationRow.safeParse(
 			database
 				.prepare("SELECT generation FROM owner_selection WHERE id = 1")
