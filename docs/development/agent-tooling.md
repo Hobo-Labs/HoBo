@@ -93,8 +93,9 @@ essential work remains and a safe, authorized next step is available. It also
 preserves explicit stops and scope changes, real approval and safety boundaries,
 and honest reports of actual blockers.
 
-[`scripts/agent/completion_hook.py`](../../scripts/agent/completion_hook.py)
-reviews completed responses in Claude Code, Codex, Cursor, and Copilot. During
+[`scripts/agent/completion-hook.mts`](../../scripts/agent/completion-hook.mts)
+reviews completed responses in Claude Code, Codex, Cursor, and Copilot. It runs
+on Node's TypeScript type stripping, so the hooks need no Python. During
 that review, an agent that identifies a safe, authorized next action records it
 as ready before acting. A stop with that record still present requests another
 continuation. The agent clears the record once no such action remains, the user
