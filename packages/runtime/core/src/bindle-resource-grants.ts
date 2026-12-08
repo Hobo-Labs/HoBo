@@ -6,6 +6,15 @@ export interface BindleQueueGrant {
 	readonly resourceName: string;
 	readonly allow: readonly BindleQueueOperation[];
 }
+export interface BindleScheduleGrant {
+	readonly resourceName: string;
+	readonly allow: readonly never[];
+}
+export type BindleJobOperation = "submit";
+export interface BindleJobGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleJobOperation[];
+}
 export type BindleKvOperation = "get" | "set" | "delete";
 export interface BindleKvGrant {
 	readonly resourceName: string;
@@ -129,6 +138,35 @@ export function compileBindleQueueGrants(
 	);
 }
 
+export function compileBindleScheduleGrants(
+	graph: BindleResourceGraph,
+): readonly BindleScheduleGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"schedule",
+			(_operation): _operation is never => false,
+			true,
+		);
+	} catch {
+		throw new TypeError("bindle_schedule.invalid_binding");
+	}
+}
+
+export function compileBindleJobGrants(
+	graph: BindleResourceGraph,
+): readonly BindleJobGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"job",
+			(operation): operation is BindleJobOperation => operation === "submit",
+		);
+	} catch {
+		throw new TypeError("bindle_job.invalid_binding");
+	}
+}
+
 export function compileBindleKvGrants(
 	graph: BindleResourceGraph,
 ): readonly BindleKvGrant[] {
@@ -163,6 +201,7 @@ function compileBindleResourceGrants<Operation extends string>(
 	graph: BindleResourceGraph,
 	kind: string,
 	isOperation: (operation: string) => operation is Operation,
+	allowEmpty = false,
 ): readonly {
 	readonly resourceName: string;
 	readonly allow: readonly Operation[];
@@ -225,7 +264,10 @@ function compileBindleResourceGrants<Operation extends string>(
 		if (resourceName === undefined) return invalid();
 		const resource = get(resourceName);
 		if (!resource) return invalid();
-		if (resource.dependsOn.length !== 0 || resource.allow.length === 0)
+		if (
+			resource.dependsOn.length !== 0 ||
+			(!allowEmpty && resource.allow.length === 0)
+		)
 			return invalid();
 		const allow: Operation[] = [];
 		for (let j = 0; j < resource.allow.length; j++) {

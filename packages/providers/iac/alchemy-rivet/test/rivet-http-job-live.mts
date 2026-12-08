@@ -69,9 +69,9 @@ const application = createRivetHttpJobApplication({
 	verifyJob: () => true,
 	maxInFlight: 2,
 	timeoutMs: 10_000,
-	application: (port) => async (request) =>
+	application: (_port, wit) => async (request) =>
 		Response.json(
-			await port.submit({
+			await wit.submit({
 				attemptId: "attempt_1234567890123456",
 				payload: new Uint8Array([request.url.includes("conflict") ? 8 : 7]),
 			}),
@@ -257,17 +257,20 @@ for (let attempt = 1; ; attempt++) {
 		invokeJob = (input) => client.jobs.getOrCreate(["test"]).submit(input);
 		const web = client.web.getOrCreate(["test"]);
 		const first = await (await web.fetch("/")).json();
-		if (first.status !== "accepted")
+		if (first.tag !== "accepted")
 			throw new Error(
 				`application job submission failed: ${JSON.stringify(first)}`,
 			);
 		const duplicate = await (await web.fetch("/")).json();
-		if (duplicate.status !== "accepted" || duplicate.receipt !== first.receipt)
+		if (
+			duplicate.tag !== "accepted" ||
+			duplicate.val.receipt !== first.val.receipt
+		)
 			throw new Error(
 				`application job replay failed: ${JSON.stringify(duplicate)}`,
 			);
 		const conflict = await (await web.fetch("/conflict")).json();
-		if (conflict.status !== "rejected" || conflict.code !== "invalid-argument")
+		if (conflict.tag !== "rejected" || conflict.val !== "invalid-argument")
 			throw new Error(
 				`application job conflict failed: ${JSON.stringify(conflict)}`,
 			);
