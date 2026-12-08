@@ -742,9 +742,6 @@ export async function verifyCliSdkArtifacts(
 					timeout: 120_000,
 				},
 			);
-			// Alchemy's published provider declarations reference source files and
-			// ambient cloud types that are absent from the npm packages. Check the
-			// consumer's own types without weakening the identity check above.
 			await writeFile(
 				join(consumer, "iac-tsconfig.json"),
 				JSON.stringify({
