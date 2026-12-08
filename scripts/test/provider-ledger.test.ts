@@ -962,11 +962,12 @@ describe("which runs the provider ledger reads", () => {
 		for (const path of [
 			".github/workflows/hobo-ci.yml",
 			".github/workflows/release-hobo.yml",
-			".github/workflows/pricing-ci.yml",
 			".github/workflows/actions-lock.yml",
+			".github/workflows/pricing-ci.yml",
 		])
 			assert.equal(unrouted.has(path), false, path);
 		assert.equal(unrouted.has(".github/workflows/app-credentials.yml"), true);
+		assert.equal(unrouted.has(".github/workflows/hosting-evidence.yml"), true);
 		assert.ok(unrouted.size > 0);
 	});
 
