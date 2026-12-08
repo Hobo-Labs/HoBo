@@ -1,6 +1,6 @@
 {
-  "supported": 48,
-  "total": 73,
+  "supported": 49,
+  "total": 74,
   "definitions": [
     {
       "name": "PlacementNonblank",
@@ -21,75 +21,81 @@
       "supported": true
     },
     {
+      "name": "U64",
+      "file": "yard_placement.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
       "name": "PlacementLabelEntry",
       "file": "yard_placement.cue",
-      "line": 8,
+      "line": 9,
       "supported": true
     },
     {
       "name": "CampPlacementLayout",
       "file": "yard_placement.cue",
-      "line": 13,
+      "line": 14,
       "supported": true
     },
     {
       "name": "YardShape",
       "file": "yard_placement.cue",
-      "line": 23,
+      "line": 24,
       "supported": true
     },
     {
       "name": "YardPlacementRequest",
       "file": "yard_placement.cue",
-      "line": 38,
+      "line": 39,
       "supported": true
     },
     {
       "name": "BindleRequirements",
       "file": "yard_placement.cue",
-      "line": 51,
+      "line": 52,
       "supported": true
     },
     {
       "name": "YardResourceRequest",
       "file": "yard_placement.cue",
-      "line": 58,
+      "line": 59,
       "supported": true
     },
     {
       "name": "CampPlacementInput",
       "file": "yard_placement.cue",
-      "line": 65,
+      "line": 66,
       "supported": true
     },
     {
       "name": "YardInstanceRegistration",
       "file": "yard_placement.cue",
-      "line": 74,
+      "line": 75,
       "supported": true
     },
     {
       "name": "YardInventorySnapshot",
       "file": "yard_placement.cue",
-      "line": 84,
+      "line": 85,
       "supported": true
     },
     {
       "name": "YardRuntimeRegistration",
       "file": "yard_placement.cue",
-      "line": 92,
+      "line": 93,
       "supported": true
     },
     {
       "name": "BindleDeploymentRequest",
       "file": "yard_placement.cue",
-      "line": 103,
+      "line": 104,
       "supported": true
     },
     {
       "name": "YardPlacementReceipt",
       "file": "yard_placement.cue",
-      "line": 119,
+      "line": 120,
       "supported": true
     },
     {

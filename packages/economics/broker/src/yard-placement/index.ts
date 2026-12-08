@@ -6,7 +6,6 @@ export {
 export {
 	buildDeploymentRequestFromParts,
 	type LocalHostingAuthorizationContext,
-	parseBindleDeploymentRequest,
 	prepareYardHostingWork,
 	resolveBindleDeployment,
 	type YardFirstPlacementDeps,
@@ -66,6 +65,7 @@ export {
 	type YardInventoryEvent,
 } from "./inventory.js";
 export { layoutSubsetCompatible, matchYard } from "./matching.js";
+export { parseBindleDeploymentRequest } from "./request-boundary.js";
 export {
 	buildExecutionUnits,
 	composeResolverPins,

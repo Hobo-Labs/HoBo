@@ -4,6 +4,7 @@ package broker
 #PlacementNonblank: string & !~"^[\\x{0009}-\\x{000D}\\x{0020}\\x{00A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]*$"
 #CampNonblank:      #PlacementNonblank
 #YardIdNonblank:    #PlacementNonblank
+#U64:              string & =~"^(0|[1-9][0-9]{0,19})$"
 
 #PlacementLabelEntry: {
 	key:   string
@@ -21,15 +22,15 @@ package broker
 }
 
 #YardShape: {
-	provider_id?: string
-	runtime_id?:  string
-	regions: [...string]
-	require: [...string]
-	prefer: [...string]
-	residency?: [...string]
-	isolation?: [...string]
-	network?: [...string]
-	component_hosts?: [...string]
+	provider_id?: "" | #PlacementNonblank
+	runtime_id?:  "" | #PlacementNonblank
+	regions: [...#PlacementNonblank]
+	require: [...#PlacementNonblank]
+	prefer: [...#PlacementNonblank]
+	residency?: [...#PlacementNonblank]
+	isolation?: [...#PlacementNonblank]
+	network?: [...#PlacementNonblank]
+	component_hosts?: [...#PlacementNonblank]
 	camps?: [...#CampPlacementLayout]
 	canonical_labels?: [...#PlacementLabelEntry]
 	properties_json?: string
@@ -49,23 +50,23 @@ package broker
 }
 
 #BindleRequirements: {
-	require?: [...string]
-	prefer?: [...string]
-	runtimes?: [...string]
+	require?: [...#PlacementNonblank]
+	prefer?: [...#PlacementNonblank]
+	runtimes?: [...#PlacementNonblank]
 	canonical_labels?: [...#PlacementLabelEntry]
 }
 
 #YardResourceRequest: {
-	resource_id: string & !=""
-	port:        string & !=""
-	features?: [...string & !=""]
-	region?: string & !=""
+	resource_id: #PlacementNonblank
+	port:        #PlacementNonblank
+	features?: [...#PlacementNonblank]
+	region?: #PlacementNonblank
 }
 
 #CampPlacementInput: {
 	selection_mode: "exact" | "compatible" | "compatible-or-generate"
 	camp_id?:       #CampNonblank
-	layout:         #CampPlacementLayout
+	layout!:        #CampPlacementLayout
 	if selection_mode == "exact" {
 		camp_id!: #CampNonblank
 	}
@@ -78,13 +79,13 @@ package broker
 	provider_id:      string & !=""
 	runtime_id:       string & !=""
 	status:           string & !=""
-	registration_seq: uint
+	registration_seq: #U64
 }
 
 #YardInventorySnapshot: {
 	schema_version: string & !=""
 	broker_id:      string & !=""
-	seq:            uint
+	seq:            #U64
 	content_hash:   string & !=""
 	yards: [...#YardInstanceRegistration]
 }
@@ -101,7 +102,7 @@ package broker
 }
 
 #BindleDeploymentRequest: {
-	schema_version:      string & !=""
+	schema_version!:     "hobo.bindle-deployment-request/v1"
 	request_id:          string & !=""
 	bindle_name:         string & !=""
 	manifest_hash:       string & !=""
@@ -109,7 +110,7 @@ package broker
 	objective:           string & !=""
 	spend_estimate_usd:  number & >=0
 	owner_tenant_id:     string & !=""
-	bindle_requirements: #BindleRequirements
+	bindle_requirements!: #BindleRequirements
 	resources?: [...#YardResourceRequest]
 	camp?:          #CampPlacementInput
 	request_digest: string & =~"^sha256:[0-9a-f]{64}$"

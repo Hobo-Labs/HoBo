@@ -29,6 +29,8 @@ describe("yard-first placement", () => {
 			schemaVersion: BINDLE_DEPLOYMENT_REQUEST_SCHEMA,
 			requestId: "place-canary",
 			bindleName: "shop",
+			objective: "min-cost",
+			ownerTenantId: "local",
 			spendEstimateUsd: 0,
 			yard: { selectionMode: "compatible" },
 			camp: { layout: { env: "prod", envType: "canary" } },

@@ -387,19 +387,20 @@ JSON object text so special keys are not lost by protobuf map handling. Property
 text must match `JSON.stringify` of the parsed object, and duplicate label
 entries are refused.
 
-Exact Yard selection requires a nonblank `requestedYardId`; supplied IDs must
-also be nonblank for other selection modes. The parser, decoder and CUE contract
-refuse an exact request without an ID before placement. Requests previously
-accepted without a Yard ID must be corrected and any related quotes or
-holds reconciled before retrying.
+Every request rule lives in `data-models/yard_placement.cue`:
+`parseBindleDeploymentRequest` and the decoder map the request to its protobuf
+JSON form and run the validator generated from that CUE
+(`src/_generated/cue/broker/parse.ts`), so the two boundaries cannot disagree.
+Refusals are `CueConstraintError`s that name the protobuf field path. The
+TypeScript keeps only what CUE cannot state: residency tag semantics, duplicate
+resource IDs and labels, canonical property text, sorted lists and the digest.
 
-The Yard request CUE contract requires a nonblank Camp ID for exact selection
-and rejects blank Camp IDs, environment types and capability or runtime
-requirements using the same whitespace rules as the parser. Previously accepted
-CUE documents with those invalid Camp fields must be corrected before reuse;
-other request semantics and receiver authorization still require separate checks.
-CUE 0.14's JSON reader rejects a literal U+FEFF inside a JSON string; encode it
-as `\ufeff` when validating such input with CUE. This does not change the ID.
+Exact Yard or Camp selection requires a nonblank ID, and supplied IDs,
+environment types and requirement entries must be nonblank. A request must name
+its `objective` and `ownerTenantId`; the parser no longer assumes `min-cost`
+and the `local` tenant, which the wire form never allowed. Requests previously
+accepted without these fields must be corrected and any related quotes or holds
+reconciled before retrying.
 
 The bounded Yard wire projection hides 18 same-state steps. Acceptance still
 requires the later matching, policy and authorization checks.

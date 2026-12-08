@@ -12,14 +12,14 @@ shutil.copytree(repo / 'packages/economics/broker', scratch, ignore=shutil.ignor
 (scratch / 'tsconfig.json').unlink()
 config = Path(__file__).resolve().parents[1] / 'models/vitest.config.mts'
 matching = scratch / 'src/yard-placement/matching.ts'
-deploy = scratch / 'src/yard-placement/deploy.ts'
+boundary = scratch / 'src/yard-placement/request-boundary.ts'
 generation = scratch / 'src/yard-placement/generation.ts'
-originals = {source: source.read_text() for source in [matching, deploy, generation]}
+originals = {source: source.read_text() for source in [matching, boundary, generation]}
 check = '\t\tconst jurisdiction = parseYardResidencyTag(entry);'
 cases = [
     ('matching', matching, check, '\t\tif (yard.layout.residency.includes(entry)) return undefined;\n' + check,
      'test/yard-residency-validation.test.ts', 'rejects invalid atlantis even if'),
-    ('request', deploy, '\t\t\t\tparseYardResidencyTag(entry);', '\t\t\t\t/* omit preflight */',
+    ('request', boundary, '\t\t\tparseYardResidencyTag(entry);', '\t\t\t/* omit preflight */',
      'test/yard-residency-validation.test.ts', 'refuses invalid atlantis before preparing a quote'),
     ('planner', generation, 'if (!hasValidYardResidency(options.requestedLayout))',
      'if (false && !hasValidYardResidency(options.requestedLayout))',

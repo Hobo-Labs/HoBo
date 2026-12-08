@@ -3,6 +3,7 @@
 export type PlacementNonblank = string
 export type CampNonblank = string
 export type YardIdNonblank = string
+export type U64 = string
 export type YardPlacementRequest = YardPlacementRequest1
 export type CampPlacementInput = CampPlacementInput1
 
@@ -10,6 +11,7 @@ export interface CueDefinitions {
 PlacementNonblank?: PlacementNonblank
 CampNonblank?: CampNonblank
 YardIdNonblank?: YardIdNonblank
+U64?: U64
 PlacementLabelEntry?: PlacementLabelEntry
 CampPlacementLayout?: CampPlacementLayout
 YardShape?: YardShape
@@ -39,16 +41,16 @@ runtime_requirements?: CampNonblank[]
 export interface YardShape {
 camps?: CampPlacementLayout[]
 canonical_labels?: PlacementLabelEntry[]
-component_hosts?: string[]
-isolation?: string[]
-network?: string[]
-prefer?: string[]
+component_hosts?: PlacementNonblank[]
+isolation?: PlacementNonblank[]
+network?: PlacementNonblank[]
+prefer?: PlacementNonblank[]
 properties_json?: string
-provider_id?: string
-regions?: string[]
-require?: string[]
-residency?: string[]
-runtime_id?: string
+provider_id?: ("" | PlacementNonblank)
+regions?: PlacementNonblank[]
+require?: PlacementNonblank[]
+residency?: PlacementNonblank[]
+runtime_id?: ("" | PlacementNonblank)
 }
 export interface YardPlacementRequest1 {
 allow_generation_requested: boolean
@@ -61,25 +63,25 @@ selection_mode: ("exact" | "compatible" | "compatible-or-generate")
 }
 export interface BindleRequirements {
 canonical_labels?: PlacementLabelEntry[]
-prefer?: string[]
-require?: string[]
-runtimes?: string[]
+prefer?: PlacementNonblank[]
+require?: PlacementNonblank[]
+runtimes?: PlacementNonblank[]
 }
 export interface YardResourceRequest {
-features?: string[]
-port: string
-region?: string
-resource_id: string
+features?: PlacementNonblank[]
+port: PlacementNonblank
+region?: PlacementNonblank
+resource_id: PlacementNonblank
 }
 export interface CampPlacementInput1 {
 camp_id?: CampNonblank
-layout?: CampPlacementLayout
+layout: CampPlacementLayout
 selection_mode: ("exact" | "compatible" | "compatible-or-generate")
 }
 export interface YardInstanceRegistration {
 owner_tenant_id: string
 provider_id: string
-registration_seq: number
+registration_seq: U64
 runtime_id: string
 schema_version: string
 status: string
@@ -89,7 +91,7 @@ export interface YardInventorySnapshot {
 broker_id: string
 content_hash: string
 schema_version: string
-seq: number
+seq: U64
 yards?: YardInstanceRegistration[]
 }
 export interface YardRuntimeRegistration {
@@ -104,7 +106,7 @@ version: string
 }
 export interface BindleDeploymentRequest {
 bindle_name: string
-bindle_requirements?: BindleRequirements
+bindle_requirements: BindleRequirements
 camp?: CampPlacementInput
 manifest_hash: string
 objective: string
@@ -112,7 +114,7 @@ owner_tenant_id: string
 request_digest: string
 request_id: string
 resources?: YardResourceRequest[]
-schema_version: string
+schema_version: "hobo.bindle-deployment-request/v1"
 spend_estimate_usd: number
 yard: (YardPlacementRequest & {
 requested_shape: {

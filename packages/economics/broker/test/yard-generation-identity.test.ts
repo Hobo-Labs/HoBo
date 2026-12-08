@@ -38,9 +38,7 @@ describe("exact Yard quote binding", () => {
 		expect(quote("yard:requested", "yard:other")).toMatchObject({
 			code: "yard-exact-id-mismatch",
 		});
-		expect(() => quote(undefined, "yard:other")).toThrow(
-			/exact.*requestedYardId/i,
-		);
+		expect(() => quote(undefined, "yard:other")).toThrow(/requested_yard_id/);
 	});
 
 	it("allows a quote for the exact requested Yard", () => {
