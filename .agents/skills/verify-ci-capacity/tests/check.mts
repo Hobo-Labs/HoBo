@@ -2,6 +2,7 @@ import {strict as assert} from 'node:assert';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import '../../../../packages/providers/data/node-sqlite/src/install.ts';
 const root=process.env.CI_VERIFY_SOURCE_ROOT ?? path.resolve('packages/ci/core/src');
 const {SqliteStrictFleetStore}=await import(pathToFileURL(path.join(root,'fleet/sqlite-strict-store.ts')).href);
 const p=await import(pathToFileURL(path.join(root,'fleet/parse.ts')).href);
