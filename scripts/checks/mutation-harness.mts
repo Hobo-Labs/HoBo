@@ -700,3 +700,188 @@ export async function loggedSkillMutants(options: {
 	}
 	await run(options.restored, true);
 }
+
+export function vitestIn(
+	repo: string,
+	args: readonly string[],
+	timeoutMs: number,
+): Promise<CommandResult> {
+	return runCommand(
+		"node",
+		[path.join(repo, "node_modules/vitest/vitest.mjs"), "run", ...args],
+		{ cwd: repo, timeoutMs },
+	);
+}
+
+export function vitestPassed(result: CommandResult): boolean {
+	return result.status === 0 && result.output.includes("Test Files  1 passed");
+}
+
+export function vitestFailed(
+	result: CommandResult,
+	test: string,
+	options: { assertion?: boolean } = {},
+): boolean {
+	return (
+		result.status !== 0 &&
+		result.output.includes(`FAIL  ${test} >`) &&
+		(!options.assertion || result.output.includes("AssertionError")) &&
+		!result.output.includes("Failed Suites")
+	);
+}
+
+export async function withScratchPackage<T>(
+	prefix: string,
+	source: string,
+	name: string,
+	body: (scratch: string) => Promise<T>,
+): Promise<T> {
+	return withTempDirectory(prefix, (base) =>
+		body(copyPackage(source, path.join(base, name))),
+	);
+}
+
+export async function scratchVitestMutants<C>(options: {
+	source: string;
+	scratchName: string;
+	prefix: string;
+	config: string;
+	test: string;
+	cases: readonly C[];
+	name: (mutant: C) => string;
+	target: (mutant: C) => string;
+	mutate: (original: string, mutant: C) => string;
+	report: (name: string, output: string) => string;
+	restoredFailure: (output: string) => string;
+	restoredMessage: string;
+	killedMessage?: (name: string) => string;
+	assertion?: boolean;
+}): Promise<void> {
+	const run = (root: string) =>
+		vitestIn(
+			REPO_ROOT,
+			[
+				options.test,
+				"--root",
+				root,
+				"--config",
+				options.config,
+				"--maxWorkers=1",
+				"--no-file-parallelism",
+			],
+			180_000,
+		);
+	const source = repoPath(options.source);
+	for (const mutant of options.cases)
+		await withScratchPackage(
+			options.prefix,
+			source,
+			options.scratchName,
+			async (scratch) => {
+				const name = options.name(mutant);
+				const target = path.join(scratch, options.target(mutant));
+				writeFileSync(
+					target,
+					options.mutate(readFileSync(target, "utf8"), mutant),
+				);
+				const result = await run(scratch);
+				if (
+					!vitestFailed(result, options.test, {
+						assertion: options.assertion ?? true,
+					})
+				)
+					throw new Error(options.report(name, result.output));
+				say(
+					options.killedMessage?.(name) ??
+						`Expected real-code failure: ${name}`,
+				);
+			},
+		);
+	const restored = await run(source);
+	if (restored.status)
+		throw new Error(options.restoredFailure(restored.output));
+	say(options.restoredMessage);
+}
+
+export interface ControlledMutant {
+	name: string;
+	file: string;
+	test: string;
+	pattern: string;
+	mutate: (original: string) => string;
+	early?: boolean;
+}
+
+export async function controlledVitestMutants(options: {
+	repo: string;
+	prefix: string;
+	source: string;
+	scratchName: string;
+	config: string;
+	cases: readonly ControlledMutant[];
+	assertion?: boolean;
+	timeoutMs?: number;
+	tailLength?: number;
+	controlFailure?: (name: string, output: string) => string;
+	missingFailure?: (name: string, output: string) => string;
+}): Promise<void> {
+	const length = options.tailLength ?? 5000;
+	const controlFailure =
+		options.controlFailure ??
+		((name, output) => `${name} control failed: ${output}`);
+	const missingFailure =
+		options.missingFailure ??
+		((name, output) => `${name} expected assertion failure missing: ${output}`);
+	await withScratchPackage(
+		options.prefix,
+		path.join(options.repo, options.source),
+		options.scratchName,
+		async (scratch) => {
+			const originals = new Map(
+				[...new Set(options.cases.map((mutant) => mutant.file))].map((file) => [
+					file,
+					readFileSync(path.join(scratch, file), "utf8"),
+				]),
+			);
+			const run = (test: string, pattern: string) =>
+				vitestIn(
+					options.repo,
+					[
+						test,
+						"--root",
+						scratch,
+						"--config",
+						options.config,
+						"--maxWorkers=1",
+						"--no-file-parallelism",
+						"-t",
+						pattern,
+					],
+					options.timeoutMs ?? 180_000,
+				);
+			for (const mutant of options.cases) {
+				const original = originals.get(mutant.file) ?? "";
+				const early = mutant.early ? mutant.mutate(original) : undefined;
+				const control = await run(mutant.test, mutant.pattern);
+				if (!vitestPassed(control))
+					throw new Error(
+						controlFailure(mutant.name, tail(control.output, length)),
+					);
+				say(`Control passed: ${mutant.name}`);
+				const target = path.join(scratch, mutant.file);
+				writeFileSync(target, early ?? mutant.mutate(original));
+				const result = await run(mutant.test, mutant.pattern);
+				if (
+					!vitestFailed(result, mutant.test, {
+						assertion: options.assertion ?? false,
+					})
+				)
+					throw new Error(
+						missingFailure(mutant.name, tail(result.output, length)),
+					);
+				say(`Expected real-code failure: ${mutant.name}`);
+				writeFileSync(target, original);
+			}
+		},
+	);
+}

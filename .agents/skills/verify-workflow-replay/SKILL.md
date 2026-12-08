@@ -41,10 +41,10 @@ From the repository root with workspace dependencies installed:
 ```sh
 pnpm --filter @hobo/runtime-core pretest
 bash scripts/checks/state-machine.sh .agents/skills/verify-workflow-replay
-python3 .agents/skills/verify-workflow-replay/mutations/result-snapshot.py
-python3 .agents/skills/verify-workflow-replay/mutations/input-snapshot.py
-python3 .agents/skills/verify-workflow-replay/mutations/run-id-boundary.py
-python3 .agents/skills/verify-workflow-replay/mutations/terminal-history.py
+node .agents/skills/verify-workflow-replay/mutations/result-snapshot.mts
+node .agents/skills/verify-workflow-replay/mutations/input-snapshot.mts
+node .agents/skills/verify-workflow-replay/mutations/run-id-boundary.mts
+node .agents/skills/verify-workflow-replay/mutations/terminal-history.mts
 node .agents/skills/verify-workflow-replay/mutations/full-local-lease.mts
 node .agents/skills/verify-workflow-replay/mutations/full-replay-binding.mts
 pnpm --filter @hobo/runtime-core build
