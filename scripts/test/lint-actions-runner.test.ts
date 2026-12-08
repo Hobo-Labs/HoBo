@@ -129,11 +129,11 @@ describe("Actions runner policy", () => {
 		assert.equal(lintJobs(relayed()), 0);
 		assert.equal(lintJobs(relayed({ request: "github: ubuntu-latest" })), 0);
 		const bucketRequest = [
-			...HOSTED_RELAY_LABELS.map(
+			...HOSTED_RELAY_LABELS.filter(([provider]) => provider !== "github").map(
 				([provider, label]) =>
 					`${provider}: \${{ inputs.relay-os && '${label}' || '' }}`,
 			),
-			"github: ${{ inputs.relay-github }}",
+			"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
 		].join("\n");
 		const bucket = (file: string) =>
 			lintFile(
