@@ -7,9 +7,7 @@ import {
 	relayRunsOn,
 } from "../../../../../scripts/checks/lint-actions.ts";
 import { evaluateExpression } from "../../../../../scripts/ci/attested-jobs.mts";
-import {
-	loadLanes,
-} from "../../../../../scripts/ci/ci-lanes.mts";
+import { loadLanes } from "../../../../../scripts/ci/ci-lanes.mts";
 
 const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const workflow = parse(
