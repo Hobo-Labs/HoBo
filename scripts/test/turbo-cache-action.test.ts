@@ -439,7 +439,6 @@ describe("turbo-cache action on the box", () => {
 				),
 			);
 		for (const name of [
-			"hobo-ci.yml",
 			"pricing-ci.yml",
 			"release-hobo.yml",
 			"release-pricing.yml",

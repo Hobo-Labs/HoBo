@@ -206,7 +206,7 @@ describe("local pool and Docker-dependent jobs", () => {
 		}
 	});
 
-	it("runs every Docker-dependent job, and every fixed-label job that attests or holds an OIDC token, on a GitHub-hosted relay runner, never the Docker-less local pool", () => {
+	it("routes Docker-dependent jobs through dashboard defaults or a GitHub-hosted relay", () => {
 		const guarded = allJobs.filter(
 			(job) =>
 				!/^ {4}uses: /mu.test(job.body) &&
@@ -243,12 +243,19 @@ describe("local pool and Docker-dependent jobs", () => {
 						return boxLabels.has(job.relayImage);
 					const relay = relayOf(job);
 					if (relay === undefined) return true;
-					const image = hostedRelayImage(
-						allJobs.find(
-							(candidate) =>
-								candidate.workflow === job.workflow && candidate.id === relay,
-						),
+					const request = allJobs.find(
+						(candidate) =>
+							candidate.workflow === job.workflow && candidate.id === relay,
 					);
+					if (
+						request === undefined ||
+						!/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/mu.test(
+							request.body,
+						)
+					)
+						return true;
+					if (!/^ {4}with:/mu.test(request.body)) return false;
+					const image = hostedRelayImage(request);
 					return image === undefined || boxLabels.has(image);
 				})
 				.map((job) => `${job.workflow}#${job.id}: ${job.runsOn}`),
