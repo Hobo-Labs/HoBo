@@ -14,6 +14,11 @@
 		"test/rivet-async-queue-alchemy.test.ts",
 		"test/rivet-queue-source-boundary.test.ts",
 		"test/rivet-support-report.test.ts",
-		"test/rivet-source-fence.test.ts"
+		"test/rivet-source-fence.test.ts",
+		"test/rivet-websocket-durable-handlers.test.ts",
+		"test/rivet-websocket-durable-object.test.ts",
+		"test/rivet-websocket-bindle-mapper.test.ts",
+		"test/rivet-websocket-kv-activation.test.ts",
+		"test/rivet-websocket-kv-bindle-mapper.test.ts"
 	]
 }

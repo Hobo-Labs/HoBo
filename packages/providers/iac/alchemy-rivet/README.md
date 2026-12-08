@@ -1162,6 +1162,21 @@ declares; the mapper rejects undisclosed types and reports the generated
 resources for inventory and pricing. The mapper supports the WebSocket-only
 case and rejects additional ports, replay and outbound connections.
 
+For a WebSocket component with one key-value dependency,
+`startRivetWebSocketKvActivation` creates both scoped ports over the same native
+Durable Object and starts them as one lifecycle. It returns the host and
+callbacks for `createRivetWebSocketDurableHandlers`. Supply a stable exclusive
+storage namespace, bounded concurrency and timeouts, and verifiers for the
+component and key-value operations. A failed or uncertain start retires both
+ports.
+`createRivetWebSocketKvDurableObject` uses that activation to construct an
+Alchemy class and attach the supplied pool layer. It requires the same explicit
+replay opt-out as the WebSocket-only class.
+`createRivetWebSocketKvBindleMappers` maps the WebSocket and its single scoped
+key-value dependency to that shared class. The binding verifier receives the
+storage namespace, operation grants and bounds, and the pool's resources must
+all be included in the pricing inventory.
+
 `createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
 Durable Object's storage to the asynchronous HoBo key-value port. Assign each
 Bindle resource and tenant an exclusive, stable namespace, then pass the port
