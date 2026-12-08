@@ -8,6 +8,7 @@
 	},
 	"include": [
 		"test/bindle-services.typecheck.ts",
+		"test/financial-routing.typecheck.ts",
 		"test/bindle-shared.test.ts",
 		"test/bindle-build-order.test.ts",
 		"test/budget-integration.test.ts",
