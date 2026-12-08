@@ -1,5 +1,6 @@
 export const SDK_PACKAGES = [
 	"@hobo/core",
+	"@hobo/data-node-sqlite",
 	"@hobo/policy",
 	"@hobo/manifest-bindings",
 	"@hobo/secrets-locators",

@@ -47,8 +47,34 @@ export default defineConfig({
 		"anti-slop/no-unknown-type-aliases": "error",
 		"anti-slop/no-unsafe-dictionary-type": "error",
 		"anti-slop/no-widen-then-assert": "error",
+		"no-restricted-imports": [
+			"error",
+			{
+				paths: [
+					{
+						name: "node:sqlite",
+						message:
+							"Open SQLite through openSqlite from @hobo/core/sqlite; only the @hobo/data-node-sqlite plugin binds node:sqlite.",
+					},
+				],
+			},
+		],
 	},
 	overrides: [
+		{
+			files: [
+				"packages/providers/data/node-sqlite/src/**",
+				"**/test/**",
+				"**/tests/**",
+				"**/contracts/**",
+				"**/*.test.ts",
+				"**/*.test.mts",
+				"scripts/**",
+			],
+			rules: {
+				"no-restricted-imports": "off",
+			},
+		},
 		{
 			files: [
 				"packages/*/*/src/domain/**/*.ts",
