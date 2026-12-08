@@ -581,7 +581,9 @@ The **optimizexp** skill reviews actual UX, DX, and AX behavior, implements impr
 
 The **skill-creator-plus** initializer requires a complete description and
 instructions. It creates only the requested `SKILL.md`, without placeholder
-scripts or unfinished reference files.
+scripts or unfinished reference files. Its initializer and validator are
+TypeScript scripts that Node runs directly (`init-skill.mts`,
+`quick-validate.mts`), so creating or checking a skill needs no Python.
 
 Repo-local skills keep Codex-valid `SKILL.md` frontmatter. `pnpm run docs:okf` validates the docs and the `repo` reference bundles.
 
