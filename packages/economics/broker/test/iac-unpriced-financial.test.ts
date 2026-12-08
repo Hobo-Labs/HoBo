@@ -336,7 +336,7 @@ describe("policy-directed unpriced IaC admission", () => {
 		}
 	});
 
-	it("rejects malformed unpriced expectations before policy or budget work", async () => {
+	it("rejects malformed financial expectations before policy or budget work", async () => {
 		const { authority, plan } = fixture();
 		let traps = 0;
 		let calls = 0;
@@ -380,6 +380,12 @@ describe("policy-directed unpriced IaC admission", () => {
 				accessor,
 				{ ...valid, unknownPolicy: true },
 				{ ...valid, modelHash: "unexpected" },
+				{
+					targetId: plan.targetId,
+					inventoryHash: assessment.inventoryHash,
+					modelHash: `sha256:${"2".repeat(64)}`,
+					quoteHash: `sha256:${"3".repeat(64)}`,
+				},
 				{ ...valid, [Symbol("unknown")]: true },
 			]) {
 				expect(
@@ -1098,6 +1104,7 @@ describe("policy-directed unpriced IaC admission", () => {
 		});
 		expect(
 			await financial.admit("attempt", plan, {
+				kind: "priced",
 				targetId: "yard",
 				inventoryHash: `sha256:${"1".repeat(64)}`,
 				modelHash: `sha256:${"2".repeat(64)}`,

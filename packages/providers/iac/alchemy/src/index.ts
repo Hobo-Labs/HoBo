@@ -879,14 +879,20 @@ function readFinancialExpectation(
 			return Object.freeze({ kind, targetId, inventoryHash });
 		}
 		if (
-			(kind !== undefined && kind !== "priced") ||
+			kind !== "priced" ||
 			typeof modelHash !== "string" ||
 			!/^sha256:[a-f0-9]{64}$/u.test(modelHash) ||
 			typeof quoteHash !== "string" ||
 			!/^sha256:[a-f0-9]{64}$/u.test(quoteHash)
 		)
 			return undefined;
-		return Object.freeze({ targetId, inventoryHash, modelHash, quoteHash });
+		return Object.freeze({
+			kind,
+			targetId,
+			inventoryHash,
+			modelHash,
+			quoteHash,
+		});
 	} catch {
 		return undefined;
 	}
