@@ -1,5 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
 import { toJsonString } from "@bufbuild/protobuf";
+import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import {
 	type JobFact,
 	type ProviderHealthRecord,
@@ -36,13 +36,13 @@ export interface ProviderHealthFeedStore extends ProviderHealthStore {
 export const PROVIDER_OUTCOME_MEMORY_MS = 7 * 24 * 60 * 60_000;
 
 export class SqliteProviderHealthStore implements ProviderHealthFeedStore {
-	private readonly db: DatabaseSync;
+	private readonly db: SqliteConnection;
 
 	constructor(
 		path: string,
 		private readonly options: ProviderHealthOptions = PROVIDER_HEALTH_DEFAULTS,
 	) {
-		this.db = new DatabaseSync(path);
+		this.db = openSqlite(path);
 		this.db.exec("PRAGMA busy_timeout = 5000");
 		if (path !== ":memory:") this.db.exec("PRAGMA journal_mode = WAL");
 		this.db.exec(
@@ -150,7 +150,7 @@ export class SqliteProviderHealthStore implements ProviderHealthFeedStore {
 export function readProviderHealthRecords(
 	path: string,
 ): readonly ProviderHealthRecord[] {
-	const db = new DatabaseSync(path, { readOnly: true });
+	const db = openSqlite(path, { readOnly: true });
 	try {
 		db.exec("PRAGMA busy_timeout = 5000");
 		const table = db

@@ -1,5 +1,5 @@
-import type { DatabaseSync } from "node:sqlite";
 import { clone, toJsonString } from "@bufbuild/protobuf";
+import type { SqliteConnection } from "@hobo/core/sqlite";
 import { z } from "zod";
 import {
 	type RunnerRouteEvent,
@@ -44,7 +44,7 @@ export class SqliteRouteJournal implements RouteJournal {
 	private readonly retentionMs: number;
 
 	constructor(
-		private readonly db: DatabaseSync,
+		private readonly db: SqliteConnection,
 		options: SqliteRouteJournalOptions = {},
 	) {
 		const retentionMs = options.retentionMs ?? ROUTE_JOURNAL_RETENTION_MS;
