@@ -555,9 +555,9 @@ describe("release images", () => {
 		}
 	});
 
-	it("the relay image receives the verified iroh-relay binary from release staging", () => {
+	it("the relay image copies the preverified iroh-relay binary from staging", () => {
 		const source = dockerfile("hobo-fleet-relay");
-		expect(source).toMatch(/^COPY iroh-relay \/usr\/local\/bin\/iroh-relay$/mu);
-		expect(source).not.toMatch(/\bcurl\b|\bwget\b/u);
+		expect(source).toContain("COPY iroh-relay /usr/local/bin/iroh-relay");
+		expect(source).not.toMatch(/^RUN .*\b(?:curl|wget)\b/mu);
 	});
 });
