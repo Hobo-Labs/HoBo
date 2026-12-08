@@ -853,6 +853,7 @@ try {
 		first.queueTag !== "committed" ||
 		first.jobTag !== "accepted" ||
 		first.scheduleTag !== "ok" ||
+		first.cronTag !== "ok" ||
 		first.messageId !== "order-1" ||
 		(includeExternal &&
 			(first.external?.status !== "ok" ||

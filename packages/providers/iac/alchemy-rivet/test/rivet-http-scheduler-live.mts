@@ -157,6 +157,12 @@ const application = createRivetHttpSchedulerApplication({
 				throw new Error(`scheduler component startup: ${started.status}`);
 			return new Response(await started.value.run());
 		}
+		if (request.url.includes("cron")) {
+			const cron = await wit.cron({ scheduleId: "daily", expr: "0 3 * * *" });
+			return Response.json(
+				cron.tag === "ok" ? { tag: cron.tag, deduped: cron.val.deduped } : cron,
+			);
+		}
 		const everyMs = request.url.includes("conflict") ? 6000n : 5000n;
 		const result = await wit.every({ scheduleId: "nightly", everyMs });
 		return Response.json(
@@ -358,6 +364,17 @@ for (let attempt = 1; ; attempt++) {
 		if (duplicate.tag !== "ok" || !duplicate.deduped)
 			throw new Error(
 				`application scheduler deduplication failed: ${JSON.stringify(duplicate)}`,
+			);
+		const cron = await (await web.fetch("/cron")).json();
+		const cronDuplicate = await (await web.fetch("/cron")).json();
+		if (
+			cron.tag !== "ok" ||
+			cron.deduped ||
+			cronDuplicate.tag !== "ok" ||
+			!cronDuplicate.deduped
+		)
+			throw new Error(
+				`application cron registration failed: ${JSON.stringify({ cron, cronDuplicate })}`,
 			);
 		const componentResult = await (await web.fetch("/component")).text();
 		if (componentResult !== "ok:true")
