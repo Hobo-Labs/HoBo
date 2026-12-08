@@ -218,7 +218,7 @@ describe("isolated worker deps image selection", () => {
 		clock = () => NOW,
 		extra?: Pick<
 			Parameters<typeof createIsolatedContainerController>[0],
-			"gitMirror" | "headShaFor"
+			"gitMirror" | "headShaFor" | "github" | "volumes" | "trustedContainerEnv"
 		>,
 	) {
 		if (!store) throw new Error("fixture store not initialized");
@@ -255,6 +255,67 @@ describe("isolated worker deps image selection", () => {
 			});
 		return createIsolatedContainerController(controllerOptions);
 	}
+
+	it.each([
+		{ head: 101, attempt: 1, mounts: true },
+		{ head: 102, attempt: 1, mounts: false },
+		{ head: null, attempt: 1, mounts: false },
+		{ head: 101, attempt: 2, mounts: false },
+	])("sets host mounts from the verified reservation ($head/$attempt)", async ({
+		head,
+		attempt,
+		mounts,
+	}) => {
+		const lease = await reservedLease("Hobo-Labs/HoBo");
+		const docker = fakeDocker();
+		const ctl = controller(docker.driver, undefined, undefined, {
+			github: {
+				request: async (installation, path, method, body) =>
+					path.endsWith("/actions/runs/11")
+						? Response.json({
+								id: 11,
+								run_attempt: attempt,
+								event: "pull_request",
+								head_sha: "a".repeat(40),
+								head_branch: "feature",
+								path: ".github/workflows/ci.yml",
+								display_title: "CI",
+								status: "queued",
+								conclusion: null,
+								run_started_at: null,
+								updated_at: NOW,
+								actor: { id: 15 },
+								repository: { id: 101, private: false },
+								head_repository: head === null ? null : { id: head },
+							})
+						: github.request(installation, path, method, body),
+			},
+			volumes: [
+				{ source: "/srv/pnpm-store", target: "/pnpm-store" },
+				{
+					source: "/srv/memory-peaks.json",
+					target: "/run/peaks.json",
+					readonly: true,
+				},
+			],
+			trustedContainerEnv: {
+				npm_config_store_dir: "/pnpm-store",
+				HOBO_CI_PNPM_STORE_MOUNTED: "1",
+			},
+		});
+		await ctl.host.launch(lease.id);
+		const spec = docker.specs[0];
+		expect(spec?.allowHostDocker).toBe(mounts);
+		expect(
+			spec?.volumes?.some((volume) => volume.target === "/pnpm-store"),
+		).toBe(mounts);
+		expect(spec?.env.HOBO_CI_PNPM_STORE_MOUNTED).toBe(mounts ? "1" : undefined);
+		expect(spec?.volumes).toContainEqual({
+			source: "/srv/memory-peaks.json",
+			target: "/run/peaks.json",
+			readonly: true,
+		});
+	});
 
 	it("uses the deps image and exports its key after a successful probe", async () => {
 		const lease = await reservedLease("hobo-labs/hobo");
