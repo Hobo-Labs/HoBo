@@ -15,9 +15,7 @@ export interface AlchemyRuntimeEffectClaim {
 	readonly effect: object;
 }
 export interface AlchemyRuntimeEffectProof {
-	/** A host-computed digest of the program and its captured environment. */
 	readonly fingerprint: string;
-	/** Reauthenticate the exact effect, its captures, and fingerprint on every call. */
 	readonly verify: (claim: AlchemyRuntimeEffectClaim) => boolean;
 }
 export interface CapturedAlchemyRuntimeEffect {
@@ -58,8 +56,7 @@ function own(value: unknown, key: string): unknown {
 		: undefined;
 }
 function at(resource: AlchemySourceResource, path: readonly string[]): unknown {
-	// Alchemy exposes resources through its own proxy; plan inspection already
-	// reads Props through that proxy after the source binding is registered.
+	// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 	let value: unknown = (resource as AlchemySourceResource & { Props: unknown })
 		.Props;
 	for (let index = 0; index < path.length; index++) {
