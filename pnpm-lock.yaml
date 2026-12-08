@@ -5412,6 +5412,9 @@ importers:
       '@hobo/runtime-local':
         specifier: workspace:*
         version: link:../../runtime/local
+      '@hobo/testing-contract-harness':
+        specifier: workspace:*
+        version: link:../../testing/contract-harness
       '@types/node':
         specifier: 24.13.2
         version: 24.13.2
