@@ -1,7 +1,8 @@
 # @hobo/data-sqlite
 
-The SQLite data engine (ADR-0177): the `@hobo/data-core` SPI over
-`node:sqlite`, plus the synchronous dual-run and schema-apply ports
+The SQLite data engine (ADR-0177): the `@hobo/data-core` SPI over the
+`@hobo/core/sqlite` provider port (`node:sqlite` through the bundled
+`@hobo/data-node-sqlite` plugin by default), plus the synchronous dual-run and schema-apply ports
 `@hobo/trails` runs its live lanes on.
 
 Until this package existed those two ports lived inside `@hobo/trails`, which

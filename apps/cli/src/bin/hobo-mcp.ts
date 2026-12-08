@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "@hobo/data-node-sqlite/install";
 import { createInterface } from "node:readline";
 import { PassThrough, Writable } from "node:stream";
 
