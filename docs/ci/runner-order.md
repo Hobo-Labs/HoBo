@@ -134,6 +134,7 @@ relay-aws-emulator:
     starsling: starsling-ubuntu-24.04-2
     latchkey: latchkey-small
     groundbox: groundbox-2vcpu
+    github: ubuntu-latest
 aws-emulator:
   needs: [relay-aws-emulator]
   if: ${{ !cancelled() && needs.relay-aws-emulator.result == 'success' }}
@@ -153,6 +154,10 @@ aws-emulator:
   `relayrunner-move-<id>` runner, so every PR went red. Jobs that build or run containers,
   publish with npm OIDC trusted publishing or otherwise need a GitHub-hosted
   machine request `github: ubuntu-latest` instead.
+- GitHub-hosted `ubuntu-latest` is the last entry of `HOSTED_RELAY_LABELS`, so
+  a relay still routes when every named provider is past its spending limit:
+  on 2026-12-07 at 22:31Z Groundbox, StarSling, Latchkey, Blacksmith and Depot
+  all were, and RelayRunner answered "couldn't route" for every relay.
 - The Router order must start with a runner type that can take the job:
   on 2026-12-05 an order that led with a provider with no credit left
   refused every Linux relay job before it started.
