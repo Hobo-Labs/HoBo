@@ -592,6 +592,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			body,
 		};
 		let calls = 0;
+		let componentBucket:
+			| ReturnType<ReturnType<typeof awsHttpBindings>["bucketWit"]>
+			| undefined;
 		const definition = bindle("shop", (b) => {
 			const objects = b.bucket().allow("read", "write", "delete");
 			return {
@@ -599,6 +602,23 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				web: b
 					.web((context) => async (request: Request) => {
 						calls++;
+						if (new URL(request.url).pathname === "/component") {
+							const bucket = awsHttpBindings(context).bucketWit("objects");
+							componentBucket = bucket;
+							if (request.method === "PUT") {
+								const result = await bucket.write({
+									...object,
+									size: BigInt(object.size),
+								});
+								return Response.json(result);
+							}
+							if (request.method === "DELETE")
+								return Response.json(await bucket.delete(object.name));
+							const result = await bucket.read(object.name);
+							return Response.json(
+								result.tag === "ok" ? [...(result.val?.body ?? [])] : result,
+							);
+						}
 						const bucket = awsHttpBindings(context).bucket("objects");
 						if (request.method === "PUT") {
 							await bucket.write(object);
@@ -710,6 +730,31 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				)
 			).status,
 		).toBe(204);
+		expect(await store.read(object.name)).toBeUndefined();
+		expect(
+			await (
+				await runtime.fetch(
+					new Request("https://app.test/component", { method: "PUT" }),
+				)
+			).json(),
+		).toEqual({ tag: "ok" });
+		if (!componentBucket) throw new Error("component bucket missing");
+		expect(await componentBucket.read(object.name)).toEqual({
+			tag: "denied",
+			val: "forbidden",
+		});
+		expect(
+			await (
+				await runtime.fetch(new Request("https://app.test/component"))
+			).json(),
+		).toEqual([0, 255, 7]);
+		expect(
+			await (
+				await runtime.fetch(
+					new Request("https://app.test/component", { method: "DELETE" }),
+				)
+			).json(),
+		).toEqual({ tag: "ok" });
 		expect(await store.read(object.name)).toBeUndefined();
 	}, 30_000);
 
