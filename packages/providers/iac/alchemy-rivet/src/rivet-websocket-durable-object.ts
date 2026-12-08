@@ -5,11 +5,11 @@ import { DurableObject, DurableObjectState } from "@alchemy.run/rivet";
 import { PlatformDeclaration } from "@alchemy.run/rivet/DurableObject";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import type { BindleKvClaim } from "@hobo/runtime-core/bindle-kv-host";
-import type { BindleWebSocketAsyncComponent } from "@hobo/runtime-core/bindle-websocket-component";
 import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
+import type { BindleWebSocketAsyncComponent } from "@hobo/runtime-core/bindle-websocket-component";
 import {
-	compileBindleWebSocketDefinitionGrant,
 	type BindleWebSocketDefinition,
+	compileBindleWebSocketDefinitionGrant,
 } from "@hobo/runtime-core/bindle-websocket-grants";
 import {
 	assertWebSocketCallbackLimits,
@@ -23,13 +23,17 @@ import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import type { RivetDurableObjectKvOptions } from "./rivet-durable-object-kv.js";
 import {
+	createRivetWebSocketDurableHandlers,
+	type RivetWebSocketObservation,
+} from "./rivet-websocket-durable-handlers.js";
+import {
 	captureRivetWebSocketKvGraph,
 	startRivetWebSocketKvActivation,
 } from "./rivet-websocket-kv-activation.js";
 import {
-	createRivetWebSocketDurableHandlers,
-	type RivetWebSocketObservation,
-} from "./rivet-websocket-durable-handlers.js";
+	createRivetWebSocketOutboundDriver,
+	type RivetWebSocketOutboundOptions,
+} from "./rivet-websocket-outbound.js";
 
 type Host = ReturnType<typeof createWebSocketWitHost>;
 export interface RivetWebSocketKvBinding {
@@ -58,6 +62,7 @@ interface NativeWebSocketIdentity {
 	readonly pool: object;
 	readonly declaration: object;
 	readonly kv?: RivetWebSocketKvBinding;
+	readonly outbound: RivetWebSocketOutboundOptions | undefined;
 }
 const identities = new WeakMap<object, NativeWebSocketIdentity>();
 function remember(
@@ -211,6 +216,7 @@ export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 		host: Host["wit"],
 	) => boolean;
 	readonly startupTimeoutMs?: number;
+	readonly outbound?: RivetWebSocketOutboundOptions | undefined;
 	readonly nextConnection: () => {
 		readonly id: string;
 		readonly metadata: { readonly path: string; readonly protocol?: string };
@@ -222,8 +228,17 @@ export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 		options.applicationName,
 	);
 	validateApplication(options.definition, options.applicationName);
-	if (grant.allow.includes("connect"))
+	if (grant.allow.includes("connect") && options.outbound === undefined)
 		throw new TypeError("rivet_websocket.unsupported_connect");
+	const outbound =
+		options.outbound === undefined
+			? undefined
+			: snapshot(options.outbound, ["verify", "pendingFrames"]);
+	if (outbound !== undefined)
+		createRivetWebSocketOutboundDriver({
+			...outbound,
+			frameBytes: options.limits.frameBytes,
+		});
 	const {
 		id,
 		main,
@@ -244,10 +259,18 @@ export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 	const limits = Object.freeze({ ...options.limits });
 	const callbackLimits = Object.freeze({ ...options.callbackLimits });
 	const instance = Effect.promise(async () => {
+		const outboundDriver =
+			outbound === undefined
+				? undefined
+				: createRivetWebSocketOutboundDriver({
+						...outbound,
+						frameBytes: limits.frameBytes,
+					});
 		const host = createWebSocketWitHost({
 			scope: randomUUID(),
 			limits,
 			allow: grant.allow,
+			outboundDriver,
 		});
 		const started = await instantiateBindleWebSocketApplication(host, {
 			component,
@@ -281,6 +304,7 @@ export function createRivetWebSocketDurableObject<PoolRequirements>(options: {
 		digest: component.digest,
 		instantiate: component.instantiate,
 		pool,
+		outbound,
 	});
 	return object;
 }
@@ -341,6 +365,7 @@ export function createRivetWebSocketKvDurableObject<PoolRequirements>(
 			edges: definition.edges,
 		},
 		options.resourceName,
+		options.outbound !== undefined,
 	);
 	validateRivetWebSocketReplay(definition, applicationName);
 	const activation = Object.freeze({
@@ -366,8 +391,17 @@ export function createRivetWebSocketKvDurableObject<PoolRequirements>(
 		component: captureRivetWebSocketComponent(options.component),
 		verify: options.verify,
 		startupTimeoutMs: options.startupTimeoutMs ?? 30_000,
+		outbound:
+			options.outbound === undefined
+				? undefined
+				: snapshot(options.outbound, ["verify", "pendingFrames"]),
 	});
 	assertWebSocketCallbackLimits(activation.callbackLimits);
+	if (activation.outbound !== undefined)
+		createRivetWebSocketOutboundDriver({
+			...activation.outbound,
+			frameBytes: activation.socketLimits.frameBytes,
+		});
 	const instance = Effect.gen(function* () {
 		const state = yield* DurableObjectState;
 		return yield* Effect.promise(async () => {
@@ -408,6 +442,7 @@ export function createRivetWebSocketKvDurableObject<PoolRequirements>(
 		digest: activation.component.digest,
 		instantiate: activation.component.instantiate,
 		pool,
+		outbound: activation.outbound,
 		kv: Object.freeze({
 			resourceName: activation.resourceName,
 			allow: store.declaredAllow,

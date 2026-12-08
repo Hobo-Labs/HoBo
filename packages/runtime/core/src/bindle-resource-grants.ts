@@ -28,6 +28,7 @@ export interface BindleBucketGrant {
 export type BindleWebSocketOperation =
 	| "accept"
 	| "connect"
+	| "close"
 	| "send"
 	| "broadcast"
 	| "subscribe";
@@ -247,6 +248,7 @@ export function compileBindleWebSocketGrant(
 			if (
 				operation !== "accept" &&
 				operation !== "connect" &&
+				operation !== "close" &&
 				operation !== "send" &&
 				operation !== "broadcast" &&
 				operation !== "subscribe"

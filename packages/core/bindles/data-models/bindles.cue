@@ -57,7 +57,7 @@ package data_models
 #TopicAllowVerb:      "publish" | "subscribe"
 #SecretAllowVerb:     "put" | "access"
 #DataAllowVerb:       "read" | "write" | "query" | "admin"
-#WebsocketAllowVerb:  "accept" | "connect" | "send" | "broadcast" | "subscribe"
+#WebsocketAllowVerb:  "accept" | "connect" | "send" | "broadcast" | "subscribe" | "close"
 #JobAllowVerb:        "submit"
 #FlagAllowVerb:       "eval" | "change"
 #AuthAllowVerb:       "verify" | "session"

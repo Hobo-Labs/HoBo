@@ -1,6 +1,6 @@
-import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { PoolHost } from "@alchemy.run/rivet/Host";
@@ -28,7 +28,7 @@ const composed = process.env.HOBO_TEST_WEBSOCKET_COMPOSED === "yes";
 const definition = bindle("chat", (b) => {
 	const websocket = b
 		.websocket()
-		.allow("accept", "send", "subscribe", "broadcast")
+		.allow("accept", "connect", "send", "subscribe", "broadcast", "close")
 		.with(sessionReplay({ enabled: false }));
 	if (!composed) return { websocket };
 	const store = b.kv().allow("get", "set");
@@ -68,6 +68,11 @@ const WebSocketObject = composed
 				sendTimeoutMs: 2000,
 			},
 			callbackLimits: { inFlight: 4, timeoutMs: 5000 },
+			outbound: {
+				verify: (endpoint) =>
+					endpoint === process.env.HOBO_TEST_OUTBOUND_ENDPOINT,
+				pendingFrames: 4,
+			},
 			component: {
 				digest,
 				imports: ["hobo:websocket/sockets@0.1.0", "hobo:keyvalue/store@0.1.0"],
@@ -107,6 +112,11 @@ const WebSocketObject = composed
 				sendTimeoutMs: 2000,
 			},
 			callbackLimits: { inFlight: 4, timeoutMs: 2000 },
+			outbound: {
+				verify: (endpoint) =>
+					endpoint === process.env.HOBO_TEST_OUTBOUND_ENDPOINT,
+				pendingFrames: 4,
+			},
 			component: {
 				digest,
 				imports: ["hobo:websocket/sockets@0.1.0"],
