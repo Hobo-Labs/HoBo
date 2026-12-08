@@ -18,7 +18,7 @@
 		"typecheck": "tsc -p tsconfig.type-tests.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../vitest.config.ts"
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*"
@@ -26,7 +26,7 @@
 	"devDependencies": {
 		"@types/node": "^22.15.3",
 		"typescript": "^6.0.3",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	},
 	"description": "HoBo built-in training engine: the OPTO-style propose → score → keep-best optimizer behind core's hobo:training-engine port (ADR-0025), with seeded-PRNG determinism and OpenInference-aligned trace capture into a drainable in-memory sink. Internal-only — never part of the app SDK surface."
 }

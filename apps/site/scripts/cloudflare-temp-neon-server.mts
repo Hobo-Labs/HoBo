@@ -2,7 +2,6 @@
  * Anonymous Cloudflare Temporary Worker + Neon DATABASE_URL.
  *
  * Fallback when OpenPouch anon is rate-limited or unavailable.
- * Zero project API keys: `wrangler deploy --temporary` + `--secrets-file`.
  *
  * This is a Neon-backed HTTP shim (`/health`, `/db/ping`) — not a full Wasp
  * Express process (Workers cannot run that stack).
@@ -13,7 +12,11 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { parseWranglerTemporaryOutput } from "../../../packages/providers/cloud/cloudflare/src/wrangler-temporary.ts";
+import {
+	CF_CLI_VERSION,
+	CF_WRANGLER_BUNDLER_VERSION,
+	parseCfTemporaryOutput,
+} from "../../../packages/providers/cloud/cloudflare/src/cf-temporary.ts";
 
 export type CloudflareTempNeonServerResult = {
 	readonly ok: true;
@@ -37,7 +40,7 @@ export class CloudflareTempNeonServerError extends Error {
 export type ProvisionCloudflareTempNeonServerInput = {
 	readonly databaseUrl: string;
 	readonly mock?: boolean;
-	readonly wranglerBin?: string;
+	readonly cfBin?: string;
 };
 
 function run(
@@ -78,17 +81,30 @@ async function stageWorker(): Promise<string> {
 				private: true,
 				type: "module",
 				dependencies: { "@neondatabase/serverless": "^0.10.4" },
+				devDependencies: {
+					cf: CF_CLI_VERSION,
+					wrangler: CF_WRANGLER_BUNDLER_VERSION,
+				},
 			},
 			null,
 			2,
 		)}\n`,
 	);
 	await writeFile(
-		path.join(staging, "wrangler.toml"),
-		`name = "hobo-opensaas-api"
-main = "src/worker.js"
-compatibility_date = "2026-01-01"
-compatibility_flags = ["nodejs_compat"]
+		path.join(staging, "cloudflare.config.ts"),
+		`import { bindings, defineConfig } from "cf/config";
+
+export default defineConfig({
+	worker: {
+		name: "hobo-opensaas-api",
+		compatibilityDate: "2026-01-01",
+		compatibilityFlags: ["nodejs_compat"],
+		entrypoint: "src/worker.js",
+		env: {
+			DATABASE_URL: bindings.secret(),
+		},
+	},
+});
 `,
 	);
 	await writeFile(
@@ -162,18 +178,14 @@ export async function provisionCloudflareTempNeonServer(
 			);
 		}
 
-		const bin = input.wranglerBin ?? "npx";
-		const args =
-			bin === "npx"
-				? [
-						"--yes",
-						"wrangler@4.102.0",
-						"deploy",
-						"--temporary",
-						"--secrets-file",
-						secretsFile,
-					]
-				: ["deploy", "--temporary", "--secrets-file", secretsFile];
+		const bin = input.cfBin ?? "npx";
+		const deployArgs = [
+			"deploy",
+			"--temporary-account",
+			"--secrets-file",
+			secretsFile,
+		];
+		const args = bin === "npx" ? ["cf", ...deployArgs] : deployArgs;
 
 		const env = { ...process.env };
 		delete env.CLOUDFLARE_API_TOKEN;
@@ -186,10 +198,10 @@ export async function provisionCloudflareTempNeonServer(
 			throw new CloudflareTempNeonServerError(
 				result.stderr.trim() ||
 					result.stdout.trim() ||
-					"wrangler deploy --temporary failed for CF Neon server",
+					"cf deploy --temporary-account failed for CF Neon server",
 			);
 		}
-		const parsed = parseWranglerTemporaryOutput(result.stdout, result.stderr);
+		const parsed = parseCfTemporaryOutput(result.stdout, result.stderr);
 		return {
 			ok: true,
 			serverUrl: parsed.stationUrl,

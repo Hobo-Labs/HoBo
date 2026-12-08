@@ -1,13 +1,12 @@
 package yardworld
 
-
 #SpanRecord: {
-	trace_id:        string & =~"^[0-9a-f]{32}$"
-	span_id:         string & =~"^[0-9a-f]{16}$"
-	parent_span_id:  string & (=~"" | =~"^[0-9a-f]{16}$")
-	name:            string & !=""
-	kind:            uint & >=0 & <=5
-	status_code:     uint & >=0 & <=2
+	trace_id:             string & =~"^[0-9a-f]{32}$"
+	span_id:              string & =~"^[0-9a-f]{16}$"
+	parent_span_id:       string & (=~"" | =~"^[0-9a-f]{16}$")
+	name:                 string & !=""
+	kind:                 uint & >=0 & <=5
+	status_code:          uint & >=0 & <=2
 	start_time_unix_nano: uint
 	end_time_unix_nano:   uint & >=start_time_unix_nano
 }
@@ -37,7 +36,6 @@ package yardworld
 }
 
 #CharacterState: 0 | 1 | 2 | 3 | 4
-
 
 #CdResult: "success" | "failure" | "error" | "timeout" | "cancellation" | "skip" | "pending"
 

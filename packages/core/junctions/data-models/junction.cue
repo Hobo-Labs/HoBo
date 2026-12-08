@@ -5,16 +5,16 @@ package data_models
 #TierName: "private-network" | "cross-region" | "private-interconnect" | "overlay-mesh" | "public-mtls"
 
 #JunctionTopology: {
-	name:         string & !=""
+	name: string & !=""
 	member_yards: [...string & !=""]
 }
 
 #JunctionMemberManifest: {
-	yard_name:    string & !=""
-	provider_id:  string & !=""
-	region:       string
+	yard_name:   string & !=""
+	provider_id: string & !=""
+	region:      string
 	capabilities: [...#TierName]
-	residency:    [...string & !=""]
+	residency: [...string & !=""]
 }
 
 #ResidencyConflict: {
@@ -50,7 +50,7 @@ package data_models
 #TrustAnchorExchange: {
 	from_yard: string & !=""
 	to_yard:   string & !=""
-	trust?: bytes
+	trust?:    bytes
 }
 
 #PolicyPackDistribution: {
@@ -67,25 +67,25 @@ package data_models
 }
 
 #JunctionConnectivityPlan: {
-	junction_name:    string & !=""
-	members:          [...string & !=""]
-	event_type:       "junction.PlanDerived"
-	edges:            [...#PeeringEdge]
-	dns_zone:         string & !=""
-	dns_records:      [...#DnsRecord]
-	trust_exchanges:  [...#TrustAnchorExchange]
-	policy_packs:     [...#PolicyPackDistribution]
+	junction_name: string & !=""
+	members: [...string & !=""]
+	event_type: "junction.PlanDerived"
+	edges: [...#PeeringEdge]
+	dns_zone: string & !=""
+	dns_records: [...#DnsRecord]
+	trust_exchanges: [...#TrustAnchorExchange]
+	policy_packs: [...#PolicyPackDistribution]
 	registry_bundles: [...#RegistryBundleDistribution]
 	residency_conflicts: [...#ResidencyConflict]
 }
 
 #YardConnectivityHalfPlan: {
-	junction_name:          string & !=""
-	yard_name:              string & !=""
-	halves:                 [...#ConnectivityHalf]
+	junction_name: string & !=""
+	yard_name:     string & !=""
+	halves: [...#ConnectivityHalf]
 	dns_records_to_realize: [...#DnsRecord]
 	dns_records_to_resolve: [...#DnsRecord]
-	trust_exchanges:        [...#TrustAnchorExchange]
-	policy_packs:           [...#PolicyPackDistribution]
-	registry_bundles:       [...#RegistryBundleDistribution]
+	trust_exchanges: [...#TrustAnchorExchange]
+	policy_packs: [...#PolicyPackDistribution]
+	registry_bundles: [...#RegistryBundleDistribution]
 }
