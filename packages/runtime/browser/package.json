@@ -25,9 +25,6 @@
 		"typescript": "^6.0.3",
 		"vitest": "^4.1.9"
 	},
-	"optionalDependencies": {
-		"@sqlite.org/sqlite-wasm": "3.49.1-build4"
-	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
 		"prepack": "node --input-type=module -e \"import { rmSync } from 'node:fs'; rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.json",

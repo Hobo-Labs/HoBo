@@ -518,6 +518,7 @@ export async function verifyCliSdkArtifacts(
 		let cliArchive: string | undefined;
 		let brokerArchive: string | undefined;
 		let pricingArchive: string | undefined;
+		let sqliteArchive: string | undefined;
 		let protobufRange: string | undefined;
 		let alchemyArchive: string | undefined;
 		let rivetArchive: string | undefined;
@@ -546,6 +547,7 @@ export async function verifyCliSdkArtifacts(
 			if (pkg.workspace === "@hobo/yard-cloudflare")
 				cloudflareYardArchive = file;
 			if (pkg.workspace === "@hobo/economics-pricing") pricingArchive = file;
+			if (pkg.workspace === "@hobo/data-node-sqlite") sqliteArchive = file;
 			if (pkg.workspace === "@hobo/economics-broker") {
 				brokerArchive = file;
 				protobufRange = manifest.dependencies?.["@bufbuild/protobuf"];
@@ -563,6 +565,8 @@ export async function verifyCliSdkArtifacts(
 			!cloudflareYardArchive
 		)
 			throw new Error("Staged SDK has incomplete IaC provider archives");
+		if (!sqliteArchive)
+			throw new Error("Staged SDK has no SQLite provider archive");
 		if (!protobufRange)
 			throw new Error("Staged broker has no protobuf runtime dependency");
 		await indexInstalledPackages(workspace, index);
@@ -614,6 +618,7 @@ export async function verifyCliSdkArtifacts(
 					rivetArchive,
 					awsYardArchive,
 					cloudflareYardArchive,
+					sqliteArchive,
 					`@bufbuild/protobuf@${protobufRange}`,
 				],
 				{
