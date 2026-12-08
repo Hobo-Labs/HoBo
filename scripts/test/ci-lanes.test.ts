@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import {
 	bucketCost,
 	changedFiles,
+	estimateFabricExecution,
 	elevated,
 	globToRegExp,
 	LANE_BUDGET_SECONDS,
@@ -73,6 +74,40 @@ describe("ci-lanes globs", () => {
 });
 
 describe("ci-lanes planning", () => {
+	it("forecasts the serialized and batched work on the actual Fabric runner", () => {
+		const specs = [
+			lane("state-machine-verification", { seconds: 23, turbo: true }),
+			lane("workspace-tests", { seconds: 10, turbo: true }),
+			lane("scripts-tests", { seconds: 7, turbo: true }),
+			lane("pricing-models", { seconds: 29 }),
+			lane("actions-lock", { seconds: 4 }),
+		];
+		const lanes = new Map(specs.map((spec) => [spec.id, spec]));
+		const list = [
+			"state-machine-verification:0/1",
+			"scripts-tests:0/1",
+			"workspace-tests:0/3",
+			"workspace-tests:1/3",
+			"workspace-tests:2/3",
+			"pricing-models:0/2",
+			"pricing-models:1/2",
+			"actions-lock",
+		];
+		assert.deepEqual(
+			estimateFabricExecution({ list, lanes, workers: 2, workspaceWorkers: 2 }),
+			{ seconds: 50, serial: 50, independent: 33 },
+		);
+		assert.deepEqual(
+			estimateFabricExecution({
+				list: list.filter((id) => !id.startsWith("workspace-tests:")),
+				lanes,
+				workers: 2,
+				workspaceWorkers: 2,
+			}),
+			{ seconds: 33, serial: 30, independent: 33 },
+		);
+	});
+
 	it("coalesces in-process test and proof runners without changing the reusable bucket plan", () => {
 		const dir = mkdtempSync(join(tmpdir(), "ci-lanes-plan-"));
 		try {

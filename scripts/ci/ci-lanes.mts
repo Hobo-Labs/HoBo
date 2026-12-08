@@ -650,6 +650,55 @@ export type LaneResult = Readonly<{
 	seconds: number;
 }>;
 
+function workspaceBatchRuns(list: readonly string[]): string[] {
+	const workspace = list.filter((run) =>
+		/^workspace-tests:\d+\/\d+$/u.test(run),
+	);
+	const count = workspace[0]?.split("/")[1];
+	return workspace.length > 1 &&
+		workspace.every((run) => run.split("/")[1] === count)
+		? workspace
+		: [];
+}
+
+export function estimateFabricExecution(
+	input: Readonly<{
+		list: readonly string[];
+		lanes: ReadonlyMap<string, Lane>;
+		workers: number;
+		workspaceWorkers: number;
+	}>,
+) {
+	const { list, lanes, workers, workspaceWorkers } = input;
+	const laneFor = (run: string) => lanes.get(run.split(":")[0] ?? "");
+	const serialRuns = list.filter((run) => laneFor(run)?.turbo === true);
+	const workspace = new Set(workspaceBatchRuns(serialRuns));
+	const seconds = (run: string) => laneFor(run)?.seconds ?? 0;
+	const workerPoolSeconds = (work: readonly number[], capacity: number) => {
+		const loads = Array<number>(
+			Math.max(1, Math.min(work.length, capacity)),
+		).fill(0);
+		for (const duration of work) {
+			const firstFree = loads.indexOf(Math.min(...loads));
+			loads[firstFree] = (loads[firstFree] ?? 0) + duration;
+		}
+		return Math.max(...loads);
+	};
+	const serial =
+		serialRuns
+			.filter((run) => !workspace.has(run))
+			.reduce((sum, run) => sum + seconds(run), 0) +
+		workerPoolSeconds([...workspace].map(seconds), workspaceWorkers);
+	const independent = workerPoolSeconds(
+		list
+			.filter((run) => !laneFor(run)?.turbo)
+			.map(seconds)
+			.sort((a, b) => b - a),
+		workers,
+	);
+	return { seconds: Math.max(serial, independent), serial, independent };
+}
+
 function runOne(
 	run: string,
 	dir: string,
@@ -735,14 +784,9 @@ export async function runLanes(
 		.filter((run) => !isTurbo(run))
 		.sort((left, right) => estimate(right) - estimate(left));
 	const results: LaneResult[] = [];
-	const workspace = parallelWorkspace
-		? serial.filter((run) => /^workspace-tests:\d+\/\d+$/u.test(run))
-		: [];
+	const workspace = parallelWorkspace ? workspaceBatchRuns(serial) : [];
 	const workspaceCount = workspace[0]?.split("/")[1];
-	const useBatch =
-		workspace.length > 1 &&
-		workspace.every((run) => run.split("/")[1] === workspaceCount);
-	const batch = useBatch
+	const batch = workspaceCount
 		? `${workspace.map((run) => run.split(/[:/]/u)[1]).join(",")}/${workspaceCount}`
 		: undefined;
 	const serialDone = (async () => {
@@ -782,13 +826,33 @@ async function runCommand(args: readonly string[]): Promise<number> {
 	const laneFor = (run: string) => lanes.get(run.split(":")[0] ?? "");
 	for (const run of list)
 		if (!laneFor(run)) throw new Error(`unknown lane ${run}`);
+	const jobs = Number(arg(args, "jobs", String(availableParallelism())));
+	if (!Number.isSafeInteger(jobs) || jobs < 1)
+		throw new Error("invalid lane worker count");
+	const parallelWorkspace = args.includes("--parallel-workspace");
+	if (parallelWorkspace) {
+		const testWorkerCap = Number(process.env.HOBO_TEST_MAX_WORKERS);
+		const workspaceWorkers = Math.min(
+			availableParallelism(),
+			Math.max(1, Math.floor(testWorkerCap || availableParallelism())),
+		);
+		const forecast = estimateFabricExecution({
+			list,
+			lanes,
+			workers: jobs,
+			workspaceWorkers,
+		});
+		const label = `Fabric execution estimate ${forecast.seconds}s (serial chain ${forecast.serial}s, independent pool ${forecast.independent}s, before job setup and reporting)`;
+		if (forecast.seconds >= 60) process.stderr.write(`::warning::${label}\n`);
+		summary(label);
+	}
 	const results = await runLanes(
 		list,
 		dir,
 		root,
-		Number(arg(args, "jobs", String(availableParallelism()))),
+		jobs,
 		(run) => laneFor(run)?.turbo === true,
-		args.includes("--parallel-workspace"),
+		parallelWorkspace,
 		(run) => laneFor(run)?.seconds ?? 0,
 	);
 	writeFileSync(

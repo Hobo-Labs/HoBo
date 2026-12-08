@@ -20,6 +20,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   An unreadable base keeps the full fallback. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
   Reporter routing starts when the workflow starts. Publication still requires the validation result.
+  After checkpoint verification, Fabric reports the execution estimate for the actual lane list.
+  It accounts for the serial chain, the workspace batch, and the independent worker pool and
+  warns when the estimate alone reaches one minute. Runner setup and reporting add time.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge groups retain 40 minutes within their 45-minute queue deadline. Runs 48128680996 and
   48129601262 reached the previous PR limit while still testing.
