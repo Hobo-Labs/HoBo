@@ -30,7 +30,8 @@
   "dependencies": {
     "@bufbuild/protobuf": "2.12.1",
     "@hobo/ci-core": "workspace:*",
-    "@cloudflare/ci": "0.2.0"
+    "@cloudflare/ci": "0.2.0",
+    "@hobo/core": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20260730.1",

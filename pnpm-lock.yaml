@@ -3143,6 +3143,9 @@ importers:
       '@hobo/ci-core':
         specifier: workspace:*
         version: link:../../../ci/core
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../core/kernel
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 5.20260730.1
