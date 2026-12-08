@@ -85,7 +85,7 @@ jobs:
           if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             base="$(git rev-parse HEAD^1)"
           fi
-          node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..HEAD"
+          node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
           pnpm run test:unit
 
   relay-required-checks:
