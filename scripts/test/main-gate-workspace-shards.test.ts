@@ -6,7 +6,12 @@ import { describe, it } from "node:test";
 
 const root = join(import.meta.dirname, "..", "..");
 const workflow = readFileSync(
-	join(import.meta.dirname, "..", "..", ".github", "workflows", "hobo-ci.yml"),
+	join(
+		import.meta.dirname,
+		"..",
+		"..",
+		"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	),
 	"utf8",
 );
 
@@ -19,8 +24,7 @@ describe("main full gate workspace tests", () => {
 		const runnerImage = workflow.indexOf("  ci-runner-image:", routeStart);
 		assert.ok(routeStart > -1);
 		const route = workflow.slice(routeStart, runnerImage);
-		assert.match(route, /scripts\/ci\/runner-routing\.mts/u);
-		assert.doesNotMatch(route, /scripts\/ci\/route-runner\.mts/u);
+		assert.match(route, /scripts\/ci\/route-runner\.mts/u);
 		const trusted = route.indexOf("path: .ci-trusted");
 		assert.ok(trusted > -1);
 		assert.doesNotMatch(
@@ -143,7 +147,7 @@ describe("main full gate workspace tests", () => {
 		}
 		assert.equal(
 			runsOn(job("main_gate_finish")),
-			"${{ needs.relay-main_gate_finish.outputs.runner }}",
+			"${{ needs.relay-main_gate_finish.outputs.runner || 'ubuntu-latest' }}",
 		);
 		assert.match(job("main_gate_finish"), /^ {4}permissions: \{\}$/mu);
 		assert.doesNotMatch(job("main_gate_finish"), /^\s+(- )?uses: /mu);

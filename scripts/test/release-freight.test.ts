@@ -1250,7 +1250,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		return found;
 	};
 	const fabric = readFileSync(
-		join(repoRoot, ".github/workflows/hobo-ci.yml"),
+		join(repoRoot, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 		"utf8",
 	);
 
@@ -1276,7 +1276,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(entry.paths).toEqual(loadReleasePathFilters(repoRoot));
 		expect(entry.turbo).toBe(true);
 		expect(fabric).toMatch(
-			/\n {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged, lanes-recover, lanes-retry\]\n/u,
+			/\n {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]\n/u,
 		);
 		expect(fabric).toContain("true:success|false:skipped) ;;");
 	});

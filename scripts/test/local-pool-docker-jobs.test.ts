@@ -2,11 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	LANE_BUCKET_FILE,
-	relayOnly,
-	relayRunsOn,
-} from "../checks/lint-actions.ts";
+import { LANE_BUCKET_FILE, relayRunsOn } from "../checks/lint-actions.ts";
 import { LANE_DIR, loadLanes, relayRequest } from "../ci/ci-lanes.mts";
 import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
 
@@ -19,8 +15,6 @@ const SHELL_SCRIPT =
 	/(?:^|[\s"'])((?:scripts|packages|\.github)\/[\w./-]+\.sh)\b/gmu;
 
 const DOCKER_OPTIONAL = {
-	"hobo-ci.yml#main-gate-plan":
-		"its Docker steps run only when HOBO_CI_PNPM_STORE_MOUNTED=1, which only the isolated-worker daemon sets",
 	"lanes#dev-cold-loop-gate":
 		"without the worker image it isolates the network with sudo unshare --net instead of docker run",
 } satisfies Readonly<Record<string, string>>;
@@ -90,12 +84,7 @@ function relayOf(job: WorkflowJob): string | undefined {
 function hostedRelayImage(relay: WorkflowJob | undefined): string | undefined {
 	if (relay === undefined || !/^ {4}uses: relayrunner\//mu.test(relay.body))
 		return undefined;
-	return (
-		/^ {6}github: (ubuntu-[\w.-]+)$/mu.exec(relay.body)?.[1] ??
-		(relayOnly(relay.workflow) && !/^ {4}with:/mu.test(relay.body)
-			? "relayrunner-default"
-			: undefined)
-	);
+	return /^ {6}github: (ubuntu-[\w.-]+)$/mu.exec(relay.body)?.[1];
 }
 
 function expanded(text: string, seen = new Set<string>()): string {
@@ -217,7 +206,7 @@ describe("local pool and Docker-dependent jobs", () => {
 		}
 	});
 
-	it("runs every Docker-dependent job, and every fixed-label job that attests or holds an OIDC token, on a RelayRunner relay runner, never the Docker-less local pool", () => {
+	it("runs every Docker-dependent job, and every fixed-label job that attests or holds an OIDC token, on a GitHub-hosted relay runner, never the Docker-less local pool", () => {
 		const guarded = allJobs.filter(
 			(job) =>
 				!/^ {4}uses: /mu.test(job.body) &&

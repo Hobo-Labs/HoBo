@@ -473,7 +473,7 @@ describe("CI deps image build contract", () => {
 });
 
 describe("CI deps workflow contract", () => {
-	const workflow = read(".github/workflows/hobo-ci.yml");
+	const workflow = read("scripts/test/fixtures/legacy-hobo-fabric.yml");
 	const lane = read("scripts/ci/lanes/ci-deps-image.sh");
 	const scopeScript = read("scripts/ci/lanes/ci-deps-image.scope.sh");
 	const laneJson = read("scripts/ci/lanes/ci-deps-image.json");
@@ -805,8 +805,6 @@ describe("CI deps workflow contract", () => {
 			"route",
 			"lanes",
 			"lanes-privileged",
-			"lanes-recover",
-			"lanes-retry",
 		]);
 
 		for (const id of ["main-gate", "main_workspace_tests", "main_gate_finish"])

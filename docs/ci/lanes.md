@@ -10,8 +10,7 @@ tags: [hobo, ci, lanes, performance]
 Every check a pull request or merge group needs is a **lane**: `scripts/ci/lanes/<id>.sh`
 plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gates them.
 
-- **Plan** (`ci-lanes.mts plan`, in the `route` job, whose root checkout is the whole tree with
-  full history so the planner, the lane files and the base are all there): drops lanes for other events, lanes whose `paths` no changed
+- **Plan** (`ci-lanes.mts plan`): drops lanes for other events, lanes whose `paths` no changed
   file matches, lanes a verified signed local run covers (`jobs`), and lanes whose optional
   `<id>.scope.sh` exits 78. A scope script runs before any bucket exists, with node but no
   `node_modules`; it may print `shards=[…]` to choose shards. With no known base every lane is
@@ -22,11 +21,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   instead of stacking serial Turbo lanes. The plan warns about any bucket still over budget, which names a lane that is too
   slow on its own. Standard buckets hold `contents: read` and `packages: read`; a lane that
   needs more goes into one extra privileged job whose permissions are the widest each such lane
-  asked for. Each bucket's plan records a `relay` request (`github: ubuntu-latest` for a lane
-  that sets `needs.docker`, `os: linux` otherwise), but every relay in `hobo-ci.yml`,
-  `lane-bucket.yml` and `merge-queue-reaper.yml` sends RelayRunner no inputs, and its dashboard
-  defaults ([runner order](runner-order.md)) pick the provider; a gate job runs on its relay's runner with no
-  fallback label. `lint:actions` enforces both. Standard buckets keep
+  asked for. Each bucket carries the `relay` request its job sends RelayRunner: a bucket with a
+  lane that sets `needs.docker` asks for `github: ubuntu-latest`, the rest for `os: linux` with a
+  `github: ubuntu-latest` fallback (see [runner order](runner-order.md)). Standard buckets keep
   Docker and Docker-free lanes apart when possible. At the bucket cap, if no compatible bucket
   fits the target, the planner uses the lowest-cost bucket even when runner classes differ.
   The reusable `.github/workflows/lane-bucket.yml` pairs `relay-lane` with `lane`, so each bucket
@@ -50,15 +47,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   job log instead of being cut off at the pipe buffer.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
-- **Recover** (`lanes-recover`, `lanes-retry`): when `lanes` fails, `scripts/ci/lanes-recover.mts`
-  reads the run's `lanes-<bucket>` artifacts. Buckets that never uploaded results (a runner that
-  died before or during the run, such as a provider runner handed over from a cancelled job) run
-  once more through `lane-bucket.yml` on a fresh relay pick. A bucket that reported a failed lane is
-  not retried, and its failure stands. `pr-gate` and its relay need both jobs, so the gate waits
-  for the retry before it reports.
 - **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
   fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
-  when any of its lanes fails), or every failed bucket was recovered by `lanes-retry`, then reports its own result under the required check names the
+  when any of its lanes fails), then reports its own result under the required check names the
   lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
   `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`). It runs on `!cancelled()`, not `always()`: a run that a newer push cancels skips its gate instead of queuing it on a runner, which would hold the run's concurrency group and leave the newer run pending. `Main full gate (finish)` uses the same guard.
 
@@ -100,3 +91,10 @@ passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
 only here: any changed file matching the `release-contract` lane's `paths` selects all
 of them, and the `release-contract` lane keeps only the live OCI image contract
 against the images it builds.
+
+## Validation runner recovery
+
+For a pull request or merge group, CI asks RelayRunner for a fresh runner once
+when GitHub reports that the validation job failed without starting any steps.
+The retry runs the same validation steps on the same commit. A failed check,
+cancelled job, or missing job record fails the gate unless validation succeeded.

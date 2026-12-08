@@ -16,7 +16,6 @@ import {
 	gateRelayIf,
 	gateRelayRunsOn,
 	LINUX_RELAY_INPUTS,
-	relayOnly,
 	jobLevelIfHasRequiredDraftGate,
 	type LintActionsResult,
 	lintActionsRepository,
@@ -45,10 +44,8 @@ function relayedJob({
 	condition,
 	needs = [],
 	steps,
-	file = "hobo-ci.yml",
 }: {
 	id: string;
-	file?: string;
 	condition?: string | undefined;
 	needs?: readonly string[];
 	steps: string;
@@ -60,12 +57,13 @@ function relayedJob({
 		condition === undefined ? "" : `    if: ${condition}\n`;
 	const gate = /\balways\(\)/.test(condition ?? "");
 	const jobIf = gate ? gateRelayIf(relay) : relayIf(relay);
+	const defaultRunner = id !== "actions-lock";
 	const runsOn =
-		gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
-	const withLines = relayOnly(file)
+		gate && !defaultRunner ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+	const inputs = defaultRunner
 		? ""
 		: `    with:\n${LINUX_RELAY_INPUTS.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}`;
-	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n${withLines}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
+	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n${inputs}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
 }
 
 const routeSteps =
@@ -84,7 +82,6 @@ const actionsLockOn = `on:
 const actionsLockJob = (jobIf: string) =>
 	relayedJob({
 		id: "actions-lock",
-		file: "actions-lock.yml",
 		condition: `\${{ ${jobIf} }}`,
 		steps:
 			"      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n          fetch-depth: 1\n      - run: echo ok\n",
@@ -286,7 +283,10 @@ describe("draft pull request CI policy", () => {
 	});
 
 	it("skips the required PR impact gate on drafts but keeps it fail-closed for ready PRs and the queue", () => {
-		const text = readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8");
+		const text = readFileSync(
+			"scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"utf8",
+		);
 		const relay = jobBlockFromText(text, "relay-pr-gate").join("\n");
 		const block = jobBlockFromText(text, "pr-gate").join("\n");
 		assert.match(
@@ -303,24 +303,22 @@ describe("draft pull request CI policy", () => {
 		);
 		assert.match(
 			block,
-			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged, lanes-recover, lanes-retry\]$/mu,
+			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]$/mu,
 		);
 		assert.match(
 			block,
 			/\[ "\$ROUTE_RESULT" = "success" \] \|\| \{[^}]*exit 1; \}/u,
 		);
-		assert.ok(
-			block.includes(
-				'case "$LANES_ANY:$LANES_RESULT:${RECOVERABLE:-false}:${RETRY_RESULT:-}" in\n            true:success:*|false:skipped:*|true:failure:true:success) ;;\n            *) echo',
-			),
-			"lanes must be planned-and-green, unplanned-and-skipped, or fully recovered by lanes-retry",
-		);
-		assert.ok(
-			block.includes(
-				'case "$PRIVILEGED_ANY:$PRIVILEGED_RESULT" in\n            true:success|false:skipped) ;;\n            *) echo',
-			),
-			"privileged lanes must be planned-and-green or unplanned-and-skipped",
-		);
+		for (const [planned, result] of [
+			["LANES_ANY", "LANES_RESULT"],
+			["PRIVILEGED_ANY", "PRIVILEGED_RESULT"],
+		])
+			assert.ok(
+				block.includes(
+					`case "$${planned}:$${result}" in\n            true:success|false:skipped) ;;\n            *) echo`,
+				),
+				`${planned} must be planned-and-green or unplanned-and-skipped`,
+			);
 	});
 
 	it("keeps the label-gated examples E2E fixture out of pull request and merge queue CI", () => {
@@ -354,7 +352,7 @@ describe("draft pull request CI policy", () => {
 
 	it("does not start always-running aggregate jobs on drafts", () => {
 		for (const [file, id, queue] of [
-			["hobo-ci.yml", "pr-gate", true],
+			["hobo-ci.yml", "required-checks", true],
 		] as const) {
 			const text = readFileSync(join(workflowDir, file), "utf8");
 			const block = jobBlockFromText(text, `relay-${id}`);

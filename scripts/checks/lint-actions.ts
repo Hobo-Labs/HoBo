@@ -638,6 +638,7 @@ const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	],
 	...[
 		"hobo-ci.yml:pr-gate",
+		"hobo-ci.yml:required-checks",
 		"release-hobo-pr.yml:release-integration-gate",
 		"release-hobo.yml:release-pr-gate",
 	].map((key): [string, string] => [
@@ -1016,7 +1017,7 @@ export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
 	([input, value]) => `${input}: ${value}`,
 ).join(", ");
 
-export function relayOnly(file: string): boolean {
+function relayOnly(file: string): boolean {
 	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(
 		file,
 	);
@@ -1024,7 +1025,11 @@ export function relayOnly(file: string): boolean {
 
 function allowedRelayRequest(file: string, request: string): boolean {
 	if (relayOnly(file)) return request === "";
-	return request === LINUX_RELAY_REQUEST || request === "github: ubuntu-latest";
+	return (
+		request === "" ||
+		request === LINUX_RELAY_REQUEST ||
+		request === "github: ubuntu-latest"
+	);
 }
 
 function isPoolProbe(

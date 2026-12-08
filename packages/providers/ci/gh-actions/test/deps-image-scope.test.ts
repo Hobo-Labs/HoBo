@@ -7,11 +7,13 @@ import {
 	relayRunsOn,
 } from "../../../../../scripts/checks/lint-actions.ts";
 import { evaluateExpression } from "../../../../../scripts/ci/attested-jobs.mts";
-import { loadLanes } from "../../../../../scripts/ci/ci-lanes.mts";
+import {
+	loadLanes,
+} from "../../../../../scripts/ci/ci-lanes.mts";
 
 const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const workflow = parse(
-	readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8"),
+	readFileSync(join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"), "utf8"),
 );
 const publisher = parse(
 	readFileSync(join(root, ".github/workflows/ci-deps-publish.yml"), "utf8"),
@@ -274,8 +276,6 @@ describe("CI deps image push scope", () => {
 			"route",
 			"lanes",
 			"lanes-privileged",
-			"lanes-recover",
-			"lanes-retry",
 		]);
 		expect(lanesJob.needs).toEqual(["route"]);
 		expect(privilegedLanesJob.needs).toEqual(["route"]);

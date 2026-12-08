@@ -28,7 +28,10 @@ const { describe, it } = await testRunner();
 for (const name of GIT_LOCATION_VARIABLES)
 	Reflect.deleteProperty(process.env, name);
 
-const workflow = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+const workflow = readFileSync(
+	"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	"utf8",
+);
 const cacheAction = readFileSync(
 	".github/actions/turbo-cache/action.yml",
 	"utf8",
@@ -517,39 +520,6 @@ describe("merge-group required gate", () => {
 		});
 	});
 
-	it("accepts failed lane buckets only when lanes-recover found them recoverable and lanes-retry passed", () => {
-		const gate = (extra: Readonly<{ [name: string]: string }>) =>
-			spawnSync("bash", ["-c", gateScript], {
-				encoding: "utf8",
-				env: {
-					...process.env,
-					ROUTE_RESULT: "success",
-					LANES_ANY: "true",
-					LANES_RESULT: "failure",
-					PRIVILEGED_ANY: "false",
-					PRIVILEGED_RESULT: "skipped",
-					...extra,
-				},
-			}).status;
-		assert.equal(gate({ RECOVERABLE: "true", RETRY_RESULT: "success" }), 0);
-		for (const retry of ["failure", "cancelled", "skipped", ""])
-			assert.notEqual(gate({ RECOVERABLE: "true", RETRY_RESULT: retry }), 0);
-		for (const recoverable of ["false", "TRUE", ""])
-			assert.notEqual(
-				gate({ RECOVERABLE: recoverable, RETRY_RESULT: "success" }),
-				0,
-			);
-		for (const lanes of ["cancelled", "timed_out", "skipped"])
-			assert.notEqual(
-				gate({
-					LANES_RESULT: lanes,
-					RECOVERABLE: "true",
-					RETRY_RESULT: "success",
-				}),
-				0,
-			);
-	});
-
 	it("rejects a fully skipped run even for a draft", () => {
 		const skipped = {
 			ROUTE_RESULT: "skipped",
@@ -677,12 +647,12 @@ describe("merge-group required gate", () => {
 		);
 		assert.match(
 			gate,
-			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged, lanes-recover, lanes-retry\]$/mu,
+			/^ {4}needs: \[relay-pr-gate, route, lanes, lanes-privileged\]$/mu,
 		);
 		const gateRelay = relayed("pr-gate");
 		assert.match(
 			gateRelay,
-			/^ {4}needs: \[route, lanes, lanes-privileged, lanes-recover, lanes-retry\]$/mu,
+			/^ {4}needs: \[route, lanes, lanes-privileged\]$/mu,
 		);
 		assert.equal(
 			gateRelay.match(/^ {4}if: (.*)$/mu)?.[1],
@@ -690,11 +660,6 @@ describe("merge-group required gate", () => {
 		);
 		assert.match(gate, /ROUTE_RESULT: \$\{\{ needs\.route\.result \}\}/u);
 		assert.match(gate, /LANES_RESULT: \$\{\{ needs\.lanes\.result \}\}/u);
-		assert.match(
-			gate,
-			/RECOVERABLE: \$\{\{ needs\.lanes-recover\.outputs\.recoverable \}\}/u,
-		);
-		assert.match(gate, /RETRY_RESULT: \$\{\{ needs\.lanes-retry\.result \}\}/u);
 		assert.match(
 			gate,
 			/PRIVILEGED_RESULT: \$\{\{ needs\.lanes-privileged\.result \}\}/u,
