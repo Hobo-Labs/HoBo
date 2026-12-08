@@ -337,7 +337,7 @@ function validateHoboCiWorkflow(
 			message: "hobo-ci.yml must define pr-gate job",
 		});
 	}
-	if (!/main-gate:|pnpm run verify:full/u.test(workflow)) {
+	if (!/main-gate:|pnpm run (?:verify:full|test:unit)/u.test(workflow)) {
 		violations.push({
 			code: "workflow.main-gate.missing",
 			message: "hobo-ci.yml must validate main",

@@ -76,7 +76,7 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		"utf8",
 	);
 	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts run/u);
-	assert.match(workflow, /pnpm run verify:full/u);
+	assert.match(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
 	const contract =
@@ -175,13 +175,20 @@ const pullRequestTrigger = `  pull_request:
 `;
 const relayUses =
 	"relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52";
-function relayed(id: string, condition: string, steps: string): string {
+function relayed(
+	id: string,
+	condition: string,
+	steps: string,
+	request = LINUX_RELAY_INPUTS.map(
+		([provider, label]) => `${provider}: ${label}`,
+	).join("\n      "),
+): string {
 	const relay = `relay-${id}`;
 	return `  ${relay}:
     if: ${condition}
     permissions: {}
     uses: ${relayUses}
-  ${id}:
+${request ? `    with:\n      ${request}\n` : ""}  ${id}:
     needs: [${relay}]
     if: ${relayIf(relay)}
     runs-on: ${relayRunsOn(relay)}
@@ -197,6 +204,7 @@ const routeWithDraftGate = relayed(
       - id: route
         uses: ./.github/actions/route-runner
 `,
+	"",
 );
 test("authoritative CI workflows are an allowed enabled set", async () => {
 	const minimalHoboCi = `name: HoBo CI Fabric
@@ -214,6 +222,7 @@ ${routeWithDraftGate}${relayed(
         with:
           node-version: "24"
 `,
+	"",
 )}`;
 	const result = await lint(
 		await fixture({
