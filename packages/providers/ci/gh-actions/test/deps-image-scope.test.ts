@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
-	HOSTED_RELAY_LABELS,
 	relayIf,
 	relayRunsOn,
 } from "../../../../../scripts/checks/lint-actions.ts";
@@ -222,17 +221,14 @@ describe("CI deps image push scope", () => {
 					],
 				),
 			);
-		expect(relayLabels("", "ubuntu-latest")).toEqual(
-			Object.fromEntries(
-				HOSTED_RELAY_LABELS.map(([provider, label]) => [
-					provider,
-					provider === "github" ? label : "",
-				]),
-			),
-		);
-		expect(relayLabels("linux", "")).toEqual(
-			Object.fromEntries(HOSTED_RELAY_LABELS),
-		);
+		expect(relayLabels("", "ubuntu-latest")).toEqual({
+			os: "",
+			github: "ubuntu-latest",
+		});
+		expect(relayLabels("linux", "")).toEqual({
+			os: "linux",
+			github: "ubuntu-latest",
+		});
 		for (const caller of [lanesJob, privilegedLanesJob])
 			expect(caller.with["relay-github"]).toMatch(
 				/^\$\{\{ .*\.relay\.github \|\| '' \}\}$/u,
