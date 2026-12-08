@@ -523,7 +523,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `.github/actions/`, the action pins, the job-scope CI inputs (pins, submodules, runner image, root
   `vitest.config.*`), root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `turbo.json`,
   `mise.*`, `.npmrc`, `.node-version` and `tsconfig*.json`, every workspace-wide input `affected-lanes.mts`
-  knows, and the workspace closure (from package manifests) of the seven packages the job builds plus
+  knows, and the workspace closure (from package manifests) of the six packages the job builds plus
   every package, file or directory a skill file or a reached shell script names. Relative imports of
   reached code are followed; a package-relative name such as `src/github.ts` counts when a reached
   package holds it and otherwise widens to the nearest existing directory. An empty diff, a missing
@@ -532,14 +532,14 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   merge group when `pr-fabric-green` is `true`; `pr-gate` accepts a skipped run only in those two
   cases. A skipped plan (a signed local run) leaves the output empty, so the job runs. The job is not
   an attestation-covered job: a local run would need Java and TLC. Its build step uses
-  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. The lane has three shards. Each builds and
+  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. It no longer builds `@hobo/cli`: since the skill runners leave package tests to workspace-tests, only those runners (in mutation runs, where they build it themselves) read the CLI. On an unbuilt worktree all 79 skills passed with no build except nine, and those nine passed once the six remaining packages were built. Without `@hobo/cli` the step is 55 Turbo tasks instead of 141; built cold (`--force --no-cache`, median of three on a 4-vCPU container) that is 34.5 s of wall and 33.9 s of CPU instead of 102.7 s and 95.9 s, and with a warm cache it restores 86 fewer task outputs. The lane has three shards. Each builds and
   runs `pnpm run verify:state-machines -- "--jobs=$(nproc)" "--shard=${SHARD}/${SHARD_TOTAL}"` from
   `LANE_SHARD` and `LANE_SHARDS`, which checks every third skill of the sorted list, up to that many at
   a time, each in its own scratch and Java temporary directory, and reports them in sorted order. As one
   job the 79 skills took 628 seconds at the median and 822 at p90, past the 480-second lane budget; in
   three shards the slowest, which holds `verify-ci-pool-routing` (386 seconds alone), takes about 407.
   The scope script also writes the selected skills: the sorted skills whose own files or walk (without
-  the seven built packages) reach a changed path. It selects `all` when the diff is empty, touches a
+  the six built packages) reach a changed path. It selects `all` when the diff is empty, touches a
   driver, a workflow or root input, an all-lane input, or a path no single skill accounts for. With a
   selection it prints `shards=[0..n-1]` for at most one shard per skill, and each shard passes the
   selection to the verifier. Over 30 `main` commits, 16 selected 2 to 42 of the 79 skills and 14 ran all.
@@ -887,7 +887,8 @@ head, live remote base, local signature and event coverage first. The statuses
 are separate from Actions job checks and do not by themselves satisfy the
 current required checks or a merge queue's generated commit. The runbook below
 documents installation, status names and the no-Docker partial result.
-`scripts/test/local-attest.test.ts` exercises the CLI-to-`gh` contract with a
+`scripts/test/local-attest.test.ts` and its `local-attest-signoff*.test.ts`
+siblings exercise the CLI-to-`gh` contract with a
 local executable and git remotes, including failed publication and stale or
 partial evidence. `scripts/test/fleet-signoff.test.ts` exercises the fleet
 selection and fallback execution. These TypeScript changes add no Protobuf or
@@ -1022,6 +1023,21 @@ skips the second. A file is `node:test`-style when it imports `node:test` (`isNo
 else it imports. The script used to hand the whole directory to `node --test`, which cannot load a
 Vitest-style file, so it reported one failure per such file (25 of them) on any tree and nobody could
 use it as a gate.
+
+The slowest scripts tests are kept cheap by sharing work, not by dropping cases (median of three
+`node --test` runs of the file alone, user plus system CPU, on a 4-vCPU container):
+
+- `lint-actions-runner.test.ts` lints its 49 fixtures in process through `lintActionsRepository`
+  (with `HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY=1` for the call, and an exception counted as the
+  CLI's exit 1) instead of starting `lint-actions.ts` once per fixture; it still runs the CLI on
+  the repository twice. 43.7 s of CPU and 54.3 s of wall became 2.4 s and 4.2 s.
+- `check-package-boundaries.test.ts` runs the boundary scan once and its four tests read the same
+  report: 31.6 s of CPU and 38.7 s of wall became 8.1 s and 11.2 s.
+- `local-attest.test.ts` held 114 tests in one file, and its `local gh-signoff` suite alone took about
+  100 s, so the shard that drew it (shard 3 of 4, with `fleet-signoff.test.ts`) was the lane's slowest.
+  The suite now lives in `local-attest-signoff.test.ts` and `local-attest-signoff-git.test.ts`, which
+  hash to shards 0 and 1, with the shared fixtures in `support/local-attest-fixtures.ts`. The same
+  114 tests under `--test-concurrency=4`: 86.6 s of wall became 55.4 s, CPU unchanged (96.4 s and 92.4 s).
 
 No workflow and no commit hook runs that lane. CI names single files instead: `hobo-ci.yml` runs a
 few `node:test` files with `node --import tsx --test`, `release-hobo.yml` runs its Vitest-style files
