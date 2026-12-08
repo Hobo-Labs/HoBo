@@ -119,11 +119,6 @@ export interface RivetWebSocketMapperOptions<
 	readonly definition: BindleForAlchemy<Entrypoint, Requirements>;
 	readonly sourceFence: AlchemySourceFence;
 	readonly resourceTypes: readonly string[];
-	/**
-	 * Host attestation for the Alchemy program effect and its captured environment.
-	 * The verifier must authenticate the supplied effect and digest each time it
-	 * is called; returning true without doing so does not establish that proof.
-	 */
 	readonly runtimeProgram: AlchemyRuntimeEffectProof;
 	readonly verifyBinding: (input: {
 		readonly claim: AlchemySourceClaim;
