@@ -72,6 +72,11 @@ export function unroutedWorkflows(
 			.filter(
 				({ text }) =>
 					!text.includes(ROUTE_MARKER) &&
+					!(
+						/^\s*uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@/mu.test(
+							text,
+						) && /^\s*os:\s*linux\s*$/mu.test(text)
+					) &&
 					!labels.some((label) => text.includes(label)),
 			)
 			.map(({ path }) => path),
