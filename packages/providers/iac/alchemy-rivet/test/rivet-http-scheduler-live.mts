@@ -160,15 +160,16 @@ const application = createRivetHttpSchedulerApplication({
 		}
 		if (request.url.includes("cron")) {
 			const weekly = request.url.includes("weekly");
+			const stepped = request.url.includes("stepped");
 			const impossible = request.url.includes("impossible");
-			const cron = await wit.cron({
-				scheduleId: weekly ? "weekly" : impossible ? "impossible" : "daily",
-				expr: weekly
-					? `0 ${calendarHour} * * 1`
-					: impossible
-						? "0 3 30 2 *"
-						: "0 3 * * *",
-			});
+			let schedule = { scheduleId: "daily", expr: "0 3 * * *" };
+			if (weekly)
+				schedule = { scheduleId: "weekly", expr: `0 ${calendarHour} * * 1` };
+			else if (stepped)
+				schedule = { scheduleId: "stepped", expr: `0 ${calendarHour} * * */2` };
+			else if (impossible)
+				schedule = { scheduleId: "impossible", expr: "0 3 30 2 *" };
+			const cron = await wit.cron(schedule);
 			return Response.json(
 				cron.tag === "ok" ? { tag: cron.tag, deduped: cron.val.deduped } : cron,
 			);
@@ -390,6 +391,11 @@ for (let attempt = 1; ; attempt++) {
 		if (weekly.tag !== "ok" || weekly.deduped)
 			throw new Error(
 				`application weekday registration failed: ${JSON.stringify(weekly)}`,
+			);
+		const stepped = await (await web.fetch("/cron-stepped")).json();
+		if (stepped.tag !== "ok" || stepped.deduped)
+			throw new Error(
+				`application stepped weekday failed: ${JSON.stringify(stepped)}`,
 			);
 		const impossible = await (await web.fetch("/cron-impossible")).json();
 		if (impossible.tag !== "denied" || impossible.val !== "unsupported")

@@ -52,10 +52,26 @@ function nextCalendarFire(
 	}
 	throw new Error("calendar fire not found within bound");
 }
+function nextCalendarStep(now: number, step: number, weekday: boolean): number {
+	const date = new Date(now);
+	const todayAtHour = Date.UTC(
+		date.getUTCFullYear(),
+		date.getUTCMonth(),
+		date.getUTCDate(),
+		calendarHour,
+	);
+	for (let offset = 0; offset < 40; offset++) {
+		const candidate = todayAtHour + offset * 86_400_000;
+		const next = new Date(candidate);
+		const value = weekday ? next.getUTCDay() : next.getUTCDate() - 1;
+		if (candidate > now && value % step === 0) return candidate;
+	}
+	throw new Error("stepped calendar fire not found within bound");
+}
 const scheduler = createRivetSchedulerActor({
 	actorName: "scheduler",
 	semanticDigest: `sha256:${"a".repeat(64)}`,
-	maxSchedules: 9,
+	maxSchedules: 47,
 	maxInFlight: 8,
 	authorize: () => true,
 	verifyFire: () => true,
@@ -258,6 +274,33 @@ for (let attempt = 1; ; attempt++) {
 							calendar.weekday,
 							calendar.month,
 						)
+				)
+					throw new Error(`native cron ${name} scheduled the wrong UTC day`);
+			}
+		}
+		for (const [kind, limit] of [
+			["month", 31],
+			["week", 7],
+		] as const) {
+			for (let step = 1; step <= limit; step++) {
+				const weekday = kind === "week";
+				const name = `${kind}-step-${step}`;
+				const expression = weekday
+					? `0 ${calendarHour} * * */${step}`
+					: `0 ${calendarHour} */${step} * *`;
+				const before = Date.now();
+				const result = await schedulerPort.cron(parseScheduleId(name), {
+					expression,
+				});
+				const after = Date.now();
+				if (result.tag !== "ok")
+					throw new Error(
+						`native cron ${name} failed: ${JSON.stringify(result)}`,
+					);
+				const actual = Date.parse(result.val.nextFireAt);
+				if (
+					actual !== nextCalendarStep(before, step, weekday) &&
+					actual !== nextCalendarStep(after, step, weekday)
 				)
 					throw new Error(`native cron ${name} scheduled the wrong UTC day`);
 			}

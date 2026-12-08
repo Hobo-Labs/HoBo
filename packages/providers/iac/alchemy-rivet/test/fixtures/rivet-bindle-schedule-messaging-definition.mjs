@@ -29,6 +29,7 @@ const expiry = Number(process.env.HOBO_TEST_TOPIC_EXPIRY);
 if (!Number.isSafeInteger(expiry))
 	throw new Error("test operation expiry is missing");
 const digest = `sha256:${"d".repeat(64)}`;
+const calendarHour = (new Date().getUTCHours() + 12) % 24;
 const includeExternal = process.env.HOBO_TEST_EXTERNAL === "1";
 export const bus = createRivetDurableTopicBusActor({
 	actorName: "events",
@@ -77,9 +78,10 @@ export const clock = createRivetSchedulerActor({
 	maxInFlight: 2,
 	authorize: ({ actorKey }) => actorKey[0] === "tenant-a",
 	verifyFire: () => true,
-	onFire: (_context, id) => {
-		if (id !== "nightly") throw new Error("incorrect scheduled delivery");
-		process.stdout.write("rivet-bindle-schedule-fired\n");
+	onFire: (_context, id, fire) => {
+		if (fire.name !== `hobo:${id}`)
+			throw new Error("incorrect scheduled delivery");
+		if (id === "nightly") process.stdout.write("rivet-bindle-schedule-fired\n");
 	},
 });
 let queueClient;
@@ -281,8 +283,12 @@ export const composition = createRivetBindleMessagingApplication({
 			const cron = await schedules
 				.scheduler("clock")
 				.cron({ scheduleId: "daily", expr: "0 3 * * *" });
+			const stepped = await schedules
+				.scheduler("clock")
+				.cron({ scheduleId: "stepped", expr: `0 ${calendarHour} * * */2` });
 			const response = {
 				cronTag: cron.tag,
+				steppedTag: stepped.tag,
 				scheduleTag: scheduled.tag,
 				jobTag: submitted.tag,
 				queueTag: enqueued.tag,

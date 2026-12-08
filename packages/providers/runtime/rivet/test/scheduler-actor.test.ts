@@ -217,7 +217,7 @@ it("does not dispatch cron expressions outside the supported UTC subset", async 
 	}
 });
 
-it("accepts bounded numeric calendar days and rejects ambiguous or invalid days", async () => {
+it("accepts bounded calendar fields and rejects ambiguous or invalid days", async () => {
 	const f = fixture({ limit: 8 });
 	try {
 		for (const [index, expression] of [
@@ -226,6 +226,8 @@ it("accepts bounded numeric calendar days and rejects ambiguous or invalid days"
 			"0 3 * * 0",
 			"0 3 * * 6",
 			"0 3 29 2 *",
+			"0 3 */2 * *",
+			"0 3 * * */2",
 		].entries()) {
 			expect(
 				await f.actions.cron(f.context, {
@@ -241,6 +243,11 @@ it("accepts bounded numeric calendar days and rejects ambiguous or invalid days"
 			"0 3 15 * 1",
 			"0 3 30 2 *",
 			"0 3 31 4 *",
+			"0 3 */32 * *",
+			"0 3 * * */8",
+			"0 3 */0 * *",
+			"0 3 * * */0",
+			"0 3 */2 * 1",
 		].entries()) {
 			expect(
 				await f.actions.cron(f.context, {
@@ -249,7 +256,29 @@ it("accepts bounded numeric calendar days and rejects ambiguous or invalid days"
 				}),
 			).toEqual({ tag: "denied", val: "unsupported" });
 		}
-		expect(f.cron.set).toHaveBeenCalledTimes(5);
+		expect(f.cron.set).toHaveBeenCalledTimes(7);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("accepts every bounded step in either calendar field", async () => {
+	const f = fixture({ limit: 40 });
+	try {
+		for (let step = 1; step <= 31; step++) {
+			const result = await f.actions.cron(f.context, {
+				scheduleId: `month-step-${step}`,
+				expression: `0 3 */${step} * *`,
+			});
+			expect(result.tag, `day step ${step}`).toBe("ok");
+		}
+		for (let step = 1; step <= 7; step++) {
+			const result = await f.actions.cron(f.context, {
+				scheduleId: `week-step-${step}`,
+				expression: `0 3 * * */${step}`,
+			});
+			expect(result.tag, `weekday step ${step}`).toBe("ok");
+		}
 	} finally {
 		f.sqlite.close();
 	}

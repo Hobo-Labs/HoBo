@@ -11,9 +11,11 @@ contains no independent actor implementation or persistent service.
 attested Rivet durable actor. The host binds the scheduler client and reconciles
 uncertain registrations before retrying. Recurring intervals must be at least
 five seconds. Cron expressions use UTC and accept numeric, wildcard, or
-wildcard-step minute, hour, and month fields. A numeric day-of-month (`1`–`31`)
-or weekday (`0`–`6`, Sunday through Saturday) can be used when the other day
-field is `*`; impossible dates are denied. Explicit
+wildcard-step minute, hour, and month fields. A day-of-month (`1`–`31`) or
+weekday (`0`–`6`, Sunday through Saturday) can be numeric or use `*/N` when
+the other day field is `*`. Steps range from 1 to 31 for the day-of-month
+and 1 to 7 for the weekday, starting at 1 and 0 respectively; impossible
+dates are denied. Explicit
 start times, jitter, and other cron expressions are unsupported. Include
 actor execution and storage in the pricing model: individual scheduling calls
 do not perform budget admission.
