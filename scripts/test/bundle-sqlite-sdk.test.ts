@@ -44,6 +44,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 		"fleet-core",
 		"economics-backend-routing",
 		"data-eventstore-sqlite",
+		"data-node-sqlite",
 		"runtime-core",
 		"runtime-wit",
 	];
@@ -107,6 +108,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 								name:
 									name === "core" ||
 									name === "fleet-core" ||
+									name === "data-node-sqlite" ||
 									name === "runtime-wit"
 										? `@hobo-labs/${name}`
 										: raw.name,
@@ -114,7 +116,11 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 							};
 			delete manifest.scripts;
 			delete manifest.devDependencies;
-			if (name === "fleet-core" || name === "economics-backend-routing") {
+			if (
+				name === "fleet-core" ||
+				name === "data-node-sqlite" ||
+				name === "economics-backend-routing"
+			) {
 				manifest.dependencies["@hobo/core"] = `npm:@hobo-labs/core@${version}`;
 			}
 			if (name === "economics-backend-routing") {
@@ -261,6 +267,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 					"--registry",
 					`http://127.0.0.1:${address.port}`,
 					tarball("@hobo-labs/data-eventstore-sqlite"),
+					tarball("@hobo-labs/data-node-sqlite"),
 					tarball("@hobo/economics-backend-routing"),
 					tarball("@hobo-labs/runtime-core"),
 					tarball("@types/node"),
@@ -274,6 +281,7 @@ it("packs SQLite and runtime SDKs with shared identity and usable declarations",
 					"-e",
 					`
 				import assert from "node:assert/strict";
+				import "@hobo-labs/data-node-sqlite/install";
 				import * as sqlite from "@hobo-labs/data-eventstore-sqlite";
 				import * as runtime from "@hobo-labs/runtime-core";
 				assert(Array.isArray(runtime.listTrainables()));
@@ -403,6 +411,10 @@ it("rejects SQLite bundle dependency drift", async () => {
 						name: "@hobo/data-eventstore-sqlite",
 						exports: {
 							".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+							"./connection": {
+								types: "./dist/connection.d.ts",
+								default: "./dist/connection.js",
+							},
 						},
 						dependencies: {
 							"@hobo/core": "workspace:*",
@@ -412,6 +424,25 @@ it("rejects SQLite bundle dependency drift", async () => {
 					temp,
 				),
 			/unsupported dependency unexpected-package/,
+		);
+		assert.throws(
+			() =>
+				prepareSqliteSdkManifest(
+					{
+						name: "@hobo/data-eventstore-sqlite",
+						exports: {
+							".": { types: "./dist/index.d.ts", default: "./dist/index.js" },
+							"./connection": {
+								types: "./dist/connection.d.ts",
+								default: "./dist/connection.js",
+							},
+							"./journal": { default: "./dist/journal.js" },
+						},
+						dependencies: {},
+					},
+					temp,
+				),
+			/unsupported export map/,
 		);
 	} finally {
 		await rm(temp, { recursive: true, force: true });

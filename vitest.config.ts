@@ -36,6 +36,9 @@ export default defineConfig({
       fileURLToPath(
         new URL("./test/setup/isolate-hobo-home.ts", import.meta.url),
       ),
+      fileURLToPath(
+        new URL("./test/setup/install-sqlite-provider.ts", import.meta.url),
+      ),
     ],
     // What a bare root run must not collect.
     //

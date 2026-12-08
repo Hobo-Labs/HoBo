@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "@hobo/data-node-sqlite/install";
 import { networkMinterFactories } from "@hobo/fleet-connectivity";
 import {
 	connectAuthorityBus,
