@@ -12,6 +12,10 @@ models=(
   packages/economics/broker/model/check-catalog-pricing.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
   scripts/checks/durable-topic-model.ts
   packages/runtime/core/model/check-topic-policy.mts
   packages/runtime/core/model/check-bindle-queue-host.mts

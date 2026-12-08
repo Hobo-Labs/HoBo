@@ -119,3 +119,5 @@ administration and gives the application only the scoped records port. Workerd
 tests cover the document contract, batch rollback, lost responses and
 initialization. The bounded initialization, batch and verifier models assume D1
 batch atomicity and do not prove the behavior of Cloudflare's service.
+
+The sharded pricing CI lane runs the D1 queue and document models and their mutation checks.
