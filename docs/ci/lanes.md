@@ -22,16 +22,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   slow on its own. Standard buckets hold `contents: read` and `packages: read`; a lane that
   needs more goes into one extra privileged job whose permissions are the widest each such lane
   asked for. Each bucket carries the `relay` request its job sends RelayRunner: a bucket with a
-  lane that sets `needs.docker` asks for `github: ubuntu-latest`, the rest for `os: linux`, which
-  `lane-bucket.yml` sends as the named providers with `ubuntu-latest` as overflow when they are
-  unavailable (see [runner order](runner-order.md)).
-  Standard buckets prefer to keep Docker and Docker-free lanes apart so Docker-free work can run on
-  those providers. Once the bucket cap is reached and no same-class bucket can fit a lane within
-  the target, the planner uses the lowest-cost bucket even when the runner classes differ. The reusable `.github/workflows/lane-bucket.yml` pairs `relay-lane` with `lane`, so each bucket
+  lane that sets `needs.docker` asks for `github: ubuntu-latest`, the rest for `os: linux` with a
+  `github: ubuntu-latest` fallback (see [runner order](runner-order.md)). Standard buckets keep
+  Docker and Docker-free lanes apart when possible. At the bucket cap, if no compatible bucket
+  fits the target, the planner uses the lowest-cost bucket even when runner classes differ.
+  The reusable `.github/workflows/lane-bucket.yml` pairs `relay-lane` with `lane`, so each bucket
   job runs on the label its own relay answered (see [runner order](runner-order.md)); `hobo-ci.yml`
   calls it once per planned bucket, and `lanes-privileged` has its own `relay-lanes-privileged`.
-  The provider ledger reads runs of workflow files that name a metered runner, including the
-  Actions lock and Pricing workflows.
+  The provider ledger reads runs whose workflows request Linux through RelayRunner or name a
+  metered runner. This includes the Actions lock and Pricing workflows.
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
   checkout, preflight, store restore and install, at the 75th percentile of recent successful runs,
   and its `notes` name the runs; a lane whose old job never did its work in those runs keeps an

@@ -148,14 +148,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
-      monkci: monkci-ubuntu-24.04-2
-      runloft: runloft-ubuntu-24.04
-      warpbuild: warp-ubuntu-latest-x64-2x
+      os: linux
       github: ubuntu-latest
 
   aws-emulator:
@@ -199,14 +192,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      blacksmith: blacksmith-2vcpu-ubuntu-2404
-      depot: depot-ubuntu-24.04
-      starsling: starsling-ubuntu-24.04-2
-      latchkey: latchkey-small
-      groundbox: groundbox-2vcpu
-      monkci: monkci-ubuntu-24.04-2
-      runloft: runloft-ubuntu-24.04
-      warpbuild: warp-ubuntu-latest-x64-2x
+      os: linux
       github: ubuntu-latest
 
   pricing-models:

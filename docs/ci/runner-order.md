@@ -129,14 +129,7 @@ relay-aws-emulator:
   permissions: {}
   uses: relayrunner/actions/.github/workflows/relay.yml@<sha>
   with:
-    blacksmith: blacksmith-2vcpu-ubuntu-2404
-    depot: depot-ubuntu-24.04
-    starsling: starsling-ubuntu-24.04-2
-    latchkey: latchkey-small
-    groundbox: groundbox-2vcpu
-    monkci: monkci-ubuntu-24.04-2
-    runloft: runloft-ubuntu-24.04
-    warpbuild: warp-ubuntu-latest-x64-2x
+    os: linux
     github: ubuntu-latest
 aws-emulator:
   needs: [relay-aws-emulator]
@@ -146,23 +139,21 @@ aws-emulator:
 
 - The relay carries the job's own `needs` and `if`; the job runs once its
   relay succeeds, on the label the relay answered.
-- A relay names the hosted providers a Linux job may use, one input each
-  (`HOSTED_RELAY_LABELS` in `scripts/checks/lint-actions.ts`), at the size
-  the relay picked for a bare `os: linux` request. The runner order in the
-  RelayRunner dashboard (Router) decides among them; any provider not named
-  is never used. A bare `os: linux` let the Router hand every job to
-  whichever provider led its order: from 2026-12-07 20:47Z that was Celesto
-  (`celesto-standard`), which had a few runners for dozens of jobs, and its
-  overflow "move" failed each waiting job with no steps on a
-  `relayrunner-move-<id>` runner, so every PR went red. Jobs that build or run containers,
-  publish with npm OIDC trusted publishing or otherwise need a GitHub-hosted
-  machine request `github: ubuntu-latest` instead.
-- GitHub-hosted `ubuntu-latest` is the last entry of `HOSTED_RELAY_LABELS`, so
-  a relay still routes when every named provider is past its spending limit:
-  on 2026-12-07 at 22:31Z Groundbox, StarSling, Latchkey, Blacksmith and Depot
-  all were, and RelayRunner answered "couldn't route" for every relay. Linux
-  jobs can also use the organization’s existing Monk CI, Runloft and WarpBuild
-  pools under their RelayRunner spending caps.
+- A Linux relay asks for `os: linux` with `github: ubuntu-latest` as its
+  fallback (`LINUX_RELAY_INPUTS` in `scripts/checks/lint-actions.ts`). The
+  runner order in the RelayRunner dashboard (Router) picks the provider and
+  its size, skipping any step past its spend cap or marked "Skip for now",
+  and GitHub-hosted takes the job only when no earlier step can. Never name
+  provider labels in a relay: a named label shuts out every provider not
+  named. From 2026-12-07 22:00Z (#3654) to 2026-12-08 relays named only
+  Blacksmith, Depot, StarSling, Latchkey and Groundbox; once those were past
+  their caps, every job queued for GitHub-hosted (about 20 concurrent, a
+  median 18-minute wait) while Monk CI, Runloft, Boat and WarpBuild had
+  budget. Keep a provider that fails jobs, as Celesto's overflow "move" did
+  on 2026-12-07, out of the order in the dashboard, not in workflow files.
+- Jobs that build or run containers, publish with npm OIDC trusted
+  publishing or otherwise need a GitHub-hosted machine request
+  `github: ubuntu-latest` alone.
 - The Router order must start with a runner type that can take the job:
   on 2026-12-05 an order that led with a provider with no credit left
   refused every Linux relay job before it started.
@@ -173,8 +164,7 @@ aws-emulator:
   per planned bucket. The bucket's `relay` field from
   `scripts/ci/ci-lanes.mts` fills the relay's `os` or `github` input:
   `github: ubuntu-latest` for a bucket with a Docker lane, `os: linux` for
-  the rest. `lane-bucket.yml` turns `os: linux` into the named hosted
-  providers.
+  the rest, with `github: ubuntu-latest` as the fallback.
 - The pool probes in `fleet-probe.yml` and the probe job in
   `provider-ledger.yml` are the exception: each asks for the pool label it
   probes, because the job exists only to show that pool picks jobs up. Their
