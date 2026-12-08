@@ -70,12 +70,14 @@ Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 The PR impact gate publishes the tested merge commit and tree after a successful
 same-repository PR validation. On merge groups it looks up that record using the
 resolver and policy from the common ancestor of the queue base and `origin/main`.
-After the checkout verifies the recorded tree and ancestry, workspace tests,
-scripts tests, and state-machine verification use the delta from the tested PR
-tree when it narrows the group diff. An identical tree skips those three lanes.
-The merge-group validation lane and other checks continue to use the merge-group
-base. A missing or unverifiable record keeps the usual planning path. The gate
-logs planning and execution times.
+The lookup also finds per-lane checkpoints attached to successful runs. After
+planning against the merge-group base, the gate can reuse scripts, workspace,
+and state-machine lanes individually when all planned shards passed in the PR
+run. Reuse requires an identical tested tree and base tree, a matching hosted
+runner image and Node version, and workflow and CI code matching the trusted
+base. A workspace checkpoint uses the affected scope on both events. Missing
+or mismatched records leave the merge-group plan in place. The merge-group
+validation lane always executes.
 
 State-machine verification resolves generated workspace imports to their
 checked-in source before builds. A cold runner can therefore select the same
@@ -91,13 +93,20 @@ avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
 restoring it and 19 seconds installing. All lane processes share the Turbo
 task cache, and trusted jobs can restore archives keyed by OS, architecture,
 toolchain lock, and dependency lock. Main seeds those task archives.
-The verified PR tree is the gate's durable validation checkpoint. The lane
-report records outcomes after execution. A stopped run has no independent
-per-lane or per-shard resume record, so a rerun relies on the task cache and
-eligible tested-tree evidence.
+The lane report records outcomes after execution. Only complete passing lanes
+from successful same-repository PR runs receive durable checkpoints. An
+interrupted run can still reuse successful native Turbo task results.
 
 Fabric runs state-machine verification once per gate and dispatches individual
 skills to its worker pool. Reusable bucket callers retain separate shards.
+Fabric runs one workspace build for the test dependencies of all selected
+shards. After that build succeeds, the shards run concurrently with separate
+scratch directories under one runner worker budget. Other Turbo lanes wait for
+the batch, and graphs that require non-build predecessor tasks retain the
+serial execution path.
+The shared build uses the normal Turbo task cache. The parallel test commands
+use `--only` to consume that build directly. They obtain reuse through
+verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
