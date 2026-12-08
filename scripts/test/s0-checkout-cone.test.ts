@@ -15,6 +15,7 @@ import {
 	assertConeCoversPaths,
 	coneCoversPath,
 	PINS_FETCH_REQUIRED_FILES,
+	pnpmPatchFiles,
 	splitSparseCheckoutPaths,
 	TS_AUTOCODE_PNPM_PREPARE_REQUIRED,
 } from "../lib/release-sparse-cone.mts";
@@ -137,6 +138,15 @@ describe("Main full gate S0 sparse checkout", () => {
 			...PINS_FETCH_REQUIRED_FILES,
 			...TS_AUTOCODE_PNPM_PREPARE_REQUIRED,
 		]);
+	});
+
+	it("checks out every pnpm patch file root install applies", () => {
+		const patches = pnpmPatchFiles(root);
+		expect(patches.length).toBeGreaterThan(0);
+		for (const patch of patches) {
+			expect(existsSync(join(root, patch)), patch).toBe(true);
+		}
+		assertConeCoversPaths("main-gate-s0-patches", s0SparseCones(root), patches);
 	});
 
 	it("would have failed job 127191339479 without the pin cone + pins:fetch", () => {
