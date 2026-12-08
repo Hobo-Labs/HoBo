@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { type JobPort, parseJobSubmitRequest } from "@hobo/core/job";
 import type * as Wit from "@hobo/runtime-wit/job";
 import { synchronousResult } from "./synchronous-result.js";
+import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 
 export interface JobWitHost {
 	readonly submit: typeof Wit.submit;
@@ -29,7 +30,7 @@ export function createJobWitHost(
 		timeoutMs > 60_000
 	)
 		throw new RangeError("invalid job host limits");
-	let active = 0;
+	const boundary = createTimedOperationBoundary(maxInFlight, timeoutMs);
 	let revoked = false;
 	let quarantined = false;
 	const permitted = (id: string) => {
@@ -60,62 +61,53 @@ export function createJobWitHost(
 			}
 			const id = input.attemptId;
 			if (!permitted(id)) return { tag: "rejected", val: "unauthorized" };
-			if (active >= maxInFlight) return { tag: "rejected", val: "capacity" };
 			const digest = createHash("sha256").update(input.payload).digest("hex");
-			active++;
-			const completion = Promise.resolve()
-				.then(() =>
-					permitted(id)
-						? invoke(input)
-						: { status: "rejected" as const, code: "unauthorized" as const },
-				)
-				.then(
-					(outcome): Wit.SubmitOutcome => {
-						try {
-							if (
-								!permitted(id) ||
-								createHash("sha256").update(input.payload).digest("hex") !==
-									digest
-							)
+			return boundary.run<Wit.SubmitOutcome>(
+				{ tag: "rejected", val: "capacity" },
+				unknown(id),
+				() =>
+					Promise.resolve(
+						permitted(id)
+							? invoke(input)
+							: { status: "rejected" as const, code: "unauthorized" as const },
+					).then(
+						(outcome): Wit.SubmitOutcome => {
+							try {
+								if (
+									!permitted(id) ||
+									createHash("sha256").update(input.payload).digest("hex") !==
+										digest
+								)
+									return unknown(id);
+								if (
+									outcome.status === "rejected" &&
+									[
+										"invalid-argument",
+										"unauthorized",
+										"capacity",
+										"unavailable",
+									].includes(outcome.code)
+								)
+									return { tag: "rejected", val: outcome.code };
+								if (
+									outcome.status !== "accepted" ||
+									outcome.attemptId !== id ||
+									typeof outcome.receipt !== "string" ||
+									outcome.receipt.length < 1 ||
+									outcome.receipt.length > 256
+								)
+									return unknown(id);
+								return {
+									tag: "accepted",
+									val: { attemptId: id, receipt: outcome.receipt },
+								};
+							} catch {
 								return unknown(id);
-							if (
-								outcome.status === "rejected" &&
-								[
-									"invalid-argument",
-									"unauthorized",
-									"capacity",
-									"unavailable",
-								].includes(outcome.code)
-							)
-								return { tag: "rejected", val: outcome.code };
-							if (
-								outcome.status !== "accepted" ||
-								outcome.attemptId !== id ||
-								typeof outcome.receipt !== "string" ||
-								outcome.receipt.length < 1 ||
-								outcome.receipt.length > 256
-							)
-								return unknown(id);
-							return {
-								tag: "accepted",
-								val: { attemptId: id, receipt: outcome.receipt },
-							};
-						} catch {
-							return unknown(id);
-						}
-					},
-					() => unknown(id),
-				)
-				.finally(() => {
-					active--;
-				});
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			const deadline = new Promise<Wit.SubmitOutcome>((resolve) => {
-				timer = setTimeout(() => resolve(unknown(id)), timeoutMs);
-			});
-			const result = await Promise.race([completion, deadline]);
-			if (timer !== undefined) clearTimeout(timer);
-			return result;
+							}
+						},
+						() => unknown(id),
+					),
+			);
 		},
 		revoke() {
 			revoked = true;

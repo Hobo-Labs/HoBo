@@ -15,6 +15,7 @@ import {
 import type * as Wit from "@hobo/runtime-wit/durable-messaging";
 import {
 	type AsyncComponentLifecycle,
+	isAsyncComponentHostRevoked,
 	registerAsyncComponentHost,
 	revokeAsyncComponentHost,
 	startAsyncComponent,
@@ -23,6 +24,8 @@ import { synchronousResult } from "./synchronous-result.js";
 
 const intrinsicApply = Reflect.apply;
 const intrinsicArrayMap = Array.prototype.map;
+const intrinsicSchedule = setTimeout;
+const intrinsicCancel = clearTimeout;
 function mapArray<T, U>(
 	items: readonly T[],
 	mapper: (value: T, index: number) => U,
@@ -1208,7 +1211,8 @@ export function createDurableMessagingWitHost(
 			? limits(portField(port, "limits"))
 			: metadata.claim.limits;
 	const metadataCurrent = () =>
-		metadata === undefined || portMetadataVerified(metadata);
+		!isAsyncComponentHostRevoked(host) &&
+		(metadata === undefined || portMetadataVerified(metadata));
 	const guardedOutcome = <T>(
 		op: DurableMessagingOperation,
 		run: () => Promise<unknown>,
@@ -1232,27 +1236,45 @@ export function createDurableMessagingWitHost(
 			(!lifecycle.startPending ||
 				performance.now() < lifecycle.startDeadline) &&
 			performance.now() < deadline;
-		const work = Promise.resolve()
-			.then(() => {
+		return new Promise<T>((resolve, reject) => {
+			let timer: ReturnType<typeof intrinsicSchedule>;
+			try {
+				timer = intrinsicSchedule(() => {
+					expired = true;
+					reject(new Error("durable_messaging.host_timeout"));
+				}, timeoutMs);
+			} catch (error) {
+				lifecycle.active--;
+				reject(error);
+				return;
+			}
+			const finish = () => {
+				lifecycle.active--;
+				try {
+					intrinsicCancel(timer);
+				} catch {}
+			};
+			if (!alive()) {
+				expired = true;
+				finish();
+				reject(new Error("durable_messaging.host_timeout"));
+				return;
+			}
+			const work = Promise.resolve().then(() => {
 				if (!alive()) throw new Error("durable_messaging.host_timeout");
 				return run(alive);
-			})
-			.finally(() => {
-				lifecycle.active--;
 			});
-		const inTime = work.then((value) => {
-			if (!alive()) throw new Error("durable_messaging.host_timeout");
-			return value;
-		});
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const timeout = new Promise<never>((_resolve, reject) => {
-			timer = setTimeout(() => {
-				expired = true;
-				reject(new Error("durable_messaging.host_timeout"));
-			}, timeoutMs);
-		});
-		return Promise.race([inTime, timeout]).finally(() => {
-			if (timer !== undefined) clearTimeout(timer);
+			void work.then(
+				(value) => {
+					finish();
+					if (!alive()) reject(new Error("durable_messaging.host_timeout"));
+					else resolve(value);
+				},
+				(error: unknown) => {
+					finish();
+					reject(error);
+				},
+			);
 		});
 	};
 	const original = {
