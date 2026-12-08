@@ -113,6 +113,10 @@ describe("CD read API — routes", () => {
 			campId: "stg-1",
 			current: { setId: "set-1" },
 			observation: { status: "RECONCILE_STATUS_CONVERGED", fenceToken: "7" },
+			drift: {
+				resources: [{ resource: "api", fields: ["image"] }],
+				proposedDiff: [{ resource: "api", fields: ["image"] }],
+			},
 		});
 		const missing = await api.handle(
 			get("/v1/cd/camps/ghost/status"),
