@@ -34,6 +34,7 @@ export const CANCEL_POLL_SECONDS = 10;
 export const PROBE_REFRESH_SECONDS = 5 * 60;
 export const SWEEP_WINDOW_SECONDS = 5 * 60;
 export const SWEEP_GATE_RUNS = 30;
+export const SKIPPED_REQUEST_RUN_TITLE = "Fabric request without reroute sweep";
 
 const asList = (value: JsonValue | undefined): readonly JsonValue[] =>
 	Array.isArray(value) ? value : [];
@@ -126,7 +127,9 @@ export function sweepsThisWindow(
 		const run = asObject(entry);
 		const id = asNumber(run?.id);
 		const createdAtMs = Date.parse(asText(run?.created_at) ?? "");
-		return id === undefined || !Number.isFinite(createdAtMs)
+		return id === undefined ||
+			!Number.isFinite(createdAtMs) ||
+			run?.display_title === SKIPPED_REQUEST_RUN_TITLE
 			? []
 			: [{ id, createdAtMs, conclusion: asText(run?.conclusion) }];
 	});
