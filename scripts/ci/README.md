@@ -562,6 +562,10 @@ The GitHub Pages provider reads the actual build state while the release
 verification probe independently requires an authenticated, completed build
 of the current Pages branch head. Queued or building releases remain pending
 without requesting another build, and missing credentials fail verification.
+After convergence, each Pages channel uses a 12-second verification window.
+It requires at least two successful authenticated observations, polled at
+five-second intervals, and fails qualification if a sampled probe fails.
+The 14-minute progress deadline still covers slow GitHub build convergence.
 
 If GitHub temporarily reports an older completed build after a new build is
 requested, the provider can request another build on each reconciliation until
