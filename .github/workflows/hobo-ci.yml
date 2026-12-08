@@ -753,6 +753,7 @@ jobs:
         examples
         external
         packages
+        patches
         scripts
         test
         tools

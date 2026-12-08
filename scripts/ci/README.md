@@ -274,6 +274,11 @@ minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
 run unless `dry-run` is false.
 
+The stranded-run sweep also starts when HoBo CI Fabric completes or when
+a merge-group run is requested. An event-triggered sweep skips its five-minute
+window after an earlier eligible run in that window succeeds. Scheduled and
+manually dispatched runs still sweep regardless of the event history.
+
 ## Fleet service release images
 
 `push-release-service-image.mts` publishes the HoBo Fleet service images
@@ -347,6 +352,12 @@ The composite materialize step wraps `materialize-ghcr-deps-layer.mts` in a shel
 (capped at 1140s, below the 20-minute job limit). The script logs stage transitions
 and 30s heartbeats (`deps materialize stage=…` / `heartbeat`) so a stall names the
 active step; concurrent trunk `docker pull` calls serialize on a host pull lock.
+
+Every sparse cone that runs root `pnpm install` (S0 `S0_SPARSE_PATHS`, `RELEASE_SPARSE_PATHS`,
+`RELEASE_PAGES_SPARSE_PATHS`, `TS_AUTOCODE_SPARSE_PATHS`) includes the `patches` cone, because
+root `package.json` `pnpm.patchedDependencies` points there and pnpm fails with `ENOENT` on a
+missing patch file. `pnpmPatchFiles` in `scripts/lib/release-sparse-cone.mts` reads those paths for
+the cone contracts.
 
 Pages release sparse checkout lists directory cones only in `RELEASE_PAGES_SPARSE_PATHS`
 (including `src` for the gh-pages deps checkout-key path and `examples` for
