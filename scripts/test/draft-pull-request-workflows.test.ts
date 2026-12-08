@@ -15,8 +15,8 @@ import {
 	draftGateEntryJobs,
 	gateRelayIf,
 	gateRelayRunsOn,
-	LINUX_RELAY_INPUTS,
 	jobLevelIfHasRequiredDraftGate,
+	LINUX_RELAY_INPUTS,
 	type LintActionsResult,
 	lintActionsRepository,
 	normalizeDraftIfExpression,
@@ -44,11 +44,13 @@ function relayedJob({
 	condition,
 	needs = [],
 	steps,
+	relayOnly = true,
 }: {
 	id: string;
 	condition?: string | undefined;
 	needs?: readonly string[];
 	steps: string;
+	relayOnly?: boolean;
 }): string {
 	const relay = `relay-${id}`;
 	const relayNeeds =
@@ -57,8 +59,12 @@ function relayedJob({
 		condition === undefined ? "" : `    if: ${condition}\n`;
 	const gate = /\balways\(\)/.test(condition ?? "");
 	const jobIf = gate ? gateRelayIf(relay) : relayIf(relay);
-	const runsOn = gate ? gateRelayRunsOn(relay) : relayRunsOn(relay);
-	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n    with:\n${LINUX_RELAY_INPUTS.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
+	const runsOn =
+		gate && !relayOnly ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+	const inputs = relayOnly
+		? ""
+		: `    with:\n${LINUX_RELAY_INPUTS.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}`;
+	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n${inputs}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
 }
 
 const routeSteps =
@@ -77,6 +83,7 @@ const actionsLockOn = `on:
 const actionsLockJob = (jobIf: string) =>
 	relayedJob({
 		id: "actions-lock",
+		relayOnly: false,
 		condition: `\${{ ${jobIf} }}`,
 		steps:
 			"      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n          fetch-depth: 1\n      - run: echo ok\n",

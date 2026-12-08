@@ -57,9 +57,7 @@ function relayed(name: string): string {
 		gate
 			? `    if: \${{ !cancelled() && needs.${relay}.result != 'skipped' }}`
 			: `    if: \${{ !cancelled() && needs.${relay}.result == 'success' }}`,
-		gate
-			? `    runs-on: \${{ needs.${relay}.outputs.runner || 'ubuntu-latest' }}`
-			: `    runs-on: \${{ needs.${relay}.outputs.runner }}`,
+		`    runs-on: \${{ needs.${relay}.outputs.runner }}`,
 	])
 		assert.ok(
 			routed.split("\n").includes(line),

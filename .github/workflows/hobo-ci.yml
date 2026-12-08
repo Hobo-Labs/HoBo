@@ -102,18 +102,8 @@ jobs:
         with:
           persist-credentials: false
           clean: false
-          fetch-depth: 1
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            .github/actions/route-runner
-            .hobo/ci.json
-            scripts/ci/runner-routing.mts
-            .github/actions/ci-runner-preflight/merge-group-live.mts
-            .github/actions/ci-runner-preflight/merge-group-live.sh
-            .github/workflows/hobo-ci.yml
-            scripts/ci/attestation.mts
-            scripts/ci/verify-attestation.mts
-            scripts/ci/merge-queue-reuse.mts
+          fetch-depth: 0
+          filter: blob:none
       - name: Stop when the merge group left the queue
         if: github.event_name == 'merge_group'
         env:
