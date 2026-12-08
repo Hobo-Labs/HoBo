@@ -1141,14 +1141,15 @@ describe("PR batch routing", () => {
 		}
 	});
 
-	it("prevents routed jobs with always-style conditions from starting after route failure", () => {
-		const workflow = readFileSync(
-			join(root, ".github/workflows/hobo-ci.yml"),
-			"utf8",
-		);
+	const legacyFabric = readFileSync(
+		join(import.meta.dirname, "fixtures/legacy-hobo-fabric.yml"),
+		"utf8",
+	);
+
+	it("prevents legacy batch jobs from starting after route failure", () => {
 		for (const job of ["lanes", "lanes-privileged"]) {
 			const body =
-				workflow
+				legacyFabric
 					.split(`\n  ${job}:\n`)[1]
 					?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ?? "";
 			assert.match(
@@ -1158,7 +1159,7 @@ describe("PR batch routing", () => {
 			);
 		}
 		const gate =
-			workflow
+			legacyFabric
 				.split("\n  pr-gate:\n")[1]
 				?.split(/\n {2}[A-Za-z0-9_-]+:\n/u)[0] ?? "";
 		assert.match(
@@ -1167,12 +1168,15 @@ describe("PR batch routing", () => {
 		);
 	});
 
-	it("checks out the exact workflow bytes for both batch scopes", () => {
-		for (const name of ["hobo-ci.yml", "release-hobo.yml"]) {
-			const source = readFileSync(
-				join(root, ".github/workflows", name),
-				"utf8",
-			);
+	it("checks out the exact workflow bytes for legacy Fabric and release batch scopes", () => {
+		const release = readFileSync(
+			join(root, ".github/workflows/release-hobo.yml"),
+			"utf8",
+		);
+		for (const [name, source] of [
+			["hobo-ci.yml", legacyFabric],
+			["release-hobo.yml", release],
+		] as const) {
 			const route =
 				source.split("\n  route:")[1]?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ?? "";
 			assert.ok(
@@ -1180,5 +1184,28 @@ describe("PR batch routing", () => {
 				name,
 			);
 		}
+	});
+
+	it("starts consolidated validation only after its relay succeeds and reports validation failure", () => {
+		const workflow = readFileSync(
+			join(root, ".github/workflows/hobo-ci.yml"),
+			"utf8",
+		);
+		const validate =
+			workflow
+				.split("\n  validate:\n")[1]
+				?.split("\n  relay-required-checks:\n")[0] ?? "";
+		assert.match(
+			validate,
+			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-validate\.result == 'success' \}\}$/mu,
+		);
+		const report = workflow.split("\n  required-checks:\n")[1] ?? "";
+		assert.match(report, /^ {4}needs: \[relay-required-checks, validate\]$/mu);
+		assert.match(report, /GATE: \$\{\{ needs\.validate\.result \}\}/u);
+		assert.match(
+			report,
+			/conclusion=failure\n[^\n]*\[ "\$GATE" = success \] && conclusion=success/u,
+		);
+		assert.match(report, /\[ "\$conclusion" = success \]/u);
 	});
 });

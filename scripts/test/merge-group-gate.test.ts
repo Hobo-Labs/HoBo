@@ -64,7 +64,7 @@ function relayed(name: string): string {
 	])
 		assert.ok(
 			routed.split("\n").includes(line),
-			`${name} must run on its relay's runner, and a gate even when the relay fails`,
+			`${name} must use its relay's runner and the correct gate condition`,
 		);
 	return relayJob;
 }

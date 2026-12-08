@@ -237,24 +237,24 @@ describe("base-controlled attestation verification", () => {
 		});
 	}
 
-	it("keeps routing checkouts scoped and cleans up the trusted base on reused runners", () => {
+	it("plans checks from one full-history checkout in the validation job", () => {
 		const doc = workflowDocument(
-			readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8"),
+			readFileSync(".github/workflows/hobo-ci.yml", "utf8"),
 		);
-		const route = asObject(asObject(doc.jobs)?.route);
-		const steps = asList(route?.steps)?.map(asObject) ?? [];
+		const validation = asObject(asObject(doc.jobs)?.validate);
+		const steps = asList(validation?.steps)?.map(asObject) ?? [];
 		const checkouts = steps.filter((step) =>
 			asText(step?.uses)?.startsWith("actions/checkout@"),
 		);
-		assert.equal(checkouts.length, 2);
-		const root = asObject(checkouts[0]?.with);
-		assert.equal(root?.["fetch-depth"], 1);
-		assert.match(
-			asText(root?.["sparse-checkout"]) ?? "",
-			/\.github\/actions\/route-runner/u,
+		assert.equal(checkouts.length, 1);
+		const checkout = asObject(checkouts[0]?.with);
+		assert.equal(checkout?.["fetch-depth"], 0);
+		assert.equal(checkout?.["sparse-checkout"], undefined);
+		assert.ok(
+			steps.some((step) =>
+				asText(step?.run)?.includes("scripts/ci/ci-lanes.mts plan"),
+			),
 		);
-		assert.equal(asObject(checkouts[1]?.with)?.path, ".ci-trusted");
-		assert.equal(steps.at(-1)?.run, "rm -rf .ci-trusted");
 	});
 
 	it("decides PR Fabric reuse beside the checked-out base action, never from the candidate's copy", () => {
