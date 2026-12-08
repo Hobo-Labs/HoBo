@@ -1,4 +1,3 @@
-import type { DatabaseSync } from "node:sqlite";
 import { create, fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import {
 	type FailedJob,
@@ -28,6 +27,7 @@ import {
 	type InsightRun,
 	ranSteps,
 } from "@hobo/ci-core/insights";
+import type { SqliteConnection } from "@hobo/core/sqlite";
 import { z } from "zod";
 import { type GithubTransport, rerunWorkflowJob } from "./github.js";
 import { runnerStepKey } from "./runner-order-catalog.js";
@@ -303,7 +303,7 @@ const CountRow = z.object({
 const ChangeCount = z.union([z.number(), z.bigint()]).transform(Number);
 
 export class SqliteRetryLedger implements RetryLedger {
-	constructor(private readonly db: DatabaseSync) {
+	constructor(private readonly db: SqliteConnection) {
 		this.db.exec(LEDGER_SCHEMA);
 	}
 
