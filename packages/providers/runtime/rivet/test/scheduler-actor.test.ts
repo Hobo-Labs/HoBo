@@ -314,6 +314,78 @@ it("accepts canonical weekday names without accepting ambiguous day fields", asy
 	}
 });
 
+it("accepts ascending weekday ranges and rejects ambiguous or reversed ranges", async () => {
+	const f = fixture({ limit: 60 });
+	const names = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+	try {
+		for (let start = 0; start <= 6; start++) {
+			for (let end = start; end <= 6; end++) {
+				for (const [kind, range] of [
+					["numeric", `${start}-${end}`],
+					["named", `${names[start]}-${names[end]}`],
+				] as const) {
+					const result = await f.actions.cron(f.context, {
+						scheduleId: `${kind}-${start}-${end}`,
+						expression: `0 3 * * ${range}`,
+					});
+					expect(result.tag, range).toBe("ok");
+					expect(result).toMatchObject({
+						val: { expression: `0 3 * * ${range}` },
+					});
+					expect(f.cron.set).toHaveBeenLastCalledWith(
+						expect.objectContaining({
+							expression: `0 3 * * ${start}-${end}`,
+						}),
+					);
+				}
+			}
+		}
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "named-1-5",
+				expression: "0 3 * * MON-FRI",
+			}),
+		).toMatchObject({
+			tag: "ok",
+			val: { deduped: true, expression: "0 3 * * MON-FRI" },
+		});
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "named-1-5",
+				expression: "0 3 * * 1-5",
+			}),
+		).toEqual({ tag: "denied", val: "conflict" });
+		const nativeJob = f.jobs.get("hobo:named-1-5");
+		if (!nativeJob || nativeJob.kind !== "cron")
+			throw new Error("missing cron job");
+		f.jobs.set("hobo:named-1-5", { ...nativeJob, expression: "0 3 * * 0-6" });
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "named-1-5",
+				expression: "0 3 * * MON-FRI",
+			}),
+		).toEqual({ tag: "unknown", val: "named-1-5" });
+		for (const [index, expression] of [
+			"0 3 * * 6-0",
+			"0 3 * * SAT-SUN",
+			"0 3 * * 0-7",
+			"0 3 * * MON-5",
+			"0 3 * * 1-FRI",
+			"0 3 1 * MON-FRI",
+		].entries()) {
+			expect(
+				await f.actions.cron(f.context, {
+					scheduleId: `invalid-range-${index}`,
+					expression,
+				}),
+			).toEqual({ tag: "denied", val: "unsupported" });
+		}
+		expect(f.cron.set).toHaveBeenCalledTimes(56);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
 it("accepts every bounded step in either calendar field", async () => {
 	const f = fixture({ limit: 40 });
 	try {

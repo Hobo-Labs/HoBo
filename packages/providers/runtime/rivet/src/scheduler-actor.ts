@@ -12,6 +12,7 @@ import { db, type RawAccess } from "rivetkit/db";
 import { synchronousResult } from "./synchronous-result.js";
 
 const schedulerBindings = new WeakMap<object, object>();
+const WEEKDAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
 
 export type RivetSchedulerBinding = ReturnType<
 	typeof createRivetSchedulerActor
@@ -49,19 +50,37 @@ function supportedCron(expression: string): boolean {
 		!Number.isInteger(day) ||
 		!Number.isInteger(month) ||
 		day <= (month === 2 ? 29 : [4, 6, 9, 11].includes(month) ? 30 : 31);
+	const weekday = fields[4] ?? "";
+	const range =
+		/^(?:([0-6])-([0-6])|(SUN|MON|TUE|WED|THU|FRI|SAT)-(SUN|MON|TUE|WED|THU|FRI|SAT))$/u.exec(
+			weekday,
+		);
+	const ascendingRange =
+		range !== null &&
+		(range[1] !== undefined
+			? Number(range[1]) <= Number(range[2])
+			: WEEKDAYS.indexOf(range[3] ?? "") <= WEEKDAYS.indexOf(range[4] ?? ""));
 	return (
 		fields.length === 5 &&
 		field(fields[0], 0, 59) &&
 		field(fields[1], 0, 23) &&
 		field(fields[2], 1, 31) &&
 		field(fields[3], 1, 12) &&
-		(field(fields[4], 0, 6) ||
-			["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].includes(
-				fields[4] ?? "",
-			)) &&
+		(field(fields[4], 0, 6) || WEEKDAYS.includes(weekday) || ascendingRange) &&
 		(fields[2] === "*" || fields[4] === "*") &&
 		calendarDateExists
 	);
+}
+
+function translateNamedWeekdayRangeForRivet(expression: string): string {
+	const fields = expression.split(" ");
+	const range =
+		/^(SUN|MON|TUE|WED|THU|FRI|SAT)-(SUN|MON|TUE|WED|THU|FRI|SAT)$/u.exec(
+			fields[4] ?? "",
+		);
+	if (range === null) return expression;
+	fields[4] = `${WEEKDAYS.indexOf(range[1] ?? "")}-${WEEKDAYS.indexOf(range[2] ?? "")}`;
+	return fields.join(" ");
 }
 export interface RivetSchedulerOptions {
 	readonly actorName: string;
@@ -319,6 +338,7 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 		}
 		if (!supportedCron(expression))
 			return { tag: "denied", val: "unsupported" };
+		const nativeExpression = translateNamedWeekdayRangeForRivet(expression);
 		if (!permitted(context, id, "dispatch") || active >= maxInFlight)
 			return { tag: "denied", val: "unavailable" };
 		active++;
@@ -415,7 +435,7 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 				if (!permitted(context, id, "dispatch")) return unknown(id);
 				await context.cron.set({
 					name,
-					expression,
+					expression: nativeExpression,
 					timezone: "UTC",
 					action: "fire",
 					args: [id, semanticDigest],
@@ -425,7 +445,7 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 			}
 			if (
 				job?.kind !== "cron" ||
-				job.expression !== expression ||
+				job.expression !== nativeExpression ||
 				job.timezone !== "UTC" ||
 				job.action !== "fire" ||
 				job.name !== name ||

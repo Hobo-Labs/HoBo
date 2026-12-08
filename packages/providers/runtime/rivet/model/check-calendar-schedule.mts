@@ -105,6 +105,13 @@ try {
 			'input.kind = "week-name" -> input.day \\in 1..6',
 			"NoFalseDenial",
 		],
+		["input.day <= input.step", "input.day <= 7", "BoundedRange"],
+		["input.day <= input.step", "input.day < input.step", "NoFalseDenial"],
+		[
+			'input.kind = "range-mixed" -> FALSE',
+			'input.kind = "range-mixed" -> TRUE',
+			"NoMixedRange",
+		],
 		[
 			'input.kind = "day-step" -> input.step \\in 1..31',
 			'input.kind = "day-step" -> input.step \\in 1..30',
@@ -135,7 +142,13 @@ try {
 			invariant,
 		);
 	}
-	for (const invariant of ["WitnessAccepted", "WitnessDenied"]) {
+	for (const invariant of [
+		"WitnessAccepted",
+		"WitnessDenied",
+		"WitnessRangeAccepted",
+		"WitnessRangeDenied",
+		"WitnessMixedDenied",
+	]) {
 		check(
 			`CalendarSchedule${invariant}`,
 			model,

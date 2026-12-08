@@ -68,10 +68,25 @@ function nextCalendarStep(now: number, step: number, weekday: boolean): number {
 	}
 	throw new Error("stepped calendar fire not found within bound");
 }
+function nextWeekdayRange(now: number, start: number, end: number): number {
+	const date = new Date(now);
+	const todayAtHour = Date.UTC(
+		date.getUTCFullYear(),
+		date.getUTCMonth(),
+		date.getUTCDate(),
+		calendarHour,
+	);
+	for (let offset = 0; offset < 8; offset++) {
+		const candidate = todayAtHour + offset * 86_400_000;
+		const weekday = new Date(candidate).getUTCDay();
+		if (candidate > now && weekday >= start && weekday <= end) return candidate;
+	}
+	throw new Error("weekday range fire not found within bound");
+}
 const scheduler = createRivetSchedulerActor({
 	actorName: "scheduler",
 	semanticDigest: `sha256:${"a".repeat(64)}`,
-	maxSchedules: 54,
+	maxSchedules: 110,
 	maxInFlight: 8,
 	authorize: () => true,
 	verifyFire: () => true,
@@ -332,6 +347,32 @@ for (let attempt = 1; ; attempt++) {
 				actual !== nextCalendarFire(after, day, true)
 			)
 				throw new Error(`native cron ${name} scheduled the wrong UTC day`);
+		}
+		const weekdayNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+		for (let start = 0; start <= 6; start++) {
+			for (let end = start; end <= 6; end++) {
+				for (const [kind, range] of [
+					["numeric", `${start}-${end}`],
+					["named", `${weekdayNames[start]}-${weekdayNames[end]}`],
+				] as const) {
+					const before = Date.now();
+					const result = await schedulerPort.cron(
+						parseScheduleId(`range-${kind}-${start}-${end}`),
+						{ expression: `0 ${calendarHour} * * ${range}` },
+					);
+					const after = Date.now();
+					if (result.tag !== "ok")
+						throw new Error(
+							`native cron ${range} failed: ${JSON.stringify(result)}`,
+						);
+					const actual = Date.parse(result.val.nextFireAt);
+					if (
+						actual !== nextWeekdayRange(before, start, end) &&
+						actual !== nextWeekdayRange(after, start, end)
+					)
+						throw new Error(`native cron ${range} scheduled the wrong UTC day`);
+				}
+			}
 		}
 		const unsupported = await schedulerPort.cron(parseScheduleId("weekday"), {
 			expression: "0 3 * * MONDAY",
