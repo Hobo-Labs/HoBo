@@ -67,8 +67,8 @@ export type RelayRequest =
 	| Readonly<{ os: "linux" }>
 	| Readonly<{ github: "ubuntu-latest" }>;
 
-export function relayRequest(hostedRequired: boolean): RelayRequest {
-	return hostedRequired ? { github: "ubuntu-latest" } : { os: "linux" };
+export function relayRequest(docker: boolean): RelayRequest {
+	return docker ? { github: "ubuntu-latest" } : { os: "linux" };
 }
 
 export type Plan = Readonly<{
@@ -339,7 +339,7 @@ function toBucket(
 		docker: any("docker"),
 		tools_all: any("tools_all"),
 		tools: jobTools(runs),
-		relay: relayRequest(any("docker") || any("browser")),
+		relay: relayRequest(any("docker")),
 		timeout: Math.max(...runs.map(({ lane }) => lane.timeout_minutes)) + 5,
 		seconds: Math.round(bucketCost(runs, cpus)),
 	};
@@ -369,11 +369,7 @@ export function packBuckets(
 		const compatible = candidates.find(
 			({ bucket, cost }) =>
 				cost <= target &&
-				bucket.every(
-					({ lane }) =>
-						(lane.needs.docker || lane.needs.browser) ===
-						(run.lane.needs.docker || run.lane.needs.browser),
-				),
+				bucket.every(({ lane }) => lane.needs.docker === run.lane.needs.docker),
 		);
 		const [cheapest] = candidates;
 		if (compatible) compatible.bucket.push(run);
@@ -608,6 +604,12 @@ function runOne(run: string, dir: string, root: string): Promise<LaneResult> {
 		...laneEnv(process.env, lane),
 		LANE_ID: laneId,
 		LANE_TMP: tmp,
+		JAVA_TOOL_OPTIONS: [
+			process.env.JAVA_TOOL_OPTIONS,
+			`-Djava.io.tmpdir=${tmp}`,
+		]
+			.filter(Boolean)
+			.join(" "),
 		LANE_ARTIFACTS: artifacts,
 	};
 	if (shardSpec !== undefined) {

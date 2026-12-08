@@ -1,6 +1,5 @@
 package adapter_drizzle
 
-
 #DrizzleImpedanceCode: "DRIZZLE_COLUMN_UNRECOGNIZED" |
 	"DRIZZLE_COLUMN_TYPE_UNREADABLE" |
 	"DRIZZLE_DEFAULT_UNREPRESENTABLE" |
@@ -38,10 +37,10 @@ package adapter_drizzle
 }
 
 #DrizzleDiffEngineRecord: {
-	engine_id:      "drizzle-kit"
-	engine_version: #EngineVersion
-	toolchain_present:     bool
-	sql_emission_available: bool
+	engine_id:                  "drizzle-kit"
+	engine_version:             #EngineVersion
+	toolchain_present:          bool
+	sql_emission_available:     bool
 	_emissionRequiresToolchain: true & (!sql_emission_available | toolchain_present)
 }
 

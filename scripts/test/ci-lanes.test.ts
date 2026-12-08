@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	bucketCost,
 	elevated,
@@ -160,55 +161,6 @@ describe("ci-lanes planning", () => {
 				lane("oidc", { privileged: { permissions: { "id-token": "write" } } }),
 			),
 			true,
-		);
-	});
-
-	it("selects a hosted runner when a bucket needs browser system libraries", () => {
-		const result = plan({
-			lanes: [lane("browser", { needs: { browser: true } }), lane("plain")],
-			event: "pull_request",
-			changed: ["x"],
-			attestedJobs: [],
-			scope: always,
-			targetSeconds: 60,
-			maxBuckets: 2,
-			cpus: 1,
-		});
-		assert.deepEqual(
-			result.buckets.find((bucket) => bucket.lanes === "browser")?.relay,
-			{ github: "ubuntu-latest" },
-		);
-		assert.deepEqual(
-			result.buckets.find((bucket) => bucket.lanes === "plain")?.relay,
-			{ os: "linux" },
-		);
-	});
-
-	it("keeps browser and Docker lanes together without moving unrelated lanes to the hosted pool", () => {
-		const result = plan({
-			lanes: [
-				lane("browser", { needs: { browser: true } }),
-				lane("engine", { needs: { docker: true } }),
-				lane("plain"),
-			],
-			event: "pull_request",
-			changed: ["x"],
-			attestedJobs: [],
-			scope: always,
-			targetSeconds: 600,
-			maxBuckets: 2,
-			cpus: 2,
-		});
-		const hosted = result.buckets.find((bucket) =>
-			bucket.lanes.includes("browser"),
-		);
-		assert.ok(hosted);
-		assert.ok(hosted.lanes.includes("engine"));
-		assert.ok(!hosted.lanes.includes("plain"));
-		assert.deepEqual(hosted.relay, { github: "ubuntu-latest" });
-		assert.deepEqual(
-			result.buckets.find((bucket) => bucket.lanes === "plain")?.relay,
-			{ os: "linux" },
 		);
 	});
 
@@ -388,7 +340,7 @@ describe("ci-lanes runner", () => {
 			};
 			write(
 				"ok",
-				'test -d "$LANE_TMP" && test -d "$LANE_ARTIFACTS" && echo fine',
+				'test -d "$LANE_TMP" && test -d "$LANE_ARTIFACTS" && case "$JAVA_TOOL_OPTIONS" in *"-Djava.io.tmpdir=$LANE_TMP") echo fine ;; *) exit 9 ;; esac',
 			);
 			write("skip", "exit 78");
 			write("bad", "exit 3");
@@ -420,6 +372,37 @@ describe("ci-lanes runner", () => {
 				t1: "passed",
 				t2: "passed",
 			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+	it("delivers a failing lane's whole log through a pipe before exiting", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-lanes-"));
+		try {
+			writeFileSync(
+				join(dir, "loud.json"),
+				JSON.stringify({ id: "loud", events: ["pull_request"] }),
+			);
+			writeFileSync(
+				join(dir, "loud.sh"),
+				'set -euo pipefail\nfor i in $(seq 1 20000); do echo "line $i of a long lane log"; done\necho LAST-LANE-LINE\nexit 1\n',
+			);
+			const run = spawnSync(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					"--no-warnings",
+					fileURLToPath(new URL("../ci/ci-lanes.mts", import.meta.url)),
+					"run",
+					"--lanes=loud",
+					`--dir=${dir}`,
+					`--out=${join(dir, "out")}`,
+				],
+				{ encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+			);
+			assert.equal(run.status, 1);
+			assert.match(run.stdout, /LAST-LANE-LINE/u);
+			assert.match(run.stdout, /::error title=lane loud failed::/u);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

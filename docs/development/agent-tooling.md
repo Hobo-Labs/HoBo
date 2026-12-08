@@ -607,6 +607,7 @@ Start with the common layer, then add one supported agent shim only when you nee
 bash scripts/agent/setup-tools.sh --help                 # flags only (no install)
 bash scripts/agent/setup-tools.sh --common-only --no-gbrain
 pnpm run doctor                                          # Node/pnpm + agent-tooling (AUTH/MCP/setup/PATH)
+pnpm run tools:doctor                                    # pnpm doctor, biome migrate and cue fmt drift (also part of check:all)
 # doctor: missing gbrain is a zero-key warn with pasteable --no-gbrain remediation (see AUTH.md)
 # later, choose one supported client:
 bash scripts/agent/setup-tools.sh --agent claude-code --no-gbrain
@@ -713,15 +714,13 @@ Research pass, 2026-06-29: Bun has the fastest headline installer and is worth r
 Chosen stack:
 
 - Package manager: `pnpm@10.33.4` via `packageManager` and `pnpm-lock.yaml`.
-- Task runner/cache: `turbo@2.8.6` via `pnpm exec turbo`. The pin stays below
-  `2.10.x` until the Windows platform package no longer imports an unshipped
-  `ghostty-vt.dll`; local and pre-commit gates must run without hidden machine
-  DLLs.
+- Task runner/cache: `turbo@2.11.10` via `pnpm exec turbo`, pinned in both
+  `package.json` and `mise.toml`.
 - Runtime for checks: Node >=24, matching `package.json` engines.
 - Bundler/dev server: none by default; add Vite only for runnable browser apps, not for docs/proof packages where it would add startup and dependency cost without serving a hot-reload UI.
 - Bun: not default. Use only for isolated proof packages that deliberately target Bun APIs or can prove Node-compatibility parity and faster measured gates.
 
-pnpm v11 build-script security is configured in `pnpm-workspace.yaml`: only `esbuild` and `protobufjs` may run install-time build scripts. Workspace packages pin the same `esbuild` version as `tsx` (0.28.1), so installs and the bundled `hobo-cli` image carry one esbuild tree; a package that bumps it should bump them all, including the `esbuild` entries the CLI SDK bundle expects in `scripts/release/bundle-cli-sdk.mts`. The recent `turbo` and `@typescript/native-preview` platform packages are listed in `minimumReleaseAgeExclude` so the repo can intentionally use current toolchain binaries while retaining pnpm's supply-chain policy checks for the rest of the graph.
+Build-script security is configured through `allowBuilds` in `pnpm-workspace.yaml`: only `@ast-grep/cli`, `@bufbuild/buf`, `esbuild` and `protobufjs` may run install-time build scripts. Workspace packages pin the same `esbuild` version as `tsx` (0.28.1), so installs and the bundled `hobo-cli` image carry one esbuild tree; a package that bumps it should bump them all, including the `esbuild` entries the CLI SDK bundle expects in `scripts/release/bundle-cli-sdk.mts`.
 
 ### Isolated test temp/log directories
 

@@ -1,6 +1,5 @@
 package hobo
 
-
 #DepotCapabilityRecord: {
 	port:      "hobo:runner" | "hobo:build-machine"
 	interface: "hobo:runner/job" | "hobo:build-machine/host"
