@@ -10,7 +10,9 @@ contains no independent actor implementation or persistent service.
 `createRivetSchedulerMapper` maps a standalone schedule declaration to an
 attested Rivet durable actor. The host binds the scheduler client and reconciles
 uncertain registrations before retrying. Recurring intervals must be at least
-five seconds; explicit start times, jitter and cron are unsupported. Include
+five seconds. Cron expressions use UTC and accept numeric, wildcard, or
+wildcard-step minute, hour, and month fields with wildcard day fields. Explicit
+start times, jitter, and other cron expressions are unsupported. Include
 actor execution and storage in the pricing model: individual scheduling calls
 do not perform budget admission.
 
@@ -1196,21 +1198,22 @@ const application = createRivetBindleMessagingApplication({
   }],
   verifySchedule: (claim) => host.authorizeSchedule(claim),
   application: (_topics, _queues, _documents, _kv, _buckets, _jobs, schedules) =>
-    async () => Response.json(await schedules.scheduler("clock").every({
-      scheduleId: "nightly", everyMs: 5000n,
+    async () => Response.json(await schedules.scheduler("clock").cron({
+      scheduleId: "nightly", expr: "0 3 * * *",
     })),
 });
 ```
 
 Schedule registration returns `ok`, `denied`, or `unknown`. The Rivet adapter
-requires an interval of at least five seconds and explicitly denies jitter and
-an explicit start time. The pool pricing model must cover scheduled activity;
+requires an interval of at least five seconds or a supported UTC cron
+expression, and explicitly denies jitter and an explicit start time. The pool
+pricing model must cover scheduled activity;
 individual schedule registrations do not perform budget admission.
 For a verified async component, pass a scheduler WIT host to
 `instantiateSchedulerAsync` from `@hobo/runtime-core/scheduler-wit-host`, or
 compose it with other selected hosts using `instantiateBindleAsync`. The host
-rejects an unsupported cron request explicitly and returns unavailable after
-revocation. Startup failure retires every host in the composition.
+returns an explicit unsupported outcome for expressions outside the provider's
+capability and returns unavailable after revocation. Startup failure retires every host in the composition.
 
 ### Native WebSocket session adapter
 
