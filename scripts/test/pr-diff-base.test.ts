@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
-const workflow = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+const workflow = readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8");
 const lanes = resolve("scripts/ci/lanes");
 const NOT_NEEDED = 78;
 

@@ -38,7 +38,7 @@ const lanes = loadLanes(LANE_DIR);
 const found = lanes.find((candidate) => candidate.id === "scripts-tests");
 assert.ok(found, "missing lane scripts-tests");
 const lane: Lane = found;
-const fabricText = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+const fabricText = readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8");
 const jobs = asObject(workflowDocument(fabricText).jobs);
 
 function fabricJob(id: string) {

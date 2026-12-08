@@ -12,7 +12,7 @@ import {
 } from "../ci/dependent-tests.mts";
 
 const workflow = readFileSync(
-	join(import.meta.dirname, "..", "..", ".github/workflows/hobo-ci.yml"),
+	join(import.meta.dirname, "..", "..", "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 	"utf8",
 );
 
