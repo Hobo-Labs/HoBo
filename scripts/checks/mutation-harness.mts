@@ -1,9 +1,11 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
+	closeSync,
 	copyFileSync,
 	cpSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
@@ -266,4 +268,317 @@ export function killCodeMutants(options: {
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
+}
+
+export const SCRATCH_IGNORES = ["node_modules", "dist", ".turbo", "coverage"];
+
+export function repoPath(...parts: string[]): string {
+	return path.join(REPO_ROOT, ...parts);
+}
+
+export function tempDirectory(prefix: string, parent = os.tmpdir()): string {
+	return mkdtempSync(path.join(parent, prefix));
+}
+
+export function removeDirectory(directory: string): void {
+	rmSync(directory, { recursive: true, force: true });
+}
+
+export async function withTempDirectory<T>(
+	prefix: string,
+	body: (directory: string) => Promise<T>,
+): Promise<T> {
+	const directory = tempDirectory(prefix);
+	try {
+		return await body(directory);
+	} finally {
+		removeDirectory(directory);
+	}
+}
+
+export function copyTree(
+	source: string,
+	target: string,
+	ignore: readonly string[] = [],
+): void {
+	cpSync(source, target, {
+		recursive: true,
+		dereference: true,
+		preserveTimestamps: true,
+		errorOnExist: true,
+		force: false,
+		filter: (file) => file === source || !ignore.includes(path.basename(file)),
+	});
+}
+
+export function copyPackage(
+	source: string,
+	scratch: string,
+	options: { unlinkTsconfig?: boolean } = {},
+): string {
+	copyTree(source, scratch, SCRATCH_IGNORES);
+	symlinkSync(
+		path.join(source, "node_modules"),
+		path.join(scratch, "node_modules"),
+		"dir",
+	);
+	if (options.unlinkTsconfig ?? true)
+		rmSync(path.join(scratch, "tsconfig.json"));
+	return scratch;
+}
+
+export function occurrences(text: string, needle: string): number {
+	return text.split(needle).length - 1;
+}
+
+export function replaceOnce(
+	text: string,
+	before: string,
+	after: string,
+): string {
+	return text.replace(before, () => after);
+}
+
+export function replaceEvery(
+	text: string,
+	before: string,
+	after: string,
+): string {
+	return text.replaceAll(before, () => after);
+}
+
+export function replaceUnique(
+	text: string,
+	label: string,
+	before: string,
+	after: string,
+): string {
+	const found = occurrences(text, before);
+	if (found !== 1)
+		throw new Error(`${label}: expected one mutation site, found ${found}`);
+	return replaceOnce(text, before, after);
+}
+
+export function replacePattern(
+	text: string,
+	pattern: RegExp,
+	after: string,
+	count = 0,
+): [string, number] {
+	let replaced = 0;
+	const global = new RegExp(
+		pattern.source,
+		pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`,
+	);
+	const result = text.replace(global, (match) => {
+		if (count > 0 && replaced >= count) return match;
+		replaced += 1;
+		return after;
+	});
+	return [result, replaced];
+}
+
+export interface CommandResult {
+	status: number | null;
+	output: string;
+}
+
+export function runCommand(
+	command: string,
+	args: readonly string[],
+	options: {
+		cwd?: string;
+		env?: NodeJS.ProcessEnv;
+		timeoutMs?: number;
+		inherit?: boolean;
+		log?: string;
+	} = {},
+): Promise<CommandResult> {
+	const logDirectory = options.log ? undefined : tempDirectory("hobo-run-");
+	const log = options.log ?? path.join(logDirectory ?? "", "output.log");
+	const descriptor = options.inherit ? undefined : openSync(log, "w");
+	return new Promise<CommandResult>((resolve, reject) => {
+		const child = spawn(command, args, {
+			cwd: options.cwd ?? REPO_ROOT,
+			env: options.env ?? process.env,
+			stdio:
+				descriptor === undefined
+					? "inherit"
+					: ["ignore", descriptor, descriptor],
+		});
+		const timer =
+			options.timeoutMs === undefined
+				? undefined
+				: setTimeout(() => {
+						child.kill("SIGKILL");
+						reject(
+							new Error(
+								`${command} ${args.join(" ")} timed out after ${options.timeoutMs} ms`,
+							),
+						);
+					}, options.timeoutMs);
+		child.on("error", reject);
+		child.on("close", (status) => {
+			if (timer) clearTimeout(timer);
+			resolve({
+				status,
+				output: descriptor === undefined ? "" : readFileSync(log, "utf8"),
+			});
+		});
+	}).finally(() => {
+		if (descriptor !== undefined) closeSync(descriptor);
+		if (logDirectory) removeDirectory(logDirectory);
+	});
+}
+
+export function runStateMachine(
+	skill: string,
+	options: {
+		env?: NodeJS.ProcessEnv;
+		timeoutMs?: number;
+		inherit?: boolean;
+		log?: string;
+	} = {},
+): Promise<CommandResult> {
+	return runCommand("bash", ["scripts/checks/state-machine.sh", skill], {
+		...options,
+		cwd: REPO_ROOT,
+	});
+}
+
+export function runVitest(
+	args: readonly string[],
+	options: { env?: NodeJS.ProcessEnv; timeoutMs?: number } = {},
+): Promise<CommandResult> {
+	return runCommand(
+		"node",
+		[path.join(REPO_ROOT, "node_modules/vitest/vitest.mjs"), "run", ...args],
+		{ ...options, cwd: REPO_ROOT },
+	);
+}
+
+export function workerCount(name: string, fallback: number): number {
+	return Number.parseInt(process.env[name] ?? String(fallback), 10);
+}
+
+export async function eachInPool<T>(
+	items: readonly T[],
+	workers: number,
+	body: (item: T) => Promise<void>,
+): Promise<void> {
+	const failures: { index: number; error: unknown }[] = [];
+	let next = 0;
+	const worker = async () => {
+		for (let index = next++; index < items.length; index = next++) {
+			try {
+				await body(items[index] as T);
+			} catch (error) {
+				failures.push({ index, error });
+			}
+		}
+	};
+	await Promise.all(
+		Array.from({ length: Math.max(1, workers) }, () => worker()),
+	);
+	const first = failures.sort((a, b) => a.index - b.index)[0];
+	if (first) throw first.error;
+}
+
+export function head(text: string, length: number): string {
+	return text.slice(0, length);
+}
+
+export function tail(text: string, length: number): string {
+	return length <= 0 ? text : text.slice(-length);
+}
+
+export function say(line: string): void {
+	process.stdout.write(`${line}\n`);
+}
+
+export function replaceOccurrence(
+	text: string,
+	before: string,
+	after: string,
+	index: number,
+): string {
+	let end = 0;
+	for (let current = 0; current <= index; current += 1) {
+		const found = text.indexOf(before, end);
+		if (found < 0) throw new Error(`occurrence ${index} not found`);
+		end = found + before.length;
+	}
+	return text.slice(0, end - before.length) + after + text.slice(end);
+}
+
+export function assertionFailure(
+	output: string,
+	expected: string,
+	options: { parsing?: boolean } = {},
+): boolean {
+	return (
+		output.includes(expected) &&
+		output.includes("AssertionError") &&
+		!output.includes("Failed Suites") &&
+		!(
+			(options.parsing ?? true) &&
+			output.includes("Parsing or semantic analysis failed")
+		)
+	);
+}
+
+export function mutatePackage(
+	temp: string,
+	source: string,
+	name: string,
+	target: string,
+	mutate: (original: string) => string,
+): string {
+	const scratch = copyPackage(repoPath(source), path.join(temp, name));
+	const file = path.join(scratch, target);
+	writeFileSync(file, mutate(readFileSync(file, "utf8")));
+	return scratch;
+}
+
+export async function fullSkillMutants<C>(options: {
+	skill: string;
+	prefix: string;
+	cases: readonly C[];
+	name: (mutant: C) => string;
+	prepare: (temp: string, mutant: C) => Record<string, string>;
+	killed: (output: string, mutant: C) => boolean;
+	report?: (name: string, output: string) => string;
+	timeoutMs: number;
+	workers?: number;
+	killedMessage?: string;
+	restore?: boolean;
+}): Promise<void> {
+	const check = (mutant: C) =>
+		withTempDirectory(options.prefix, async (temp) => {
+			const name = options.name(mutant);
+			const env = { ...process.env, ...options.prepare(temp, mutant) };
+			const { status, output } = await runStateMachine(options.skill, {
+				env,
+				timeoutMs: options.timeoutMs,
+			});
+			if (status === 0 || !options.killed(output, mutant))
+				throw new Error(
+					options.report?.(name, output) ??
+						`${name}: expected a real-code assertion failure:\n${head(output, 10000)}\n...\n${tail(output, 3000)}`,
+				);
+			say(
+				`${options.killedMessage ?? "Expected full-skill real-code failure"}: ${name}`,
+			);
+		});
+	if (options.workers === undefined)
+		for (const mutant of options.cases) await check(mutant);
+	else await eachInPool(options.cases, options.workers, check);
+	if (options.restore === false) return;
+	const restored = await runStateMachine(options.skill, {
+		timeoutMs: options.timeoutMs,
+		inherit: true,
+	});
+	if (restored.status)
+		throw new Error(`restored skill failed: ${restored.status}`);
+	say("Restored full skill passed");
 }

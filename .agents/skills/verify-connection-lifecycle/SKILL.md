@@ -51,7 +51,7 @@ The real-code suite checks the collision cases and 100 generated name sets, incl
 Six scratch implementation mutations exercise revocation and the replay and creation name guards, then rerun the restored skill:
 
 ```sh
-python3 .agents/skills/verify-connection-lifecycle/mutations/full.py
+node .agents/skills/verify-connection-lifecycle/mutations/full.mts
 ```
 
 A TLC pass checks this model, not the entire implementation. The alias model assumes the existing ID and alias are distinct and explores one candidate creation. The tests exercise the stated real-code cases, not all possible implementations or production integrations. The generated-ID collision check is not directly forced by the tests. Existing logs with conflicting names now refuse replay and require reconciliation; the checks do not authenticate event history or cover arbitrary runtime mutation of service internals. See the identity README for the user-facing chart.
