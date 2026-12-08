@@ -413,6 +413,7 @@ describe("ci-runner image contract (repo manifests)", () => {
 		expect(tools).toEqual([
 			"betterleaks",
 			"cue",
+			"go",
 			"nats-server",
 			"node",
 			"pnpm",
@@ -514,7 +515,10 @@ describe("ci-runner image contract (repo manifests)", () => {
 		expect(lockedTools).toContain("shellcheck");
 		for (const tool of lockedTools) {
 			const versionArgs =
-				tool === "cue" || tool === "betterleaks" || tool === "syft"
+				tool === "cue" ||
+				tool === "betterleaks" ||
+				tool === "go" ||
+				tool === "syft"
 					? "version"
 					: "--version";
 			expect(fallback, `${tool} in monolithic image`).toContain(
@@ -617,6 +621,7 @@ describe("ci-runner image contract (repo manifests)", () => {
 		const tools = [
 			"betterleaks",
 			"cue",
+			"go",
 			"nats-server",
 			"node",
 			"pnpm",
