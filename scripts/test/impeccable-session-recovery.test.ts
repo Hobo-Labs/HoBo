@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import {
-	existsSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -15,6 +9,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import * as z from "zod";
+import { browserAvailable } from "./support/playwright-browser.mts";
 
 const harnesses = [".agents", ".claude", ".cursor", ".github"];
 
@@ -113,7 +108,7 @@ for (const withWrapper of [true, false]) {
 		timeout: 30000,
 	}, async (t) => {
 		const { chromium } = await import("playwright");
-		if (!existsSync(chromium.executablePath())) {
+		if (!(await browserAvailable())) {
 			t.skip("Playwright Chromium is not installed");
 			return;
 		}
