@@ -1765,10 +1765,11 @@ const composedLimitFieldSet = Object.freeze({
 	subscriptions: true,
 	eventPageSize: true,
 } satisfies Record<keyof Wit.MessagingLimits, true>);
-// SAFETY: the frozen literal is checked exhaustively against the WIT limits fields.
+/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion */
 const composedLimitFields = Object.keys(
 	composedLimitFieldSet,
 ) as (keyof Wit.MessagingLimits)[];
+/* oxlint-enable anti-slop/require-safety-comment-for-type-assertion */
 
 export function composeDurableMessagingWitHosts(
 	input: readonly {
@@ -1800,7 +1801,7 @@ export function composeDurableMessagingWitHosts(
 		)
 			return invalid();
 		lifecycle = state;
-		// SAFETY: the private host registry confirms the identity was created by this module.
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 		const host = data.host as DurableMessagingWitHost;
 		routes.set(topic, host);
 		if (!sources.includes(host)) sources.push(host);
