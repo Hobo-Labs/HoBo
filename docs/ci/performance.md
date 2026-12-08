@@ -887,7 +887,8 @@ head, live remote base, local signature and event coverage first. The statuses
 are separate from Actions job checks and do not by themselves satisfy the
 current required checks or a merge queue's generated commit. The runbook below
 documents installation, status names and the no-Docker partial result.
-`scripts/test/local-attest.test.ts` exercises the CLI-to-`gh` contract with a
+`scripts/test/local-attest.test.ts` and its `local-attest-signoff*.test.ts`
+siblings exercise the CLI-to-`gh` contract with a
 local executable and git remotes, including failed publication and stale or
 partial evidence. `scripts/test/fleet-signoff.test.ts` exercises the fleet
 selection and fallback execution. These TypeScript changes add no Protobuf or
@@ -1032,6 +1033,11 @@ The slowest scripts tests are kept cheap by sharing work, not by dropping cases 
   the repository twice. 43.7 s of CPU and 54.3 s of wall became 2.4 s and 4.2 s.
 - `check-package-boundaries.test.ts` runs the boundary scan once and its four tests read the same
   report: 31.6 s of CPU and 38.7 s of wall became 8.1 s and 11.2 s.
+- `local-attest.test.ts` held 114 tests in one file, and its `local gh-signoff` suite alone took about
+  100 s, so the shard that drew it (shard 3 of 4, with `fleet-signoff.test.ts`) was the lane's slowest.
+  The suite now lives in `local-attest-signoff.test.ts` and `local-attest-signoff-git.test.ts`, which
+  hash to shards 0 and 1, with the shared fixtures in `support/local-attest-fixtures.ts`. The same
+  114 tests under `--test-concurrency=4`: 86.6 s of wall became 55.4 s, CPU unchanged (96.4 s and 92.4 s).
 
 No workflow and no commit hook runs that lane. CI names single files instead: `hobo-ci.yml` runs a
 few `node:test` files with `node --import tsx --test`, `release-hobo.yml` runs its Vitest-style files
