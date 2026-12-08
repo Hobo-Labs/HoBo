@@ -1,12 +1,19 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { RealComponentize } from "@hobo/runtime-componentize";
+import { promisify } from "node:util";
+import { parseJsonValue } from "@hobo/core/json";
+import {
+	type RealComponentize,
+	validateRealWasmComponent,
+} from "@hobo/runtime-componentize";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { adaptRealComponentize } from "../src/build/componentize-adapter.js";
 import { BuildError } from "../src/build/errors.js";
+import { parseBuildManifest } from "../src/build/parse.js";
 import {
 	BUILD_MANIFEST_PATH,
 	runBuild,
@@ -116,6 +123,62 @@ describe("HOBO_COMPONENTIZE_REAL wiring in runBuild", () => {
 			expect(hello?.witWorld).toBe("hobo:examples/hello-bindle@0.1.0");
 		});
 	});
+
+	it("builds a real component from a TypeScript service without an opt-in flag", async () => {
+		delete process.env.HOBO_COMPONENTIZE_REAL;
+		await withTempProject(async (projectRoot) => {
+			await writeBuildFixtureProject(projectRoot, {
+				services: [
+					{
+						name: "hello-bindle",
+						language: "ts",
+						runtime: "wasm",
+						sourceRoot: "services/hello-bindle",
+						entrypoint: "services/hello-bindle/src/service.ts",
+					},
+				],
+				helloSource:
+					'type Health = string; export function health(): Health { return "hello-bindle:ok"; }',
+			});
+			await runCodegen({ projectRoot, check: false });
+			await promisify(execFile)(
+				process.execPath,
+				[
+					"--import",
+					"tsx",
+					"--import",
+					new URL(
+						"../../../../test/setup/install-sqlite-provider.ts",
+						import.meta.url,
+					).href,
+					"--input-type=module",
+					"-e",
+					`const { runBuild } = await import(process.argv[1]);
+					 await runBuild({ json: true, projectRoot: process.argv[2],
+					   targetRuntime: "wasm", sourceDateEpoch: process.argv[3] });`,
+					new URL("../dist/build/run-build.js", import.meta.url).href,
+					projectRoot,
+					SOURCE_DATE_EPOCH,
+				],
+				{ timeout: 240_000 },
+			);
+			const manifest = parseBuildManifest(
+				parseJsonValue(
+					await readFile(join(projectRoot, BUILD_MANIFEST_PATH), "utf8"),
+				),
+			);
+			const artifact = manifest.artifacts.find(
+				(entry) => entry.kind === "wasm-component",
+			);
+			if (artifact === undefined)
+				throw new Error("expected a built WebAssembly component");
+			const bytes = await readFile(join(projectRoot, artifact.path));
+			expect(validateRealWasmComponent(bytes).format).toBe("wasm-component");
+			expect(artifact.digest).toBe(
+				`sha256:${createHash("sha256").update(bytes).digest("hex")}`,
+			);
+		});
+	}, 300_000);
 
 	it("permits the contract floor only for explicitly selected library fixtures", async () => {
 		delete process.env.HOBO_COMPONENTIZE_REAL;
