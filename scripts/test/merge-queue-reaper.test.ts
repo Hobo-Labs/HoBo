@@ -12,6 +12,8 @@ import {
 	shouldDryRun,
 } from "../ci/merge-queue-reaper.mts";
 
+import { SKIPPED_REQUEST_RUN_TITLE } from "../ci/reroute-stranded.mts";
+
 const NOW = Date.parse("2026-11-28T15:40:00Z");
 const live =
 	"gh-readonly-queue/main/pr-3324-3474ceb3c8de5f01e3f2462c194a6aa90d207973";
@@ -157,6 +159,25 @@ describe("the reaper run", () => {
 });
 
 describe("the reaper workflow", () => {
+	it("skips a Fabric request before allocating a runner unless it requests a merge group", () => {
+		const workflow = readFileSync(
+			join(
+				import.meta.dirname,
+				"../../.github/workflows/merge-queue-reaper.yml",
+			),
+			"utf8",
+		);
+		assert.ok(
+			workflow.includes(
+				`run-name: \${{ github.event_name == 'workflow_run' && github.event.action == 'requested' && github.event.workflow_run.event != 'merge_group' && '${SKIPPED_REQUEST_RUN_TITLE}' || '' }}`,
+			),
+		);
+		assert.match(
+			workflow,
+			/^ {2}relay-reroute:\n {4}if: github\.event_name != 'workflow_run' \|\| github\.event\.action != 'requested' \|\| github\.event\.workflow_run\.event == 'merge_group'$/mu,
+		);
+	});
+
 	const workflow = readFileSync(
 		join(import.meta.dirname, "../../.github/workflows/merge-queue-reaper.yml"),
 		"utf8",
