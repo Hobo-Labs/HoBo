@@ -63,6 +63,22 @@ type ListedRun = Readonly<{
 
 export type WorkflowFile = Readonly<{ path: string; text: string }>;
 
+function routesThroughProviderRelay(text: string): boolean {
+	return text.split(/^ {2}[\w-]+:[ \t]*$/mu).some((job) => {
+		if (
+			!/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@/mu.test(
+				job,
+			)
+		)
+			return false;
+		const inputs = /^ {4}with:([^\n]*(?:\n {6}[^\n]*)*)/mu.exec(job)?.[1];
+		return (
+			inputs === undefined ||
+			!/^\s*(?:\{\s*)?github:\s*['"]?ubuntu-latest['"]?\s*\}?\s*$/u.test(inputs)
+		);
+	});
+}
+
 export function unroutedWorkflows(
 	workflows: readonly WorkflowFile[],
 	labels: readonly string[],
@@ -72,11 +88,7 @@ export function unroutedWorkflows(
 			.filter(
 				({ text }) =>
 					!text.includes(ROUTE_MARKER) &&
-					!(
-						/^\s*uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@/mu.test(
-							text,
-						) && /^\s*os:\s*linux\s*$/mu.test(text)
-					) &&
+					!routesThroughProviderRelay(text) &&
 					!labels.some((label) => text.includes(label)),
 			)
 			.map(({ path }) => path),

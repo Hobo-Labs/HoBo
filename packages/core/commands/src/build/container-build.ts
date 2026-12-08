@@ -6,7 +6,10 @@ import { promisify } from "node:util";
 import { gunzipSync } from "node:zlib";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
-import { sourceDateEpochToUnixSeconds } from "@hobo/runtime-componentize";
+import {
+	type SourceDateEpoch,
+	sourceDateEpochToUnixSeconds,
+} from "@hobo/runtime-componentize";
 import { BuildError } from "./errors.js";
 import { sha256Bytes } from "./events.js";
 import type { BuildArtifact, ServiceDeclaration } from "./parse.js";
@@ -17,7 +20,7 @@ const OCI_ARCHIVE = "application/vnd.oci.image.layout.v1+tar";
 export interface ContainerBuildInput {
 	readonly projectRoot: string;
 	readonly service: ServiceDeclaration;
-	readonly sourceDateEpoch: string;
+	readonly sourceDateEpoch: SourceDateEpoch;
 	readonly fallbackReason: string;
 }
 export interface ContainerBuildOutput {
@@ -202,15 +205,7 @@ export const buildContainerImage: ContainerBuildFn = async (input) => {
 			"HOBO_BUILD_USAGE",
 			"HOBO_CONTAINER_BUILDER must be docker or buildctl",
 		);
-	let epochSeconds: string;
-	try {
-		epochSeconds = sourceDateEpochToUnixSeconds(input.sourceDateEpoch);
-	} catch {
-		throw new BuildError(
-			"HOBO_BUILD_USAGE",
-			"SOURCE_DATE_EPOCH must name supported nonnegative epoch seconds or an unambiguous ISO timestamp",
-		);
-	}
+	const epochSeconds = sourceDateEpochToUnixSeconds(input.sourceDateEpoch);
 	const scratch = await mkdtemp(join(tmpdir(), "hobo-container-build-"));
 	try {
 		const archive = join(scratch, "image.tar");

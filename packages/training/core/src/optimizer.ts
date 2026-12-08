@@ -21,7 +21,11 @@ import {
 	type JsonValue,
 	parseJsonValue,
 } from "@hobo/core/json";
-import { createSeededPrng, type SeededPrng } from "./prng.js";
+import {
+	createSeededPrng,
+	positiveSafeInteger,
+	type SeededPrng,
+} from "./prng.js";
 import {
 	createTraceSink,
 	OPENINFERENCE_SPAN_KIND_ATTRIBUTE,
@@ -44,6 +48,8 @@ const INSTRUCTION_FRAMINGS = [
 	"Objective: %s Prefer the strategy of the highest-reward demonstration.",
 	"Objective: %s Stay strictly inside the contract's typed boundary.",
 ] as const;
+
+const FRAMING_COUNT = positiveSafeInteger(INSTRUCTION_FRAMINGS.length);
 
 export class TrainingOptimizerParseError extends CoreParseError {
 	constructor(
@@ -201,7 +207,7 @@ function sampleIndexes(
 	const indexes = Array.from({ length: poolSize }, (_, i) => i);
 	const taken = Math.min(count, poolSize);
 	for (let i = 0; i < taken; i += 1) {
-		const j = i + prng.nextInt(poolSize - i);
+		const j = i + prng.nextInt(positiveSafeInteger(poolSize - i));
 		// SAFETY: `const a = indexes[i] as number;` is required at this I/O or test boundary.
 		const a = indexes[i] as number;
 		// SAFETY: `indexes[i] = indexes[j] as number;` is required at this I/O or test boundary.
@@ -218,9 +224,7 @@ function propose(
 	demosPerCandidate: number,
 ): Proposal {
 	// SAFETY: `const framing = INSTRUCTION_FRAMINGS[` is required at this I/O or test boundary.
-	const framing = INSTRUCTION_FRAMINGS[
-		prng.nextInt(INSTRUCTION_FRAMINGS.length)
-	] as string;
+	const framing = INSTRUCTION_FRAMINGS[prng.nextInt(FRAMING_COUNT)] as string;
 	const instructions = framing.replace("%s", objective);
 	const demoIndexes = sampleIndexes(prng, pool.length, demosPerCandidate);
 	const score =

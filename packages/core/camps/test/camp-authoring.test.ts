@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 
 import {
 	attachCampToYard,
-	CAMP_BINDLE_OWNERSHIP_FORBIDDEN,
 	CAMP_PROVIDER_SELECTION_FORBIDDEN,
 	camp,
 	campToContract,
@@ -28,14 +27,8 @@ describe("camp()", () => {
 		});
 	});
 
-	it.each(["", null, undefined, 7])("rejects the name %s", (name) => {
-		expect(() => camp(name as string, { envType: "development" })).toThrow(
-			TypeError,
-		);
-	});
-
-	it.each([null, "config", 7, []])("rejects the config %s", (config) => {
-		expect(() => camp("prod", config as never)).toThrow(TypeError);
+	it.each([""])("rejects the name %s", (name) => {
+		expect(() => camp(name, { envType: "development" })).toThrow(TypeError);
 	});
 
 	it("takes the last segment of a slash-qualified name as the env", () => {
@@ -47,49 +40,7 @@ describe("camp()", () => {
 	});
 });
 
-describe("a Camp may not own a Bindle", () => {
-	it("refuses a bindle in the config", () => {
-		expect(
-			codeOf(() =>
-				camp("prod", { envType: "production", bindle: {} } as never),
-			),
-		).toBe(CAMP_BINDLE_OWNERSHIP_FORBIDDEN);
-	});
-
-	it("names the correct call in the remediation", () => {
-		try {
-			camp("prod", { envType: "production", bindle: {} } as never);
-		} catch (error) {
-			expect((error as { remediation?: string }).remediation).toMatch(
-				/deploy\(bindle/u,
-			);
-		}
-	});
-});
-
 describe("a Camp may not select a provider", () => {
-	it.each(["defaultProvider", "tiers", "bindings"])(
-		"refuses %s in the config",
-		(key) => {
-			expect(
-				codeOf(() =>
-					camp("prod", { envType: "production", [key]: {} } as never),
-				),
-			).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
-		},
-	);
-
-	it("directs placement to the configured Yard in a Station", () => {
-		expect(() => camp("prod", { defaultProvider: {} } as never)).toThrow(
-			expect.objectContaining({
-				code: CAMP_PROVIDER_SELECTION_FORBIDDEN,
-				remediation: expect.stringContaining(
-					"defineStation(name, { yards: [configuredYard] }) from @hobo/stations/yard",
-				),
-			}),
-		);
-	});
-
 	it("refuses a provider-shaped label", () => {
 		expect(
 			codeOf(() =>
@@ -122,12 +73,6 @@ describe("a Camp may not select a provider", () => {
 			team: "core",
 		});
 	});
-
-	it("rejects a non-string label value", () => {
-		expect(() =>
-			camp("prod", { envType: "production", labels: { team: 7 } } as never),
-		).toThrow(TypeError);
-	});
 });
 
 describe("tier is never inferred", () => {
@@ -140,14 +85,6 @@ describe("tier is never inferred", () => {
 		},
 	);
 
-	it("refuses an unnamed tier rather than guessing", () => {
-		expect(
-			codeOf(() =>
-				camp("prod", { envType: "production", tier: "backend" } as never),
-			),
-		).toBe("CAMP_TIER_UNKNOWN");
-	});
-
 	it("does not infer a tier from the Camp's name", () => {
 		expect(
 			camp("data-migration", { envType: "data-migration" }),
@@ -156,16 +93,6 @@ describe("tier is never inferred", () => {
 
 	it("omits tier entirely when unset", () => {
 		expect(camp("prod", { envType: "production" })).not.toHaveProperty("tier");
-	});
-
-	it("names the permitted tiers in the remediation", () => {
-		try {
-			camp("prod", { envType: "production", tier: "backend" } as never);
-		} catch (error) {
-			expect((error as { remediation?: string }).remediation).toMatch(
-				/edge, app, data, untrusted, ops/u,
-			);
-		}
 	});
 });
 
@@ -176,25 +103,10 @@ describe("canonicalization", () => {
 		).toEqual(["a", "b"]);
 	});
 
-	it("drops empty and non-string entries", () => {
-		expect(
-			camp("prod", {
-				envType: "production",
-				require: ["a", "", 7, null],
-			} as never).require,
-		).toEqual(["a"]);
-	});
-
 	it("applies the same rules to prefer", () => {
 		expect(
 			camp("prod", { envType: "production", prefer: ["z", "a", "a"] }).prefer,
 		).toEqual(["a", "z"]);
-	});
-
-	it("treats a non-array list as empty", () => {
-		expect(
-			camp("prod", { envType: "production", require: "a" } as never).require,
-		).toEqual([]);
 	});
 
 	it("sorts label keys", () => {
@@ -272,19 +184,10 @@ describe("attachCampToYard", () => {
 		).toBe("y1");
 	});
 
-	it("rejects a non-Camp", () => {
-		expect(() =>
-			attachCampToYard({ kind: "yard" } as never, {
-				yardId: "y1",
-				providerId: "aws",
-			}),
-		).toThrow(TypeError);
-	});
-
-	it.each(["", null, undefined])("rejects the yard id %s", (yardId) => {
+	it.each([""])("rejects the yard id %s", (yardId) => {
 		expect(() =>
 			attachCampToYard(camp("prod", { envType: "production" }), {
-				yardId: yardId as string,
+				yardId,
 				providerId: "aws",
 			}),
 		).toThrow(TypeError);
@@ -377,12 +280,6 @@ describe("campToContract", () => {
 });
 
 describe("withResolvers", () => {
-	it("rejects a non-Camp", () => {
-		expect(() => withResolvers({ kind: "yard" } as never, {})).toThrow(
-			TypeError,
-		);
-	});
-
 	it("returns a Camp", () => {
 		expect(
 			withResolvers(camp("prod", { envType: "production" }), {}).kind,

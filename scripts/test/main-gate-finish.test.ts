@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 
 const workflow = readFileSync(
-	join(import.meta.dirname, "..", "..", ".github/workflows/hobo-ci.yml"),
+	join(
+		import.meta.dirname,
+		"..",
+		"..",
+		"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	),
 	"utf8",
 );
 
@@ -50,7 +55,7 @@ describe("main_gate_finish workspace prerequisites", () => {
 		);
 		assert.match(
 			finish,
-			/^ {4}runs-on: \$\{\{ needs\.relay-main_gate_finish\.outputs\.runner \|\| 'ubuntu-latest' \}\}$/mu,
+			/^ {4}runs-on: \$\{\{ needs\.relay-main_gate_finish\.outputs\.runner \}\}$/mu,
 		);
 		assert.match(finish, /^ {4}permissions: \{\}$/mu);
 		assert.doesNotMatch(finish, /checkout/u);

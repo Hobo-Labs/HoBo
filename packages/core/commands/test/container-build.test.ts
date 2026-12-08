@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { parseSourceDateEpoch } from "@hobo/runtime-componentize";
 import { describe, expect, it } from "vitest";
 import {
 	buildContainerImage,
@@ -128,7 +129,7 @@ describe("executable container artifact boundary", () => {
 		}
 	});
 
-	it("rejects invalid epochs and passes normalized seconds to either container builder", async () => {
+	it("passes normalized seconds to either container builder", async () => {
 		const root = await mkdtemp(join(tmpdir(), "hobo-container-epoch-"));
 		const previousPath = process.env.PATH;
 		const previousBuilder = process.env.HOBO_CONTAINER_BUILDER;
@@ -154,32 +155,15 @@ describe("executable container artifact boundary", () => {
 			process.env.PATH = `${root}:${previousPath ?? ""}`;
 			process.env.HOBO_CONTAINER_BUILDER = "docker";
 			process.env.HOBO_EPOCH_MARKER = marker;
-			for (const sourceDateEpoch of [
-				"-1",
-				"1969-12-31T23:59:59Z",
-				"2026-01-01T00:00:00",
-				"2026-02-30T00:00:00Z",
-				"8640000000001",
-				String(Number.MAX_SAFE_INTEGER),
-			]) {
-				await expect(
-					buildContainerImage({
-						projectRoot: root,
-						service,
-						sourceDateEpoch,
-						fallbackReason: "declared-runtime: container",
-					}),
-					sourceDateEpoch,
-				).rejects.toMatchObject({ code: "HOBO_BUILD_USAGE" });
-			}
-			await expect(readFile(marker)).rejects.toMatchObject({ code: "ENOENT" });
 			for (const tool of ["docker", "buildctl"]) {
 				process.env.HOBO_CONTAINER_BUILDER = tool;
 				await expect(
 					buildContainerImage({
 						projectRoot: root,
 						service,
-						sourceDateEpoch: "2026-01-01T01:30:00.999+01:30",
+						sourceDateEpoch: parseSourceDateEpoch(
+							"2026-01-01T01:30:00.999+01:30",
+						),
 						fallbackReason: "declared-runtime: container",
 					}),
 				).rejects.toMatchObject({ code: "HOBO_BUILD_COMPONENTIZE_FAILED" });
