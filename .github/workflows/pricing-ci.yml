@@ -153,6 +153,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   aws-emulator:
     name: Alchemy AWS simulator and budget routing
@@ -208,6 +209,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   pricing-models:
     name: Check bounded IaC budget, routing, grant and pricing models
