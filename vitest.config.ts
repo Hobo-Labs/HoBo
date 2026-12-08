@@ -32,6 +32,7 @@ export default defineConfig({
     // explicit one cannot write into the developer's real ~/.hobo.
     setupFiles: [
     	fileURLToPath(new URL("./test/setup/isolate-hobo-home.ts", import.meta.url)),
+    	fileURLToPath(new URL("./test/setup/install-sqlite-provider.ts", import.meta.url)),
     ],
     // What a bare root run must not collect.
     //
