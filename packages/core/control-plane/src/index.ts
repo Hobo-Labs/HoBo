@@ -188,6 +188,7 @@ export {
 	canonicalPlanJson,
 	DEPLOYMENT_PLAN_SCHEMA,
 	type DeploymentPlan,
+	type FinancialRoutingDisclosure,
 	hashDeploymentPlan,
 	type MatchDecided,
 	type Negotiation,
