@@ -1,4 +1,8 @@
-import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import {
+	openSqlite,
+	type SqliteConnection,
+	type SqliteInputValue,
+} from "@hobo/core/sqlite";
 import {
 	CompiledQuery,
 	type DatabaseConnection,
@@ -18,8 +22,8 @@ const READ_QUERY_PATTERN = /^\s*(?:SELECT|PRAGMA|WITH|EXPLAIN)\b/iu;
 const RETURNING_CLAUSE_PATTERN = /\bRETURNING\b/iu;
 
 function toSqlInputValue(
-	value: SQLInputValue | Date | boolean | undefined,
-): SQLInputValue {
+	value: SqliteInputValue | Date | boolean | undefined,
+): SqliteInputValue {
 	if (value === undefined || value === null) return null;
 	if (value === true) return 1;
 	if (value === false) return 0;
@@ -28,15 +32,15 @@ function toSqlInputValue(
 }
 
 class NodeSqliteConnection implements DatabaseConnection {
-	constructor(private readonly db: DatabaseSync) {}
+	constructor(private readonly db: SqliteConnection) {}
 
 	async executeQuery<R>(compiledQuery: CompiledQuery): Promise<QueryResult<R>> {
 		const stmt = this.db.prepare(compiledQuery.sql);
-		const params: SQLInputValue[] = [];
+		const params: SqliteInputValue[] = [];
 		for (const raw of compiledQuery.parameters) {
 			// SAFETY: Kysely CompiledQuery.parameters carries SQL primitive, Date, or boolean values at the driver boundary.
 			params.push(
-				toSqlInputValue(raw as SQLInputValue | Date | boolean | undefined),
+				toSqlInputValue(raw as SqliteInputValue | Date | boolean | undefined),
 			);
 		}
 		const returnsRows =
@@ -68,7 +72,7 @@ class NodeSqliteConnection implements DatabaseConnection {
 }
 
 class NodeSqliteDriver implements Driver {
-	private db: DatabaseSync | undefined;
+	private db: SqliteConnection | undefined;
 	private connection: NodeSqliteConnection | undefined;
 	private lockChain: Promise<void> = Promise.resolve();
 	private activeRelease: (() => void) | undefined;
@@ -77,7 +81,7 @@ class NodeSqliteDriver implements Driver {
 
 	async init(): Promise<void> {
 		if (this.db !== undefined) return;
-		const db = new DatabaseSync(this.filename);
+		const db = openSqlite(this.filename);
 		db.exec("PRAGMA busy_timeout = 5000;");
 		db.exec("PRAGMA foreign_keys = ON;");
 		if (this.filename !== ":memory:") {

@@ -35,15 +35,16 @@ export function prepareSqliteSdkManifest(
 ): PackageManifest {
 	if (manifest.name !== "@hobo/data-eventstore-sqlite") return manifest;
 	const entry = manifest.exports?.["."];
+	const connection = manifest.exports?.["./connection"];
 	const subpaths = Object.keys(manifest.exports ?? {}).filter(
-		(key) => key !== ".",
+		(key) => key !== "." && key !== "./connection",
 	);
 	if (
 		!entry ||
+		!connection ||
 		subpaths.length !== 0 ||
-		entry.types !== "./dist/index.d.ts" ||
-		entry.default !== "./dist/index.js" ||
-		Object.keys(entry).sort().join(",") !== "default,types"
+		!exportsEntry(entry, "index") ||
+		!exportsEntry(connection, "connection")
 	) {
 		throw new Error("SQLite SDK bundle has an unsupported export map");
 	}
@@ -92,9 +93,20 @@ export function prepareSqliteSdkManifest(
 	dependencies["@bufbuild/protobuf"] = protobuf;
 	return {
 		...manifest,
-		exports: { ".": entry },
+		exports: { ".": entry, "./connection": connection },
 		dependencies,
 	};
+}
+
+function exportsEntry(
+	entry: { types?: string; default?: string },
+	name: string,
+): boolean {
+	return (
+		entry.types === `./dist/${name}.d.ts` &&
+		entry.default === `./dist/${name}.js` &&
+		Object.keys(entry).sort().join(",") === "default,types"
+	);
 }
 
 function declarationFiles(dir: string): string[] {
@@ -143,21 +155,39 @@ export function bundleSqliteSdk(
 			"exec",
 			"esbuild",
 			join(source, "dist", "index.js"),
+			join(source, "dist", "connection.js"),
 			"--bundle",
+			"--splitting",
 			"--platform=node",
 			"--format=esm",
 			"--target=node22",
 			"--external:@hobo/core",
 			"--external:@bufbuild/*",
 			...forbiddenProviderDependencies.map((name) => `--external:${name}`),
-			`--outfile=${join(output, "index.js")}`,
+			`--outdir=${output}`,
+			"--entry-names=[name]",
+			"--chunk-names=_chunks/[name]-[hash]",
 		],
 		{ cwd: root, stdio: "inherit" },
 	);
 	if (result.status !== 0) throw new Error("SQLite SDK bundle failed");
-	const bundle = readFileSync(join(output, "index.js"), "utf8");
-	for (const name of forbiddenProviderDependencies) {
-		if (bundle.includes(`from "${name}`) || bundle.includes(`require("${name}`))
-			throw new Error(`SQLite SDK root bundle imports optional peer ${name}`);
+	const emitted = [
+		"index.js",
+		"connection.js",
+		...readdirSync(join(output, "_chunks")).map((name) =>
+			join("_chunks", name),
+		),
+	];
+	for (const file of emitted) {
+		const bundle = readFileSync(join(output, file), "utf8");
+		for (const name of forbiddenProviderDependencies) {
+			if (
+				bundle.includes(`from "${name}`) ||
+				bundle.includes(`require("${name}`)
+			)
+				throw new Error(
+					`SQLite SDK bundle ${file} imports optional peer ${name}`,
+				);
+		}
 	}
 }
