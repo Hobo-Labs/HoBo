@@ -22,13 +22,12 @@ import {
 import { cueBinary } from "./helpers/cue-binary.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = join(HERE, "..", "..", "..");
 const DATA_MODELS = join(HERE, "..", "data-models");
 const RECORDS = join(HERE, "fixtures", "records");
 const SCHEMAS = ["stage_gate_record.cue", "acceptance_evidence.cue"];
 const DEFINITIONS = ["StageGateRecord", "AcceptanceEvidence"];
 
-const CUE = cueBinary(process.env, REPO_ROOT);
+const CUE = cueBinary(process.env);
 
 const scratch = mkdtempSync(join(tmpdir(), "hobo-record-cue-"));
 afterAll(() => {

@@ -1,9 +1,6 @@
 /**
  * Feature: Ship real Wasp OpenSaaS onto Cloudflare Temporary Accounts.
  *
- * Pool stamps CF station → Ship OpenSaaS → same-origin POST /api/cf-temp/opensaas
- * → wrangler deploy --temporary of examples/wasp-opensaas client → live workers.dev.
- * No mock broker. No wrangler login. No permanent API tokens.
  *
  * Run: HOBO_OPENSAAS_SKIP_BUILD=1 EXAMPLES_BASE_URL=… pnpm --filter hobo-site run examples:regression:opensaas
  * Pre-req: wasp build + vite build once under examples/wasp-opensaas/app; astro dev with Temporary Accounts plugin.
@@ -105,7 +102,7 @@ async function runScenario(page: Page, browser: Browser) {
 		return { state, terminal, opensaasUrl, frameSrc: frame?.src ?? "" };
 	});
 	if (
-		/failed|error|unreachable|wrangler login|CLOUDFLARE_API_TOKEN/i.test(
+		/failed|error|unreachable|cf auth login|CLOUDFLARE_API_TOKEN/i.test(
 			ship.terminal,
 		) &&
 		!/✓.*OpenSaaS|✓.*opensaas/i.test(ship.terminal)

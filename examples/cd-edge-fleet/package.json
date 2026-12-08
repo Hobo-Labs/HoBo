@@ -7,7 +7,7 @@
 	"description": "Fan a release out to a retail edge fleet: Camp sets, a residency-aware Placement, a mandatory pilot group, a failure budget and governed failover.",
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
-		"test": "vitest run",
+		"test": "vitest run --config ../../vitest.config.ts",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here"
 	},

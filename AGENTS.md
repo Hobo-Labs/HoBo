@@ -60,6 +60,15 @@ over conflicting repository workflow guidance.
   alternatives and independent work before reporting a blocker. Respect the
   latest explicit stop, pause, cancellation, scope change, and real permission
   or safety boundary; do not invent work or repeat futile attempts.
+- Leave every file you touch better than you found it (the Boy Scout rule).
+  A problem you find while working — a failing or flaky test, a lint or guard
+  finding, a false positive, a stale doc, a broken workflow, an environment
+  mismatch the code can handle — is yours to fix in the same branch, whether
+  or not your change caused it. Fix the root cause, add or adjust a test that
+  proves it, and validate the fix. Do not hand the owner a list of problems
+  you found; report what you fixed. Only a real permission, safety, or access
+  boundary justifies leaving one unfixed, and then record it in Linear. Never
+  weaken a test, guard, or hook to make a problem disappear.
 - An action request is not done until the delivery goal in `PRODUCT.md` is met
   by the evidence it names; merged pull requests are not that evidence.
 - Before adding a credential, flow or provider, search the code and ADRs for

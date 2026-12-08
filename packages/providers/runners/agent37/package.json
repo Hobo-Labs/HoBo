@@ -52,7 +52,7 @@
 		"@types/node": "^22.15.29",
 		"testcontainers": "11.8.1",
 		"typescript": "^6.0.3",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	},
 	"description": "HoBo Agent37 CI runner provider with a bounded redacted client, capability manifest, and published offline fake."
 }
