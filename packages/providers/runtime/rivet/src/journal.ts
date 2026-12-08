@@ -1,5 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
 import { isJsonBigInt, isJsonNumber, isJsonString } from "@hobo/core/json";
+import { openSqlite } from "@hobo/core/sqlite";
 
 import type {
 	AcceptCommandInput,
@@ -184,7 +184,7 @@ export function createActorLocalJournal(
 		adoptUnscoped?: boolean;
 	}>,
 ): ActorLocalJournal {
-	const db = new DatabaseSync(path);
+	const db = openSqlite(path);
 	db.exec("PRAGMA journal_mode = WAL;");
 	db.exec("PRAGMA synchronous = FULL;");
 	db.exec("PRAGMA foreign_keys = ON;");
