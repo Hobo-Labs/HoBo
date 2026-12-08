@@ -43,17 +43,17 @@ import "strings"
 }
 
 #FailoverRecord: {
-	failoverId:     #FailoverId
-	pipeline:       #Id
-	node:           #Id
-	fromCampId:     #Id
-	toCampId?:      #Id
-	freightId?:     #Id
-	state:          #FailoverState & !="FAILOVER_STATE_UNSPECIFIED"
-	purge:          #PurgeMode & !="PURGE_MODE_UNSPECIFIED"
-	triggerTaint?:  string
-	decisionId?:    string
-	promotionId?:   string
+	failoverId:    #FailoverId
+	pipeline:      #Id
+	node:          #Id
+	fromCampId:    #Id
+	toCampId?:     #Id
+	freightId?:    #Id
+	state:         #FailoverState & !="FAILOVER_STATE_UNSPECIFIED"
+	purge:         #PurgeMode & !="PURGE_MODE_UNSPECIFIED"
+	triggerTaint?: string
+	decisionId?:   string
+	promotionId?:  string
 	handover?: {[string]: string & strings.MaxRunes(4096)}
 	reasons?: [...#ReasonRecord]
 	updatedAt: #Timestamp
@@ -63,6 +63,7 @@ import "strings"
 		freightId:   #Id
 		promotionId: #Id
 	}
+
 	// Never the same Camp (no self-failover).
 	if toCampId != _|_ {
 		toCampId: !=fromCampId
@@ -103,6 +104,7 @@ import "strings"
 	if approved {
 		approvedBy: #Principal
 	}
+
 	// Rebalance moves always purge GRACEFUL (D23).
 	if rebalanceId != "" {
 		failover: purge: "PURGE_MODE_GRACEFUL"
