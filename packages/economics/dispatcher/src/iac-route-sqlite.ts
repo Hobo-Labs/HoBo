@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-conditional-empty-object-spread, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns -- SAFETY: SQLite rows and capability data are checked at the persistence boundary; optional fields remain absent. */
 import { randomBytes } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite } from "@hobo/core/sqlite";
 import {
 	type IacRouteAuthority,
 	type IacRouteAuthorizedIdentity,
@@ -144,7 +144,7 @@ export function createSqliteIacRouteAuthority(options: {
 	)
 		throw new TypeError("a persistent route authority path is required");
 	const verifyOperation: typeof options.verifyOperation = verifierField.value;
-	const database = new DatabaseSync(pathField.value);
+	const database = openSqlite(pathField.value);
 	try {
 		const main = database
 			.prepare("PRAGMA database_list")

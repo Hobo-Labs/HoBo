@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import { z } from "zod";
 import { OwnerStoreOperationUncertainError } from "./owner-store-errors.js";
 
@@ -34,8 +34,8 @@ export class OwnerWriteGuardUnavailableError extends Error {
 export interface OwnerWriteGuardPlatform {
 	readonly noFollow: number | undefined;
 	readonly sync: (fd: number) => void;
-	readonly commitCleanup?: (database: DatabaseSync) => void;
-	readonly commitStart?: (database: DatabaseSync) => void;
+	readonly commitCleanup?: (database: SqliteConnection) => void;
+	readonly commitStart?: (database: SqliteConnection) => void;
 }
 
 interface OwnerPreparationSnapshot {
@@ -221,7 +221,7 @@ function syncAncestors(
 function openGuard(
 	file: string,
 	platform: OwnerWriteGuardPlatform,
-): DatabaseSync {
+): SqliteConnection {
 	try {
 		try {
 			const handle = openSync(
@@ -253,7 +253,7 @@ function openGuard(
 			closeSync(handle);
 		}
 		syncAncestors(path.dirname(file), platform);
-		const database = new DatabaseSync(file);
+		const database = openSqlite(file);
 		try {
 			database.exec("PRAGMA busy_timeout = 0; PRAGMA synchronous = EXTRA");
 		} catch (error) {
@@ -266,7 +266,7 @@ function openGuard(
 	}
 }
 
-function begin(database: DatabaseSync): void {
+function begin(database: SqliteConnection): void {
 	try {
 		database.exec("BEGIN IMMEDIATE");
 	} catch (error) {
@@ -280,7 +280,7 @@ function begin(database: DatabaseSync): void {
 	}
 }
 
-async function beginCleanup(database: DatabaseSync): Promise<void> {
+async function beginCleanup(database: SqliteConnection): Promise<void> {
 	for (let attempt = 0; ; attempt++) {
 		try {
 			begin(database);
@@ -293,7 +293,7 @@ async function beginCleanup(database: DatabaseSync): Promise<void> {
 	}
 }
 
-function initialize(database: DatabaseSync): void {
+function initialize(database: SqliteConnection): void {
 	database.exec(
 		"CREATE TABLE IF NOT EXISTS owner_write_guard (id INTEGER PRIMARY KEY CHECK (id = 1), nonce TEXT NOT NULL)",
 	);
@@ -324,7 +324,7 @@ function initialize(database: DatabaseSync): void {
 }
 
 function selection(
-	database: DatabaseSync,
+	database: SqliteConnection,
 ): { generation: string; requiresChoice: boolean } | undefined {
 	const table = database
 		.prepare(
@@ -346,7 +346,7 @@ function selection(
 	};
 }
 
-function nonce(database: DatabaseSync): string | undefined {
+function nonce(database: SqliteConnection): string | undefined {
 	const row = database
 		.prepare("SELECT nonce FROM owner_write_guard WHERE id = 1")
 		.get();
@@ -356,7 +356,7 @@ function nonce(database: DatabaseSync): string | undefined {
 	return parsed.data.nonce;
 }
 
-function settingsRevision(database: DatabaseSync): number | undefined {
+function settingsRevision(database: SqliteConnection): number | undefined {
 	const table = database
 		.prepare(
 			"SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'owner_settings_revision'",
@@ -372,7 +372,7 @@ function settingsRevision(database: DatabaseSync): number | undefined {
 	return parsed.data.revision;
 }
 
-function incrementSettingsRevision(database: DatabaseSync): number {
+function incrementSettingsRevision(database: SqliteConnection): number {
 	const result = database
 		.prepare(
 			"UPDATE owner_settings_revision SET revision = revision + 1 WHERE id = 1 AND revision < ?",
@@ -384,7 +384,7 @@ function incrementSettingsRevision(database: DatabaseSync): number {
 	return next;
 }
 
-function operationRevision(database: DatabaseSync): number {
+function operationRevision(database: SqliteConnection): number {
 	const row = database
 		.prepare("SELECT revision FROM owner_operation_revision WHERE id = 1")
 		.get();
@@ -393,7 +393,7 @@ function operationRevision(database: DatabaseSync): number {
 	return parsed.data.revision;
 }
 
-function incrementOperationRevision(database: DatabaseSync): void {
+function incrementOperationRevision(database: SqliteConnection): void {
 	const result = database
 		.prepare(
 			"UPDATE owner_operation_revision SET revision = revision + 1 WHERE id = 1 AND revision < ?",
@@ -402,7 +402,7 @@ function incrementOperationRevision(database: DatabaseSync): void {
 	if (result.changes !== 1) throw new OwnerWriteGuardUnavailableError();
 }
 
-function rollback(database: DatabaseSync): void {
+function rollback(database: SqliteConnection): void {
 	try {
 		database.exec("ROLLBACK");
 	} catch {}
@@ -473,7 +473,7 @@ function persistUncertainMarker(
 }
 
 async function clearOwnNonce(
-	database: DatabaseSync,
+	database: SqliteConnection,
 	file: string,
 	own: string,
 	uncertain: () => boolean,
