@@ -213,6 +213,49 @@ describe("CI deps image push scope", () => {
 			github:
 				"${{ inputs.privileged && 'ubuntu-latest' || inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
 		});
+		const relayLabels = (
+			os: string,
+			github: string,
+			docker = false,
+			privileged = false,
+		) =>
+			Object.fromEntries(
+				Object.entries(bucketRelay.with as Record<string, string>).map(
+					([provider, value]) => [
+						provider,
+						evaluateExpression(
+							value.replace(/^\$\{\{(.*)\}\}$/su, "$1").trim(),
+							(path) =>
+								({
+									"inputs.relay-os": os,
+									"inputs.relay-github": github,
+									"inputs.docker": docker,
+									"inputs.privileged": privileged,
+								})[path] ?? "",
+						),
+					],
+				),
+			);
+		expect(relayLabels("", "ubuntu-latest")).toEqual({
+			os: "",
+			monkci: "",
+			github: "ubuntu-latest",
+		});
+		expect(relayLabels("linux", "")).toEqual({
+			os: "linux",
+			monkci: "",
+			github: "ubuntu-latest",
+		});
+		expect(relayLabels("linux", "", true)).toEqual({
+			os: "",
+			monkci: "monkci-ubuntu-24.04-4",
+			github: "ubuntu-latest",
+		});
+		expect(relayLabels("linux", "", true, true)).toEqual({
+			os: "",
+			monkci: "",
+			github: "ubuntu-latest",
+		});
 		for (const caller of [lanesJob, privilegedLanesJob])
 			expect(caller.with["relay-github"]).toMatch(
 				/^\$\{\{ .*\.relay\.github \|\| '' \}\}$/u,

@@ -4,8 +4,8 @@
 package connect_ui
 
 #ConnectActionName: "connect.submit" | "connect.chooseStore" | "connect.start" | "connect.cancel"
-#StoreId: string & =~"^[a-z0-9][a-z0-9.-]{0,95}$"
-#Provider: string & =~"^[a-z0-9][a-z0-9.-]{0,95}$"
+#StoreId:           string & =~"^[a-z0-9][a-z0-9.-]{0,95}$"
+#Provider:          string & =~"^[a-z0-9][a-z0-9.-]{0,95}$"
 
 #ConnectActionRequest: {
 	action: #ConnectActionName
@@ -13,8 +13,8 @@ package connect_ui
 }
 
 #BrowserDirectiveRecord: {
-	kind:    "none" | "navigate" | "post"
-	url?:    =~"^https://"
+	kind: "none" | "navigate" | "post"
+	url?: =~"^https://"
 	fields?: {[string]: string}
 }
 
