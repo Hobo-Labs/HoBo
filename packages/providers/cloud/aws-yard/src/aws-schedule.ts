@@ -77,6 +77,8 @@ function cronField(value: string | undefined, max: number): boolean {
 	);
 }
 
+const weekdays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+
 function awsCron(input: AlchemyPrimitiveInput<unknown, unknown>): string {
 	const annotations = input.declaration.annotations;
 	const annotation = annotations[0];
@@ -118,20 +120,50 @@ function awsCron(input: AlchemyPrimitiveInput<unknown, unknown>): string {
 			start = index + 1;
 		}
 	}
+	const day = fields[2];
+	const month = fields[3];
+	const weekday = fields[4];
+	const numericDay = day === undefined ? NaN : parseNumber(day);
+	const numericMonth = month === undefined ? NaN : parseNumber(month);
+	const dayValid =
+		day === "*" ||
+		(day !== undefined &&
+			apply(execRegex, /^[1-9][0-9]?$/u, [day]) !== null &&
+			numericDay <= 31);
+	let awsWeekday: string | undefined;
+	for (let index = 0; index < weekdays.length; index++) {
+		if (weekday === String(index) || weekday === weekdays[index]) {
+			awsWeekday = weekdays[index];
+			break;
+		}
+	}
+	const possibleDate =
+		!Number.isInteger(numericDay) ||
+		!Number.isInteger(numericMonth) ||
+		numericDay <=
+			(numericMonth === 2
+				? 29
+				: [4, 6, 9, 11].includes(numericMonth)
+					? 30
+					: 31);
 	if (
 		fields.length !== 5 ||
 		!cronField(fields[0], 59) ||
 		!cronField(fields[1], 23) ||
-		fields[2] !== "*" ||
-		!cronField(fields[3], 12) ||
-		fields[3] === "0" ||
-		fields[4] !== "*"
+		!dayValid ||
+		!cronField(month, 12) ||
+		month === "0" ||
+		(weekday !== "*" && awsWeekday === undefined) ||
+		(day !== "*" && weekday !== "*") ||
+		!possibleDate
 	)
 		throw new AlchemyIacError(
 			"PRIMITIVE_UNSUPPORTED",
-			"the AWS schedule supports only UTC minute, hour and month cadences with wildcard days",
+			"the AWS schedule supports bounded UTC calendar fields with at most one restricted day field",
 		);
-	return `cron(${fields[0]} ${fields[1]} * ${fields[3]} ? *)`;
+	return weekday === "*"
+		? `cron(${fields[0]} ${fields[1]} ${day} ${month} ? *)`
+		: `cron(${fields[0]} ${fields[1]} ? ${month} ${awsWeekday} *)`;
 }
 
 export function awsStaticScheduleMappers<Entrypoint, Requirements>(
@@ -249,6 +281,7 @@ export function awsStaticScheduleMappers<Entrypoint, Requirements>(
 			bindsEntrypoint: false,
 			limitations: [
 				"Static UTC queue cadence only; the dynamic scheduler port and queue runtime are not bound. The host must authenticate the execution role and IAM scope.",
+				"Day-of-month accepts a number or wildcard; day-of-week accepts 0–6, SUN–SAT or wildcard. At most one day field may be restricted.",
 			],
 			validateGraph(graph) {
 				const names = keysOf(schedules);

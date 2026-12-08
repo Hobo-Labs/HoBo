@@ -68,8 +68,92 @@ describe("static AWS queue schedules", () => {
 	});
 
 	it.each([
-		"* * 1 * *",
-		"* * * * MON",
+		["0 3 1 * *", "cron(0 3 1 * ? *)"],
+		["30 12 29 2 *", "cron(30 12 29 2 ? *)"],
+		["0 4 * * 0", "cron(0 4 ? * SUN *)"],
+		["0 4 * * 6", "cron(0 4 ? * SAT *)"],
+		["0 4 * * MON", "cron(0 4 ? * MON *)"],
+	])("maps calendar cadence %s to %s", async (expression, expected) => {
+		const app = bindle("shop", (b) => {
+			const queue = b.queue();
+			return {
+				queue,
+				tick: b.schedule().dependsOn(queue).with(cadence(expression)),
+			};
+		});
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(
+				app,
+				awsStaticScheduleMappers(awsBindleMappers(), {
+					tick: { roleArn, input: "tick" },
+				}),
+				requirements,
+			).pipe(
+				Effect.provideService(StackContext, {
+					...stack,
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+		);
+		expect(mapped.primary.tick?.Props).toMatchObject({
+			scheduleExpression: expected,
+			scheduleExpressionTimezone: "UTC",
+		});
+	});
+
+	it("maps exactly the possible numeric month and day pairs", async () => {
+		const maxDayByMonth = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+		for (let month = 1; month <= 12; month++) {
+			for (let day = 1; day <= 31; day++) {
+				const app = bindle("shop", (b) => {
+					const queue = b.queue();
+					return {
+						queue,
+						tick: b
+							.schedule()
+							.dependsOn(queue)
+							.with(cadence(`0 0 ${day} ${month} *`)),
+					};
+				});
+				const build = () =>
+					mapBindleToAlchemy(
+						app,
+						awsStaticScheduleMappers(awsBindleMappers(), {
+							tick: { roleArn, input: "tick" },
+						}),
+						requirements,
+					);
+				if (day > (maxDayByMonth[month - 1] ?? 0)) {
+					expect(build).toThrow("PRIMITIVE_UNSUPPORTED");
+					continue;
+				}
+				const mapping = await Effect.runPromise(
+					build().pipe(
+						Effect.provideService(StackContext, {
+							...stack,
+							resources: {},
+							bindings: {},
+							actions: {},
+						}),
+					) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+				);
+				expect(mapping.primary.tick?.Props).toMatchObject({
+					scheduleExpression: `cron(0 0 ${day} ${month} ? *)`,
+				});
+			}
+		}
+	});
+
+	it.each([
+		"* * 1 * MON",
+		"* * 0 * *",
+		"* * 32 * *",
+		"* * 30 2 *",
+		"* * 31 4 *",
+		"* * * * 7",
+		"* * * * MONDAY",
 		"60 * * * *",
 		"*/0 * * * *",
 	])("rejects an unsupported cadence before registering resources: %s", (expression) => {
