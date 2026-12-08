@@ -24,7 +24,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      github: ubuntu-latest
+      os: linux
 
   reaper:
     name: Cancel orphaned merge-queue runs
@@ -57,7 +57,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      github: ubuntu-latest
+      os: linux
 
   reroute:
     needs: [relay-reroute]

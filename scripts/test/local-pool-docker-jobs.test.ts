@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { LANE_BUCKET_FILE, relayRunsOn } from "../checks/lint-actions.ts";
+import {
+	LANE_BUCKET_FILE,
+	relayOnly,
+	relayRunsOn,
+} from "../checks/lint-actions.ts";
 import { LANE_DIR, loadLanes, relayRequest } from "../ci/ci-lanes.mts";
 import { JOB_MATCHERS, jobEligible } from "../ci/pool-routing.mts";
 
@@ -86,7 +90,12 @@ function relayOf(job: WorkflowJob): string | undefined {
 function hostedRelayImage(relay: WorkflowJob | undefined): string | undefined {
 	if (relay === undefined || !/^ {4}uses: relayrunner\//mu.test(relay.body))
 		return undefined;
-	return /^ {6}github: (ubuntu-[\w.-]+)$/mu.exec(relay.body)?.[1];
+	return (
+		/^ {6}github: (ubuntu-[\w.-]+)$/mu.exec(relay.body)?.[1] ??
+		(relayOnly(relay.workflow)
+			? /^ {6}os: (linux)$/mu.exec(relay.body)?.[1]
+			: undefined)
+	);
 }
 
 function expanded(text: string, seen = new Set<string>()): string {
@@ -181,29 +190,13 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 	});
 
-	it("asks for a GitHub-hosted image for Docker buckets and allows GitHub overflow for Linux buckets", () => {
+	it("lets RelayRunner route every bucket by its Linux requirement", () => {
 		assert.equal(relayOf(laneJob), "relay-lane");
 		const relay = workflowJobs.find(
 			(job) => job.workflow === LANE_BUCKET_FILE && job.id === "relay-lane",
 		);
-		assert.match(
-			relay?.body ?? "",
-			/^ {6}github: \$\{\{ inputs\.relay-github \|\| inputs\.relay-os && 'ubuntu-latest' \|\| '' \}\}$/mu,
-		);
-		const callers = workflowJobs.filter((job) =>
-			job.body.includes(`uses: ./.github/workflows/${LANE_BUCKET_FILE}`),
-		);
-		assert.deepEqual(
-			callers.map((job) => job.id),
-			["lanes", "lanes-privileged", "lanes-retry"],
-		);
-		for (const caller of callers)
-			assert.match(
-				caller.body,
-				/^ {6}relay-github: \$\{\{ .*\.relay\.github \|\| '' \}\}$/mu,
-			);
-		assert.deepEqual(relayRequest(true), { github: "ubuntu-latest" });
-		assert.deepEqual(relayRequest(false), { os: "linux" });
+		assert.match(relay?.body ?? "", /^ {4}with:\n {6}os: linux$/mu);
+		assert.doesNotMatch(relay?.body ?? "", /^ {6}github:/mu);
 	});
 
 	it("names a reason only for jobs that really reach Docker", () => {
@@ -224,7 +217,7 @@ describe("local pool and Docker-dependent jobs", () => {
 		}
 	});
 
-	it("runs every Docker-dependent job, and every fixed-label job that attests or holds an OIDC token, on a GitHub-hosted relay runner, never the Docker-less local pool", () => {
+	it("runs every Docker-dependent job, and every fixed-label job that attests or holds an OIDC token, on a RelayRunner relay runner, never the Docker-less local pool", () => {
 		const guarded = allJobs.filter(
 			(job) =>
 				!/^ {4}uses: /mu.test(job.body) &&

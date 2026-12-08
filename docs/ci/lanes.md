@@ -21,9 +21,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   instead of stacking serial Turbo lanes. The plan warns about any bucket still over budget, which names a lane that is too
   slow on its own. Standard buckets hold `contents: read` and `packages: read`; a lane that
   needs more goes into one extra privileged job whose permissions are the widest each such lane
-  asked for. Each bucket carries the `relay` request its job sends RelayRunner: a bucket with a
-  lane that sets `needs.docker` asks for `github: ubuntu-latest`, the rest for `os: linux` with a
-  `github: ubuntu-latest` fallback (see [runner order](runner-order.md)). Standard buckets keep
+  asked for. Each bucket's plan records a `relay` request (`github: ubuntu-latest` for a lane
+  that sets `needs.docker`, `os: linux` otherwise), but every relay in `hobo-ci.yml`,
+  `lane-bucket.yml` and `merge-queue-reaper.yml` sends RelayRunner only `os: linux`, and the
+  [runner order](runner-order.md) picks the provider; a gate job runs on its relay's runner with no
+  fallback label. `lint:actions` enforces both. Standard buckets keep
   Docker and Docker-free lanes apart when possible. At the bucket cap, if no compatible bucket
   fits the target, the planner uses the lowest-cost bucket even when runner classes differ.
   The reusable `.github/workflows/lane-bucket.yml` pairs `relay-lane` with `lane`, so each bucket

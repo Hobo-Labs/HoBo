@@ -182,12 +182,12 @@ describe("the reaper workflow", () => {
 		join(import.meta.dirname, "../../.github/workflows/merge-queue-reaper.yml"),
 		"utf8",
 	);
-	it("requests only GitHub-hosted runners for orphan cleanup and stranded-run routing", () => {
+	it("asks RelayRunner only for Linux for orphan cleanup and stranded-run routing", () => {
 		for (const relay of ["relay-reaper", "relay-reroute"]) {
 			assert.match(
 				workflow,
 				new RegExp(
-					`^  ${relay}:\\n(?: {4}[^\\n]*\\n)*? {4}with:\\n {6}github: ubuntu-latest\\n(?! {6})`,
+					`^  ${relay}:\\n(?: {4}[^\\n]*\\n)*? {4}with:\\n {6}os: linux\\n(?! {6})`,
 					"mu",
 				),
 			);

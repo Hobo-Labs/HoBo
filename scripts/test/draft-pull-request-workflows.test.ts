@@ -16,6 +16,7 @@ import {
 	gateRelayIf,
 	gateRelayRunsOn,
 	LINUX_RELAY_INPUTS,
+	relayOnly,
 	jobLevelIfHasRequiredDraftGate,
 	type LintActionsResult,
 	lintActionsRepository,
@@ -44,8 +45,10 @@ function relayedJob({
 	condition,
 	needs = [],
 	steps,
+	file = "hobo-ci.yml",
 }: {
 	id: string;
+	file?: string;
 	condition?: string | undefined;
 	needs?: readonly string[];
 	steps: string;
@@ -57,8 +60,10 @@ function relayedJob({
 		condition === undefined ? "" : `    if: ${condition}\n`;
 	const gate = /\balways\(\)/.test(condition ?? "");
 	const jobIf = gate ? gateRelayIf(relay) : relayIf(relay);
-	const runsOn = gate ? gateRelayRunsOn(relay) : relayRunsOn(relay);
-	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n    with:\n${LINUX_RELAY_INPUTS.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
+	const runsOn =
+		gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+	const inputs = relayOnly(file) ? [["os", "linux"]] : LINUX_RELAY_INPUTS;
+	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n    with:\n${inputs.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
 }
 
 const routeSteps =
@@ -77,6 +82,7 @@ const actionsLockOn = `on:
 const actionsLockJob = (jobIf: string) =>
 	relayedJob({
 		id: "actions-lock",
+		file: "actions-lock.yml",
 		condition: `\${{ ${jobIf} }}`,
 		steps:
 			"      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n          fetch-depth: 1\n      - run: echo ok\n",
@@ -291,7 +297,7 @@ describe("draft pull request CI policy", () => {
 		);
 		assert.match(
 			block,
-			/runs-on: \$\{\{ needs\.relay-pr-gate\.outputs\.runner \|\| 'ubuntu-latest' \}\}/u,
+			/runs-on: \$\{\{ needs\.relay-pr-gate\.outputs\.runner \}\}/u,
 		);
 		assert.match(
 			block,

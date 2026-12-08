@@ -561,9 +561,10 @@ describe("release images", () => {
 		}
 	});
 
-	it("the relay image verifies the pinned iroh-relay download", () => {
+	it("the relay image ships only the staged, pinned iroh-relay binary", () => {
 		const source = dockerfile("hobo-fleet-relay");
-		expect(source).toMatch(/sha256sum -c/u);
-		expect(source).toContain("IROH_RELAY_VERSION=1.4.1");
+		expect(source).toContain("COPY iroh-relay /usr/local/bin/iroh-relay");
+		expect(source).toMatch(/\(iroh-relay 1\.4\.1\)/u);
+		expect(source).not.toMatch(/\b(curl|wget)\b/u);
 	});
 });

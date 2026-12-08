@@ -142,7 +142,7 @@ describe("main full gate workspace tests", () => {
 		}
 		assert.equal(
 			runsOn(job("main_gate_finish")),
-			"${{ needs.relay-main_gate_finish.outputs.runner || 'ubuntu-latest' }}",
+			"${{ needs.relay-main_gate_finish.outputs.runner }}",
 		);
 		assert.match(job("main_gate_finish"), /^ {4}permissions: \{\}$/mu);
 		assert.doesNotMatch(job("main_gate_finish"), /^\s+(- )?uses: /mu);

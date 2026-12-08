@@ -1017,15 +1017,15 @@ export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
 	([input, value]) => `${input}: ${value}`,
 ).join(", ");
 
-export const LANE_BUCKET_RELAY_REQUEST =
-	"os: ${{ inputs.relay-os }}, github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}";
+export function relayOnly(file: string): boolean {
+	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(
+		file,
+	);
+}
 
 function allowedRelayRequest(file: string, request: string): boolean {
-	return (
-		request === LINUX_RELAY_REQUEST ||
-		request === "github: ubuntu-latest" ||
-		(file === LANE_BUCKET_FILE && request === LANE_BUCKET_RELAY_REQUEST)
-	);
+	if (relayOnly(file)) return request === "os: linux";
+	return request === LINUX_RELAY_REQUEST || request === "github: ubuntu-latest";
 }
 
 function isPoolProbe(
@@ -1061,14 +1061,15 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 						.join(",")
 			)
 				errors.push(
-					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with only os: linux plus github: ubuntu-latest, or github: ubuntu-latest alone, and the needs of job ${targetId}`,
+					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with the permitted runner inputs, and the needs of job ${targetId}`,
 				);
 			continue;
 		}
 		if (job.uses !== undefined || isPoolProbe(file, job)) continue;
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
-		const runsOn = gate ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+		const runsOn =
+			gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 		if (
 			asText(job["runs-on"]) !== runsOn ||
