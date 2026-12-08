@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "@hobo/data-node-sqlite/install";
 import { join } from "node:path";
 import { applyEgressToProcess } from "@hobo/ci";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";

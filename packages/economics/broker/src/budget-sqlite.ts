@@ -1,6 +1,6 @@
-import { DatabaseSync } from "node:sqlite";
 import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import { isJsonNumber, isJsonString } from "@hobo/core/json";
+import { openSqlite } from "@hobo/core/sqlite";
 import {
 	type BudgetAdmissionAuthority,
 	BudgetAuthorityEventSchema,
@@ -45,7 +45,7 @@ export function createSqliteBudgetAdmissionAuthority(options: {
 	const iacPricedSettlementTrust = captureIacPricedSettlementTrust(
 		options.iacPricedSettlementTrust,
 	);
-	const database = new DatabaseSync(options.path);
+	const database = openSqlite(options.path);
 	try {
 		const main = database
 			.prepare("PRAGMA database_list")

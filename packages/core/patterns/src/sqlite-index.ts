@@ -298,8 +298,8 @@ export function buildPatternIndex(input: {
 	const tmp = memory ? "" : `${path}.tmp-${process.pid}`;
 	if (tmp) mkdirSync(dirname(tmp), { recursive: true });
 	const driver = tmp
-		? createNodeSqliteDriver({ path: tmp, disableExtensions: true })
-		: createMemoryNodeSqliteDriver({ disableExtensions: true });
+		? createNodeSqliteDriver({ path: tmp })
+		: createMemoryNodeSqliteDriver();
 	try {
 		driver.beginImmediate();
 		const ftsAvailable = probeFts(driver);
@@ -363,14 +363,12 @@ export function openPatternIndex(input: {
 	readonly vocabulary?: HoboVocabulary;
 }): PatternIndex {
 	if (input.path && existsSync(input.path)) {
-		return wrapIndex(
-			createNodeSqliteDriver({ path: input.path, disableExtensions: true }),
-		);
+		return wrapIndex(createNodeSqliteDriver({ path: input.path }));
 	}
 	if (!input.catalog || !input.vocabulary) {
 		throw new Error("pattern index missing and catalog fallback not provided");
 	}
-	const driver = createMemoryNodeSqliteDriver({ disableExtensions: true });
+	const driver = createMemoryNodeSqliteDriver();
 	driver.beginImmediate();
 	const ftsAvailable = probeFts(driver);
 	populate(driver, input.catalog, input.vocabulary, ftsAvailable);
