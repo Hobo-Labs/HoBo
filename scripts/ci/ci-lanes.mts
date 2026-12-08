@@ -715,10 +715,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 				? runCommand(rest)
 				: Promise.reject(new Error("usage: ci-lanes.mts plan|run [--flags]"));
 	run.then(
-		(code) => process.exit(code),
+		(code) => {
+			process.exitCode = code;
+		},
 		(error: Error) => {
 			process.stderr.write(`${error.message}\n`);
-			process.exit(2);
+			process.exitCode = 2;
 		},
 	);
 }
