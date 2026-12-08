@@ -55,6 +55,7 @@ it("builds an external connection before a pool shared by two scheduled resource
 	const alpha = scheduler("alpha");
 	const beta = scheduler("beta");
 	const transport = {
+		cron: async () => ({ tag: "denied" as const, val: "unsupported" as const }),
 		every: async () => ({
 			tag: "denied" as const,
 			val: "unavailable" as const,
