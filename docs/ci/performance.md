@@ -488,7 +488,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   the chown made it fail (`chown: cannot access '/data/db/.mongodb/mongosh/...json.lock'`) and the
   server exit during start-up, which failed the job on one pull request before any test ran.
   The suites do not run through turbo: it passes `HOBO_*` through without keying its cache on them,
-  so a cached offline result would replay as a live pass. A green exit is not taken as proof either:
+  so a cached offline result would replay as a live pass. The lane's build step includes
+  `@hobo/data-node-sqlite` because the fence test starts a Node worker that loads the provider's built installer.
+  A green exit is not taken as proof either:
   the live tests skip themselves when their variable is missing, so the step ends with
   `data-live-servers.mts verify`, which reads the run's output and fails unless each of the six
   packages printed a summary and no test in it was skipped, failed or left todo. The start step
