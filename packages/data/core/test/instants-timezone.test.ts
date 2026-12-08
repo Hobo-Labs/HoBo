@@ -4,6 +4,10 @@ import { fileURLToPath } from "node:url";
 import { describe, test } from "vitest";
 import { isJsonObject, type JsonValue, parseJsonText } from "../src/index.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const PROBE = fileURLToPath(
 	new URL("./instants-timezone.probe.ts", import.meta.url),
 );
@@ -14,7 +18,7 @@ function probe(zone: string): { [member: string]: JsonValue } {
 	const env = { ...process.env };
 	env.TZ = zone;
 	const report = parseJsonText(
-		execFileSync(process.execPath, ["--import", "tsx", PROBE], {
+		execFileSync(process.execPath, ["--import", TYPESCRIPT_LOADER, PROBE], {
 			cwd: PACKAGE_ROOT,
 			env,
 			encoding: "utf8",

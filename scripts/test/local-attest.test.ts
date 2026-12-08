@@ -2666,8 +2666,6 @@ exec /usr/bin/git "$@"
 			const child = spawnSync(
 				process.execPath,
 				[
-					"--import",
-					"tsx",
 					"--test",
 					"--test-name-pattern=preserves Git config whitespace for the extension to validate",
 					fileURLToPath(import.meta.url),

@@ -14,6 +14,9 @@ import {
 } from "../src/index.js";
 
 const sqliteInstall = fileURLToPath(sqliteProviderInstallModule());
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 function request(id: string, tenant = "tenant-a"): YardGenerationQuotaRequest {
 	return {
@@ -307,16 +310,15 @@ describe("durable Yard generation quota authority", () => {
 		const fixture = setup();
 		const seed = request("seed", "tenant-seed");
 		fixture.authority.reserve(seed);
-		const entry = new URL(
-			"../src/yard-placement/generation-quota.ts",
-			import.meta.url,
-		).href;
+		const entry = fileURLToPath(
+			new URL("../src/yard-placement/generation-quota.ts", import.meta.url),
+		);
 		const source = `
 			const { parentPort, workerData } = require('node:worker_threads');
 			(async () => {
+			  require(workerData.loader);
 			  require(workerData.sqliteInstall);
-			  const { tsImport } = await import('tsx/esm/api');
-			  const { createSqliteYardGenerationQuotaAuthority } = await tsImport(workerData.entry, workerData.entry);
+			  const { createSqliteYardGenerationQuotaAuthority } = require(workerData.entry);
 			  const authority = createSqliteYardGenerationQuotaAuthority(workerData.options);
 			  parentPort.on('message', () => {
 			    try { parentPort.postMessage({ outcome: authority.reserve(workerData.request).kind }); }
@@ -328,20 +330,20 @@ describe("durable Yard generation quota authority", () => {
 		const workerOptions = { ...fixture.options, verifyReady: undefined };
 		const a = new Worker(source, {
 			eval: true,
-			execArgv: ["--import", "tsx"],
 			workerData: {
 				entry,
 				sqliteInstall,
+				loader: TYPESCRIPT_LOADER,
 				options: workerOptions,
 				request: request("a", "tenant-a"),
 			},
 		});
 		const b = new Worker(source, {
 			eval: true,
-			execArgv: ["--import", "tsx"],
 			workerData: {
 				entry,
 				sqliteInstall,
+				loader: TYPESCRIPT_LOADER,
 				options: workerOptions,
 				request: request("b", "tenant-b"),
 			},

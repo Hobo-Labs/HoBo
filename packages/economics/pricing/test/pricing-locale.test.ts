@@ -12,19 +12,27 @@ import {
 	workload,
 } from "./fixtures.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 function evaluate(locale: string, reverse = false) {
 	const fixture = fileURLToPath(
 		new URL("./fixtures/pricing-locale.mts", import.meta.url),
 	);
-	const child = spawnSync(process.execPath, ["--import", "tsx", fixture], {
-		encoding: "utf8",
-		timeout: 30_000,
-		env: {
-			...process.env,
-			LC_ALL: locale,
-			HOBO_TEST_REVERSE: reverse ? "1" : "0",
+	const child = spawnSync(
+		process.execPath,
+		["--import", TYPESCRIPT_LOADER, fixture],
+		{
+			encoding: "utf8",
+			timeout: 30_000,
+			env: {
+				...process.env,
+				LC_ALL: locale,
+				HOBO_TEST_REVERSE: reverse ? "1" : "0",
+			},
 		},
-	});
+	);
 	expect(child.status, child.stderr).toBe(0);
 	return JSON.parse(child.stdout);
 }

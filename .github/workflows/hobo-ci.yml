@@ -834,9 +834,9 @@ jobs:
           expected-key: ${{ steps.deps-expected-key.outputs.key }}
           force-install: ${{ github.event_name == 'schedule' }}
       - name: CI runner image contract (manifest)
-        run: node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
+        run: node --test scripts/test/ci-runner-image-contract.test.ts
       - name: Assert CI fabric contract
-        run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
+        run: node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts
       - name: Seed the pnpm store cache for PRs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: $/.github/actions/pnpm-store
@@ -1007,7 +1007,7 @@ jobs:
         uses: $/.github/actions/pnpm-store
       - name: Verify deps layer sibling links
         if: steps.deps-layer.outputs.match == 'true'
-        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
+        run: node scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: steps.deps-layer.outputs.match != 'true' || github.event_name == 'schedule'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
@@ -1137,7 +1137,7 @@ jobs:
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - name: Verify deps layer sibling links
         if: steps.deps-layer.outputs.match == 'true' || steps.deps-layer-ghcr.outputs.match == 'true'
-        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
+        run: node scripts/dev/ensure-ts-autocode-links.mts
       - name: Install dependencies
         if: steps.deps-materialize.outputs.install == 'true' && steps.deps-layer-ghcr.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false

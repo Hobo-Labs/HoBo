@@ -8,11 +8,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 it("runs a scoped bucket application against a real Rivet registry", {
 	timeout: 100_000,
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bucket-live-"));
-	const loader = createRequire(import.meta.url).resolve("tsx");
+	const loader = TYPESCRIPT_LOADER;
 	const fixture = fileURLToPath(
 		new URL("./rivet-bindle-bucket-live.mts", import.meta.url),
 	);

@@ -83,7 +83,7 @@ hobo-jwt`, sorted `subjectDigests`). Metric: `hobo.cd.provenance.verify`
 - `contracts/artifacts.provenance.pact.json`, verified by
   `contracts/artifacts.consumer.test.ts`, against the committed fixture
   `test/provenance/fixtures/actions-attest.fixture.json` (public material
-  only; regenerate with `node --import tsx test/provenance/fixtures/generate.ts`).
+  only; regenerate with `node --import ../../../scripts/lib/ts-loader.mts test/provenance/fixtures/generate.ts`).
 
 ## Runbook
 

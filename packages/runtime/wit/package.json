@@ -44,10 +44,10 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"codegen": "tsx scripts/generate-bindings.ts",
-		"wit:gen": "tsx scripts/generate-bindings.ts",
-		"wit:check": "tsx scripts/generate-bindings.ts --check",
-		"roundtrip": "tsx bin/reverse-extract.ts --wit wit/hobo-sdk.wit --artifact fixtures/golden-component.imports-exports.json",
+		"codegen": "node --import ../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts",
+		"wit:gen": "node --import ../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts",
+		"wit:check": "node --import ../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts --check",
+		"roundtrip": "node --import ../../../scripts/lib/ts-loader.mts bin/reverse-extract.ts --wit wit/hobo-sdk.wit --artifact fixtures/golden-component.imports-exports.json",
 		"test": "vitest run"
 	},
 	"devDependencies": {
@@ -55,7 +55,6 @@
 		"@bytecodealliance/jco-transpile": "0.24.0",
 		"@types/node": "^22.15.29",
 		"componentize-qjs": "0.5.0",
-		"tsx": "^4.23.15",
 		"typescript": "^6.0.3",
 		"vitest": "^4.1.9"
 	}

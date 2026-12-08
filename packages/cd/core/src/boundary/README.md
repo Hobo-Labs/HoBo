@@ -101,7 +101,7 @@ chat tool is required to follow a delivery.
 
 - Golden: `test/boundary/golden/cdevents.v0.5.1.jsonl` pins the projection of
   `test/boundary/journal.ts` byte for byte; regenerate with
-  `node --import tsx test/boundary/write-golden.ts` and review the diff.
+  `node --import ../../../scripts/lib/ts-loader.mts test/boundary/write-golden.ts` and review the diff.
 - PACT: `test/boundary/cdevents-webhook.pact.json` (consumer `HoboCdBoundary`,
   provider `CloudEventsWebhookReceiver`): accepted, rejected signature,
   overloaded then accepted.

@@ -14,7 +14,7 @@ Describe observable behavior and the checks performed in the pull request. Link 
 ## Posting evidence to the PR
 
 ```bash
-node --import tsx .agents/skills/optimizexp/harness/post-pr-evidence.mts \
+node .agents/skills/optimizexp/harness/post-pr-evidence.mts \
   --feature <feature-id> \
   --pr <number>
 # Omit --pr to auto-detect the current branch's PR.

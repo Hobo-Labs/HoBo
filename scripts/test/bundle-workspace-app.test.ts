@@ -63,10 +63,15 @@ it("names the package an external import comes from", () => {
 
 it("finds the pnpm store entry that holds an installed package", () => {
 	assert.equal(
-		pnpmEntryOf("/repo/node_modules/.pnpm/tsx@4.23.15/node_modules/tsx"),
-		"/repo/node_modules/.pnpm/tsx@4.23.15",
+		pnpmEntryOf(
+			"/repo/node_modules/.pnpm/oxc-transform@0.162.0/node_modules/oxc-transform",
+		),
+		"/repo/node_modules/.pnpm/oxc-transform@0.162.0",
 	);
-	assert.throws(() => pnpmEntryOf("/repo/node_modules/tsx"), /virtual store/u);
+	assert.throws(
+		() => pnpmEntryOf("/repo/node_modules/oxc-transform"),
+		/virtual store/u,
+	);
 });
 
 it("keeps dependencies that bundled code loads by name at run time", () => {

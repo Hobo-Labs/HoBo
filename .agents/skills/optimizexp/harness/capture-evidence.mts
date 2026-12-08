@@ -2,7 +2,6 @@
 /**
  * OptimizeXP evidence harness — drive scenarios and capture persona-visible evidence.
  *
- * node --import tsx .agents/skills/optimizexp/harness/capture-evidence.mts --help
  * node --experimental-strip-types .agents/skills/optimizexp/harness/capture-evidence.mts --help
  */
 import {

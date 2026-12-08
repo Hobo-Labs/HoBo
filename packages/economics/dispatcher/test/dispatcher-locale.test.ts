@@ -4,6 +4,10 @@ import fc from "fast-check";
 import { expect, it } from "vitest";
 import { compareCodeUnits } from "../src/order.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 function evaluate(locale: string, serializedReplay?: string, reverse = false) {
 	const fixture = fileURLToPath(
 		new URL("./fixtures/dispatcher-locale.mts", import.meta.url),
@@ -14,10 +18,14 @@ function evaluate(locale: string, serializedReplay?: string, reverse = false) {
 		HOBO_TEST_REPLAY_INPUT: serializedReplay,
 		HOBO_TEST_REVERSE: reverse ? "1" : "0",
 	};
-	const child = spawnSync(process.execPath, ["--import", "tsx", fixture], {
-		encoding: "utf8",
-		env,
-	});
+	const child = spawnSync(
+		process.execPath,
+		["--import", TYPESCRIPT_LOADER, fixture],
+		{
+			encoding: "utf8",
+			env,
+		},
+	);
 	expect(child.status, child.stderr).toBe(0);
 	return JSON.parse(child.stdout);
 }

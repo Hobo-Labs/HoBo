@@ -9,6 +9,10 @@ import {
 	stableValue,
 } from "../../src/replay/equivalence.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const state = { ä: 2, z: 3, a: 1 };
 
 it("canonicalizes equivalent Unicode keys independently of insertion order", () => {
@@ -23,7 +27,7 @@ it("produces the same canonical bytes, digest and event ordering under different
 		new URL("./helpers/ordering-probe.ts", import.meta.url),
 	);
 	const outputs = ["en_US.UTF-8", "sv_SE.UTF-8"].map((locale) =>
-		spawnSync(process.execPath, ["--import", "tsx", helper], {
+		spawnSync(process.execPath, ["--import", TYPESCRIPT_LOADER, helper], {
 			encoding: "utf8",
 			env: { ...process.env, LC_ALL: locale },
 		}),

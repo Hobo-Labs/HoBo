@@ -29,9 +29,9 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run && node --import tsx --test contracts/consumer/*.test.ts contracts/provider/*.test.ts",
+		"test": "vitest run && node --import ../../../scripts/lib/ts-loader.mts --test contracts/consumer/*.test.ts contracts/provider/*.test.ts",
 		"test:unit": "vitest run",
-		"test:contract:consumer": "node --import tsx --test contracts/consumer/*.test.ts",
-		"test:contract:provider": "node --import tsx --test contracts/provider/*.test.ts"
+		"test:contract:consumer": "node --import ../../../scripts/lib/ts-loader.mts --test contracts/consumer/*.test.ts",
+		"test:contract:provider": "node --import ../../../scripts/lib/ts-loader.mts --test contracts/provider/*.test.ts"
 	}
 }

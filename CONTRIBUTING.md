@@ -36,7 +36,7 @@ pnpm run standards:check
 pnpm run docs:cli-lint
 pnpm run docs:coverage
 pnpm run docs:freshness
-pnpm exec node --import tsx scripts/checks/sdk-contracts.ts
+pnpm exec node scripts/checks/sdk-contracts.ts
 ```
 
 After merging `main` into a branch that changed dependencies, check the lockfile with `pnpm install --frozen-lockfile`. Git's text merge of `pnpm-lock.yaml` can keep a package entry whose peer suffix names versions `main` already replaced; `pnpm install --lockfile-only --fix-lockfile` rewrites those entries.
@@ -48,7 +48,7 @@ pnpm run prepare-hooks
 ```
 
 For Impeccable live-preview changes, install Playwright Chromium and run
-`node --import tsx --test scripts/test/impeccable-framework-capture.test.ts`.
+`node --test scripts/test/impeccable-framework-capture.test.ts`.
 The test exercises framework-mounted previews and capture fallback in a browser.
 
 ## Documentation rule

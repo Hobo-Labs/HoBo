@@ -32,6 +32,6 @@
 		"pretest:property": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test:property": "vitest run test/property",
 		"test:fuzz": "vitest run test/harness test/api",
-		"test:fuzz:nightly": "node --import tsx src/nightly-cli.ts"
+		"test:fuzz:nightly": "node --import ../../scripts/lib/ts-loader.mts src/nightly-cli.ts"
 	}
 }

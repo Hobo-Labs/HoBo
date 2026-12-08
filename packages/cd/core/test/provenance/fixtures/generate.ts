@@ -4,7 +4,6 @@
 // public keys, the statement, and the signed bundle. Private keys exist only
 // in memory while this runs.
 //
-//   node --import tsx test/provenance/fixtures/generate.ts   (from packages/cd)
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

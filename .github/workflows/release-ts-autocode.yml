@@ -64,7 +64,7 @@ jobs:
       - uses: $/.github/actions/pnpm-store
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
       - name: Consumer surface contract
-        run: node --import tsx --test scripts/test/ts-autocode-consumer-surface.test.ts
+        run: node --test scripts/test/ts-autocode-consumer-surface.test.ts
       - name: npm pack dry-run (grounding package)
         run: |
           set -euo pipefail

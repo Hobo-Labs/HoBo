@@ -190,8 +190,6 @@ describe("fleet:vocabulary command", () => {
 		return spawnSync(
 			process.execPath,
 			[
-				"--import",
-				"tsx",
 				join(repoRoot, "scripts/checks/fleet-vocabulary.mts"),
 				`--root=${join(fixtures, tree)}`,
 				"--json",

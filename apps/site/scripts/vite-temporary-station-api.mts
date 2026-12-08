@@ -35,6 +35,11 @@ import {
 	shipOpenSaasSameOrigin,
 	type AnonProviderId,
 } from "./anon-provider-host-lib.mts";
+import { fileURLToPath } from "node:url";
+
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 /** Bumped when temp API surface changes — clients detect stale astro dev. */
 const TEMP_API_VERSION = "hobo-temp-v2" as const;
@@ -304,7 +309,7 @@ async function runOpenSaasCfTemp(root: string): Promise<{
 	}>((resolve) => {
 		const proc = spawn(
 			process.execPath,
-			["--import", "tsx", DEPLOY_OPENSAAS_CLI, "--json"],
+			["--import", TYPESCRIPT_LOADER, DEPLOY_OPENSAAS_CLI, "--json"],
 			{ cwd: process.cwd(), env, stdio: ["ignore", "pipe", "pipe"] },
 		);
 		let stdout = "";

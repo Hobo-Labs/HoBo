@@ -224,7 +224,7 @@ reports another job's result has no pattern of its own yet.
 | M6 | A broken committed order is refused, not replaced | `test/runner-order-config.test.ts`, `test/ci-route.test.ts` |
 | M7 | No `auto` label is `ubuntu-latest` | `test/runner-order-catalog.test.ts` |
 | M8 | A re-run is called likely to pass only for a runner or network failure | `test/insights-failure-diagnosis.test.ts` |
-| M9 | Every gauntlet case has one scenario and the scorecard matches the last run | `node --import tsx scripts/ci/parity-scorecard.mts --check` |
+| M9 | Every gauntlet case has one scenario and the scorecard matches the last run | `node scripts/ci/parity-scorecard.mts --check` |
 
 ## Contracts and gates
 

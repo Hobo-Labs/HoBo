@@ -12,6 +12,10 @@ import {
 	POSTGRES_URL,
 } from "./support/live.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const here = dirname(fileURLToPath(import.meta.url));
 const packageDir = join(here, "..");
 const crasher = join(here, "support", "append-crasher.ts");
@@ -79,7 +83,7 @@ function runCrasher(schema: string): Promise<number[]> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			process.execPath,
-			["--import", "tsx", crasher, POSTGRES_URL, schema],
+			["--import", TYPESCRIPT_LOADER, crasher, POSTGRES_URL, schema],
 			{
 				cwd: packageDir,
 				stdio: ["ignore", "pipe", "inherit"],

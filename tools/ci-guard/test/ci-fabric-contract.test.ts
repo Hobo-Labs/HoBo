@@ -42,7 +42,7 @@ jobs:
 	),
 	...pullRequestLane(
 		"ci-guard",
-		"node --import tsx tools/ci-guard/bin/assert-ci-contract.ts\n",
+		"node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts\n",
 	),
 	...pullRequestLane(
 		"secret-scan",

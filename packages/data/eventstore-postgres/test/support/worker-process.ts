@@ -5,6 +5,10 @@ import type { JsonObject, JsonValue } from "@hobo/core";
 import { isJsonObject, isJsonString, parseJsonText } from "../../src/json.js";
 import { POSTGRES_URL } from "./live.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const here = dirname(fileURLToPath(import.meta.url));
 const packageDir = join(here, "..", "..");
 const workerPath = join(here, "store-worker.ts");
@@ -30,7 +34,7 @@ export function startStoreProcess(
 ): StoreProcess {
 	const child: ChildProcessWithoutNullStreams = spawn(
 		process.execPath,
-		["--import", "tsx", workerPath, POSTGRES_URL, schema, startIso],
+		["--import", TYPESCRIPT_LOADER, workerPath, POSTGRES_URL, schema, startIso],
 		{ cwd: packageDir, stdio: ["pipe", "pipe", "pipe"] },
 	);
 	let nextId = 0;

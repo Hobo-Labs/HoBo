@@ -23,7 +23,7 @@ pnpm exec turbo run build --filter=@hobo/cli --filter=@hobo/economics-dispatcher
 	--filter=@hobo/data-eventstore-sqlite --filter=@hobo/runtime-core \
 	--concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}" --output-logs=new-only
 
-timeout 10m node --import tsx scripts/ci/prefetch-formal-verification-tools.mts
+timeout 10m node scripts/ci/prefetch-formal-verification-tools.mts
 
 export FORMAL_MODEL_TIMEOUT_SEC=600
 export FORMAL_SKILL_TIMEOUT_SEC=900

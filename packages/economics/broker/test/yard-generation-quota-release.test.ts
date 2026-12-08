@@ -15,6 +15,9 @@ import {
 } from "../src/index.js";
 
 const sqliteInstall = fileURLToPath(sqliteProviderInstallModule());
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 function request(id: string): YardGenerationQuotaRequest {
 	return {
@@ -197,11 +200,10 @@ describe("durable generation quota cancellation", () => {
 		const { authority, directory, options } = setup();
 		const a = request("race");
 		authority.reserve(a);
-		const entry = new URL(
-			"../src/yard-placement/generation-quota.ts",
-			import.meta.url,
-		).href;
-		const code = `const {parentPort,workerData}=require('node:worker_threads'); (async()=>{require(workerData.sqliteInstall); const {tsImport}=await import('tsx/esm/api'); const {createSqliteYardGenerationQuotaAuthority}=await tsImport(workerData.entry,workerData.entry); const a=createSqliteYardGenerationQuotaAuthority(workerData.options); parentPort.on('message',()=>{try{const result=workerData.action==='claim'?a.claimExecution(workerData.request):a.cancelUnclaimed(workerData.request); parentPort.postMessage({kind:result.kind});}catch(e){parentPort.postMessage({kind:'denied'});}finally{a.close();parentPort.close();}});parentPort.postMessage({ready:true});})().catch(e=>parentPort.postMessage({error:String(e)}));`;
+		const entry = fileURLToPath(
+			new URL("../src/yard-placement/generation-quota.ts", import.meta.url),
+		);
+		const code = `const {parentPort,workerData}=require('node:worker_threads'); (async()=>{require(workerData.loader); require(workerData.sqliteInstall); const {createSqliteYardGenerationQuotaAuthority}=require(workerData.entry); const a=createSqliteYardGenerationQuotaAuthority(workerData.options); parentPort.on('message',()=>{try{const result=workerData.action==='claim'?a.claimExecution(workerData.request):a.cancelUnclaimed(workerData.request); parentPort.postMessage({kind:result.kind});}catch(e){parentPort.postMessage({kind:'denied'});}finally{a.close();parentPort.close();}});parentPort.postMessage({ready:true});})().catch(e=>parentPort.postMessage({error:String(e)}));`;
 		const workerOptions = { ...options, verifyReady: undefined };
 		const workers = [first, second].map(
 			(action) =>
@@ -210,6 +212,7 @@ describe("durable generation quota cancellation", () => {
 					workerData: {
 						entry,
 						sqliteInstall,
+						loader: TYPESCRIPT_LOADER,
 						options: workerOptions,
 						request: a,
 						action,

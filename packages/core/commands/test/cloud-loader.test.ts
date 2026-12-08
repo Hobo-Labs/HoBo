@@ -14,8 +14,6 @@
  *
  * **Candidate order is build-artifact first.** `dist/bindle.js` is tried before
  * `src/bindle.ts` because importing a built artifact needs no loader at all.
- * Reversing that would make the common case depend on the process being started
- * with `--import tsx`.
  *
  * The adapter that follows has its own rule: backing resources are declared
  * before components, so a component's bind map can reference handles that
@@ -36,6 +34,8 @@ import {
 	targetFromBindleDefinition,
 } from "../src/cloud/loader.js";
 import { BindleImportError } from "../src/shell/errors.js";
+
+type BoundHandle = { readonly handle: string };
 
 const dirs: string[] = [];
 
@@ -81,9 +81,6 @@ const DEFINITION = {
 
 describe("candidate order", () => {
 	it("prefers a built artifact over TypeScript source", () => {
-		// Importing `dist/bindle.js` needs no loader. If the `.ts` source were
-		// tried first, the common case would depend on the process having been
-		// started with `--import tsx`.
 		const js = BINDLE_SOURCE_CANDIDATES.indexOf("dist/bindle.js");
 		const ts = BINDLE_SOURCE_CANDIDATES.indexOf("src/bindle.ts");
 		expect(js).toBeGreaterThanOrEqual(0);
@@ -314,10 +311,13 @@ describe("targetFromBindleDefinition", () => {
 	});
 
 	it("binds a component to the backing resources it depends on", () => {
-		const binds: Array<Record<string, unknown>> = [];
+		const binds: Array<Record<string, BoundHandle>> = [];
 		targetFromBindleDefinition(DEFINITION).define({
 			data: (name: string) => ({ handle: name }) as never,
-			service: (_name: string, options: { bind?: Record<string, unknown> }) => {
+			service: (
+				_name: string,
+				options: { bind?: Record<string, BoundHandle> },
+			) => {
 				binds.push(options.bind ?? {});
 				return {} as never;
 			},
@@ -329,14 +329,17 @@ describe("targetFromBindleDefinition", () => {
 		// `Object.keys(bind).length > 0 ? { bind } : {}`. An empty bind map is
 		// not the same as no bind map to the collector, and passing one would
 		// declare a component that binds to nothing rather than one that binds.
-		const options: Array<Record<string, unknown>> = [];
+		const options: Array<{ bind?: Record<string, BoundHandle> }> = [];
 		targetFromBindleDefinition({
 			name: "shop",
 			resources: { api: { kind: "api", annotations: [] } },
 			edges: [],
 		} as never).define({
 			data: () => ({}) as never,
-			service: (_name: string, opts: Record<string, unknown>) => {
+			service: (
+				_name: string,
+				opts: { bind?: Record<string, BoundHandle> },
+			) => {
 				options.push(opts);
 				return {} as never;
 			},
@@ -348,7 +351,7 @@ describe("targetFromBindleDefinition", () => {
 		// The deliberate exclusion. `web dependsOn api` is an app-level ordering
 		// fact, not a manifest bind — treating it as one would ask the wiring
 		// layer to provision a data resource named `api`.
-		const binds: Array<Record<string, unknown>> = [];
+		const binds: Array<Record<string, BoundHandle>> = [];
 		targetFromBindleDefinition({
 			name: "shop",
 			resources: {
@@ -358,7 +361,10 @@ describe("targetFromBindleDefinition", () => {
 			edges: [{ from: "web", to: "api" }],
 		} as never).define({
 			data: () => ({}) as never,
-			service: (_name: string, opts: { bind?: Record<string, unknown> }) => {
+			service: (
+				_name: string,
+				opts: { bind?: Record<string, BoundHandle> },
+			) => {
 				binds.push(opts.bind ?? {});
 				return {} as never;
 			},
@@ -369,14 +375,17 @@ describe("targetFromBindleDefinition", () => {
 	it("ignores an edge pointing at a resource that does not exist", () => {
 		// `if (handle)`. A dangling edge would otherwise bind `undefined` into
 		// the map under a real-looking alias.
-		const binds: Array<Record<string, unknown>> = [];
+		const binds: Array<Record<string, BoundHandle>> = [];
 		targetFromBindleDefinition({
 			name: "shop",
 			resources: { api: { kind: "api", annotations: [] } },
 			edges: [{ from: "api", to: "ghost" }],
 		} as never).define({
 			data: () => ({}) as never,
-			service: (_name: string, opts: { bind?: Record<string, unknown> }) => {
+			service: (
+				_name: string,
+				opts: { bind?: Record<string, BoundHandle> },
+			) => {
 				binds.push(opts.bind ?? {});
 				return {} as never;
 			},
@@ -396,7 +405,7 @@ describe("targetFromBindleDefinition", () => {
 			edges: [{ from: "api", to: "db" }],
 		} as never).define({
 			data: (name: string) => ({ handle: name }) as never,
-			service: (name: string, opts: { bind?: Record<string, unknown> }) => {
+			service: (name: string, opts: { bind?: Record<string, BoundHandle> }) => {
 				binds[name] = Object.keys(opts.bind ?? {});
 				return {} as never;
 			},

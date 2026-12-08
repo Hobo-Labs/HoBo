@@ -9,7 +9,7 @@
 		"test": "vitest run",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check --no-errors-on-unmatched .",
-		"routing:demo": "pnpm -w exec turbo run build --filter=@hobo/yard-aws --filter=@hobo/yard-cloudflare --filter=@hobo/iac-alchemy --filter=@hobo/economics-backend-routing --output-logs=errors-only && node --import tsx budget-route.ts"
+		"routing:demo": "pnpm -w exec turbo run build --filter=@hobo/yard-aws --filter=@hobo/yard-cloudflare --filter=@hobo/iac-alchemy --filter=@hobo/economics-backend-routing --output-logs=errors-only && node --import ../../scripts/lib/ts-loader.mts budget-route.ts"
 	},
 	"dependencies": {
 		"@alchemy.run/aws": "2.0.0-beta.87",

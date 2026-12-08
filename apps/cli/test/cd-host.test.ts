@@ -201,7 +201,7 @@ describe("delivery as code", () => {
 		if (!missing.ok) expect(missing.code).toBe("delivery-module-unreadable");
 	});
 
-	it("loads a real hobo.delivery.ts module through tsx", async () => {
+	it("loads a real hobo.delivery.ts module through the TypeScript loader", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "cd-delivery-ts-"));
 		await writeFile(join(dir, "package.json"), '{ "type": "module" }\n');
 		await writeFile(

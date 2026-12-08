@@ -28,8 +28,8 @@ and the pr-gate reads the route job's own result before it accepts a skipped job
 
 ```bash
 pnpm --filter @hobo/ci-guard test
-node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
-node --import tsx tools/ci-guard/bin/run-example-fixture.ts \
+node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts
+node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/run-example-fixture.ts \
   --fixture examples/hello-bindle --phase deploy-and-assert --run-id local-dev
 ```
 

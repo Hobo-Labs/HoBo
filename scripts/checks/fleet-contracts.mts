@@ -87,19 +87,13 @@ export function checkFleetContracts(
 				},
 			};
 	}
-	const tsx = import.meta.resolve("tsx");
 	const emitted = run(
 		process.execPath,
-		[
-			"--import",
-			tsx,
-			join(root, "scripts/dev/emit-fleet-contracts.mts"),
-			"--check",
-		],
+		[join(root, "scripts/dev/emit-fleet-contracts.mts"), "--check"],
 		root,
 	);
 	const emit = {
-		command: "node --import tsx scripts/dev/emit-fleet-contracts.mts --check",
+		command: "node scripts/dev/emit-fleet-contracts.mts --check",
 		...emitted,
 	};
 

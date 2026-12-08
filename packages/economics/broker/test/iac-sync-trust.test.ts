@@ -4,6 +4,10 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 it("denies rejected native Promise trust results without an unhandled rejection", () => {
 	const code = `
 import { captureIacUnpricedScopeTrust, captureIacPricedSettlementTrust } from './packages/economics/broker/src/budget-authority.ts';
@@ -20,7 +24,7 @@ process.stdout.write('handled');
 		[
 			"--unhandled-rejections=strict",
 			"--import",
-			"tsx",
+			TYPESCRIPT_LOADER,
 			"--input-type=module",
 			"-e",
 			code,

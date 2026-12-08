@@ -13,7 +13,7 @@ import {
 	parseChangedFileRecords,
 	stagedChangedFileRecords,
 } from "../lib/staged-merge-files.mts";
-import { type Check, selectRelevantChecks } from "./relevant-check-policy.js";
+import { type Check, selectRelevantChecks } from "./relevant-check-policy.ts";
 
 const args = new Set(process.argv.slice(2));
 const baseArg = process.argv.find((arg) => arg.startsWith("--base="));

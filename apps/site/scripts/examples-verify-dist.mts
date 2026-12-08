@@ -17,7 +17,6 @@
  *      (the station posts "ready" only after a real invoke round-trip)
  *
  * Usage:
- *   node --import tsx scripts/examples-verify-dist.mts [--dist dist] [--port 0]
  *
  * Exit code 0 = the deployed artifact works; non-zero = do not publish.
  */

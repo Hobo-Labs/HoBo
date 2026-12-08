@@ -4,12 +4,17 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
 	proxyCommandExited,
 	proxyReadinessScript,
 } from "../src/sandbox-proxy-vm.js";
+
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 function run(
 	args: string[],
@@ -157,7 +162,7 @@ describe("proxy startup readiness", () => {
 		expect(
 			(
 				await run(
-					["--import", "tsx", "--input-type=module", "-e", script],
+					["--import", TYPESCRIPT_LOADER, "--input-type=module", "-e", script],
 					30000,
 				)
 			).code,

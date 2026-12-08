@@ -14,6 +14,10 @@ import {
 
 import { runEventStoreConformance } from "../src/suites/eventstore.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const crasherScript = join(
 	dirname(fileURLToPath(import.meta.url)),
 	"../../../runtime/local/test/fixtures/append-crasher.mts",
@@ -95,7 +99,7 @@ async function runCrasher(script: string, dataDir: string): Promise<number[]> {
 				"--import",
 				sqliteProviderInstallModule(),
 				"--import",
-				"tsx",
+				TYPESCRIPT_LOADER,
 				script,
 				dataDir,
 			],

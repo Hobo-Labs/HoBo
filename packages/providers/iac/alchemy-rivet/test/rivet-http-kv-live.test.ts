@@ -1,16 +1,19 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 it("runs a combined HTTP and KV application in a real Rivet 3 registry", {
 	timeout: 100_000,
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-http-kv-live-"));
-	const loader = createRequire(import.meta.url).resolve("tsx");
+	const loader = TYPESCRIPT_LOADER;
 	const fixture = fileURLToPath(
 		new URL("./rivet-http-kv-live.mts", import.meta.url),
 	);

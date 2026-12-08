@@ -13,10 +13,15 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 import { backupDatabase, restoreDatabase } from "../src/ops.js";
 import { acquirePartitionLock } from "../src/partition-lock.js";
+
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 const execute = promisify(execFile);
 
@@ -156,7 +161,7 @@ it.each([
 			process.execPath,
 			[
 				"--import",
-				"tsx",
+				TYPESCRIPT_LOADER,
 				"src/ops.ts",
 				"restore",
 				"--database",

@@ -279,7 +279,7 @@ describe("the store form through a Claude Agent SDK host", () => {
 							command: "bash",
 							args: [
 								"-c",
-								'cd "$1" && exec node --import tsx apps/cli/src/bin/hobo-mcp.ts',
+								'cd "$1" && exec node --import ./scripts/lib/ts-loader.mts apps/cli/src/bin/hobo-mcp.ts',
 								"hobo-mcp",
 								REPO_ROOT,
 							],

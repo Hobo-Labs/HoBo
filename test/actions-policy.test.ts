@@ -89,18 +89,18 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 	const main = jobText("main-gate");
 	assert.match(
 		main,
-		/- name: CI runner image contract \(manifest\)\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import tsx --test scripts\/test\/ci-runner-image-contract\.test\.ts/u,
+		/- name: CI runner image contract \(manifest\)\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --test scripts\/test\/ci-runner-image-contract\.test\.ts/u,
 		"main-gate runs the runner image contract",
 	);
 	assert.match(
 		main,
-		/- name: Assert CI fabric contract\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import tsx tools\/ci-guard\/bin\/assert-ci-contract\.ts/u,
+		/- name: Assert CI fabric contract\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import \.\/scripts\/lib\/ts-loader\.mts tools\/ci-guard\/bin\/assert-ci-contract\.ts/u,
 		"main-gate asserts the CI fabric contract",
 	);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
 	const contract =
-		"node --import tsx --test scripts/test/ci-runner-image-contract.test.ts\n\tnode --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
+		"node --test scripts/test/ci-runner-image-contract.test.ts\n\tnode --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts";
 	const validation = await lane("pr-gate-validation.sh");
 	assert.ok(
 		validation.includes(
