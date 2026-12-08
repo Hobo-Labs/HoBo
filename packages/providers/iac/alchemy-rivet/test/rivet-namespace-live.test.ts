@@ -11,6 +11,12 @@ it("routes and budgets Alchemy project namespaces on a local Rivet engine", {
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-namespace-"));
 	const loader = createRequire(import.meta.url).resolve("tsx");
+	const sqliteSetup = fileURLToPath(
+		new URL(
+			"../../../../../test/setup/install-sqlite-provider.ts",
+			import.meta.url,
+		),
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-namespace-live.mjs", import.meta.url),
 	);
@@ -20,11 +26,15 @@ it("routes and budgets Alchemy project namespaces on a local Rivet engine", {
 			output: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", loader, fixture], {
-				cwd: directory,
-				env: { PATH: process.env.PATH, NODE_ENV: "test" },
-				detached: process.platform !== "win32",
-			});
+			const child = spawn(
+				process.execPath,
+				["--import", loader, "--import", sqliteSetup, fixture],
+				{
+					cwd: directory,
+					env: { PATH: process.env.PATH, NODE_ENV: "test" },
+					detached: process.platform !== "win32",
+				},
+			);
 			let output = "";
 			let timedOut = false;
 			const stop = () => {
