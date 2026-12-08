@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import type { JsonObject } from "@hobo/core";
+import type {
+	IacDiff,
+	IacExecutionProvider,
+	JsonObject,
+} from "@hobo/core";
 import { isJsonString } from "@hobo/core/json";
 import type { ResourcePlan } from "../plan-types.js";
 
@@ -30,23 +34,8 @@ export interface ScopedCredential {
 	readonly ambient: false;
 }
 
-export interface IacDiff {
-	summary: string;
-	changes: number;
-}
-
-export interface IacDriftReport {
-	drift: boolean;
-	observed: IacOutputs;
-}
-
-export interface IacProvider {
-	readonly id: string;
-	preview(program: IacProgram): Promise<IacDiff>;
-	apply(program: IacProgram): Promise<IacOutputs>;
-	destroy(program: IacProgram): Promise<void>;
-	refresh(program: IacProgram): Promise<IacDriftReport>;
-}
+export type { IacDiff, IacDriftReport } from "@hobo/core";
+export type IacProvider = IacExecutionProvider<IacProgram>;
 
 export type ExecEventType =
 	| "exec.Started"

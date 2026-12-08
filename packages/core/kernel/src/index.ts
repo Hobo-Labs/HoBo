@@ -537,6 +537,13 @@ export {
 	TRANSPORT_METHODS,
 	TransportGuardError,
 } from "./ports/http-transport.js";
+export type {
+	IacDiff,
+	IacDriftReport,
+	IacExecutionProvider,
+	IacProviderPort,
+	JsonIacProvider,
+} from "./ports/iac-provider.js";
 export {
 	JOB_MAX_PAYLOAD_BYTES,
 	JOB_SUBMISSION_CONTRACT,
