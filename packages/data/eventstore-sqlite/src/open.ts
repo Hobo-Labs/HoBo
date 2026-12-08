@@ -1,4 +1,4 @@
-import { EventStoreError } from "@hobo/core";
+import { EventStoreError } from "@hobo/core/eventstore";
 import { asNumber, asText, type SqliteDriver } from "./driver.js";
 import {
 	JOURNAL_SCHEMA_SQL,
@@ -61,7 +61,7 @@ export function inspectJournalSchema(db: SqliteDriver): "empty" | "current" {
 export function openJournal(db: SqliteDriver, nativePragmas: boolean): void {
 	db.previewJournal?.();
 	const state = inspectJournalSchema(db);
-	if (nativePragmas && db.kind === "node") {
+	if (nativePragmas && (db.kind === "node" || db.kind === "browser")) {
 		for (const [name, value] of Object.entries(NATIVE_PRAGMAS))
 			db.exec(`PRAGMA ${name} = ${value}`);
 	} else {
