@@ -5,6 +5,7 @@ import {
 	lifecycleOf,
 	nestedPackages,
 	opaqueFiles,
+	testStepEnvironment,
 	unitSteps,
 	watchSteps,
 } from "../dev/run-changed-tests.mts";
@@ -76,6 +77,23 @@ function input(
 const modified = (path: string): Change => ({ path, kind: "modified" });
 
 describe("test selection", () => {
+	it("runs selected tests without the invoking Git hook's repository and index", () => {
+		const env = testStepEnvironment({
+			GIT_DIR: "/outer/.git",
+			GIT_WORK_TREE: "/outer",
+			GIT_INDEX_FILE: "/outer/index",
+			GIT_CONFIG_COUNT: "1",
+			GIT_CONFIG_KEY_0: "user.name",
+			GIT_CONFIG_VALUE_0: "test",
+			NODE_OPTIONS: "--require bad-loader",
+		});
+		assert.equal(env.GIT_DIR, undefined);
+		assert.equal(env.GIT_WORK_TREE, undefined);
+		assert.equal(env.GIT_INDEX_FILE, undefined);
+		assert.equal(env.GIT_CONFIG_COUNT, "1");
+		assert.equal(env.GIT_CONFIG_KEY_0, "user.name");
+		assert.equal(env.NODE_OPTIONS, "");
+	});
 	it("selects only the tests whose import graph reaches the change, across packages through dist", () => {
 		const plan = planTestSelection(
 			input([modified("packages/core/lib/src/sum.ts")], {

@@ -59,6 +59,10 @@ runtime. Every shard receives the same selected file list and a distinct `--shar
 union runs the selected tests. The planner tests reject CLI file names whose Vitest filters also
 match another test file. Packages with custom test commands remain unsplit.
 
+Selected test processes discard Git's inherited repository and index locations before they run.
+This lets tests and agents create their own repositories even when `test:changed` starts in a Git
+hook; explicit Git configuration and the selected staged file list are retained.
+
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
 
