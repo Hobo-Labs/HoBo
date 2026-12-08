@@ -245,7 +245,7 @@ describe("merge-group required gate", () => {
 		assert.doesNotMatch(shell, /FORMAL_SHARD/u);
 		assert.match(
 			shell,
-			/^timeout 10m node --import tsx scripts\/ci\/prefetch-formal-verification-tools\.mts$/mu,
+			/timeout 10m node --no-warnings scripts\/ci\/prefetch-formal-verification-tools\.mts/u,
 		);
 		assert.match(shell, /^export FORMAL_MODEL_TIMEOUT_SEC=600$/mu);
 		assert.match(shell, /^export FORMAL_SKILL_TIMEOUT_SEC=900$/mu);

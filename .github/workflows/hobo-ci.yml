@@ -55,10 +55,7 @@ jobs:
         with:
           browser: "true"
           tools: all
-      - name: Restore dependency store
-        uses: $/.github/actions/pnpm-store
-        with:
-          cold-self-hosted-cache: "true"
+          install-toolchain: "false"
       - name: Restore Turbo task results
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: $/.github/actions/turbo-cache
@@ -84,8 +81,12 @@ jobs:
             echo "::notice title=Verified PR tree unavailable::Using the merge-group base"
             exit 1
           fi
+      - name: Reuse the mounted dependency layer
+        if: runner.environment == 'self-hosted'
+        uses: $/.github/actions/deps-layer
       - name: Install dependencies
-        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile
+        if: runner.environment == 'github-hosted'
+        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Check pull request or merge group
         id: check
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
@@ -104,6 +105,7 @@ jobs:
             CI_BASE="$MERGE_GROUP_BASE_SHA"
           fi
           export CI_BASE
+          export CI_VERIFIED_PR_BASE=""
           if [ "$EVENT_NAME" = "merge_group" ] && [ -n "$PROVEN_PR_BASE" ]; then
             verified="$(timeout 10s node --no-warnings scripts/ci/proven-tree.mts --verify-only \
               --base="$CI_BASE" --proven="$PROVEN_PR_BASE" --tree="$PROVEN_PR_TREE")" || verified=""
@@ -118,7 +120,7 @@ jobs:
           trap 'rm -f "$STATE_MACHINE_PLAN"' EXIT
           printf 'all\n' > "$STATE_MACHINE_PLAN"
           plan="$(STATE_MACHINE_SKILLS_OUT="$STATE_MACHINE_PLAN" GITHUB_OUTPUT= \
-            node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME")"
+            node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME" --coalesce-state-machines)"
           echo "PR impact gate planning: $((SECONDS - started))s"
           lanes="$(jq -er '[.buckets[], .privileged[] | .lanes] | join(",")' <<< "$plan")"
           if jq -e 'any(.buckets[], .privileged[]; .docker)' <<< "$plan" >/dev/null; then
@@ -163,12 +165,6 @@ jobs:
           fi
           node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
           pnpm run test:unit
-      - name: Save dependency store from main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        uses: $/.github/actions/pnpm-store
-        with:
-          mode: save
       - name: Prune Turbo task results
         id: turbo-prune
         if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"

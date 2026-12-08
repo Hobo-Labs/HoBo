@@ -551,7 +551,15 @@ function summary(text: string): void {
 }
 
 function planCommand(args: readonly string[]): number {
-	const lanes = loadLanes(arg(args, "dir", LANE_DIR));
+	const laneDir = arg(args, "dir", LANE_DIR);
+	const coalesceStateMachines = args.includes("--coalesce-state-machines");
+	const lanes = loadLanes(laneDir).map((lane) =>
+		coalesceStateMachines &&
+		lane.id === "state-machine-verification" &&
+		lane.shards
+			? { ...lane, shards: 1, seconds: lane.seconds * lane.shards }
+			: lane,
+	);
 	const base = arg(args, "base", process.env.CI_BASE ?? "");
 	const attested = JSON.parse(
 		arg(args, "attested-jobs", "[]") || "[]",
@@ -561,7 +569,7 @@ function planCommand(args: readonly string[]): number {
 		event: arg(args, "event", process.env.EVENT_NAME ?? ""),
 		changed: changedFiles(base),
 		attestedJobs: attested,
-		scope: shellScope(arg(args, "dir", LANE_DIR), {
+		scope: shellScope(laneDir, {
 			...process.env,
 			CI_BASE: base,
 		}),

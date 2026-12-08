@@ -30,10 +30,13 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	const install = steps.findIndex(
 		(step) => step?.name === "Install dependencies",
 	);
-	const store = steps.findIndex(
-		(step) => step?.name === "Restore dependency store",
+	const layer = steps.findIndex(
+		(step) => step?.uses === "$/.github/actions/deps-layer",
 	);
-	assert.ok(store >= 0 && store < install);
+	assert.ok(layer >= 0 && layer < install);
+	assert.equal(steps[layer]?.if, "runner.environment == 'self-hosted'");
+	assert.equal(steps[install]?.if, "runner.environment == 'github-hosted'");
+	assert.match(asText(steps[install]?.run) ?? "", /--frozen-lockfile/u);
 	const restore = steps.find(
 		(step) => step?.name === "Restore Turbo task results",
 	);
@@ -62,6 +65,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		/STATE_MACHINE_SKILLS_OUT="\$STATE_MACHINE_PLAN"/u,
 	);
 	assert.match(asText(check?.run) ?? "", /export STATE_MACHINE_PLAN/u);
+	assert.match(asText(check?.run) ?? "", /--coalesce-state-machines/u);
 	const record = steps.find((step) => step?.id === "tested");
 	assert.match(asText(record?.if) ?? "", /steps\.check\.outcome == 'success'/u);
 	assert.match(

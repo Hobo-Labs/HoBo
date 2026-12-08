@@ -85,15 +85,19 @@ The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/
 checks proof reuse, coverage, sharding, and the conditions for elapsed-time
 savings.
 
-The gate restores the pnpm store before installing and the Turbo task cache
-before planning and running lanes. All lane processes in the validation job
-share that task cache. On trusted jobs, successful Turbo task outputs can also
-cross runs through Actions archives keyed by OS, architecture, toolchain lock,
-and dependency lock. A push to main seeds the dependency and task caches.
+The gate uses a mounted pnpm store and a verified dependency layer on
+self-hosted runners. A hosted validation job installs from the registry. It
+avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
+restoring it and 19 seconds installing. All lane processes share the Turbo
+task cache, and trusted jobs can restore archives keyed by OS, architecture,
+toolchain lock, and dependency lock. Main seeds those task archives.
 The verified PR tree is the gate's durable validation checkpoint. The lane
 report records outcomes after execution. A stopped run has no independent
 per-lane or per-shard resume record, so a rerun relies on the task cache and
 eligible tested-tree evidence.
+
+Fabric runs state-machine verification once per gate and dispatches individual
+skills to its worker pool. Reusable bucket callers retain separate shards.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
