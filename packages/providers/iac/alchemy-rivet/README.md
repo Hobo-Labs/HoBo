@@ -745,7 +745,7 @@ resource dependencies. A source for one HTTP kind does not authorize another.
 `describeRivetPrimitiveSupport(catalog, mappers)` also explains every missing
 primitive, including why a Rivet DurableStream is not a HoBo topic and why the
 standalone JSON queue does not satisfy the byte-and-attribute queue port. When a
-verified WIT queue mapping is supplied by `@hobo/alchemy-rivet`, pass that exact
+verified WIT queue mapping is supplied by `@hobo/iac-alchemy-rivet`, pass that exact
 mapper set to the report to see its operations and limitations.
 
 ```ts
@@ -1132,6 +1132,11 @@ Schedule registration returns `ok`, `denied`, or `unknown`. The Rivet adapter
 requires an interval of at least five seconds and explicitly denies jitter and
 an explicit start time. The pool pricing model must cover scheduled activity;
 individual schedule registrations do not perform budget admission.
+For a verified async component, pass a scheduler WIT host to
+`instantiateSchedulerAsync` from `@hobo/runtime-core/scheduler-wit-host`, or
+compose it with other selected hosts using `instantiateBindleAsync`. The host
+rejects an unsupported cron request explicitly and returns unavailable after
+revocation. Startup failure retires every host in the composition.
 
 ### Native WebSocket session adapter
 

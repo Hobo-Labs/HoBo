@@ -386,7 +386,11 @@ its source and runtime environment. An HTTP application can submit through
 attested source and image for every job, up to 32. Duplicate, missing, or
 mismatched sources are rejected. The submitter carries the attempt ID and
 payload to the mapped definition; a caller must reconcile an unknown outcome
-before retrying. The job entrypoint may bind selected dependencies; the host supplies and verifies
+before retrying. An async component can obtain a request-scoped host with
+`awsHttpBindings(context).jobWit(name)` and start through `instantiateJobAsync`
+from `@hobo/runtime-core/job-wit-host`, with a verifier for its component and
+host binding. The host is revoked at the end of the request. An accepted result
+confirms Batch submission, not job execution or completion. The job entrypoint may bind selected dependencies; the host supplies and verifies
 a same-account job role and the exact resource identities.
 
 Financial assessment includes all three Batch resources and every mapped dependency. Complete supplied

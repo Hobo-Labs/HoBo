@@ -710,6 +710,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.equal(gate.needs.install, true);
 	assert.equal(models.needs.java, true);
 	for (const model of [
+		"packages/runtime/core/model/check-bindle-storage-startup.mts",
 		"packages/runtime/core/model/check-websocket-sessions.mts",
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",

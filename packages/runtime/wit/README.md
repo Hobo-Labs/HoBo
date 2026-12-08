@@ -49,7 +49,7 @@ or extend the operation window. Retry the same operation only within its window;
 after expiry, reconciliation must not assume the operation had no effect. The host
 retains capacity for dispatched work until it actually settles, including after a
 timeout. A `delivery-exhausted` rejection means at least one message reached its delivery-attempt limit and requires reconciliation; it must not be reported as an empty queue. Queue limits can report unavailable without inventing a capability profile. This interface
-does not itself implement a queue or bind an Alchemy resource.
+does not itself implement a queue or provision a provider resource.
 
 Native async components can be built with `componentize-qjs@0.5.0` and
 transpiled with `@bytecodealliance/jco-transpile@0.24.0`. JSPI supplies the
