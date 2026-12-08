@@ -239,6 +239,13 @@ describe("generated tree safety", () => {
 							import.meta.url,
 						),
 					),
+					"--import",
+					fileURLToPath(
+						new URL(
+							"../../../../test/setup/install-sqlite-provider.ts",
+							import.meta.url,
+						),
+					),
 					"--input-type=module",
 					"-e",
 					`

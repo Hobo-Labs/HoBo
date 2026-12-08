@@ -13,6 +13,10 @@ export {
 	UnsupportedCodecError,
 } from "./codec.js";
 export {
+	createMemoryNodeSqliteDriver,
+	createSqliteConnectionDriver,
+} from "./connection-driver.js";
+export {
 	asBigInt,
 	asBytes,
 	asNumber,
@@ -32,7 +36,6 @@ export {
 	type StreamHead,
 } from "./journal.js";
 export {
-	createMemoryNodeSqliteDriver,
 	createNodeSqliteDriver,
 	type NodeSqliteDriverOptions,
 } from "./node-driver.js";
