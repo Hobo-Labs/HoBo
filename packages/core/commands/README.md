@@ -309,3 +309,10 @@ The tests execute the product paths, not only emitted string comparisons:
 resource event payloads. `build_manifest.proto` / CUE include actual Node app
 artifacts. The event-family registry names generated mutations. CLI boundary
 contracts, compiler tests and real execution tests protect these paths together.
+
+## Teardown handoff
+
+When `hobo down --json` cannot verify completion, the result includes a
+`data.handoff` for the deployment operator with the limitation, missing
+evidence, and next action. Support can share that object without exporting
+the raw deployment progress. A verified teardown has no handoff.
