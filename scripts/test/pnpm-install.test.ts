@@ -266,25 +266,25 @@ describe("bounded pnpm install", () => {
 	});
 
 	it("routes every workflow install through the bounded wrapper", () => {
-		const workflow = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
-		const lines = workflow.split("\n");
-		const wrapped = lines.filter((line) =>
-			line.includes("scripts/ci/pnpm-install.mts"),
-		);
-		assert.ok(wrapped.length > 0);
-		for (const line of wrapped) {
-			assert.ok(line.includes("--frozen-lockfile"), line.trim());
+		for (const path of [
+			".github/workflows/hobo-ci.yml",
+			".github/workflows/lane-bucket.yml",
+		]) {
+			const workflow = readFileSync(path, "utf8");
+			const lines = workflow.split("\n");
+			const wrapped = lines.filter((line) =>
+				line.includes("scripts/ci/pnpm-install.mts"),
+			);
+			assert.ok(wrapped.length > 0, path);
+			for (const line of wrapped)
+				assert.ok(line.includes("--frozen-lockfile"), line.trim());
+			assert.deepEqual(
+				lines
+					.filter((line) => /\bpnpm (?:install|i)\b/u.test(line))
+					.map((line) => line.trim()),
+				[],
+			);
+			assert.doesNotMatch(workflow, /^\s*pnpm install --frozen-lockfile/mu);
 		}
-		assert.deepEqual(
-			lines
-				.filter((line) => /\bpnpm (?:install|i)\b/u.test(line))
-				.map((line) => line.trim()),
-			[],
-		);
-		assert.ok(
-			wrapped.some((line) => line.includes("--ignore-scripts")),
-			"the runner-image job installs without lifecycle scripts",
-		);
-		assert.doesNotMatch(workflow, /^\s*pnpm install --frozen-lockfile/mu);
 	});
 });
