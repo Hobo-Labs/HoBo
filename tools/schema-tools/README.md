@@ -45,7 +45,10 @@ so codegen needs the Go toolchain pinned in `mise.toml`). Output lands in
 - `parse.ts`: `parse<Def>` and `check<Def>` over `@hobo/core/cue`, returning
   the deep-frozen value branded `Parsed<"Def", T>`. The package whose
   `package.json` names `@hobo/core` imports its own `src/cue.ts` by relative
-  path; codegen finds it by that name, not by its directory;
+  path; codegen finds it by that name, not by its directory. A package whose
+  `dependencies` do not list `@hobo/core`, such as the separately published
+  `@hobo/economics-pricing`, gets a generated copy of that runtime at
+  `src/_generated/cue/cue.ts` and imports it instead;
 - `coverage.json`: every definition, and for each unsupported one the
   constructs that block it with `file:line`.
 

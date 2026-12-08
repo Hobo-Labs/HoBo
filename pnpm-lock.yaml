@@ -2231,9 +2231,6 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.12.1
         version: 2.12.1
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../core/kernel
     devDependencies:
       '@types/node':
         specifier: ^22.15.29
