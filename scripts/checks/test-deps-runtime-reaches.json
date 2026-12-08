@@ -308,6 +308,13 @@
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds an asynchronous storage and queue component using WIT tools and sources reached through a computed path"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-kv-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		}
 	]
 }
