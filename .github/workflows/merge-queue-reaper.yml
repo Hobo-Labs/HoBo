@@ -24,7 +24,6 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
       github: ubuntu-latest
 
   reaper:
@@ -58,7 +57,6 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      os: linux
       github: ubuntu-latest
 
   reroute:
