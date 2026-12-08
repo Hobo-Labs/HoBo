@@ -69,6 +69,7 @@ import {
 	leaseFinancialIdentity,
 	leaseRunAttempt,
 	pinCiQueueDeadline,
+	repinnedLease,
 	validCiUsageWindow,
 } from "@hobo/ci-core/store";
 import {
@@ -1543,6 +1544,32 @@ export class RelayCacheStore {
 			at,
 			expectedRevision,
 		);
+	}
+
+	async repinRun(
+		id: string,
+		fromRunId: number,
+		toRunId: number,
+		at: string,
+		expectedRevision?: number,
+	): Promise<Lease> {
+		await this.checkRevision(expectedRevision);
+		const lease = await this.retry("run re-pin", async () => {
+			const { slot, remembered } = await this.leaseForWrite(id);
+			let repinned: Lease;
+			try {
+				repinned = repinnedLease(slot?.lease, fromRunId, toRunId);
+			} catch (error) {
+				if (remembered) return RETRY;
+				throw error;
+			}
+			if (!slot) return RETRY;
+			return (await this.writeLease(slot, repinned, "ci.RunRepinned", at))
+				? repinned
+				: RETRY;
+		});
+		await this.emitLease(lease, "ci.RunRepinned", at, lease.state);
+		return lease;
 	}
 
 	private async transitionMatching(

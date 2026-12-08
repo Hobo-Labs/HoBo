@@ -176,6 +176,13 @@ export interface HostedRelayStore {
 		at: string,
 		expectedRevision?: number,
 	): Promise<Lease | undefined>;
+	repinRun(
+		id: string,
+		fromRunId: number,
+		toRunId: number,
+		at: string,
+		expectedRevision?: number,
+	): Promise<Lease>;
 	cancelAndRequeue(id: string, job: Job, at: string): Promise<void>;
 	withdrawQueuedJob?(
 		job: Job,

@@ -540,6 +540,18 @@ export class SqliteCiStore {
 			return this.leases.transition(id, expected, update, type, at);
 		});
 	}
+	repinRun(
+		id: string,
+		fromRunId: number,
+		toRunId: number,
+		at: string,
+		expectedRevision?: number,
+	): Promise<Lease> {
+		return this.tx(() => {
+			this.checkRevision(expectedRevision);
+			return this.leases.repinRun(id, fromRunId, toRunId, at);
+		});
+	}
 	cancelAndRequeue(id: string, job: Job, at: string): Promise<void> {
 		return this.tx(() => this.leases.cancelAndRequeue(id, job, at));
 	}

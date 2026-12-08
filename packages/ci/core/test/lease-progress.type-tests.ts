@@ -97,4 +97,8 @@ export const financialProgressEditsDoNotCompile: ((
 		// @ts-expect-error
 		lease.jobId = 1;
 	},
+	(lease) => {
+		// @ts-expect-error
+		lease.originalRunId = 11;
+	},
 ];

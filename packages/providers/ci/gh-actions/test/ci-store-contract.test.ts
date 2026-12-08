@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { create } from "@bufbuild/protobuf";
+import { create, equals } from "@bufbuild/protobuf";
 import {
 	AccountSchema,
 	type CiEventPage,
@@ -15,6 +15,7 @@ import {
 	type Job,
 	JobSchema,
 	type LeaseEventsQuery,
+	LeaseSchema,
 	OfferSchema,
 	SandboxAllowanceSchema,
 	SandboxPricingSchema,
@@ -879,6 +880,45 @@ storeContract("SqliteCiStore", async () => {
 		providers: githubCiProviders,
 	});
 	return { store, close: async () => store.close() };
+});
+
+it.each([
+	"sqlite",
+	"relay-cache",
+])("%s re-pins only an unsettled lease's own run", async (adapter) => {
+	const config = configuration();
+	const account = config.accounts[0];
+	if (!account) throw new Error("missing CI account");
+	const sqlite =
+		adapter === "sqlite"
+			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+			: undefined;
+	try {
+		const store = sqlite ?? openRelayCache(config).store;
+		if (sqlite) await sqlite.configure(config, 0, NOW);
+		const lease = await store.reserve(account, job(1), NOW, 1);
+		if (!lease) throw new Error("missing runner reservation");
+		const repinned = await store.repinRun(lease.id, 900, 901, NOW);
+		expect(repinned.originalRunId).toBe(901);
+		expect(
+			equals(
+				LeaseSchema,
+				create(LeaseSchema, { ...repinned, originalRunId: 900 }),
+				lease,
+			),
+		).toBe(true);
+		expect((await store.get(lease.id))?.originalRunId).toBe(901);
+		await expect(store.repinRun(lease.id, 900, 902, NOW)).rejects.toThrow(
+			"run re-pin does not match the lease's run",
+		);
+		await store.settle(lease.id, 0, 1, LATER);
+		await expect(store.repinRun(lease.id, 901, 902, LATER)).rejects.toThrow(
+			"run re-pin requires an unsettled workflow lease",
+		);
+		expect((await store.get(lease.id))?.originalRunId).toBe(901);
+	} finally {
+		sqlite?.close();
+	}
 });
 
 it.each([
