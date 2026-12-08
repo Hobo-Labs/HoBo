@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -43,6 +44,9 @@ describe("@hobo/testing-conformance EventStore suite", () => {
 					const store = createStore({ dataDir, clock: createManualClock() });
 					try {
 						const events = await collectStream(store, "durability:crash");
+						if (acked.length < 3) {
+							return false;
+						}
 						for (const seq of acked) {
 							if (!events.some((event) => event.seq === seq)) {
 								return false;
@@ -96,6 +100,8 @@ async function runCrasher(script: string, dataDir: string): Promise<number[]> {
 				"--experimental-transform-types",
 				"--import",
 				TS_SOURCE_LOADER,
+				"--import",
+				sqliteProviderInstallModule(),
 				script,
 				dataDir,
 			],

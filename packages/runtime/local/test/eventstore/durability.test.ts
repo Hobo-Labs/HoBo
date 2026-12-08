@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sqliteProviderInstallModule } from "@hobo/core/sqlite";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -117,6 +118,7 @@ describe("runtime-local EventStore durability", () => {
 		});
 		const events = await collectStream(store, "durability:crash");
 
+		expect(acked.length).toBeGreaterThanOrEqual(3);
 		for (const seq of acked) {
 			expect(events.some((event) => event.seq === seq)).toBe(true);
 		}
@@ -170,6 +172,8 @@ async function runCrasher(script: string, dataDir: string): Promise<number[]> {
 				"--experimental-transform-types",
 				"--import",
 				TS_SOURCE_LOADER,
+				"--import",
+				sqliteProviderInstallModule(),
 				script,
 				dataDir,
 			],
