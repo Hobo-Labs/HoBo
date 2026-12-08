@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
 import {
 	installedSqliteProvider,
 	installSqliteProvider,
@@ -9,7 +11,9 @@ import {
 	type SqliteConnection,
 	type SqliteProvider,
 	SqliteProviderMissingError,
+	SqliteProviderNotTransferableError,
 	sqliteProvider,
+	sqliteProviderInstallModule,
 	uninstallSqliteProvider,
 } from "@hobo/core/sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -69,6 +73,44 @@ describe("provider installation", () => {
 		using(openSqlite(":memory:"), () => undefined);
 		using(openSqlite(":memory:", {}, nodeSqliteProvider), () => undefined);
 		expect(opened).toEqual([":memory:"]);
+	});
+
+	it("names a module that installs the same provider in a worker thread", async () => {
+		const built: { nodeSqliteProvider: SqliteProvider } = await import(
+			"../dist/index.js"
+		);
+		const worker = new Worker(
+			`const { parentPort, workerData } = require("node:worker_threads");
+			require(workerData.install);
+			const db = globalThis.hoboSqliteProvider.open(":memory:");
+			parentPort.postMessage([globalThis.hoboSqliteProvider.id, db.prepare("SELECT 7 AS v").get().v]);
+			db.close();`,
+			{
+				eval: true,
+				workerData: {
+					install: fileURLToPath(
+						sqliteProviderInstallModule(built.nodeSqliteProvider),
+					),
+				},
+			},
+		);
+		const reply = await new Promise((resolve, reject) => {
+			worker.once("message", resolve);
+			worker.once("error", reject);
+		});
+		await worker.terminate();
+		expect(reply).toEqual([NODE_SQLITE_PROVIDER_ID, 7]);
+	});
+
+	it("refuses to hand a worker a provider that names no install module", () => {
+		const local: SqliteProvider = {
+			id: "local-only",
+			open: nodeSqliteProvider.open,
+			backup: nodeSqliteProvider.backup,
+		};
+		expect(() => sqliteProviderInstallModule(local)).toThrow(
+			SqliteProviderNotTransferableError,
+		);
 	});
 });
 
