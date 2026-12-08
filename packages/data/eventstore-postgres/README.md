@@ -213,6 +213,9 @@ available of `HOBO_TEST_POSTGRES_URL`, a Docker engine (digest-pinned
 `postgres:17-alpine`), or local PostgreSQL ≥ 16 binaries (an ephemeral
 cluster). With none available, each live suite is skipped and the reason is
 in its name. `HOBO_STORAGE_POSTGRES_LANE=off` skips the lane on purpose.
+The statement-timeout test migrates and seeds its schema through a store with
+the default timeout before it opens the 200 ms store, so a slow migration on a
+loaded runner cannot trip the short timeout.
 
 ## Runbook
 
