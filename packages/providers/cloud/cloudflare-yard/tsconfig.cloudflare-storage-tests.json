@@ -11,6 +11,8 @@
 		"test/fixtures/cloudflare-d1-document-app.ts",
 		"test/cloudflare-d1-document-plan.test.ts",
 		"test/cloudflare-d1-queue-plan.test.ts",
+		"test/cloudflare-static-schedule.test.ts",
+		"test/cloudflare-static-schedule-plan.test.ts",
 		"test/cloudflare-d1-queue-component.test.ts",
 		"test/fixtures/cloudflare-d1-queue-component-app.ts",
 		"test/cloudflare-d1-queue.test.ts",

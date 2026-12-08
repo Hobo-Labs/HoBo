@@ -30,6 +30,10 @@
 			"types": "./dist/cloudflare-d1-document-mapper.d.ts",
 			"default": "./dist/cloudflare-d1-document-mapper.js"
 		},
+		"./static-schedule": {
+			"types": "./dist/cloudflare-static-schedule.d.ts",
+			"default": "./dist/cloudflare-static-schedule.js"
+		},
 		"./mappers": {
 			"types": "./dist/cloudflare.d.ts",
 			"default": "./dist/cloudflare.js"
