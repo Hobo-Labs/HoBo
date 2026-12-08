@@ -1,5 +1,5 @@
-import type { DatabaseSync } from "node:sqlite";
 import { create, toJsonString } from "@bufbuild/protobuf";
+import type { SqliteConnection } from "@hobo/core/sqlite";
 import { z } from "zod";
 import {
 	type MachineAdvert,
@@ -15,7 +15,7 @@ export { MachineRegistryError };
 const MachineRow = z.object({ body: z.string() });
 
 export class SqliteMachineRegistry implements MachineRegistry {
-	constructor(private readonly db: DatabaseSync) {
+	constructor(private readonly db: SqliteConnection) {
 		db.exec(`CREATE TABLE IF NOT EXISTS ci_machines (
 			id TEXT PRIMARY KEY,
 			account_id TEXT NOT NULL,
