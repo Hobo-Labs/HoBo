@@ -97,6 +97,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   route:
@@ -176,6 +179,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   release-main-train-gate:
@@ -473,6 +479,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   release-hobo-integration:
@@ -1075,6 +1084,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   release-images:
@@ -1594,6 +1606,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   release-pages-gate:
@@ -1657,6 +1672,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   release-pages:
@@ -1795,6 +1813,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   release-pages-stable:

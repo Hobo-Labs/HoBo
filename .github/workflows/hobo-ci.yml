@@ -55,6 +55,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   route:
@@ -380,6 +383,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   agent-plugin-provenance:
@@ -478,6 +484,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   pr-gate:
@@ -728,6 +737,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   main-gate:
@@ -966,6 +978,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   main_workspace_tests:
@@ -1099,6 +1114,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   main_build_cache:
@@ -1202,6 +1220,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   main_gate_finish:
@@ -1252,6 +1273,9 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      monkci: monkci-ubuntu-24.04-2
+      runloft: runloft-ubuntu-24.04
+      warpbuild: warp-ubuntu-latest-x64-2x
       github: ubuntu-latest
 
   hobo_freight:

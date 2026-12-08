@@ -77,6 +77,9 @@ jobs:
       starsling: ${{ inputs.relay-os && 'starsling-ubuntu-24.04-2' || '' }}
       latchkey: ${{ inputs.relay-os && 'latchkey-small' || '' }}
       groundbox: ${{ inputs.relay-os && 'groundbox-2vcpu' || '' }}
+      monkci: ${{ inputs.relay-os && 'monkci-ubuntu-24.04-2' || '' }}
+      runloft: ${{ inputs.relay-os && 'runloft-ubuntu-24.04' || '' }}
+      warpbuild: ${{ inputs.relay-os && 'warp-ubuntu-latest-x64-2x' || '' }}
       github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}
 
   lane:

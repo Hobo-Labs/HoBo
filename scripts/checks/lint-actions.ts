@@ -1018,6 +1018,9 @@ export const HOSTED_RELAY_LABELS: readonly (readonly [string, string])[] = [
 	["starsling", "starsling-ubuntu-24.04-2"],
 	["latchkey", "latchkey-small"],
 	["groundbox", "groundbox-2vcpu"],
+	["monkci", "monkci-ubuntu-24.04-2"],
+	["runloft", "runloft-ubuntu-24.04"],
+	["warpbuild", "warp-ubuntu-latest-x64-2x"],
 	["github", "ubuntu-latest"],
 ];
 
