@@ -26,10 +26,9 @@ export const ROUTING_SLIP_TIERS = [
 ] as const;
 export type RoutingSlipTier = (typeof ROUTING_SLIP_TIERS)[number];
 const OPEN_REASONS = ["fleet-open", "fleet-busy", "pinned"] as const;
+const LEGACY_REFUSED_REASONS = ["no-node", "no-capacity", "stalled"] as const;
 const REFUSED_REASONS = [
-	"no-node",
-	"no-capacity",
-	"stalled",
+	...LEGACY_REFUSED_REASONS,
 	"local-pin-on-fork",
 ] as const;
 export type RoutingSlipReason =
@@ -510,6 +509,13 @@ function routeOf(entry: WireRoute): RoutingSlipRoute | undefined {
 		return entry.runner === "" && reason
 			? { runner: "", tier, reason }
 			: undefined;
+	}
+	if (tier === "local" || tier === "github") {
+		const reason = oneOf(entry.reason, LEGACY_REFUSED_REASONS);
+		if (reason)
+			return routingLabel(entry.runner) !== undefined
+				? { runner: "", tier: "refused", reason }
+				: undefined;
 	}
 	const reason =
 		tier === "fleet"

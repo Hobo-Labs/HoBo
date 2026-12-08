@@ -168,10 +168,11 @@ aws-emulator:
 - The pool probes in `fleet-probe.yml` and the probe job in
   `provider-ledger.yml` are the exception: each asks for the pool label it
   probes, because the job exists only to show that pool picks jobs up. Their
-  other jobs, the ledger, the local-box gate, `reroute` in
-  `merge-queue-reaper.yml` and `routing-slip-probe` in `ci-health.yml`, run on
-  relays like every other job, so the provider ledger reads their runs,
-  `actions-lock.yml` and `pricing-ci.yml` included.
+  other jobs, the ledger, the local-box gate and `routing-slip-probe` in
+  `ci-health.yml`, use the dashboard's runner order.
+- The orphan cleanup and stranded-run sweep in `merge-queue-reaper.yml` request
+  only GitHub-hosted `ubuntu-latest` through their relays. This lets them
+  cancel or reroute jobs when a third-party runner pool stops taking jobs.
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit
   (`.ci-trusted`), so its sparse checkout still lists every file the base's
