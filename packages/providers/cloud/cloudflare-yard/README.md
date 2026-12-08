@@ -130,3 +130,5 @@ repeated or missed events. Cron uses UTC, with numeric, wildcard or step values
 for minute, hour and month and wildcard day and weekday fields. Dynamic
 registration and the scheduler runtime port remain unsupported. A
 supplied pricing model must cover both Workers and scheduled invocations.
+
+The sharded pricing CI lane runs the D1 queue and document models and their mutation checks.
