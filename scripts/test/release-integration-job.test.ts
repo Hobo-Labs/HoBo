@@ -48,19 +48,12 @@ type Workflow = Readonly<{
 	document: ReturnType<typeof workflowDocument>;
 }>;
 
-const readWorkflow = (name: string): Workflow => {
-	const text = readFileSync(`.github/workflows/${name}`, "utf8");
+const readWorkflow = (path: string): Workflow => {
+	const text = readFileSync(path, "utf8");
 	return { text, document: workflowDocument(text) };
 };
-const train = readWorkflow("release-hobo.yml");
-const fabricText = readFileSync(
-	"scripts/test/fixtures/legacy-hobo-fabric.yml",
-	"utf8",
-);
-const fabric: Workflow = {
-	text: fabricText,
-	document: workflowDocument(fabricText),
-};
+const train = readWorkflow(".github/workflows/release-hobo.yml");
+const fabric = readWorkflow("scripts/test/fixtures/legacy-hobo-fabric.yml");
 const LANE = "scripts/ci/lanes/release-integration";
 const laneScript = readFileSync(`${LANE}.sh`, "utf8");
 const laneScopeScript = readFileSync(`${LANE}.scope.sh`, "utf8");

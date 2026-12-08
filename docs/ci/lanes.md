@@ -17,7 +17,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The job checks out full history, plans lanes from the tested tree, and runs the lane list in
   that checkout. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
-  The Actions lock records only external actions used by the current workflow.
+  Update the Actions lock when the workflow adds or removes an external action.
 
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
   checkout, preflight, store restore and install, at the 75th percentile of recent successful runs,
