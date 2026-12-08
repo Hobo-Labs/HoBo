@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
 	constants,
 	existsSync,
@@ -85,19 +86,33 @@ function ownerWriteGuardAcceptsChain(directory: string): boolean {
 	}
 }
 
-function scratchRootTheOwnerWriteGuardAccepts(): string {
+function runsScriptsFrom(directory: string): boolean {
+	const probe = mkdtempSync(path.join(directory, "hobo-explore-exec-"));
+	try {
+		const script = path.join(probe, "probe");
+		writeFileSync(script, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+		return spawnSync(script).status === 0;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+}
+
+function scratchRootForTheExplorer(): string {
 	const candidates = ["/dev/shm", tmpdir(), homedir()].filter((candidate) =>
 		existsSync(candidate),
 	);
-	const accepted = candidates.find(ownerWriteGuardAcceptsChain);
+	const accepted = candidates.find(
+		(candidate) =>
+			ownerWriteGuardAcceptsChain(candidate) && runsScriptsFrom(candidate),
+	);
 	if (accepted === undefined)
 		throw new Error(
-			`ceremony explorer: no scratch root the owner write guard accepts among ${candidates.join(", ")}; each needs every ancestor owned by this user or root and not group- or world-writable unless sticky`,
+			`ceremony explorer: no usable scratch root among ${candidates.join(", ")}; each needs every ancestor owned by this user or root and not group- or world-writable unless sticky, and must let the fake Vercel CLI run (not mounted noexec)`,
 		);
 	return accepted;
 }
 
-const SCRATCH = scratchRootTheOwnerWriteGuardAccepts();
+const SCRATCH = scratchRootForTheExplorer();
 const REPO = fileURLToPath(new URL("../../../../../", import.meta.url));
 const LIVE_HOST = {
 	roots: { listChanged: true },
