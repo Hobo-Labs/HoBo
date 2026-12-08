@@ -20,12 +20,12 @@ import type {
 	SubscriptionId,
 	SubscriptionLease,
 } from "@hobo/core";
+import { parseEventEnvelope } from "@hobo/core/envelope";
 import {
 	CheckpointRegressionError,
 	EVENTSTORE_LIMITS,
 	MissingFenceError,
 	OptimisticSequenceConflictError,
-	parseEventEnvelope,
 	parseEventPosition,
 	parseFenceToken,
 	parsePartitionId,
@@ -33,7 +33,7 @@ import {
 	SnapshotAheadError,
 	StaleFenceError,
 	UNCLAIMED_STREAM_EPOCH,
-} from "@hobo/core";
+} from "@hobo/core/eventstore";
 import {
 	asJsonObject,
 	isJsonNumber,
