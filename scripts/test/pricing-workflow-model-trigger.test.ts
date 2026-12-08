@@ -241,6 +241,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/BindleKvStartup.tla",
 			"packages/runtime/core/model/BindleKvStartup.cfg",
 			"packages/runtime/core/model/check-bindle-kv-startup.mts",
+			"packages/runtime/core/model/MessagingScopeStartup.tla",
+			"packages/runtime/core/model/MessagingScopeStartup.cfg",
+			"packages/runtime/core/model/check-messaging-scope-startup.mts",
 			"packages/runtime/core/model/BindleBucketObjects.tla",
 			"packages/runtime/core/model/BindleBucketObjects.cfg",
 			"packages/runtime/core/model/check-bindle-bucket-objects.mts",
@@ -450,6 +453,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
 		"packages/runtime/core/model/check-bindle-kv-scope.mts",
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
+		"packages/runtime/core/model/check-messaging-scope-startup.mts",
 		"packages/runtime/core/model/check-bindle-storage-startup.mts",
 		"packages/runtime/core/model/check-bindle-bucket-objects.mts",
 		"packages/runtime/core/model/check-queue-input-outcome.mts",
@@ -512,6 +516,12 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			`pricing-models lane: ${checker}`,
 		);
 	}
+	assert.ok(
+		models.script.includes(
+			"packages/runtime/core/model/check-messaging-scope-startup.mts",
+		),
+		"messaging startup fencing must run in the model lane",
+	);
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
 		gateCommands.includes(
