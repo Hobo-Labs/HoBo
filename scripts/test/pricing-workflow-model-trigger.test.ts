@@ -205,9 +205,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.tla",
 			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
-			"packages/providers/iac/alchemy/model/CloudflareContainerPorts.tla",
-			"packages/providers/iac/alchemy/model/CloudflareContainerPorts.cfg",
-			"packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts",
+			"packages/providers/iac/alchemy/model/ContainerPorts.tla",
+			"packages/providers/iac/alchemy/model/ContainerPorts.cfg",
+			"packages/providers/iac/alchemy/model/check-container-ports.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -544,7 +544,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
-		"packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts",
+		"packages/providers/iac/alchemy/model/check-container-ports.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
