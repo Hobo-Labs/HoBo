@@ -13,12 +13,9 @@ export const CI_RUNNER_SYSTEM_PACKAGES =
 	"packages/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt";
 export const MISE_TOML = "mise.toml";
 export const MISE_LOCK = "mise.lock";
-export const MISE_PYTHON_TOOL = "python";
-export const MISE_PYTHON_VERSION = "3.12";
 export const JOB_TOOLS_ENV = "HOBO_CI_JOB_TOOLS";
 export const JOB_SCOPED_MISE_TOOLS: readonly string[] = [
 	"betterleaks",
-	MISE_PYTHON_TOOL,
 	"syft",
 	"z3",
 ];
@@ -595,54 +592,10 @@ export function evaluateCiRunnerContract(
 	}
 
 	const miseToml = readFileSync(join(root, MISE_TOML), "utf8");
-	const miseLock = readFileSync(join(root, MISE_LOCK), "utf8");
 	const configuredTools = parseMiseToolNames(miseToml);
 	const jobTools = jobMiseTools(configuredTools, options.env ?? process.env);
 	for (const tool of jobTools) {
 		checks.push(probeMiseTool(tool, run, root));
-	}
-
-	if (!configuredTools.includes(MISE_PYTHON_TOOL)) {
-		checks.push({
-			ok: false,
-			name: `mise:${MISE_PYTHON_TOOL}`,
-			detail: `${MISE_TOML} must pin ${MISE_PYTHON_TOOL} ${MISE_PYTHON_VERSION}`,
-		});
-	}
-	const lockedPython = lockedMiseToolVersion(miseLock, MISE_PYTHON_TOOL);
-	if (!lockedPython?.startsWith(`${MISE_PYTHON_VERSION}.`)) {
-		checks.push({
-			ok: false,
-			name: `mise.lock:${MISE_PYTHON_TOOL}`,
-			detail: `${MISE_LOCK} must lock ${MISE_PYTHON_TOOL} ${MISE_PYTHON_VERSION}, got ${lockedPython ?? "(missing)"}`,
-		});
-	}
-	const python = jobTools.includes(MISE_PYTHON_TOOL)
-		? runMiseToolVersion(run, root, MISE_PYTHON_TOOL)
-		: undefined;
-	if (python === undefined) {
-		checks.push({
-			ok: true,
-			name: "python-version",
-			detail: `not requested by this job (${JOB_TOOLS_ENV})`,
-		});
-	} else if (python.ok && python.out.includes(`${MISE_PYTHON_VERSION}.`)) {
-		checks.push({
-			ok: true,
-			name: "python-version",
-			detail: python.out.split("\n")[0]!,
-		});
-	} else {
-		checks.push({
-			ok: false,
-			name: "python-version",
-			detail: python.ok
-				? `expected ${MISE_PYTHON_TOOL} ${MISE_PYTHON_VERSION}, got: ${python.out}`
-				: commandFailure(
-						python,
-						commandLine("mise", ["exec", "--", MISE_PYTHON_TOOL, "--version"]),
-					),
-		});
 	}
 
 	const commands = live

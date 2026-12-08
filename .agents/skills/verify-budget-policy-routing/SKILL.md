@@ -45,7 +45,7 @@ The command runs the Alchemy Domain BDD + property suites, the core Z3 4.15.4 `b
 Scratch mutations for overflow and estimate regressions remain runnable via:
 
 ```sh
-python3 .agents/skills/verify-budget-policy-routing/mutations/full.py
+node .agents/skills/verify-budget-policy-routing/mutations/full.mts
 ```
 
 ## Keep in sync

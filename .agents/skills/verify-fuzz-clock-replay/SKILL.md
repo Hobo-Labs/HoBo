@@ -23,10 +23,10 @@ From the repository root with dependencies installed, run:
 bash scripts/checks/state-machine.sh .agents/skills/verify-fuzz-clock-replay
 ```
 
-The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. Set `TLA2TOOLS` and `HOBO_Z3` to existing installations for offline runs. Java 11+, Python, Node and repository dependencies are required. This separate command tests eleven deliberately broken scratch implementations and reruns the restored skill:
+The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. Set `TLA2TOOLS` and `HOBO_Z3` to existing installations for offline runs. Java 11+, Node and repository dependencies are required. This separate command tests eleven deliberately broken scratch implementations and reruns the restored skill:
 
 ```sh
-python3 .agents/skills/verify-fuzz-clock-replay/mutations/full.py
+node .agents/skills/verify-fuzz-clock-replay/mutations/full.mts
 ```
 
 ## Model and evidence

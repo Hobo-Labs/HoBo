@@ -32,7 +32,7 @@ The command runs focused real-code checks, fast-check generated histories, TLC 1
 TLC explores one message, two caller IDs, two caller fences, and up to three delivery attempts. A tracked receipt can come from any of those attempts; IDs and fences may repeat, but the stored attempt strictly increases. Expiry permits reclaim and does not itself invalidate the current receipt. The model explores 289 distinct states. Read every TLC result with `/statechart`; the maintained view merges lease identities and hides 264 same-label steps. The [delivery chart](../../../packages/data/eventstore-sqlite/README.md#queue-and-outbox-delivery-fencing) shows the checked flow. Removing the attempt-equality guard in a scratch model violates `NoStaleAcknowledgment`. Separate scratch source mutations removing the queue or outbox generation predicate fail the real-code checks; the restored skill then passes:
 
 ```sh
-python3 .agents/skills/verify-outbox-lease/mutations/full.py
+node .agents/skills/verify-outbox-lease/mutations/full.mts
 ```
 
 The generated real-code test uses seed 614446 and 150 histories with two to seven attempts, repeating and changing IDs and fences. It checks every older receipt against both the queue and outbox after each reclaim, then checks the current receipt succeeds. Separate cases reopen a file-backed SQLite journal, verify missing attempts fail closed, exercise acknowledgment after expiry before reclaim, and refuse unsafe counter increments.

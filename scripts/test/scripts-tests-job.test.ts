@@ -9,8 +9,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asList, asObject, asText } from "../ci/attestation.mts";
 import { relayRunsOn } from "../checks/lint-actions.ts";
+import { asList, asObject, asText } from "../ci/attestation.mts";
 import { type Lane, loadLanes, plan } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
@@ -183,7 +183,8 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.equal(lane.turbo, true);
 		assert.equal(lane.timeout_minutes, 40);
 		assert.equal(lane.needs.install, true);
-		assert.equal(lane.needs.python, true);
+		assert.equal("python" in lane.needs, false);
+		assert.doesNotMatch(laneScript, /python/u);
 		assert.deepEqual(lane.jobs, ["scripts-tests"]);
 		assert.ok(!("scripts-tests" in (jobs ?? {})));
 		assert.ok(!("scripts-tests-build" in (jobs ?? {})));
@@ -206,7 +207,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		);
 	});
 
-	it("gives the lane's bucket the pinned Python and the routed runner", () => {
+	it("gives the lane's bucket the routed runner and no Python", () => {
 		const result = plan({
 			lanes: [lane],
 			event: "pull_request",
@@ -219,8 +220,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		});
 		assert.ok(result.buckets.length > 0);
 		for (const bucket of result.buckets) {
-			assert.equal(bucket.python, true);
-			assert.match(bucket.tools, /\bpython\b/u);
+			assert.doesNotMatch(bucket.tools, /\bpython\b/u);
 			assert.equal(bucket.install, true);
 			assert.deepEqual(bucket.relay, { os: "linux" });
 		}
@@ -244,45 +244,6 @@ describe("the scripts lane is a pull-request gate", () => {
 			names.indexOf("Test from a detached HEAD, as the merge queue does") <
 				names.indexOf("Run lanes"),
 		);
-	});
-
-	it("adds the selected Python binary to the scripts test PATH", () => {
-		const python = laneScript.slice(laneScript.indexOf("if command -v mise"));
-		const dir = mkdtempSync(join(tmpdir(), "hobo-scripts-python-"));
-		const tools = join(dir, "tools");
-		const pythonDir = join(dir, "python");
-		try {
-			mkdirSync(tools);
-			mkdirSync(pythonDir);
-			writeFileSync(join(pythonDir, "python3"), "#!/bin/sh\nexit 0\n", {
-				mode: 0o755,
-			});
-			writeFileSync(
-				join(tools, "mise"),
-				'#!/bin/sh\nprintf "%s\\n" "$TEST_PYTHON"\n',
-				{ mode: 0o755 },
-			);
-			writeFileSync(join(tools, "pnpm"), "#!/bin/sh\ncommand -v python3\n", {
-				mode: 0o755,
-			});
-			const run = (pythonPath: string) =>
-				spawnSync("bash", ["-e", "-c", python], {
-					encoding: "utf8",
-					env: {
-						...process.env,
-						PATH: `${tools}:${process.env.PATH}`,
-						TEST_PYTHON: pythonPath,
-						SHARD: "0",
-						SHARD_TOTAL: "4",
-					},
-				});
-			const result = run(join(pythonDir, "python3"));
-			assert.equal(result.status, 0, result.stderr);
-			assert.equal(result.stdout.trim(), join(pythonDir, "python3"));
-			assert.notEqual(run(join(pythonDir, "missing")).status, 0);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
 	});
 
 	it("runs all scripts test files once across the required shards", () => {

@@ -41,15 +41,17 @@ From the repository root with workspace dependencies installed:
 ```sh
 pnpm --filter @hobo/runtime-core pretest
 bash scripts/checks/state-machine.sh .agents/skills/verify-workflow-replay
-python3 .agents/skills/verify-workflow-replay/mutations/result-snapshot.py
-python3 .agents/skills/verify-workflow-replay/mutations/input-snapshot.py
-python3 .agents/skills/verify-workflow-replay/mutations/run-id-boundary.py
-python3 .agents/skills/verify-workflow-replay/mutations/terminal-history.py
+node .agents/skills/verify-workflow-replay/mutations/result-snapshot.mts
+node .agents/skills/verify-workflow-replay/mutations/input-snapshot.mts
+node .agents/skills/verify-workflow-replay/mutations/run-id-boundary.mts
+node .agents/skills/verify-workflow-replay/mutations/terminal-history.mts
+node .agents/skills/verify-workflow-replay/mutations/full-local-lease.mts
+node .agents/skills/verify-workflow-replay/mutations/full-replay-binding.mts
 pnpm --filter @hobo/runtime-core build
 pnpm --filter @hobo/commands exec vitest run test/generated-runtime-execution.test.ts --maxWorkers=1 --no-file-parallelism
 ```
 
-The first command runs the real-code checks, generated properties, TLC 1.7.4 with the pinned checksum, and Z3 4.15.4. The next four commands check six result, five input, six run-ID and one terminal-history variant in isolated copies, then rerun the restored tests. The runner uses `TLA2TOOLS` and `HOBO_Z3` if set; otherwise it downloads the jar and uses the mise-pinned `z3`. Java 11+, Python, Node with the repo's `tsx`, `curl`, and `sha256sum` are required. Read the TLA+ result with `/statechart` and its view in `models/`.
+The first command runs the real-code checks, generated properties, TLC 1.7.4 with the pinned checksum, and Z3 4.15.4. The next four commands check six result, five input, six run-ID and one terminal-history variant in isolated copies, then rerun the restored tests. The runner uses `TLA2TOOLS` and `HOBO_Z3` if set; otherwise it downloads the jar and uses the mise-pinned `z3`. Java 11+, Node with the repo's `tsx`, `curl`, and `sha256sum` are required. Read the TLA+ result with `/statechart` and its view in `models/`.
 
 ## Scope and evidence
 
