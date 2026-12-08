@@ -140,6 +140,31 @@ try {
 	process.stdout.write(
 		"IacFinancialExpectation implicit kind: counterexample found\n",
 	);
+	for (const invariant of ["NeverPriced", "NeverUnpriced"]) {
+		const witness = join(scratch, `expectation-witness-${invariant}`);
+		mkdirSync(witness);
+		writeFileSync(
+			join(witness, "IacFinancialExpectation.tla"),
+			expectationSource,
+		);
+		writeFileSync(
+			join(witness, "IacFinancialExpectation.cfg"),
+			`${expectationConfig}\nINVARIANT ${invariant}\n`,
+		);
+		const result = check(
+			"IacFinancialExpectation",
+			witness,
+			join(witness, "states"),
+		);
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`IacFinancialExpectation did not reach ${invariant}`);
+		process.stdout.write(
+			`IacFinancialExpectation ${invariant}: admission reached\n`,
+		);
+	}
 	const transitionDirectory = join(root, "packages/core/control-plane/model");
 	const transitionSource = readFileSync(
 		join(transitionDirectory, "IacTransitions.tla"),

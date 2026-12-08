@@ -83,4 +83,6 @@ ExplicitMode == phase = "admitted" =>
 ReviewedQuote == phase = "admitted" =>
   /\ admittedMode = capturedKind /\ admittedId = capturedId
 AuthorizedBypass == phase = "admitted" /\ admittedMode = "unpriced" => allowUnpriced
+NeverPriced == ~(phase = "admitted" /\ admittedMode = "priced")
+NeverUnpriced == ~(phase = "admitted" /\ admittedMode = "unpriced")
 =============================================================================
