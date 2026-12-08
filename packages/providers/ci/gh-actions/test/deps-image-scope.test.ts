@@ -208,7 +208,8 @@ describe("CI deps image push scope", () => {
 		expect(relayRequest(true)).toEqual({ github: "ubuntu-latest" });
 		expect(bucketRelay.with).toEqual({
 			os: "${{ inputs.relay-os }}",
-			github: "${{ inputs.relay-github }}",
+			github:
+				"${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
 		});
 		for (const caller of [lanesJob, privilegedLanesJob])
 			expect(caller.with["relay-github"]).toMatch(
