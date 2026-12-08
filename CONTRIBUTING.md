@@ -39,6 +39,8 @@ pnpm run docs:freshness
 pnpm exec node --import tsx scripts/checks/sdk-contracts.ts
 ```
 
+After merging `main` into a branch that changed dependencies, check the lockfile with `pnpm install --frozen-lockfile`. Git's text merge of `pnpm-lock.yaml` can keep a package entry whose peer suffix names versions `main` already replaced; `pnpm install --lockfile-only --fix-lockfile` rewrites those entries.
+
 Optional local hook:
 
 ```sh

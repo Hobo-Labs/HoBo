@@ -21,6 +21,7 @@ const repoRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 export const WORKER_ENTRIES = [
 	"apps/cli/dist/local-deployment-worker.js",
 	"packages/runtime/local/dist/eventstore/storage-worker.js",
+	"packages/providers/data/node-sqlite/dist/install.js",
 	"apps/ci/dist/isolated-owner-fetch-child.js",
 ];
 
