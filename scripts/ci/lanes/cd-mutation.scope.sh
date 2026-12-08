@@ -14,7 +14,7 @@ else
 	exit 0
 fi
 changed="$(git diff --name-only "$BASE" HEAD)"
-if grep -qE '^(packages/cd/(core|resolver-components)/(src|test)/|examples/cd-conformance-kit/|test/mutation/(stryker|tsconfig|vitest)\.cd\.|scripts/ci/lanes/cd-mutation\.)' <<<"$changed"; then
+if grep -qE '^(packages/cd/(core|resolver-components)/(src|test)/|examples/cd-conformance-kit/|test/mutation/((stryker|tsconfig|vitest)\.cd\.|tsrs-checker\.mts$)|scripts/ci/lanes/cd-mutation\.)' <<<"$changed"; then
 	echo "The change reaches the cd mutation lane"
 	exit 0
 fi

@@ -1,6 +1,6 @@
 {
   "$schema": "../../node_modules/@stryker-mutator/core/schema/stryker-schema.json",
-  "_comment": "Mutation lane for @hobo/cd-core and @hobo/cd-resolver-components. Scoped, like the other lanes, to the decision modules where a silently-passing test is most dangerous: placement and fan-out scheduling (I18, I20), the Mann-Whitney verdict (D9), lease fencing (I4), the Freight manifest boundary (D2, I9), and the resolver-component egress allowlist and secret scanner (D6, I9). Run with `pnpm run test:mutation:cd`; `HOBO_MUTATION_SHARD=1`, `2` or `3` runs a third and `HOBO_MUTATION_TYPECHECK=1` adds the TypeScript checker (`stryker.cd.mts`).",
+  "_comment": "Mutation lane for @hobo/cd-core and @hobo/cd-resolver-components. Scoped, like the other lanes, to the decision modules where a silently-passing test is most dangerous: placement and fan-out scheduling (I18, I20), the Mann-Whitney verdict (D9), lease fencing (I4), the Freight manifest boundary (D2, I9), and the resolver-component egress allowlist and secret scanner (D6, I9). Run with `pnpm run test:mutation:cd`; `HOBO_MUTATION_SHARD=1`, `2` or `3` runs a third and `HOBO_MUTATION_TYPECHECK=1` adds the tsrs type checker (`tsrs-checker.mts`, wired in `stryker.cd.mts`).",
   "packageManager": "pnpm",
   "testRunner": "vitest",
   "vitest": {

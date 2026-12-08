@@ -76,6 +76,9 @@ importers:
       '@oxlint/plugins':
         specifier: 1.79.0
         version: 1.79.0
+      '@stryker-mutator/api':
+        specifier: ^10.1.1
+        version: 10.1.1
       '@stryker-mutator/core':
         specifier: ^10.1.1
         version: 10.1.1(@types/node@24.13.2)
