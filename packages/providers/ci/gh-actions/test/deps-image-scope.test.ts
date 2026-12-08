@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import {
+	HOSTED_RELAY_LABELS,
 	relayIf,
 	relayRunsOn,
 } from "../../../../../scripts/checks/lint-actions.ts";
@@ -206,16 +207,32 @@ describe("CI deps image push scope", () => {
 
 	it("builds the PR deps image on a GitHub-hosted Docker runner without promoting it", () => {
 		expect(relayRequest(true)).toEqual({ github: "ubuntu-latest" });
-		expect(bucketRelay.with).toEqual({
-			blacksmith:
-				"${{ inputs.relay-os && 'blacksmith-2vcpu-ubuntu-2404' || '' }}",
-			depot: "${{ inputs.relay-os && 'depot-ubuntu-24.04' || '' }}",
-			starsling: "${{ inputs.relay-os && 'starsling-ubuntu-24.04-2' || '' }}",
-			latchkey: "${{ inputs.relay-os && 'latchkey-small' || '' }}",
-			groundbox: "${{ inputs.relay-os && 'groundbox-2vcpu' || '' }}",
-			github:
-				"${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
-		});
+		const relayLabels = (os: string, github: string) =>
+			Object.fromEntries(
+				Object.entries(bucketRelay.with as Record<string, string>).map(
+					([provider, value]) => [
+						provider,
+						evaluateExpression(
+							value.replace(/^\$\{\{(.*)\}\}$/su, "$1").trim(),
+							(path) =>
+								({ "inputs.relay-os": os, "inputs.relay-github": github })[
+									path
+								] ?? "",
+						),
+					],
+				),
+			);
+		expect(relayLabels("", "ubuntu-latest")).toEqual(
+			Object.fromEntries(
+				HOSTED_RELAY_LABELS.map(([provider, label]) => [
+					provider,
+					provider === "github" ? label : "",
+				]),
+			),
+		);
+		expect(relayLabels("linux", "")).toEqual(
+			Object.fromEntries(HOSTED_RELAY_LABELS),
+		);
 		for (const caller of [lanesJob, privilegedLanesJob])
 			expect(caller.with["relay-github"]).toMatch(
 				/^\$\{\{ .*\.relay\.github \|\| '' \}\}$/u,
