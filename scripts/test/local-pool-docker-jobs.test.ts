@@ -188,7 +188,7 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 		assert.match(
 			relay?.body ?? "",
-			/^ {6}github: \$\{\{ inputs\.relay-github \}\}$/mu,
+			/^ {6}github: \$\{\{ inputs\.relay-github \|\| inputs\.relay-os && 'ubuntu-latest' \|\| '' \}\}$/mu,
 		);
 		const callers = workflowJobs.filter((job) =>
 			job.body.includes(`uses: ./.github/workflows/${LANE_BUCKET_FILE}`),

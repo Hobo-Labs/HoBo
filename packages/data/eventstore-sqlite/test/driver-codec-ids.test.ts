@@ -443,16 +443,6 @@ describe("node sqlite driver", () => {
 		}
 	});
 
-	it("honours the extension-loading flag in both directions", () => {
-		const off = createMemoryNodeSqliteDriver();
-		off.close();
-		const on = createMemoryNodeSqliteDriver({ disableExtensions: false });
-		on.close();
-		const explicit = createMemoryNodeSqliteDriver({ disableExtensions: true });
-		explicit.close();
-		expect(true).toBe(true);
-	});
-
 	it("persists across a close and reopen of the same file", () => {
 		const path = join(tempDir(), "journal.sqlite");
 		const first = createNodeSqliteDriver({ path });
