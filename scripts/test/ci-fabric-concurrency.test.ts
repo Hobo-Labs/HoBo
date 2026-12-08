@@ -24,8 +24,6 @@ describe("HoBo CI Fabric concurrency", () => {
 	it("uses workflow-level concurrency for the validation and reporting jobs", () => {
 		const jobs = asObject(workflow.jobs);
 		assert.ok(jobs?.validate);
-		assert.ok(jobs.lanes);
-		assert.ok(jobs["lanes-privileged"]);
 		assert.ok(jobs["required-checks"]);
 		assert.ok(!jobs["pr-sidecar"]);
 		for (const [id, job] of Object.entries(jobs)) {

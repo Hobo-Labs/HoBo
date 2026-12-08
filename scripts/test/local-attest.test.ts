@@ -1723,7 +1723,15 @@ describe("local gh-signoff", () => {
 		const files = Object.fromEntries(
 			sourcePaths.map((path) => [
 				path,
-				readFileSync(join(sourceRoot, path), "utf8"),
+				readFileSync(
+					join(
+						sourceRoot,
+						path === ".github/workflows/hobo-ci.yml"
+							? "scripts/test/fixtures/legacy-hobo-fabric.yml"
+							: path,
+					),
+					"utf8",
+				),
 			]),
 		);
 		Object.assign(files, {
@@ -3321,7 +3329,7 @@ exec /usr/bin/git "$@"
 	it("keeps safe jobs signable when an unrelated workflow job changes", async () => {
 		const run = await fixture(false);
 		const path = ".github/workflows/hobo-ci.yml";
-		const unrelated = "required-checks";
+		const unrelated = "main_workspace_tests";
 		assert.ok(
 			!parsePlan(readFileSync("scripts/ci/attested-jobs.json", "utf8")).some(
 				(job) => (job.workflowJob ?? job.id) === unrelated,

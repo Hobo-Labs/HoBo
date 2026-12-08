@@ -990,12 +990,6 @@ export function localContext(state: {
 			return eventValue("merge_group", mergeGroupRef(target));
 		if (path === "needs.route.outputs.runner") return "local";
 		if (path === "needs.route.outputs.ci-base") return target.base;
-		if (path === "needs.validate.outputs.ci-base") return target.base;
-		if (path === "needs.validate.outputs.verified-pr-base") return "";
-		if (path === "needs.validate.outputs.buckets")
-			return JSON.stringify(state.buckets);
-		if (path === "needs.validate.outputs.buckets-any")
-			return String(state.buckets.length > 0);
 		if (path === "needs.route.outputs.lanes-buckets")
 			return JSON.stringify(state.buckets);
 		if (path === "needs.route.outputs.lanes-any")
@@ -1016,7 +1010,6 @@ export function localContext(state: {
 		if (path.startsWith("vars.") || path.startsWith("secrets.")) return "";
 		// A local run is what produces an attestation; it never has one.
 		if (path === "needs.route.result") return "success";
-		if (path === "needs.validate.result") return "success";
 		if (path === "needs.agent-plugin-provenance.result") return "success";
 		if (path === "needs.route.outputs.attested") return "false";
 		if (path === "needs.route.outputs.attested-jobs") return "[]";

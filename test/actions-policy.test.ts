@@ -75,12 +75,7 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts plan/u);
-	const bucketWorkflow = await readFile(
-		new URL("../.github/workflows/lane-bucket.yml", import.meta.url),
-		"utf8",
-	);
-	assert.match(bucketWorkflow, /scripts\/ci\/ci-lanes\.mts run/u);
+	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts run/u);
 	assert.match(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
@@ -127,8 +122,10 @@ test("Fabric validation prepares the browser and leaves runner selection to Rela
 		workflow,
 		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"/u,
 	);
-	assert.doesNotMatch(workflow, /^ {2}(?:route|main_workspace_tests):$/mu);
-	assert.match(workflow, /^ {2}lanes:$/mu);
+	assert.doesNotMatch(
+		workflow,
+		/^ {2}(?:route|lanes|main_workspace_tests):$/mu,
+	);
 });
 
 test("workflow conditions never read the secrets context", async () => {
@@ -374,9 +371,7 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 			}
 			const relay = `relay-${id}`;
 			assert.ok(blocks.has(relay), `${at} has no relay`);
-			const gate =
-				/^ {4}if: .*\balways\(\)/m.test(blocks.get(relay) ?? "") ||
-				(file === "hobo-ci.yml" && id === "required-checks");
+			const gate = /^ {4}if: .*\balways\(\)/m.test(blocks.get(relay) ?? "");
 			const header = block.split("\n");
 			assert.ok(
 				header.includes(

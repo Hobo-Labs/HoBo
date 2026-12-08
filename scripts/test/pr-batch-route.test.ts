@@ -1200,15 +1200,11 @@ describe("PR batch routing", () => {
 			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-validate\.result == 'success' \}\}$/mu,
 		);
 		const report = workflow.split("\n  required-checks:\n")[1] ?? "";
+		assert.match(report, /^ {4}needs: \[relay-required-checks, validate\]$/mu);
+		assert.match(report, /GATE: \$\{\{ needs\.validate\.result \}\}/u);
 		assert.match(
 			report,
-			/^ {4}needs: \[relay-required-checks, validate, lanes, lanes-privileged\]$/mu,
-		);
-		assert.match(report, /PLAN_RESULT: \$\{\{ needs\.validate\.result \}\}/u);
-		assert.match(report, /LANES_RESULT: \$\{\{ needs\.lanes\.result \}\}/u);
-		assert.match(
-			report,
-			/PRIVILEGED_RESULT: \$\{\{ needs\.lanes-privileged\.result \}\}/u,
+			/conclusion=failure\n[^\n]*\[ "\$GATE" = success \] && conclusion=success/u,
 		);
 		assert.match(report, /\[ "\$conclusion" = success \]/u);
 	});

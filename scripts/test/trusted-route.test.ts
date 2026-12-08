@@ -58,63 +58,29 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		/git merge-base refs\/remotes\/origin\/main "\$BASE_SHA"/u,
 	);
 	assert.match(asText(lookup?.run) ?? "", /git archive "\$trusted_base"/u);
-	const check = steps.find((step) => step?.id === "plan");
-	assert.match(asText(check?.run) ?? "", /--verify-only/u);
+	const check = steps.find((step) => step?.id === "check");
+	assert.match(asText(check?.run) ?? "", /lane-checkpoints\.mts verify/u);
+	assert.match(asText(check?.run) ?? "", /--parallel-workspace/u);
+	assert.match(asText(check?.run) ?? "", /CI_BASE="\$MERGE_GROUP_BASE_SHA"/u);
 	assert.match(
 		asText(check?.run) ?? "",
-		/if \[ "\$verified" = "\$PROVEN_PR_BASE" \]; then\s+export CI_VERIFIED_PR_BASE="\$verified"/u,
+		/STATE_MACHINE_SKILLS_OUT="\$STATE_MACHINE_PLAN"/u,
 	);
-	assert.match(asText(check?.run) ?? "", /verified-pr-base=%s/u);
-	assert.equal(
-		asObject(gate?.outputs)?.["verified-pr-base"],
-		"${{ steps.plan.outputs.verified-pr-base }}",
-	);
-	for (const name of ["lanes", "lanes-privileged"]) {
-		const lane = asObject(asObject(workflow.jobs)?.[name]);
-		assert.equal(
-			asObject(lane?.with)?.["verified-pr-base"],
-			"${{ needs.validate.outputs.verified-pr-base }}",
-		);
-	}
-	const bucket = workflowDocument(
-		readFileSync(".github/workflows/lane-bucket.yml", "utf8"),
-	);
-	const lane = asObject(asObject(bucket.jobs)?.lane);
-	assert.equal(
-		asObject(lane?.env)?.CI_VERIFIED_PR_BASE,
-		"${{ inputs.verified-pr-base }}",
-	);
-	const gateJob = asObject(asObject(workflow.jobs)?.["required-checks"]);
-	assert.deepEqual(gateJob?.needs, [
-		"relay-required-checks",
-		"validate",
-		"lanes",
-		"lanes-privileged",
-	]);
-	const gateSteps = asList(gateJob?.steps)?.map(asObject) ?? [];
-	const record = gateSteps.find((step) => step?.id === "tested");
-	assert.match(
-		asText(record?.if) ?? "",
-		/steps\.plan-result\.outcome == 'success'/u,
-	);
-	assert.match(
-		asText(record?.if) ?? "",
-		/steps\.proof-checkout\.outcome == 'success'/u,
-	);
-	assert.ok(
-		gateSteps.findIndex((step) => step?.id === "plan-result") <
-			gateSteps.findIndex((step) => step?.id === "tested"),
-	);
+	assert.match(asText(check?.run) ?? "", /export STATE_MACHINE_PLAN/u);
+	assert.match(asText(check?.run) ?? "", /--coalesce-state-machines/u);
+	const record = steps.find((step) => step?.id === "tested");
+	assert.match(asText(record?.if) ?? "", /steps\.check\.outcome == 'success'/u);
 	assert.match(
 		asText(record?.if) ?? "",
 		/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/u,
 	);
 	assert.match(asText(record?.run) ?? "", /git rev-parse HEAD\^2/u);
+	assert.match(asText(record?.run) ?? "", /lane-checkpoints\.mts record/u);
 	assert.match(
 		asText(record?.run) ?? "",
 		/pr-fabric-tested-\$\{GITHUB_SHA\}-\$\{tree\}/u,
 	);
-	const upload = gateSteps.find((step) =>
+	const upload = steps.find((step) =>
 		asText(step?.uses)?.startsWith("actions/upload-artifact@"),
 	);
 	assert.match(
@@ -124,6 +90,17 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.equal(
 		asObject(upload?.with)?.name,
 		"${{ steps.tested.outputs.name }}",
+	);
+	const checkpoint = steps.find(
+		(step) => step?.name === "Upload verified lane checkpoint evidence",
+	);
+	assert.equal(
+		asObject(checkpoint?.with)?.name,
+		"${{ steps.tested.outputs.checkpoint }}",
+	);
+	assert.match(
+		asText(checkpoint?.if) ?? "",
+		/steps\.tested\.outcome == 'success'/u,
 	);
 });
 

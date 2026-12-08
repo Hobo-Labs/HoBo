@@ -5,6 +5,7 @@ import {
 	type JsonValue,
 	parseJsonValue,
 } from "../json.js";
+import { type WorkflowRunId, workflowRunId } from "../workflow-identity.js";
 import { createDeterministicContext } from "./context.js";
 import { digest, ReplayDivergenceError } from "./divergence.js";
 import { stableStringify } from "./equivalence.js";
@@ -47,7 +48,7 @@ export interface HookRef {
 }
 
 export interface RunRef {
-	runId: string;
+	runId: WorkflowRunId;
 }
 
 export interface TestRuntime {
@@ -59,7 +60,7 @@ export interface TestRuntime {
 }
 
 interface RunRecord<S, A> {
-	runId: string;
+	runId: WorkflowRunId;
 	workflow: WorkflowHandlers<S, A>;
 	args: A;
 	state: S;
@@ -319,7 +320,7 @@ export function testRuntime(
 			workflow: WorkflowHandlers<S, A>,
 			args: A,
 		): Promise<RunRef> {
-			const runId = `run-${runs.size + 1}`;
+			const runId = workflowRunId(`run-${runs.size + 1}`);
 			const run: RunRecord<S, A> = {
 				runId,
 				workflow,
@@ -390,7 +391,7 @@ function replaySleep(
 	delayMs: number,
 	options: { id?: string; label?: string },
 	replayTimers: { entries: TraceEntry[]; index: number },
-	runId: string,
+	runId: WorkflowRunId,
 ): TimerRef {
 	const recorded = replayTimers.entries[replayTimers.index++];
 	if (recorded?.type !== "timer.scheduled") {

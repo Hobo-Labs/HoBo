@@ -20,6 +20,13 @@ try {
 			RequireSuccess: "NoUnsafeReuse",
 			UseEligible: "MaximalReuse",
 		},
+		WorkspaceCheckpoints: {
+			BuildBarrier: "NoTestBeforeBuild",
+			CompleteEvidence: "NoIncompleteCheckpoint",
+			RetainGate: "PreserveChecks",
+			IndependentScratch: "NoUnsafeScratch",
+			NoBlindCache: "NoStaleTestCache",
+		},
 	};
 	for (const [model, invariants] of Object.entries(models)) {
 		const filename = `${model}.tla`;
@@ -38,12 +45,15 @@ try {
 			const result = spawnSync(
 				"java",
 				[
+					"-Xmx512m",
 					"-XX:+UseParallelGC",
 					"-cp",
 					jar,
 					"tlc2.TLC",
 					"-workers",
 					"1",
+					"-metadir",
+					join(scratch, `${model}-${badFlag}-states`),
 					"-config",
 					"Mutant.cfg",
 					filename,
@@ -58,6 +68,7 @@ try {
 			assert.match(
 				result.stdout,
 				new RegExp(`Invariant ${invariant} is violated`, "u"),
+				`${badFlag} exited ${result.status ?? result.signal}\n${result.stdout}\n${result.stderr}`,
 			);
 			console.log(`Expected counterexample for ${badFlag}: ${invariant}`);
 		}

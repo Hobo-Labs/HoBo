@@ -1,4 +1,4 @@
-from z3 import And, Ints, Not, Solver, sat, unsat
+from z3 import And, If, Int, Ints, Not, Solver, Sum, sat, unsat
 
 
 def check(name, conditions, expected):
@@ -23,3 +23,41 @@ check("With equal runner wait, zero avoided work and positive overhead is slower
       [same_work, extra_wait == 0, avoided == 0, lookup > 0, Not(after > before)], unsat)
 check("Added runner wait can erase the reduction in executed work",
       [same_work, avoided > lookup, extra_wait > 0, after >= before], sat)
+
+build, shard_a, shard_b, shard_c, dispatch, contention = Ints(
+    "build shard_a shard_b shard_c dispatch contention"
+)
+durations = And(build >= 0, shard_a >= 0, shard_b >= 0, shard_c >= 0,
+                dispatch >= 0, contention >= 0)
+ab = If(shard_a >= shard_b, shard_a, shard_b)
+longest_shard = If(ab >= shard_c, ab, shard_c)
+serial_shards = shard_a + shard_b + shard_c
+sequential = build + serial_shards
+parallel = build + longest_shard + dispatch + contention
+
+check("Parallel shards reduce wall time exactly when overlap exceeds dispatch and contention",
+      [durations, (parallel < sequential) !=
+       (serial_shards - longest_shard > dispatch + contention)], unsat)
+check("A tested-tree checkpoint cannot beat the time spent on required remaining work",
+      [same_work, extra_wait >= 0, after < shared_setup + kept], unsat)
+check("Contention can erase a positive parallel overlap",
+      [durations, serial_shards > longest_shard, parallel >= sequential], sat)
+
+setup, verification, publication, wall, baseline = Ints(
+    "setup verification publication wall baseline"
+)
+setup_path = And(setup >= 0, verification >= 0, publication >= 0,
+                 baseline > 0, wall >= setup + verification + publication)
+check("Lane-only acceleration cannot meet a budget already exceeded by mandatory setup",
+      [setup_path, setup * 30 > baseline, wall * 30 <= baseline], unsat)
+
+jobs = [123, 82, 77, 56, 55, 43, 38, 35, 31, 31, 20, 18, 18, 15]
+assignment = [Int(f"formal_worker_{i}") for i in range(len(jobs))]
+workers = range(4)
+assigned = [And(worker >= 0, worker < len(workers)) for worker in assignment]
+loads = [Sum([If(choice == worker, duration, 0)
+              for choice, duration in zip(assignment, jobs)]) for worker in workers]
+check("Four workers cannot complete the recorded formal skill workload within 160 seconds",
+      assigned + [load <= 160 for load in loads], unsat)
+check("The recorded formal skill workload admits a 161-second four-worker schedule",
+      assigned + [load <= 161 for load in loads], sat)

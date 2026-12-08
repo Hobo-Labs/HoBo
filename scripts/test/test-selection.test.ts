@@ -418,6 +418,23 @@ describe("selected unit commands", () => {
 		);
 	});
 
+	it("passes the no-tests option only once when the package already declares it", () => {
+		const declared = {
+			...app,
+			testScript: "vitest run test/ --passWithNoTests",
+		};
+		for (const steps of [
+			unitSteps(subset, [declared]),
+			watchSteps(subset, [declared]),
+		]) {
+			assert.ok(steps);
+			assert.equal(
+				steps.at(-1)?.args.filter((arg) => arg === "--passWithNoTests").length,
+				1,
+			);
+		}
+	});
+
 	it("watches the package's own test run so Vitest's graph picks reruns", () => {
 		assert.deepEqual(
 			watchSteps(subset, [app])?.map((step) => step.label),
