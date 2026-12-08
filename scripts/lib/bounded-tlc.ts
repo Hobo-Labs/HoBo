@@ -1,4 +1,7 @@
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const MAX_TLC_TIMEOUT_MS = 60_000;
 const MAX_TLC_OUTPUT_BYTES = 16 * 1024 * 1024;
@@ -28,23 +31,29 @@ export function runBoundedTlc(
 		timeoutMs > MAX_TLC_TIMEOUT_MS
 	)
 		throw new RangeError("model checker timeout is outside its bound");
-	return spawnSync(
-		testOptions.executable ?? "java",
-		[
-			...(testOptions.prefixArgs ?? []),
-			"-XX:+UseParallelGC",
-			"-Xmx512m",
-			"-cp",
-			jar,
-			"tlc2.TLC",
-			...args,
-		],
-		{
-			cwd,
-			encoding: "utf8",
-			maxBuffer: MAX_TLC_OUTPUT_BYTES,
-			timeout: timeoutMs,
-			killSignal: "SIGKILL",
-		},
-	);
+	const modules = mkdtempSync(join(tmpdir(), "hobo-tlc-"));
+	try {
+		return spawnSync(
+			testOptions.executable ?? "java",
+			[
+				...(testOptions.prefixArgs ?? []),
+				"-XX:+UseParallelGC",
+				"-Xmx512m",
+				`-Djava.io.tmpdir=${modules}`,
+				"-cp",
+				jar,
+				"tlc2.TLC",
+				...args,
+			],
+			{
+				cwd,
+				encoding: "utf8",
+				maxBuffer: MAX_TLC_OUTPUT_BYTES,
+				timeout: timeoutMs,
+				killSignal: "SIGKILL",
+			},
+		);
+	} finally {
+		rmSync(modules, { recursive: true, force: true });
+	}
 }

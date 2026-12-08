@@ -40,7 +40,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.check.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run",
+		"test": "vitest run --config ../../../vitest.config.ts",
 		"test:oracles": "node --experimental-strip-types ../../../scripts/ci/check-oracles.mts --partition-sources --package . --source src/planner/hosting-charges.ts,src/planner/hosting-budget.ts,src/planner/price-quality.ts,src/registry/profile-receipt.ts --pool forks --contexts 2 --config vitest.oracle.config.ts"
 	}
 }
