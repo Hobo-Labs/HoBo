@@ -2,10 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-	createMemoryNodeSqliteDriver,
-	createNodeSqliteDriver,
-} from "../src/node-driver.js";
+import { createMemoryNodeSqliteDriver } from "../src/connection-driver.js";
+import { createNodeSqliteDriver } from "../src/node-driver.js";
 
 describe("native SQLite storage durability", () => {
 	it.each([

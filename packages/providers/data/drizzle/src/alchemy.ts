@@ -1,8 +1,8 @@
-import { DatabaseSync } from "node:sqlite";
 import * as Drizzle from "@alchemy.run/drizzle";
 import * as Migrations from "@alchemy.run/sql/Migrations";
 import * as SQLPostgres from "@alchemy.run/sql/Postgres";
 import { NodeFileSystem, NodePath } from "@effect/platform-node";
+import type { SqliteConnection } from "@hobo/core/sqlite";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -53,7 +53,7 @@ export async function inspectDrizzleMigrationsDir(dir: string) {
 }
 
 export function createNodeSqliteMigrationExecutor(
-	db: DatabaseSync,
+	db: SqliteConnection,
 ): Migrations.SqlExecutor {
 	return {
 		dialect: "sqlite",
@@ -109,7 +109,7 @@ export function createNodeSqliteMigrationExecutor(
 }
 
 export async function runDrizzleMigrationsOnSqlite(options: {
-	readonly db: DatabaseSync;
+	readonly db: SqliteConnection;
 	readonly migrations: Migrations.MigrationsInput;
 	readonly priorTable?: string;
 }) {
@@ -124,7 +124,7 @@ export async function runDrizzleMigrationsOnSqlite(options: {
 	);
 }
 
-export { DatabaseSync, Drizzle, Migrations, SQLPostgres };
+export { Drizzle, Migrations, SQLPostgres };
 
 export interface SqlProviderDescriptor {
 	readonly id: "neon" | "planetscale" | "prisma" | "turso" | "drizzle";
