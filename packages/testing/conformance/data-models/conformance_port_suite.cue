@@ -22,15 +22,15 @@ package conformance
 #ClaimStatus: "listed" | "blocked"
 
 PortSuite: {
-	schema: "hobo.conformance.port-suite/v1"
-	id:     string & !=""
-	port:   PortRef
+	schema:   "hobo.conformance.port-suite/v1"
+	id:       string & !=""
+	port:     PortRef
 	coverage: CoverageRequirements
-	cases:  [...SuiteCase] & [_, ...]
+	cases: [...SuiteCase] & [_, ...]
 }
 
 PortRef: {
-	wit:       string & !=""
+	wit: string & !=""
 	functions: [...string & !=""] & [_, ...]
 }
 
@@ -39,11 +39,11 @@ CoverageRequirements: {
 }
 
 SuiteCase: {
-	id:        string & !=""
-	tier:      #ConformanceTier
+	id:   string & !=""
+	tier: #ConformanceTier
 	exercises: [...string & !=""]
-	call:      SuiteCall
-	expect?:   SuiteExpect
+	call:    SuiteCall
+	expect?: SuiteExpect
 }
 
 SuiteCall: {
@@ -66,8 +66,8 @@ PortSuiteReport: {
 	provenance: RunProvenance
 	claim:      AdapterClaim
 	assertions: [...CaseAssertion]
-	coverage:   CoverageManifest
-	failures:   [...ConformanceFailure]
+	coverage: CoverageManifest
+	failures: [...ConformanceFailure]
 }
 
 RunProvenance: {
@@ -75,13 +75,13 @@ RunProvenance: {
 	port:       string & !=""
 	adapter_id: string & !=""
 	seed:       string & !=""
-	cases:      [...string & !=""]
+	cases: [...string & !=""]
 }
 
 AdapterClaim: {
-	status:        #ClaimStatus
-	port:          string & !=""
-	adapter_id:    string & !=""
+	status:     #ClaimStatus
+	port:       string & !=""
+	adapter_id: string & !=""
 	failure_codes: [...#FailureCode]
 }
 
@@ -102,8 +102,8 @@ ConformanceFailure: {
 }
 
 CoverageManifest: {
-	exercised_functions:   [...string]
-	required_functions:    [...string]
+	exercised_functions: [...string]
+	required_functions: [...string]
 	unexercised_functions: [...string]
 }
 
