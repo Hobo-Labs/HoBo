@@ -15,7 +15,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The planner still groups lanes for callers that use bucket jobs.
 - **Fabric** uses one `PR impact gate` runner, selected by RelayRunner's dashboard order.
   The job checks out full history, plans lanes from the tested tree, and runs the lane list in
-  that checkout. A second job publishes the required check names from the validation result.
+  that checkout. The scripts-test lane checks the current Fabric workflow alongside the
+  standalone workflows. A second job publishes the required check names from validation.
   The Actions lock records only external actions used by the current workflow.
 
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
