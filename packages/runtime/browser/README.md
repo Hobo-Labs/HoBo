@@ -8,16 +8,35 @@ Browser-hosted SQLite EventStore / runtime journal adapter.
 - Default durable mode uses **OPFS + `opfs-sahpool`** for single-owner partitions.
 - OPFS absence: explicit `PersistenceUnavailableError` when durable mode is
   required; optional transient in-memory mode when the caller opts in.
-- Does **not** copy native `journal_mode=WAL` blindly; journal/locking follows
-  the selected OPFS VFS constraints.
+- WAL runs only because OPFS files are opened with exclusive locking, which the
+  `opfs-sahpool` VFS needs for WAL (it has no shared memory).
 - Shared schema/migration/commit semantics live in `@hobo/data-eventstore-sqlite`.
 
 ## Dependency
 
-Optional peer: `@sqlite.org/sqlite-wasm` (Apache-2.0; license-gated).
+None on a SQLite engine. The store opens its partition through the
+`@hobo/core/sqlite` provider port, at `/hobo/<partitionId>.sqlite`, and only when
+the installed provider reports `storage: "opfs"`. Install
+`@hobo/data-wasm-sqlite` in the worker first:
+
+```ts
+import { installWasmSqlite } from "@hobo/data-wasm-sqlite";
+import { createBrowserEventStore } from "@hobo/runtime-browser";
+
+await installWasmSqlite();
+const store = await createBrowserEventStore({ partitionId: "tenant-a" });
+```
+
+The journal uses WAL with `synchronous=FULL`, which SQLite runs without shared
+memory because the provider opens OPFS files with exclusive locking. One worker
+owns a partition: a second open of the same partition is refused as busy. The
+store and the journal import only browser-safe entry points
+(`@hobo/core/eventstore`, `@hobo/core/envelope`, `@hobo/core/sqlite` and
+`@hobo/data-eventstore-sqlite/connection`), so a worker bundle needs no Node
+built-ins.
 
 **Honesty rule:** `persistenceMode: "opfs-sahpool"` is only returned after a real
-OPFS-backed journal open. When OPFS/WASM cannot open and `allowTransient` is
+OPFS-backed journal open through a provider that stores databases in OPFS. When OPFS/WASM cannot open and `allowTransient` is
 false, the factory throws `PersistenceUnavailableError` — it never pretends
 memory is durable. Unit tests use `allowTransient: true` for semantic coverage.
 

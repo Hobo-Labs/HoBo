@@ -12,12 +12,14 @@ import type {
 	StreamFilter,
 	Subscription,
 } from "@hobo/core";
-import { PersistenceUnavailableError } from "@hobo/core";
+import { PersistenceUnavailableError } from "@hobo/core/eventstore";
 import type { JsonValue } from "@hobo/core/json";
+import { installedSqliteProvider } from "@hobo/core/sqlite";
 import {
 	createMemoryNodeSqliteDriver,
+	createSqliteConnectionDriver,
 	SqliteJournal,
-} from "@hobo/data-eventstore-sqlite";
+} from "@hobo/data-eventstore-sqlite/connection";
 import { detectBrowserPersistence, hasOpfs } from "./detect.js";
 import type {
 	BrowserPersistenceMode,
@@ -49,10 +51,7 @@ export async function createBrowserEventStore(
 		);
 	}
 
-	const opfsJournal = await tryOpenSqliteWasm(
-		options.partitionId,
-		detection.mode,
-	);
+	const opfsJournal = openOpfsJournal(options.partitionId);
 	if (opfsJournal) {
 		return wrapJournal(opfsJournal, "opfs-sahpool");
 	}
@@ -69,7 +68,7 @@ export async function createBrowserEventStore(
 	}
 
 	throw new PersistenceUnavailableError(
-		"SQLite WASM/OPFS durable open unavailable in this environment; pass allowTransient:true for explicit non-durable mode",
+		"SQLite durable open unavailable: no installed SQLite provider stores databases in OPFS (install @hobo/data-wasm-sqlite in a dedicated worker); pass allowTransient:true for explicit non-durable mode",
 	);
 }
 
@@ -122,17 +121,23 @@ function wrapJournal(
 	});
 }
 
-async function tryOpenSqliteWasm(
-	_partitionId: string,
-	_mode: BrowserPersistenceMode,
-): Promise<SqliteJournal | null> {
+function opfsJournalLocation(partitionId: string): string {
+	return `/hobo/${encodeURIComponent(partitionId)}.sqlite`;
+}
+
+function openOpfsJournal(partitionId: string): SqliteJournal | null {
+	const provider = installedSqliteProvider();
+	if (provider?.storage !== "opfs" || !hasOpfs()) return null;
+	const connection = provider.open(opfsJournalLocation(partitionId), {
+		readBigInts: true,
+	});
 	try {
-		await import("@sqlite.org/sqlite-wasm");
-	} catch {
-		return null;
+		return new SqliteJournal(
+			createSqliteConnectionDriver(connection, "browser"),
+			{ partitionId },
+		);
+	} catch (error) {
+		connection.close();
+		throw error;
 	}
-	if (!hasOpfs()) {
-		return null;
-	}
-	return null;
 }
