@@ -208,7 +208,7 @@ it("does not dispatch cron expressions outside the supported UTC subset", async 
 		expect(
 			await f.actions.cron(f.context, {
 				scheduleId: "a",
-				expression: "0 0 * * MON",
+				expression: "0 0 * * MONDAY",
 			}),
 		).toEqual({ tag: "denied", val: "unsupported" });
 		expect(f.cron.set).not.toHaveBeenCalled();
@@ -274,6 +274,41 @@ it("accepts every numeric UTC weekday", async () => {
 			});
 			expect(result.tag, `weekday ${day}`).toBe("ok");
 		}
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("accepts canonical weekday names without accepting ambiguous day fields", async () => {
+	const f = fixture({ limit: 7 });
+	try {
+		for (const [index, day] of [
+			"SUN",
+			"MON",
+			"TUE",
+			"WED",
+			"THU",
+			"FRI",
+			"SAT",
+		].entries()) {
+			const result = await f.actions.cron(f.context, {
+				scheduleId: `weekday-name-${index}`,
+				expression: `0 3 * * ${day}`,
+			});
+			expect(result.tag, day).toBe("ok");
+		}
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "ambiguous-name",
+				expression: "0 3 1 * MON",
+			}),
+		).toEqual({ tag: "denied", val: "unsupported" });
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "lowercase-name",
+				expression: "0 3 * * mon",
+			}),
+		).toEqual({ tag: "denied", val: "unsupported" });
 	} finally {
 		f.sqlite.close();
 	}

@@ -55,7 +55,10 @@ function supportedCron(expression: string): boolean {
 		field(fields[1], 0, 23) &&
 		field(fields[2], 1, 31) &&
 		field(fields[3], 1, 12) &&
-		field(fields[4], 0, 6) &&
+		(field(fields[4], 0, 6) ||
+			["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"].includes(
+				fields[4] ?? "",
+			)) &&
 		(fields[2] === "*" || fields[4] === "*") &&
 		calendarDateExists
 	);
@@ -109,7 +112,7 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 	const semanticDigest = `sha256:${createHash("sha256")
 		.update(
 			JSON.stringify([
-				"hobo.rivet.scheduler/v4",
+				"hobo.rivet.scheduler/v5",
 				sourceDigest,
 				actorName,
 				maxSchedules,

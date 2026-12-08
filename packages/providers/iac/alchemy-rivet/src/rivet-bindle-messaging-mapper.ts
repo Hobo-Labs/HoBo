@@ -581,6 +581,7 @@ export function createRivetBindleMessagingMappers<
 							"Recurring schedules require at least five seconds and do not support explicit starts or jitter.",
 							"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields.",
 							"Day-of-month 1–31 or weekday 0–6 may use numeric or wildcard-step values, but not both; impossible dates are denied.",
+							"Weekdays also accept SUN, MON, TUE, WED, THU, FRI and SAT.",
 							"Pricing must cover scheduled activity; individual registrations do not perform budget admission.",
 						])
 					: kind === "job"

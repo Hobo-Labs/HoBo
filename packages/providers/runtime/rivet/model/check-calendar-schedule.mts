@@ -96,6 +96,16 @@ try {
 			"NoFalseDenial",
 		],
 		[
+			'input.kind = "week-name" -> input.day \\in 0..6',
+			'input.kind = "week-name" -> input.day \\in 0..7',
+			"BoundedWeekday",
+		],
+		[
+			'input.kind = "week-name" -> input.day \\in 0..6',
+			'input.kind = "week-name" -> input.day \\in 1..6',
+			"NoFalseDenial",
+		],
+		[
 			'input.kind = "day-step" -> input.step \\in 1..31',
 			'input.kind = "day-step" -> input.step \\in 1..30',
 			"NoFalseDenial",

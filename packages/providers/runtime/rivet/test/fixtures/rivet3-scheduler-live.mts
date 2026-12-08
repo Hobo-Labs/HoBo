@@ -71,7 +71,7 @@ function nextCalendarStep(now: number, step: number, weekday: boolean): number {
 const scheduler = createRivetSchedulerActor({
 	actorName: "scheduler",
 	semanticDigest: `sha256:${"a".repeat(64)}`,
-	maxSchedules: 47,
+	maxSchedules: 54,
 	maxInFlight: 8,
 	authorize: () => true,
 	verifyFire: () => true,
@@ -305,8 +305,36 @@ for (let attempt = 1; ; attempt++) {
 					throw new Error(`native cron ${name} scheduled the wrong UTC day`);
 			}
 		}
+		for (const [day, name] of [
+			"SUN",
+			"MON",
+			"TUE",
+			"WED",
+			"THU",
+			"FRI",
+			"SAT",
+		].entries()) {
+			const before = Date.now();
+			const result = await schedulerPort.cron(
+				parseScheduleId(`named-${name}`),
+				{
+					expression: `0 ${calendarHour} * * ${name}`,
+				},
+			);
+			const after = Date.now();
+			if (result.tag !== "ok")
+				throw new Error(
+					`native cron ${name} failed: ${JSON.stringify(result)}`,
+				);
+			const actual = Date.parse(result.val.nextFireAt);
+			if (
+				actual !== nextCalendarFire(before, day, true) &&
+				actual !== nextCalendarFire(after, day, true)
+			)
+				throw new Error(`native cron ${name} scheduled the wrong UTC day`);
+		}
 		const unsupported = await schedulerPort.cron(parseScheduleId("weekday"), {
-			expression: "0 3 * * MON",
+			expression: "0 3 * * MONDAY",
 		});
 		if (unsupported.tag !== "denied" || unsupported.val !== "unsupported")
 			throw new Error(

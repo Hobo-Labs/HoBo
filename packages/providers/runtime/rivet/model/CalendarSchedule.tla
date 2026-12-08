@@ -10,6 +10,8 @@ Inputs ==
         s \in 0..8 }
     \cup { [kind |-> "week-day", month |-> 1, day |-> d, step |-> 0] :
         d \in 0..7 }
+    \cup { [kind |-> "week-name", month |-> 1, day |-> d, step |-> 0] :
+        d \in 0..7 }
     \cup { [kind |-> "both", month |-> 1, day |-> 1, step |-> 0],
            [kind |-> "wildcard", month |-> 1, day |-> 1, step |-> 0] }
 
@@ -22,6 +24,7 @@ Accept ==
       [] input.kind = "day-step" -> input.step \in 1..31
       [] input.kind = "week-step" -> input.step \in 1..7
       [] input.kind = "week-day" -> input.day \in 0..6
+      [] input.kind = "week-name" -> input.day \in 0..6
       [] input.kind = "both" -> FALSE
       [] input.kind = "wildcard" -> TRUE
 
@@ -39,7 +42,7 @@ CalendarDate ==
 NoImpossibleDate ==
     result = "accepted" /\ input.kind = "date" /\ input.month \in 1..12 => CalendarDate
 NoInvalidMonth == result = "accepted" /\ input.kind = "date" => input.month \in 1..12
-BoundedWeekday == result = "accepted" /\ input.kind = "week-day" => input.day \in 0..6
+BoundedWeekday == result = "accepted" /\ input.kind \in {"week-day", "week-name"} => input.day \in 0..6
 BoundedSteps ==
     /\ (result = "accepted" /\ input.kind = "day-step" => input.step \in 1..31)
     /\ (result = "accepted" /\ input.kind = "week-step" => input.step \in 1..7)
@@ -51,6 +54,7 @@ NoFalseDenial ==
       /\ (input.kind = "day-step" => input.step \notin 1..31)
       /\ (input.kind = "week-step" => input.step \notin 1..7)
       /\ (input.kind = "week-day" => input.day \notin 0..6)
+      /\ (input.kind = "week-name" => input.day \notin 0..6)
       /\ input.kind # "wildcard"
 WitnessAccepted == result # "accepted"
 WitnessDenied == result # "denied"

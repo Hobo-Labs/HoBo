@@ -164,7 +164,7 @@ const application = createRivetHttpSchedulerApplication({
 			const impossible = request.url.includes("impossible");
 			let schedule = { scheduleId: "daily", expr: "0 3 * * *" };
 			if (weekly)
-				schedule = { scheduleId: "weekly", expr: `0 ${calendarHour} * * 1` };
+				schedule = { scheduleId: "weekly", expr: `0 ${calendarHour} * * MON` };
 			else if (stepped)
 				schedule = { scheduleId: "stepped", expr: `0 ${calendarHour} * * */2` };
 			else if (impossible)
