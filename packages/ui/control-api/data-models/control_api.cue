@@ -1,6 +1,5 @@
 package control_api
 
-
 #ControlApiError: {
 	code:    string
 	message: string
@@ -26,7 +25,6 @@ package control_api
 	demo:          bool
 	json_payload?: string
 }
-
 
 #CdReasonCode: "route-unknown" | "method-not-allowed" | "not-found" | "query-invalid" |
 	"last-event-id-invalid" | "store-unavailable" | "view-failed" | "not-ready" |

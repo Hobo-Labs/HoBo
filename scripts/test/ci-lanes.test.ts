@@ -340,7 +340,7 @@ describe("ci-lanes runner", () => {
 			};
 			write(
 				"ok",
-				'test -d "$LANE_TMP" && test -d "$LANE_ARTIFACTS" && echo fine',
+				'test -d "$LANE_TMP" && test -d "$LANE_ARTIFACTS" && case "$JAVA_TOOL_OPTIONS" in *"-Djava.io.tmpdir=$LANE_TMP") echo fine ;; *) exit 9 ;; esac',
 			);
 			write("skip", "exit 78");
 			write("bad", "exit 3");

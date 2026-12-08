@@ -46,7 +46,7 @@ describe("main_gate_finish workspace prerequisites", () => {
 	it("adds up results on its relay runner and runs no repository code", () => {
 		assert.match(
 			finish,
-			/^ {4}if: \$\{\{ always\(\) && needs\.relay-main_gate_finish\.result != 'skipped' \}\}$/mu,
+			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-main_gate_finish\.result != 'skipped' \}\}$/mu,
 		);
 		assert.match(
 			finish,
