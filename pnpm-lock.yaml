@@ -3079,6 +3079,9 @@ importers:
       '@hobo/ci':
         specifier: workspace:*
         version: link:../../../../apps/ci
+      '@hobo/ci-dashboard':
+        specifier: workspace:*
+        version: link:../../../../apps/ci-dashboard
       '@hobo/cli':
         specifier: workspace:*
         version: link:../../../../apps/cli
