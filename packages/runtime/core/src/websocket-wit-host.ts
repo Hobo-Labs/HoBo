@@ -7,9 +7,15 @@ import {
 import {
 	type BindleResourceGraph,
 	type BindleWebSocketDefinition,
-	compileBindleWebSocketGrant,
 	compileBindleWebSocketDefinitionGrant,
+	compileBindleWebSocketGrant,
 } from "./bindle-websocket-grants.js";
+import { synchronousResult } from "./synchronous-result.js";
+import {
+	createWebSocketConnectBoundary,
+	type WebSocketConnectClose,
+	type WebSocketConnectDriver,
+} from "./websocket-connect.js";
 import {
 	createWebSocketSessions,
 	type WebSocketAttachOutcome,
@@ -32,6 +38,19 @@ export interface WebSocketWitHostOptions {
 	readonly scope: string;
 	readonly limits: WebSocketSessionLimits;
 	readonly allow: readonly WebSocketWitOperation[];
+	readonly outboundDriver?: WebSocketConnectDriver | undefined;
+}
+export type {
+	WebSocketConnectClose,
+	WebSocketConnectDriver,
+} from "./websocket-connect.js";
+export interface WebSocketOutboundListeners {
+	message(peer: Wit.Connection, frame: Wit.Frame): void;
+	closed(
+		peer: Wit.Connection,
+		metadata: WebSocketConnectClose,
+		release: () => void,
+	): void;
 }
 export interface WebSocketWitHost {
 	limits: typeof Wit.limits;
@@ -106,18 +125,37 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 	>();
 	let generation = 0n;
 	let enabled = true;
+	let callbackBound = false;
+	let retireGroup: (() => void) | undefined;
+	let groupAvailable: (() => boolean) | undefined;
+	let outboundListeners: WebSocketOutboundListeners | undefined;
+	let outboundBoundary:
+		| ReturnType<typeof createWebSocketConnectBoundary>
+		| undefined;
 	const lifecycle: AsyncComponentLifecycle = {
 		available: () => enabled,
-		occupied: sessions.occupied,
+		occupied: () =>
+			sessions.occupied() ||
+			callbackBound ||
+			outboundBoundary?.occupied() === true,
 		fail: () => {
 			enabled = false;
+			outboundBoundary?.retire();
 		},
 		starting: false,
 		unresolved: false,
 		deadline: 0,
 	};
-	const available = () =>
-		enabled && (!lifecycle.starting || performance.now() < lifecycle.deadline);
+	const available = () => {
+		if (enabled && groupAvailable !== undefined && !groupAvailable()) {
+			enabled = false;
+			outboundBoundary?.retire();
+			retireGroup?.();
+		}
+		return (
+			enabled && (!lifecycle.starting || performance.now() < lifecycle.deadline)
+		);
+	};
 	function reserve(id: string) {
 		if (!available() || lifecycle.starting)
 			return { kind: "unavailable" } as const;
@@ -180,6 +218,44 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 			? entry.connection
 			: undefined;
 	}
+	function retire() {
+		enabled = false;
+		outboundBoundary?.retire();
+		revokeAsyncComponentHost(wit);
+		retireGroup?.();
+	}
+	if (options.outboundDriver !== undefined) {
+		outboundBoundary = createWebSocketConnectBoundary({
+			host: {
+				reserve,
+				release,
+				activate,
+				detach,
+				connectionRef: (connection) => references.get(connection),
+				isClosing: sessions.isClosing,
+				isAvailable: available,
+				retire,
+			},
+			driver: options.outboundDriver,
+			maxInFlight: limits.inFlight,
+			timeoutMs: limits.sendTimeoutMs,
+			onMessage: (peer, frame) => {
+				if (!outboundListeners) {
+					retire();
+					return;
+				}
+				outboundListeners.message(peer, frame);
+			},
+			onClosed: (peer, metadata, releaseConnection) => {
+				if (!outboundListeners) {
+					retire();
+					releaseConnection();
+					return;
+				}
+				outboundListeners.closed(peer, metadata, releaseConnection);
+			},
+		});
+	}
 	function frame(message: Wit.Frame): WebSocketFrame | undefined {
 		if (message.tag === "binary")
 			return message.val.byteLength <= limits.frameBytes
@@ -201,22 +277,24 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 						val: { ...limits, sendTimeoutMs: BigInt(limits.sendTimeoutMs) },
 					}
 				: { tag: "unavailable" },
-		connect: async () => ({
-			tag: "rejected",
-			val: !available()
-				? "unavailable"
-				: allowed.has("connect")
-					? "unsupported"
-					: "forbidden",
-		}),
-		close: async () => ({
-			tag: "rejected",
-			val: !available()
-				? "unavailable"
-				: allowed.has("close")
-					? "unsupported"
-					: "forbidden",
-		}),
+		connect: async (endpoint) => {
+			if (!available()) return { tag: "rejected", val: "unavailable" };
+			if (!allowed.has("connect")) return { tag: "rejected", val: "forbidden" };
+			if (!outboundBoundary) return { tag: "rejected", val: "unsupported" };
+			if (!outboundListeners) return { tag: "rejected", val: "unavailable" };
+			return outboundBoundary.connect(endpoint);
+		},
+		close: async (peer, code, reason) => {
+			if (!available()) return { tag: "rejected", val: "unavailable" };
+			if (!allowed.has("close")) return { tag: "rejected", val: "forbidden" };
+			const connection = resolve(peer);
+			if (!connection) return { tag: "rejected", val: "closed" };
+			const outcome = await sessions.close(connection, code, reason);
+			if (!available()) return { tag: "unknown" };
+			if (outcome === "accepted" || outcome === "unknown")
+				return { tag: outcome };
+			return { tag: "rejected", val: outcome };
+		},
 		send: async (peer, message) => {
 			if (!available()) return { tag: "rejected", val: "unavailable" };
 			if (!allowed.has("send")) return { tag: "rejected", val: "forbidden" };
@@ -279,16 +357,70 @@ export function createWebSocketWitHost(options: WebSocketWitHostOptions) {
 		activate,
 		attach,
 		detach,
-		occupied: sessions.occupied,
+		isClosing: sessions.isClosing,
+		close: sessions.close,
+		occupied: () =>
+			sessions.occupied() || outboundBoundary?.occupied() === true,
 		limits,
 		hasGrant: (operation: WebSocketWitOperation) => allowed.has(operation),
 		isAvailable: available,
+		bindOutboundListeners: (listeners: WebSocketOutboundListeners) => {
+			if (outboundListeners || !available() || lifecycle.starting) return false;
+			try {
+				const message = listeners.message;
+				const closed = listeners.closed;
+				if (!(message instanceof Function) || !(closed instanceof Function))
+					return false;
+				outboundListeners = Object.freeze({
+					message: (peer: Wit.Connection, frame: Wit.Frame) => {
+						if (
+							synchronousResult(message.call(listeners, peer, frame)) !==
+							undefined
+						)
+							throw new TypeError(
+								"Outbound message listener must be synchronous",
+							);
+					},
+					closed: (
+						peer: Wit.Connection,
+						metadata: WebSocketConnectClose,
+						releaseConnection: () => void,
+					) => {
+						if (
+							synchronousResult(
+								closed.call(listeners, peer, metadata, releaseConnection),
+							) !== undefined
+						)
+							throw new TypeError(
+								"Outbound close listener must be synchronous",
+							);
+					},
+				});
+				return true;
+			} catch {
+				return false;
+			}
+		},
+		claimCallbackDispatcher: () => {
+			if (callbackBound || !available() || lifecycle.starting) return false;
+			callbackBound = true;
+			return true;
+		},
+		linkRetirement: (retire: () => void, current: () => boolean) => {
+			if (retireGroup !== undefined || callbackBound || !available())
+				return false;
+			retireGroup = retire;
+			groupAvailable = current;
+			return true;
+		},
 		isCurrent: (peer: Wit.Connection) =>
 			available() && resolve(peer) !== undefined,
-		retire: () => {
-			enabled = false;
-			revokeAsyncComponentHost(wit);
+		canReceive: (peer: Wit.Connection) => {
+			if (!available()) return false;
+			const connection = resolve(peer);
+			return connection !== undefined && !sessions.isClosing(connection);
 		},
+		retire,
 		subscribe: sessions.subscribe,
 		unsubscribe: sessions.unsubscribe,
 		send: sessions.send,

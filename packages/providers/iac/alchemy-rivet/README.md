@@ -817,6 +817,9 @@ HoBo refuses uncertain creation retries and namespace update, replacement,
 rename, removal and destroy plans before admission. Reconcile an interrupted
 creation independently; a retained namespace may continue to incur costs. Credentials
 and provider state are sensitive; use a protected Alchemy state backend.
+Do not include `Rivet.Namespace` in the host's `composite.mutableResourceTypes`:
+that host declaration is reserved for resource types with a verified full
+lifecycle, which this namespace does not have.
 [`model/RivetNamespace.tla`](../alchemy/model/RivetNamespace.tla) checks a finite abstraction of these decisions and
 does not prove the TypeScript implementation or the Rivet provider.
 
@@ -1148,13 +1151,24 @@ returns an HTTP error without accepting the socket. A successful result includes
 the native socket and its HoBo connection handle. If the host retires after the
 native upgrade, the result is `unknown` and includes the socket for cleanup. Use
 `connectionFor(socket)` in `webSocketMessage` and call `closed(socket)` in both
-`webSocketClose` and `webSocketError`. `send`, `subscribe`, `unsubscribe` and
+`webSocketClose` and `webSocketError`. `send`, `close`, `subscribe`, `unsubscribe` and
 `broadcast` operate on the returned handles. Rivet's send effect does not
 confirm that an open socket accepted the frame, so the adapter reports its
 outcome as `unknown`, including when the effect completes successfully.
 
-This adapter is not yet a Bindle WebSocket mapper. It does not provide outbound
-connections or session replay.
+Include `"close"` in the WebSocket declaration's `.allow(...)` to let a
+component request a close. Rivet's close
+effect does not confirm the peer outcome, so HoBo returns `unknown`. After the
+local close effect completes, the component adapter delivers one local close
+callback with `clean: false` and releases the session after active guest
+callbacks finish. A later native close event is ignored for that
+connection. If the native close effect fails or times out, its outcome remains
+unknown and the session stays occupied until the effect later completes, an
+observed close, or retirement. Pending local close callbacks are bounded by
+the connection limit; attempting to exceed it retires the host and requires
+cleanup of its native sockets.
+
+This session adapter does not provide outbound connections or session replay.
 
 Use `bindRivetWebSocketSessions(host)` with a `createWebSocketWitHost` registry
 to share the same connections with a component. The caller supplies a unique
@@ -1175,3 +1189,101 @@ close callback and releases the session after the callback settles or times out.
 When using `instantiateBindleWebSocketApplication`, pass its callbacks to
 `bindRivetWebSocketCallbacks(host, callbacks)`. Each host has one callback
 dispatcher, so all events share the same concurrency limit.
+
+`createRivetWebSocketDurableHandlers(host, callbacks, options)` builds the
+native Durable Object lifecycle from that dispatcher. Supply a unique ID and
+open metadata through `nextConnection`, and record the admission and callback
+outcomes through `observe`. Rejected callbacks close the affected socket with
+code 1008; unknown outcomes close it with code 1011. Retirement fences the
+other connections in that activation, which are closed when they next dispatch
+an event. The observations describe callback outcomes, not confirmation that
+the peer received the close frame. A request without a WebSocket upgrade
+returns HTTP 426 and reports `not-upgrade` before allocating a connection.
+
+`createRivetWebSocketDurableObject` constructs an Alchemy Rivet Durable Object
+for a WebSocket-only component. It captures the declared Bindle grants and
+component metadata, creates a separate bounded host for each activation, and
+starts the component before serving connections. Set the Bindle's session
+replay annotation to `enabled: false`; additional ports are rejected by this
+factory. The caller supplies the
+artifact verifier and must include pool activity in its pricing model. Composed
+components with additional ports use the explicit host and dispatcher APIs.
+Supply the Alchemy pool layer and export the class from `main` under the
+specified `handler` (default `default`); the layer is built during the class
+phase. `createRivetWebSocketBindleMapper` binds the matching SDK declaration and
+entrypoint to that class. Its source fence and binding verifier must attest the
+source, component, entrypoint, pool and outbound configuration. Supply every resource type the pool
+declares; the mapper rejects undisclosed types and reports the generated
+resources for inventory and pricing. The mapper supports the WebSocket-only
+case and rejects additional ports and replay.
+
+To allow a component to open an outbound connection, include `"connect"` in
+its WebSocket `.allow(...)` and supply `outbound` to either Durable Object
+factory or the composed activation:
+
+```ts
+const outbound = {
+  verify: (endpoint: string) => endpoint === "wss://example.test/socket",
+  pendingFrames: 4,
+};
+```
+
+The synchronous verifier must authenticate each endpoint. The host checks it
+before dispatch and again before returning the connection handle; a connection
+already issued is not automatically revoked when the verifier changes. Retire
+the activation to fence existing handles. URLs must use `ws:` or `wss:` and
+cannot contain credentials or fragments. Without `outbound`, a connect grant
+is rejected and the mapper reports that connect is unavailable. The mapper's
+binding verifier receives the captured outbound configuration for attestation.
+
+Outbound sends report `accepted` when the local socket queues the frame, not
+when the peer receives it. A timeout or uncertain open returns `unknown` and
+keeps capacity reserved until closure is observed; a late open is closed and
+never receives a handle. The per-socket pending frame count and the activation's
+callback queue are bounded. An oversized frame or queue overflow retires the
+host and requests closure of its outbound sockets. The caller must also clean
+up accepted native sockets; remote closure remains unconfirmed until observed.
+The `connected` result is the outbound open notification; `on-open` is used for
+inbound admissions. Outbound message and close callbacks are dispatched after
+active guest callbacks finish.
+Both WebSocket mappers also require `runtimeProgram`, a host attestation for
+Alchemy's executable program effect. Its `fingerprint` is a SHA-256 digest of
+the program and captured environment, and its synchronous `verify` callback
+must authenticate that digest and the exact `effect`, source claim, and path
+each time it is called. The plan exposes this as a
+`host-attested-runtime-effect` to `verifyPlan`; the provider rechecks the
+attestation before use. Returning `true` without authenticating the program
+does not establish this proof. The host must keep the program and authorization
+fenced during the final state scan and through provider completion, as required
+by the Alchemy adapter's composite guard.
+
+For a WebSocket component with one key-value dependency,
+`startRivetWebSocketKvActivation` creates both scoped ports over the same native
+Durable Object and starts them as one lifecycle. It returns the host and
+callbacks for `createRivetWebSocketDurableHandlers`. Supply a stable exclusive
+storage namespace, bounded concurrency and timeouts, and verifiers for the
+component and key-value operations. A failed or uncertain start retires both
+ports.
+`createRivetWebSocketKvDurableObject` uses that activation to construct an
+Alchemy class and attach the supplied pool layer. It requires the same explicit
+replay opt-out as the WebSocket-only class.
+`createRivetWebSocketKvBindleMappers` maps the WebSocket and its single scoped
+key-value dependency to that shared class. The binding verifier receives the
+storage namespace, operation grants and bounds, and the pool's resources must
+all be included in the pricing inventory.
+The shared Durable Object is one inventory resource, not a separate charge for
+each declaration. A supplied model must cover its pool and storage activity.
+Without a supplied model its price is unavailable, and budget routing cannot
+rank it as a free resource. Any use under an unpriced policy is an explicit
+budget bypass; individual WebSocket and storage operations are not separately
+admitted by the budget engine.
+
+`createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
+Durable Object's storage to the asynchronous HoBo key-value port. Assign each
+Bindle resource and tenant an exclusive, stable namespace, then pass the port
+to `createBindleKvScope` to enforce that Bindle's declared operations. Reads
+that cannot be confirmed return `unavailable`; writes and deletes that might
+have run return `unknown` and must be reconciled before a retry. A timed-out
+native operation retains its concurrency slot until it settles. The pool's
+pricing model must cover this activity: individual storage operations do not
+perform budget admission.

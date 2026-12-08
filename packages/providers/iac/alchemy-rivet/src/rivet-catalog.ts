@@ -13,23 +13,23 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 	api: "No attested Rivet API source was supplied.",
 	web: "No attested Rivet web source was supplied.",
 	service: "No attested Rivet service source was supplied.",
-	kv: "No verified Rivet key-value mapper was supplied; the standalone actor alone does not bind a scoped Bindle dependency.",
+	kv: "No verified Rivet key-value mapper was supplied; the standalone actor alone does not bind a scoped Bindle dependency. Use createRivetBindleKvMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet).",
 	bucket:
-		"No verified Rivet bucket mapper was supplied. The optional bounded object mapper does not provide blob events, presigned URLs or the synchronous WASI blobstore.",
+		"No verified Rivet bucket mapper was supplied. Use createRivetBindleBucketMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet); blob events, presigned URLs and streaming remain unsupported.",
 	queue:
-		"No verified Rivet byte-and-attribute WIT queue mapper was supplied. The standalone JSON queue alone does not provide that binding.",
+		"No verified Rivet byte-and-attribute WIT queue mapper was supplied. Use createRivetDurableQueueMapper or createRivetHttpWitQueueMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet).",
 	topic:
-		"No verified Rivet durable topic mapping was supplied. Rivet DurableStream supplies append and replay, but not the consumer-group leases, acknowledgements and dead-letter behavior of HoBo messaging.",
+		"No verified Rivet durable topic mapping was supplied. Use createRivetBindleMessagingMappers from @hobo-labs/iac-alchemy-rivet/bindle-messaging-mapper (workspace: @hobo/iac-alchemy-rivet/bindle-messaging-mapper); DurableStream alone does not supply HoBo consumer-group leases, acknowledgements or dead letters.",
 	secret:
 		"HoBo secret creation, access and configuration bindings are not implemented for Rivet.",
-	data: "No verified Rivet document mapper was supplied. The selected mapper supports scoped reads and atomic writes; query and administration remain unsupported.",
+	data: "No verified Rivet document mapper was supplied. Use createRivetDocumentMapper or createRivetHttpDocumentMappers from @hobo-labs/iac-alchemy-rivet; they support scoped reads and atomic writes, but not query or administration.",
 	schedule:
-		"Rivet DurableObject alarms do not by themselves bind the dynamic HoBo scheduler port.",
+		"No verified Rivet scheduler mapper was supplied. Use createRivetSchedulerMapper from @hobo-labs/iac-alchemy-rivet/scheduler-mapper or createRivetHttpSchedulerMappers from @hobo-labs/iac-alchemy-rivet/http-scheduler-mapper; standalone clients require host binding.",
 	project:
-		"No Rivet namespace mapper was supplied. Its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
+		"No Rivet namespace mapper was supplied. Use rivetNamespaceBindleMappers from @hobo-labs/iac-alchemy-rivet/namespace; its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
 	websocket:
-		"No verified Rivet Bindle WebSocket mapper was supplied. Native component callbacks and session operations are available as a separate binding; outbound connections and session replay remain unsupported.",
-	job: "No verified Rivet job mapper was supplied; job completion is not reported.",
+		"No verified Rivet Bindle WebSocket mapper was supplied. Use createRivetWebSocketBindleMapper or createRivetWebSocketKvBindleMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet); outbound connections require an endpoint verifier and session replay remains unsupported.",
+	job: "No verified Rivet job mapper was supplied. Use createRivetJobMapper from @hobo-labs/iac-alchemy-rivet/job-mapper or createRivetHttpJobMappers from @hobo-labs/iac-alchemy-rivet/http-job-mapper; job completion is not reported.",
 	external:
 		"External connection metadata, authorization and runtime binding are not mapped for Rivet.",
 	container:

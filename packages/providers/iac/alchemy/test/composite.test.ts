@@ -34,6 +34,9 @@ function fixture(
 		denyEnvironment?: boolean;
 		includeActionScope?: boolean;
 		sourceRevokesAtApply?: boolean;
+		sourceRevokesAtOwnership?: boolean;
+		sourceRevokesAtPlanOwnership?: boolean;
+		sourceRevokesAtAssessment?: boolean;
 		guardRevokesAtApply?: boolean;
 		sourceRevokesDuringDrift?: boolean;
 		guardRevokesDuringDrift?: boolean;
@@ -47,6 +50,7 @@ function fixture(
 	let ran = 0;
 	let applied = 0;
 	let sourceAllowed = true;
+	let sourceRegistered = false;
 	let guardAllowed = true;
 	let guardUnavailable = false;
 	let refreshing = false;
@@ -98,7 +102,13 @@ function fixture(
 			const artifact = yield* Build("build", { name: "hello" });
 			const upper = Output.map(artifact.name, (name) => name.toUpperCase());
 			const widget = yield* Widget("widget", { artifact: upper });
-			if (options.sourceRevokesAtApply || options.sourceRevokesDuringDrift)
+			if (
+				options.sourceRevokesAtApply ||
+				options.sourceRevokesAtOwnership ||
+				options.sourceRevokesAtPlanOwnership ||
+				options.sourceRevokesAtAssessment ||
+				options.sourceRevokesDuringDrift
+			) {
 				registerAlchemySource(widget, {
 					claim: {
 						...sourceRequirement,
@@ -108,6 +118,8 @@ function fixture(
 					},
 					verify: () => sourceAllowed,
 				});
+				sourceRegistered = true;
+			}
 			return { output: "ok" };
 		}),
 	);
@@ -130,7 +142,20 @@ function fixture(
 		});
 	const provider = createAlchemyIacProvider({
 		stack,
-		stateOwnership: testStateOwnership,
+		stateOwnership: {
+			...testStateOwnership,
+			verify: ({ phase }) => {
+				if (options.sourceRevokesAtOwnership && phase === "apply")
+					sourceAllowed = false;
+				if (
+					options.sourceRevokesAtPlanOwnership &&
+					phase === "plan" &&
+					sourceRegistered
+				)
+					sourceAllowed = false;
+				return true;
+			},
+		},
 		route: routeFixture().port,
 		resolveRoute: ({ requestId }) => ({
 			requestId: requestId ?? "logical-attempt",
@@ -149,7 +174,10 @@ function fixture(
 			resources: scopes,
 		}),
 		financial: {
-			assess: (plan) => ({ plan }),
+			assess: (plan) => {
+				if (options.sourceRevokesAtAssessment) sourceAllowed = false;
+				return { plan };
+			},
 			admit: async (id) => ({
 				requestId: id,
 				targetId: "target",
@@ -175,7 +203,11 @@ function fixture(
 			proofRef: "host:attestation-1",
 			environmentDigest: `sha256:${"e".repeat(64)}`,
 			sourceRequirements:
-				options.sourceRevokesAtApply || options.sourceRevokesDuringDrift
+				options.sourceRevokesAtApply ||
+				options.sourceRevokesAtOwnership ||
+				options.sourceRevokesAtPlanOwnership ||
+				options.sourceRevokesAtAssessment ||
+				options.sourceRevokesDuringDrift
 					? [sourceRequirement]
 					: [],
 			verifyEnvironment: ({ phase }) => {
@@ -230,6 +262,34 @@ function fixture(
 }
 
 describe("host-authorized Alchemy composite effects", () => {
+	it("does not return an assessment after its source authorization is revoked", async () => {
+		const f = fixture({ sourceRevokesAtAssessment: true });
+		await expect(f.provider.assessPricing(f.program)).rejects.toMatchObject({
+			code: "SOURCE_FENCE_UNVERIFIED",
+		});
+		expect(f.applied()).toBe(0);
+	});
+	it("does not assess a plan whose source was revoked during ownership verification", async () => {
+		const f = fixture({ sourceRevokesAtPlanOwnership: true });
+		await expect(f.provider.assessPricing(f.program)).rejects.toMatchObject({
+			code: "SOURCE_FENCE_UNVERIFIED",
+		});
+		expect(f.applied()).toBe(0);
+		expect(f.ran()).toBe(0);
+	});
+	it("does not dispatch if source authorization is revoked during final ownership verification", async () => {
+		const f = fixture({ sourceRevokesAtOwnership: true });
+		await f.provider.assessPricing(f.program);
+		await expect(
+			f.provider.applyWithAdmission(f.program, "attempt"),
+		).rejects.toMatchObject({
+			code: "PLAN_UNINSPECTABLE_AFTER_ADMISSION",
+			requiresReconciliation: true,
+		});
+		expect(f.applied()).toBe(0);
+		expect(f.ran()).toBe(0);
+		expect(f.uncertain).toEqual(["iac:attempt"]);
+	});
 	it.each([
 		["source", { sourceRevokesDuringDrift: true }, "COMPOSITE_PLAN_UNVERIFIED"],
 		[
@@ -289,12 +349,15 @@ describe("host-authorized Alchemy composite effects", () => {
 		expect(f.observed).toEqual([
 			"environment:plan",
 			"plan:1",
-			"environment:plan",
 			"plan:2",
-			"environment:apply",
 			"plan:3",
-			"environment:apply",
+			"environment:plan",
 			"plan:4",
+			"environment:apply",
+			"plan:5",
+			"plan:6",
+			"environment:apply",
+			"plan:7",
 		]);
 	});
 
@@ -315,7 +378,7 @@ describe("host-authorized Alchemy composite effects", () => {
 	});
 
 	it("retains the reservation when host authorization expires before apply", async () => {
-		const f = fixture({ denyAtPlan: 3 });
+		const f = fixture({ denyAtPlan: 5 });
 		await f.provider.preview(f.program);
 		await expect(
 			f.provider.applyWithAdmission(f.program, "attempt"),
