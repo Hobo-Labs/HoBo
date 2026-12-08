@@ -75,6 +75,15 @@ for real ones. Known pins:
   (`relayrunner/actions/.github/workflows/relay.yml`, pinned, `permissions:
   {}`) and `runs-on: needs.relay-<job>.outputs.runner`. Read
   https://relayrunner.dev/docs/get-started/overview before changing a relay.
+- An ordinary job runs with
+  `if: ${{ !cancelled() && needs.relay-X.result == 'success' }}`. A required
+  gate fails closed, because a skipped required check counts as passed:
+  `if: ${{ always() && needs.relay-X.result != 'skipped' }}` and
+  `runs-on: ${{ needs.relay-X.outputs.runner || 'ubuntu-latest' }}`
+  (`pr-gate`, `main_gate_finish`).
+- A merge group runs the merge commit's workflow YAML but the route script from
+  `main`, so a routing fix in the script alone cannot protect the pull request
+  that introduces it. Put the guard in the YAML too.
 - A relay asks for `os: linux` with `github: ubuntu-latest` as the fallback.
   Jobs that need Docker or npm OIDC ask for `github: ubuntu-latest` alone. The
   merge-queue reaper and stranded-run reroute ask only for
@@ -118,6 +127,20 @@ for real ones. Known pins:
   (#3688). Fix a missing library there, not in a provider dashboard.
 - Release images are assembled without `docker build` where possible. Never
   pull the CI worker image in a build job.
+- Images ship a distroless runtime base, an esbuild bundle built from the
+  workspace (#3589) and a stripped Node binary (#3609); that took hobo-cli
+  from 6.45 GB to 273 MB and site from 3.49 GB to 50 MB. Images carry no
+  general tools such as git or curl: code uses `fetch`, and optional tools are
+  plugins. Apply a size or startup change to every app and package image, not
+  one.
+- Node stays the runtime and `node:sqlite` the SQLite default: Bun started
+  about 20% faster but ran codegen slower, and the other runtimes failed. CLI
+  `--help` dropped from 3.1 s to 0.08 s through Node's compile cache, lazy
+  TypeScript loading and a root-help fast path (#3614).
+- The `release-contract` job's attestation pins are a human review gate; do
+  not edit them to get green.
+- Release image matrices stay matrices: collapsing them serializes docker
+  builds on one disk. Collapse test matrices into one job instead.
 
 ## 5. A run is slow, queued, cancelled or red
 
@@ -133,6 +156,9 @@ ones already on `main`.
    (`actions/runs?status=queued`): when many runs across branches and the merge
    queue wait on the same label, the backlog is shared. Do not push, re-run or
    cancel to get ahead of it; each of those adds another run to the queue.
+   Do not call it capacity either until you have checked where jobs land: a
+   GitHub-hosted backlog while paid providers sit idle is a routing fault, as
+   it was before #3681.
 3. For a failed job, read the runner name first. `relayrunner-move-*` jobs with
    zero steps are RelayRunner moving a stuck job; `hobo-local-*` is the box's
    pool. Lane results are in the `lanes-<bucket>` artifacts
@@ -187,7 +213,8 @@ ones already on `main`.
 - Merge `origin/main` into a branch only when it is behind something it needs;
   every push restarts CI. Merge with `git merge --no-commit` and then commit, so
   the pre-commit hook runs. Take `main`'s `pnpm-lock.yaml` and run
-  `pnpm install --lockfile-only`, then check `--frozen-lockfile`; never let git
+  `pnpm install --lockfile-only`, then check `--frozen-lockfile` (on
+  `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`, add `--fix-lockfile`); never let git
   merge the lockfile as text.
 - Commit with `git commit -s` (DCO) under the agent's own identity. Never use
   `--no-verify` or `HOBO_SKIP_HOOKS`, and never force-push or rebase someone
