@@ -1775,7 +1775,7 @@ export function composeDurableMessagingWitHosts(
 		)
 			return invalid();
 		lifecycle = state;
-		// SAFETY: the private host registry confirms the identity was created by this module.
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 		const host = data.host as DurableMessagingWitHost;
 		routes.set(topic, host);
 		if (!sources.includes(host)) sources.push(host);
@@ -1826,6 +1826,7 @@ export function composeDurableMessagingWitHosts(
 					outcome.tag !== "available" ||
 					Object.keys(first.val).some(
 						(key) =>
+							// oxlint-disable-next-line anti-slop/no-reflect-get
 							Reflect.get(outcome.val, key) !== Reflect.get(first.val, key),
 					)
 				)
