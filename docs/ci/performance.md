@@ -458,7 +458,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `affected-lanes.mts` prints nothing and no pin, submodule or package-boundary path changed, it skips
   install, the ts-autocode surface tests and `build:packages` and frees its slot in seconds.
 - **Live data engines.** `data-live` runs the data packages' suites against a real PostgreSQL 16 and a
-  real MongoDB 8 replica set (`pnpm run test:data-live`). A fleet job is a container on the host
+  real MongoDB 8 replica set (`pnpm run test:data-live`). Its build also covers
+  `@hobo/data-node-sqlite`, whose built `install.js` the SQLite fence test's worker loads. A fleet job is a container on the host
   engine, so `scripts/ci/data-live-servers.mts` starts the two servers as *sibling* containers on the
   `bridge` network the job container is on and hands the suites their addresses there: a published
   port would bind the host's loopback, which is not the job's, and the fleet has no `services:`. The
