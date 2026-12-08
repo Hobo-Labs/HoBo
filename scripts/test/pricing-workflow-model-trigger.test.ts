@@ -449,6 +449,14 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		(typeof pricingLanes)[number],
 		(typeof pricingLanes)[number],
 	];
+	const listedModels = [
+		...models.script.matchAll(/^  ((?:packages|scripts)\/\S+\.(?:mts|ts))$/gmu),
+	].map((match) => match[1]);
+	assert.equal(
+		new Set(listedModels).size,
+		listedModels.length,
+		"pricing models must run once",
+	);
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
@@ -508,6 +516,10 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts",
 		"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 		"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",
 		"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
 		"packages/providers/iac/alchemy/model/check-aws-graph-capture.mts",

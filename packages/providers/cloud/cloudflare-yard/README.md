@@ -158,3 +158,5 @@ provisioned separately. The host verifies physical database identity and grants;
 request scopes are revoked when the handler settles. Shared capacity remains
 reserved until in-flight work settles, including after timeouts. The composed
 workerd tests exercise queue, topic, document and pricing behavior together.
+
+The sharded pricing CI lane runs the D1 queue and document models and their mutation checks.
