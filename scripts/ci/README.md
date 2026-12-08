@@ -96,6 +96,8 @@ toolchain lock, and dependency lock. Main seeds those task archives.
 The lane report records outcomes after execution. Only complete passing lanes
 from successful same-repository PR runs receive durable checkpoints. An
 interrupted run can still reuse successful native Turbo task results.
+The install-free workspace planner expects a nonempty Turbo test graph for a
+repository-wide run. An empty or undiscovered graph fails planning.
 
 Fabric runs state-machine verification once per gate and dispatches individual
 skills to its worker pool. The runner starts longer skills first using
