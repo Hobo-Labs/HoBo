@@ -577,10 +577,7 @@ describe("CI deps workflow contract", () => {
 		assert.deepEqual(relayRequest(laneDefinition.needs.docker), {
 			github: "ubuntu-latest",
 		});
-		includes(
-			bucketJob,
-			"      relay-github: ${{ matrix.bucket.relay.github || '' }}\n",
-		);
+		assert.ok(!bucketJob.includes("relay-github:"));
 		includes(laneJob, `    runs-on: ${relayRunsOn("relay-lane")}\n`);
 		assert.ok(!workflow.includes("box_runner"));
 		assert.ok(!workflow.includes("ROUTE_DOCKER_RUNNER"));

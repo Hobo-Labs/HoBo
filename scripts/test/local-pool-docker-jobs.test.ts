@@ -181,29 +181,13 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 	});
 
-	it("asks for a GitHub-hosted image for Docker buckets and allows GitHub overflow for Linux buckets", () => {
+	it("lets RelayRunner route every bucket by its Linux requirement", () => {
 		assert.equal(relayOf(laneJob), "relay-lane");
 		const relay = workflowJobs.find(
 			(job) => job.workflow === LANE_BUCKET_FILE && job.id === "relay-lane",
 		);
-		assert.match(
-			relay?.body ?? "",
-			/^ {6}github: \$\{\{ inputs\.relay-github \|\| inputs\.relay-os && 'ubuntu-latest' \|\| '' \}\}$/mu,
-		);
-		const callers = workflowJobs.filter((job) =>
-			job.body.includes(`uses: ./.github/workflows/${LANE_BUCKET_FILE}`),
-		);
-		assert.deepEqual(
-			callers.map((job) => job.id),
-			["lanes", "lanes-privileged"],
-		);
-		for (const caller of callers)
-			assert.match(
-				caller.body,
-				/^ {6}relay-github: \$\{\{ .*\.relay\.github \|\| '' \}\}$/mu,
-			);
-		assert.deepEqual(relayRequest(true), { github: "ubuntu-latest" });
-		assert.deepEqual(relayRequest(false), { os: "linux" });
+		assert.match(relay?.body ?? "", /^ {4}with:\n {6}os: linux$/mu);
+		assert.doesNotMatch(relay?.body ?? "", /^ {6}github:/mu);
 	});
 
 	it("names a reason only for jobs that really reach Docker", () => {

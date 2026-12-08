@@ -51,7 +51,6 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
       os: linux
-      github: ubuntu-latest
 
   route:
     name: Route runners
@@ -268,7 +267,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      github: ubuntu-latest
+      os: linux
 
   ci-runner-image:
     name: CI runner image (mise oci)
@@ -372,7 +371,6 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
       os: linux
-      github: ubuntu-latest
 
   agent-plugin-provenance:
     name: Agent plugin provenance
@@ -422,8 +420,6 @@ jobs:
       docker: ${{ matrix.bucket.docker }}
       tools: ${{ matrix.bucket.tools }}
       timeout: ${{ matrix.bucket.timeout }}
-      relay-os: ${{ matrix.bucket.relay.os || '' }}
-      relay-github: ${{ matrix.bucket.relay.github || '' }}
       save-playwright-cache: ${{ matrix.bucket.browser && strategy.job-index == 0 }}
       ci-base: ${{ needs.route.outputs.ci-base }}
       proven-base: ${{ needs.route.outputs.proven-base }}
@@ -449,8 +445,6 @@ jobs:
       docker: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].docker }}
       tools: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].tools }}
       timeout: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].timeout }}
-      relay-os: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].relay.os || '' }}
-      relay-github: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].relay.github || '' }}
       privileged: true
       ci-base: ${{ needs.route.outputs.ci-base }}
       proven-base: ${{ needs.route.outputs.proven-base }}
@@ -466,13 +460,12 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
       os: linux
-      github: ubuntu-latest
 
   pr-gate:
     name: PR impact gate
     needs: [relay-pr-gate, route, lanes, lanes-privileged]
     if: ${{ !cancelled() && needs.relay-pr-gate.result != 'skipped' }}
-    runs-on: ${{ needs.relay-pr-gate.outputs.runner || 'ubuntu-latest' }}
+    runs-on: ${{ needs.relay-pr-gate.outputs.runner }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -524,7 +517,7 @@ jobs:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
-      github: ubuntu-latest
+      os: linux
 
   main-gate-plan:
     name: Main workspace plan
@@ -712,7 +705,6 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
       os: linux
-      github: ubuntu-latest
 
   main-gate:
     name: Main full gate
@@ -947,7 +939,6 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
       os: linux
-      github: ubuntu-latest
 
   main_workspace_tests:
     name: Main workspace tests
@@ -1076,7 +1067,6 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
       os: linux
-      github: ubuntu-latest
 
   main_build_cache:
     name: Main build cache
@@ -1175,13 +1165,12 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
       os: linux
-      github: ubuntu-latest
 
   main_gate_finish:
     name: Main full gate (finish)
     needs: [relay-main_gate_finish, route, main-gate, main-gate-plan, main_workspace_tests]
     if: ${{ !cancelled() && needs.relay-main_gate_finish.result != 'skipped' }}
-    runs-on: ${{ needs.relay-main_gate_finish.outputs.runner || 'ubuntu-latest' }}
+    runs-on: ${{ needs.relay-main_gate_finish.outputs.runner }}
     timeout-minutes: 5
     permissions: {}
     steps:
@@ -1221,7 +1210,6 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
       os: linux
-      github: ubuntu-latest
 
   hobo_freight:
     name: HoBo's own Freight
