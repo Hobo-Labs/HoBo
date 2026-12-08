@@ -23,7 +23,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
     "pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
-    "test": "vitest run"
+    "test": "vitest run --config ../../../../vitest.config.ts"
   },
   "dependencies": {
     "@hobo/core": "workspace:*"
@@ -31,6 +31,6 @@
   "devDependencies": {
     "@types/node": ">=24.0.0",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.9"
+    "vitest": "^5.1.2"
   }
 }

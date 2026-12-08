@@ -21,7 +21,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../../vitest.config.ts"
 	},
 	"dependencies": {
 		"@hobo/cloud-catalog": "workspace:*",

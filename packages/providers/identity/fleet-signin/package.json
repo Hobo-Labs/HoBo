@@ -18,11 +18,11 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
-		"test": "vitest run test/"
+		"test": "vitest run --config ../../../../vitest.config.ts test/"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",

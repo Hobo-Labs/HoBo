@@ -24,8 +24,8 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run",
-		"test:contract:consumer": "vitest run contracts/consumer",
+		"test": "vitest run --config ../../../vitest.config.ts",
+		"test:contract:consumer": "vitest run --config ../../../vitest.config.ts contracts/consumer",
 		"test:schema": "pnpm --dir ../../.. exec node --import tsx tools/schema-tools/src/cli.ts --check --packages-root packages --filter packages/manifest/provider"
 	},
 	"dependencies": {
@@ -39,6 +39,6 @@
 	"devDependencies": {
 		"@types/node": "^22.15.29",
 		"typescript": "^6.0.3",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	}
 }

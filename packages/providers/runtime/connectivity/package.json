@@ -32,16 +32,16 @@
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@types/node": "^22.15.29",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run test/ contracts/",
-		"test:unit": "vitest run test/",
-		"test:contract:consumer": "vitest run contracts/consumer",
-		"test:contract:provider": "vitest run contracts/provider"
+		"test": "vitest run --config ../../../../vitest.config.ts test/ contracts/",
+		"test:unit": "vitest run --config ../../../../vitest.config.ts test/",
+		"test:contract:consumer": "vitest run --config ../../../../vitest.config.ts contracts/consumer",
+		"test:contract:provider": "vitest run --config ../../../../vitest.config.ts contracts/provider"
 	}
 }
