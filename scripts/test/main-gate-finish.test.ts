@@ -5,7 +5,12 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 
 const workflow = readFileSync(
-	join(import.meta.dirname, "..", "..", "scripts/test/fixtures/legacy-hobo-fabric.yml"),
+	join(
+		import.meta.dirname,
+		"..",
+		"..",
+		"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	),
 	"utf8",
 );
 

@@ -278,7 +278,10 @@ describe("draft pull request CI policy", () => {
 	});
 
 	it("skips the required PR impact gate on drafts but keeps it fail-closed for ready PRs and the queue", () => {
-		const text = readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8");
+		const text = readFileSync(
+			"scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"utf8",
+		);
 		const relay = jobBlockFromText(text, "relay-pr-gate").join("\n");
 		const block = jobBlockFromText(text, "pr-gate").join("\n");
 		assert.match(

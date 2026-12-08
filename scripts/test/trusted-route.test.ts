@@ -22,7 +22,12 @@ describe("base-controlled attestation verification", () => {
 	for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
 		it(`${workflow} loads the route action and verifier from the event base`, () => {
 			const doc = workflowDocument(
-				readFileSync(workflow === "hobo-ci.yml" ? "scripts/test/fixtures/legacy-hobo-fabric.yml" : `.github/workflows/${workflow}`, "utf8"),
+				readFileSync(
+					workflow === "hobo-ci.yml"
+						? "scripts/test/fixtures/legacy-hobo-fabric.yml"
+						: `.github/workflows/${workflow}`,
+					"utf8",
+				),
 			);
 			const route = asObject(asObject(doc.jobs)?.route);
 			const steps = asList(route?.steps)?.map(asObject) ?? [];
@@ -59,7 +64,12 @@ describe("base-controlled attestation verification", () => {
 		"release-ts-autocode.yml",
 	]) {
 		it(`${workflow} runs no route job and leaves runner choice to its relay jobs`, () => {
-			const text = readFileSync(workflow === "hobo-ci.yml" ? "scripts/test/fixtures/legacy-hobo-fabric.yml" : `.github/workflows/${workflow}`, "utf8");
+			const text = readFileSync(
+				workflow === "hobo-ci.yml"
+					? "scripts/test/fixtures/legacy-hobo-fabric.yml"
+					: `.github/workflows/${workflow}`,
+				"utf8",
+			);
 			const jobs = asObject(workflowDocument(text).jobs) ?? {};
 			assert.equal(jobs.route, undefined);
 			assert.doesNotMatch(text, /route-runner|needs\.route\./u);
@@ -124,7 +134,12 @@ describe("base-controlled attestation verification", () => {
 		try {
 			for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
 				const doc = workflowDocument(
-					readFileSync(workflow === "hobo-ci.yml" ? "scripts/test/fixtures/legacy-hobo-fabric.yml" : `.github/workflows/${workflow}`, "utf8"),
+					readFileSync(
+						workflow === "hobo-ci.yml"
+							? "scripts/test/fixtures/legacy-hobo-fabric.yml"
+							: `.github/workflows/${workflow}`,
+						"utf8",
+					),
 				);
 				const steps =
 					asList(asObject(asObject(doc.jobs)?.route)?.steps)?.map(asObject) ??
@@ -192,7 +207,12 @@ describe("base-controlled attestation verification", () => {
 	for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
 		it(`${workflow} runs its route job on the runner its relay job chose`, () => {
 			const doc = workflowDocument(
-				readFileSync(workflow === "hobo-ci.yml" ? "scripts/test/fixtures/legacy-hobo-fabric.yml" : `.github/workflows/${workflow}`, "utf8"),
+				readFileSync(
+					workflow === "hobo-ci.yml"
+						? "scripts/test/fixtures/legacy-hobo-fabric.yml"
+						: `.github/workflows/${workflow}`,
+					"utf8",
+				),
 			);
 			const route = asObject(asObject(doc.jobs)?.route);
 			assert.deepEqual(asList(route?.needs), ["relay-route"]);

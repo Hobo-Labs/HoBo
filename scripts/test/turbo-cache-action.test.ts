@@ -454,7 +454,10 @@ describe("turbo-cache action on the box", () => {
 				/turbo-api:|HOBO_CI_TURBO_API/u,
 				name,
 			);
-		const hoboCi = readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8");
+		const hoboCi = readFileSync(
+			"scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"utf8",
+		);
 		for (const job of ["lanes", "lanes-privileged"]) {
 			const block =
 				hoboCi

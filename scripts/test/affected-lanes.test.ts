@@ -720,7 +720,10 @@ describe("main-gate scope", () => {
 	});
 
 	it("checks affected generated-output drift on main pushes", () => {
-		const workflow = readFileSync("scripts/test/fixtures/legacy-hobo-fabric.yml", "utf8");
+		const workflow = readFileSync(
+			"scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"utf8",
+		);
 		const mainStart = workflow.indexOf("  main-gate:");
 		const main = workflow.slice(
 			mainStart,

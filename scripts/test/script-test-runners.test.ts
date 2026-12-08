@@ -218,7 +218,10 @@ test("fixture ${index}", async () => {
 				}
 			}
 		}
-		const fabric = readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8");
+		const fabric = readFileSync(
+			join(root, ".github/workflows/hobo-ci.yml"),
+			"utf8",
+		);
 		assert.match(fabric, /scripts\/ci\/ci-lanes\.mts run/u);
 		assert.ok(
 			invocations.some((entry) =>
