@@ -66,7 +66,7 @@
 			"needs": [
 				"@hobo/runtime-wit#build"
 			],
-			"why": "reads the queue WIT sources and componentizes a guest with the WIT package's tools through a computed path"
+			"why": "reads WIT sources and component tools from the sibling WIT workspace through a computed path"
 		},
 		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-queue-live.mjs",

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import "@hobo/data-node-sqlite/install";
 import { connectAuthorityBus } from "@hobo/fleet-nats";
 import { composeWitness } from "../compose/witness.js";
 import { boot, fail, onShutdown, stderrLog } from "./common.js";
