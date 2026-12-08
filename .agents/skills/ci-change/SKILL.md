@@ -149,6 +149,9 @@ ones already on `main`.
   sessions share the owner's account, so it looks like the owner's action and
   stops CI. Treat a draft that you did not create the same way: decide from the
   evidence and mark it ready.
+- `hobo-ci.yml` runs only on pull requests into `main`. A stacked pull request
+  based on another branch gets no CI until it targets `main`, so validate its
+  layer locally and retarget it once the layer below lands.
 - Fix a red pull request in place on its branch. Never open a replacement pull
   request, and never close one after landing it.
 - Before landing several pull requests, run `git merge-tree` pairwise and
