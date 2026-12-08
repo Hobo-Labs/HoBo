@@ -1,5 +1,5 @@
-import { DatabaseSync } from "node:sqlite";
 import { toJsonString } from "@bufbuild/protobuf";
+import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import { z } from "zod";
 import { RunFactSchema } from "../_generated/relay_job_pb.js";
 import type { InsightRunQuery, InsightStore } from "../runner-order/ports.js";
@@ -18,10 +18,10 @@ function repositoryKey(repository: string): string {
 
 export class SqliteInsightStore implements InsightStore {
 	static open(path: string): SqliteInsightStore {
-		return new SqliteInsightStore(new DatabaseSync(path));
+		return new SqliteInsightStore(openSqlite(path));
 	}
 
-	constructor(private readonly db: DatabaseSync) {
+	constructor(private readonly db: SqliteConnection) {
 		db.exec(`CREATE TABLE IF NOT EXISTS insight_runs (
 			repository TEXT NOT NULL,
 			run_id INTEGER NOT NULL,
