@@ -1,4 +1,3 @@
-import { DatabaseSync } from "node:sqlite";
 import {
 	DEFAULT_RELAY_JOBS,
 	type RelayJobsConfig,
@@ -9,6 +8,7 @@ import {
 import { SqliteInsightStore } from "@hobo/ci-core/insights/history-sqlite";
 import { SqliteRouteJournal } from "@hobo/ci-core/runner-order/journal-sqlite";
 import { SqliteMachineRegistry } from "@hobo/ci-core/runner-order/machine-registry-sqlite";
+import { openSqlite } from "@hobo/core/sqlite";
 import { z } from "zod";
 import {
 	type AutoRetryOutcome,
@@ -167,9 +167,7 @@ export function createRelayWiring(options: RelayWiringOptions): RelayWiring {
 			options.log?.(event, fields);
 		} catch {}
 	};
-	const db = relayWiringOn(flags)
-		? new DatabaseSync(options.database)
-		: undefined;
+	const db = relayWiringOn(flags) ? openSqlite(options.database) : undefined;
 	const journal = db ? new SqliteRouteJournal(db, { nowMs }) : undefined;
 	const machines = db ? new SqliteMachineRegistry(db) : undefined;
 	const ledger = db && flags.autoRetry ? new SqliteRetryLedger(db) : undefined;
