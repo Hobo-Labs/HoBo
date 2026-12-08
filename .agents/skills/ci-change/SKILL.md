@@ -207,6 +207,11 @@ ones already on `main`.
 - Do not merge `main` into a pull request whose CI is running or that sits in
   the merge queue just because `main` moved: the queue already tests against
   current `main`, and the push takes the entry out of the queue.
+- The merge queue drops an entry whose run gets no runner within the ruleset's
+  45-minute check timeout (`dequeued`, reason `CI_TIMEOUT`). That is runner
+  starvation, not a failure: re-enable squash auto-merge
+  (`gh api -X PUT repos/{owner}/{repo}/pulls/{n}/ccr/auto_merge -f merge_method=squash`)
+  to queue it again, and change nothing on the branch.
 - A push refused with "fetch first" or GH006 means another session moved the
   branch or it is in the merge queue: fetch and re-check, never force.
 - Before landing several pull requests, run `git merge-tree` pairwise and
