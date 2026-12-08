@@ -28,7 +28,10 @@ const { describe, it } = await testRunner();
 for (const name of GIT_LOCATION_VARIABLES)
 	Reflect.deleteProperty(process.env, name);
 
-const workflow = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+const workflow = readFileSync(
+	"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	"utf8",
+);
 const cacheAction = readFileSync(
 	".github/actions/turbo-cache/action.yml",
 	"utf8",
@@ -55,15 +58,13 @@ function relayed(name: string): string {
 	assert.match(routed, new RegExp(`^ {4}needs: \\[${relay}[,\\]]`, "mu"));
 	for (const line of [
 		gate
-			? `    if: \${{ always() && needs.${relay}.result != 'skipped' }}`
+			? `    if: \${{ !cancelled() && needs.${relay}.result != 'skipped' }}`
 			: `    if: \${{ !cancelled() && needs.${relay}.result == 'success' }}`,
-		gate
-			? `    runs-on: \${{ needs.${relay}.outputs.runner || 'ubuntu-latest' }}`
-			: `    runs-on: \${{ needs.${relay}.outputs.runner }}`,
+		`    runs-on: \${{ needs.${relay}.outputs.runner }}`,
 	])
 		assert.ok(
 			routed.split("\n").includes(line),
-			`${name} must run on its relay's runner, and a gate even when the relay fails`,
+			`${name} must use its relay's runner and the correct gate condition`,
 		);
 	return relayJob;
 }
@@ -219,10 +220,8 @@ describe("merge-group required gate", () => {
 			shell,
 			/^timeout 20m pnpm run verify:state-machines -- "--jobs=\$\(nproc\)" "--shard=\$\{SHARD\}\/\$\{SHARD_TOTAL\}" "\$\{selected\[@\]\}"$/mu,
 		);
-		assert.match(
-			shell,
-			/^read -r -a selected < "\$STATE_MACHINE_SKILLS_OUT"$/mu,
-		);
+		assert.match(shell, /^skills_file="\$\{STATE_MACHINE_PLAN:-\}"$/mu);
+		assert.match(shell, /^read -r -a selected < "\$skills_file"$/mu);
 		const scope = laneScope("state-machine-verification");
 		assert.match(scope, /--skills-out="\$skills_file"/u);
 		assert.match(
@@ -240,13 +239,13 @@ describe("merge-group required gate", () => {
 		);
 		assert.match(
 			shell,
-			/^bash "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)\/state-machine-verification\.scope\.sh"$/mu,
+			/^\tSTATE_MACHINE_SKILLS_OUT="\$skills_file" bash "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)\/state-machine-verification\.scope\.sh"$/mu,
 		);
 		assert.equal(verification.shards, 3);
 		assert.doesNotMatch(shell, /FORMAL_SHARD/u);
 		assert.match(
 			shell,
-			/^timeout 10m node --import tsx scripts\/ci\/prefetch-formal-verification-tools\.mts$/mu,
+			/timeout 10m node --no-warnings scripts\/ci\/prefetch-formal-verification-tools\.mts/u,
 		);
 		assert.match(shell, /^export FORMAL_MODEL_TIMEOUT_SEC=600$/mu);
 		assert.match(shell, /^export FORMAL_SKILL_TIMEOUT_SEC=900$/mu);
@@ -683,8 +682,12 @@ describe("merge-group required gate", () => {
 			shell,
 			/^SHARD_TOTAL="\$\{LANE_SHARDS:\?LANE_SHARDS is required\}"$/mu,
 		);
-		assert.equal(shell.match(/--shard="\$SHARD\/\$SHARD_TOTAL"/gu)?.length, 2);
-		assert.doesNotMatch(shell, /--shard="\$SHARD\/8"/u);
+		assert.match(shell, /test_args=\("--shard=\$SHARD\/\$SHARD_TOTAL" --run/u);
+		assert.match(
+			shell,
+			/test_args=\("--parallel-shards=\$WORKSPACE_SHARD_BATCH"\)/u,
+		);
+		assert.equal(shell.match(/"\$\{test_args\[@\]\}"/gu)?.length, 2);
 		const chosen = plan({
 			lanes: [laneSpec("workspace-tests")],
 			event: "pull_request",
@@ -1567,6 +1570,73 @@ describe("release required gate", () => {
 						`${flag} ${list}`,
 					);
 				}
+		});
+	});
+
+	it("shares a successful SDK build across live CLI and MCP checks and retries a failed build", () => {
+		withDirectory("hobo-release-sdk-", (directory) => {
+			const log = join(directory, "commands");
+			stub(
+				directory,
+				"git",
+				'if [ "$1" = rev-parse ]; then echo 0123456789; fi',
+			);
+			stub(directory, "docker", 'test -e "$COMMAND_LOG.cli"');
+			stub(
+				directory,
+				"node",
+				`if [[ "$1" == -e ]]; then
+  if [[ "$#" == 5 ]]; then echo 'hobo-cli hobo-mcp'; else echo manual; fi
+  exit 0
+fi
+case "$2" in
+  scripts/release/release-oci-affected.mts) echo '["hobo-wasm-toolchain", "hobo-cli", "hobo-mcp"]' ;;
+  scripts/release/build-release-oci-image.mts)
+    echo "build $3 $4" >>"$COMMAND_LOG"
+    if [[ "$3 $4" == 'hobo-sdk --keep-candidate' && "$FAIL_FIRST" == yes && ! -e "$COMMAND_LOG.retried" ]]; then
+      touch "$COMMAND_LOG.retried"
+      exit 1
+    fi
+    if [[ "$3 $4" == 'hobo-cli --keep-candidate' ]]; then touch "$COMMAND_LOG.cli"; fi
+    if [[ "$3 $4" == 'hobo-cli --cleanup-only' ]]; then rm -f "$COMMAND_LOG.cli"; fi
+    ;;
+esac`,
+			);
+			stub(
+				directory,
+				"pnpm",
+				'echo "test $HOBO_RELEASE_OCI_IMAGE_ID" >>"$COMMAND_LOG"',
+			);
+			for (const failFirst of [false, true]) {
+				writeFileSync(log, "");
+				const result = spawnSync("bash", [laneFile("release-contract.sh")], {
+					encoding: "utf8",
+					env: {
+						...process.env,
+						PATH: `${directory}:${process.env.PATH ?? ""}`,
+						LANE_TMP: directory,
+						LANE_SHARD: "1",
+						LANE_SHARDS: "2",
+						ROUTE_ATTESTED: "false",
+						COMMAND_LOG: log,
+						FAIL_FIRST: failFirst ? "yes" : "no",
+					},
+				});
+				assert.equal(result.status, failFirst ? 1 : 0, result.stderr);
+				const commands = readFileSync(log, "utf8").trim().split("\n");
+				assert.deepEqual(
+					commands.filter((line) => !line.endsWith("--cleanup-only")),
+					[
+						"build hobo-sdk --keep-candidate",
+						...(failFirst ? ["build hobo-sdk --keep-candidate"] : []),
+						"build hobo-cli --keep-candidate",
+						...(failFirst ? [] : ["test hobo-cli"]),
+						"build hobo-mcp --keep-candidate",
+						"test hobo-mcp",
+					],
+				);
+				assert.equal(commands.at(-1), "build hobo-sdk --cleanup-only");
+			}
 		});
 	});
 

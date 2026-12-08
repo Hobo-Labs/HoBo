@@ -60,6 +60,15 @@ over conflicting repository workflow guidance.
   alternatives and independent work before reporting a blocker. Respect the
   latest explicit stop, pause, cancellation, scope change, and real permission
   or safety boundary; do not invent work or repeat futile attempts.
+- Leave every file you touch better than you found it (the Boy Scout rule).
+  A problem you find while working — a failing or flaky test, a lint or guard
+  finding, a false positive, a stale doc, a broken workflow, an environment
+  mismatch the code can handle — is yours to fix in the same branch, whether
+  or not your change caused it. Fix the root cause, add or adjust a test that
+  proves it, and validate the fix. Do not hand the owner a list of problems
+  you found; report what you fixed. Only a real permission, safety, or access
+  boundary justifies leaving one unfixed, and then record it in Linear. Never
+  weaken a test, guard, or hook to make a problem disappear.
 - An action request is not done until the delivery goal in `PRODUCT.md` is met
   by the evidence it names; merged pull requests are not that evidence.
 - Before adding a credential, flow or provider, search the code and ADRs for
@@ -121,6 +130,14 @@ over conflicting repository workflow guidance.
   TypeScript with Node type stripping, never `tsx`. Type-check with `tsrs`,
   and add no Python or other new runtime for one tool. Swap a tool only with
   measured CPU and equivalence evidence.
+- Before changing workflows, CI lanes, runner relays, caches or CI images,
+  before diagnosing a slow or red run, and before landing a pull request,
+  follow `.agents/skills/ci-change/SKILL.md`. In short: a new check is a lane
+  of at most 480 s, sharded rather than trimmed, never a new workflow job.
+  Update the tests that pin a workflow before editing it. A relay asks for
+  `os: linux` with a `github: ubuntu-latest` fallback and never names a
+  provider. Never delete the routing engine or disable a provider. Fix CI
+  failures in the repository, not by handing the owner dashboard work.
 - When writing or modifying EffectTS or Alchemy v2 code, use the `@effect/tsgo`
   language service (`tsconfig.base.json` enables `@effect/language-service`; run
   impact-scoped `pnpm run typecheck:effect -- --staged` or `--packages=<pkg>`),

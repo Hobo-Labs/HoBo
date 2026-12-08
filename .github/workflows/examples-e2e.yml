@@ -21,9 +21,6 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'hobo/e2e'))
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   hello-bindle-fixture:
     name: hello-bindle sandbox fixture (simulate)
@@ -69,9 +66,6 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'hobo/e2e-quarantine')
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   hello-bindle-fixture-quarantine:
     name: hello-bindle fixture quarantine (simulate)

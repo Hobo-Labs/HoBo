@@ -8,8 +8,8 @@ import "list"
 }
 
 #OidcFederation: {
-	mode: "oidc-federation"
-	audience: string & !=""
+	mode:                 "oidc-federation"
+	audience:             string & !=""
 	forbidsStoredSecrets: true
 }
 
@@ -21,32 +21,32 @@ import "list"
 #TeardownPolicy: {
 	always: true
 	orphanSweeper: {
-		enabled: true
+		enabled:       true
 		maxAgeMinutes: int & <=60
-		selector: string & !=""
+		selector:      string & !=""
 	}
 }
 
 #QuarantinePolicy: {
-	continueOnError: true
+	continueOnError:   true
 	blocksPullRequest: false
 }
 
 #E2eLane: {
 	gatedBy: [...string] & list.MinItems(1)
-	auth: #OidcFederation
-	teardown: #TeardownPolicy
+	auth:       #OidcFederation
+	teardown:   #TeardownPolicy
 	quarantine: #QuarantinePolicy
 }
 
 #CiFabricContract: {
-	schema: "hobo.ciFabric/v1"
+	schema:          "hobo.ciFabric/v1"
 	pullRequestGate: #PullRequestGate
-	e2e: #E2eLane
+	e2e:             #E2eLane
 }
 
 #E2eLifecycleEvent: {
-	type: "e2e.FixtureDeployed" | "e2e.LiveUrlAsserted" | "e2e.FixtureTornDown" | "e2e.OrphanSwept"
+	type:    "e2e.FixtureDeployed" | "e2e.LiveUrlAsserted" | "e2e.FixtureTornDown" | "e2e.OrphanSwept"
 	fixture: string & !=""
-	runId: string & !=""
+	runId:   string & !=""
 }

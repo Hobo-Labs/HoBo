@@ -67,6 +67,57 @@ Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 
 ## Merge-group fast path (Dec 2026)
 
+The PR impact gate publishes the tested merge commit and tree after a successful
+same-repository PR validation. On merge groups it looks up that record using the
+resolver and policy from the common ancestor of the queue base and `origin/main`.
+The lookup also finds per-lane checkpoints attached to successful runs. After
+planning against the merge-group base, the gate can reuse scripts, workspace,
+and state-machine lanes individually when all planned shards passed in the PR
+run. Reuse requires an identical tested tree and base tree, a matching hosted
+runner image and Node version, and workflow and CI code matching the trusted
+base. A workspace checkpoint uses the affected scope on both events. Missing
+or mismatched records leave the merge-group plan in place. The merge-group
+validation lane always executes.
+
+State-machine verification resolves generated workspace imports to their
+checked-in source before builds. A cold runner can therefore select the same
+verification skills as a warm runner. An unresolved input still selects the
+full suite. The gate passes one planned skill list to every shard.
+The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/SKILL.md)
+checks proof reuse, coverage, sharding, and the conditions for elapsed-time
+savings.
+
+The gate uses a mounted pnpm store and a verified dependency layer on
+self-hosted runners. A hosted validation job installs from the registry. It
+avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
+restoring it and 19 seconds installing. All lane processes share the Turbo
+task cache, and trusted jobs can restore archives keyed by OS, architecture,
+toolchain lock, and dependency lock. Main seeds those task archives.
+The lane report records outcomes after execution. Only complete passing lanes
+from successful same-repository PR runs receive durable checkpoints. An
+interrupted run can still reuse successful native Turbo task results.
+The install-free workspace planner expects a nonempty Turbo test graph for a
+repository-wide run. An empty or undiscovered graph fails planning.
+
+Fabric runs state-machine verification once per gate and dispatches individual
+skills to its worker pool. The runner starts longer skills first using
+`scripts/checks/formal-skill-seconds.tsv`, seeded with the measured durations
+from hosted merge-group run `48107154843`. Skill selection, shard membership,
+and the report order remain independent of these estimates. Reusable bucket
+callers retain separate shards.
+Fabric runs one workspace build for the test dependencies of all selected
+shards. After that build succeeds, the shards run concurrently with separate
+scratch directories under one runner worker budget. Other Turbo lanes wait for
+the batch, and graphs that require non-build predecessor tasks retain the
+serial execution path.
+The shared build uses the normal Turbo task cache. The parallel test commands
+use `--only` to consume that build directly. They obtain reuse through
+verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
+
+The live release-contract shard builds and verifies the SDK candidate once for
+the CLI and MCP images it checks together. Both live contracts still run, and
+the shard removes the SDK candidate on exit.
+
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
 the full fabric or only the **Merge group smoke** job (`turbo run build
@@ -90,10 +141,10 @@ the archive against the SHA-256 pinned per platform, caches the binary under
 `${XDG_CACHE_HOME:-~/.cache}/hobo-actionlint/<sha256>/`, and runs it with
 `-oneline -shellcheck= -pyflakes=` over `.github/workflows`. The
 **CI fabric contract guard** job runs it on pull requests. `.github/actionlint.yaml`
-declares the fleet's self-hosted labels and ignores two findings: the
-repository's `$/.github/actions/...` local-action syntax, which actionlint does
-not know, and the `paths` filter `release-hobo.yml` sets on its `merge_group`
-trigger, which GitHub ignores for that event. Run it locally with
+declares the fleet's self-hosted labels. It recognizes the repository's
+`$/.github/actions/...` local-action syntax, exempts the legacy `paths` filter
+in `release-hobo.yml`, and accepts GitHub's `queue: max` setting in the reaper.
+Run it locally with
 `node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts`.
 Tests: `scripts/test/actionlint.test.ts`.
 
@@ -274,6 +325,11 @@ minutes old. A plain cancel is accepted but leaves a run whose jobs wait for a
 self-hosted label queued, so the reaper uses `force-cancel`. A manual dispatch is a dry
 run unless `dry-run` is false.
 
+The stranded-run sweep also starts when HoBo CI Fabric completes or when
+a merge-group run is requested. An event-triggered sweep skips its five-minute
+window after an earlier eligible run in that window succeeds. Scheduled and
+manually dispatched runs still sweep regardless of the event history.
+
 ## Fleet service release images
 
 `push-release-service-image.mts` publishes the HoBo Fleet service images
@@ -347,6 +403,12 @@ The composite materialize step wraps `materialize-ghcr-deps-layer.mts` in a shel
 (capped at 1140s, below the 20-minute job limit). The script logs stage transitions
 and 30s heartbeats (`deps materialize stage=…` / `heartbeat`) so a stall names the
 active step; concurrent trunk `docker pull` calls serialize on a host pull lock.
+
+Every sparse cone that runs root `pnpm install` (S0 `S0_SPARSE_PATHS`, `RELEASE_SPARSE_PATHS`,
+`RELEASE_PAGES_SPARSE_PATHS`, `TS_AUTOCODE_SPARSE_PATHS`) includes the `patches` cone, because
+root `package.json` `pnpm.patchedDependencies` points there and pnpm fails with `ENOENT` on a
+missing patch file. `pnpmPatchFiles` in `scripts/lib/release-sparse-cone.mts` reads those paths for
+the cone contracts.
 
 Pages release sparse checkout lists directory cones only in `RELEASE_PAGES_SPARSE_PATHS`
 (including `src` for the gh-pages deps checkout-key path and `examples` for

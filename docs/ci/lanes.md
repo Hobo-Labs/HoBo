@@ -1,7 +1,7 @@
 ---
 type: Maintenance Note
 title: "CI lanes"
-description: "How pull-request and merge-group checks run as lanes packed into a few bucket jobs."
+description: "How Fabric plans and runs pull-request and merge-group checks."
 tags: [hobo, ci, lanes, performance]
 ---
 
@@ -10,47 +10,37 @@ tags: [hobo, ci, lanes, performance]
 Every check a pull request or merge group needs is a **lane**: `scripts/ci/lanes/<id>.sh`
 plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gates them.
 
-- **Plan** (`ci-lanes.mts plan`): drops lanes for other events, lanes whose `paths` no changed
-  file matches, lanes a verified signed local run covers (`jobs`), and lanes whose optional
-  `<id>.scope.sh` exits 78. A scope script runs before any bucket exists, with node but no
-  `node_modules`; it may print `shards=[…]` to choose shards. With no known base every lane is
-  planned. The rest are packed (first-fit decreasing on `seconds`) into as few standard buckets
-  as keep each bucket's lane time within `--target-seconds` (default `LANE_BUDGET_SECONDS`, 480:
-  the ten-minute `RUN_LIMIT_SECONDS` less two minutes of bucket setup), up to `--max-buckets`
-  (default 16). A small change with one runner class stays in one bucket. A wide change fans out
-  instead of stacking serial Turbo lanes. The plan warns about any bucket still over budget, which names a lane that is too
-  slow on its own. Standard buckets hold `contents: read` and `packages: read`; a lane that
-  needs more goes into one extra privileged job whose permissions are the widest each such lane
-  asked for. Each bucket carries the `relay` request its job sends RelayRunner: a bucket with a
-  lane that sets `needs.docker` asks for `github: ubuntu-latest`, the rest for `os: linux` with a
-  `github: ubuntu-latest` fallback (see [runner order](runner-order.md)). Standard buckets keep
-  Docker and Docker-free lanes apart when possible. At the bucket cap, if no compatible bucket
-  fits the target, the planner uses the lowest-cost bucket even when runner classes differ.
-  The reusable `.github/workflows/lane-bucket.yml` pairs `relay-lane` with `lane`, so each bucket
-  job runs on the label its own relay answered (see [runner order](runner-order.md)); `hobo-ci.yml`
-  calls it once per planned bucket, and `lanes-privileged` has its own `relay-lanes-privileged`.
-  The provider ledger reads runs whose workflows request Linux through RelayRunner or name a
-  metered runner. This includes the Actions lock and Pricing workflows.
+- **Plan** (`ci-lanes.mts plan`) selects lanes by event, changed paths, reusable evidence when
+  supplied, and optional scope scripts. With an unknown base, it plans every eligible lane.
+  The planner still groups lanes for callers that use bucket jobs.
+- **Fabric** uses one `PR impact gate` runner, selected by RelayRunner's dashboard order.
+  The job checks out full history, plans lanes from the tested tree, and runs the lane list in
+  that checkout. The scripts-test lane checks the current Fabric workflow alongside the
+  standalone workflows. A second job publishes the required check names from validation.
+  Update the Actions lock when the workflow adds or removes an external action.
+
 - **Estimates**: a lane's `seconds` is what its work took in the job it replaced, less that job's
   checkout, preflight, store restore and install, at the 75th percentile of recent successful runs,
   and its `notes` name the runs; a lane whose old job never did its work in those runs keeps an
   estimate. A sharded lane's `seconds` is one shard's. A lane whose work alone passes the
   budget is split rather than trimmed: `state-machine-verification` runs three shards of the sorted
   skills, `pricing-gate` three (`test/rivet-composed-live.test.ts`, the rest of the
-  `@hobo/iac-alchemy-rivet` suite, and the rest of the cone), and `pricing-models` two halves of its model list.
+  `@hobo/iac-alchemy-rivet` suite, whose WIT queue live test needs `@hobo/runtime-wit` built (one entry in `scripts/checks/test-deps-runtime-reaches.json`), and the rest of the cone),
+  and `pricing-models` two halves of its model list.
 - **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
   the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
   non-Turbo lanes concurrently, `turbo: true` lanes one at a time in file order. Each lane gets a
-  private `LANE_TMP` and `LANE_ARTIFACTS`; `pricing-models` points the JVM temp directory there too,
-  because TLC extracts its standard modules into it and concurrent shards sharing `/tmp` removed
-  each other's copies mid-parse. Exit 78 means "not needed for this diff".
+  private `LANE_TMP` and `LANE_ARTIFACTS`; its JVMs use `LANE_TMP` as `java.io.tmpdir`, so TLC runs in parallel lanes never share the standard modules TLC copies there. Exit 78 means "not needed for this diff". The runner sets its
+  exit status and lets Node flush standard output, so a long failing lane's whole log reaches the
+  job log instead of being cut off at the pipe buffer; `scripts/test/ci-lanes-output.test.ts`
+  pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
 - **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
   fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
   when any of its lanes fails), then reports its own result under the required check names the
   lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
-  `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`).
+  `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`). It runs on `!cancelled()`, not `always()`: a run that a newer push cancels skips its gate instead of queuing it on a runner, which would hold the run's concurrency group and leave the newer run pending. `Main full gate (finish)` uses the same guard.
 
 Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the route job plans the lanes, then
 `lanes` (a matrix of buckets sized to the ten-minute budget, one for most changes),

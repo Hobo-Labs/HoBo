@@ -191,12 +191,16 @@ describe("the actionlint configuration and gate", () => {
 		]);
 	});
 
-	it("ignores only the local-action syntax everywhere and one known finding in release-hobo.yml", () => {
+	it("scopes exceptions for the merge-group filter and concurrency queue to their workflows", () => {
 		assert.match(
 			config,
 			/ref is missing'\n {2}\.github\/workflows\/release-hobo\.yml:\n/u,
 		);
-		assert.equal((config.match(/^ {6}- '/gmu) ?? []).length, 2);
+		assert.match(
+			config,
+			/ {2}\.github\/workflows\/merge-queue-reaper\.yml:\n {4}ignore:\n {6}- 'unexpected key "queue" for "concurrency" section'/u,
+		);
+		assert.equal((config.match(/^ {6}- '/gmu) ?? []).length, 3);
 	});
 
 	it("runs in the CI fabric contract guard lane, which the attested plan runs", () => {

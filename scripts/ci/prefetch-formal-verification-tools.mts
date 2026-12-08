@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -55,13 +55,24 @@ function downloadJar(destination: string): void {
 	}
 }
 
+function hasPinnedZ3(env: NodeJS.ProcessEnv): boolean {
+	return (
+		spawnSync(
+			"python3",
+			[
+				"-c",
+				"import z3; import sys; sys.exit(0 if z3.get_version_string() == '4.15.4' else 1)",
+			],
+			{ env },
+		).status === 0
+	);
+}
+
 async function ensureZ3(target: string): Promise<string> {
+	if (hasPinnedZ3(process.env)) return "";
+	const cachedEnv = { ...process.env, PYTHONPATH: target };
+	if (existsSync(target) && hasPinnedZ3(cachedEnv)) return target;
 	await mkdir(target, { recursive: true, mode: 0o700 });
-	const probe = spawnSync("python3", [
-		"-c",
-		"import z3; v=z3.get_version_string(); import sys; sys.exit(0 if v=='4.15.4' else 1)",
-	]);
-	if (probe.status === 0) return "";
 	const pip = spawnSync(
 		"python3",
 		[
@@ -87,24 +98,10 @@ async function ensureZ3(target: string): Promise<string> {
 		);
 		return "";
 	}
-	const verify = spawnSync(
-		"python3",
-		[
-			"-c",
-			"import z3; v=z3.get_version_string(); import sys; sys.exit(0 if v=='4.15.4' else 1)",
-		],
-		{ env: { ...process.env, PYTHONPATH: target } },
-	);
-	if (verify.status !== 0) {
+	if (!hasPinnedZ3(cachedEnv)) {
 		throw new Error("Installed Z3 failed the 4.15.4 version check");
 	}
 	return target;
-}
-
-function writeGithubEnv(key: string, value: string): void {
-	const file = process.env.GITHUB_ENV;
-	if (!file) return;
-	appendFileSync(file, `${key}=${value}\n`, "utf8");
 }
 
 async function main(): Promise<void> {
@@ -112,10 +109,8 @@ async function main(): Promise<void> {
 	const jar = join(base, "tla2tools.jar");
 	downloadJar(jar);
 	const z3Path = await ensureZ3(join(base, "python-z3"));
-	writeGithubEnv("TLA2TOOLS", jar);
-	if (z3Path) writeGithubEnv("BUDGET_Z3_PYTHONPATH", z3Path);
-	process.stdout.write(`TLA2TOOLS=${jar}\n`);
-	if (z3Path) process.stdout.write(`BUDGET_Z3_PYTHONPATH=${z3Path}\n`);
+	process.stdout.write(`${jar}\n`);
+	if (z3Path) process.stdout.write(`${z3Path}\n`);
 }
 
 main().catch((error) => {

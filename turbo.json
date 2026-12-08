@@ -1,5 +1,5 @@
 {
-  "$schema": "https://turbo.build/schema.json",
+  "$schema": "https://turborepo.dev/schema.json",
   "cacheMaxAge": "7d",
   "cacheMaxSize": "100MB",
   "globalDependencies": [
@@ -27,6 +27,7 @@
     "XDG_CACHE_HOME",
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
     "HOBO_*",
     "PLAYWRIGHT_*",
     "TMPDIR",
@@ -157,6 +158,8 @@
         "test/skill-mirrors.test.ts",
         "test/fleet-enrollment-scorecard.eval.test.ts",
         "test/iac-alchemy-core-boundary.test.ts",
+        "test/tsrs-checker.test.ts",
+        "test/mutation/tsrs-checker.mts",
         "scripts/**",
         "!scripts/test/**",
         "docs/**",
