@@ -203,6 +203,7 @@ describe("AWS static schedules in the official emulator", () => {
 					["day", "0 3 1 * *", "cron(0 3 1 * ? *)"],
 					["dayStep", "0 3 */2 * *", "cron(0 3 */2 * ? *)"],
 					["weekday", "0 4 * * 0", "cron(0 4 ? * SUN *)"],
+					["weekdayRange", "0 4 * * 1-5", "cron(0 4 ? * MON-FRI *)"],
 				] as const) {
 					const calendar = bindle(`${name}-${id}`, (b) => {
 						const queue = b.queue();

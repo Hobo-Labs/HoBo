@@ -81,6 +81,7 @@ describe("static AWS queue schedules", () => {
 		["0 4 * * 5", "cron(0 4 ? * FRI *)"],
 		["0 4 * * 6", "cron(0 4 ? * SAT *)"],
 		["0 4 * * MON", "cron(0 4 ? * MON *)"],
+		["0 4 * * MON-FRI", "cron(0 4 ? * MON-FRI *)"],
 	])("maps calendar cadence %s to %s", async (expression, expected) => {
 		const app = bindle("shop", (b) => {
 			const queue = b.queue();
@@ -108,6 +109,48 @@ describe("static AWS queue schedules", () => {
 		expect(mapped.primary.tick?.Props).toMatchObject({
 			scheduleExpression: expected,
 			scheduleExpressionTimezone: "UTC",
+		});
+	});
+
+	it.each(
+		Array.from({ length: 7 }, (_, first) =>
+			Array.from(
+				{ length: 7 - first },
+				(_, offset) => [first, first + offset] as const,
+			),
+		).flat(),
+	)("maps weekday range %i–%i", async (first, last) => {
+		const names = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+		const app = bindle("shop", (b) => {
+			const queue = b.queue();
+			return {
+				queue,
+				tick: b
+					.schedule()
+					.dependsOn(queue)
+					.with(cadence(`0 0 * * ${first}-${last}`)),
+			};
+		});
+		const mapping = await Effect.runPromise(
+			mapBindleToAlchemy(
+				app,
+				awsStaticScheduleMappers(awsBindleMappers(), {
+					tick: { roleArn, input: "tick" },
+				}),
+				requirements,
+			).pipe(
+				Effect.provideService(StackContext, {
+					...stack,
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+		);
+		const weekday =
+			first === last ? names[first] : `${names[first]}-${names[last]}`;
+		expect(mapping.primary.tick?.Props).toMatchObject({
+			scheduleExpression: `cron(0 0 ? * ${weekday} *)`,
 		});
 	});
 
@@ -198,6 +241,10 @@ describe("static AWS queue schedules", () => {
 		"* * 30 2 *",
 		"* * 31 4 *",
 		"* * * * 7",
+		"* * * * 0-7",
+		"* * * * 5-1",
+		"* * * * FRI-MON",
+		"* * 1 * MON-FRI",
 		"* * * * MONDAY",
 		"60 * * * *",
 		"*/0 * * * *",

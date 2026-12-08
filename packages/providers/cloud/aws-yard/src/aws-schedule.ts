@@ -80,6 +80,13 @@ function cronField(value: string | undefined, max: number): boolean {
 
 const weekdays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
 
+function weekdayIndex(value: string | undefined): number {
+	for (let index = 0; index < weekdays.length; index++) {
+		if (value === `${index}` || value === weekdays[index]) return index;
+	}
+	return -1;
+}
+
 function awsCron(input: AlchemyPrimitiveInput<unknown, unknown>): string {
 	const annotations = input.declaration.annotations;
 	const annotation = annotations[0];
@@ -135,10 +142,23 @@ function awsCron(input: AlchemyPrimitiveInput<unknown, unknown>): string {
 			apply(execRegex, /^[1-9][0-9]?$/u, [day]) !== null &&
 			numericDay <= 31);
 	let awsWeekday: string | undefined;
-	for (let index = 0; index < weekdays.length; index++) {
-		if (weekday === `${index}` || weekday === weekdays[index]) {
-			awsWeekday = weekdays[index];
-			break;
+	const index = weekdayIndex(weekday);
+	if (index >= 0) {
+		awsWeekday = weekdays[index];
+	} else if (weekday !== undefined) {
+		const range = apply(
+			execRegex,
+			/^(0|1|2|3|4|5|6|SUN|MON|TUE|WED|THU|FRI|SAT)-(0|1|2|3|4|5|6|SUN|MON|TUE|WED|THU|FRI|SAT)$/u,
+			[weekday],
+		);
+		if (range !== null) {
+			const first = weekdayIndex(range[1]);
+			const last = weekdayIndex(range[2]);
+			if (first >= 0 && first <= last)
+				awsWeekday =
+					first === last
+						? weekdays[first]
+						: `${weekdays[first]}-${weekdays[last]}`;
 		}
 	}
 	const possibleDate =
@@ -288,7 +308,7 @@ export function awsStaticScheduleMappers<Entrypoint, Requirements>(
 			bindsEntrypoint: false,
 			limitations: [
 				"Static UTC queue cadence only; the dynamic scheduler port and queue runtime are not bound. The host must authenticate the execution role and IAM scope.",
-				"Day-of-month accepts a number, wildcard or wildcard step; day-of-week accepts 0–6, SUN–SAT or wildcard. At most one day field may be restricted.",
+				"Day-of-month accepts a number, wildcard or wildcard step; day-of-week accepts 0–6, SUN–SAT, ascending ranges or wildcard. At most one day field may be restricted.",
 			],
 			validateGraph(graph) {
 				const names = keysOf(schedules);
