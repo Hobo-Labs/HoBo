@@ -806,7 +806,7 @@ validates the expression's semantics. A provider without cron support returns
 `unknown` with the schedule identity, and occupied capacity remains held until
 the provider operation settles. The finite `SchedulerOutcome` model covers
 interval, expression and job outcomes under its stated assumptions, including
-a clock failure before dispatch. It abstracts the clock, timer, authority, and
+clock failure before or after dispatch. It abstracts the clock, timer, authority, and
 provider; it does not prove their implementations.
 
 `createBindleQueueWitHost` in `@hobo/runtime-core/bindle-queue-host` binds the
