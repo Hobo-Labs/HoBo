@@ -25,7 +25,7 @@ node .agents/skills/verify-yard-funded-admission/mutations/budget-claim.mts
 node .agents/skills/verify-yard-funded-admission/mutations/full-budget-claim.mts
 ```
 
-The runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS` and `HOBO_Z3` to existing installations or allow the runner to obtain them. Java 11+, Python, Node, CUE, Vitest, fast-check and installed workspace dependencies are required; set `HOBO_CUE_BIN` if CUE is not on `PATH`. Use `/statechart` with the model and corresponding view to inspect the transitions and any counterexample.
+The runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS` and `HOBO_Z3` to existing installations or allow the runner to obtain them. Java 11+, Node, CUE, Vitest, fast-check and installed workspace dependencies are required; set `HOBO_CUE_BIN` if CUE is not on `PATH`. Use `/statechart` with the model and corresponding view to inspect the transitions and any counterexample.
 
 To regenerate the budget-claim flow in a new scratch directory, set `PSTACK_DIR` to the pstack checkout and run:
 

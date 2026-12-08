@@ -142,8 +142,8 @@ incorrectly. The review asks the agent to act on evidence and never to clear the
 record merely to end a turn. The hook does not call a model or use the network.
 It adds a continuation to reviewed responses, including simple answers.
 
-The script uses the Python standard library and requires Python 3.8 or later.
-The configured Unix hooks use `python3`; Copilot on Windows uses `python`.
+Every configured hook, including Copilot's on Windows, runs the script with
+`node --experimental-strip-types`.
 Other harnesses can pass compatible prompt and stop events as JSON on standard
 input and use the returned `decision` and `reason`, or adapt Cursor's
 `followup_message` format. A compatible harness needs a reliable continuation

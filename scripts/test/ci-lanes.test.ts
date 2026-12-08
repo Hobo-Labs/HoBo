@@ -240,7 +240,7 @@ describe("ci-lanes planning", () => {
 						permissions: { contents: "read", "id-token": "write" },
 					},
 				}),
-				lane("scan", { needs: { tools: ["betterleaks"], python: true } }),
+				lane("scan", { needs: { tools: ["z3", "betterleaks"] } }),
 			],
 			event: "pull_request",
 			changed: ["x"],
@@ -256,7 +256,7 @@ describe("ci-lanes planning", () => {
 			result.privileged[0]?.permissions,
 			'{"contents":"read","packages":"write","id-token":"write"}',
 		);
-		assert.equal(result.buckets[0]?.tools, "betterleaks python");
+		assert.equal(result.buckets[0]?.tools, "betterleaks z3");
 	});
 
 	it("never exceeds the bucket cap and serializes turbo lanes in the cost", () => {

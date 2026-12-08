@@ -56,7 +56,6 @@
     "install": true,
     "browser": false,
     "java": false,
-    "python": false,
     "docker": true,
     "tools_all": false
   },

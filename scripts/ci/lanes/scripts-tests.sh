@@ -30,10 +30,4 @@ else
 		--output-logs=new-only --concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"
 fi
 
-if command -v mise >/dev/null 2>&1; then
-	python_bin="$(mise which python3)"
-	test -x "$python_bin"
-	PATH="$(dirname "$python_bin"):$PATH"
-	export PATH
-fi
 timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"
