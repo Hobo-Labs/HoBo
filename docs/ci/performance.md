@@ -1023,6 +1023,16 @@ else it imports. The script used to hand the whole directory to `node --test`, w
 Vitest-style file, so it reported one failure per such file (25 of them) on any tree and nobody could
 use it as a gate.
 
+The slowest scripts tests are kept cheap by sharing work, not by dropping cases (median of three
+`node --test` runs of the file alone, user plus system CPU, on a 4-vCPU container):
+
+- `lint-actions-runner.test.ts` lints its 49 fixtures in process through `lintActionsRepository`
+  (with `HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY=1` for the call, and an exception counted as the
+  CLI's exit 1) instead of starting `lint-actions.ts` once per fixture; it still runs the CLI on
+  the repository twice. 43.7 s of CPU and 54.3 s of wall became 2.4 s and 4.2 s.
+- `check-package-boundaries.test.ts` runs the boundary scan once and its four tests read the same
+  report: 31.6 s of CPU and 38.7 s of wall became 8.1 s and 11.2 s.
+
 No workflow and no commit hook runs that lane. CI names single files instead: `hobo-ci.yml` runs a
 few `node:test` files with `node --import tsx --test`, `release-hobo.yml` runs its Vitest-style files
 with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects four sets by changed path.
