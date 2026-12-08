@@ -333,3 +333,5 @@ through the actor and checked client, including tenant separation. The test does
 not establish production deployment, provider availability or billing behavior.
 
 JSON parsing and guards come from `@hobo/core/json`; this package keeps no copy of its own.
+
+The Rivet scheduler supports intervals of at least five seconds and a bounded UTC cron subset: numeric, wildcard, or wildcard-step minute, hour, and month fields, with both day fields set to `*`. Other cron expressions, explicit starts, and jitter are denied as unsupported. Interval and cron registrations share the same identity and capacity. An uncertain result requires reconciliation using the same schedule ID and specification; it does not authorize a second native registration. The host must fence the scheduler namespace so only the verified actor controls its `hobo:` cron names. Pricing supplied to HoBo must cover scheduled activity; individual registrations do not perform budget admission.

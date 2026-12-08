@@ -34,6 +34,16 @@ import {
 	rivetStandaloneResource,
 } from "./rivet-standalone.js";
 
+export {
+	bindRivetWebSocketSessions,
+	createRivetWebSocketSessions,
+} from "./rivet-websocket-sessions.js";
+export {
+	type RivetWebSocketComponentBindings,
+	bindRivetWebSocketCallbacks,
+	bindRivetWebSocketComponent,
+} from "./rivet-websocket-component.js";
+
 export type {
 	RivetDurableQueueBinding,
 	RivetDurableQueueContext,

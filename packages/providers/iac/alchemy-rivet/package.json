@@ -18,6 +18,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./websocket-sessions": {
+			"types": "./dist/rivet-websocket-sessions.d.ts",
+			"default": "./dist/rivet-websocket-sessions.js"
+		},
 		"./http-document": {
 			"types": "./dist/rivet-http-document.d.ts",
 			"default": "./dist/rivet-http-document.js"
@@ -177,6 +181,7 @@
 	"devDependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@alchemy.run/rivet": "2.0.0-beta.87",
+		"@hobo/bindles": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",

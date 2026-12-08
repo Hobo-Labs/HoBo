@@ -47,6 +47,32 @@ export {
 } from "./errors.js";
 export type { JsonBag, JsonObject, JsonValue } from "./json.js";
 export {
+	createWebSocketSessions,
+	type WebSocketAttachOutcome,
+	type WebSocketConnection,
+	type WebSocketFrame,
+	type WebSocketReservation,
+	type WebSocketReserveOutcome,
+	type WebSocketSendOutcome,
+	type WebSocketSessionRegistry,
+	type WebSocketSessionLimits,
+	type WebSocketSubscribeOutcome,
+	type WebSocketTransport,
+} from "./websocket-sessions.js";
+export {
+	createWebSocketWitHost,
+	createBindleWebSocketWitHost,
+	createBindleWebSocketWitHostForDefinition,
+	type WebSocketWitHost,
+	type WebSocketWitHostOptions,
+	type WebSocketWitOperation,
+} from "./websocket-wit-host.js";
+export {
+	createWebSocketComponentCallbacks,
+	type WebSocketCallbackLimits,
+	type WebSocketComponentHandler,
+} from "./websocket-component-callbacks.js";
+export {
 	type PlacementResolved,
 	type ResolveActorPlacementInput,
 	resolveActorPlacement,

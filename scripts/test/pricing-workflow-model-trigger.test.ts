@@ -271,6 +271,21 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/BindleStorageStartup.tla",
 			"packages/runtime/core/model/BindleStorageStartup.cfg",
 			"packages/runtime/core/model/check-bindle-storage-startup.mts",
+			"packages/runtime/core/model/WebSocketSessions.tla",
+			"packages/runtime/core/model/WebSocketSessions.cfg",
+			"packages/runtime/core/model/check-websocket-sessions.mts",
+			"packages/runtime/core/model/WebSocketAdmission.tla",
+			"packages/runtime/core/model/WebSocketAdmission.cfg",
+			"packages/runtime/core/model/check-websocket-admission.mts",
+			"packages/runtime/core/model/WebSocketComponentStartup.tla",
+			"packages/runtime/core/model/WebSocketComponentStartup.cfg",
+			"packages/runtime/core/model/check-websocket-component-startup.mts",
+			"packages/runtime/core/model/WebSocketCallbackOutcome.tla",
+			"packages/runtime/core/model/WebSocketCallbackOutcome.cfg",
+			"packages/runtime/core/model/WebSocketDispatcherBound.tla",
+			"packages/runtime/core/model/WebSocketDispatcherBound.cfg",
+			"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+			"packages/runtime/core/src/websocket-sessions.ts",
 			"packages/runtime/core/model/BindleKvStartup.tla",
 			"packages/runtime/core/model/BindleKvStartup.cfg",
 			"packages/runtime/core/model/check-bindle-kv-startup.mts",
@@ -516,6 +531,10 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
 		"packages/runtime/core/model/check-messaging-scope-startup.mts",
 		"packages/runtime/core/model/check-bindle-storage-startup.mts",
+		"packages/runtime/core/model/check-websocket-sessions.mts",
+		"packages/runtime/core/model/check-websocket-admission.mts",
+		"packages/runtime/core/model/check-websocket-component-startup.mts",
+		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
 		"packages/runtime/core/model/check-bindle-bucket-objects.mts",
 		"packages/runtime/core/model/check-queue-input-outcome.mts",
 		"packages/runtime/core/model/check-topic-interface-outcome.mts",
@@ -679,6 +698,13 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.ok(gatePrerequisites >= 0 && gatePrerequisites < gateIntegration);
 	assert.equal(gate.needs.install, true);
 	assert.equal(models.needs.java, true);
+	for (const model of [
+		"packages/runtime/core/model/check-websocket-sessions.mts",
+		"packages/runtime/core/model/check-websocket-admission.mts",
+		"packages/runtime/core/model/check-websocket-component-startup.mts",
+		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+	])
+		assert.equal(models.script.split(model).length - 1, 1, model);
 	assert.ok(
 		models.script.includes(
 			'export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=$LANE_TMP"\n',
