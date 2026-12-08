@@ -128,9 +128,6 @@ relay-aws-emulator:
   if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
   permissions: {}
   uses: relayrunner/actions/.github/workflows/relay.yml@<sha>
-  with:
-    os: linux
-    github: ubuntu-latest
 aws-emulator:
   needs: [relay-aws-emulator]
   if: ${{ !cancelled() && needs.relay-aws-emulator.result == 'success' }}
@@ -139,44 +136,23 @@ aws-emulator:
 
 - The relay carries the job's own `needs` and `if`; the job runs once its
   relay succeeds, on the label the relay answered.
-- A Linux relay asks for `os: linux` with `github: ubuntu-latest` as its
-  fallback (`LINUX_RELAY_INPUTS` in `scripts/checks/lint-actions.ts`). The
-  runner order in the RelayRunner dashboard (Router) picks the provider and
-  its size, skipping any step past its spend cap or marked "Skip for now",
-  and GitHub-hosted takes the job only when no earlier step can. Naming a
-  provider label restricts the relay to the named providers. From 2026-12-07 22:00Z (#3654) to 2026-12-08 relays named only
-  Blacksmith, Depot, StarSling, Latchkey and Groundbox; once those were past
-  their caps, every job queued for GitHub-hosted (about 20 concurrent, a
-  median 18-minute wait) while Monk CI, Runloft, Boat and WarpBuild had
-  budget. Keep a provider that fails jobs, as Celesto's overflow "move" did
-  on 2026-12-07, out of the order in the dashboard, not in workflow files.
-- Privileged lane buckets and jobs that publish with npm OIDC trusted publishing
-  use GitHub-hosted runners. Standard Docker lane buckets allow Monk CI's
-  `monkci-ubuntu-24.04-4` Linux VM ahead of the GitHub-hosted fallback, subject to
-  the dashboard's order and spending caps. Jobs outside the lane buckets that require
-  Docker continue to request `github: ubuntu-latest`. See the
-  [Monk CI Ubuntu runner capabilities](https://monkci.com/docs/performance/fast-runners).
+- HoBo CI Fabric, its lane buckets, and merge-queue recovery call the relay
+  without inputs. RelayRunner uses the workspace or repository's runner order
+  and the job size configured on its Router page.
+- Workflows outside Fabric and recovery can declare a job's platform needs
+  or an exact label when a job requires a specific provider.
 - The Router order must start with a runner type that can take the job:
   on 2026-12-05 an order that led with a provider with no credit left
   refused every Linux relay job before it started.
 - A relay holds no token (`permissions: {}`).
 - One relay answers one job, so the lane buckets (`docs/ci/lanes.md`) run
   in the reusable `.github/workflows/lane-bucket.yml`: its `relay-lane`
-  and `lane` are one pair, and `hobo-ci.yml`'s `lanes` job calls it once
-  per planned bucket. The bucket's `relay` field from
-  `scripts/ci/ci-lanes.mts` fills the relay's `os` or `github` input:
-  `github: ubuntu-latest` for a bucket with a Docker lane, `os: linux` for
-  the rest. The reusable workflow narrows the Docker request to the named
-  Docker-capable provider and GitHub, and restricts privileged buckets to GitHub.
+  and `lane` are one pair, and `hobo-ci.yml` calls it once per planned bucket.
 - The pool probes in `fleet-probe.yml` and the probe job in
   `provider-ledger.yml` are the exception: each asks for the pool label it
   probes, because the job exists only to show that pool picks jobs up. Their
   other jobs, the ledger, the local-box gate and `routing-slip-probe` in
   `ci-health.yml`, use the dashboard's runner order.
-- The orphan cleanup and stranded-run sweep in `merge-queue-reaper.yml` request
-  only GitHub-hosted `ubuntu-latest` through their relays, which pass the
-  `github: ubuntu-latest` input and no `os` need. This lets them
-  cancel or reroute jobs when a third-party runner pool stops taking jobs.
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit
   (`.ci-trusted`), so its sparse checkout still lists every file the base's

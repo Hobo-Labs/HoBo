@@ -17,7 +17,6 @@ import {
 	gateRelayIf,
 	gateRelayRunsOn,
 	LANE_BUCKET_FILE,
-	LANE_BUCKET_RELAY_INPUTS,
 	lintCompositeStepFields,
 	relayIf,
 	relayRunsOn,
@@ -76,7 +75,8 @@ function relayed({
 		.split("\n")
 		.map((line) => `      ${line}\n`)
 		.join("");
-	return `  ${relay}:\n${relayNeeds}${relayCondition}${permissions}    uses: ${uses}\n    with:\n${requestLines}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n${body}    steps:\n${steps}`;
+	const withBlock = request ? `    with:\n${requestLines}` : "";
+	return `  ${relay}:\n${relayNeeds}${relayCondition}${permissions}    uses: ${uses}\n${withBlock}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n${body}    steps:\n${steps}`;
 }
 
 function lintFile(file: string, text: string): number | null {
@@ -126,14 +126,14 @@ describe("Actions runner policy", () => {
 	it("accepts a job routed through its pinned relay", () => {
 		assert.equal(lintJobs(relayed()), 0);
 		assert.equal(lintJobs(relayed({ request: "github: ubuntu-latest" })), 0);
-		const bucketRequest = LANE_BUCKET_RELAY_INPUTS.join("\n");
-		const bucket = (file: string) =>
+		const bucket = (request: string) =>
 			lintFile(
-				file,
-				`name: fixture\non:\n  workflow_call:\n    inputs:\n      docker:\n        type: boolean\n      privileged:\n        type: boolean\n      relay-os:\n        type: string\n      relay-github:\n        type: string\njobs:\n${relayed({ id: "lane", request: bucketRequest })}`,
+				LANE_BUCKET_FILE,
+				`name: fixture\non: workflow_call\njobs:\n${relayed({ id: "lane", request })}`,
 			);
-		assert.equal(bucket(LANE_BUCKET_FILE), 0);
-		assert.notEqual(bucket("pricing-ci.yml"), 0);
+		assert.equal(bucket(""), 0);
+		assert.notEqual(bucket("os: linux"), 0);
+		assert.notEqual(bucket(hostedRequest), 0);
 		assert.equal(
 			lintJobs(
 				`${routeJob}${relayed({

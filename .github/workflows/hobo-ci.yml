@@ -49,9 +49,6 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   route:
     name: Route runners
@@ -132,10 +129,7 @@ jobs:
           sparse-checkout: |
             .github/actions/route-runner
             .hobo/ci.json
-            scripts/ci/route-runner.mts
-            packages/ci/core/src/pool-authorization.ts
             scripts/ci/runner-routing.mts
-            scripts/ci/pool-routing.mts
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
             scripts/ci/pr-fabric-reuse.mts
@@ -170,13 +164,6 @@ jobs:
           path: ${{ runner.temp }}/pr-fabric-tested.json
           retention-days: 30
           overwrite: true
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-        with:
-          path: .ci-plan
-          persist-credentials: false
-          fetch-depth: 0
-          filter: blob:none
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
         with:
@@ -184,7 +171,6 @@ jobs:
       - name: Resolve the base the lanes compare with
         id: plan-base
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-        working-directory: .ci-plan
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -209,7 +195,6 @@ jobs:
       - name: Plan the lanes
         id: plan
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-        working-directory: .ci-plan
         env:
           CI_BASE: ${{ steps.plan-base.outputs.base }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -238,19 +223,9 @@ jobs:
           export EVENT_NAME="$GITHUB_EVENT_NAME"
           node --experimental-strip-types --no-warnings scripts/ci/ci-lanes.mts plan \
             --base="$CI_BASE" --event="$event" --attested-jobs="$attested" >/dev/null
-      - name: Leave a full worktree for the next job on this runner
-        if: always() && github.event_name == 'merge_group' && runner.environment == 'self-hosted'
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -uo pipefail
-          rm -rf .ci-trusted
-          git sparse-checkout disable || true
-          git config --local --unset-all core.sparseCheckout || true
-          git config --local --unset-all core.sparseCheckoutCone || true
-          rm -f .git/info/sparse-checkout
-          git ls-files -t -z | sed -z -n 's/^S //p' | git update-index --no-skip-worktree -z --stdin
-          git checkout -f HEAD -- .
+      - name: Remove the trusted base checkout on reused runners
+        if: always() && runner.environment == 'self-hosted'
+        run: rm -rf .ci-trusted
 
   relay-ci-runner-image:
     needs: [route]
@@ -267,8 +242,6 @@ jobs:
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/test/ci-runner-image-contract.test.ts'))
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      github: ubuntu-latest
 
   ci-runner-image:
     name: CI runner image (mise oci)
@@ -370,9 +343,6 @@ jobs:
       github.event_name == 'workflow_dispatch')
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   agent-plugin-provenance:
     name: Agent plugin provenance
@@ -422,8 +392,6 @@ jobs:
       docker: ${{ matrix.bucket.docker }}
       tools: ${{ matrix.bucket.tools }}
       timeout: ${{ matrix.bucket.timeout }}
-      relay-os: ${{ matrix.bucket.relay.os || '' }}
-      relay-github: ${{ matrix.bucket.relay.github || '' }}
       save-playwright-cache: ${{ matrix.bucket.browser && strategy.job-index == 0 }}
       ci-base: ${{ needs.route.outputs.ci-base }}
       proven-base: ${{ needs.route.outputs.proven-base }}
@@ -449,8 +417,6 @@ jobs:
       docker: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].docker }}
       tools: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].tools }}
       timeout: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].timeout }}
-      relay-os: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].relay.os || '' }}
-      relay-github: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].relay.github || '' }}
       privileged: true
       ci-base: ${{ needs.route.outputs.ci-base }}
       proven-base: ${{ needs.route.outputs.proven-base }}
@@ -464,15 +430,12 @@ jobs:
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   pr-gate:
     name: PR impact gate
     needs: [relay-pr-gate, route, lanes, lanes-privileged]
     if: ${{ !cancelled() && needs.relay-pr-gate.result != 'skipped' }}
-    runs-on: ${{ needs.relay-pr-gate.outputs.runner || 'ubuntu-latest' }}
+    runs-on: ${{ needs.relay-pr-gate.outputs.runner }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -523,8 +486,6 @@ jobs:
       github.event_name == 'workflow_dispatch')
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      github: ubuntu-latest
 
   main-gate-plan:
     name: Main workspace plan
@@ -710,9 +671,6 @@ jobs:
       github.event_name == 'workflow_dispatch')
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   main-gate:
     name: Main full gate
@@ -945,9 +903,6 @@ jobs:
       github.event_name == 'workflow_dispatch')
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   main_workspace_tests:
     name: Main workspace tests
@@ -1069,119 +1024,17 @@ jobs:
         with:
           disambiguator: 0
 
-  relay-main_build_cache:
-    needs: [route]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
-
-  main_build_cache:
-    name: Main build cache
-    needs: [relay-main_build_cache, route]
-    if: ${{ !cancelled() && needs.relay-main_build_cache.result == 'success' }}
-    runs-on: ${{ needs.relay-main_build_cache.outputs.runner }}
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: read
-    concurrency:
-      group: ${{ github.workflow }}-main-build-cache
-      cancel-in-progress: false
-    steps:
-      - name: Resolve repo-local actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          sparse-checkout: .github/actions
-          sparse-checkout-cone-mode: true
-          fetch-depth: 1
-          filter: blob:none
-          fetch-tags: false
-          clean: false
-      - uses: $/.github/actions/hobo-repo-checkout
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 1
-          submodules: recursive
-          marker: scripts/ci/ci-trace.mts
-          bootstrap-composite-actions: "false"
-      - uses: $/.github/actions/ci-runner-preflight
-      - name: Turbo cache
-        uses: $/.github/actions/turbo-cache
-        with:
-          main-build: "true"
-      - name: Check the sibling pins (gitlink against checkout, offline)
-        run: node --experimental-strip-types scripts/dev/bootstrap-siblings.mts --status --offline
-      - name: Link deps layer
-        run: node --experimental-strip-types scripts/ci/deps-layer.mts link
-      - name: Check deps layer match
-        id: deps-layer
-        run: node --experimental-strip-types scripts/ci/deps-layer.mts check
-      - name: pnpm store
-        if: steps.deps-layer.outputs.match != 'true'
-        uses: $/.github/actions/pnpm-store
-      - name: Materialize published GHCR deps layer
-        id: deps-materialize
-        if: steps.deps-layer.outputs.match != 'true'
-        timeout-minutes: 8
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node --experimental-strip-types --no-warnings scripts/ci/materialize-ghcr-deps-layer.mts
-      - name: Link published GHCR deps layer
-        if: steps.deps-materialize.outputs.materialized == 'true'
-        run: node --experimental-strip-types scripts/ci/deps-layer.mts link
-      - name: Check published GHCR deps layer
-        id: deps-layer-ghcr
-        if: steps.deps-materialize.outputs.materialized == 'true'
-        run: node --experimental-strip-types scripts/ci/deps-layer.mts check
-      - name: Verify deps layer sibling links
-        if: steps.deps-layer.outputs.match == 'true' || steps.deps-layer-ghcr.outputs.match == 'true'
-        run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
-      - name: Install dependencies
-        if: steps.deps-materialize.outputs.install == 'true' && steps.deps-layer-ghcr.outputs.match != 'true'
-        run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
-      - name: Require a deps layer or a warm pnpm store
-        if: steps.deps-materialize.outputs.deferred != 'true' && steps.deps-layer.outputs.match != 'true' && steps.deps-layer-ghcr.outputs.match != 'true' && steps.deps-materialize.outputs.install != 'true'
-        run: |
-          echo "::error title=hobo-ci-deps-layer-unavailable::published GHCR deps layer missing and no warm pnpm store"
-          exit 1
-      - name: Build every package
-        if: steps.deps-layer.outputs.match == 'true' || steps.deps-layer-ghcr.outputs.match == 'true' || steps.deps-materialize.outputs.install == 'true'
-        timeout-minutes: 15
-        run: pnpm exec turbo run build --continue --output-logs=errors-only --concurrency=100%
-      - name: Prune Turbo cache
-        id: turbo-prune
-        if: always() && env.TURBO_TOKEN == '' && env.HOBO_TURBO_CACHE_SHARED != '1'
-        continue-on-error: true
-        env:
-          HOBO_TURBO_CACHE_KEEP_DAYS: "0"
-        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-cache-prune.mts
-      - name: Save Turbo cache
-        if: always() && steps.turbo-prune.outputs.save == 'true'
-        uses: $/.github/actions/turbo-cache
-        with:
-          mode: save
-          cache-name: main-build
-      - name: CI trace
-        if: always()
-        uses: $/.github/actions/ci-trace
-
   relay-main_gate_finish:
     needs: [route, main-gate, main-gate-plan, main_workspace_tests]
     if: ${{ always() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   main_gate_finish:
     name: Main full gate (finish)
     needs: [relay-main_gate_finish, route, main-gate, main-gate-plan, main_workspace_tests]
     if: ${{ !cancelled() && needs.relay-main_gate_finish.result != 'skipped' }}
-    runs-on: ${{ needs.relay-main_gate_finish.outputs.runner || 'ubuntu-latest' }}
+    runs-on: ${{ needs.relay-main_gate_finish.outputs.runner }}
     timeout-minutes: 5
     permissions: {}
     steps:
@@ -1219,9 +1072,6 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.main_gate_finish.result == 'success' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   hobo_freight:
     name: HoBo's own Freight

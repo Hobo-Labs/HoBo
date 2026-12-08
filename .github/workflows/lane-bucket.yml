@@ -27,12 +27,6 @@ on:
       timeout:
         type: number
         required: true
-      relay-os:
-        type: string
-        required: true
-      relay-github:
-        type: string
-        required: true
       privileged:
         type: boolean
         required: false
@@ -71,10 +65,6 @@ jobs:
   relay-lane:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: ${{ !inputs.docker && !inputs.privileged && inputs.relay-os || '' }}
-      monkci: ${{ inputs.docker && !inputs.privileged && 'monkci-ubuntu-24.04-4' || '' }}
-      github: ${{ inputs.privileged && 'ubuntu-latest' || inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}
 
   lane:
     name: ${{ inputs.name }}

@@ -14,7 +14,6 @@ import { onTestFinished, test } from "vitest";
 import {
 	gateRelayIf,
 	gateRelayRunsOn,
-	LANE_BUCKET_RELAY_INPUTS,
 	LINUX_RELAY_INPUTS,
 	lintActionsRepository,
 	relayIf,
@@ -536,16 +535,18 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
-				assert.match(
-					block,
-					file === "lane-bucket.yml"
-						? withBlock(LANE_BUCKET_RELAY_INPUTS)
-						: new RegExp(
-								`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
-								"m",
-							),
-					at,
-				);
+				if (["hobo-ci.yml", "lane-bucket.yml", "merge-queue-reaper.yml"].includes(file)) {
+					assert.doesNotMatch(block, /^ {4}with:/m, at);
+				} else {
+					assert.match(
+						block,
+						new RegExp(
+							`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
+							"m",
+						),
+						at,
+					);
+				}
 				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
 				continue;
 			}
@@ -562,7 +563,7 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 			const header = block.split("\n");
 			assert.ok(
 				header.includes(
-					`    runs-on: ${gate ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
+					`    runs-on: ${gate && file !== "hobo-ci.yml" ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
 				),
 				at,
 			);

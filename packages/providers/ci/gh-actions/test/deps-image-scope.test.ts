@@ -9,7 +9,6 @@ import {
 import { evaluateExpression } from "../../../../../scripts/ci/attested-jobs.mts";
 import {
 	loadLanes,
-	relayRequest,
 } from "../../../../../scripts/ci/ci-lanes.mts";
 
 const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
@@ -204,62 +203,10 @@ describe("CI deps image push scope", () => {
 		);
 	});
 
-	it("builds the PR deps image on a GitHub-hosted Docker runner without promoting it", () => {
-		expect(relayRequest(true)).toEqual({ github: "ubuntu-latest" });
-		expect(bucketRelay.with).toEqual({
-			os: "${{ !inputs.docker && !inputs.privileged && inputs.relay-os || '' }}",
-			monkci:
-				"${{ inputs.docker && !inputs.privileged && 'monkci-ubuntu-24.04-4' || '' }}",
-			github:
-				"${{ inputs.privileged && 'ubuntu-latest' || inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
-		});
-		const relayLabels = (
-			os: string,
-			github: string,
-			docker = false,
-			privileged = false,
-		) =>
-			Object.fromEntries(
-				Object.entries(bucketRelay.with as Record<string, string>).map(
-					([provider, value]) => [
-						provider,
-						evaluateExpression(
-							value.replace(/^\$\{\{(.*)\}\}$/su, "$1").trim(),
-							(path) =>
-								({
-									"inputs.relay-os": os,
-									"inputs.relay-github": github,
-									"inputs.docker": docker,
-									"inputs.privileged": privileged,
-								})[path] ?? "",
-						),
-					],
-				),
-			);
-		expect(relayLabels("", "ubuntu-latest")).toEqual({
-			os: "",
-			monkci: "",
-			github: "ubuntu-latest",
-		});
-		expect(relayLabels("linux", "")).toEqual({
-			os: "linux",
-			monkci: "",
-			github: "ubuntu-latest",
-		});
-		expect(relayLabels("linux", "", true)).toEqual({
-			os: "",
-			monkci: "monkci-ubuntu-24.04-4",
-			github: "ubuntu-latest",
-		});
-		expect(relayLabels("linux", "", true, true)).toEqual({
-			os: "",
-			monkci: "",
-			github: "ubuntu-latest",
-		});
+	it("routes the PR deps image through RelayRunner without promoting it", () => {
+		expect(bucketRelay.with).toBeUndefined();
 		for (const caller of [lanesJob, privilegedLanesJob])
-			expect(caller.with["relay-github"]).toMatch(
-				/^\$\{\{ .*\.relay\.github \|\| '' \}\}$/u,
-			);
+			expect(caller.with).not.toHaveProperty("relay-github");
 		expect(depsScript).toContain("build-deps.sh --no-promote");
 		expect(depsScript).not.toContain("docker push");
 	});
