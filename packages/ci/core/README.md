@@ -298,7 +298,10 @@ Control-plane policy and setup operations use the generated `ConfigurationState`
 `ControlRecord`, `AccountState`, `RepositorySetupRequest`, `ReconcileRequest` and
 credential-binding messages. The SQLite actor commits configuration CAS and audit
 events together, and rebuilding projects all three record families. Active
-leases fence identity changes. Usage snapshots are inclusive and count physical
+leases fence identity changes. `transition` callbacks receive a `LeaseProgress`
+whose payer, reservation, price, allowance and posted-charge fields are
+read-only, so a progress update that rewrites them does not compile; the run-time
+identity check still guards settled and stored leases. Usage snapshots are inclusive and count physical
 completion, not delayed reconciliation. Budget routing persists account
 signal-cycle and crossed-state maps in the same policy transaction, so a
 configuration change cannot discard or regress a cycle. Station owns the Broker

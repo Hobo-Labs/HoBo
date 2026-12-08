@@ -131,6 +131,49 @@ function nativeCommandResult(
 	return result;
 }
 
+type LeaseFinancialField =
+	| "id"
+	| "pipelineId"
+	| "pipelineDigest"
+	| "jobId"
+	| "runAttempt"
+	| "repositoryId"
+	| "repository"
+	| "installationId"
+	| "runnerName"
+	| "externalOperationId"
+	| "budgetReleaseEvidenceRef"
+	| "usageProvenance"
+	| "usageEvidenceRef"
+	| "paidMicros"
+	| "billedMinutes"
+	| "billedFreeMinutes"
+	| "sandboxUsedAllowance"
+	| "settledAt"
+	| "accountId"
+	| "offerId"
+	| "provider"
+	| "providerAccountId"
+	| "runsOn"
+	| "budgetTenantId"
+	| "budgetId"
+	| "budgetPeriodId"
+	| "budgetPolicyRevision"
+	| "budgetPolicyDigest"
+	| "budgetAdmissionAttempt"
+	| "reservedPaidMicros"
+	| "reservedFreeMinutes"
+	| "reservedMinutes"
+	| "priceMicrosPerMinute"
+	| "freeValidUntil"
+	| "queueDeadlineAt"
+	| "sandboxPricing"
+	| "sandboxReservedAllowance";
+
+export type LeaseProgress = Omit<Lease, LeaseFinancialField> & {
+	readonly [K in keyof Pick<Lease, LeaseFinancialField>]: Readonly<Lease[K]>;
+};
+
 export function leaseFinancialIdentity(lease: Lease): string {
 	return JSON.stringify([
 		lease.id,
@@ -1383,7 +1426,7 @@ export class LeaseStore {
 	transition(
 		id: string,
 		expected: readonly string[],
-		update: (lease: Lease) => void,
+		update: (lease: LeaseProgress) => void,
 		type: string,
 		at: string,
 	): Lease | undefined {

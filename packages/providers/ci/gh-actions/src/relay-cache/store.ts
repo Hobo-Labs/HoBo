@@ -65,6 +65,7 @@ import {
 	compareCiUsageInstants,
 	isOriginalCiWorkflowDemand,
 	isUnassignedCiReservation,
+	type LeaseProgress,
 	leaseFinancialIdentity,
 	leaseRunAttempt,
 	pinCiQueueDeadline,
@@ -1529,7 +1530,7 @@ export class RelayCacheStore {
 	transition(
 		id: string,
 		expected: readonly string[],
-		update: (lease: Lease) => void,
+		update: (lease: LeaseProgress) => void,
 		type: string,
 		at: string,
 		expectedRevision?: number,
@@ -1547,7 +1548,7 @@ export class RelayCacheStore {
 	private async transitionMatching(
 		id: string,
 		matches: (lease: Lease) => boolean,
-		update: (lease: Lease) => void,
+		update: (lease: LeaseProgress) => void,
 		type: string,
 		at: string,
 		expectedRevision?: number,

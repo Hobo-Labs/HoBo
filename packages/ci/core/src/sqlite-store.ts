@@ -45,6 +45,7 @@ import type { CiSharedBudgetHooks } from "./shared-budget.js";
 import {
 	ciLeasePolicyMeasurements,
 	ciQueueDeadlineOpen,
+	type LeaseProgress,
 	LeaseStore,
 	type RateReattestation,
 } from "./store.js";
@@ -529,7 +530,7 @@ export class SqliteCiStore {
 	transition(
 		id: string,
 		expected: readonly string[],
-		update: (lease: Lease) => void,
+		update: (lease: LeaseProgress) => void,
 		type: string,
 		at: string,
 		expectedRevision?: number,

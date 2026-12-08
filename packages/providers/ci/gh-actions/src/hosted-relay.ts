@@ -16,6 +16,7 @@ import {
 import {
 	ciQueueDeadlineOpen,
 	compareCiUsageInstants,
+	type LeaseProgress,
 } from "@hobo/ci-core/store";
 import {
 	addFinancialMilliseconds,
@@ -170,7 +171,7 @@ export interface HostedRelayStore {
 	transition(
 		id: string,
 		expected: readonly string[],
-		update: (lease: Lease) => void,
+		update: (lease: LeaseProgress) => void,
 		event: string,
 		at: string,
 		expectedRevision?: number,

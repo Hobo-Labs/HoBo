@@ -1171,18 +1171,4 @@ it("preserves consumed Vercel credits after native cache settlement", async () =
 		create(SandboxAllowanceSchema, { creations: 1 }),
 	);
 	expect(receipt?.sandboxUsedAllowance?.creations).toBe(1);
-	await expect(
-		store.transition(
-			held.id,
-			["completed"],
-			(entry) => {
-				if (!entry.sandboxUsedAllowance)
-					throw new Error("missing posted allowance");
-				entry.sandboxUsedAllowance.creations = 0;
-			},
-			"ci.RunnerMetadataObserved",
-			LATER,
-		),
-	).rejects.toThrow("lease financial identity is immutable");
-	expect((await store.get(held.id))?.sandboxUsedAllowance?.creations).toBe(1);
 });
