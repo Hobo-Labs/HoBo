@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { readWorkspaces } from "../ci/job-scope.mts";
 import { commandForPlatform, sanitizeNodeOptions } from "../lib/env.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import { gitEnvironment } from "../lib/pins-git-core.ts";
 import { isNodeTestFile } from "../lib/unit-test-selection.ts";
 import {
 	type AffectedResult,
@@ -391,7 +392,12 @@ export function unitSteps(
 			"exec",
 			"vitest",
 			"run",
-			"--passWithNoTests",
+			...(command.flags.some(
+				(flag) =>
+					flag === "--passWithNoTests" || flag.startsWith("--passWithNoTests="),
+			)
+				? []
+				: ["--passWithNoTests"]),
 			...command.flags,
 			...unit.files,
 		]),
@@ -445,7 +451,12 @@ export function watchSteps(
 			"exec",
 			"vitest",
 			"watch",
-			"--passWithNoTests",
+			...(command.flags.some(
+				(flag) =>
+					flag === "--passWithNoTests" || flag.startsWith("--passWithNoTests="),
+			)
+				? []
+				: ["--passWithNoTests"]),
 			...command.flags,
 			...command.filters,
 		]),
@@ -467,6 +478,12 @@ export function broadScope(
 	return [...dirs].sort().map((dir) => `--filter=./${dir}`);
 }
 
+export function testStepEnvironment(
+	env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+	return gitEnvironment(sanitizeNodeOptions(env));
+}
+
 function runStep(step: Step): Promise<number> {
 	console.log(
 		`\n▶ ${step.cwd === undefined ? "" : `(${step.cwd}) `}${step.label}`,
@@ -474,7 +491,7 @@ function runStep(step: Step): Promise<number> {
 	const child = spawn(step.command, step.args, {
 		stdio: "inherit",
 		cwd: step.cwd,
-		env: sanitizeNodeOptions(),
+		env: testStepEnvironment(),
 	});
 	return new Promise((done) => {
 		child.once("error", (error) => {

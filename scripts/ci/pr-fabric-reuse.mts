@@ -153,6 +153,8 @@ const TESTED_ARTIFACT_NAME = new RegExp(
 	`^${PR_FABRIC_TESTED_ARTIFACT}-([0-9a-f]{40})-([0-9a-f]{40})$`,
 	"u",
 );
+export const LANE_CHECKPOINT_NAME =
+	/^pr-fabric-lanes-v1-([0-9a-f]{40})-([0-9a-f]{64})-([0-9])([0-9])([0-9])$/u;
 
 function routeJobSucceeded(jobs: readonly RunJob[] | undefined): boolean {
 	return (
@@ -293,6 +295,7 @@ export type ProvenTreeDecision = Readonly<{
 	testedBase?: string;
 	runId?: number;
 	pr?: number;
+	laneCheckpoint?: string;
 }>;
 
 export async function decideProvenTreeDelta(
@@ -335,10 +338,14 @@ export async function decideProvenTreeDelta(
 		return refuse(
 			"no green PR Fabric run tested this pull request's current head",
 		);
+	let verifiedTree: ProvenTreeDecision | undefined;
 	for (const run of green) {
 		const artifacts = await input.reads.artifacts(run.id);
 		if (artifacts === undefined)
-			return refuse(`the artifacts of run ${run.id} could not be read`);
+			return (
+				verifiedTree ??
+				refuse(`the artifacts of run ${run.id} could not be read`)
+			);
 		const recorded = artifacts
 			.filter((artifact) => artifact.expired !== true)
 			.map((artifact) => TESTED_ARTIFACT_NAME.exec(artifact.name ?? ""))
@@ -347,25 +354,40 @@ export async function decideProvenTreeDelta(
 		const [, proven, tree] = recorded;
 		const commit = await input.reads.commit(proven);
 		if (commit === undefined)
-			return refuse(`the tested commit ${proven} could not be read`);
+			return (
+				verifiedTree ?? refuse(`the tested commit ${proven} could not be read`)
+			);
 		if (commitTree(commit) !== tree)
-			return refuse("the tested commit's tree is not the recorded tree");
+			return (
+				verifiedTree ??
+				refuse("the tested commit's tree is not the recorded tree")
+			);
 		const parents = (commit.parents ?? []).map((parent) => lower(parent.sha));
 		if (parents.length !== 2 || parents[1] !== prHead)
-			return refuse(
-				"the tested commit is not a merge of the pull request's head",
+			return (
+				verifiedTree ??
+				refuse("the tested commit is not a merge of the pull request's head")
 			);
 		const tested = parents[0] ?? "";
 		if (!SHA.test(tested))
-			return refuse("the tested commit's base is not known");
+			return verifiedTree ?? refuse("the tested commit's base is not known");
 		const contained = await input.reads.contains(tested, entry.base);
 		if (contained === undefined)
-			return refuse("the ancestry of the tested base could not be read");
-		if (!contained)
-			return refuse(
-				"the tested base is not an ancestor of the merge group's base",
+			return (
+				verifiedTree ??
+				refuse("the ancestry of the tested base could not be read")
 			);
-		return {
+		if (!contained)
+			return (
+				verifiedTree ??
+				refuse("the tested base is not an ancestor of the merge group's base")
+			);
+		const checkpoints = artifacts.filter(
+			(artifact) =>
+				artifact.expired !== true &&
+				LANE_CHECKPOINT_NAME.exec(artifact.name ?? "")?.[1] === proven,
+		);
+		const verified = {
 			proven: true,
 			reason: `proven-tree delta from ${proven} (pr ${entry.number}, run ${run.id})`,
 			base: proven,
@@ -374,8 +396,14 @@ export async function decideProvenTreeDelta(
 			runId: run.id,
 			pr: entry.number,
 		};
+		const laneCheckpoint =
+			checkpoints.length === 1 ? checkpoints[0]?.name : undefined;
+		if (laneCheckpoint) return { ...verified, laneCheckpoint };
+		verifiedTree ??= verified;
 	}
-	return refuse("no green PR Fabric run recorded the tree it tested");
+	return (
+		verifiedTree ?? refuse("no green PR Fabric run recorded the tree it tested")
+	);
 }
 
 export type FetchJson = (
@@ -824,6 +852,9 @@ export function writeProvenTreeOutputs(
 		`proven-tree=${decision.tree ?? ""}`,
 		`proven-run=${decision.runId ?? ""}`,
 		`proven-pr=${decision.pr ?? ""}`,
+		...(decision.laneCheckpoint
+			? [`proven-lanes=${decision.laneCheckpoint}`]
+			: []),
 		"",
 	].join("\n");
 	if (output) appendFileSync(output, lines);
@@ -854,7 +885,10 @@ async function decideReuse(
 			});
 }
 
-export async function main(env: NodeJS.ProcessEnv): Promise<PrFabricDecision> {
+export async function main(
+	env: NodeJS.ProcessEnv,
+	provenOnly = false,
+): Promise<PrFabricDecision> {
 	const repository = env.GITHUB_REPOSITORY ?? "";
 	const workflowBasename = env.WORKFLOW_BASENAME ?? "hobo-ci.yml";
 	const eventName = env.GITHUB_EVENT_NAME ?? "";
@@ -867,6 +901,22 @@ export async function main(env: NodeJS.ProcessEnv): Promise<PrFabricDecision> {
 		token: env.GITHUB_TOKEN?.trim() ?? "",
 		fetch: ((url, init) => globalThis.fetch(url, init)) satisfies FetchJson,
 	};
+	const readProvenTree = () =>
+		decideProvenTreeDelta({
+			eventName,
+			ref,
+			enabled,
+			repository,
+			workflowBasename,
+			baseSha,
+			reads: provenTreeReads({ ...evidence, repository, workflowBasename }),
+		});
+	if (provenOnly) {
+		const proven = await readProvenTree();
+		logProvenTree(proven);
+		writeProvenTreeOutputs(env, proven);
+		return { reuse: false, reason: proven.reason };
+	}
 	const decision = await decideReuse(
 		{
 			eventName,
@@ -897,15 +947,7 @@ export async function main(env: NodeJS.ProcessEnv): Promise<PrFabricDecision> {
 		writeSmokeOutput(env, false);
 		return decision;
 	}
-	const proven = await decideProvenTreeDelta({
-		eventName,
-		ref,
-		enabled,
-		repository,
-		workflowBasename,
-		baseSha,
-		reads: provenTreeReads({ ...evidence, repository, workflowBasename }),
-	});
+	const proven = await readProvenTree();
 	logProvenTree(proven);
 	const path = await decideMergeGroupPath({
 		proven,
@@ -931,5 +973,5 @@ export async function main(env: NodeJS.ProcessEnv): Promise<PrFabricDecision> {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-	await main(process.env);
+	await main(process.env, process.argv.includes("--proven-only"));
 }

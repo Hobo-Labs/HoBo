@@ -31,10 +31,12 @@ jobs:
     needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 90
     permissions:
+      actions: read
       contents: read
       packages: read
+      pull-requests: read
     env:
       EVENT_NAME: ${{ github.event_name }}
       PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -42,6 +44,7 @@ jobs:
       PR_HEAD_REPO_FORK: ${{ github.event.pull_request.head.repo.fork || false }}
       PR_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
       MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+      TURBO_RUN_SUMMARY: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -52,15 +55,49 @@ jobs:
         with:
           browser: "true"
           tools: all
+          install-toolchain: "false"
+      - name: Restore Turbo task results
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: $/.github/actions/turbo-cache
+        with:
+          main-build: "true"
+          archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
+      - name: Look up verified PR tree
+        id: pr-tree
+        if: github.event_name == 'merge_group'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          trusted_base="$(git merge-base refs/remotes/origin/main "$BASE_SHA")"
+          trusted_dir="$(mktemp -d)"
+          trap 'rm -rf "$trusted_dir"' EXIT
+          git archive "$trusted_base" .hobo/ci.json pnpm-workspace.yaml \
+            scripts/ci/{pr-fabric-reuse,merge-group-classifier,affected-lanes,runner-routing}.mts \
+            scripts/lib/workspace-packages.mts | tar -x -C "$trusted_dir"
+          if ! timeout 15s node --no-warnings "$trusted_dir/scripts/ci/pr-fabric-reuse.mts" --proven-only; then
+            echo "::notice title=Verified PR tree unavailable::Using the merge-group base"
+            exit 1
+          fi
+      - name: Reuse the mounted dependency layer
+        if: runner.environment == 'self-hosted'
+        uses: $/.github/actions/deps-layer
       - name: Install dependencies
-        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile
+        if: runner.environment == 'github-hosted'
+        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Check pull request or merge group
+        id: check
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           GHCR_TOKEN: ${{ github.token }}
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || '' }}
+          PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
+          PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || '' }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "pull_request" ]; then
@@ -69,12 +106,67 @@ jobs:
             CI_BASE="$MERGE_GROUP_BASE_SHA"
           fi
           export CI_BASE
-          plan="$(GITHUB_OUTPUT= node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME")"
+          export CI_VERIFIED_PR_BASE=""
+          started="$SECONDS"
+          STATE_MACHINE_PLAN="$(mktemp)"
+          trap 'rm -f "$STATE_MACHINE_PLAN"' EXIT
+          printf 'all\n' > "$STATE_MACHINE_PLAN"
+          plan="$(STATE_MACHINE_SKILLS_OUT="$STATE_MACHINE_PLAN" GITHUB_OUTPUT='' \
+            node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME" --coalesce-state-machines)"
+          echo "PR impact gate planning: $((SECONDS - started))s"
           lanes="$(jq -er '[.buckets[], .privileged[] | .lanes] | join(",")' <<< "$plan")"
+          echo "planned-lanes=$lanes" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "merge_group" ] && [ -n "$PROVEN_LANE_CHECKPOINT" ]; then
+            if remaining="$(timeout 10s node --no-warnings scripts/ci/lane-checkpoints.mts verify "$lanes")"; then
+              lanes="$remaining"
+            fi
+          fi
           if jq -e 'any(.buckets[], .privileged[]; .docker)' <<< "$plan" >/dev/null; then
             printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           fi
-          node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes"
+          started="$SECONDS"
+          export STATE_MACHINE_PLAN
+          node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes" --parallel-workspace
+          echo "PR impact gate lane execution: $((SECONDS - started))s"
+      - name: Record the successfully tested PR tree
+        id: tested
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.check.outcome == 'success'
+        continue-on-error: true
+        env:
+          PLANNED_LANES: ${{ steps.check.outputs.planned-lanes }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^2)" = "$PR_HEAD_SHA"
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          base="$(git rev-parse HEAD^1)"
+          jq -n --arg mergeSha "$GITHUB_SHA" --arg tree "$tree" --arg prHead "$PR_HEAD_SHA" --arg base "$base" \
+            '{mergeSha:$mergeSha,tree:$tree,prHead:$prHead,base:$base}' > "$RUNNER_TEMP/pr-fabric-tested.json"
+          echo "name=pr-fabric-tested-${GITHUB_SHA}-${tree}" >> "$GITHUB_OUTPUT"
+          checkpoint="$(node --no-warnings scripts/ci/lane-checkpoints.mts record \
+            "$RUNNER_TEMP/hobo-lanes/results-local.json" "$PLANNED_LANES")" || checkpoint=""
+          echo "checkpoint=$checkpoint" >> "$GITHUB_OUTPUT"
+      - name: Upload the successfully tested PR tree
+        if: github.event_name == 'pull_request' && steps.tested.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.tested.outputs.name }}
+          path: ${{ runner.temp }}/pr-fabric-tested.json
+          retention-days: 30
+          overwrite: true
+          if-no-files-found: error
+      - name: Upload verified lane checkpoint evidence
+        if: github.event_name == 'pull_request' && steps.tested.outcome == 'success' && steps.tested.outputs.checkpoint != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.tested.outputs.checkpoint }}
+          path: ${{ runner.temp }}/hobo-lanes/results-local.json
+          retention-days: 30
+          overwrite: true
+          if-no-files-found: error
       - name: Check main
         if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
         env:
@@ -87,6 +179,19 @@ jobs:
           fi
           node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
           pnpm run test:unit
+      - name: Prune Turbo task results
+        id: turbo-prune
+        if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+        continue-on-error: true
+        run: node --no-warnings scripts/ci/turbo-cache-prune.mts
+      - name: Save new Turbo task results
+        if: "!cancelled() && steps.turbo-prune.outcome == 'success' && steps.turbo-prune.outputs.save != 'false'"
+        continue-on-error: true
+        uses: $/.github/actions/turbo-cache
+        with:
+          mode: save
+          archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
+          cache-name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-build' || '' }}
 
   relay-required-checks:
     needs: [validate]

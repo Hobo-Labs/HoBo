@@ -128,8 +128,24 @@ run_skill() {
 	printf '%s %s\n' "$status" "$((SECONDS - started))" >"$scratch_dir/$name.result"
 }
 
+execution=("${skills[@]}")
+durations="$repo_dir/scripts/checks/formal-skill-seconds.tsv"
+if (( jobs > 1 )) && [[ -r "$durations" ]]; then
+	declare -A duration_by_skill=()
+	while IFS=$'\t' read -r name seconds; do
+		if [[ "$name" =~ ^verify-[a-z0-9-]+$ && "$seconds" =~ ^[1-9][0-9]{0,5}$ ]]; then
+			duration_by_skill["$name"]="$seconds"
+		fi
+	done < "$durations"
+	mapfile -t execution < <(
+		for skill in "${skills[@]}"; do
+			name="${skill##*/}"
+			printf '%s\t%s\n' "${duration_by_skill[$name]:-0}" "$skill"
+		done | LC_ALL=C sort -s -t $'\t' -k1,1nr | cut -f2-
+	)
+fi
 running=0
-for skill in "${skills[@]}"; do
+for skill in "${execution[@]}"; do
 	if (( running >= jobs )); then
 		wait -n
 		running=$((running - 1))
