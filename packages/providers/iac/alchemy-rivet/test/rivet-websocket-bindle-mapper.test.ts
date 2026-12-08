@@ -61,12 +61,19 @@ function setup(
 	extraPoolResource = false,
 	resourceTypes = ["Rivet.DurableObject"],
 	handler = "default",
+	withClose = false,
+	withConnect = false,
 ) {
 	const entrypoint = () => ({});
 	const definition = bindle("chat", (b) => ({
 		websocket: b
 			.websocket(entrypoint)
-			.allow("accept", "send")
+			.allow(
+				"accept",
+				"send",
+				...(withClose ? ["close" as const] : []),
+				...(withConnect ? ["connect" as const] : []),
+			)
 			.with(sessionReplay({ enabled: false })),
 	}));
 	const pool = Layer.effect(
@@ -112,6 +119,12 @@ function setup(
 			sendTimeoutMs: 1000,
 		},
 		callbackLimits: { inFlight: 2, timeoutMs: 1000 },
+		outbound: withConnect
+			? {
+					verify: (endpoint: string) => endpoint === "wss://allowed.test",
+					pendingFrames: 4,
+				}
+			: undefined,
 		component,
 		verify: () => true,
 		nextConnection: () => ({ id: "one", metadata: { path: "/" } }),
@@ -144,6 +157,58 @@ function setup(
 		verifyBinding,
 	};
 }
+
+it("maps outbound connections only with an attested endpoint verifier", () => {
+	const without = setup();
+	expect(without.mapper.operations).not.toContain("connect");
+	const { definition, mapper, entrypoint, verifyBinding } = setup(
+		false,
+		undefined,
+		"default",
+		false,
+		true,
+	);
+	const declaration = definition.resources.websocket;
+	if (!declaration) throw new Error("missing WebSocket declaration");
+	expect(mapper.operations).toContain("connect");
+	mapper.validate?.({
+		bindleName: "chat",
+		declaration,
+		requirements: definition.requirements,
+		entrypoint,
+		dependencyDeclarations: {},
+	});
+	expect(verifyBinding).toHaveBeenCalledWith(
+		expect.objectContaining({
+			outbound: expect.objectContaining({
+				pendingFrames: 4,
+				verify: expect.any(Function),
+			}),
+		}),
+	);
+});
+
+it("maps an explicit close grant to the native DurableObject", () => {
+	const { definition, mapper, entrypoint } = setup(
+		false,
+		undefined,
+		"default",
+		true,
+	);
+	const declaration = definition.resources.websocket;
+	if (!declaration) throw new Error("missing WebSocket declaration");
+	expect(declaration.declaredAllow).toContain("close");
+	expect(mapper.operations).toContain("close");
+	expect(() =>
+		mapper.validate?.({
+			bindleName: "chat",
+			declaration,
+			requirements: definition.requirements,
+			entrypoint,
+			dependencyDeclarations: {},
+		}),
+	).not.toThrow();
+});
 
 it("rejects a different SDK definition even when its grants match", () => {
 	const { mapperOptions, entrypoint } = setup();
@@ -561,7 +626,14 @@ it("reports the supported operations and explicit WebSocket limitations", () => 
 		[
 			{
 				factory: "websocket",
-				allowVerbs: ["accept", "connect", "send", "broadcast", "subscribe"],
+				allowVerbs: [
+					"accept",
+					"connect",
+					"send",
+					"broadcast",
+					"subscribe",
+					"close",
+				],
 			},
 		],
 		{ websocket: mapper },
@@ -570,9 +642,10 @@ it("reports the supported operations and explicit WebSocket limitations", () => 
 		status: "partial",
 		bindsEntrypoint: true,
 		unsupportedOperations: ["connect"],
+		supportedOperations: ["accept", "send", "broadcast", "subscribe", "close"],
 	});
 	expect(support?.reason).toContain(
-		"replay and additional ports are unsupported",
+		"Replay and additional ports are unsupported",
 	);
 });
 

@@ -1,20 +1,20 @@
 /* oxlint-disable anti-slop/no-unknown-returns */
 import { randomUUID } from "node:crypto";
 import type { DurableObjectStorage } from "@alchemy.run/rivet";
-import { bindStartedWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
 import {
-	compileBindleKvGrants,
 	type BindleResourceGraph,
+	compileBindleKvGrants,
 } from "@hobo/runtime-core/bindle-kv-grants";
 import {
-	createBindleKvScope,
 	type AsyncKvWitHost,
 	type BindleKvClaim,
+	createBindleKvScope,
 } from "@hobo/runtime-core/bindle-kv-host";
 import {
-	instantiateBindleAsync,
 	type BindleAsyncImports,
+	instantiateBindleAsync,
 } from "@hobo/runtime-core/bindle-storage-component";
+import { bindStartedWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
 import { compileBindleWebSocketGrant } from "@hobo/runtime-core/bindle-websocket-grants";
 import {
 	assertWebSocketCallbackLimits,
@@ -28,6 +28,10 @@ import {
 	createRivetDurableObjectKvPort,
 	type RivetDurableObjectKvOptions,
 } from "./rivet-durable-object-kv.js";
+import {
+	createRivetWebSocketOutboundDriver,
+	type RivetWebSocketOutboundOptions,
+} from "./rivet-websocket-outbound.js";
 
 type Hosts = {
 	readonly websocket: ReturnType<typeof createWebSocketWitHost>["wit"];
@@ -52,9 +56,10 @@ export type RivetWebSocketKvActivation =
 export function captureRivetWebSocketKvGraph(
 	input: BindleResourceGraph,
 	resourceName: string,
+	allowConnect = false,
 ): BindleResourceGraph {
 	const socketGrant = compileBindleWebSocketGrant(input);
-	if (socketGrant.allow.includes("connect"))
+	if (socketGrant.allow.includes("connect") && !allowConnect)
 		throw new TypeError("rivet_websocket_kv.unsupported_connect");
 	const grants = compileBindleKvGrants(input);
 	const grant = grants[0];
@@ -111,18 +116,27 @@ export async function startRivetWebSocketKvActivation(options: {
 	readonly component: Component;
 	readonly verify: (component: Component, hosts: Readonly<Hosts>) => boolean;
 	readonly startupTimeoutMs?: number;
+	readonly outbound?: RivetWebSocketOutboundOptions | undefined;
 }): Promise<RivetWebSocketKvActivation> {
 	const callbackLimits = Object.freeze({ ...options.callbackLimits });
 	assertWebSocketCallbackLimits(callbackLimits);
 	const graph = captureRivetWebSocketKvGraph(
 		options.graph,
 		options.resourceName,
+		options.outbound !== undefined,
 	);
 	const socketGrant = compileBindleWebSocketGrant(graph);
 	const host = createWebSocketWitHost({
 		scope: randomUUID(),
 		limits: options.socketLimits,
 		allow: socketGrant.allow,
+		outboundDriver:
+			options.outbound === undefined
+				? undefined
+				: createRivetWebSocketOutboundDriver({
+						...options.outbound,
+						frameBytes: options.socketLimits.frameBytes,
+					}),
 	});
 	const port = createRivetDurableObjectKvPort(
 		options.storage,
