@@ -3,9 +3,9 @@ EXTENDS Naturals, FiniteSets
 CONSTANT Requests
 VARIABLES spec, reservation, phase, attempts, native, origin, result
 vars == <<spec, reservation, phase, attempts, native, origin, result>>
-Init == /\ spec \in [Requests -> {"short", "long"}] /\ reservation = "none"
+Init == /\ spec \in [Requests -> {"short", "long", "cron"}] /\ reservation = "none"
         /\ phase = [r \in Requests |-> "new"] /\ attempts = 0
-        /\ native \in {"none", "short", "long"}
+        /\ native \in {"none", "short", "long", "cron"}
         /\ origin = IF native = "none" THEN "none" ELSE "foreign"
         /\ result = [r \in Requests |-> "none"]
 Claim(r) == /\ phase[r] = "new"
@@ -36,8 +36,8 @@ Uncertain(r) == /\ phase[r] \in {"owner", "inflight", "observer"}
                 /\ result' = [result EXCEPT ![r] = "unknown"]
                 /\ UNCHANGED <<spec, reservation, attempts, native, origin>>
 Spec == Init /\ [][(\E r \in Requests: Claim(r) \/ Attempt(r) \/ Accept(r) \/ Uncertain(r)) \/ Commit]_vars
-TypeOK == /\ spec \in [Requests -> {"short", "long"}] /\ reservation \in {"short", "long", "none"}
-          /\ native \in {"short", "long", "none"} /\ attempts \in 0..2
+TypeOK == /\ spec \in [Requests -> {"short", "long", "cron"}] /\ reservation \in {"short", "long", "cron", "none"}
+          /\ native \in {"short", "long", "cron", "none"} /\ attempts \in 0..2
           /\ origin \in {"none", "ours", "foreign"}
           /\ phase \in [Requests -> {"new", "owner", "observer", "inflight", "done"}]
           /\ result \in [Requests -> {"none", "ok", "conflict", "unknown"}]
@@ -47,6 +47,7 @@ NoFalseSuccess == \A r \in Requests: result[r] = "ok" => native = spec[r] /\ ori
 NoFalseConflict == \A r \in Requests: result[r] = "conflict" => reservation # spec[r]
 WitnessLostCommit == ~(origin = "ours" /\ \E r \in Requests: result[r] = "unknown")
 WitnessConflict == ~(\E r \in Requests: result[r] = "conflict")
+WitnessCrossKindConflict == ~(\E r \in Requests: spec[r] = "cron" /\ reservation \in {"short", "long"} /\ result[r] = "conflict")
 WitnessReplay == ~(\E r \in Requests: phase[r] = "observer" /\ native = spec[r] /\ origin = "ours")
 WitnessForeign == ~(origin = "foreign" /\ \E r \in Requests: result[r] = "unknown")
 =============================================================================

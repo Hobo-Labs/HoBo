@@ -279,7 +279,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/deps/hobo-scheduler/hobo-scheduler.wit",
-      "sha256": "sha256:722bd45b6cb7569038c23c5a3fd9baa40fbad2c9c2118c1d9402063a19be786f"
+      "sha256": "sha256:a52996d67cd4e01ef99b690c991054747cbce384cd7ff4633a78d3837daa7d8a"
     },
     {
       "id": "hobo:blob-events/blob-events@0.1.0@experimental",
