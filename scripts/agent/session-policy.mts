@@ -490,6 +490,111 @@ export function broadTestSweepIn(
 	return undefined;
 }
 
+const TSX_LOADER =
+	/^(?:--(?:import|loader|require|experimental-loader)=)?tsx(?:\/(?:esm|cjs)(?:\/api)?)?$/u;
+const NODE_LOADER_FLAGS = new Set([
+	"--import",
+	"--loader",
+	"--experimental-loader",
+	"--require",
+	"-r",
+]);
+const PACKAGE_EXECUTORS = new Set(["npx", "pnpx", "bunx"]);
+const PACKAGE_EXEC_VERBS = new Set(["exec", "dlx", "x"]);
+const RUNNER_VALUE_FLAGS = new Set([
+	"--filter",
+	"-f",
+	"-c",
+	"--dir",
+	"--prefix",
+	"--workspace",
+	"-w",
+	"--cwd",
+]);
+
+export type ToolchainBan = "tsx" | "wrangler";
+
+function bannedTool(name: string): ToolchainBan | undefined {
+	if (name === "tsx") return "tsx";
+	if (name === "wrangler") return "wrangler";
+	return undefined;
+}
+
+function nodeLoadsTsx(args: readonly string[]): boolean {
+	return args.some(
+		(token, index) =>
+			(TSX_LOADER.test(token) && token.startsWith("--")) ||
+			(NODE_LOADER_FLAGS.has(token) && TSX_LOADER.test(args[index + 1] ?? "")),
+	);
+}
+
+function executedTool(tokens: readonly string[]): string | undefined {
+	const first = tokens[0]?.split("/").at(-1)?.toLowerCase() ?? "";
+	const args = tokens.slice(1);
+	const firstPositional = (from: readonly string[]) =>
+		from
+			.find((token) => !token.startsWith("-"))
+			?.split("/")
+			.at(-1)
+			?.toLowerCase();
+	if (PACKAGE_EXECUTORS.has(first)) return firstPositional(args);
+	if (PACKAGE_RUNNERS.has(first)) {
+		const verbIndex = args.findIndex(
+			(token, index) =>
+				!token.startsWith("-") &&
+				!RUNNER_VALUE_FLAGS.has(args[index - 1]?.toLowerCase() ?? ""),
+		);
+		const verb = args[verbIndex]?.toLowerCase() ?? "";
+		if (PACKAGE_EXEC_VERBS.has(verb))
+			return firstPositional(args.slice(verbIndex + 1));
+		return undefined;
+	}
+	return first;
+}
+
+function bannedToolIn(statement: string): ToolchainBan | undefined {
+	const tokens = words(statement);
+	if (tokens.some((token) => /^NODE_OPTIONS=.*tsx/u.test(token))) return "tsx";
+	const { rest } = skipCommandWrappers(tokens);
+	if (rest.length === 0) return undefined;
+	const tool = executedTool(rest);
+	if (tool === undefined) return undefined;
+	if ((tool === "node" || tool === "nodejs") && nodeLoadsTsx(rest.slice(1)))
+		return "tsx";
+	return bannedTool(tool);
+}
+
+function withoutHeredocBodies(command: string): string {
+	const lines = command.split("\n");
+	const kept: string[] = [];
+	let delimiter: string | undefined;
+	for (const line of lines) {
+		if (delimiter !== undefined) {
+			if (line.trim() === delimiter) delimiter = undefined;
+			continue;
+		}
+		kept.push(line);
+		delimiter = /<<-?\s*["']?([A-Za-z_][\w-]*)["']?/u.exec(line)?.[1];
+	}
+	return kept.join("\n");
+}
+
+export function bannedToolchainIn(command: string): ToolchainBan | undefined {
+	for (const statement of withoutHeredocBodies(command).split(
+		/;|&&|\|\||\||\n/u,
+	)) {
+		const banned = bannedToolIn(statement);
+		if (banned !== undefined) return banned;
+	}
+	return undefined;
+}
+
+export const TOOLCHAIN_REFUSALS = {
+	tsx: "Refusing tsx: HoBo never runs TypeScript through tsx. Run it with Node's native type stripping (plain `node <file>.mts` on Node 24, `node --experimental-strip-types` on Node 22, or `node --test scripts/test/<file>.test.ts`) and type-check with tsrs (`pnpm run build` / `typecheck`). If a file needs a transform Node's stripping lacks (enums, parameter properties, `.js` specifiers for `.ts` files), make the file erasable TypeScript instead. See the toolchain rules in AGENTS.md.",
+	wrangler:
+		"Refusing wrangler: HoBo uses Cloudflare's `cf` CLI (cloudflare.config.ts), not the legacy Wrangler CLI. Use the `cf` equivalent; keep Wrangler only where `cf` has no equivalent yet and cite Cloudflare's docs for that case in the change. See the toolchain rules in AGENTS.md.",
+} as const satisfies Readonly<Record<ToolchainBan, string>>;
+
 export function broadTestSweepRefusal(matched: string): string {
 	return `Refusing broad test sweep (${matched}): run only tests related to your changes instead of full unrelated suites. Use pnpm --filter <pkg> exec vitest run <file>, pnpm --filter <pkg> test, pnpm exec turbo run test --filter=./packages/<pkg>, pnpm run test:changed, pnpm run test:affected, node --import tsx --test scripts/test/<file>.test.ts, or pnpm run agent:check -- --staged. If the user explicitly requested a full-repo sweep, prefix the command with HOBO_ALLOW_BROAD_TESTS=1.`;
 }
@@ -506,6 +611,8 @@ export function sessionPolicyRefusal(
 	for (const command of commands) {
 		const broad = broadTestSweepIn(command, env);
 		if (broad !== undefined) return broadTestSweepRefusal(broad);
+		const banned = bannedToolchainIn(command);
+		if (banned !== undefined) return TOOLCHAIN_REFUSALS[banned];
 	}
 	let session: SessionContext | undefined;
 	const lazy = () => {

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { secretPolicyRefusal } from "../agent/secret-policy.mts";
 import {
+	bannedToolchainIn,
 	broadTestSweepIn,
 	broadTestSweepRefusal,
 	gitLedger,
@@ -18,6 +19,7 @@ import {
 	type SessionContext,
 	sessionPolicyRefusal,
 	stopsOwnerSubmissionHolder,
+	TOOLCHAIN_REFUSALS,
 	workstreamOf,
 } from "../agent/session-policy.mts";
 
@@ -324,7 +326,7 @@ describe("refusing broad full-repo test sweeps by default", () => {
 			"pnpm run agent:check -- --staged",
 			"pnpm exec vitest run test/relevant-check-policy.test.ts",
 			"vitest run -t 'broad'",
-			"node --import tsx --test scripts/test/agent-session-policy.test.ts",
+			"node --experimental-strip-types --test scripts/test/agent-session-policy.test.ts",
 			"HOBO_ALLOW_BROAD_TESTS=1 pnpm run test:all",
 			"rg 'test:unit' AGENTS.md",
 			"git commit -m 'stop running pnpm test:all'",
@@ -364,6 +366,49 @@ describe("refusing broad full-repo test sweeps by default", () => {
 				assert.equal(result.status, 2);
 				assert.match(result.stderr, /Refusing broad test sweep/u);
 			}
+		}
+	});
+});
+
+describe("refusing toolchains HoBo replaced", () => {
+	it("refuses running TypeScript through tsx and Cloudflare through wrangler", () => {
+		for (const [command, banned] of [
+			["tsx scripts/ci/route-runner.mts", "tsx"],
+			["npx tsx scripts/ci/route-runner.mts", "tsx"],
+			["pnpm --filter @hobo/cli exec tsx src/main.ts", "tsx"],
+			["pnpm dlx tsx a.ts", "tsx"],
+			["node --import tsx --test scripts/test/a.test.ts", "tsx"],
+			["node --import=tsx a.ts", "tsx"],
+			["node -r tsx/cjs a.ts", "tsx"],
+			["NODE_OPTIONS=--import=tsx node a.ts", "tsx"],
+			["mise exec -- tsx a.ts", "tsx"],
+			["cd apps/cli && node --import tsx a.ts", "tsx"],
+			["wrangler deploy", "wrangler"],
+			["npx wrangler dev", "wrangler"],
+			["pnpm exec wrangler deploy", "wrangler"],
+		] as const) {
+			assert.equal(bannedToolchainIn(command), banned, command);
+			assert.equal(
+				bash(command, memoryContext()),
+				TOOLCHAIN_REFUSALS[banned],
+				command,
+			);
+		}
+	});
+
+	it("allows native type stripping, searches, .tsx files and heredoc text", () => {
+		for (const command of [
+			"node --experimental-strip-types --test scripts/test/a.test.ts",
+			"rg -- '--import tsx' package.json",
+			"git grep -n wrangler",
+			"pnpm --filter @hobo/ui exec vitest run src/view.tsx",
+			"echo done | grep wrangler",
+			"cf deploy",
+			"pnpm run test:scripts",
+			"cat > note.md <<'EOF'\nnever run tsx a.ts\nEOF",
+		]) {
+			assert.equal(bannedToolchainIn(command), undefined, command);
+			assert.equal(bash(command, memoryContext()), undefined, command);
 		}
 	});
 });
