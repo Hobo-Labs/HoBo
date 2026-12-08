@@ -181,14 +181,22 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 	});
 
-	it("asks for a GitHub-hosted image for Docker buckets and allows GitHub overflow for Linux buckets", () => {
+	it("allows a Docker-capable provider for standard Docker buckets and keeps the GitHub fallback", () => {
 		assert.equal(relayOf(laneJob), "relay-lane");
 		const relay = workflowJobs.find(
 			(job) => job.workflow === LANE_BUCKET_FILE && job.id === "relay-lane",
 		);
 		assert.match(
 			relay?.body ?? "",
-			/^ {6}github: \$\{\{ inputs\.relay-github \|\| inputs\.relay-os && 'ubuntu-latest' \|\| '' \}\}$/mu,
+			/^ {6}github: \$\{\{ inputs\.privileged && 'ubuntu-latest' \|\| inputs\.relay-github \|\| inputs\.relay-os && 'ubuntu-latest' \|\| '' \}\}$/mu,
+		);
+		assert.match(
+			relay?.body ?? "",
+			/^ {6}os: \$\{\{ !inputs\.docker && !inputs\.privileged && inputs\.relay-os \|\| '' \}\}$/mu,
+		);
+		assert.match(
+			relay?.body ?? "",
+			/^ {6}monkci: \$\{\{ inputs\.docker && !inputs\.privileged && 'monkci-ubuntu-24\.04-4' \|\| '' \}\}$/mu,
 		);
 		const callers = workflowJobs.filter((job) =>
 			job.body.includes(`uses: ./.github/workflows/${LANE_BUCKET_FILE}`),
@@ -202,6 +210,8 @@ describe("local pool and Docker-dependent jobs", () => {
 				caller.body,
 				/^ {6}relay-github: \$\{\{ .*\.relay\.github \|\| '' \}\}$/mu,
 			);
+		assert.match(callers[1]?.body ?? "", /^ {6}privileged: true$/mu);
+		assert.doesNotMatch(callers[0]?.body ?? "", /^ {6}privileged:/mu);
 		assert.deepEqual(relayRequest(true), { github: "ubuntu-latest" });
 		assert.deepEqual(relayRequest(false), { os: "linux" });
 	});
@@ -224,7 +234,7 @@ describe("local pool and Docker-dependent jobs", () => {
 		}
 	});
 
-	it("runs every Docker-dependent job, and every fixed-label job that attests or holds an OIDC token, on a GitHub-hosted relay runner, never the Docker-less local pool", () => {
+	it("keeps Docker-dependent jobs and fixed-label attestation or OIDC jobs off the Docker-less local pool", () => {
 		const guarded = allJobs.filter(
 			(job) =>
 				!/^ {4}uses: /mu.test(job.body) &&

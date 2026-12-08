@@ -14,6 +14,7 @@ import { onTestFinished, test } from "vitest";
 import {
 	gateRelayIf,
 	gateRelayRunsOn,
+	LANE_BUCKET_RELAY_INPUTS,
 	LINUX_RELAY_INPUTS,
 	lintActionsRepository,
 	relayIf,
@@ -538,10 +539,7 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				assert.match(
 					block,
 					file === "lane-bucket.yml"
-						? withBlock([
-								"os: ${{ inputs.relay-os }}",
-								"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
-							])
+						? withBlock(LANE_BUCKET_RELAY_INPUTS)
 						: new RegExp(
 								`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
 								"m",

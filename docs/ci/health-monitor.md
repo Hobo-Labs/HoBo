@@ -36,13 +36,14 @@ when there is none. Every run uploads its report, breach or not, so a breaching 
 on. A run that could not read its window (rate limit, request budget, API failure) uploads a report whose
 `windowEnd` is the previous one, so the next run reads that window again.
 
-**Requests.** At most 100 runs, newest first (`truncated` in the report when more fell in the window); each
-run's jobs (one page); the annotations of two check runs per run, the route job (**Route runners**) and, on
+**Requests.** Up to six pages of 100 runs, newest first, and three pages of 100 jobs per run. The monitor
+reads jobs for up to four runs concurrently. It still reads the annotations from **Route runners** and, on
 older main-gate runs, **Main workspace plan**, whose `reroute` step printed the same titles. RelayRunner
-results come from the existing jobs page. The artifact, relay freshness reads and issue calls bring the total
-to at most 315 requests before retries, against a hard budget of 350. A GitHub API GET can retry once after
-250 ms for HTTP 500, 502, 503 or 504, with at most five retries per run counted against the same budget.
-A rate-limit answer ends the run as failed (exit 2) without opening an issue.
+results come from the jobs responses. The window scan reserves 24 requests for relay freshness, issue calls
+and retries within a hard cap of 700. The report records `truncated` if page or request limits leave the
+window incomplete. A GitHub API GET can retry once after 250 ms for HTTP 500, 502, 503 or 504, with at
+most five retries per run counted against the same budget. A rate-limit answer ends the run as failed
+(exit 2) without opening an issue.
 
 **Relay freshness.** `GET /healthz` on the same origin names the commit the relay serves; the repository's
 default branch is compared with it (`GET /repos/{owner}/{repo}` and one `compare`), and the files changed since

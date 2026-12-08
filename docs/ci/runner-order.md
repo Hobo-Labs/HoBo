@@ -143,17 +143,19 @@ aws-emulator:
   fallback (`LINUX_RELAY_INPUTS` in `scripts/checks/lint-actions.ts`). The
   runner order in the RelayRunner dashboard (Router) picks the provider and
   its size, skipping any step past its spend cap or marked "Skip for now",
-  and GitHub-hosted takes the job only when no earlier step can. Never name
-  provider labels in a relay: a named label shuts out every provider not
-  named. From 2026-12-07 22:00Z (#3654) to 2026-12-08 relays named only
+  and GitHub-hosted takes the job only when no earlier step can. Naming a
+  provider label restricts the relay to the named providers. From 2026-12-07 22:00Z (#3654) to 2026-12-08 relays named only
   Blacksmith, Depot, StarSling, Latchkey and Groundbox; once those were past
   their caps, every job queued for GitHub-hosted (about 20 concurrent, a
   median 18-minute wait) while Monk CI, Runloft, Boat and WarpBuild had
   budget. Keep a provider that fails jobs, as Celesto's overflow "move" did
   on 2026-12-07, out of the order in the dashboard, not in workflow files.
-- Jobs that build or run containers, publish with npm OIDC trusted
-  publishing or otherwise need a GitHub-hosted machine request
-  `github: ubuntu-latest` alone.
+- Privileged lane buckets and jobs that publish with npm OIDC trusted publishing
+  use GitHub-hosted runners. Standard Docker lane buckets allow Monk CI's
+  `monkci-ubuntu-24.04-4` Linux VM ahead of the GitHub-hosted fallback, subject to
+  the dashboard's order and spending caps. Jobs outside the lane buckets that require
+  Docker continue to request `github: ubuntu-latest`. See the
+  [Monk CI Ubuntu runner capabilities](https://monkci.com/docs/performance/fast-runners).
 - The Router order must start with a runner type that can take the job:
   on 2026-12-05 an order that led with a provider with no credit left
   refused every Linux relay job before it started.
@@ -164,7 +166,8 @@ aws-emulator:
   per planned bucket. The bucket's `relay` field from
   `scripts/ci/ci-lanes.mts` fills the relay's `os` or `github` input:
   `github: ubuntu-latest` for a bucket with a Docker lane, `os: linux` for
-  the rest, with `github: ubuntu-latest` as the fallback.
+  the rest. The reusable workflow narrows the Docker request to the named
+  Docker-capable provider and GitHub, and restricts privileged buckets to GitHub.
 - The pool probes in `fleet-probe.yml` and the probe job in
   `provider-ledger.yml` are the exception: each asks for the pool label it
   probes, because the job exists only to show that pool picks jobs up. Their

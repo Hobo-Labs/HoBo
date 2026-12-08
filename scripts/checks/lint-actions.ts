@@ -1017,8 +1017,13 @@ export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
 	([input, value]) => `${input}: ${value}`,
 ).join(", ");
 
-export const LANE_BUCKET_RELAY_REQUEST =
-	"os: ${{ inputs.relay-os }}, github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}";
+export const LANE_BUCKET_RELAY_INPUTS = [
+	"os: ${{ !inputs.docker && !inputs.privileged && inputs.relay-os || '' }}",
+	"monkci: ${{ inputs.docker && !inputs.privileged && 'monkci-ubuntu-24.04-4' || '' }}",
+	"github: ${{ inputs.privileged && 'ubuntu-latest' || inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
+];
+
+export const LANE_BUCKET_RELAY_REQUEST = LANE_BUCKET_RELAY_INPUTS.join(", ");
 
 function allowedRelayRequest(file: string, request: string): boolean {
 	return (
@@ -1061,7 +1066,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 						.join(",")
 			)
 				errors.push(
-					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with only os: linux plus github: ubuntu-latest, or github: ubuntu-latest alone, and the needs of job ${targetId}`,
+					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with a supported routing request and the needs of job ${targetId}`,
 				);
 			continue;
 		}
