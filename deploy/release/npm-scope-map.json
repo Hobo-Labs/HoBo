@@ -3,6 +3,7 @@
 	"repository": "https://github.com/Hobo-Labs/HoBo",
 	"packages": {
 		"@hobo/core": "@hobo-labs/core",
+		"@hobo/data-node-sqlite": "@hobo-labs/data-node-sqlite",
 		"@hobo/bindles": "@hobo-labs/bindles",
 		"@hobo/contracts": "@hobo-labs/contracts",
 		"@hobo/testing-contract-harness": "@hobo-labs/testing-contract-harness",
