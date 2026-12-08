@@ -18,7 +18,7 @@ import { cueBinary } from "./helpers/cue-binary.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, "..", "..", "..", "..", "..");
 const dataModels = join(here, "..", "data-models");
-const cueBin = cueBinary(process.env, repoRoot);
+const cueBin = cueBinary(process.env);
 
 const CONFIG_INPUT = {
 	basePath: "/api/auth",

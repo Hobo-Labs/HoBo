@@ -21,7 +21,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "pnpm run build",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../../vitest.config.ts"
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",

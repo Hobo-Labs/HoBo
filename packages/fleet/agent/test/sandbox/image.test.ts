@@ -226,6 +226,45 @@ describe("createRegistryImageStore", () => {
 		expect(existsSync(join(root, "cache-3", "rootfs"))).toBe(true);
 	});
 
+	it("pulls digest-checked content from the mirror when the registry rate-limits", async () => {
+		const fake = registry();
+		const rateLimited: typeof fetch = async (input, init) =>
+			new URL(String(input)).host === "registry.example"
+				? new Response("", { status: 429 })
+				: fake.fetch(input, init);
+		const store = createRegistryImageStore({
+			cacheDir: join(root, "cache-5"),
+			fetch: rateLimited,
+			architecture: "amd64",
+			mirrors: { "registry.example": "mirror.example" },
+		});
+		const rootfs = await store.rootfs(
+			`registry.example/library/tool:1.0@${fake.indexDigest}`,
+		);
+		expect(readFileSync(join(rootfs, "bin/tool"), "utf8")).toBe("v2");
+		expect(
+			fake.requests.some((request) => request.startsWith("mirror.example/")),
+		).toBe(true);
+	});
+
+	it("never takes an unpinned tag from the mirror", async () => {
+		const fake = registry();
+		const rateLimited: typeof fetch = async (input, init) =>
+			new URL(String(input)).host === "registry.example"
+				? new Response("", { status: 429 })
+				: fake.fetch(input, init);
+		const store = createRegistryImageStore({
+			cacheDir: join(root, "cache-6"),
+			fetch: rateLimited,
+			architecture: "amd64",
+			mirrors: { "registry.example": "mirror.example" },
+		});
+		await expect(
+			store.rootfs("registry.example/library/tool:1.0"),
+		).rejects.toThrow(/429/u);
+		expect(fake.requests).toEqual([]);
+	});
+
 	it("refuses an image without a manifest for this platform", async () => {
 		const store = createRegistryImageStore({
 			cacheDir: join(root, "cache-4"),
