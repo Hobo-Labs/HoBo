@@ -124,10 +124,10 @@ over conflicting repository workflow guidance.
 - Before changing workflows, CI lanes, runner relays, caches or CI images,
   before diagnosing a slow or red run, and before landing a pull request,
   follow `.agents/skills/ci-change/SKILL.md`. In short: a new check is a lane
-  of at most 480 s, sharded rather than trimmed, never a new workflow job.
-  Update the tests that pin a workflow before editing it. A relay asks for
-  `os: linux` with a `github: ubuntu-latest` fallback and never names a
-  provider. Never delete the routing engine or disable a provider. Fix CI
+  that `validate` in `hobo-ci.yml` plans and runs, sharded rather than
+  trimmed, never a new workflow job. Change a workflow and the tests that pin
+  it in the same commit. A relay never names a provider; RelayRunner chooses
+  the runner. Never delete the routing engine or disable a provider. Fix CI
   failures in the repository, not by handing the owner dashboard work.
 - When writing or modifying EffectTS or Alchemy v2 code, use the `@effect/tsgo`
   language service (`tsconfig.base.json` enables `@effect/language-service`; run

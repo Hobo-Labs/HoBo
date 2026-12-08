@@ -5,10 +5,14 @@ description: Use before changing HoBo's GitHub Actions workflows, CI lanes, runn
 
 # Changing CI and landing work
 
-HoBo's CI target is a typical change finishing in at most five routed jobs of
-at most ten minutes each, without dropping any check. A typical change gets
-three: route, one lane bucket, the gate. Every rule below protects that budget
-or the routing engine, which is the product.
+`hobo-ci.yml` runs two jobs on a pull request or merge group (1f4aae1771). The
+first is `validate` ("PR impact gate"). It checks out the full history, plans
+the lanes the change needs with `scripts/ci/ci-lanes.mts plan` and runs them
+in-process with `ci-lanes.mts run`: lanes that use turbo run one at a time and
+the rest run in parallel. The second is `required-checks`, which reports that
+result under the required check names. On `main` it runs the full verification
+instead. Every rule below keeps that one job fast and complete, or protects the
+routing engine, which is the product.
 
 ## 1. A new or changed check is a lane, not a job
 
@@ -16,8 +20,9 @@ Pull-request and merge-group checks run only from `hobo-ci.yml`. Other workflows
 keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
 
 - Add `scripts/ci/lanes/<id>.sh` and `<id>.json`, and an optional
-  `<id>.scope.sh`. The planner `scripts/ci/ci-lanes.mts` packs lanes first-fit
-  into buckets of at most 480 s (ten minutes less setup), up to 16 buckets.
+  `<id>.scope.sh`. Read `hobo-ci.yml` for how lanes run today:
+  `docs/ci/lanes.md` still describes the per-bucket jobs that 1f4aae1771
+  folded into `validate`.
 - `<id>.scope.sh` runs with Node and no `node_modules`. It exits 78 when the
   change does not need the lane, and may print `shards=[…]`.
 - A lane script never repeats checkout, preflight, the turbo cache, the pnpm
@@ -27,13 +32,14 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
 - Set `seconds` to the p75 of the replaced job's recent successful runs, minus
   checkout, preflight, store restore and install, read through the Actions API.
   Name those runs in `notes`.
-- A lane whose own work passes 480 s is split into shards, never trimmed and
-  never given a longer timeout. Existing examples: state-machine verification
-  ×3, pricing-gate ×3, pricing-models ×2, release-contract ×2.
-- A lane needing more than read permissions is marked `privileged` and runs
-  in the one privileged job; do not widen the standard buckets.
-- Required gates use `!cancelled()`, not `always()`. Otherwise a cancelled run
-  leaves its gate queued on a relay label and blocks the concurrency group.
+- A slow lane is split into shards, never trimmed and never given a longer
+  timeout. Existing examples: state-machine verification ×3, pricing-gate ×3,
+  pricing-models ×2, release-contract ×2.
+- `validate` holds `contents: read` and `packages: read`. Do not widen it for
+  one lane.
+- A job that runs after a relay uses `!cancelled()`, not `always()`.
+  Otherwise a cancelled run leaves the job queued on a relay label and blocks
+  the concurrency group.
 - Select work, do not run everything: scripts tests through
   `scripts/ci/scripts-test-selection.mts`, verify skills through
   `scripts/ci/state-machine-scope.mts`, workspaces through
@@ -48,7 +54,12 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
 Before touching `.github/workflows/*` or `.github/actions/*`, `git grep` the
 file name under `scripts/test/` and `test/` and run every test that reads it,
 on the unmodified tree and on yours, so environment failures are not mistaken
-for real ones. Known pins:
+for real ones. Change the workflow and the tests that pin it in the same commit,
+even when the commit goes straight to `main`. On 2026-12-08 a731d646f1 ran the
+planner from a sparse checkout and left three tests expecting the old relay
+shape. Every merge group then failed with `Cannot find module
+scripts/ci/ci-lanes.mts`, and nothing landed until `main` was rewritten. Known
+pins:
 
 - `scripts/test/attested-jobs.test.ts` holds each locally attested job
   (`scripts/ci/attested-jobs.json`) to its `hobo-ci.yml` job step for step,
@@ -76,19 +87,15 @@ for real ones. Known pins:
   {}`) and `runs-on: needs.relay-<job>.outputs.runner`. Read
   https://relayrunner.dev/docs/get-started/overview before changing a relay.
 - An ordinary job runs with
-  `if: ${{ !cancelled() && needs.relay-X.result == 'success' }}`. A required
-  gate fails closed, because a skipped required check counts as passed:
-  `if: ${{ always() && needs.relay-X.result != 'skipped' }}` and
-  `runs-on: ${{ needs.relay-X.outputs.runner || 'ubuntu-latest' }}`
-  (`pr-gate`, `main_gate_finish`).
-- A merge group runs the merge commit's workflow YAML but the route script from
-  `main`, so a routing fix in the script alone cannot protect the pull request
-  that introduces it. Put the guard in the YAML too.
-- A relay asks for `os: linux` with `github: ubuntu-latest` as the fallback.
-  Jobs that need Docker or npm OIDC ask for `github: ubuntu-latest` alone. The
-  merge-queue reaper and stranded-run reroute ask only for
-  `github: ubuntu-latest`, so recovery runs even when the relay providers are
-  stuck.
+  `if: ${{ !cancelled() && needs.relay-X.result == 'success' }}`. A gate whose
+  relay runs after `always()` uses `needs.relay-X.result != 'skipped'` instead,
+  because a skipped required check counts as passed (`required-checks`).
+- Relays in `hobo-ci.yml`, `lane-bucket.yml` and `merge-queue-reaper.yml` send
+  no inputs: the RelayRunner dashboard's defaults choose the runner
+  (01b24f644b), and `pnpm run actions:lint` rejects inputs there and any
+  `|| 'ubuntu-latest'` fallback. In other workflows a relay asks for
+  `os: linux` with `github: ubuntu-latest` as the fallback, and jobs that need
+  Docker or npm OIDC ask for `github: ubuntu-latest` alone.
 - Never name provider labels (`blacksmith:`, `depot:`, …) in a workflow, and
   never add labels to "fix" capacity. Provider order, spend caps and exclusions
   live in the RelayRunner dashboard. #3654 pinned five providers; once they hit
@@ -161,15 +168,13 @@ ones already on `main`.
    it was before #3681.
 3. For a failed job, read the runner name first. `relayrunner-move-*` jobs with
    zero steps are RelayRunner moving a stuck job; `hobo-local-*` is the box's
-   pool. Lane results are in the `lanes-<bucket>` artifacts
-   (`results-*.json`). Reproduce a shard locally with `LANE_SHARD` and
+   pool. Lane results are in the `validate` job's log. Reproduce a shard locally with `LANE_SHARD` and
    `LANE_SHARDS` (zero-based) and `EVENT_NAME=pull_request`, under Node 24
    (`mise exec`), with the cloud proxy's GitHub token variables removed from
    the environment (tests that read them fail on its placeholder value).
 4. Re-run an infrastructure failure once per run attempt, after the run
    completes (a running run answers 403). Never re-run a superseded head's
-   run: it joins the same concurrency group and cancels the current head's. A route that keeps a dead pool needs
-   a full run re-run, not "re-run failed jobs", which reuses the old route.
+   run: it joins the same concurrency group and cancels the current head's.
 5. Cancel stale runs that hold the concurrency slot.
 6. A RelayRunner move runner registers under the shared pool label, so GitHub
    can hand it a sibling job, which then fails with zero steps (#3632: eight
@@ -182,7 +187,11 @@ ones already on `main`.
    its old queued runs.
 8. Before fixing a failure on a pull request, check whether `main` fails the
    same test, and `git fetch` to see whether another session already landed
-   the fix (#3645, #3684 and #3686 were closed as duplicates). Fix it on
+   the fix (#3645, #3684 and #3686 were closed as duplicates). When every
+   merge-group run fails at the same step whatever the pull request, the break
+   is on `main`. Look at `main`'s latest CI commits before touching your
+   branch, and fetch again before you push a fix: #3699 was closed because
+   `main` replaced the broken workflow while it was being written. Fix it on
    `main`, then merge `main` in.
 9. Data sources: `actions/runs?status=queued` and each job's labels and
    `runner_name`. The `actions/runners` API is blocked in cloud sessions, a
