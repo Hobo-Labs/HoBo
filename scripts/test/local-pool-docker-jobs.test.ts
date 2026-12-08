@@ -181,13 +181,13 @@ describe("local pool and Docker-dependent jobs", () => {
 		);
 	});
 
-	it("lets RelayRunner route every bucket by its Linux requirement", () => {
+	it("lets RelayRunner route every bucket using dashboard defaults", () => {
 		assert.equal(relayOf(laneJob), "relay-lane");
 		const relay = workflowJobs.find(
 			(job) => job.workflow === LANE_BUCKET_FILE && job.id === "relay-lane",
 		);
-		assert.match(relay?.body ?? "", /^ {4}with:\n {6}os: linux$/mu);
-		assert.doesNotMatch(relay?.body ?? "", /^ {6}github:/mu);
+		assert.ok(relay);
+		assert.doesNotMatch(relay.body, /^ {4}with:/mu);
 	});
 
 	it("names a reason only for jobs that really reach Docker", () => {
