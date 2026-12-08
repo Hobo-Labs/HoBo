@@ -20,10 +20,10 @@ a different runner.
 
 A relay written before the `refused` tier existed declines a class with tier
 `local` or `github`, its runner label, and `no-node`, `no-capacity` or
-`stalled`. The reader takes such an entry as a `refused` class with no runner,
-so that slip is judged on its lifetime like any other: an old slip reads as
-`slip expired`, not `slip malformed`. Any other reason on those tiers, such as
-`local-pin-on-fork`, is still malformed.
+`stalled`. Both the dependency-free workflow reader and the package reader
+read such an entry as a `refused` class with no runner. An old slip in this
+format therefore reads as `slip expired`. Other refusal
+reasons on those tiers, such as `local-pin-on-fork`, are malformed.
 
 Pull-request batches from forks stay on verified public GitHub-hosted compute.
 For eligible same-repository and merge-group batches, routing can compare
