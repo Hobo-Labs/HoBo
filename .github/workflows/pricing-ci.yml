@@ -251,6 +251,9 @@ jobs:
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-scheduler-outcome.mts
+          node --experimental-strip-types packages/runtime/core/model/check-job-wit-host.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-job-grants.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-schedule-grants.mts
           node --experimental-strip-types packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
           node --experimental-strip-types packages/providers/runtime/rivet/model/check-job-reservation.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
@@ -266,6 +269,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-topic-interface-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-object-wit-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-timer.mts
+          node --experimental-strip-types packages/runtime/core/model/check-messaging-operation-timer.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts

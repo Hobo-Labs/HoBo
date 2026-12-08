@@ -76,6 +76,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/SchedulerOutcome.tla",
 			"packages/runtime/core/model/SchedulerOutcome.cfg",
 			"packages/runtime/core/model/check-scheduler-outcome.mts",
+			"packages/runtime/core/model/check-job-wit-host.mts",
+			"packages/runtime/core/model/check-bindle-job-grants.mts",
+			"packages/runtime/core/model/check-bindle-schedule-grants.mts",
 			"packages/providers/runtime/rivet/model/SchedulerReservation.tla",
 			"packages/providers/runtime/rivet/model/SchedulerReservation.cfg",
 			"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
@@ -277,6 +280,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/QueueInputOutcome.tla",
 			"packages/runtime/core/model/QueueInputOutcome.cfg",
 			"packages/runtime/core/model/check-queue-input-outcome.mts",
+			"packages/runtime/core/model/MessagingOperationTimer.tla",
+			"packages/runtime/core/model/MessagingOperationTimer.cfg",
+			"packages/runtime/core/model/check-messaging-operation-timer.mts",
 			"packages/runtime/core/model/ObjectWitOutcome.tla",
 			"packages/runtime/core/model/ObjectWitOutcome.cfg",
 			"packages/runtime/core/model/check-object-wit-outcome.mts",
@@ -492,6 +498,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-scheduler-outcome.mts",
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
 		"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
 		"packages/providers/runtime/rivet/model/check-job-reservation.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
@@ -506,6 +515,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/runtime/core/model/check-topic-interface-outcome.mts",
 		"packages/runtime/core/model/check-object-wit-outcome.mts",
 		"packages/runtime/core/model/check-bindle-kv-timer.mts",
+		"packages/runtime/core/model/check-messaging-operation-timer.mts",
 		"packages/data/core/model/check-document-record-scope.mts",
 		"packages/data/core/model/check-bindle-document-grants.mts",
 		"packages/core/kernel/model/check-job-submission.mts",
@@ -573,11 +583,26 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			`pricing-models lane: ${checker}`,
 		);
 	}
+	for (const checker of [
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
+	])
+		assert.ok(
+			models.script.includes(checker),
+			`${checker} must run in the model lane`,
+		);
 	assert.ok(
 		models.script.includes(
 			"packages/runtime/core/model/check-messaging-scope-startup.mts",
 		),
 		"messaging startup fencing must run in the model lane",
+	);
+	assert.ok(
+		models.script.includes(
+			"packages/runtime/core/model/check-messaging-operation-timer.mts",
+		),
+		"asynchronous operation timers must run in the model lane",
 	);
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(

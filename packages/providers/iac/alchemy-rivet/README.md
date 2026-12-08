@@ -1024,3 +1024,74 @@ or otherwise reconcile messages, and authorize destruction before deleting or
 recreating the actor: destroying its database destroys messages and deduplication
 history. Provider credentials, pool isolation, source identity, durable storage,
 and clock correctness remain independently verified host responsibilities.
+
+A named job can also share the verified messaging pool. Declare it as a Bindle
+dependency and opt out of session replay until a replay implementation is
+available:
+
+```ts
+const shop = bindle("shop", (b) => {
+  const events = b.topic().allow("publish");
+  const worker = b.job().with(sessionReplay({ enabled: false })).allow("submit");
+  return {
+    events,
+    worker,
+    web: b.web().with(sessionReplay({ enabled: false })).dependsOn(events, worker),
+  };
+});
+
+const application = createRivetBindleMessagingApplication({
+  ...host.messagingOptionsFor(shop),
+  jobs: [{
+    resourceName: "worker", job: host.workerActor,
+    transport: host.workerTransport, maxInFlight: 8, timeoutMs: 5000,
+  }],
+  verifyJob: (claim) => host.authorizeJob(claim),
+  application: (_topics, _queues, _documents, _kv, _buckets, jobs) => async () =>
+    Response.json(await jobs.job("worker").submit({
+      attemptId: "attempt_1234567890123456", payload: new Uint8Array([7]),
+    })),
+});
+const deployed = bindRivetBindleTopicEntrypoint(shop, application.application);
+const mappers = createRivetBindleMessagingMappers({
+  ...host.mapperOptionsFor(application),
+  application,
+});
+const resources = mapBindleToAlchemy(deployed, mappers, {
+  assessRequirements: host.assessRequirements,
+});
+```
+
+The host supplies the Rivet actor, transport, messaging options and synchronous
+job authority. The mapper checks the declared grants and actor registry and
+inventories the shared `Rivet.DurableObject` once. A supplied pricing model
+must cover the pool, its storage and job activity; individual submissions do not
+perform budget admission. Submission returns `accepted`, `rejected`, or
+`unknown`. Verified native delivery can recover a lost receipt, but a pending
+attempt with no verified delivery stays unknown. Job completion is not reported;
+handlers must tolerate native delivery retries. The bounded models describe
+these decisions under their stated assumptions and do not prove Rivet itself.
+
+Recurring schedules can share the same application pool. Add `clock: b.schedule()`
+to the Bindle and make the application depend on it, then supply its actor and
+transport as another captured dependency:
+
+```ts
+const application = createRivetBindleMessagingApplication({
+  ...host.messagingOptionsFor(shop),
+  schedules: [{
+    resourceName: "clock", scheduler: host.clockActor,
+    transport: host.clockTransport, maxInFlight: 8, timeoutMs: 5000,
+  }],
+  verifySchedule: (claim) => host.authorizeSchedule(claim),
+  application: (_topics, _queues, _documents, _kv, _buckets, _jobs, schedules) =>
+    async () => Response.json(await schedules.scheduler("clock").every({
+      scheduleId: "nightly", everyMs: 5000n,
+    })),
+});
+```
+
+Schedule registration returns `ok`, `denied`, or `unknown`. The Rivet adapter
+requires an interval of at least five seconds and explicitly denies jitter and
+an explicit start time. The pool pricing model must cover scheduled activity;
+individual schedule registrations do not perform budget admission.

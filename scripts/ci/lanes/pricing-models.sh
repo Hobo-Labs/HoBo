@@ -19,7 +19,11 @@ models=(
   scripts/checks/durable-topic-model.ts
   packages/runtime/core/model/check-topic-policy.mts
   packages/runtime/core/model/check-scheduler-outcome.mts
+  packages/runtime/core/model/check-job-wit-host.mts
+  packages/runtime/core/model/check-bindle-job-grants.mts
+  packages/runtime/core/model/check-bindle-schedule-grants.mts
   packages/runtime/core/model/check-messaging-scope-startup.mts
+  packages/runtime/core/model/check-messaging-operation-timer.mts
   packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
   packages/providers/runtime/rivet/model/check-job-reservation.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
