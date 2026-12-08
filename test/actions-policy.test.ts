@@ -76,7 +76,7 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		"utf8",
 	);
 	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts run/u);
-	assert.match(workflow, /pnpm run verify:full/u);
+	assert.match(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
 	const contract =
@@ -182,9 +182,7 @@ function relayed(
     if: ${condition}
     permissions: {}
     uses: ${relayUses}
-    with:
-      ${request}
-  ${id}:
+${request ? `    with:\n      ${request}\n` : ""}  ${id}:
     needs: [${relay}]
     if: ${relayIf(relay)}
     runs-on: ${relayRunsOn(relay)}
@@ -200,6 +198,7 @@ const routeWithDraftGate = relayed(
       - id: route
         uses: ./.github/actions/route-runner
 `,
+	"",
 );
 test("authoritative CI workflows are an allowed enabled set", async () => {
 	const minimalHoboCi = `name: HoBo CI Fabric
@@ -217,6 +216,7 @@ ${routeWithDraftGate}${relayed(
         with:
           node-version: "24"
 `,
+	"",
 )}`;
 	const result = await lint(
 		await fixture({
