@@ -523,7 +523,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `.github/actions/`, the action pins, the job-scope CI inputs (pins, submodules, runner image, root
   `vitest.config.*`), root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `turbo.json`,
   `mise.*`, `.npmrc`, `.node-version` and `tsconfig*.json`, every workspace-wide input `affected-lanes.mts`
-  knows, and the workspace closure (from package manifests) of the seven packages the job builds plus
+  knows, and the workspace closure (from package manifests) of the six packages the job builds plus
   every package, file or directory a skill file or a reached shell script names. Relative imports of
   reached code are followed; a package-relative name such as `src/github.ts` counts when a reached
   package holds it and otherwise widens to the nearest existing directory. An empty diff, a missing
@@ -532,14 +532,14 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   merge group when `pr-fabric-green` is `true`; `pr-gate` accepts a skipped run only in those two
   cases. A skipped plan (a signed local run) leaves the output empty, so the job runs. The job is not
   an attestation-covered job: a local run would need Java and TLC. Its build step uses
-  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. The lane has three shards. Each builds and
+  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. It no longer builds `@hobo/cli`: since the skill runners leave package tests to workspace-tests, only those runners (in mutation runs, where they build it themselves) read the CLI. On an unbuilt worktree all 79 skills passed with no build except nine, and those nine passed once the six remaining packages were built. Without `@hobo/cli` the step is 55 Turbo tasks instead of 141; built cold (`--force --no-cache`, median of three on a 4-vCPU container) that is 34.5 s of wall and 33.9 s of CPU instead of 102.7 s and 95.9 s, and with a warm cache it restores 86 fewer task outputs. The lane has three shards. Each builds and
   runs `pnpm run verify:state-machines -- "--jobs=$(nproc)" "--shard=${SHARD}/${SHARD_TOTAL}"` from
   `LANE_SHARD` and `LANE_SHARDS`, which checks every third skill of the sorted list, up to that many at
   a time, each in its own scratch and Java temporary directory, and reports them in sorted order. As one
   job the 79 skills took 628 seconds at the median and 822 at p90, past the 480-second lane budget; in
   three shards the slowest, which holds `verify-ci-pool-routing` (386 seconds alone), takes about 407.
   The scope script also writes the selected skills: the sorted skills whose own files or walk (without
-  the seven built packages) reach a changed path. It selects `all` when the diff is empty, touches a
+  the six built packages) reach a changed path. It selects `all` when the diff is empty, touches a
   driver, a workflow or root input, an all-lane input, or a path no single skill accounts for. With a
   selection it prints `shards=[0..n-1]` for at most one shard per skill, and each shard passes the
   selection to the verifier. Over 30 `main` commits, 16 selected 2 to 42 of the 79 skills and 14 ran all.
