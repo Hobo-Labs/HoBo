@@ -178,6 +178,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/check-http-ui-mapping.mts",
 			"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1Queue.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1Queue.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -396,6 +399,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"cloudflare-r2-wit.test.ts",
 		"cloudflare-r2-workerd.test.ts",
 		"cloudflare-storage-component-workerd.test.ts",
+		"cloudflare-d1-queue.test.ts",
+		"cloudflare-d1-queue-plan.test.ts",
+		"cloudflare-d1-queue-component.test.ts",
 	]) {
 		const index =
 			simulatorSteps?.findIndex((step) =>
