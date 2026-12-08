@@ -156,6 +156,7 @@
 		"@hobo/data-events": "workspace:*",
 		"@hobo/runners-agent37": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/secrets-bitwarden": "workspace:*",
 		"@hobo/testing-core": "workspace:*",
 		"@modelcontextprotocol/client": "2.4.0",
 		"@modelcontextprotocol/ext-apps": "2.0.4",
