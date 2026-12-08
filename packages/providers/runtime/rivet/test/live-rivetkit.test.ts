@@ -21,8 +21,17 @@ const LIVE_FIXTURE = fileURLToPath(
 const DISTRIBUTED_LIVE_FIXTURE = fileURLToPath(
 	new URL("./fixtures/rivet3-live.mjs", import.meta.url),
 );
+const SCHEDULER_LIVE_FIXTURE = fileURLToPath(
+	new URL("./fixtures/rivet3-scheduler-live.mts", import.meta.url),
+);
+const JOB_LIVE_FIXTURE = fileURLToPath(
+	new URL("./fixtures/rivet3-job-live.mts", import.meta.url),
+);
 
-async function runLiveFixture(fixture: string): Promise<void> {
+async function runLiveFixture(
+	fixture: string,
+	marker = "rivet3-live-ok",
+): Promise<void> {
 	assertRivetEngineSupported();
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-live-"));
 	try {
@@ -77,7 +86,7 @@ async function runLiveFixture(fixture: string): Promise<void> {
 		});
 		expect(result.timedOut, result.stderr).toBe(false);
 		expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
-		expect(result.stdout).toContain("rivet3-live-ok");
+		expect(result.stdout).toContain(marker);
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
@@ -157,5 +166,17 @@ describe("rivetkit live baremetal", () => {
 		timeout: 65_000,
 	}, async () => {
 		await runLiveFixture(DISTRIBUTED_LIVE_FIXTURE);
+	});
+
+	it("runs a native recurring schedule and application handler on an isolated Rivet 3 engine", {
+		timeout: 65_000,
+	}, async () => {
+		await runLiveFixture(SCHEDULER_LIVE_FIXTURE, "rivet3-scheduler-live-ok");
+	});
+
+	it("submits and runs a durable job on an isolated Rivet 3 engine", {
+		timeout: 65_000,
+	}, async () => {
+		await runLiveFixture(JOB_LIVE_FIXTURE, "rivet3-job-live-ok");
 	});
 });

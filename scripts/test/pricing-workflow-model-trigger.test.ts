@@ -73,6 +73,21 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/core/kernel/src/ports/durable-messaging.ts",
 			"packages/core/kernel/test/durable-messaging-model.test.ts",
 			"packages/runtime/core/src/durable-messaging-host.ts",
+			"packages/runtime/core/model/SchedulerOutcome.tla",
+			"packages/runtime/core/model/SchedulerOutcome.cfg",
+			"packages/runtime/core/model/check-scheduler-outcome.mts",
+			"packages/providers/runtime/rivet/model/SchedulerReservation.tla",
+			"packages/providers/runtime/rivet/model/SchedulerReservation.cfg",
+			"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
+			"packages/providers/runtime/rivet/model/JobReservation.tla",
+			"packages/providers/runtime/rivet/model/JobReservation.cfg",
+			"packages/providers/runtime/rivet/model/check-job-reservation.mts",
+			"packages/providers/iac/alchemy-rivet/model/BindleSchedulerMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/BindleSchedulerMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
+			"packages/providers/iac/alchemy-rivet/model/BindleJobMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/BindleJobMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts",
 			"packages/runtime/core/test/durable-messaging-async-component.test.ts",
 			"packages/providers/runtime/rivet/src/distributed-journal.ts",
 			"packages/providers/runtime/rivet/test/distributed-journal.test.ts",
@@ -250,6 +265,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/BindleKvStartup.tla",
 			"packages/runtime/core/model/BindleKvStartup.cfg",
 			"packages/runtime/core/model/check-bindle-kv-startup.mts",
+			"packages/runtime/core/model/MessagingScopeStartup.tla",
+			"packages/runtime/core/model/MessagingScopeStartup.cfg",
+			"packages/runtime/core/model/check-messaging-scope-startup.mts",
 			"packages/runtime/core/model/BindleBucketObjects.tla",
 			"packages/runtime/core/model/BindleBucketObjects.cfg",
 			"packages/runtime/core/model/check-bindle-bucket-objects.mts",
@@ -473,9 +491,15 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/economics/broker/model/check-catalog-pricing.mts",
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
+		"packages/runtime/core/model/check-scheduler-outcome.mts",
+		"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
+		"packages/providers/runtime/rivet/model/check-job-reservation.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts",
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
 		"packages/runtime/core/model/check-bindle-kv-scope.mts",
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
+		"packages/runtime/core/model/check-messaging-scope-startup.mts",
 		"packages/runtime/core/model/check-bindle-storage-startup.mts",
 		"packages/runtime/core/model/check-bindle-bucket-objects.mts",
 		"packages/runtime/core/model/check-queue-input-outcome.mts",
@@ -549,6 +573,12 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			`pricing-models lane: ${checker}`,
 		);
 	}
+	assert.ok(
+		models.script.includes(
+			"packages/runtime/core/model/check-messaging-scope-startup.mts",
+		),
+		"messaging startup fencing must run in the model lane",
+	);
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
 		gateCommands.includes(

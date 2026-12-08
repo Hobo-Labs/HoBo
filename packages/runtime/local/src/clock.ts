@@ -10,6 +10,7 @@ import {
 	parseScheduleId,
 	parseTimerId,
 	type RunId,
+	ScheduleConflictError,
 	type ScheduledTimer,
 	type ScheduleId,
 	type TimerOptions,
@@ -81,16 +82,27 @@ export function createLocalClock(store: QueueClockStore): VirtualClock {
 
 		cron(scheduleId: ScheduleId, spec: IntervalCronSpec): CronSchedule {
 			const id = scheduleId;
+			const everyMs = parseCronEveryMs(spec.everyMs);
+			const requestedStart =
+				spec.startAtMs === undefined
+					? undefined
+					: normalizeNonNegativeInteger(spec.startAtMs, "spec.startAtMs");
 			const previous = store.cronSchedules.find(
 				(schedule) => schedule.scheduleId === id,
 			);
 			if (previous) {
+				if (
+					previous.everyMs !== everyMs ||
+					(requestedStart !== undefined &&
+						previous.startAtMs !== requestedStart)
+				) {
+					throw new ScheduleConflictError(id);
+				}
 				return publicCronSchedule(previous, true);
 			}
 
-			const everyMs = parseCronEveryMs(spec.everyMs);
 			const startAtMs = normalizeNonNegativeInteger(
-				spec.startAtMs ?? store.nowMs + everyMs,
+				requestedStart ?? store.nowMs + everyMs,
 				"spec.startAtMs",
 			);
 			const schedule: CronScheduleRecord = {
