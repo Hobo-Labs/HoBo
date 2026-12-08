@@ -20,7 +20,8 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
 - `scripts/ci/proven-tree.mts` validates the tree and the ancestry and rejects a
   delta that introduces paths outside the group diff.
 - `scripts/ci/lane-checkpoints.mts` validates the same-tree, same-base and
-  same-runtime binding before reusing workspace, scripts or state-machine shards.
+  same-runtime binding before reusing workspace, scripts, state-machine or
+  release-integration shards.
 - `scripts/checks/all-state-machines.sh` assigns selected skills to shards.
 - The regression suites check source resolution with and without generated
   outputs, artifact identity, and fallback cases.
@@ -51,3 +52,28 @@ The native Turbo regression first demonstrates the stale cache hit, then
 requires the scheduler to execute both shards concurrently against updated
 build outputs. A second run injects a failed build and checks that neither
 shard starts. GitHub run metadata and runner behavior are external inputs.
+
+`FabricRunLifecycle` distinguishes a verified checkpoint from missing,
+expired, duplicate, unreadable, and mismatched evidence. It models a bounded
+lookup and validation deadline, required merge-group validation, and the first
+attempt to report the result. A failed, cancelled, or timed-out validation
+cannot publish success or contribute reusable checkpoint evidence. A PR may
+upload an artifact before the producer run finishes. The consumer still
+requires a successful producer run. The time units describe ordering. Z3 checks
+elapsed-time lower bounds separately using the recorded task and shard durations.
+
+The lifecycle model has seven deliberate mutations for unsafe evidence, timeout
+fallback, early success, and successful publication after failure. The
+`scripts/test/pr-fabric-reuse.test.ts` CLI regression replays representative
+Actions API responses through the production output writer.
+`scripts/test/pr-batch-route.test.ts` runs the workflow shell and checks that
+a verifier timeout discards even its partial output and that a failed or
+cancelled validation produces only failed check reports. Report delivery
+during a GitHub outage is outside the model.
+
+`ReleaseStage` keeps the affected development suite intact, excludes the
+simulated owner ceremony from the release job, and requires a passing candidate
+suite on the selected release revision. It also checks that the five check
+publication requests can finish in any order and that each must succeed for the
+reporter to succeed. Z3 computes the longest request as the publication bound
+when the server can process the requests independently.

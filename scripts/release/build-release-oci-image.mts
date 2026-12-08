@@ -283,6 +283,7 @@ function ensureReleaseImageCandidate(
 		revision?: string;
 		skipBuild?: boolean;
 		keepCandidate?: boolean;
+		hostPrepared?: boolean;
 	},
 ): void {
 	const ref = releaseImageCandidateRef(dependencyId);
@@ -418,6 +419,7 @@ export function buildReleaseImage(options: {
 	revision?: string;
 	skipBuild?: boolean;
 	keepCandidate?: boolean;
+	hostPrepared?: boolean;
 }): BuiltReleaseImage {
 	const manifest = loadReleaseOciManifest(root);
 	const image = manifest.images.find((i) => i.id === options.imageId);
@@ -431,7 +433,7 @@ export function buildReleaseImage(options: {
 		process.env.GITHUB_SHA ??
 		"local";
 	const toolchain = resolveToolchainImage(manifest, image.id);
-	ensureReleaseBuildHost();
+	if (!options.hostPrepared) ensureReleaseBuildHost();
 	const staging = releaseOciStagingLocation(image.id, { root });
 	recordStoreStaging(image.id, staging);
 	let sdkArtifactsDir: string | undefined;
@@ -771,8 +773,17 @@ export function assertReleaseOciBlobsFit(
 }
 
 function main(): void {
+	if (process.argv.length === 3 && process.argv[2] === "--prepare-host") {
+		ensureReleaseBuildHost();
+		return;
+	}
 	const [imageId, ...flags] = process.argv.slice(2);
-	const allowedFlags = ["--skip-build", "--keep-candidate", "--cleanup-only"];
+	const allowedFlags = [
+		"--skip-build",
+		"--keep-candidate",
+		"--cleanup-only",
+		"--host-prepared",
+	];
 	const cleanupOnly = flags.includes("--cleanup-only");
 	if (
 		!imageId ||
@@ -780,7 +791,7 @@ function main(): void {
 		(cleanupOnly && flags.length !== 1)
 	) {
 		console.error(
-			"usage: node scripts/release/build-release-oci-image.mts <image-id> [--skip-build] [--keep-candidate | --cleanup-only]",
+			"usage: node scripts/release/build-release-oci-image.mts <image-id> [--skip-build] [--keep-candidate | --cleanup-only] [--host-prepared], or --prepare-host",
 		);
 		process.exit(2);
 	}
@@ -796,6 +807,7 @@ function main(): void {
 		imageId,
 		skipBuild: flags.includes("--skip-build"),
 		keepCandidate: flags.includes("--keep-candidate"),
+		hostPrepared: flags.includes("--host-prepared"),
 	});
 	console.log(`built ${localTag} (${ghcrRepo})`);
 }

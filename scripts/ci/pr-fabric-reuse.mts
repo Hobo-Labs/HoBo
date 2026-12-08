@@ -153,8 +153,16 @@ const TESTED_ARTIFACT_NAME = new RegExp(
 	`^${PR_FABRIC_TESTED_ARTIFACT}-([0-9a-f]{40})-([0-9a-f]{40})$`,
 	"u",
 );
-export const LANE_CHECKPOINT_NAME =
-	/^pr-fabric-lanes-v1-([0-9a-f]{40})-([0-9a-f]{64})-([0-9])([0-9])([0-9])$/u;
+const LANE_CHECKPOINT_NAME =
+	/^pr-fabric-lanes-v([12])-([0-9a-f]{40})-([0-9a-f]{64})-([0-9]{3,4})$/u;
+
+export function parseLaneCheckpointName(name: string) {
+	const match = LANE_CHECKPOINT_NAME.exec(name);
+	if (!match?.[2] || !match[3] || !match[4]) return undefined;
+	const [, version, commit, binding, counts] = match;
+	if (counts.length !== (version === "1" ? 3 : 4)) return undefined;
+	return { commit, binding, counts };
+}
 
 function routeJobSucceeded(jobs: readonly RunJob[] | undefined): boolean {
 	return (
@@ -306,6 +314,7 @@ export async function decideProvenTreeDelta(
 		repository: string;
 		workflowBasename: string;
 		baseSha: string;
+		checkedOutTree?: string;
 		reads: ProvenTreeReads;
 	}>,
 ): Promise<ProvenTreeDecision> {
@@ -319,6 +328,8 @@ export async function decideProvenTreeDelta(
 	if (!entry) return refuse("the merge-queue branch is not readable");
 	if ((lower(input.baseSha) ?? "") !== entry.base)
 		return refuse("the branch's base does not match the event");
+	if (input.checkedOutTree !== undefined && !SHA.test(input.checkedOutTree))
+		return refuse("the checkout tree is not known");
 	const pull = await input.reads.pull(entry.number);
 	if (pull === undefined || pull.number !== entry.number)
 		return refuse(`pull request ${entry.number} could not be read`);
@@ -352,6 +363,8 @@ export async function decideProvenTreeDelta(
 			.find((match) => match !== null);
 		if (!recorded?.[1] || !recorded[2]) continue;
 		const [, proven, tree] = recorded;
+		if (input.checkedOutTree !== undefined && input.checkedOutTree !== tree)
+			continue;
 		const commit = await input.reads.commit(proven);
 		if (commit === undefined)
 			return (
@@ -371,7 +384,8 @@ export async function decideProvenTreeDelta(
 		const tested = parents[0] ?? "";
 		if (!SHA.test(tested))
 			return verifiedTree ?? refuse("the tested commit's base is not known");
-		const contained = await input.reads.contains(tested, entry.base);
+		const contained =
+			tested === entry.base || (await input.reads.contains(tested, entry.base));
 		if (contained === undefined)
 			return (
 				verifiedTree ??
@@ -385,7 +399,7 @@ export async function decideProvenTreeDelta(
 		const checkpoints = artifacts.filter(
 			(artifact) =>
 				artifact.expired !== true &&
-				LANE_CHECKPOINT_NAME.exec(artifact.name ?? "")?.[1] === proven,
+				parseLaneCheckpointName(artifact.name ?? "")?.commit === proven,
 		);
 		const verified = {
 			proven: true,
@@ -901,8 +915,8 @@ export async function main(
 		token: env.GITHUB_TOKEN?.trim() ?? "",
 		fetch: ((url, init) => globalThis.fetch(url, init)) satisfies FetchJson,
 	};
-	const readProvenTree = () =>
-		decideProvenTreeDelta({
+	const readProvenTree = () => {
+		const inputs = {
 			eventName,
 			ref,
 			enabled,
@@ -910,7 +924,12 @@ export async function main(
 			workflowBasename,
 			baseSha,
 			reads: provenTreeReads({ ...evidence, repository, workflowBasename }),
-		});
+		};
+		const checkedOutTree = env.HOBO_CHECKPOINT_HEAD_TREE;
+		if (provenOnly && checkedOutTree !== undefined)
+			return decideProvenTreeDelta({ ...inputs, checkedOutTree });
+		return decideProvenTreeDelta(inputs);
+	};
 	if (provenOnly) {
 		const proven = await readProvenTree();
 		logProvenTree(proven);
