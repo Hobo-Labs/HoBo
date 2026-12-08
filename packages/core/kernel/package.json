@@ -20,6 +20,14 @@
 			"types": "./dist/cue.d.ts",
 			"default": "./dist/cue.js"
 		},
+		"./envelope": {
+			"types": "./dist/envelope.d.ts",
+			"default": "./dist/envelope.js"
+		},
+		"./eventstore": {
+			"types": "./dist/ports/eventstore.d.ts",
+			"default": "./dist/ports/eventstore.js"
+		},
 		"./json": {
 			"types": "./dist/json.d.ts",
 			"default": "./dist/json.js"

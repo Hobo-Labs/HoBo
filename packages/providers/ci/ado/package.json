@@ -31,6 +31,7 @@
     "@bufbuild/protobuf": "2.12.1",
     "@hobo/ci-core": "workspace:*",
     "@hobo/core": "workspace:*",
+    "@hobo/data-node-sqlite": "workspace:*",
     "yaml": "2.9.0"
   },
   "devDependencies": {

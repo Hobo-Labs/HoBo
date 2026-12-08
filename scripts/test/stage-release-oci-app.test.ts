@@ -126,7 +126,11 @@ describe("release OCI app staging", () => {
 	it.each([
 		["hobo-codegen", ["dist/cli.js"], ["@bufbuild/protoc-gen-es"]],
 		["hobo-ci-serve", ["dist/main.js"], undefined],
-		["hobo-cli", ["dist/bin/hobo.js", "dist/bin/hobo-mcp.js"], undefined],
+		[
+			"hobo-cli",
+			["dist/bin/hobo-launcher.js", "dist/bin/hobo.js", "dist/bin/hobo-mcp.js"],
+			undefined,
+		],
 	])("bundles %s from its entry points", (imageId, entries, runtime) => {
 		const spec = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
 			([id]) => id === imageId,
@@ -658,6 +662,7 @@ describe("release OCI app staging", () => {
 	it("builds every allowlisted SDK package", () => {
 		expect(SDK_PACKAGES).toEqual([
 			"@hobo/core",
+			"@hobo/data-node-sqlite",
 			"@hobo/policy",
 			"@hobo/manifest-bindings",
 			"@hobo/secrets-locators",

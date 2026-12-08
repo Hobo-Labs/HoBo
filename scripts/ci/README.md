@@ -34,6 +34,9 @@ The routing-name guard (`scripts/test/routing-name-guard.test.ts`) scans
 and `packages/fleet*` directories.
 The Alchemy Rivet queue and bindle messaging live fixtures register their
 `@hobo/runtime-core` and `@hobo/runtime-rivet` reaches there.
+`rivet-http-wit-queue-live.test.ts` builds its queue component with the WIT
+sources and tools under `packages/runtime/wit`, so it registers
+`@hobo/runtime-wit#build`.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the
@@ -55,9 +58,9 @@ workflow carries `github.event_name != 'pull_request' || github.event.pull_reque
 (for example `pr-gate` in `hobo-ci.yml`) run only when the pull request is not a
 draft; their scripts fail closed if prerequisites were skipped without an
 attestation or merge-group PR Fabric reuse. A ready pull request whose gates are
-all green may enter the merge queue; any required failure sends the pull request
-back to draft for in-place fixes, then it is marked ready for review again to
-re-run CI. `decidePrFabricReuse` treats a green workflow conclusion without an
+all green lands (through the admin bypass while the merge queue or the runners are
+broken); a required failure is fixed in place by a push to the same branch, which
+re-runs CI, and the pull request stays ready. `decidePrFabricReuse` treats a green workflow conclusion without an
 executed route job or `pr-fabric-tested` artifact as non-reuseable evidence.
 Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 `scripts/test/pr-fabric-reuse.test.ts`, `scripts/test/merge-group-gate.test.ts`.

@@ -14,6 +14,7 @@ import { onTestFinished, test } from "vitest";
 import {
 	gateRelayIf,
 	gateRelayRunsOn,
+	HOSTED_RELAY_LABELS,
 	lintActionsRepository,
 	relayIf,
 	relayRunsOn,
@@ -374,7 +375,9 @@ function relayed(
 	id: string,
 	condition: string,
 	steps: string,
-	request = "os: linux",
+	request = HOSTED_RELAY_LABELS.map(
+		([provider, label]) => `${provider}: ${label}`,
+	).join("\n      "),
 ): string {
 	const relay = `relay-${id}`;
 	return `  ${relay}:
@@ -483,6 +486,13 @@ jobs:
 	);
 });
 
+function withBlock(lines: readonly string[]): RegExp {
+	const escaped = lines.map(
+		(line) => ` {6}${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+	);
+	return new RegExp(`^ {4}with:\\n${escaped.join("\\n")}\\n?$`, "m");
+}
+
 test("every CI and release job runs on the runner its own pinned relay chose", async () => {
 	for (const file of [
 		"hobo-ci.yml",
@@ -528,8 +538,19 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				assert.match(
 					block,
 					file === "lane-bucket.yml"
-						? /^ {4}with:\n {6}os: \$\{\{ inputs\.relay-os \}\}\n {6}github: \$\{\{ inputs\.relay-github \}\}\n?$/m
-						: /^ {4}with:\n {6}(?:os: linux|github: ubuntu-latest)\n?$/m,
+						? withBlock([
+								...HOSTED_RELAY_LABELS.filter(
+									([provider]) => provider !== "github",
+								).map(
+									([provider, label]) =>
+										`${provider}: \${{ inputs.relay-os && '${label}' || '' }}`,
+								),
+								"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
+							])
+						: new RegExp(
+								`${withBlock(HOSTED_RELAY_LABELS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
+								"m",
+							),
 					at,
 				);
 				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
