@@ -184,6 +184,34 @@ describe("ci-lanes planning", () => {
 		);
 	});
 
+	it("keeps browser and Docker lanes together without moving unrelated lanes to the hosted pool", () => {
+		const result = plan({
+			lanes: [
+				lane("browser", { needs: { browser: true } }),
+				lane("engine", { needs: { docker: true } }),
+				lane("plain"),
+			],
+			event: "pull_request",
+			changed: ["x"],
+			attestedJobs: [],
+			scope: always,
+			targetSeconds: 600,
+			maxBuckets: 2,
+			cpus: 2,
+		});
+		const hosted = result.buckets.find((bucket) =>
+			bucket.lanes.includes("browser"),
+		);
+		assert.ok(hosted);
+		assert.ok(hosted.lanes.includes("engine"));
+		assert.ok(!hosted.lanes.includes("plain"));
+		assert.deepEqual(hosted.relay, { github: "ubuntu-latest" });
+		assert.deepEqual(
+			result.buckets.find((bucket) => bucket.lanes === "plain")?.relay,
+			{ os: "linux" },
+		);
+	});
+
 	it("asks a GitHub-hosted relay for every bucket with a Docker lane and a Linux relay for the rest", () => {
 		const result = plan({
 			lanes: [
@@ -223,6 +251,31 @@ describe("ci-lanes planning", () => {
 		assert.deepEqual(
 			mixed.buckets.map((b) => [b.lanes, b.relay]),
 			[["engine,plain", { github: "ubuntu-latest" }]],
+		);
+	});
+
+	it("keeps Docker-free work eligible for non-GitHub providers when the same lanes would fit in one hosted bucket", () => {
+		const result = plan({
+			lanes: [
+				lane("image", { seconds: 180, needs: { docker: true } }),
+				lane("validate", { seconds: 105 }),
+				lane("scripts", { seconds: 90 }),
+				lane("aws-emulator", { seconds: 70, needs: { docker: true } }),
+			],
+			event: "pull_request",
+			changed: ["x"],
+			attestedJobs: [],
+			scope: always,
+			targetSeconds: 240,
+			maxBuckets: 2,
+			cpus: 2,
+		});
+		assert.deepEqual(
+			result.buckets.map((bucket) => [bucket.lanes, bucket.relay]),
+			[
+				["image,aws-emulator", { github: "ubuntu-latest" }],
+				["validate,scripts", { os: "linux" }],
+			],
 		);
 	});
 

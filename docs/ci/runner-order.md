@@ -163,14 +163,16 @@ aws-emulator:
   and `lane` are one pair, and `hobo-ci.yml`'s `lanes` job calls it once
   per planned bucket. The bucket's `relay` field from
   `scripts/ci/ci-lanes.mts` fills the relay's `os` or `github` input:
-  `github: ubuntu-latest` for a bucket with a Docker lane, `os: linux` for
+  `github: ubuntu-latest` for a bucket with a Docker or browser lane, `os: linux` for
   the rest, with `github: ubuntu-latest` as the fallback.
 - The pool probes in `fleet-probe.yml` and the probe job in
   `provider-ledger.yml` are the exception: each asks for the pool label it
   probes, because the job exists only to show that pool picks jobs up. Their
-  other jobs, the ledger, the local-box gate, `reroute` in
-  `merge-queue-reaper.yml` and `routing-slip-probe` in `ci-health.yml`, run on
-  relays like every other job.
+  other jobs, the ledger, the local-box gate and `routing-slip-probe` in
+  `ci-health.yml`, use the dashboard's runner order.
+- The orphan cleanup and stranded-run sweep in `merge-queue-reaper.yml` request
+  only GitHub-hosted `ubuntu-latest` through their relays. This lets them
+  cancel or reroute jobs when a third-party runner pool stops taking jobs.
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit
   (`.ci-trusted`), so its sparse checkout still lists every file the base's
