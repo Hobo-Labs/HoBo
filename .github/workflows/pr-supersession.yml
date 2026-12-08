@@ -31,6 +31,7 @@ jobs:
       starsling: starsling-ubuntu-24.04-2
       latchkey: latchkey-small
       groundbox: groundbox-2vcpu
+      github: ubuntu-latest
 
   supersession:
     name: Close superseded pull requests
