@@ -1,0 +1,172 @@
+---
+name: ci-change
+description: Use before changing HoBo's GitHub Actions workflows, CI lanes, runner routing, RelayRunner relays, caches or CI images, when a CI run is slow, queued, cancelled or red, and when landing a pull request. Covers where a new check goes, how lanes are sized and selected, which tests pin each workflow, how runners are chosen, how to read and fix a failed run, and how pull requests get to main. Applies to every agent harness.
+---
+
+# Changing CI and landing work
+
+HoBo's CI target is a typical change finishing in at most five routed jobs of
+at most ten minutes each, without dropping any check. A typical change gets
+three: route, one lane bucket, the gate. Every rule below protects that budget
+or the routing engine, which is the product.
+
+## 1. A new or changed check is a lane, not a job
+
+Pull-request and merge-group checks run only from `hobo-ci.yml`. Other workflows
+keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
+
+- Add `scripts/ci/lanes/<id>.sh` and `<id>.json`, and an optional
+  `<id>.scope.sh`. The planner `scripts/ci/ci-lanes.mts` packs lanes first-fit
+  into buckets of at most 480 s (ten minutes less setup), up to 16 buckets.
+- `<id>.scope.sh` runs with Node and no `node_modules`. It exits 78 when the
+  change does not need the lane, and may print `shards=[…]`.
+- A lane script never repeats checkout, preflight, the turbo cache, the pnpm
+  store or install, and never touches git state, `$GITHUB_OUTPUT` or
+  `$GITHUB_ENV`. Each lane gets its own `LANE_TMP` and `LANE_ARTIFACTS`; temp
+  files go there, never to a shared `/tmp` path that parallel lanes race on.
+- Set `seconds` to the p75 of the replaced job's recent successful runs, minus
+  checkout, preflight, store restore and install, read through the Actions API.
+  Name those runs in `notes`.
+- A lane whose own work passes 480 s is split into shards, never trimmed and
+  never given a longer timeout. Existing examples: state-machine verification
+  ×3, pricing-gate ×3, pricing-models ×2, release-contract ×2.
+- A lane needing more than read permissions is marked `privileged` and runs
+  in the one privileged job; do not widen the standard buckets.
+- Required gates use `!cancelled()`, not `always()`. Otherwise a cancelled run
+  leaves its gate queued on a relay label and blocks the concurrency group.
+- Select work, do not run everything: scripts tests through
+  `scripts/ci/scripts-test-selection.mts`, verify skills through
+  `scripts/ci/state-machine-scope.mts`, workspaces through
+  `scripts/ci/affected-lanes.mts`. A shared input (root `package.json`, the
+  lockfile, `pnpm-workspace.yaml`, root tsconfig, `turbo.json`, `mise.toml`,
+  lane files) is allowed to run everything; nothing else is.
+- Never duplicate a check across workflows. #3588 removed a second copy of the
+  release-integration shards on pull requests (five jobs).
+
+## 2. Workflow edits: update the tests that pin them first
+
+Before touching `.github/workflows/*` or `.github/actions/*`, `git grep` the
+file name under `scripts/test/` and `test/` and run every test that reads it,
+on the unmodified tree and on yours, so environment failures are not mistaken
+for real ones. Known pins:
+
+- `scripts/test/attested-jobs.test.ts` holds each locally attested job
+  (`scripts/ci/attested-jobs.json`) to its `hobo-ci.yml` job step for step,
+  and to the lanes that name it.
+- `scripts/test/s0-checkout-cone.test.ts` pins the sparse checkout cone in
+  `scripts/ci/checkout-cone.mts`, `.github/actions/hobo-checkout/action.yml`
+  and `hobo-ci.yml`.
+- `workflow-job-timeouts.test.ts` (`LONG_JOB_TIMEOUTS`),
+  `release-integration-job.test.ts` (`LINUX_RELAY_INPUTS`),
+  `merge-queue-reaper.test.ts`, `provider-ledger.test.ts`,
+  `lint-actions-runner.test.ts`, `draft-pull-request-workflows.test.ts`,
+  `merge-group-label-capture.test.ts`, `merge-group-gate.test.ts`,
+  `deps-image-scope.test.ts`, `test/actions-policy.test.ts`.
+- `pnpm run actions:lint` checks relay pairs, pinned `uses`, permissions,
+  `deps-layer` steps and class labels.
+- `actions-lock.yml` changes need `actions.lock` refreshed.
+
+`docs:freshness` wants a documentation line beside code. For CI that is usually
+`docs/ci/lanes.md` or `docs/ci/runner-order.md`.
+
+## 3. Runners: describe needs, never providers
+
+- Every job picks its runner through a `relay-<job>` job
+  (`relayrunner/actions/.github/workflows/relay.yml`, pinned, `permissions:
+  {}`) and `runs-on: needs.relay-<job>.outputs.runner`. Read
+  https://relayrunner.dev/docs/get-started/overview before changing a relay.
+- A relay asks for `os: linux` with `github: ubuntu-latest` as the fallback.
+  Jobs that need Docker or npm OIDC ask for `github: ubuntu-latest` alone. The
+  merge-queue reaper and stranded-run reroute ask only for
+  `github: ubuntu-latest`, so recovery runs even when the relay providers are
+  stuck.
+- Never name provider labels (`blacksmith:`, `depot:`, …) in a workflow, and
+  never add labels to "fix" capacity. Provider order, spend caps and exclusions
+  live in the RelayRunner dashboard. #3654 pinned five providers; once they hit
+  their caps every job queued on GitHub-hosted runners (#3681 fixed it).
+- Never name fleet labels or `github.event_name` in `runs-on`; the route
+  runtime emits the class label.
+- Every provider in `.hobo/ci.json` stays enabled and routable, spending only
+  prepaid credit. Disabling a provider is a regression.
+- Never delete the routing engine: `route-runner.mts`, `pool-routing.mts`,
+  `runner-routing.mts`, `reroute-stranded.mts`, `provider-ledger.mts`,
+  `routing-slip-probe.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
+  skill, `fleet-probe.yml`, `provider-ledger.yml`, the reaper's `reroute` job
+  and ci-health's `routing-slip-probe` job. Relay work changes only `runs-on`,
+  `needs` and `if`, even when no workflow calls the engine.
+- Measure routing changes with `scripts/ci/routing-replay.mts` against
+  recorded history; do not assert them.
+- Never rely on `schedule` for anything time-critical (GitHub started 2 of 288
+  five-minute runs in a day); trigger from `workflow_run` or dispatch.
+
+## 4. Builds, caches and images
+
+- One compiler pass: `pnpm run build` runs a single `tsrs -b` over the
+  workspace. Never build another package from a package script
+  (`pnpm run standards:check` refuses it); turbo owns the graph and the cache.
+- Builds emit no source maps, and the local turbo cache is bounded
+  (`cacheMaxAge`, `cacheMaxSize` in `turbo.json`).
+- Tools come from `mise.toml` and `mise.lock` and are baked into the worker
+  image. Do not add a language runtime for one tool. Canonicalize `mise.lock`
+  with the CI mise version
+  (`packages/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt`).
+  After a local hook run, `git checkout -- mise.lock` if the container's mise
+  rewrote it.
+- System packages for runners come from one list,
+  `packages/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt`,
+  which the worker image installs and the hosted-runner preflight reads
+  (#3688). Fix a missing library there, not in a provider dashboard.
+- Release images are assembled without `docker build` where possible. Never
+  pull the CI worker image in a build job.
+
+## 5. A run is slow, queued, cancelled or red
+
+Fix CI failures in the repository (workflows, lanes, images, preflight), never
+by handing the owner dashboard work, and fix every failure you find, including
+ones already on `main`.
+
+1. Act on the pull request's current head only. Failures on a superseded head,
+   including the gate and its mirror checks after a newer push cancelled the
+   lanes, are not real.
+2. For a slow run, compare queue wait with run time per runner label before
+   blaming capacity.
+3. For a failed job, read the runner name first. `relayrunner-move-*` jobs with
+   zero steps are RelayRunner moving a stuck job; `hobo-local-*` is the box's
+   pool. Lane results are in the `lanes-<bucket>` artifacts
+   (`results-*.json`). Reproduce a shard locally with `LANE_SHARD` and
+   `LANE_SHARDS` (zero-based) and `EVENT_NAME=pull_request`, under Node 24
+   (`mise exec`), with the cloud proxy's GitHub token variables removed from
+   the environment (tests that read them fail on its placeholder value).
+4. Re-run an infrastructure failure once per run attempt, after the run
+   completes (a running run answers 403). A route that keeps a dead pool needs
+   a full run re-run, not "re-run failed jobs", which reuses the old route.
+5. Cancel stale runs that hold the concurrency slot.
+
+## 6. Landing pull requests
+
+- Mark a pull request ready as soon as its local review and checks pass; draft
+  pull requests run no CI. Never convert a ready pull request back to draft:
+  sessions share the owner's account, so it looks like the owner's action and
+  stops CI. Treat a draft that you did not create the same way: decide from the
+  evidence and mark it ready.
+- Fix a red pull request in place on its branch. Never open a replacement pull
+  request, and never close one after landing it.
+- Before landing several pull requests, run `git merge-tree` pairwise and
+  against `main`, and resolve conflicts on the branches first.
+- Merge `origin/main` into a branch only when it is behind something it needs;
+  every push restarts CI. Merge with `git merge --no-commit` and then commit, so
+  the pre-commit hook runs. Take `main`'s `pnpm-lock.yaml` and run
+  `pnpm install --lockfile-only`, then check `--frozen-lockfile`; never let git
+  merge the lockfile as text.
+- Commit with `git commit -s` (DCO) under the agent's own identity. Never use
+  `--no-verify` or `HOBO_SKIP_HOOKS`, and never force-push or rebase someone
+  else's branch.
+- Land through the Repository-admin bypass whenever the merge queue or the
+  runners are broken, and always for a fix to CI or the queue itself:
+  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=squash -f sha=<head>`.
+  This is a standing permission; do not ask. Never land a fix through the
+  pipeline it repairs.
+- Run `pnpm --filter <pkg> run lint` for every changed package before landing
+  directly; the hook runs tests, not every package's lint.
+- Keep working while pull requests run CI: stack the next change on a new
+  branch. Report merges, not CI progress; when nothing merged, say nothing.
