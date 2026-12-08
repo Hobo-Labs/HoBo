@@ -16,6 +16,14 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./envelope": {
+			"types": "./dist/envelope.d.ts",
+			"default": "./dist/envelope.js"
+		},
+		"./eventstore": {
+			"types": "./dist/ports/eventstore.d.ts",
+			"default": "./dist/ports/eventstore.js"
+		},
 		"./json": {
 			"types": "./dist/json.d.ts",
 			"default": "./dist/json.js"
