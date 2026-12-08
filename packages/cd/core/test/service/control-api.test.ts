@@ -1,9 +1,15 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-chained-type-assertions, anti-slop/no-unknown-returns -- SAFETY: tests read controlled JSON envelopes and swap one fake method in place. */
 // WP12 read API over the CD ports: every route, query parsing, refusals with
 // remediation, feed fall-through, and the SSE stream resuming by Last-Event-ID.
+import { create } from "@bufbuild/protobuf";
 import { PersistenceUnavailableError } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-import { CD_EVENTS } from "../../src/events.js";
+import {
+	ArtifactKind,
+	FreightManifestRecordSchema,
+	FreightRecordSchema,
+} from "../../src/_generated/cd_pb.js";
+import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import type { FeedRequest } from "../../src/ports.js";
 import { CD_API_METRICS, createCdControlApi } from "../../src/service/index.js";
 import { get, json, setupApi, text } from "./harness.js";
@@ -81,6 +87,110 @@ describe("CD read API — routes", () => {
 				a === "brave-otter" ? cd.state.freight[0] : undefined;
 		const res = await api.handle(get("/v1/cd/freight/brave-otter"), signal());
 		expect(res.status).toBe(200);
+	});
+
+	it("projects cross-class custody without returning locators or actor details", async () => {
+		const { cd, state, store } = setupApi();
+		const base = state.freight[0];
+		if (base === undefined) throw new Error("missing Freight fixture");
+		const digests = ["1", "2", "3", "4", "5"].map(
+			(value) => `sha256:${value.repeat(64)}`,
+		);
+		const [bundle, wasm, image, pack, evidence] = digests;
+		const replacement = `sha256:${"6".repeat(64)}`;
+		base.manifest = create(FreightManifestRecordSchema, {
+			bindle: "shop",
+			artifacts: [
+				{
+					digest: bundle,
+					kind: ArtifactKind.FUNCTION_BUNDLE,
+					coordinate: "store://private/bundle",
+				},
+				{ digest: wasm, kind: ArtifactKind.WASM_COMPONENT },
+				{
+					digest: image,
+					kind: ArtifactKind.OCI_IMAGE,
+					coordinate: "https://registry.invalid/private/image",
+				},
+				{
+					digest: pack,
+					kind: ArtifactKind.PACKAGE,
+					mediaType: "application/vnd.hobo.pack-manifest.v1+json",
+				},
+			],
+			provenance: [
+				{
+					statementDigest: evidence,
+					subjectDigests: [bundle ?? ""],
+					signerIdentity: "private-signer",
+				},
+			],
+		});
+		const next = create(FreightRecordSchema, {
+			freightId: replacement,
+			manifest: {
+				bindle: "shop",
+				labels: { "hobo.cd/replaces-freight": FREIGHT_ID },
+			},
+		});
+		state.freight.push(next);
+		cd.freight.list = async (query) =>
+			query?.labels?.["hobo.cd/replaces-freight"] === FREIGHT_ID ? [next] : [];
+		const artifacts = {
+			...cd.artifacts,
+			has: async (digest: string) => digest === bundle,
+		};
+		const api = createCdControlApi({
+			cd: { ...cd, artifacts },
+			store,
+			tenant: "t1",
+			now: Date.now,
+		});
+		const path = `/v1/cd/freight/${FREIGHT_ID}/custody`;
+		store.push(CD_STREAMS.artifact(bundle ?? ""), CD_EVENTS.ArtifactStored, {
+			backend: "private-bucket",
+		});
+		const response = await api.handle(get(path), signal());
+		const initial = (await json(response)).value;
+		expect(initial.replacementFreightIds).toEqual([replacement]);
+		expect(initial.artifacts).toEqual([
+			{
+				digest: bundle,
+				kinds: ["FUNCTION_BUNDLE"],
+				disposition: "retained",
+				bytesAvailable: true,
+				journaled: true,
+				provenanceDigests: [evidence],
+			},
+			...[
+				[wasm, ["WASM_COMPONENT"]],
+				[image, ["OCI_IMAGE"]],
+				[pack, ["PACK", "PACKAGE"]],
+				[evidence, ["RELEASE_EVIDENCE"]],
+			].map(([digest, kinds]) => ({
+				digest,
+				kinds,
+				disposition: "unavailable",
+				bytesAvailable: false,
+				journaled: false,
+				provenanceDigests: [],
+			})),
+		]);
+		expect(await text(response)).not.toMatch(/private|service:ci/);
+		store.push(CD_STREAMS.freight(FREIGHT_ID), CD_EVENTS.FreightRetired, {});
+		expect(
+			(await json(await api.handle(get(path), signal()))).value.artifacts[0]
+				.disposition,
+		).toBe("expired");
+		store.push(CD_STREAMS.freight(FREIGHT_ID), CD_EVENTS.FreightYanked, {});
+		expect(
+			(await json(await api.handle(get(path), signal()))).value.artifacts[0]
+				.disposition,
+		).toBe("withdrawn");
+		const successor = await json(
+			await api.handle(get(`/v1/cd/freight/${replacement}/custody`), signal()),
+		);
+		expect(successor.value.replacesFreightId).toBe(FREIGHT_ID);
 	});
 
 	it("GET /v1/cd/promotions?camp=: filtered and bounded", async () => {
@@ -512,6 +622,7 @@ describe("CD read API — routes", () => {
 				"/v1/cd/failovers",
 				"/v1/cd/fanouts/{id}",
 				"/v1/cd/freight/{id}",
+				"/v1/cd/freight/{id}/custody",
 				"/v1/cd/openapi.json",
 				"/v1/cd/pipelines/{name}",
 				"/v1/cd/placements/{name}/decisions/{id}",

@@ -42,6 +42,15 @@ await service.drain(AbortSignal.timeout(25_000));
   `EventPosition`, `ConditionFilter`, `TaintFilter`, `FailoverState`) once;
   nothing past `routes.ts` re-checks a string.
 
+The support custody endpoint at `GET /v1/cd/freight/{id}/custody` returns
+artifact digests, artifact classes, provenance statement digests, and current
+custody disposition. It uses the artifact journal, bytes store, and Freight
+retirement and yank facts. A retired Freight can still have local bytes.
+Remote artifacts without local bytes report unavailable. Pack manifests use
+`application/vnd.hobo.pack-manifest.v1+json`. An explicit
+`hobo.cd/replaces-freight` label links same-Bindle Freight records by digest.
+Responses omit coordinates, signers, actor identities, and provider details.
+
 ## Tick loop
 
 One tick every `tickIntervalMs` (default `CD_DEFAULTS.serviceTickMs`, 1 s),

@@ -1,5 +1,6 @@
 import type { DurableEventStore } from "@hobo/core";
 import {
+	ArtifactKind,
 	type CampStatusRecord,
 	CampStatusRecordSchema,
 	ComplianceRecordSchema,
@@ -19,12 +20,14 @@ import {
 	ReconcileObservationRecordSchema,
 	SetRecordSchema,
 } from "../_generated/cd_pb.js";
+import { parseDigest } from "../artifacts/digest.js";
 import { CD_EVENTS, CD_STREAMS } from "../events.js";
 import type {
 	CampId,
 	CampTopology,
 	CampView,
 	ContinuousDelivery,
+	Digest,
 	FreightId,
 	Outcome,
 } from "../ports.js";
@@ -47,7 +50,8 @@ export type ViewDeps = Readonly<{
 		| "fanout"
 		| "failover"
 		| "posture"
-	>;
+	> &
+		Partial<Pick<ContinuousDelivery, "artifacts">>;
 	store: DurableStoreReader;
 	topology:
 		| Readonly<{ camp(campId: CampId): Promise<CampTopology | undefined> }>
@@ -158,6 +162,122 @@ async function findFreight(
 ): Promise<FreightRecord | undefined> {
 	const byId = await d.cd.freight.get(idOrAlias as FreightId);
 	return byId ?? (await d.cd.freight.getByAlias(idOrAlias));
+}
+
+const REPLACES_FREIGHT_LABEL = "hobo.cd/replaces-freight";
+
+export async function freightCustody(
+	d: ViewDeps,
+	route: Route<"freightCustody">,
+): Promise<Outcome<WireValue>> {
+	const freight = await findFreight(d, route.idOrAlias);
+	if (!freight)
+		return serviceRefusal(
+			"not-found",
+			"Freight custody record was not found",
+			"freight",
+		);
+	const digest = parseDigest(freight.freightId);
+	if (digest === undefined)
+		return serviceRefusal(
+			"not-found",
+			"Freight custody record was not found",
+			"freight",
+		);
+	let withdrawn = false;
+	let expired = false;
+	for await (const event of d.store.read(CD_STREAMS.freight(digest))) {
+		if (event.type === CD_EVENTS.FreightYanked) withdrawn = true;
+		if (event.type === CD_EVENTS.FreightRetired) expired = true;
+	}
+
+	const manifest = freight.manifest;
+	const provenance = manifest?.provenance ?? [];
+	const subjects = new Map<Digest, Set<string>>();
+	const addSubject = (value: string, kind: string) => {
+		const artifactDigest = parseDigest(value);
+		if (artifactDigest === undefined) return;
+		const kinds = subjects.get(artifactDigest) ?? new Set<string>();
+		kinds.add(kind);
+		subjects.set(artifactDigest, kinds);
+	};
+	for (const artifact of manifest?.artifacts ?? []) {
+		addSubject(artifact.digest, ArtifactKind[artifact.kind] ?? "UNSPECIFIED");
+		if (artifact.mediaType === "application/vnd.hobo.pack-manifest.v1+json")
+			addSubject(artifact.digest, "PACK");
+	}
+	for (const evidence of provenance)
+		addSubject(evidence.statementDigest, "RELEASE_EVIDENCE");
+	const artifacts = [];
+	for (const [artifactDigest, kinds] of subjects) {
+		let journaled = false;
+		for await (const event of d.store.read(
+			CD_STREAMS.artifact(artifactDigest),
+		)) {
+			if (event.type === CD_EVENTS.ArtifactStored) journaled = true;
+			if (event.type === CD_EVENTS.ArtifactDeleted) journaled = false;
+		}
+		const present = await d.cd.artifacts
+			?.has(artifactDigest)
+			.catch(() => false);
+		artifacts.push({
+			digest: artifactDigest,
+			kinds: [...kinds].sort(),
+			disposition: withdrawn
+				? "withdrawn"
+				: expired
+					? "expired"
+					: present
+						? "retained"
+						: "unavailable",
+			bytesAvailable: present === true,
+			journaled,
+			provenanceDigests: [
+				...new Set(
+					provenance
+						.filter((evidence) =>
+							evidence.subjectDigests.includes(artifactDigest),
+						)
+						.map((evidence) => parseDigest(evidence.statementDigest))
+						.filter((value) => value !== undefined),
+				),
+			].sort(),
+		});
+	}
+
+	const previousId = parseDigest(
+		manifest?.labels[REPLACES_FREIGHT_LABEL] ?? "",
+	);
+	const previous =
+		previousId === undefined || previousId === digest
+			? undefined
+			: await findFreight(d, previousId);
+	const successors =
+		manifest === undefined
+			? []
+			: await d.cd.freight.list({
+					bindle: manifest.bindle,
+					labels: { [REPLACES_FREIGHT_LABEL]: digest },
+					limit: 100,
+				});
+	const replacementFreightIds = successors
+		.map((entry) => parseDigest(entry.freightId))
+		.filter((value) => value !== undefined && value !== digest)
+		.sort();
+	return {
+		ok: true,
+		value: {
+			freightId: digest,
+			withdrawn,
+			expired,
+			replacesFreightId:
+				previous?.manifest && previous.manifest.bindle === manifest?.bindle
+					? previousId
+					: undefined,
+			replacementFreightIds,
+			artifacts,
+		},
+	};
 }
 
 export async function freightTimeline(

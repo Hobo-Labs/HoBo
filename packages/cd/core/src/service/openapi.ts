@@ -45,6 +45,7 @@ type CdApiSchemaName =
 	| "PipelineView"
 	| "TimelineEntry"
 	| "FreightTimeline"
+	| "FreightCustody"
 	| "PromotionList"
 	| "CampStatusView"
 	| "CampTopology"
@@ -107,6 +108,45 @@ export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 			camps: strings,
 			timeline: arrayOf(ref("TimelineEntry")),
 		}),
+		FreightCustody: obj(
+			[
+				"freightId",
+				"withdrawn",
+				"expired",
+				"replacementFreightIds",
+				"artifacts",
+			],
+			{
+				freightId: str,
+				withdrawn: bool,
+				expired: bool,
+				replacesFreightId: str,
+				replacementFreightIds: strings,
+				artifacts: arrayOf(
+					obj(
+						[
+							"digest",
+							"kinds",
+							"disposition",
+							"bytesAvailable",
+							"journaled",
+							"provenanceDigests",
+						],
+						{
+							digest: str,
+							kinds: strings,
+							disposition: {
+								type: "string",
+								enum: ["retained", "expired", "unavailable", "withdrawn"],
+							},
+							bytesAvailable: bool,
+							journaled: bool,
+							provenanceDigests: strings,
+						},
+					),
+				),
+			},
+		),
 		PromotionList: obj(["promotions"], {
 			promotions: arrayOf(record("PromotionRecord", ["promotionId"])),
 		}),
@@ -258,6 +298,12 @@ export function cdOpenApi(): CdOpenApiDocument {
 			"/v1/cd/freight/{id}": getOperation(
 				"Freight timeline across Camps",
 				"FreightTimeline",
+				[pathParam("id", "Freight id (sha256:…) or alias")],
+				true,
+			),
+			"/v1/cd/freight/{id}/custody": getOperation(
+				"Support-safe artifact custody and Freight lineage",
+				"FreightCustody",
 				[pathParam("id", "Freight id (sha256:…) or alias")],
 				true,
 			),
