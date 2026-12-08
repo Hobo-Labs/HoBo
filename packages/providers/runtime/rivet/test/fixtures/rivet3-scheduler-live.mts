@@ -177,6 +177,25 @@ for (let attempt = 1; ; attempt++) {
 			throw new Error(
 				`cross-kind conflict missing: ${JSON.stringify(crossKind)}`,
 			);
+		for (const [name, expression] of [
+			["stepped", "*/15 */2 * */2 *"],
+			["bounds", "59 23 * 12 *"],
+		] as const) {
+			const result = await schedulerPort.cron(parseScheduleId(name), {
+				expression,
+			});
+			if (result.tag !== "ok")
+				throw new Error(
+					`native cron ${name} failed: ${JSON.stringify(result)}`,
+				);
+		}
+		const unsupported = await schedulerPort.cron(parseScheduleId("weekday"), {
+			expression: "0 3 * * MON",
+		});
+		if (unsupported.tag !== "denied" || unsupported.val !== "unsupported")
+			throw new Error(
+				`unsupported cron was not denied: ${JSON.stringify(unsupported)}`,
+			);
 		const deadline = Date.now() + 20_000;
 		while (fireCount === 0 && Date.now() < deadline)
 			await new Promise((resolve) => setTimeout(resolve, 100));
