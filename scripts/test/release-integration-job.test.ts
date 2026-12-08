@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "vitest";
-import { HOSTED_RELAY_LABELS } from "../checks/lint-actions.ts";
+import { LINUX_RELAY_INPUTS } from "../checks/lint-actions.ts";
 import {
 	asList,
 	asObject,
@@ -277,7 +277,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 		assert.equal(entry.needs[0], "relay-release-hobo-integration");
 		assert.deepEqual(
 			job(train, "relay-release-hobo-integration").with,
-			Object.fromEntries(HOSTED_RELAY_LABELS),
+			Object.fromEntries(LINUX_RELAY_INPUTS),
 		);
 		assert.equal(entry.timeout, 40);
 		assert.deepEqual(entry.shards, []);

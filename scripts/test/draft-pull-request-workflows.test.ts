@@ -15,8 +15,8 @@ import {
 	draftGateEntryJobs,
 	gateRelayIf,
 	gateRelayRunsOn,
-	HOSTED_RELAY_LABELS,
 	jobLevelIfHasRequiredDraftGate,
+	LINUX_RELAY_INPUTS,
 	type LintActionsResult,
 	lintActionsRepository,
 	normalizeDraftIfExpression,
@@ -58,7 +58,7 @@ function relayedJob({
 	const gate = /\balways\(\)/.test(condition ?? "");
 	const jobIf = gate ? gateRelayIf(relay) : relayIf(relay);
 	const runsOn = gate ? gateRelayRunsOn(relay) : relayRunsOn(relay);
-	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n    with:\n${HOSTED_RELAY_LABELS.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
+	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n    with:\n${LINUX_RELAY_INPUTS.map(([provider, label]) => `      ${provider}: ${label}\n`).join("")}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
 }
 
 const routeSteps =
