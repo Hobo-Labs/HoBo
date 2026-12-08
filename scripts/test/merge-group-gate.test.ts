@@ -55,7 +55,7 @@ function relayed(name: string): string {
 	assert.match(routed, new RegExp(`^ {4}needs: \\[${relay}[,\\]]`, "mu"));
 	for (const line of [
 		gate
-			? `    if: \${{ always() && needs.${relay}.result != 'skipped' }}`
+			? `    if: \${{ !cancelled() && needs.${relay}.result != 'skipped' }}`
 			: `    if: \${{ !cancelled() && needs.${relay}.result == 'success' }}`,
 		gate
 			? `    runs-on: \${{ needs.${relay}.outputs.runner || 'ubuntu-latest' }}`

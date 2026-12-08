@@ -1,6 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { type JsonValue, toJson } from "@bufbuild/protobuf";
 import { ReasonStructuredDetailSchema } from "@hobo/cd-core";
@@ -27,16 +26,6 @@ function cueBinaryOnPath(
 function findCue(): string | undefined {
 	if (process.env.HOBO_CUE_BIN && existsSync(process.env.HOBO_CUE_BIN))
 		return process.env.HOBO_CUE_BIN;
-	let dir = fileURLToPath(new URL(".", import.meta.url));
-	for (let i = 0; i < 12; i++) {
-		const tools = join(dir, ".tools", "cue");
-		if (existsSync(tools))
-			for (const version of readdirSync(tools).sort().reverse()) {
-				const bin = join(tools, version, "cue");
-				if (existsSync(bin)) return bin;
-			}
-		dir = join(dir, "..");
-	}
 	return (
 		cueBinaryOnPath("which", ["cue"]) ??
 		cueBinaryOnPath("mise", ["which", "cue"])

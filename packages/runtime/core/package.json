@@ -99,7 +99,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.bindle-queue-tests.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "tsc --noEmit -p tsconfig.test.json && vitest run",
-		"test:contract:consumer": "vitest run contracts/consumer"
+		"test": "tsc --noEmit -p tsconfig.test.json && vitest run --config ../../../vitest.config.ts",
+		"test:contract:consumer": "vitest run --config ../../../vitest.config.ts contracts/consumer"
 	}
 }

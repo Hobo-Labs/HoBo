@@ -195,9 +195,10 @@ describe("the declaration and the platform configuration agree", () => {
 		);
 		expect(names.length).toBeGreaterThan(0);
 		expect(new Set(names)).toEqual(new Set([RELAY_REPAIR_SCHEDULE.name]));
-		expect(text("data-models/queue.cue")).toContain(
-			`name: "${RELAY_REPAIR_SCHEDULE.name}"`,
-		);
+		const cueNames = [
+			...text("data-models/queue.cue").matchAll(/\bname:\s*"([^"]+)"/gu),
+		].map((match) => match[1]);
+		expect(cueNames).toContain(RELAY_REPAIR_SCHEDULE.name);
 	});
 
 	it("declares the repair schedule every 15 minutes, on the queue", () => {

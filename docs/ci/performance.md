@@ -1033,6 +1033,11 @@ with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects 
 `scripts/test/script-test-runners.test.ts` holds each of those invocations to the runner
 `test:scripts` gives the same file.
 
+`pnpm run test:changed` (`scripts/dev/test-selection.mts`) skips a selected test that sits inside a
+nested package directory that is not a pnpm workspace member, such as `examples/wasp-opensaas/app`,
+and lists it as `skip` in the plan. Such a package has its own manifest, Vitest config and
+dependencies, so the root `vitest.config.ts` cannot load its tests.
+
 GitHub's native `.github/workflows/actions.lock` must be regenerated with
 `gh actions-lock` when verify fails: apply the CI `actions-lock-patch` artifact
 (lanes runs carry it as `artifacts/actions-lock/actions-lock.patch` in the `lanes-<bucket>` artifact)
@@ -1047,7 +1052,10 @@ Some runners (celesto) use umask 002. A test fixture whose file modes or
 directory permissions it asserts, or which a permission check reads, sets
 them explicitly (`chmodSync`, `mkdirSync(..., { mode: 0o700 })`) rather than
 relying on the default umask: `scripts/test/oci-assemble.test.ts` and the
-ceremony explorer under `apps/cli/test/evals/support/` do.
+ceremony explorer under `apps/cli/test/evals/support/` do. `fileSettingsStore`
+in `@hobo/ui-connect` creates the secret-store locator's directories
+owner-only, so the owner write guard and sign-in cache accept them whatever the
+umask.
 
 Hosted Fabric workspace shards pass `save-playwright-cache: true` on
 `matrix.shard == 0` only so parallel shards do not race on a cold Playwright

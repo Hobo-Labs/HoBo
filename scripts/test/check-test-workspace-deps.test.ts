@@ -868,7 +868,7 @@ describe("checkTestWorkspaceDeps", () => {
 		);
 	});
 
-	it("refuses a submodule inside a submodule, naming its path", () => {
+	it("refuses a submodule inside a submodule, naming its path, also from inside a git hook", () => {
 		within(
 			{
 				...base,
@@ -914,14 +914,22 @@ describe("checkTestWorkspaceDeps", () => {
 					"--cacheinfo",
 					`160000,${git(sub, "rev-parse", "HEAD")},external/sub`,
 				);
-				assert.deepEqual(
+				const nested = [
+					"external/sub/vendor/nested: a submodule inside the submodule external/sub, which this check does not model",
+				];
+				const unmodelled = () =>
 					scanTestWorkspaceDeps(dir).unmodelled.map(
 						(item) => `${item.file}: ${item.reason}`,
-					),
-					[
-						"external/sub/vendor/nested: a submodule inside the submodule external/sub, which this check does not model",
-					],
-				);
+					);
+				assert.deepEqual(unmodelled(), nested);
+				const hookIndex = process.env.GIT_INDEX_FILE;
+				process.env.GIT_INDEX_FILE = join(dir, ".git/index");
+				try {
+					assert.deepEqual(unmodelled(), nested);
+				} finally {
+					if (hookIndex === undefined) delete process.env.GIT_INDEX_FILE;
+					else process.env.GIT_INDEX_FILE = hookIndex;
+				}
 			},
 		);
 	});

@@ -21,7 +21,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../../vitest.config.ts"
 	},
 	"dependencies": {
 		"@agentv/core": "4.42.4",
@@ -32,6 +32,6 @@
 		"@hobo/training-pipeline": "workspace:*",
 		"@types/node": "^22.15.3",
 		"typescript": "^6.0.3",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	}
 }

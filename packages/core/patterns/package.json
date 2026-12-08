@@ -30,7 +30,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check src test scripts",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run",
+		"test": "vitest run --config ../../../vitest.config.ts",
 		"eval": "node --import ../../../scripts/lib/ts-loader.mts scripts/run-evals.ts",
 		"build:catalog": "node --import ../../../scripts/lib/ts-loader.mts scripts/build-catalog.ts",
 		"build:index": "node --import ../../../scripts/lib/ts-loader.mts scripts/build-index.ts",

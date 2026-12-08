@@ -1,5 +1,4 @@
 /**
- * Placeholder — do not wrangler-deploy this file with permanent credentials.
  * Module body: `CORS_RELAY_WORKER_MODULE` in ../src/cors-relay-source.ts
  */
 throw new Error(

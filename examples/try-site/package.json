@@ -6,7 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
-		"test": "vitest run",
+		"test": "vitest run --config ../../vitest.config.ts",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check --no-errors-on-unmatched .",
 		"routing:demo": "pnpm -w exec turbo run build --filter=@hobo/yard-aws --filter=@hobo/yard-cloudflare --filter=@hobo/iac-alchemy --filter=@hobo/economics-backend-routing --output-logs=errors-only && node --import ../../scripts/lib/ts-loader.mts budget-route.ts"
@@ -34,6 +34,7 @@
 		"@hobo/yard-cloudflare": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/example-convex-swaghaus": "workspace:*",
 		"@types/node": "^24.13.2",
 		"ws": "8.21.0"
 	}
