@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
 	DURABLE_QUEUE_MAX_LIMITS,
 	durableMessagingOperation,
@@ -8,6 +11,7 @@ import {
 	parseDatasetSchema,
 	upsertMutation,
 } from "@hobo/data-core";
+import { instantiateBindleMessagingStorageAsync } from "@hobo/runtime-core/bindle-storage-component";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
@@ -367,6 +371,58 @@ export const composition = createRivetBindleMessagingApplication({
 		let queueTag = "not-configured";
 		let kvValue = "not-configured";
 		let bucketValue = "not-configured";
+		let componentValue = "not-configured";
+		if (process.env.HOBO_TEST_COMPONENT_DIR) {
+			if (!includeKv || !includeBucket || !includeQueue || !includeTopic)
+				throw new Error("component bindings missing");
+			const directory = process.env.HOBO_TEST_COMPONENT_DIR;
+			const componentBytes = await readFile(join(directory, "component.wasm"));
+			const digest = `sha256:${createHash("sha256").update(componentBytes).digest("hex")}`;
+			if (digest !== process.env.HOBO_TEST_COMPONENT_DIGEST)
+				throw new Error("component digest mismatch");
+			const { instantiate } = await import(
+				pathToFileURL(join(directory, "probe.js")).href
+			);
+			const kvHost = kv.wit("settings");
+			const bucketHost = buckets.wit("assets");
+			const queueHost = queues.queue("jobs");
+			const topicHost = topics.host;
+			const factory = (imports) =>
+				instantiate(
+					async (name) =>
+						WebAssembly.compile(await readFile(join(directory, name))),
+					imports,
+				);
+			const component = {
+				digest,
+				imports: [
+					"hobo:keyvalue/store@0.1.0",
+					"hobo:blobstore/store@0.1.0",
+					"hobo:queue/queue@0.1.0",
+					"hobo:durable-messaging/messaging@0.1.0",
+				],
+				instantiate: factory,
+			};
+			const started = await instantiateBindleMessagingStorageAsync(
+				kvHost,
+				bucketHost,
+				queueHost,
+				topicHost,
+				{
+					component,
+					verify: (candidate, hosts) =>
+						candidate.digest === digest &&
+						candidate.instantiate === factory &&
+						hosts.kv === kvHost &&
+						hosts.bucket === bucketHost &&
+						hosts.queue === queueHost &&
+						hosts.topics === topicHost,
+				},
+			);
+			if (started.status !== "started")
+				throw new Error(`component startup: ${started.status}`);
+			componentValue = await started.value.run();
+		}
 		if (includeBucket) {
 			const store = buckets.wit("assets");
 			const body = new TextEncoder().encode("picture");
@@ -411,6 +467,7 @@ export const composition = createRivetBindleMessagingApplication({
 			record: storedId,
 			kvValue,
 			bucketValue,
+			componentValue,
 			queueTag,
 			tag: topicTag,
 			messageId,

@@ -261,6 +261,7 @@ describe("as the release workflow runs it", () => {
 			"scripts/release/verify-cli-sdk-artifacts.mts",
 			"scripts/release/cli-sdk-acceptance-child.mts",
 			"scripts/release/financial-sdk-acceptance-child.mts",
+			"scripts/release/iac-sdk-acceptance-child.mts",
 			"scripts/release/fixtures/financial-sdk-scenario.json",
 			"scripts/release/bundle-cli-sdk.mts",
 			"scripts/release/bundle-cli-declarations.mts",
