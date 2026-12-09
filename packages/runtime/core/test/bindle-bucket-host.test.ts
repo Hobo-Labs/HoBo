@@ -131,19 +131,21 @@ describe("scoped bucket objects backed by an asynchronous byte store", () => {
 				return "ready";
 			},
 		};
+		vi.useFakeTimers();
 		try {
 			const pending = instantiateBindleBucketAsync(scope.wit, {
 				component,
 				verify: () => true,
 				timeoutMs: 20,
 			});
-			await new Promise((resolve) => setTimeout(resolve, 1));
+			await vi.advanceTimersByTimeAsync(1);
 			expect(
 				await instantiateBindleBucketAsync(scope.wit, {
 					component,
 					verify: () => true,
 				}),
 			).toEqual({ status: "busy" });
+			await vi.advanceTimersByTimeAsync(19);
 			expect(await pending).toEqual({ status: "unknown" });
 			settle({ status: "ok", value: undefined });
 			expect(await dispatched).toEqual({ tag: "unknown", val: undefined });
@@ -159,6 +161,7 @@ describe("scoped bucket objects backed by an asynchronous byte store", () => {
 			).toEqual({ status: "unknown" });
 			expect(port.set).toHaveBeenCalledTimes(1);
 		} finally {
+			vi.useRealTimers();
 			vi.unstubAllGlobals();
 		}
 	});

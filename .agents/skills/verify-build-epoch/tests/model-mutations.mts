@@ -6,7 +6,7 @@ import { runModelCheck } from '../../../../scripts/lib/model-check.mts';
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-build-epoch-model-'));
 try {
   copyFileSync(fileURLToPath(new URL('../models/BuildEpoch.tla', import.meta.url)), path.join(scratch, 'BuildEpoch.tla'));
-  for (const [broken, invariant] of [['RejectNegative', 'NoInvalidBuild'], ['RejectLocal', 'NoInvalidBuild'], ['RejectCalendar', 'NoInvalidBuild'], ['RejectOverflow', 'NoInvalidBuild'], ['PreserveEpoch', 'CorrectToolchainTime']]) {
+  for (const [broken, invariant] of [['RejectNegative', 'OnlyValidAccepted'], ['RejectLocal', 'OnlyValidAccepted'], ['RejectCalendar', 'OnlyValidAccepted'], ['RejectOverflow', 'OnlyValidAccepted'], ['PreserveEpoch', 'CorrectToolchainTime']]) {
     const flags = ['RejectNegative', 'RejectLocal', 'RejectCalendar', 'RejectOverflow', 'PreserveEpoch'].map((name) => `${name} = ${name === broken ? 'FALSE' : 'TRUE'}`).join('\n          ');
     writeFileSync(path.join(scratch, 'Mutant.cfg'), `CONSTANTS ${flags}\nSPECIFICATION Spec\nINVARIANT ${invariant}\n`);
     const result = runModelCheck(['-workers', '1', '-config', 'Mutant.cfg', 'BuildEpoch.tla'], { cwd: scratch });

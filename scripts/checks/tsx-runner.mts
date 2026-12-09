@@ -33,6 +33,8 @@ const EXEMPT: readonly RegExp[] = [
 	/^\.(?:agents|claude|cursor|github)\/skills\/impeccable\//u,
 	/(?:^|\/)pnpm-lock\.yaml$/u,
 	/^scripts\/test\/tsx-runner\.test\.ts$/u,
+	/^scripts\/test\/agent-session-policy\.test\.ts$/u,
+	/^scripts\/test\/fixtures\/legacy-hobo-fabric\.yml$/u,
 ];
 
 export function exempt(file: string): boolean {

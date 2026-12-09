@@ -37,7 +37,11 @@ reserved job. Confirmed execution still takes priority over an unknown status.
 When both runner IDs are present, the IDs must match; runner names are a fallback
 only when an ID is missing. A name-only match can still be ambiguous.
 If a later lookup fails after a queued or unknown match, the result is marked
-incomplete and cannot transfer custody. Fail-closed teardown retains the runner
+incomplete and cannot transfer custody. A runner serving a job from another run
+takes custody of that job and withdraws its reserved job; the lease keeps the
+reserved job's run. When GitHub reports the reserved job itself under another
+run, adoption calls the store's `repinRun`, and a refused re-pin fails the
+adoption. Fail-closed teardown retains the runner
 on an incomplete or failed lookup; the force-stop path can continue after the
 queued grace period. A queued match retains the runner when its binding time,
 current time, or grace value is invalid; this rule also applies to a direct

@@ -18,7 +18,7 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"typecheck": "tsc -p tsconfig.type-tests.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts && tsc --noEmit -p tsconfig.iac-tests.json",
 		"test": "vitest run --config ../../../vitest.config.ts",

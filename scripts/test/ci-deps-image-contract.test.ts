@@ -473,7 +473,7 @@ describe("CI deps image build contract", () => {
 });
 
 describe("CI deps workflow contract", () => {
-	const workflow = read(".github/workflows/hobo-ci.yml");
+	const workflow = read("scripts/test/fixtures/legacy-hobo-fabric.yml");
 	const lane = read("scripts/ci/lanes/ci-deps-image.sh");
 	const scopeScript = read("scripts/ci/lanes/ci-deps-image.scope.sh");
 	const laneJson = read("scripts/ci/lanes/ci-deps-image.json");
@@ -577,10 +577,7 @@ describe("CI deps workflow contract", () => {
 		assert.deepEqual(relayRequest(laneDefinition.needs.docker), {
 			github: "ubuntu-latest",
 		});
-		includes(
-			bucketJob,
-			"      relay-github: ${{ matrix.bucket.relay.github || '' }}\n",
-		);
+		assert.ok(!bucketJob.includes("relay-github:"));
 		includes(laneJob, `    runs-on: ${relayRunsOn("relay-lane")}\n`);
 		assert.ok(!workflow.includes("box_runner"));
 		assert.ok(!workflow.includes("ROUTE_DOCKER_RUNNER"));

@@ -216,11 +216,11 @@ test("fixture ${index}", async () => {
 				}
 			}
 		}
-		assert.ok(
-			invocations.some((entry) =>
-				entry.startsWith(".github/workflows/hobo-ci.yml"),
-			),
+		const fabric = readFileSync(
+			join(root, ".github/workflows/hobo-ci.yml"),
+			"utf8",
 		);
+		assert.match(fabric, /scripts\/ci\/ci-lanes\.mts run/u);
 		assert.ok(
 			invocations.some((entry) =>
 				entry.startsWith(".github/workflows/release-hobo.yml"),

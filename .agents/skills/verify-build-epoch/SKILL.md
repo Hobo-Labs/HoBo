@@ -5,7 +5,7 @@ description: Verify build timestamp validation and normalization across componen
 
 # Build timestamp validation
 
-**Property:** Component and container build requests reject ambiguous, invalid, negative or out-of-range timestamps before invoking a builder. Accepted numeric seconds and explicit-zone timestamps yield the intended whole Unix second for the real component and container toolchains.
+**Property:** `parseSourceDateEpoch` rejects ambiguous, invalid, negative or out-of-range timestamps, and every builder takes only the `SourceDateEpoch` it returns, so an invalid timestamp cannot reach a builder. Accepted numeric seconds and explicit-zone timestamps yield the intended whole Unix second for the real component and container toolchains.
 
 **Why:** A build whose timestamp depends on the host time zone, silently rolls to another date or loses numeric precision cannot reliably reproduce its declared inputs.
 
@@ -13,9 +13,9 @@ description: Verify build timestamp validation and normalization across componen
 
 ## Covered code and checks
 
-- `packages/runtime/componentize/src/source-date-epoch.ts` parses and normalizes the timestamp; `src/componentize.ts` and `src/real-componentize.ts` call it before building. `src/index.ts` exports the shared normalizer.
-- `packages/core/commands/src/build/container-build.ts` uses that normalizer for both Docker and BuildKit.
-- `packages/runtime/componentize/test/source-date-epoch.test.ts` exercises invalid inputs, both component paths, and 600 deterministically generated numeric and ISO cases. `packages/core/commands/test/container-build.test.ts` checks rejection before a fake executable runs and checks the seconds passed to both fake container builders.
+- `packages/runtime/componentize/src/source-date-epoch.ts` parses and brands the timestamp and normalizes branded values; `src/componentize.ts` and `src/real-componentize.ts` accept only branded values. `test/source-date-epoch.type-tests.ts` proves an unparsed string does not compile as builder input. `src/index.ts` exports the parser and normalizer.
+- `packages/core/commands/src/build/parse.ts` parses `SOURCE_DATE_EPOCH` when it reads the build request; `src/build/container-build.ts` uses the normalizer for both Docker and BuildKit.
+- `packages/runtime/componentize/test/source-date-epoch.test.ts` exercises invalid inputs and 600 deterministically generated numeric and ISO cases. `packages/core/commands/test/build-parse.test.ts` checks that the build request refuses invalid timestamps, and `test/container-build.test.ts` checks the seconds passed to both fake container builders.
 
 From the repository root with dependencies installed, run:
 
@@ -31,7 +31,7 @@ python3 .agents/skills/verify-build-epoch/mutations/full.py
 
 ## Model and evidence
 
-`BuildEpoch` checks 56 states for one request: four builder lanes, two valid input categories and four invalid categories. It requires rejection before starting an invalid build and the correct abstract second at toolchain invocation. Its eventual-decision property assumes weak fairness for the check; it does not assert a successful build. Five weakened configurations yield counterexamples. Read every TLC result with `/statechart`; the maintained view supplies the projection. The following chart merges builder lanes and input categories; 24 same-label steps are hidden.
+`BuildEpoch` checks 56 states for one request: four builder lanes, two valid input categories and four invalid categories. It requires that only valid categories are accepted and the correct abstract second at toolchain invocation; an invalid build start is no longer modelled because builder inputs are branded. Its eventual-decision property assumes weak fairness for the check; it does not assert a successful build. Five weakened configurations yield counterexamples. Read every TLC result with `/statechart`; the maintained view supplies the projection. The following chart merges builder lanes and input categories; 24 same-label steps are hidden.
 
 ```mermaid
 stateDiagram-v2

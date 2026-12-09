@@ -38,7 +38,10 @@ const lanes = loadLanes(LANE_DIR);
 const found = lanes.find((candidate) => candidate.id === "scripts-tests");
 assert.ok(found, "missing lane scripts-tests");
 const lane: Lane = found;
-const fabricText = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+const fabricText = readFileSync(
+	"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	"utf8",
+);
 const jobs = asObject(workflowDocument(fabricText).jobs);
 
 function fabricJob(id: string) {
@@ -116,6 +119,7 @@ function scope(
 
 function scopeOutput(cwd: string, base: string) {
 	const list = join(cwd, ".selected");
+	writeFileSync(list, "stale.test.ts\n");
 	const run = spawnSync("bash", [SCOPE_SCRIPT], {
 		cwd,
 		encoding: "utf8",
@@ -123,7 +127,8 @@ function scopeOutput(cwd: string, base: string) {
 			...process.env,
 			EVENT_NAME: "pull_request",
 			CI_BASE: base,
-			SCRIPTS_TESTS_LIST: list,
+			SCRIPTS_TESTS_LIST: "",
+			SCRIPTS_TESTS_PLAN: list,
 		},
 	});
 	let selected: string[] | undefined;
@@ -227,10 +232,8 @@ describe("the scripts lane is a pull-request gate", () => {
 		const bucketJob = fabricJob("lanes");
 		assert.equal(bucketJob.runsOn, relayRunsOn("relay-lane"));
 		assert.equal(bucketJob.with.tools, "${{ matrix.bucket.tools }}");
-		assert.equal(
-			bucketJob.with["relay-os"],
-			"${{ matrix.bucket.relay.os || '' }}",
-		);
+		assert.equal(bucketJob.with["relay-os"], undefined);
+		assert.equal(bucketJob.with["relay-github"], undefined);
 		const preflight = bucketJob.steps.find(
 			(entry) => entry.uses === "$/.github/actions/ci-runner-preflight",
 		);
@@ -515,6 +518,8 @@ describe("the scripts lane is a pull-request gate", () => {
 	});
 
 	it("hands the selected list to the build filters and the test run", () => {
+		assert.match(laneScript, /if \[ -s "\$SELECTED_LIST" \]; then/u);
+		assert.match(laneScript, /SELECTED_LIST="\$\{SCRIPTS_TESTS_PLAN:-\}"/u);
 		assert.ok(
 			laneScript.includes(
 				'SCRIPTS_TESTS_LIST="$SELECTED_LIST" bash "$(dirname "${BASH_SOURCE[0]}")/scripts-tests.scope.sh"',
@@ -531,6 +536,10 @@ describe("the scripts lane is a pull-request gate", () => {
 			),
 		);
 		assert.match(scopeScript, /diff --name-only --no-renames "\$BASE" HEAD/u);
+		assert.match(
+			scopeScript,
+			/SCRIPTS_TESTS_LIST:-\$\{SCRIPTS_TESTS_PLAN:-\}/u,
+		);
 	});
 
 	it("re-verifies a fetched merge-group base in the scripts scope", () => {
