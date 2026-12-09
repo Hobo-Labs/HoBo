@@ -110,4 +110,4 @@ run_pricing_model() {
 }
 export LANE_TMP
 export -f run_pricing_model
-printf '%s\0' "${commands[@]}" | xargs -0 -n 1 -P "$workers" bash -c "run_pricing_model \"\$0\""
+printf '%s\0' "${commands[@]}" | xargs -0 -r -n 1 -P "$workers" bash -c "run_pricing_model \"\$1\"" pricing-model
