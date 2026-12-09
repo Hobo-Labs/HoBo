@@ -32,6 +32,7 @@ import type { Outcome } from "@hobo/fleet-core";
 import { CiRepositoryLinkSchema } from "./_generated/composition_pb.js";
 import type { AgentVaultRouter } from "./agent-vault-broker.js";
 import { defaultHoboHome } from "./bare-metal-yard.js";
+import { runCiAgent37Connect } from "./ci-agent37-connect.js";
 import { runCiAppCreate, runCiAppDeposit } from "./ci-app-create.js";
 import { type CiCommand, findCiCommand } from "./ci-commands.js";
 import { runCiConnect } from "./ci-connect.js";
@@ -316,6 +317,7 @@ export function parseCiArgs(args: readonly string[]) {
 		options: {
 			relay: { type: "string" },
 			config: { type: "string" },
+			"pool-settings": { type: "string" },
 			environment: { type: "string" },
 			repo: { type: "string" },
 			remote: { type: "string" },
@@ -532,7 +534,15 @@ export function createCiCommand(
 		ownerSession?: TrustedVault;
 		ownerFor?: (
 			cwd: string,
-		) => Pick<OwnerChannel, "vault" | "storeSettings"> | undefined;
+		) =>
+			| (Pick<OwnerChannel, "vault" | "storeSettings"> &
+					Partial<
+						Pick<
+							OwnerChannel,
+							"askForm" | "privateCaptureAllowed" | "openUrl" | "captureSecret"
+						>
+					>)
+			| undefined;
 		ownerSettings?: Parameters<
 			typeof loadOwnerDeployCredentials
 		>[0]["ownerSettings"];
@@ -1032,6 +1042,7 @@ export function createCiCommand(
 				});
 			}
 			const integrationKeys = [
+				"pool-settings",
 				"auth",
 				"secret-ref",
 				"project-id",
@@ -1044,9 +1055,17 @@ export function createCiCommand(
 			if (command === "connect" && positionals.length >= 2) {
 				if (positionals.length !== 2)
 					return usage(
-						"hobo ci connect takes one provider: github, blacksmith, depot, jog or boat.",
+						"hobo ci connect takes one provider: github, blacksmith, depot, jog, boat or agent37.",
 					);
-				const allowed = new Set([...integrationKeys, "config"]);
+				const agent37 = positionals[1]?.toLowerCase() === "agent37";
+				const allowed = new Set(
+					agent37
+						? ["config", "environment", "pool-settings", "dry-run"]
+						: [
+								...integrationKeys.filter((key) => key !== "pool-settings"),
+								"config",
+							],
+				);
 				const ignored = Object.entries(values).find(
 					([key, value]) => value !== undefined && !allowed.has(key),
 				);
@@ -1065,6 +1084,18 @@ export function createCiCommand(
 					)(["rev-parse", "--show-toplevel"], flags.cwd);
 				} catch {
 					/* Outside a repository: use the working directory. */
+				}
+				if (agent37) {
+					const dryRun = values["dry-run"] === true;
+					return runCiAgent37Connect({
+						cwd: root,
+						config: values.config,
+						environment: values.environment,
+						poolSettings: values["pool-settings"],
+						dryRun,
+						owner: dryRun ? undefined : deps.ownerFor?.(flags.cwd),
+						entries: dryRun ? undefined : deps.ownerEntries?.(flags.cwd),
+					});
 				}
 				return runCiConnect({
 					cwd: root,

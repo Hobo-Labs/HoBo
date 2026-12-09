@@ -86,6 +86,7 @@ const allowedEnabled = new Set([
 	"ci-deps-publish.yml",
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
+	"fuzz-nightly.yml",
 	"pricing-ci.yml",
 	"relay-deploy.yml",
 	"release-hobo.yml",

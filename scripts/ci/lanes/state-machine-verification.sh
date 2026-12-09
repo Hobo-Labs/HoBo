@@ -22,7 +22,7 @@ export PYTHON_BIN PATH
 python3 --version
 
 packages=(
-	@hobo/cli @hobo/economics-dispatcher @hobo/ci-core @hobo/cd-core
+	@hobo/economics-dispatcher @hobo/ci-core @hobo/cd-core
 	@hobo/identity-core @hobo/data-eventstore-sqlite @hobo/runtime-core
 )
 filters=()

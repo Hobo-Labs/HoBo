@@ -572,6 +572,10 @@ The GitHub Pages provider reads the actual build state while the release
 verification probe independently requires an authenticated, completed build
 of the current Pages branch head. Queued or building releases remain pending
 without requesting another build, and missing credentials fail verification.
+After convergence, each Pages channel uses a 12-second verification window.
+It requires at least two successful authenticated observations, polled at
+five-second intervals, and fails qualification if a sampled probe fails.
+The 14-minute progress deadline still covers slow GitHub build convergence.
 
 If GitHub temporarily reports an older completed build after a new build is
 requested, the provider can request another build on each reconciliation until
@@ -654,3 +658,5 @@ Routing tests that model a fleet must supply an explicit runner list (`{ total_c
 `scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`.
 
 `scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. `fleet-probe.yml` sends Blacksmith and Depot a no-op job every six hours so a dead provider leaves evidence without spending the included minutes every five minutes.
+
+Selected tests clear `NODE_OPTIONS` before starting child processes. When Node must use the environment proxy, set `NODE_USE_ENV_PROXY=1`; Turbo passes this opt-in and the proxy variables through to test tasks.

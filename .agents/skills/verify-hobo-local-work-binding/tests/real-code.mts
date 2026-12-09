@@ -1,7 +1,9 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {leavePackageSuiteToWorkspaceTests} from '../../../../scripts/lib/package-suite.mts';
 import { ensureFormalBuild } from "../../../../scripts/lib/ensure-formal-build.mts";
+leavePackageSuiteToWorkspaceTests('HOBO_LOCAL_WORK_VERIFY_PACKAGE_ROOT');
 ensureFormalBuild("@hobo/cli");
 const scratchRoot=process.env.HOBO_LOCAL_WORK_VERIFY_PACKAGE_ROOT;
 const root=scratchRoot ?? path.resolve('apps/cli');

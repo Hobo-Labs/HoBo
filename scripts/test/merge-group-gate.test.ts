@@ -221,6 +221,7 @@ describe("merge-group required gate", () => {
 			const trace = join(directory, "trace");
 			const selection = join(directory, "skills");
 			writeFileSync(selection, "verify-ci-impact-gate\n");
+			stub(directory, "python3", "exit 0");
 			stub(directory, "mise", "command -v python3");
 			stub(directory, "timeout", 'shift; exec "$@"');
 			stub(directory, "node", "echo /dev/null");

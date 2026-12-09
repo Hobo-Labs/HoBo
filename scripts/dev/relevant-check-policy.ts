@@ -107,6 +107,8 @@ export const SIGNED_LOCAL_RUN_TESTS = [
 	"scripts/test/lint-actions-runner.test.ts",
 	"scripts/test/draft-pull-request-workflows.test.ts",
 	"scripts/test/local-attest.test.ts",
+	"scripts/test/local-attest-signoff.test.ts",
+	"scripts/test/local-attest-signoff-git.test.ts",
 	"scripts/test/fleet-signoff.test.ts",
 	"scripts/test/github-pr-target.test.ts",
 	"scripts/test/github-status-permission.test.ts",

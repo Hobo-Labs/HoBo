@@ -1,8 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leavePackageSuiteToWorkspaceTests } from '../../../../scripts/lib/package-suite.mts';
 import { ensureFormalBuild } from "../../../../scripts/lib/ensure-formal-build.mts";
 
+leavePackageSuiteToWorkspaceTests('HOBO_EMBEDDED_CAMP_VERIFY_PACKAGE_ROOT');
 ensureFormalBuild("@hobo/cli");
 const root = process.env.HOBO_EMBEDDED_CAMP_VERIFY_PACKAGE_ROOT ?? path.resolve('apps/cli');
 const config = fileURLToPath(new URL('../models/vitest.config.mts', import.meta.url));

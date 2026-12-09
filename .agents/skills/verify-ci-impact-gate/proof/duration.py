@@ -251,10 +251,25 @@ pages_qualification = Ints("candidate_qualification stable_qualification")
 pages_windows = [window >= 300 for window in pages_rollout + pages_qualification]
 pages_before = Sum(pages_rollout + pages_qualification)
 pages_after = Sum(pages_rollout)
-check("Independent Pages rollouts still require at least ten minutes of verification",
+check("The former five-minute policy required at least ten minutes for two Pages rollouts",
       pages_windows + [pages_after < 600], unsat)
 check("Eligible Pages rollout reuse saves at least ten minutes of serial verification",
       pages_windows + [pages_before - pages_after < 600], unsat)
+
+pages_short_window, pages_probe_interval, pages_drive_interval = 12, 5, 2
+first_probe, second_probe, finished = Ints("first_probe second_probe finished")
+pages_healthy_evidence = [
+    first_probe >= 0,
+    first_probe <= pages_drive_interval,
+    second_probe >= first_probe + pages_probe_interval,
+    second_probe <= first_probe + pages_probe_interval + pages_drive_interval,
+]
+check("Two successful Pages probes fit before the verification window closes",
+      pages_healthy_evidence + [second_probe >= pages_short_window], unsat)
+check("Two independent shortened Pages windows finish in under thirty seconds at a two-second tick",
+      pages_healthy_evidence + [finished >= pages_short_window,
+                                finished <= pages_short_window + pages_drive_interval,
+                                2 * finished >= 30], unsat)
 
 stable_homes, stable_workers, stable_window, stable_batches = Ints(
     "stable_homes stable_workers stable_window stable_batches")
