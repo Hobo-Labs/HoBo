@@ -608,6 +608,10 @@ const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
+const TEST_INPUTS_OUTSIDE_EXPORTED_BUILDS = new Set([
+	"packages/economics/pricing/README.md",
+	"packages/providers/cloud/aws-yard/test/aws-budget-emulator.test.ts",
+]);
 const PLAIN_VITEST = /^(?:pnpm run build && )?vitest run(?: [^;&|`$<>]*)?$/;
 const STATIC_IMPORT =
 	/\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"'\n]+)["']/g;
@@ -1034,7 +1038,15 @@ export function planDependentTests(
 	const changedPackages = new Set<string>();
 	for (const path of changed) {
 		const owner = walker.ownerOf(path);
-		if (owner && !isWorkspaceModelInput(path, owner.dir))
+		if (
+			owner &&
+			!isWorkspaceModelInput(path, owner.dir) &&
+			!(
+				TEST_INPUTS_OUTSIDE_EXPORTED_BUILDS.has(path) &&
+				repo.files.has(path) &&
+				repo.read(path) !== undefined
+			)
+		)
 			changedPackages.add(owner.dir);
 	}
 	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
@@ -1236,8 +1248,20 @@ export function planCommands(
 		...new Set([...plan.full, ...plan.subsets.keys(), ...slices.keys()]),
 	]);
 	buildPass(planned);
+	const onlyPrerequisitesRemain =
+		buildFirst &&
+		plan.full.length === 0 &&
+		planned.every(
+			(task) =>
+				task.task === "build" ||
+				separateTests.has(`${task.directory}\0${task.task}`),
+		);
 	const tasks = planned
-		.filter((task) => !separateTests.has(`${task.directory}\0${task.task}`))
+		.filter(
+			(task) =>
+				!(onlyPrerequisitesRemain && task.task === "build") &&
+				!separateTests.has(`${task.directory}\0${task.task}`),
+		)
 		.map((task) => task.taskId);
 	if (tasks.length > 0)
 		commands.push([

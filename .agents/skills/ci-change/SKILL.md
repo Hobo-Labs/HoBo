@@ -144,6 +144,16 @@ for real ones. Known pins:
 
 ## 5. A run is slow, queued, cancelled or red
 
+Include a before-and-after table for every CI performance checkpoint, including
+local checkpoints, in both the user handoff and the PR description when opened.
+Identify the two revisions, replay input, worker count, cache state, sample
+count, and evidence. Show end-to-end wall time, the affected critical-path
+steps, the absolute and percentage change, and the result against the target.
+Report P0, P50, and P95 when repeated samples are available. Use equivalent
+inputs and execution conditions for a timing delta. Label modeled timings,
+unmeasured results, failures, and timeouts explicitly. A timed-out replay gives
+a lower bound on duration.
+
 Fix CI failures in the repository (workflows, lanes, images, preflight), never
 by handing the owner dashboard work, and fix every failure you find, including
 ones already on `main`.

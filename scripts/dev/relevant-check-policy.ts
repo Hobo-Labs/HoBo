@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
+import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 
 export type Check = {
@@ -887,11 +888,21 @@ export function selectRelevantChecks(
 	}
 
 	if (touched(["scripts", "test", "tests"]) || rootConfigChanged) {
-		checks.push({
-			command: "pnpm",
-			args: ["run", "test:root"],
-			reason: "root scripts/tests changed",
-		});
+		const fixtureOnly =
+			options.promotion &&
+			!rootConfigChanged &&
+			files
+				.filter((file) => /^(?:scripts|test|tests)(?:\/|$)/u.test(file))
+				.every(
+					(file) =>
+						file.startsWith("scripts/test/") && isManualVerificationTest(file),
+				);
+		if (!fixtureOnly)
+			checks.push({
+				command: "pnpm",
+				args: ["run", "test:root"],
+				reason: "root scripts/tests changed",
+			});
 		checks.push({
 			command: "pnpm",
 			args: [

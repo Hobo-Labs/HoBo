@@ -1,4 +1,4 @@
-from z3 import And, If, Int, Ints, Not, Solver, Sum, sat, unsat
+from z3 import And, Bools, If, Int, Ints, Not, Or, Solver, Sum, sat, unsat
 
 
 def check(name, conditions, expected):
@@ -86,6 +86,45 @@ check("PR 3637 fixed shards fit in 778 seconds on four workers",
       latest_placed + [load <= 778 for load in latest_loads], sat)
 check("Unlimited workers cannot finish the PR 3637 fixed shards and build in five minutes",
       [wall >= 36 + max(shards_from_run_48349349963), wall <= 300], unsat)
+
+checkout_ms, preflight_ms, install_ms = 20_000, 9_000, 38_000
+setup_ms_from_run_48364268578 = checkout_ms + preflight_ms + install_ms
+check("PR 3741 cannot reach 30x with recorded checkout, preflight and install",
+      [wall >= setup_ms_from_run_48364268578, wall * 30 <= 1_182_000], unsat)
+
+exported, tracked_direct, changed_test, reads_input, config_reads = Bools(
+    "exported tracked_direct changed_test reads_input config_reads"
+)
+unclassified = And(Not(tracked_direct), Not(exported))
+whole_package = Or(exported, unclassified, config_reads)
+selected_test = Or(whole_package, changed_test, reads_input)
+check("Narrowing a tracked test input cannot omit the changed test or a reader",
+      [Or(changed_test, reads_input, config_reads), Not(selected_test)], unsat)
+check("A possible export change or unknown input keeps downstream fanout",
+      [Or(exported, Not(tracked_direct)), Not(whole_package)], unsat)
+check("The scope mutation that ignores readers can drop a required test",
+      [tracked_direct, Not(exported), Not(changed_test), reads_input,
+       Not(config_reads), Not(Or(whole_package, changed_test))], sat)
+
+promotion, root_config, product_root, manual_fixture = Bools(
+    "promotion root_config product_root manual_fixture"
+)
+root_changed = Or(product_root, manual_fixture)
+root_typecheck = Or(root_changed, root_config)
+run_root_tests = And(root_typecheck, Or(Not(promotion), root_config, product_root))
+check("A manual harness fixture still typechecks in promotion",
+      [promotion, manual_fixture, Not(root_typecheck)], unsat)
+check("Root runtime or tooling changes keep the root test suite",
+      [Or(product_root, root_config), Not(run_root_tests)], unsat)
+check("Local validation can still run root tests after a manual fixture change",
+      [Not(promotion), manual_fixture, Not(run_root_tests)], unsat)
+
+prerequisite_seconds, subset_seconds = Ints("prerequisite_seconds subset_seconds")
+one_pass = prerequisite_seconds + subset_seconds
+two_passes = 2 * prerequisite_seconds + subset_seconds
+check("The single prerequisite pass saves its repeated duration on a serial subset plan",
+      [prerequisite_seconds >= 0, subset_seconds >= 0,
+       two_passes - one_pass != prerequisite_seconds], unsat)
 
 image_count, host_setup, image_work = Ints("image_count host_setup image_work")
 release_inputs = [image_count >= 1, host_setup >= 0, image_work >= 0]
