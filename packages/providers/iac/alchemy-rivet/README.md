@@ -111,6 +111,8 @@ The application factory also receives the scoped `hobo:keyvalue/store@0.1.0`
 async WIT host as its second argument. The shared messaging composition exposes
 the same interface as `kv.wit("settings")`. A component runtime must connect
 that host through an async-capable execution path.
+The live Rivet composition test also runs a verified component with key-value,
+bucket, queue and topic hosts together against the mapped actor resources.
 
 The supplied `host` owns source, transport, storage, pool and authorization
 attestations. The scoped store enforces the declared operations and reports
