@@ -180,7 +180,9 @@ jobs:
           pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
           pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
       - name: Exercise Cloudflare KV component bindings in workerd
-        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-deadlines.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
+      - name: Exercise scoped Cloudflare storage components in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts
 
   relay-pricing-models:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
@@ -217,6 +219,9 @@ jobs:
           node --experimental-strip-types packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts

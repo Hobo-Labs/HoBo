@@ -195,6 +195,15 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/check-http-ui-mapping.mts",
 			"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.tla",
+			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
+			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
+			"packages/providers/iac/alchemy/model/check-existing-external.mts",
+			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.tla",
+			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.cfg",
+			"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
+			"packages/providers/iac/alchemy/model/ExternalAdmission.tla",
+			"packages/providers/iac/alchemy/model/ExternalAdmission.cfg",
+			"packages/providers/iac/alchemy/model/check-external-admission.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -407,10 +416,12 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	);
 	for (const file of [
 		"cloudflare-kv-wit.test.ts",
+		"cloudflare-kv-deadlines.test.ts",
 		"cloudflare-kv-workerd.test.ts",
 		"cloudflare-native-kv.test.ts",
 		"cloudflare-r2-wit.test.ts",
 		"cloudflare-r2-workerd.test.ts",
+		"cloudflare-storage-component-workerd.test.ts",
 	]) {
 		const index =
 			simulatorSteps?.findIndex((step) =>
@@ -501,6 +512,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-rivet-namespace.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
+		"packages/providers/iac/alchemy/model/check-existing-external.mts",
+		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
+		"packages/providers/iac/alchemy/model/check-external-admission.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
