@@ -13,6 +13,7 @@ function sqlite(
 	path: string,
 	onReceiptRead: () => void,
 	beforeCommit: () => Promise<void>,
+	takeDeadLetterCapacity: () => boolean,
 ) {
 	const sql = new DatabaseSync(path);
 	let tail = Promise.resolve();
@@ -33,8 +34,35 @@ function sqlite(
 		await previous;
 		sql.exec("BEGIN IMMEDIATE");
 		try {
+			let originalState = "";
+			let capacityState: string | undefined;
+			if (takeDeadLetterCapacity()) {
+				const row = sql
+					.prepare("SELECT value FROM hobo_dm_topic_state")
+					.get() as { value: string } | undefined;
+				if (row === undefined) throw new Error("missing topic state");
+				originalState = row.value;
+				const state = JSON.parse(originalState) as {
+					deadLetterCounter: number;
+				};
+				state.deadLetterCounter = Number.MAX_SAFE_INTEGER;
+				capacityState = JSON.stringify(state);
+				sql
+					.prepare("UPDATE hobo_dm_topic_state SET value=?")
+					.run(capacityState);
+			}
 			// SAFETY: this fixture exposes the transaction's execute operation only.
 			const result = await run({ execute } as RawAccess);
+			if (capacityState !== undefined) {
+				const row = sql
+					.prepare("SELECT value FROM hobo_dm_topic_state")
+					.get() as { value: string } | undefined;
+				if (row?.value !== capacityState)
+					throw new Error("dead letter refusal changed topic state");
+				sql
+					.prepare("UPDATE hobo_dm_topic_state SET value=?")
+					.run(originalState);
+			}
 			await beforeCommit();
 			sql.exec("COMMIT");
 			return result;
@@ -92,6 +120,12 @@ export async function createSqliteBusConformanceHostWithStorage(options: {
 	const semanticDigest = `sha256:${"b".repeat(64)}`;
 	let clock = options.clock ?? 1_000;
 	let receiptFault: "revocation" | "capacity" | "unavailable" | undefined;
+	let deadLetterCapacity = false;
+	const takeDeadLetterCapacity = () => {
+		const armed = deadLetterCapacity;
+		deadLetterCapacity = false;
+		return armed;
+	};
 	let denyReceiptDisclosure = false;
 	const onReceiptRead = () => {
 		const fault = receiptFault;
@@ -183,7 +217,10 @@ export async function createSqliteBusConformanceHostWithStorage(options: {
 			failBeforeCommit = true;
 		},
 		loseNextMutationTransport: unavailable,
-		rejectNextDeadLetterWrite: unavailable,
+		async rejectNextDeadLetterWrite() {
+			if (deadLetterCapacity) return unavailable();
+			deadLetterCapacity = true;
+		},
 		async blockNextReceiptLookup(reason) {
 			if (receiptFault !== undefined || denyReceiptDisclosure)
 				return unavailable();
@@ -223,6 +260,7 @@ export async function createSqliteBusConformanceHostWithStorage(options: {
 							: join(options.directory, `${tenant}.sqlite`),
 						onReceiptRead,
 						beforeCommit,
+						takeDeadLetterCapacity,
 					);
 					try {
 						await migrateDurableTopicJournal(created.db);
