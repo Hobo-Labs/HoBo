@@ -19,6 +19,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { slow } from "../../apps/cli/test/support/slow.js";
 import { camps } from "../../deploy/release/train.delivery.ts";
@@ -28,6 +30,7 @@ import {
 	openReleaseCd,
 	promoteReleaseFreight,
 	promoteReleaseStable,
+	promoteReleaseStableHomes,
 	qualifyReleaseCandidate,
 	RELEASE_DELIVERY_MODULE,
 	type ReleaseCdSeams,
@@ -352,6 +355,89 @@ describe.skipIf(!built)(
 			// The token reached only the registry's token endpoint, never a record.
 			expect(journalText(home)).not.toContain(GHCR_TOKEN);
 			expect(seen.some((r) => r.url === "https://ghcr.io/v2/")).toBe(true);
+		});
+
+		it("OCI: stable verifies distinct release journals concurrently and blocks on any missing evidence", async () => {
+			const world = ghcrWorld();
+			const fixture = fx.image({ platform: "amd64", binary: true });
+			const repositories = [REPOSITORY, "hobo-labs/hobo/hobo-cli"];
+			const releaseSeams = seams(withProbes(world.transport, []));
+			const homes = [];
+			for (const repository of repositories) {
+				for (const blob of fixture.blobs)
+					world.seedBlob("ghcr.io", repository, blob.bytes);
+				world.seedManifest(
+					"ghcr.io",
+					repository,
+					fixture.text,
+					fixture.mediaType,
+				);
+				const home = mkdtempSync(join(tmpdir(), "hobo-stable-journal-"));
+				homes.push(home);
+				await qualifyReleaseCandidate({
+					home,
+					family: "oci",
+					env,
+					seams: releaseSeams,
+					registry: [
+						{
+							name: repository.split("/").at(-1) ?? "",
+							kind: "ARTIFACT_KIND_OCI_IMAGE",
+							digest: fixture.digest,
+							coordinate: `ghcr.io/${repository}@${fixture.digest}`,
+							ecosystem: "oci",
+							mediaType: fixture.mediaType,
+						},
+					],
+					labels: { "hobo.cd/oci.tags": VERSION },
+				});
+			}
+			const reached = new Set<string>();
+			let signalAllRepositories: (() => void) | undefined;
+			const allRepositories = new Promise<void>((resolve) => {
+				signalAllRepositories = resolve;
+			});
+			const overlapped = new Set<string>();
+			const stable: HttpTransport = async (request) => {
+				const path = new URL(request.url).pathname;
+				const repository = repositories.find((repo) =>
+					path.startsWith(`/v2/${repo}/`),
+				);
+				if (repository && !reached.has(repository)) {
+					reached.add(repository);
+					if (reached.size === repositories.length) signalAllRepositories?.();
+					const timer = new AbortController();
+					try {
+						const bothRunning = await Promise.race([
+							allRepositories.then(() => true),
+							delay(3000, false, { signal: timer.signal }),
+						]);
+						if (bothRunning) overlapped.add(repository);
+					} finally {
+						timer.abort();
+					}
+				}
+				return world.transport(request);
+			};
+			const before = world.paths("PUT");
+			const missing = mkdtempSync(join(tmpdir(), "hobo-stable-missing-"));
+			expect(
+				await promoteReleaseStableHomes([...homes, missing], env, {
+					...releaseSeams,
+					http: withProbes(stable, []),
+				}),
+			).toBe(false);
+			expect(overlapped).toEqual(new Set(repositories));
+			for (const home of homes) {
+				const report = JSON.parse(
+					readFileSync(releaseReportPath(home, "oci"), "utf8"),
+				);
+				expect(report.channels.stable.outcome).toBe("qualified");
+			}
+			expect(await promoteReleaseStableHomes(homes, env, releaseSeams)).toBe(
+				true,
+			);
+			expect(world.paths("PUT")).toEqual(before);
 		});
 
 		it("OCI: candidate pushes a built image from the artifact store (config and layers, manifest by digest, tag), stable re-observes", async () => {
@@ -691,6 +777,53 @@ describe.skipIf(!built)(
 			expect(afterStable.freightId).toBe(afterCandidate.freightId);
 			expect(afterStable.channels.stable.outcome).toBe("qualified");
 			expect(commits()).toHaveLength(1);
+			const journal = new DatabaseSync(join(home, "cd", "journal.sqlite"), {
+				readOnly: true,
+			});
+			try {
+				const evidence = journal
+					.prepare(
+						`SELECT type, json_extract(CAST(data AS TEXT), '$.campId') AS camp,
+							json_extract(CAST(data AS TEXT), '$.verificationId') AS verification,
+							json_extract(CAST(data AS TEXT), '$.spec.windowMs') AS window,
+							json_extract(CAST(data AS TEXT), '$.verdict') AS verdict
+						FROM events
+						WHERE type IN ('verification.Started', 'verification.Completed', 'freight.Qualified')
+						ORDER BY global_position`,
+					)
+					.all();
+				expect(evidence.map((event) => event.type)).toEqual([
+					"verification.Started",
+					"verification.Completed",
+					"freight.Qualified",
+					"verification.Started",
+					"verification.Completed",
+					"freight.Qualified",
+				]);
+				for (const [offset, channel] of [
+					[0, "candidate"],
+					[3, "stable"],
+				] as const) {
+					const [started, completed, qualified] = evidence.slice(
+						offset,
+						offset + 3,
+					);
+					expect(started).toMatchObject({
+						camp: `hobo-release/pages-${channel}`,
+						window: "300000",
+					});
+					expect(completed).toMatchObject({
+						verification: started?.verification,
+						verdict: "VERIFICATION_VERDICT_PASS",
+					});
+					expect(qualified).toMatchObject({
+						verification: started?.verification,
+					});
+				}
+				expect(evidence[0]?.verification).not.toBe(evidence[3]?.verification);
+			} finally {
+				journal.close();
+			}
 			expect(journalText(home)).not.toContain(fx.TOKEN);
 		});
 

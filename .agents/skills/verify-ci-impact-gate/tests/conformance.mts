@@ -6,6 +6,23 @@ import { delimiter, join } from "node:path";
 import { provenTreeBase } from "../../../../scripts/ci/proven-tree.mts";
 import { laneEnv, loadLanes } from "../../../../scripts/ci/ci-lanes.mts";
 import { checkpointName, completeLaneCounts, verifiedCheckpointLanes } from "../../../../scripts/ci/lane-checkpoints.mts";
+import {
+	DEVELOPMENT_CEREMONY_TEST_FILES,
+	RELEASE_CANDIDATE_TEST_FILES,
+	RELEASE_INTEGRATION_TEST_FILES,
+} from "../../../../apps/cli/test/support/release-integration-test-files.ts";
+
+const integrationFiles = [
+	...RELEASE_CANDIDATE_TEST_FILES,
+	...DEVELOPMENT_CEREMONY_TEST_FILES,
+];
+assert.equal(new Set(integrationFiles).size, integrationFiles.length);
+assert.deepEqual([...RELEASE_INTEGRATION_TEST_FILES].sort(), integrationFiles.sort());
+const releaseLane = loadLanes("scripts/ci/lanes").find(({ id }) => id === "release-integration");
+assert.ok(releaseLane);
+assert.ok(releaseLane.events.includes("pull_request"));
+assert.ok(releaseLane.events.includes("merge_group"));
+assert.equal(releaseLane.shards, 4);
 
 const paths = ["workspace-input", "script-input", "verification-input"];
 const subsets = Array.from({ length: 2 ** paths.length }, (_, bits) =>
@@ -15,7 +32,7 @@ const base = "1".repeat(40);
 const proven = "2".repeat(40);
 const tree = "3".repeat(40);
 
-const planned = ["pr-gate-validation", "actions-lock", "scripts-tests:0/1", "workspace-tests:0/2", "workspace-tests:1/2", "state-machine-verification:0/1"];
+const planned = ["pr-gate-validation", "actions-lock", "scripts-tests:0/1", "workspace-tests:0/2", "workspace-tests:1/2", "state-machine-verification:0/1", "release-integration:0/1"];
 const runtime = { RUNNER_ENVIRONMENT: "github-hosted", ImageOS: "ubuntu24", ImageVersion: "version" };
 const recordGit = (args: readonly string[]) => args[0] === "rev-parse" ? base : undefined;
 const workspace = ["workspace-tests:0/2", "workspace-tests:1/2"];
@@ -27,7 +44,7 @@ for (const first of ["passed", "failed", "skipped", "cancelled", "missing", "dup
 			if (status === "duplicate") return [{ id, status: "passed" }, { id, status: "passed" }];
 			return [{ id, status }];
 		});
-		assert.deepEqual(completeLaneCounts(workspace, results), [0, first === "passed" && second === "passed" ? 2 : 0, 0]);
+		assert.deepEqual(completeLaneCounts(workspace, results), [0, first === "passed" && second === "passed" ? 2 : 0, 0, 0]);
 	}
 }
 for (let completed = 0; completed < 2 ** planned.length; completed++) {
@@ -38,7 +55,7 @@ for (let completed = 0; completed < 2 ** planned.length; completed++) {
 		for (const sameImage of [false, true]) {
 			for (const sameBase of [false, true]) {
 				for (const policyMatches of [false, true]) {
-					for (const workspaceAffected of [false, true]) {
+					for (const workspaceCovered of [false, true]) {
 						const git = (args: readonly string[]) => {
 							if (args[0] === "rev-parse") {
 								if (args[1] === `${base}^{tree}`) return sameBase ? base : "4".repeat(40);
@@ -49,11 +66,11 @@ for (let completed = 0; completed < 2 ** planned.length; completed++) {
 							if (args[0] === "diff" && args[1] === "--quiet" && !policyMatches) return undefined;
 							return "";
 						};
-						const covered = verifiedCheckpointLanes({ name, proven, tree, base, planned, env: { ...runtime, ImageVersion: sameImage ? "version" : "different" }, git, workspaceAffected: () => workspaceAffected });
+						const covered = verifiedCheckpointLanes({ name, proven, tree, base, planned, env: { ...runtime, ImageVersion: sameImage ? "version" : "different" }, git, workspaceCovered: () => workspaceCovered });
 						const eligible = sameTree && sameImage && sameBase && policyMatches;
 						assert.deepEqual(covered, eligible ? planned.filter((id) => {
-							if (id.startsWith("workspace-tests:")) return workspaceAffected && passed.includes("workspace-tests:0/2") && passed.includes("workspace-tests:1/2");
-							return (id.startsWith("scripts-tests:") || id.startsWith("state-machine-verification:")) && passed.includes(id);
+							if (id.startsWith("workspace-tests:")) return workspaceCovered && passed.includes("workspace-tests:0/2") && passed.includes("workspace-tests:1/2");
+							return (id.startsWith("scripts-tests:") || id.startsWith("state-machine-verification:") || id.startsWith("release-integration:")) && passed.includes(id);
 						}) : []);
 					}
 				}
