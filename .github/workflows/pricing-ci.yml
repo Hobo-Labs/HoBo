@@ -219,6 +219,7 @@ jobs:
         run: |
           node --experimental-strip-types scripts/checks/iac-models.ts
           node --experimental-strip-types packages/economics/broker/model/check-catalog-pricing.mts
+          node --experimental-strip-types packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts

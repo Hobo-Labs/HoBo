@@ -7,6 +7,12 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "../json.js";
+import {
+	type WorkflowRunId,
+	type WorkflowSeed,
+	workflowRunId,
+	workflowSeed,
+} from "../workflow-identity.js";
 import { isNonEmptyPrimitiveString } from "../workflow-value.js";
 import { compareCanonicalStrings } from "./canonicalization.js";
 import { createDeterministicContext } from "./context.js";
@@ -26,10 +32,13 @@ export interface AssertReplayEqualsLiveInput<S> {
 	initialState: S;
 	upcast?: UpcastFn;
 	targetSeq?: SeqVector;
-	seed?: string;
+	seed?: WorkflowSeed;
 	normalize?: (value: JsonValue) => JsonValue;
-	runId?: string;
+	runId?: WorkflowRunId;
 }
+
+const LIVE_REPLAY_SEED = workflowSeed("hobo-replay-live");
+const FOLD_PROOF_RUN_ID = workflowRunId("fold-proof");
 
 export function assertReplayEqualsLive<S>({
 	events,
@@ -37,14 +46,10 @@ export function assertReplayEqualsLive<S>({
 	initialState,
 	upcast = (event) => event,
 	targetSeq,
-	seed = "hobo-replay-live",
+	seed = LIVE_REPLAY_SEED,
 	normalize,
-	runId = "fold-proof",
+	runId = FOLD_PROOF_RUN_ID,
 }: AssertReplayEqualsLiveInput<S>): ReplayReport {
-	if (!isNonEmptyPrimitiveString(runId))
-		throw new TypeError("replay runId must be a non-empty string");
-	if (!isNonEmptyPrimitiveString(seed))
-		throw new TypeError("replay seed must be a non-empty string");
 	const capturedEvents = events.map((event) => clone(event));
 	const defaultTarget = seqVector(capturedEvents);
 	const requestedTarget = targetSeq === undefined ? defaultTarget : targetSeq;

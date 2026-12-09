@@ -1,6 +1,9 @@
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { Api, ApiProvider } from "@alchemy.run/aws/ApiGatewayV2";
 import { UserPool, UserPoolProvider } from "@alchemy.run/aws/Cognito";
 import * as Credentials from "@alchemy.run/aws/Credentials";
@@ -130,6 +133,8 @@ const credentials = {
 	accessKeyId: Redacted.make("local"),
 	secretAccessKey: Redacted.make("local"),
 };
+const execute = promisify(execFile);
+const requireFromTest = createRequire(import.meta.url);
 
 async function mappedResources(
 	nativeKv = false,
@@ -2180,6 +2185,125 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			});
 			expect(ackChecks).toBe(4);
 		},
+	);
+
+	official(
+		"runs a verified storage component on mapped DynamoDB and S3 resources",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const ca = await readFile(caPath);
+			const transport = NodeHttpClient.layerUndiciOptions({
+				connect: { ca, servername: "localhost" },
+			});
+			const tableLayer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				transport,
+			);
+			const bucketLayer = Layer.mergeAll(
+				environment(endpoint.origin, "bucket"),
+				transport,
+			);
+			const { table, bucket } = await mappedResources(true, true);
+			const mappedTable = await reconcileTable(table, tableLayer);
+			const mappedBucket = await precreate(bucket, bucketLayer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-storage-component-live.mts", import.meta.url),
+					),
+					mappedTable.tableName,
+					mappedBucket.bucketName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-storage-component-ok");
+		},
+		180_000,
+	);
+
+	official(
+		"runs a verified bucket component on the mapped S3 bucket",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "bucket"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const { bucket } = await mappedResources(false, true);
+			const mapped = await precreate(bucket, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-bucket-component-live.mts", import.meta.url),
+					),
+					mapped.bucketName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-bucket-component-ok");
+		},
+		180_000,
+	);
+
+	official(
+		"runs a verified key-value component on the mapped DynamoDB table",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const { table } = await mappedResources(true);
+			const mapped = await reconcileTable(table, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-kv-component-live.mts", import.meta.url),
+					),
+					mapped.tableName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-kv-component-ok");
+		},
+		180_000,
 	);
 
 	official(
