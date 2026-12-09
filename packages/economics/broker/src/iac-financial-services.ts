@@ -503,12 +503,14 @@ export function createIacFinancialServices(
 		});
 		const model =
 			inventory.operation === "destroy"
-				? (destroyPricing?.model ?? deployPricing?.model)
+				? destroyPricing?.model
 				: deployPricing?.model;
 		const pricing =
 			model === undefined
 				? targetPricingUnavailable(
-						"no financial model was supplied for this target",
+						inventory.operation === "destroy"
+							? "no destroy financial model was supplied for this target"
+							: "no deployment financial model was supplied for this target",
 					)
 				: targetPricingModel({
 						...model,
