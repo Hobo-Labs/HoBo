@@ -116,6 +116,7 @@ individual manual lane or run these locally:
 - `pnpm run test:scripts --manual` and `pnpm run test:root --manual` for the harness tests classified by the test runners.
 - `pnpm run test:ci-parity` for the CI parity scenarios and `pnpm run test:mutation:cd` for Stryker.
 - `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises.
+- `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
 
 
 The scheduled Fabric workflow qualifies the exact main commit for production.

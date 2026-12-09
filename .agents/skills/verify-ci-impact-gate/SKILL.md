@@ -55,6 +55,11 @@ requires the scheduler to execute both shards concurrently against updated
 build outputs. A second run injects a failed build and checks that neither
 shard starts. GitHub run metadata and runner behavior are external inputs.
 
+The duration proof also replays the fixed shard timings from merge-group run
+48349349963. Its four-worker optimum is 778 seconds after the shared build.
+Unlimited workers still need at least 524 seconds including that build when
+shard durations are fixed. The bound isolates what scheduling alone can save.
+
 `FabricRunLifecycle` distinguishes a verified checkpoint from missing,
 expired, duplicate, unreadable, and mismatched evidence. It models a bounded
 lookup and validation deadline, required merge-group validation, and the first

@@ -52,6 +52,8 @@ const harnessRoot = new Set([
 	"test/fleet-enrollment-scorecard.eval.test.ts",
 	"test/release-provider-yards.test.ts",
 	"apps/cd/test/evals/owner-ceremony-smoke.eval.test.ts",
+	"apps/cli/test/cd-md-examples.test.ts",
+	"apps/cli/test/release-integration-lane.test.ts",
 	"test/relevant-check-policy.test.ts",
 ]);
 

@@ -72,6 +72,21 @@ check("Four workers cannot finish the recorded workspace shards in 1275 seconds"
 check("The recorded workspace shards admit a 1276-second four-worker schedule",
       placed + [load <= 1276 for load in workspace_loads], sat)
 
+shards_from_run_48349349963 = [294, 333, 290, 488, 477, 479, 345, 298]
+latest_placements = [Int(f"latest_workspace_worker_{i}")
+                     for i in range(len(shards_from_run_48349349963))]
+latest_placed = [And(0 <= worker, worker < len(workers))
+                 for worker in latest_placements]
+latest_loads = [Sum([If(choice == worker, seconds, 0)
+                     for choice, seconds in zip(latest_placements, shards_from_run_48349349963)])
+                for worker in workers]
+check("PR 3637 fixed shards cannot finish within 777 seconds on four workers",
+      latest_placed + [load <= 777 for load in latest_loads], unsat)
+check("PR 3637 fixed shards fit in 778 seconds on four workers",
+      latest_placed + [load <= 778 for load in latest_loads], sat)
+check("Unlimited workers cannot finish the PR 3637 fixed shards and build in five minutes",
+      [wall >= 36 + max(shards_from_run_48349349963), wall <= 300], unsat)
+
 image_count, host_setup, image_work = Ints("image_count host_setup image_work")
 release_inputs = [image_count >= 1, host_setup >= 0, image_work >= 0]
 release_before = image_count * host_setup + image_work
