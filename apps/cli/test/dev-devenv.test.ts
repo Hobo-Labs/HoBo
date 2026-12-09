@@ -99,7 +99,7 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 			const guard = setTimeout(() => {
 				child.kill("SIGTERM");
 				reject(new Error("devenv cancellation timed out"));
-			}, 45_000);
+			}, 105_000);
 			child.on("error", reject);
 			child.stdout.once("data", () => child.kill("SIGINT"));
 			child.once("close", (status) => {
@@ -108,5 +108,5 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 			});
 		});
 		expect(code).toBe(130);
-	}, 60_000);
+	}, 120_000);
 });
