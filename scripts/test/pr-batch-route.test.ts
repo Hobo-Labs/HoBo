@@ -1224,7 +1224,7 @@ describe("PR batch routing", () => {
 		);
 	});
 
-	it("reports every required check as failed when validation fails or times out", () => {
+	it("reports the actual gate conclusion under all legacy names for queue admission", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/hobo-ci.yml"),
 			"utf8",
@@ -1291,6 +1291,8 @@ describe("PR batch routing", () => {
 						check.conclusion,
 						gate === "true" ? "success" : "failure",
 					);
+					if (check.name === "hobo dev cold loop (offline <=60s)")
+						assert.match(check.output.summary, /runs on demand/u);
 				}
 			}
 		} finally {

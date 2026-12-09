@@ -55,6 +55,7 @@ try {
 			BindReleaseRevision: "CandidateRevision",
 			RequireCandidatePass: "CandidateRequired",
 			RequireAllReports: "ReportCompletion",
+			PreserveLegacyConclusion: "QueueAdmission",
 		},
 	};
 	for (const [model, invariants] of Object.entries(models)) {

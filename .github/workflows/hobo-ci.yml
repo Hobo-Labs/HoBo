@@ -309,8 +309,7 @@ jobs:
               result="$conclusion"
               summary="Result of PR impact gate."
               if [ "$name" = "hobo dev cold loop (offline <=60s)" ]; then
-                result=skipped
-                summary="Developer verification runs on demand."
+                summary="Result of PR impact gate. Developer verification runs on demand."
               fi
               jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$result" --arg summary "$summary" \
                 '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:$summary}}' \

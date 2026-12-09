@@ -93,8 +93,10 @@ Pull requests and merge groups gate integration on affected product behavior,
 builds, types, consumer contracts, action policy, and secret scanning.
 Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, simulations, formal
-models, and mutation sweeps run on demand. Use the Fabric workflow's
-`verification` input for an individual manual lane or run these locally:
+models, and mutation sweeps run on demand. The legacy cold-loop check reports
+the integration gate's conclusion because the merge queue still requires all
+six check names. Use the Fabric workflow's `verification` input for an
+individual manual lane or run these locally:
 
 - `pnpm run verify:state-machines` for model checks and `pnpm run verify:state-machines:tlc` for differential checking.
 - `pnpm run test:scripts --manual` and `pnpm run test:root --manual` for the harness tests classified by the test runners.
