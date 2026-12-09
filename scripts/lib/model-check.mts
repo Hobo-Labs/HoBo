@@ -265,6 +265,32 @@ export function runModelCheckAsync(
 	})();
 }
 
+const BOUNDED_TIMEOUT_MS = 60_000;
+const BOUNDED_OUTPUT_BYTES = 16 * 1024 * 1024;
+
+export function runBoundedModelCheck(
+	args: readonly string[],
+	cwd: string,
+	options: Pick<ModelCheckOptions, "timeoutMs" | "checkers"> = {},
+): ModelCheckResult {
+	const timeoutMs = options.timeoutMs ?? BOUNDED_TIMEOUT_MS;
+	if (
+		!Number.isSafeInteger(timeoutMs) ||
+		timeoutMs < 1 ||
+		timeoutMs > BOUNDED_TIMEOUT_MS
+	)
+		throw new RangeError("model checker timeout is outside its bound");
+	const bounded = { cwd, timeoutMs, maxBuffer: BOUNDED_OUTPUT_BYTES };
+	if (options.checkers === undefined) return runModelCheck(args, bounded);
+	return runModelCheck(args, { ...bounded, checkers: options.checkers });
+}
+
+export function assertModelCheckExited(result: ModelCheckResult): void {
+	if (result.error) throw result.error;
+	if (result.status === null || result.signal !== null)
+		throw new Error("model checker terminated without a normal exit");
+}
+
 if (
 	process.argv[1] &&
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)

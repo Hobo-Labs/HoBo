@@ -2,11 +2,6 @@
 set -euo pipefail
 SHARD="${LANE_SHARD:?LANE_SHARD is required}"
 SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
-export HOBO_TLA_TOOLS="$LANE_TMP/tla2tools.jar"
-export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=$LANE_TMP"
-curl --fail --location --silent --show-error --retry 3 --max-time 60 \
-  --output "$HOBO_TLA_TOOLS" \
-  https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
@@ -83,7 +78,7 @@ models=(
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
 )
 if [ "$SHARD" -eq 0 ]; then
-  node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
+  node --experimental-strip-types --test scripts/test/model-check.test.ts
 fi
 for i in "${!models[@]}"; do
   if (( i % SHARD_TOTAL == SHARD )); then
