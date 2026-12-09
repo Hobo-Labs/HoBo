@@ -56,7 +56,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   budget is split rather than trimmed: `state-machine-verification` runs three shards of the sorted
   skills, `pricing-gate` three (`test/rivet-composed-live.test.ts`, the rest of the
   `@hobo/iac-alchemy-rivet` suite, whose WIT queue live test needs `@hobo/runtime-wit` built (one entry in `scripts/checks/test-deps-runtime-reaches.json`), and the rest of the cone),
-  and `pricing-models` two halves of its model list.
+  and `pricing-models` two halves of its model list. Each pricing-model shard runs
+  its assigned checkers concurrently, divides its worker budget by the number of
+  shards, verifies the pinned TLC jar, and gives each checker its own scratch
+  directory. A failing checker fails the shard after the worker pool finishes.
 - **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
   the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
   non-Turbo lanes concurrently, starting with the longest estimates, and `turbo: true` lanes one at
