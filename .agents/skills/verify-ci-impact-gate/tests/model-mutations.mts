@@ -41,6 +41,7 @@ try {
 			SkipWorkspaceSetup: "NoWorkspaceSetup",
 			VerifyLoadedImage: "MatchingImage",
 			ReuseMatchingImage: "MaximalImageReuse",
+			PreserveHostedPins: "HostedRunnerCanBuild",
 		},
 		StableReleaseFanout: {
 			CheckAllResults: "EveryJournalSettled",

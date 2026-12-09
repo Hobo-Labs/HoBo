@@ -106,6 +106,11 @@ The scheduled Fabric workflow qualifies the exact main commit for production.
 It runs the product root suite and scans the release range. The production
 workflow picks up only a successful scheduled qualification.
 
+The production MCP build consumes the verified CLI image layout. Its narrow
+checkout includes the pinned `mise` installer version and lock sidecars so
+fallback to a fresh hosted runner can complete preflight. The release sparse
+checkout contract and `McpReleaseHandoff` model cover this dependency.
+
 ## Validation runner recovery
 
 For a pull request or merge group, CI asks RelayRunner for a fresh runner once

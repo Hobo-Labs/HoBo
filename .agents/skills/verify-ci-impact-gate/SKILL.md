@@ -87,8 +87,9 @@ Missing, stale, and corrupt handoffs cannot lead to a build. A verified handoff
 can build regardless of SDK availability, with both the image config and live
 probe required before the layout can advance to publication. A local image is
 reused when its identity matches the verified layout. A loaded image with a
-different identity cannot be accepted. The duration proof accounts for the
-two Pages channels keeping independent rollout evidence, the removed
+different identity cannot be accepted. Hosted runner fallback requires the
+installer pin and lock sidecars within the sparse checkout. The duration proof
+accounts for the two Pages channels keeping independent rollout evidence, the removed
 qualification windows when evidence can be reused, and the measured OCI setup.
 The Pages window now lasts twelve seconds per channel after GitHub completes
 the build. The timing bound assumes a two-second drive cadence and healthy
