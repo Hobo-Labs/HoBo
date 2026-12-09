@@ -35,6 +35,7 @@ import {
 	lstatSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -1172,6 +1173,46 @@ export async function promoteReleaseStable(
 	return ok;
 }
 
+const STABLE_PROMOTION_WORKERS = 4;
+
+export async function promoteReleaseStableHomes(
+	homes: readonly string[],
+	env: Readonly<Record<string, string | undefined>> = process.env,
+	seams: ReleaseCdSeams = {},
+): Promise<boolean> {
+	const distinctHomes = [...new Set(homes.map((home) => realpathSync(home)))];
+	const sharedStorage = [
+		env.HOBO_CD_SQLITE_PATH,
+		env.HOBO_CD_POSTGRES_URL,
+		env.HOBO_CD_POSTGRES_FLEET,
+		env.HOBO_CD_ARTIFACT_ROOT,
+		env.HOBO_CD_S3_ENDPOINT,
+	].some((value) => value?.trim());
+	const pending = distinctHomes.values();
+	const workers = Math.min(
+		distinctHomes.length,
+		sharedStorage ? 1 : STABLE_PROMOTION_WORKERS,
+	);
+	const outcomes = await Promise.all(
+		Array.from({ length: workers }, async () => {
+			let ok = true;
+			for (const home of pending) {
+				try {
+					ok = (await promoteReleaseStable(home, env, seams)) && ok;
+				} catch (error) {
+					const detail = error instanceof Error ? error.message : String(error);
+					console.error(
+						`::error::stable promotion failed under ${home}: ${detail}`,
+					);
+					ok = false;
+				}
+			}
+			return ok;
+		}),
+	);
+	return outcomes.length > 0 && outcomes.every(Boolean);
+}
+
 // ── The Pages site tree (`hobo.static-site-tree/v1`) ───────────────────────
 
 /** One file of a published tree: its bytes go into the CD artifact store. */
@@ -1451,9 +1492,7 @@ async function main(): Promise<void> {
 			);
 			process.exit(2);
 		}
-		let ok = true;
-		for (const home of homes) ok = (await promoteReleaseStable(home)) && ok;
-		if (!ok) process.exit(1);
+		if (!(await promoteReleaseStableHomes(homes))) process.exit(1);
 		return;
 	}
 	const { tag, prerelease } = parseArgs(process.argv);

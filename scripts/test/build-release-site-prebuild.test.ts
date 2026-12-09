@@ -7,7 +7,7 @@ import {
 } from "../release/build-release-site-prebuild.mts";
 
 describe("release site prebuild turbo args", () => {
-	it("builds the whole hobo-site workspace closure", () => {
+	it("builds the workspace dependencies and leaves the site build to Astro", () => {
 		expect(releaseSitePrebuildTurboArgs()).toEqual([
 			"exec",
 			"turbo",
@@ -15,6 +15,7 @@ describe("release site prebuild turbo args", () => {
 			"build",
 			`--filter=${RELEASE_SITE_PREBUILD_FILTER}`,
 		]);
+		expect(RELEASE_SITE_PREBUILD_FILTER).toBe("@hobo/site^...");
 	});
 
 	it("preflights browser-runtime wit before turbo (before examples:runtime)", () => {

@@ -1204,24 +1204,54 @@ export function createPromotionService(
 				ctx,
 			);
 		}
-		if (!has(STEP.verification)) {
-			const id = await d.verification.start(
-				{
-					spec,
-					freightId: asFreight(freight.freightId),
-					campId,
-					cohortAware:
-						strategy === RolloutStrategy.CANARY ||
-						strategy === RolloutStrategy.EXPERIMENT,
-				},
-				ctx,
-			);
-			await appendStep(view, campId, STEP.verification, id, ctx);
-		}
 		if (!has(STEP.qualified)) {
-			const result = await d.verification.get(
-				asVerification(progress.steps.get(STEP.verification)?.handle ?? ""),
-			);
+			let verificationId = progress.steps.get(STEP.verification)?.handle;
+			const rolloutId = progress.steps.get(STEP.rollout)?.handle;
+			const setId = progress.steps.get(STEP.applied)?.handle;
+			const reuse =
+				!verificationId &&
+				!rail &&
+				strategy === RolloutStrategy.ALL_AT_ONCE &&
+				rolloutId &&
+				setId &&
+				progress.steps.get(STEP.afterConverged)?.handle === "0" &&
+				!node?.hooks.some((hook) => hook.point === HookPoint.AFTER_CONVERGED);
+			let result = reuse
+				? await d.rollouts.passingVerificationFor?.(
+						{
+							rolloutId: asRollout(rolloutId),
+							setId: asSet(setId),
+							promotionId: asPromotion(view.promotionId),
+							freightId: asFreight(freight.freightId),
+							campId,
+							spec,
+						},
+						ctx,
+					)
+				: undefined;
+			if (!result) {
+				if (!verificationId) {
+					verificationId = await d.verification.start(
+						{
+							spec,
+							freightId: asFreight(freight.freightId),
+							campId,
+							cohortAware:
+								strategy === RolloutStrategy.CANARY ||
+								strategy === RolloutStrategy.EXPERIMENT,
+						},
+						ctx,
+					);
+					await appendStep(
+						view,
+						campId,
+						STEP.verification,
+						verificationId,
+						ctx,
+					);
+				}
+				result = await d.verification.get(asVerification(verificationId));
+			}
 			if (!result || result.verdict === VerificationVerdict.UNSPECIFIED) return;
 			if (result.verdict !== VerificationVerdict.PASS)
 				return fail([

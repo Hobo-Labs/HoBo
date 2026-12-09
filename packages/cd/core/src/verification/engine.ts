@@ -23,6 +23,7 @@ import type {
 	HealthSource,
 	OtelAttributes,
 	TelemetrySink,
+	VerificationDeployment,
 	VerificationEngine,
 	VerificationId,
 	VerifyPort,
@@ -79,6 +80,7 @@ function verificationId(
 		cohortAware: boolean;
 		spec: JsonValue;
 		atMs: number;
+		deployment?: VerificationDeployment;
 	}>,
 ): VerificationId {
 	const digest = createHash("sha256")
@@ -90,6 +92,9 @@ function verificationId(
 				input.cohortAware,
 				input.spec,
 				input.atMs,
+				...(input.deployment
+					? [input.deployment.rolloutId, input.deployment.setId]
+					: []),
 			]),
 		)
 		.digest("hex");
@@ -473,6 +478,8 @@ export function createVerificationEngine(
 					state.freightId === input.freightId &&
 					state.campId === input.campId &&
 					state.cohortAware === input.cohortAware &&
+					state.deployment?.rolloutId === input.deployment?.rolloutId &&
+					state.deployment?.setId === input.deployment?.setId &&
 					sameSpec
 				) {
 					return state.id;
@@ -486,6 +493,7 @@ export function createVerificationEngine(
 				cohortAware: input.cohortAware,
 				spec: specJson,
 				atMs,
+				...(input.deployment && { deployment: input.deployment }),
 			});
 			const existing = await load(id);
 			if (existing) return id;
@@ -498,6 +506,7 @@ export function createVerificationEngine(
 					cohortAware: input.cohortAware,
 					startedAtMs: atMs,
 					spec: specJson,
+					...(input.deployment && { deployment: input.deployment }),
 				}),
 				meta: { idempotencyKey: id },
 			};
@@ -506,6 +515,7 @@ export function createVerificationEngine(
 				freightId: input.freightId,
 				campId: input.campId,
 				cohortAware: input.cohortAware,
+				...(input.deployment && { deployment: input.deployment }),
 				spec: parsed.ok ? parsed.value : undefined,
 				startedAtMs: atMs,
 				evidence: [],
@@ -551,6 +561,14 @@ export function createVerificationEngine(
 			});
 			running.set(id, { ...base, seq: 1 });
 			return id;
+		},
+
+		async getForDeployment(id, deployment) {
+			const state = await load(id);
+			return state?.deployment?.rolloutId === deployment.rolloutId &&
+				state.deployment.setId === deployment.setId
+				? state.result
+				: undefined;
 		},
 
 		async get(id) {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { RolloutPlanRecord } from "../../src/_generated/cd_pb.js";
 import {
 	RolloutStrategy,
@@ -9,11 +9,12 @@ import {
 	PROGRESSIVE_UNSUPPORTED,
 	WINDOW_CLOSED,
 } from "../../src/events.js";
-import type { RolloutId } from "../../src/ports.js";
+import type { PromotionId, RolloutId, SetId } from "../../src/ports.js";
 import { ROLLOUT_LEDGER } from "../../src/rollout/journal.js";
 import { ROLLOUT_OBLIGATIONS } from "../../src/rollout/lowering.js";
 import {
 	camp,
+	fid,
 	MemoryEventStore,
 	MINUTE,
 	obligation,
@@ -60,6 +61,60 @@ function rid(plan: RolloutPlanRecord): RolloutId {
 }
 
 describe("createRolloutOrchestrator", () => {
+	it("reuses a fresh completed 100% rollout only while the same deployment is converged", async () => {
+		const r = rig();
+		const plan = await planned(r, RolloutStrategy.ALL_AT_ONCE);
+		const input = {
+			rolloutId: rid(plan),
+			promotionId: plan.promotionId as PromotionId,
+			campId: camp("prod-a"),
+			freightId: fid("freight-1"),
+			setId: "set-prod-a-freight-1" as SetId,
+			spec: spec(),
+		};
+		const lookup = () => r.orchestrator.passingVerificationFor?.(input, r.ctx);
+		const start = vi.spyOn(r.verification, "start");
+		expect(await lookup()).toBeUndefined();
+		expect((await r.orchestrator.run(plan, r.ctx)).status).toBe("promoted");
+		expect(start.mock.calls[0]?.[0].deployment).toEqual({
+			rolloutId: input.rolloutId,
+			setId: input.setId,
+		});
+		expect(await lookup()).toBeUndefined();
+		const finishedAt = new Date(r.time.now()).toISOString();
+		r.verification.getForDeployment = vi.fn(async (id) => {
+			const result = await r.verification.get(id);
+			return result && { ...result, finishedAt };
+		});
+		expect(await lookup()).toMatchObject({ verdict: VerificationVerdict.PASS });
+		expect(r.verification.getForDeployment).toHaveBeenCalledWith(
+			"ver-prod-a-0",
+			{ rolloutId: input.rolloutId, setId: input.setId },
+		);
+		expect(
+			await r.orchestrator.passingVerificationFor?.(
+				{ ...input, promotionId: "other-promotion" as PromotionId },
+				r.ctx,
+			),
+		).toBeUndefined();
+		expect(
+			await r.orchestrator.passingVerificationFor?.(
+				{ ...input, spec: spec({ deadlineMs: 20 * MINUTE }) },
+				r.ctx,
+			),
+		).toBeUndefined();
+		const current = await r.desired.current(input.campId);
+		if (!current) throw new Error("expected the current Set");
+		r.desired.sets.set("another-set", { ...current, setId: "another-set" });
+		r.desired.currentByCamp.set(input.campId, "another-set");
+		expect(await lookup()).toBeUndefined();
+		r.desired.promoted(input.campId, input.freightId, { converged: false });
+		expect(await lookup()).toBeUndefined();
+		r.desired.converge(input.campId);
+		r.time.advance(11 * MINUTE);
+		expect(await lookup()).toBeUndefined();
+	});
+
 	it("canary walks CD_RAMP_DEFAULTS stage by stage, verifying each split, and promotes", async () => {
 		const r = rig();
 		const plan = await planned(r, RolloutStrategy.CANARY);

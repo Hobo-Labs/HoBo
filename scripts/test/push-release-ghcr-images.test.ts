@@ -212,14 +212,25 @@ describe("release-hobo publish and attest, one image per job", () => {
 		expect(mcp).toContain(
 			"HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-hobo-mcp",
 		);
-		expect(mcp).toContain(
+		expect(mcp).not.toContain(
 			'load-release-oci-layout.mts hobo-sdk "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-sdk"',
 		);
 		expect(mcp).toContain(
-			'load-release-oci-layout.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-cli"',
+			'load-release-oci-layout.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-cli" --require-layout',
 		);
 		expect(mcp).toContain(
-			"build-release-oci-image.mts hobo-mcp --keep-candidate",
+			"build-release-oci-image.mts hobo-mcp --keep-candidate --host-prepared",
+		);
+		expect(mcp).toContain("fetch-depth: 1");
+		expect(mcp).not.toContain("RELEASE_SPARSE_PATHS");
+		expect(mcp).not.toContain("ci-deps-recovery");
+		expect(mcp).not.toContain("pnpm run pins:fetch");
+		expect(mcp).toContain("verify-release-oci-image.mts hobo-mcp");
+		expect(mcp.indexOf("load-release-oci-layout.mts hobo-cli")).toBeLessThan(
+			mcp.indexOf("build-release-oci-image.mts hobo-mcp"),
+		);
+		expect(mcp.indexOf("verify-release-oci-image.mts hobo-mcp")).toBeLessThan(
+			mcp.indexOf("release-oci-handoff.mts hobo-mcp"),
 		);
 		expect(mcp).not.toContain("build-release-oci-image.mts hobo-sdk");
 		expect(mcp).not.toContain("build-release-oci-image.mts hobo-cli");

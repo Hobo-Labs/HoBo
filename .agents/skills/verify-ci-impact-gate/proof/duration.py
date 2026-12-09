@@ -245,3 +245,34 @@ check("With three independent runners the Fleet stage attains its longest-image 
       fleet_bounds + [Not(And(*[fleet_longest >= seconds for seconds in fleet]))], unsat)
 check("The Fleet stage cannot finish sooner without shortening an image build",
       fleet_bounds + [finish >= seconds for seconds in fleet] + [finish < fleet_longest], unsat)
+
+pages_rollout = Ints("candidate_rollout stable_rollout")
+pages_qualification = Ints("candidate_qualification stable_qualification")
+pages_windows = [window >= 300 for window in pages_rollout + pages_qualification]
+pages_before = Sum(pages_rollout + pages_qualification)
+pages_after = Sum(pages_rollout)
+check("Independent Pages rollouts still require at least ten minutes of verification",
+      pages_windows + [pages_after < 600], unsat)
+check("Eligible Pages rollout reuse saves at least ten minutes of serial verification",
+      pages_windows + [pages_before - pages_after < 600], unsat)
+
+stable_homes, stable_workers, stable_window, stable_batches = Ints(
+    "stable_homes stable_workers stable_window stable_batches")
+stable_inputs = [stable_homes > 0, stable_workers == 4, stable_window > 0,
+                 stable_batches * stable_workers >= stable_homes,
+                 (stable_batches - 1) * stable_workers < stable_homes]
+check("Independent equal-duration stable verification windows fit in four-worker batches",
+      stable_inputs + [stable_batches * stable_window > stable_homes * stable_window], unsat)
+check("Eight ten-second stable verification windows need twenty seconds with four workers",
+      stable_inputs + [stable_homes == 8, stable_window == 10,
+                       stable_batches * stable_window != 20], unsat)
+
+sdk, cli, mcp, publish = (460, 427, 363, 375)
+removed_mcp_setup = 137 + 2 + 3 + 2
+observed_image_path = sdk + cli + mcp + publish
+projected_image_path = observed_image_path - removed_mcp_setup
+check("Even instantaneous MCP cannot meet the one-minute release target on the recorded dependency path",
+      [sdk + cli + publish <= 60], unsat)
+baseline_pages_jobs = 797 + 722
+check("Removing the two redundant Pages windows puts both jobs below the projected image path",
+      [baseline_pages_jobs - 600 >= projected_image_path], unsat)

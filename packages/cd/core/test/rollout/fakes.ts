@@ -288,6 +288,7 @@ type Script = (
 ) => VerificationVerdict | "pending";
 
 export class FakeVerification implements VerificationEngine {
+	getForDeployment?: NonNullable<VerificationEngine["getForDeployment"]>;
 	readonly started: Array<
 		Readonly<{
 			id: VerificationId;

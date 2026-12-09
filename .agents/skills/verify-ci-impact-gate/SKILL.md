@@ -102,3 +102,18 @@ suite on the selected release revision. It also checks that the five check
 publication requests can finish in any order and that each must succeed for the
 reporter to succeed. Z3 computes the longest request as the publication bound
 when the server can process the requests independently.
+
+`McpReleaseHandoff` models the OCI release job consuming the CLI handoff.
+Missing, stale, and corrupt handoffs cannot lead to a build. A verified handoff
+can build regardless of SDK availability, with both the image config and live
+probe required before the layout can advance to publication. A local image is
+reused when its identity matches the verified layout. A loaded image with a
+different identity cannot be accepted. The duration proof accounts for the
+two Pages channels keeping independent rollout evidence, the removed
+qualification windows when evidence can be reused, and the measured OCI setup.
+
+`StableReleaseFanout` models three stable release journals and two workers.
+Every journal must finish successfully before the tag can advance. An
+explicit shared journal or artifact store keeps the worker count at one.
+The production limit for independent journals is four. The offline release
+test overlaps two real promotions and exercises a missing journal.

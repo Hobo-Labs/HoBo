@@ -39,9 +39,16 @@ Reusing the key with a different `driverOnly` value fails idempotency reuse.
 | 11 | apply: Set (sealed with the gate decision) or, for `RAIL`, `CampPolicy.bind` | `DeltaLedger.apply` / `CampPolicy` | step `applied` (Set id / binding) |
 | 12 | progressive rollout (workloads only) | `RolloutOrchestrator` | steps `rollout`, `converged` |
 | 13 | AFTER_CONVERGED hooks | `HookRunner` | step `after-converged` |
-| 14 | verification; only PASS qualifies (I5) | `VerificationEngine` | step `verification` |
+| 14 | verify and require PASS (I5) | `VerificationEngine` or `RolloutOrchestrator` | step `verification` for a fresh run |
 | 15 | `freight.Qualified` → AFTER_QUALIFIED hooks → `env.Promoted` | `FreightLedger.qualify` | steps `qualified`, `after-qualified`; `env.Promoted` |
 | 16 | Trails `contract` after `required_soak_ms` | `TrailsMigrations` | step `contracted` |
+
+A completed 100% all-at-once rollout can supply the PASS for step 14 when
+its promotion, Camp, Freight, applied Set and verification policy match.
+The same Set must still be current and observed as converged, and the PASS
+must be at most one verification window old. An AFTER_CONVERGED hook
+requires a fresh run after the hook. Qualification records the evidence ID
+in either case.
 
 A port that throws is transient: nothing is decided, the step is retried on
 the next tick, and `hobo.cd.promotion.step_error` counts it. A typed refusal

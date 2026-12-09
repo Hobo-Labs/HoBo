@@ -42,6 +42,15 @@ await service.drain(AbortSignal.timeout(25_000));
   `EventPosition`, `ConditionFilter`, `TaintFilter`, `FailoverState`) once;
   nothing past `routes.ts` re-checks a string.
 
+The support custody endpoint at `GET /v1/cd/freight/{id}/custody` returns
+artifact digests, artifact classes, provenance statement digests, and current
+custody disposition. It uses the artifact journal, bytes store, and Freight
+retirement and yank facts. A retired Freight can still have local bytes.
+Remote artifacts without local bytes report unavailable. Pack manifests use
+`application/vnd.hobo.pack-manifest.v1+json`. An explicit
+`hobo.cd/replaces-freight` label links same-Bindle Freight records by digest.
+Responses omit coordinates, signers, actor identities, and provider details.
+
 ## Tick loop
 
 One tick every `tickIntervalMs` (default `CD_DEFAULTS.serviceTickMs`, 1 s),
@@ -107,7 +116,7 @@ deadline; what was still pending is reported as `drain-deadline-exceeded` in
 | `/v1/cd/freight/{id}` | Freight (id or alias) with a timeline across Camps: `recorded`, `promotion`, `qualified`, `approved`, `yanked`, `retired` |
 | `/v1/cd/promotions?camp=&limit=` | promotions (limit 1–1000, default 100) |
 | `/v1/cd/camps?set=&taint=&condition=` | inventory; `taint` = `NO_PLACE`/`NO_RUN`/key; `condition` = `READY`, `READY=false`, … |
-| `/v1/cd/camps/{id}/status` | current Set, last reconcile observation, inventory status |
+| `/v1/cd/camps/{id}/status` | current Set, last reconcile observation, drift summary, inventory status |
 | `/v1/cd/camps/{id}/inventory` | declared topology and observed status |
 | `/v1/cd/placements/{name}/decisions/{id}` | a recorded placement decision |
 | `/v1/cd/fanouts/{id}` | fan-out status |
@@ -198,3 +207,17 @@ best-effort; a broken exporter never affects the loop.
 - **A read route returns `view-failed`.** A module projection threw; the
   `subject` names the route. Check that module's runbook; the service log has
   the stack.
+
+
+For a Camp, the status API and `hobo deploy camp show <camp> --format json`
+expose the same `drift` object. `resources` lists differences from the latest
+journaled observation. `proposedDiff` lists the affected resources and fields
+when that observation proposes a change. The journal retains field names and an
+outputs hash, so the summary does not contain old and new field values.
+
+The fleet equivalent of an Argo CD ApplicationSet uses a named Camp set to
+select inventory, a Placement on a pipeline node to select targets for that
+node, and a journaled fan-out to track the resulting promotions. List the
+selected Camps and their current Sets through `GET /v1/cd/pipelines/{name}`
+and inspect fan-out progress with `hobo deploy fanout show --pipeline <name>
+--node <node>`. The pipeline API route test covers a placement-selected fleet.

@@ -1462,7 +1462,7 @@ describe("release OCI disk guard", () => {
 			build.indexOf("stageReleaseOciApp("),
 		);
 		expect(build).toMatch(
-			/guardReleaseOciDisk\(\s*staging\.stagingRoot,\s*requiredImageRefs,\s*\[\s*toolchain\s*\]\s*\)/u,
+			/guardReleaseOciDisk\(\s*staging\.stagingRoot,\s*requiredImageRefs,\s*\[\s*base\s*\]\s*\)/u,
 		);
 		expect(build).toMatch(/keepCandidate: options\.keepCandidate === true/u);
 

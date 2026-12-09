@@ -922,7 +922,6 @@ jobs:
       packages: read
     env:
       BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
-      HOBO_CI_DEPS_DOCKER: "0"
       HOBO_RELEASE_VERSION: ${{ needs.release-main-train-gate.outputs.release_ref != '' && needs.release-main-train-gate.outputs.release_ref || github.ref_name || inputs.release_version }}
       HOBO_RELEASE_CHECKOUT_REF: ${{ needs.release-main-train-gate.outputs.release_sha != '' && needs.release-main-train-gate.outputs.release_sha || github.sha }}
       HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-hobo-mcp
@@ -940,11 +939,14 @@ jobs:
           sparse-checkout-cone-mode: true
       - uses: $/.github/actions/hobo-checkout
         with:
-          fetch-depth: 0
+          fetch-depth: 1
           ref: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
-          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
+          sparse-paths: |
+            .github
+            scripts
+            deploy/release
           submodules: "false"
-      - name: Free GitHub-hosted disk for the deps and toolchain images
+      - name: Free GitHub-hosted disk for release images
         if: runner.environment == 'github-hosted'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell || true
@@ -967,20 +969,6 @@ jobs:
             exit 1
           fi
       - uses: $/.github/actions/ci-runner-preflight
-      - run: pnpm run pins:fetch ts-autocode
-      - uses: $/.github/actions/ci-deps-recovery
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Download verified hobo-sdk OCI layout
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: hobo-release-oci-layout-hobo-sdk
-          path: ${{ runner.temp }}/hobo-release-oci-layout-hobo-sdk
-      - name: Load hobo-sdk candidate from the verified layout
-        env:
-          HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
-          HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
-        run: node --no-warnings scripts/release/load-release-oci-layout.mts hobo-sdk "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-sdk"
       - name: Download verified hobo-cli OCI layout
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -990,7 +978,7 @@ jobs:
         env:
           HOBO_RELEASE_VERSION: ${{ env.HOBO_RELEASE_VERSION }}
           HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
-        run: node --no-warnings scripts/release/load-release-oci-layout.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-cli"
+        run: node --no-warnings scripts/release/load-release-oci-layout.mts hobo-cli "${RUNNER_TEMP}/hobo-release-oci-layout-hobo-cli" --require-layout
       - name: Build and verify release image
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -998,9 +986,8 @@ jobs:
           HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}
         run: |
           set -euo pipefail
-          node --no-warnings scripts/release/build-release-oci-image.mts hobo-mcp --keep-candidate
-          HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID=hobo-mcp \
-            pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts
+          node --no-warnings scripts/release/build-release-oci-image.mts hobo-mcp --keep-candidate --host-prepared
+          node --no-warnings scripts/release/verify-release-oci-image.mts hobo-mcp
           node --no-warnings scripts/release/release-oci-handoff.mts hobo-mcp "${RUNNER_TEMP}/hobo-release-oci-layout"
           node --no-warnings scripts/release/build-release-oci-image.mts hobo-mcp --cleanup-only
       - name: Upload verified OCI layout
