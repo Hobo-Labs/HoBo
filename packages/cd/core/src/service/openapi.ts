@@ -47,6 +47,7 @@ type CdApiSchemaName =
 	| "FreightTimeline"
 	| "PromotionList"
 	| "CampStatusView"
+	| "DriftFinding"
 	| "CampTopology"
 	| "CampList"
 	| "CampInventoryView"
@@ -110,9 +111,31 @@ export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 		PromotionList: obj(["promotions"], {
 			promotions: arrayOf(record("PromotionRecord", ["promotionId"])),
 		}),
-		CampStatusView: obj(["campId"], {
+		DriftFinding: obj(
+			[
+				"resource",
+				"driftClass",
+				"fields",
+				"kind",
+				"classification",
+				"outputsHash",
+			],
+			{
+				resource: str,
+				driftClass: str,
+				fields: strings,
+				kind: str,
+				classification: str,
+				outputsHash: str,
+			},
+		),
+		CampStatusView: obj(["campId", "drift"], {
 			campId: str,
 			current: record("SetRecord"),
+			drift: obj(["resources", "proposedDiff"], {
+				resources: arrayOf(ref("DriftFinding")),
+				proposedDiff: arrayOf(ref("DriftFinding")),
+			}),
 			observation: record("ReconcileObservationRecord"),
 			inventory: record("CampStatusRecord"),
 		}),
@@ -284,7 +307,7 @@ export function cdOpenApi(): CdOpenApiDocument {
 				false,
 			),
 			"/v1/cd/camps/{id}/status": getOperation(
-				"Desired Set, last reconcile observation and inventory status",
+				"Desired Set, journaled drift and inventory status",
 				"CampStatusView",
 				[pathParam("id", "Camp id")],
 				true,

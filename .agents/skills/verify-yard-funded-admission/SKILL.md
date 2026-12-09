@@ -27,16 +27,16 @@ python3 .agents/skills/verify-yard-funded-admission/mutations/full-budget-claim.
 
 The runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations or allow the runner to obtain them. Java 11+, Python, Node, CUE, Vitest, fast-check and installed workspace dependencies are required; set `HOBO_CUE_BIN` if CUE is not on `PATH`. Use `/statechart` with the model and corresponding view to inspect the transitions and any counterexample.
 
-To regenerate the budget-claim flow in a new scratch directory, set `PSTACK_DIR` to the pstack checkout and run:
+To regenerate the budget-claim flow in a new scratch directory, set `PSTACK_STATECHART` to the `statechart` executable under the pstack checkout's `skills/statechart` skill, then run the command below.
 
 ```sh
-"$PSTACK_DIR/skills/statechart/scripts/statechart" .agents/skills/verify-yard-funded-admission/models/YardBudgetClaimOutcome.tla --config .agents/skills/verify-yard-funded-admission/models/YardBudgetClaimOutcome.cfg --view .agents/skills/verify-yard-funded-admission/models/budget-claim-view.mts --out /tmp/hobo-budget-claim-chart
+"$PSTACK_STATECHART" .agents/skills/verify-yard-funded-admission/models/YardBudgetClaimOutcome.tla --config .agents/skills/verify-yard-funded-admission/models/YardBudgetClaimOutcome.cfg --view .agents/skills/verify-yard-funded-admission/models/budget-claim-view.mts --out /tmp/hobo-budget-claim-chart
 ```
 
-To regenerate the uncertainty-evidence flow, use the same `PSTACK_DIR` and run:
+Use the same executable to regenerate the uncertainty-evidence flow.
 
 ```sh
-"$PSTACK_DIR/skills/statechart/scripts/statechart" .agents/skills/verify-yard-funded-admission/models/YardUncertaintyBinding.tla --config .agents/skills/verify-yard-funded-admission/models/YardUncertaintyBinding.cfg --view .agents/skills/verify-yard-funded-admission/models/uncertainty-binding-view.mts --out /tmp/hobo-uncertainty-binding-chart
+"$PSTACK_STATECHART" .agents/skills/verify-yard-funded-admission/models/YardUncertaintyBinding.tla --config .agents/skills/verify-yard-funded-admission/models/YardUncertaintyBinding.cfg --view .agents/skills/verify-yard-funded-admission/models/uncertainty-binding-view.mts --out /tmp/hobo-uncertainty-binding-chart
 ```
 
 ## Scope and evidence

@@ -175,6 +175,13 @@ export type LabelLoad = Readonly<{
 /** What took the fleet out of a decision: the relay's slip, the queue, or nothing. */
 export type RefusedBy = "slip" | "queue" | "none";
 
+/**
+ * What became of the routing slip for this decision. `used`: it was consulted,
+ * for the relay's `reason`; the queue may still refuse a fleet it named.
+ * `fallback`: none could be used, for `why`, and the
+ * queue decided. `unasked`: a pin or batch admission decides
+ * the tier without reading a slip.
+ */
 export type SlipAnswer =
 	| Readonly<{ kind: "used"; reason: string; from: string }>
 	| Readonly<{ kind: "fallback"; why: string }>

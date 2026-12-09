@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { test } from "vitest";
+import { toJson } from "@bufbuild/protobuf";
+import { expect, test } from "vitest";
+import pact from "../contracts/pacts/promotion_gate.pact.json" with {
+	type: "json",
+};
+import { PromotionDecisionSchema } from "../src/_generated/promotion_decision_pb.js";
 
 import {
 	evaluatePromotionGate,
@@ -130,22 +134,19 @@ test("rejects an eval score outside the unit interval at the parse boundary", ()
 	);
 });
 
-test("the promote pact fixture round-trips through the gate", () => {
-	const pact = JSON.parse(
-		readFileSync(
-			new URL("../contracts/pacts/promotion_gate.pact.json", import.meta.url),
-			"utf8",
-		),
-	);
-	const promote = pact.interactions[0];
+test.each(pact.interactions)("$description", ({ request, response }) => {
+	const input = request.body;
 	const decision = evaluatePromotionGate({
-		candidateId: promote.request.body.candidateId,
-		conformance: promote.request.body.conformance,
-		policy: promote.request.body.policy,
-		championId: promote.request.body.championId,
-		evalResult: parseEvalResult(promote.request.body.evalResult),
-		thresholds: parsePromotionThresholds(promote.request.body.thresholds),
+		candidateId: input.candidateId,
+		conformance: input.conformance,
+		policy: input.policy,
+		...(input.championId === undefined
+			? undefined
+			: { championId: input.championId }),
+		evalResult: parseEvalResult(input.evalResult),
+		thresholds: parsePromotionThresholds(input.thresholds),
 	});
-	assert.equal(decision.outcome, PromotionOutcome.PROMOTE);
-	assert.equal(decision.candidateId, promote.response.body.candidateId);
+	expect(
+		toJson(PromotionDecisionSchema, decision, { alwaysEmitImplicit: true }),
+	).toMatchObject(response.body);
 });
