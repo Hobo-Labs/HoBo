@@ -12,7 +12,6 @@ import { availableParallelism, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { gitEnvironment } from "../lib/pins-git-core.ts";
 import {
 	BUILD_RESERVE_MB,
 	BUILD_TASK_MB,
@@ -32,6 +31,7 @@ import {
 	type TestPlan,
 	turboTestGraph,
 } from "../ci/dependent-tests.mts";
+import { gitEnvironment } from "../lib/pins-git-core.ts";
 
 describe("parallel workspace shards", () => {
 	const plan = (file: string): TestPlan => ({
@@ -672,7 +672,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 		const custom = extend(heavy, {
 			"apps/cli/package.json": manifest(
 				"@t/hobo",
-				"pnpm run build && vitest run",
+				"pnpm run precheck && vitest run",
 			),
 		});
 		const part = shardTestPlan(
@@ -1042,7 +1042,7 @@ const rootConfigRepo: Repo = {
 		"test/setup/homes.ts": "export default () => {};\n",
 		"packages/heavy/package.json": manifest(
 			"@t/heavy",
-			"pnpm run build && vitest run",
+			"pnpm run precheck && vitest run",
 		),
 		"packages/heavy/vitest.config.ts":
 			'import root from "../../vitest.config.js";\nexport default root;\n',
@@ -1506,7 +1506,7 @@ describe("planDependentTests", () => {
 		});
 	});
 
-	it("runs a changed package whole even when only a test or a doc changed", () => {
+	it("runs a changed package whole when its test or documentation changes", () => {
 		for (const changed of [
 			"packages/app/test/pure.test.ts",
 			"packages/conf/README.md",
@@ -1514,6 +1514,29 @@ describe("planDependentTests", () => {
 			assert.deepEqual(scoped(planDependentTests([changed], repo)).full, [
 				changed.split("/").slice(0, 2).join("/"),
 			]);
+	});
+
+	it("checks the readers of formal drivers", () => {
+		for (const relative of [
+			"model/check-limit.mts",
+			"model/Limit.tla",
+			"model/Limit.cfg",
+		]) {
+			const file = `packages/lib/${relative}`;
+			const tree = extend(repo, {
+				[file]: "",
+				"packages/lib/test/reads.test.ts": `new URL("../${relative}", import.meta.url)`,
+				"packages/app/test/reads.test.ts": `new URL("../../lib/${relative}", import.meta.url)`,
+			});
+			const plan = scoped(planDependentTests([file], tree));
+			assert.deepEqual(plan.subsets["packages/lib"], ["test/reads.test.ts"]);
+			assert.deepEqual(plan.subsets["packages/app"], ["test/reads.test.ts"]);
+			assert.ok(
+				scoped(
+					planDependentTests([file, "packages/lib/src/worker.ts"], tree),
+				).full.includes("packages/lib"),
+			);
+		}
 	});
 
 	it("runs the whole workspace for a workspace-wide input or an empty diff", () => {

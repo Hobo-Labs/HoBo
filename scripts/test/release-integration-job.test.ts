@@ -17,7 +17,6 @@ import {
 	asText,
 	type JsonValue,
 } from "../ci/attestation.mts";
-import { LINUX_RELAY_INPUTS } from "../checks/lint-actions.ts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import {
@@ -221,9 +220,9 @@ describe("release integration pull-request and merge-queue lane", () => {
 			assert.ok(!Object.hasOwn(triggers(train), event), event);
 	});
 
-	it("runs two candidate shards with one-based indexes derived in bash", () => {
+	it("runs one candidate project after one build", () => {
 		assert.ok(lane);
-		assert.equal(lane.shards, 2);
+		assert.equal(lane.shards, 1);
 		assert.equal(lane.timeout_minutes, 20);
 		assert.equal(lane.turbo, true);
 		assert.equal(lane.needs.install, true);
@@ -238,129 +237,82 @@ describe("release integration pull-request and merge-queue lane", () => {
 		const run = laneScript.slice(suite).split("\n").slice(0, 2).join("\n");
 		assert.doesNotMatch(run, /turbo|run test:release-integration/u);
 		assert.match(run, /--project release-candidate/u);
-		assert.match(
-			run,
-			/--shard="\$\(\( \$\{LANE_SHARD:-0\} \+ 1 \)\)\/\$\{LANE_SHARDS:-1\}"/u,
+		assert.doesNotMatch(
+			laneScript,
+			/--shard|strategy\.job-index|passWithNoTests/u,
 		);
-		assert.doesNotMatch(laneScript, /strategy\.job-index|passWithNoTests/u);
-		const shard = spawnSync(
-			"bash",
-			["-c", 'echo "$(( ${LANE_SHARD:-0} + 1 ))/${LANE_SHARDS:-1}"'],
-			{
-				encoding: "utf8",
-				env: { ...process.env, LANE_SHARD: "3", LANE_SHARDS: "4" },
-			},
-		);
-		assert.equal(shard.stdout.trim(), "4/4");
 	});
 
-	it("runs the train's own unsharded job on its relayed runner with the same build and suite steps", () => {
-		const entry = job(train, "release-hobo-integration");
+	it("tests and packages one build of the selected release revision", () => {
+		const entry = job(train, "release-hobo-cli");
 		assert.equal(
 			entry.runsOn,
-			"${{ needs.relay-release-hobo-integration.outputs.runner }}",
+			"${{ needs.relay-release-hobo-cli.outputs.runner }}",
 		);
-		assert.equal(
-			entry.if,
-			"${{ !cancelled() && needs.relay-release-hobo-integration.result == 'success' }}",
-		);
-		assert.equal(entry.needs[0], "relay-release-hobo-integration");
-		assert.deepEqual(
-			job(train, "relay-release-hobo-integration").with,
-			Object.fromEntries(LINUX_RELAY_INPUTS),
-		);
-		assert.equal(entry.timeout, 40);
 		assert.deepEqual(entry.shards, []);
-		const build = namedStep(entry, "Build HoBo integration dependencies");
-		assert.match(build.run, /turbo run build --filter=@hobo\/cli\.\.\./u);
+		const identity = namedStep(entry, "Verify the release checkout");
+		const build = namedStep(
+			entry,
+			"Build the hobo CLI (release Freight through hobo deploy)",
+		);
 		const suite = namedStep(entry, "HoBo slow integration suites");
-		assert.ok(entry.steps.indexOf(build) < entry.steps.indexOf(suite));
+		const pack = namedStep(
+			entry,
+			"Pack the built hobo CLI (digest + revision)",
+		);
+		assert.match(build.run, /turbo run build --filter=@hobo\/cli\.\.\./u);
 		assert.equal(
 			suite.run,
 			"pnpm --filter @hobo/cli exec vitest run --config vitest.release-integration.config.ts --project release-candidate",
 		);
-		assert.equal(suite.if, "");
-		assert.equal(build.if, "");
-		assert.doesNotMatch(suite.run, /turbo/u);
-		assert.equal(suite.env.SHARD_INDEX, undefined);
-		assert.doesNotMatch(
-			suite.run,
-			/--shard|SHARD_INDEX|strategy\.job-index|passWithNoTests/u,
-		);
-	});
-
-	it("checks the revision selected for release before building the candidate", () => {
-		const entry = job(train, "release-hobo-integration");
-		const identity = namedStep(
-			entry,
-			"Verify the release integration checkout",
-		);
-		assert.equal(
-			identity.env.RELEASE_SHA,
-			"${{ github.event.workflow_run.head_sha || github.sha }}",
-		);
+		for (const [before, after] of [
+			[identity, build],
+			[build, suite],
+			[suite, pack],
+		] as const)
+			assert.ok(entry.steps.indexOf(before) < entry.steps.indexOf(after));
 		const actual = git(".", "rev-parse", "HEAD");
-		for (const [event, checkout, trainSha, exit] of [
-			["push", actual, "", 0],
-			["workflow_run", actual, actual, 0],
-			["workflow_run", actual, "", 1],
-			["workflow_run", actual, "0".repeat(40), 1],
-			["push", "0".repeat(40), "", 1],
+		const wrong = "0".repeat(40);
+		for (const [checkout, trainSha, exit] of [
+			[actual, actual, 0],
+			[actual, "", 0],
+			[actual, wrong, 1],
+			[wrong, "", 1],
 		] as const) {
 			const run = spawnSync("bash", ["-c", identity.run], {
-				env: {
-					...process.env,
-					GITHUB_EVENT_NAME: event,
-					RELEASE_SHA: checkout,
-					TRAIN_SHA: trainSha,
-				},
+				env: { ...process.env, GITHUB_SHA: checkout, TRAIN_SHA: trainSha },
 				encoding: "utf8",
 			});
 			assert.equal(run.status, exit, run.stderr);
 		}
-		assert.ok(
-			entry.steps.indexOf(identity) <
-				entry.steps.indexOf(
-					namedStep(entry, "Build HoBo integration dependencies"),
-				),
-		);
-		for (const id of ["relay-release-npm", "relay-release-publish"]) {
-			const publish = job(train, id);
-			assert.ok(publish.needs.includes("release-hobo-integration"));
+		for (const id of [
+			"relay-release-npm",
+			"relay-release-publish",
+			"relay-release-service-images",
+		])
 			assert.match(
-				publish.if,
-				/needs\.release-hobo-integration\.result == 'success'/u,
+				job(train, id).if,
+				/needs\.release-hobo-cli\.result == 'success'/u,
 			);
-		}
+		assert.throws(() => job(train, "release-hobo-integration"));
 	});
 
-	it("starts the train lane on tags and release trains, never on pull requests, merge groups or branch pushes", () => {
-		const entry = job(train, "relay-release-hobo-integration");
-		assert.doesNotMatch(entry.if, /github\.event_name == 'pull_request'/u);
-		assert.match(entry.if, /github\.event_name != 'merge_group'/u);
-		assert.doesNotMatch(entry.if, /github\.event_name == 'push'/u);
+	it("admits candidate tests only for production package and image releases", () => {
+		const suite = namedStep(
+			job(train, "release-hobo-cli"),
+			"HoBo slow integration suites",
+		);
+		assert.match(
+			suite.if,
+			/needs\.release-main-train-gate\.outputs\.run == 'true'/u,
+		);
+		assert.match(suite.if, /inputs\.push_images/u);
+		assert.doesNotMatch(suite.if, /publish_pages|pull_request|merge_group/u);
 		const push = asObject(triggers(train).push);
 		assert.equal(push?.branches, undefined);
 		assert.deepEqual(asList(push?.tags), ["sdk-v*", "cli-v*"]);
-		assert.throws(() => job(train, "release-integration-measure-gate"));
-	});
-
-	it("withholds Turbo credentials from the lane and keeps them for the train's same-repository runs only", () => {
 		assert.doesNotMatch(laneScript, /TURBO_TOKEN|TURBO_TEAM|remote:rw/u);
-		const token =
-			"turbo-token: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && secrets.TURBO_TOKEN || '' }}";
-		const remote =
-			"remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}";
-		assert.ok(train.text.includes(token));
-		assert.ok(train.text.includes(remote));
-		assert.doesNotMatch(
-			train.text,
-			/github\.event\.pull_request\.head\.repo\.fork && '' \|\| secrets\.TURBO_TOKEN/u,
-		);
-		assert.doesNotMatch(
-			train.text,
-			/github\.event\.pull_request\.head\.repo\.fork && 'remote:ro' \|\| 'remote:rw'/u,
-		);
+		assert.doesNotMatch(train.text, /secrets\.TURBO_TOKEN/u);
 	});
 
 	it("does not duplicate release-hobo-integration inside Fabric", () => {
@@ -397,11 +349,8 @@ describe("release integration pull-request and merge-queue lane", () => {
 			assert.ok(anyPathMatchesReleaseHoboFilters([path], filters), path);
 	});
 
-	it("scopes from the route base and skips only a successfully computed out-of-scope diff", () => {
-		assert.match(
-			laneScript,
-			/^bash scripts\/ci\/lanes\/release-integration\.scope\.sh \|\| exit \$\?$/mu,
-		);
+	it("scopes once before running the candidate project", () => {
+		assert.doesNotMatch(laneScript, /release-integration\.scope\.sh/u);
 		for (const path of [
 			`${LANE}.sh`,
 			`${LANE}.scope.sh`,

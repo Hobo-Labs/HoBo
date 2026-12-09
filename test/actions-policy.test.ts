@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import {
 	mkdir,
 	mkdtemp,
@@ -76,7 +76,7 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		"utf8",
 	);
 	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts run/u);
-	assert.match(workflow, /pnpm run test:unit/u);
+	assert.doesNotMatch(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
 	const contract = "node --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
@@ -119,7 +119,7 @@ test("Fabric validation prepares the browser and leaves runner selection to Rela
 	);
 	assert.match(
 		workflow,
-		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"/u,
+		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: \$\{\{ github\.event_name != 'push' && 'true' \|\| 'false' \}\}/u,
 	);
 	assert.doesNotMatch(
 		workflow,

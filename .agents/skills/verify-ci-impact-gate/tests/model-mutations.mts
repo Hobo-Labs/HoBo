@@ -57,6 +57,7 @@ try {
 			RequireCandidatePass: "CandidateRequired",
 			RequireAllReports: "ReportCompletion",
 			PreserveLegacyConclusion: "QueueAdmission",
+			RequirePackAfterCandidate: "PackedCandidate",
 		},
 	};
 	for (const [model, invariants] of Object.entries(models)) {

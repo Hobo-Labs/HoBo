@@ -22,13 +22,6 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"release-hobo.yml:release-hobo-integration",
-		{
-			minutes: 40,
-			why: "RelayRunner runs the release integration suites as one unsharded job instead of four shards; the 24-minute suite step and 40-minute job cover setup, the prerequisite build and all four former shards' suites",
-		},
-	],
-	[
 		"ci-deps-publish.yml:publish",
 		{
 			minutes: 40,

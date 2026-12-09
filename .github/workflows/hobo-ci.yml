@@ -9,8 +9,6 @@ on:
   merge_group:
     branches: [main]
     types: [checks_requested]
-  schedule:
-    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       verification:
@@ -40,7 +38,7 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
 
   validate:
-    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || github.event_name == 'schedule' && 'Qualify production revision' || github.event_name == 'workflow_dispatch' && 'Manual verification' || 'Main integration' }}
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || github.event_name == 'workflow_dispatch' && 'Manual verification' || 'Main integration' }}
     needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
@@ -62,15 +60,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
-          submodules: recursive
+          submodules: ${{ github.event_name != 'push' && 'recursive' || 'false' }}
           persist-credentials: false
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: "true"
+          browser: ${{ github.event_name != 'push' && 'true' || 'false' }}
           tools: all
           install-toolchain: "false"
       - name: Restore Turbo task results
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: $/.github/actions/turbo-cache
         with:
           main-build: "true"
@@ -97,10 +95,10 @@ jobs:
             exit 1
           fi
       - name: Reuse the mounted dependency layer
-        if: runner.environment == 'self-hosted'
+        if: github.event_name != 'push' && runner.environment == 'self-hosted'
         uses: $/.github/actions/deps-layer
       - name: Install dependencies
-        if: runner.environment == 'github-hosted'
+        if: github.event_name != 'push' && runner.environment == 'github-hosted'
         run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Check pull request or merge group
         id: check
@@ -182,30 +180,18 @@ jobs:
           overwrite: true
           if-no-files-found: error
       - name: Check main
-        if: github.event_name == 'push' || github.event_name == 'schedule'
+        if: github.event_name == 'push'
         env:
           PUSH_BASE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           base="$PUSH_BASE"
-          if [ "$EVENT_NAME" = schedule ]; then
-            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-            if tag="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_SHA")"; then
-              base="$(git rev-parse --verify "$tag^{commit}")"
-            else
-              node --no-warnings scripts/ci/betterleaks-main-scan.mts --background --dir "$RUNNER_TEMP/production-secret-scan"
-              node --no-warnings scripts/ci/betterleaks-main-scan.mts --wait --dir "$RUNNER_TEMP/production-secret-scan"
-              exit 0
-            fi
-          elif ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             base="$(git rev-parse HEAD^1)"
           fi
           if [ "$base" != "$GITHUB_SHA" ]; then
             node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
           fi
-      - name: Qualify the scheduled production revision
-        if: github.event_name == 'schedule'
-        run: pnpm run test:unit
       - name: Run selected manual verification lanes
         if: github.event_name == 'workflow_dispatch' && inputs.verification != 'none'
         env:
@@ -219,7 +205,7 @@ jobs:
           node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes"
       - name: Prune Turbo task results
         id: turbo-prune
-        if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+        if: "!cancelled() && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
         continue-on-error: true
         run: node --no-warnings scripts/ci/turbo-cache-prune.mts
       - name: Save new Turbo task results
@@ -229,7 +215,6 @@ jobs:
         with:
           mode: save
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
-          cache-name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-build' || '' }}
 
   relay-validation-probe:
     needs: [validate]

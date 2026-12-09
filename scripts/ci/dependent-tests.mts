@@ -1,4 +1,3 @@
-import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { spawn, spawnSync } from "node:child_process";
 import {
 	accessSync,
@@ -15,6 +14,10 @@ import {
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import process from "node:process";
+import {
+	isManualVerificationTest,
+	isWorkspaceModelInput,
+} from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import {
 	affectedLanes,
@@ -605,7 +608,7 @@ const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
-const PLAIN_VITEST = /^vitest run(?: [^;&|`$<>]*)?$/;
+const PLAIN_VITEST = /^(?:pnpm run build && )?vitest run(?: [^;&|`$<>]*)?$/;
 const STATIC_IMPORT =
 	/\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"'\n]+)["']/g;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*(?:(["'])([^"'\n]+)\1\s*\))?/g;
@@ -988,7 +991,16 @@ export function createWalker(repo: Repo) {
 			}
 			for (const dir of next.dirs) {
 				const prefix = dir === "." ? "" : `${dir}/`;
-				for (const path of changed) if (path.startsWith(prefix)) return path;
+				for (const path of changed) {
+					if (!path.startsWith(prefix)) continue;
+					const owner = ownerOf(path);
+					if (
+						!owner ||
+						!isWorkspaceModelInput(path, owner.dir) ||
+						dir === `${owner.dir}/model`
+					)
+						return path;
+				}
 			}
 			queue.push(...next.files);
 		}
@@ -1022,7 +1034,8 @@ export function planDependentTests(
 	const changedPackages = new Set<string>();
 	for (const path of changed) {
 		const owner = walker.ownerOf(path);
-		if (owner) changedPackages.add(owner.dir);
+		if (owner && !isWorkspaceModelInput(path, owner.dir))
+			changedPackages.add(owner.dir);
 	}
 	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
 	const dependents = new Set<string>();
