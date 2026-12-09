@@ -5,6 +5,24 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { provenTreeBase } from "../../../../scripts/ci/proven-tree.mts";
 import { laneEnv, loadLanes } from "../../../../scripts/ci/ci-lanes.mts";
+import { checkpointName, completeLaneCounts, verifiedCheckpointLanes } from "../../../../scripts/ci/lane-checkpoints.mts";
+import {
+	DEVELOPMENT_CEREMONY_TEST_FILES,
+	RELEASE_CANDIDATE_TEST_FILES,
+	RELEASE_INTEGRATION_TEST_FILES,
+} from "../../../../apps/cli/test/support/release-integration-test-files.ts";
+
+const integrationFiles = [
+	...RELEASE_CANDIDATE_TEST_FILES,
+	...DEVELOPMENT_CEREMONY_TEST_FILES,
+];
+assert.equal(new Set(integrationFiles).size, integrationFiles.length);
+assert.deepEqual([...RELEASE_INTEGRATION_TEST_FILES].sort(), integrationFiles.sort());
+const releaseLane = loadLanes("scripts/ci/lanes").find(({ id }) => id === "release-integration");
+assert.ok(releaseLane);
+assert.ok(releaseLane.events.includes("pull_request"));
+assert.ok(releaseLane.events.includes("merge_group"));
+assert.equal(releaseLane.shards, 4);
 
 const paths = ["workspace-input", "script-input", "verification-input"];
 const subsets = Array.from({ length: 2 ** paths.length }, (_, bits) =>
@@ -13,6 +31,53 @@ const subsets = Array.from({ length: 2 ** paths.length }, (_, bits) =>
 const base = "1".repeat(40);
 const proven = "2".repeat(40);
 const tree = "3".repeat(40);
+
+const planned = ["pr-gate-validation", "actions-lock", "scripts-tests:0/1", "workspace-tests:0/2", "workspace-tests:1/2", "state-machine-verification:0/1", "release-integration:0/1"];
+const runtime = { RUNNER_ENVIRONMENT: "github-hosted", ImageOS: "ubuntu24", ImageVersion: "version" };
+const recordGit = (args: readonly string[]) => args[0] === "rev-parse" ? base : undefined;
+const workspace = ["workspace-tests:0/2", "workspace-tests:1/2"];
+for (const first of ["passed", "failed", "skipped", "cancelled", "missing", "duplicate"]) {
+	for (const second of ["passed", "failed", "skipped", "cancelled", "missing", "duplicate"]) {
+		const results = [first, second].flatMap((status, index) => {
+			const id = workspace[index];
+			if (!id || status === "missing") return [];
+			if (status === "duplicate") return [{ id, status: "passed" }, { id, status: "passed" }];
+			return [{ id, status }];
+		});
+		assert.deepEqual(completeLaneCounts(workspace, results), [0, first === "passed" && second === "passed" ? 2 : 0, 0, 0]);
+	}
+}
+for (let completed = 0; completed < 2 ** planned.length; completed++) {
+	const passed = planned.filter((_, index) => (completed & (1 << index)) !== 0);
+	const results = planned.map((id) => ({ id, status: passed.includes(id) ? "passed" : "not-needed" }));
+	const name = checkpointName({ commit: proven, base, planned, results, env: runtime, git: recordGit });
+	for (const sameTree of [false, true]) {
+		for (const sameImage of [false, true]) {
+			for (const sameBase of [false, true]) {
+				for (const policyMatches of [false, true]) {
+					for (const workspaceCovered of [false, true]) {
+						const git = (args: readonly string[]) => {
+							if (args[0] === "rev-parse") {
+								if (args[1] === `${base}^{tree}`) return sameBase ? base : "4".repeat(40);
+								if (args[1] === "HEAD^{tree}" && !sameTree) return "4".repeat(40);
+								return tree;
+							}
+							if (args[0] === "merge-base" && args[1] !== "--is-ancestor") return base;
+							if (args[0] === "diff" && args[1] === "--quiet" && !policyMatches) return undefined;
+							return "";
+						};
+						const covered = verifiedCheckpointLanes({ name, proven, tree, base, planned, env: { ...runtime, ImageVersion: sameImage ? "version" : "different" }, git, workspaceCovered: () => workspaceCovered });
+						const eligible = sameTree && sameImage && sameBase && policyMatches;
+						assert.deepEqual(covered, eligible ? planned.filter((id) => {
+							if (id.startsWith("workspace-tests:")) return workspaceCovered && passed.includes("workspace-tests:0/2") && passed.includes("workspace-tests:1/2");
+							return (id.startsWith("scripts-tests:") || id.startsWith("state-machine-verification:") || id.startsWith("release-integration:")) && passed.includes(id);
+						}) : []);
+					}
+				}
+			}
+		}
+	}
+}
 
 for (const groupDelta of subsets) {
 	for (const prDelta of subsets) {
@@ -95,12 +160,14 @@ try {
 		"#!/usr/bin/env sh\ncommand -v python3\n",
 		{ mode: 0o755 },
 	);
-	writeFileSync(join(fixture, "node"), "#!/usr/bin/env sh\nexit 0\n", {
-		mode: 0o755,
-	});
+	writeFileSync(
+		join(fixture, "node"),
+		"#!/usr/bin/env sh\nprintf '%s\\n' /fixture/tla2tools.jar /fixture/python-z3\n",
+		{ mode: 0o755 },
+	);
 	writeFileSync(
 		join(fixture, "pnpm"),
-		'#!/usr/bin/env sh\nif [ "$2" = verify:state-machines ]; then printf \'%s\\n\' "$@"; fi\n',
+		'#!/usr/bin/env sh\nif [ "$2" = verify:state-machines ]; then\n  test "$TLA2TOOLS" = /fixture/tla2tools.jar && test "$BUDGET_Z3_PYTHONPATH" = /fixture/python-z3 || exit 1\n  printf \'%s\\n\' "$@"\nfi\n',
 		{ mode: 0o755 },
 	);
 	const plan = join(fixture, "skills");

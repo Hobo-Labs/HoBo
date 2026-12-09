@@ -30,10 +30,13 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	const install = steps.findIndex(
 		(step) => step?.name === "Install dependencies",
 	);
-	const store = steps.findIndex(
-		(step) => step?.name === "Restore dependency store",
+	const layer = steps.findIndex(
+		(step) => step?.uses === "$/.github/actions/deps-layer",
 	);
-	assert.ok(store >= 0 && store < install);
+	assert.ok(layer >= 0 && layer < install);
+	assert.equal(steps[layer]?.if, "runner.environment == 'self-hosted'");
+	assert.equal(steps[install]?.if, "runner.environment == 'github-hosted'");
+	assert.match(asText(steps[install]?.run) ?? "", /--frozen-lockfile/u);
 	const restore = steps.find(
 		(step) => step?.name === "Restore Turbo task results",
 	);
@@ -56,12 +59,15 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	);
 	assert.match(asText(lookup?.run) ?? "", /git archive "\$trusted_base"/u);
 	const check = steps.find((step) => step?.id === "check");
-	assert.match(asText(check?.run) ?? "", /--verify-only/u);
+	assert.match(asText(check?.run) ?? "", /lane-checkpoints\.mts verify/u);
+	assert.match(asText(check?.run) ?? "", /--parallel-workspace/u);
+	assert.match(asText(check?.run) ?? "", /CI_BASE="\$MERGE_GROUP_BASE_SHA"/u);
 	assert.match(
 		asText(check?.run) ?? "",
 		/STATE_MACHINE_SKILLS_OUT="\$STATE_MACHINE_PLAN"/u,
 	);
 	assert.match(asText(check?.run) ?? "", /export STATE_MACHINE_PLAN/u);
+	assert.match(asText(check?.run) ?? "", /--coalesce-state-machines/u);
 	const record = steps.find((step) => step?.id === "tested");
 	assert.match(asText(record?.if) ?? "", /steps\.check\.outcome == 'success'/u);
 	assert.match(
@@ -69,6 +75,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/u,
 	);
 	assert.match(asText(record?.run) ?? "", /git rev-parse HEAD\^2/u);
+	assert.match(asText(record?.run) ?? "", /lane-checkpoints\.mts record/u);
 	assert.match(
 		asText(record?.run) ?? "",
 		/pr-fabric-tested-\$\{GITHUB_SHA\}-\$\{tree\}/u,
@@ -83,6 +90,17 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.equal(
 		asObject(upload?.with)?.name,
 		"${{ steps.tested.outputs.name }}",
+	);
+	const checkpoint = steps.find(
+		(step) => step?.name === "Upload verified lane checkpoint evidence",
+	);
+	assert.equal(
+		asObject(checkpoint?.with)?.name,
+		"${{ steps.tested.outputs.checkpoint }}",
+	);
+	assert.match(
+		asText(checkpoint?.if) ?? "",
+		/steps\.tested\.outcome == 'success'/u,
 	);
 });
 

@@ -109,15 +109,32 @@ which maps capability ports onto a provider's headline products.
 
 ## Honest scope for the resolver lane
 
-- **No live cluster is proven.** The resolvers are exercised against an injected
-  fake transport modelling an apiserver. A real deploy additionally needs a
-  cluster, credentials and network egress.
+- **Live Service lifecycle.** The opt-in resolver test created, read, and
+  deleted a ClusterIP Service over verified TLS against a disposable Kubernetes
+  v1.34.1 apiserver with etcd. It confirmed the Service was absent after
+  deletion. The proof covers the Service resolver; workload rollout and the
+  other catalog entries are outside this live test. Their offline tests use
+  an injected transport.
+
 - **No `kubectl proxy`.** See the two-lanes table above.
 - **No Resource Definitions are registered** for the `kubernetes.*` product ids,
   so a deploy routed through the *Yard* still fails closed at resolution
   (`YARD_BINDING_PRODUCT_UNKNOWN`).
 - **Built-ins only.** Anything an operator installs — a Postgres CRD, a queue
   CRD — is out of scope by construction, not by omission.
+
+### Repeat the live Service check
+
+Use a disposable namespace and a kubeconfig with inline CA data and a scoped
+bearer token that can get, create, and delete Services there. The test checks
+for a fresh name, deletes the Service in cleanup, and polls for its absence.
+The offline suite skips this case when the kubeconfig path is unset.
+
+```bash
+HOBO_KUBERNETES_LIVE_KUBECONFIG=/path/to/disposable-kubeconfig \
+HOBO_KUBERNETES_LIVE_NAMESPACE=hobo-live-test \
+pnpm --dir packages/providers/cloud/kubernetes exec vitest run test/resolvers-live.test.ts
+```
 
 ## What it does not do
 

@@ -179,13 +179,19 @@ describe("hobo registry add: pricing catalog persistence", () => {
 		});
 
 		const events = await stream(runtime);
-		expect(events.map((event) => event.type)).toEqual([
+		expect(
+			events.some((event) => event.type === "resource.DefinitionRegistered"),
+		).toBe(true);
+		const snapshots = events.filter(
+			(event) => event.type !== "resource.DefinitionRegistered",
+		);
+		expect(snapshots.map((event) => event.type)).toEqual([
 			"provider.Registered",
 			"pricing.CatalogRegistered",
 		]);
 		// Same append, so the registration never exists without its prices.
-		expect(events[0]?.seq).toBe(
-			events[1]?.seq === undefined ? -1 : events[1].seq - 1,
+		expect(snapshots[0]?.seq).toBe(
+			snapshots[1]?.seq === undefined ? -1 : snapshots[1].seq - 1,
 		);
 	});
 
@@ -276,6 +282,7 @@ describe("hobo registry add: pricing catalog persistence", () => {
 			status: "none",
 		});
 		expect((await stream(runtime)).map((event) => event.type)).toEqual([
+			"resource.DefinitionRegistered",
 			"provider.Registered",
 		]);
 	});
@@ -499,6 +506,22 @@ describe("hobo registry add: refreshing when the manifest's prices change", () =
 		expect(result.status).toBe("approved");
 		expect(result.data.pricingCatalog).toMatchObject({ status: "updated" });
 		expect(gpuRate(runtime)).toBe("0.0006");
+	});
+
+	it("refuses to remove an advertised feature in place", async () => {
+		const { run, runtime } = cli();
+		await run("registry", "add", MANIFEST);
+		await run("registry", "add", MANIFEST);
+		const before = await collectStream(runtime.store, REGISTRY_STREAM);
+		const result = await run(
+			"registry",
+			"add",
+			edited((text) =>
+				text.replace("features: [managed, ha]", "features: [managed]"),
+			),
+		);
+		expect(result.status).toBe("conflict");
+		expect(await collectStream(runtime.store, REGISTRY_STREAM)).toEqual(before);
 	});
 
 	it("re-registers without a new catalog when only capabilities change", async () => {

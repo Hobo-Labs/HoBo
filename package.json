@@ -101,7 +101,7 @@
 		"test:mutation:scripts": "stryker run test/mutation/stryker.scripts.json",
 		"test:name": "vitest run --no-isolate --passWithNoTests -t",
 		"test:property": "pnpm --filter @hobo/fuzz run test:property",
-		"test:root": "pnpm exec turbo run build --filter=@hobo/bindles --filter=@hobo/economics-broker --filter=@hobo/control-plane --filter=@hobo/economics-dispatcher --output-logs=new-only && node --import tsx scripts/dev/run-tests.ts",
+		"test:root": "pnpm exec turbo run build --filter=@hobo/bindles --filter=@hobo/economics-broker --filter=@hobo/control-plane --filter=@hobo/economics-dispatcher --filter=@hobo/iac-alchemy --output-logs=new-only && node --import tsx scripts/dev/run-tests.ts",
 		"test:schema": "node --import tsx scripts/checks/sdk-contracts.ts && node --import tsx scripts/checks/cue-schemas.ts && node --import tsx tools/schema-tools/src/cli.ts --check && pnpm exec turbo run build --filter=@hobo/core --filter=@hobo/data-cqrs && pnpm --filter @hobo/bindles run test:schema && pnpm --filter @hobo/stage-gate run test:schema",
 		"test:scripts": "node --import tsx scripts/dev/run-tests.ts --category=scripts",
 		"test:smoke": "vitest run --no-isolate --passWithNoTests",

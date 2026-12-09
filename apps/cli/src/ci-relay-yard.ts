@@ -35,6 +35,7 @@ import {
 	isJsonString,
 	type JsonValue,
 } from "./json.js";
+import { typeCheckTypeScriptModule } from "./typescript-module-import.js";
 
 // Where a relay project keeps its Yard: outside `src/`, so the build the
 // platform runs does not compile it.
@@ -115,6 +116,7 @@ export async function loadRelayJoinedYards(
 	for (const candidate of RELAY_YARD_SOURCE_CANDIDATES) {
 		const absolute = path.join(projectDir, candidate);
 		if (!existsSync(absolute)) continue;
+		if (/\.m?ts$/u.test(absolute)) await typeCheckTypeScriptModule(absolute);
 		const module: object = await import(pathToFileURL(absolute).href);
 		const declared = Object.entries(module).find(
 			([name]) => name === junctionModuleExportName,
@@ -144,6 +146,7 @@ export async function loadRelayYard(
 	for (const candidate of RELAY_YARD_SOURCE_CANDIDATES) {
 		const absolute = path.join(projectDir, candidate);
 		if (!existsSync(absolute)) continue;
+		if (/\.m?ts$/u.test(absolute)) await typeCheckTypeScriptModule(absolute);
 		let module: object;
 		try {
 			module = await import(pathToFileURL(absolute).href);

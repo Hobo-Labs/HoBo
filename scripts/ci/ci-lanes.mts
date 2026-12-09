@@ -551,7 +551,15 @@ function summary(text: string): void {
 }
 
 function planCommand(args: readonly string[]): number {
-	const lanes = loadLanes(arg(args, "dir", LANE_DIR));
+	const laneDir = arg(args, "dir", LANE_DIR);
+	const coalesceStateMachines = args.includes("--coalesce-state-machines");
+	const lanes = loadLanes(laneDir).map((lane) =>
+		coalesceStateMachines &&
+		lane.id === "state-machine-verification" &&
+		lane.shards
+			? { ...lane, shards: 1, seconds: lane.seconds * lane.shards }
+			: lane,
+	);
 	const base = arg(args, "base", process.env.CI_BASE ?? "");
 	const attested = JSON.parse(
 		arg(args, "attested-jobs", "[]") || "[]",
@@ -561,7 +569,7 @@ function planCommand(args: readonly string[]): number {
 		event: arg(args, "event", process.env.EVENT_NAME ?? ""),
 		changed: changedFiles(base),
 		attestedJobs: attested,
-		scope: shellScope(arg(args, "dir", LANE_DIR), {
+		scope: shellScope(laneDir, {
 			...process.env,
 			CI_BASE: base,
 		}),
@@ -615,7 +623,12 @@ export type LaneResult = Readonly<{
 	seconds: number;
 }>;
 
-function runOne(run: string, dir: string, root: string): Promise<LaneResult> {
+function runOne(
+	run: string,
+	dir: string,
+	root: string,
+	workspaceBatch?: string,
+): Promise<LaneResult> {
 	const [id, shardSpec] = run.split(":");
 	const [shard, shards] = (shardSpec ?? "").split("/");
 	const laneId = id ?? run;
@@ -640,6 +653,7 @@ function runOne(run: string, dir: string, root: string): Promise<LaneResult> {
 			.filter(Boolean)
 			.join(" "),
 		LANE_ARTIFACTS: artifacts,
+		WORKSPACE_SHARD_BATCH: workspaceBatch ?? "",
 	};
 	if (shardSpec !== undefined) {
 		env.LANE_SHARD = shard;
@@ -686,12 +700,32 @@ export async function runLanes(
 	root: string,
 	jobs: number,
 	isTurbo: (run: string) => boolean,
+	parallelWorkspace = false,
 ): Promise<LaneResult[]> {
 	const serial = list.filter(isTurbo);
 	const parallel = list.filter((run) => !isTurbo(run));
 	const results: LaneResult[] = [];
+	const workspace = parallelWorkspace
+		? serial.filter((run) => /^workspace-tests:\d+\/\d+$/u.test(run))
+		: [];
+	const workspaceCount = workspace[0]?.split("/")[1];
+	const useBatch =
+		workspace.length > 1 &&
+		workspace.every((run) => run.split("/")[1] === workspaceCount);
+	const batch = useBatch
+		? `${workspace.map((run) => run.split(/[:/]/u)[1]).join(",")}/${workspaceCount}`
+		: undefined;
 	const serialDone = (async () => {
-		for (const run of serial) results.push(await runOne(run, dir, root));
+		for (const run of serial) {
+			if (batch && workspace.includes(run)) {
+				if (run === workspace[0]) {
+					const result = await runOne(run, dir, root, batch);
+					for (const id of workspace) results.push({ ...result, id });
+				}
+			} else {
+				results.push(await runOne(run, dir, root));
+			}
+		}
 	})();
 	const queue = [...parallel];
 	const workers = Array.from(
@@ -724,6 +758,7 @@ async function runCommand(args: readonly string[]): Promise<number> {
 		root,
 		Number(arg(args, "jobs", String(availableParallelism()))),
 		(run) => lanes.get(run.split(":")[0] ?? "")?.turbo === true,
+		args.includes("--parallel-workspace"),
 	);
 	writeFileSync(
 		join(root, `results-${arg(args, "bucket", "local")}.json`),
