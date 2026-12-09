@@ -1024,8 +1024,18 @@ function relayOnly(file: string): boolean {
 	);
 }
 
+/**
+ * Relay-only workflows may pass `github: ubuntu-latest` only on these jobs.
+ * `relay-ci-runner-image` builds the runner image with Docker. `relay-validate`
+ * and `relay-validate-retry` need a GitHub-hosted runner's free disk for the
+ * 12 GiB Docker preflight.
+ */
 export const DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE: ReadonlySet<string> =
-	new Set(["hobo-ci.yml:relay-ci-runner-image"]);
+	new Set([
+		"hobo-ci.yml:relay-ci-runner-image",
+		"hobo-ci.yml:relay-validate",
+		"hobo-ci.yml:relay-validate-retry",
+	]);
 
 function allowedRelayRequest(
 	file: string,

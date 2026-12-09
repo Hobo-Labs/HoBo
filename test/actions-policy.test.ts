@@ -14,6 +14,7 @@ import { onTestFinished, test } from "vitest";
 import {
 	gateRelayIf,
 	gateRelayRunsOn,
+	DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE,
 	LINUX_RELAY_INPUTS,
 	lintActionsRepository,
 	relayIf,
@@ -379,7 +380,9 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
-				if (
+				if (DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE.has(`${file}:${id}`)) {
+					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
+				} else if (
 					[
 						"hobo-ci.yml",
 						"lane-bucket.yml",
