@@ -367,19 +367,11 @@ describe("state-machine-scope", () => {
 		);
 	});
 
-	it("builds the packages the scope starts from", () => {
+	it("asks its scope before building the package closure", () => {
 		const lane = readFileSync(
 			"scripts/ci/lanes/state-machine-verification.sh",
 			"utf8",
 		);
-		const build = lane.slice(
-			lane.indexOf("pnpm exec turbo run build"),
-			lane.indexOf("--output-logs"),
-		);
-		const filters = [...build.matchAll(/--filter=(\S+)/gu)].map(
-			(match) => match[1],
-		);
-		assert.deepEqual([...filters].sort(), [...BUILT_PACKAGES].sort());
 		assert.ok(
 			lane.indexOf("state-machine-verification.scope.sh") <
 				lane.indexOf("pnpm exec turbo run build"),

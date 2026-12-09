@@ -21,10 +21,15 @@ PATH="$python_dir:$PATH"
 export PYTHON_BIN PATH
 python3 --version
 
-pnpm exec turbo run build --filter=@hobo/cli --filter=@hobo/economics-dispatcher \
-	--filter=@hobo/ci-core --filter=@hobo/cd-core --filter=@hobo/identity-core \
-	--filter=@hobo/data-eventstore-sqlite --filter=@hobo/runtime-core \
+packages=(
+	@hobo/cli @hobo/economics-dispatcher @hobo/ci-core @hobo/cd-core
+	@hobo/identity-core @hobo/data-eventstore-sqlite @hobo/runtime-core
+)
+filters=()
+for package in "${packages[@]}"; do filters+=("--filter=$package"); done
+pnpm exec turbo run build "${filters[@]}" \
 	--concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}" --output-logs=new-only
+export HOBO_FORMAL_BUILT_PACKAGES="${packages[*]}"
 
 tool_paths="$(timeout 10m node --no-warnings scripts/ci/prefetch-formal-verification-tools.mts)"
 mapfile -t tools <<< "$tool_paths"

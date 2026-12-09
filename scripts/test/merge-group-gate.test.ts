@@ -20,6 +20,7 @@ import {
 	shellScope,
 } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
+import { BUILT_PACKAGES } from "../ci/state-machine-scope.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -215,6 +216,115 @@ function runRoutePlan(
 }
 
 describe("merge-group required gate", () => {
+	it("publishes shared formal build evidence only after the checked build succeeds", () => {
+		withDirectory("hobo-formal-shared-build-", (directory) => {
+			const trace = join(directory, "trace");
+			const selection = join(directory, "skills");
+			writeFileSync(selection, "verify-ci-impact-gate\n");
+			stub(directory, "mise", "command -v python3");
+			stub(directory, "timeout", 'shift; exec "$@"');
+			stub(directory, "node", "echo /dev/null");
+			stub(
+				directory,
+				"pnpm",
+				`
+if [ "$1" = exec ]; then
+  printf '%s\\n' "$*" >>"$TRACE"
+  exit "$BUILD_RESULT"
+fi
+printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
+			);
+			fc.assert(
+				fc.property(fc.constantFrom(0, 1, 3, 99), (status) => {
+					writeFileSync(trace, "");
+					const ran = spawnSync(
+						"bash",
+						[laneFile("state-machine-verification.sh")],
+						{
+							encoding: "utf8",
+							env: {
+								...process.env,
+								BUILD_RESULT: String(status),
+								LANE_SHARD: "0",
+								LANE_SHARDS: "1",
+								STATE_MACHINE_PLAN: selection,
+								PATH: `${directory}:${process.env.PATH ?? ""}`,
+								TRACE: trace,
+							},
+						},
+					);
+					assert.equal(ran.status, status, ran.stderr);
+					const [build, ready, extra] = readFileSync(trace, "utf8")
+						.trim()
+						.split("\n");
+					assert.match(build ?? "", /^exec turbo run build /u);
+					if (status === 0) {
+						assert.ok(ready && ready.startsWith("ready "));
+						const built = (build ?? "")
+							.split(" ")
+							.filter((arg) => arg.startsWith("--filter="))
+							.map((arg) => arg.slice("--filter=".length));
+						assert.deepEqual(ready.slice("ready ".length).split(" "), built);
+						assert.deepEqual([...built].sort(), [...BUILT_PACKAGES].sort());
+					} else assert.equal(ready, undefined);
+					assert.equal(extra, undefined);
+				}),
+				{ numRuns: 12 },
+			);
+		});
+	});
+
+	it("requires a fresh build for packages without shared formal build evidence", () => {
+		withDirectory("hobo-formal-build-helper-", (directory) => {
+			const trace = join(directory, "trace");
+			stub(
+				directory,
+				"pnpm",
+				'printf "%s\\n" "$*" >>"$TRACE"; exit "$BUILD_RESULT"',
+			);
+			fc.assert(
+				fc.property(
+					fc.array(
+						fc.constantFrom("@hobo/ci-core", "@hobo/cli", "@hobo/cli-extra"),
+					),
+					fc.boolean(),
+					(names, fails) => {
+						writeFileSync(trace, "");
+						const run = spawnSync(
+							process.execPath,
+							[
+								"--no-warnings",
+								"--input-type=module",
+								"-e",
+								'import { ensureFormalBuild } from "./scripts/lib/ensure-formal-build.mts"; ensureFormalBuild("@hobo/cli"); console.log("verify");',
+							],
+							{
+								encoding: "utf8",
+								env: {
+									...process.env,
+									BUILD_RESULT: fails ? "9" : "0",
+									HOBO_FORMAL_BUILT_PACKAGES: names.join(" "),
+									PATH: `${directory}:${process.env.PATH ?? ""}`,
+									TRACE: trace,
+								},
+							},
+						);
+						const reusable = names.includes("@hobo/cli");
+						assert.equal(run.status, !reusable && fails ? 9 : 0, run.stderr);
+						assert.equal(run.stdout.trim(), !reusable && fails ? "" : "verify");
+						assert.equal(
+							readFileSync(trace, "utf8").trim(),
+							reusable
+								? ""
+								: "exec turbo run build --filter=@hobo/cli --concurrency=2",
+						);
+					},
+				),
+				{ numRuns: 18 },
+			);
+		});
+	});
+
 	it("runs state-machine verification for pull requests and full merge groups, never for a reused green PR run", () => {
 		const verification = laneSpec("state-machine-verification");
 		const shell = laneShell("state-machine-verification");

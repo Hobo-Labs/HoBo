@@ -111,7 +111,9 @@ skills to its worker pool. The runner starts longer skills first using
 `scripts/checks/formal-skill-seconds.tsv`, seeded with the measured durations
 from hosted merge-group run `48107154843`. The runner test synchronizes the first two fake skills before checking dispatch order, so process startup delays do not change the result. Skill selection, shard membership,
 and the report order remain independent of these estimates. Reusable bucket
-callers retain separate shards.
+callers retain separate shards. Formal checks consume the lane's successful
+shared build for its explicitly listed packages. Direct invocation still runs
+Turbo, as does any check whose package is outside that list.
 Fabric runs one workspace build for the test dependencies of all selected
 shards. One graph and one partition supply every shard in a batch. After the
 shared build succeeds, the shards run concurrently with separate
