@@ -1,5 +1,6 @@
 import { CueConstraintError } from "@hobo/core/cue";
 import {
+	cloneAsJson,
 	isJsonObject,
 	isJsonString,
 	type JsonObject,
@@ -14,7 +15,7 @@ import type {
 	CampPlacementLayout,
 	PlacementLabelEntry,
 } from "../_generated/cue/broker/types.js";
-import { parseYardResidencyTag } from "./residency.js";
+import { parseRequestedYardLayout } from "./residency.js";
 import {
 	type BindleDeploymentRequest,
 	type CampLayout,
@@ -182,15 +183,6 @@ export function deploymentRequestFromWire(
 	wire: ParsedBindleDeploymentRequest,
 ): BindleDeploymentRequest {
 	const layout = wire.yard[YARD_LAYOUT_KEY];
-	for (const entry of layout.residency ?? []) {
-		try {
-			parseYardResidencyTag(entry);
-		} catch {
-			throw new TypeError(
-				`yard requestedLayout.residency contains an invalid tag: ${entry}`,
-			);
-		}
-	}
 	const resourceIds = new Set<string>();
 	for (const resource of wire.resources ?? []) {
 		if (resourceIds.has(resource.resource_id))
@@ -220,7 +212,7 @@ export function deploymentRequestFromWire(
 			...(wire.yard.requested_yard_id !== undefined
 				? { requestedYardId: wire.yard.requested_yard_id }
 				: undefined),
-			requestedLayout: Object.freeze({
+			requestedLayout: parseRequestedYardLayout(cloneAsJson({
 				...(layout.provider_id
 					? { providerId: layout.provider_id }
 					: undefined),
@@ -235,7 +227,7 @@ export function deploymentRequestFromWire(
 				labels: readLabels(layout.canonical_labels),
 				properties: sortedObject(properties),
 				camps: Object.freeze((layout.camps ?? []).map(campLayout)),
-			}),
+			})),
 			bindleManifestHash: asHash(wire.yard.bindle_manifest_hash),
 			bindleRequirementsHash: asHash(wire.yard.bindle_requirements_hash),
 			allowGenerationRequested: wire.yard.allow_generation_requested,

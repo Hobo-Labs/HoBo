@@ -66,6 +66,7 @@ export {
 } from "./inventory.js";
 export { layoutSubsetCompatible, matchYard } from "./matching.js";
 export { parseBindleDeploymentRequest } from "./request-boundary.js";
+export { parseRequestedYardLayout } from "./residency.js";
 export {
 	buildExecutionUnits,
 	composeResolverPins,
@@ -89,6 +90,7 @@ export {
 	type PrimitiveResolverDescriptor,
 	parseCampLayout,
 	parseYardLayout,
+	type RequestedYardLayout,
 	type ResolverPin,
 	type ScopeSelector,
 	YARD_GENERATION_PLAN_SCHEMA,
@@ -108,6 +110,7 @@ export {
 	type YardMatchSpecificity,
 	type YardPlacementReceipt,
 	type YardPlacementRequest,
+	type YardResidencyTag,
 	type YardRuntimeCatalogSnapshot,
 	type YardRuntimeRegistration,
 	type YardSelectionMode,

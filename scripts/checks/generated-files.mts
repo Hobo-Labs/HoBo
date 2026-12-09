@@ -40,6 +40,15 @@ const relayInput = files.some(
 if (relayInput && generated.every((file) => file === relayAsset))
 	process.exit(0);
 
+const relayOffers = "apps/relay/src/_generated-assets/relay-offers.ts";
+const relayOfferInput = files.some(
+	(file) =>
+		file === "apps/relay/scripts/generate-offers.mts" ||
+		/^apps\/relay\/offers\/[^/]+\.provider\.yaml$/.test(file),
+);
+if (relayOfferInput && generated.every((file) => file === relayOffers))
+	process.exit(0);
+
 const protobufOutputs = generated.every((file) =>
 	/^(?:packages\/providers\/[^/]+\/[^/]+|packages\/[^/]+\/[^/]+|apps\/[^/]+|tools\/[^/]+)\/src\/_generated\//.test(
 		file,

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SELECTED_LIST="${LANE_TMP:?LANE_TMP is required}/scripts-tests-selected"
-SCRIPTS_TESTS_LIST="$SELECTED_LIST" bash "$(dirname "${BASH_SOURCE[0]}")/scripts-tests.scope.sh"
+SELECTED_LIST="${SCRIPTS_TESTS_PLAN:-}"
+if [ ! -s "$SELECTED_LIST" ]; then
+	SELECTED_LIST="${LANE_TMP:?LANE_TMP is required}/scripts-tests-selected"
+	SCRIPTS_TESTS_LIST="$SELECTED_LIST" bash "$(dirname "${BASH_SOURCE[0]}")/scripts-tests.scope.sh"
+fi
 SELECTED=()
-if [ -f "$SELECTED_LIST" ]; then SELECTED=(--files-from="$SELECTED_LIST"); fi
+if [ -s "$SELECTED_LIST" ]; then SELECTED=(--files-from="$SELECTED_LIST"); fi
 
 SHARD="${LANE_SHARD:?LANE_SHARD is required}"
 SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"

@@ -72,6 +72,10 @@ value?: (number | "NaN" | "Infinity" | "-Infinity")
 export interface VerificationStarted {
 campId: string
 cohortAware: boolean
+deployment?: {
+rolloutId: string
+setId: string
+}
 freightId: string
 spec?: {
 [k: string]: unknown | undefined
