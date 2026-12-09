@@ -123,6 +123,49 @@ it("quarantines an unobservable WIT mutation without invoking it twice", async (
 	expect(set).toHaveBeenCalledTimes(1);
 });
 
+it("preserves WIT denials and treats malformed results as uncertain", async () => {
+	const denied = createBindleKvScopeFromWit(
+		graph,
+		"sessions",
+		{
+			get: async () => ({ tag: "denied", val: "forbidden" }),
+			set: async () => ({ tag: "denied", val: "invalid-argument" }),
+			delete: async () => ({ tag: "ok" }),
+		},
+		options,
+	);
+	expect(await denied.wit.get("key")).toEqual({
+		tag: "denied",
+		val: "forbidden",
+	});
+	expect(await denied.wit.set("key", new Uint8Array([1]))).toEqual({
+		tag: "denied",
+		val: "invalid-argument",
+	});
+	const getter = vi.fn(() => "ok");
+	const malformed = Object.create(null);
+	Object.defineProperty(malformed, "tag", { enumerable: true, get: getter });
+	const invalid = createBindleKvScopeFromWit(
+		graph,
+		"sessions",
+		{
+			get: async () => malformed,
+			set: async () => malformed,
+			delete: async () => ({ tag: "ok" }),
+		},
+		options,
+	);
+	expect(await invalid.wit.get("key")).toEqual({
+		tag: "denied",
+		val: "unavailable",
+	});
+	expect(await invalid.wit.set("key", new Uint8Array([1]))).toEqual({
+		tag: "unknown",
+		val: undefined,
+	});
+	expect(getter).not.toHaveBeenCalled();
+});
+
 describe("provider-neutral asynchronous Bindle key-value scope", () => {
 	it("verifies exact async imports and component identity before startup", async () => {
 		const scope = createBindleKvScope(
