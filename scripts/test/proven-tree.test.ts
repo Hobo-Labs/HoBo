@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -16,6 +22,7 @@ import {
 	UNREAD_RUNS_REASON,
 } from "../ci/pr-fabric-reuse.mts";
 import { type Git, provenTreeBase } from "../ci/proven-tree.mts";
+import { gitEnvironment } from "../lib/pins-git-core.ts";
 
 const repo = "Hobo-Labs/HoBo";
 const base = "b".repeat(40);
@@ -80,7 +87,267 @@ const reason = async (over: Partial<ProvenTreeReads>, extra = {}) => {
 	return decision.reason;
 };
 
+for (const workspaceCoverage of ["all", "narrower"] as const) {
+	it(`checks ${workspaceCoverage} PR coverage through the checkpoint CLI on real trees`, (context) => {
+		const directory = mkdtempSync(join(tmpdir(), "hobo-checkpoint-git-"));
+		context.after(() => rmSync(directory, { recursive: true, force: true }));
+		const git = (...args: string[]) =>
+			execFileSync("git", args, {
+				cwd: directory,
+				env: gitEnvironment(),
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "pipe"],
+			}).trim();
+		const commit = (message: string) =>
+			git(
+				"-c",
+				"user.name=Fixture",
+				"-c",
+				"user.email=fixture@example.invalid",
+				"-c",
+				"core.hooksPath=/dev/null",
+				"commit",
+				"--no-gpg-sign",
+				"-qm",
+				message,
+			);
+		git("init", "-qb", "main");
+		writeFileSync(join(directory, "base.txt"), "base");
+		writeFileSync(
+			join(directory, "pnpm-workspace.yaml"),
+			"packages:\n  - 'apps/*'\n  - 'vendor/*'\n",
+		);
+		if (workspaceCoverage === "narrower") {
+			mkdirSync(join(directory, "vendor/fixture"), { recursive: true });
+			writeFileSync(
+				join(directory, "vendor/fixture/package.json"),
+				'{"name":"vendor-fixture"}',
+			);
+		}
+		writeFileSync(
+			join(directory, "pnpm-lock.yaml"),
+			"lockfileVersion: '9.0'\n",
+		);
+		git("add", ".");
+		commit("base");
+		const mergeBase = git("rev-parse", "HEAD");
+		git("update-ref", "refs/remotes/origin/main", mergeBase);
+		git("checkout", "-qb", "pr");
+		writeFileSync(
+			join(
+				directory,
+				workspaceCoverage === "all"
+					? "change.txt"
+					: "vendor/fixture/change.txt",
+			),
+			"tested",
+		);
+		if (workspaceCoverage === "all")
+			writeFileSync(
+				join(directory, "pnpm-lock.yaml"),
+				"lockfileVersion: '9.0'\nsettings: {}\n",
+			);
+		git("add", ".");
+		commit("change");
+		git("checkout", "-q", "main");
+		git(
+			"-c",
+			"user.name=Fixture",
+			"-c",
+			"user.email=fixture@example.invalid",
+			"-c",
+			"core.hooksPath=/dev/null",
+			"merge",
+			"--no-ff",
+			"--no-gpg-sign",
+			"--no-edit",
+			"pr",
+		);
+		const testedCommit = git("rev-parse", "HEAD");
+		const testedTree = git("rev-parse", "HEAD^{tree}");
+		const lane = "scripts-tests:0/1";
+		const workspace = "workspace-tests:0/1";
+		const release = Array.from(
+			{ length: 4 },
+			(_, index) => `release-integration:${index}/4`,
+		);
+		const gate = "pr-gate-validation";
+		const plan = [lane, workspace, ...release, gate].join(",");
+		const env = {
+			...gitEnvironment(),
+			RUNNER_ENVIRONMENT: "github-hosted",
+			ImageOS: "ubuntu24",
+			ImageVersion: "fixture",
+			GITHUB_SHA: testedCommit,
+		};
+		const cli = (args: string[], moreEnv: NodeJS.ProcessEnv = {}) =>
+			execFileSync(
+				process.execPath,
+				[
+					new URL("../ci/lane-checkpoints.mts", import.meta.url).pathname,
+					...args,
+				],
+				{
+					cwd: directory,
+					env: { ...env, ...moreEnv },
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "pipe"],
+				},
+			).trim();
+		const results = join(directory, "results.json");
+		writeFileSync(
+			results,
+			JSON.stringify(
+				[lane, workspace, ...release].map((id) => ({ id, status: "passed" })),
+			),
+		);
+		const name = cli(["record", results, plan]);
+		assert.match(name, /^pr-fabric-lanes-v2-/u);
+		assert.match(name, /-1104$/u);
+		const nativeAffected = { HOBO_TURBO_USE_AFFECTED: "1" };
+		const affectedName = cli(["record", results, plan], nativeAffected);
+		assert.match(affectedName, /-1104$/u);
+		writeFileSync(
+			results,
+			JSON.stringify(
+				[lane, workspace, ...release.slice(1)].map((id) => ({
+					id,
+					status: "passed",
+				})),
+			),
+		);
+		const partial = cli(["record", results, plan]);
+		assert.match(partial, /-1100$/u);
+		git("checkout", "-q", "--detach", "pr");
+		assert.notEqual(git("rev-parse", "HEAD"), testedCommit);
+		assert.equal(git("rev-parse", "HEAD^{tree}"), testedTree);
+		const evidence = {
+			PROVEN_LANE_CHECKPOINT: name,
+			PROVEN_PR_TREE: testedTree,
+			PROVEN_PR_BASE: testedCommit,
+			CI_BASE: mergeBase,
+		};
+		const mandatory = workspaceCoverage === "all" ? [gate] : [workspace, gate];
+		assert.equal(cli(["verify", plan], evidence), mandatory.join(","));
+		assert.equal(
+			cli(["verify", plan], {
+				...evidence,
+				...nativeAffected,
+				PROVEN_LANE_CHECKPOINT: affectedName,
+			}),
+			[workspace, gate].join(","),
+		);
+		assert.equal(
+			cli(["verify", plan], { ...evidence, PROVEN_LANE_CHECKPOINT: partial }),
+			[...mandatory.slice(0, -1), ...release, gate].join(","),
+		);
+		assert.equal(
+			cli(["verify", plan], {
+				...evidence,
+				PROVEN_LANE_CHECKPOINT: name
+					.replace("lanes-v2-", "lanes-v1-")
+					.slice(0, -1),
+			}),
+			[...mandatory.slice(0, -1), ...release, gate].join(","),
+		);
+		assert.equal(
+			cli(["verify", plan], {
+				...evidence,
+				PROVEN_LANE_CHECKPOINT: name.slice(0, -1),
+			}),
+			plan,
+		);
+		assert.equal(
+			cli(["verify", plan], { ...evidence, ImageVersion: "other" }),
+			plan,
+		);
+		const baseTree = git("rev-parse", `${mergeBase}^{tree}`);
+		const unrelatedBase = git(
+			"-c",
+			"user.name=Fixture",
+			"-c",
+			"user.email=fixture@example.invalid",
+			"commit-tree",
+			"--no-gpg-sign",
+			baseTree,
+			"-p",
+			mergeBase,
+			"-m",
+			"same tree, separate lineage",
+		);
+		assert.equal(
+			cli(["verify", plan], { ...evidence, CI_BASE: unrelatedBase }),
+			plan,
+		);
+		writeFileSync(join(directory, "change.txt"), "untested");
+		git("add", "change.txt");
+		commit("group adds another change");
+		assert.equal(cli(["verify", plan], evidence), plan);
+	});
+}
+
 describe("the proven-tree delta decision", () => {
+	it("only supplies a live checkpoint bound to the tested commit", async () => {
+		const digest = "e".repeat(64);
+		const checkpoint = `pr-fabric-lanes-v2-${proven}-${digest}-1314`;
+		const decision = await decideProvenTreeDelta({
+			...input,
+			reads: reads({
+				artifacts: async () => [
+					{ name: prFabricTestedArtifactName(proven, tree) },
+					{ name: `pr-fabric-lanes-v1-${base}-${digest}-131` },
+					{ name: `pr-fabric-lanes-v1-${proven}-${digest}-111`, expired: true },
+					{ name: checkpoint },
+				],
+			}),
+		});
+		assert.equal(decision.laneCheckpoint, checkpoint);
+	});
+	it("falls back to an older verified checkpoint if the newer run has ambiguous receipts", async () => {
+		const prefix = `pr-fabric-lanes-v1-${proven}-${"e".repeat(64)}`;
+		const verifiedName = prFabricTestedArtifactName(proven, tree);
+		const unambiguous = { name: `${prefix}-131` };
+		const ambiguous = { name: `${prefix}-111` };
+		const decision = await decideProvenTreeDelta({
+			...input,
+			reads: reads({
+				runs: async () => [greenRun({ id: 55 }), greenRun({ id: 40 })],
+				artifacts: async (runId) => [
+					{ name: verifiedName },
+					unambiguous,
+					...(runId === 55 ? [ambiguous] : []),
+				],
+			}),
+		});
+		assert.equal(decision.runId, 40);
+		assert.equal(decision.laneCheckpoint, unambiguous.name);
+	});
+	it("checks an older matching receipt without looking up the newer different tree", async () => {
+		const otherTree = "d".repeat(40);
+		const otherCommit = "2".repeat(40);
+		const checkpoint = `pr-fabric-lanes-v2-${proven}-${"e".repeat(64)}-1114`;
+		const consulted: string[] = [];
+		const decision = await decideProvenTreeDelta({
+			...input,
+			checkedOutTree: tree,
+			reads: reads({
+				runs: async () => [greenRun({ id: 55 }), greenRun({ id: 40 })],
+				artifacts: async (runId) =>
+					runId === 55
+						? [{ name: prFabricTestedArtifactName(otherCommit, otherTree) }]
+						: [
+								{ name: prFabricTestedArtifactName(proven, tree) },
+								{ name: checkpoint },
+							],
+				commit: async (sha) => {
+					consulted.push(sha);
+					return reads().commit(sha);
+				},
+			}),
+		});
+		assert.deepEqual(consulted, [proven]);
+		assert.equal(decision.laneCheckpoint, checkpoint);
+	});
 	it("names the tested merge commit of the newest green run for the current head", async () => {
 		const decision = await decideProvenTreeDelta({
 			...input,
@@ -221,6 +488,20 @@ describe("the proven-tree delta decision", () => {
 			await reason({ contains: async () => undefined }),
 			"the ancestry of the tested base could not be read",
 		);
+	});
+	it("reuses a matching tested base without an ancestry request", async () => {
+		const decision = await decideProvenTreeDelta({
+			...input,
+			checkedOutTree: tree,
+			reads: reads({
+				commit: async () => ({
+					commit: { tree: { sha: tree } },
+					parents: [{ sha: base }, { sha: prHead }],
+				}),
+				contains: async () => assert.fail("matching commits need no compare"),
+			}),
+		});
+		assert.equal(decision.testedBase, base);
 	});
 
 	it("refuses before any read outside a readable merge-queue entry", async () => {
@@ -385,6 +666,45 @@ function fakeGit(over: Readonly<Record<string, string | undefined>> = {}) {
 }
 
 describe("the proven-tree checkout", () => {
+	it("verifies a base without creating a commit or changing the checkout", () => {
+		const groupDiff = `diff --name-only --no-renames -z ${base} HEAD`;
+		const provenDiff = `diff --name-only --no-renames -z ${proven} HEAD`;
+		const { git, calls } = fakeGit({
+			[groupDiff]: "a.ts\0b.ts\0",
+			[provenDiff]: "b.ts\0",
+		});
+		assert.equal(
+			provenTreeBase({ proven, tree, base, git, verifyOnly: true }).base,
+			proven,
+		);
+		assert.deepEqual(calls, [
+			`cat-file -e ${proven}^{commit}`,
+			`rev-parse ${proven}^{tree}`,
+			`merge-base --is-ancestor ${proven}^1 ${base}`,
+			groupDiff,
+			provenDiff,
+		]);
+		assert.equal(
+			provenTreeBase({
+				proven,
+				tree: "d".repeat(40),
+				base,
+				git,
+				verifyOnly: true,
+			}).base,
+			"",
+		);
+		const wider = fakeGit({
+			[groupDiff]: "a.ts\0",
+			[provenDiff]: "a.ts\0b.ts\0",
+		});
+		assert.equal(
+			provenTreeBase({ proven, tree, base, git: wider.git, verifyOnly: true })
+				.base,
+			"",
+		);
+	});
+
 	it("checks out the merge group tree over the proven commit and bases on it", () => {
 		const { git, calls } = fakeGit();
 		assert.deepEqual(provenTreeBase({ proven, tree, base, git }), {
@@ -450,7 +770,7 @@ describe("the proven-tree checkout", () => {
 				cwd: directory,
 				encoding: "utf8",
 				env: {
-					...process.env,
+					...gitEnvironment(),
 					GIT_AUTHOR_NAME: "t",
 					GIT_AUTHOR_EMAIL: "t@t",
 					GIT_COMMITTER_NAME: "t",
@@ -484,7 +804,7 @@ describe("the proven-tree checkout", () => {
 						cwd: directory,
 						encoding: "utf8",
 						stdio: ["ignore", "pipe", "ignore"],
-						env: { ...process.env, ...env },
+						env: { ...gitEnvironment(), ...env },
 					}).trim();
 				} catch {
 					return undefined;

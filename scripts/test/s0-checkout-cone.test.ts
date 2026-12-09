@@ -23,7 +23,7 @@ import {
 const root = join(import.meta.dirname, "..", "..");
 const checkoutSha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
 const workflow = readFileSync(
-	join(root, ".github/workflows/hobo-ci.yml"),
+	join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 	"utf8",
 );
 const mainGate = workflow.slice(

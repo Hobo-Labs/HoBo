@@ -153,6 +153,9 @@ aws-emulator:
   probes, because the job exists only to show that pool picks jobs up. Their
   other jobs, the ledger, the local-box gate and `routing-slip-probe` in
   `ci-health.yml`, use the dashboard's runner order.
+- The provider ledger scans workflows with default or provider-selecting
+  relays for usage on metered labels. A GitHub-only relay does not trigger a
+  scan unless the workflow also names a metered label or uses legacy routing.
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit
   (`.ci-trusted`), so its sparse checkout still lists every file the base's
