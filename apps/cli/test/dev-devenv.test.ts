@@ -96,17 +96,25 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 			invocation(),
 		);
 		const code = await new Promise<number | null>((resolve, reject) => {
-			const guard = setTimeout(() => {
+			const startGuard = setTimeout(() => {
 				child.kill("SIGTERM");
-				reject(new Error("devenv cancellation timed out"));
-			}, 105_000);
+				reject(new Error("devenv shell did not start"));
+			}, 240_000);
 			child.on("error", reject);
-			child.stdout.once("data", () => child.kill("SIGINT"));
+			child.stdout.once("data", () => {
+				clearTimeout(startGuard);
+				const exitGuard = setTimeout(() => {
+					child.kill("SIGTERM");
+					reject(new Error("devenv shell did not exit after SIGINT"));
+				}, 45_000);
+				child.once("close", () => clearTimeout(exitGuard));
+				child.kill("SIGINT");
+			});
 			child.once("close", (status) => {
-				clearTimeout(guard);
+				clearTimeout(startGuard);
 				resolve(status);
 			});
 		});
 		expect(code).toBe(130);
-	}, 120_000);
+	}, 300_000);
 });
