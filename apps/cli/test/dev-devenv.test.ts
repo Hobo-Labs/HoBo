@@ -1,0 +1,112 @@
+import { spawn, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+const entry = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
+
+describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
+	let project: string;
+	let bin: string;
+
+	beforeEach(() => {
+		project = mkdtempSync(join(tmpdir(), "hobo-devenv-"));
+		bin = join(project, "bin");
+		mkdirSync(bin);
+	});
+
+	afterEach(() => rmSync(project, { recursive: true, force: true }));
+
+	function invocation() {
+		return {
+			cwd: project,
+			env: {
+				...process.env,
+				PATH: bin,
+				HOBO_HOME: join(project, "hobo"),
+				HOBO_CREDENTIALS: "",
+			},
+		};
+	}
+
+	function run(...args: string[]) {
+		return spawnSync(process.execPath, [entry, "dev", ...args], {
+			...invocation(),
+			encoding: "utf8",
+			timeout: 30_000,
+		});
+	}
+
+	function configure(shell?: string) {
+		writeFileSync(join(project, "devenv.nix"), "{}");
+		if (shell !== undefined)
+			writeFileSync(join(bin, "devenv"), `#!/bin/sh\n${shell}\n`, {
+				mode: 0o700,
+			});
+	}
+
+	it("uses the requested profile and re-enters hobo with devenv disabled", () => {
+		configure('printf \'%s\\n\' "$PWD" "$@"; exit 17');
+		const result = run("--devenv", "--devenv-profile", "pg", "--once");
+		expect(result.status).toBe(17);
+		expect(result.stdout.trim().split("\n")).toEqual([
+			project,
+			"--profile",
+			"pg",
+			"shell",
+			"--",
+			process.execPath,
+			entry,
+			"dev",
+			"--devenv",
+			"--devenv-profile",
+			"pg",
+			"--once",
+			"--no-devenv",
+			"--cwd",
+			project,
+		]);
+	});
+
+	it("requires both project configuration and a devenv executable on opt-in", () => {
+		expect(run("--devenv").stderr).toContain("no devenv.nix");
+		configure();
+		const result = run("--devenv");
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain("devenv was not found on PATH");
+		expect(run("--help", "--devenv").status).toBe(0);
+	});
+
+	it("does not start a shell when the caller opts out", () => {
+		configure("printf 'unexpected devenv run\\n'; exit 17");
+		const result = run("--devenv", "--no-devenv", "--once", "--json");
+		expect(result.status).not.toBe(17);
+		expect(result.stdout).not.toContain("unexpected devenv run");
+	});
+
+	it("forwards cancellation and returns the signal exit status", async () => {
+		configure(
+			"trap 'exit 0' INT; printf 'ready\\n'; while :; do /bin/sleep 0.1; done",
+		);
+		const child = spawn(
+			process.execPath,
+			[entry, "dev", "--devenv"],
+			invocation(),
+		);
+		const code = await new Promise<number | null>((resolve, reject) => {
+			const guard = setTimeout(() => {
+				child.kill("SIGTERM");
+				reject(new Error("devenv cancellation timed out"));
+			}, 15_000);
+			child.on("error", reject);
+			child.stdout.once("data", () => child.kill("SIGINT"));
+			child.once("close", (status) => {
+				clearTimeout(guard);
+				resolve(status);
+			});
+		});
+		expect(code).toBe(130);
+	}, 20_000);
+});
