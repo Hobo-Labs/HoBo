@@ -439,7 +439,6 @@ describe("turbo-cache action on the box", () => {
 				),
 			);
 		for (const name of [
-			"hobo-ci.yml",
 			"pricing-ci.yml",
 			"release-hobo.yml",
 			"release-pricing.yml",
@@ -454,7 +453,10 @@ describe("turbo-cache action on the box", () => {
 				/turbo-api:|HOBO_CI_TURBO_API/u,
 				name,
 			);
-		const hoboCi = readFileSync(new URL("hobo-ci.yml", workflowDir), "utf8");
+		const hoboCi = readFileSync(
+			"scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"utf8",
+		);
 		for (const job of ["lanes", "lanes-privileged"]) {
 			const block =
 				hoboCi

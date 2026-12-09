@@ -13,7 +13,9 @@ import {
 } from "../src/load-rivetkit.js";
 
 const require = createRequire(import.meta.url);
-const TSX_LOADER = require.resolve("tsx");
+const TSX_LOADER = require.resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LIVE_FIXTURE = fileURLToPath(
 	new URL("./fixtures/rivet3-live.mts", import.meta.url),
@@ -41,11 +43,15 @@ async function runLiveFixture(
 			stderr: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", TSX_LOADER, fixture], {
-				cwd: directory,
-				detached: process.platform !== "win32",
-				env: { PATH: process.env.PATH, NODE_ENV: "test" },
-			});
+			const child = spawn(
+				process.execPath,
+				["--experimental-transform-types", "--import", TSX_LOADER, fixture],
+				{
+					cwd: directory,
+					detached: process.platform !== "win32",
+					env: { PATH: process.env.PATH, NODE_ENV: "test" },
+				},
+			);
 			let stdout = "";
 			let stderr = "";
 			let timedOut = false;

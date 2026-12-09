@@ -9,7 +9,7 @@ package data_models
 
 #StreamRunClosed: {
 	run_id:    string & !=""
-	status:    #StreamRunLifecycleStatus & != "opened"
+	status:    #StreamRunLifecycleStatus & !="opened"
 	reason:    string
 	closed_at: string & !=""
 }

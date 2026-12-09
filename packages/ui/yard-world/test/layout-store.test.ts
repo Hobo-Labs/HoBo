@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { JsonObject } from "../src/json.js";
 import {
@@ -22,7 +22,13 @@ const home = () => mkdtempSync(join(tmpdir(), "hobo-yard-world-"));
 const layout = (overrides: JsonObject = {}) =>
 	({ nodes: { "yard:a": { x: 1, y: 2 } }, ...overrides }) as never;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+beforeEach(() => {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 describe("defaultWorldHome", () => {
 	it("prefers the configured home", () => {
@@ -149,36 +155,36 @@ describe("saveDebounced", () => {
 		expect(store.load("station:a")).toBeUndefined();
 	});
 
-	it("writes once the quiet period elapses", async () => {
+	it("writes once the quiet period elapses", () => {
 		const store = new LayoutStore(home());
 		store.saveDebounced("station:a", layout(), 10);
-		await sleep(60);
+		vi.advanceTimersByTime(60);
 		expect(store.load("station:a")).toEqual(layout());
 	});
 
-	it("keeps the last layout when several arrive in a burst", async () => {
+	it("keeps the last layout when several arrive in a burst", () => {
 		const store = new LayoutStore(home());
 		store.saveDebounced("station:a", layout({ nodes: { a: 1 } }), 10);
 		store.saveDebounced("station:a", layout({ nodes: { b: 2 } }), 10);
 		store.saveDebounced("station:a", layout({ nodes: { c: 3 } }), 10);
-		await sleep(60);
+		vi.advanceTimersByTime(60);
 		expect(store.load("station:a")).toEqual({ nodes: { c: 3 } });
 	});
 
-	it("writes once for a burst, not once per change", async () => {
+	it("writes once for a burst, not once per change", () => {
 		const store = new LayoutStore(home());
 		for (let i = 0; i < 5; i += 1) {
 			store.saveDebounced("station:a", layout({ nodes: { i } }), 10);
 		}
-		await sleep(60);
+		vi.advanceTimersByTime(60);
 		expect(readdirSync(store.dir)).toHaveLength(1);
 	});
 
-	it("debounces each station independently", async () => {
+	it("debounces each station independently", () => {
 		const store = new LayoutStore(home());
 		store.saveDebounced("station:a", layout({ nodes: { a: 1 } }), 10);
 		store.saveDebounced("station:b", layout({ nodes: { b: 2 } }), 10);
-		await sleep(60);
+		vi.advanceTimersByTime(60);
 		expect(store.load("station:a")).toEqual({ nodes: { a: 1 } });
 		expect(store.load("station:b")).toEqual({ nodes: { b: 2 } });
 	});
@@ -217,12 +223,12 @@ describe("flush", () => {
 		expect(store.load("station:a")).toEqual({ nodes: { later: true } });
 	});
 
-	it("cancels the timer it flushed, so no late write follows", async () => {
+	it("cancels the timer it flushed, so no late write follows", () => {
 		const store = new LayoutStore(home());
 		store.saveDebounced("station:a", layout({ nodes: { early: true } }), 10);
 		store.flush();
 		store.saveNow("station:a", layout({ nodes: { later: true } }));
-		await sleep(60);
+		vi.advanceTimersByTime(60);
 		expect(store.load("station:a")).toEqual({ nodes: { later: true } });
 	});
 });
