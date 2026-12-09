@@ -399,10 +399,12 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	);
 	for (const file of [
 		"cloudflare-kv-wit.test.ts",
+		"cloudflare-kv-deadlines.test.ts",
 		"cloudflare-kv-workerd.test.ts",
 		"cloudflare-native-kv.test.ts",
 		"cloudflare-r2-wit.test.ts",
 		"cloudflare-r2-workerd.test.ts",
+		"cloudflare-storage-component-workerd.test.ts",
 	]) {
 		const index =
 			simulatorSteps?.findIndex((step) =>
