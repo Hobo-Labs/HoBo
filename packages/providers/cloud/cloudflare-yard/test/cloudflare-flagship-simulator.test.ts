@@ -217,6 +217,31 @@ it("reconciles mapped Flagship resources and routes evaluations through Alchemy'
 						tag: "evaluated",
 						val: { value: true, variant: "enabled", reason: "DEFAULT" },
 					});
+					const disabledProps = { ...props, enabled: false };
+					const disabledOutput = yield* Effect.promise(() =>
+						run(
+							Effect.gen(function* () {
+								const provider = yield* Provider.Provider<Flag>(Flag.Type);
+								return yield* provider.reconcile({
+									id: flag.LogicalId,
+									fqn: flag.FQN,
+									instanceId: context(flag).instanceId,
+									session: noopSession,
+									bindings: [],
+									news: disabledProps,
+									olds: props,
+									output: flagOutput,
+								});
+							}).pipe(
+								Effect.provide(FlagProviderLocal()),
+								Effect.provideService(ResourceContext, context(flag)),
+							) as Effect.Effect<Flag["Attributes"], unknown, never>,
+						),
+					);
+					expect(yield* Effect.promise(() => request("west"))).toEqual({
+						tag: "evaluated",
+						val: { value: true, variant: "enabled", reason: "DISABLED" },
+					});
 					yield* Effect.promise(() =>
 						run(
 							Effect.gen(function* () {
@@ -227,8 +252,8 @@ it("reconciles mapped Flagship resources and routes evaluations through Alchemy'
 									instanceId: context(flag).instanceId,
 									session: noopSession,
 									bindings: [],
-									olds: props,
-									output: flagOutput,
+									olds: disabledProps,
+									output: disabledOutput,
 								});
 							}).pipe(
 								Effect.provide(FlagProviderLocal()),
