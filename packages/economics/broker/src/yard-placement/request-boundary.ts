@@ -212,22 +212,24 @@ export function deploymentRequestFromWire(
 			...(wire.yard.requested_yard_id !== undefined
 				? { requestedYardId: wire.yard.requested_yard_id }
 				: undefined),
-			requestedLayout: parseRequestedYardLayout(cloneAsJson({
-				...(layout.provider_id
-					? { providerId: layout.provider_id }
-					: undefined),
-				...(layout.runtime_id ? { runtimeId: layout.runtime_id } : undefined),
-				regions: sortedSet(layout.regions),
-				require: sortedSet(layout.require),
-				prefer: sortedSet(layout.prefer),
-				residency: sortedSet(layout.residency),
-				isolation: sortedSet(layout.isolation),
-				network: sortedSet(layout.network),
-				componentHosts: sortedSet(layout.component_hosts),
-				labels: readLabels(layout.canonical_labels),
-				properties: sortedObject(properties),
-				camps: Object.freeze((layout.camps ?? []).map(campLayout)),
-			})),
+			requestedLayout: parseRequestedYardLayout(
+				cloneAsJson({
+					...(layout.provider_id
+						? { providerId: layout.provider_id }
+						: undefined),
+					...(layout.runtime_id ? { runtimeId: layout.runtime_id } : undefined),
+					regions: sortedSet(layout.regions),
+					require: sortedSet(layout.require),
+					prefer: sortedSet(layout.prefer),
+					residency: sortedSet(layout.residency),
+					isolation: sortedSet(layout.isolation),
+					network: sortedSet(layout.network),
+					componentHosts: sortedSet(layout.component_hosts),
+					labels: readLabels(layout.canonical_labels),
+					properties: sortedObject(properties),
+					camps: Object.freeze((layout.camps ?? []).map(campLayout)),
+				}),
+			),
 			bindleManifestHash: asHash(wire.yard.bindle_manifest_hash),
 			bindleRequirementsHash: asHash(wire.yard.bindle_requirements_hash),
 			allowGenerationRequested: wire.yard.allow_generation_requested,
