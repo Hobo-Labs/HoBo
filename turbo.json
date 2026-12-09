@@ -47,7 +47,8 @@
     "no_proxy",
     "CELLD_BIN",
     "CELLD_ESBUILD",
-    "NODE_OPTIONS"
+    "NODE_OPTIONS",
+    "NODE_USE_ENV_PROXY"
   ],
   "tasks": {
     "build": {

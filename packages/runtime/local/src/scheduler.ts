@@ -1,16 +1,24 @@
 import {
-	CronExpressionUnsupportedError,
+	type CronExpressionOutcome,
 	type CronSchedule,
 	type FiredTimer,
 	type IntervalCronSpec,
+	parseCronExpressionSpec,
 	parseIntervalCronSpec,
 	parseScheduleId,
 	SCHEDULER_PORT,
+	ScheduleConflictError,
 	type ScheduleId,
+	type ScheduleOutcome,
 	type SchedulerPort,
 	type VirtualClock,
 } from "@hobo/core";
-import { isJsonNumber, isJsonObject, type JsonValue } from "@hobo/core/json";
+import {
+	isJsonNumber,
+	isJsonObject,
+	isJsonString,
+	type JsonValue,
+} from "@hobo/core/json";
 
 export type ScheduledJobHandler = (fire: FiredTimer) => void;
 
@@ -26,8 +34,8 @@ export interface LocalScheduler extends SchedulerPort {
 
 export interface SchedulerProviderExports {
 	readonly [port: string]: {
-		readonly every: (payload: JsonValue) => CronSchedule;
-		readonly cron: (payload: JsonValue) => never;
+		readonly every: (payload: JsonValue) => Promise<ScheduleOutcome>;
+		readonly cron: (payload: JsonValue) => Promise<CronExpressionOutcome>;
 	};
 }
 
@@ -35,8 +43,28 @@ export function createLocalScheduler(clock: VirtualClock): LocalScheduler {
 	const jobs = new Map<string, ScheduledJobHandler>();
 
 	const scheduler: LocalScheduler = {
-		every(scheduleId: ScheduleId, spec: IntervalCronSpec): CronSchedule {
-			return clock.cron(scheduleId, spec);
+		async every(
+			scheduleId: ScheduleId,
+			spec: IntervalCronSpec,
+		): Promise<ScheduleOutcome> {
+			try {
+				parseScheduleId(scheduleId);
+				parseIntervalCronSpec({
+					every_ms: spec.everyMs,
+					...(spec.startAtMs !== undefined
+						? { start_at_ms: spec.startAtMs }
+						: undefined),
+				});
+			} catch {
+				return { tag: "denied", val: "invalid-argument" };
+			}
+			try {
+				return { tag: "ok", val: clock.cron(scheduleId, spec) };
+			} catch (error) {
+				if (error instanceof ScheduleConflictError)
+					return { tag: "denied", val: "conflict" };
+				return { tag: "unknown", val: scheduleId };
+			}
 		},
 
 		registerJob(
@@ -63,27 +91,76 @@ export function createLocalScheduler(clock: VirtualClock): LocalScheduler {
 		providerExports() {
 			return {
 				[SCHEDULER_PORT]: {
-					every: (payload: JsonValue): CronSchedule => {
-						const record = isJsonObject(payload) ? payload : {};
-						const everyMs = record.everyMs ?? record.every_ms;
-						const startAtMs = record.startAtMs ?? record.start_at_ms;
-						if (!isJsonNumber(everyMs)) {
-							throw new TypeError("everyMs must be a number");
+					every: async (payload: JsonValue): Promise<ScheduleOutcome> => {
+						try {
+							if (!isJsonObject(payload)) {
+								throw new TypeError("schedule must be an object");
+							}
+							const record = payload;
+							const alias = (
+								camel: string,
+								snake: string,
+							): JsonValue | undefined => {
+								const first = record[camel];
+								const second = record[snake];
+								if (
+									first !== undefined &&
+									second !== undefined &&
+									first !== second
+								) {
+									throw new TypeError(`${camel} and ${snake} disagree`);
+								}
+								return first !== undefined ? first : second;
+							};
+							const everyMs = alias("everyMs", "every_ms");
+							const startAtMs = alias("startAtMs", "start_at_ms");
+							const jitterMs = alias("jitterMs", "jitter_ms");
+							if (!isJsonNumber(everyMs)) {
+								throw new TypeError("everyMs must be a number");
+							}
+							if (startAtMs !== undefined && !isJsonNumber(startAtMs)) {
+								throw new TypeError("startAtMs must be a number");
+							}
+							if (jitterMs !== undefined) {
+								if (
+									!isJsonNumber(jitterMs) ||
+									!Number.isSafeInteger(jitterMs) ||
+									jitterMs < 0
+								) {
+									throw new TypeError("jitterMs must be a nonnegative integer");
+								}
+							}
+							if (!isJsonString(record.scheduleId)) {
+								throw new TypeError("scheduleId must be a string");
+							}
+							const scheduleId = parseScheduleId(record.scheduleId);
+							const spec = parseIntervalCronSpec({
+								every_ms: everyMs,
+								...(isJsonNumber(startAtMs)
+									? { start_at_ms: startAtMs }
+									: undefined),
+							});
+							if (jitterMs !== undefined && jitterMs !== 0)
+								return { tag: "denied", val: "unsupported" };
+							return scheduler.every(scheduleId, spec);
+						} catch {
+							return { tag: "denied", val: "invalid-argument" };
 						}
-						const spec = parseIntervalCronSpec({
-							every_ms: everyMs,
-							...(isJsonNumber(startAtMs)
-								? { start_at_ms: startAtMs }
-								: undefined),
-						});
-						return scheduler.every(
-							parseScheduleId(String(record.scheduleId ?? "")),
-							spec,
-						);
 					},
-					cron: (payload: JsonValue): never => {
-						const expr = isJsonObject(payload) ? payload.expr : undefined;
-						throw new CronExpressionUnsupportedError(String(expr ?? ""));
+					cron: async (payload: JsonValue): Promise<CronExpressionOutcome> => {
+						try {
+							if (
+								!isJsonObject(payload) ||
+								!isJsonString(payload.scheduleId) ||
+								!isJsonString(payload.expr)
+							)
+								return { tag: "denied", val: "invalid-argument" };
+							parseScheduleId(payload.scheduleId);
+							parseCronExpressionSpec(payload.expr);
+							return { tag: "denied", val: "unsupported" };
+						} catch {
+							return { tag: "denied", val: "invalid-argument" };
+						}
 					},
 				},
 			};

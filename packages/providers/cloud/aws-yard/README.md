@@ -581,3 +581,8 @@ does not prove the TypeScript implementation or host fencing.
 The S3 component host exposes asynchronous blobstore operations and reports pre-dispatch denials separately from unknown mutation outcomes. The `ObjectWitOutcome` model checks those outcomes under its bounded assumptions.
 
 DynamoDB-backed applications can also use the asynchronous key-value component host, which preserves denied and unknown outcomes across the component boundary.
+
+Request-scoped S3 bucket hosts can start verified asynchronous components and revoke access when the request completes. The host must reconcile mutations with unknown outcomes.
+
+The official AWS simulator test also starts one verified component with both
+the scoped DynamoDB key-value host and S3 bucket host, then checks each resource.

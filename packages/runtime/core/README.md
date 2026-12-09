@@ -67,6 +67,12 @@ audit reads return `invalid-argument`. A lost reply, timeout, thrown provider ca
 contradictory mutation response likewise returns `unknown`; none is treated as a
 definite rejection.
 
+Component startup checks the bound host's revocation before invocation and
+before reporting a successful start. Revocation during startup yields an unknown
+outcome; it does not prove that a component already invoked has stopped. The
+bounded `MessagingScopeStartup` model checks those decisions for two independent
+hosts and assumes that host revocation is propagated correctly.
+
 `createDurableTopicPolicy` provides a provider-independent allow list for
 application topic access. Each grant names a topic, whether publishing is
 allowed, and the exact consumer groups and dead-letter destinations allowed
@@ -758,7 +764,12 @@ is denied, or a response cannot be trusted. Work that outlives a timeout keeps
 its per-host capacity slot until it settles; a repeated in-flight operation is
 not dispatched again by that host. Deadline observation and the in-flight guard
 use captured intrinsics; result variants have no inherited `then` property. The
-provider must durably bind operation IDs to exact requests, fence leases, and
+host does not dispatch if its timer cannot be armed or has already expired, and
+releases that unused capacity. A timer cancellation failure does not discard a
+completed result. The same timer rules apply to topic, job and schedule
+mutations. The finite `MessagingOperationTimer` model checks these cases and
+capacity retention after dispatch; it does not prove the hosts or their providers.
+The provider must durably bind operation IDs to exact requests, fence leases, and
 supply idempotent replay across hosts and
 restarts. The host creator must authenticate and scope the queue binding, attest
 the limits, supply a trusted clock and authorization callback, and bound the
@@ -770,6 +781,16 @@ settle an earlier uncertain attempt with the same operation identity. The finite
 `QueueInputOutcome` model checks that distinction and unknown outcomes after an
 uncertain dispatch; it abstracts validation and provider
 behavior. The host does not itself implement or map a cloud queue.
+
+`createSchedulerWitHost` accepts identified interval and cron registrations.
+Cron requests use a bounded five-field ASCII expression; the selected provider
+validates the expression's semantics. A provider without cron support returns
+`unsupported`. A timeout or an unverified response after dispatch returns
+`unknown` with the schedule identity, and occupied capacity remains held until
+the provider operation settles. The finite `SchedulerOutcome` model covers
+interval and expression outcomes, including grant withdrawal between the first
+check and dispatch. It assumes the operation timer is available; timer setup and
+timeout failures are covered separately by `MessagingOperationTimer`.
 
 `createBindleQueueWitHost` in `@hobo/runtime-core/bindle-queue-host` binds the
 named queues used by one application in a captured Bindle graph. Each queue
@@ -789,6 +810,10 @@ using the same graph validation. It rejects missing or duplicate edges, empty
 or unsupported grants, and resource dependencies on a key-value declaration.
 It does not provide a key-value transport, enforce the grants at runtime, or
 implement the synchronous WASI key-value store.
+`createBindleKvScopeFromWit` binds an asynchronous WIT key-value host to those
+grants. It forwards get, set and delete and preserves denied and uncertain
+mutation outcomes; its verifier must attest the selected port and authorize
+dispatch and disclosure.
 The bounded `BindleKvGrants` model checks two stores and all combinations of
 the three operations, with counterexamples for missing, broadened and extra
 grants. It models graph capture and does not prove the TypeScript implementation.
