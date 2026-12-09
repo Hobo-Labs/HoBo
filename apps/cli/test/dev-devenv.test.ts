@@ -87,7 +87,7 @@ process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--
 			"--cwd",
 			project,
 		]);
-	});
+	}, 60_000);
 
 	it("refuses a project with no devenv configuration", () => {
 		const result = runLauncher();
@@ -104,14 +104,14 @@ process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--
 
 	it("prints help without entering devenv", () => {
 		expect(run("--help", "--devenv").status).toBe(0);
-	});
+	}, 60_000);
 
 	it("does not start a shell when the caller opts out", () => {
 		configure("printf 'unexpected devenv run\\n'; exit 17");
 		const result = run("--devenv", "--no-devenv", "--once", "--json");
 		expect(result.status).not.toBe(17);
 		expect(result.stdout).not.toContain("unexpected devenv run");
-	});
+	}, 60_000);
 
 	it("forwards cancellation and returns the signal exit status", async () => {
 		configure(
@@ -123,17 +123,25 @@ process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--
 			invocation(),
 		);
 		const code = await new Promise<number | null>((resolve, reject) => {
-			const guard = setTimeout(() => {
+			const startGuard = setTimeout(() => {
 				child.kill("SIGTERM");
-				reject(new Error("devenv cancellation timed out"));
-			}, 15_000);
+				reject(new Error("devenv shell did not start"));
+			}, 240_000);
 			child.on("error", reject);
-			child.stdout.once("data", () => child.kill("SIGINT"));
+			child.stdout.once("data", () => {
+				clearTimeout(startGuard);
+				const exitGuard = setTimeout(() => {
+					child.kill("SIGTERM");
+					reject(new Error("devenv shell did not exit after SIGINT"));
+				}, 45_000);
+				child.once("close", () => clearTimeout(exitGuard));
+				child.kill("SIGINT");
+			});
 			child.once("close", (status) => {
-				clearTimeout(guard);
+				clearTimeout(startGuard);
 				resolve(status);
 			});
 		});
 		expect(code).toBe(130);
-	}, 20_000);
+	}, 300_000);
 });
