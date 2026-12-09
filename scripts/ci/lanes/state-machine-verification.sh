@@ -26,11 +26,9 @@ pnpm exec turbo run build --filter=@hobo/economics-dispatcher \
 	--filter=@hobo/data-eventstore-sqlite --filter=@hobo/runtime-core \
 	--concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}" --output-logs=new-only
 
-tool_paths="$(timeout 10m node --no-warnings scripts/ci/prefetch-formal-verification-tools.mts)"
-mapfile -t tools <<< "$tool_paths"
-export TLA2TOOLS="${tools[0]:?Missing TLC path from prefetch}"
-if [ -n "${tools[1]:-}" ]; then
-	export BUDGET_Z3_PYTHONPATH="${tools[1]}"
+z3_path="$(timeout 10m node --no-warnings scripts/ci/prefetch-formal-verification-tools.mts)"
+if [ -n "$z3_path" ]; then
+	export BUDGET_Z3_PYTHONPATH="$z3_path"
 fi
 
 export FORMAL_MODEL_TIMEOUT_SEC=600

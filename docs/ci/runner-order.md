@@ -138,7 +138,10 @@ aws-emulator:
   relay succeeds, on the label the relay answered.
 - HoBo CI Fabric, its lane buckets, and merge-queue recovery call the relay
   without inputs. RelayRunner uses the workspace or repository's runner order
-  and the job size configured on its Router page.
+  and the job size configured on its Router page. The one exception is
+  `relay-ci-runner-image`, which asks for `github: ubuntu-latest` because its
+  job builds the runner image with Docker, which the local pool lacks
+  (`DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE` in `scripts/checks/lint-actions.ts`).
 - Workflows outside Fabric and recovery can declare a job's platform needs
   or an exact label when a job requires a specific provider.
 - The Router order must start with a runner type that can take the job:
@@ -163,7 +166,8 @@ aws-emulator:
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit
   (`.ci-trusted`), so its sparse checkout still lists every file the base's
-  copy of that action reads.
+  copy of that action reads. Its own checkout is full (`fetch-depth: 0`,
+  blobless), because it also plans the lanes from the diff against the base.
 - `actions:lint` checks every pair: the pinned `uses`, the empty
   permissions, the request, the copied `needs`, the job's `if` and its
   `runs-on`. Draft gating and local-signoff skips are read on the relay.

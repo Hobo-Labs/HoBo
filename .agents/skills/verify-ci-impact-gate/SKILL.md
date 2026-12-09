@@ -11,7 +11,9 @@ tested tree and base tree. Missing evidence keeps the full merge-group plan.
 Shards cover the selected work exactly once.
 
 Run the model and implementation checks from the repository root with the
-pinned TLC and Z3 tools.
+pinned model-checker and Z3 tools. The model runner uses tla-next with the
+repository's native checker helper. Use the repository's TLC mode to verify
+with the JVM checker.
 
 ```sh
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
@@ -28,7 +30,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
 
 The TLA+ model enumerates three representative inputs, proof and diff
 availability, and one to three shards. It checks coverage, inclusion-minimal
-work, and disjoint complete assignment. Three broken configurations make TLC
+work, and disjoint complete assignment. Three broken configurations make the model checker
 report counterexamples. The implementation check enumerates the same path
 subsets against the TypeScript verifier and compares shard lists from the
 production shell entry point. The Z3 proof checks serial elapsed-time arithmetic
@@ -77,3 +79,21 @@ suite on the selected release revision. It also checks that the five check
 publication requests can finish in any order and that each must succeed for the
 reporter to succeed. Z3 computes the longest request as the publication bound
 when the server can process the requests independently.
+
+`McpReleaseHandoff` models the OCI release job consuming the CLI handoff.
+Missing, stale, and corrupt handoffs cannot lead to a build. A verified handoff
+can build regardless of SDK availability, with both the image config and live
+probe required before the layout can advance to publication. A local image is
+reused when its identity matches the verified layout. A loaded image with a
+different identity cannot be accepted. The duration proof accounts for the
+two Pages channels keeping independent rollout evidence, the removed
+qualification windows when evidence can be reused, and the measured OCI setup.
+The Pages window now lasts twelve seconds per channel after GitHub completes
+the build. The timing bound assumes a two-second drive cadence and healthy
+probes. Provider requests, time to converge, and runner wait are extra.
+
+`StableReleaseFanout` models three stable release journals and two workers.
+Every journal must finish successfully before the tag can advance. An
+explicit shared journal or artifact store keeps the worker count at one.
+The production limit for independent journals is four. The offline release
+test overlaps two real promotions and exercises a missing journal.

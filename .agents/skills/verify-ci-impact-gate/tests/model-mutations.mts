@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const jar = process.env.TLA2TOOLS;
-assert.ok(jar);
+import { runModelCheck } from "../../../../scripts/lib/model-check.mts";
+
 const scratch = mkdtempSync(join(tmpdir(), "hobo-impact-gate-model-"));
 try {
 	const models = {
@@ -36,6 +35,19 @@ try {
 			RequireSuccessfulCheckpoint: "NoCheckpointAfterFailure",
 			RequireCompleteRun: "SuccessRequiresCoverage",
 		},
+		McpReleaseHandoff: {
+			VerifyCli: "VerifiedCli",
+			RequireChecks: "PreservesLiveChecks",
+			SkipWorkspaceSetup: "NoWorkspaceSetup",
+			VerifyLoadedImage: "MatchingImage",
+			ReuseMatchingImage: "MaximalImageReuse",
+		},
+		StableReleaseFanout: {
+			CheckAllResults: "EveryJournalSettled",
+			RequirePass: "FailuresPreventTag",
+			IsolateJournals: "SharedJournalsSerialize",
+			CheckCapacity: "BoundedFanout",
+		},
 		ReleaseStage: {
 			KeepDevelopmentCoverage: "DevelopmentCoverage",
 			IsolateReleaseStage: "ReleaseIsolation",
@@ -58,14 +70,8 @@ try {
 				join(scratch, "Mutant.cfg"),
 				`CONSTANTS ${flags.join("\n")}\nSPECIFICATION Spec\nINVARIANT ${invariant}\nCHECK_DEADLOCK FALSE\n`,
 			);
-			const result = spawnSync(
-				"java",
+			const result = runModelCheck(
 				[
-					"-Xmx512m",
-					"-XX:+UseParallelGC",
-					"-cp",
-					jar,
-					"tlc2.TLC",
 					"-workers",
 					"1",
 					"-metadir",
@@ -74,12 +80,10 @@ try {
 					"Mutant.cfg",
 					filename,
 				],
-				{
-					cwd: scratch,
-					encoding: "utf8",
-				},
+				{ cwd: scratch },
 			);
 			if (result.error) throw result.error;
+			assert.equal(result.signal, null);
 			assert.notEqual(result.status, 0);
 			assert.match(
 				result.stdout,
