@@ -868,6 +868,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				topic: "discard",
 				additionalTopics: ["alerts"],
 			});
+			let retainedAll:
+				| ReturnType<ReturnType<typeof awsHttpBindings>["topicsWit"]>
+				| undefined;
 			const application = bindle("shop", (b) => {
 				const ordersResource = b.topic().allow("publish");
 				const deadResource = b.topic().allow("publish");
@@ -886,15 +889,96 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								payload: new Uint8Array([9]),
 								attributes: [],
 							};
+							const appOrders = await bindings.topic("orders").publish({
+								operation: operation(),
+								message: { ...message, id: "app-orders" },
+							});
+							const appAlerts = await bindings.topic("alerts").publish({
+								operation: operation(),
+								message: { ...message, id: "app-alerts" },
+							});
+							const ordersHost = bindings.topicWit("orders");
+							const alertsHost = bindings.topicWit("alerts");
+							const allTopics = bindings.topicsWit();
+							retainedAll = allTopics;
+							const witOperation = () => {
+								const value = operation();
+								return { id: value.id, expiresAtMs: BigInt(value.expiresAtMs) };
+							};
+							const beforeCross = await Promise.all([
+								firstStore.load(),
+								secondStore.load(),
+							]);
+							const crossed = await ordersHost.publish({
+								operation: witOperation(),
+								topic: "alerts",
+								message: { ...message, id: "crossed" },
+							});
+							const afterCross = await Promise.all([
+								firstStore.load(),
+								secondStore.load(),
+							]);
+							const crossUnchanged = beforeCross.every(
+								(value, index) =>
+									value.status === "available" &&
+									afterCross[index]?.status === "available" &&
+									value.revision === afterCross[index].revision,
+							);
+							const witOrders = await ordersHost.publish({
+								operation: witOperation(),
+								topic: "dead",
+								message: { ...message, id: "wit-dead" },
+							});
+							const witAlerts = await alertsHost.publish({
+								operation: witOperation(),
+								topic: "discard",
+								message: { ...message, id: "wit-discard" },
+							});
+							const combinedOrders = await allTopics.publish({
+								operation: witOperation(),
+								topic: "orders",
+								message: { ...message, id: "combined-orders" },
+							});
+							const combinedAlerts = await allTopics.publish({
+								operation: witOperation(),
+								topic: "alerts",
+								message: { ...message, id: "combined-alerts" },
+							});
+							const beforeMissing = await Promise.all([
+								firstStore.load(),
+								secondStore.load(),
+							]);
+							const combinedMissing = await allTopics.publish({
+								operation: witOperation(),
+								topic: "missing",
+								message: { ...message, id: "combined-missing" },
+							});
+							const afterMissing = await Promise.all([
+								firstStore.load(),
+								secondStore.load(),
+							]);
+							const missingUnchanged = beforeMissing.every(
+								(value, index) =>
+									value.status === "available" &&
+									afterMissing[index]?.status === "available" &&
+									value.revision === afterMissing[index].revision,
+							);
 							return Response.json({
-								orders: await bindings.topic("orders").publish({
-									operation: operation(),
-									message: { ...message, id: "app-orders" },
-								}),
-								alerts: await bindings.topic("alerts").publish({
-									operation: operation(),
-									message: { ...message, id: "app-alerts" },
-								}),
+								orders: appOrders,
+								alerts: appAlerts,
+								aliases:
+									bindings.topicWit("dead") === ordersHost &&
+									bindings.topicWit("discard") === alertsHost,
+								distinct: ordersHost !== alertsHost,
+								crossed: crossed.tag,
+								crossUnchanged,
+								witOrders: witOrders.tag,
+								witAlerts: witAlerts.tag,
+								combinedCached: bindings.topicsWit() === allTopics,
+								combinedOrders: combinedOrders.tag,
+								combinedAlerts: combinedAlerts.tag,
+								combinedMissing: combinedMissing.tag,
+								missingUnchanged,
 							});
 						})
 						.with(sessionReplay({ enabled: false }))
@@ -932,7 +1016,19 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect(await response.json()).toMatchObject({
 				orders: { status: "committed", value: { sequence: 2 } },
 				alerts: { status: "committed", value: { sequence: 2 } },
+				aliases: true,
+				distinct: true,
+				crossed: "unknown",
+				crossUnchanged: true,
+				witOrders: "committed",
+				witAlerts: "committed",
+				combinedCached: true,
+				combinedOrders: "committed",
+				combinedAlerts: "committed",
+				combinedMissing: "unknown",
+				missingUnchanged: true,
 			});
+			expect(await retainedAll?.limits()).toEqual({ tag: "unavailable" });
 			expect(
 				(
 					await defineSource({
@@ -1880,23 +1976,46 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				await app.fetch(new Request("https://app.test"))
 			).json();
 			expect(sent.status).toBe("accepted");
-			const received = await Effect.runPromise(
-				SQS.receiveMessage({
-					QueueUrl: target.QueueUrl,
-					WaitTimeSeconds: 5,
-					MaxNumberOfMessages: 10,
-				}).pipe(Effect.provide(layer)) as Effect.Effect<
-					{ Messages?: { Body?: string }[] },
-					unknown,
-					never
-				>,
+			const componentBody = `${body} component`;
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-notification-component-live.mts", import.meta.url),
+					),
+					notification.topicName,
+					componentBody,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
 			);
-			expect(
-				received.Messages?.some(
-					(message) =>
-						message.Body && JSON.parse(message.Body).Message === body,
-				),
-			).toBe(true);
+			expect(stdout).toContain("aws-notification-component-ok");
+			const received: string[] = [];
+			for (
+				let attempt = 0;
+				attempt < 3 &&
+				(!received.includes(body) || !received.includes(componentBody));
+				attempt++
+			) {
+				const batch = await Effect.runPromise(
+					SQS.receiveMessage({
+						QueueUrl: target.QueueUrl,
+						WaitTimeSeconds: 5,
+						MaxNumberOfMessages: 10,
+					}).pipe(Effect.provide(layer)) as Effect.Effect<
+						{ Messages?: { Body?: string }[] },
+						unknown,
+						never
+					>,
+				);
+				for (const message of batch.Messages ?? [])
+					if (message.Body) received.push(JSON.parse(message.Body).Message);
+			}
+			expect(received).toContain(body);
+			expect(received).toContain(componentBody);
+			expect(received).not.toContain("denied");
 			await Effect.runPromise(
 				SNS.unsubscribe({ SubscriptionArn: subscription.SubscriptionArn }).pipe(
 					Effect.provide(layer),
@@ -2243,6 +2362,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const deadPort = makeMember("dead", "events");
 			const ackOperation = freshOp();
 			let ackChecks = 0;
+			let retainedTopicHost:
+				| ReturnType<ReturnType<typeof awsHttpBindings>["topicWit"]>
+				| undefined;
 			const sharedDefinition = bindle("topic-app", (b) => {
 				const events = b.topic().allow("publish", "subscribe");
 				const dead = b.topic().allow("publish", "subscribe");
@@ -2352,6 +2474,44 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								maxMessages: 1,
 								visibilityTimeoutMs: 100,
 							});
+							const wit = binding.topicWit("events");
+							retainedTopicHost = wit;
+							const witCached =
+								binding.topicWit("events") === wit &&
+								binding.topicWit("dead") === wit;
+							const witOperation = () => {
+								const value = freshOp();
+								return { id: value.id, expiresAtMs: BigInt(value.expiresAtMs) };
+							};
+							const witPublished = await wit.publish({
+								operation: witOperation(),
+								topic: "events",
+								message: { ...message, id: "wit-event" },
+							});
+							const witPublishedDead = await wit.publish({
+								operation: witOperation(),
+								topic: "dead",
+								message: { ...message, id: "wit-dead" },
+							});
+							const witMissing = await wit.publish({
+								operation: witOperation(),
+								topic: "missing",
+								message: { ...message, id: "wit-missing" },
+							});
+							const witDenied = await wit.consume({
+								operation: witOperation(),
+								topic: "events",
+								consumerGroup: "other",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100n,
+							});
+							const witConsumed = await wit.consume({
+								operation: witOperation(),
+								topic: "events",
+								consumerGroup: "workers",
+								maxMessages: 1,
+								visibilityTimeoutMs: 100n,
+							});
 							return Response.json({
 								first,
 								second,
@@ -2365,6 +2525,12 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 								publishedAgain,
 								rejected,
 								deadDelivery,
+								witPublished: witPublished.tag,
+								witPublishedDead: witPublishedDead.tag,
+								witMissing: witMissing.tag,
+								witDenied: witDenied.tag,
+								witConsumed: witConsumed.tag,
+								witCached,
 							});
 						})
 						.with(sessionReplay({ enabled: false }))
@@ -2452,7 +2618,15 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 						},
 					],
 				},
+				witPublished: "committed",
+				witPublishedDead: "committed",
+				witMissing: "unknown",
+				witDenied: "unknown",
+				witConsumed: "committed",
+				witCached: true,
 			});
+			expect(retainedTopicHost).toBeDefined();
+			expect(await retainedTopicHost?.limits()).toEqual({ tag: "unavailable" });
 			expect(ackChecks).toBe(4);
 		},
 	);
@@ -2793,6 +2967,212 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			).toEqual({ tag: "committed", val: { messageId: "m1", leaseId: "l2" } });
 		},
 		30_000,
+	);
+	official(
+		"runs one async component across independently mapped topic tables",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv", randomUUID().replaceAll("-", "")),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const infrastructure = bindle("independent-topics", (b) => ({
+				events: b.topic(),
+				dead: b.topic(),
+			}));
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(
+					withAwsDynamoDurableTopic(infrastructure, {
+						events: true,
+						dead: true,
+					}),
+					awsDynamoDurableTopicMappers(),
+					{ assessRequirements: () => ({ status: "supported" as const }) },
+				).pipe(
+					Effect.provideService(StackContext, {
+						name: "independent-topics",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+			);
+			const events = mapped.primary.events;
+			const dead = mapped.primary.dead;
+			if (
+				!events ||
+				!dead ||
+				events.Type !== Table.Type ||
+				dead.Type !== Table.Type ||
+				events === dead ||
+				mapped.resources.length !== 2
+			)
+				throw new Error("independent topic table mappings missing");
+			const first = await reconcileTable(events as Table, layer);
+			const second = await reconcileTable(dead as Table, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-topic-component-live.mts", import.meta.url),
+					),
+					first.tableName,
+					"disjoint",
+					second.tableName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-topic-component-ok");
+		},
+		180_000,
+	);
+	official(
+		"runs a verified multi-topic component on the mapped shared bus",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv", randomUUID().replaceAll("-", "")),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const infrastructure = bindle("topic-bus", (b) => ({
+				events: b.topic(),
+				dead: b.topic(),
+			}));
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(
+					withAwsDynamoDurableTopicBus(infrastructure, ["events", "dead"]),
+					awsDynamoDurableTopicBusMappers(["events", "dead"]),
+					{ assessRequirements: () => ({ status: "supported" as const }) },
+				).pipe(
+					Effect.provideService(StackContext, {
+						name: "topic-bus",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+			);
+			const table = mapped.primary.dead;
+			if (
+				!table ||
+				table.Type !== Table.Type ||
+				mapped.primary.events !== table ||
+				mapped.resources.length !== 1
+			)
+				throw new Error("shared topic table mapping missing");
+			const target = await reconcileTable(table, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-topic-component-live.mts", import.meta.url),
+					),
+					target.tableName,
+					"bus",
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-topic-component-ok");
+		},
+		180_000,
+	);
+	official(
+		"runs a verified topic component on the mapped DynamoDB table",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv", randomUUID().replaceAll("-", "")),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const { table: mapped } = await mappedDurableTopic();
+			const table = await reconcileTable(mapped, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-topic-component-live.mts", import.meta.url),
+					),
+					table.tableName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-topic-component-ok");
+		},
+		180_000,
+	);
+	official(
+		"runs a verified queue component on the mapped DynamoDB table",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const { table: mapped } = await mappedDurableQueue();
+			const table = await reconcileTable(mapped, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-queue-component-live.mts", import.meta.url),
+					),
+					table.tableName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-queue-component-ok");
+		},
+		180_000,
 	);
 	official(
 		"maps and routes a durable queue through an Alchemy table in the official AWS Emulator",

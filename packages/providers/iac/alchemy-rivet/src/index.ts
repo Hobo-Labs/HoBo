@@ -9,9 +9,15 @@ import {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
+	createRivetJobActor,
+	createRivetJobClient,
+	createRivetSchedulerActor,
+	createRivetSchedulerClient,
 	isRivetDurableQueueBinding,
 	isRivetDurableTopicBinding,
 	isRivetDurableTopicBusBinding,
+	isRivetJobBinding,
+	isRivetSchedulerBinding,
 	RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 	RIVET_DURABLE_TOPIC_BUS_LIMITS,
 	RIVET_DURABLE_TOPIC_LOG_CAPABILITIES,
@@ -37,14 +43,93 @@ export type {
 	RivetDurableTopicBusOptions,
 	RivetDurableTopicContext,
 	RivetDurableTopicOptions,
+	RivetJobBinding,
+	RivetJobClientOptions,
+	RivetJobContext,
+	RivetJobOptions,
+	RivetJobTransport,
+	RivetSchedulerBinding,
+	RivetSchedulerClientOptions,
+	RivetSchedulerContext,
+	RivetSchedulerOptions,
+	RivetSchedulerTransport,
 } from "@hobo/runtime-rivet";
+export {
+	createRivetDurableObjectKvPort,
+	type RivetDurableObjectKvOptions,
+} from "./rivet-durable-object-kv.js";
+export {
+	createRivetHttpJobApplication,
+	isRivetHttpJobApplication,
+	type RivetHttpJobApplication,
+	type RivetHttpJobOptions,
+	type RivetJobHttpEntrypoint,
+} from "./rivet-http-job.js";
+export {
+	createRivetHttpJobMappers,
+	type RivetHttpJobMapperOptions,
+} from "./rivet-http-job-mapper.js";
+export {
+	createRivetHttpSchedulerApplication,
+	isRivetHttpSchedulerApplication,
+	type RivetHttpSchedulerApplication,
+	type RivetHttpSchedulerOptions,
+	type RivetSchedulerHttpEntrypoint,
+} from "./rivet-http-scheduler.js";
+export {
+	createRivetHttpSchedulerMappers,
+	type RivetHttpSchedulerMapperOptions,
+} from "./rivet-http-scheduler-mapper.js";
+export {
+	bindRivetJobSource,
+	createRivetJobMapper,
+	type RivetJobSource,
+	rivetJobResource,
+} from "./rivet-job-mapper.js";
+export {
+	bindRivetSchedulerSource,
+	createRivetSchedulerMapper,
+	type RivetSchedulerSource,
+	rivetSchedulerResource,
+} from "./rivet-scheduler-mapper.js";
+export {
+	createRivetWebSocketBindleMapper,
+	type RivetWebSocketMapperOptions,
+} from "./rivet-websocket-bindle-mapper.js";
+export {
+	bindRivetWebSocketCallbacks,
+	bindRivetWebSocketComponent,
+	type RivetWebSocketComponentBindings,
+} from "./rivet-websocket-component.js";
+export {
+	createRivetWebSocketDurableHandlers,
+	type RivetWebSocketObservation,
+} from "./rivet-websocket-durable-handlers.js";
+export {
+	createRivetWebSocketDurableObject,
+	createRivetWebSocketKvDurableObject,
+	type RivetWebSocketKvBinding,
+} from "./rivet-websocket-durable-object.js";
+export { startRivetWebSocketKvActivation, type RivetWebSocketKvActivation } from "./rivet-websocket-kv-activation.js";
+export { createRivetWebSocketKvBindleMappers } from "./rivet-websocket-kv-bindle-mapper.js";
+export type { RivetWebSocketOutboundOptions } from "./rivet-websocket-outbound.js";
+export {
+	bindRivetWebSocketSessions,
+	createRivetWebSocketSessions,
+} from "./rivet-websocket-sessions.js";
 export {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
+	createRivetJobActor,
+	createRivetJobClient,
+	createRivetSchedulerActor,
+	createRivetSchedulerClient,
 	isRivetDurableQueueBinding,
 	isRivetDurableTopicBinding,
 	isRivetDurableTopicBusBinding,
+	isRivetJobBinding,
+	isRivetSchedulerBinding,
 	RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 	RIVET_DURABLE_TOPIC_BUS_LIMITS,
 	RIVET_DURABLE_TOPIC_LOG_CAPABILITIES,

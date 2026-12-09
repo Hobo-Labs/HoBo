@@ -10,6 +10,8 @@ curl --fail --location --silent --show-error --retry 3 --max-time 60 \
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
+  packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
+  packages/providers/iac/alchemy/model/check-resource-lifecycle.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
@@ -22,6 +24,24 @@ models=(
   packages/providers/iac/alchemy/model/check-external-admission.mts
   scripts/checks/durable-topic-model.ts
   packages/runtime/core/model/check-topic-policy.mts
+  packages/runtime/core/model/check-scheduler-outcome.mts
+  packages/runtime/core/model/check-websocket-sessions.mts
+  packages/runtime/core/model/check-websocket-admission.mts
+  packages/runtime/core/model/check-websocket-component-startup.mts
+  packages/runtime/core/model/check-websocket-callback-outcome.mts
+  packages/runtime/core/model/check-websocket-close.mts
+  packages/runtime/core/model/check-websocket-connect.mts
+  packages/runtime/core/model/check-websocket-outbound-events.mts
+  packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts
+  packages/runtime/core/model/check-job-wit-host.mts
+  packages/runtime/core/model/check-bindle-job-grants.mts
+  packages/runtime/core/model/check-bindle-schedule-grants.mts
+  packages/runtime/core/model/check-messaging-scope-startup.mts
+  packages/runtime/core/model/check-messaging-operation-timer.mts
+  packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+  packages/providers/runtime/rivet/model/check-job-reservation.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
   packages/runtime/core/model/check-bindle-queue-host.mts
   packages/runtime/core/model/check-bindle-kv-grants.mts
   packages/runtime/core/model/check-bindle-kv-scope.mts
@@ -63,6 +83,9 @@ models=(
   packages/providers/iac/alchemy/model/check-aws-http-document-binding.mts
   packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts
   packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts
+  packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
+  packages/runtime/core/model/check-topic-host-composition.mts
+  packages/runtime/core/model/check-notification-wit-host.mts
   packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
   packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
   packages/core/kernel/model/check-durable-queue.mts

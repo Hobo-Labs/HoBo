@@ -27,6 +27,22 @@ export type AsyncComponentStart<T> =
 	| { readonly status: "started"; readonly value: T }
 	| { readonly status: "busy" | "unknown" };
 const lifecycles = new WeakMap<object, AsyncComponentLifecycle>();
+const hostKinds = new WeakMap<object, string>();
+const hostRevocations = new WeakMap<object, { revoked: boolean }>();
+const latestStarts = new WeakMap<AsyncComponentLifecycle, object>();
+const claimedScopes = new WeakSet<AsyncComponentLifecycle>();
+const claimedOwners = new WeakMap<
+	AsyncComponentLifecycle,
+	AsyncComponentStart<unknown>
+>();
+const retiredStarts = new WeakSet<object>();
+const startedBindings = new WeakMap<
+	object,
+	readonly {
+		readonly host: object;
+		readonly lifecycle: AsyncComponentLifecycle;
+	}[]
+>();
 const apply = Reflect.apply;
 const descriptor = Object.getOwnPropertyDescriptor;
 const hasOwn = Object.hasOwn;
@@ -39,6 +55,10 @@ const knownAliases = Object.freeze([
 	"hobo:blobstore/store",
 	"hobo:queue/queue",
 	"hobo:durable-messaging/messaging",
+	"hobo:websocket/sockets",
+	"hobo:notification/notification",
+	"hobo:job/job",
+	"hobo:scheduler/scheduler",
 ]);
 function own(value: unknown, key: string): unknown {
 	if (typeof value !== "object" || value === null || types.isProxy(value))
@@ -51,13 +71,100 @@ function own(value: unknown, key: string): unknown {
 export function registerAsyncComponentHost(
 	host: object,
 	lifecycle: AsyncComponentLifecycle,
+	kind?: string,
 ): void {
 	lifecycles.set(host, lifecycle);
+	hostRevocations.set(host, { revoked: false });
+	if (kind !== undefined) hostKinds.set(host, kind);
+	else hostKinds.delete(host);
 }
-export function aliasAsyncComponentHost(source: object, alias: object): void {
+export function aliasAsyncComponentHost(
+	source: object,
+	alias: object,
+	kind?: string,
+): void {
 	const lifecycle = lifecycles.get(source);
-	if (!lifecycle) throw new TypeError("async_component.invalid_host");
+	const revocation = hostRevocations.get(source);
+	if (!lifecycle || !revocation)
+		throw new TypeError("async_component.invalid_host");
 	lifecycles.set(alias, lifecycle);
+	hostRevocations.set(alias, revocation);
+	const actualKind = kind ?? hostKinds.get(source);
+	if (actualKind !== undefined) hostKinds.set(alias, actualKind);
+	else hostKinds.delete(alias);
+}
+export function isAsyncComponentHostKind(host: object, kind: string): boolean {
+	return hostKinds.get(host) === kind;
+}
+export function revokeAsyncComponentHost(host: object): void {
+	const revocation = hostRevocations.get(host);
+	if (!revocation) throw new TypeError("async_component.invalid_host");
+	revocation.revoked = true;
+	const lifecycle = lifecycles.get(host);
+	const owner = lifecycle && claimedOwners.get(lifecycle);
+	if (owner) retireStartedAsyncComponent(owner);
+}
+export function isAsyncComponentHostRevoked(host: object): boolean {
+	return hostRevocations.get(host)?.revoked !== false;
+}
+export function isStartedAsyncComponentForHost(
+	start: AsyncComponentStart<unknown>,
+	host: object,
+): boolean {
+	if (start.status !== "started") return false;
+	const bindings = startedBindings.get(start);
+	if (!bindings) return false;
+	let selected = false;
+	for (const binding of bindings) {
+		if (binding.host === host) selected = true;
+		if (
+			lifecycles.get(binding.host) !== binding.lifecycle ||
+			latestStarts.get(binding.lifecycle) !== start ||
+			hostRevocations.get(binding.host)?.revoked !== false ||
+			binding.lifecycle.starting ||
+			binding.lifecycle.unresolved ||
+			!binding.lifecycle.available()
+		)
+			return false;
+	}
+	return selected;
+}
+export function claimStartedAsyncComponent(
+	start: AsyncComponentStart<unknown>,
+	host: object,
+): boolean {
+	if (!isStartedAsyncComponentForHost(start, host)) return false;
+	const bindings = startedBindings.get(start);
+	if (
+		!bindings ||
+		bindings.some(
+			({ lifecycle }) => claimedScopes.has(lifecycle) || lifecycle.occupied(),
+		)
+	)
+		return false;
+	for (const { lifecycle } of bindings) {
+		claimedScopes.add(lifecycle);
+		claimedOwners.set(lifecycle, start);
+	}
+	return true;
+}
+export function retireStartedAsyncComponent(
+	start: AsyncComponentStart<unknown>,
+): void {
+	const bindings = startedBindings.get(start);
+	if (!bindings || retiredStarts.has(start)) return;
+	retiredStarts.add(start);
+	for (const { host, lifecycle } of bindings) {
+		const revocation =
+			lifecycles.get(host) === lifecycle
+				? hostRevocations.get(host)
+				: undefined;
+		if (revocation) revocation.revoked = true;
+		lifecycle.unresolved = true;
+		try {
+			lifecycle.fail();
+		} catch {}
+	}
 }
 export interface AsyncComponentBinding {
 	readonly host: object;
@@ -87,6 +194,7 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 	options: AsyncComponentOptions<T, Imports, Host>,
 	bindings: readonly AsyncComponentBinding[],
 	prefix: string,
+	strictImports = false,
 ): Promise<AsyncComponentStart<T>> {
 	const suspending =
 		typeof WebAssembly === "undefined" || types.isProxy(WebAssembly)
@@ -182,6 +290,8 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 	}
 	if (matching.some((count) => count !== 1) || exact.some((found) => !found))
 		throw new Error(`${prefix}.async_interface_unverified`);
+	if (strictImports && imports.length !== bindings.length)
+		throw new Error(`${prefix}.async_interface_unverified`);
 	const captured = Object.freeze({
 		digest,
 		imports: Object.freeze(imports),
@@ -193,9 +303,18 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 			synchronousResult(apply(verify, undefined, [captured, host])) === true;
 	} catch {}
 	if (!verified) throw new Error(`${prefix}.async_component_unverified`);
-	if (scopes.some((scope) => scope.unresolved || !scope.available()))
+	const revoked = () =>
+		bindings.some((binding) => hostRevocations.get(binding.host)?.revoked);
+	if (
+		revoked() ||
+		scopes.some((scope) => scope.unresolved || !scope.available())
+	)
 		return { status: "unknown" };
-	if (scopes.some((scope) => scope.starting || scope.occupied()))
+	if (
+		scopes.some(
+			(scope) => scope.starting || scope.occupied() || claimedScopes.has(scope),
+		)
+	)
 		return { status: "busy" };
 	const deadline = now() + timeout;
 	for (const scope of scopes) {
@@ -208,10 +327,11 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 			value: binding.host,
 			enumerable: true,
 		});
-		Object.defineProperty(entries, binding.alias, {
-			value: binding.host,
-			enumerable: true,
-		});
+		if (binding.alias !== binding.interfaceName)
+			Object.defineProperty(entries, binding.alias, {
+				value: binding.host,
+				enumerable: true,
+			});
 	}
 	const table = Object.freeze(entries);
 	const fail = () => {
@@ -240,10 +360,15 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 		return { status: "unknown" };
 	}
 	const work = Promise.resolve().then(async () => {
-		if (scopes.some((scope) => !scope.available()) || now() >= deadline)
+		if (
+			revoked() ||
+			scopes.some((scope) => !scope.available()) ||
+			now() >= deadline
+		)
 			throw new Error(`${prefix}.start_timeout`);
 		const value = await captured.instantiate(table);
 		if (
+			revoked() ||
 			scopes.some((scope) => !scope.available() || scope.occupied()) ||
 			now() >= deadline
 		)
@@ -252,11 +377,25 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 	});
 	try {
 		const value = await Promise.race([work, timedOut]);
-		if (scopes.some((scope) => !scope.available()) || now() >= deadline) {
+		if (
+			revoked() ||
+			scopes.some((scope) => !scope.available()) ||
+			now() >= deadline
+		) {
 			fail();
 			return { status: "unknown" };
 		}
-		return { status: "started", value };
+		const started = Object.freeze({ status: "started", value } as const);
+		startedBindings.set(
+			started,
+			bindings.map((binding, index) => {
+				const lifecycle = scopes[index];
+				if (!lifecycle) throw new TypeError(`${prefix}.invalid_component`);
+				return Object.freeze({ host: binding.host, lifecycle });
+			}),
+		);
+		for (const scope of scopes) latestStarts.set(scope, started);
+		return started;
 	} catch {
 		fail();
 		return { status: "unknown" };

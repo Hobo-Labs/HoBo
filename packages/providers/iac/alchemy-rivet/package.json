@@ -18,6 +18,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./websocket-sessions": {
+			"types": "./dist/rivet-websocket-sessions.d.ts",
+			"default": "./dist/rivet-websocket-sessions.js"
+		},
 		"./http-document": {
 			"types": "./dist/rivet-http-document.d.ts",
 			"default": "./dist/rivet-http-document.js"
@@ -29,6 +33,30 @@
 		"./document-mapper": {
 			"types": "./dist/rivet-document-mapper.d.ts",
 			"default": "./dist/rivet-document-mapper.js"
+		},
+		"./scheduler-mapper": {
+			"types": "./dist/rivet-scheduler-mapper.d.ts",
+			"default": "./dist/rivet-scheduler-mapper.js"
+		},
+		"./job-mapper": {
+			"types": "./dist/rivet-job-mapper.d.ts",
+			"default": "./dist/rivet-job-mapper.js"
+		},
+		"./http-scheduler": {
+			"types": "./dist/rivet-http-scheduler.d.ts",
+			"default": "./dist/rivet-http-scheduler.js"
+		},
+		"./http-job": {
+			"types": "./dist/rivet-http-job.d.ts",
+			"default": "./dist/rivet-http-job.js"
+		},
+		"./http-job-mapper": {
+			"types": "./dist/rivet-http-job-mapper.d.ts",
+			"default": "./dist/rivet-http-job-mapper.js"
+		},
+		"./http-scheduler-mapper": {
+			"types": "./dist/rivet-http-scheduler-mapper.d.ts",
+			"default": "./dist/rivet-http-scheduler-mapper.js"
 		},
 		"./http-wit-queue-mapper": {
 			"types": "./dist/rivet-http-wit-queue-mapper.d.ts",
@@ -153,7 +181,9 @@
 	"devDependencies": {
 		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@alchemy.run/rivet": "2.0.0-beta.87",
+		"@hobo/bindles": "workspace:*",
 		"@types/node": "^24.13.2",
+		"@types/ws": "8.18.2",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",
 		"rivetkit": "3.0.0",
@@ -165,7 +195,7 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.http-bus-tests.json && tsc --noEmit -p tsconfig.kv-actor-tests.json && tsc --noEmit -p tsconfig.kv-tests.json && tsc --noEmit -p tsconfig.http-kv-tests.json && tsc --noEmit -p tsconfig.http-queue-tests.json && tsc --noEmit -p tsconfig.capability-tests.json && tsc --noEmit -p tsconfig.host-tests.json",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.http-bus-tests.json && tsc --noEmit -p tsconfig.kv-actor-tests.json && tsc --noEmit -p tsconfig.kv-tests.json && tsc --noEmit -p tsconfig.http-kv-tests.json && tsc --noEmit -p tsconfig.http-queue-tests.json && tsc --noEmit -p tsconfig.capability-tests.json && tsc --noEmit -p tsconfig.host-tests.json && tsc --noEmit -p tsconfig.websocket-tests.json",
 		"test": "vitest run",
 		"test:contract:consumer": "vitest run contracts/consumer"
 	}

@@ -14,6 +14,7 @@ import {
 	type BindleKvClaim,
 	createBindleKvScopeFromWit,
 } from "@hobo/runtime-core/bindle-kv-host";
+import { composeDurableMessagingWitHosts } from "@hobo/runtime-core/durable-messaging-host";
 import {
 	quarantineCloudflareNative,
 	releaseCloudflareNative,
@@ -191,6 +192,10 @@ export interface CloudflareResources {
 	topic(
 		name: string,
 	): ReturnType<ReturnType<typeof createCloudflareD1TopicBusScope>["topic"]>;
+	topicWit(
+		name: string,
+	): ReturnType<typeof createCloudflareD1TopicBusScope>["host"];
+	topicsWit(): ReturnType<typeof createCloudflareD1TopicBusScope>["host"];
 
 	kv(name: string): CloudflareKvStore;
 	kvWit(name: string): AsyncKvWitHost;
@@ -503,10 +508,42 @@ function resources(
 		string,
 		ReturnType<typeof createCloudflareD1TopicBusScope>
 	>();
+	let allTopics: ReturnType<typeof composeDurableMessagingWitHosts> | undefined;
 	const dataCache = new Map<
 		string,
 		ReturnType<CloudflareWorkerDocumentHost["createDocumentScope"]>
 	>();
+	const topicScope = (name: string) => {
+		if (!request.active || queueHost?.createTopicScope === undefined)
+			throw new Error("topic request scope is unavailable");
+		const binding = find(name, "d1-topic");
+		if (binding.kind !== "d1-topic")
+			throw new Error("topic binding is invalid");
+		const group = binding.topics.map((member) => find(member, "d1-topic"));
+		const database = environment[binding.env];
+		if (
+			typeof database !== "object" ||
+			database === null ||
+			group.some((item) => environment[item.env] !== database)
+		)
+			throw new Error("topic bus database is unavailable or inconsistent");
+		const key = JSON.stringify(binding.topics);
+		let scope = topicCache.get(key);
+		if (scope === undefined) {
+			scope = queueHost.createTopicScope({
+				database: database as CloudflareD1QueueDatabase,
+				bindleName,
+				applicationName,
+				current: () =>
+					request.active &&
+					group.every((item) => environment[item.env] === database),
+				bindings: group.map(({ name, allow }) => ({ name, allow })),
+			});
+			request.scopes.push(scope);
+			topicCache.set(key, scope);
+		}
+		return scope;
+	};
 	const result: CloudflareResources = {
 		external(name) {
 			if (!request.active)
@@ -549,35 +586,31 @@ function resources(
 			return scope;
 		},
 		topic(name) {
-			if (!request.active || queueHost?.createTopicScope === undefined)
+			return topicScope(name).topic(name);
+		},
+		topicWit(name) {
+			return topicScope(name).host;
+		},
+		topicsWit() {
+			if (!request.active)
 				throw new Error("topic request scope is unavailable");
-			const binding = find(name, "d1-topic");
-			if (binding.kind !== "d1-topic")
-				throw new Error("topic binding is invalid");
-			const group = binding.topics.map((member) => find(member, "d1-topic"));
-			const database = environment[binding.env];
-			if (
-				typeof database !== "object" ||
-				database === null ||
-				group.some((item) => environment[item.env] !== database)
-			)
-				throw new Error("topic bus database is unavailable or inconsistent");
-			const key = JSON.stringify(binding.topics);
-			let scope = topicCache.get(key);
-			if (scope === undefined) {
-				scope = queueHost.createTopicScope({
-					database: database as CloudflareD1QueueDatabase,
-					bindleName,
-					applicationName,
-					current: () =>
-						request.active &&
-						group.every((item) => environment[item.env] === database),
-					bindings: group.map(({ name, allow }) => ({ name, allow })),
-				});
-				request.scopes.push(scope);
-				topicCache.set(key, scope);
+			if (allTopics === undefined) {
+				const routes: Parameters<
+					typeof composeDurableMessagingWitHosts
+				>[0][number][] = [];
+				for (const binding of bindings) {
+					if (binding.kind === "d1-topic")
+						routes.push({
+							topic: binding.name,
+							host: topicScope(binding.name).host,
+						});
+				}
+				if (routes.length === 0)
+					throw new Error("topic request scope is unavailable");
+				allTopics = composeDurableMessagingWitHosts(routes);
+				request.scopes.push(allTopics);
 			}
-			return scope.topic(name);
+			return allTopics.host;
 		},
 		queue(name) {
 			if (!request.active || queueHost?.createQueueScope === undefined)

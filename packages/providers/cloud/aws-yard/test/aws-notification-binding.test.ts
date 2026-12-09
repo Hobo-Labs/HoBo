@@ -1,6 +1,7 @@
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import type { NotificationPort } from "@hobo/core/notification";
+import type { NotificationWitHost } from "@hobo/runtime-core/notification-wit-host";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -30,6 +31,88 @@ const grant = {
 	resourceEpoch: `sha256:${"a".repeat(64)}`,
 	grantEpoch: `sha256:${"b".repeat(64)}`,
 };
+
+it("scopes async notification hosts to the declared resource and request", async () => {
+	let retained: NotificationWitHost | undefined;
+	let calls = 0;
+	const port = publisher(async () => {
+		calls++;
+		return response();
+	});
+	const definition = bindle("shop", (b) => {
+		const alerts = b.notify().allow("send");
+		return {
+			alerts,
+			web: b
+				.web((context) => async () => {
+					const bindings = awsHttpBindings(context);
+					retained = bindings.notifyWit("alerts");
+					expect(bindings.notifyWit("alerts")).toBe(retained);
+					expect(() => bindings.notifyWit("other")).toThrow(
+						"notification binding is unavailable",
+					);
+					return Response.json(await retained.send(request));
+				})
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(alerts),
+		};
+	});
+	const app = createAwsBindleApplication({
+		bindle: withAwsSnsNotification(definition, { alerts: true }),
+		applicationName: "web",
+		stores: { alerts: port },
+		verifyBinding: () => true,
+	});
+	const result = await app.fetch(new Request("https://app.test"));
+	expect(await result.json()).toEqual({
+		tag: "accepted",
+		val: { attemptId: request.attemptId, receipt: "12345678-abcd" },
+	});
+	expect(await retained?.send(request)).toEqual({
+		tag: "rejected",
+		val: "unauthorized",
+	});
+	expect(calls).toBe(1);
+});
+
+it("reports an unknown component send when its request ends during dispatch", async () => {
+	let finish!: (value: Response) => void;
+	let started!: () => void;
+	const dispatched = new Promise<void>((resolve) => {
+		started = resolve;
+	});
+	const port = publisher(
+		async () =>
+			new Promise<Response>((resolve) => {
+				finish = resolve;
+				started();
+			}),
+	);
+	let sent: ReturnType<NotificationWitHost["send"]> | undefined;
+	const definition = bindle("shop", (b) => {
+		const alerts = b.notify().allow("send");
+		return {
+			alerts,
+			web: b
+				.web((context) => async () => {
+					sent = awsHttpBindings(context).notifyWit("alerts").send(request);
+					await dispatched;
+					return new Response("ok");
+				})
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(alerts),
+		};
+	});
+	const app = createAwsBindleApplication({
+		bindle: withAwsSnsNotification(definition, { alerts: true }),
+		applicationName: "web",
+		stores: { alerts: port },
+		verifyBinding: () => true,
+	});
+	expect((await app.fetch(new Request("https://app.test"))).status).toBe(200);
+	finish(response());
+	expect(await sent).toEqual({ tag: "unknown", val: request.attemptId });
+});
 function publisher(fetch: typeof globalThis.fetch) {
 	const layer = Layer.mergeAll(
 		Endpoint.of("http://localhost:4566"),

@@ -605,6 +605,19 @@ and `alchemy:action:<action type>` as `resourceType`; its provider account and
 product must cover the action's financial liability. The broker sees those
 scopes alongside resources when assessing and admitting the target.
 
+Resource types are retained by default. A retained type permits a fresh create
+and an unchanged plan; destroy, updates, adoption, replacement, removal,
+renames and uncertain create retries are rejected. The trusted host may supply
+`composite.mutableResourceTypes`, a bounded list of exact Alchemy resource
+types, only after verifying that each provider supports the complete mutable
+lifecycle and that its state and recovery procedures are appropriate. Both the
+environment and plan verifiers receive this list, and it is included in the
+plan digest. A prior retained type also cannot change to a different type.
+For example, a host that has verified all lifecycle operations for a test
+provider can set `mutableResourceTypes: ["Spec.Widget"]`; omitting the field
+leaves all types retained. This declaration is host authority, not a pricing
+model or a claim inferred from the provider's name.
+
 The guard is a trusted host boundary, separate from developer pricing models.
 Its `verifyEnvironment` callback must independently authenticate the named
 sandbox, source and environment digest, tenant and complete provider-account
@@ -633,8 +646,9 @@ The host must independently classify every provider resource and verify that
 the source requirements are complete, including for raw Alchemy resources;
 absence of a registered source claim is not evidence that a resource has no
 source. Both callbacks must remain valid through provider completion; the
-adapter rechecks them after admission and after provider apply, and before and
-after refresh scans. A failed or unavailable check stops execution. If a
+adapter rechecks them after ownership verification and financial assessment,
+after admission and after provider apply, and before and after refresh scans.
+A failed or unavailable check stops execution. If a
 provider already completed, its reservation remains held and the result
 explicitly requires reconciliation. The adapter performs a final asynchronous
 state scan followed by a synchronous reinspection of the identical plan before

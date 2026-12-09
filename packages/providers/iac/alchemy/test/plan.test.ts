@@ -1,6 +1,8 @@
 import { create } from "@bufbuild/protobuf";
+import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { alchemyTarget, ResourceScopeSchema } from "../src/index.js";
+import { captureMutableResourceTypes } from "../src/lifecycle-capabilities.js";
 import {
 	type AlchemyCompositeGuard,
 	digestData,
@@ -8,6 +10,7 @@ import {
 	inspectAlchemyPlan,
 	verifyCompositeEnvironment,
 } from "../src/plan.js";
+import { registerAlchemyRuntimeEffect } from "../src/runtime-effect-fence.js";
 import { registerAlchemySource } from "../src/source-fence.js";
 
 function fixture() {
@@ -60,6 +63,7 @@ function fixture() {
 		],
 	});
 	const guard: AlchemyCompositeGuard = {
+		mutableResourceTypes: ["Spec.Store"],
 		proofRef: "host:proof",
 		environmentDigest: `sha256:${"b".repeat(64)}`,
 		sourceRequirements: [],
@@ -68,8 +72,129 @@ function fixture() {
 	};
 	// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this fixture deliberately constructs incomplete native plans to test the inspection boundary.
 	const inspect = () => inspectAlchemyPlan(plan as never, target, guard);
-	return { native, node, plan, target, inspect };
+	return { native, node, plan, target, guard, inspect };
 }
+
+describe("provider-neutral lifecycle capabilities", () => {
+	it("retains unknown resource types and permits only fresh creation and established noops", () => {
+		const f = fixture();
+		Object.assign(f.guard, { mutableResourceTypes: [] });
+		expect(f.inspect).not.toThrow();
+		const state = {
+			fqn: "store",
+			resourceType: "Spec.Store",
+			logicalId: "store",
+			instanceId: "instance",
+			status: "created",
+			downstream: [],
+			bindings: [],
+			props: {},
+			attr: {},
+		};
+		Object.assign(f.node, { action: "noop", state });
+		Object.assign(f.plan.resources[0] ?? {}, { action: "noop" });
+		expect(f.inspect).not.toThrow();
+		for (const action of [
+			"update",
+			"adopted",
+			"replace",
+			"delete",
+			"orphaned",
+		]) {
+			Object.assign(f.node, { action });
+			Object.assign(f.plan.resources[0] ?? {}, { action });
+			expect(f.inspect).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
+		}
+		Object.assign(f.node, {
+			action: "create",
+			state: { ...state, status: "creating" },
+		});
+		Object.assign(f.plan.resources[0] ?? {}, { action: "create" });
+		expect(f.inspect).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
+	});
+
+	it("binds the capability declaration into the inspected plan digest", () => {
+		const f = fixture();
+		const mutable = f.inspect().digest;
+		Object.assign(f.guard, { mutableResourceTypes: [] });
+		expect(f.inspect().digest).not.toEqual(mutable);
+	});
+
+	it("presents the inspected capability snapshot to the host verifier", () => {
+		const f = fixture();
+		Object.assign(f.guard, {
+			mutableResourceTypes: ["Spec.Z", "Spec.Store"],
+			verifyPlan: ({
+				mutableResourceTypes,
+			}: {
+				mutableResourceTypes: readonly string[];
+			}) => {
+				expect(mutableResourceTypes).toEqual(["Spec.Store", "Spec.Z"]);
+				expect(Object.isFrozen(mutableResourceTypes)).toBe(true);
+				return true;
+			},
+		});
+		expect(f.inspect).not.toThrow();
+	});
+
+	it("does not allow a retained prior type to escape through a mutable alias", () => {
+		const f = fixture();
+		Object.assign(f.node, {
+			action: "update",
+			state: {
+				fqn: "store",
+				resourceType: "Spec.Retained",
+				logicalId: "store",
+				instanceId: "instance",
+				status: "created",
+				downstream: [],
+				bindings: [],
+				props: {},
+				attr: {},
+			},
+		});
+		Object.assign(f.node.provider, { aliases: ["Spec.Retained"] });
+		Object.assign(f.plan.resources[0] ?? {}, { action: "update" });
+		expect(f.inspect).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
+	});
+
+	it("does not allow a retained noop to hide a destroy", () => {
+		const f = fixture();
+		Object.assign(f.guard, { mutableResourceTypes: [] });
+		Object.assign(f.node, {
+			action: "noop",
+			state: {
+				fqn: "store",
+				resourceType: "Spec.Store",
+				logicalId: "store",
+				instanceId: "instance",
+				status: "created",
+				downstream: [],
+				bindings: [],
+				props: {},
+				attr: {},
+			},
+		});
+		Object.assign(f.plan.resources[0] ?? {}, { action: "noop" });
+		Object.assign(f.native, { destroy: true });
+		expect(f.inspect).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
+	});
+
+	it("rejects malformed, duplicate and accessor-backed capability declarations", () => {
+		expect(
+			captureMutableResourceTypes(["Spec.Store", "Spec.Store"]),
+		).toBeUndefined();
+		expect(captureMutableResourceTypes(["*"])).toBeUndefined();
+		const values = ["Spec.Store"];
+		Object.defineProperty(values, "0", {
+			get: () => {
+				throw new Error("must not run");
+			},
+			enumerable: true,
+		});
+		expect(captureMutableResourceTypes(values)).toBeUndefined();
+	});
+});
 
 function compositeFixture() {
 	const f = fixture();
@@ -110,6 +235,7 @@ function compositeFixture() {
 		}),
 	);
 	const guard: AlchemyCompositeGuard = {
+		mutableResourceTypes: ["Spec.Store"],
 		proofRef: "host:proof",
 		environmentDigest: `sha256:${"b".repeat(64)}`,
 		sourceRequirements: [],
@@ -122,6 +248,260 @@ function compositeFixture() {
 }
 
 describe("native Alchemy plan inspection", () => {
+	it("classifies inaccessible resource properties and effects as invalid", () => {
+		const f = fixture();
+		const resource = new Proxy(f.node.resource, {
+			get(target, key) {
+				if (key === "Props") throw new Error("resource unavailable");
+				return target[key as keyof typeof target];
+			},
+		});
+		const source = {
+			claim: {
+				resourceId: "store",
+				resourceType: "Spec.Store",
+				bindleName: "app",
+				applicationName: "store",
+				sourceKind: "test",
+				sourcePath: "/source/store",
+				sourceDigest: f.target.sourceDigest,
+				environmentDigest: `sha256:${"b".repeat(64)}`,
+				proofRef: "host:proof",
+			},
+			verify: () => true,
+		};
+		registerAlchemySource(resource, source);
+		const verify = () => {
+			throw new Error("must not run");
+		};
+		expect(() =>
+			registerAlchemyRuntimeEffect(resource, ["exports", "program"], {
+				fingerprint: `sha256:${"d".repeat(64)}`,
+				verify,
+			}),
+		).toThrow("alchemy_runtime_effect.invalid");
+		const program = Object.create(
+			new Proxy(
+				{},
+				{
+					has: () => {
+						throw new Error("effect unavailable");
+					},
+				},
+			),
+		);
+		Object.assign(f.node.resource.Props, { exports: { program } });
+		registerAlchemySource(f.node.resource, source);
+		expect(() =>
+			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+				fingerprint: `sha256:${"d".repeat(64)}`,
+				verify,
+			}),
+		).toThrow("alchemy_runtime_effect.invalid");
+	});
+	it("attests executable resource properties and revokes them before use", () => {
+		const f = fixture();
+		const program = Effect.sync(() => "program");
+		const exports = { program };
+		Object.assign(f.node.props, { exports });
+		Object.assign(f.node.resource.Props, { exports });
+		const claim = {
+			resourceId: "store",
+			resourceType: "Spec.Store",
+			bindleName: "app",
+			applicationName: "store",
+			sourceKind: "test",
+			sourcePath: "/source/store",
+			sourceDigest: f.target.sourceDigest,
+			environmentDigest: `sha256:${"b".repeat(64)}`,
+			proofRef: "host:proof",
+		};
+		registerAlchemySource(f.node.resource, { claim, verify: () => true });
+		const observed: unknown[] = [];
+		let valid = true;
+		let revokeDuringPlan = false;
+		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
+			proofRef: claim.proofRef,
+			environmentDigest: claim.environmentDigest,
+			sourceRequirements: [
+				{
+					resourceId: claim.resourceId,
+					resourceType: claim.resourceType,
+					bindleName: claim.bindleName,
+					applicationName: claim.applicationName,
+					sourceKind: claim.sourceKind,
+					sourcePath: claim.sourcePath,
+				},
+			],
+			verifyEnvironment: () => true,
+			verifyPlan: ({ effects }) => {
+				observed.push(...effects);
+				if (revokeDuringPlan) valid = false;
+				return true;
+			},
+		};
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
+		const inspect = () => inspectAlchemyPlan(f.plan as never, f.target, guard);
+		expect(inspect).toThrow("PLAN_UNINSPECTABLE");
+		const fingerprint = `sha256:${"d".repeat(64)}`;
+		registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+			fingerprint,
+			verify: (proof) =>
+				valid &&
+				proof.effect === program &&
+				proof.source.resourceId === "store",
+		});
+		const inspection = inspect();
+		expect(observed).toContainEqual({
+			kind: "expression",
+			type: "host-attested-runtime-effect",
+			fingerprint,
+		});
+		expect(inspection.revalidateSources()).toBe(true);
+		revokeDuringPlan = true;
+		expect(inspection.revalidateSources()).toBe(false);
+		revokeDuringPlan = false;
+		valid = true;
+		expect(() =>
+			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+				fingerprint,
+				verify: () => true,
+			}),
+		).toThrow("alchemy_runtime_effect.duplicate");
+		valid = false;
+		expect(inspection.revalidateSources()).toBe(false);
+		expect(inspect).toThrow("SOURCE_FENCE_UNVERIFIED");
+		valid = true;
+		exports.program = Effect.sync(() => "replacement");
+		expect(inspection.revalidateSources()).toBe(false);
+		expect(inspect).toThrow("SOURCE_FENCE_UNVERIFIED");
+	});
+
+	it("rejects invalid, asynchronous, and displaced runtime effect proofs", async () => {
+		const f = fixture();
+		const program = Effect.sync(() => "program");
+		const exports = { program };
+		Object.assign(f.node.props, { exports });
+		Object.assign(f.node.resource.Props, { exports });
+		const fingerprint = `sha256:${"d".repeat(64)}`;
+		const proof = { fingerprint, verify: () => true };
+		expect(() =>
+			registerAlchemyRuntimeEffect(
+				f.node.resource,
+				["exports", "program"],
+				proof,
+			),
+		).toThrow("alchemy_runtime_effect.invalid");
+		registerAlchemySource(f.node.resource, {
+			claim: {
+				resourceId: "store",
+				resourceType: "Spec.Store",
+				bindleName: "app",
+				applicationName: "store",
+				sourceKind: "test",
+				sourcePath: "/source/store",
+				sourceDigest: f.target.sourceDigest,
+				environmentDigest: `sha256:${"b".repeat(64)}`,
+				proofRef: "host:proof",
+			},
+			verify: () => true,
+		});
+		expect(() =>
+			registerAlchemyRuntimeEffect(
+				f.node.resource,
+				["exports", "missing"],
+				proof,
+			),
+		).toThrow("alchemy_runtime_effect.invalid");
+		let invoked = false;
+		Object.defineProperty(exports, "program", {
+			configurable: true,
+			enumerable: true,
+			get: () => {
+				invoked = true;
+				return program;
+			},
+		});
+		expect(() =>
+			registerAlchemyRuntimeEffect(
+				f.node.resource,
+				["exports", "program"],
+				proof,
+			),
+		).toThrow("alchemy_runtime_effect.invalid");
+		expect(invoked).toBe(false);
+		Object.defineProperty(exports, "program", {
+			configurable: true,
+			enumerable: true,
+			writable: true,
+			value: program,
+		});
+		expect(() =>
+			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+				fingerprint,
+				verify: () => false,
+			}),
+		).toThrow("alchemy_runtime_effect.unverified");
+		expect(() =>
+			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+				fingerprint,
+				verify: () => {
+					exports.program = Effect.sync(() => "replacement");
+					return true;
+				},
+			}),
+		).toThrow("alchemy_runtime_effect.unverified");
+		exports.program = program;
+		expect(() =>
+			registerAlchemyRuntimeEffect(f.node.resource, ["exports", "program"], {
+				fingerprint,
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
+				verify: (() => Promise.reject(new Error("rejected"))) as never,
+			}),
+		).toThrow("alchemy_runtime_effect.unverified");
+		registerAlchemyRuntimeEffect(
+			f.node.resource,
+			["exports", "program"],
+			proof,
+		);
+		Object.assign(f.node.props, { alias: program });
+		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
+			proofRef: "host:proof",
+			environmentDigest: `sha256:${"b".repeat(64)}`,
+			sourceRequirements: [
+				{
+					resourceId: "store",
+					resourceType: "Spec.Store",
+					bindleName: "app",
+					applicationName: "store",
+					sourceKind: "test",
+					sourcePath: "/source/store",
+				},
+			],
+			verifyEnvironment: () => true,
+			verifyPlan: () => true,
+		};
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
+		expect(() => inspectAlchemyPlan(f.plan as never, f.target, guard)).toThrow(
+			"PLAN_UNINSPECTABLE",
+		);
+		const originalSome = Array.prototype.some;
+		let rejected: unknown;
+		try {
+			Reflect.set(Array.prototype, "some", () => false);
+			try {
+				inspectAlchemyPlan(f.plan as never, f.target, guard);
+			} catch (error) {
+				rejected = error;
+			}
+		} finally {
+			Reflect.set(Array.prototype, "some", originalSome);
+		}
+		expect(rejected).toMatchObject({ code: "PLAN_UNINSPECTABLE" });
+		await new Promise<void>((resolve) => setImmediate(resolve));
+	});
 	it("refuses and observes rejected composite and source verifiers", async () => {
 		const f = compositeFixture();
 		const reject = () => Promise.reject(new Error("host rejected"));
@@ -243,6 +623,7 @@ describe("native Alchemy plan inspection", () => {
 		};
 		registerAlchemySource(f.node.resource, { claim, verify: () => permitted });
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
 			proofRef: "host:proof",
 			environmentDigest: claim.environmentDigest,
 			sourceRequirements: [
@@ -335,6 +716,7 @@ describe("native Alchemy plan inspection", () => {
 		});
 		let claims: readonly unknown[] = [];
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
 			proofRef: claim.proofRef,
 			environmentDigest: claim.environmentDigest,
 			sourceRequirements: [
@@ -393,6 +775,7 @@ describe("native Alchemy plan inspection", () => {
 		});
 		let seen: readonly unknown[] = [];
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
 			proofRef: claim.proofRef,
 			environmentDigest: claim.environmentDigest,
 			sourceRequirements: [
@@ -456,6 +839,7 @@ describe("native Alchemy plan inspection", () => {
 			},
 		});
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
 			proofRef: claim.proofRef,
 			environmentDigest: claim.environmentDigest,
 			sourceRequirements: [
@@ -497,6 +881,7 @@ describe("native Alchemy plan inspection", () => {
 	it("lets the host reject a plan missing an expected executable source", () => {
 		const f = fixture();
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
 			proofRef: "host:proof",
 			environmentDigest: `sha256:${"b".repeat(64)}`,
 			sourceRequirements: [
@@ -548,6 +933,7 @@ describe("native Alchemy plan inspection", () => {
 			});
 		let observations = 0;
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
 			proofRef: "host:proof",
 			environmentDigest: `sha256:${"b".repeat(64)}`,
 			sourceRequirements: [],
@@ -599,6 +985,7 @@ describe("native Alchemy plan inspection", () => {
 			destroy: true,
 		});
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
 			proofRef: "host:proof",
 			environmentDigest: `sha256:${"b".repeat(64)}`,
 			sourceRequirements: [],
@@ -618,6 +1005,7 @@ describe("native Alchemy plan inspection", () => {
 		const f = fixture();
 		let expected: object[] = [];
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
 			proofRef: "host:proof",
 			environmentDigest: `sha256:${"b".repeat(64)}`,
 			sourceRequirements: [],
@@ -705,6 +1093,7 @@ describe("native Alchemy plan inspection", () => {
 			Object.assign(f.plan.resources[0] ?? {}, { action: "replace" });
 			let invoked = false;
 			const guard: AlchemyCompositeGuard = {
+				mutableResourceTypes: ["Spec.Store"],
 				proofRef: "host:proof",
 				environmentDigest: `sha256:${"b".repeat(64)}`,
 				sourceRequirements: [],
@@ -780,6 +1169,7 @@ describe("native Alchemy plan inspection", () => {
 						destroy: true,
 					});
 				const guard: AlchemyCompositeGuard = {
+					mutableResourceTypes: ["Spec.Store"],
 					proofRef: "host:proof",
 					environmentDigest: `sha256:${"b".repeat(64)}`,
 					sourceRequirements: [],
@@ -810,6 +1200,7 @@ describe("native Alchemy plan inspection", () => {
 		Object.assign(f.node, { action: "update", state });
 		Object.assign(f.plan.resources[0] ?? {}, { action: "update" });
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store", "Spec.LegacyStore"],
 			proofRef: "host:proof",
 			environmentDigest: `sha256:${"b".repeat(64)}`,
 			sourceRequirements: [],
@@ -882,6 +1273,7 @@ describe("native Alchemy plan inspection", () => {
 		});
 		let invoked = false;
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
 			proofRef: "host:proof",
 			environmentDigest: `sha256:${"b".repeat(64)}`,
 			sourceRequirements: [requirement],
@@ -923,6 +1315,7 @@ describe("native Alchemy plan inspection", () => {
 		let observed = "";
 		let approvedState = digestData(state);
 		const guard: AlchemyCompositeGuard = {
+			mutableResourceTypes: ["Spec.Store"],
 			proofRef: "host:proof",
 			environmentDigest: `sha256:${"b".repeat(64)}`,
 			sourceRequirements: [

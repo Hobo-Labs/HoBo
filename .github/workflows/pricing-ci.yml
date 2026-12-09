@@ -248,16 +248,35 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
+          node --experimental-strip-types packages/runtime/core/model/check-scheduler-outcome.mts
+          node --experimental-strip-types packages/runtime/core/model/check-job-wit-host.mts
+          node --experimental-strip-types packages/runtime/core/model/check-notification-wit-host.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-job-grants.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-schedule-grants.mts
+          node --experimental-strip-types packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+          node --experimental-strip-types packages/providers/runtime/rivet/model/check-job-reservation.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-scope.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-startup.mts
+          node --experimental-strip-types packages/runtime/core/model/check-messaging-scope-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-storage-startup.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-sessions.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-admission.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-component-startup.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-callback-outcome.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-bucket-objects.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-interface-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-object-wit-outcome.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-close.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-connect.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-outbound-events.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-timer.mts
+          node --experimental-strip-types packages/runtime/core/model/check-messaging-operation-timer.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-provisioning.mts
@@ -290,7 +309,10 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-document-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
+          node --experimental-strip-types packages/runtime/core/model/check-topic-host-composition.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
           node --experimental-strip-types packages/core/kernel/model/check-durable-queue.mts
           node --experimental-strip-types packages/core/kernel/model/check-atomic-queue-cas.mts
@@ -307,6 +329,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-http-kv.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-http-queue.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-namespace.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-resource-lifecycle.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-grants.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-http-ui-mapping.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-secret.mts

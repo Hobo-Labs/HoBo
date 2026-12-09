@@ -132,6 +132,8 @@
         "@hobo/manifest-bindings#build",
         "@hobo/bindles#build",
         "@hobo/ci-core#build",
+        "@hobo/ci-gh-actions#build",
+        "@hobo/ci-runner-catalog#build",
         "@hobo/claims#build",
         "@hobo/control-plane#build",
         "@hobo/fleet-connectivity#build",
@@ -141,6 +143,7 @@
         "@hobo/data-kv#build",
         "@hobo/cloud-vercel#build",
         "@hobo/secrets-claim-adapters#build",
+        "@hobo/secrets-1password#build",
         "@hobo/commands#build",
         "@hobo/secrets-bitwarden#build",
         "@hobo/cd-core#build"

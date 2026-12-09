@@ -21,6 +21,7 @@ import {
 	captureAlchemyTarget,
 	captureAlchemyTargetOption,
 } from "./input-boundary.js";
+import { captureMutableResourceTypes } from "./lifecycle-capabilities.js";
 import {
 	type AlchemyCompositeEnvironment,
 	type AlchemyCompositeGuard,
@@ -187,6 +188,11 @@ export type {
 } from "./port.js";
 export type { CapturedAlchemyProgram } from "./program-boundary.js";
 export { captureAlchemyProgram } from "./program-boundary.js";
+export {
+	type AlchemyRuntimeEffectClaim,
+	type AlchemyRuntimeEffectProof,
+	registerAlchemyRuntimeEffect,
+} from "./runtime-effect-fence.js";
 export type {
 	AlchemyPriorStateSecrets,
 	AlchemySecretFingerprint,
@@ -532,6 +538,15 @@ function captureCompositeGuard(
 		)
 			throw new Error("invalid secret authority");
 		const secretFingerprint = secretField?.value;
+		const mutableField = getOwnDescriptor(input, "mutableResourceTypes");
+		if (
+			mutableField !== undefined &&
+			(!hasOwnDescriptor(mutableField, "value") || !mutableField.enumerable)
+		)
+			throw new Error("invalid lifecycle capabilities");
+		const mutableResourceTypes = captureMutableResourceTypes(
+			mutableField?.value,
+		);
 		const proofRef = hostField(input, "proofRef");
 		const environmentDigest = hostField(input, "environmentDigest");
 		const verifyEnvironment = hostField(input, "verifyEnvironment");
@@ -550,7 +565,8 @@ function captureCompositeGuard(
 			isProxy(verifyEnvironment) ||
 			typeof verifyPlan !== "function" ||
 			isProxy(verifyPlan) ||
-			capturedRequirements === undefined
+			capturedRequirements === undefined ||
+			mutableResourceTypes === undefined
 		)
 			throw new Error("invalid host guard");
 		const base = {
@@ -564,6 +580,7 @@ function captureCompositeGuard(
 		return Object.freeze({
 			...base,
 			sourceRequirements: capturedRequirements,
+			mutableResourceTypes,
 			...(secretFingerprint === undefined
 				? undefined
 				: {
@@ -2149,6 +2166,14 @@ export function createAlchemyIacProvider<
 								"state ownership changed during planning",
 							),
 						};
+					if (inspectSafely(plan).digest !== inspected.digest)
+						return {
+							ok: false as const,
+							error: new AlchemyIacError(
+								"PLAN_CHANGED",
+								"the plan changed during ownership verification",
+							),
+						};
 					const stateVerified = yield* verifyStateWithinDeadline(
 						plan,
 						deadline,
@@ -2204,6 +2229,15 @@ export function createAlchemyIacProvider<
 			);
 		}
 		if (deadlineExpired(deadline)) throw deadlineError(deadline);
+		const sourceAuthorized = result.inspected.revalidateSources();
+		if (deadlineExpired(deadline)) throw deadlineError(deadline);
+		if (!sourceAuthorized)
+			throw new AlchemyIacError(
+				result.inspected.hasSourceClaims
+					? "SOURCE_FENCE_UNVERIFIED"
+					: "COMPOSITE_PLAN_UNVERIFIED",
+				"host authorization changed during pricing assessment",
+			);
 		if (!fenceMapHas(previews, key) && fenceMapSize(previews) >= 128)
 			throw new AlchemyIacError(
 				"PREVIEW_LIMIT",
@@ -2764,6 +2798,29 @@ export function createAlchemyIacProvider<
 							error: new AlchemyIacError(
 								"STATE_SCOPE_UNVERIFIED",
 								"state ownership changed after admission; the reservation is retained",
+								admission,
+								claimedReservationId,
+							),
+						};
+					}
+					try {
+						if (inspectSafely(plan).digest !== inspected.digest) {
+							yield* Effect.promise(() => markUncertain(claimedReservationId));
+							return {
+								error: new AlchemyIacError(
+									"PLAN_CHANGED_AFTER_ADMISSION",
+									"the plan changed during ownership verification; the reservation is retained",
+									admission,
+									claimedReservationId,
+								),
+							};
+						}
+					} catch {
+						yield* Effect.promise(() => markUncertain(claimedReservationId));
+						return {
+							error: new AlchemyIacError(
+								"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
+								"host authorization changed during ownership verification; the reservation is retained",
 								admission,
 								claimedReservationId,
 							),

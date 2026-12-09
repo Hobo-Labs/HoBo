@@ -13,6 +13,8 @@ import { bindRivetHttpSource } from "./rivet.js";
 import {
 	inspectRivetBindleMessagingApplication,
 	type RivetBindleMessagingApplication,
+	type RivetBindleMessagingCapture,
+	type RivetTopiclessHttpApplication,
 } from "./rivet-bindle-messaging.js";
 import {
 	appendBounded,
@@ -29,6 +31,11 @@ import {
 	isRivetSynchronousTrue,
 } from "./rivet-composition-support.js";
 import {
+	isRivetHttpTopicBusApplication,
+	type RivetHttpTopicBusApplication,
+} from "./rivet-http-topic-bus.js";
+import { hasDisabledJobReplay } from "./rivet-job-mapper.js";
+import {
 	createRivetMultiPoolPrimitiveMappers,
 	type RivetPoolSource,
 } from "./rivet-multi.js";
@@ -36,13 +43,28 @@ import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 
 export interface RivetBindleMessagingMapperOptions
 	extends RivetPoolSource<RivetHttpEntrypoint> {
-	readonly application: RivetBindleMessagingApplication;
+	readonly application: RivetBindleMessagingApplication<
+		RivetHttpTopicBusApplication | RivetTopiclessHttpApplication
+	>;
 	readonly verifyPool: (
 		claim: RivetPoolSource<RivetHttpEntrypoint> & {
-			readonly application: RivetBindleMessagingApplication;
+			readonly application: RivetBindleMessagingApplication<
+				RivetHttpTopicBusApplication | RivetTopiclessHttpApplication
+			>;
+			readonly topicBus: RivetHttpTopicBusApplication["bus"] | undefined;
+			readonly topicBindings: RivetBindleMessagingCapture["topics"];
+			readonly queueBindings: RivetBindleMessagingCapture["queues"];
 			readonly documentBindings: readonly import("./rivet-http-document.js").RivetDocumentRecordBinding[];
 			readonly kvBindings: readonly import("./rivet-kv-record.js").RivetKvRecordBinding[];
 			readonly bucketBindings: readonly import("./rivet-bucket-record.js").RivetBucketRecordBinding[];
+			readonly jobBindings: readonly {
+				readonly resourceName: string;
+				readonly job: import("@hobo/runtime-rivet").RivetJobBinding;
+			}[];
+			readonly scheduleBindings: readonly {
+				readonly resourceName: string;
+				readonly scheduler: import("@hobo/runtime-rivet").RivetSchedulerBinding;
+			}[];
 		},
 	) => boolean;
 }
@@ -95,7 +117,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	> &
 		Partial<
 			Record<
-				"data" | "queue" | "topic" | "kv" | "bucket",
+				"data" | "queue" | "topic" | "kv" | "bucket" | "job" | "schedule",
 				AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 			>
 		>
@@ -162,6 +184,16 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		if (!entry) return invalid();
 		appendBounded(unsortedNames, entry.grant.resourceName);
 	}
+	for (let i = 0; i < captured.jobs.length; i++) {
+		const entry = captured.jobs[i];
+		if (!entry) return invalid();
+		appendBounded(unsortedNames, entry.resourceName);
+	}
+	for (let i = 0; i < captured.schedules.length; i++) {
+		const entry = captured.schedules[i];
+		if (!entry) return invalid();
+		appendBounded(unsortedNames, entry.resourceName);
+	}
 	const names = Object.freeze(sortedBounded(unsortedNames));
 	const owner = names[0];
 	if (
@@ -177,19 +209,24 @@ export function createRivetBindleMessagingMappers<Requirements>(
 		try {
 			const registry = inspectRivetRegistry(source.registry);
 			const app = application.application;
+			const bus = isRivetHttpTopicBusApplication(app) ? app.bus : undefined;
 			return (
 				inspectRivetBindleMessagingApplication(application) === captured &&
 				source.binding === app.http &&
 				source.actorName === app.http.actorName &&
-				source.sourceFence.environmentDigest === app.bus.semanticDigest &&
+				source.sourceFence.environmentDigest ===
+					(bus?.semanticDigest ?? captured.environmentDigest) &&
 				registry?.names.length ===
-					2 +
+					1 +
+						Number(bus !== undefined) +
 						captured.queues.length +
 						captured.documents.length +
 						captured.kv.length +
-						captured.buckets.length &&
+						captured.buckets.length +
+						captured.jobs.length +
+						captured.schedules.length &&
 				registry.actor(app.http.actorName) === app.http.actor &&
-				registry.actor(app.bus.actorName) === app.bus.actor &&
+				(bus === undefined || registry.actor(bus.actorName) === bus.actor) &&
 				everyBounded(
 					captured.documents,
 					(binding) =>
@@ -209,6 +246,15 @@ export function createRivetBindleMessagingMappers<Requirements>(
 					captured.buckets,
 					(binding) =>
 						registry.actor(binding.storage.actorName) === binding.storage.actor,
+				) &&
+				everyBounded(
+					captured.jobs,
+					({ job }) => registry.actor(job.actorName) === job.actor,
+				) &&
+				everyBounded(
+					captured.schedules,
+					({ scheduler }) =>
+						registry.actor(scheduler.actorName) === scheduler.actor,
 				)
 			);
 		} catch {
@@ -232,9 +278,16 @@ export function createRivetBindleMessagingMappers<Requirements>(
 						Object.freeze({
 							...entry,
 							application,
+							topicBus: isRivetHttpTopicBusApplication(application.application)
+								? application.application.bus
+								: undefined,
+							topicBindings: captured.topics,
+							queueBindings: captured.queues,
 							documentBindings: captured.documents,
 							kvBindings: captured.kv,
 							bucketBindings: captured.buckets,
+							jobBindings: captured.jobs,
+							scheduleBindings: captured.schedules,
 						}),
 					),
 				) && matches()
@@ -273,7 +326,17 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			captured.buckets,
 			(entry) => entry.grant.resourceName === name,
 		);
-		return bucket ? { kind: "bucket", allow: bucket.grant.allow } : undefined;
+		if (bucket) return { kind: "bucket", allow: bucket.grant.allow };
+		const job = findBounded(
+			captured.jobs,
+			(entry) => entry.resourceName === name,
+		);
+		if (job) return { kind: "job", allow: ["submit"] };
+		const schedule = findBounded(
+			captured.schedules,
+			(entry) => entry.resourceName === name,
+		);
+		return schedule ? { kind: "schedule", allow: [] } : undefined;
 	};
 	const validDependency = (declaration: PrimitiveDeclaration) => {
 		const expected = expectedGrant(declaration.name);
@@ -282,7 +345,9 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			declaration.kind === expected.kind &&
 			declaration.stableId === `${expected.kind}:${declaration.name}` &&
 			declaration.dependsOn.length === 0 &&
-			declaration.annotations.length === 0 &&
+			(expected.kind === "job"
+				? hasDisabledJobReplay(declaration.annotations)
+				: declaration.annotations.length === 0) &&
 			same(declaration.declaredAllow, expected.allow)
 		);
 	};
@@ -318,7 +383,9 @@ export function createRivetBindleMessagingMappers<Requirements>(
 					row.declaration.kind === "queue" ||
 					row.declaration.kind === "data" ||
 					row.declaration.kind === "kv" ||
-					row.declaration.kind === "bucket") &&
+					row.declaration.kind === "bucket" ||
+					row.declaration.kind === "job" ||
+					row.declaration.kind === "schedule") &&
 					!includesBounded(names, name)) ||
 				(name !== captured.applicationName &&
 					someBounded(row.dependencies, (dependency) =>
@@ -366,7 +433,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			bindsEntrypoint: true,
 			validateGraph,
 			limitations: Object.freeze([
-				"Only the captured application and its named topic, queue, document, key-value and bucket dependencies share this verified pool.",
+				"Only captured application and resource dependencies share this verified pool.",
 			]),
 			validate: (
 				input: AlchemyPrimitiveInput<RivetHttpEntrypoint, Requirements>,
@@ -388,7 +455,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 			},
 		});
 	const dependencyMapper = (
-		kind: "topic" | "queue" | "data" | "kv" | "bucket",
+		kind: "topic" | "queue" | "data" | "kv" | "bucket" | "job" | "schedule",
 	): AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers> =>
 		Object.freeze({
 			resourceTypes: Object.freeze(["Rivet.DurableObject"]),
@@ -419,31 +486,50 @@ export function createRivetBindleMessagingMappers<Requirements>(
 											includesBounded(grant.allow, op),
 										),
 									)
-								: filterBounded(["read", "write", "delete"] as const, (op) =>
-										someBounded(captured.buckets, ({ grant }) =>
-											includesBounded(grant.allow, op),
-										),
-									),
+								: kind === "schedule"
+									? []
+									: kind === "job"
+										? ["submit"]
+										: filterBounded(
+												["read", "write", "delete"] as const,
+												(op) =>
+													someBounded(captured.buckets, ({ grant }) =>
+														includesBounded(grant.allow, op),
+													),
+											),
 			),
-			annotations: Object.freeze([]),
+			annotations: Object.freeze(kind === "job" ? ["hobo:session-replay"] : []),
 			bindsEntrypoint: false,
 			validateGraph,
 			limitations:
-				kind === "kv"
+				kind === "schedule"
 					? Object.freeze([
-							"The resource shares the verified application pool and its bounded application runtime.",
-							"Reported operations are the union of the captured resources; each resource is limited to its declared grants.",
-							"The synchronous WASI key-value store is not implemented.",
+							"Recurring schedules require at least five seconds and do not support explicit starts or jitter.",
+							"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields and wildcard day fields.",
+							"Pricing must cover scheduled activity; individual registrations do not perform budget admission.",
 						])
-					: kind === "bucket"
+					: kind === "job"
 						? Object.freeze([
-								"Bucket bodies are limited to 20,480 bytes; events, presigned URLs, streaming and synchronous WASI blobstore access are unsupported.",
-								"Each resource is limited to its declared grants and requires host-attested namespace isolation.",
+								"Job completion is not reported; verified delivery can recover a lost receipt.",
+								"Native delivery may retry; handlers must tolerate repeated execution.",
+								"Pricing must cover the shared pool and job activity; submissions do not perform budget admission.",
+								"Enabled session replay is unsupported.",
 							])
-						: Object.freeze([
-								"The resource shares the verified application pool and its bounded application runtime.",
-								"Reported operations are the union of the captured resources; each resource is limited to its declared grants.",
-							]),
+						: kind === "kv"
+							? Object.freeze([
+									"The resource shares the verified application pool and its bounded application runtime.",
+									"Reported operations are the union of the captured resources; each resource is limited to its declared grants.",
+									"The synchronous WASI key-value store is not implemented.",
+								])
+							: kind === "bucket"
+								? Object.freeze([
+										"Bucket bodies are limited to 20,480 bytes; events, presigned URLs, streaming and synchronous WASI blobstore access are unsupported.",
+										"Each resource is limited to its declared grants and requires host-attested namespace isolation.",
+									])
+								: Object.freeze([
+										"The resource shares the verified application pool and its bounded application runtime.",
+										"Reported operations are the union of the captured resources; each resource is limited to its declared grants.",
+									]),
 			validate: (
 				input: AlchemyPrimitiveInput<RivetHttpEntrypoint, Requirements>,
 			) => {
@@ -510,7 +596,7 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	> &
 		Partial<
 			Record<
-				"topic" | "queue" | "data" | "kv" | "bucket",
+				"topic" | "queue" | "data" | "kv" | "bucket" | "job" | "schedule",
 				AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 			>
 		> = {
@@ -524,6 +610,9 @@ export function createRivetBindleMessagingMappers<Requirements>(
 	if (captured.documents.length > 0) mappers.data = dependencyMapper("data");
 	if (captured.kv.length > 0) mappers.kv = dependencyMapper("kv");
 	if (captured.buckets.length > 0) mappers.bucket = dependencyMapper("bucket");
+	if (captured.jobs.length > 0) mappers.job = dependencyMapper("job");
+	if (captured.schedules.length > 0)
+		mappers.schedule = dependencyMapper("schedule");
 	return Object.freeze(mappers);
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

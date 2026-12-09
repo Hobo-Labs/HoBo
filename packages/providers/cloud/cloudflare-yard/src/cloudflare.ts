@@ -104,9 +104,9 @@ export type CloudflareBindleMappers<Requirements> = Readonly<
 const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 	{
 		api: "HTTP Worker requires an exported bindle module and disabled session replay.",
-		kv: "KV.Namespace infrastructure only: the HoBo WASI store runtime and its consistency are not bound.",
+		kv: "KV.Namespace infrastructure only by default. The opt-in @hobo-labs/yard-cloudflare/kv mapper (workspace: @hobo/yard-cloudflare/kv) binds scoped async operations with eventual consistency.",
 		bucket:
-			"R2.Bucket infrastructure only: blob object metadata, blob events and presigned URLs are not bound.",
+			"R2.Bucket infrastructure only by default. The opt-in @hobo-labs/yard-cloudflare/r2 mapper (workspace: @hobo/yard-cloudflare/r2) binds bounded objects; blob events and presigned URLs are unsupported.",
 		queue:
 			"Queues.Queue infrastructure is available; idempotent enqueue and leased dequeue are not implemented.",
 		topic:
@@ -129,7 +129,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 			"Containers.ContainerApplication is available, but HoBo container configuration, endpoint and lifecycle are not bound.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",
 		flag: "Flagship.App and Flag infrastructure requires explicit boolean settings; HoBo flag evaluation and mutation runtime are not bound.",
-		auth: "Auth.OAuthClient and AuthProvider are available, but HoBo identity verification and sessions are not bound.",
+		auth: "Alchemy's Cloudflare OAuth client and auth provider authenticate deployment access; they do not implement application identity verification or sessions. HoBo auth operations are not bound.",
 		crypto:
 			"Workers.SecretKey imports WebCrypto keys, but HoBo cryptographic key lifecycle and policy are not bound.",
 		notify:
