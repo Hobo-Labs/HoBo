@@ -1201,11 +1201,17 @@ describe("PR batch routing", () => {
 			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-validate\.result == 'success' \}\}$/mu,
 		);
 		const report = workflow.split("\n  required-checks:\n")[1] ?? "";
-		assert.match(report, /^ {4}needs: \[relay-required-checks, validate\]$/mu);
-		assert.match(report, /GATE: \$\{\{ needs\.validate\.result \}\}/u);
 		assert.match(
 			report,
-			/conclusion=failure\n[^\n]*\[ "\$GATE" = success \] && conclusion=success/u,
+			/^ {4}needs: \[relay-required-checks, validate, validate-retry\]$/mu,
+		);
+		assert.match(
+			report,
+			/GATE: \$\{\{ needs\.validate\.result == 'success' \|\| needs\.validate-retry\.result == 'success' \}\}/u,
+		);
+		assert.match(
+			report,
+			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
 		);
 		assert.match(report, /\[ "\$conclusion" = success \]/u);
 		const record =
@@ -1240,11 +1246,10 @@ describe("PR batch routing", () => {
 				{ mode: 0o755 },
 			);
 			for (const [gate, failedReport] of [
-				["success", ""],
+				["true", ""],
+				["false", ""],
 				["failure", ""],
-				["cancelled", ""],
-				["timed_out", ""],
-				["success", "Secret scan"],
+				["true", "Secret scan"],
 			]) {
 				writeFileSync(log, "");
 				const result: SpawnSyncReturns<string> = spawnSync(
@@ -1266,7 +1271,7 @@ describe("PR batch routing", () => {
 				);
 				assert.equal(
 					result.status,
-					gate === "success" && !failedReport ? 0 : 1,
+					gate === "true" && !failedReport ? 0 : 1,
 					result.stderr,
 				);
 				const checks = readFileSync(log, "utf8")
@@ -1284,7 +1289,7 @@ describe("PR batch routing", () => {
 					assert.equal(check.head_sha, "a".repeat(40));
 					assert.equal(
 						check.conclusion,
-						gate === "success" ? "success" : "failure",
+						gate === "true" ? "success" : "failure",
 					);
 				}
 			}
