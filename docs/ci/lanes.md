@@ -18,8 +18,12 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   that checkout. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
-  merge groups retain 40 minutes within their 45-minute queue deadline. Runs 48128680996 and
-  48129601262 reached the previous PR limit while still testing.
+  merge-group validation has a 14-minute job timeout to leave time to publish the required checks.
+  Set the `main` ruleset's **Status check timeout** to 15 minutes to bound the wait for each merge
+  group, including runner allocation and reporting. GitHub can rebuild a group when the queue's
+  order or inputs change. The status check timeout applies to each group, while the PR's displayed
+  queue age includes the time spent across those rebuilds. Runs 48128680996 and 48129601262 reached
+  the previous PR limit while still testing.
   The longer PR budget does not extend individual lane timeouts or remove any selected checks.
   Update the Actions lock when the workflow adds or removes an external action.
   Agent and queue-relay Git subprocesses clear inherited Git repository and index locations
