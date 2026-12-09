@@ -1085,6 +1085,31 @@ describe("which runs the provider ledger reads", () => {
 		assert.ok(unrouted.size > 0);
 	});
 
+	it("counts bare and provider-selecting relays while skipping GitHub-only workflows", () => {
+		const relay = (id: string, inputs = "") =>
+			`  ${id}:\n    uses: relayrunner/actions/.github/workflows/relay.yml@${"a".repeat(40)}\n${inputs}`;
+		const github = relay(
+			"relay-hosted",
+			"    with:\n      github: ubuntu-latest\n",
+		);
+		const bare = relay("relay-default");
+		const linux = relay(
+			"relay-linux",
+			"    with:\n      os: linux\n      github: ubuntu-latest\n",
+		);
+		assert.deepEqual(
+			unroutedWorkflows(
+				[
+					{ path: "github-only", text: `jobs:\n${github}` },
+					{ path: "bare-and-github", text: `jobs:\n${bare}${github}` },
+					{ path: "linux-and-github", text: `jobs:\n${github}${linux}` },
+				],
+				[],
+			),
+			new Set(["github-only"]),
+		);
+	});
+
 	it("advances past skipped runs without reading their jobs or spending the run budget", async () => {
 		const listed = [
 			{ id: 5, path: ".github/workflows/lock.yml", minute: "01" },

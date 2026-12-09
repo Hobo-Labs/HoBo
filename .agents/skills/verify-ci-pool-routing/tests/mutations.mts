@@ -8,8 +8,6 @@ import { bounded, runTlc, tlcJobs } from '../support/tlc.mts';
 const engine = await import(pathToFileURL(path.resolve(process.env.POOL_ROUTING_ENGINE ?? 'scripts/ci/pool-routing.mts')).href);
 const models = fileURLToPath(new URL('../models/', import.meta.url));
 const fixturePath = path.resolve('scripts/test/fixtures/pool-routing-counterexamples.json');
-const jar = process.env.TLA2TOOLS;
-if (!jar) throw new Error('TLA2TOOLS must name the TLC 1.7.4 jar (scripts/checks/state-machine.sh sets it)');
 
 const MUTATIONS: Record<string, readonly string[]> = {
   'admit-down': ['NeverExcluded', 'DownGetsNothing', 'ProvenFirst', 'ProportionalShare', 'SelfHostedWhenCapacity', 'HostedOnlyWhenNoCapacity'],
@@ -108,7 +106,7 @@ try {
     mkdirSync(dir);
     copyFileSync(path.join(models, 'PoolRouting.tla'), path.join(dir, 'PoolRouting.tla'));
     writeFileSync(path.join(dir, 'Mutant.cfg'), `CONSTANTS\n    Agent37 = "agent37"\n    Boat = "boat"\n    Box = "box"\n    Trunk = "hobo-trunk"\n    Size = 4\n    Cap = 1\n    Mutation = "${mutation}"\nINIT Init\nNEXT Next\nINVARIANTS\n${INVARIANTS.map((name) => `    ${name}`).join('\n')}\n`);
-    return runTlc(jar, dir, path.join(dir, 'states'), 'Mutant.cfg', 'PoolRouting.tla');
+    return runTlc(dir, path.join(dir, 'states'), 'Mutant.cfg', 'PoolRouting.tla');
   });
   for (const [index, [mutation, expected]] of mutations.entries()) {
     const log = logs[index];
