@@ -55,6 +55,17 @@ export function candidates(base: string): string[] {
 	];
 }
 
+export function workspaceDistSource(
+	path: string,
+	workspace: Workspace,
+	tree: Tree,
+): string | undefined {
+	const dist = `${workspace.dir}/dist/`;
+	if (!path.startsWith(dist)) return undefined;
+	const source = `${workspace.dir}/src/${path.slice(dist.length)}`;
+	return candidates(source).find((candidate) => tree.isFile(candidate));
+}
+
 export function packageName(specifier: string): string {
 	const parts = specifier.split("/");
 	return specifier.startsWith("@")
@@ -108,7 +119,10 @@ export function reach(
 				);
 				if (base.startsWith("../"))
 					return { unscoped: `${file} imports outside the repository` };
-				const target = candidates(base).find((path) => tree.isFile(path));
+				const workspace = byDepth.find((ws) => base.startsWith(`${ws.dir}/`));
+				const target =
+					(workspace && workspaceDistSource(base, workspace, tree)) ??
+					candidates(base).find((path) => tree.isFile(path));
 				if (target) queue.push(target);
 				else if (!owner || !base.startsWith(`${owner.dir}/`))
 					return { unscoped: `cannot resolve ${specifier} from ${file}` };

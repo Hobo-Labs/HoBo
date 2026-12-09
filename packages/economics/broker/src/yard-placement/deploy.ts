@@ -66,7 +66,7 @@ import {
 } from "./generation-quota.js";
 import { createYardRuntimeCatalog, localYardInstance } from "./inventory.js";
 import { matchYard } from "./matching.js";
-import { parseYardResidencyTag } from "./residency.js";
+import { parseRequestedYardLayout } from "./residency.js";
 import {
 	buildExecutionUnits,
 	composeResolverPins,
@@ -2068,7 +2068,7 @@ export function parseBindleDeploymentRequest(
 		...(isJsonString(yardRaw.requestedYardId)
 			? { requestedYardId: yardRaw.requestedYardId }
 			: undefined),
-		requestedLayout: parseYardLayout(
+		requestedLayout: parseRequestedYardLayout(
 			cloneAsJson(yardRaw.requestedLayout ?? emptyYardLayout()),
 		),
 		bindleManifestHash: asHash(yardRaw.bindleManifestHash ?? raw.manifestHash),
@@ -2571,17 +2571,6 @@ function validateRequestedYardLayout(value: JsonValue | undefined): void {
 		],
 		"yard requestedLayout",
 	);
-	if (Array.isArray(value.residency)) {
-		for (const entry of value.residency) {
-			try {
-				parseYardResidencyTag(entry);
-			} catch {
-				throw new TypeError(
-					`yard requestedLayout.residency contains an invalid tag: ${String(entry)}`,
-				);
-			}
-		}
-	}
 	validateConstraintLabels(value.labels, "yard requestedLayout.labels");
 	if (value.properties !== undefined && !isJsonObject(value.properties))
 		throw new TypeError("yard requestedLayout.properties must be an object");

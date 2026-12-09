@@ -28,7 +28,6 @@ export type RelevantCheckPolicyOptions = {
 	workspacePackageExists?: (workspace: string) => boolean;
 	/** Whether a changed TypeScript file under packages/ names a ts-autocode module (default: reads it). */
 	importsTsAutocode?: (file: string) => boolean;
-	releaseIntegrationTestFiles?: (workspace: string) => readonly string[];
 };
 
 export type RelevantCheckPolicy = {
@@ -57,6 +56,7 @@ function workspaceTestRelevant(file: string) {
 			relative,
 		) ||
 		/^(package|tsconfig(?:\.[^.]+)?)\.json$/u.test(relative) ||
+		/^(?:vitest|vite)\.config\.[cm]?[jt]s$/u.test(relative) ||
 		/^(pnpm-lock\.yaml|turbo\.json)$/u.test(relative) ||
 		/\.(?:proto|cue|pact\.json)$/u.test(relative)
 	);
@@ -64,44 +64,6 @@ function workspaceTestRelevant(file: string) {
 
 function defaultWorkspacePackageExists(workspace: string) {
 	return existsSync(`${workspace}/package.json`);
-}
-
-const RELEASE_INTEGRATION_CONFIG = "vitest.release-integration.config.ts";
-
-function defaultReleaseIntegrationTestFiles(
-	workspace: string,
-): readonly string[] {
-	const list = `${workspace}/test/support/release-integration-test-files.ts`;
-	if (!existsSync(`${workspace}/${RELEASE_INTEGRATION_CONFIG}`)) return [];
-	if (!existsSync(list)) return [];
-	return [...readFileSync(list, "utf8").matchAll(/"(test\/[^"]+)"/gu)].map(
-		(match) => match[1] ?? "",
-	);
-}
-
-function defaultWorkspaceTestInfo(
-	workspace: string,
-): { name: string; narrow: boolean } | undefined {
-	try {
-		const manifest: {
-			name?: string;
-			scripts?: { test?: string; pretest?: string; posttest?: string };
-		} = JSON.parse(readFileSync(`${workspace}/package.json`, "utf8"));
-		if (!manifest.name) return undefined;
-		const { test, pretest, posttest } = manifest.scripts ?? {};
-		return {
-			name: manifest.name,
-			narrow:
-				test === "vitest run" &&
-				posttest === undefined &&
-				(pretest === undefined ||
-					/^node --experimental-strip-types (?:\.\.\/)+scripts\/dev\/ensure-built\.mts$/u.test(
-						pretest,
-					)),
-		};
-	} catch {
-		return undefined;
-	}
 }
 
 const PACKAGE_TYPESCRIPT = /^packages\/.+\.(?:[cm]?ts|tsx)$/u;
@@ -145,6 +107,8 @@ export const SIGNED_LOCAL_RUN_TESTS = [
 	"scripts/test/lint-actions-runner.test.ts",
 	"scripts/test/draft-pull-request-workflows.test.ts",
 	"scripts/test/local-attest.test.ts",
+	"scripts/test/local-attest-signoff.test.ts",
+	"scripts/test/local-attest-signoff-git.test.ts",
 	"scripts/test/fleet-signoff.test.ts",
 	"scripts/test/github-pr-target.test.ts",
 	"scripts/test/github-status-permission.test.ts",
@@ -208,8 +172,6 @@ export function selectRelevantChecks(
 	const includeBroadSweeps = Boolean(options.includeBroadSweeps || options.all);
 	const workspacePackageExists =
 		options.workspacePackageExists ?? defaultWorkspacePackageExists;
-	const releaseIntegrationTestFiles =
-		options.releaseIntegrationTestFiles ?? defaultReleaseIntegrationTestFiles;
 	const importsTsAutocode =
 		options.importsTsAutocode ?? defaultImportsTsAutocode;
 
@@ -535,112 +497,17 @@ export function selectRelevantChecks(
 		});
 	}
 
-	const narrowWorkspaceTests = workspaces.flatMap((workspace) => {
-		if (!staged) return [];
-		const relevantFiles = workspaceTestFiles.filter(
-			(file) => workspaceTestRelevant(file) && workspaceFor(file) === workspace,
-		);
-		const testFiles = relevantFiles.filter((file) =>
-			file.startsWith(`${workspace}/test/`),
-		);
-		const vitestPaths = testFiles
-			.filter((file) => /\.(?:test|spec)\./u.test(file))
-			.map((file) => file.slice(`${workspace}/`.length));
-		const requiresFullWorkspaceTest =
-			relevantFiles.length !== testFiles.length ||
-			testFiles.includes(`${workspace}/test/subprocess-teardown.ts`) ||
-			files.some((file) => file.startsWith(`${workspace}/vitest.config.`)) ||
-			(testFiles.length > 0 && vitestPaths.length === 0);
-		if (requiresFullWorkspaceTest) return [];
-		const testInfo = defaultWorkspaceTestInfo(workspace);
-		if (!testInfo?.narrow) return [];
-		return [{ workspace, packageName: testInfo.name, vitestPaths }];
-	});
-	const narrowWorkspaces = new Set(
-		narrowWorkspaceTests.map(({ workspace }) => workspace),
-	);
-
 	if (workspaces.length > 0 && !options.workspaceTestsCoveredExternally) {
-		const turboWorkspaces = workspaces.filter(
-			(workspace) => !narrowWorkspaces.has(workspace),
-		);
-		if (turboWorkspaces.length > 0) {
-			checks.push({
-				command: "pnpm",
-				args: [
-					"exec",
-					"turbo",
-					"run",
-					"test",
-					...turboWorkspaces.map((workspace) => `--filter=./${workspace}`),
-					"--continue",
-					"--output-logs=new-only",
-					turboConcurrencyArg(),
-				],
-				reason: `workspace tests for ${turboWorkspaces.length} changed package(s) via Turbo; strict env passes HOBO_* and NODE_OPTIONS; warm runs replay from cache`,
-			});
-		}
-	}
-
-	if (
-		narrowWorkspaceTests.length > 0 &&
-		!options.workspaceTestsCoveredExternally
-	) {
 		checks.push({
 			command: "pnpm",
 			args: [
-				"exec",
-				"turbo",
 				"run",
-				"build",
-				...narrowWorkspaceTests.map(
-					({ workspace }) => `--filter=./${workspace}`,
-				),
-				"--output-logs=new-only",
-				turboConcurrencyArg(),
+				"test:changed",
+				"--",
+				staged ? "--staged" : `--base=${options.base}`,
 			],
-			reason:
-				"build each narrow-test workspace and its dependencies before running its selected tests",
-			serial: true,
+			reason: `tests whose import graph reaches the changes in ${workspaces.length} workspace(s), dependents included; whole suites only for non-code inputs`,
 		});
-	}
-
-	for (const {
-		workspace,
-		packageName,
-		vitestPaths,
-	} of options.workspaceTestsCoveredExternally ? [] : narrowWorkspaceTests) {
-		const releaseOwned = new Set(releaseIntegrationTestFiles(workspace));
-		const defaultPaths = vitestPaths.filter((file) => !releaseOwned.has(file));
-		const releasePaths = vitestPaths.filter((file) => releaseOwned.has(file));
-		if (defaultPaths.length > 0)
-			checks.push({
-				command: "pnpm",
-				args: [
-					"--filter",
-					packageName,
-					"exec",
-					"vitest",
-					"run",
-					...defaultPaths,
-				],
-				reason: `staged changes are test-only; run ${defaultPaths.length} changed test file(s) directly`,
-			});
-		if (releasePaths.length > 0)
-			checks.push({
-				command: "pnpm",
-				args: [
-					"--filter",
-					packageName,
-					"exec",
-					"vitest",
-					"run",
-					"--config",
-					RELEASE_INTEGRATION_CONFIG,
-					...releasePaths,
-				],
-				reason: `staged changes are test-only; run ${releasePaths.length} changed release-integration test file(s) under their own config`,
-			});
 	}
 
 	if (workspaces.includes("apps/site")) {
@@ -675,7 +542,7 @@ export function selectRelevantChecks(
 			file.startsWith("apps/ci/src/") ||
 			file === "scripts/agent/build-plugin.mts",
 	);
-	if (agentPluginBundleInputs && !narrowWorkspaces.has("apps/cli")) {
+	if (agentPluginBundleInputs) {
 		checks.push({
 			command: "pnpm",
 			args: [

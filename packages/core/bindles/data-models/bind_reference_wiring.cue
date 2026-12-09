@@ -1,13 +1,13 @@
 package data_models
 
 #ResourceId: string & =~"^[A-Za-z][A-Za-z0-9_-]*$"
-#LazyToken: string & =~"^\\{[A-Za-z][A-Za-z0-9_-]*\\.[A-Za-z][A-Za-z0-9_.-]*\\}$"
-#Lifetime: "session" | "persistent"
-#WaitUntil: "ready" | "completed"
+#LazyToken:  string & =~"^\\{[A-Za-z][A-Za-z0-9_-]*\\.[A-Za-z][A-Za-z0-9_.-]*\\}$"
+#Lifetime:   "session" | "persistent"
+#WaitUntil:  "ready" | "completed"
 
 #Link: {
 	import: string & !=""
-	to:   #ResourceId
+	to:     #ResourceId
 }
 
 #BindingMeta: {

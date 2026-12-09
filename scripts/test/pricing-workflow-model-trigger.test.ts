@@ -57,9 +57,14 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/pricing/src/quote.ts",
 			"packages/economics/pricing/src/fixed-charge-coverage.ts",
 			"packages/economics/broker/model/IacBudget.tla",
+			"packages/economics/broker/model/IacFinancialExpectation.tla",
+			"packages/economics/broker/model/IacFinancialExpectation.cfg",
 			"packages/economics/broker/model/CatalogPricing.tla",
 			"packages/economics/broker/model/CatalogPricing.cfg",
 			"packages/economics/broker/model/check-catalog-pricing.mts",
+			"packages/manifest/provider/model/ManifestPricingSnapshot.tla",
+			"packages/manifest/provider/model/ManifestPricingSnapshot.cfg",
+			"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 			"packages/economics/broker/model/IacPricedReceipt.tla",
 			"packages/economics/broker/model/IacPricedReceipt.cfg",
 			"packages/economics/broker/src/iac-target.ts",
@@ -282,8 +287,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/dispatcher/src/iac-target-routing.ts",
 			"packages/manifest/provider/src/billing.ts",
 			"scripts/checks/iac-models.ts",
-			"scripts/lib/bounded-tlc.ts",
-			"scripts/test/bounded-tlc.test.ts",
+			"scripts/lib/model-check.mts",
+			"scripts/test/model-check.test.ts",
 			"scripts/test/pricing-workflow-model-trigger.test.ts",
 			".github/workflows/pricing-ci.yml",
 		])
@@ -420,17 +425,19 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
-		.find(
-			(step) => asText(step?.name) === "Verify tool digest and check models",
-		);
-	assert.equal(
-		asText(asObject(modelCheck?.env)?.JAVA_TOOL_OPTIONS),
-		"-XX:ActiveProcessorCount=2",
+		.find((step) => asText(step?.name) === "Check models");
+	assert.ok(modelCheck);
+	assert.equal(modelCheck.env, undefined);
+	assert.ok(
+		!modelSteps?.some((step) =>
+			asText(asObject(step)?.uses)?.startsWith("actions/setup-java@"),
+		),
 	);
 	for (const checker of [
-		"scripts/test/bounded-tlc.test.ts",
+		"scripts/test/model-check.test.ts",
 		"scripts/checks/iac-models.ts",
 		"packages/economics/broker/model/check-catalog-pricing.mts",
+		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
@@ -551,12 +558,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	);
 	assert.ok(gatePrerequisites >= 0 && gatePrerequisites < gateIntegration);
 	assert.equal(gate.needs.install, true);
-	assert.equal(models.needs.java, true);
-	assert.ok(
-		models.script.includes(
-			'export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=$LANE_TMP"\n',
-		),
-	);
+	assert.equal(models.needs.java, false);
+	assert.equal(models.needs.install, true);
+	assert.ok(!models.script.includes("tla2tools"));
 	assert.equal(emulator.needs.docker, true);
 	assert.equal(emulator.needs.install, true);
 	const emulatorCommands = laneCommands(emulator.script);

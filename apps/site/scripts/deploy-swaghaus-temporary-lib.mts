@@ -18,7 +18,10 @@ import {
 } from "@hobo/data-convex";
 import { provisionConvexBackendViaClawdship } from "./anon-container-hosts/convex-clawdship.mts";
 import { provisionConvexBackendOnCloudflare } from "../../../packages/providers/cloud/cloudflare/src/convex-backend-container.ts";
-import { parseWranglerTemporaryOutput } from "../../../packages/providers/cloud/cloudflare/src/wrangler-temporary.ts";
+import {
+	CF_CLI_VERSION,
+	parseCfTemporaryOutput,
+} from "../../../packages/providers/cloud/cloudflare/src/cf-temporary.ts";
 
 const REPO_ROOT = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),
@@ -276,18 +279,18 @@ export async function deploySwaghausTemporary(input: {
 		};
 	}
 
-	const wrangler = await run(
-		"wrangler",
-		["pages", "deploy", "dist", "--project-name", "hobo-swaghaus", "--temporary"],
+	const deploy = await run(
+		"npx",
+		["--yes", `cf@${CF_CLI_VERSION}`, "deploy", "dist", "--temporary-account"],
 		convexAbsRoot,
 		env,
 	);
-	if (wrangler.code !== 0) {
+	if (deploy.code !== 0) {
 		throw new Error(
-			`wrangler pages deploy failed: ${wrangler.stderr.trim() || wrangler.stdout.trim()}`,
+			`cf deploy failed: ${deploy.stderr.trim() || deploy.stdout.trim()}`,
 		);
 	}
-	const parsed = parseWranglerTemporaryOutput(wrangler.stdout, wrangler.stderr);
+	const parsed = parseCfTemporaryOutput(deploy.stdout, deploy.stderr);
 	return {
 		ok: true,
 		clientUrl: parsed.stationUrl,
