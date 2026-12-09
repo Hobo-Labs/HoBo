@@ -5,6 +5,10 @@ export type {
 	SurrogateEvidence,
 } from "./_generated/adapter_opensesame_pb.js";
 export {
+	createOpenSesameAwsCredentialResolver,
+	type OpenSesameAwsCredentialOptions,
+} from "./aws-credentials.js";
+export {
 	HTTP_METHODS,
 	type HttpMethod,
 	isParsedCredentialBinding,
