@@ -243,7 +243,6 @@ export type ScopeRunner = (lane: Lane) => ScopeAnswer;
 
 const PR_TREE_DELTA_LANES: ReadonlySet<string> = new Set([
 	"scripts-tests",
-	"state-machine-verification",
 	"workspace-tests",
 ]);
 

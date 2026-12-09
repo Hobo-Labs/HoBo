@@ -36,13 +36,6 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"release-hobo.yml:release-contract",
-		{
-			minutes: 40,
-			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",
-		},
-	],
-	[
 		"release-hobo.yml:release-oci-build-tag",
 		{
 			minutes: 30,

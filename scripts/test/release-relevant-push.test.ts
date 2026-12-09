@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { evaluateExpression } from "../ci/attested-jobs.mts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import {
 	anyPathMatchesReleaseHoboFilters,
@@ -237,7 +238,6 @@ describe("as the release workflow runs it", () => {
 
 	const releaseLanes = [
 		"release-contract",
-		"release-realize",
 		"release-pages-browser-wit-smoke",
 	] as const;
 	function lane(id: string) {
@@ -370,6 +370,60 @@ describe("as the release workflow runs it", () => {
 		).toBeNull();
 	});
 
+	it("starts automatic production only for a successful scheduled qualification of the selected revision", () => {
+		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+		expect(fabric.match(/^    - cron: .+$/gmu)).toEqual([
+			'    - cron: "17 3 * * *"',
+		]);
+		expect(fabric).toMatch(
+			/name: Qualify the scheduled production revision\n\s+if: github.event_name == 'schedule'/u,
+		);
+		const route = job("relay-route");
+		expect(route).toContain("github.event.workflow_run.event == 'schedule'");
+		expect(route).toContain(
+			"github.event.workflow_run.conclusion == 'success'",
+		);
+		const expression = route
+			.split("if: >-")[1]
+			?.split("permissions:")[0]
+			?.trim();
+		expect(expression).toBeTruthy();
+		if (expression === undefined)
+			throw new Error("missing release route expression");
+		for (const event of [
+			"push",
+			"pull_request",
+			"merge_group",
+			"workflow_dispatch",
+			"schedule",
+		])
+			for (const conclusion of [
+				"success",
+				"failure",
+				"cancelled",
+				"skipped",
+				"timed_out",
+			]) {
+				const context = new Map([
+					["github.event_name", "workflow_run"],
+					["github.event.workflow_run.event", event],
+					["github.event.workflow_run.conclusion", conclusion],
+				]);
+				expect(
+					evaluateExpression(expression, (key) => context.get(key) ?? null),
+					`${event}/${conclusion}`,
+				).toBe(event === "schedule" && conclusion === "success");
+			}
+
+		const qualify = job("release-main-train-gate");
+		expect(qualify).toContain("ref: ${{ github.event.workflow_run.head_sha }}");
+		expect(qualify).toContain("--since-last-release");
+		expect(workflow).not.toContain("github.event.workflow_run.event == 'push'");
+		expect(jobIf("release-pages-gate")).toContain(
+			"github.event.workflow_run.event == 'schedule'",
+		);
+	});
+
 	it("fetches release tags for the release scope gate without redundant image-base fetches", () => {
 		const gate = job("release-main-train-gate");
 		const checkoutAt = gate.indexOf("uses: actions/checkout@");
@@ -395,11 +449,7 @@ describe("as the release workflow runs it", () => {
 	});
 
 	it("gates the publish train on a route that failed, but never the Pages publish", () => {
-		for (const id of [
-			"release-main-train-gate",
-			"release-contract",
-			"release-hobo-integration",
-		]) {
+		for (const id of ["release-main-train-gate", "release-hobo-integration"]) {
 			expect(
 				jobIf(id),
 				`${id}: a failed route still relays these gates to a runner, and the GHCR/npm publish train behind them must still run`,

@@ -79,19 +79,19 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 	assert.match(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
-	const contract =
-		"node --import tsx --test scripts/test/ci-runner-image-contract.test.ts\n\tnode --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
+	const contract = "node --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
 	const validation = await lane("pr-gate-validation.sh");
 	assert.ok(
 		validation.includes(
 			`if [ "$EVENT_NAME" = "merge_group" ]; then\n\t${contract}\nfi`,
 		),
-		"pr-gate-validation runs both contracts in merge groups",
+		"pr-gate-validation checks candidate configuration in merge groups",
 	);
 	assert.deepEqual(JSON.parse(await lane("pr-gate-validation.json")).events, [
 		"pull_request",
 		"merge_group",
 	]);
+	assert.doesNotMatch(validation, /ci-runner-image-contract\.test\.ts/u);
 	const guard = JSON.parse(await lane("ci-guard.json"));
 	assert.deepEqual(guard.events, ["pull_request"]);
 	assert.deepEqual(guard.jobs, ["ci-guard"]);
@@ -99,9 +99,8 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 	const scope = guardScript.indexOf("ci-guard.scope.sh");
 	assert.ok(scope >= 0, "ci-guard asks its scope first");
 	assert.ok(
-		guardScript.indexOf("ci-runner-image-contract.test.ts") > scope &&
-			guardScript.indexOf("tools/ci-guard/bin/assert-ci-contract.ts") > scope,
-		"ci-guard runs both contracts on pull requests",
+		guardScript.indexOf("tools/ci-guard/bin/assert-ci-contract.ts") > scope,
+		"ci-guard checks candidate configuration on pull requests",
 	);
 	assert.match(
 		await lane("ci-guard.scope.sh"),

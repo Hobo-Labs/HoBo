@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
 	RELEASE_CONTRACT_TESTS,
+	scriptsTests,
 	readScriptsRepo,
 	SCRIPTS_TEST,
 	SCRIPTS_TEST_SHARDS,
@@ -83,6 +84,22 @@ describe("scripts test selection", () => {
 			affected(["scripts/ci/lanes/workspace-tests.sh"]).includes(
 				"scripts/test/ci-lanes.test.ts",
 			),
+		);
+	});
+
+	it("keeps harness verification manual for affected selections and full fallbacks", () => {
+		const harness = "scripts/test/merge-group-gate.test.ts";
+		const product = "scripts/test/release-version.test.ts";
+		assert.ok(scriptsTests(repo).includes(harness));
+		assert.ok(!scriptsTests(repo, true).includes(harness));
+		assert.ok(scriptsTests(repo, true).includes(product));
+		const selection = selectScriptsTests([harness, product], repo, true);
+		assert.equal(selection.mode, "affected");
+		assert.ok(selection.tests.includes(product));
+		assert.ok(!selection.tests.includes(harness));
+		assert.equal(
+			selectScriptsTests(["pnpm-lock.yaml"], repo, true).mode,
+			"all",
 		);
 	});
 

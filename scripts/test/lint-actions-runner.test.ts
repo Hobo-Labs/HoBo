@@ -571,9 +571,9 @@ describe("Actions runner policy", () => {
 				id: "release-pr-gate",
 				needs,
 				condition: "${{ always() }}",
-				steps: `      - env:\n${env.map((entry) => `          ${entry}\n`).join("")}        run: |\n${script.map((entry) => `          ${entry}\n`).join("")}          attested release-contract\n`,
+				steps: `      - env:\n${env.map((entry) => `          ${entry}\n`).join("")}        run: |\n${script.map((entry) => `          ${entry}\n`).join("")}          attested ci-guard\n`,
 			})}`;
-		const covered = ["route", "release-contract"];
+		const covered = ["route", "ci-guard"];
 		assert.equal(await lintJobs(gate(covered)), 0);
 		for (const index of environment.keys())
 			assert.notEqual(
@@ -608,7 +608,7 @@ describe("Actions runner policy", () => {
 			),
 			0,
 		);
-		assert.notEqual(await lintJobs(gate(["release-contract"])), 0);
+		assert.notEqual(await lintJobs(gate(["ci-guard"])), 0);
 		const blind = (needs: readonly string[]) =>
 			`${attestingRoute(verifierFiles)}${relayed({
 				id: "release-pr-gate",

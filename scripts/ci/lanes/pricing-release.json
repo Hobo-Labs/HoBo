@@ -2,7 +2,6 @@
   "id": "pricing-release",
   "name": "HoBo Pricing release (npm dry-run): contract, build, pack",
   "from": [
-    ".github/workflows/release-pricing.yml#pricing-release-contract",
     ".github/workflows/release-pricing.yml#pricing-release-build",
     ".github/workflows/release-pricing.yml#pricing-release-pack",
     ".github/workflows/release-pricing.yml#route"

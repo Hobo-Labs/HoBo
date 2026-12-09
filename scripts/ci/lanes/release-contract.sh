@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "${ROUTE_ATTESTED:-}" = "true" ] && [[ "${ROUTE_ATTESTED_JOBS:-}" == *'"release-contract"'* ]]; then
-  echo "the route job verified a signed local run of release-contract for this tree"
-  exit 78
-fi
 export HOBO_RELEASE_TURBO_BASE=origin/main
 SHARD="${LANE_SHARD:-0}"
 SHARD_TOTAL="${LANE_SHARDS:-1}"

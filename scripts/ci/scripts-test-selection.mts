@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { posix } from "node:path";
 import process from "node:process";
+import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import { createWalker, type Repo } from "./dependent-tests.mts";
 import { readWorkspaces, type Workspace } from "./job-scope.mts";
@@ -242,8 +243,14 @@ export function covers(inputs: Inputs, path: string): boolean {
 	);
 }
 
-export function scriptsTests(repo: Repo): string[] {
-	return [...repo.files].filter((path) => SCRIPTS_TEST.test(path)).sort();
+export function scriptsTests(repo: Repo, promotion = false): string[] {
+	return [...repo.files]
+		.filter(
+			(path) =>
+				SCRIPTS_TEST.test(path) &&
+				(!promotion || !isManualVerificationTest(path)),
+		)
+		.sort();
 }
 
 function releaseContractPaths(repo: Repo): readonly string[] {
@@ -256,6 +263,7 @@ function releaseContractPaths(repo: Repo): readonly string[] {
 export function selectScriptsTests(
 	changedPaths: readonly string[],
 	repo: Repo,
+	promotion = false,
 ): ScriptsTestSelection {
 	const changed = [
 		...new Set(changedPaths.map((path) => path.trim()).filter(Boolean)),
@@ -279,13 +287,14 @@ export function selectScriptsTests(
 			mode: "all",
 			reason: `${runnerInput} feeds the scripts-test runner or its selection`,
 		};
-	const tests = scriptsTests(repo);
+	const tests = scriptsTests(repo, promotion);
 	const reasons = new Map<string, string>();
 	const traced = new Set<string>();
 	for (const path of changed)
 		if (SCRIPTS_TEST.test(path) && repo.files.has(path)) {
-			reasons.set(path, "changed");
 			traced.add(path);
+			if (!promotion || !isManualVerificationTest(path))
+				reasons.set(path, "changed");
 		}
 	for (const test of tests) {
 		const inputs = graph.inputs(test);
@@ -301,7 +310,11 @@ export function selectScriptsTests(
 	);
 	if (release !== undefined)
 		for (const test of RELEASE_CONTRACT_TESTS)
-			if (repo.files.has(test) && !reasons.has(test))
+			if (
+				repo.files.has(test) &&
+				(!promotion || !isManualVerificationTest(test)) &&
+				!reasons.has(test)
+			)
 				reasons.set(test, `release-contract path ${release}`);
 	const untraced = changed.find(
 		(path) =>
@@ -362,8 +375,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		.find((arg) => arg.startsWith("--list="))
 		?.slice("--list=".length);
 	const repo = readScriptsRepo();
-	const selection = selectScriptsTests(readStdin().split("\n"), repo);
-	const total = scriptsTests(repo).length;
+	const promotion = args.includes("--promotion");
+	const selection = selectScriptsTests(
+		readStdin().split("\n"),
+		repo,
+		promotion,
+	);
+	const total = scriptsTests(repo, promotion).length;
 	if (selection.mode === "all") {
 		console.error(`scripts tests: all ${total} (${selection.reason})`);
 		console.log(

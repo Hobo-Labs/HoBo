@@ -213,7 +213,7 @@ function runRoutePlan(
 }
 
 describe("merge-group required gate", () => {
-	it("runs state-machine verification for pull requests and full merge groups, never for a reused green PR run", () => {
+	it("offers state-machine verification only on demand", () => {
 		const verification = laneSpec("state-machine-verification");
 		const shell = laneShell("state-machine-verification");
 		assert.match(
@@ -255,22 +255,46 @@ describe("merge-group required gate", () => {
 		);
 		assert.doesNotMatch(shell, /--concurrency=1\b/u);
 		assert.ok(10 + 20 < verification.timeout_minutes);
-		assert.deepEqual([...verification.events].sort(), [
-			"merge_group",
+		assert.deepEqual(verification.events, ["workflow_dispatch"]);
+		for (const event of [
 			"pull_request",
-		]);
-		assert.deepEqual(verification.jobs ?? [], []);
-		const everyAttestableJob = lanes.flatMap((lane) => lane.jobs ?? []);
-		for (const event of ["pull_request", "merge_group"]) {
-			assert.ok(plannedLanes(event).has(verification.id), event);
-			assert.ok(
-				plannedLanes(event, everyAttestableJob).has(verification.id),
-				`${event} attested`,
-			);
+			"merge_group",
+			"merge_group_reused",
+			"push",
+			"schedule",
+		])
+			assert.equal(plannedLanes(event).has(verification.id), false, event);
+		assert.equal(plannedLanes("workflow_dispatch").has(verification.id), true);
+	});
+
+	it("selects only manual lanes for a manual workflow and keeps live security evidence in integration", () => {
+		const manual = plannedLanes("workflow_dispatch");
+		for (const id of [
+			"cd-mutation",
+			"dev-cold-loop-gate",
+			"dev-env-docker-bootstrap",
+			"dev-env-mise-bootstrap",
+			"fleet-enrollment-scorecard",
+			"pricing-models",
+			"release-realize",
+			"state-machine-verification",
+		]) {
+			assert.ok(manual.has(id), id);
+			for (const event of [
+				"pull_request",
+				"merge_group",
+				"merge_group_reused",
+				"push",
+				"schedule",
+			])
+				assert.ok(!plannedLanes(event).has(id), `${event}/${id}`);
 		}
-		assert.equal(
-			plannedLanes("merge_group_reused").has(verification.id),
-			false,
+		for (const event of ["pull_request", "merge_group"])
+			assert.ok(plannedLanes(event).has("secret-scan"), event);
+		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+		assert.match(
+			fabric,
+			/result=skipped\n\s+summary="Developer verification runs on demand."/u,
 		);
 	});
 
@@ -579,7 +603,7 @@ describe("merge-group required gate", () => {
 		assert.match(validationShell, /^\tBASE="\$\(lane_pr_base\)"$/mu);
 		assert.match(
 			validationShell,
-			/pnpm agent:check -- --base="\$BASE" --external-workspace-tests/u,
+			/pnpm agent:check -- --base="\$BASE" --promotion --external-workspace-tests/u,
 		);
 		assert.match(validationShell, /^\tlane_merge_group_plan$/mu);
 		assert.match(validationShell, /^\tSCOPE="\$MERGE_SCOPE"$/mu);
@@ -902,7 +926,6 @@ describe("merge-group required gate", () => {
 			"pr-gate-validation",
 			"workspace-tests",
 			"scripts-tests",
-			"state-machine-verification",
 		]) {
 			assert.equal(reused.has(id), false, id);
 			assert.ok(full.has(id), id);
@@ -1217,12 +1240,12 @@ describe("main S0 gate set", () => {
 		);
 		const windows = [
 			...mergeGroup.matchAll(
-				/^\s+timeout (\d+)m (pnpm (?:agent:check|run check:all)\b.*)$/gmu,
+				/^\s+timeout (\d+)m (pnpm (?:agent:check|run check:integration)\b.*)$/gmu,
 			),
 		];
 		assert.deepEqual(
 			windows.map((match) => match[2]?.split(" -- ")[0]),
-			["pnpm agent:check", "pnpm run check:all"],
+			["pnpm agent:check", "pnpm run check:integration"],
 		);
 		for (const match of windows) {
 			assert.equal(
@@ -1291,7 +1314,8 @@ describe("merge-group S0 gate set scope", () => {
 		const build = calls.indexOf("pnpm run agent-plugin:build");
 		const check = calls.findIndex(
 			(call) =>
-				call === "pnpm run check:all" || call.startsWith("pnpm agent:check "),
+				call === "pnpm run check:integration" ||
+				call.startsWith("pnpm agent:check "),
 		);
 		assert.ok(build >= 0, calls.join("\n"));
 		assert.ok(check > build, calls.join("\n"));
@@ -1299,7 +1323,7 @@ describe("merge-group S0 gate set scope", () => {
 		assert.equal(calls.includes("pnpm run lint:code"), false, calls.join("\n"));
 		assert.ok(
 			calls.some((call) =>
-				call.includes("scripts/test/ci-runner-image-contract.test.ts"),
+				call.includes("tools/ci-guard/bin/assert-ci-contract.ts"),
 			),
 			calls.join("\n"),
 		);
@@ -1313,7 +1337,7 @@ describe("merge-group S0 gate set scope", () => {
 			calls.join("\n"),
 		);
 		assertPluginBuildFirst(calls);
-		assert.ok(calls.includes("pnpm run check:all"), calls.join("\n"));
+		assert.ok(calls.includes("pnpm run check:integration"), calls.join("\n"));
 		assert.equal(
 			calls.some((call) => call.startsWith("pnpm agent:check")),
 			false,
@@ -1337,11 +1361,15 @@ describe("merge-group S0 gate set scope", () => {
 		assertPluginBuildFirst(calls);
 		assert.ok(
 			calls.includes(
-				`pnpm agent:check -- --base=${proven} --external-workspace-tests --external-plugin-check`,
+				`pnpm agent:check -- --base=${proven} --promotion --external-workspace-tests --external-plugin-check`,
 			),
 			calls.join("\n"),
 		);
-		assert.equal(calls.includes("pnpm run check:all"), false, calls.join("\n"));
+		assert.equal(
+			calls.includes("pnpm run check:integration"),
+			false,
+			calls.join("\n"),
+		);
 	});
 
 	it("diffs an affected check from the group base when the proven tree does not hold", () => {
@@ -1353,7 +1381,7 @@ describe("merge-group S0 gate set scope", () => {
 		});
 		assert.ok(
 			calls.includes(
-				`pnpm agent:check -- --base=${groupBase} --external-workspace-tests --external-plugin-check`,
+				`pnpm agent:check -- --base=${groupBase} --promotion --external-workspace-tests --external-plugin-check`,
 			),
 			calls.join("\n"),
 		);
@@ -1368,7 +1396,7 @@ describe("merge-group S0 gate set scope", () => {
 			PROVEN_RECHECK: "",
 		});
 		assertPluginBuildFirst(calls);
-		assert.ok(calls.includes("pnpm run check:all"), calls.join("\n"));
+		assert.ok(calls.includes("pnpm run check:integration"), calls.join("\n"));
 		assert.equal(
 			calls.some((call) => call.startsWith("pnpm agent:check")),
 			false,
@@ -1507,7 +1535,6 @@ describe("release required gate", () => {
 	const contract = laneSpec("release-contract");
 	const releaseLanes = [
 		"release-contract",
-		"release-realize",
 		"release-pages-browser-wit-smoke",
 	] as const;
 
@@ -1518,7 +1545,7 @@ describe("release required gate", () => {
 				.flat()
 				.includes(".github/workflows/release-hobo.yml#release-pr-gate"),
 		);
-		assert.deepEqual(contract.jobs, ["release-contract"]);
+		assert.deepEqual(contract.jobs ?? [], []);
 		for (const id of releaseLanes.filter((id) => id !== "release-contract"))
 			assert.deepEqual(laneSpec(id).jobs ?? [], [], id);
 		for (const event of ["pull_request", "merge_group", "merge_group_reused"]) {
@@ -1528,7 +1555,7 @@ describe("release required gate", () => {
 		}
 	});
 
-	it("accepts a skipped contract only for a route job that succeeded and attested it", () => {
+	it("runs the candidate contract even if a legacy local result named it", () => {
 		const flags = ["true", "false", "TRUE", ""];
 		const lists = [
 			'["release-contract"]',
@@ -1554,9 +1581,7 @@ describe("release required gate", () => {
 							ROUTE_ATTESTED_JOBS: list,
 						},
 					});
-					const attested =
-						flag === "true" && list.includes('"release-contract"');
-					assert.equal(run.status, attested ? 78 : 3, `${flag} ${list}`);
+					assert.equal(run.status, 3, `${flag} ${list}`);
 					const handed = runRoutePlan({
 						GITHUB_EVENT_NAME: "pull_request",
 						ROUTE_ATTESTED: flag,
@@ -1566,7 +1591,7 @@ describe("release required gate", () => {
 					const jobsAttested: readonly string[] = JSON.parse(handed);
 					assert.equal(
 						plannedLanes("pull_request", jobsAttested).has("release-contract"),
-						!attested,
+						true,
 						`${flag} ${list}`,
 					);
 				}

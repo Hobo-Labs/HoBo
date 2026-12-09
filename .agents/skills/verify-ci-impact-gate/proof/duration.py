@@ -136,3 +136,25 @@ check("Even instantaneous MCP cannot meet the one-minute release target on the r
 baseline_pages_jobs = 797 + 722
 check("Removing the two redundant Pages windows puts both jobs below the projected image path",
       [baseline_pages_jobs - 600 >= projected_image_path], unsat)
+
+eligible_pushes, configured_windows, qualified_windows = Ints(
+    "eligible_pushes configured_windows qualified_windows"
+)
+cadence = [eligible_pushes >= 0, configured_windows >= 0,
+           qualified_windows >= 0, qualified_windows <= configured_windows]
+check("An automatic release can be admitted at most once per qualified daily window",
+      cadence + [qualified_windows > configured_windows], unsat)
+check("Daily batching reduces admission when eligible pushes exceed release windows",
+      cadence + [eligible_pushes > configured_windows,
+                 qualified_windows >= eligible_pushes], unsat)
+
+manual_lane, planner_before, planner_after, replacement_scan = Ints(
+    "manual_lane planner_before planner_after replacement_scan"
+)
+merge_before = shared_setup + kept + manual_lane + planner_before
+merge_after = shared_setup + kept + planner_after + replacement_scan
+check("The merge path is shorter exactly when avoided serial work exceeds new work",
+      [same_work, manual_lane >= 0, planner_before >= 0,
+       planner_after >= 0, replacement_scan >= 0,
+       (merge_after < merge_before) !=
+       (manual_lane + planner_before > planner_after + replacement_scan)], unsat)

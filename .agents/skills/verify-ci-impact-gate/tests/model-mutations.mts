@@ -49,8 +49,9 @@ try {
 			CheckCapacity: "BoundedFanout",
 		},
 		ReleaseStage: {
-			KeepDevelopmentCoverage: "DevelopmentCoverage",
-			IsolateReleaseStage: "ReleaseIsolation",
+			KeepAffectedCandidate: "AffectedCandidate",
+			KeepHarnessManual: "ManualIsolation",
+			RequireScheduledQualification: "ProductionAdmission",
 			BindReleaseRevision: "CandidateRevision",
 			RequireCandidatePass: "CandidateRequired",
 			RequireAllReports: "ReportCompletion",

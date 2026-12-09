@@ -697,6 +697,31 @@ test("OptimizeXP evidence features use their own gate, not the root behavior lan
 	);
 });
 
+test("promotion runs product behavior checks and leaves manual harness checks out", () => {
+	const files = [
+		".github/workflows/hobo-ci.yml",
+		"scripts/ci/state-machine-scope.mts",
+		"test/features/ci-parity/README.md",
+		"test/features/cucumber.yaml",
+	];
+	const local = plan(files).checks;
+	const promotion = selectRelevantChecks({
+		files,
+		base: "HEAD",
+		promotion: true,
+	}).checks;
+	const isHarness = (check: Check) =>
+		check.args.some((arg) =>
+			/merge-group-gate\.test|state-machine-scope\.test|test:ci-parity|ci:parity-scorecard:check/u.test(
+				arg,
+			),
+		);
+	assert.ok(local.some(isHarness));
+	assert.ok(!promotion.some(isHarness));
+	assert.ok(promotion.some((check) => check.args.includes("actions:lint")));
+	assert.ok(promotion.some((check) => check.args.includes("test:behavior")));
+});
+
 test("editing test/features/cucumber.yaml trips the behavior lane", () => {
 	const { checks } = plan(["test/features/cucumber.yaml"]);
 	assert.ok(checks.some(isBehaviorLane));

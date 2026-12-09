@@ -12,6 +12,19 @@ on:
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      verification:
+        description: Manual verification lane
+        type: choice
+        required: true
+        default: none
+        options:
+          - none
+          - state-machine-verification
+          - cd-mutation
+          - release-realize
+          - dev-cold-loop-gate
+          - fleet-enrollment-scorecard
 
 permissions:
   contents: read
@@ -27,7 +40,7 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
 
   validate:
-    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || 'PR impact gate' }}
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || github.event_name == 'schedule' && 'Qualify production revision' || github.event_name == 'workflow_dispatch' && 'Manual verification' || 'Main integration' }}
     needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
@@ -110,13 +123,11 @@ jobs:
           export CI_BASE
           export CI_VERIFIED_PR_BASE=""
           started="$SECONDS"
-          STATE_MACHINE_PLAN="$(mktemp)"
           SCRIPTS_TESTS_PLAN="$(mktemp)"
-          trap 'rm -f "$STATE_MACHINE_PLAN" "$SCRIPTS_TESTS_PLAN"' EXIT
-          printf 'all\n' > "$STATE_MACHINE_PLAN"
+          trap 'rm -f "$SCRIPTS_TESTS_PLAN"' EXIT
           export SCRIPTS_TESTS_PLAN
-          plan="$(STATE_MACHINE_SKILLS_OUT="$STATE_MACHINE_PLAN" GITHUB_OUTPUT='' \
-            node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME" --coalesce-state-machines)"
+          plan="$(GITHUB_OUTPUT='' \
+            node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME")"
           echo "PR impact gate planning: $((SECONDS - started))s"
           lanes="$(jq -er '[.buckets[], .privileged[] | .lanes] | join(",")' <<< "$plan")"
           echo "planned-lanes=$lanes" >> "$GITHUB_OUTPUT"
@@ -129,7 +140,6 @@ jobs:
             printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           fi
           started="$SECONDS"
-          export STATE_MACHINE_PLAN
           node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes" --parallel-workspace
           echo "PR impact gate lane execution: $((SECONDS - started))s"
       - name: Record the successfully tested PR tree
@@ -172,17 +182,41 @@ jobs:
           overwrite: true
           if-no-files-found: error
       - name: Check main
-        if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
+        if: github.event_name == 'push' || github.event_name == 'schedule'
         env:
           PUSH_BASE: ${{ github.event.before }}
         run: |
           set -euo pipefail
           base="$PUSH_BASE"
-          if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+          if [ "$EVENT_NAME" = schedule ]; then
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+            if tag="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_SHA")"; then
+              base="$(git rev-parse --verify "$tag^{commit}")"
+            else
+              node --no-warnings scripts/ci/betterleaks-main-scan.mts --background --dir "$RUNNER_TEMP/production-secret-scan"
+              node --no-warnings scripts/ci/betterleaks-main-scan.mts --wait --dir "$RUNNER_TEMP/production-secret-scan"
+              exit 0
+            fi
+          elif ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             base="$(git rev-parse HEAD^1)"
           fi
-          node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
-          pnpm run test:unit
+          if [ "$base" != "$GITHUB_SHA" ]; then
+            node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
+          fi
+      - name: Qualify the scheduled production revision
+        if: github.event_name == 'schedule'
+        run: pnpm run test:unit
+      - name: Run selected manual verification lanes
+        if: github.event_name == 'workflow_dispatch' && inputs.verification != 'none'
+        env:
+          MANUAL_LANES: ${{ inputs.verification }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          plan="$(GITHUB_OUTPUT='' node --no-warnings scripts/ci/ci-lanes.mts plan --base='' --event=workflow_dispatch)"
+          lanes="$(jq -er --arg lane "$MANUAL_LANES" '[.planned[] | select(. == $lane or startswith($lane + ":"))] | select(length > 0) | join(",")' <<< "$plan")"
+          node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes"
       - name: Prune Turbo task results
         id: turbo-prune
         if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
@@ -272,8 +306,14 @@ jobs:
           for name in "CI runner image (mise oci)" "CI fabric contract guard" "Secret scan" \
             "artifact signing and install verification" "hobo dev cold loop (offline <=60s)"; do
             (
-              jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$conclusion" \
-                '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:"Result of PR impact gate."}}' \
+              result="$conclusion"
+              summary="Result of PR impact gate."
+              if [ "$name" = "hobo dev cold loop (offline <=60s)" ]; then
+                result=skipped
+                summary="Developer verification runs on demand."
+              fi
+              jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$result" --arg summary "$summary" \
+                '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:$summary}}' \
                 | curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
                     "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
             ) &

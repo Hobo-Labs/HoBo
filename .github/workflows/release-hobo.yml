@@ -27,13 +27,6 @@ on:
 permissions:
   contents: read
 
-# Main-train runs (workflow_run after a green main push) share one queue: one runs, the
-# newest waits, and GitHub drops any older waiting run. The gate measures from the last
-# release tag, so the run that goes next releases everything the dropped ones would have,
-# and it asks after the running release has tagged, not before (two releases of
-# overlapping changes, or an older one finishing last). Keyed by the CI run's event and
-# conclusion so a completion the gate skips (scheduled, dispatched, or a main push that was
-# dropped or failed) never displaces a release waiting on a green push.
 concurrency:
   group: >-
     ${{ github.event_name == 'merge_group' && format('{0}-merge-group-{1}', github.workflow, github.event.merge_group.head_ref) ||
@@ -90,7 +83,10 @@ env:
 
 jobs:
   relay-route:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'schedule' &&
+        github.event.workflow_run.conclusion == 'success')
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
@@ -183,11 +179,11 @@ jobs:
       release_ref: ${{ steps.version.outputs.release_ref }}
       release_sha: ${{ steps.version.outputs.release_sha }}
     steps:
-      - name: Main train release after green CI (nbgv)
+      - name: Main train release after scheduled qualification (nbgv)
         if: >-
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'push'
+          github.event.workflow_run.event == 'schedule'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
@@ -197,14 +193,7 @@ jobs:
         if: >-
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'push'
-      - name: Prepare nbgv dotnet (release mise)
-        timeout-minutes: 5
-        if: >-
-          github.event_name == 'workflow_run' &&
-          github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'push'
-        run: node --no-warnings scripts/release/ensure-nbgv-toolchain.mts
+          github.event.workflow_run.event == 'schedule'
       # Measured from the last release tag, not from head^: a commit whose own CI
       # run was cancelled by the next push, or that landed behind another in one
       # merge-queue batch, still ships with the next green run on main.
@@ -213,7 +202,7 @@ jobs:
         if: >-
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'push'
+          github.event.workflow_run.event == 'schedule'
         run: |
           set -euo pipefail
           head_sha='${{ github.event.workflow_run.head_sha }}'
@@ -221,12 +210,20 @@ jobs:
             --since-last-release \
             --to "${head_sha}" \
             --github-output "$GITHUB_OUTPUT"
+      - name: Prepare nbgv dotnet (release mise)
+        timeout-minutes: 5
+        if: >-
+          github.event_name == 'workflow_run' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'schedule' &&
+          steps.scope.outputs.run == 'true'
+        run: node --no-warnings scripts/release/ensure-nbgv-toolchain.mts
       - name: Resolve fixed alpha train version
         id: version
         if: >-
           github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.event == 'schedule' &&
           steps.scope.outputs.run == 'true'
         run: |
           set -euo pipefail
@@ -234,215 +231,6 @@ jobs:
           pnpm run pins:fetch ts-autocode
           pnpm install --frozen-lockfile --config.confirmModulesPurge=false
           node --no-warnings scripts/release/compute-release-version.mts "$head_sha" --github-env --github-output "$GITHUB_OUTPUT"
-
-  # One job, not three: on the shared two-slot box every extra job pays its own
-  # checkout and install (~2 min) and its own wait for a slot.
-  relay-release-contract:
-    needs: [route]
-    if: >-
-      !cancelled() && (needs.route.result == 'success' || needs.route.result == 'failure') &&
-      !(
-      needs.route.result == 'success' &&
-      needs.route.outputs.attested == 'true' &&
-      contains(needs.route.outputs.attested-jobs, '"release-contract"'))
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      github: ubuntu-latest
-
-  release-contract:
-    name: Release contract + affected OCI images
-    needs: [relay-release-contract, route]
-    if: ${{ !cancelled() && needs.relay-release-contract.result == 'success' }}
-    runs-on: ${{ needs.relay-release-contract.outputs.runner }}
-    # The realize proof (and its @hobo/hobo build) is release-realize's, so a
-    # Turbo cache miss here costs only the affected images.
-    timeout-minutes: 40
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - name: Bootstrap repo-local composite actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          clean: false
-          fetch-depth: 1
-          filter: blob:none
-          sparse-checkout: .github/actions
-          sparse-checkout-cone-mode: true
-      - uses: $/.github/actions/hobo-checkout
-        with:
-          fetch-depth: 2
-          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
-          submodules: "false"
-      - uses: $/.github/actions/ci-runner-preflight
-      - name: Fetch pinned ts-autocode
-        run: pnpm run pins:fetch ts-autocode
-      - uses: $/.github/actions/pnpm-store
-      - name: Link deps layer or install
-        run: |
-          set -euo pipefail
-          if node --experimental-strip-types scripts/ci/deps-layer.mts link \
-            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
-            echo "reusing the runner's deps layer; skip pnpm install"
-          else
-            pnpm install --frozen-lockfile --config.confirmModulesPurge=false
-          fi
-      - name: Shell syntax (changed scripts)
-        if: github.event_name != 'push'
-        run: pnpm run lint:shell:changed -- --base=HEAD^1
-      - name: Build release-contract script dependencies
-        run: >-
-          pnpm exec turbo run build
-          --filter=@hobo/redaction --filter=@hobo/cd-release --filter=@hobo/economics-broker
-          --output-logs=new-only --concurrency=${{ env.HOBO_TURBO_CONCURRENCY }}
-      - name: npm scope map + OCI manifest contract
-        id: release_contract_tests
-        run: >-
-          node --no-warnings scripts/ci/run-job-command-report.mts
-          --label release-contract-vitest --
-          pnpm exec vitest run
-          scripts/test/release-contract-vitest-scope.test.ts
-          scripts/test/release-git-tag.test.ts
-          scripts/test/release-oci-affected.test.ts
-          scripts/test/release-oci-attest-contract.test.ts
-          scripts/test/release-oci-image-contract.test.ts
-          scripts/test/release-pages-stale.test.ts
-          scripts/test/release-relevant-push.test.ts
-          scripts/test/release-sparse-cone.test.ts
-          scripts/test/release-version.test.ts
-          scripts/test/stage-release-oci-app.test.ts
-          scripts/test/stage-sdk-artifacts.test.ts
-          scripts/test/bundle-cli-preflight.test.ts
-          scripts/test/run-cli-sdk-bundle.test.ts
-          scripts/test/build-release-site-prebuild.test.ts
-          scripts/test/build-release-browser-wit-on-runner.test.ts
-          scripts/test/nbgv-release-version.test.ts
-          scripts/test/release-freight.test.ts
-          scripts/test/release-freight-cli.test.ts
-          scripts/test/deploy-site.test.ts
-      - name: CLI declaration and SDK verification contracts
-        run: node --no-warnings --experimental-strip-types --test scripts/test/bundle-cli-declarations.test.ts scripts/test/verify-cli-sdk-artifacts.test.ts
-      - name: Upload release contract vitest log
-        if: failure() && steps.release_contract_tests.outcome == 'failure'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: vitest-release-contract-${{ github.run_id }}-${{ github.run_attempt }}
-          path: /tmp/hobo-ci-job-logs/release-contract-vitest.log
-          if-no-files-found: ignore
-      - name: Turbo cache
-        uses: $/.github/actions/turbo-cache
-        with:
-          turbo-token: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && secrets.TURBO_TOKEN || '' }}
-          turbo-team: ${{ vars.TURBO_TEAM }}
-          remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
-      - name: npm pack dry-run (allowlist staging)
-        run: |
-          set -euo pipefail
-          mkdir -p /tmp/hobo-release-staging
-          node --no-warnings scripts/release/npm-publish-scope.mts packages/core/kernel/package.json /tmp/hobo-release-staging/package.json
-          grep -q '@hobo-labs/core' /tmp/hobo-release-staging/package.json
-      # A pull_request checkout is the merge commit, so HEAD^1 is the base tip and
-      # fetch-depth 2 is the whole history the diff needs.
-      - name: Detect affected images
-        id: affected
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch'
-        env:
-          HOBO_CHECK_BASE: HEAD^1
-        run: |
-          set -euo pipefail
-          # Editing this workflow edits how every image is built, so it builds them all.
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] \
-            || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-hobo.yml; then
-            images="$(node --no-warnings scripts/release/release-oci-affected.mts --all)"
-          else
-            images="$(node --no-warnings scripts/release/release-oci-affected.mts --explain)"
-          fi
-          echo "affected: ${images}"
-          echo "image_ids=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).join(" "))' "$images")" >> "$GITHUB_OUTPUT"
-      - name: Ensure worker toolchain image
-        if: steps.affected.outputs.image_ids != ''
-        # Reuses this tree's content-keyed worker image: the runner's own, else
-        # GHCR's (the token is what lets it pull). It builds the image only when
-        # neither has it, as a pull request that changes the image's inputs does.
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts
-      - name: Build affected images + live OCI config contract
-        if: steps.affected.outputs.image_ids != ''
-        env:
-          RUNNER_ENVIRONMENT: ${{ runner.environment }}
-          IMAGE_IDS: ${{ steps.affected.outputs.image_ids }}
-          HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS: ${{ steps.affected.outputs.image_ids }}
-          HOBO_RELEASE_TURBO_BASE: HEAD^1
-          HOBO_RELEASE_VERSION: pr-${{ github.event.pull_request.number || 'manual' }}
-          HOBO_RELEASE_REVISION: ${{ github.sha }}
-          HOBO_CI_WORKER_IMAGE: hobo-ci-worker:local
-          HOBO_TURBO_CONCURRENCY: "1"
-        run: |
-          set -uo pipefail
-          build() { node --no-warnings scripts/release/build-release-oci-image.mts "$@"; }
-          build_one() {
-            local id="$1"
-            echo "::group::${id}"
-            local ok=1
-            if [ "$id" = "hobo-cli" ] || [ "$id" = "hobo-mcp" ]; then
-              # Prerequisite base image: allow staging it even when only the
-              # dependent image is affected (stage guard checks this list).
-              HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-sdk" \
-                build hobo-sdk --keep-candidate || ok=0
-            fi
-            if [ "$id" = "hobo-mcp" ] && ! docker image inspect hobo-cli:candidate >/dev/null 2>&1; then
-              HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-cli" \
-                build hobo-cli --keep-candidate || ok=0
-            fi
-            if [ "$ok" = 1 ]; then build "$id" --keep-candidate || ok=0; fi
-            if [ "$ok" = 1 ]; then
-              HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID="$id" \
-                pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts || ok=0
-            fi
-            if [ "$id" != "hobo-cli" ] || [[ " $IMAGE_IDS " != *" hobo-mcp "* ]]; then
-              build "$id" --cleanup-only
-            fi
-            echo "::endgroup::"
-            if [ "$ok" = 0 ]; then
-              echo "::error::release image ${id} failed"
-              return 1
-            fi
-          }
-          failed=()
-          for id in $IMAGE_IDS; do
-            if [ "$id" = "hobo-mcp" ] || [ "$id" = "hobo-cli" ]; then continue; fi
-            if ! build_one "$id"; then failed+=("$id"); fi
-          done
-          if [[ " $IMAGE_IDS " == *" hobo-cli "* ]]; then
-            if ! build_one hobo-cli; then failed+=("hobo-cli"); fi
-          fi
-          if [[ " $IMAGE_IDS " == *" hobo-mcp "* ]]; then
-            if ! build_one hobo-mcp; then failed+=("hobo-mcp"); fi
-          fi
-          if [ "${#failed[@]}" -gt 0 ]; then
-            echo "failed images: ${failed[*]}"
-            exit 1
-          fi
-      - name: Clean up OCI build artifacts
-        if: always() && steps.affected.outputs.image_ids != ''
-        env:
-          IMAGE_IDS: ${{ steps.affected.outputs.image_ids }}
-        run: |
-          for id in $IMAGE_IDS hobo-cli; do
-            node --no-warnings scripts/release/build-release-oci-image.mts "$id" --cleanup-only || true
-          done
-      - name: Prune Turbo cache
-        id: turbo-prune
-        if: always() && env.TURBO_TOKEN == ''
-        continue-on-error: true
-        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-cache-prune.mts
-      - name: Save Turbo cache
-        if: always() && steps.turbo-prune.outputs.save != 'false'
-        uses: $/.github/actions/turbo-cache
-        with:
-          mode: save
 
   relay-release-hobo-integration:
     needs: [route, release-main-train-gate]
@@ -508,16 +296,6 @@ jobs:
         timeout-minutes: 12
         run: >-
           pnpm exec turbo run build --filter=@hobo/cli...
-          --filter=@hobo/bindles-hono...
-          --filter=@hobo/training-agentv...
-          --filter=@hobo/training-ax...
-          --filter=@hobo/cloud-browser-wasm...
-          --filter=@hobo/cloud-config...
-          --filter=@hobo/data-convex...
-          --filter=@hobo/cloud-flux...
-          --filter=@hobo/data-turso...
-          --filter=@hobo/data-vercel-blob...
-          --filter=@hobo/cloud-webernetes...
           --output-logs=new-only --concurrency=${HOBO_TURBO_CONCURRENCY:-100%}
       - name: HoBo slow integration suites
         timeout-minutes: 24
@@ -614,7 +392,7 @@ jobs:
           compression-level: 0
 
   relay-release-toolchain-image:
-    needs: [route, release-main-train-gate, release-contract]
+    needs: [route, release-main-train-gate]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
@@ -624,10 +402,6 @@ jobs:
         startsWith(github.ref, 'refs/tags/sdk-v') ||
         startsWith(github.ref, 'refs/tags/cli-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
-      ) &&
-      (
-        needs.release-main-train-gate.outputs.run == 'true' ||
-        needs.release-contract.result == 'success'
       )
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
@@ -636,7 +410,7 @@ jobs:
 
   release-toolchain-image:
     name: Resolve the release toolchain OCI image once
-    needs: [relay-release-toolchain-image, route, release-main-train-gate, release-contract]
+    needs: [relay-release-toolchain-image, route, release-main-train-gate]
     if: ${{ !cancelled() && needs.relay-release-toolchain-image.result == 'success' }}
     runs-on: ${{ needs.relay-release-toolchain-image.outputs.runner }}
     timeout-minutes: 15
@@ -674,7 +448,7 @@ jobs:
         run: node --no-warnings scripts/ci/ensure-ci-worker-image.mts --resolve-digest
 
   relay-release-oci-build-tag:
-    needs: [route, release-main-train-gate, release-contract, release-toolchain-image]
+    needs: [route, release-main-train-gate, release-toolchain-image]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
@@ -685,10 +459,6 @@ jobs:
         startsWith(github.ref, 'refs/tags/sdk-v') ||
         startsWith(github.ref, 'refs/tags/cli-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
-      ) &&
-      (
-        needs.release-main-train-gate.outputs.run == 'true' ||
-        needs.release-contract.result == 'success'
       )
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
@@ -697,7 +467,7 @@ jobs:
 
   release-oci-build-tag:
     name: Build all OCI images on tag (gate publish)
-    needs: [relay-release-oci-build-tag, route, release-main-train-gate, release-contract, release-toolchain-image]
+    needs: [relay-release-oci-build-tag, route, release-main-train-gate, release-toolchain-image]
     if: ${{ !cancelled() && needs.relay-release-oci-build-tag.result == 'success' }}
     permissions:
       contents: read
@@ -781,7 +551,7 @@ jobs:
           compression-level: 0
 
   relay-release-oci-build-cli:
-    needs: [route, release-main-train-gate, release-contract, release-toolchain-image, release-oci-build-tag]
+    needs: [route, release-main-train-gate, release-toolchain-image, release-oci-build-tag]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
@@ -793,10 +563,6 @@ jobs:
         startsWith(github.ref, 'refs/tags/sdk-v') ||
         startsWith(github.ref, 'refs/tags/cli-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
-      ) &&
-      (
-        needs.release-main-train-gate.outputs.run == 'true' ||
-        needs.release-contract.result == 'success'
       )
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
@@ -805,7 +571,7 @@ jobs:
 
   release-oci-build-cli:
     name: Build all OCI images on tag (gate publish) (hobo-cli)
-    needs: [relay-release-oci-build-cli, route, release-main-train-gate, release-contract, release-toolchain-image, release-oci-build-tag]
+    needs: [relay-release-oci-build-cli, route, release-main-train-gate, release-toolchain-image, release-oci-build-tag]
     if: ${{ !cancelled() && needs.relay-release-oci-build-cli.result == 'success' }}
     permissions:
       contents: read
@@ -893,7 +659,7 @@ jobs:
           compression-level: 0
 
   relay-release-oci-build-mcp:
-    needs: [route, release-main-train-gate, release-contract, release-toolchain-image, release-oci-build-tag, release-oci-build-cli]
+    needs: [route, release-main-train-gate, release-toolchain-image, release-oci-build-tag, release-oci-build-cli]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
@@ -906,10 +672,6 @@ jobs:
         startsWith(github.ref, 'refs/tags/sdk-v') ||
         startsWith(github.ref, 'refs/tags/cli-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
-      ) &&
-      (
-        needs.release-main-train-gate.outputs.run == 'true' ||
-        needs.release-contract.result == 'success'
       )
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
@@ -918,7 +680,7 @@ jobs:
 
   release-oci-build-mcp:
     name: Build all OCI images on tag (gate publish) (hobo-mcp)
-    needs: [relay-release-oci-build-mcp, route, release-main-train-gate, release-contract, release-toolchain-image, release-oci-build-tag, release-oci-build-cli]
+    needs: [relay-release-oci-build-mcp, route, release-main-train-gate, release-toolchain-image, release-oci-build-tag, release-oci-build-cli]
     if: ${{ !cancelled() && needs.relay-release-oci-build-mcp.result == 'success' }}
     permissions:
       contents: read
@@ -1045,7 +807,7 @@ jobs:
           echo "images=${images}" >> "$GITHUB_OUTPUT"
 
   relay-release-publish:
-    needs: [route, release-main-train-gate, release-contract, release-toolchain-image, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-images, release-hobo-cli, release-hobo-integration]
+    needs: [route, release-main-train-gate, release-toolchain-image, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-images, release-hobo-cli, release-hobo-integration]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
@@ -1062,10 +824,6 @@ jobs:
         startsWith(github.ref, 'refs/tags/cli-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       ) &&
-      (
-        needs.release-main-train-gate.outputs.run == 'true' ||
-        needs.release-contract.result == 'success'
-      ) &&
       needs.release-hobo-cli.result == 'success'
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
@@ -1074,7 +832,7 @@ jobs:
 
   release-publish:
     name: Publish GHCR OCI images (tagged release)
-    needs: [relay-release-publish, route, release-main-train-gate, release-contract, release-toolchain-image, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-images, release-hobo-cli, release-hobo-integration]
+    needs: [relay-release-publish, route, release-main-train-gate, release-toolchain-image, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-images, release-hobo-cli, release-hobo-integration]
     if: ${{ !cancelled() && needs.relay-release-publish.result == 'success' }}
     runs-on: ${{ needs.relay-release-publish.outputs.runner }}
     timeout-minutes: 20
@@ -1370,7 +1128,7 @@ jobs:
           ghcr-token: ${{ secrets.GITHUB_TOKEN }}
 
   relay-release-npm:
-    needs: [route, release-main-train-gate, release-contract, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-hobo-integration]
+    needs: [route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-hobo-integration]
     if: >-
       !cancelled() &&
       needs.route.result == 'success' &&
@@ -1385,10 +1143,6 @@ jobs:
         startsWith(github.ref, 'refs/tags/sdk-v') ||
         (github.event_name == 'workflow_dispatch' && inputs.push_images)
       ) &&
-      (
-        needs.release-main-train-gate.outputs.run == 'true' ||
-        needs.release-contract.result == 'success'
-      ) &&
       needs.release-hobo-cli.result == 'success'
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
@@ -1397,7 +1151,7 @@ jobs:
 
   release-npm:
     name: npm publish train (SDK allowlist)
-    needs: [relay-release-npm, route, release-main-train-gate, release-contract, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-hobo-integration]
+    needs: [relay-release-npm, route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-hobo-integration]
     if: ${{ !cancelled() && needs.relay-release-npm.result == 'success' }}
     runs-on: ${{ needs.relay-release-npm.outputs.runner }}
     timeout-minutes: 20
@@ -1459,7 +1213,7 @@ jobs:
           include-hidden-files: true
 
   relay-release-npm-required:
-    needs: [route, release-main-train-gate, release-contract, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-hobo-integration, release-npm]
+    needs: [route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-hobo-integration, release-npm]
     if: >-
       !cancelled() &&
       (
@@ -1474,7 +1228,7 @@ jobs:
 
   release-npm-required:
     name: SDK publication gate
-    needs: [relay-release-npm-required, route, release-main-train-gate, release-contract, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-hobo-integration, release-npm]
+    needs: [relay-release-npm-required, route, release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli, release-hobo-integration, release-npm]
     if: ${{ !cancelled() && needs.relay-release-npm-required.result == 'success' }}
     runs-on: ${{ needs.relay-release-npm-required.outputs.runner }}
     timeout-minutes: 5
@@ -1492,7 +1246,6 @@ jobs:
             ${{ needs.release-oci-build-mcp.result }}
             ${{ needs.release-hobo-cli.result }}
             ${{ needs.release-hobo-integration.result }}
-            ${{ needs.release-main-train-gate.outputs.run == 'true' && 'success' || needs.release-contract.result }}
         run: |
           if [ "${NPM_RESULT:-}" = "success" ]; then
             echo "SDK publication succeeded"
@@ -1500,7 +1253,7 @@ jobs:
           fi
           read -r -a results <<< "${PREREQUISITES:-}"
           met=true
-          [ "${#results[@]}" -eq 8 ] || met=false
+          [ "${#results[@]}" -eq 7 ] || met=false
           for result in "${results[@]}"; do [ "$result" = "success" ] || met=false; done
           if [ "${NPM_RESULT:-}" = "skipped" ] && [ "$met" = true ] && [ "${SDK_TAG:-}" = "false" ]; then
             msg="npm publication is switched off (repository variable HOBO_NPM_PUBLISH is not 'true'): this release ships without npm packages."
@@ -1525,7 +1278,7 @@ jobs:
       (
         (github.event_name == 'workflow_run' &&
           github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'push') ||
+          github.event.workflow_run.event == 'schedule') ||
         (github.event_name == 'workflow_dispatch' && inputs.publish_pages &&
           github.ref == 'refs/heads/main')
       )
