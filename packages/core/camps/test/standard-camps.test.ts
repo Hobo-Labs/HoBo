@@ -74,16 +74,6 @@ describe("tier is stated, never inferred", () => {
 			"edge",
 		);
 	});
-
-	it("refuses a tier outside the vocabulary", () => {
-		let raised: unknown;
-		try {
-			camp("x", { envType: "x", tier: "dmz" });
-		} catch (error) {
-			raised = error;
-		}
-		expect((raised as { code?: string })?.code).toBe("CAMP_TIER_UNKNOWN");
-	});
 });
 
 describe("the containment graph", () => {

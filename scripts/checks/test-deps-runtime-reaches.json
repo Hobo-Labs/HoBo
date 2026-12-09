@@ -315,6 +315,35 @@
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds an asynchronous storage and queue component using WIT tools and sources reached through a computed path"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-kv-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-bucket-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-storage-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts",
+			"needs": [
+				"@hobo/iac-alchemy#build",
+				"@hobo/runtime-wit#build"
+			],
+			"why": "loads worker boundary sources and component tooling through computed workspace paths"
 		}
 	]
 }

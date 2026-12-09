@@ -1,10 +1,10 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import { createSecretlessStackSecrets } from "@hobo/iac-alchemy/environments";
 import { createAlchemyTestHarness } from "@hobo/iac-alchemy/test-harness";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createRelayVercelClient } from "../deploy/alchemy-client.js";
 import {
 	RELAY_STACK,
@@ -105,6 +105,16 @@ const source = (_cwd: string, commit: string): PinnedGitSource => ({
 });
 
 describe("relay Alchemy stack", () => {
+	function isolatedAlchemyHome(): string {
+		const directory = mkdtempSync(join(tmpdir(), "relay-alchemy-"));
+		vi.stubEnv("ALCHEMY_HOME", join(directory, "alchemy"));
+		onTestFinished(() => {
+			vi.unstubAllEnvs();
+			rmSync(directory, { recursive: true, force: true });
+		});
+		return directory;
+	}
+
 	it("maps production stages to the production target and all others to preview", () => {
 		expect(relayTargetForStage("production")).toBe("production");
 		expect(relayTargetForStage("prod")).toBe("production");
@@ -117,7 +127,7 @@ describe("relay Alchemy stack", () => {
 		const harness = createAlchemyTestHarness({
 			providers: relayAlchemyProviders({
 				cwd: "/repository",
-				home: mkdtempSync(join(tmpdir(), "relay-alchemy-")),
+				home: isolatedAlchemyHome(),
 				open: opener({
 					cd: { HOBO_CD_VERCEL_TOKEN: TOKEN },
 					ci: { [BINDING_ENTRY]: bindingText(TEAM) },
@@ -157,6 +167,7 @@ describe("relay Alchemy stack", () => {
 		const harness = createAlchemyTestHarness({
 			providers: relayAlchemyProviders({
 				cwd: "/repository",
+				home: isolatedAlchemyHome(),
 				open: opener({
 					cd: { HOBO_CD_VERCEL_TOKEN: TOKEN },
 					ci: { [BINDING_ENTRY]: bindingText(TEAM) },

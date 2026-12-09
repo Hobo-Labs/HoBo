@@ -86,6 +86,7 @@ const allowedEnabled = new Set([
 	"ci-deps-publish.yml",
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
+	"fuzz-nightly.yml",
 	"pricing-ci.yml",
 	"relay-deploy.yml",
 	"release-hobo.yml",
@@ -1023,7 +1024,16 @@ function relayOnly(file: string): boolean {
 	);
 }
 
-function allowedRelayRequest(file: string, request: string): boolean {
+export const DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE: ReadonlySet<string> =
+	new Set(["hobo-ci.yml:relay-ci-runner-image"]);
+
+function allowedRelayRequest(
+	file: string,
+	id: string,
+	request: string,
+): boolean {
+	if (DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE.has(`${file}:${id}`))
+		return request === "github: ubuntu-latest";
 	if (relayOnly(file)) return request === "";
 	return (
 		request === "" ||
@@ -1058,7 +1068,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				!RELAY_USES.test(asText(job.uses) ?? "") ||
 				permissions === undefined ||
 				Object.keys(permissions).length > 0 ||
-				!allowedRelayRequest(file, request) ||
+				!allowedRelayRequest(file, id, request) ||
 				needsList(job.needs).join(",") !==
 					needsList(target.needs)
 						.filter((need) => need !== id)
