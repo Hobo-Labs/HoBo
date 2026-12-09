@@ -274,6 +274,14 @@ The host must independently verify the scope and liability of its estimate.
 The host persists the request ID and reuses it for retries of the same
 operation. Reconcile an uncertain route and any issued admission before
 attempting another provider effect.
+When passing a reviewed selection to `applyWithAdmission`, set `kind: "priced"`
+alongside its target, inventory, model, and quote hashes. An explicitly
+unpriced selection uses `kind: "unpriced"` with its target and inventory hash.
+An expectation without a kind is rejected before admission.
+The bounded `IacFinancialExpectation` model checks the mode, reviewed identity,
+and authorization invariants when the supplied selection or current pricing
+changes. Its identity abstracts the target and digest fields together; it does
+not prove the implementation or validate external policy evidence.
 Destroy has its own price scenario; an apply quote is not assumed to cover it.
 To use an unpriced target, omit the pricing models and configure the broker's
 explicit unpriced policy and exposure authority. Admission otherwise refuses

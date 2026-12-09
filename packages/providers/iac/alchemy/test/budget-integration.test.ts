@@ -316,6 +316,7 @@ describe("external Alchemy pricing with the HoBo budget authority", () => {
 			if (!selected) throw new Error("ranking missing");
 			const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 			const result = await f.provider.applyWithAdmission(program, "request-1", {
+				kind: "priced",
 				targetId,
 				inventoryHash,
 				modelHash,
