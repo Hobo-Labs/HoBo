@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
-import { describe, it } from "node:test";
+import { describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BUILD_RESERVE_MB,
@@ -87,10 +87,7 @@ describe("parallel workspace shards", () => {
 			undefined,
 		);
 	});
-	it("runs both native Turbo shards after one build, with independent scratch and no stale result replay", {
-		skip: availableParallelism() < 2,
-		timeout: 60_000,
-	}, (context) => {
+	const runNativeShards = (workers: number, context: TestContext) => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-native-shards-"));
 		context.after(() => rmSync(directory, { recursive: true, force: true }));
 		const cwd = join(directory, "workspace");
@@ -113,12 +110,16 @@ describe("parallel workspace shards", () => {
 			PATH: `${toolPath}${delimiter}${process.env.PATH}`,
 			HOBO_TURBO_INVOKER: "pnpm",
 			HOBO_TURBO_USE_AFFECTED: "0",
-			HOBO_TEST_MAX_WORKERS: "2",
+			HOBO_TEST_MAX_WORKERS: String(workers),
 			LANE_TMP: scratch,
 			TMPDIR: scratch,
 			npm_config_store_dir: join(directory, "store"),
 		};
-		const run = (command: string, args: string[], fixtureMode = "test") =>
+		const run = (
+			command: string,
+			args: string[],
+			fixtureMode = workers === 1 ? "serial" : "parallel",
+		) =>
 			spawnSync(command, args, {
 				cwd,
 				env: { ...env, FIXTURE_MODE: fixtureMode },
@@ -233,8 +234,10 @@ assert.equal(process.env.XDG_CONFIG_HOME, join(scratch, "config"));
 for (let dir = scratch; dir !== dirname(dir); dir = dirname(dir)) assert.ok(!existsSync(join(dir, ".git")), dir);
 assert.equal(spawnSync("git", ["-C", scratch, "rev-parse", "--git-dir"]).status, 128);
 appendFileSync("../../${app}.fixture-log", scratch + "\\n");
-for (let i = 0; i < 200 && !existsSync("../../${other}.fixture-log"); i++) await setTimeout(25);
-assert.notEqual(readFileSync("../../${other}.fixture-log", "utf8").trim(), scratch);
+if (process.env.FIXTURE_MODE === "parallel") {
+  for (let i = 0; i < 200 && !existsSync("../../${other}.fixture-log"); i++) await setTimeout(25);
+  assert.notEqual(readFileSync("../../${other}.fixture-log", "utf8").trim(), scratch);
+}
 `,
 			);
 		}
@@ -296,9 +299,10 @@ assert.notEqual(readFileSync("../../${other}.fixture-log", "utf8").trim(), scrat
 		const shards = run(process.execPath, command);
 		succeeded(shards);
 		assert.equal(readFileSync(graphCalls, "utf8"), "whole graph\n");
-		assert.match(
-			shards.stdout,
-			/Running 2 workspace shards with 2 concurrent workers/u,
+		assert.ok(
+			shards.stdout.includes(
+				`Running 2 workspace shards with ${workers} concurrent workers`,
+			),
 		);
 		assert.equal(
 			readFileSync(join(cwd, "build.fixture-log"), "utf8"),
@@ -318,7 +322,16 @@ assert.notEqual(readFileSync("../../${other}.fixture-log", "utf8").trim(), scrat
 		);
 		assert.equal(readFileSync(join(cwd, "a.fixture-log"), "utf8"), `${a}\n`);
 		assert.equal(readFileSync(join(cwd, "b.fixture-log"), "utf8"), `${b}\n`);
-	});
+	};
+	for (const workers of [1, 2])
+		it(
+			`runs both native Turbo shards from one build with ${workers} worker(s) and isolated scratch`,
+			{
+				skip: availableParallelism() < workers,
+				timeout: 60_000,
+			},
+			(context) => runNativeShards(workers, context),
+		);
 });
 
 const manifest = (name: string, test: string, extra = {}) =>
