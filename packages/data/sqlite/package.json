@@ -33,7 +33,8 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.atomic-document-tests.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
+		"pretest": "node --experimental-strip-types test/ensure-built.mts",
+		"pretest:unit": "node --experimental-strip-types test/ensure-built.mts",
 		"test": "vitest run --config ../../../vitest.config.ts test/",
 		"test:unit": "vitest run --config ../../../vitest.config.ts test/"
 	}

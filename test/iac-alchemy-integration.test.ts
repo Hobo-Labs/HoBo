@@ -506,6 +506,7 @@ function setup(
 		composite: {
 			proofRef: "host:fixture-attestation",
 			environmentDigest: `sha256:${"e".repeat(64)}`,
+			mutableResourceTypes: ["Demo.Widget", "RivetCloud.RunnerPool"],
 			sourceRequirements: [],
 			verifyEnvironment: (input: AlchemyCompositeEnvironment) =>
 				input.tenantId === "tenant-a" &&

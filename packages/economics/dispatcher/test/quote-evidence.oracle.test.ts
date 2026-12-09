@@ -137,7 +137,7 @@ oracleProperty({
 		statement:
 			"Automatic dispatch admits a quote only with complete state, explicit eligibility, an exact incremental bill, and comparable monetary waste with a current expiry. A missing or invalid ranking input yields no admission evidence.",
 		authority:
-			"docs/design/provider-pricing-commercial-terms.md §§6.4, 7.4, 10.8–10.11 and packages/pricing/data-models/pricing.cue",
+			"https://linear.app/quickdeploy-ai/document/provider-pricing-and-commercial-terms-archived-design-ca423c46cc0b §§6.4, 7.4, 10.8–10.11 and packages/economics/pricing/data-models/pricing.cue",
 		limits:
 			"The current rating engine produces monetary spend commitments. The driver varies one field on the real pricing result at the typed package boundary.",
 	},

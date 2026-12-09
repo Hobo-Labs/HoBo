@@ -98,19 +98,23 @@ process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--
 
 	it("refuses a project with no devenv configuration", () => {
 		const result = runLauncher();
+		expect(result.error).toBeUndefined();
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain("no devenv.nix");
-	});
+	}, 60_000);
 
 	it("refuses a configured project with no devenv executable", () => {
 		configure();
 		const result = runLauncher();
+		expect(result.error).toBeUndefined();
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain("devenv was not found on PATH");
-	});
+	}, 60_000);
 
 	it("prints help without entering devenv", () => {
-		expect(run("--help", "--devenv").status).toBe(0);
+		const help = run("--help", "--devenv");
+		expect(help.error).toBeUndefined();
+		expect(help.status).toBe(0);
 	}, 60_000);
 
 	it("does not start a shell when the caller opts out", () => {
