@@ -15,6 +15,17 @@ const cases=[
   ['RollbackRequestSnapshot', ['CheckSnapshot'], [
     ['CheckSnapshot','EffectMatchesAuthorization'],
   ]],
+  ['PromotionVerificationReuse',
+    ['CheckIdentity','CheckPolicy','CheckObservation','CheckFreshness','CheckHook','CheckPass'],
+    [
+      ['CheckIdentity','ReuseRequiresPassingCurrentEvidence'],
+      ['CheckPolicy','ReuseRequiresPassingCurrentEvidence'],
+      ['CheckObservation','ReuseRequiresPassingCurrentEvidence'],
+      ['CheckFreshness','ReuseRequiresPassingCurrentEvidence'],
+      ['CheckHook','ReuseRequiresPassingCurrentEvidence'],
+      ['CheckPass','ReuseRequiresPassingCurrentEvidence'],
+    ],
+  ],
 ] as const;
 try {
   for(const [model,names,mutations] of cases) {

@@ -14,9 +14,11 @@ import {
 import { ciQueueDeadlineOpen } from "@hobo/ci-core/store";
 import { z } from "zod";
 import { runnerDownloadFor } from "../bootstrap.js";
+import { INTERNAL_EVENTS, PULL_REQUEST_EVENTS } from "../fleet-work/origin.js";
 import {
 	type GithubTransport,
 	getJob,
+	getRun,
 	listRunWorkflowJobs,
 } from "../github.js";
 import { heldRoutingOptions } from "../held-routing.js";
@@ -409,10 +411,14 @@ export function createIsolatedContainerController(options: {
 	uncertainWithoutContainerRecoveryMs?: number;
 	/** Max job containers alive at once on this host (default 1: the old serial behaviour). */
 	slots?: number;
-	/** Shared volumes mounted into every job container (pnpm store). */
-	volumes?: readonly Readonly<{ source: string; target: string }>[];
-	/** Extra non-secret env for job containers (e.g. npm_config_store_dir). */
+	volumes?: readonly Readonly<{
+		source: string;
+		target: string;
+		readonly?: boolean;
+	}>[];
 	containerEnv?: Readonly<Record<string, string>>;
+	trustedContainerEnv?: Readonly<Record<string, string>>;
+	hostDockerAllowed?: () => boolean;
 	workRoot?: string;
 	workFs?: WorkerStorageFileSystem;
 	storageAdmission?: WorkerStorageAdmission;
@@ -625,6 +631,32 @@ export function createIsolatedContainerController(options: {
 			env: { HOBO_CI_GIT_MIRROR: path },
 		};
 	};
+	const trustsReservedRun = async (lease: Lease): Promise<boolean> => {
+		if (lease.actualJobId > 0 && lease.actualJobId !== lease.jobId)
+			return false;
+		try {
+			const run = await getRun(
+				options.github,
+				lease.installationId,
+				lease.repository,
+				lease.originalRunId,
+			);
+			return (
+				run.id === lease.originalRunId &&
+				run.run_attempt === lease.runAttempt &&
+				run.repository.id === lease.repositoryId &&
+				run.head_repository?.id === lease.repositoryId &&
+				(INTERNAL_EVENTS.includes(run.event) ||
+					PULL_REQUEST_EVENTS.includes(run.event))
+			);
+		} catch {
+			return false;
+		}
+	};
+	const needsHostResources = () =>
+		options.hostDockerAllowed?.() === true ||
+		(options.volumes ?? []).some((volume) => volume.readonly !== true) ||
+		Object.keys(options.trustedContainerEnv ?? {}).length > 0;
 	const containerSpec = (
 		name: string,
 		timeoutMs: number,
@@ -633,6 +665,7 @@ export function createIsolatedContainerController(options: {
 		rank: number,
 		jobDirectory?: string,
 		repository?: string,
+		trustedRun = false,
 	) => {
 		const memory = computeJobMemoryConfig({
 			limitMb: memoryMb,
@@ -641,6 +674,7 @@ export function createIsolatedContainerController(options: {
 		const mirror = gitMirrorMount(repository);
 		const env: JobContainerEnvironment = {
 			...options.containerEnv,
+			...(trustedRun ? options.trustedContainerEnv : undefined),
 			...mirror.env,
 			HOBO_CI_JOB_MEMORY_MB: String(memoryMb),
 			NODE_OPTIONS: `--max-old-space-size=${memory.heapMb}`,
@@ -655,10 +689,13 @@ export function createIsolatedContainerController(options: {
 			image: selection.image,
 			timeoutMs: capIsolatedContainerTimeoutMs(timeoutMs),
 			runAsUser: "1000:1000",
+			allowHostDocker: trustedRun,
 			memoryMb,
 			...containerResourceWeightsForRank(rank),
 			volumes: [
-				...(options.volumes ?? []),
+				...(options.volumes ?? []).filter(
+					(volume) => trustedRun || volume.readonly === true,
+				),
 				...mirror.volumes,
 				...(jobDirectory
 					? [{ source: jobDirectory, target: WORK_TARGET }]
@@ -1425,11 +1462,14 @@ export function createIsolatedContainerController(options: {
 						}
 					}
 					assertQueueDeadline(planned, now());
+					const trustedRun = await trustsReservedRun(planned);
+					assertQueueDeadline(planned, now());
 					stage = "create";
 					const spare = warm?.memoryMb === memoryMb ? warm : undefined;
 					const mirrorPath =
 						gitMirrorMount(planned.repository).env.HOBO_CI_GIT_MIRROR ?? "";
 					const spareMatches =
+						(!trustedRun || !needsHostResources()) &&
 						spare?.selection.image === selection.image &&
 						spare.selection.depsKey === selection.depsKey &&
 						spare.mirrorPath === mirrorPath;
@@ -1460,6 +1500,7 @@ export function createIsolatedContainerController(options: {
 								rank,
 								directory,
 								planned.repository,
+								trustedRun,
 							),
 						);
 						if (handle.name !== name)

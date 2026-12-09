@@ -3,15 +3,16 @@ package ci
 import "list"
 
 #RunnerStepKey: string & =~"^[a-z0-9][a-z0-9_-]{0,79}$"
+
 // A `runs-on` label: one label, never a comma-separated list.
-#RunnerLabel: string & =~"^[A-Za-z0-9][A-Za-z0-9_.:=/@+-]{0,199}$"
-#ConcreteRunnerLabel: #RunnerLabel & != "auto"
+#RunnerLabel:         string & =~"^[A-Za-z0-9][A-Za-z0-9_.:=/@+-]{0,199}$"
+#ConcreteRunnerLabel: #RunnerLabel & !="auto"
 
 #RunnerOrderStep: {key: "fleet" | "machine"} | {
- key: #RunnerStepKey & !="fleet" & !="machine"
- minutesLimitPercent?: int & >=1 & <=100
- spendLimitUsd?: int & >=1 & <=100000
- if minutesLimitPercent != _|_ {spendLimitUsd?: _|_}
+	key:                  #RunnerStepKey & !="fleet" & !="machine"
+	minutesLimitPercent?: int & >=1 & <=100
+	spendLimitUsd?:       int & >=1 & <=100000
+	if minutesLimitPercent != _|_ {spendLimitUsd?: _|_}
 }
 
 #RunnerRetryPolicy: {enabled?: bool, runner: "any" | "same" | "other", max: 1 | 2}
@@ -53,6 +54,7 @@ import "list"
 }
 
 #RunnerRouteRecord: #RunnerOrder | #RunnerRouteRequest | #RunnerRouteDecision
+
 // Fixtures under fixtures/runner_route are runner-route records; the
 // package-wide fixtures are #Ci records and are vetted against this definition
 // too.
