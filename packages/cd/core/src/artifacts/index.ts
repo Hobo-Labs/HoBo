@@ -23,6 +23,15 @@ export {
 	stringAt,
 } from "./json.js";
 export {
+	lookupOfflinePackageSubject,
+	type OfflinePackageClosureEntry,
+	type OfflinePackageClosureManifest,
+	type OfflinePackageClosureRequest,
+	type OfflinePackageKind,
+	type OfflinePackageSubject,
+	readOfflinePackageClosure,
+} from "./offline-closure.js";
+export {
 	ARTIFACT_REASON,
 	type ArtifactReasonCode,
 	ArtifactStoreError,

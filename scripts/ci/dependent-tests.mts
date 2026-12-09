@@ -315,28 +315,58 @@ export function shardTestPlan(
 	graph: TestGraph = turboTestGraph,
 	repo?: Repo,
 ): TestPlan {
+	const [shard] = shardTestPlans(
+		plan,
+		workspaces,
+		[index],
+		count,
+		durations,
+		graph,
+		repo,
+	);
+	if (!shard) throw new Error("invalid workspace test shard");
+	return shard;
+}
+
+function shardTestPlans(
+	plan: TestPlan,
+	workspaces: readonly Workspace[],
+	indexes: readonly number[],
+	count: number,
+	durations: WorkspaceDurationTable,
+	graph: TestGraph,
+	repo?: Repo,
+): TestPlan[] {
 	if (
-		!Number.isSafeInteger(index) ||
 		!Number.isSafeInteger(count) ||
 		count < 1 ||
 		count > 64 ||
-		index < 0 ||
-		index >= count
+		indexes.some(
+			(index) => !Number.isSafeInteger(index) || index < 0 || index >= count,
+		)
 	)
 		throw new Error("invalid workspace test shard");
 	const dirs = testWorkspaceUnits(plan, workspaces, graph);
 	const units = expandShardUnits(plan, dirs, durations, repo);
-	const weightFor = (unit: string) =>
-		shardUnitSeconds(plan, unit, repo, durations);
-	const selectedPart = partitionUnitsByWeight(
+	const weights = new Map(
+		units.map((unit) => [unit, shardUnitSeconds(plan, unit, repo, durations)]),
+	);
+	const parts = partitionUnitsByWeight(
 		units,
 		durations,
 		count,
-		weightFor,
-	)[index];
-	if (selectedPart === undefined)
-		throw new Error("invalid workspace test shard");
-	const selected: readonly string[] = selectedPart;
+		(unit) => weights.get(unit) ?? durations.defaultSeconds,
+	);
+	return indexes.map((index) =>
+		selectTestShard(plan, dirs, parts[index] ?? []),
+	);
+}
+
+function selectTestShard(
+	plan: TestPlan,
+	dirs: readonly string[],
+	selected: readonly string[],
+): TestPlan {
 	const sliced = new Map<string, { count: number; indexes: number[] }>();
 	const selectedDirs = new Set<string>();
 	for (const unit of selected) {
@@ -1674,28 +1704,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			planShards
 		)
 			throw new Error("invalid workspace shard batch");
-		if (plan.mode === "all") {
-			const tests = turboTestGraph([]).filter((task) => task.task === "test");
-			const workspaceDirs = new Set(repo.workspaces.map((ws) => ws.dir));
-			if (
-				tests.length === 0 ||
-				tests.some((task) => !workspaceDirs.has(task.directory))
-			)
-				throw new Error(
-					"repo-wide test graph includes an undiscovered workspace",
-				);
-		}
-		const durations = loadWorkspaceDurations();
-		const plans = shards.map((index) =>
-			shardTestPlan(
-				plan,
-				repo.workspaces,
-				index,
-				count,
-				durations,
-				turboTestGraph,
-				repo,
-			),
+		const plans = shardTestPlans(
+			plan,
+			repo.workspaces,
+			shards,
+			count,
+			loadWorkspaceDurations(),
+			turboTestGraph,
+			repo,
 		);
 		process.exitCode = await runWorkspaceShards(plans, shards, count);
 	}
@@ -1736,17 +1752,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	if (shardArgs.length === 1) {
 		const match = /^--shard=(\d+)\/(\d+)$/u.exec(shardArgs[0] ?? "");
 		if (!match) throw new Error("invalid workspace test shard");
-		if (plan.mode === "all") {
-			const workspaceDirs = new Set(repo.workspaces.map((ws) => ws.dir));
-			const tests = turboTestGraph([]).filter((task) => task.task === "test");
-			if (
-				tests.length === 0 ||
-				tests.some((task) => !workspaceDirs.has(task.directory))
-			)
-				throw new Error(
-					"repo-wide test graph includes an undiscovered workspace",
-				);
-		}
 		plan = shardTestPlan(
 			plan,
 			repo.workspaces,

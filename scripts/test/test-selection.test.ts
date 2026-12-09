@@ -140,6 +140,37 @@ describe("test selection", () => {
 		assert.deepEqual(plan.units[0]?.files, ["test/uses-lib.test.ts"]);
 	});
 
+	it("runs the dedicated config once and retains tests that import its shared suite list", () => {
+		const config = "vitest.release-integration.config.ts";
+		const list = "test/support/releases.ts";
+		const dedicated = "test/slow.integration.test.ts";
+		const ordinary = "test/uses-lib.test.ts";
+		const workspace = {
+			...app,
+			ownConfigs: new Map([[config, [dedicated]]]),
+			ownedConfigInputs: new Map([
+				[config, [config]],
+				[list, [config]],
+			]),
+		};
+		const plan = planTestSelection(
+			input(
+				[modified(`apps/app/${config}`), modified(`apps/app/${list}`)],
+				{ [`apps/app/${list}`]: [`apps/app/${ordinary}`] },
+				{ workspaces: [workspace, rootWorkspace] },
+			),
+		);
+		assert.equal(plan.mode, "selected");
+		if (plan.mode !== "selected") return;
+		assert.deepEqual(
+			plan.units.map(({ files, whole, config }) => ({ files, whole, config })),
+			[
+				{ files: [ordinary], whole: false, config: undefined },
+				{ files: [dedicated], whole: false, config },
+			],
+		);
+	});
+
 	it("runs a whole suite when a non-code input of the workspace changes", () => {
 		const plan = planTestSelection(
 			input([modified("packages/core/lib/data-models/record.cue")]),
