@@ -1,5 +1,11 @@
 /** @module Interface hobo:scheduler/scheduler@0.1.0 **/
+/**
+ * @throws {SchedulerError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+ */
 export function every(spec: EverySpec): ScheduleRef;
+/**
+ * @throws {SchedulerError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+ */
 export function cron(expr: string): ScheduleRef;
 /**
  * # Variants
@@ -8,7 +14,7 @@ export function cron(expr: string): ScheduleRef;
  *
  * ## `"provider-error"`
  */
-export type SchedulerErrorCode = 'invalid-argument' | 'provider-error';
+export type SchedulerErrorCode = "invalid-argument" | "provider-error";
 export interface SchedulerError {
   code: SchedulerErrorCode,
   message?: string,

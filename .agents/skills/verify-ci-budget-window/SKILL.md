@@ -23,7 +23,7 @@ description: Verify CI shared-budget reservation and claim timing at fixed-windo
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-budget-window
 ```
 
-The command runs the CI shared-budget tests, tla-next (through `scripts/lib/model-check.mts`, with no JVM), and Z3 4.15.4. To exercise PostgreSQL cases, set `HOBO_TEST_POSTGRES_URL` to an isolated test database. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline runs. Python, Node, Vitest, fast-check, and workspace dependencies are required. Use `/statechart` with `models/view.mts` or `models/reserve-view.mts` to regenerate the projections.
+The command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM), the race counterexamples, and Z3 4.15.4. The CI shared-budget tests and the pre-job hook tests are package tests, and workspace-tests runs them. To exercise their PostgreSQL cases, set `HOBO_TEST_POSTGRES_URL` to an isolated test database. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline runs. Python, Node, Vitest, fast-check, and workspace dependencies are required. Use `/statechart` with `models/view.mts` or `models/reserve-view.mts` to regenerate the projections.
 
 ## Scope and evidence
 

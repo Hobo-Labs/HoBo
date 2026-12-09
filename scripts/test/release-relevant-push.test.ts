@@ -8,9 +8,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { loadLanes } from "../ci/ci-lanes.mts";
-import { gitEnvironment, LOCAL_REPO_ENV } from "../lib/pins-git-core.ts";
 import {
 	anyPathMatchesReleaseHoboFilters,
 	loadReleasePathFilters,
@@ -22,17 +21,27 @@ import {
 } from "../release/check-release-relevant-push.mts";
 
 const repos: string[] = [];
-beforeEach(() => {
-	const detached = gitEnvironment();
-	for (const name of LOCAL_REPO_ENV)
-		if (process.env[name] !== undefined && detached[name] === undefined)
-			vi.stubEnv(name, undefined);
-});
 afterEach(() => {
-	vi.unstubAllEnvs();
 	for (const dir of repos.splice(0))
 		rmSync(dir, { recursive: true, force: true });
 });
+
+function gitEnv(): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = { ...process.env };
+	for (const name of [
+		"GIT_DIR",
+		"GIT_WORK_TREE",
+		"GIT_INDEX_FILE",
+		"GIT_COMMON_DIR",
+		"GIT_OBJECT_DIRECTORY",
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES",
+		"GIT_NAMESPACE",
+		"GIT_PREFIX",
+		"GIT_QUARANTINE_PATH",
+	])
+		delete env[name];
+	return env;
+}
 
 function repo() {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-release-scope-"));
@@ -43,7 +52,7 @@ function repo() {
 			encoding: "utf8",
 			input,
 			env: {
-				...process.env,
+				...gitEnv(),
 				GIT_CONFIG_GLOBAL: "/dev/null",
 				GIT_CONFIG_NOSYSTEM: "1",
 			},
