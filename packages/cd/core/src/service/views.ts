@@ -28,6 +28,7 @@ import type {
 	FreightId,
 	Outcome,
 } from "../ports.js";
+import { observedDrift } from "../reconcile/drift.js";
 import { serviceRefusal } from "./errors.js";
 import type { CdReadRoute, ConditionFilter, TaintFilter } from "./routes.js";
 import { PROMOTIONS_MAX_LIMIT } from "./routes.js";
@@ -280,6 +281,7 @@ export async function campStatusView(
 		value: {
 			campId: r.campId,
 			current: current && recordJson(SetRecordSchema, current),
+			drift: observedDrift(observation),
 			observation:
 				observation &&
 				recordJson(ReconcileObservationRecordSchema, observation),

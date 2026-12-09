@@ -573,7 +573,8 @@ them, and each of the rest from the built `dist` where TypeScript loading is not
 - `bin-opensesame` keeps `node --import tsx` only for the case about relaunching with the loader.
 - `dev-devenv` exercises missing configuration and missing executable through
   the compiled launcher. Profile arguments, help, opt-out and signal forwarding
-  still exercise the composed CLI.
+  still exercise the composed CLI. The signal test sends SIGINT after the
+  fixture confirms it has installed its signal handler.
 - `ci-runs` passes its no-op `sleep` from the shared harness, and `runtime-requirements` gives the oci
   placement case a ready stub host instead of equipping kubectl, asserting only that it gets past the
   runtime check.

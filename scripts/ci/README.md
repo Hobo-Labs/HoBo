@@ -619,8 +619,13 @@ normal lifecycle-enabled npm installation.
 
 The OCI image input key includes SDK bundling helpers for the SDK image. The CLI
 image key also depends on the SDK image key because CLI staging installs its npm
-artifacts; the MCP image depends on the CLI image. This prevents an unchanged image
-key from hiding a changed SDK artifact while leaving unrelated image keys independent.
+artifacts. The MCP release job requires the verified CLI layout for the current
+revision and version. Its image inherits the CLI filesystem layers and changes
+the OCI metadata and entrypoint. It runs the same live image configuration and
+version checks before handing off the layout for publication. The SDK artifact
+and workspace dependencies are needed when building the CLI image. A cached
+Docker candidate is reusable when its identity is present in the verified
+handoff. The loader checks the identity of newly loaded images before retagging.
 
 SDK artifact staging rewrites mapped `@hobo/*` module specifiers in staged
 JavaScript, declarations and `runtimeModule` defaults to their public npm
