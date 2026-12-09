@@ -1,9 +1,5 @@
 import { createHash } from "node:crypto";
-import type {
-	IacDiff,
-	IacExecutionProvider,
-	JsonObject,
-} from "@hobo/core";
+import type { IacDiff, IacExecutionProvider, JsonObject } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json";
 import type { ResourcePlan } from "../plan-types.js";
 
