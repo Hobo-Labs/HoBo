@@ -482,6 +482,53 @@ describe("release OCI app staging", () => {
 		}
 	});
 
+	it("delegates one SDK prerequisites build and forwards explicit build reuse", () => {
+		const fixture = mkdtempSync(join(tmpdir(), "hobo-release-sdk-stage-"));
+		try {
+			const checkout = join(fixture, "checkout");
+			const release = join(checkout, "scripts/release");
+			mkdirSync(release, { recursive: true });
+			writeFileSync(
+				join(release, "stage-sdk-artifacts.mts"),
+				`import { writeFileSync } from "node:fs";
+writeFileSync(process.argv[2] + ".args", JSON.stringify(process.argv.slice(3)));`,
+			);
+			const bin = join(fixture, "bin");
+			mkdirSync(bin);
+			writeFileSync(join(bin, "pnpm"), "#!/bin/sh\nexit 7\n", { mode: 0o755 });
+			const stagingModule = new URL(
+				"../release/stage-release-oci-app.mts",
+				import.meta.url,
+			).href;
+			for (const skipBuild of [false, true]) {
+				const output = join(fixture, String(skipBuild));
+				const result = spawnSync(
+					process.execPath,
+					[
+						"--no-warnings",
+						"--input-type=module",
+						"-e",
+						`import { stageReleaseOciApp } from ${JSON.stringify(stagingModule)};
+stageReleaseOciApp("hobo-sdk", process.argv[1], { root: process.argv[2], skipBuild: process.argv[3] === "true" });`,
+						output,
+						checkout,
+						String(skipBuild),
+					],
+					{
+						encoding: "utf8",
+						env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+					},
+				);
+				expect(result.status, result.stderr).toBe(0);
+				expect(
+					JSON.parse(readFileSync(join(output, "artifacts.args"), "utf8")),
+				).toEqual(skipBuild ? ["--skip-build"] : []);
+			}
+		} finally {
+			rmSync(fixture, { recursive: true, force: true });
+		}
+	});
+
 	it("allowlists only staged artifacts in each docker context", () => {
 		expect(releaseOciDockerignore(RELEASE_OCI_STAGE_SPECS["hobo-cli"])).toBe(
 			[
