@@ -7,6 +7,12 @@ tags: [hobo, ci, lanes, performance]
 
 # CI lanes
 
+The performance target is under five minutes end to end, including a cold
+single-worker run, and under three minutes for workspace tests. The current
+workflow timeouts and planner budgets describe existing behavior. Performance
+changes preserve required stage checks and report comparable before-and-after
+measurements, including setup, cache state and the critical path.
+
 Every check a pull request or merge group needs is a **lane**: `scripts/ci/lanes/<id>.sh`
 plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gates them.
 
