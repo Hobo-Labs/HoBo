@@ -203,15 +203,19 @@ as for any other HoBo capability.
 enforcement, survival of a workload restart, and refusal of an unauthenticated
 connection.
 
-**Every case is marked `container-runtime`**, including the version checks: those
-binaries live inside the image, so running them is running the image.
-`offlineCases(POSTGRES_CONFORMANCE_CASES)` is therefore empty, and the mandatory
-test lane replays recorded outcomes through
-`createReplayConformanceRunner`. The manifest reports
-`conformance.executedAgainstContainer: false` for exactly this reason: **nothing
-in this repo has started this image**, so the `pass` outcome in the manifest is a
-declared expectation backed by replay fixtures, not observed container evidence.
-Treat it as unverified until the opt-in container lane runs it.
+Every case is marked `container-runtime`. The mandatory test lane replays recorded
+outcomes, so `conformance.executedAgainstContainer` remains false in the shipped
+manifest. To exercise the version, migration tools, wire protocol, SQL, and
+restart cases in a disposable Docker container and volume, run:
+
+```sh
+HOBO_TEST_POSTGRES_OCI=1 pnpm exec vitest run packages/providers/packs/postgres-oci/test/container-conformance.test.ts
+```
+
+On December 8, 2026 this opt-in lane passed against the pinned `linux/amd64`
+digest and removed its container and volume. Full container conformance remains
+unverified. The opt-in runner uses the pack's container spec directly and does
+not exercise Yard scheduling or hosted provider provisioning.
 
 ## Sources
 
