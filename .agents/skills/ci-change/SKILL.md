@@ -5,10 +5,16 @@ description: Use before changing HoBo's GitHub Actions workflows, CI lanes, runn
 
 # Changing CI and landing work
 
-HoBo's CI target is a typical change finishing in at most five routed jobs of
-at most ten minutes each, without dropping any check. A typical change gets
-three: route, one lane bucket, the gate. Every rule below protects that budget
-or the routing engine, which is the product.
+Every CI path has one wall-clock target of **under ten minutes**. Start at the
+triggering run's creation and finish at the last required result. Include
+runner waits, setup, retries and downstream workflow handoffs. Count parallel
+work once. This applies to PRs, merge groups, main, manual runs and each
+scheduled release or promotion from its own trigger. Job timeouts bound failure
+recovery. Measure the complete path to establish whether it met the target.
+
+For cold single-worker runs aim for under five minutes, and for workspace tests
+aim for under three. The 30x goal from the 19m 42s merge-group baseline is
+39.4s. Preserve the checks required for each path.
 
 ## 1. A new or changed check is a lane, not a job
 
@@ -17,7 +23,8 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
 
 - Add `scripts/ci/lanes/<id>.sh` and `<id>.json`, and an optional
   `<id>.scope.sh`. The planner `scripts/ci/ci-lanes.mts` packs lanes first-fit
-  into buckets of at most 480 s (ten minutes less setup), up to 16 buckets.
+  into up to 16 buckets with a default packing target of 480 s of estimated
+  lane work. Fabric collects the planned lanes into one validation job.
 - `<id>.scope.sh` runs with Node and no `node_modules`. It exits 78 when the
   change does not need the lane, and may print `shards=[…]`.
 - A lane script never repeats checkout, preflight, the turbo cache, the pnpm
@@ -28,8 +35,8 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
   checkout, preflight, store restore and install, read through the Actions API.
   Name those runs in `notes`.
 - A lane whose own work passes 480 s is split into shards, never trimmed and
-  never given a longer timeout. Existing examples: state-machine verification
-  ×3, pricing-gate ×3, pricing-models ×2, release-contract ×2.
+  never given a longer timeout. The 480 s planner limit is existing behavior.
+  Include work before and after validation when budgeting the complete path.
 - A lane needing more than read permissions is marked `privileged` and runs
   in the one privileged job; do not widen the standard buckets.
 - Required gates use `!cancelled()`, not `always()`. Otherwise a cancelled run
@@ -110,6 +117,18 @@ for real ones. Known pins:
 
 ## 4. Builds, caches and images
 
+- Reuse a successful shared build across compatible shards and lanes, including
+  one-worker execution. Validate tree, base, trust, runtime and required inputs
+  before reusing a checkpoint. Incomplete, failed, stale or unreadable evidence
+  selects fresh work. A failed build blocks every dependent shard.
+- Keep direct test and configuration readers in impact selection and widen
+  scope when the graph or inputs cannot be read. Check current official docs
+  for native Turbo and test-runner selection before adding custom analysis.
+- Place checks at the stage they protect. Run harness tests, workflow models,
+  proofs and mutation sweeps locally or on demand. Keep release-specific
+  qualification on each production release and aggregate routine production
+  releases on a schedule, with an explicit manual release path.
+
 - One compiler pass: `pnpm run build` runs a single `tsrs -b` over the
   workspace. Never build another package from a package script
   (`pnpm run standards:check` refuses it); turbo owns the graph and the cache.
@@ -153,6 +172,13 @@ Report P0, P50, and P95 when repeated samples are available. Use equivalent
 inputs and execution conditions for a timing delta. Label modeled timings,
 unmeasured results, failures, and timeouts explicitly. A timed-out replay gives
 a lower bound on duration.
+
+Bound each local replay or verification attempt to five minutes and fix the
+bottleneck when it fails. Measure cold execution on one worker as well as warm
+reuse. Model scope, scheduling, stage eligibility and failure paths, then check
+the model against production entry points. Add deterministic regressions for
+observed failures and state the proof's assumptions and limits. Use fake clocks
+where they preserve the behavior being verified.
 
 Fix CI failures in the repository (workflows, lanes, images, preflight), never
 by handing the owner dashboard work, and fix every failure you find, including

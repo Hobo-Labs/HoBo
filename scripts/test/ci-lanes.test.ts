@@ -553,7 +553,7 @@ describe("lane CLI output", () => {
 	});
 });
 
-describe("the ten-minute run limit", () => {
+describe("lane bucket packing", () => {
 	const turboLanes = Array.from({ length: MAX_BUCKETS - 2 }, (_, i) =>
 		lane(`t${i}`, { seconds: 300, turbo: true }),
 	);
@@ -569,7 +569,7 @@ describe("the ten-minute run limit", () => {
 			cpus: 4,
 		});
 
-	it("leaves setup time inside ten minutes", () => {
+	it("uses a default packing target below the end-to-end target", () => {
 		assert.equal(RUN_LIMIT_SECONDS, 600);
 		assert.ok(LANE_BUDGET_SECONDS < RUN_LIMIT_SECONDS);
 	});
@@ -578,6 +578,33 @@ describe("the ten-minute run limit", () => {
 		const result = budgeted(turboLanes);
 		assert.equal(result.buckets.length, MAX_BUCKETS - 2);
 		assert.deepEqual(overBudget(result.buckets, LANE_BUDGET_SECONDS), []);
+	});
+
+	it("compares an oversized lane to the requested packing target", () => {
+		const dir = mkdtempSync(join(tmpdir(), "ci-lanes-budget-"));
+		try {
+			writeFileSync(join(dir, "sample.json"), JSON.stringify(lane("sample")));
+			const result = spawnSync(
+				process.execPath,
+				[
+					fileURLToPath(new URL("../ci/ci-lanes.mts", import.meta.url)),
+					"plan",
+					"--event=pull_request",
+					"--base=",
+					"--target-seconds=45",
+					`--dir=${dir}`,
+				],
+				{ encoding: "utf8" },
+			);
+			assert.equal(result.status, 0, result.stderr);
+			assert.deepEqual(JSON.parse(result.stdout).planned, ["sample"]);
+			assert.match(
+				result.stderr,
+				/60s of lanes, over the 45s bucket packing target/u,
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it("keeps a small change in one bucket", () => {

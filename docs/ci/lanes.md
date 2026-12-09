@@ -7,21 +7,32 @@ tags: [hobo, ci, lanes, performance]
 
 # CI lanes
 
+Every CI path has one end-to-end target of **under ten minutes**. Start the
+clock at creation of the triggering run. Stop when its last required result
+is available, including any required downstream workflow. This covers PRs,
+merge groups, main, dispatches and scheduled promotions. Runner waits, setup,
+retries and reporting consume that same budget. Parallel jobs overlap on the
+clock. For example, two consecutive six-minute jobs take twelve minutes even
+if both succeed. Job timeouts bound failures, and lane estimates size buckets.
+
+Cold single-worker runs have a tighter optimization goal of under five minutes,
+and workspace tests under three. For a CI/CD path with captured delivery
+evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
+Report before-and-after wall times on comparable inputs and cache states.
+
 Every check a pull request or merge group needs is a **lane**: `scripts/ci/lanes/<id>.sh`
 plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gates them.
 
 - **Plan** (`ci-lanes.mts plan`) selects lanes by event, changed paths, reusable evidence when
   supplied, and optional scope scripts. With an unknown base, it plans every eligible lane.
   The planner still groups lanes for callers that use bucket jobs.
-- **Fabric** uses one `PR impact gate` runner, selected by RelayRunner's dashboard order.
+- **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs the lane list in
   that checkout. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
   Its relay requests GitHub-hosted `ubuntu-latest` so reporting can run during third-party pickup failures.
-  Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
-  merge groups retain 40 minutes within their 45-minute queue deadline. Runs 48128680996 and
-  48129601262 reached the previous PR limit while still testing.
-  The longer PR budget does not extend individual lane timeouts or remove any selected checks.
+  Validation jobs have a 90-minute timeout on PRs and 40 minutes on merge groups.
+  The performance target covers the entire path from trigger to required checks in under ten minutes.
   Update the Actions lock when the workflow adds or removes an external action.
   Agent and queue-relay Git subprocesses clear inherited Git repository and index locations
   before operating on their own workspaces, including when invoked from a Git hook.
@@ -45,20 +56,20 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
-- **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
-  fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
-  when any of its lanes fails), then reports its own result under the required check names the
-  lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
-  `artifact signing and install verification`). The legacy developer cold loop context reports skipped while the branch ruleset still lists it. It runs on `!cancelled()`, not `always()`: a run that a newer push cancels skips its gate instead of queuing it on a runner, which would hold the run's concurrency group and leave the newer run pending. `Main full gate (finish)` uses the same guard.
+- **Gate** (the required `PR impact gate`) reports the validation result under the
+  required check names. If the original validation job failed before any step
+  started, Fabric probes the failed job and can route one retry before
+  reporting. Both attempts and the intervening wait share the original clock.
+  The reporting job runs on its relay, uses no repository code, and mirrors
+  the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
+  `Secret scan`, `artifact signing and install verification` and the legacy
+  developer cold-loop context. Its `!cancelled()` guard releases the
+  concurrency group when a newer push cancels the run.
 
-Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the route job plans the lanes, then
-`lanes` (a matrix of buckets sized to the ten-minute budget, one for most changes),
-`lanes-privileged` (only when a lane needs more than read access) and `pr-gate` run, each after
-its relay: three routed jobs for a typical change, more only when the lane time would otherwise pass ten minutes. The sidecar workflows (actions lock, pricing,
-pricing release, ts-autocode release, fleet enrollment, dev environment smoke, examples, the
-release PR checks) keep only their push, tag, schedule and dispatch triggers; their PR checks are
-lanes. The lane jobs use the Turbo cache without the stored Turbo token, like merge groups and
-fork pull requests already did.
+Fabric flattens the planned buckets for PRs and merge groups and executes the
+selected lanes in the validation checkout. The separate reporting job uses its
+own relay. The standalone actions lock, pricing and release workflows keep
+their push, tag, schedule or dispatch triggers as applicable.
 
 Large selected CLI test subsets are divided into Vitest file shards using the estimated subset
 runtime. Every shard receives the same selected file list and a distinct `--shard` index, so the
