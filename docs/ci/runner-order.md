@@ -70,6 +70,12 @@ reason when nothing fits. The cases are scored on the generated [parity scorecar
 7. **Nothing is ranked here.** Cost ranking and budget reservation stay with
    allocation routing. A runner order is a preference; the ledger still
    reserves and settles what the chosen runner costs.
+   An external integration's included-minute and concurrency limits apply across
+   its configured runner labels. The route job sums ledger usage and observed
+   queued or running jobs across those labels, then keeps pickup evidence specific
+   to the label it is considering. Missing ledger coverage for any label makes a
+   metered integration ineligible. These observations are separate from the
+   provider's final invoice.
 8. **Insight reports are pure.** `@hobo/ci-core/insights` computes signals, runner
    and job times, and a failed job's diagnosis from plain run values. The
    diagnosis uses fixed, exported pattern tables; no log text is sent to a
