@@ -904,13 +904,37 @@ bound cache behind one `EphemeralStatePort`.
   commands a month then blocked; Valkey (Aiven free or self-hosted) no
   command cap; Turso 500 million rows read and 10 million written then
   blocked; Blob pay-as-you-go at $0.40 a million simple and $5 a million
-  advanced operations (Pro rates via `@hobo/data-vercel-blob`, not
-  verified for this store) with a cap of zero; `REDIS_URL` no model, so it is
+  advanced operations in the published `iad1` rates, with store billing
+  unverified and no default price cap; `REDIS_URL` has no model, so it is
   only ever a failover target. `HOBO_CI_CACHE_OFFERS_JSON` (`RelayCacheOffers`,
   [`data-models/cache_offers.proto`](data-models/cache_offers.proto),
   constrained by `data-models/cache-offers/cache_offers.cue`) replaces an
   offer per member and sets the caps and marks; an invalid document fails
   start-up naming the key.
+
+Vercel rates checked December 8, 2026 for the offers' declared region, `iad1`:
+
+- Blob charges $0.023 per GB of storage and $0.05 per GB of Blob data transfer
+  alongside the operation rates. Cache-miss reads and metadata calls are
+  simple operations. Uploads and lists are advanced operations. Deletes are
+  free. The cache router only estimates operations. Storage, transfer, and
+  separately billed CDN resources are outside that estimate.
+- Queues charges $0.60 per million API operation units. Sends, receives,
+  deletes, visibility changes, and push notifications count. Message sizes
+  round up in 4 KiB chunks. The relay supplies idempotency keys on its queued
+  sends, which Vercel bills at twice the units for those sends. Push deliveries
+  with max concurrency also use twice the units. Function compute is billed
+  separately. The reference rate card is available in the catalog. The
+  lifecycle offer still treats deployment usage as unverified.
+- Hobby includes 10,000 simple Blob operations, 2,000 advanced operations,
+  1 GB of Blob storage, 10 GB of Blob transfer, and one million Queue API
+  operations. Pro's $20 monthly credit is shared across managed infrastructure.
+  The relay offers do not allocate that credit to either product.
+
+[Vercel iad1 prices](https://vercel.com/docs/pricing/regional-pricing/iad1) ·
+[Blob usage](https://vercel.com/docs/vercel-blob/usage-and-pricing) ·
+[Queues usage](https://vercel.com/docs/queues/pricing) ·
+[Pro monthly credit](https://vercel.com/docs/plans/pro-plan#monthly-credit)
 
 What it costs: with two or more members, each busy instance reads the
 register once a minute on every member (about 43,000 reads a month per

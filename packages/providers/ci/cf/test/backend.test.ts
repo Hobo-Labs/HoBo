@@ -307,6 +307,22 @@ describe("Cloudflare native CI backend", () => {
 		expect(result.status).toBe("failed");
 		expect(result.artifacts).toHaveLength(0);
 	});
+	it("keeps symlinks that stay inside the source", async () => {
+		const workspace = directory();
+		writeFileSync(join(workspace, "target"), "inside");
+		symlinkSync("target", join(workspace, "link"));
+		const native = new NativeContext(workspace);
+		const result = await executePipeline(
+			createCloudflareBackend({
+				context: native.context,
+				terminate: native.terminate,
+				verifyShutdown: native.verifyShutdown,
+			}),
+			pipeline([{ id: "read", argv: ["cat", "link"], cwd: ".", env: {} }], []),
+		);
+		expect(result.status).toBe("succeeded");
+		expect(result.steps[0]?.stdout).toBe("inside");
+	});
 	it("rejects missing envelope fields rather than accepting protobuf defaults", async () => {
 		const context: CiContext = {
 			runner: async () =>

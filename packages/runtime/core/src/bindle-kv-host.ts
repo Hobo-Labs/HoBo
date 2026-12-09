@@ -53,7 +53,7 @@ export interface BindleKvClaim {
 	readonly bindleName: string;
 	readonly applicationName: string;
 	readonly grant: BindleKvGrant;
-	readonly port: AsyncKvPort;
+	readonly port: AsyncKvPort | AsyncKvWitHost;
 	readonly operation: BindleKvOperation;
 	readonly key: string;
 	readonly phase: "dispatch" | "disclose";
@@ -154,6 +154,40 @@ export function createBindleKvScope(
 		readonly timeoutMs: number;
 		readonly verify: (claim: BindleKvClaim) => boolean;
 	},
+): BindleKvScope {
+	return createKvScope(graph, resourceName, port, options, false);
+}
+
+export function createBindleKvScopeFromWit(
+	graph: BindleResourceGraph,
+	resourceName: string,
+	port: AsyncKvWitHost,
+	options: {
+		readonly maxInFlight: number;
+		readonly timeoutMs: number;
+		readonly verify: (claim: BindleKvClaim) => boolean;
+	},
+): BindleKvScope {
+	return createKvScope(graph, resourceName, port, options, true);
+}
+
+export interface BindleKvScope {
+	readonly grant: BindleKvGrant;
+	readonly store: AsyncKvPort;
+	readonly wit: AsyncKvWitHost;
+	readonly revoke: () => void;
+}
+
+function createKvScope(
+	graph: BindleResourceGraph,
+	resourceName: string,
+	port: AsyncKvPort | AsyncKvWitHost,
+	options: {
+		readonly maxInFlight: number;
+		readonly timeoutMs: number;
+		readonly verify: (claim: BindleKvClaim) => boolean;
+	},
+	witPort: boolean,
 ): {
 	readonly grant: BindleKvGrant;
 	readonly store: AsyncKvPort;
@@ -336,9 +370,9 @@ export function createBindleKvScope(
 							finish(failure());
 							return;
 						}
-						const status = own(result, "status");
+						const status = own(result, witPort ? "tag" : "status");
 						if (status === "denied") {
-							const code = own(result, "code");
+							const code = own(result, witPort ? "val" : "code");
 							if (
 								code === "invalid-argument" ||
 								code === "forbidden" ||
@@ -350,7 +384,7 @@ export function createBindleKvScope(
 								return;
 							}
 						} else if (status === "unknown" && operation !== "get") {
-							const metadata = own(result, "operation");
+							const metadata = own(result, witPort ? "val" : "operation");
 							const requestId = own(metadata, "requestId");
 							const fingerprint = own(metadata, "fingerprint");
 							const identity =
@@ -366,18 +400,24 @@ export function createBindleKvScope(
 							finish(unknown(identity));
 							return;
 						} else if (status === "ok") {
+							if (witPort && operation !== "get") {
+								release();
+								finish(Object.freeze({ status: "ok", value: undefined }));
+								return;
+							}
+							const valueKey = witPort ? "val" : "value";
 							const field =
 								typeof result === "object" &&
 								result !== null &&
 								!types.isProxy(result)
-									? getDescriptor(result, "value")
+									? getDescriptor(result, valueKey)
 									: undefined;
 							if (!field || !hasOwn(field, "value") || !field.enumerable) {
 								release();
 								finish(failure());
 								return;
 							}
-							const raw = own(result, "value");
+							const raw = own(result, valueKey);
 							if (raw === undefined) {
 								release();
 								finish(Object.freeze({ status: "ok", value: undefined }));
