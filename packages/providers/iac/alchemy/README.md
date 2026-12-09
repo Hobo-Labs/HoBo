@@ -356,6 +356,14 @@ A zero estimate alone does not establish a zero maximum liability.
 `mapBindleToAlchemy` accepts provider-owned primitive mappers and assesses the
 Bindle's requirements, operations, annotations, dependencies and entrypoints.
 It refuses missing mappings and unbound dependencies.
+During each mapper build, the adapter rejects changes to existing stack
+resources or actions and registrations that bypass its ownership accounting.
+It also rejects concurrent changes by another stack writer during that build;
+hosts must serialize stack mutation. These checks observe completed builds, so
+the host must prevent deferred or transient out-of-band mutations as well.
+The bounded `StackInventory` model checks rejected unreported registrations
+and removal of existing resources, assuming completed changes remain visible;
+it does not prove the mapper or host implementation.
 When two declarations share one Alchemy resource, a mapper can set
 `sharedDependency` to a declared dependency's name and return that dependency's
 exact primary resource. It must return no additional resources, actions or

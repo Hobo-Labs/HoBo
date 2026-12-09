@@ -6,6 +6,7 @@
 	},
 	"include": [
 		"test/sqlite-atomic-queue-store.test.ts",
+		"test/bindle-external-host.test.ts",
 		"test/bindle-topic-grants.test.ts",
 		"test/bindle-kv-async-component.test.ts",
 		"test/bindle-kv-timer.test.ts",

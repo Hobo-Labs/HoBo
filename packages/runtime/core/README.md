@@ -1042,3 +1042,19 @@ callback must verify the intended remote endpoint and caller scope.
 The bounded queue grant model also checks that declared verbs are unique and
 match the actor's permissions, and that lease settlement requires dequeue
 permission. It covers both permission subsets and all supported queue actions.
+
+`createBindleExternalScope` captures the declared external HTTPS endpoints for
+an application's dependency edges. The host keeps the returned scope and gives
+only its `access` capability to application code; captured claims remain on the
+host scope. `access.external(name)` returns `unknown-resource` for an
+undeclared name and `unavailable` when the host verifier denies access, the
+scope is revoked, or authorization cannot be confirmed. Authorization is
+checked on each access; a reentrant check cannot disclose a nested binding.
+The captured endpoint configuration contains no credentials, query strings or
+fragments. The verifier must bind each claim to the intended external service
+and the host's financial inventory. The scope neither checks reachability nor
+admits requests against a budget.
+
+The `verify-bindle-external-scope` model checks host-claim separation and bounded
+authorization, revocation and reentrancy scenarios. It assumes the host verifier's decisions accurately
+represent the intended service and does not prove an external service's state.
