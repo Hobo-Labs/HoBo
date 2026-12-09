@@ -1,4 +1,5 @@
 from z3 import And, If, Int, Ints, Not, Or, Solver, Sum, sat, unsat
+from pathlib import Path
 
 
 def check(name, conditions, expected):
@@ -61,6 +62,44 @@ check("Four workers cannot complete the recorded formal skill workload within 16
       assigned + [load <= 160 for load in loads], unsat)
 check("The recorded formal skill workload admits a 161-second four-worker schedule",
       assigned + [load <= 161 for load in loads], sat)
+
+formal_attempt_5 = {
+    "verify-bindles-runtime-inference": 43,
+    "verify-broker-budget-authority": 140,
+    "verify-broker-quote-admission": 18,
+    "verify-broker-request-estimate": 36,
+    "verify-build-epoch": 23,
+    "verify-cd-fanout": 33,
+    "verify-ci-impact-gate": 92,
+    "verify-ci-pool-routing": 256,
+    "verify-hobo-budget-fallback": 68,
+    "verify-hobo-embedded-camp-binding": 23,
+    "verify-hobo-local-work-binding": 122,
+    "verify-hosting-evidence-time": 40,
+    "verify-promotion-verification": 104,
+    "verify-workflow-replay": 118,
+    "verify-yard-local-hosting": 185,
+}
+repo = Path(__file__).resolve().parents[4]
+priority_file = repo / "scripts/checks/formal-skill-seconds.tsv"
+priority = {name: int(seconds) for name, seconds in
+            (row.split() for row in priority_file.read_text().splitlines())}
+replay_loads = [0] * len(workers)
+for name in sorted(formal_attempt_5, key=lambda name: (-priority.get(name, 0), name)):
+    first_free = replay_loads.index(min(replay_loads))
+    replay_loads[first_free] += formal_attempt_5[name]
+if max(replay_loads) > 331:
+    raise AssertionError(f"Recorded four-worker dispatch exceeded 331 seconds: {replay_loads}")
+
+formal_jobs = sorted(formal_attempt_5.values(), reverse=True)
+formal_assignment = [Int(f"broad_formal_{i}") for i in range(len(formal_jobs))]
+formal_loads = [Sum([If(choice == worker, duration, 0)
+                     for choice, duration in zip(formal_assignment, formal_jobs)]) for worker in workers]
+formal_valid = [And(choice >= 0, choice < len(workers)) for choice in formal_assignment]
+check("No assignment can fit the recorded broad formal workload into 325 seconds on four workers",
+      formal_valid + [load <= 325 for load in formal_loads], unsat)
+check("The recorded broad formal workload admits a 326-second four-worker schedule",
+      formal_valid + [load <= 326 for load in formal_loads], sat)
 
 shards_from_run_48122026310 = [542, 504, 483, 823, 699, 727, 542, 453]
 placements = [Int(f"workspace_worker_{i}") for i in range(len(shards_from_run_48122026310))]

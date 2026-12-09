@@ -108,8 +108,8 @@ repository-wide run. An empty or undiscovered graph fails planning.
 
 Fabric runs state-machine verification once per gate and dispatches individual
 skills to its worker pool. The runner starts longer skills first using
-`scripts/checks/formal-skill-seconds.tsv`, seeded with the measured durations
-from hosted merge-group run `48107154843`. The runner test synchronizes the first two fake skills before checking dispatch order, so process startup delays do not change the result. Skill selection, shard membership,
+`scripts/checks/formal-skill-seconds.tsv`, using observed durations from hosted
+runs `48107154843` and `48163395449` (attempt 4). The runner test synchronizes the first two fake skills before checking dispatch order, so process startup delays do not change the result. Skill selection, shard membership,
 and the report order remain independent of these estimates. Reusable bucket
 callers retain separate shards. Formal checks consume the lane's successful
 shared build for its explicitly listed packages. Direct invocation still runs
