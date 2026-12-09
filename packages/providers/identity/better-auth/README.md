@@ -153,12 +153,10 @@ Read this before assuming what the package does.
   would change who can log in without saying so. Runtime presence is supplied by
   the caller rather than probed, so the check stays pure — this package performs
   no module resolution, filesystem access, or network I/O anywhere.
-- **No schema, no migration, no route mounting is implemented here.** The
-  descriptor *declares* that the bundle needs `hobo:data/relational`,
-  `hobo:secrets`, and `hobo:http`. Provisioning the store, running the ADR-0160
-  gated migrations that create Better Auth's tables, brokering the signing
-  secret, and mounting `${basePath}/*` are all the host's work. This package
-  contributes the declaration, not the mechanism.
+- **The package root declares the bundle ports** `hobo:data/relational`,
+  `hobo:secrets`, and `hobo:http`. The host provisions the database and
+  brokers the signing secret. The Alchemy entry point provides the migration
+  and HTTP routing helpers described below.
 - **The claims vocabulary is Better Auth's, and it is deliberately closed.**
   Thirteen claims are accepted; everything else is refused. An Entra `groups`
   claim or an OAuth `scope` claim is a refusal, not a passthrough. Widening the
@@ -195,4 +193,8 @@ signing (`createHoboBetterAuthLayer`, `fingerprintSigningSecret`), a 5-operation
 (`createHoboBetterAuthHttpApp`: 401 when unauthenticated, 503 when the session
 lookup fails). `readHoboBetterAuthConfig` reads the signing secret, base URL,
 base path, trusted origins and optional GitHub App OAuth client from Effect
-`Config`. The package root does not load Alchemy.
+`Config`. Use the stable HTTPS issuer origin and list exact HTTPS origins for
+production. Better Auth uses secure cookies for HTTPS issuers. Local HTTP
+issuers and their HTTP trusted origins must use loopback hostnames or addresses. Register the GitHub App callback at
+`<issuer-origin><base-path>/callback/github`. The package root does not load
+Alchemy.
