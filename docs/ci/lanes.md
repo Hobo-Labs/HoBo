@@ -17,6 +17,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The job checks out full history, plans lanes from the tested tree, and runs the lane list in
   that checkout. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
+  Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
+  merge groups retain 40 minutes within their 45-minute queue deadline. Runs 48128680996 and
+  48129601262 reached the previous PR limit while still testing.
+  The longer PR budget does not extend individual lane timeouts or remove any selected checks.
   Update the Actions lock when the workflow adds or removes an external action.
   Agent and queue-relay Git subprocesses clear inherited Git repository and index locations
   before operating on their own workspaces, including when invoked from a Git hook.
