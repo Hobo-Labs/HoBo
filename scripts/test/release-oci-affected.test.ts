@@ -46,6 +46,7 @@ describe("release OCI shards", () => {
 					expect(containing[0]?.filter((id) => chain.includes(id))).toEqual(
 						selectedChain,
 					);
+					if (count > 1) expect(shards.at(-1)).toEqual(selectedChain);
 				}
 			}
 		}

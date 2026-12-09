@@ -477,8 +477,13 @@ export function releaseOciShard(
 	const ordered = orderedImageIds(new Set(ids));
 	const units = ordered.filter((id) => !chain.has(id)).map((id) => [id]);
 	const selectedChain = ordered.filter((id) => chain.has(id));
-	if (selectedChain.length > 0) units.push(selectedChain);
-	return units.filter((_, ordinal) => ordinal % count === index).flat();
+	if (selectedChain.length === 0 || count === 1)
+		return units
+			.filter((_, ordinal) => ordinal % count === index)
+			.flat()
+			.concat(selectedChain);
+	if (index === count - 1) return selectedChain;
+	return units.filter((_, ordinal) => ordinal % (count - 1) === index).flat();
 }
 
 export type AffectedImage = { readonly id: string; readonly changed: string[] };

@@ -95,7 +95,7 @@ suite retains full coverage for workspace dependency changes. Package tests with
 custom commands remain unsplit.
 
 The PR release contract checks each selected OCI image against its live contract
-using the pinned runtime or carrier base. The SDK, CLI and MCP stay in the same
+using the pinned runtime or carrier base. The SDK, CLI and MCP use a dedicated
 shard so the build can reuse their prerequisite candidates. The runner-image
 lane controls when the CI worker image itself needs verification.
 
