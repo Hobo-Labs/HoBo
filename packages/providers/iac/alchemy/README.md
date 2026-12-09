@@ -276,11 +276,16 @@ against concurrent mutation throughout the operation.
 verified financial-coverage declaration. A binding can be covered by its owner
 or represented by a separate pricing subject. `coverage-complete` means only
 that the declarations match; it does not mean the subjects are priced or that a
-budget was evaluated. This helper does not add subjects to an Alchemy provider
-plan or change routing. Hosts must not treat its result as financial admission.
+budget was evaluated. Provider plan inspection uses this check for every native
+binding and adds verified separate subjects to the financial plan. Hosts must not
+treat coverage as financial admission.
 The `BindingFinancialCoverage` model uses two binding identities and abstracts
 host verification and quote availability; it does not prove the TypeScript or
-the host's pricing claims.
+the host's pricing claims. `BindingFinancialRecheck` separately models bounded
+admission and explicit unpriced admission, revocation before the final state
+scan, changed plan and subject identities, and a retained hold after an uncertain
+completion. It assumes the host fences authority and state between verification
+and provider start; it does not prove the implementation or host evidence.
 
 For example, a host can supply its own pricing terms for a Rivet resource.
 The `host` values below are application-supplied configuration and verified
@@ -611,6 +616,44 @@ action must have its own target scope, using its Alchemy FQN as `resourceId`
 and `alchemy:action:<action type>` as `resourceType`; its provider account and
 product must cover the action's financial liability. The broker sees those
 scopes alongside resources when assessing and admitting the target.
+
+Every native binding also needs an explicit `bindingFinancialCoverage` host
+authority. Its synchronous `declare` callback receives the owning resource FQN,
+binding ID, planned action and fingerprint of the exact native binding. Return
+`coverage: "included"` only when independently verified pricing for the owner
+covers the binding. Otherwise return `coverage: "separate"` and a subject with
+its own resource ID, provider, account and product. The target must contain
+one exactly matching scope with `resourceType: "alchemy:binding"`. The host's
+`verify` callback independently authenticates the declaration and remains valid
+through provider completion. Unknown, duplicate, mismatched, denied and
+unavailable coverage fail before provider execution with a
+`BINDING_FINANCIAL_*` code. A separate subject without a complete developer
+pricing model remains explicitly unpriced; a coverage declaration is not a
+price or a budget decision.
+
+For example, the binding part of a trusted composite guard can declare a mail
+binding separately, using host-owned evidence:
+
+```ts
+bindingFinancialCoverage: {
+  declare(binding) {
+    if (binding.ownerId !== "worker" || binding.bindingId !== "mail") {
+      throw new Error("unrecognized binding");
+    }
+    return { ...binding, coverage: "separate", subject: mailSubject };
+  },
+  verify(coverage) {
+    return host.verifyBindingCoverage(coverage);
+  },
+},
+```
+
+Here `mailSubject` is the exact `{ resourceId, providerId, providerAccountRef,
+productId }` also supplied in the target scope. Supply a developer pricing
+model covering that subject as well as every other target scope to use bounded
+budget routing. The host must authenticate the fingerprint and coverage against
+independent provider and accounting evidence; simply echoing the observed
+fingerprint does not establish that a price covers it.
 
 The guard is a trusted host boundary, separate from developer pricing models.
 Its `verifyEnvironment` callback must independently authenticate the named
