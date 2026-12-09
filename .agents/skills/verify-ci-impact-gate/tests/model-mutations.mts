@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runModelCheck } from "../../../../scripts/lib/model-check.mts";
 
-const jar = process.env.TLA2TOOLS;
-assert.ok(jar);
 const scratch = mkdtempSync(join(tmpdir(), "hobo-impact-gate-model-"));
 try {
 	const models = {
@@ -71,14 +69,8 @@ try {
 				join(scratch, "Mutant.cfg"),
 				`CONSTANTS ${flags.join("\n")}\nSPECIFICATION Spec\nINVARIANT ${invariant}\nCHECK_DEADLOCK FALSE\n`,
 			);
-			const result = spawnSync(
-				"java",
+			const result = runModelCheck(
 				[
-					"-Xmx512m",
-					"-XX:+UseParallelGC",
-					"-cp",
-					jar,
-					"tlc2.TLC",
 					"-workers",
 					"1",
 					"-metadir",
@@ -87,15 +79,12 @@ try {
 					"Mutant.cfg",
 					filename,
 				],
-				{
-					cwd: scratch,
-					encoding: "utf8",
-				},
+				{ cwd: scratch },
 			);
 			if (result.error) throw result.error;
 			assert.notEqual(result.status, 0);
 			assert.match(
-				result.stdout,
+				`${result.stdout}\n${result.stderr}`,
 				new RegExp(`Invariant ${invariant} is violated`, "u"),
 				`${badFlag} exited ${result.status ?? result.signal}\n${result.stdout}\n${result.stderr}`,
 			);

@@ -10,8 +10,10 @@ merge-group base and accepts checkpoints for complete shared lanes on the same
 tested tree and base tree. Missing evidence keeps the full merge-group plan.
 Shards cover the selected work exactly once.
 
-Run the model and implementation checks from the repository root with the
-pinned TLC and Z3 tools.
+Run the model and implementation checks from the repository root. The runner
+checks models with tla-next through `scripts/lib/model-check.mts`, with no
+JVM, and uses Z3 4.15.4. Set `BUDGET_Z3_PYTHONPATH` to an existing
+`z3-solver==4.15.4.0` installation for offline runs.
 
 ```sh
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
@@ -28,8 +30,8 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
 
 The TLA+ model enumerates three representative inputs, proof and diff
 availability, and one to three shards. It checks coverage, inclusion-minimal
-work, and disjoint complete assignment. Three broken configurations make TLC
-report counterexamples. The implementation check enumerates the same path
+work, and disjoint complete assignment. Three broken configurations make the
+model checker report counterexamples. The implementation check enumerates the same path
 subsets against the TypeScript verifier and compares shard lists from the
 production shell entry point. The Z3 proof checks serial elapsed-time arithmetic
 for arbitrary nonnegative work durations. Time saved must exceed added lookup
