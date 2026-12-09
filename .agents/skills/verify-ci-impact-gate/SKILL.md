@@ -11,7 +11,9 @@ tested tree and base tree. Missing evidence keeps the full merge-group plan.
 Shards cover the selected work exactly once.
 
 Run the model and implementation checks from the repository root with the
-pinned TLC and Z3 tools.
+pinned model-checker and Z3 tools. The model runner uses tla-next with the
+repository's native checker helper. Use the repository's TLC mode to verify
+with the JVM checker.
 
 ```sh
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
@@ -28,7 +30,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
 
 The TLA+ model enumerates three representative inputs, proof and diff
 availability, and one to three shards. It checks coverage, inclusion-minimal
-work, and disjoint complete assignment. Three broken configurations make TLC
+work, and disjoint complete assignment. Three broken configurations make the model checker
 report counterexamples. The implementation check enumerates the same path
 subsets against the TypeScript verifier and compares shard lists from the
 production shell entry point. The Z3 proof checks serial elapsed-time arithmetic
