@@ -12,7 +12,7 @@
 		"build": "node --experimental-strip-types scripts/dev/build-workspace.mts",
 		"build:packages": "pnpm run lint:boundaries && node --experimental-strip-types scripts/dev/build-workspace.mts",
 		"case:check": "node --import tsx scripts/checks/case-collisions.ts",
-		"check:all": "pnpm run source:guard && pnpm run lint:boundaries && pnpm run fleet:vocabulary && pnpm run lint:test-deps && pnpm run architecture:guard:all && pnpm run konsistent && pnpm run lint:docs && pnpm run design:lint && pnpm run skills:mirror-check && pnpm run case:check && pnpm run test:schema && pnpm run test:unit && pnpm run test:behavior && pnpm run ci:parity-scorecard:check && pnpm run test:attestation && pnpm run standards:check && pnpm run licenses:check && pnpm run docs:coverage && pnpm run docs:freshness",
+		"check:all": "pnpm run source:guard && pnpm run tools:doctor && pnpm run lint:boundaries && pnpm run fleet:vocabulary && pnpm run lint:test-deps && pnpm run architecture:guard:all && pnpm run konsistent && pnpm run lint:docs && pnpm run design:lint && pnpm run skills:mirror-check && pnpm run case:check && pnpm run test:schema && pnpm run test:unit && pnpm run test:behavior && pnpm run ci:parity-scorecard:check && pnpm run test:attestation && pnpm run standards:check && pnpm run licenses:check && pnpm run docs:coverage && pnpm run docs:freshness",
 		"verify:full": "pnpm run source:guard && pnpm run install:check && pnpm run actions:lint && pnpm run codegen:check && pnpm run generated:guard && pnpm run lint:boundaries && pnpm run lint:test-deps && pnpm run architecture:guard:all && pnpm run konsistent && pnpm run lint:code && pnpm run lint:slop && pnpm run lint:docs && pnpm run design:lint && pnpm run skills:mirror-check && pnpm run case:check && pnpm run test:schema && pnpm run typecheck && pnpm run build:packages && pnpm run test:unit && pnpm run test:contract && pnpm run test:behavior && pnpm run ci:parity-scorecard:check && pnpm run standards:check && pnpm run licenses:check && pnpm run docs:coverage && pnpm run docs:freshness && pnpm exec turbo run test --concurrency=100%",
 		"verify:extended": "pnpm run verify:full && pnpm run test:coverage && pnpm run test:mutation && pnpm run test:property && pnpm run test:fuzz && pnpm run lint:oracles && pnpm run test:oracles",
 		"check:changed": "node --experimental-strip-types scripts/dev/preflight.mts agent:check",
@@ -75,6 +75,7 @@
 		"staging:cutover": "node --import tsx scripts/ops/staging-cutover-demo.mts",
 		"standards:check": "node --import tsx scripts/checks/technical-standards.ts",
 		"test": "pnpm run test:unit",
+		"tools:doctor": "node --experimental-strip-types --no-warnings scripts/checks/tool-doctors.mts",
 		"test:affected": "turbo run test --affected --continue=never --concurrency=100%",
 		"test:all": "pnpm exec turbo run test --concurrency=100%",
 		"test:attestation": "node --import tsx --test scripts/test/attestation.test.ts scripts/test/verify-attestation.test.ts scripts/test/trusted-route.test.ts scripts/test/attested-jobs.test.ts scripts/test/merge-group-gate.test.ts scripts/test/lint-actions-runner.test.ts scripts/test/draft-pull-request-workflows.test.ts scripts/test/local-attest.test.ts scripts/test/fleet-signoff.test.ts scripts/test/github-pr-target.test.ts scripts/test/github-status-permission.test.ts scripts/test/github-merge-group.test.ts scripts/test/local-merge-group.test.ts",
@@ -95,11 +96,12 @@
 		"test:fuzz": "pnpm --filter @hobo/fuzz run test:fuzz",
 		"test:fuzz:nightly": "pnpm --filter @hobo/fuzz run test:fuzz:nightly",
 		"test:mutation": "pnpm run test:mutation:core && pnpm run test:mutation:scripts",
+		"test:mutation:cd": "stryker run test/mutation/stryker.cd.mts",
 		"test:mutation:core": "pnpm --filter @hobo/core exec stryker run",
 		"test:mutation:scripts": "stryker run test/mutation/stryker.scripts.json",
 		"test:name": "vitest run --no-isolate --passWithNoTests -t",
 		"test:property": "pnpm --filter @hobo/fuzz run test:property",
-		"test:root": "pnpm exec turbo run build --filter=@hobo/bindles --filter=@hobo/economics-broker --filter=@hobo/control-plane --filter=@hobo/economics-dispatcher --output-logs=new-only && node --import tsx scripts/dev/run-tests.ts",
+		"test:root": "pnpm exec turbo run build --filter=@hobo/bindles --filter=@hobo/economics-broker --filter=@hobo/control-plane --filter=@hobo/economics-dispatcher --filter=@hobo/iac-alchemy --output-logs=new-only && node --import tsx scripts/dev/run-tests.ts",
 		"test:schema": "node --import tsx scripts/checks/sdk-contracts.ts && node --import tsx scripts/checks/cue-schemas.ts && node --import tsx tools/schema-tools/src/cli.ts --check && pnpm exec turbo run build --filter=@hobo/core --filter=@hobo/data-cqrs && pnpm --filter @hobo/bindles run test:schema && pnpm --filter @hobo/stage-gate run test:schema",
 		"test:scripts": "node --import tsx scripts/dev/run-tests.ts --category=scripts",
 		"test:smoke": "vitest run --no-isolate --passWithNoTests",
@@ -112,6 +114,7 @@
 		"test:unit:root:2": "node --import tsx scripts/dev/run-tests.ts --category=unit --quiet --final --shard=2/4",
 		"test:unit:root:3": "node --import tsx scripts/dev/run-tests.ts --category=unit --quiet --final --shard=3/4",
 		"test:visual": "node --import tsx scripts/dev/run-tests.ts --category=visual",
+		"test:watch": "node --import tsx scripts/dev/run-changed-tests.mts --watch",
 		"typecheck": "turbo run typecheck --filter \"./packages/**\" --filter \"./apps/*\" --filter \"./tools/*\" --concurrency=100%",
 		"typecheck:root": "tsc -p tsconfig.json",
 		"validate:final": "pnpm run standards:check -- --base=origin/main && pnpm run test:unit",
@@ -145,12 +148,14 @@
 		"@changesets/cli": "^2.31.0",
 		"@cucumber/cucumber": "^13.0.0",
 		"@oxlint/plugins": "1.79.0",
-		"@stryker-mutator/core": "^10.0.0",
-		"@stryker-mutator/vitest-runner": "^10.0.0",
+		"@stryker-mutator/api": "^10.1.1",
+		"@stryker-mutator/core": "^10.1.1",
+		"@stryker-mutator/typescript-checker": "^10.1.1",
+		"@stryker-mutator/vitest-runner": "^10.1.1",
 		"@types/node": "^24.13.2",
 		"@types/pngjs": "^6.0.5",
 		"@typescript/native-preview": "^7.0.0-dev.20260629.1",
-		"@vitest/coverage-v8": "^4.1.10",
+		"@vitest/coverage-v8": "^5.1.2",
 		"konsistent": "1.0.0-beta.1",
 		"nerdbank-gitversioning": "3.10.94",
 		"oxlint": "1.79.0",
@@ -162,7 +167,7 @@
 		"tsx": "^4.23.15",
 		"turbo": "2.11.10",
 		"typescript": "^6.0.3",
-		"vitest": "^4.1.9",
+		"vitest": "^5.1.2",
 		"zod": "^4.1.13",
 		"@tanstack/eslint-plugin-oracles": "0.0.1",
 		"@tanstack/oracles": "^0.0.1",
@@ -185,7 +190,8 @@
 		"react-dom": "^19.2.8",
 		"vue": "^3.5.45",
 		"ws": "8.21.0",
-		"@hobo/cloud-defaults": "workspace:*"
+		"@hobo/cloud-defaults": "workspace:*",
+		"sovra": "0.8.4"
 	},
 	"engines": {
 		"node": ">=22"
@@ -194,13 +200,15 @@
 		"overrides": {
 			"@agentv/core>@github/copilot-sdk": "-",
 			"@agentv/core>@openai/codex-sdk": "-",
+			"@types/node": "24.13.2",
 			"@vercel/node>path-to-regexp": "6.3.0",
 			"@vercel/node>undici": "5.29.0",
 			"@vercel/queue>@vercel/oidc": "3.2.0",
 			"@vercel/remix-builder>path-to-regexp": "6.3.0",
 			"ts-autocode-grounding": "workspace:*",
 			"ts-autocode-rewrite": "workspace:*",
-			"ts-autocode-training": "workspace:*"
+			"ts-autocode-training": "workspace:*",
+			"yaml": "2.9.1"
 		},
 		"supportedArchitectures": {
 			"os": [
@@ -209,6 +217,10 @@
 			"cpu": [
 				"current"
 			]
+		},
+		"patchedDependencies": {
+			"vitest@5.1.2": "patches/vitest@5.1.2.patch",
+			"@stryker-mutator/vitest-runner@10.1.1": "patches/@stryker-mutator__vitest-runner@10.1.1.patch"
 		}
 	},
 	"packageManager": "pnpm@10.33.4"

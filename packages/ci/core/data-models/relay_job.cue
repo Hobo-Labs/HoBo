@@ -56,17 +56,17 @@ import "list"
 #MachineAdvert: {
 	id:        string & !=""
 	accountId: string & !=""
-	name:    string & !=""
-	runsOn:  #RunnerLabel
+	name:      string & !=""
+	runsOn:    #RunnerLabel
 	labels: [...#RunnerLabel] & list.MaxItems(32)
-	os:      "linux" | "macos" | "windows"
-	arch:    "x64" | "arm64" | "arm"
-	slots:   int & >=1 & <=1000
-	busy?:   int & >=0 & <=1000
-	paused?: bool
-	sharing: "only_me" | "anyone"
-	ownerId: string & =~"^[0-9]{1,20}$"
-	ownerLogin: string & !=""
+	os:              "linux" | "macos" | "windows"
+	arch:            "x64" | "arm64" | "arm"
+	slots:           int & >=1 & <=1000
+	busy?:           int & >=0 & <=1000
+	paused?:         bool
+	sharing:         "only_me" | "anyone"
+	ownerId:         string & =~"^[0-9]{1,20}$"
+	ownerLogin:      string & !=""
 	repository?:     string & =~"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"
 	lastSeenMs:      int & >0
 	signerKeyId:     string & !=""
@@ -131,4 +131,4 @@ import "list"
 }
 
 #RelayJobRecord: #RelayJobMessage | #RelayJobAnswer | #RunnerRouteEvent | #MachineAdvert | #ProviderHealthRecord | #RunFact
-#RelayJob: *#RelayJobRecord | #Ci
+#RelayJob:       *#RelayJobRecord | #Ci

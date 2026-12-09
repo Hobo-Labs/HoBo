@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSecretScanner, REDACTED } from "../src/index.js";
+import { createSecretScanner, REDACTED } from "../src/secrets.js";
 
 const SECRET = "s3cr3t-T0ken-value-42";
 
@@ -32,8 +32,7 @@ describe("secret scanner", () => {
 		const redacted = scanner.redact(
 			`{"auth":"Bearer ${SECRET}","again":"${SECRET}"}`,
 		);
-		expect(redacted).not.toContain(SECRET);
-		expect(redacted).toContain(REDACTED);
+		expect(redacted).toBe(`{"auth":"${REDACTED}","again":"${REDACTED}"}`);
 	});
 
 	it("an empty scanner finds nothing", () => {

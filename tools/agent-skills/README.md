@@ -54,3 +54,8 @@ Registry's actors append `registry.BundleImported` facts to the event
 store; materialized views / projections (with snapshots feeding read
 stores) list installed bundles — this package supplies only the parsed
 manifest those flows consume.
+
+The portable plugin mirror check uses the same parser and HoBo-owned
+frontmatter rules as the repository skill gate. The package agent docs
+describe canonical CLI and MCP operations. The website `llms.txt` and
+`llms-full.txt` index public documentation pages.
