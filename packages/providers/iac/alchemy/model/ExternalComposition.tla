@@ -23,6 +23,11 @@ Dispatch == /\ phase = "configured"
             /\ UNCHANGED <<names, types, trusted, verified, requested>>
 Next == Config \/ Dispatch
 Spec == Init /\ [][Next]_vars
+TypeOK == /\ names \in [Slots -> Names] /\ types \in [Slots -> Types]
+          /\ trusted \in [Slots -> BOOLEAN] /\ verified \in [Slots -> BOOLEAN]
+          /\ requested \in Names /\ phase \in {"initial", "configured", "done"}
+          /\ outcome \in {"none", "invalid", "missing", "unverified", "mapped"}
+          /\ selected \in Slots \cup {0}
 ConfigSafe == phase = "configured" \/ outcome \in {"mapped", "missing", "unverified"}
               => /\ names[1] # names[2] /\ types[1] # types[2] /\ trusted[1] /\ trusted[2]
 DispatchSafe == outcome = "mapped" => /\ selected \in Slots /\ names[selected] = requested /\ verified[selected]
