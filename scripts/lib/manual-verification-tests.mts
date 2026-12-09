@@ -10,8 +10,10 @@ const harnessScriptNames = new Set([
 	"ci-lanes-output",
 	"ci-runner-image-contract",
 	"ci-trace-action",
+	"dependent-tests",
 	"dev-env-bootstrap",
 	"draft-pull-request-workflows",
+	"fleet-signoff",
 	"github-merge-group",
 	"github-pr-target",
 	"github-status-permission",
@@ -20,6 +22,11 @@ const harnessScriptNames = new Set([
 	"lint-actions-runner",
 	"local-merge-group",
 	"local-pool-docker-jobs",
+	"main-gate-plan-install-free",
+	"main-plan-merge-queue-reuse",
+	"main-workspace-affected",
+	"main-workspace-shard-capacity",
+	"model-check",
 	"plan-replay",
 	"pr-batch-route",
 	"pricing-workflow-model-trigger",
@@ -30,6 +37,7 @@ const harnessScriptNames = new Set([
 	"release-integration-job",
 	"release-integration-timeout",
 	"release-oci-attest-contract",
+	"release-relevant-push",
 	"release-sparse-cone",
 	"runner-integrations-enabled",
 	"scripts-test-selection",
@@ -41,6 +49,7 @@ const harnessScriptNames = new Set([
 	"verify-attestation",
 	"verify-relay-dispatch",
 	"workflow-job-timeouts",
+	"workspace-test-durations",
 ]);
 
 const harnessScriptFamily =
@@ -64,5 +73,14 @@ export function isManualVerificationTest(file: string): boolean {
 	return (
 		name !== undefined &&
 		(harnessScriptNames.has(name) || harnessScriptFamily.test(name))
+	);
+}
+
+export function isWorkspaceModelInput(path: string, dir: string): boolean {
+	return (
+		path.startsWith(`${dir}/model/`) &&
+		/^(?:check-[a-z0-9-]+\.mts|[A-Za-z0-9_-]+\.(?:cfg|tla))$/u.test(
+			path.slice(dir.length + "/model/".length),
+		)
 	);
 }

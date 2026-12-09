@@ -16,8 +16,8 @@ import {
 	releaseFreightStructuredFromFields,
 } from "../../packages/providers/cd/release/src/release-freight-detail.ts";
 import { loadLanes } from "../ci/ci-lanes.mts";
-import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { RELEASE_CONTRACT_TESTS } from "../ci/scripts-test-selection.mts";
+import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { loadReleasePathFilters } from "../lib/release-path-filters.mts";
 import {
 	announceVerdict,
@@ -1222,8 +1222,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		const block = job("release-hobo-cli");
 		expect(relayed("release-hobo-cli")).toMatch(githubHosted);
 		expect(relayed("release-npm")).toMatch(githubHosted);
-		expect(block).toContain("uses: jdx/mise-action@");
-		expect(block).not.toContain("ci-runner-preflight");
+		expect(block).toContain("uses: $/.github/actions/ci-runner-preflight");
 	});
 
 	it("builds the hobo CLI only for a run that publishes or promotes", () => {

@@ -119,9 +119,17 @@ individual manual lane or run these locally:
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
 
 
-The scheduled Fabric workflow qualifies the exact main commit for production.
-It runs the product root suite and scans the release range. The production
-workflow picks up only a successful scheduled qualification.
+The production workflow selects one main revision on its daily schedule. The train gate
+shares one checkout and dependency installation for the release-range secret scan, product
+root suite, version calculation and image selection. The candidate integration suite tests the same CLI build
+that supplies the digest-verified promotion bundle. Package, image and Pages publication
+wait for the applicable qualification in the same run. Main Fabric pushes scan the merged
+range without installing the workspace or restoring Turbo.
+
+Workspace model drivers select their direct product readers, while model execution stays
+manual. Integration runs the candidate project once on the validation worker. The offline
+candidate keeps isolated homes and SQLite setup. The development project retains Wasmtime
+setup. Scripts test workers share Node bytecode within each validation job.
 
 The production MCP build consumes the verified CLI image layout. Its narrow
 checkout includes the pinned `mise` installer version and lock sidecars so

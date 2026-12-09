@@ -1,7 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
 import { depsContextPaths } from "../lib/deps-key.mts";
 import {
 	assertConeCoversPaths,
@@ -19,6 +18,7 @@ import {
 	splitSparseCheckoutPaths,
 	tsAutocodeReleaseSparseCones,
 } from "../lib/release-sparse-cone.mts";
+import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -269,11 +269,8 @@ describe("release-hobo publish jobs install order", () => {
 		});
 	}
 
-	it("release-hobo-integration fetches the ts-autocode pin before install", () => {
-		const block = parseReleaseJobBlock(
-			hoboWorkflow,
-			"release-hobo-integration",
-		);
+	it("release-hobo-cli fetches the ts-autocode pin before install", () => {
+		const block = parseReleaseJobBlock(hoboWorkflow, "release-hobo-cli");
 		const fetchIdx = block.indexOf("pnpm run pins:fetch ts-autocode");
 		const installIdx = block.indexOf(DEPS_LAYER_ACTION);
 		expect(fetchIdx).toBeGreaterThan(0);
@@ -360,30 +357,24 @@ describe("release-hobo affected image job", () => {
 		expect(block).not.toMatch(/jdx\/mise-action@/u);
 	});
 
-	it("nbgv gate fetches ts-autocode before install in Resolve fixed alpha train version", () => {
-		const stepMarker = "name: Resolve fixed alpha train version";
-		const stepStart = hoboWorkflow.indexOf(stepMarker);
-		expect(stepStart).toBeGreaterThan(0);
-		const nextStep = hoboWorkflow.indexOf("\n      - name:", stepStart + 1);
-		const stepBody = hoboWorkflow.slice(
-			stepStart,
-			nextStep === -1 ? undefined : nextStep,
+	it("nbgv and scheduled qualification share the release dependencies", () => {
+		const block = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
+		expect(block.indexOf("pnpm run pins:fetch ts-autocode")).toBeLessThan(
+			block.indexOf(DEPS_LAYER_ACTION),
 		);
-		const fetchIdx = stepBody.indexOf("pnpm run pins:fetch ts-autocode");
-		const installIdx = stepBody.indexOf(
-			"pnpm install --frozen-lockfile --config.confirmModulesPurge=false",
+		expect(block.indexOf(DEPS_LAYER_ACTION)).toBeLessThan(
+			block.indexOf("pnpm run test:unit"),
 		);
-		expect(fetchIdx).toBeGreaterThan(0);
-		expect(installIdx).toBeGreaterThan(fetchIdx);
-		expect(stepBody).toContain("scripts/release/compute-release-version.mts");
-		expect(stepBody).not.toContain("vitest run");
+		expect(block.indexOf("pnpm run test:unit")).toBeLessThan(
+			block.indexOf("scripts/release/compute-release-version.mts"),
+		);
 	});
 
 	it("reuses the Fabric deps layer instead of always installing", () => {
-		for (const job of ["release-hobo-integration", "release-hobo-cli"]) {
+		for (const job of ["release-main-train-gate", "release-hobo-cli"]) {
 			const block = parseReleaseJobBlock(hoboWorkflow, job);
 			expect(block).toMatch(
-				/- uses: \$\/\.github\/actions\/deps-layer\n {8}with:\n {10}mode: release\n/u,
+				/- uses: \$\/\.github\/actions\/deps-layer\n(?: {8}if: [^\n]+\n(?: {10}[^\n]+\n)*)? {8}with:\n {10}mode: release\n/u,
 			);
 			expect(block).not.toContain(ROOT_PNPM_INSTALL);
 		}

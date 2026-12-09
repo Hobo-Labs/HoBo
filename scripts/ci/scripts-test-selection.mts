@@ -2,7 +2,10 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { posix } from "node:path";
 import process from "node:process";
-import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
+import {
+	isManualVerificationTest,
+	isWorkspaceModelInput,
+} from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import { createWalker, type Repo } from "./dependent-tests.mts";
 import { readWorkspaces, type Workspace } from "./job-scope.mts";
@@ -180,7 +183,10 @@ export function createScriptsTestGraph(repo: Repo) {
 			for (const path of [...edges.files, ...(edges.named ?? [])])
 				into.files.add(path);
 			for (const dir of edges.dirs) if (dir !== ".") addDirectory(dir, into);
-			if (owner === undefined)
+			if (
+				owner === undefined &&
+				file !== "scripts/lib/manual-verification-tests.mts"
+			)
 				for (const literal of pathLiterals(
 					source.replace(BLOCK_COMMENT, "").replace(LINE_COMMENT, ""),
 				))
@@ -277,6 +283,14 @@ export function selectScriptsTests(
 			reason: `${infrastructure} is shared scripts-test infrastructure`,
 		};
 	const graph = createScriptsTestGraph(repo);
+	const modelInputs = new Map<string, string>();
+	for (const path of changed) {
+		const owner = repo.workspaces.find((candidate) =>
+			path.startsWith(`${candidate.dir}/`),
+		);
+		if (owner && isWorkspaceModelInput(path, owner.dir))
+			modelInputs.set(path, `${owner.dir}/model`);
+	}
 	const runner = new Set<string>();
 	for (const entry of WHOLE_SUITE_ENTRIES)
 		if (repo.files.has(entry))
@@ -299,7 +313,16 @@ export function selectScriptsTests(
 	for (const test of tests) {
 		const inputs = graph.inputs(test);
 		for (const path of changed) {
-			if (!covers(inputs, path)) continue;
+			const modelDir = modelInputs.get(path);
+			const selected =
+				modelDir !== undefined
+					? inputs.files.has(path) ||
+						inputs.dirs.includes(modelDir) ||
+						inputs.globs.some((glob) => posix.matchesGlob(path, glob))
+					: path === ".github/workflows/actions.lock"
+						? inputs.files.has(path)
+						: covers(inputs, path);
+			if (!selected) continue;
 			traced.add(path);
 			if (!reasons.has(test)) reasons.set(test, `reads ${path}`);
 		}
@@ -318,7 +341,10 @@ export function selectScriptsTests(
 				reasons.set(test, `release-contract path ${release}`);
 	const untraced = changed.find(
 		(path) =>
-			!traced.has(path) && UNTRACED_ROOTS.some((root) => path.startsWith(root)),
+			path !== ".github/workflows/actions.lock" &&
+			!traced.has(path) &&
+			!(promotion && isManualVerificationTest(path)) &&
+			UNTRACED_ROOTS.some((root) => path.startsWith(root)),
 	);
 	if (untraced !== undefined)
 		return {

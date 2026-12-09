@@ -9,7 +9,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { evaluateExpression } from "../ci/attested-jobs.mts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import {
 	anyPathMatchesReleaseHoboFilters,
@@ -295,18 +294,15 @@ describe("as the release workflow runs it", () => {
 
 	it("asks since the last release, from the green commit", () => {
 		expect(workflow).toMatch(
-			/check-release-relevant-push\.mts \\\n\s+--since-last-release \\\n\s+--to "\$\{head_sha\}" \\\n\s+--github-output "\$GITHUB_OUTPUT"/,
+			/check-release-relevant-push\.mts \\\n\s+--since-last-release \\\n\s+--to "\$GITHUB_SHA" \\\n\s+--github-output "\$GITHUB_OUTPUT"/,
 		);
 		expect(workflow).not.toMatch(/--from "\$\{head_sha\}\^"/);
 	});
 
-	it("queues main-train runs in one group and cancels stale pull_request or merge_group release runs", () => {
+	it("serializes scheduled promotions by ref", () => {
 		expect(workflow).toContain(`concurrency:
-  group: >-
-    \${{ github.event_name == 'merge_group' && format('{0}-merge-group-{1}', github.workflow, github.event.merge_group.head_ref) ||
-    (github.event_name == 'workflow_run' && format('hobo-release-train-{0}-{1}', github.event.workflow_run.event, github.event.workflow_run.conclusion)) ||
-    format('hobo-release-{0}-{1}', github.workflow, github.ref) }}
-  cancel-in-progress: \${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}`);
+  group: hobo-release-\${{ github.event_name }}-\${{ github.ref }}
+  cancel-in-progress: false`);
 	});
 
 	it("keeps publishing jobs out of a merge_group run the queue can cancel", () => {
@@ -318,8 +314,6 @@ describe("as the release workflow runs it", () => {
 			"release-oci-build-cli":
 				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
 			"release-oci-build-mcp":
-				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
-			"release-images":
 				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
 			"release-publish":
 				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
@@ -371,58 +365,26 @@ describe("as the release workflow runs it", () => {
 		).toBeNull();
 	});
 
-	it("starts automatic production only for a successful scheduled qualification of the selected revision", () => {
+	it("qualifies the exact scheduled main revision before production can run", () => {
 		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
-		expect(fabric.match(/^    - cron: .+$/gmu)).toEqual([
+		expect(fabric).not.toMatch(/^  schedule:/mu);
+		expect(workflow.match(/^    - cron: .+$/gmu)).toEqual([
 			'    - cron: "17 3 * * *"',
 		]);
-		expect(fabric).toMatch(
-			/name: Qualify the scheduled production revision\n\s+if: github.event_name == 'schedule'/u,
-		);
-		const route = job("relay-route");
-		expect(route).toContain("github.event.workflow_run.event == 'schedule'");
-		expect(route).toContain(
-			"github.event.workflow_run.conclusion == 'success'",
-		);
-		const expression = route
-			.split("if: >-")[1]
-			?.split("permissions:")[0]
-			?.trim();
-		expect(expression).toBeTruthy();
-		if (expression === undefined)
-			throw new Error("missing release route expression");
-		for (const event of [
-			"push",
-			"pull_request",
-			"merge_group",
-			"workflow_dispatch",
-			"schedule",
-		])
-			for (const conclusion of [
-				"success",
-				"failure",
-				"cancelled",
-				"skipped",
-				"timed_out",
-			]) {
-				const context = new Map([
-					["github.event_name", "workflow_run"],
-					["github.event.workflow_run.event", event],
-					["github.event.workflow_run.conclusion", conclusion],
-				]);
-				expect(
-					evaluateExpression(expression, (key) => context.get(key) ?? null),
-					`${event}/${conclusion}`,
-				).toBe(event === "schedule" && conclusion === "success");
-			}
-
+		expect(workflow).not.toContain("workflow_run");
 		const qualify = job("release-main-train-gate");
-		expect(qualify).toContain("ref: ${{ github.event.workflow_run.head_sha }}");
+		expect(qualify).toContain("ref: ${{ github.sha }}");
+		expect(qualify).toContain('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"');
 		expect(qualify).toContain("--since-last-release");
-		expect(workflow).not.toContain("github.event.workflow_run.event == 'push'");
-		expect(jobIf("release-pages-gate")).toContain(
-			"github.event.workflow_run.event == 'schedule'",
+		expect(qualify).toContain("betterleaks-main-scan.mts --range");
+		expect(qualify.indexOf("pnpm run test:unit")).toBeGreaterThan(0);
+		expect(
+			qualify.indexOf("scripts/release/compute-release-version.mts"),
+		).toBeGreaterThan(qualify.indexOf("pnpm run test:unit"));
+		expect(jobIf("release-hobo-cli")).toContain(
+			"needs.release-main-train-gate.result == 'success'",
 		);
+		expect(job("relay-route")).toContain("github.ref == 'refs/heads/main'");
 	});
 
 	it("fetches release tags for the release scope gate without redundant image-base fetches", () => {
@@ -450,7 +412,7 @@ describe("as the release workflow runs it", () => {
 	});
 
 	it("gates the publish train on a route that failed, but never the Pages publish", () => {
-		for (const id of ["release-main-train-gate", "release-hobo-integration"]) {
+		for (const id of ["release-main-train-gate"]) {
 			expect(
 				jobIf(id),
 				`${id}: a failed route still relays these gates to a runner, and the GHCR/npm publish train behind them must still run`,

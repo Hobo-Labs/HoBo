@@ -34,8 +34,14 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		(step) => step?.uses === "$/.github/actions/deps-layer",
 	);
 	assert.ok(layer >= 0 && layer < install);
-	assert.equal(steps[layer]?.if, "runner.environment == 'self-hosted'");
-	assert.equal(steps[install]?.if, "runner.environment == 'github-hosted'");
+	assert.equal(
+		steps[layer]?.if,
+		"github.event_name != 'push' && runner.environment == 'self-hosted'",
+	);
+	assert.equal(
+		steps[install]?.if,
+		"github.event_name != 'push' && runner.environment == 'github-hosted'",
+	);
 	assert.match(asText(steps[install]?.run) ?? "", /--frozen-lockfile/u);
 	const restore = steps.find(
 		(step) => step?.name === "Restore Turbo task results",

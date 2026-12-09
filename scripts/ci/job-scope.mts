@@ -21,7 +21,7 @@ export type Tree = Readonly<{
 }>;
 
 export const CI_INPUTS: readonly RegExp[] = [
-	/^\.github\//,
+	/^\.github\/(?!workflows\/(?:pricing-ci\.yml|actions\.lock)$)/,
 	/^mise\.lock$/,
 	/^\.gitmodules$/,
 	/^external\//,

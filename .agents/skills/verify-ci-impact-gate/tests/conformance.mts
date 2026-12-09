@@ -22,7 +22,7 @@ const releaseLane = loadLanes("scripts/ci/lanes").find(({ id }) => id === "relea
 assert.ok(releaseLane);
 assert.ok(releaseLane.events.includes("pull_request"));
 assert.ok(releaseLane.events.includes("merge_group"));
-assert.equal(releaseLane.shards, 2);
+assert.equal(releaseLane.shards, 1);
 
 const paths = ["workspace-input", "script-input", "verification-input"];
 const subsets = Array.from({ length: 2 ** paths.length }, (_, bits) =>
