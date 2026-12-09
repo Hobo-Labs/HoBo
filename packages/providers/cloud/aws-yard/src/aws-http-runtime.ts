@@ -25,8 +25,15 @@ import {
 	inspectAtomicDurableQueue,
 } from "@hobo/runtime-core/atomic-durable-queue";
 import { inspectAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
-import type { AsyncBucketWitHost } from "@hobo/runtime-core/bindle-bucket-host";
-import type { AsyncKvWitHost } from "@hobo/runtime-core/bindle-kv-host";
+import {
+	type AsyncBucketWitHost,
+	createBindleBucketScopeFromWit,
+} from "@hobo/runtime-core/bindle-bucket-host";
+import {
+	type AsyncKvWitHost,
+	type BindleKvScope,
+	createBindleKvScopeFromWit,
+} from "@hobo/runtime-core/bindle-kv-host";
 import {
 	type AwsBatchJobGrant,
 	inspectAwsBatchJobSubmitter,
@@ -726,6 +733,22 @@ export function createAwsBindleApplication<Requirements>(
 			)
 				return unavailable();
 			let active = true;
+			const kvScopes = new Map<string, BindleKvScope>();
+			const kvScopeList: BindleKvScope[] = [];
+			const bucketScopes = new Map<
+				string,
+				ReturnType<typeof createBindleBucketScopeFromWit>
+			>();
+			const bucketScopeList: ReturnType<
+				typeof createBindleBucketScopeFromWit
+			>[] = [];
+			const revokeScopes = () => {
+				active = false;
+				for (let index = 0; index < kvScopeList.length; index++)
+					kvScopeList[index]?.revoke();
+				for (let index = 0; index < bucketScopeList.length; index++)
+					bucketScopeList[index]?.revoke();
+			};
 			const live = (claim: AwsHttpBindingClaim) => active && verified(claim);
 			const scoped = new Map<
 				string,
@@ -1016,7 +1039,51 @@ export function createAwsBindleApplication<Requirements>(
 					return item.store as AwsKvStore;
 				},
 				kvWit(name: string) {
-					return createAwsKvWitHost(resources.kv(name));
+					const store = resources.kv(name);
+					const previous: BindleKvScope | undefined = apply(mapGet, kvScopes, [
+						name,
+					]);
+					if (previous) return previous.wit;
+					let binding: (typeof graph.bindings)[number] | undefined;
+					for (let index = 0; index < graph.bindings.length; index++) {
+						const candidate = graph.bindings[index];
+						if (candidate?.name === name && candidate.kind === "kv") {
+							binding = candidate;
+							break;
+						}
+					}
+					if (!binding) throw new Error("KV binding is unavailable");
+					const scope = createBindleKvScopeFromWit(
+						{
+							bindleName: graph.bindleName,
+							applicationName,
+							resources: {
+								[applicationName]: {
+									name: applicationName,
+									kind: "application",
+									declaredAllow: [],
+									dependsOn: ["kv"],
+								},
+								[name]: {
+									name,
+									kind: "kv",
+									declaredAllow: binding.allow,
+									dependsOn: [],
+								},
+							},
+							edges: [{ from: applicationName, to: name }],
+						},
+						name,
+						createAwsKvWitHost(store),
+						{
+							maxInFlight: 32,
+							timeoutMs: AWS_HTTP_DEADLINE_MS,
+							verify: () => active && verifiedAll(),
+						},
+					);
+					apply(mapSet, kvScopes, [name, scope]);
+					apply(arrayPush, kvScopeList, [scope]);
+					return scope.wit;
 				},
 				bucket(name: string) {
 					// SAFETY: scoped is the private map populated with checked entries.
@@ -1045,7 +1112,51 @@ export function createAwsBindleApplication<Requirements>(
 					return item.store as AwsS3Store;
 				},
 				bucketWit(name: string) {
-					return createAwsS3WitHost(resources.bucket(name));
+					const store = resources.bucket(name);
+					const previous:
+						| ReturnType<typeof createBindleBucketScopeFromWit>
+						| undefined = apply(mapGet, bucketScopes, [name]);
+					if (previous) return previous.wit;
+					let binding: (typeof graph.bindings)[number] | undefined;
+					for (let index = 0; index < graph.bindings.length; index++) {
+						const candidate = graph.bindings[index];
+						if (candidate?.name === name && candidate.kind === "bucket") {
+							binding = candidate;
+							break;
+						}
+					}
+					if (!binding) throw new Error("bucket binding is unavailable");
+					const scope = createBindleBucketScopeFromWit(
+						{
+							bindleName: graph.bindleName,
+							applicationName,
+							resources: {
+								[applicationName]: {
+									name: applicationName,
+									kind: "application",
+									declaredAllow: [],
+									dependsOn: ["bucket"],
+								},
+								[name]: {
+									name,
+									kind: "bucket",
+									declaredAllow: binding.allow,
+									dependsOn: [],
+								},
+							},
+							edges: [{ from: applicationName, to: name }],
+						},
+						name,
+						createAwsS3WitHost(store),
+						{
+							maxInFlight: 32,
+							timeoutMs: AWS_HTTP_DEADLINE_MS,
+							verify: () => active && verifiedAll(),
+						},
+					);
+					apply(mapSet, bucketScopes, [name, scope]);
+					apply(arrayPush, bucketScopeList, [scope]);
+					return scope.wit;
 				},
 				queue(name: string) {
 					const item:
@@ -1180,7 +1291,7 @@ export function createAwsBindleApplication<Requirements>(
 					},
 				)
 			) {
-				active = false;
+				revokeScopes();
 				return unavailable();
 			}
 			const deadline = createBoundaryDeferred<Response>();
@@ -1201,7 +1312,7 @@ export function createAwsBindleApplication<Requirements>(
 			} catch {
 				return unavailable();
 			} finally {
-				active = false;
+				revokeScopes();
 				cancelTimer(timer);
 			}
 		},

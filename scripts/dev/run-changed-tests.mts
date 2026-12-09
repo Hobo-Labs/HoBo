@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { readWorkspaces } from "../ci/job-scope.mts";
 import { commandForPlatform, sanitizeNodeOptions } from "../lib/env.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import { gitEnvironment } from "../lib/pins-git-core.ts";
 import { isNodeTestFile } from "../lib/unit-test-selection.ts";
 import {
 	type AffectedResult,
@@ -101,13 +102,17 @@ function selectionWorkspaces(): SelectionWorkspace[] {
 		} catch {
 			scripts = {};
 		}
+		const dedicatedConfigs = ownConfigs(workspace.dir);
 		const selected: SelectionWorkspace = {
 			dir: workspace.dir,
 			name: workspace.name,
 			testScript: scripts.test,
 			hasDist: existsSync(join(workspace.dir, "dist")),
-			ownConfigs: ownConfigs(workspace.dir),
+			ownConfigs: dedicatedConfigs,
 			configInputs: configInputs(workspace.dir),
+			ownedConfigInputs: dedicatedConfigs.has(RELEASE_INTEGRATION_CONFIG)
+				? RELEASE_INTEGRATION_CONFIG_INPUTS
+				: undefined,
 		};
 		const lifecycle = lifecycleOf(scripts);
 		if (lifecycle === undefined) return selected;
@@ -154,8 +159,15 @@ function configInputs(dir: string): string[] {
 
 const RELEASE_INTEGRATION_CONFIG = "vitest.release-integration.config.ts";
 
+const RELEASE_INTEGRATION_TEST_LIST =
+	"test/support/release-integration-test-files.ts";
+const RELEASE_INTEGRATION_CONFIG_INPUTS = new Map([
+	[RELEASE_INTEGRATION_CONFIG, [RELEASE_INTEGRATION_CONFIG]],
+	[RELEASE_INTEGRATION_TEST_LIST, [RELEASE_INTEGRATION_CONFIG]],
+]);
+
 function ownConfigs(dir: string): ReadonlyMap<string, readonly string[]> {
-	const list = join(dir, "test/support/release-integration-test-files.ts");
+	const list = join(dir, RELEASE_INTEGRATION_TEST_LIST);
 	if (!existsSync(join(dir, RELEASE_INTEGRATION_CONFIG)) || !existsSync(list))
 		return new Map();
 	return new Map([
@@ -391,7 +403,12 @@ export function unitSteps(
 			"exec",
 			"vitest",
 			"run",
-			"--passWithNoTests",
+			...(command.flags.some(
+				(flag) =>
+					flag === "--passWithNoTests" || flag.startsWith("--passWithNoTests="),
+			)
+				? []
+				: ["--passWithNoTests"]),
 			...command.flags,
 			...unit.files,
 		]),
@@ -445,7 +462,12 @@ export function watchSteps(
 			"exec",
 			"vitest",
 			"watch",
-			"--passWithNoTests",
+			...(command.flags.some(
+				(flag) =>
+					flag === "--passWithNoTests" || flag.startsWith("--passWithNoTests="),
+			)
+				? []
+				: ["--passWithNoTests"]),
 			...command.flags,
 			...command.filters,
 		]),
@@ -467,6 +489,12 @@ export function broadScope(
 	return [...dirs].sort().map((dir) => `--filter=./${dir}`);
 }
 
+export function testStepEnvironment(
+	env: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+	return gitEnvironment(sanitizeNodeOptions(env));
+}
+
 function runStep(step: Step): Promise<number> {
 	console.log(
 		`\n▶ ${step.cwd === undefined ? "" : `(${step.cwd}) `}${step.label}`,
@@ -474,7 +502,7 @@ function runStep(step: Step): Promise<number> {
 	const child = spawn(step.command, step.args, {
 		stdio: "inherit",
 		cwd: step.cwd,
-		env: sanitizeNodeOptions(),
+		env: testStepEnvironment(),
 	});
 	return new Promise((done) => {
 		child.once("error", (error) => {

@@ -21,9 +21,24 @@ their own shell (`bws`, `BWS_ACCESS_TOKEN`).
 The official SDK (`@bitwarden/sdk-napi`) is not a dependency. A composition
 that has it builds `new BitwardenClient(settings)`, signs it in with
 `client.auth().loginAccessToken(token)`, and passes it; `client.secrets()`
-(`list`, `get`, `create`, `update`) satisfies `BitwardenSdkClient`
+(`list`, `get`, `create`, `update`, `delete`) satisfies `BitwardenSdkClient`
 (`src/sdk-port.ts`). Values stay in-process: no `bws` command line carries
 them.
+
+## Create-only claims
+
+Secrets Manager has no conditional create: two `create` calls with one key
+both succeed. `createOnly` emulates the claim: it creates the secret, lists
+the key again, and keeps the earliest by `creationDate` (then id). A caller
+that finds an earlier secret deletes its own and reports `created: false`;
+reads and `put` use the same earliest secret. This relies on the server
+listing a created secret to every later reader and on its creation timestamps
+ordering the creates. If a losing caller stops before its delete, the extra
+secret stays in the project but is never read.
+
+`hobo cd up` relies on this claim before it creates a CD journal database:
+`apps/cli/test/cd-journal-provisioners.test.ts` runs two machines against one
+Secrets Manager store and checks that one database is made.
 
 ## Gates
 
