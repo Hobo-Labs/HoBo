@@ -1107,6 +1107,7 @@ export type GraphTask = Readonly<{
 	taskId: string;
 	task: string;
 	directory: string;
+	command?: string | undefined;
 	dependencies?: readonly string[] | undefined;
 }>;
 
@@ -1310,6 +1311,7 @@ export function turboTestGraph(
 			taskId: task.taskId,
 			task: task.task,
 			directory: task.directory,
+			command: isString(task.command) ? task.command : undefined,
 			dependencies:
 				isList(task.dependencies) && task.dependencies.every(isString)
 					? task.dependencies
@@ -1419,10 +1421,12 @@ export function sharedWorkspaceCommands(
 	plans: readonly TestPlan[],
 	graph: TestGraph,
 	buildConcurrency: string,
+	durations: WorkspaceDurationTable = loadWorkspaceDurations(),
+	repo?: Repo,
 ):
 	| Readonly<{
 			build: readonly string[];
-			tests: readonly (readonly (readonly string[])[])[];
+			tests: readonly (readonly WorkspaceTestCommand[])[];
 	  }>
 	| undefined {
 	if (turboAffectedArgs().length > 0) return undefined;
@@ -1440,7 +1444,12 @@ export function sharedWorkspaceCommands(
 			tasks.filter((task) => task.task === "build").map((task) => task.taskId),
 		);
 		const testTasks = tasks.filter((task) => task.task === "test");
+		const executable = testTasks.filter(
+			(task) => task.command !== "<NONEXISTENT>",
+		);
 		if (
+			new Set(testTasks.map((task) => task.directory)).size !==
+				testTasks.length ||
 			testTasks.length !== dirs.size ||
 			testTasks.some((task) => !dirs.has(task.directory)) ||
 			tasks.some(
@@ -1453,11 +1462,28 @@ export function sharedWorkspaceCommands(
 			return undefined;
 		for (const build of buildIds) builds.add(build);
 		tests.push(
-			planCommands(plan, [], "1", () => testTasks).map((command) =>
-				command.includes("--only")
-					? command
-					: [...command, "--only", NO_TEST_TASK_CACHE],
-			),
+			executable.flatMap((task) => {
+				const dir = task.directory;
+				const files = plan.subsets.get(dir);
+				const slices = plan.vitestShards?.get(dir);
+				const single: TestPlan = {
+					mode: "scoped",
+					full: plan.full.includes(dir) ? [dir] : [],
+					subsets: new Map(files === undefined ? [] : [[dir, files]]),
+					vitestShards:
+						slices === undefined ? undefined : new Map([[dir, slices]]),
+					skipped: [],
+				};
+				const seconds =
+					planUnitLoadSeconds(plan, dir, repo, durations) /
+					(slices?.count ?? 1);
+				return planCommands(single, [], "1", () => [task]).map((command) => ({
+					args: command.includes("--only")
+						? command
+						: [...command, "--only", NO_TEST_TASK_CACHE],
+					seconds,
+				}));
+			}),
 		);
 	}
 	return {
@@ -1466,6 +1492,26 @@ export function sharedWorkspaceCommands(
 			: [],
 		tests,
 	};
+}
+
+type WorkspaceTestCommand = Readonly<{
+	args: readonly string[];
+	seconds: number;
+}>;
+
+export function queueWorkspaceTests(
+	tests: readonly (readonly WorkspaceTestCommand[])[],
+	shards: readonly number[],
+) {
+	return tests
+		.flatMap((commands, index) =>
+			commands.map((command, position) => ({
+				...command,
+				shard: shards[index],
+				position,
+			})),
+		)
+		.sort((a, b) => b.seconds - a.seconds);
 }
 
 function hasGitAncestor(dir: string): boolean {
@@ -1531,6 +1577,8 @@ async function runWorkspaceShards(
 	plans: readonly TestPlan[],
 	shards: readonly number[],
 	count: number,
+	durations: WorkspaceDurationTable,
+	repo: Repo,
 ): Promise<number> {
 	const root = process.env.LANE_TMP;
 	if (!root) throw new Error("a workspace shard batch requires LANE_TMP");
@@ -1538,18 +1586,21 @@ async function runWorkspaceShards(
 		availableParallelism(),
 		Number(process.env.HOBO_TEST_MAX_WORKERS) || availableParallelism(),
 	);
-	const concurrency = Math.max(1, Math.min(plans.length, Math.floor(workers)));
 	const shared = sharedWorkspaceCommands(
 		plans,
 		turboTestGraph,
 		buildConcurrencyFromEnv(),
+		durations,
+		repo,
 	);
-	if (!shared || concurrency < 2) {
+	if (!shared || workers < 2) {
 		console.log("Workspace shards will use the serial planner on this runner");
 		return (
 			plans.map((plan) => runPlan(plan, [])).find((code) => code !== 0) ?? 0
 		);
 	}
+	const work = queueWorkspaceTests(shared.tests, shards);
+	const concurrency = Math.max(1, Math.min(work.length, Math.floor(workers)));
 	const scratchParent = workspaceScratchParent(root);
 	if (shared.build.length > 0) {
 		const started = performance.now();
@@ -1560,19 +1611,15 @@ async function runWorkspaceShards(
 		if (result.status !== 0) return result.status ?? 1;
 	}
 	console.log(
-		`Running ${shards.length} workspace shards with ${concurrency} concurrent workers`,
+		`Running ${work.length} commands from ${shards.length} workspace shards with ${concurrency} concurrent workers`,
 	);
-	const work = shared.tests.map((tests, index) => ({
-		tests,
-		shard: shards[index],
-	}));
 	const results = await Promise.all(
 		Array.from({ length: concurrency }, async () => {
 			let failed = false;
 			for (let item = work.shift(); item; item = work.shift()) {
 				const dir = join(root, `workspace-shard-${item.shard}`);
 				mkdirSync(dir, { recursive: true });
-				const log = join(dir, "tests.log");
+				const log = join(dir, `command-${item.position}.log`);
 				const scratch = mkdtempSync(join(scratchParent, SHARD_SCRATCH_PREFIX));
 				const state = join(scratch, "state");
 				const config = join(scratch, "config");
@@ -1580,36 +1627,33 @@ async function runWorkspaceShards(
 				mkdirSync(config, { mode: 0o700 });
 				const fd = openSync(log, "w");
 				const began = performance.now();
-				let code = 0;
+				let code: number;
 				try {
-					for (const args of item.tests) {
-						const status = await new Promise<number>((resolve) => {
-							const child = spawn("pnpm", args, {
-								stdio: ["ignore", fd, fd],
-								env: {
-									...process.env,
-									TMPDIR: scratch,
-									TMP: scratch,
-									TEMP: scratch,
-									XDG_STATE_HOME: state,
-									XDG_CONFIG_HOME: config,
-									HOBO_TEST_MAX_WORKERS: String(
-										Math.max(1, Math.floor(workers / concurrency)),
-									),
-								},
-							});
-							child.once("error", () => resolve(1));
-							child.once("close", (exit) => resolve(exit ?? 1));
+					code = await new Promise<number>((resolve) => {
+						const child = spawn("pnpm", item.args, {
+							stdio: ["ignore", fd, fd],
+							env: {
+								...process.env,
+								TMPDIR: scratch,
+								TMP: scratch,
+								TEMP: scratch,
+								XDG_STATE_HOME: state,
+								XDG_CONFIG_HOME: config,
+								HOBO_TEST_MAX_WORKERS: String(
+									Math.max(1, Math.floor(workers / concurrency)),
+								),
+							},
 						});
-						if (status !== 0) code = status;
-					}
+						child.once("error", () => resolve(1));
+						child.once("close", (exit) => resolve(exit ?? 1));
+					});
 				} finally {
 					closeSync(fd);
 					rmSync(scratch, { recursive: true, force: true });
 				}
 				const elapsed = Math.round((performance.now() - began) / 1000);
 				process.stdout.write(
-					`Workspace shard ${item.shard}/${count}: ${elapsed}s (${code === 0 ? "passed" : "failed"})\n${readFileSync(log, "utf8")}\n`,
+					`Workspace shard ${item.shard}/${count} command ${item.position + 1}: ${elapsed}s (${code === 0 ? "passed" : "failed"})\n${readFileSync(log, "utf8")}\n`,
 				);
 				failed ||= code !== 0;
 			}
@@ -1715,16 +1759,23 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			planShards
 		)
 			throw new Error("invalid workspace shard batch");
+		const durations = loadWorkspaceDurations();
 		const plans = shardTestPlans(
 			plan,
 			repo.workspaces,
 			shards,
 			count,
-			loadWorkspaceDurations(),
+			durations,
 			turboTestGraph,
 			repo,
 		);
-		process.exitCode = await runWorkspaceShards(plans, shards, count);
+		process.exitCode = await runWorkspaceShards(
+			plans,
+			shards,
+			count,
+			durations,
+			repo,
+		);
 	}
 	if (planShards !== undefined) {
 		const durations = loadWorkspaceDurations();
