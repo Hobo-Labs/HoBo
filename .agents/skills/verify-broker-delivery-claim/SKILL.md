@@ -21,7 +21,7 @@ description: Verify process-local receipt provenance, quote rechecks and at-most
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-delivery-claim
 ```
 
-The shared runner checks checksum-pinned TLC 1.7.4. Set `TLA2TOOLS` to that jar and `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or allow the runner to obtain them. Java 11+, Python with pip, Node, Vitest, fast-check, and built workspace dependencies are required. Use `/statechart` with each model and its view to regenerate the diagrams.
+The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation, or allow the runner to obtain it. Python with pip, Node, Vitest, fast-check, and built workspace dependencies are required. Use `/statechart` with each model and its view to regenerate the diagrams.
 
 ## Scope and evidence
 

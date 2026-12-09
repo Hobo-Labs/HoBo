@@ -34,6 +34,7 @@
 		"@hobo/yard-cloudflare": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/example-convex-swaghaus": "workspace:*",
 		"@types/node": "^24.13.2",
 		"ws": "8.21.0"
 	}

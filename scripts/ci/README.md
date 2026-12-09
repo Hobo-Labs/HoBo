@@ -36,7 +36,8 @@ The Alchemy Rivet queue and bindle messaging live fixtures register their
 `@hobo/runtime-core` and `@hobo/runtime-rivet` reaches there.
 `rivet-http-wit-queue-live.test.ts` builds its queue component with the WIT
 sources and tools under `packages/runtime/wit`, so it registers
-`@hobo/runtime-wit#build`.
+`@hobo/runtime-wit#build`. The gate refuses a test file the registry declares
+more than once, so each file has a single entry.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the
@@ -67,6 +68,84 @@ Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 
 ## Merge-group fast path (Dec 2026)
 
+The PR impact gate publishes the tested merge commit and tree after a successful
+same-repository PR validation. On merge groups it looks up that record using the
+resolver and policy from the common ancestor of the queue base and `origin/main`.
+The lookup also finds per-lane checkpoints attached to successful runs. It
+skips receipts for other checkout trees and can use an older matching receipt
+for the same PR head. The gate plans against the merge-group base and can reuse scripts, workspace,
+state-machine and release-integration lanes individually when all planned shards
+passed in the PR run. Reuse requires an identical tested tree and base tree, a
+base in the merge group's history, a matching hosted runner image and Node
+version, and workflow and CI code matching the trusted base. For a whole-workspace
+merge group, the verifier replays the PR's test selection and requires
+whole-workspace coverage. Native Turbo affected mode keeps workspace tests in the
+plan because its SCM base may vary. Missing or mismatched records leave the
+merge-group plan in place. Older checkpoints cover the original three lanes.
+The merge-group validation lane and the live release image contracts run when
+selected, regardless of checkpoint availability.
+
+State-machine verification resolves generated workspace imports to their
+checked-in source before builds. A cold runner can therefore select the same
+verification skills as a warm runner. An unresolved input still selects the
+full suite. The gate passes one planned skill list to every shard.
+The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/SKILL.md)
+checks proof reuse, coverage, sharding, and the conditions for elapsed-time
+savings.
+
+The gate uses a mounted pnpm store and a verified dependency layer on
+self-hosted runners. A hosted validation job installs from the registry. It
+avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
+restoring it and 19 seconds installing. All lane processes share the Turbo
+task cache, and trusted jobs can restore archives keyed by OS, architecture,
+toolchain lock, and dependency lock. Main seeds those task archives.
+The lane report records outcomes after execution. Only complete passing lanes
+from successful same-repository PR runs receive durable checkpoints. An
+interrupted run can still reuse successful native Turbo task results.
+Selected scripts tests use the same file list for planning and execution in a
+Fabric job. A missing list falls back to the lane's normal scope check.
+The install-free workspace planner expects a nonempty Turbo test graph for a
+repository-wide run. An empty or undiscovered graph fails planning.
+
+Fabric runs state-machine verification once per gate and dispatches individual
+skills to its worker pool. The runner starts longer skills first using
+`scripts/checks/formal-skill-seconds.tsv`, seeded with the measured durations
+from hosted merge-group run `48107154843`. The runner test synchronizes the first two fake skills before checking dispatch order, so process startup delays do not change the result. Skill selection, shard membership,
+and the report order remain independent of these estimates. Reusable bucket
+callers retain separate shards.
+Fabric runs one workspace build for the test dependencies of all selected
+shards. One graph and one partition supply every shard in a batch. After the
+shared build succeeds, the shards run concurrently with separate
+scratch directories under one runner worker budget. Other Turbo lanes wait for
+the batch, and graphs that require non-build predecessor tasks retain the
+serial execution path.
+The shared build uses the normal Turbo task cache. The parallel test commands
+use `--only` to consume that build directly. They obtain reuse through
+verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
+
+The release integration lane runs the `release-candidate` and
+`development-ceremony` Vitest projects on affected pull requests and merge
+groups. The release workflow checks out the exact release revision and requires
+the `release-candidate` project before publishing npm packages or OCI images.
+That project covers fleet delivery, deployment examples and the Vercel deploy
+provider. The simulated owner and provider schedules stay in development CI.
+Both jobs run Vitest directly after their Turbo build, so the package script's
+local `pretest` hook does not start a second build. When the dedicated config or
+its suite list changes, the local test selector runs that config and any other
+tests that import the changed inputs.
+The scripts-test lane covers the release-version and toolchain fixtures. The
+main train still prepares the pinned versioning toolchain and computes the
+release version of the selected revision before publication.
+
+The required-check reporter starts all five requests concurrently and waits
+for every response. A failed request fails the reporter, even if validation
+passed. Failed validation publishes failure for every required name.
+
+The live release-contract shard verifies and installs its host dependencies once
+before building its candidates. It builds and verifies the SDK candidate once for
+the CLI and MCP images it checks together. Both live contracts still run, and
+the shard removes the SDK candidate on exit.
+
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
 the full fabric or only the **Merge group smoke** job (`turbo run build
@@ -90,10 +169,10 @@ the archive against the SHA-256 pinned per platform, caches the binary under
 `${XDG_CACHE_HOME:-~/.cache}/hobo-actionlint/<sha256>/`, and runs it with
 `-oneline -shellcheck= -pyflakes=` over `.github/workflows`. The
 **CI fabric contract guard** job runs it on pull requests. `.github/actionlint.yaml`
-declares the fleet's self-hosted labels and ignores two findings: the
-repository's `$/.github/actions/...` local-action syntax, which actionlint does
-not know, and the `paths` filter `release-hobo.yml` sets on its `merge_group`
-trigger, which GitHub ignores for that event. Run it locally with
+declares the fleet's self-hosted labels. It recognizes the repository's
+`$/.github/actions/...` local-action syntax, exempts the legacy `paths` filter
+in `release-hobo.yml`, and accepts GitHub's `queue: max` setting in the reaper.
+Run it locally with
 `node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts`.
 Tests: `scripts/test/actionlint.test.ts`.
 
@@ -532,8 +611,13 @@ normal lifecycle-enabled npm installation.
 
 The OCI image input key includes SDK bundling helpers for the SDK image. The CLI
 image key also depends on the SDK image key because CLI staging installs its npm
-artifacts; the MCP image depends on the CLI image. This prevents an unchanged image
-key from hiding a changed SDK artifact while leaving unrelated image keys independent.
+artifacts. The MCP release job requires the verified CLI layout for the current
+revision and version. Its image inherits the CLI filesystem layers and changes
+the OCI metadata and entrypoint. It runs the same live image configuration and
+version checks before handing off the layout for publication. The SDK artifact
+and workspace dependencies are needed when building the CLI image. A cached
+Docker candidate is reusable when its identity is present in the verified
+handoff. The loader checks the identity of newly loaded images before retagging.
 
 SDK artifact staging rewrites mapped `@hobo/*` module specifiers in staged
 JavaScript, declarations and `runtimeModule` defaults to their public npm

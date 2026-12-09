@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import {
 	mkdir,
 	mkdtemp,
@@ -19,7 +19,6 @@ import {
 	relayIf,
 	relayRunsOn,
 } from "../scripts/checks/lint-actions.ts";
-import { loadLanes, plan } from "../scripts/ci/ci-lanes.mts";
 
 const template = await readFile(
 	new URL(
@@ -76,27 +75,8 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	const lines = workflow.split("\n");
-	const jobText = (job: string) => {
-		const start = lines.indexOf(`  ${job}:`);
-		assert.notEqual(start, -1, `${job} exists`);
-		const end = lines.findIndex(
-			(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/u.test(line),
-		);
-		return lines.slice(start, end === -1 ? lines.length : end).join("\n");
-	};
-
-	const main = jobText("main-gate");
-	assert.match(
-		main,
-		/- name: CI runner image contract \(manifest\)\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import tsx --test scripts\/test\/ci-runner-image-contract\.test\.ts/u,
-		"main-gate runs the runner image contract",
-	);
-	assert.match(
-		main,
-		/- name: Assert CI fabric contract\n(?:[ \t]+if: [^\n]+\n)?[ \t]+run: node --import tsx tools\/ci-guard\/bin\/assert-ci-contract\.ts/u,
-		"main-gate asserts the CI fabric contract",
-	);
+	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts run/u);
+	assert.match(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
 	const contract =
@@ -129,199 +109,63 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 	);
 });
 
-function fabricJobBlock(workflow: string, job: string): string {
-	const lines = workflow.split("\n");
-	const start = lines.indexOf(`  ${job}:`);
-	assert.notEqual(start, -1, `missing job ${job}`);
-	const rest = lines.slice(start + 1);
-	const end = rest.findIndex((line) => /^ {2}[A-Za-z0-9_-]+:$/u.test(line));
-	return lines
-		.slice(start, end < 0 ? lines.length : start + 1 + end)
-		.join("\n");
-}
-
-function hostedPlaywrightPreflightWithInputs(withBlock: string): boolean {
-	return (
-		/browser:\s*"true"/u.test(withBlock) &&
-		/save-playwright-cache:\s*"true"/u.test(withBlock)
-	);
-}
-
-function preflightInputs(block: string): string | undefined {
-	return block.match(
-		/- uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n((?: {10}[^\n]+\n)+)/u,
-	)?.[1];
-}
-
-function assertFabricShardHostedPlaywrightPreflight(
-	workflow: string,
-	job: string,
-): void {
-	const inputs = preflightInputs(fabricJobBlock(workflow, job));
-	assert.ok(
-		inputs && hostedPlaywrightPreflightWithInputs(inputs),
-		`${job} must run ci-runner-preflight with browser: "true" and save its Playwright cache`,
-	);
-}
-
-const LANE_BUCKET_BROWSER = new Map([
-	["lanes", "browser: ${{ matrix.bucket.browser }}"],
-	[
-		"lanes-privileged",
-		"browser: ${{ fromJSON(needs.route.outputs.lanes-privileged)[0].browser }}",
-	],
-]);
-const LANE_BUCKET_PREFLIGHT_BROWSER =
-	"browser: ${{ inputs.browser && 'true' || 'false' }}";
-
-function assertLaneBucketPlaywrightPreflight(
-	workflow: string,
-	laneBucket: string,
-	job: string,
-): void {
-	const inputs = preflightInputs(fabricJobBlock(laneBucket, "lane"));
-	assert.ok(
-		inputs?.includes(`          ${LANE_BUCKET_PREFLIGHT_BROWSER}\n`) &&
-			fabricJobBlock(workflow, job).includes(
-				`      ${LANE_BUCKET_BROWSER.get(job)}\n`,
-			),
-		`${job} must run ci-runner-preflight with the bucket's browser need`,
-	);
-}
-
-test("Fabric workspace tests use a pinned Chromium or install one", async () => {
+test("Fabric validation prepares the browser and leaves runner selection to RelayRunner", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	const preflight = await readFile(
-		new URL(
-			"../.github/actions/ci-runner-preflight/action.yml",
-			import.meta.url,
-		),
-		"utf8",
-	);
-	assert.doesNotMatch(workflow, /Decide Playwright install/u);
-	assert.doesNotMatch(workflow, /job-needs-playwright-browser\.mts/u);
-	assertFabricShardHostedPlaywrightPreflight(workflow, "main_workspace_tests");
-	const laneBucket = await readFile(
-		new URL("../.github/workflows/lane-bucket.yml", import.meta.url),
-		"utf8",
-	);
-	for (const job of LANE_BUCKET_BROWSER.keys())
-		assertLaneBucketPlaywrightPreflight(workflow, laneBucket, job);
-	const lanes = loadLanes(
-		new URL("../scripts/ci/lanes", import.meta.url).pathname,
-	);
-	assert.equal(
-		lanes.find(({ id }) => id === "workspace-tests")?.needs.browser,
-		true,
-	);
-	for (const event of ["pull_request", "merge_group"]) {
-		const planned = plan({
-			lanes,
-			event,
-			changed: null,
-			attestedJobs: [],
-			scope: () => ({ needed: true, reason: "planned" }),
-			targetSeconds: 240,
-			maxBuckets: 3,
-			cpus: 4,
-		});
-		const buckets = [...planned.buckets, ...planned.privileged];
-		const shards = buckets.filter(({ lanes }) =>
-			lanes.split(",").some((id) => id.startsWith("workspace-tests")),
-		);
-		assert.ok(shards.length > 0, event);
-		for (const bucket of shards) assert.equal(bucket.browser, true, event);
-	}
 	assert.match(
-		preflight,
-		/Save Playwright headless shell \(fallback\)[\s\S]*inputs\.save-playwright-cache == 'true'/u,
-	);
-	assert.match(preflight, /Restore Playwright headless shell \(fallback\)/);
-	assert.match(
-		preflight,
-		/actions\/cache\/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9/,
+		workflow,
+		/runs-on: \$\{\{ needs\.relay-validate\.outputs\.runner \}\}/u,
 	);
 	assert.match(
-		preflight,
-		/actions\/cache\/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9/,
-	);
-	assert.match(
-		preflight,
-		/playwright-chromium-headless-shell-\$\{\{ hashFiles\('pnpm-lock.yaml', 'scripts\/lib\/ci-runner-contract\.mts', 'scripts\/lib\/playwright-headless-shell-install\.mts', 'scripts\/lib\/playwright-headless-shell-archive\.mts', 'scripts\/ci\/install-hosted-playwright-browser\.mts'\) \}\}/,
+		workflow,
+		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"/u,
 	);
 	assert.doesNotMatch(
-		preflight,
-		/restore-keys:[\s\S]*playwright-chromium-headless-shell-\$\{\{ runner\.arch \}\}-/u,
+		workflow,
+		/^ {2}(?:route|lanes|main_workspace_tests):$/mu,
 	);
-	assert.match(
-		preflight,
-		/Install Playwright headless shell \(fallback\)\n\s+if: inputs\.browser == 'true' && steps\.playwright_browser_select\.outputs\.install == 'true'/u,
-	);
-	assert.match(preflight, /scripts\/ci\/select-playwright-browser\.mts/u);
-	assert.match(preflight, /install-hosted-playwright-browser\.mts/);
-	assert.doesNotMatch(preflight, /PLAYWRIGHT_BROWSERS_PATH=\/opt\/pw-browsers/);
 });
 
-test("Fabric workspace Playwright preflight guard rejects missing browser or preflight step", async () => {
+test("Fabric retries only a failed validation that ran no steps", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	const laneBucket = await readFile(
-		new URL("../.github/workflows/lane-bucket.yml", import.meta.url),
-		"utf8",
-	);
-	const job = "main_workspace_tests";
-	const block = fabricJobBlock(workflow, job);
-	const browserOff = workflow.replace(
-		block,
-		block.replace('browser: "true"', 'browser: "false"'),
-	);
-	assert.throws(
-		() => assertFabricShardHostedPlaywrightPreflight(browserOff, job),
-		/ci-runner-preflight with browser: "true"/u,
-	);
-	const stepRemoved = workflow.replace(
-		block,
-		block.replace(
-			/ {6}- uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"\n {10}save-playwright-cache: "true"\n/,
-			"",
-		),
-	);
-	assert.throws(
-		() => assertFabricShardHostedPlaywrightPreflight(stepRemoved, job),
-		/ci-runner-preflight/u,
-	);
-	for (const [lane, browser] of LANE_BUCKET_BROWSER) {
-		const laneBlock = fabricJobBlock(workflow, lane);
-		assert.throws(
-			() =>
-				assertLaneBucketPlaywrightPreflight(
-					workflow.replace(
-						laneBlock,
-						laneBlock.replace(browser, 'browser: "false"'),
-					),
-					laneBucket,
-					lane,
-				),
-			/bucket's browser need/u,
-		);
-		assert.throws(
-			() =>
-				assertLaneBucketPlaywrightPreflight(
-					workflow,
-					laneBucket.replace(
-						"- uses: $/.github/actions/ci-runner-preflight",
-						"- uses: $/.github/actions/pnpm-store",
-					),
-					lane,
-				),
-			/bucket's browser need/u,
-		);
+	const filter = workflow.match(/retry="\$\(jq -c '([\s\S]+?)'/u)?.[1];
+	assert.ok(filter);
+	const job = {
+		name: "Validate planned checks",
+		status: "completed",
+		conclusion: "failure",
+		steps: [],
+	};
+	for (const [jobs, retry] of [
+		[[job], true],
+		[
+			[{ ...job, steps: [{ name: "Run checks", conclusion: "failure" }] }],
+			false,
+		],
+		[[{ ...job, steps: null }], false],
+		[[{ ...job, conclusion: "cancelled" }], false],
+		[[{ ...job, conclusion: "success" }], false],
+		[[job, job], false],
+		[[], false],
+	] as const) {
+		const result: SpawnSyncReturns<string> = spawnSync("jq", ["-c", filter], {
+			input: JSON.stringify({ jobs }),
+			encoding: "utf8",
+		});
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stdout.trim(), String(retry));
 	}
+	assert.match(workflow, /steps: &validation-steps/u);
+	assert.match(workflow, /steps: \*validation-steps/u);
+	assert.match(
+		workflow,
+		/GATE: \$\{\{ needs\.validate\.result == 'success' \|\| needs\.validate-retry\.result == 'success' \}\}/u,
+	);
 });
 
 test("workflow conditions never read the secrets context", async () => {
@@ -384,9 +228,7 @@ function relayed(
     if: ${condition}
     permissions: {}
     uses: ${relayUses}
-    with:
-      ${request}
-  ${id}:
+${request ? `    with:\n      ${request}\n` : ""}  ${id}:
     needs: [${relay}]
     if: ${relayIf(relay)}
     runs-on: ${relayRunsOn(relay)}
@@ -402,6 +244,7 @@ const routeWithDraftGate = relayed(
       - id: route
         uses: ./.github/actions/route-runner
 `,
+	"",
 );
 test("authoritative CI workflows are an allowed enabled set", async () => {
 	const minimalHoboCi = `name: HoBo CI Fabric
@@ -419,6 +262,7 @@ ${routeWithDraftGate}${relayed(
         with:
           node-version: "24"
 `,
+	"",
 )}`;
 	const result = await lint(
 		await fixture({
@@ -535,19 +379,26 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
-				assert.match(
-					block,
-					file === "lane-bucket.yml"
-						? withBlock([
-								"os: ${{ inputs.relay-os }}",
-								"github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
-							])
-						: new RegExp(
-								`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
-								"m",
-							),
-					at,
-				);
+				if (
+					[
+						"hobo-ci.yml",
+						"lane-bucket.yml",
+						"examples-e2e.yml",
+						"dev-env-smoke.yml",
+						"pricing-ci.yml",
+					].includes(file)
+				) {
+					assert.doesNotMatch(block, /^ {4}with:/m, at);
+				} else {
+					assert.match(
+						block,
+						new RegExp(
+							`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
+							"m",
+						),
+						at,
+					);
+				}
 				assert.doesNotMatch(block, /^ {4}runs-on:/m, at);
 				continue;
 			}
@@ -564,7 +415,7 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 			const header = block.split("\n");
 			assert.ok(
 				header.includes(
-					`    runs-on: ${gate ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
+					`    runs-on: ${gate && file !== "hobo-ci.yml" ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
 				),
 				at,
 			);

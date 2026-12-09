@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
 import * as correlationModule from "../src/jit-runner-correlation.js";
 import { adoptRunnerAssignment } from "../src/runner-lease-adoption.js";
+import { identityCheckedLeaseWrites } from "./support/identity-checked-lease.js";
 
 function leaseFixture(partial: Partial<Lease> & Pick<Lease, "id">): Lease {
 	return create(LeaseSchema, {
@@ -26,29 +27,17 @@ function leaseFixture(partial: Partial<Lease> & Pick<Lease, "id">): Lease {
 }
 
 describe("adoptRunnerAssignment", () => {
-	it("syncs originalRunId when actualJobId already matches GitHub", async () => {
+	it("re-pins the reserved job's run when GitHub reports it under another run", async () => {
 		const leaseId = "237f4d7d-0700-466a-9140-8cbc4d241cc7";
 		const lease = leaseFixture({
 			id: leaseId,
-			actualJobId: 131490555668,
+			actualJobId: 131490897930,
 			originalRunId: 43275965551,
 		});
-		const transition = vi.fn(
-			async (
-				id: string,
-				_from: string[],
-				mutate: (entry: Lease) => void,
-				_event: string,
-				_at: string,
-			) => {
-				if (id !== lease.id) return undefined;
-				mutate(lease);
-				return lease;
-			},
-		);
-		const store = { get: async () => lease, transition };
+		const writes = identityCheckedLeaseWrites(lease);
+		const store = { get: async () => lease, ...writes };
 		vi.spyOn(correlationModule, "resolveRunnerAssignedJob").mockResolvedValue({
-			jobId: 131490555668,
+			jobId: 131490897930,
 			runId: 43302513633,
 			status: "in_progress",
 		});
@@ -58,34 +47,48 @@ describe("adoptRunnerAssignment", () => {
 			lease,
 			"2026-11-12T12:01:00.000Z",
 		);
-		expect(transition).toHaveBeenCalledOnce();
+		expect(writes.repinRun).toHaveBeenCalledOnce();
+		expect(writes.transition).not.toHaveBeenCalled();
 		expect(result.lease.originalRunId).toBe(43302513633);
 		expect(result.holdsActive).toBe(true);
 		vi.restoreAllMocks();
 	});
 
-	it("re-associates actual job and withdraws the reserved queued job", async () => {
+	it("surfaces a refused run re-pin instead of keeping the stale run", async () => {
+		const lease = leaseFixture({
+			id: "237f4d7d-0700-466a-9140-8cbc4d241cc7",
+			actualJobId: 0,
+			budgetId: "shared",
+		});
+		const writes = identityCheckedLeaseWrites(lease);
+		vi.spyOn(correlationModule, "resolveRunnerAssignedJob").mockResolvedValue({
+			jobId: 131490897930,
+			runId: 43302513633,
+			status: "in_progress",
+		});
+		await expect(
+			adoptRunnerAssignment(
+				{ get: async () => lease, ...writes },
+				deniedGithub(),
+				lease,
+				"2026-11-12T12:01:00.000Z",
+			),
+		).rejects.toThrow("run re-pin cannot move a shared-budget hold");
+		expect(lease.originalRunId).toBe(43275965551);
+		expect(writes.transition).not.toHaveBeenCalled();
+		vi.restoreAllMocks();
+	});
+
+	it("re-associates a job served from another run and withdraws the reserved queued job", async () => {
 		const leaseId = "237f4d7d-0700-466a-9140-8cbc4d241cc7";
 		const lease = leaseFixture({
 			id: leaseId,
 			actualJobId: 0,
 			originalRunId: 43275965551,
 		});
-		const transition = vi.fn(
-			async (
-				id: string,
-				_from: string[],
-				mutate: (entry: Lease) => void,
-				_event: string,
-				_at: string,
-			) => {
-				if (id !== lease.id) return undefined;
-				mutate(lease);
-				return lease;
-			},
-		);
+		const writes = identityCheckedLeaseWrites(lease);
 		const withdrawQueuedJob = vi.fn(async () => true);
-		const store = { get: async () => lease, transition, withdrawQueuedJob };
+		const store = { get: async () => lease, ...writes, withdrawQueuedJob };
 		vi.spyOn(correlationModule, "resolveRunnerAssignedJob").mockResolvedValue({
 			jobId: 131490555668,
 			runId: 43302513633,
@@ -98,7 +101,8 @@ describe("adoptRunnerAssignment", () => {
 			"2026-11-12T12:01:00.000Z",
 		);
 		expect(lease.actualJobId).toBe(131490555668);
-		expect(lease.originalRunId).toBe(43302513633);
+		expect(lease.originalRunId).toBe(43275965551);
+		expect(writes.repinRun).not.toHaveBeenCalled();
 		expect(withdrawQueuedJob).toHaveBeenCalledOnce();
 		expect(withdrawQueuedJob).toHaveBeenCalledWith(
 			expect.objectContaining({
