@@ -631,7 +631,13 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		if (!selected) throw new Error("ranking missing");
 		if (expectZero) expect(selected.incrementalBilled.decimal).toBe("0");
 		const { targetId, inventoryHash, modelHash, quoteHash } = selected;
-		return { targetId, inventoryHash, modelHash, quoteHash };
+		return {
+			kind: "priced" as const,
+			targetId,
+			inventoryHash,
+			modelHash,
+			quoteHash,
+		};
 	}
 	official(
 		"does not reuse deployment pricing to destroy a mapped AWS bucket",
