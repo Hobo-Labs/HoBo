@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -126,6 +133,20 @@ describe("lint:slop:changed when oxlint cannot start", () => {
 			/fail {2}lint:slop:changed — could not start .*oxlint: .*EACCES/u,
 		);
 	});
+});
+
+it("sends a small changed set to one Oxlint process with every check enabled", () => {
+	const dir = stagedRepo('#!/bin/sh\necho "$*" >> calls.log\n');
+	chmodSync(join(dir, "node_modules", ".bin", "oxlint"), 0o755);
+	writeFileSync(join(dir, "b.ts"), "export const b = 2;\n");
+	git(dir, ["add", "b.ts"]);
+	const result = runLane(dir, "--staged");
+	assert.equal(result.status, 0, result.stderr);
+	const calls = readFileSync(join(dir, "calls.log"), "utf8").trim().split("\n");
+	assert.equal(calls.length, 1);
+	const args = calls[0]?.split(" ");
+	for (const arg of ["--threads=1", "--deny-warnings", "a.ts", "b.ts"])
+		assert.ok(args?.includes(arg), arg);
 });
 
 describe("lint:slop:changed with moved files", () => {

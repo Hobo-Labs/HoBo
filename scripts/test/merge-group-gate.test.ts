@@ -1634,6 +1634,7 @@ case "$2" in
     if [[ "$3 $4" == 'hobo-cli --keep-candidate' ]]; then touch "$COMMAND_LOG.cli"; fi
     if [[ "$3 $4" == 'hobo-cli --cleanup-only' ]]; then rm -f "$COMMAND_LOG.cli"; fi
     ;;
+  *) echo "unexpected release prerequisite: $2" >&2; exit 77 ;;
 esac`,
 			);
 			stub(

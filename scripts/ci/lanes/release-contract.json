@@ -104,7 +104,7 @@
     "secrets": [
       "GITHUB_TOKEN"
     ],
-    "reason": "ensure-ci-worker-image.mts pulls the content-keyed worker image from GHCR with the job token when the runner lacks it"
+    "reason": "The release candidate contract uses the existing read-only package and repository scope for image and source inputs"
   },
   "timeout_minutes": 40,
   "notes": "Validate affected OCI candidates with live image checks and validate npm staging scope. Verified layer caches can supply builds. The release workflow verifies the exact candidate layouts independently. Shard 0 also runs changed shell syntax checks."

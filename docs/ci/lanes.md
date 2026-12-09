@@ -90,6 +90,17 @@ only here: any changed file matching the `release-contract` lane's `paths` selec
 of them, and the `release-contract` lane keeps only the live OCI image contract
 against the images it builds.
 
+The release-contract shards build the selected product images from their
+release runtime or carrier base and run the live candidate contracts. The CI
+worker image has its own lane. Building it again in the release-contract
+checkout consumed disk needed by the candidate builds in run 48409372004.
+The 12 GiB disk guard still applies on self-hosted workers.
+
+The changed-file Oxlint check batches up to 2,000 misses per process. For the
+34 changed sources in that run it starts one single-threaded Oxlint process
+and loads the JS plugins once. The full-repository lint keeps its parallel
+shards and both entry points enforce the same anti-slop rules.
+
 ## Promotion stages
 
 Pull requests and merge groups gate integration on affected product behavior,
