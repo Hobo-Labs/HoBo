@@ -87,7 +87,7 @@ release PR checks) keep only their push, tag, schedule and dispatch triggers; th
 lanes. The lane jobs use the Turbo cache without the stored Turbo token, like merge groups and
 fork pull requests already did.
 
-CLI and commands suites use Vitest file shards when their estimated runtime
+CLI, CD core and commands suites use Vitest file shards when their estimated runtime
 warrants it. Every shard receives a distinct `--shard` index, and subsets pass the
 same selected file list to each index. The commands suite retains full coverage
 for workspace dependency changes. Package tests with custom commands remain unsplit.

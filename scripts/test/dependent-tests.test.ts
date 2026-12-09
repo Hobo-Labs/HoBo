@@ -13,7 +13,6 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as fc from "fast-check";
-import { gitEnvironment } from "../lib/pins-git-core.ts";
 import {
 	BUILD_RESERVE_MB,
 	BUILD_TASK_MB,
@@ -32,7 +31,9 @@ import {
 	type TestGraph,
 	type TestPlan,
 	turboTestGraph,
+	vitestShardsForUnit,
 } from "../ci/dependent-tests.mts";
+import { gitEnvironment } from "../lib/pins-git-core.ts";
 
 describe("parallel workspace shards", () => {
 	const plan = (file: string): TestPlan => ({
@@ -964,6 +965,70 @@ it("partitions the complete commands suite when an input package changes", () =>
 				[0, 1, 2, 3],
 			);
 		}),
+	);
+});
+
+it("assigns CD core file shards once without expanding an affected subset", () => {
+	const dir = "packages/cd/core";
+	const manifest = readFileSync(
+		new URL(`../../${dir}/package.json`, import.meta.url),
+		"utf8",
+	);
+	const files = Array.from({ length: 8 }, (_, i) => `${dir}/test/${i}.test.ts`);
+	const fixture: Repo = {
+		...extend(repo, {
+			[`${dir}/package.json`]: manifest,
+			...Object.fromEntries(files.map((file) => [file, ""])),
+		}),
+		workspaces: [
+			...repo.workspaces,
+			{ dir, name: "@hobo/cd-core", dependencies: [] },
+		],
+	};
+	const full: TestPlan = {
+		mode: "scoped",
+		full: [dir],
+		subsets: new Map(),
+		skipped: [],
+	};
+	assert.equal(vitestShardsForUnit(full, dir, undefined, fixture), 4);
+	fc.assert(
+		fc.property(
+			fc.integer({ min: 1, max: 16 }),
+			fc.integer({ min: 1, max: files.length }),
+			(count, selected) => {
+				const subset = files.slice(0, selected);
+				const plan: TestPlan = {
+					mode: "scoped",
+					full: [],
+					subsets: new Map([[dir, subset]]),
+					skipped: [],
+				};
+				const assignments: number[] = [];
+				for (let index = 0; index < count; index += 1) {
+					const part = shardTestPlan(
+						plan,
+						fixture.workspaces,
+						index,
+						count,
+						undefined,
+						undefined,
+						fixture,
+					);
+					assert.equal(part.mode, "scoped");
+					if (part.mode !== "scoped") throw new Error("expected scoped plan");
+					assert.deepEqual(part.full, []);
+					if (part.subsets.has(dir))
+						assert.deepEqual(part.subsets.get(dir), subset);
+					assignments.push(...(part.vitestShards?.get(dir)?.indexes ?? []));
+				}
+				const expected = vitestShardsForUnit(plan, dir, undefined, fixture);
+				assert.deepEqual(
+					assignments.sort((a, b) => a - b),
+					expected === 1 ? [] : Array.from({ length: expected }, (_, i) => i),
+				);
+			},
+		),
 	);
 });
 

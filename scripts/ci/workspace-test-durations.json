@@ -3,6 +3,7 @@
 	"measuredAt": "2026-11-20",
 	"sourceRun": "https://github.com/Hobo-Labs/HoBo/actions/runs/42951579615",
 	"defaultSeconds": 6,
+	"packages/cd/core": 140,
 	"packages/core/commands": 165,
 	"apps/cli": 170,
 	"packages/providers/ci/gh-actions": 51,

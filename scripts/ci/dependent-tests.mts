@@ -131,6 +131,7 @@ export function planUnitLoadSeconds(
 
 export const VITEST_SHARDABLE_PACKAGES: ReadonlySet<string> = new Set([
 	"apps/cli",
+	"packages/cd/core",
 	"packages/core/commands",
 ]);
 
