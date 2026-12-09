@@ -36,6 +36,19 @@ try {
 			RequireSuccessfulCheckpoint: "NoCheckpointAfterFailure",
 			RequireCompleteRun: "SuccessRequiresCoverage",
 		},
+		McpReleaseHandoff: {
+			VerifyCli: "VerifiedCli",
+			RequireChecks: "PreservesLiveChecks",
+			SkipWorkspaceSetup: "NoWorkspaceSetup",
+			VerifyLoadedImage: "MatchingImage",
+			ReuseMatchingImage: "MaximalImageReuse",
+		},
+		StableReleaseFanout: {
+			CheckAllResults: "EveryJournalSettled",
+			RequirePass: "FailuresPreventTag",
+			IsolateJournals: "SharedJournalsSerialize",
+			CheckCapacity: "BoundedFanout",
+		},
 		ReleaseStage: {
 			KeepDevelopmentCoverage: "DevelopmentCoverage",
 			IsolateReleaseStage: "ReleaseIsolation",
