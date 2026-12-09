@@ -66,13 +66,15 @@ try {
 			"RetainsCapacity",
 		],
 		[
-			"<<grant, active, dispatched, occupied, settled, disclosed, quarantined>>",
-			"<<grant, active, dispatched, settled, disclosed, quarantined>>",
+			"<<grant, active, dispatched, occupied, settled, disclosed, quarantined, witResult>>",
+			"<<grant, active, dispatched, settled, disclosed, quarantined, witResult>>",
 			"RetainsCapacity",
 		],
 		[
-			String.raw`/\ outcome' = IF dispatched = "get" THEN "unavailable" ELSE "unknown"`,
-			String.raw`/\ outcome' = "unavailable"`,
+			String.raw`/\ timedOut' = TRUE
+           /\ outcome' = IF dispatched = "get" THEN "unavailable" ELSE "unknown"`,
+			String.raw`/\ timedOut' = TRUE
+           /\ outcome' = "unavailable"`,
 			"UncertainMutation",
 		],
 		[
@@ -106,7 +108,39 @@ try {
 			invariant,
 		);
 	}
+	check(
+		"BindleKvScopeWitUnknownMutation",
+		mutate(
+			'witResult\' = "unknown" /\\ outcome\' = "unknown"',
+			'witResult\' = "unknown" /\\ outcome\' = "ok"',
+		),
+		config,
+		"WitUnknownPreserved",
+	);
+	check(
+		"BindleKvScopeWitDenialMutation",
+		mutate(
+			'witResult\' = "denied" /\\ outcome\' = "forbidden"',
+			'witResult\' = "denied" /\\ outcome\' = "ok"',
+		),
+		config,
+		"WitDenialPreserved",
+	);
+	check(
+		"BindleKvScopeWitMalformedMutation",
+		mutate(
+			String.raw`/\ witResult' = "malformed"
+                /\ outcome' = IF dispatched = "get" THEN "unavailable" ELSE "unknown"`,
+			String.raw`/\ witResult' = "malformed"
+                /\ outcome' = "ok"`,
+		),
+		config,
+		"WitMalformedIsUncertain",
+	);
 	for (const witness of [
+		"WitnessWitUnknown",
+		"WitnessWitDenied",
+		"WitnessWitMalformed",
 		"WitnessTimeout",
 		"WitnessDisclosure",
 		"WitnessQuarantine",

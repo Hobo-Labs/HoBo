@@ -56,7 +56,8 @@ else
 	done
 fi
 if (( ${#skills[@]} > 0 )); then
-	mapfile -t skills < <(printf '%s\n' "${skills[@]}" | LC_ALL=C sort -u)
+	sorted_skills="$(printf '%s\n' "${skills[@]}" | LC_ALL=C sort -u)" || exit 2
+	mapfile -t skills <<< "$sorted_skills"
 fi
 if (( ${#skills[@]} == 0 )); then
 	echo 'No state-machine verification skills found.' >&2
@@ -139,12 +140,13 @@ if (( jobs > 1 )) && [[ -r "$durations" ]]; then
 			duration_by_skill["$name"]="$seconds"
 		fi
 	done < "$durations"
-	mapfile -t execution < <(
+	sorted_execution="$(
 		for skill in "${skills[@]}"; do
 			name="${skill##*/}"
 			printf '%s\t%s\n' "${duration_by_skill[$name]:-0}" "$skill"
 		done | LC_ALL=C sort -s -t $'\t' -k1,1nr | cut -f2-
-	)
+	)" || exit 2
+	mapfile -t execution <<< "$sorted_execution"
 fi
 running=0
 for skill in "${execution[@]}"; do

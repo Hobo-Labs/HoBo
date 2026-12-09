@@ -468,6 +468,11 @@ try {
 		],
 		[
 			"IacDestroyPricing",
+			'model == IF operation = "destroy" THEN destroyModel ELSE deployModel',
+			'model == IF operation = "destroy" /\\ destroyModel # "none" THEN destroyModel ELSE deployModel',
+		],
+		[
+			"IacDestroyPricing",
 			'ELSE IF operation = "destroy" /\\ model # "destroy" THEN "unsupported"',
 			'ELSE IF FALSE THEN "unsupported"',
 		],
@@ -550,6 +555,7 @@ try {
 		["IacSharedFixedQuantity", "NoPastDueQuote"],
 		["IacDestroyPricing", "NoPricedHold"],
 		["IacDestroyPricing", "NoUnpricedHold"],
+		["IacDestroyPricing", "NoDeployWithUnpricedDestroy"],
 		["IacFixedPricing", "NoFixedZero"],
 		["IacFixedPricing", "NoFixedPositive"],
 		["IacFixedPricing", "NoUnavailable"],
