@@ -31,7 +31,14 @@ it.each([
 		}>((resolve, reject) => {
 			const child = spawn(
 				process.execPath,
-				["--import", loader, "--import", sqliteSetup, fixture],
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					loader,
+					"--import",
+					sqliteSetup,
+					fixture,
+				],
 				{
 					cwd: directory,
 					env: {

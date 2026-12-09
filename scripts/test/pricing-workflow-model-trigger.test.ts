@@ -276,6 +276,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/check-bindle-kv-scope.mts",
 			"packages/runtime/core/model/BindleStorageStartup.tla",
 			"packages/runtime/core/model/BindleStorageStartup.cfg",
+			"packages/runtime/core/model/NamedComponentBindings.tla",
+			"packages/runtime/core/model/NamedComponentBindings.cfg",
 			"packages/runtime/core/model/check-bindle-storage-startup.mts",
 			"packages/runtime/core/model/WebSocketSessions.tla",
 			"packages/runtime/core/model/WebSocketSessions.cfg",

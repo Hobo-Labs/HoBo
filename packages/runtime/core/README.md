@@ -1122,9 +1122,42 @@ For a composed component, `bindStartedWebSocketApplication` accepts callbacks
 only from the current verified start for that host. A stale start, a start for
 another host, or a retired host cannot install callbacks.
 
-Each composed job, notification or scheduler interface addresses one host of
-that kind. Select its named Bindle resource before starting the component;
-the component interface does not select between multiple resources of one kind.
+`instantiateBindleAsync` selects one host of each kind. For multiple resources
+of the same kind, generate named imports from the canonical WIT and bind each
+name to a separately scoped host:
+
+```ts
+import { renderNamedBindleImports } from "@hobo/runtime-wit/named-bindings";
+import { instantiateNamedBindleAsync } from "@hobo/runtime-core/bindle-named-component";
+
+const witImports = renderNamedBindleImports([
+  { name: "email-job", kind: "job" },
+  { name: "report-job", kind: "job" },
+]);
+const world = `package example:jobs@0.1.0; world app { ${witImports} export run: async func(); }`;
+const component = await host.compileAndAttest(world);
+const started = await instantiateNamedBindleAsync({
+  "email-job": { kind: "job", host: jobs.job("email") },
+  "report-job": { kind: "job", host: jobs.job("reports") },
+}, {
+  component,
+  verify: (candidate, bindings) => host.verifyComponentAndBindings(candidate, bindings),
+});
+```
+
+The component's declared imports must be exactly the named bindings, and each
+host must have the declared kind and a distinct lifecycle. The verifier must
+authenticate the compiled component, confirm each named interface has the
+canonical type for its declared kind, and bind each name to its intended
+resource. The runtime does not infer interface types from the import names.
+Failed or uncertain startup retires all selected hosts.
+Successful startup claims them as one component: revoking one host retires the
+group. When the owner stops the component, call `retireNamedBindleComponent`
+with the start result to retire the whole group.
+Individual operation outcomes still describe only their respective provider
+effect; an unknown result requires reconciliation. Component binding does not
+perform budget admission; the host's financial policy controls admission and
+must account for the bound resources.
 
 `model/WebSocketClose.tla` checks a bounded local-close abstraction, including
 unknown outcomes, late completion and callback ordering. It assumes the

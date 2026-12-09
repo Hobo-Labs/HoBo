@@ -474,7 +474,7 @@ function createKvScope(
 			return mutation(await store.delete(key));
 		},
 	});
-	registerAsyncComponentHost(wit, lifecycle);
+	registerAsyncComponentHost(wit, lifecycle, "kv");
 	return Object.freeze({
 		grant: capturedGrant,
 		store,
