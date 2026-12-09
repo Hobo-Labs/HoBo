@@ -37,6 +37,8 @@ export interface CliFlags {
 	readonly init: boolean;
 	readonly once: boolean;
 	readonly serve: boolean;
+	readonly devenv?: boolean;
+	readonly devenvProfile?: string | null;
 	readonly port: string | null;
 	readonly home: string | null;
 	readonly host: string | null;
@@ -103,6 +105,8 @@ export function parseArgv(
 		init: false,
 		once: false,
 		serve: false,
+		devenv: false,
+		devenvProfile: null,
 		port: null,
 		home: null,
 		host: null,
@@ -379,6 +383,22 @@ function parseOption(
 			if (verb === "dev" || verb === "serve") {
 				flags.once = true;
 				return index;
+			}
+			throw unknownOption(token, verb);
+		case "--devenv":
+		case "--no-devenv":
+			if (verb === "dev") {
+				flags.devenv = token === "--devenv";
+				return index;
+			}
+			throw unknownOption(token, verb);
+		case "--devenv-profile":
+			if (verb === "dev") {
+				const profile = takeValue(argv, index, token);
+				if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u.test(profile))
+					throw new UsageError("Expected a devenv profile name.");
+				flags.devenvProfile = profile;
+				return index + 1;
 			}
 			throw unknownOption(token, verb);
 		case "--serve":
