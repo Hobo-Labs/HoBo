@@ -5,6 +5,7 @@ import {
 	lifecycleOf,
 	nestedPackages,
 	opaqueFiles,
+	testStepEnvironment,
 	unitSteps,
 	watchSteps,
 } from "../dev/run-changed-tests.mts";
@@ -76,6 +77,23 @@ function input(
 const modified = (path: string): Change => ({ path, kind: "modified" });
 
 describe("test selection", () => {
+	it("runs selected tests without the invoking Git hook's repository and index", () => {
+		const env = testStepEnvironment({
+			GIT_DIR: "/outer/.git",
+			GIT_WORK_TREE: "/outer",
+			GIT_INDEX_FILE: "/outer/index",
+			GIT_CONFIG_COUNT: "1",
+			GIT_CONFIG_KEY_0: "user.name",
+			GIT_CONFIG_VALUE_0: "test",
+			NODE_OPTIONS: "--require bad-loader",
+		});
+		assert.equal(env.GIT_DIR, undefined);
+		assert.equal(env.GIT_WORK_TREE, undefined);
+		assert.equal(env.GIT_INDEX_FILE, undefined);
+		assert.equal(env.GIT_CONFIG_COUNT, "1");
+		assert.equal(env.GIT_CONFIG_KEY_0, "user.name");
+		assert.equal(env.NODE_OPTIONS, "");
+	});
 	it("selects only the tests whose import graph reaches the change, across packages through dist", () => {
 		const plan = planTestSelection(
 			input([modified("packages/core/lib/src/sum.ts")], {
@@ -107,6 +125,37 @@ describe("test selection", () => {
 		assert.equal(plan.mode, "selected");
 		if (plan.mode !== "selected") return;
 		assert.deepEqual(plan.units[0]?.files, ["test/uses-lib.test.ts"]);
+	});
+
+	it("runs the dedicated config once and retains tests that import its shared suite list", () => {
+		const config = "vitest.release-integration.config.ts";
+		const list = "test/support/releases.ts";
+		const dedicated = "test/slow.integration.test.ts";
+		const ordinary = "test/uses-lib.test.ts";
+		const workspace = {
+			...app,
+			ownConfigs: new Map([[config, [dedicated]]]),
+			ownedConfigInputs: new Map([
+				[config, [config]],
+				[list, [config]],
+			]),
+		};
+		const plan = planTestSelection(
+			input(
+				[modified(`apps/app/${config}`), modified(`apps/app/${list}`)],
+				{ [`apps/app/${list}`]: [`apps/app/${ordinary}`] },
+				{ workspaces: [workspace, rootWorkspace] },
+			),
+		);
+		assert.equal(plan.mode, "selected");
+		if (plan.mode !== "selected") return;
+		assert.deepEqual(
+			plan.units.map(({ files, whole, config }) => ({ files, whole, config })),
+			[
+				{ files: [ordinary], whole: false, config: undefined },
+				{ files: [dedicated], whole: false, config },
+			],
+		);
 	});
 
 	it("runs a whole suite when a non-code input of the workspace changes", () => {
@@ -398,6 +447,23 @@ describe("selected unit commands", () => {
 			steps[0]?.label ?? "",
 			/^pnpm --dir apps\/app exec vitest run --passWithNoTests --exclude \*\*\/\*\.integration\.test\.ts test\/uses-lib\.test\.ts$/u,
 		);
+	});
+
+	it("passes the no-tests option only once when the package already declares it", () => {
+		const declared = {
+			...app,
+			testScript: "vitest run test/ --passWithNoTests",
+		};
+		for (const steps of [
+			unitSteps(subset, [declared]),
+			watchSteps(subset, [declared]),
+		]) {
+			assert.ok(steps);
+			assert.equal(
+				steps.at(-1)?.args.filter((arg) => arg === "--passWithNoTests").length,
+				1,
+			);
+		}
 	});
 
 	it("watches the package's own test run so Vitest's graph picks reruns", () => {

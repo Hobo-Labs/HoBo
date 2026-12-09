@@ -22,13 +22,6 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"hobo-ci.yml:validate",
-		{
-			minutes: 40,
-			why: "One validation job runs setup and the applicable checks, with time left for required check reporting inside the merge queue deadline",
-		},
-	],
-	[
 		"release-hobo.yml:release-hobo-integration",
 		{
 			minutes: 40,
@@ -67,7 +60,7 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		"release-hobo.yml:release-oci-build-mcp",
 		{
 			minutes: 30,
-			why: "On a GitHub-hosted runner the MCP leg loads the SDK and CLI layouts, copies the 2.3 GB CLI app again and gzips it into the containerd store; the CLI leg alone took 12 minutes to reach export in release run 47619175403",
+			why: "GitHub-hosted runner setup, the verified CLI load, and the live MCP probe need to finish before upload",
 		},
 	],
 	[
@@ -289,6 +282,14 @@ function assertJobTimeout(
 ): void {
 	const label = `${file} job ${jobId}`;
 	assert.ok(raw !== undefined, `${label} missing timeout-minutes`);
+	if (file === "hobo-ci.yml" && jobId === "validate") {
+		assert.equal(
+			raw,
+			"${{ github.event_name == 'pull_request' && 90 || 40 }}",
+			`${label} must allow PR validation while preserving merge queue headroom`,
+		);
+		return;
+	}
 	const long = LONG_JOB_TIMEOUTS.get(`${file}:${jobId}`);
 	if (long !== undefined) {
 		assert.ok(long.why.length > 0, `${label} long timeout has no reason`);
@@ -322,6 +323,23 @@ function assertJobTimeout(
 }
 
 describe("GitHub Actions job timeouts", () => {
+	it("allows longer PR checks without extending the merge-group deadline", () => {
+		assert.doesNotThrow(() =>
+			assertJobTimeout(
+				"hobo-ci.yml",
+				"validate",
+				"${{ github.event_name == 'pull_request' && 90 || 40 }}",
+			),
+		);
+		assert.throws(() =>
+			assertJobTimeout(
+				"hobo-ci.yml",
+				"validate",
+				"${{ github.event_name == 'pull_request' && 90 || 45 }}",
+			),
+		);
+		assert.throws(() => assertJobTimeout("hobo-ci.yml", "validate", "90"));
+	});
 	const files = readdirSync(workflowDir).filter((name) =>
 		/\.ya?ml$/i.test(name),
 	);
@@ -399,7 +417,7 @@ describe("GitHub Actions job timeouts", () => {
 		assert.equal(
 			jobTimeoutLine(mcp.block),
 			"30",
-			"the MCP job re-copies and compresses the CLI app on a hosted runner",
+			"the MCP job loads the verified CLI image and runs its live probe",
 		);
 		const tag = jobs.find((entry) => entry.id === "release-oci-build-tag");
 		assert.ok(tag, "missing release-oci-build-tag");

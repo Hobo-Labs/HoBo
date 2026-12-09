@@ -4,7 +4,7 @@ import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonValue } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json";
-import { assertSourceDateEpoch } from "./source-date-epoch.js";
+import type { SourceDateEpoch } from "./source-date-epoch.js";
 
 export const PINNED_TOOLCHAIN = Object.freeze({
 	jco: "1.42.0",
@@ -26,7 +26,7 @@ const CUSTOM_SECTION_NAME = "hobo.componentize.contract";
 
 export interface ComponentizeOptions {
 	sourceRoot: string | URL;
-	sourceDateEpoch: string;
+	sourceDateEpoch: SourceDateEpoch;
 	toolchain?: typeof PINNED_TOOLCHAIN;
 }
 
@@ -54,7 +54,6 @@ export async function componentizeHelloBindle({
 	toolchain = PINNED_TOOLCHAIN,
 }: ComponentizeOptions): Promise<ComponentizeResult> {
 	assertPinnedToolchain(toolchain);
-	assertSourceDateEpoch(sourceDateEpoch);
 
 	const root = normalizePath(sourceRoot);
 	const sources = await readSources(root);

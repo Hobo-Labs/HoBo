@@ -71,7 +71,7 @@ export interface RealComponentizeOptions {
 
 export interface RealComponentizeInput {
 	readonly sourceRoot: string;
-	readonly sourceDateEpoch: string;
+	readonly sourceDateEpoch: SourceDateEpoch;
 }
 
 export interface RealComponentizeResult {
@@ -271,7 +271,10 @@ function parseComponentBytes(output: { component: Uint8Array }): Uint8Array {
 	return output.component;
 }
 
-import { sourceDateEpochToUnixSeconds } from "./source-date-epoch.js";
+import {
+	type SourceDateEpoch,
+	sourceDateEpochToUnixSeconds,
+} from "./source-date-epoch.js";
 
 function sha256Text(text: string): string {
 	return `sha256:${createHash("sha256").update(text).digest("hex")}`;
