@@ -42,8 +42,12 @@ against the exact mapping and independently attested host environment.
 For boolean flag evaluation, declare `eval` on the flag and make the web
 application depend on it. Supply a `flagshipFlags` entry to
 `cloudflareBindleMappers`, with the Bindle name, resource name, enabled state,
-and boolean default. The mapper creates a Flagship App and Flag and binds the
-App to the Worker. The Worker must use `bindleCloudflareWorker` with
+and boolean default. Optionally supply `rules`, for example
+`[{ priority: 1, attribute: "region", equals: "west", value: true }]`. Up to
+32 rules match one context attribute by string equality; priorities must be
+distinct integers from 0 through 999, and the lowest matching priority wins.
+A disabled flag or a flag with no matching rule returns its configured default.
+The mapper creates a Flagship App and Flag and binds the App to the Worker. The Worker must use `bindleCloudflareWorker` with
 `createCloudflareFlagshipHost`, a concurrency limit, a timeout, and a synchronous
 host verifier that attests the native binding and grant at dispatch and again
 before disclosure. The verifier must be supplied by the deployment host; it is

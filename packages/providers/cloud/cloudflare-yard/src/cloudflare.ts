@@ -55,6 +55,7 @@ export interface CloudflareBindleMappingOptions {
 
 export {
 	type CloudflareFlagshipBoolean,
+	type CloudflareFlagshipBooleanRule,
 	cloudflareFlagshipResourceIds,
 } from "./cloudflare-flagship.js";
 export {
@@ -619,6 +620,17 @@ export function cloudflareBindleMappers<Requirements>(
 						enabled: definition.enabled,
 						defaultVariation: definition.defaultValue ? "enabled" : "disabled",
 						variations: { disabled: false, enabled: true },
+						rules: (definition.rules ?? []).map((rule) => ({
+							priority: rule.priority,
+							conditions: [
+								{
+									attribute: rule.attribute,
+									operator: "equals",
+									value: rule.equals,
+								},
+							],
+							serveVariation: rule.value ? "enabled" : "disabled",
+						})),
 					});
 					return { primary, resources: [app, primary], boundDependencies: [] };
 				});

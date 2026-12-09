@@ -250,6 +250,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/BindleFlagScope.tla",
 			"packages/runtime/core/model/BindleFlagScope.cfg",
 			"packages/runtime/core/model/check-bindle-flag-scope.mts",
+			"packages/providers/cloud/cloudflare-yard/model/FlagshipTargeting.tla",
+			"packages/providers/cloud/cloudflare-yard/model/FlagshipTargeting.cfg",
+			"packages/providers/cloud/cloudflare-yard/model/check-flagship-targeting.mts",
 			"packages/runtime/core/model/BindleKvScope.tla",
 			"packages/runtime/core/model/BindleKvScope.cfg",
 			"packages/runtime/core/model/check-bindle-kv-scope.mts",
@@ -422,6 +425,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"official AWS emulator tests must run after their dependencies build",
 	);
 	for (const file of [
+		"cloudflare-flagship.test.ts",
+		"cloudflare-flagship-host.test.ts",
+		"cloudflare-flagship-simulator.test.ts",
 		"cloudflare-kv-wit.test.ts",
 		"cloudflare-kv-deadlines.test.ts",
 		"cloudflare-kv-workerd.test.ts",
@@ -484,6 +490,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
 		"packages/runtime/core/model/check-bindle-flag-scope.mts",
+		"packages/providers/cloud/cloudflare-yard/model/check-flagship-targeting.mts",
 		"packages/runtime/core/model/check-bindle-kv-scope.mts",
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
 		"packages/runtime/core/model/check-bindle-storage-startup.mts",
@@ -633,6 +640,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		emulatorCommands[emulatorBuild]?.includes("--filter=@hobo/yard-cloudflare"),
 	);
 	for (const file of [
+		"cloudflare-flagship.test.ts",
+		"cloudflare-flagship-host.test.ts",
+		"cloudflare-flagship-simulator.test.ts",
 		"cloudflare-kv-wit.test.ts",
 		"cloudflare-kv-workerd.test.ts",
 		"cloudflare-native-kv.test.ts",

@@ -54,6 +54,20 @@ it("reconciles mapped Flagship resources and routes evaluations through Alchemy'
 							resourceName: "checkout",
 							enabled: true,
 							defaultValue: true,
+							rules: [
+								{
+									priority: 10,
+									attribute: "region",
+									equals: "west",
+									value: true,
+								},
+								{
+									priority: 1,
+									attribute: "region",
+									equals: "west",
+									value: false,
+								},
+							],
 						},
 					],
 					sourceFence: {
@@ -185,15 +199,23 @@ it("reconciles mapped Flagship resources and routes evaluations through Alchemy'
 							}),
 						],
 					});
-					const request = () =>
-						fetch(url).then(async (response) => {
+					const request = (region: string) =>
+						fetch(new URL(`?region=${region}`, url)).then(async (response) => {
 							const body = await response.json();
 							expect(response.status).toBe(200);
 							return body;
 						});
-					expect(yield* Effect.promise(request)).toEqual({
+					expect(yield* Effect.promise(() => request("west"))).toEqual({
 						tag: "evaluated",
-						val: { value: true, variant: "enabled", reason: "STATIC" },
+						val: {
+							value: false,
+							variant: "disabled",
+							reason: "TARGETING_MATCH",
+						},
+					});
+					expect(yield* Effect.promise(() => request("east"))).toEqual({
+						tag: "evaluated",
+						val: { value: true, variant: "enabled", reason: "DEFAULT" },
 					});
 					yield* Effect.promise(() =>
 						run(
@@ -214,7 +236,7 @@ it("reconciles mapped Flagship resources and routes evaluations through Alchemy'
 							) as Effect.Effect<void, unknown, never>,
 						),
 					);
-					expect(yield* Effect.promise(request)).toEqual({
+					expect(yield* Effect.promise(() => request("west"))).toEqual({
 						tag: "fallback",
 						val: { value: false, reason: "ERROR", errorCode: "FLAG_NOT_FOUND" },
 					});

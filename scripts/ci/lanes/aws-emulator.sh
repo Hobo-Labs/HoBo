@@ -10,6 +10,7 @@ pnpm exec turbo run build \
   --concurrency=1
 pnpm --filter @hobo/yard-aws run test:aws-emulator
 pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
+pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-flagship.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-flagship-host.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-flagship-simulator.test.ts
 pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
 pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
 
