@@ -157,6 +157,46 @@ mapping declarations are not a conformance proof.
 Alchemy components that generate stack actions or executable plan values remain
 subject to the plan-inspection restrictions below.
 
+An existing external service can be declared with `b.external(...)` and
+represented by an Alchemy resource through `existingExternalConnection` from
+`@hobo/iac-alchemy/existing-connection`:
+
+```ts
+const connection = existingExternalConnection("Partner.Connection", {
+  check: host.checkConnection,
+  timeoutMs: 5000,
+  verify: (claim) => host.verifyExternalConnection(claim),
+});
+const mapped = mapBindleToAlchemy(app, { external: connection.mapping }, {
+  assessRequirements: host.assessRequirements,
+});
+// Add connection.providers() to the Alchemy provider layer for the stack.
+```
+
+Create one mapper for each external declaration. The synchronous verifier
+receives the exact Bindle name, resource name, Alchemy type and frozen connection
+metadata; it must bind those values to the actual connection and be safe to call
+before and after the bounded check. A rejected, asynchronous or throwing
+verification and a failed or timed-out check report an unavailable connection.
+Alchemy planning and refresh read cached state without probing the service. A
+`reachable` output records the last successful reconciliation check; it does not
+guarantee current availability. The resource persists only reachability, not connection metadata. The host
+remains responsible for the connection, its runtime binding and a complete
+pricing model; an absent pricing model requires explicit unpriced routing. A
+synchronous verifier cannot be preempted while it blocks the event loop, and a
+timeout requests interruption but cannot guarantee cancellation of external work.
+Only one check
+per mapper may run at a time; retries fail until an outstanding check finishes.
+A check that never finishes therefore keeps that mapper unavailable.
+
+The bounded `ExistingExternal` model checks two configurations and the mapping,
+dispatch, disclosure and check decisions. It abstracts the host verifier and
+provider behavior and does not prove the TypeScript implementation. The
+`ExternalCheckCapacity` model separately checks the single outstanding check
+slot across dispatch, timeout and completion; it abstracts the effect runtime.
+`ExternalAdmission` checks a bounded budget or explicitly authorized unpriced
+decision before a check, assuming the host and admission authority act as modeled.
+
 Create a target with `alchemyTarget({ targetId, tenantId, stackName, stage,
 programResourceId, sourceDigest, inventoryEvidenceRef, resources })`. Each
 resource scope names its Alchemy FQN and resource type plus its underlying
