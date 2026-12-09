@@ -46,7 +46,10 @@ and boolean default. Optionally supply `rules`, for example
 `[{ priority: 1, attribute: "region", equals: "west", value: true }]`. Up to
 32 rules match one context attribute by string equality; priorities must be
 distinct integers from 0 through 999, and the lowest matching priority wins.
-A disabled flag or a flag with no matching rule returns its configured default.
+Attribute names are single segments of up to 128 ASCII letters, digits,
+underscores, or hyphens, beginning with a letter or underscore. The comparison
+value may contain up to 256 UTF-8 bytes. A disabled flag or a flag with no
+matching rule returns its configured default.
 The mapper creates a Flagship App and Flag and binds the App to the Worker. The Worker must use `bindleCloudflareWorker` with
 `createCloudflareFlagshipHost`, a concurrency limit, a timeout, and a synchronous
 host verifier that attests the native binding and grant at dispatch and again
