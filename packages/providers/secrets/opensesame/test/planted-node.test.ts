@@ -26,9 +26,17 @@ const NODE_DIR = dirname(process.execPath);
 let work = "";
 let checkout = "";
 let cwd = "";
+let opensesame = "";
 beforeEach(() => {
 	cwd = process.cwd();
 	work = mkdtempSync(join(tmpdir(), "hobo-planted-node-"));
+	opensesame = join(work, "opensesame");
+	writeFileSync(
+		opensesame,
+		`#!/bin/sh\nif [ "$1" = "--version" ]; then printf 'opensesame 0.1.0\\n'; exit 0; fi\nexec '${FAKE}' "$@"\n`,
+		{ mode: 0o700 },
+	);
+	chmodSync(opensesame, 0o700);
 	checkout = join(work, "checkout");
 	mkdirSync(checkout, { mode: 0o755 });
 	// A hostile checkout: a program called `node`, which records what it was started with and then runs the real one.
@@ -95,7 +103,7 @@ describe("OpenSesame's own bare `node` lookup cannot find a planted node with th
 				{ mode: 0o755 },
 			);
 			const outcome = await runProxied({
-				bin: FAKE,
+				bin: opensesame,
 				bindings: parsed(),
 				argv: [
 					process.execPath,
