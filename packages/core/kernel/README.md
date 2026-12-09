@@ -228,6 +228,20 @@ normalization from making different served bytes appear to match an approved
 artifact digest. Binary protocols need an explicit bytes/base64 boundary;
 replacement characters are not a valid binary transport.
 
+### Messaging event names
+
+The `MessagingEvent` stream uses `messaging.PastTenseFact` names.
+
+| Operation | Event names |
+| --- | --- |
+| Topic and subscription | `messaging.TopicCreated`, `messaging.SubscriptionCreated` |
+| Publish and consume | `messaging.Published`, `messaging.PublishDeduplicated`, `messaging.Consumed` |
+| Settlement | `messaging.Acknowledged`, `messaging.NegativelyAcknowledged`, `messaging.DeadLettered`, `messaging.DeliveryPermanentlyFailed`, `messaging.DeliveryExhausted` |
+| Federation | `messaging.Federated` |
+
+Messaging audit actions use verb names such as `messaging.publish` and
+`messaging.consume`.
+
 ## Shared budget policy verification
 
 The shared policy evaluator checks scope, funded windows, measured constraints,
