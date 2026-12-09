@@ -20,9 +20,7 @@ import {
 } from "./json.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 
-const AGENT37_CAPTURE_NAME = AGENT37_API_KEY_REF.slice(
-	"owner://".length,
-);
+const AGENT37_CAPTURE_NAME = AGENT37_API_KEY_REF.slice("owner://".length);
 const dashboard = "https://www.agent37.com/dashboard/cloud/api-keys";
 
 const settings = z.strictObject({
