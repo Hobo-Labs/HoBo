@@ -26,7 +26,7 @@ From the repository root after installing workspace dependencies:
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-budget-routing
 ```
 
-The command runs fast-check against the actual CI route, TLC 1.7.4, a Z3 4.15.4 induction proof, and deliberately weakened models, proof, and scratch implementations. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Set `TLA2TOOLS` to the pinned jar or let the shared runner download it. Java 11+, Node with the repo's `tsx`, Vitest and fast-check are required. Use `/statechart` to read the TLA+ result and draw its view.
+The command runs fast-check against the actual CI route, the pinned TLA+ checker, a Z3 4.15.4 induction proof, and deliberately weakened models, proof, and scratch implementations. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Node with the repo's `tsx`, Vitest and fast-check are required. Use `/statechart` to read the TLA+ result and draw its view.
 
 ## Scope and evidence
 

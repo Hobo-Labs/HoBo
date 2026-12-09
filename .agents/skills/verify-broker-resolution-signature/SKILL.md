@@ -21,7 +21,7 @@ description: Verify broker resolution signatures against an independently truste
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-resolution-signature
 ```
 
-The shared runner uses checksum-pinned TLC 1.7.4. Set `TLA2TOOLS` to its jar and `HOBO_Z3` to a Z3 4.15.4 binary, or allow the runner to obtain them. Java 11+, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` on each model and its view.
+The shared runner uses the pinned TLA+ checker. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary or let mise supply it. Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` on each model and its view.
 
 ## Scope and evidence
 

@@ -232,13 +232,41 @@ export default async function proof(): Promise<void> {
 	const pagesBefore = sum([...pagesRollout, ...pagesQualification]);
 	const pagesAfter = sum(pagesRollout);
 	await check(
-		"Independent Pages rollouts still require at least ten minutes of verification",
+		"The former five-minute policy required at least ten minutes for two Pages rollouts",
 		[...pagesWindows, lt(pagesAfter, 600)],
 		unsat,
 	);
 	await check(
 		"Eligible Pages rollout reuse saves at least ten minutes of serial verification",
 		[...pagesWindows, lt(sub(pagesBefore, pagesAfter), 600)],
+		unsat,
+	);
+
+	const pagesShortWindow = 12;
+	const pagesProbeInterval = 5;
+	const pagesDriveInterval = 2;
+	const firstProbe = Int("first_probe");
+	const secondProbe = Int("second_probe");
+	const finished = Int("finished");
+	const pagesHealthyEvidence = [
+		ge(firstProbe, 0),
+		le(firstProbe, pagesDriveInterval),
+		ge(secondProbe, add(firstProbe, pagesProbeInterval)),
+		le(secondProbe, sum([firstProbe, pagesProbeInterval, pagesDriveInterval])),
+	];
+	await check(
+		"Two successful Pages probes fit before the verification window closes",
+		[...pagesHealthyEvidence, ge(secondProbe, pagesShortWindow)],
+		unsat,
+	);
+	await check(
+		"Two independent shortened Pages windows finish in under thirty seconds at a two-second tick",
+		[
+			...pagesHealthyEvidence,
+			ge(finished, pagesShortWindow),
+			le(finished, add(pagesShortWindow, pagesDriveInterval)),
+			ge(mul(2, finished), 30),
+		],
 		unsat,
 	);
 

@@ -23,8 +23,10 @@ pnpm exec turbo run build --filter=@hobo/cli --filter=@hobo/economics-dispatcher
 	--filter=@hobo/data-eventstore-sqlite --filter=@hobo/runtime-core \
 	--concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}" --output-logs=new-only
 
-TLA2TOOLS="$(timeout 10m node --no-warnings scripts/ci/prefetch-formal-verification-tools.mts)"
-export TLA2TOOLS
+if [[ "${HOBO_MODEL_CHECKER:-default}" != default ]]; then
+	TLA2TOOLS="$(timeout 10m node --no-warnings scripts/ci/prefetch-formal-verification-tools.mts)"
+	export TLA2TOOLS
+fi
 
 export FORMAL_MODEL_TIMEOUT_SEC=600
 export FORMAL_SKILL_TIMEOUT_SEC=900

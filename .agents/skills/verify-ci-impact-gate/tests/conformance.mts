@@ -172,7 +172,7 @@ try {
 	);
 	writeFileSync(
 		join(fixture, "pnpm"),
-		'#!/usr/bin/env sh\nif [ "$2" = verify:state-machines ]; then\n  test "$TLA2TOOLS" = /fixture/tla2tools.jar && test "$HOBO_Z3" = "${0%/*}/z3" || exit 1\n  printf \'%s\\n\' "$@"\nfi\n',
+		'#!/usr/bin/env sh\nif [ "$2" = verify:state-machines ]; then\n  test -z "$TLA2TOOLS" && test "$HOBO_Z3" = "${0%/*}/z3" || exit 1\n  printf \'%s\\n\' "$@"\nfi\n',
 		{ mode: 0o755 },
 	);
 	const plan = join(fixture, "skills");
@@ -188,6 +188,8 @@ try {
 				EVENT_NAME: "merge_group",
 				LANE_SHARD: "0",
 				LANE_SHARDS: "3",
+				HOBO_MODEL_CHECKER: "default",
+				TLA2TOOLS: "",
 				PATH: `${fixture}${delimiter}${process.env.PATH ?? ""}`,
 				STATE_MACHINE_PLAN: plan,
 			},

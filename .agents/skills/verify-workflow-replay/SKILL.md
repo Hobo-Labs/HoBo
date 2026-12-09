@@ -51,7 +51,7 @@ pnpm --filter @hobo/runtime-core build
 pnpm --filter @hobo/commands exec vitest run test/generated-runtime-execution.test.ts --maxWorkers=1 --no-file-parallelism
 ```
 
-The first command runs the real-code checks, generated properties, TLC 1.7.4 with the pinned checksum, and Z3 4.15.4. The next four commands check six result, five input, six run-ID and one terminal-history variant in isolated copies, then rerun the restored tests. The runner uses `TLA2TOOLS` and `HOBO_Z3` if set; otherwise it downloads the jar and uses the mise-pinned `z3`. Java 11+, Node with the repo's `tsx`, `curl`, and `sha256sum` are required. Read the TLA+ result with `/statechart` and its view in `models/`.
+The first command runs the real-code checks, generated properties, the pinned TLA+ checker, and Z3 4.15.4. The next four commands check six result, five input, six run-ID and one terminal-history variant in isolated copies, then rerun the restored tests. The runner uses `HOBO_Z3` when set and otherwise uses the mise-pinned `z3`. Node with the repo's `tsx`, `curl`, and `sha256sum` are required. Read the TLA+ result with `/statechart` and its view in `models/`.
 
 ## Scope and evidence
 

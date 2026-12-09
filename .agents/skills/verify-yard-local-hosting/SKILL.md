@@ -23,7 +23,7 @@ description: Verify explicit local-hosting policy, zero-liability proof, current
 bash scripts/checks/state-machine.sh .agents/skills/verify-yard-local-hosting
 ```
 
-The shared runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS` and `HOBO_Z3` to existing installations or let the runner obtain them. Java 11+, Node, pnpm, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on each model and view to inspect the transitions and any counterexample.
+The shared runner runs the TLA+ models with the pinned checker and the proofs with Z3 4.15.4. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs. Node, pnpm, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on each model and view to inspect the transitions and any counterexample.
 
 ## Scope and evidence
 

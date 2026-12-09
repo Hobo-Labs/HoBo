@@ -14,6 +14,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { runModelCheck } from "../lib/model-check.mts";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -39,27 +40,18 @@ function mutate(
 	return text.replace(before, () => after);
 }
 
-function tlc(
-	jar: string,
+function checkModel(
 	cwd: string,
 	config: string,
 	model: string,
-	timeout?: number,
+	timeoutMs?: number,
 ) {
-	const result = spawnSync(
-		"java",
-		[
-			"-XX:+UseParallelGC",
-			"-cp",
-			jar,
-			"tlc2.TLC",
-			"-workers",
-			"1",
-			"-config",
-			config,
-			`${model}.tla`,
-		],
-		{ cwd, encoding: "utf8", timeout, maxBuffer: 256 * 1024 * 1024 },
+	const baseOptions = { cwd, maxBuffer: 256 * 1024 * 1024 };
+	const options =
+		timeoutMs === undefined ? baseOptions : { ...baseOptions, timeoutMs };
+	const result = runModelCheck(
+		["-workers", "1", "-config", config, `${model}.tla`],
+		options,
 	);
 	if (result.error) throw result.error;
 	return { status: result.status, output: `${result.stdout}${result.stderr}` };
@@ -98,8 +90,6 @@ export function killModelMutants(
 	cases: readonly ModelMutant[],
 	options: { baseline?: boolean; timeoutMs?: number } = {},
 ): void {
-	const jar = process.env.TLA2TOOLS;
-	if (!jar) throw new Error("TLA2TOOLS must point to the checked TLC jar");
 	const verifiedBaselines = new Set<string>();
 	const scratch = mkdtempSync(path.join(os.tmpdir(), "hobo-model-mutants-"));
 	try {
@@ -120,8 +110,7 @@ export function killModelMutants(
 			]);
 			if (options.baseline && !verifiedBaselines.has(baselineIdentity)) {
 				writeFileSync(path.join(scratch, "Baseline.cfg"), baselineConfig);
-				const baseline = tlc(
-					path.resolve(jar),
+				const baseline = checkModel(
 					scratch,
 					"Baseline.cfg",
 					mutant.model,
@@ -144,8 +133,7 @@ export function killModelMutants(
 				? mutantConfig(baselineConfig, mutant.constants, mutant.invariant)
 				: baselineConfig;
 			writeFileSync(path.join(scratch, "Mutant.cfg"), config);
-			const result = tlc(
-				path.resolve(jar),
+			const result = checkModel(
 				scratch,
 				"Mutant.cfg",
 				mutant.model,

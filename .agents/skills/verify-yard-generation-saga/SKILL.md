@@ -20,7 +20,7 @@ description: Verify in-process Yard generation authorization, retry identity, co
 bash scripts/checks/state-machine.sh .agents/skills/verify-yard-generation-saga
 ```
 
-The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let it obtain one. Java 11+, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` with the model and adjacent view to inspect transitions and counterexamples.
+The shared runner runs the TLA+ models with the pinned checker. Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` with the model and adjacent view to inspect transitions and counterexamples.
 
 ## Scope and evidence
 

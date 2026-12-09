@@ -26,7 +26,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-dev-bootstrap
 node .agents/skills/verify-dev-bootstrap/mutations/full.mts
 ```
 
-The first command runs the real-code tests, generated cases, TLC 1.7.4 with its pinned checksum, and Z3 4.15.4. The second runs the full skill against five broken scratch implementations and then reruns the restored skill. The runner uses `TLA2TOOLS` and `HOBO_Z3` if set; otherwise it downloads the jar and uses the mise-pinned `z3`. Java 11+, Node with the workspace's `tsx` and `@hobo/runtime-core` fast-check dependency, `curl`, and `sha256sum` are required. Read the TLC result with `/statechart` and the view in `models/`.
+The first command runs the real-code tests, generated cases, the pinned TLA+ checker, and Z3 4.15.4. The second runs the full skill against five broken scratch implementations and then reruns the restored skill. The runner uses `HOBO_Z3` when set and otherwise uses the mise-pinned `z3`. Node with the workspace's `tsx` and `@hobo/runtime-core` fast-check dependency, `curl`, and `sha256sum` are required. Read the TLC result with `/statechart` and the view in `models/`.
 
 ## Scope and evidence
 

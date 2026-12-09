@@ -34,7 +34,7 @@ From the repository root after installing workspace dependencies:
 bash scripts/checks/state-machine.sh .agents/skills/verify-budget-policy-routing
 ```
 
-The command runs the Alchemy Domain BDD + property suites, the core Z3 4.15.4 `budget_induction.mts` exact-arithmetic proof, TLC 1.7.4 on `BudgetRouting.tla` (plus its three weakened-model mutation checks), and CUE wire fixtures. Set `HOBO_Z3` to a Z3 4.15.4 binary and `TLA2TOOLS` to the pinned TLC 1.7.4 jar for offline runs.
+The command runs the Alchemy Domain BDD + property suites, the core Z3 4.15.4 `budget_induction.mts` exact-arithmetic proof, the pinned checker for `BudgetRouting.tla` (plus its three weakened-model mutation checks), and CUE wire fixtures. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs.
 
 ## Scope and evidence
 

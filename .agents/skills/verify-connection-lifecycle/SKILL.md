@@ -26,7 +26,7 @@ From the repository root:
 bash scripts/checks/state-machine.sh .agents/skills/verify-connection-lifecycle
 ```
 
-The command runs the real-code checks, fast-check histories, TLC 1.7.4 with the pinned checksum, weakened models, and an abstract Z3 4.15.4 proof. It uses `TLA2TOOLS` if set; otherwise it downloads the jar into a temporary directory. Java 11+, Node with the repo's `tsx`, `curl`, and `sha256sum` are required. Set `HOBO_Z3` to a Z3 4.15.4 binary for offline use. Read each TLA+ result with `/statechart`; it can draw the model using the view in `models/`.
+The command runs the real-code checks, fast-check histories, the pinned TLA+ checker, weakened models, and an abstract Z3 4.15.4 proof. Node with the repo's `tsx`, `curl`, and `sha256sum` are required. Set `HOBO_Z3` to a Z3 4.15.4 binary for offline use. Read each TLA+ result with `/statechart`; it can draw the model using the view in `models/`.
 
 ## Scope and evidence
 

@@ -22,7 +22,7 @@ description: Verify complete-quote plan ranking, safe budget fallback and pricin
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-whole-quote-routing
 ```
 
-The shared runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4; set `TLA2TOOLS` and `HOBO_Z3` to existing installations or let the runner obtain them. The CUE check needs `HOBO_CUE_BIN` or `cue` on PATH. Node, Java 11+, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on each model and its view to inspect the transitions and any counterexample.
+The shared runner runs the TLA+ models with the pinned checker and the proofs with Z3 4.15.4; set `HOBO_Z3` to a pinned binary for offline runs. The CUE check needs `HOBO_CUE_BIN` or `cue` on PATH. Node, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on each model and its view to inspect the transitions and any counterexample.
 
 ## Scope and evidence
 

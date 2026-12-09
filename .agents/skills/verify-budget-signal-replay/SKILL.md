@@ -23,7 +23,7 @@ From the repository root after installing and building workspace dependencies:
 bash scripts/checks/state-machine.sh .agents/skills/verify-budget-signal-replay
 ```
 
-The runner checks the checksum-pinned TLC 1.7.4 jar; set `TLA2TOOLS` to that jar or let it download it. Set `HOBO_Z3` to a Z3 4.15.4 binary, or let the proof install it temporarily. Java 11+, Node, Vitest, fast-check and built workspace dependencies are required. Use `/statechart` to read the model and its view.
+The runner runs the TLA+ models with the pinned checker. Set `HOBO_Z3` to a Z3 4.15.4 binary, or let the proof install it temporarily. Node, Vitest, fast-check and built workspace dependencies are required. Use `/statechart` to read the model and its view.
 
 ## Scope and evidence
 

@@ -30,7 +30,7 @@ From the repository root after installing workspace dependencies:
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-budget-authority
 ```
 
-This runs quote and budget fast-check cases, signed-settlement cases, a cached HoBo workspace build before the hosting bridge integration tests, deliberately broken models and implementations, TLC 1.7.4, and Z3 4.15.4 induction proofs. Set `TLA2TOOLS` to the checksum-pinned jar or let the shared runner download it. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Each proof process asks the solver for its version and fails closed on anything but 4.15.4. `tests/z3-version.mts` proves the guard rejects a wrong-version and a missing solver and still runs a batch on the pinned one. Java 11+, Node with the repo's `tsx`, Vitest, fast-check, and built workspace dependencies for the composition tests are required. Use `/statechart` to read the TLA+ result and its view.
+This runs quote and budget fast-check cases, signed-settlement cases, a cached HoBo workspace build before the hosting bridge integration tests, deliberately broken models and implementations, the pinned TLA+ checker, and Z3 4.15.4 induction proofs. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Each proof process asks the solver for its version and fails closed on anything but 4.15.4. `tests/z3-version.mts` proves the guard rejects a wrong-version and a missing solver and still runs a batch on the pinned one. Node with the repo's `tsx`, Vitest, fast-check, and built workspace dependencies for the composition tests are required. Use `/statechart` to read the TLA+ result and its view.
 
 ## Scope and evidence
 
