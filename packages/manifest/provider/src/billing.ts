@@ -19,6 +19,7 @@ import {
 	type TierList,
 } from "./_generated/provider_manifest_pb.js";
 import {
+	type ManifestIssue,
 	type ParsedProviderManifest,
 	parseProviderManifestJson,
 	perUnitPrice,
@@ -58,10 +59,14 @@ export type BillingLowering = {
 export type PricingSupport =
 	| {
 			readonly status: "unavailable";
-			readonly reason:
-				| "NO_PRICING_MODEL"
-				| "NO_RATEABLE_PLANS"
-				| "INVALID_MANIFEST";
+			readonly reason: "NO_PRICING_MODEL" | "NO_RATEABLE_PLANS";
+			readonly rated: readonly RatedPlan[];
+			readonly unrated: readonly UnratedPlan[];
+	  }
+	| {
+			readonly status: "unavailable";
+			readonly reason: "INVALID_MANIFEST";
+			readonly issues: readonly ManifestIssue[];
 			readonly rated: readonly RatedPlan[];
 			readonly unrated: readonly UnratedPlan[];
 	  }
@@ -82,6 +87,7 @@ export function describePricingSupport(
 		return {
 			status: "unavailable",
 			reason: "INVALID_MANIFEST",
+			issues: error.issues,
 			rated: [],
 			unrated: [],
 		};
@@ -108,9 +114,13 @@ export function describePricingSupport(
 }
 
 export class InvalidPricingManifestError extends Error {
-	constructor() {
+	readonly issues: readonly ManifestIssue[];
+	constructor(issues: readonly ManifestIssue[]) {
 		super("provider manifest is no longer valid for pricing");
 		this.name = "InvalidPricingManifestError";
+		this.issues = Object.freeze(
+			issues.map((issue) => Object.freeze({ ...issue })),
+		);
 	}
 }
 
@@ -257,9 +267,11 @@ export function toPricingCatalog(
 			toJson(ProviderManifestSchema, manifest),
 		);
 	} catch {
-		throw new InvalidPricingManifestError();
+		throw new InvalidPricingManifestError([
+			{ path: "", message: "manifest could not be serialized" },
+		]);
 	}
-	if (!checked.ok) throw new InvalidPricingManifestError();
+	if (!checked.ok) throw new InvalidPricingManifestError(checked.issues);
 	const billing = checked.manifest.billing;
 	const providerId = checked.manifest.provider?.id;
 	if (billing === undefined || providerId === undefined) return undefined;
