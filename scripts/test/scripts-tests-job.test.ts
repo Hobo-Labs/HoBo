@@ -9,8 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asList, asObject, asText } from "../ci/attestation.mts";
+import fc from "fast-check";
 import { relayRunsOn } from "../checks/lint-actions.ts";
+import { asList, asObject, asText } from "../ci/attestation.mts";
 import { type Lane, loadLanes, plan } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
@@ -551,6 +552,64 @@ describe("the scripts lane is a pull-request gate", () => {
 			scopeScript,
 			/SCRIPTS_TESTS_LIST:-\$\{SCRIPTS_TESTS_PLAN:-\}/u,
 		);
+	});
+
+	it("keeps the bytecode cache local to a shard and honors coverage and cache settings", () => {
+		const { root } = repository([]);
+		try {
+			const bin = join(root, "bin");
+			const scratch = join(root, "scratch");
+			const selected = join(root, "selected.txt");
+			mkdirSync(bin);
+			mkdirSync(scratch);
+			writeFileSync(selected, "scripts/test/fixture.test.ts\n");
+			writeFileSync(join(bin, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+			writeFileSync(
+				join(bin, "mise"),
+				'#!/bin/sh\nprintf "%s/node\\n" "${0%/*}"\n',
+				{ mode: 0o755 },
+			);
+			writeFileSync(
+				join(bin, "pnpm"),
+				'#!/bin/sh\nprintf "%s\\n" "${NODE_COMPILE_CACHE:-}"\nexit "${TEST_EXIT:-0}"\n',
+				{ mode: 0o755 },
+			);
+			fc.assert(
+				fc.property(
+					fc.boolean(),
+					fc.boolean(),
+					fc.constantFrom(0, 1, 42),
+					(covering, custom, exit) => {
+						const cache = custom ? join(root, "custom cache") : "";
+						const result = spawnSync("bash", [LANE_SCRIPT], {
+							cwd: root,
+							encoding: "utf8",
+							timeout: 3_000,
+							env: {
+								...process.env,
+								PATH: `${bin}:${process.env.PATH ?? ""}`,
+								LANE_TMP: scratch,
+								LANE_SHARD: "0",
+								LANE_SHARDS: "1",
+								SCRIPTS_TESTS_PLAN: selected,
+								NODE_V8_COVERAGE: covering ? join(root, "coverage") : "",
+								NODE_COMPILE_CACHE: cache,
+								TEST_EXIT: String(exit),
+							},
+						});
+						assert.ifError(result.error);
+						assert.equal(result.status, exit, result.stderr);
+						assert.equal(
+							result.stdout.split("\n").at(-2),
+							cache || (covering ? "" : join(scratch, "node-compile-cache")),
+						);
+					},
+				),
+				{ numRuns: 24, seed: 3794 },
+			);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	it("re-verifies a fetched merge-group base in the scripts scope", () => {

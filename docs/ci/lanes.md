@@ -112,7 +112,9 @@ scope prints one shard per quarter of the suite selected (`shards=[0]` up to
 way against the merge-group base; with no base, or when the selection fails, all
 four shards run every test. The lane recomputes the list and
 passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
-`--files-from`. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
+`--files-from`. Subprocess-heavy scripts tests reuse Node's compiled bytecode
+within the shard. Coverage runs retain the caller's cache settings. The
+static release contract tests (`RELEASE_CONTRACT_TESTS`) run
 only here: any changed file matching the `release-contract` lane's `paths` selects all
 of them, and the `release-contract` lane keeps only the live OCI image contract
 against the images it builds.

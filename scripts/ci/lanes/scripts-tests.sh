@@ -39,4 +39,7 @@ if command -v mise >/dev/null 2>&1; then
 	PATH="$(dirname "$python_bin"):$PATH"
 	export PATH
 fi
+if [ -z "${NODE_V8_COVERAGE:-}" ]; then
+	export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$LANE_TMP/node-compile-cache}"
+fi
 timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"
