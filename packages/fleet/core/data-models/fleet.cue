@@ -6,30 +6,30 @@ import (
 	"strings"
 )
 
-#U32: int & >=0 & <=4294967295
-#U64: string & =~"^(0|[1-9][0-9]{0,19})$"
-#Bytes: string & =~"^[A-Za-z0-9+/_-]*={0,2}$"
-#Timestamp: string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
-#Sha256: string & =~"^sha256:[0-9a-f]{64}$"
-#Hex64: string & =~"^[0-9a-f]{64}$"
-#Base64Url32: string & =~"^[A-Za-z0-9_-]{43}$"
-#Jwk: string & =~"^\\{.*\\}$"
-#Text: string & =~"^\\S(.*\\S)?$"
+#U32:          int & >=0 & <=4294967295
+#U64:          string & =~"^(0|[1-9][0-9]{0,19})$"
+#Bytes:        string & =~"^[A-Za-z0-9+/_-]*={0,2}$"
+#Timestamp:    string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+#Sha256:       string & =~"^sha256:[0-9a-f]{64}$"
+#Hex64:        string & =~"^[0-9a-f]{64}$"
+#Base64Url32:  string & =~"^[A-Za-z0-9_-]{43}$"
+#Jwk:          string & =~"^\\{.*\\}$"
+#Text:         string & =~"^\\S(.*\\S)?$"
 #PrincipalRef: string & =~"^[a-z][a-z0-9-]*:\\S+$"
-#Url: string & =~"^https://[^\\s/]+(/\\S*)?$"
-#LoopbackUri: string & =~"^http://(127\\.0\\.0\\.1|\\[::1\\]):[0-9]{1,5}/"
-#UserCode: string & =~"^[BCDFGHJKLMNPQRSTVWXZ]{8}$"
-#DnsName: string & =~"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
-#Label: string & =~"^.{1,80}$"
-#Transport: "p2p" | "overlay" | "bus-relay"
+#Url:          string & =~"^https://[^\\s/]+(/\\S*)?$"
+#LoopbackUri:  string & =~"^http://(127\\.0\\.0\\.1|\\[::1\\]):[0-9]{1,5}/"
+#UserCode:     string & =~"^[BCDFGHJKLMNPQRSTVWXZ]{8}$"
+#DnsName:      string & =~"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$"
+#Label:        string & =~"^.{1,80}$"
+#Transport:    "p2p" | "overlay" | "bus-relay"
 
-#MemberId: string & =~"^(dev|bkd|tgt)_[0-9a-f]{32}$"
-#FleetId: string & =~"^[a-z0-9][a-z0-9_-]{0,62}$"
+#MemberId:   string & =~"^(dev|bkd|tgt)_[0-9a-f]{32}$"
+#FleetId:    string & =~"^[a-z0-9][a-z0-9_-]{0,62}$"
 #MemberName: string & =~"^[a-z0-9][a-z0-9_-]{0,62}$"
-#Tenant: string & =~"^\\S(.*\\S)?$"
-#KeyId: string & =~"^((dev|bkd|tgt)_[0-9a-f]{32}#(identity|sign|seal|transport)|authority#[0-9]+|witness#[0-9]+)$"
+#Tenant:     string & =~"^\\S(.*\\S)?$"
+#KeyId:      string & =~"^((dev|bkd|tgt)_[0-9a-f]{32}#(identity|sign|seal|transport)|authority#[0-9]+|witness#[0-9]+)$"
 #WorkDigest: string & =~"^[0-9a-f]{32}$"
-#OrderId: string & =~"^[0-9a-f]{32}$"
+#OrderId:    string & =~"^[0-9a-f]{32}$"
 
 #Context: "hobo-fleet/trust-record/v1" |
 	"hobo-fleet/key-bundle/v1" |
@@ -64,44 +64,44 @@ import (
 	"name-taken" | "unavailable"
 
 #KeyAlgorithm: "KEY_ALGORITHM_UNSPECIFIED" | "KEY_ALGORITHM_ES256" | "KEY_ALGORITHM_EDDSA"
-#KeyPurpose: "KEY_PURPOSE_UNSPECIFIED" | "KEY_PURPOSE_IDENTITY" | "KEY_PURPOSE_SIGN" |
+#KeyPurpose:   "KEY_PURPOSE_UNSPECIFIED" | "KEY_PURPOSE_IDENTITY" | "KEY_PURPOSE_SIGN" |
 	"KEY_PURPOSE_SEAL" | "KEY_PURPOSE_TRANSPORT" | "KEY_PURPOSE_AUTHORITY" |
-	"KEY_PURPOSE_WITNESS"
+		"KEY_PURPOSE_WITNESS"
 #MemberKind: "MEMBER_KIND_UNSPECIFIED" | "MEMBER_KIND_DEVICE" | "MEMBER_KIND_BACKEND" |
-	"MEMBER_KIND_TARGET"
+		"MEMBER_KIND_TARGET"
 #MemberState: "MEMBER_STATE_UNSPECIFIED" | "MEMBER_STATE_PENDING" | "MEMBER_STATE_ACTIVE" |
 	"MEMBER_STATE_SUSPENDED" | "MEMBER_STATE_LOCKED" | "MEMBER_STATE_REVOKED" |
-	"MEMBER_STATE_REJECTED"
+		"MEMBER_STATE_REJECTED"
 #DeviceClass: "DEVICE_CLASS_UNSPECIFIED" | "DEVICE_CLASS_PERSONAL" | "DEVICE_CLASS_DEDICATED" |
 	"DEVICE_CLASS_EPHEMERAL"
 #Role: "ROLE_UNSPECIFIED" | "ROLE_EXECUTOR" | "ROLE_DISPATCHER" | "ROLE_OBSERVER" |
-	"ROLE_RECONCILER" | "ROLE_JUNCTION"
+			"ROLE_RECONCILER" | "ROLE_JUNCTION"
 #AttestationTier: "ATTESTATION_TIER_UNSPECIFIED" | "ATTESTATION_TIER_T0_SOFTWARE_KEY" |
 	"ATTESTATION_TIER_T1_HELD_KEY" | "ATTESTATION_TIER_T2_ORG_CERTIFIED" |
-	"ATTESTATION_TIER_T3_PLATFORM_IDENTITY"
+		"ATTESTATION_TIER_T3_PLATFORM_IDENTITY"
 #SandboxTier: "SANDBOX_TIER_UNSPECIFIED" | "SANDBOX_TIER_S1_CONTAINER" |
-	"SANDBOX_TIER_S2_USER_KERNEL" | "SANDBOX_TIER_S3_MICROVM"
+		"SANDBOX_TIER_S2_USER_KERNEL" | "SANDBOX_TIER_S3_MICROVM"
 #TrustClass: "TRUST_CLASS_UNSPECIFIED" | "TRUST_CLASS_OWN" | "TRUST_CLASS_ORG" |
-	"TRUST_CLASS_UNTRUSTED"
+			"TRUST_CLASS_UNTRUSTED"
 #CoordinationMode: "COORDINATION_MODE_UNSPECIFIED" | "COORDINATION_MODE_MANY_ACTIVE" |
-	"COORDINATION_MODE_ONE_ACTIVE"
+		"COORDINATION_MODE_ONE_ACTIVE"
 #ApprovalMode: "APPROVAL_MODE_UNSPECIFIED" | "APPROVAL_MODE_AUTO_OWNER" | "APPROVAL_MODE_SINGLE" |
-	"APPROVAL_MODE_DUAL"
+			"APPROVAL_MODE_DUAL"
 #SessionPurpose: "SESSION_PURPOSE_UNSPECIFIED" | "SESSION_PURPOSE_SHELL" |
-	"SESSION_PURPOSE_FORWARD" | "SESSION_PURPOSE_BLOB"
+		"SESSION_PURPOSE_FORWARD" | "SESSION_PURPOSE_BLOB"
 #Health: "HEALTH_UNSPECIFIED" | "HEALTH_REACHABLE" | "HEALTH_DRAINING" | "HEALTH_PRESSURED" |
-	"HEALTH_UNREACHABLE" | "HEALTH_QUOTA_EXHAUSTED" | "HEALTH_AUTH" | "HEALTH_UNKNOWN"
+		"HEALTH_UNREACHABLE" | "HEALTH_QUOTA_EXHAUSTED" | "HEALTH_AUTH" | "HEALTH_UNKNOWN"
 #Availability: "AVAILABILITY_UNSPECIFIED" | "AVAILABILITY_LIVE" | "AVAILABILITY_UNHEALTHY" |
-	"AVAILABILITY_LOST"
+		"AVAILABILITY_LOST"
 #VerdictState: "VERDICT_STATE_UNSPECIFIED" | "VERDICT_STATE_OPEN" | "VERDICT_STATE_NO_MEMBER" |
-	"VERDICT_STATE_NO_CAPACITY" | "VERDICT_STATE_BUSY"
+		"VERDICT_STATE_NO_CAPACITY" | "VERDICT_STATE_BUSY"
 #Refusal: "REFUSAL_UNSPECIFIED" | "REFUSAL_NONE" | "REFUSAL_OWN_WORK" | "REFUSAL_PRESSURE" |
-	"REFUSAL_STORAGE" | "REFUSAL_DRAINING"
+		"REFUSAL_STORAGE" | "REFUSAL_DRAINING"
 #WorkOrigin: "WORK_ORIGIN_UNSPECIFIED" | "WORK_ORIGIN_INTERNAL" | "WORK_ORIGIN_FORK" |
-	"WORK_ORIGIN_UNKNOWN"
+		"WORK_ORIGIN_UNKNOWN"
 #ReceiptStatus: "RECEIPT_STATUS_UNSPECIFIED" | "RECEIPT_STATUS_STARTED" |
 	"RECEIPT_STATUS_SUCCEEDED" | "RECEIPT_STATUS_FAILED" | "RECEIPT_STATUS_CANCELLED" |
-	"RECEIPT_STATUS_ABANDONED" | "RECEIPT_STATUS_REFUSED"
+		"RECEIPT_STATUS_ABANDONED" | "RECEIPT_STATUS_REFUSED"
 #ControlKind: "CONTROL_KIND_UNSPECIFIED" | "CONTROL_KIND_DRAIN" | "CONTROL_KIND_REFRESH_NOW" |
 	"CONTROL_KIND_REVOKED" | "CONTROL_KIND_UPDATE_REQUIRED"
 
@@ -131,7 +131,7 @@ import (
 
 #WitnessedEnvelope: {
 	authority?: #SignedEnvelope & {keyId?: =~"^authority#"}
-	witness?:   #SignedEnvelope & {keyId?: =~"^witness#"}
+	witness?: #SignedEnvelope & {keyId?: =~"^witness#"}
 	_need: [authority != _|_, witness != _|_] & [...true]
 }
 
@@ -153,8 +153,8 @@ import (
 #SealedBox: {
 	recipientKeyId?:     #KeyId
 	ephemeralPublicKey?: #Base64Url32
-	nonce?:      string & =~"^[A-Za-z0-9+/_-]{16}$"
-	ciphertext?: #Bytes
+	nonce?:              string & =~"^[A-Za-z0-9+/_-]{16}$"
+	ciphertext?:         #Bytes
 	_need: [recipientKeyId != _|_, ephemeralPublicKey != _|_, nonce != _|_, ciphertext != _|_] & [...true]
 }
 
@@ -244,7 +244,7 @@ import (
 }
 
 #OidcTrustRule: {
-	issuer?: #Url
+	issuer?:         #Url
 	subjectPattern?: string & =~"^\\^.*\\$$"
 	requiredClaims?: {[string]: string}
 	roles?: [...#Role & !="ROLE_UNSPECIFIED"]
@@ -413,11 +413,11 @@ import (
 }
 
 #ApprovalView: {
-	state?:     #Text
-	principal?: #PrincipalRef
-	hostName?:  string
+	state?:      #Text
+	principal?:  #PrincipalRef
+	hostName?:   string
 	deviceName?: string
-	platform?:  #Platform
+	platform?:   #Platform
 	fingerprintWords?: [...string & =~"^[a-z]{1,16}$"]
 	deviceFlow?: bool
 	expiresAt?:  #Timestamp
@@ -476,12 +476,12 @@ import (
 }
 
 #EnrollmentRequest: {
-	tenant?:       #Tenant
-	fleet?:        #FleetId
-	name?:         #MemberName
-	displayName?:  string
-	identityJwk?:  #Jwk
-	keyBundle?:    #SignedEnvelope & {context?: "hobo-fleet/key-bundle/v1"}
+	tenant?:      #Tenant
+	fleet?:       #FleetId
+	name?:        #MemberName
+	displayName?: string
+	identityJwk?: #Jwk
+	keyBundle?: #SignedEnvelope & {context?: "hobo-fleet/key-bundle/v1"}
 	platform?:     #Platform
 	region?:       string
 	agentVersion?: string
@@ -509,7 +509,7 @@ import (
 }
 
 #OverlayJoin: {
-	provider?:   string & != ""
+	provider?:   string & !=""
 	credential?: #Text
 	expiresAt?:  #Timestamp
 	tags?: [...#Text]
@@ -536,10 +536,10 @@ import (
 }
 
 #CredentialRequest: {
-	generation?: #U32
+	generation?:   #U32
 	refreshNonce?: string & =~"^[A-Za-z0-9+/_-]{22}(==)?$"
 	audiences?: [...#Text]
-	keyBundle?:    #SignedEnvelope & {context?: "hobo-fleet/key-bundle/v1"}
+	keyBundle?: #SignedEnvelope & {context?: "hobo-fleet/key-bundle/v1"}
 	agentVersion?: string
 	_need: [refreshNonce != _|_] & [...true]
 }
@@ -562,7 +562,7 @@ import (
 
 #ConnectToken: {
 	ticket?: #SignedEnvelope & {context?: "hobo-fleet/session-ticket/v1"}
-	proof?:  #SignedEnvelope & {context?: "hobo-fleet/nats-connect/v1"}
+	proof?: #SignedEnvelope & {context?: "hobo-fleet/nats-connect/v1"}
 	_need: [ticket != _|_, proof != _|_] & [...true]
 }
 
@@ -570,8 +570,8 @@ import (
 	svid?:          #Text
 	svidExpiresAt?: #Timestamp
 	sessionTicket?: #SignedEnvelope & {context?: "hobo-fleet/session-ticket/v1"}
-	generation?:    #U32
-	memberRecord?:  #SignedEnvelope & {context?: "hobo-fleet/member-record/v1"}
+	generation?: #U32
+	memberRecord?: #SignedEnvelope & {context?: "hobo-fleet/member-record/v1"}
 	trust?: #WitnessedEnvelope & {authority?: context?: "hobo-fleet/trust-record/v1", witness?: context?: "hobo-fleet/trust-record/v1"}
 	_need: [svid != _|_, svidExpiresAt != _|_, sessionTicket != _|_] & [...true]
 }
@@ -585,7 +585,7 @@ import (
 
 #KeyRotationRequest: {
 	keyBundle?: #SignedEnvelope & {context?: "hobo-fleet/key-bundle/v1"}
-	rotation?:  #SignedEnvelope & {context?: "hobo-fleet/rotation/v1"}
+	rotation?: #SignedEnvelope & {context?: "hobo-fleet/rotation/v1"}
 	_need: [keyBundle != _|_] & [...true]
 }
 
@@ -756,7 +756,7 @@ import (
 	expiresAt?:      #Timestamp
 	dispatcher?:     #MemberId & =~"^dev_"
 	residency?:      #ResidencyRule
-	submission?:     #SignedEnvelope & {context?: "hobo-fleet/work-submission/v1"}
+	submission?: #SignedEnvelope & {context?: "hobo-fleet/work-submission/v1"}
 	_need: [workKey != _|_, workDigest != _|_, kind != _|_, fleet != _|_, trustClass != _|_, expiresAt != _|_, dispatcher != _|_] & [...true]
 
 	_origin: [if origin != _|_ {origin}, "WORK_ORIGIN_UNSPECIFIED"][0]
@@ -817,8 +817,8 @@ import (
 #WorkLogChunk: {
 	orderId?:  #OrderId
 	sequence?: #U32
-	data?: #Bytes & strings.MaxRunes(87384)
-	last?: bool
+	data?:     #Bytes & strings.MaxRunes(87384)
+	last?:     bool
 	_need: [orderId != _|_] & [...true]
 }
 
@@ -851,7 +851,7 @@ import (
 }
 
 #ViolationReport: {
-	kind?:  "claim-not-entitled" | "claim-early"
+	kind?: "claim-not-entitled" | "claim-early"
 	offer?: #SignedEnvelope & {context?: "hobo-fleet/offer/v1"}
 	claims?: [...#SignedEnvelope & {context?: "hobo-fleet/claim/v1"}]
 	_need: [kind != _|_, offer != _|_, claims != _|_] & [...true]

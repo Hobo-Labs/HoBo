@@ -92,7 +92,11 @@ wrong-digest record. The build writes no bearer token or local attestation
 record. `GITHUB_ACTIONS=true`, a caller-provided token, and custom environment
 switches cannot admit a build or substitute for verification. Trusted
 publication requires the isolated job's OIDC capability; trusted verification
-requires complete run identity and a read token.
+requires complete run identity and a read token. A non-publishing
+pull-request or merge-group build also accepts a checked-out commit whose
+tree is identical to the event commit's tree, because the proven-tree lane
+replaces the shared checkout's `HEAD` with a synthetic descendant carrying
+the identical tree. Trusted `main` builds require the exact event commit.
 
 On trusted `main`, `main-gate` has `contents: read` and `attestations: read`.
 It rebuilds the current commit's bundle immediately before verification on both

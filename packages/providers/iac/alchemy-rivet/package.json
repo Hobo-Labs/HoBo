@@ -151,14 +151,14 @@
 		"@alchemy.run/domain": "2.0.0-beta.87"
 	},
 	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@alchemy.run/rivet": "2.0.0-beta.87",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",
 		"rivetkit": "3.0.0",
-		"tsx": "^4.23.15",
-		"vitest": "^4.1.9",
+		"vitest": "^5.1.2",
 		"ws": "8.21.0"
 	},
 	"scripts": {

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { EventStore, JsonObject, JsonValue } from "@hobo/core";
+import type { EventInput, EventStore, JsonObject, JsonValue } from "@hobo/core";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import {
@@ -210,8 +210,8 @@ export function createRegistryFromProviders(
 	};
 }
 
-export function registerProviderFact(provider: RegistrableProvider) {
-	const definitions = definitionsFor(provider).map((d) => ({
+function definitionRecord(d: ResourceDefinition): JsonObject {
+	return {
 		id: d.id,
 		...(d.productId ? { productId: d.productId } : undefined),
 		providerId: d.providerId,
@@ -221,7 +221,11 @@ export function registerProviderFact(provider: RegistrableProvider) {
 		specificity: d.specificity,
 		priority: d.priority,
 		cost: d.cost,
-	}));
+	};
+}
+
+export function registerProviderFact(provider: RegistrableProvider) {
+	const definitions = definitionsFor(provider).map(definitionRecord);
 	const manifest = provider.capabilityManifest();
 	const indexDoc =
 		manifest.published["/.well-known/capability-manifest/index.json"] ?? "";
@@ -308,6 +312,86 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 	return parsed;
 }
 
+function compatibleRevision(
+	previous: ResourceDefinition,
+	next: ResourceDefinition,
+): boolean {
+	return (
+		previous.port === next.port &&
+		previous.features.every((feature) => next.features.includes(feature)) &&
+		previous.regions.every((region) => next.regions.includes(region))
+	);
+}
+
+export function resourceDefinitionRevisionFacts(
+	registration: EventInput,
+	previous: readonly ResourceDefinition[],
+) {
+	const definitions = parseRegisteredDefinitions(registration.data);
+	const prior = new Map(
+		previous.map((definition) => [definition.id, definition]),
+	);
+	const nextIds = new Set(definitions.map((definition) => definition.id));
+	const incompatible = previous
+		.filter((definition) => !nextIds.has(definition.id))
+		.map((definition) => definition.id);
+	const facts: EventInput[] = [];
+	for (const definition of definitions) {
+		const old = prior.get(definition.id);
+		const previousHash = old && catalogHashOf([old]);
+		if (previousHash === catalogHashOf([definition])) continue;
+		if (old && !compatibleRevision(old, definition)) {
+			incompatible.push(definition.id);
+			continue;
+		}
+		const data = {
+			providerId: definition.providerId,
+			definition: definitionRecord(definition),
+		};
+		facts.push({
+			type: old
+				? CLOUD_EVENTS.ResourceDefinitionUpdated
+				: CLOUD_EVENTS.ResourceDefinitionRegistered,
+			data: previousHash === undefined ? data : { ...data, previousHash },
+		});
+	}
+	return { facts, incompatible };
+}
+
+function applyDefinitionRevision(
+	installed: Map<string, ResourceDefinition[]>,
+	event: { type: string; data?: unknown },
+): void {
+	const data = event.data;
+	if (
+		!isJsonObject(data) ||
+		!isJsonObject(data.definition) ||
+		!isJsonString(data.definition.id)
+	)
+		return;
+	const [next] = parseRegisteredDefinitions({
+		providerId: data.providerId,
+		definitions: [data.definition],
+	});
+	if (!next) return;
+	const definitions = installed.get(next.providerId) ?? [];
+	const current = definitions.find((definition) => definition.id === next.id);
+	if (event.type === CLOUD_EVENTS.ResourceDefinitionRegistered) {
+		if (!current) installed.set(next.providerId, [...definitions, next]);
+	} else if (
+		current &&
+		data.previousHash === catalogHashOf([current]) &&
+		compatibleRevision(current, next)
+	) {
+		installed.set(
+			next.providerId,
+			definitions.map((definition) =>
+				definition.id === next.id ? next : definition,
+			),
+		);
+	}
+}
+
 export interface RegistryStreamFold {
 	installed: Map<string, ResourceDefinition[]>;
 	approved: Set<string>;
@@ -323,6 +407,11 @@ export function foldRegistryStream(
 			const defs = parseRegisteredDefinitions(event.data);
 			const providerId = defs[0]?.providerId;
 			if (providerId !== undefined) installed.set(providerId, defs);
+		} else if (
+			event.type === CLOUD_EVENTS.ResourceDefinitionRegistered ||
+			event.type === CLOUD_EVENTS.ResourceDefinitionUpdated
+		) {
+			applyDefinitionRevision(installed, event);
 		} else if (event.type === CLOUD_EVENTS.ProviderApproved) {
 			const providerId = (event.data as { providerId?: unknown } | undefined)
 				?.providerId;

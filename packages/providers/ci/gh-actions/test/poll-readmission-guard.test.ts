@@ -104,7 +104,6 @@ it("yields box custody when GitHub queued job names another fleet runner", async
 		["reserved"],
 		(entry) => {
 			entry.state = "dispatching";
-			entry.runnerName = `hobo-${lease.id}`;
 		},
 		"ci.DispatchRequested",
 		NOW,
@@ -183,9 +182,6 @@ it("does not yield custody while the JIT runner is serving another active job", 
 		lease.id,
 		["reserved"],
 		(entry) => {
-			entry.jobId = 1;
-			entry.originalRunId = 11;
-			entry.runnerName = runner;
 			entry.runnerId = 9;
 			entry.sandboxName = runner;
 			entry.sandboxSessionId = "cid";
@@ -258,9 +254,7 @@ it("does not queue again when dispatching lease already owns the JIT runner", as
 	await store.transition(
 		lease.id,
 		["reserved"],
-		(entry) => {
-			entry.runnerName = leaseRunner;
-		},
+		() => {},
 		"ci.RunnerRegistered",
 		NOW,
 		1,

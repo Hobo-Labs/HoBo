@@ -1,6 +1,5 @@
 package hobo
 
-
 #AgentDocCapability: {
 	port:     string & !=""
 	resource: string & !=""
