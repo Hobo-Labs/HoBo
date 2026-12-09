@@ -31,7 +31,7 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 		"No verified Rivet Bindle WebSocket mapper was supplied. Use createRivetWebSocketBindleMapper or createRivetWebSocketKvBindleMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet); outbound connections require an endpoint verifier and session replay remains unsupported.",
 	job: "No verified Rivet job mapper was supplied. Use createRivetJobMapper from @hobo-labs/iac-alchemy-rivet/job-mapper or createRivetHttpJobMappers from @hobo-labs/iac-alchemy-rivet/http-job-mapper; job completion is not reported.",
 	external:
-		"External connection metadata, authorization and runtime binding are not mapped for Rivet.",
+		"Supply a verified external-connection mapper and createRivetExternalPoolMappers, or pass externalPool to createRivetBindleMessagingMappers for a shared Rivet application pool.",
 	container:
 		"Rivet Pool and Services are available, but HoBo container image, endpoint and lifecycle requirements are not bound.",
 	"wasm-component":
