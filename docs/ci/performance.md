@@ -137,8 +137,15 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   with the hosted relay's database (ADR-0179 phase 7). `ci-store-contract.test.ts` runs the store
   contract against it; see `packages/ci/core/RUNNER-QUEUE.md` for the env vars.
 - **Pinned SBOM scanner.** `syft@1.56.0` is pinned through mise for the hermetic runner image, so runner and release SBOM generation use the same reproducible scanner version.
-- **Shared pnpm store.** The box worker bind-mounts one content-addressed store into every job container
-  and sets `HOBO_CI_PNPM_STORE_MOUNTED=1`; `.github/actions/pnpm-store` reads that from the process env
+- **Job mounts.** A worker with missing run metadata, a fork head, or a
+  mismatched run attempt starts without the host Docker socket or shared
+  writable mounts. A warm spare starts with the same restricted mounts.
+  Same-repository reserved runs can use the socket when fleet policy allows
+  it. GitHub still chooses assignments on a shared runner label, so the
+  reserved-run check does not establish the identity of the eventual job.
+
+- **Shared pnpm store.** The box worker uses GitHub’s run metadata to check the reserved run’s repository and attempt.
+  For a same-repository run it bind-mounts the content-addressed store and sets `HOBO_CI_PNPM_STORE_MOUNTED=1`; `.github/actions/pnpm-store` reads that from the process env
   (an `if: env.X` expression never sees container env) and skips `actions/cache`. An ARC pod gets its
   node's store as a hostPath at `/pnpm-store` (`HOBO_CI_PNPM_STORE_DIR`, applied by
   `hobo ci fleet caches --apply`), which `scripts/ci/pnpm-install.mts` installs into when it is

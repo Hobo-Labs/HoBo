@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import {
 	mkdir,
 	mkdtemp,
@@ -125,6 +125,46 @@ test("Fabric prepares the browser for pull requests and changed merge groups", a
 	assert.doesNotMatch(
 		workflow,
 		/^ {2}(?:route|lanes|main_workspace_tests):$/mu,
+	);
+});
+
+test("Fabric retries only a failed validation that ran no steps", async () => {
+	const workflow = await readFile(
+		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
+		"utf8",
+	);
+	const filter = workflow.match(/retry="\$\(jq -c '([\s\S]+?)'/u)?.[1];
+	assert.ok(filter);
+	const job = {
+		name: "Validate planned checks",
+		status: "completed",
+		conclusion: "failure",
+		steps: [],
+	};
+	for (const [jobs, retry] of [
+		[[job], true],
+		[
+			[{ ...job, steps: [{ name: "Run checks", conclusion: "failure" }] }],
+			false,
+		],
+		[[{ ...job, steps: null }], false],
+		[[{ ...job, conclusion: "cancelled" }], false],
+		[[{ ...job, conclusion: "success" }], false],
+		[[job, job], false],
+		[[], false],
+	] as const) {
+		const result: SpawnSyncReturns<string> = spawnSync("jq", ["-c", filter], {
+			input: JSON.stringify({ jobs }),
+			encoding: "utf8",
+		});
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stdout.trim(), String(retry));
+	}
+	assert.match(workflow, /steps: &validation-steps/u);
+	assert.match(workflow, /steps: \*validation-steps/u);
+	assert.match(
+		workflow,
+		/GATE: \$\{\{ needs\.validate\.result == 'success' \|\| needs\.validate-retry\.result == 'success' \}\}/u,
 	);
 });
 

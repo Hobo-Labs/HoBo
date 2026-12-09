@@ -125,3 +125,12 @@ static release contract tests (`RELEASE_CONTRACT_TESTS`) run
 only here: any changed file matching the `release-contract` lane's `paths` selects all
 of them, and the `release-contract` lane keeps only the live OCI image contract
 against the images it builds.
+
+## Validation runner recovery
+
+For a pull request or merge group, CI asks RelayRunner for a fresh runner once
+when GitHub reports that the validation job failed without starting any steps.
+The retry runs the same validation steps on the same commit. A failed check,
+cancelled job, or missing job record fails the gate unless validation succeeded.
+`scripts/test/pr-batch-route.test.ts` pins the gate wiring for the retry and
+`scripts/test/workflow-job-timeouts.test.ts` pins its shared timeout.
