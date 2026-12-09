@@ -62,6 +62,7 @@ export HOBO_CI_WORKER_IMAGE=hobo-ci-worker:local
 export HOBO_TURBO_CONCURRENCY=1
 
 build() { node --no-warnings scripts/release/build-release-oci-image.mts "$@"; }
+build --prepare-host
 sdk_built=0
 build_one() {
   local id="$1"
@@ -70,7 +71,7 @@ build_one() {
   if [ "$sdk_built" = 0 ] && { [ "$id" = "hobo-cli" ] || [ "$id" = "hobo-mcp" ]; }; then
     sdk_attempted=1
     if HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-sdk" \
-      build hobo-sdk --keep-candidate; then
+      build hobo-sdk --keep-candidate --host-prepared; then
       sdk_built=1
     else
       ok=0
@@ -78,11 +79,11 @@ build_one() {
   fi
   if [ "$ok" = 1 ] && [ "$id" = "hobo-mcp" ] && ! docker image inspect hobo-cli:candidate >/dev/null 2>&1; then
     HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-cli" \
-      build hobo-cli --keep-candidate || ok=0
+      build hobo-cli --keep-candidate --host-prepared || ok=0
   fi
   if [ "$ok" = 1 ]; then
     if [ "$id" = hobo-sdk ]; then sdk_attempted=1; fi
-    if build "$id" --keep-candidate; then
+    if build "$id" --keep-candidate --host-prepared; then
       if [ "$id" = hobo-sdk ]; then sdk_built=1; fi
     else
       ok=0
