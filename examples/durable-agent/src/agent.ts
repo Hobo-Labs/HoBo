@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { agent, tokenCapability } from "@hobo/runtime-core";
+import { agent, tokenCapability, workflowName } from "@hobo/runtime-core";
 
 import {
 	type OrderCommand,
@@ -90,7 +90,7 @@ function parseWriteOrderResult(raw: JsonValue): WriteOrderResult {
  * token providers are refused with a typed `CapabilityDeniedError`.
  */
 export const opsAgent = agent<OrderCommand, OrderReceipt>({
-	name: "ops",
+	name: workflowName("ops"),
 	tools: [
 		{
 			name: "writeOrder",

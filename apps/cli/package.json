@@ -138,6 +138,7 @@
 		"esbuild": "0.28.1",
 		"kysely": "^0.29.4",
 		"tar-stream": "3.1.7",
+		"tsrs": "7.1.0-rc.1",
 		"tsx": "^4.23.15",
 		"typescript": "^6.0.3",
 		"zod": "^4.1.13",
@@ -156,6 +157,7 @@
 		"@hobo/data-events": "workspace:*",
 		"@hobo/runners-agent37": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
+		"@hobo/secrets-bitwarden": "workspace:*",
 		"@hobo/testing-core": "workspace:*",
 		"@modelcontextprotocol/client": "2.4.0",
 		"@modelcontextprotocol/ext-apps": "2.0.4",
@@ -165,7 +167,8 @@
 		"fast-check": "^4.3.0",
 		"jsdom": "26.1.0",
 		"pg": "8.22.0",
-		"undici": "7.29.0"
+		"undici": "7.29.0",
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

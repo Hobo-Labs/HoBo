@@ -1,6 +1,5 @@
 package hobo
 
-
 #McpToolDecisionEffect: "allow" | "deny"
 
 #McpCapabilityScope: {
@@ -47,14 +46,13 @@ package hobo
 }
 
 #McpToolOutputObservation: {
-	tool:                  string & !=""
-	subject:               string & !=""
-	recordedText:          string
+	tool:         string & !=""
+	subject:      string & !=""
+	recordedText: string
 	authorizedToolsBefore: [...string]
 	authorizedToolsAfter: [...string]
 	widened: false
 }
-
 
 #McpQuota: {
 	limit:    int & >0

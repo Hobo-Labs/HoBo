@@ -6,27 +6,35 @@ import { describe, it } from "node:test";
 
 const root = join(import.meta.dirname, "..", "..");
 const workflow = readFileSync(
-	join(import.meta.dirname, "..", "..", ".github", "workflows", "hobo-ci.yml"),
+	join(
+		import.meta.dirname,
+		"..",
+		"..",
+		"scripts/test/fixtures/legacy-hobo-fabric.yml",
+	),
 	"utf8",
 );
 
 describe("main full gate workspace tests", () => {
-	it("checks out what the route script loads, and no longer the capacity module it once read", () => {
-		// The route script stopped loading `fleet/capacity.ts` (finding 146);
-		// `route-runner.test.ts` checks every routed workflow against what the
-		// script loads today.
-		const routeStart = workflow.indexOf("\n  route:\n");
-		const runnerImage = workflow.indexOf("  ci-runner-image:", routeStart);
-		assert.ok(routeStart > -1);
-		const route = workflow.slice(routeStart, runnerImage);
-		assert.match(route, /scripts\/ci\/route-runner\.mts/u);
+	it("checks out attestation and merge-queue inputs while its relay selects the runner", () => {
+		const route = job("route");
+		assert.equal(runsOn(route), "${{ needs.relay-route.outputs.runner }}");
 		const trusted = route.indexOf("path: .ci-trusted");
 		assert.ok(trusted > -1);
+		assert.match(
+			route.slice(0, trusted),
+			/scripts\/ci\/verify-attestation\.mts/u,
+		);
+		assert.match(
+			route.slice(0, trusted),
+			/scripts\/ci\/merge-queue-reuse\.mts/u,
+		);
 		assert.doesNotMatch(
 			route.slice(0, trusted),
 			/packages\/ci\/core\/src\/fleet-overflow\.ts/u,
 		);
 		assert.doesNotMatch(route, /packages\/ci\/core\/src\/fleet\/capacity\.ts/u);
+		assert.doesNotMatch(route, /scripts\/ci\/route-runner\.mts/u);
 	});
 
 	it("plans workspace tests in main-gate-plan and runs them outside the S0 job", () => {
@@ -142,7 +150,7 @@ describe("main full gate workspace tests", () => {
 		}
 		assert.equal(
 			runsOn(job("main_gate_finish")),
-			"${{ needs.relay-main_gate_finish.outputs.runner || 'ubuntu-latest' }}",
+			"${{ needs.relay-main_gate_finish.outputs.runner }}",
 		);
 		assert.match(job("main_gate_finish"), /^ {4}permissions: \{\}$/mu);
 		assert.doesNotMatch(job("main_gate_finish"), /^\s+(- )?uses: /mu);

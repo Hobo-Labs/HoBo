@@ -135,6 +135,69 @@ function nativeCommandResult(
 	return result;
 }
 
+type LeaseFinancialField =
+	| "id"
+	| "pipelineId"
+	| "pipelineDigest"
+	| "jobId"
+	| "originalRunId"
+	| "runAttempt"
+	| "repositoryId"
+	| "repository"
+	| "installationId"
+	| "runnerName"
+	| "externalOperationId"
+	| "budgetReleaseEvidenceRef"
+	| "usageProvenance"
+	| "usageEvidenceRef"
+	| "paidMicros"
+	| "billedMinutes"
+	| "billedFreeMinutes"
+	| "sandboxUsedAllowance"
+	| "settledAt"
+	| "accountId"
+	| "offerId"
+	| "provider"
+	| "providerAccountId"
+	| "runsOn"
+	| "budgetTenantId"
+	| "budgetId"
+	| "budgetPeriodId"
+	| "budgetPolicyRevision"
+	| "budgetPolicyDigest"
+	| "budgetAdmissionAttempt"
+	| "reservedPaidMicros"
+	| "reservedFreeMinutes"
+	| "reservedMinutes"
+	| "priceMicrosPerMinute"
+	| "freeValidUntil"
+	| "queueDeadlineAt"
+	| "sandboxPricing"
+	| "sandboxReservedAllowance";
+
+export type LeaseProgress = Omit<Lease, LeaseFinancialField> & {
+	readonly [K in keyof Pick<Lease, LeaseFinancialField>]: Readonly<Lease[K]>;
+};
+
+export function repinnedLease(
+	lease: Lease | undefined,
+	fromRunId: number,
+	toRunId: number,
+): Lease {
+	if (!lease) throw new Error("run re-pin requires a stored lease");
+	if (lease.pipelineId || lease.settledAt || !ACTIVE_STATES.has(lease.state))
+		throw new Error("run re-pin requires an unsettled workflow lease");
+	if (lease.budgetId)
+		throw new Error("run re-pin cannot move a shared-budget hold");
+	if (lease.originalRunId !== fromRunId)
+		throw new Error("run re-pin does not match the lease's run");
+	if (!Number.isSafeInteger(toRunId) || toRunId <= 0 || toRunId === fromRunId)
+		throw new Error("run re-pin needs another positive run");
+	const repinned = clone(LeaseSchema, lease);
+	repinned.originalRunId = toRunId;
+	return repinned;
+}
+
 export function leaseFinancialIdentity(lease: Lease): string {
 	return JSON.stringify([
 		lease.id,
@@ -1387,7 +1450,7 @@ export class LeaseStore {
 	transition(
 		id: string,
 		expected: readonly string[],
-		update: (lease: Lease) => void,
+		update: (lease: LeaseProgress) => void,
 		type: string,
 		at: string,
 	): Lease | undefined {
@@ -1440,6 +1503,13 @@ export class LeaseStore {
 			} else if (!retirement && lease.state === "uncertain" && lease.budgetId)
 				this.options.sharedBudget?.uncertain(lease);
 			this.append(lease, type, at);
+			return lease;
+		});
+	}
+	repinRun(id: string, fromRunId: number, toRunId: number, at: string): Lease {
+		return this.transaction(() => {
+			const lease = repinnedLease(this.get(id), fromRunId, toRunId);
+			this.append(lease, "ci.RunRepinned", at);
 			return lease;
 		});
 	}
