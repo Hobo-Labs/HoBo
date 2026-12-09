@@ -22,12 +22,12 @@ import "list"
 }
 
 #BillingPolicy: {
-	quota:          string & !=""
-	quota_used:     int & >=0
-	quota_limit:    int & >=0
-	budget_usd:     number & >=0
-	spend_cap_usd:  number & >=0
-	budget_unlimited: bool | *false
+	quota:               string & !=""
+	quota_used:          int & >=0
+	quota_limit:         int & >=0
+	budget_usd:          number & >=0
+	spend_cap_usd:       number & >=0
+	budget_unlimited:    bool | *false
 	spend_cap_unlimited: bool | *false
 	// Cross-field invariant: consumed quota never exceeds the limit.
 	quota_used: <=quota_limit
@@ -40,8 +40,8 @@ import "list"
 
 #DeliveryPolicy: {
 	reconciler_mode: "conductor" | "agent" | "publisher"
-	sync_mode:        "auto" | "manual" | *"manual"
-	prune:            bool | *false
+	sync_mode:       "auto" | "manual" | *"manual"
+	prune:           bool | *false
 	// Dependent constraint: a publisher is named exactly in publisher mode.
 	if reconciler_mode == "publisher" {
 		publisher: #DeliveryPublisher
@@ -49,7 +49,7 @@ import "list"
 	if reconciler_mode == "conductor" || reconciler_mode == "agent" {
 		publisher?: _|_
 	}
-	publisher?:             #DeliveryPublisher
+	publisher?: #DeliveryPublisher
 }
 
 #ConnectorKind: string & =~"^[^[:space:]]+$"
@@ -97,7 +97,7 @@ import "list"
 	guest?:             #GuestResolutionInput
 }
 
-#Digest: string & =~"^sha256:[0-9a-f]{64}$"
+#Digest:  string & =~"^sha256:[0-9a-f]{64}$"
 #Instant: string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
 
 #BootstrapClass: "public-anonymous" | "proof-of-work" | "capability-token" |
@@ -138,9 +138,9 @@ import "list"
 	runtime_model: string & !=""
 	capability_profile_refs: [...string & !=""] & [_, ...]
 	binding_profile_refs?: [...string & !=""]
-	connectivity_ref?:     string & !=""
-	bootstrap_class:       #BootstrapClass
-	claim_mode:            string & !=""
+	connectivity_ref?: string & !=""
+	bootstrap_class:   #BootstrapClass
+	claim_mode:        string & !=""
 	// A placement whose creator authority is unknown cannot be presented as
 	// owner-controlled; the resolver must have gated on this already.
 	creator_authority_after_claim: #CreatorAuthorityAfterClaim
@@ -152,15 +152,15 @@ import "list"
 }
 
 #GuestResolutionEvidence: {
-	recipe_id:       string & !=""
-	topology_digest: #Digest
-	offer_digest:    #Digest
-	consent_digest:  #Digest
-	guest_lease_id:  string & !=""
-	lease_expires_at?: #Instant
-	claim_bundle_id:   string & !=""
-	claim_atomicity:   #ClaimAtomicity
-	claim_action_count: uint
+	recipe_id:                string & !=""
+	topology_digest:          #Digest
+	offer_digest:             #Digest
+	consent_digest:           #Digest
+	guest_lease_id:           string & !=""
+	lease_expires_at?:        #Instant
+	claim_bundle_id:          string & !=""
+	claim_atomicity:          #ClaimAtomicity
+	claim_action_count:       uint
 	earliest_claim_deadline?: #Instant
 	placements: [...#GuestPlacementEvidence] & [_, ...]
 	trust_evidence_refs: [...string & !=""] & [_, ...]
@@ -175,6 +175,7 @@ import "list"
 	if claim_action_count > 0 {
 		earliest_claim_deadline: #Instant
 	}
+
 	// Single-resource atomicity describes exactly one claimable placement.
 	if claim_atomicity == "single-resource" {
 		claim_action_count: <=1
@@ -199,8 +200,8 @@ import "list"
 	policy_hash:         string & =~"^sha256:"
 	placement_policy_id: string & !=""
 	placements: [...#PlacementDecision] & [_, ...]
-	station_id?: string
-	rail_hash?:  string
+	station_id?:             string
+	rail_hash?:              string
 	guest?:                  #GuestResolutionEvidence
 	quote_hash?:             string & =~"^sha256:"
 	pricing_binding_digest?: string & =~"^sha256:"

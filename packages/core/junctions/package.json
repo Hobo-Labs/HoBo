@@ -24,6 +24,7 @@
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
 		"@hobo/camps": "workspace:*",
+		"@hobo/cloud-catalog": "workspace:*",
 		"@types/node": "^22.15.29",
 		"effect": "4.1.4"
 	},
@@ -32,6 +33,6 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../vitest.config.ts"
 	}
 }

@@ -18,6 +18,7 @@ import { bundleManifestDigest, ingestBundleManifest } from "@hobo/registry";
 import {
 	createRealComponentize,
 	type RealComponentizeOptions,
+	type SourceDateEpoch,
 } from "@hobo/runtime-componentize";
 import { resolverRegistryManifest, wasmDigestOf } from "../bundle.js";
 import { ResolverComponentError } from "../errors.js";
@@ -65,7 +66,7 @@ export function componentizeResolver(
 
 export interface RealComponentizeResolverInput {
 	readonly sourceRoot: string;
-	readonly sourceDateEpoch: string;
+	readonly sourceDateEpoch: SourceDateEpoch;
 	readonly witSource: string;
 	readonly entry?: string;
 }

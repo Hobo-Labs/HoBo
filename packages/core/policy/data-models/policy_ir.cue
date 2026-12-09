@@ -1,10 +1,10 @@
 package data_models
 
 #PolicySubject: {
-	kind:          string & !=""
-	id:            string & !=""
-	roles?:        [...string]
-	scopes?:       [...string]
+	kind: string & !=""
+	id:   string & !=""
+	roles?: [...string]
+	scopes?: [...string]
 	delegated_by?: string
 }
 

@@ -1,11 +1,49 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseMergeSegments } from "../src/conflict.js";
+import { gitRepositoryEnvironment } from "../src/git-workspace.js";
 import {
 	createRepositories,
 	type Repositories,
 } from "./fixtures/repository.js";
 
 const BASE = "one\ntwo\nthree\nfour\nfive\n";
+
+it("uses its own repositories when called from a Git hook", async () => {
+	const outer = mkdtempSync(join(tmpdir(), "hobo-agent-hook-"));
+	const previousDir = process.env.GIT_DIR;
+	const previousIndex = process.env.GIT_INDEX_FILE;
+	let repos: Repositories | undefined;
+	try {
+		execFileSync("git", ["init", "--quiet", outer], {
+			env: gitRepositoryEnvironment(),
+		});
+		process.env.GIT_DIR = join(outer, ".git");
+		process.env.GIT_INDEX_FILE = join(outer, "outer-index");
+		repos = createRepositories();
+		const head = repos.seed({ "own.txt": "agent repository\n" });
+		const workspace = repos.workspace();
+		await workspace.fetch(["refs/heads/main"]);
+		expect(await workspace.read(head, "own.txt")).toBe("agent repository\n");
+		expect(
+			execFileSync("git", ["config", "--local", "core.bare"], {
+				cwd: outer,
+				encoding: "utf8",
+				env: gitRepositoryEnvironment(),
+			}).trim(),
+		).toBe("false");
+	} finally {
+		if (previousDir === undefined) delete process.env.GIT_DIR;
+		else process.env.GIT_DIR = previousDir;
+		if (previousIndex === undefined) delete process.env.GIT_INDEX_FILE;
+		else process.env.GIT_INDEX_FILE = previousIndex;
+		repos?.cleanup();
+		rmSync(outer, { recursive: true, force: true });
+	}
+});
 
 describe("git workspace (real git)", () => {
 	let repos: Repositories;
