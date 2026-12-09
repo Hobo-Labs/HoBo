@@ -126,7 +126,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		container:
 			"Opt in: @hobo-labs/yard-cloudflare/container-mapper (workspace: @hobo/yard-cloudflare/container-mapper) provisions an image and private ports; the host manages execution and ingress is unsupported.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",
-		flag: "Flagship.App and Flag infrastructure requires explicit boolean settings; HoBo flag evaluation and mutation runtime are not bound.",
+		flag: "Flagship boolean evaluation requires explicit settings and a verified Worker host; mutation and full local flag-store semantics are unsupported.",
 		auth: "Auth.OAuthClient and AuthProvider are available, but HoBo identity verification and sessions are not bound.",
 		crypto:
 			"Workers.SecretKey imports WebCrypto keys, but HoBo cryptographic key lifecycle and policy are not bound.",
@@ -425,9 +425,37 @@ export function cloudflareBindleMappers<Requirements>(
 						"ENTRYPOINT_UNSUPPORTED",
 						"worker module does not bind this entrypoint and its declared dependencies",
 					);
-				const bindings: Record<string, Worker | Database> = Object.create(null);
+				const bindings: Record<string, Worker | Database | FlagshipApp> =
+					Object.create(null);
 				for (const binding of description.bindings) {
 					const dependency = input.dependencies[binding.name];
+					if (binding.kind === "flagship") {
+						const ids = cloudflareFlagshipResourceIds(
+							input.bindleName,
+							binding.name,
+						);
+						const group = input.dependencyResources?.[binding.name] ?? [];
+						const app = group.filter(
+							(resource): resource is FlagshipApp =>
+								resource.Type === "Cloudflare.Flagship.App" &&
+								resource.FQN === ids.app,
+						);
+						const appResource = app[0];
+						if (
+							appResource === undefined ||
+							dependency?.Type !== "Cloudflare.Flagship.Flag" ||
+							dependency.FQN !== ids.flag ||
+							!group.includes(dependency) ||
+							app.length !== 1 ||
+							group.length !== 2
+						)
+							throw new AlchemyIacError(
+								"BINDLE_GRAPH_UNSUPPORTED",
+								`invalid Flagship binding for ${binding.name}`,
+							);
+						bindings[binding.env] = appResource;
+						continue;
+					}
 					if (
 						dependency === undefined ||
 						dependency.Type !==
@@ -448,7 +476,8 @@ export function cloudflareBindleMappers<Requirements>(
 					(binding) =>
 						binding.kind === "d1-queue" ||
 						binding.kind === "d1-topic" ||
-						binding.kind === "d1-document",
+						binding.kind === "d1-document" ||
+						binding.kind === "flagship",
 				)
 					? {
 							main: sourcePath,
@@ -551,7 +580,7 @@ export function cloudflareBindleMappers<Requirements>(
 		flag: {
 			...empty,
 			resourceTypes: ["Cloudflare.Flagship.App", "Cloudflare.Flagship.Flag"],
-			operations: [],
+			operations: ["eval"],
 			limitations: [CLOUD_FLARE_LIMITATIONS.flag ?? "Flag support is limited."],
 			validate(input) {
 				noDependencies(input);

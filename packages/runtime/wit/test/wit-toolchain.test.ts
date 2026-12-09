@@ -278,6 +278,7 @@ describe("forward/reverse surface parity", () => {
 				"hobo:runtime/agent@0.1.0",
 				"hobo:runtime/command@0.1.0",
 				"hobo:runtime/subscribe@0.1.0",
+				"hobo:feature-flag/evaluation@0.1.0",
 				"hobo:queue/queue@0.1.0",
 				"hobo:keyvalue/store@0.1.0",
 				"hobo:blobstore/store@0.1.0",

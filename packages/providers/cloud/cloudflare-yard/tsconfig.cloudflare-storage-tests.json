@@ -8,6 +8,10 @@
 	},
 	"include": [
 		"test/cloudflare-expanded-support.test.ts",
+		"test/cloudflare-flagship.test.ts",
+		"test/cloudflare-flagship-host.test.ts",
+		"test/cloudflare-flagship-simulator.test.ts",
+		"test/fixtures/cloudflare-flagship-app.ts",
 		"test/cloudflare-container-mapper.test.ts",
 		"test/cloudflare-container-plan.test.ts",
 		"test/cloudflare-container-workerd.test.ts",

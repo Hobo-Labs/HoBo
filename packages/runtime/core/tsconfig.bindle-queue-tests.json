@@ -8,6 +8,9 @@
 	},
 	"include": [
 		"test/bindle-queue-host.test.ts",
+		"test/bindle-flag-grants.test.ts",
+		"test/bindle-flag-host.test.ts",
+		"test/bindle-flag-async-component.test.ts",
 		"test/bindle-kv-grants.test.ts",
 		"test/bindle-kv-host.test.ts",
 		"test/bindle-queue-component.test.ts",

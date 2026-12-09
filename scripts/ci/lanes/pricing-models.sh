@@ -21,6 +21,7 @@ models=(
   packages/runtime/core/model/check-bindle-queue-host.mts
   packages/runtime/core/model/check-bindle-kv-grants.mts
   packages/runtime/core/model/check-bindle-kv-scope.mts
+  packages/runtime/core/model/check-bindle-flag-scope.mts
   packages/runtime/core/model/check-bindle-kv-startup.mts
   packages/runtime/core/model/check-bindle-storage-startup.mts
   packages/runtime/core/model/check-bindle-bucket-objects.mts

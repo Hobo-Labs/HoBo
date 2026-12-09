@@ -39,6 +39,26 @@ report distinguishes infrastructure provisioning from implemented runtime
 operations. Resource dependencies, consistency and identity must be validated
 against the exact mapping and independently attested host environment.
 
+For boolean flag evaluation, declare `eval` on the flag and make the web
+application depend on it. Supply a `flagshipFlags` entry to
+`cloudflareBindleMappers`, with the Bindle name, resource name, enabled state,
+and boolean default. The mapper creates a Flagship App and Flag and binds the
+App to the Worker. The Worker must use `bindleCloudflareWorker` with
+`createCloudflareFlagshipHost`, a concurrency limit, a timeout, and a synchronous
+host verifier that attests the native binding and grant at dispatch and again
+before disclosure. The verifier must be supplied by the deployment host; it is
+not inferred from the resource declaration.
+
+Inside the application, `cloudflareBindings(context).flag("checkout")` exposes
+`await flag.evaluateBoolean({ fallback: false, context: { targetingKey: "user-1", attributes: [] } })`.
+The result is `evaluated`, `fallback`, or `denied`; provider error codes and
+available variation and reason metadata are preserved. An unavailable or missing
+flag does not silently become a successful evaluation. Scopes expire at the end
+of the request, and timed-out work retains capacity until it settles. Only
+boolean evaluation is mapped: mutation and the full local flag-store contract
+are unsupported. The bounded `BindleFlagScope` model checks the abstract grant,
+fallback, revocation and capacity rules; it does not prove provider behavior.
+
 For an infrastructure-only `secret` declaration, pass `secrets` to
 `cloudflareBindleMappers` with the Bindle and resource names, the existing
 Cloudflare account and store IDs, the secret name, and an Effect `Redacted`
