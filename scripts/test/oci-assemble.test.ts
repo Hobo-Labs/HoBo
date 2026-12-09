@@ -15,7 +15,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { dockerArchiveManifest } from "../release/assemble-release-image.mts";
+import {
+	dockerArchiveManifest,
+	loadAssembledImage,
+} from "../release/assemble-release-image.mts";
 import { assemblyFromDockerBuild } from "../release/build-release-oci-image.mts";
 import {
 	assembleOciImage,
@@ -226,6 +229,51 @@ describe("oci-assemble", () => {
 				({ digest }: BlobRef) => `blobs/${digest.replace(":", "/")}`,
 			),
 		});
+	});
+
+	it("loads the backend's archive first and requires the matching image identity", async () => {
+		const { image, outDir } = await assemble(context(), baseLayout(false));
+		const ref = "test:candidate";
+		const formats = ["legacy", "slim", "full"];
+		const drivers = [
+			{ status: "Backing Filesystem extfs", order: formats },
+			{ status: "", order: formats },
+			{
+				status: "driver-type io.containerd.snapshotter.v1",
+				order: ["slim", "full", "legacy"],
+			},
+		];
+		for (const { status, order } of drivers) {
+			for (const accepts of [...formats, "none"]) {
+				const attempts: string[] = [];
+				const loaded = loadAssembledImage(
+					outDir,
+					ref,
+					image,
+					status,
+					(dir, members, loadedRef, expected) => {
+						const format = members.includes("manifest.json")
+							? "legacy"
+							: members.includes(".")
+								? "full"
+								: "slim";
+						expect(dir).toBe(outDir);
+						expect(loadedRef).toBe(ref);
+						expect(expected).toBe(
+							format === "legacy" ? image.config : image.digest,
+						);
+						attempts.push(format);
+						return format === accepts;
+					},
+				);
+				expect(loaded).toBe(accepts !== "none");
+				expect(attempts).toEqual(
+					accepts === "none"
+						? order
+						: order.slice(0, order.indexOf(accepts) + 1),
+				);
+			}
+		}
 	});
 
 	it("applies Dockerfile metadata the way docker build does", async () => {
