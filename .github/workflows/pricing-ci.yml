@@ -37,13 +37,10 @@ on:
       - "packages/data/events/test/pricing-upcaster-gate.test.ts"
       - "packages/data/events/corpus/golden-replay-baseline.json"
       - "packages/economics/dispatcher/**"
-      - "scripts/checks/iac-models.ts"
-      - "scripts/checks/durable-topic-model.ts"
-      - "scripts/lib/model-check.mts"
-      - "scripts/test/model-check.test.ts"
-      - "scripts/test/pricing-workflow-model-trigger.test.ts"
-      - "docs/reference/provider-pricing-scorecard.md"
       - ".github/workflows/pricing-ci.yml"
+      - "!packages/**/model/*.tla"
+      - "!packages/**/model/*.cfg"
+      - "!packages/**/model/check-*.mts"
   workflow_dispatch:
 
 permissions:

@@ -380,9 +380,9 @@ describe("release-hobo affected image job", () => {
 		}
 	});
 
-	it("builds independent images serially on PR contract and serializes cli and mcp", () => {
+	it("builds independent images serially in live rehearsal and serializes cli and mcp", () => {
 		const lane = readFileSync(
-			join(root, "scripts/ci/lanes/release-contract.sh"),
+			join(root, "scripts/ci/lanes/release-oci-live.sh"),
 			"utf8",
 		);
 		expect(lane).toContain(

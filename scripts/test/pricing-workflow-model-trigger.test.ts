@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { matchesGlob } from "node:path";
 import { it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
+import { matchesAny } from "../ci/ci-lanes.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 type PullRequestLane = Readonly<{
@@ -50,10 +50,22 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	assert.deepEqual(asList(push.branches), ["main"]);
 	const pushPatterns = asList(push.paths)?.map(asText);
 	assert.ok(pushPatterns?.every((pattern) => pattern !== undefined));
-	for (const patterns of [
+	const manualModels = pricingLane("pricing-models").paths;
+	const productPatterns = [
 		pushPatterns as string[],
-		...pricingLanes.map((lane) => [...lane.paths]),
-	]) {
+		pricingLane("pricing-gate").paths,
+		pricingLane("aws-emulator").paths,
+	];
+	const isProofInput = (path: string) =>
+		/\/model\/(?:[^/]+\.(?:cfg|tla)|check-[^/]+\.mts)$/u.test(path) ||
+		[
+			"scripts/checks/iac-models.ts",
+			"scripts/checks/durable-topic-model.ts",
+			"scripts/lib/model-check.mts",
+			"scripts/test/model-check.test.ts",
+			"scripts/test/pricing-workflow-model-trigger.test.ts",
+		].includes(path);
+	for (const patterns of [manualModels, ...productPatterns]) {
 		for (const path of [
 			"packages/economics/pricing/model/IacDestroyPricing.tla",
 			"packages/economics/pricing/model/IacFixedPricing.tla",
@@ -313,11 +325,13 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"scripts/test/model-check.test.ts",
 			"scripts/test/pricing-workflow-model-trigger.test.ts",
 			".github/workflows/pricing-ci.yml",
-		])
-			assert.ok(
-				patterns.some((pattern) => matchesGlob(path, pattern)),
+		]) {
+			assert.equal(
+				matchesAny(path, patterns),
+				patterns === manualModels || !isProofInput(path),
 				path,
 			);
+		}
 	}
 	const jobs = asObject(workflow.jobs);
 	assert.equal(jobs?.route, undefined);
@@ -642,10 +656,7 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"pnpm-workspace.yaml",
 			"test/iac-alchemy-core-boundary.test.ts",
 		])
-			assert.ok(
-				patterns.some((pattern) => matchesGlob(path, pattern)),
-				path,
-			);
+			assert.ok(matchesAny(path, patterns), path);
 	}
 	const jobs = asObject(workflow.jobs);
 	const steps = asList(asObject(jobs?.["pricing-gate"])?.steps);

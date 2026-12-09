@@ -21,6 +21,9 @@ on:
           - state-machine-verification
           - cd-mutation
           - release-realize
+          - release-oci-live
+          - release-pages-browser-wit-smoke
+          - pricing-release
           - dev-cold-loop-gate
           - fleet-enrollment-scorecard
 
@@ -204,6 +207,9 @@ jobs:
           set -euo pipefail
           plan="$(GITHUB_OUTPUT='' node --no-warnings scripts/ci/ci-lanes.mts plan --base='' --event=workflow_dispatch)"
           lanes="$(jq -er --arg lane "$MANUAL_LANES" '[.planned[] | select(. == $lane or startswith($lane + ":"))] | select(length > 0) | join(",")' <<< "$plan")"
+          if [[ "$MANUAL_LANES" == release-oci-live ]]; then
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          fi
           node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes"
       - name: Prune Turbo task results
         id: turbo-prune

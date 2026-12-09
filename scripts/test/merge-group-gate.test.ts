@@ -1627,8 +1627,9 @@ describe("validation runner loss", () => {
 describe("release required gate", () => {
 	const release = readFileSync(".github/workflows/release-hobo.yml", "utf8");
 	const contract = laneSpec("release-contract");
-	const releaseLanes = [
-		"release-contract",
+	const rehearsals = [
+		"release-oci-live",
+		"pricing-release",
 		"release-pages-browser-wit-smoke",
 	] as const;
 
@@ -1640,12 +1641,15 @@ describe("release required gate", () => {
 				.includes(".github/workflows/release-hobo.yml#release-pr-gate"),
 		);
 		assert.deepEqual(contract.jobs ?? [], []);
-		for (const id of releaseLanes.filter((id) => id !== "release-contract"))
-			assert.deepEqual(laneSpec(id).jobs ?? [], [], id);
+		for (const id of rehearsals) {
+			assert.deepEqual(laneSpec(id).events, ["workflow_dispatch"]);
+			assert.ok(plannedLanes("workflow_dispatch").has(id), id);
+		}
 		for (const event of ["pull_request", "merge_group", "merge_group_reused"]) {
 			const planned = plannedLanes(event);
-			for (const id of releaseLanes)
-				assert.ok(planned.has(id), `${event} ${id}`);
+			assert.ok(planned.has("release-contract"), event);
+			for (const id of rehearsals)
+				assert.ok(!planned.has(id), `${event} ${id}`);
 		}
 	});
 
@@ -1739,7 +1743,7 @@ esac`,
 			for (const scenario of ["success", "sdk-fails", "prepare-fails"]) {
 				const failFirst = scenario === "sdk-fails";
 				writeFileSync(log, "");
-				const result = spawnSync("bash", [laneFile("release-contract.sh")], {
+				const result = spawnSync("bash", [laneFile("release-oci-live.sh")], {
 					encoding: "utf8",
 					env: {
 						...process.env,
