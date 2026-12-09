@@ -322,6 +322,13 @@
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-bucket-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		}
 	]
 }

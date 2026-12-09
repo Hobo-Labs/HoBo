@@ -3,6 +3,10 @@ import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { snapshotData } from "@hobo/iac-alchemy/adapter-support";
 import {
+	BINDLE_BUCKET_WIT_INTERFACE,
+	instantiateBindleBucketAsync,
+} from "@hobo/runtime-core/bindle-bucket-host";
+import {
 	BINDLE_KV_WIT_INTERFACE,
 	instantiateBindleKvAsync,
 } from "@hobo/runtime-core/bindle-kv-host";
@@ -258,6 +262,44 @@ describe("AWS HTTP source", () => {
 			val: "forbidden",
 		});
 		expect(f.calls()).toBe(1);
+	});
+	it("starts verified components with the request-scoped bucket host and revokes it", async () => {
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		try {
+			let held:
+				| ReturnType<ReturnType<typeof awsHttpBindings>["bucketWit"]>
+				| undefined;
+			const component = {
+				digest: `sha256:${"a".repeat(64)}`,
+				imports: [BINDLE_BUCKET_WIT_INTERFACE],
+				instantiate: () => "ready",
+			};
+			const f = fixture((context) => async () => {
+				const resources = awsHttpBindings(context);
+				held = resources.bucketWit("assets");
+				expect(resources.bucketWit("assets")).toBe(held);
+				return Response.json(
+					await instantiateBindleBucketAsync(held, {
+						component,
+						verify: () => true,
+					}),
+				);
+			});
+			const response = await f.app.fetch(new Request("https://app.test/"));
+			expect(await response.json()).toEqual({
+				status: "started",
+				value: "ready",
+			});
+			if (!held) throw new Error("missing WIT host");
+			expect(
+				await instantiateBindleBucketAsync(held, {
+					component,
+					verify: () => true,
+				}),
+			).toEqual({ status: "unknown" });
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 	it.each([
 		"arn:aws:dynamodb:us-east-1:111111111111:table/sessions",

@@ -1,5 +1,4 @@
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-object-parameters */
-import { performance } from "node:perf_hooks";
 import { types } from "node:util";
 import { synchronousResult } from "./synchronous-result.js";
 
