@@ -1,7 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Api, ApiProvider } from "@alchemy.run/aws/ApiGatewayV2";
@@ -134,7 +133,9 @@ const credentials = {
 	secretAccessKey: Redacted.make("local"),
 };
 const execute = promisify(execFile);
-const requireFromTest = createRequire(import.meta.url);
+const tsLoader = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 async function mappedResources(
 	nativeKv = false,
@@ -2211,7 +2212,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					tsLoader,
 					fileURLToPath(
 						new URL("./aws-bucket-component-live.mts", import.meta.url),
 					),
@@ -2248,7 +2249,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				[
 					"--experimental-wasm-stack-switching",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					tsLoader,
 					fileURLToPath(
 						new URL("./aws-kv-component-live.mts", import.meta.url),
 					),

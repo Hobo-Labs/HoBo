@@ -344,14 +344,21 @@ export function unitSteps(
 	unit: SelectionUnit,
 	workspaces: readonly SelectionWorkspace[],
 ): Step[] {
-	if (unit.runner === "node-test")
+	if (unit.runner === "node-test") {
+		const args = [
+			"--import",
+			"./scripts/lib/ts-loader.mts",
+			"--test",
+			...unit.files,
+		];
 		return [
 			{
-				label: `node --test ${unit.files.join(" ")}`,
+				label: ["node", ...args].join(" "),
 				command: process.execPath,
-				args: ["--test", ...unit.files],
+				args,
 			},
 		];
+	}
 	if (unit.workspace === ".")
 		return [
 			pnpm([
