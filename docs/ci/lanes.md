@@ -103,6 +103,18 @@ shards and both entry points enforce the same anti-slop rules.
 
 ## Promotion stages
 
+Changes to the pricing README and the AWS Yard budget emulator test reach the
+changed test and workspace tests or configurations that read those files.
+These inputs are outside the packages' exported builds. Missing or unreadable
+inputs, test support changes, and package source changes retain broader scope.
+An all-subset serial plan restores or builds its Turbo prerequisites once
+before running the selected tests. Subset execution bypasses the whole-suite
+test-result cache.
+
+A promotion diff that only edits manual fixtures under the root scripts and
+test directories still checks root types. Root implementation, product-test,
+and shared configuration changes retain both the root suite and typecheck.
+
 Pull requests and merge groups gate integration on affected product behavior,
 builds, types, consumer contracts, action policy, and secret scanning.
 Verified evidence can satisfy a repeated check when its inputs still match.

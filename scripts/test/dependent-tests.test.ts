@@ -75,6 +75,17 @@ describe("parallel workspace shards", () => {
 			assert.ok(!command.includes("@t/lib#build"));
 		}
 	});
+
+	it("builds once for a serial plan that only runs test subsets", () => {
+		const commands = planCommands(plan("a.test.ts"), [], "1", graph, "1");
+		assert.equal(commands.length, 2);
+		assert.equal(
+			commands.filter((args) => args.includes("@t/lib#build")).length,
+			1,
+		);
+		assert.ok(commands[1]?.includes("--only"));
+		assert.equal(commands[1]?.at(-1), "a.test.ts");
+	});
 	it("keeps the normal scheduler when a test requires another test task", () => {
 		const [build, test] = graph([]);
 		assert.ok(build && test);
@@ -425,6 +436,102 @@ const repo: Repo = {
 	],
 	laneGlobs: ["packages/*"],
 };
+
+describe("workspace inputs excluded from exported builds", () => {
+	const aws = "packages/providers/cloud/aws-yard";
+	const pricing = "packages/economics/pricing";
+	const awsTest = `${aws}/test/aws-budget-emulator.test.ts`;
+	const pricingReadme = `${pricing}/README.md`;
+	const fixture: Repo = {
+		...repo,
+		laneGlobs: [
+			"packages/providers/cloud/*",
+			"packages/economics/*",
+			"packages/*",
+		],
+		workspaces: [
+			{ dir: aws, name: "@t/aws", dependencies: [] },
+			{ dir: pricing, name: "@t/pricing", dependencies: [] },
+			{
+				dir: "packages/consumer",
+				name: "@t/consumer",
+				dependencies: ["@t/aws", "@t/pricing"],
+			},
+		],
+	};
+	const sample = (consumer: string, config = "export default {};") =>
+		extend(fixture, {
+			[`${aws}/package.json`]: manifest("@t/aws", "vitest run"),
+			[`${aws}/src/runtime.ts`]: "export const runtime = true;",
+			[awsTest]: 'import "./helper.js";',
+			[`${aws}/test/helper.ts`]: "export {};",
+			[`${aws}/test/unrelated.test.ts`]: "export {};",
+			[`${pricing}/package.json`]: manifest("@t/pricing", "vitest run"),
+			[pricingReadme]: "# Pricing",
+			[`${pricing}/test/guide.test.ts`]: 'const readme = "../README.md";',
+			[`${pricing}/test/unrelated.test.ts`]: "export {};",
+			"packages/consumer/package.json": manifest(
+				"@t/consumer",
+				"pnpm run prepare && vitest run",
+			),
+			"packages/consumer/test/consumer.test.ts": consumer,
+			"packages/consumer/vitest.config.ts": config,
+		});
+
+	it("runs the changed AWS test and the pricing documentation reader", () => {
+		const selected = scoped(
+			planDependentTests([awsTest, pricingReadme], sample("export {};")),
+		);
+		assert.deepEqual(selected.full, []);
+		assert.deepEqual(selected.subsets, {
+			[aws]: ["test/aws-budget-emulator.test.ts"],
+			[pricing]: ["test/guide.test.ts"],
+		});
+	});
+
+	it("keeps external test and config readers even with a nonstandard test command", () => {
+		const consumer = "packages/consumer";
+		for (const testRepo of [
+			sample(`const input = "${awsTest}";`),
+			sample("export {};", `const input = "${pricingReadme}";`),
+		]) {
+			assert.ok(
+				scoped(
+					planDependentTests([awsTest, pricingReadme], testRepo),
+				).full.includes(consumer),
+			);
+		}
+	});
+
+	it("keeps conservative downstream selection for source, support, and deleted files", () => {
+		const tree = sample("await import(name);");
+		for (const path of [`${aws}/src/runtime.ts`, `${aws}/test/helper.ts`]) {
+			assert.ok(
+				scoped(planDependentTests([path], tree)).full.includes(
+					"packages/consumer",
+				),
+			);
+		}
+		const withoutAwsTest = {
+			...tree,
+			files: new Set([...tree.files].filter((path) => path !== awsTest)),
+		};
+		assert.ok(
+			scoped(planDependentTests([awsTest], withoutAwsTest)).full.includes(
+				"packages/consumer",
+			),
+		);
+		const unreadableAwsTest = {
+			...tree,
+			read: (path: string) => (path === awsTest ? undefined : tree.read(path)),
+		};
+		assert.ok(
+			scoped(planDependentTests([awsTest], unreadableAwsTest)).full.includes(
+				"packages/consumer",
+			),
+		);
+	});
+});
 
 describe("planHasWorkspaceWork", () => {
 	it("is false for an empty scoped plan and true for all or non-empty scoped", () => {

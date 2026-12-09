@@ -38,6 +38,14 @@ for arbitrary nonnegative work durations. Time saved must exceed added lookup
 and runner wait. GitHub availability and the completeness of each lane's input
 graph require evidence outside this model.
 
+The same trace took 19m 42s end to end. Its checkout, preflight, and install
+alone took 67s. Z3 proves the 39.4s target for a 30× improvement is infeasible
+while those setup costs stay on the critical path. A separate scope model
+holds direct readers, changed tests, and conservative fallback. The planner
+regression checks this contract on test-only, documentation, configuration,
+source, unreadable, and deleted inputs. Promotion regressions preserve the
+root typecheck and the product suite when root runtime inputs change.
+
 `CacheReuse` checks maximal reuse of successful, trusted records with matching
 identities. A tested-tree checkpoint covers only shared work. Missing, partial,
 failed, mismatched, or untrusted results require execution. The model assumes
