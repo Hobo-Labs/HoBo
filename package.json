@@ -101,7 +101,7 @@
 		"test:mutation:scripts": "stryker run test/mutation/stryker.scripts.json",
 		"test:name": "vitest run --no-isolate --passWithNoTests -t",
 		"test:property": "pnpm --filter @hobo/fuzz run test:property",
-		"test:root": "pnpm exec turbo run build --filter=@hobo/bindles --filter=@hobo/economics-broker --filter=@hobo/control-plane --filter=@hobo/economics-dispatcher --output-logs=new-only && node --import tsx scripts/dev/run-tests.ts",
+		"test:root": "pnpm exec turbo run build --filter=@hobo/bindles --filter=@hobo/economics-broker --filter=@hobo/control-plane --filter=@hobo/economics-dispatcher --filter=@hobo/iac-alchemy --output-logs=new-only && node --import tsx scripts/dev/run-tests.ts",
 		"test:schema": "node --import tsx scripts/checks/sdk-contracts.ts && node --import tsx scripts/checks/cue-schemas.ts && node --import tsx tools/schema-tools/src/cli.ts --check && pnpm exec turbo run build --filter=@hobo/core --filter=@hobo/data-cqrs && pnpm --filter @hobo/bindles run test:schema && pnpm --filter @hobo/stage-gate run test:schema",
 		"test:scripts": "node --import tsx scripts/dev/run-tests.ts --category=scripts",
 		"test:smoke": "vitest run --no-isolate --passWithNoTests",
@@ -138,6 +138,7 @@
 		"secrets:staged": "node --experimental-strip-types scripts/checks/secrets-staged.mts",
 		"source:guard": "node --import tsx scripts/checks/source-policy.mts",
 		"verify:state-machines": "bash scripts/checks/all-state-machines.sh",
+		"verify:state-machines:tlc": "HOBO_MODEL_CHECKER=differential bash scripts/checks/all-state-machines.sh",
 		"typecheck:effect": "node --experimental-strip-types scripts/checks/effect-tsgo.mts"
 	},
 	"devDependencies": {
@@ -163,6 +164,8 @@
 		"playwright": "^1.62.1",
 		"pngjs": "^7.0.0",
 		"protobufjs": "^7.6.4",
+		"tla": "0.0.12",
+		"tla-next": "0.5.0",
 		"tsrs": "7.1.0-rc.1",
 		"tsx": "^4.23.15",
 		"turbo": "2.11.10",

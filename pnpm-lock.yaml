@@ -160,6 +160,12 @@ importers:
       sovra:
         specifier: 0.8.4
         version: 0.8.4
+      tla:
+        specifier: 0.0.12
+        version: 0.0.12
+      tla-next:
+        specifier: 0.5.0
+        version: 0.5.0
       tsrs:
         specifier: 7.1.0-rc.1
         version: 7.1.0-rc.1
@@ -653,6 +659,9 @@ importers:
       tar-stream:
         specifier: 3.1.7
         version: 3.1.7
+      tsrs:
+        specifier: 7.1.0-rc.1
+        version: 7.1.0-rc.1
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -684,6 +693,9 @@ importers:
       '@hobo/runners-agent37':
         specifier: workspace:*
         version: link:../../packages/providers/runners/agent37
+      '@hobo/secrets-bitwarden':
+        specifier: workspace:*
+        version: link:../../packages/providers/secrets/bitwarden
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../packages/testing/contract-harness
@@ -7774,6 +7786,45 @@ packages:
   '@emulators/vercel@0.13.1':
     resolution: {integrity: sha512-5hIUiBnlJSVThWDJf+d56TWXA9DSjRgcJAeQmIjqM/xU81ATKMDUG17ZXBssg87mYXf/2eGTm4KaMoglLgUqeA==}
 
+  '@erdos-ai/tla-next-darwin-arm64@0.5.0':
+    resolution: {integrity: sha512-6T2KBpjJAyD+rgCGzvoTJyD2SRKAzQU7zHV/PwF9FQPI+Pu7nc9Abe4U4x+AdsJPK5HBN/HgADRK+Vb0y5oitQ==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@erdos-ai/tla-next-darwin-x64@0.5.0':
+    resolution: {integrity: sha512-YHPWkOhEpcqDrVQ46zIDK5d5cbfTJaenkBHTPSrHnDQojhx6R5bNe0m9H+f2K+whT17xbkp15RkaxJWl8Bz38Q==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@erdos-ai/tla-next-linux-arm64-gnu@0.5.0':
+    resolution: {integrity: sha512-RmpNSdjy+6smJAc3fwACKrBlyrfOP8eBnc1Kdei08so2tIXGjNAHWbi99gcbMOLSNWvc3SsTihulVsjFSn3IRw==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@erdos-ai/tla-next-linux-arm64-musl@0.5.0':
+    resolution: {integrity: sha512-9HdhfkmO7T3LJu+VYkSJHT6LOZHejymf/n+YaiCMoAkDvrgZCcNKVeQM8R5yX3uHVIgicybYhM20sp+q/fKpag==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@erdos-ai/tla-next-linux-x64-gnu@0.5.0':
+    resolution: {integrity: sha512-Npl/KMRtw46PFbVUQ2kfltzLFIYwlwwWhxj+76A2UoDfJJdj1iDU+WWXlmuL6v9u/kA9yFQDpYkr+yVH1siyxQ==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@erdos-ai/tla-next-linux-x64-musl@0.5.0':
+    resolution: {integrity: sha512-TsG3lFjKXSRzgrTWeSpdEPt2EUnxq2+OyMMFTTauME5wlxJ+jiwKm/NXWHb80qf2puE0gw6L1SZv3tDgOerVmw==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@erdos-ai/tla-next-win32-x64-msvc@0.5.0':
+    resolution: {integrity: sha512-gWB3BzMeKwQbeo5deU4Qp9IPyxLTeDu7rADt7fDlc/Lc+Ga/phHSlNZhFsqT7DcUWkSCSWkY2H7sgCgqyJ0h/A==}
+    cpu: [x64]
+    os: [win32]
+
   '@esbuild-kit/core-utils@3.3.2':
     resolution: {integrity: sha512-sPRAnw9CdSsRmEtnsl2WXWdyquogVpB3yZ3dgwJfe8zrOzTsV7cJvmwrKVa+0ma5BoiGJ+BoqkMvawbayKUsqQ==}
     deprecated: 'Merged into tsx: https://tsx.hirok.io'
@@ -12280,6 +12331,10 @@ packages:
   '@typescript/native-preview@7.0.0-dev.20260630.1':
     resolution: {integrity: sha512-5OTvy2YpoDsOwAPqj4LkI4mrlAtc3mRzNdHAPp/1JWUvsKSRTzqAB2JPVD4qHUkAd9qY89yb758kc7fGyn3gbw==}
     engines: {node: '>=16.20.0'}
+    hasBin: true
+
+  '@typescript/typescript6@6.0.2':
+    resolution: {integrity: sha512-mbCddXd+jm7hfx7w2YU64/Av4/NqqeG3GoRZgxPcgoTxYjhrcfJRw9ULch71SS4G+Q3bOXFhRvPqjguN0Hyp5w==}
     hasBin: true
 
   '@typescript/vfs@1.6.4':
@@ -18105,6 +18160,14 @@ packages:
     resolution: {integrity: sha512-azl+t0z7pw/z958Gy9svOTuzqIk6xq+NSheJzn5MMWtWTFywIacg2wUlzKFGtt3cthx0r2SxMK0yzJOR0IES7Q==}
     engines: {node: '>=14.0.0'}
 
+  tla-next@0.5.0:
+    resolution: {integrity: sha512-XxEGmFG/YI9by+lX+zXnJlzHqTj0PAJL6/V6fxHmnCLRnURGglf9+9niw2nternY6v0kyaBDBXNM/AojhA9LIw==}
+    hasBin: true
+
+  tla@0.0.12:
+    resolution: {integrity: sha512-ZhnH8h+rs7hM9xlO6bMRkNSnf4tmgu1rx6RG9yS3e+Dpc3zdsHUzrP4/DzwIdkxjsFnw3BHwe3DolLWB3ptGeg==}
+    hasBin: true
+
   tldts-core@6.1.86:
     resolution: {integrity: sha512-Je6p7pkk+KMzMv2XXKmAE3McmolOQFdxkKw0R8EYNr7sELW46JqnNeTX8ybPiQgvg1ymCoF8LXs5fzFaZvJPTA==}
 
@@ -22293,6 +22356,27 @@ snapshots:
     dependencies:
       '@emulators/core': 0.13.1
 
+  '@erdos-ai/tla-next-darwin-arm64@0.5.0':
+    optional: true
+
+  '@erdos-ai/tla-next-darwin-x64@0.5.0':
+    optional: true
+
+  '@erdos-ai/tla-next-linux-arm64-gnu@0.5.0':
+    optional: true
+
+  '@erdos-ai/tla-next-linux-arm64-musl@0.5.0':
+    optional: true
+
+  '@erdos-ai/tla-next-linux-x64-gnu@0.5.0':
+    optional: true
+
+  '@erdos-ai/tla-next-linux-x64-musl@0.5.0':
+    optional: true
+
+  '@erdos-ai/tla-next-win32-x64-msvc@0.5.0':
+    optional: true
+
   '@esbuild-kit/core-utils@3.3.2':
     dependencies:
       esbuild: 0.18.20
@@ -25998,6 +26082,10 @@ snapshots:
       '@typescript/native-preview-linux-x64': 7.0.0-dev.20260630.1
       '@typescript/native-preview-win32-arm64': 7.0.0-dev.20260630.1
       '@typescript/native-preview-win32-x64': 7.0.0-dev.20260630.1
+
+  '@typescript/typescript6@6.0.2':
+    dependencies:
+      '@typescript/old': typescript@6.0.3
 
   '@typescript/vfs@1.6.4(typescript@5.4.5)':
     dependencies:
@@ -33298,6 +33386,20 @@ snapshots:
   tinyrainbow@3.2.1: {}
 
   tinyspy@4.0.4: {}
+
+  tla-next@0.5.0:
+    optionalDependencies:
+      '@erdos-ai/tla-next-darwin-arm64': 0.5.0
+      '@erdos-ai/tla-next-darwin-x64': 0.5.0
+      '@erdos-ai/tla-next-linux-arm64-gnu': 0.5.0
+      '@erdos-ai/tla-next-linux-arm64-musl': 0.5.0
+      '@erdos-ai/tla-next-linux-x64-gnu': 0.5.0
+      '@erdos-ai/tla-next-linux-x64-musl': 0.5.0
+      '@erdos-ai/tla-next-win32-x64-msvc': 0.5.0
+
+  tla@0.0.12:
+    dependencies:
+      '@typescript/typescript6': 6.0.2
 
   tldts-core@6.1.86: {}
 
