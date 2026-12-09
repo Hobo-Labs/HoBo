@@ -23,7 +23,7 @@ From the repository root after installing workspace dependencies and initializin
 bash scripts/checks/state-machine.sh .agents/skills/verify-hosting-evidence-time
 ```
 
-The bridge check builds HoBo workspace dependencies before its integration test. The runner uses checksum-pinned TLC 1.7.4; set `TLA2TOOLS` to that jar or let it download the jar. Set `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or let the proof install it temporarily. Java 11+, Python with pip, Node, Vitest, fast-check and built workspace dependencies are required. Use `/statechart` to read each model and its view.
+The bridge check builds HoBo workspace dependencies before its integration test. The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Set `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or let the proof install it temporarily. Python with pip, Node, Vitest, fast-check and built workspace dependencies are required. Use `/statechart` to read each model and its view.
 
 ## Scope and evidence
 

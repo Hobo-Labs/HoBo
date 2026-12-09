@@ -52,6 +52,7 @@ export function createFakeBitwarden() {
 			},
 			async create(organizationId, key, value, note, projectIds) {
 				calls.push("secrets.create");
+				const now = stamp();
 				const secret: BitwardenSecret = {
 					id: newId(),
 					key,
@@ -59,7 +60,8 @@ export function createFakeBitwarden() {
 					note,
 					organizationId,
 					projectId: projectIds[0] ?? null,
-					revisionDate: stamp(),
+					revisionDate: now,
+					creationDate: now,
 				};
 				secrets.set(secret.id, secret);
 				return { ...secret };
@@ -75,9 +77,15 @@ export function createFakeBitwarden() {
 					organizationId,
 					projectId: projectIds[0] ?? null,
 					revisionDate: stamp(),
+					creationDate: secrets.get(id)?.creationDate ?? null,
 				};
 				secrets.set(id, secret);
 				return { ...secret };
+			},
+			async delete(ids) {
+				calls.push("secrets.delete");
+				for (const id of ids) secrets.delete(id);
+				return { data: ids.map((id) => ({ id, error: null })) };
 			},
 		}),
 	};

@@ -12,6 +12,7 @@ import {
 	h2Breaches,
 	type JsonValue,
 	main,
+	MAX_RUNS,
 	PAID_HOSTED_LABELS,
 	type PreviousReport,
 	paidMinutes,
@@ -142,6 +143,10 @@ describe("ci-health signals from recorded pages", () => {
 		assert.equal(paidMinutes(job("ubuntu-24.04")), 5);
 		assert.equal(paidMinutes(job("ubuntu-26.04")), 5);
 		assert.equal(paidMinutes(job("ubuntu-latest")), 5);
+		assert.equal(
+			paidMinutes({ ...job("ubuntu-latest"), name: "PR impact gate" }),
+			5,
+		);
 		assert.equal(
 			paidMinutes({ ...job("ubuntu-24.04"), runnerName: "hobo-local" }),
 			0,
@@ -313,20 +318,21 @@ describe("ci-health signals from recorded pages", () => {
 		assert.match(result.evidence[0] ?? "", /hobo-local-1796512541/);
 	});
 
-	it("H8 is clear under the paid-minutes limit, leaving out the route job and the gates", () => {
+	it("H8 is clear under the paid-minutes limit, leaving out the route job", () => {
 		assert.equal(clearReport.signals.H8.state, "clear");
-		assert.equal(clearReport.paidMinutes.total, 38);
+		assert.equal(clearReport.paidMinutes.total, 39);
 
-		assert.equal(clearReport.paidMinutes.byRefusal.pin, 38);
+		assert.equal(clearReport.paidMinutes.byRefusal.pin, 39);
 	});
 	it("H8 breaches over the limit, split by what refused the fleet", () => {
 		assert.equal(breachReport.signals.H8.state, "breach");
-		assert.equal(breachReport.paidMinutes.total, 159);
-		assert.equal(breachReport.paidMinutes.byRefusal.fallback, 159);
+		assert.equal(breachReport.paidMinutes.total, 160);
+		assert.equal(breachReport.paidMinutes.byRefusal.fallback, 160);
 		assert.deepEqual(breachReport.signals.H8.evidence, [
 			"https://github.com/Hobo-Labs/HoBo/actions/runs/209/job/2092: Main full gate used 60 paid minutes",
 			"https://github.com/Hobo-Labs/HoBo/actions/runs/209/job/2093: Main workspace test shard 0 used 50 paid minutes",
 			"https://github.com/Hobo-Labs/HoBo/actions/runs/209/job/2094: Main workspace test shard 1 used 49 paid minutes",
+			"https://github.com/Hobo-Labs/HoBo/actions/runs/209/job/2095: PR impact gate used 1 paid minute",
 		]);
 	});
 
@@ -649,13 +655,21 @@ function fakeApi(
 			return new Response(
 				options.previous ? new Uint8Array(options.previous) : null,
 			);
+		const start =
+			(Number(new URL(url).searchParams.get("page") ?? 1) - 1) * 100;
 		if (path.includes("/actions/runs?"))
 			return json({
 				total_count: recorded.runs.length,
-				workflow_runs: recorded.runs.slice(0, 100),
+				workflow_runs: recorded.runs.slice(start, start + 100),
 			});
 		const jobs = /\/actions\/runs\/(\d+)\/jobs/.exec(path)?.[1];
-		if (jobs) return json({ jobs: recorded.jobs[jobs] ?? [] });
+		if (jobs) {
+			const rows = recorded.jobs[jobs] ?? [];
+			return json({
+				total_count: rows.length,
+				jobs: rows.slice(start, start + 100),
+			});
+		}
 		const notes = /\/check-runs\/(\d+)\/annotations/.exec(path)?.[1];
 		if (notes) return json(recorded.annotations[notes] ?? []);
 		if (options.relay && url === "https://hobo-ci.vercel.app/healthz")
@@ -752,7 +766,7 @@ function issuesOpened(calls: readonly Call[]): SentIssue[] {
 		.map((call) => JSON.parse(call.body) as SentIssue);
 }
 
-function largestWindow(count: number): Recorded {
+function largestWindow(count: number, legacyRuns = count): Recorded {
 	const [run] = clear.runs;
 	const [route, plan] = clear.jobs["101"] ?? [];
 	assert.ok(run && route && plan);
@@ -762,6 +776,7 @@ function largestWindow(count: number): Recorded {
 	for (let index = 0; index < count; index += 1) {
 		const id = 5000 + index;
 		runs.push({ ...Object(run), id });
+		if (index >= legacyRuns) continue;
 		jobs[String(id)] = [
 			{ ...Object(route), id: id * 10 + 1 },
 			{ ...Object(plan), id: id * 10 + 2 },
@@ -902,9 +917,12 @@ describe("ci-health run", () => {
 		assert.equal(result.report.outcome, "failed");
 		assert.match(result.report.failure, /rate limit/);
 		assert.equal(result.report.windowEnd, "2026-11-12T10:30:00.000Z");
+		const jobRequests = result.calls.filter((call) =>
+			call.url.includes("/jobs?"),
+		);
 		assert.equal(
-			result.calls.filter((call) => call.url.includes("/jobs?")).length,
-			1,
+			jobRequests.length,
+			new Set(jobRequests.map((call) => call.url)).size,
 		);
 		assert.equal(
 			result.calls.some((call) => call.method === "POST"),
@@ -964,23 +982,69 @@ describe("ci-health run", () => {
 		assert.equal(capped.requests(), REQUEST_BUDGET);
 	});
 
-	it(`B7: the largest window takes at most ${REQUEST_BUDGET} requests, issues included`, async () => {
-		const result = await runMain(largestWindow(100), {
+	it(`B7: a legacy-heavy window takes at most ${REQUEST_BUDGET} requests, issues included`, async () => {
+		const result = await runMain(largestWindow(MAX_RUNS), {
 			previous: zipped('{"windowEnd":"2026-11-12T10:00:00.000Z"}'),
 		});
 		const total = result.calls.length;
 		assert.ok(total + 11 <= REQUEST_BUDGET, `${total} requests`);
-		assert.equal(result.report.runs, 100);
-		assert.equal(result.report.requests, 304);
-		assert.equal(total, 304);
+		assert.ok(result.report.runs > 100 && result.report.runs < MAX_RUNS);
+		assert.equal(result.report.requests, total);
+		assert.equal(result.report.truncated, true);
+		assert.equal(result.report.signals.H8.state, "unknown");
 	});
 
-	it("reports truncated when more than 100 runs fall in the window", async () => {
-		const result = await runMain(largestWindow(101));
+	it("reads a 477-run window including legacy routes beyond the first API page", async () => {
+		const fixture = largestWindow(477, 0);
+		const result = await runMain({
+			...fixture,
+			jobs: { "5476": clear.jobs["101"] ?? [] },
+			annotations: clear.annotations,
+		});
+		assert.equal(result.report.runs, 477);
+		assert.equal(result.report.truncated, false);
+		assert.equal(result.report.signals.H8.state, "clear");
+		assert.ok(
+			result.calls.some((call) =>
+				call.url.includes("/check-runs/1011/annotations"),
+			),
+		);
+		assert.ok(
+			result.calls.some((call) =>
+				call.url.includes("/check-runs/1012/annotations"),
+			),
+		);
+	});
+
+	it("reports truncated when the run page limit is exceeded", async () => {
+		const result = await runMain(largestWindow(MAX_RUNS + 1, 0));
 		assert.equal(result.report.truncated, true);
-		assert.equal(result.report.runs, 100);
+		assert.equal(result.report.runs, MAX_RUNS);
 		assert.equal(result.report.signals.H8.state, "unknown");
 		assert.match(result.report.signals.H8.summary, /unsampled runs/);
+	});
+
+	it("counts hosted minutes on later job pages and marks incomplete job lists", async () => {
+		const jobs = Array.from({ length: 301 }, (_, index) => ({ id: index + 1 }));
+		const hosted = {
+			id: 101,
+			name: "Scripts tests",
+			labels: ["ubuntu-latest"],
+			runner_name: "GitHub Actions 100000871",
+			started_at: "2026-11-12T10:05:00Z",
+			completed_at: "2026-11-12T10:06:00Z",
+		};
+		jobs[100] = hosted;
+		const completed = await runMain({
+			...clear,
+			jobs: { "101": jobs.slice(0, 101) },
+		});
+		assert.equal(completed.report.paidMinutes.total, 1);
+		assert.equal(completed.report.truncated, false);
+		const incomplete = await runMain({ ...clear, jobs: { "101": jobs } });
+		assert.equal(incomplete.report.paidMinutes.total, 1);
+		assert.equal(incomplete.report.truncated, true);
+		assert.equal(incomplete.report.signals.H8.state, "unknown");
 	});
 });
 
