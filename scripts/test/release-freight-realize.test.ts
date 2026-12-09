@@ -750,7 +750,10 @@ describe.skipIf(!built)(
 			writeFileSync(join(dist, "index.html"), "<h1>HoBo</h1>\n");
 			writeFileSync(join(dist, ".nojekyll"), "");
 			const home = mkdtempSync(join(tmpdir(), "hobo-release-pages-split-"));
-			const releaseSeams = seams(withProbes(github, []), 700, fx.TOKEN);
+			const releaseSeams = {
+				...seams(withProbes(github, []), 700, fx.TOKEN),
+				now: clock(100),
+			};
 			await qualifySiteCandidate({
 				dist,
 				home,
@@ -810,7 +813,7 @@ describe.skipIf(!built)(
 					);
 					expect(started).toMatchObject({
 						camp: `hobo-release/pages-${channel}`,
-						window: "300000",
+						window: "12000",
 					});
 					expect(completed).toMatchObject({
 						verification: started?.verification,
@@ -1009,6 +1012,48 @@ describe.skipIf(!built)(
 			expect(report.channels.candidate.codes).toContain(
 				"rollout-progress-deadline",
 			);
+		});
+
+		it("Pages: a healthy observation followed by drift cannot qualify in the short window", async () => {
+			const world = fx.githubWorld({ sourceBranch: "gh-pages" });
+			const probeBuilds: string[] = [];
+			const github: HttpTransport = async (request) => {
+				const response = await world.transport(request);
+				if (request.method !== "GET") world.finishBuild("built");
+				if (
+					request.headers["user-agent"] === "hobo-cd-probe" &&
+					request.url.endsWith("/pages/builds/latest")
+				) {
+					probeBuilds.push(request.url);
+					if (probeBuilds.length > 1) {
+						return {
+							...response,
+							body: JSON.stringify({ status: "built", commit: COMMIT }),
+						};
+					}
+				}
+				return response;
+			};
+			const dist = mkdtempSync(join(tmpdir(), "hobo-site-dist-drift-"));
+			writeFileSync(join(dist, "index.html"), "<h1>HoBo</h1>\n");
+			const home = mkdtempSync(join(tmpdir(), "hobo-release-pages-drift-"));
+			await expect(
+				qualifySiteCandidate({
+					dist,
+					home,
+					env,
+					seams: seams(withProbes(github, []), 700, fx.TOKEN),
+				}),
+			).rejects.toThrow(/blocked/u);
+			expect(probeBuilds.length).toBeGreaterThanOrEqual(2);
+			const report = JSON.parse(
+				readFileSync(releaseReportPath(home, "pages"), "utf8"),
+			);
+			expect(report.channels.candidate).toMatchObject({
+				outcome: "blocked",
+				codes: expect.arrayContaining(["rollout-verification-failed"]),
+			});
+			expect(report.channels.stable).toBeUndefined();
 		});
 
 		it("Pages: build errored fails closed", async () => {

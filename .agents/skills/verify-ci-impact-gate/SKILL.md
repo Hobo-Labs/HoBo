@@ -88,6 +88,9 @@ reused when its identity matches the verified layout. A loaded image with a
 different identity cannot be accepted. The duration proof accounts for the
 two Pages channels keeping independent rollout evidence, the removed
 qualification windows when evidence can be reused, and the measured OCI setup.
+The Pages window now lasts twelve seconds per channel after GitHub completes
+the build. The timing bound assumes a two-second drive cadence and healthy
+probes. Provider requests, time to converge, and runner wait are extra.
 
 `StableReleaseFanout` models three stable release journals and two workers.
 Every journal must finish successfully before the tag can advance. An
