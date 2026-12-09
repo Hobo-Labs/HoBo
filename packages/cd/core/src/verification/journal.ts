@@ -12,7 +12,14 @@ import {
 	VerificationResultRecordSchema,
 } from "../_generated/cd_pb.js";
 import { CD_EVENTS } from "../events.js";
-import type { CampId, FreightId, VerificationId } from "../ports.js";
+import type {
+	CampId,
+	FreightId,
+	RolloutId,
+	SetId,
+	VerificationDeployment,
+	VerificationId,
+} from "../ports.js";
 import { isJsonObject, isJsonString, jsonOf } from "./json.js";
 import {
 	decodeVerificationSpec,
@@ -25,6 +32,7 @@ export type VerificationState = Readonly<{
 	freightId: FreightId;
 	campId: CampId;
 	cohortAware: boolean;
+	deployment?: VerificationDeployment;
 	spec: ParsedVerificationSpec | undefined;
 	startedAtMs: number;
 	evidence: readonly EvidenceObservationRecord[];
@@ -42,6 +50,7 @@ export function startedBody(
 		freightId: FreightId;
 		campId: CampId;
 		cohortAware: boolean;
+		deployment?: VerificationDeployment;
 		startedAtMs: number;
 		spec: JsonValue;
 	}>,
@@ -51,6 +60,7 @@ export function startedBody(
 		freightId: input.freightId,
 		campId: input.campId,
 		cohortAware: input.cohortAware,
+		...(input.deployment && { deployment: input.deployment }),
 		startedAt: new Date(input.startedAtMs).toISOString(),
 		spec: input.spec,
 	};
@@ -80,11 +90,24 @@ function decodeStarted<D>(
 	} catch {
 		spec = undefined;
 	}
+	const rolloutId = isJsonObject(data.deployment)
+		? text(data.deployment.rolloutId)
+		: "";
+	const setId = isJsonObject(data.deployment)
+		? text(data.deployment.setId)
+		: "";
 	return {
 		id: text(data.verificationId) as VerificationId,
 		freightId: text(data.freightId) as FreightId,
 		campId: text(data.campId) as CampId,
 		cohortAware: data.cohortAware === true,
+		...(rolloutId &&
+			setId && {
+				deployment: {
+					rolloutId: rolloutId as RolloutId,
+					setId: setId as SetId,
+				},
+			}),
 		spec,
 		startedAtMs,
 	};
