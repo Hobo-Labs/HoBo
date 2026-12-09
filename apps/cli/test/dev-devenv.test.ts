@@ -1,7 +1,14 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -114,8 +121,16 @@ process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--
 	}, 60_000);
 
 	it("forwards cancellation and returns the signal exit status", async () => {
-		configure(
-			"trap 'exit 0' INT; printf 'ready\\n'; while :; do /bin/sleep 0.1; done",
+		configure('exec node "$0.mjs"');
+		symlinkSync(process.execPath, join(bin, "node"));
+		writeFileSync(
+			join(bin, "devenv.mjs"),
+			`console.log("starting devenv fixture");
+setImmediate(() => {
+  process.once("SIGINT", () => process.exit(0));
+  setInterval(() => {}, 1000);
+  console.log("devenv-fixture-ready");
+});`,
 		);
 		const child = spawn(
 			process.execPath,
@@ -128,7 +143,10 @@ process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--
 				reject(new Error("devenv shell did not start"));
 			}, 240_000);
 			child.on("error", reject);
-			child.stdout.once("data", () => {
+			const output = createInterface({ input: child.stdout });
+			const onLine = (line: string) => {
+				if (line !== "devenv-fixture-ready") return;
+				output.off("line", onLine);
 				clearTimeout(startGuard);
 				const exitGuard = setTimeout(() => {
 					child.kill("SIGTERM");
@@ -136,7 +154,8 @@ process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--
 				}, 45_000);
 				child.once("close", () => clearTimeout(exitGuard));
 				child.kill("SIGINT");
-			});
+			};
+			output.on("line", onLine);
 			child.once("close", (status) => {
 				clearTimeout(startGuard);
 				resolve(status);
