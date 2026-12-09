@@ -1038,3 +1038,12 @@ callback must verify the intended remote endpoint and caller scope.
 The bounded queue grant model also checks that declared verbs are unique and
 match the actor's permissions, and that lease settlement requires dequeue
 permission. It covers both permission subsets and all supported queue actions.
+
+## Actor placement requirements
+
+Call `resolveActorPlacement` with parsed `actorRequirements` and the
+capability evidence for the injected hosts. Placement selects the configured
+family first and verifies that family's evidence before returning the host.
+A missing or incompatible descriptor produces a refusal. Experimental
+capabilities require explicit opt-in. A host still has to be supplied for
+each selectable backend.
