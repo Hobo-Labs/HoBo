@@ -306,6 +306,23 @@ describe("Actions runner policy", () => {
 			assert.notEqual(lintJobs(relayed({ request })), 0, request);
 	});
 
+	it("keeps a GitHub-hosted image only for the Docker job relays that need one in a relay-only workflow", () => {
+		const lintCi = (jobs: string) =>
+			lintFile("hobo-ci.yml", `name: fixture\non:\n  push:\njobs:\n${jobs}`);
+		assert.equal(
+			lintCi(
+				relayed({ id: "ci-runner-image", request: "github: ubuntu-latest" }),
+			),
+			0,
+		);
+		assert.notEqual(lintCi(relayed({ id: "ci-runner-image", request: "" })), 0);
+		assert.equal(lintCi(relayed({ id: "build", request: "" })), 0);
+		assert.notEqual(
+			lintCi(relayed({ id: "build", request: "github: ubuntu-latest" })),
+			0,
+		);
+	});
+
 	it("rejects a relay that is not the pinned RelayRunner workflow", () => {
 		for (const uses of [
 			"relayrunner/actions/.github/workflows/relay.yml@main",

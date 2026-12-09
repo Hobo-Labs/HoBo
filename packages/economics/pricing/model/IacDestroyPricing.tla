@@ -13,13 +13,14 @@ Assessments == {"pending", "unavailable", "invalid", "unsupported",
 Routes == {"pending", "denied", "priced-held", "unpriced-held"}
 Disclosures == {"not-evaluated", "allowed", "denied", "bypassed"}
 
-VARIABLES operation, model, declaration, workload, sourceRefs,
+VARIABLES operation, deployModel, destroyModel, declaration, workload, sourceRefs,
           unpricedAuthorized, budgetAllows, assessment, route, disclosure
-vars == <<operation, model, declaration, workload, sourceRefs,
+vars == <<operation, deployModel, destroyModel, declaration, workload, sourceRefs,
           unpricedAuthorized, budgetAllows, assessment, route, disclosure>>
+model == IF operation = "destroy" THEN destroyModel ELSE deployModel
 
 Init ==
-  /\ operation \in Operations /\ model \in Models
+  /\ operation \in Operations /\ deployModel \in Models /\ destroyModel \in Models
   /\ declaration \in Declarations /\ workload \in Workloads
   /\ sourceRefs \in BOOLEAN /\ unpricedAuthorized \in BOOLEAN
   /\ budgetAllows \in BOOLEAN
@@ -43,34 +44,34 @@ Decision ==
 Assess ==
   /\ assessment = "pending"
   /\ assessment' = Decision
-  /\ UNCHANGED <<operation, model, declaration, workload, sourceRefs,
+  /\ UNCHANGED <<operation, deployModel, destroyModel, declaration, workload, sourceRefs,
                   unpricedAuthorized, budgetAllows, route, disclosure>>
 
 RoutePriced ==
   /\ assessment = "priced" /\ route = "pending"
   /\ route' = IF budgetAllows THEN "priced-held" ELSE "denied"
   /\ disclosure' = IF budgetAllows THEN "allowed" ELSE "denied"
-  /\ UNCHANGED <<operation, model, declaration, workload, sourceRefs,
+  /\ UNCHANGED <<operation, deployModel, destroyModel, declaration, workload, sourceRefs,
                   unpricedAuthorized, budgetAllows, assessment>>
 
 RouteUnpriced ==
   /\ assessment = "unavailable" /\ route = "pending"
   /\ route' = IF unpricedAuthorized THEN "unpriced-held" ELSE "denied"
   /\ disclosure' = IF unpricedAuthorized THEN "bypassed" ELSE "not-evaluated"
-  /\ UNCHANGED <<operation, model, declaration, workload, sourceRefs,
+  /\ UNCHANGED <<operation, deployModel, destroyModel, declaration, workload, sourceRefs,
                   unpricedAuthorized, budgetAllows, assessment>>
 
 Refuse ==
   /\ assessment \in {"invalid", "unsupported", "mismatch", "incomplete"}
   /\ route = "pending" /\ route' = "denied"
-  /\ UNCHANGED <<operation, model, declaration, workload, sourceRefs,
+  /\ UNCHANGED <<operation, deployModel, destroyModel, declaration, workload, sourceRefs,
                   unpricedAuthorized, budgetAllows, assessment, disclosure>>
 
 Next == Assess \/ RoutePriced \/ RouteUnpriced \/ Refuse
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
-  /\ operation \in Operations /\ model \in Models
+  /\ operation \in Operations /\ deployModel \in Models /\ destroyModel \in Models
   /\ declaration \in Declarations /\ workload \in Workloads
   /\ sourceRefs \in BOOLEAN /\ unpricedAuthorized \in BOOLEAN
   /\ budgetAllows \in BOOLEAN /\ assessment \in Assessments
@@ -85,6 +86,9 @@ DestroyQuoteMatchesOperation ==
 UnpricedRequiresAbsenceAndAuthority ==
   route = "unpriced-held" => model = "none" /\ unpricedAuthorized /\
                                disclosure = "bypassed"
+DestroyAbsenceRemainsUnavailable ==
+  operation = "destroy" /\ destroyModel = "none" /\ assessment # "pending" =>
+    assessment = "unavailable"
 PricedRequiresBudget ==
   route = "priced-held" => budgetAllows /\ disclosure = "allowed"
 SourceActionsNotPriced == model = "source-action" => route # "priced-held"
@@ -92,4 +96,7 @@ NoPricedRemoval == route = "priced-held" => workload = "add"
 NoPricedSourceReference == route = "priced-held" => ~sourceRefs
 NoPricedHold == route # "priced-held"
 NoUnpricedHold == route # "unpriced-held"
+NoDeployWithUnpricedDestroy ==
+  ~(operation = "destroy" /\ deployModel = "place" /\ destroyModel = "none" /\
+    route = "unpriced-held")
 =============================================================================

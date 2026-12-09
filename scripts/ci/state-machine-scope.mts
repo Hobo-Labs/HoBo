@@ -50,6 +50,7 @@ export const DRIVERS: readonly string[] = [
 	"scripts/ci/deps-layer.mts",
 	"scripts/ci/pnpm-install.mts",
 	"scripts/dev/ensure-ts-autocode-links.mts",
+	"scripts/lib/model-check.mts",
 ];
 
 export const WORKFLOW_INPUTS: readonly RegExp[] = [

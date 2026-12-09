@@ -138,6 +138,7 @@
 		"secrets:staged": "node --experimental-strip-types scripts/checks/secrets-staged.mts",
 		"source:guard": "node --import tsx scripts/checks/source-policy.mts",
 		"verify:state-machines": "bash scripts/checks/all-state-machines.sh",
+		"verify:state-machines:tlc": "HOBO_MODEL_CHECKER=differential bash scripts/checks/all-state-machines.sh",
 		"typecheck:effect": "node --experimental-strip-types scripts/checks/effect-tsgo.mts"
 	},
 	"devDependencies": {
@@ -161,6 +162,8 @@
 		"playwright": "^1.62.1",
 		"pngjs": "^7.0.0",
 		"protobufjs": "^7.6.4",
+		"tla": "0.0.12",
+		"tla-next": "0.5.0",
 		"tsrs": "7.1.0-rc.1",
 		"tsx": "^4.23.15",
 		"turbo": "2.11.10",
