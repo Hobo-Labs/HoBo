@@ -36,7 +36,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
 - **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
   the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
   non-Turbo lanes concurrently, `turbo: true` lanes one at a time in file order. Each lane gets a
-  private `LANE_TMP` and `LANE_ARTIFACTS`; its JVMs use `LANE_TMP` as `java.io.tmpdir`, so TLC runs in parallel lanes never share the standard modules TLC copies there. Exit 78 means "not needed for this diff". The runner sets its
+  private `LANE_TMP` and `LANE_ARTIFACTS`; `pricing-models` checks models through
+  `scripts/lib/model-check.mts`, which gives every checker run its own temp directory, so
+  concurrent shards cannot remove each other's files; its JVMs use `LANE_TMP` as `java.io.tmpdir`, so TLC runs in parallel lanes never share the standard modules TLC copies there. Exit 78 means "not needed for this diff". The runner sets its
   exit status and lets Node flush standard output, so a long failing lane's whole log reaches the
   job log instead of being cut off at the pipe buffer; `scripts/test/ci-lanes-output.test.ts`
   pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
