@@ -204,6 +204,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.tla",
 			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
+			"packages/providers/cloud/cloudflare-yard/model/ExternalEndpointBinding.tla",
+			"packages/providers/cloud/cloudflare-yard/model/ExternalEndpointBinding.cfg",
+			"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
 			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
 			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
 			"packages/providers/iac/alchemy/model/check-existing-external.mts",
@@ -304,6 +307,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts",
 			"packages/providers/iac/alchemy/model/check-rivet-http-queue.mts",
 			"packages/providers/iac/alchemy/src/index.ts",
+			"packages/providers/cloud/cloudflare-yard/model/ExternalEndpointBinding.tla",
+			"packages/providers/cloud/cloudflare-yard/test/cloudflare-external-mapper.test.ts",
 			"test/iac-alchemy-integration.test.ts",
 			"packages/providers/iac/alchemy-rivet/src/index.ts",
 			"packages/providers/iac/alchemy-rivet/model/RivetHttpTopicBus.tla",
@@ -423,7 +428,30 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		simulatorBuild >= 0 && simulatorTest > simulatorBuild,
 		"official AWS emulator tests must run after their dependencies build",
 	);
+	const storageTypechecks = (simulatorSteps ?? [])
+		.map((step) => asText(asObject(step)?.run) ?? "")
+		.filter((run) =>
+			run.includes(
+				"tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json",
+			),
+		);
+	assert.equal(
+		storageTypechecks.length,
+		1,
+		"Cloudflare test types must be checked once",
+	);
+	const storageTypecheck = storageTypechecks[0];
+	assert.ok(storageTypecheck);
+	assert.ok(
+		storageTypecheck.indexOf("tsc --noEmit") <
+			storageTypecheck.indexOf("vitest run"),
+		"Cloudflare test types must be checked before the first suite",
+	);
 	for (const file of [
+		"cloudflare-external-runtime.test.ts",
+		"cloudflare-external-mapper.test.ts",
+		"cloudflare-external-budget.test.ts",
+		"cloudflare-external-routing.test.ts",
 		"cloudflare-kv-wit.test.ts",
 		"cloudflare-kv-deadlines.test.ts",
 		"cloudflare-kv-workerd.test.ts",
@@ -548,6 +576,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
 		"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
+		"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
@@ -648,6 +677,10 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		emulatorCommands[emulatorBuild]?.includes("--filter=@hobo/yard-cloudflare"),
 	);
 	for (const file of [
+		"cloudflare-external-runtime.test.ts",
+		"cloudflare-external-mapper.test.ts",
+		"cloudflare-external-budget.test.ts",
+		"cloudflare-external-routing.test.ts",
 		"cloudflare-kv-wit.test.ts",
 		"cloudflare-kv-workerd.test.ts",
 		"cloudflare-native-kv.test.ts",

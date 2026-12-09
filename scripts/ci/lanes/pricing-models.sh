@@ -16,6 +16,7 @@ models=(
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
+  packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
   packages/providers/iac/alchemy/model/check-existing-external.mts
   packages/providers/iac/alchemy/model/check-external-check-capacity.mts
   packages/providers/iac/alchemy/model/check-external-admission.mts

@@ -179,6 +179,8 @@ jobs:
         run: |
           pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
           pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
+      - name: Exercise external Worker bindings in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-external-runtime.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-mapper.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-budget.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-routing.test.ts
       - name: Exercise Cloudflare KV component bindings in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-deadlines.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
       - name: Exercise scoped Cloudflare storage components in workerd
@@ -240,6 +242,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
+          node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
