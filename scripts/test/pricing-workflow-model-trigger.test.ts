@@ -57,17 +57,34 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/pricing/src/quote.ts",
 			"packages/economics/pricing/src/fixed-charge-coverage.ts",
 			"packages/economics/broker/model/IacBudget.tla",
+			"packages/economics/broker/model/IacFinancialExpectation.tla",
+			"packages/economics/broker/model/IacFinancialExpectation.cfg",
 			"packages/economics/broker/model/CatalogPricing.tla",
 			"packages/economics/broker/model/CatalogPricing.cfg",
 			"packages/economics/broker/model/check-catalog-pricing.mts",
 			"packages/manifest/provider/model/ManifestPricingSnapshot.tla",
 			"packages/manifest/provider/model/ManifestPricingSnapshot.cfg",
 			"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
+			"packages/economics/broker/model/QuotedCatalog.tla",
+			"packages/economics/broker/model/QuotedCatalog.cfg",
+			"packages/economics/broker/model/check-quoted-catalog.mts",
+			"packages/economics/broker/model/YardUnpricedQuote.tla",
+			"packages/economics/broker/model/YardUnpricedQuote.cfg",
+			"packages/economics/broker/model/check-yard-unpriced-quote.mts",
+			"packages/economics/broker/model/YardQuoteEnumeration.tla",
+			"packages/economics/broker/model/YardQuoteEnumeration.cfg",
+			"packages/economics/broker/model/check-yard-quote-enumeration.mts",
+			"packages/economics/broker/model/YardQuoteSearch.tla",
+			"packages/economics/broker/model/YardQuoteSearch.cfg",
+			"packages/economics/broker/model/check-yard-quote-search.mts",
 			"packages/economics/broker/model/IacPricedReceipt.tla",
 			"packages/economics/broker/model/IacPricedReceipt.cfg",
 			"packages/economics/broker/src/iac-target.ts",
 			"packages/economics/backend-routing/src/index.ts",
 			"packages/core/control-plane/model/IacTransitions.tla",
+			"packages/core/control-plane/model/CatalogRoutingDisclosure.tla",
+			"packages/core/control-plane/model/CatalogRoutingDisclosure.cfg",
+			"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 			"packages/core/control-plane/src/orchestrator/recovery.ts",
 			"packages/core/kernel/model/JobSubmission.tla",
 			"packages/core/kernel/model/JobSubmission.cfg",
@@ -425,8 +442,13 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	for (const checker of [
 		"scripts/test/bounded-tlc.test.ts",
 		"scripts/checks/iac-models.ts",
+		"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 		"packages/economics/broker/model/check-catalog-pricing.mts",
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
+		"packages/economics/broker/model/check-quoted-catalog.mts",
+		"packages/economics/broker/model/check-yard-unpriced-quote.mts",
+		"packages/economics/broker/model/check-yard-quote-enumeration.mts",
+		"packages/economics/broker/model/check-yard-quote-search.mts",
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
@@ -547,6 +569,12 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.ok(gatePrerequisites >= 0 && gatePrerequisites < gateIntegration);
 	assert.equal(gate.needs.install, true);
 	assert.equal(models.needs.java, true);
+	assert.equal(
+		models.script.split(
+			"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
+		).length - 1,
+		1,
+	);
 	assert.ok(
 		models.script.includes(
 			'export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=$LANE_TMP"\n',

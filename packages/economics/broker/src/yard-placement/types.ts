@@ -314,6 +314,7 @@ export interface ExecutionUnit {
 	readonly residualDefinitions: readonly string[];
 }
 
+// domain-view:
 export interface LocalHostingProof {
 	readonly schemaVersion: "hobo.local-hosting-proof/v1";
 	readonly bindingDigest: ContentHash;
@@ -324,12 +325,28 @@ export interface LocalHostingProof {
 	readonly liabilityBoundMicros: 0;
 }
 
+export type YardFundingDisclosure =
+	| {
+			readonly fundingSource: "budget";
+			readonly budgetEvaluation: "evaluated";
+			readonly costRouting: "catalog" | "whole-quote";
+			readonly budgetReservation: BudgetReservation;
+			readonly hostingQuote: HostingQuote;
+			readonly hostingPolicyProof: HostingPolicyProof;
+			readonly localHostingProof?: never;
+	  }
+	| {
+			readonly fundingSource: "local-proof";
+			readonly budgetEvaluation: "not-evaluated";
+			readonly costRouting: "catalog";
+			readonly localHostingProof: LocalHostingProof;
+			readonly budgetReservation?: never;
+			readonly hostingQuote?: never;
+			readonly hostingPolicyProof?: never;
+	  };
+
 // domain-view: planning/placement domain type (wire form in broker.proto when present).
-export interface YardPlacementReceipt {
-	readonly localHostingProof?: LocalHostingProof;
-	readonly budgetReservation?: BudgetReservation;
-	readonly hostingQuote?: HostingQuote;
-	readonly hostingPolicyProof?: HostingPolicyProof;
+interface YardPlacementReceiptBase {
 	readonly schemaVersion: typeof YARD_PLACEMENT_RECEIPT_SCHEMA;
 	readonly requestId: string;
 	readonly brokerId: string;
@@ -347,6 +364,9 @@ export interface YardPlacementReceipt {
 	readonly resolverPins: readonly ResolverPin[];
 	readonly contentHash: ContentHash;
 }
+
+export type YardPlacementReceipt = YardPlacementReceiptBase &
+	YardFundingDisclosure;
 
 export function contentHashOf<T>(value: T): ContentHash {
 	const canonical = JSON.stringify(sortKeys(cloneAsJson(value)));
