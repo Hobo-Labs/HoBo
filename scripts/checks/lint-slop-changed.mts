@@ -81,7 +81,7 @@ if (files.length === 0) {
 const root = process.cwd();
 const engine = slopEngine(root, oxlintBinary());
 const run = await runEngine(
-	{ ...engine, shards: 1 },
+	{ ...engine, shards: 1, batchSize: 8 },
 	{
 		root,
 		candidates: files,

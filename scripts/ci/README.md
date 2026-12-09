@@ -124,14 +124,23 @@ same product behavior against the exact production candidate revision.
 The `development-ceremony` project is available on demand. Both automatic
 jobs run Vitest directly after their Turbo build.
 
+Consolidated validation and its retry request GitHub-hosted Ubuntu through
+RelayRunner. The live release checks require disk space for their candidates.
+Changed-file Oxlint runs in sequential groups of at most eight files.
+
+PR and merge-group validation stop starting lanes after the first failed lane.
+Already running lanes finish. The failure reaches the required-check reporter.
+Manual runs collect results from every requested lane.
+
 The required-check reporter starts all five requests concurrently and waits
 for every response. A failed request fails the reporter, even if validation
 passed. Failed validation publishes failure for every required name.
 
-The live release-contract shard verifies and installs its host dependencies once
-before building its candidates. It builds and verifies the SDK candidate once for
-the CLI and MCP images it checks together. Both live contracts still run, and
-the shard removes the SDK candidate on exit.
+The release-contract lane selects affected images and prepares its host once.
+The SDK, CLI and MCP live checks share one candidate chain, including when
+a caller explicitly partitions the lane. Each selected image gets its own live
+contract. An MCP-only change builds its CLI prerequisite from the current checkout.
+The lane cleans up the candidates it owns on exit.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs

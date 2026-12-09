@@ -15,30 +15,27 @@ fi
 
 if [ "${EVENT_NAME:-}" = "workflow_dispatch" ] \
   || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-hobo.yml scripts/ci/lanes/release-contract.sh; then
-  images="$(HOBO_CHECK_BASE=HEAD^1 node --no-warnings scripts/release/release-oci-affected.mts --all)"
+  scope=--all
 else
-  images="$(HOBO_CHECK_BASE=HEAD^1 node --no-warnings scripts/release/release-oci-affected.mts --explain)"
+  scope=--explain
 fi
-echo "affected: ${images}"
-IMAGE_IDS="$(node -e '
-const [list, shard, total] = process.argv.slice(1);
-const ids = JSON.parse(list);
-const units = ids.filter((id) => id !== "hobo-cli" && id !== "hobo-mcp").map((id) => [id]);
-const cli = ids.filter((id) => id === "hobo-cli" || id === "hobo-mcp");
-if (cli.length > 0) units.push(cli);
-process.stdout.write(units.filter((_, i) => i % Number(total) === Number(shard)).flat().join(" "));
-' "$images" "$SHARD" "$SHARD_TOTAL")"
+IMAGE_IDS="$(HOBO_CHECK_BASE=HEAD^1 node --no-warnings scripts/release/release-oci-affected.mts "$scope" "--shard=$SHARD/$SHARD_TOTAL")"
 echo "shard ${SHARD}/${SHARD_TOTAL}: ${IMAGE_IDS:-none}"
 if [ -z "$IMAGE_IDS" ]; then
   exit 0
 fi
 
 sdk_attempted=0
+cli_built=0
+cli_prerequisite=0
 cleanup_images() {
-  for id in $IMAGE_IDS hobo-cli; do
+  for id in $IMAGE_IDS; do
     if [ "$id" = hobo-sdk ]; then continue; fi
     node --no-warnings scripts/release/build-release-oci-image.mts "$id" --cleanup-only || true
   done
+  if [ "$cli_prerequisite" = 1 ]; then
+    node --no-warnings scripts/release/build-release-oci-image.mts hobo-cli --cleanup-only || true
+  fi
   if [ "$sdk_attempted" = 1 ]; then
     node --no-warnings scripts/release/build-release-oci-image.mts hobo-sdk --cleanup-only || true
   fi
@@ -70,7 +67,8 @@ build_one() {
       ok=0
     fi
   fi
-  if [ "$ok" = 1 ] && [ "$id" = "hobo-mcp" ] && ! docker image inspect hobo-cli:candidate >/dev/null 2>&1; then
+  if [ "$ok" = 1 ] && [ "$id" = "hobo-mcp" ] && [ "$cli_built" = 0 ]; then
+    cli_prerequisite=1
     HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-cli" \
       build hobo-cli --keep-candidate --host-prepared || ok=0
   fi
@@ -78,6 +76,7 @@ build_one() {
     if [ "$id" = hobo-sdk ]; then sdk_attempted=1; fi
     if build "$id" --keep-candidate --host-prepared; then
       if [ "$id" = hobo-sdk ]; then sdk_built=1; fi
+      if [ "$id" = hobo-cli ]; then cli_built=1; fi
     else
       ok=0
     fi

@@ -36,6 +36,8 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      github: ubuntu-latest
 
   validate:
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || github.event_name == 'workflow_dispatch' && 'Manual verification' || 'Main integration' }}
@@ -138,7 +140,7 @@ jobs:
             printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           fi
           started="$SECONDS"
-          node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes" --parallel-workspace
+          node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes" --parallel-workspace --stop-on-failure
           echo "PR impact gate lane execution: $((SECONDS - started))s"
       - name: Record the successfully tested PR tree
         id: tested
@@ -232,7 +234,7 @@ jobs:
     outputs:
       retry: ${{ steps.classify.outputs.retry }}
     steps:
-      - name: Check whether validation started
+      - name: Classify interrupted validation
         id: classify
         env:
           GH_TOKEN: ${{ github.token }}
@@ -243,7 +245,12 @@ jobs:
           retry="$(jq -c '
             [.jobs[] | select(.name == "Validate planned checks")] |
             length == 1 and all(.[]; .status == "completed" and .conclusion == "failure" and
-              (.steps | (type == "array") and (length == 0)))
+              (.steps | type == "array" and (length == 0 or (
+                .[0].name == "Set up job" and .[0].conclusion == "success" and
+                ([.[] | select(.status == "in_progress")] | length == 1) and
+                all(.[]; (.status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) or
+                  ((.status == "pending" or .status == "in_progress") and has("conclusion") and .conclusion == null))
+              ))))
           ' <<< "$jobs")"
           printf 'retry=%s\n' "$retry" >> "$GITHUB_OUTPUT"
 
@@ -252,6 +259,8 @@ jobs:
     if: ${{ !cancelled() && needs.validation-probe.outputs.retry == 'true' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      github: ubuntu-latest
 
   validate-retry:
     name: Validate planned checks (retry)

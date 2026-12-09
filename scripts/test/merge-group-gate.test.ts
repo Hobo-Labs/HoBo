@@ -1530,6 +1530,100 @@ describe("DCO sign-off check", () => {
 	});
 });
 
+describe("validation runner loss", () => {
+	it("replays a disconnected runner once and refuses terminal step failures", () => {
+		const current = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+		const script = shellForStep(
+			job("validation-probe", current),
+			"Classify interrupted validation",
+		);
+		const setup = {
+			name: "Set up job",
+			status: "completed",
+			conclusion: "success",
+		};
+		const running = {
+			name: "Check pull request or merge group",
+			status: "in_progress",
+			conclusion: null,
+		};
+		const pending = {
+			name: "Post checkout",
+			status: "pending",
+			conclusion: null,
+		};
+		withDirectory("hobo-validation-loss-", (directory) => {
+			stub(directory, "curl", 'cat "$JOBS"');
+			const output = join(directory, "output");
+			const jobsFile = join(directory, "jobs");
+			const jobData = {
+				name: "Validate planned checks",
+				status: "completed",
+				conclusion: "failure",
+				steps: [setup, running, pending],
+			};
+			const probe = (jobs: unknown[], expected: boolean) => {
+				writeFileSync(output, "");
+				writeFileSync(jobsFile, JSON.stringify({ jobs }));
+				const result = spawnSync("bash", ["-c", script], {
+					encoding: "utf8",
+					env: {
+						...process.env,
+						PATH: directory + ":" + process.env.PATH,
+						JOBS: jobsFile,
+						GITHUB_OUTPUT: output,
+						GH_TOKEN: "",
+						GITHUB_API_URL: "",
+						GITHUB_REPOSITORY: "repo",
+						GITHUB_RUN_ID: "1",
+						GITHUB_RUN_ATTEMPT: "1",
+					},
+				});
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(readFileSync(output, "utf8").trim(), "retry=" + expected);
+			};
+			probe([jobData], true);
+			probe([{ ...jobData, steps: [] }], true);
+			probe([], false);
+			probe([jobData, jobData], false);
+			for (const conclusion of ["cancelled", "timed_out", "success", null])
+				probe([{ ...jobData, conclusion }], false);
+			for (const conclusion of [
+				"failure",
+				"cancelled",
+				"timed_out",
+				"action_required",
+			])
+				probe(
+					[
+						{
+							...jobData,
+							steps: [setup, { ...setup, conclusion }, running, pending],
+						},
+					],
+					false,
+				);
+			for (const steps of [
+				null,
+				[setup],
+				[setup, pending],
+				[setup, running, running],
+				[running],
+				[setup, { ...running, conclusion: "failure" }],
+			])
+				probe([{ ...jobData, steps }], false);
+			assert.match(
+				job("validate-retry", current),
+				/steps: \*validation-steps/u,
+			);
+			assert.doesNotMatch(
+				job("relay-validation-probe", current),
+				/validate-retry/u,
+			);
+		});
+	});
+});
+
 describe("release required gate", () => {
 	const release = readFileSync(".github/workflows/release-hobo.yml", "utf8");
 	const contract = laneSpec("release-contract");
@@ -1611,11 +1705,11 @@ describe("release required gate", () => {
 				directory,
 				"node",
 				`if [[ "$1" == -e ]]; then
-  if [[ "$#" == 5 ]]; then echo 'hobo-cli hobo-mcp'; else echo manual; fi
+  echo manual
   exit 0
 fi
 case "$2" in
-  scripts/release/release-oci-affected.mts) echo '["hobo-wasm-toolchain", "hobo-cli", "hobo-mcp"]' ;;
+  scripts/release/release-oci-affected.mts) echo 'hobo-cli hobo-mcp' ;;
   scripts/release/build-release-oci-image.mts)
     if [[ "$3" == --prepare-host ]]; then
       echo prepare >>"$COMMAND_LOG"
