@@ -57,6 +57,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/pricing/src/quote.ts",
 			"packages/economics/pricing/src/fixed-charge-coverage.ts",
 			"packages/economics/broker/model/IacBudget.tla",
+			"packages/economics/broker/model/IacFinancialExpectation.tla",
+			"packages/economics/broker/model/IacFinancialExpectation.cfg",
 			"packages/economics/broker/model/CatalogPricing.tla",
 			"packages/economics/broker/model/CatalogPricing.cfg",
 			"packages/economics/broker/model/check-catalog-pricing.mts",

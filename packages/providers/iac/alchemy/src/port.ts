@@ -139,7 +139,7 @@ export type HeldFinancialDecision = Omit<
 
 export type FinancialExpectation =
 	| {
-			readonly kind?: "priced";
+			readonly kind: "priced";
 			readonly targetId: string;
 			readonly inventoryHash: string;
 			readonly modelHash: string;
