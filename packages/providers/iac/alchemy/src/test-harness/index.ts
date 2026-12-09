@@ -7,16 +7,17 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { validateAlchemyStage } from "../environments/index.js";
 
-export interface AlchemyTestHarnessOptions<
-	Providers extends Provider.Provider,
-> {
+// biome-ignore lint/suspicious/noExplicitAny: The harness accepts providers for any resource.
+type AnyProvider = Provider.Provider<any>;
+
+export interface AlchemyTestHarnessOptions<Providers extends AnyProvider> {
 	readonly providers: Layer.Layer<Providers, never, never>;
 	readonly state?: ReturnType<typeof inMemoryState>;
 	readonly stage?: string;
 	readonly secrets?: readonly AlchemySecrets.SecretsEntry[];
 }
 
-export function createAlchemyTestHarness<Providers extends Provider.Provider>(
+export function createAlchemyTestHarness<Providers extends AnyProvider>(
 	options: AlchemyTestHarnessOptions<Providers>,
 ) {
 	const defaultStage = validateAlchemyStage(options.stage ?? "test-local");

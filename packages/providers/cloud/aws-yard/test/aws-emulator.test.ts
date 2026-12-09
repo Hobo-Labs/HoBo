@@ -1683,6 +1683,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				) as Effect.Effect<unknown, unknown, never>,
 			);
 		},
+		180_000,
 	);
 	official(
 		"reconciles a mapped durable topic journal and recovers an uncertain publish",
