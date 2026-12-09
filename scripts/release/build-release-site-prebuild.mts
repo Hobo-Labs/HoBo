@@ -5,7 +5,7 @@ import { assertReleasePagesBrowserRuntimeWit } from "../lib/release-pages-wit.mt
 
 const root = join(import.meta.dirname, "..", "..");
 
-export const RELEASE_SITE_PREBUILD_FILTER = "@hobo/site...";
+export const RELEASE_SITE_PREBUILD_FILTER = "@hobo/site^...";
 
 export function releaseSitePrebuildTurboArgs(): string[] {
 	return [

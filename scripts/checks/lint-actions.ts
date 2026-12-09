@@ -638,6 +638,7 @@ const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	],
 	...[
 		"hobo-ci.yml:pr-gate",
+		"hobo-ci.yml:required-checks",
 		"release-hobo-pr.yml:release-integration-gate",
 		"release-hobo.yml:release-pr-gate",
 	].map((key): [string, string] => [
@@ -1001,7 +1002,6 @@ export const LANE_BUCKET_FILE = "lane-bucket.yml";
 
 const DEPS_LAYER_INLINE_JOBS = new Set([
 	"hobo-ci.yml:main_workspace_tests",
-	"hobo-ci.yml:main_build_cache",
 	`${LANE_BUCKET_FILE}:lane`,
 	...loadPlan().map(
 		(job) => `${basename(job.workflow)}:${job.workflowJob ?? job.id}`,
@@ -1018,12 +1018,18 @@ export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
 ).join(", ");
 
 function relayOnly(file: string): boolean {
-	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(file);
+	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(
+		file,
+	);
 }
 
 function allowedRelayRequest(file: string, request: string): boolean {
-	if (relayOnly(file)) return request === "os: linux";
-	return request === LINUX_RELAY_REQUEST || request === "github: ubuntu-latest";
+	if (relayOnly(file)) return request === "";
+	return (
+		request === "" ||
+		request === LINUX_RELAY_REQUEST ||
+		request === "github: ubuntu-latest"
+	);
 }
 
 function isPoolProbe(
@@ -1066,7 +1072,8 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 		if (job.uses !== undefined || isPoolProbe(file, job)) continue;
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
-		const runsOn = gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+		const runsOn =
+			gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 		if (
 			asText(job["runs-on"]) !== runsOn ||
