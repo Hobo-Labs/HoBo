@@ -1,0 +1,614 @@
+diff --git a/.github/workflows/hobo-ci.yml b/.github/workflows/hobo-ci.yml
+index e5b74ba65..1a60a9895 100644
+--- a/.github/workflows/hobo-ci.yml
++++ b/.github/workflows/hobo-ci.yml
+@@ -56,7 +56,7 @@ concurrency:
+ jobs:
+   route:
+     name: Route runners
+-    runs-on: ubuntu-24.04
++    runs-on: ${{ github.event_name == 'merge_group' && 'hobo-trunk' || 'ubuntu-24.04' }}
+     timeout-minutes: 5
+     permissions:
+       actions: read
+@@ -107,6 +107,7 @@ jobs:
+       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+         with:
+           persist-credentials: false
++          clean: false
+           fetch-depth: 1
+           sparse-checkout-cone-mode: false
+           sparse-checkout: |
+@@ -138,7 +139,7 @@ jobs:
+         uses: ./.ci-trusted/.github/actions/route-runner
+         with:
+           token: ${{ github.token }}
+-          route: ${{ (inputs.route || 'auto') }}
++          route: ${{ inputs.route || (github.event_name == 'merge_group' && 'fleet') || 'auto' }}
+       - name: Record the tree this run tests
+         id: tested
+         if: github.event_name == 'pull_request'
+@@ -1270,7 +1271,7 @@ jobs:
+     if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
+     # GitHub-hosted: it runs no repository code, and on the fleet a superseded
+     # run's gate held the next run until a runner was free.
+-    runs-on: ubuntu-24.04
++    runs-on: ${{ github.event_name == 'merge_group' && 'hobo-trunk' || 'ubuntu-24.04' }}
+     timeout-minutes: 5
+     permissions:
+       contents: read
+diff --git a/docs/maintenance/ci-performance.md b/docs/maintenance/ci-performance.md
+index 0b2dc3ee0..d8b60797d 100644
+--- a/docs/maintenance/ci-performance.md
++++ b/docs/maintenance/ci-performance.md
+@@ -52,6 +52,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
+   job, or after ten minutes when GitHub never assigns work
+   ([finding 100](../ci/findings/0100-inode-grant-idle-reconcile.md)).
+ - **Scripts test shards build what they import.** Each of the four deterministic `scripts-tests` shards derives `--filter=<name>...` arguments through `scripts/ci/scripts-test-imports.mts` from the tests' complete relative-import graph (including nested workspace packages and `src/` or `dist/` imports), adds the `affected-lanes` filters from the `HEAD^1..HEAD` tree diff, and builds that union before testing at `HOBO_TURBO_BUILD_CONCURRENCY` (default `100%`, not the serial `HOBO_TURBO_CONCURRENCY` test knob), with a six-minute limit. The shards restore the `main-build` Turbo cache and then the `scripts-tests` archive, which only shard 0 prunes and saves. No build job or `dist` artifact sits between the route job and the shards ([finding 166](../ci/findings/0166-scripts-tests-waited-for-a-separate-build-job.md)). An empty build base fails closed. The shards do not wait for `ci-deps-image`. The PR impact gate requires all four shards.
++- **Merge groups run on the trunk fleet.** HoBo CI Fabric `merge_group` runs put **Route runners** and **PR impact gate** on `hobo-trunk` and pin the route step to the fleet, so the routed required checks ask for `hobo-trunk` too. A saturated GitHub-hosted `ubuntu-24.04` queue had held those jobs past the merge queue's 16-minute check timeout (`checks_timed_out` evictions). Pull-request, push and dispatch routing is unchanged.
+ - **Hosted release-integration critical path.** `release-hobo-pr.yml` has unfiltered pull-request and merge-group triggers, four GitHub-hosted Vitest shards with an 8-minute job ceiling, and the `HoBo release integration PR gate`. Merge groups diff `github.event.merge_group.base_sha`; a missing base runs the lane, fetch or object-verification failure fails the scope step, and only a successfully computed out-of-scope diff skips install and tests successfully. The protected `HoBo release PR gate (required)` no longer needs integration. Fabric and the release train carry temporary hosted PR shards until the new workflow is on `main`; the Fabric shards are not a PR-impact-gate dependency. PR sidecar jobs have no shared `pr-sidecar` cancellation group.
+ - **No shared database on the box.** The worker keeps its lease journal and webhook inbox in a local
+   SQLite file (`@hobo/ci/sqlite`, `${XDG_DATA_HOME:-~/.local/share}/hobo-ci/worker.sqlite`) and polls
+diff --git a/packages/ci/RUNNER-QUEUE.md b/packages/ci/RUNNER-QUEUE.md
+index 70b10880c..d35fa5240 100644
+--- a/packages/ci/RUNNER-QUEUE.md
++++ b/packages/ci/RUNNER-QUEUE.md
+@@ -252,7 +252,7 @@ PR CI (**HoBo CI Fabric** on `pull_request`) is always in this bucket for a publ
+ - **Routed jobs** ask for `${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}`; the main gate's shards and finish job ask for `${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}`. A route job that itself failed therefore sends its run to GitHub-hosted even if it wrote a runner output before failing, as the route action already does when its script fails. The route job ([`scripts/ci/route-runner.mts`](../../scripts/ci/route-runner.mts), [ADR-0181](../../docs/design/adr/routing-slips.md#adr-0181)):
+   1. reads `runnerRouting` from `.hobo/ci.json` with the dependency-free reader [`scripts/ci/runner-routing.mts`](../../scripts/ci/runner-routing.mts) (the pin, the queue limits, the four labels, whether a local box is enrolled; the code's defaults when the file holds none). Every route job's sparse checkout includes both files;
+   2. reads the box relay's **routing slip** once: `GET /git/ref/hobo/routing-slip`, then `GET /git/commits/<sha>`, with the job's `GITHUB_TOKEN` and `contents: read`, three seconds together (a GitHub API that does not answer costs the route job at most those three seconds, then counts as no slip; `scripts/test/route-runner.test.ts`, ADR-0181 M3). A slip that has not expired, names this repository and names only labels in `runnerRouting.labels` decides `runner`, `tier` and `shard_runner` for the run's class (`trunk` on trunk events, `fork` for another repository's pull request, else `pr`); the log says `relay: slip from <node>@<commit>, <reason>`;
+-  3. with no usable slip, lets the queue rule decide at once, exactly as before slips (rule R3), and prints the titled warning **`hobo-ci-route-fallback`** `routing slip not used (<why>); the queue rule decides` (`no routing slip`, `slip expired`, `slip names a label not in runnerRouting.labels`, `slip names another repository`, `slip malformed`, or the API failure). The **Route runners** job itself always runs on **`ubuntu-24.04`**, so candidate-controlled merge-group workflow YAML never executes on trusted self-hosted infrastructure before provenance is established. A `pull_request` payload on any event is classified by matching head/base repositories; missing or unknown identity fails closed as fork. Downstream **`pull_request`** jobs use **`ubuntu-24.04`** unless the exact batch has a verified capacity and Broker claim; forked PR jobs never divert. **HoBo CI Fabric `merge_group` with `auto`** reads **GitHub-hosted queue depth** for diagnostics and routes by **`hobo-trunk` queue depth** inside **`mergeGroupFabric`** (`scripts/ci/route-runner.mts`); idle hosted capacity does not override a healthy trunk fleet. Trunk dispatch requires positive recent pickup evidence and an independently verified claim covering every job and the trunk label. Same-`head_sha` sibling runs and workflows without a route job do not count as undecided runs ahead. A young trunk backlog does not refuse dispatch by queue count alone, but the normal 120-second wait limit and a 90-second fleet-confirmation cap still fail closed to hosted. Slow pickups count against merge-group trunk for 15 minutes, not the general rule's hour, so one scale-from-zero cold start does not lock out later groups. Healthy trunk without a verified Broker claim stays on **`ubuntu-24.04`** even when hosted is saturated; a fetched runner page showing an idle online trunk runner is recorded only in the `runnerPageIdleTrunk` probe field and never admits the batch to the trunk. Missing pickup, an old enough waiter or slow pickup, a missing token/repository, or an unreadable probe leaves the batch on **`ubuntu-24.04`** with a titled `hobo-ci-route-fallback` warning; merge-group CI never overflows to the general **`hobo`** or Agent37 pool. Every claim-gated fleet decision is verified against its final runner, including overflow and second asks. Automatically routed release merge groups instead select **`ubuntu-24.04`** only after committed-policy and public-compute verification. Pinned **`route: fleet`** on merge groups still skips the slip and queue rule, but requires the same verified claim;
++  3. with no usable slip, lets the queue rule decide at once, exactly as before slips (rule R3), and prints the titled warning **`hobo-ci-route-fallback`** `routing slip not used (<why>); the queue rule decides` (`no routing slip`, `slip expired`, `slip names a label not in runnerRouting.labels`, `slip names another repository`, `slip malformed`, or the API failure). The **Route runners** job runs on **`ubuntu-24.04`**, except for HoBo CI Fabric `merge_group` runs: their **Route runners** and **PR impact gate** jobs run on **`hobo-trunk`**, and their route step is pinned to the fleet, so a saturated GitHub-hosted queue cannot hold a merge group past the merge queue's check timeout. Merge groups contain only same-repository pull requests that a maintainer enqueued; fork provenance still fails closed before routing. A `pull_request` payload on any event is classified by matching head/base repositories; missing or unknown identity fails closed as fork. Downstream **`pull_request`** jobs use **`ubuntu-24.04`** unless the exact batch has a verified capacity and Broker claim; forked PR jobs never divert. **HoBo CI Fabric `merge_group` with `auto`** reads **GitHub-hosted queue depth** for diagnostics and routes by **`hobo-trunk` queue depth** inside **`mergeGroupFabric`** (`scripts/ci/route-runner.mts`); idle hosted capacity does not override a healthy trunk fleet. Trunk dispatch requires positive recent pickup evidence and an independently verified claim covering every job and the trunk label. Same-`head_sha` sibling runs and workflows without a route job do not count as undecided runs ahead. A young trunk backlog does not refuse dispatch by queue count alone, but the normal 120-second wait limit and a 90-second fleet-confirmation cap still fail closed to hosted. Slow pickups count against merge-group trunk for 15 minutes, not the general rule's hour, so one scale-from-zero cold start does not lock out later groups. Healthy trunk without a verified Broker claim stays on **`ubuntu-24.04`** even when hosted is saturated; a fetched runner page showing an idle online trunk runner is recorded only in the `runnerPageIdleTrunk` probe field and never admits the batch to the trunk. Missing pickup, an old enough waiter or slow pickup, a missing token/repository, or an unreadable probe leaves the batch on **`ubuntu-24.04`** with a titled `hobo-ci-route-fallback` warning; merge-group CI never overflows to the general **`hobo`** or Agent37 pool. Every claim-gated fleet decision is verified against its final runner, including overflow and second asks. Automatically routed release merge groups instead select **`ubuntu-24.04`** only after committed-policy and public-compute verification. Pinned **`route: fleet`** on merge groups skips the slip and queue rule; release merge groups still require the same verified claim, while HoBo CI Fabric merge groups go straight to **`hobo-trunk`**;
+   4. takes what the run chose as **arguments, never environment variables**: `--route` (the `workflow_dispatch` input `route`, a `choice` of `auto`, `fleet`, `local`, `github`; `auto` follows `runnerRouting.pin`), `--include-own-run` and `--attested`. The hosted relay's verdict is no longer asked.
+ 
+   A `pull_request` batch with a verified fleet capacity and Broker claim selects the fleet immediately. Without that claim, a same-repository pull request reads the **GitHub-hosted** queue (`MERGE_GROUP_HOSTED_LIMITS`, through `prBatchHostedHasIdleCapacity`) before falling back. When that queue shows no idle hosted capacity, the batch diverts to the fleet ladder: `hobo-trunk` when `runnerRouting.box.trunkLend` is `1` and trunk is taking jobs, `hobo` when trunk is not lent or not viable, or `hobo-agent37` when the `hobo` pool is saturated but an idle online overflow runner is verified. With the committed `trunkLend: 0`, the route job skips `hobo-trunk` entirely, because trunk runners have no shared pnpm store or deps layer and a PR batch's install outlives the job timeout there ([finding 167](../../docs/ci/findings/0167-pr-batches-diverted-to-a-cold-trunk-pool.md)). If the fleet ladder cannot be verified, the batch stays on **`ubuntu-24.04`** with an explicit reason. A **fork**, missing payload, or malformed payload keeps **`ubuntu-24.04`** without the queue probe, because its code is untrusted or its provenance is unknown and cannot run on the fleet. An unreadable hosted queue is evidence of neither saturation nor idle capacity, so the batch keeps the known hosted tier and names the probe failure in a warning.
+diff --git a/scripts/ci/attestation.mts b/scripts/ci/attestation.mts
+index 7478cc914..2476748ec 100644
+--- a/scripts/ci/attestation.mts
++++ b/scripts/ci/attestation.mts
+@@ -77,7 +77,7 @@ export const NEEDS_CONTAINER_ENGINE: readonly CoveredJob[] = [
+ 	"workspace_tests",
+ ];
+ 
+-export const SHADOW_WORKFLOW_BLOB = "e5b74ba651c9f5fd531cda1b1b9e61360afb4f2a";
++export const SHADOW_WORKFLOW_BLOB = "1a60a989517a7d44d19a675f3487a2579c90911b";
+ export const SHADOW_PLAN_BLOB = "3c6610c0b0aba1d606f2bfe8117896c47f233756";
+ export const SHADOW_WORKFLOW_PATH = ".github/workflows/hobo-ci.yml";
+ export const SHADOW_PLAN_PATH = "scripts/ci/attested-jobs.json";
+diff --git a/scripts/ci/route-runner.mts b/scripts/ci/route-runner.mts
+index b0e7495ec..74e21c73c 100644
+--- a/scripts/ci/route-runner.mts
++++ b/scripts/ci/route-runner.mts
+@@ -1904,6 +1904,7 @@ export async function main(
+ 		});
+ 		if (
+ 			mergeGroupTrusted &&
++			workflowFile(env) !== "hobo-ci.yml" &&
+ 			pinned.tier === "fleet" &&
+ 			!(await hasVerifiedBatchCapacity(
+ 				env,
+diff --git a/scripts/lint-actions.ts b/scripts/lint-actions.ts
+index 62dbf6252..3cab73881 100644
+--- a/scripts/lint-actions.ts
++++ b/scripts/lint-actions.ts
+@@ -116,7 +116,7 @@ function lintProbeWorkflow(errors: string[], text: string): void {
+ 	const lines = text.split("\n");
+ 	const jobsIndex = lines.indexOf("jobs:");
+ 	const starts = lines.flatMap((line, index) =>
+-		index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
++		index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
+ 	);
+ 	if (jobsIndex === -1 || starts.length === 0)
+ 		errors.push(`${probeFile}: the probe needs its jobs`);
+@@ -166,7 +166,7 @@ function lintHealthWorkflow(errors: string[], text: string): void {
+ 	const lines = text.split("\n");
+ 	const jobsIndex = lines.indexOf("jobs:");
+ 	const starts = lines.flatMap((line, index) =>
+-		index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
++		index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line) ? [index] : [],
+ 	);
+ 	if (jobsIndex === -1 || starts.length === 0)
+ 		errors.push(`${healthFile}: the health monitor needs its ci-health job`);
+@@ -186,6 +186,9 @@ function lintHealthWorkflow(errors: string[], text: string): void {
+ const TRUNK_RUNS_ON =
+ 	'${{ contains(fromJSON(\'["push","workflow_dispatch","merge_group","workflow_run"]\'), github.event_name) && \'hobo-trunk\' || \'hobo\' }}';
+ 
++const MERGE_GROUP_TRUNK_RUNS_ON =
++	"${{ github.event_name == 'merge_group' && 'hobo-trunk' || 'ubuntu-24.04' }}";
++
+ const ROUTED_RUNS_ON =
+ 	"${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}";
+ 
+@@ -330,9 +333,11 @@ function isAlwaysHostedJob(
+ 	block: readonly string[],
+ 	runsOn: string | undefined,
+ ): boolean {
+-	if (/^  route:$/.test(jobLine)) {
++	const gateRunsOn =
++		runsOn === HOSTED_RUNS_ON || runsOn === MERGE_GROUP_TRUNK_RUNS_ON;
++	if (/^ {2}route:$/.test(jobLine)) {
+ 		return (
+-			runsOn === HOSTED_RUNS_ON &&
++			gateRunsOn &&
+ 			block.some(
+ 				(line) =>
+ 					line.trim() === "uses: ./.github/actions/route-runner" ||
+@@ -341,15 +346,21 @@ function isAlwaysHostedJob(
+ 			)
+ 		);
+ 	}
+-	if (runsOn !== HOSTED_RUNS_ON) return false;
++	if (!gateRunsOn) return false;
+ 	// The health monitor reads the fleet's record, so it cannot wait on the fleet.
+-	if (/^  ci-health:$/.test(jobLine))
+-		return block.some((line) =>
+-			/^\s*-?\s*run: node scripts\/ci\/ci-health\.mts$/.test(line),
++	if (/^ {2}ci-health:$/.test(jobLine))
++		return (
++			runsOn === HOSTED_RUNS_ON &&
++			block.some((line) =>
++				/^\s*-?\s*run: node scripts\/ci\/ci-health\.mts$/.test(line),
++			)
+ 		);
+-	if (/^  supersession:$/.test(jobLine))
+-		return block.some((line) =>
+-			/^\s*-?\s*run: node scripts\/ci\/pr-supersession\.mts$/.test(line),
++	if (/^ {2}supersession:$/.test(jobLine))
++		return (
++			runsOn === HOSTED_RUNS_ON &&
++			block.some((line) =>
++				/^\s*-?\s*run: node scripts\/ci\/pr-supersession\.mts$/.test(line),
++			)
+ 		);
+ 	const stepsAt = block.findIndex((line) => line === "    steps:");
+ 	const header = block.slice(0, stepsAt === -1 ? block.length : stepsAt);
+@@ -434,13 +445,13 @@ function lintAttestedSkips(
+ 	block: readonly string[],
+ 	line: number,
+ ): void {
+-	const jobId = /^  ([A-Za-z0-9_-]+):$/.exec(jobLine)?.[1] ?? "";
++	const jobId = /^ {2}([A-Za-z0-9_-]+):$/.exec(jobLine)?.[1] ?? "";
+ 	const stepsAt = block.findIndex((entry) => entry === "    steps:");
+ 	const header = block.slice(0, stepsAt === -1 ? block.length : stepsAt);
+ 	const body = stepsAt === -1 ? [] : block.slice(stepsAt);
+ 	if (jobId === "route") {
+ 		const declares = header.some((entry) =>
+-			/^      attested(-jobs)?:/.test(entry),
++			/^ {6}attested(-jobs)?:/.test(entry),
+ 		);
+ 		if (!declares) return;
+ 		for (const needed of ATTESTATION_VERIFIER_FILES)
+@@ -546,7 +557,7 @@ function isNpmOidcHostedReleaseJob(
+ 	jobLine: string,
+ 	runsOn: string | undefined,
+ ): boolean {
+-	const jobId = /^  ([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
++	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
+ 	return (
+ 		file === "release-hobo.yml" &&
+ 		(jobId === "release-npm" || jobId === "release-hobo-cli") &&
+@@ -559,7 +570,7 @@ function isHostedReleaseIntegrationJob(
+ 	jobLine: string,
+ 	runsOn: string | undefined,
+ ): boolean {
+-	const jobId = /^  ([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
++	const jobId = /^ {2}([a-z][a-z0-9-]+):/.exec(jobLine)?.[1];
+ 	return (
+ 		runsOn === "ubuntu-24.04" &&
+ 		((file === "release-hobo-pr.yml" && jobId === "release-integration") ||
+@@ -585,7 +596,7 @@ const TRUNK_EVENTS = new Set([
+ function hasTrunkEvent(lines: readonly string[], jobsIndex: number): boolean {
+ 	return lines
+ 		.slice(0, jobsIndex)
+-		.some((line) => TRUNK_EVENTS.has(/^  ([a-z_]+):/.exec(line)?.[1] ?? ""));
++		.some((line) => TRUNK_EVENTS.has(/^ {2}([a-z_]+):/.exec(line)?.[1] ?? ""));
+ }
+ 
+ function isPullRequestOnlyJob(
+@@ -593,7 +604,7 @@ function isPullRequestOnlyJob(
+ 	workflowHasTrunkEvent: boolean,
+ ): boolean {
+ 	if (!workflowHasTrunkEvent) return true;
+-	const condition = /^    if:([^\n]*(?:\n      [^\n]*)*)/m.exec(
++	const condition = /^ {4}if:([^\n]*(?:\n {6}[^\n]*)*)/m.exec(
+ 		block.join("\n"),
+ 	)?.[1];
+ 	return (
+@@ -679,7 +690,7 @@ function lintLocalActionsNeedCheckoutFirst(
+ 	let seenCheckout = false;
+ 	for (let i = stepsIndex + 1; i < block.length; i++) {
+ 		const line = block[i] ?? "";
+-		if (/^    [A-Za-z0-9_-]+:/.test(line)) break;
++		if (/^ {4}[A-Za-z0-9_-]+:/.test(line)) break;
+ 		if (!/^\s+- /.test(line)) continue;
+ 		const indent = line.match(/^(\s*)-/)?.[1] ?? "      ";
+ 		let end = i + 1;
+@@ -750,7 +761,7 @@ function lintWorkflowYaml(
+ 		.map((line, index) => ({ line, index }))
+ 		.filter(
+ 			(entry) =>
+-				entry.index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(entry.line),
++				entry.index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(entry.line),
+ 		)
+ 		.map((entry) => entry.index);
+ 	const workflowHasTrunkEvent = hasTrunkEvent(lines, jobsIndex);
+@@ -825,6 +836,7 @@ function lintWorkflowYaml(
+ 		if (
+ 			runsOn === "hobo" ||
+ 			runsOn === TRUNK_RUNS_ON ||
++			runsOn === MERGE_GROUP_TRUNK_RUNS_ON ||
+ 			runsOn === ROUTED_RUNS_ON ||
+ 			runsOn === SHARD_RUNS_ON ||
+ 			depsRoute
+diff --git a/scripts/test/lint-actions-runner.test.ts b/scripts/test/lint-actions-runner.test.ts
+index 272e86354..3db61a145 100644
+--- a/scripts/test/lint-actions-runner.test.ts
++++ b/scripts/test/lint-actions-runner.test.ts
+@@ -412,14 +412,40 @@ describe("Actions runner policy", () => {
+ 
+ 	it("keeps the route job and gates that run no action GitHub-hosted, and nothing else", () => {
+ 		assert.equal(lintJobs(routeJob), 0);
++		const mergeGroupTrunk =
++			"${{ github.event_name == 'merge_group' && 'hobo-trunk' || 'ubuntu-24.04' }}";
++		assert.equal(
++			lintJobs(
++				routeJob
++					.replace("runs-on: ubuntu-24.04", `runs-on: ${mergeGroupTrunk}`)
++					.replace(
++						"persist-credentials: false\n",
++						"persist-credentials: false\n          clean: false\n",
++					),
++			),
++			0,
++		);
+ 		assert.notEqual(
+ 			lintJobs(
+ 				routeJob.replace(
+ 					"runs-on: ubuntu-24.04",
+-					"runs-on: ${{ github.event_name == 'merge_group' && 'hobo-trunk' || 'ubuntu-24.04' }}",
++					`runs-on: ${mergeGroupTrunk}`,
+ 				),
+ 			),
+ 			0,
++			"a route job on the trunk fleet must keep its default-path checkout",
++		);
++		assert.equal(
++			lintJobs(
++				`  gate:\n    if: \${{ always() }}\n    runs-on: ${mergeGroupTrunk}\n    steps:\n      - run: echo ok\n`,
++			),
++			0,
++		);
++		assert.notEqual(
++			lintJobs(
++				`  build:\n    runs-on: ${mergeGroupTrunk}\n    steps:\n      - run: echo ok\n`,
++			),
++			0,
+ 		);
+ 		assert.equal(
+ 			lintJobs(
+diff --git a/scripts/test/main-gate-workspace-shards.test.ts b/scripts/test/main-gate-workspace-shards.test.ts
+index 476f68deb..31e25f362 100644
+--- a/scripts/test/main-gate-workspace-shards.test.ts
++++ b/scripts/test/main-gate-workspace-shards.test.ts
+@@ -131,20 +131,20 @@ describe("main full gate workspace sharding", () => {
+ 		// The finish job only adds up the other jobs' results, so like the two
+ 		// required gates it never asks the fleet for a runner (finding 154).
+ 		assert.equal(runsOn(job("main_gate_finish")), "ubuntu-24.04");
+-		assert.match(job("main_gate_finish"), /^    permissions: \{\}$/mu);
++		assert.match(job("main_gate_finish"), /^ {4}permissions: \{\}$/mu);
+ 		assert.doesNotMatch(job("main_gate_finish"), /^\s+(- )?uses: /mu);
+ 		assert.match(
+ 			job("main-gate-plan"),
+-			/^      shard_runner: \$\{\{ steps\.reroute\.outputs\.shard_runner \|\| needs\.route\.outputs\.shard_runner \}\}$/mu,
++			/^ {6}shard_runner: \$\{\{ steps\.reroute\.outputs\.shard_runner \|\| needs\.route\.outputs\.shard_runner \}\}$/mu,
+ 		);
+-		assert.match(job("main-gate"), /^    needs: \[route, ci-runner-image\]$/mu);
++		assert.match(job("main-gate"), /^ {4}needs: \[route, ci-runner-image\]$/mu);
+ 	});
+ 
+ 	it("the re-ask runs after the full checkout and falls back to the run's route", () => {
+ 		const plan = job("main-gate-plan");
+ 		assert.match(
+ 			plan,
+-			/^    permissions:\n      actions: read\n      contents: read$/mu,
++			/^ {4}permissions:\n {6}actions: read\n {6}contents: read$/mu,
+ 		);
+ 		const steps = plan.slice(plan.indexOf("    steps:"));
+ 		const full = steps.indexOf("          fetch-depth: 0");
+@@ -186,10 +186,10 @@ describe("main full gate workspace sharding", () => {
+ 		// 154): the plan job looks at the layer, and only on the box worker, so a
+ 		// run the route sent to GitHub-hosted or a local box does nothing here.
+ 		const deps = job("ci-deps-image");
+-		assert.match(deps, /^    needs: \[route\]$/mu);
++		assert.match(deps, /^ {4}needs: \[route\]$/mu);
+ 		assert.match(
+ 			deps,
+-			/^    if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && github\.event_name == 'pull_request' \}\}$/mu,
++			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.route\.result == 'success' && github\.event_name == 'pull_request' \}\}$/mu,
+ 		);
+ 		const plan = job("main-gate-plan");
+ 		const check = plan.slice(
+@@ -218,11 +218,11 @@ describe("main full gate workspace sharding", () => {
+ 	it("can be pinned from a dispatch, which reaches the route script as an argument", () => {
+ 		assert.match(
+ 			workflow,
+-			/^  workflow_dispatch:\n    inputs:\n      route:\n/mu,
++			/^ {2}workflow_dispatch:\n {4}inputs:\n {6}route:\n/mu,
+ 		);
+ 		assert.match(
+ 			job("route"),
+-			/route: \$\{\{ \(inputs\.route \|\| 'auto'\) \}\}/u,
++			/route: \$\{\{ inputs\.route \|\| \(github\.event_name == 'merge_group' && 'fleet'\) \|\| 'auto' \}\}/u,
+ 		);
+ 		assert.doesNotMatch(workflow, /vars\.HOBO_CI_/u);
+ 	});
+@@ -239,11 +239,11 @@ function job(name: string): string {
+ 	const start = lines.indexOf(`  ${name}:`);
+ 	assert.ok(start > -1, name);
+ 	const next = lines.findIndex(
+-		(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/u.test(line),
++		(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/u.test(line),
+ 	);
+ 	return lines.slice(start, next === -1 ? undefined : next).join("\n");
+ }
+ 
+ function runsOn(block: string): string | undefined {
+-	return /^    runs-on: (.*)$/mu.exec(block)?.[1];
++	return /^ {4}runs-on: (.*)$/mu.exec(block)?.[1];
+ }
+diff --git a/scripts/test/pr-batch-route.test.ts b/scripts/test/pr-batch-route.test.ts
+index 2c2a59ecb..52214e7ae 100644
+--- a/scripts/test/pr-batch-route.test.ts
++++ b/scripts/test/pr-batch-route.test.ts
+@@ -179,19 +179,29 @@ describe("PR batch routing", () => {
+ 		);
+ 	});
+ 
+-	it("requires a Broker claim for an explicit merge-group fleet pin", async () => {
++	it("requires a Broker claim for an explicit merge-group release fleet pin", async () => {
+ 		const merge = { ...env, GITHUB_EVENT_NAME: "merge_group" };
++		const release = {
++			...merge,
++			GITHUB_WORKFLOW_REF:
++				"Hobo-Labs/HoBo/.github/workflows/release-hobo.yml@refs/heads/gh-readonly-queue/main/pr-1",
++		};
+ 		const fetchUnexpected = async () => {
+ 			throw new Error("unexpected read");
+ 		};
+ 		await assert.rejects(
+-			main([], merge, {
++			main([], release, {
+ 				routingConfig: routing("fleet"),
+ 				fetch: fetchUnexpected,
+ 			}),
+ 			/requires a verified capacity and Broker claim/u,
+ 		);
+-		const decision = await main([], merge, {
++		const fabric = await main([], merge, {
++			routingConfig: routing("fleet"),
++			fetch: fetchUnexpected,
++		});
++		assert.deepEqual([fabric.tier, fabric.runner], ["fleet", "hobo-trunk"]);
++		const decision = await main([], release, {
+ 			routingConfig: routing("fleet"),
+ 			fetch: fetchUnexpected,
+ 			verifyPrBatchCapacity: async (scope) => {
+@@ -646,7 +656,8 @@ describe("PR batch routing", () => {
+ 			"scripts-tests",
+ 		]) {
+ 			const body =
+-				workflow.split(`  ${job}:`)[1]?.split(/\n  [A-Za-z0-9_-]+:/u)[0] ?? "";
++				workflow.split(`  ${job}:`)[1]?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ??
++				"";
+ 			assert.match(body, /needs\.route\.result == 'success'/u, job);
+ 		}
+ 	});
+@@ -658,7 +669,7 @@ describe("PR batch routing", () => {
+ 				"utf8",
+ 			);
+ 			const route =
+-				source.split("\n  route:")[1]?.split(/\n  [A-Za-z0-9_-]+:/u)[0] ?? "";
++				source.split("\n  route:")[1]?.split(/\n {2}[A-Za-z0-9_-]+:/u)[0] ?? "";
+ 			assert.ok(
+ 				route.includes(`            .github/workflows/${name}\n`),
+ 				name,
+diff --git a/scripts/test/route-runner.test.ts b/scripts/test/route-runner.test.ts
+index d024605f6..22ffbbc04 100644
+--- a/scripts/test/route-runner.test.ts
++++ b/scripts/test/route-runner.test.ts
+@@ -23,10 +23,10 @@ import {
+ 	chooseRunner,
+ 	confirmMergeGroupFabricFleet,
+ 	DEFAULT_LOCAL_RUNNER,
+-	DEFAULT_TRUNK_LEND,
+ 	DEFAULT_MAX_QUEUED,
+ 	DEFAULT_MAX_WAIT_SECONDS,
+ 	DEFAULT_RUNNER_LABELS,
++	DEFAULT_TRUNK_LEND,
+ 	fleetLabelFor,
+ 	fleetPoolRunners,
+ 	HOBO_CI_NODE_CPU_PERCENT_VARIABLE,
+@@ -4362,7 +4362,7 @@ describe("the workflows that route", () => {
+ 		);
+ 		assert.match(
+ 			ci,
+-			/id: route\n\s+uses: .*route-runner\n\s+with:\n\s+token: \$\{\{ github\.token \}\}\n\s+route: \$\{\{ \(inputs\.route \|\| 'auto'\) \}\}/,
++			/id: route\n\s+uses: .*route-runner\n\s+with:\n\s+token: \$\{\{ github\.token \}\}\n\s+route: \$\{\{ inputs\.route \|\| \(github\.event_name == 'merge_group' && 'fleet'\) \|\| 'auto' \}\}/,
+ 		);
+ 		assert.match(
+ 			ci,
+diff --git a/scripts/test/trusted-route.test.ts b/scripts/test/trusted-route.test.ts
+index c31faa81a..6100b8189 100644
+--- a/scripts/test/trusted-route.test.ts
++++ b/scripts/test/trusted-route.test.ts
+@@ -255,12 +255,17 @@ describe("base-controlled attestation verification", () => {
+ 	});
+ 
+ 	for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
+-		it(`${workflow} keeps merge-group routing on hosted runners`, () => {
++		it(`${workflow} keeps merge-group routing on its pinned runners`, () => {
+ 			const doc = workflowDocument(
+ 				readFileSync(`.github/workflows/${workflow}`, "utf8"),
+ 			);
+ 			const route = asObject(asObject(doc.jobs)?.route);
+-			assert.equal(route?.["runs-on"], "ubuntu-24.04");
++			assert.equal(
++				route?.["runs-on"],
++				workflow === "hobo-ci.yml"
++					? "${{ github.event_name == 'merge_group' && 'hobo-trunk' || 'ubuntu-24.04' }}"
++					: "ubuntu-24.04",
++			);
+ 			assert.equal(asObject(doc.jobs)?.["mq-route-surface"], undefined);
+ 			const routeStep = asList(route?.steps)
+ 				?.map(asObject)
+@@ -268,7 +273,9 @@ describe("base-controlled attestation verification", () => {
+ 			const withBlock = asObject(routeStep?.with);
+ 			assert.equal(
+ 				asText(withBlock?.route),
+-				workflow === "hobo-ci.yml" ? "${{ (inputs.route || 'auto') }}" : "auto",
++				workflow === "hobo-ci.yml"
++					? "${{ inputs.route || (github.event_name == 'merge_group' && 'fleet') || 'auto' }}"
++					: "auto",
+ 			);
+ 		});
+ 	}
+diff --git a/test/actions-policy.test.ts b/test/actions-policy.test.ts
+index 29855fab9..1526c0921 100644
+--- a/test/actions-policy.test.ts
++++ b/test/actions-policy.test.ts
+@@ -109,7 +109,7 @@ function fabricJobBlock(workflow: string, job: string): string {
+ 	const start = lines.indexOf(`  ${job}:`);
+ 	assert.notEqual(start, -1, `missing job ${job}`);
+ 	const rest = lines.slice(start + 1);
+-	const end = rest.findIndex((line) => /^  [A-Za-z0-9_-]+:$/u.test(line));
++	const end = rest.findIndex((line) => /^ {2}[A-Za-z0-9_-]+:$/u.test(line));
+ 	return lines
+ 		.slice(start, end < 0 ? lines.length : start + 1 + end)
+ 		.join("\n");
+@@ -130,7 +130,7 @@ function assertFabricShardHostedPlaywrightPreflight(
+ ): void {
+ 	const block = fabricJobBlock(workflow, job);
+ 	const match = block.match(
+-		/- uses: \$\/\.github\/actions\/ci-runner-preflight\n        with:\n((?:          [^\n]+\n)+)/u,
++		/- uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n((?: {10}[^\n]+\n)+)/u,
+ 	);
+ 	assert.ok(
+ 		match?.[1] && hostedPlaywrightPreflightWithInputs(match[1]),
+@@ -197,7 +197,7 @@ test("Fabric shard Playwright preflight guard rejects missing browser or preflig
+ 		const stepRemoved = workflow.replace(
+ 			block,
+ 			block.replace(
+-				/      - uses: \$\/\.github\/actions\/ci-runner-preflight\n        with:\n          browser: "true"\n          save-playwright-cache: \$\{\{ matrix\.shard == 0 && 'true' \|\| 'false' \}\}\n/,
++				/ {6}- uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"\n {10}save-playwright-cache: \$\{\{ matrix\.shard == 0 && 'true' \|\| 'false' \}\}\n/,
+ 				"",
+ 			),
+ 		);
+@@ -606,7 +606,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
+ 			.map((line, index) => ({ line, index }))
+ 			.filter(
+ 				({ line, index }) =>
+-					index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(line),
++					index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
+ 			)
+ 			.map(({ index }) => index);
+ 		assert.ok(starts.length > 0, file);
+@@ -614,7 +614,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
+ 			const block = lines
+ 				.slice(start, starts[position + 1] ?? lines.length)
+ 				.join("\n");
+-			const runsOn = block.match(/^    runs-on: (.*)$/m)?.[1];
++			const runsOn = block.match(/^ {4}runs-on: (.*)$/m)?.[1];
+ 			assert.ok(runsOn, `${file}:${lines[start]} has no runs-on`);
+ 			if (
+ 				((file === "hobo-ci.yml" || file === "release-hobo.yml") &&
+@@ -639,9 +639,15 @@ test("every trunk-capable CI and release job requests the trunk label by default
+ 				continue;
+ 			}
+ 			const condition =
+-				block.match(/^    if:([^\n]*(?:\n      [^\n]*)*)/m)?.[1] ?? "";
++				block.match(/^ {4}if:([^\n]*(?:\n {6}[^\n]*)*)/m)?.[1] ?? "";
++			const mergeGroupTrunkRunsOn =
++				"${{ github.event_name == 'merge_group' && 'hobo-trunk' || 'ubuntu-24.04' }}";
+ 			if ((lines[start] ?? "") === "  route:") {
+-				assert.equal(runsOn, "ubuntu-24.04", `${file}: route`);
++				assert.equal(
++					runsOn,
++					file === "hobo-ci.yml" ? mergeGroupTrunkRunsOn : "ubuntu-24.04",
++					`${file}: route`,
++				);
+ 				assert.match(
+ 					block,
+ 					/uses: (?:[$.]\/\.github|\.\/\.ci-trusted\/\.github)\/actions\/route-runner$/m,
+@@ -651,7 +657,10 @@ test("every trunk-capable CI and release job requests the trunk label by default
+ 			// A required gate runs no action on GitHub-hosted too. `always()` is for
+ 			// PR gates that still summarize upstream jobs; `!cancelled()` is for
+ 			// release train gates that must drop when the run is cancelled.
+-			if (runsOn === "ubuntu-24.04") {
++			if (
++				runsOn === "ubuntu-24.04" ||
++				(file === "hobo-ci.yml" && runsOn === mergeGroupTrunkRunsOn)
++			) {
+ 				assert.match(
+ 					condition,
+ 					/always\(\)|!cancelled\(\)/,
+@@ -665,7 +674,7 @@ test("every trunk-capable CI and release job requests the trunk label by default
+ 			if (runsOn === routedRunsOn) {
+ 				assert.match(
+ 					block,
+-					/^    needs: (route|\[route[,\]])/m,
++					/^ {4}needs: (route|\[route[,\]])/m,
+ 					`${file}:${lines[start]} must need route`,
+ 				);
+ 				continue;
+@@ -676,28 +685,28 @@ test("every trunk-capable CI and release job requests the trunk label by default
+ 				assert.equal(file, "hobo-ci.yml", `${file}:${lines[start]}`);
+ 				assert.match(
+ 					lines[start] ?? "",
+-					/^  (main_workspace_tests|main_gate_finish):$/,
++					/^ {2}(main_workspace_tests|main_gate_finish):$/,
+ 				);
+-				assert.match(block, /^    needs: \[route, [^\n]*main-gate-plan/m);
++				assert.match(block, /^ {4}needs: \[route, [^\n]*main-gate-plan/m);
+ 				continue;
+ 			}
+ 			if (runsOn === mergeShardRunsOn) {
+ 				assert.equal(file, "hobo-ci.yml", `${file}:${lines[start]}`);
+ 				assert.equal(lines[start], "  workspace_tests:");
+-				assert.match(block, /^    needs: \[route, [^\n]*pr_gate_plan/m);
++				assert.match(block, /^ {4}needs: \[route, [^\n]*pr_gate_plan/m);
+ 				continue;
+ 			}
+ 			if (runsOn === releasePagesRunsOn) {
+ 				assert.equal(file, "release-hobo.yml", `${file}:${lines[start]}`);
+ 				assert.equal(lines[start], "  release-pages:");
+-				assert.match(block, /^    needs: \[route,/m);
++				assert.match(block, /^ {4}needs: \[route,/m);
+ 				continue;
+ 			}
+ 			// The deps-image route chooses the box or a hosted Docker context.
+ 			if (file === "hobo-ci.yml")
+ 				assert.match(
+ 					lines[start] ?? "",
+-					/^  ci-deps-image:$/,
++					/^ {2}ci-deps-image:$/,
+ 					`${file}:${lines[start]} is not routed`,
+ 				);
+ 			if ((lines[start] ?? "") === "  ci-deps-image:") {
+@@ -802,7 +811,7 @@ test("the optional JIT smoke verifies runner identity without the full workflow
+ 		4,
+ 	);
+ 	const match = template.match(
+-		/      - name: Verify HoBo JIT runner\n[\s\S]+?        run: \|\n([\s\S]+?)      - uses: actions\/checkout@/,
++		/ {6}- name: Verify HoBo JIT runner\n[\s\S]+? {8}run: \|\n([\s\S]+?) {6}- uses: actions\/checkout@/,
+ 	);
+ 	assert.ok(match?.[1]);
+ 	const script = match[1]
+@@ -862,7 +871,7 @@ async function smokeFixture() {
+ 	assert.equal(revision.status, 0, revision.stderr);
+ 	const sha = revision.stdout.trim();
+ 	const match = template.match(
+-		/          node --input-type=module <<'NODE'\n([\s\S]+?)          NODE/,
++		/ {10}node --input-type=module <<'NODE'\n([\s\S]+?) {10}NODE/,
+ 	);
+ 	assert.ok(
+ 		match,

@@ -1,0 +1,7 @@
+Interdiff review of PR #3135 in Hobo-Labs/HoBo. Previous head ad71934ee was APPROVED by you (review: /workspace/muse-review/reviews/3135-ad71934ee.md). Review ONLY `git diff ad71934ee..HEAD` (also saved at _review/interdiff-3135.patch); read surrounding code as needed.
+
+Why: the first hobo-trunk merge group ran past the 16-minute merge-queue check timeout because its four Scripts tests shards landed on ARC hobo-trunk pods (cold pnpm install 3.5-6 min, 12-min step timeouts, killed subprocess tests). The owner approved moving those shards to the Agent37 overflow boxes and keeping the 16-minute timeout. Agent37 runners register labels self-hosted,linux,x64,agent37,hobo,hobo-trunk (single custom label `agent37` is what the job asks for). This head also folds in your earlier P2/P3s (lint scoping to hobo-ci route/pr-gate, RUNNER-QUEUE.md fork sentence, stale pr-gate comment).
+
+Check: the scripts-tests runs-on expression (GitHub expression precedence, merge_group vs pull_request), lint scoping correctness and that it still guards ci-health/supersession/other jobs, tests, docs, the shadow workflow blob pin, and anything that would make required checks fail or never report.
+
+Output: `VERDICT: APPROVE` or `VERDICT: REQUEST_CHANGES`, then findings labeled P0/P1/P2/P3 with file:line and a fix. P0/P1 only for real defects. Be concise.

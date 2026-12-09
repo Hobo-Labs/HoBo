@@ -1,0 +1,142 @@
+diff --git a/.github/workflows/hobo-ci.yml b/.github/workflows/hobo-ci.yml
+index 0a5af28ea..85dd4c3f8 100644
+--- a/.github/workflows/hobo-ci.yml
++++ b/.github/workflows/hobo-ci.yml
+@@ -162,6 +162,19 @@ jobs:
+           path: ${{ runner.temp }}/pr-fabric-tested.json
+           retention-days: 30
+           overwrite: true
++      - name: Leave a full worktree for the next job on this runner
++        if: always() && github.event_name == 'merge_group'
++        continue-on-error: true
++        shell: bash
++        run: |
++          set -uo pipefail
++          rm -rf .ci-trusted
++          git sparse-checkout disable || true
++          git config --local --unset-all core.sparseCheckout || true
++          git config --local --unset-all core.sparseCheckoutCone || true
++          rm -f .git/info/sparse-checkout
++          git ls-files -t -z | sed -z -n 's/^S //p' | git update-index --no-skip-worktree -z --stdin
++          git checkout -f HEAD -- .
+ 
+   ci-runner-image:
+     name: CI runner image (mise oci)
+diff --git a/docs/maintenance/ci-performance.md b/docs/maintenance/ci-performance.md
+index 57b840c55..f7ca8d3ed 100644
+--- a/docs/maintenance/ci-performance.md
++++ b/docs/maintenance/ci-performance.md
+@@ -52,7 +52,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
+   job, or after ten minutes when GitHub never assigns work
+   ([finding 100](../ci/findings/0100-inode-grant-idle-reconcile.md)).
+ - **Scripts test shards build what they import.** Each of the four deterministic `scripts-tests` shards derives `--filter=<name>...` arguments through `scripts/ci/scripts-test-imports.mts` from the tests' complete relative-import graph (including nested workspace packages and `src/` or `dist/` imports), adds the `affected-lanes` filters from the `HEAD^1..HEAD` tree diff, and builds that union before testing at `HOBO_TURBO_BUILD_CONCURRENCY` (default `100%`, not the serial `HOBO_TURBO_CONCURRENCY` test knob), with a six-minute limit. The shards restore the `main-build` Turbo cache and then the `scripts-tests` archive, which only shard 0 prunes and saves. No build job or `dist` artifact sits between the route job and the shards ([finding 166](../ci/findings/0166-scripts-tests-waited-for-a-separate-build-job.md)). An empty build base fails closed. The shards do not wait for `ci-deps-image`. The PR impact gate requires all four shards.
+-- **Merge groups run on the trunk fleet.** HoBo CI Fabric `merge_group` runs put **Route runners** and **PR impact gate** on `hobo-trunk` and pin the route step to the fleet, so the routed required checks ask for `hobo-trunk` too; the four Scripts tests shards ask for `agent37`, whose boxes install the workspace in about 20 s where the ARC pods took 3.5 to 6 minutes from a cold store. A saturated GitHub-hosted `ubuntu-24.04` queue had held those jobs past the merge queue's 16-minute check timeout (`checks_timed_out` evictions). Pull-request, push and dispatch routing is unchanged.
++- **Merge groups run on the trunk fleet.** HoBo CI Fabric `merge_group` runs put **Route runners** and **PR impact gate** on `hobo-trunk` and pin the route step to the fleet, so the routed required checks ask for `hobo-trunk` too; the four Scripts tests shards ask for `agent37`, whose boxes install the workspace in about 20 s where the ARC pods took 3.5 to 6 minutes from a cold store. A saturated GitHub-hosted `ubuntu-24.04` queue had held those jobs past the merge queue's 16-minute check timeout (`checks_timed_out` evictions). Route runners then clears its sparse checkout, so a reused Agent37 workspace does not hand Scripts tests a tree with files missing. Pull-request, push and dispatch routing is unchanged.
+ - **Hosted release-integration critical path.** `release-hobo-pr.yml` has unfiltered pull-request and merge-group triggers, four GitHub-hosted Vitest shards with an 8-minute job ceiling, and the `HoBo release integration PR gate`. Merge groups diff `github.event.merge_group.base_sha`; a missing base runs the lane, fetch or object-verification failure fails the scope step, and only a successfully computed out-of-scope diff skips install and tests successfully. The protected `HoBo release PR gate (required)` no longer needs integration. Fabric and the release train carry temporary hosted PR shards until the new workflow is on `main`; the Fabric shards are not a PR-impact-gate dependency. PR sidecar jobs have no shared `pr-sidecar` cancellation group.
+ - **No shared database on the box.** The worker keeps its lease journal and webhook inbox in a local
+   SQLite file (`@hobo/ci/sqlite`, `${XDG_DATA_HOME:-~/.local/share}/hobo-ci/worker.sqlite`) and polls
+diff --git a/packages/ci/RUNNER-QUEUE.md b/packages/ci/RUNNER-QUEUE.md
+index 521741a96..a17733d8f 100644
+--- a/packages/ci/RUNNER-QUEUE.md
++++ b/packages/ci/RUNNER-QUEUE.md
+@@ -252,7 +252,7 @@ PR CI (**HoBo CI Fabric** on `pull_request`) is always in this bucket for a publ
+ - **Routed jobs** ask for `${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}`; the main gate's shards and finish job ask for `${{ needs.main-gate-plan.outputs.shard_runner || needs.route.outputs.shard_runner || 'ubuntu-24.04' }}`. A route job that itself failed therefore sends its run to GitHub-hosted even if it wrote a runner output before failing, as the route action already does when its script fails. The route job ([`scripts/ci/route-runner.mts`](../../scripts/ci/route-runner.mts), [ADR-0181](../../docs/design/adr/routing-slips.md#adr-0181)):
+   1. reads `runnerRouting` from `.hobo/ci.json` with the dependency-free reader [`scripts/ci/runner-routing.mts`](../../scripts/ci/runner-routing.mts) (the pin, the queue limits, the four labels, whether a local box is enrolled; the code's defaults when the file holds none). Every route job's sparse checkout includes both files;
+   2. reads the box relay's **routing slip** once: `GET /git/ref/hobo/routing-slip`, then `GET /git/commits/<sha>`, with the job's `GITHUB_TOKEN` and `contents: read`, three seconds together (a GitHub API that does not answer costs the route job at most those three seconds, then counts as no slip; `scripts/test/route-runner.test.ts`, ADR-0181 M3). A slip that has not expired, names this repository and names only labels in `runnerRouting.labels` decides `runner`, `tier` and `shard_runner` for the run's class (`trunk` on trunk events, `fork` for another repository's pull request, else `pr`); the log says `relay: slip from <node>@<commit>, <reason>`;
+-  3. with no usable slip, lets the queue rule decide at once, exactly as before slips (rule R3), and prints the titled warning **`hobo-ci-route-fallback`** `routing slip not used (<why>); the queue rule decides` (`no routing slip`, `slip expired`, `slip names a label not in runnerRouting.labels`, `slip names another repository`, `slip malformed`, or the API failure). The **Route runners** job runs on **`ubuntu-24.04`**, except for HoBo CI Fabric `merge_group` runs: their **Route runners** and **PR impact gate** jobs run on **`hobo-trunk`**, and their route step is pinned to the fleet, so a saturated GitHub-hosted queue cannot hold a merge group past the merge queue's check timeout. A merge group's **Scripts tests** shards ask for the **`agent37`** label that every Agent37 overflow runner registers, instead of the ARC `hobo-trunk` pods, where a cold pnpm install and four contended shards ran past the 16-minute timeout. This path starts the route job on self-hosted capacity before `route-runner.mts` checks provenance, and the pinned-fleet fallback emits `hobo-trunk` even if that script fails; the barrier is that only maintainers can enqueue, and merge groups hold only pull requests they enqueued. A `pull_request` payload on any event is classified by matching head/base repositories; missing or unknown identity fails closed as fork. Downstream **`pull_request`** jobs use **`ubuntu-24.04`** unless the exact batch has a verified capacity and Broker claim; forked PR jobs never divert. **HoBo CI Fabric `merge_group` with `auto`** reads **GitHub-hosted queue depth** for diagnostics and routes by **`hobo-trunk` queue depth** inside **`mergeGroupFabric`** (`scripts/ci/route-runner.mts`); idle hosted capacity does not override a healthy trunk fleet. Trunk dispatch requires positive recent pickup evidence and an independently verified claim covering every job and the trunk label. Same-`head_sha` sibling runs and workflows without a route job do not count as undecided runs ahead. A young trunk backlog does not refuse dispatch by queue count alone, but the normal 120-second wait limit and a 90-second fleet-confirmation cap still fail closed to hosted. Slow pickups count against merge-group trunk for 15 minutes, not the general rule's hour, so one scale-from-zero cold start does not lock out later groups. Healthy trunk without a verified Broker claim stays on **`ubuntu-24.04`** even when hosted is saturated; a fetched runner page showing an idle online trunk runner is recorded only in the `runnerPageIdleTrunk` probe field and never admits the batch to the trunk. Missing pickup, an old enough waiter or slow pickup, a missing token/repository, or an unreadable probe leaves the batch on **`ubuntu-24.04`** with a titled `hobo-ci-route-fallback` warning; merge-group CI never overflows to the general **`hobo`** or Agent37 pool. Every claim-gated fleet decision is verified against its final runner, including overflow and second asks. Automatically routed release merge groups instead select **`ubuntu-24.04`** only after committed-policy and public-compute verification. Pinned **`route: fleet`** on merge groups skips the slip and queue rule; release merge groups still require the same verified claim, while HoBo CI Fabric merge groups go straight to **`hobo-trunk`**;
++  3. with no usable slip, lets the queue rule decide at once, exactly as before slips (rule R3), and prints the titled warning **`hobo-ci-route-fallback`** `routing slip not used (<why>); the queue rule decides` (`no routing slip`, `slip expired`, `slip names a label not in runnerRouting.labels`, `slip names another repository`, `slip malformed`, or the API failure). The **Route runners** job runs on **`ubuntu-24.04`**, except for HoBo CI Fabric `merge_group` runs: their **Route runners** and **PR impact gate** jobs run on **`hobo-trunk`**, and their route step is pinned to the fleet, so a saturated GitHub-hosted queue cannot hold a merge group past the merge queue's check timeout. A merge group's **Scripts tests** shards ask for the **`agent37`** label that every Agent37 overflow runner registers, instead of the ARC `hobo-trunk` pods, where a cold pnpm install and four contended shards ran past the 16-minute timeout. This path starts the route job on self-hosted capacity before `route-runner.mts` checks provenance, and the pinned-fleet fallback emits `hobo-trunk` even if that script fails; the barrier is that only maintainers can enqueue, and merge groups hold only pull requests they enqueued. A `pull_request` payload on any event is classified by matching head/base repositories; missing or unknown identity fails closed as fork. Downstream **`pull_request`** jobs use **`ubuntu-24.04`** unless the exact batch has a verified capacity and Broker claim; forked PR jobs never divert. **HoBo CI Fabric `merge_group` with `auto`** reads **GitHub-hosted queue depth** for diagnostics and routes by **`hobo-trunk` queue depth** inside **`mergeGroupFabric`** (`scripts/ci/route-runner.mts`); idle hosted capacity does not override a healthy trunk fleet. Trunk dispatch requires positive recent pickup evidence and an independently verified claim covering every job and the trunk label. Same-`head_sha` sibling runs and workflows without a route job do not count as undecided runs ahead. A young trunk backlog does not refuse dispatch by queue count alone, but the normal 120-second wait limit and a 90-second fleet-confirmation cap still fail closed to hosted. Slow pickups count against merge-group trunk for 15 minutes, not the general rule's hour, so one scale-from-zero cold start does not lock out later groups. Healthy trunk without a verified Broker claim stays on **`ubuntu-24.04`** even when hosted is saturated; a fetched runner page showing an idle online trunk runner is recorded only in the `runnerPageIdleTrunk` probe field and never admits the batch to the trunk. Missing pickup, an old enough waiter or slow pickup, a missing token/repository, or an unreadable probe leaves the batch on **`ubuntu-24.04`** with a titled `hobo-ci-route-fallback` warning; merge-group route decisions never overflow to the general **`hobo`** pool or **`hobo-agent37`**; only the merge group's Scripts tests shards ask for **`agent37`** directly. Route runners leaves a full, unsparse worktree behind on a merge group, because a reused self-hosted workspace kept its sparse skip-worktree entries and a later full checkout of the same commit on that runner left files missing. Every claim-gated fleet decision is verified against its final runner, including overflow and second asks. Automatically routed release merge groups instead select **`ubuntu-24.04`** only after committed-policy and public-compute verification. Pinned **`route: fleet`** on merge groups skips the slip and queue rule; release merge groups still require the same verified claim, while HoBo CI Fabric merge groups go straight to **`hobo-trunk`**;
+   4. takes what the run chose as **arguments, never environment variables**: `--route` (the `workflow_dispatch` input `route`, a `choice` of `auto`, `fleet`, `local`, `github`; `auto` follows `runnerRouting.pin`), `--include-own-run` and `--attested`. The hosted relay's verdict is no longer asked.
+ 
+   A `pull_request` batch with a verified fleet capacity and Broker claim selects the fleet immediately. Without that claim, a same-repository pull request reads the **GitHub-hosted** queue (`MERGE_GROUP_HOSTED_LIMITS`, through `prBatchHostedHasIdleCapacity`) before falling back. When that queue shows no idle hosted capacity, the batch diverts to the fleet ladder: `hobo-trunk` when `runnerRouting.box.trunkLend` is `1` and trunk is taking jobs, `hobo` when trunk is not lent or not viable, or `hobo-agent37` when the `hobo` pool is saturated but an idle online overflow runner is verified. With the committed `trunkLend: 0`, the route job skips `hobo-trunk` entirely, because trunk runners have no shared pnpm store or deps layer and a PR batch's install outlives the job timeout there ([finding 167](../../docs/ci/findings/0167-pr-batches-diverted-to-a-cold-trunk-pool.md)). If the fleet ladder cannot be verified, the batch stays on **`ubuntu-24.04`** with an explicit reason. A **fork**, missing payload, or malformed payload keeps **`ubuntu-24.04`** without the queue probe, because its code is untrusted or its provenance is unknown and cannot run on the fleet. An unreadable hosted queue is evidence of neither saturation nor idle capacity, so the batch keeps the known hosted tier and names the probe failure in a warning.
+diff --git a/scripts/ci/attestation.mts b/scripts/ci/attestation.mts
+index 7ae8c0513..03f243d9d 100644
+--- a/scripts/ci/attestation.mts
++++ b/scripts/ci/attestation.mts
+@@ -77,7 +77,7 @@ export const NEEDS_CONTAINER_ENGINE: readonly CoveredJob[] = [
+ 	"workspace_tests",
+ ];
+ 
+-export const SHADOW_WORKFLOW_BLOB = "0a5af28ea296d8425e14f39da61b2ef10959108c";
++export const SHADOW_WORKFLOW_BLOB = "85dd4c3f801597e1c037a1a2f6e3f30fa747bae0";
+ export const SHADOW_PLAN_BLOB = "3c6610c0b0aba1d606f2bfe8117896c47f233756";
+ export const SHADOW_WORKFLOW_PATH = ".github/workflows/hobo-ci.yml";
+ export const SHADOW_PLAN_PATH = "scripts/ci/attested-jobs.json";
+diff --git a/scripts/test/scripts-tests-job.test.ts b/scripts/test/scripts-tests-job.test.ts
+index 5fca0333b..3bdfb0356 100644
+--- a/scripts/test/scripts-tests-job.test.ts
++++ b/scripts/test/scripts-tests-job.test.ts
+@@ -146,7 +146,7 @@ function scope(
+ }
+ 
+ describe("the scripts lane is a pull-request gate", () => {
+-	it("runs pnpm run test:scripts on the routed runner for pull requests and merge groups", () => {
++	it("runs pnpm run test:scripts on the routed runner for pull requests and on agent37 for merge groups", () => {
+ 		assert.equal(scripts.name, "Scripts tests");
+ 		assert.ok(scripts.needs.includes("route"));
+ 		assert.ok(scripts.needs.includes("ci-runner-image"));
+diff --git a/scripts/test/trusted-route.test.ts b/scripts/test/trusted-route.test.ts
+index 6100b8189..e3cc907e4 100644
+--- a/scripts/test/trusted-route.test.ts
++++ b/scripts/test/trusted-route.test.ts
+@@ -280,6 +280,61 @@ describe("base-controlled attestation verification", () => {
+ 		});
+ 	}
+ 
++	it("hobo-ci.yml leaves a full worktree after a merge-group route on a reused runner", () => {
++		const doc = workflowDocument(
++			readFileSync(".github/workflows/hobo-ci.yml", "utf8"),
++		);
++		const steps =
++			asList(asObject(asObject(doc.jobs)?.route)?.steps)?.map(asObject) ?? [];
++		const cleanup = steps.at(-1);
++		assert.equal(
++			cleanup?.name,
++			"Leave a full worktree for the next job on this runner",
++		);
++		assert.equal(
++			asText(cleanup?.if),
++			"always() && github.event_name == 'merge_group'",
++		);
++		const script = asText(cleanup?.run);
++		assert.ok(script);
++		const workspace = mkdtempSync(join(tmpdir(), "hobo-route-unsparse-"));
++		const env = Object.fromEntries(
++			Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
++		);
++		const git = (...args: string[]) =>
++			spawnSync("git", args, { cwd: workspace, encoding: "utf8", env });
++		try {
++			assert.equal(git("init", "-q").status, 0);
++			git("config", "user.email", "ci@example.invalid");
++			git("config", "user.name", "ci");
++			mkdirSync(join(workspace, "kept"), { recursive: true });
++			mkdirSync(join(workspace, "dropped"), { recursive: true });
++			writeFileSync(join(workspace, "kept", "a.txt"), "a\n");
++			writeFileSync(join(workspace, "dropped", "b.txt"), "b\n");
++			git("add", ".");
++			git("commit", "-q", "-m", "init");
++			git("sparse-checkout", "set", "--no-cone", "/kept/");
++			git("config", "core.sparseCheckoutCone", "true");
++			mkdirSync(join(workspace, ".ci-trusted"), { recursive: true });
++			assert.equal(existsSync(join(workspace, "dropped", "b.txt")), false);
++			const ran = spawnSync("bash", ["-c", script], {
++				cwd: workspace,
++				encoding: "utf8",
++				env,
++			});
++			assert.equal(ran.status, 0, ran.stderr);
++			assert.equal(existsSync(join(workspace, "dropped", "b.txt")), true);
++			assert.equal(existsSync(join(workspace, ".ci-trusted")), false);
++			assert.equal(git("ls-files", "-t").stdout.includes("S "), false);
++			assert.notEqual(
++				git("config", "core.sparseCheckout").stdout.trim(),
++				"true",
++			);
++		} finally {
++			rmSync(workspace, { recursive: true, force: true });
++		}
++	});
++
+ 	it("decides PR Fabric reuse beside the checked-out base action, never from the candidate's copy", () => {
+ 		const workspace = mkdtempSync(join(tmpdir(), "hobo-pr-fabric-route-"));
+ 		try {

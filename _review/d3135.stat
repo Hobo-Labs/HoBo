@@ -1,0 +1,17 @@
+ .github/workflows/hobo-ci.yml                   |  38 +++++-
+ docs/maintenance/ci-performance.md              |   1 +
+ packages/ci/RUNNER-QUEUE.md                     |   2 +-
+ scripts/ci/attestation.mts                      |   2 +-
+ scripts/ci/route-runner.mts                     |   1 +
+ scripts/ci/stage-release-oci-app.mts            |   8 +-
+ scripts/lint-actions.ts                         |  70 +++++++----
+ scripts/test/lint-actions-runner.test.ts        |  53 ++++++++-
+ scripts/test/main-gate-workspace-shards.test.ts |  33 ++++--
+ scripts/test/pr-batch-route.test.ts             |  21 +++-
+ scripts/test/pre-commit-hook.test.ts            |  40 ++++++-
+ scripts/test/route-runner.test.ts               |   2 +-
+ scripts/test/run-relevant-checks-start.test.ts  |  31 ++++-
+ scripts/test/scripts-tests-job.test.ts          |   7 +-
+ scripts/test/trusted-route.test.ts              | 149 ++++++++++++++++++++++--
+ test/actions-policy.test.ts                     |  51 +++++---
+ 16 files changed, 424 insertions(+), 85 deletions(-)
