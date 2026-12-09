@@ -13,7 +13,7 @@ description: Verify primitive replay identifiers and workflow journal stream bin
 
 ## Covered code and checks
 
-- `packages/runtime/core/src/workflow-value.ts` classifies primitive strings. `replay/parse.ts` rejects nonprimitive evidence strings; `replay/equivalence.ts` validates report and stream identities, and `replay/divergence.ts` validates divergence run IDs.
+- `packages/runtime/core/src/workflow-value.ts` classifies primitive strings. `replay/parse.ts` rejects nonprimitive evidence strings; `replay/equivalence.ts` validates stream identities; its run IDs and seeds, and divergence run IDs, are `WorkflowRunId` and `WorkflowSeed` brands.
 - `packages/runtime/core/src/replay/journal-stream.ts` captures journal events and checks their stream IDs. `workflow.ts` and `replay/replayer.ts` use that capture before resume, terminal reuse, replay or journal reads.
 - `packages/runtime/core/test/replay/stream-identity.test.ts` checks boxed and impostor strings, empty IDs, foreign start and terminal records, direct report construction and journal changes during replay and resume. Seed 614618 samples 100 special and Unicode stream names.
 
@@ -25,7 +25,7 @@ From the repository root with dependencies installed, run:
 bash scripts/checks/state-machine.sh .agents/skills/verify-replay-stream-identity
 ```
 
-The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations for offline runs. Java 11+, Python, Node and the repository dependencies are required. This separate command checks fifteen deliberately broken scratch implementations with the full skill, then reruns the restored code:
+The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM, and uses Z3 4.15.4. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline runs. Python, Node and the repository dependencies are required. This separate command checks twelve deliberately broken scratch implementations with the full skill, then reruns the restored code:
 
 ```sh
 python3 .agents/skills/verify-replay-stream-identity/mutations/full.py
