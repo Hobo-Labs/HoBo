@@ -39,8 +39,8 @@ on:
       - "packages/economics/dispatcher/**"
       - "scripts/checks/iac-models.ts"
       - "scripts/checks/durable-topic-model.ts"
-      - "scripts/lib/bounded-tlc.ts"
-      - "scripts/test/bounded-tlc.test.ts"
+      - "scripts/lib/model-check.mts"
+      - "scripts/test/model-check.test.ts"
       - "scripts/test/pricing-workflow-model-trigger.test.ts"
       - "docs/reference/provider-pricing-scorecard.md"
       - ".github/workflows/pricing-ci.yml"
@@ -63,8 +63,6 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      github: ubuntu-latest
 
   pricing-gate:
     name: "@hobo/economics-pricing affected gate"
@@ -147,9 +145,6 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   aws-emulator:
     name: Alchemy AWS simulator and budget routing
@@ -197,9 +192,6 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   pricing-models:
     name: Check bounded IaC budget, routing, grant and pricing models
@@ -210,33 +202,28 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          clean: false
+          submodules: recursive
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: "24"
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Download TLA+ tools
-        run: |
-          curl --fail --location --silent --show-error --retry 3 --max-time 60 \
-            --output "$RUNNER_TEMP/tla2tools.jar" \
-            https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+          clean: false
+      - uses: $/.github/actions/ci-runner-preflight
+      - name: Fetch pinned ts-autocode
+        run: pnpm run pins:fetch ts-autocode
+      - uses: $/.github/actions/pnpm-store
+      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
       - name: Test model checker process bounds
-        run: node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
-      - name: Verify tool digest and check models
-        env:
-          HOBO_TLA_TOOLS: ${{ runner.temp }}/tla2tools.jar
-          JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
+        run: node --experimental-strip-types --test scripts/test/model-check.test.ts
+      - name: Check models
         run: |
           node --experimental-strip-types scripts/checks/iac-models.ts
           node --experimental-strip-types packages/economics/broker/model/check-catalog-pricing.mts
+          node --experimental-strip-types packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts

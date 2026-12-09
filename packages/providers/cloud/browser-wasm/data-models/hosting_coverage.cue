@@ -22,8 +22,8 @@ import "list"
 }
 
 #HostingCoverage: {
-	contract:           "hobo.provider-hosting-coverage/v1"
-	providerId:         "browser-wasm"
+	contract:   "hobo.provider-hosting-coverage/v1"
+	providerId: "browser-wasm"
 	resolvedProductIds: [#CoverageProductId, ...#CoverageProductId] & list.UniqueItems()
 	unresolved: [...#UnresolvedHostingProduct]
 	traffic: #TrafficCoverage

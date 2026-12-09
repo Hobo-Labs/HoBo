@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { create, toJson } from "@bufbuild/protobuf";
 import {
 	catalogHashOf,
 	EffectiveIntervalSchema,
@@ -9,15 +9,21 @@ import {
 	parseDecimal,
 	TierSchema,
 } from "@hobo/economics-pricing";
-import type {
-	BillableDefinition,
-	BillingPlan,
-	BillingProduct,
-	Charge,
-	MeteredCharge,
-	TierList,
+import {
+	type BillableDefinition,
+	type BillingPlan,
+	type BillingProduct,
+	type Charge,
+	type MeteredCharge,
+	ProviderManifestSchema,
+	type TierList,
 } from "./_generated/provider_manifest_pb.js";
-import { type ParsedProviderManifest, perUnitPrice } from "./parse.js";
+import {
+	type ManifestIssue,
+	type ParsedProviderManifest,
+	parseProviderManifestJson,
+	perUnitPrice,
+} from "./parse.js";
 
 export type UnratedPlan = {
 	readonly productId: string;
@@ -53,7 +59,17 @@ export type BillingLowering = {
 export type PricingSupport =
 	| {
 			readonly status: "unavailable";
-			readonly reason: "NO_PRICING_MODEL" | "NO_RATEABLE_PLANS";
+			readonly reason:
+				| "NO_PRICING_MODEL"
+				| "NO_RATEABLE_PLANS"
+				| "INVALID_MANIFEST";
+			readonly rated: readonly RatedPlan[];
+			readonly unrated: readonly UnratedPlan[];
+	  }
+	| {
+			readonly status: "unavailable";
+			readonly reason: "INVALID_MANIFEST";
+			readonly issues: readonly ManifestIssue[];
 			readonly rated: readonly RatedPlan[];
 			readonly unrated: readonly UnratedPlan[];
 	  }
@@ -66,7 +82,19 @@ export type PricingSupport =
 export function describePricingSupport(
 	manifest: ParsedProviderManifest,
 ): PricingSupport {
-	const lowered = toPricingCatalog(manifest);
+	let lowered: BillingLowering | undefined;
+	try {
+		lowered = toPricingCatalog(manifest);
+	} catch (error) {
+		if (!(error instanceof InvalidPricingManifestError)) throw error;
+		return {
+			status: "unavailable",
+			reason: "INVALID_MANIFEST",
+			issues: error.issues,
+			rated: [],
+			unrated: [],
+		};
+	}
 	if (lowered === undefined)
 		return {
 			status: "unavailable",
@@ -86,6 +114,17 @@ export function describePricingSupport(
 		rated: lowered.rated,
 		unrated: lowered.unrated,
 	};
+}
+
+export class InvalidPricingManifestError extends Error {
+	readonly issues: readonly ManifestIssue[];
+	constructor(issues: readonly ManifestIssue[]) {
+		super("provider manifest is no longer valid for pricing");
+		this.name = "InvalidPricingManifestError";
+		this.issues = Object.freeze(
+			issues.map((issue) => Object.freeze({ ...issue })),
+		);
+	}
 }
 
 export function pricingProductRef(
@@ -225,8 +264,19 @@ function externalCharge(plan: BillingPlan): Charge | undefined {
 export function toPricingCatalog(
 	manifest: ParsedProviderManifest,
 ): BillingLowering | undefined {
-	const billing = manifest.billing;
-	const providerId = manifest.provider?.id;
+	let checked: ReturnType<typeof parseProviderManifestJson>;
+	try {
+		checked = parseProviderManifestJson(
+			toJson(ProviderManifestSchema, manifest),
+		);
+	} catch {
+		throw new InvalidPricingManifestError([
+			{ path: "", message: "manifest could not be serialized" },
+		]);
+	}
+	if (!checked.ok) throw new InvalidPricingManifestError(checked.issues);
+	const billing = checked.manifest.billing;
+	const providerId = checked.manifest.provider?.id;
 	if (billing === undefined || providerId === undefined) return undefined;
 
 	const billables = new Map(
