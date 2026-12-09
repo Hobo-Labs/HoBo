@@ -12,15 +12,32 @@ import {
 } from "@hobo/ci";
 import { z } from "zod";
 import { runnerDownloadFor } from "../bootstrap.js";
-import { type GithubTransport, getJob } from "../github.js";
+import {
+	type GithubTransport,
+	getJob,
+	listRunWorkflowJobs,
+} from "../github.js";
 import { heldRoutingOptions } from "../held-routing.js";
+import { runnerCustody } from "../job-runner-custody.js";
 import type { HostedRelayStore, IsolatedRunnerHost } from "../hosted-relay.js";
 import { isIsolatedContainerOffer } from "../isolated-backend.js";
 import {
 	type JobPickupMetadataCache,
 	jobPickupMetadataKey,
 } from "../job-pickup.js";
-import { RUNNER_LABEL, type RunnerLabel } from "../runner-labels.js";
+import {
+	clearJitEmptyExit,
+	type JitEmptyExitState,
+	jitEmptyExitKey,
+	jitEmptyExitLaunchBlocked,
+	recordJitEmptyExit,
+} from "../jit-empty-exit-backoff.js";
+import { correlateRunnerOnRun } from "../jit-runner-correlation.js";
+import {
+	jitRunnerRegistrationLabels,
+	RUNNER_LABEL,
+	type RunnerLabel,
+} from "../runner-labels.js";
 import {
 	containerResourceWeightsForRank,
 	type DockerDriver,
@@ -51,9 +68,41 @@ const WORK_TARGET = "/opt/actions-runner/_hobo_work";
 /** Written when the one-job JIT runner exits; the container itself keeps running. */
 // public-contract: in-container marker path the start script writes and reconcile probes.
 export const RUNNER_EXITED_PATH = "/tmp/hobo-ci-runner-exited";
+export const RUNNER_EXIT_CODE_PATH = "/tmp/hobo-ci-runner-exit-code";
+export const RUNNER_EXIT_SUMMARY_PATH = "/tmp/hobo-ci-runner-exit-summary";
 
 /** Start the runner with its JIT config delivered over stdin to a 0600 file
  * and handed to the runner via env, so the credential never appears in argv. */
+async function readRunnerExitEvidence(
+	docker: DockerDriver,
+	name: string,
+	containerId: string,
+): Promise<Readonly<{ runShExit?: number; summary?: string }>> {
+	type RunnerExitEvidence = { runShExit?: number; summary?: string };
+	const evidence: RunnerExitEvidence = {};
+	if (docker.readContainerFile) {
+		const codeText = await docker.readContainerFile(
+			name,
+			containerId,
+			RUNNER_EXIT_CODE_PATH,
+			16,
+		);
+		if (codeText !== undefined) {
+			const parsed = Number.parseInt(codeText.trim(), 10);
+			if (Number.isFinite(parsed)) evidence.runShExit = parsed;
+		}
+		const summary = await docker.readContainerFile(
+			name,
+			containerId,
+			RUNNER_EXIT_SUMMARY_PATH,
+			2048,
+		);
+		if (summary !== undefined && summary.trim() !== "")
+			evidence.summary = summary.trim();
+	}
+	return evidence;
+}
+
 export async function startRunner(
 	docker: DockerDriver,
 	name: string,
@@ -85,7 +134,19 @@ fi
 ACTIONS_RUNNER_INPUT_JITCONFIG="$(cat ${JIT_PATH})"
 rm -f ${JIT_PATH}
 export ACTIONS_RUNNER_INPUT_JITCONFIG
-./run.sh || true
+RUNNER_EXIT=0
+./run.sh || RUNNER_EXIT=$?
+printf '%s\\n' "$RUNNER_EXIT" > ${RUNNER_EXIT_CODE_PATH}
+{
+  echo "run_sh_exit=$RUNNER_EXIT"
+  for d in /opt/actions-runner/_diag ./_diag; do
+    if [ -d "$d" ]; then
+      echo "diag_dir=$d"
+      tail -n 8 "$d"/Runner_*.log 2>/dev/null || true
+      break
+    fi
+  done
+} > ${RUNNER_EXIT_SUMMARY_PATH} 2>&1 || true
 : > ${RUNNER_EXITED_PATH}`,
 	]);
 	if (prep.exitCode !== 0) throw new Error("runner start failed");
@@ -96,16 +157,21 @@ const jitResponse = z.object({
 	runner: z.object({ id: z.number().int().positive() }),
 });
 
-function requeueJob(lease: {
-	jobId: number;
-	originalRunId: number;
-	runAttempt: number;
-	repositoryId: number;
-	installationId: number;
-	repository: string;
-	memoryClass: string;
-	memoryMb: number;
-}) {
+function requeueJob(
+	lease: {
+		jobId: number;
+		originalRunId: number;
+		runAttempt: number;
+		repositoryId: number;
+		installationId: number;
+		repository: string;
+		memoryClass: string;
+		memoryMb: number;
+	},
+	jobLabels?: readonly string[],
+) {
+	const labels =
+		jobLabels && jobLabels.length > 0 ? [...jobLabels] : [RUNNER_LABEL];
 	return create(JobSchema, {
 		id: lease.jobId,
 		runId: lease.originalRunId,
@@ -115,7 +181,7 @@ function requeueJob(lease: {
 		repository: lease.repository,
 		memoryClass: lease.memoryClass,
 		memoryMb: lease.memoryMb,
-		labels: ["hobo"],
+		labels,
 		action: "queued",
 		isolatedRequired: true,
 	});
@@ -212,11 +278,28 @@ type WarmContainer = Readonly<{
 	selection: JobImage;
 	mirrorPath: string;
 }>;
+type JitEmptyExitLogFields = {
+	jobId: number;
+	runId: number;
+	runAttempt: number;
+	repository: string;
+	runnerName: string;
+	emptyExitCount: number;
+	nextLaunchMs: number;
+	githubStatus: string;
+	githubRunnerName: string;
+	jobLabels: string;
+	runShExit?: number;
+	runnerDiagTail?: string;
+};
+
 type JobPickupLogFields = {
 	jobId: number;
 	runId: number;
 	runEvent?: string;
 	label?: string;
+	jitLabels?: string;
+	jobLabels?: string;
 	jobCreatedAt?: string;
 	admittedAt?: string;
 	containerStartedAt?: string;
@@ -243,6 +326,8 @@ export function createIsolatedContainerController(options: {
 		activeLeases: readonly Lease[],
 	) => Promise<ReadonlySet<string>>;
 	jobPickupMetadata?: Readonly<JobPickupMetadataCache>;
+	/** @internal Test-only shared empty-exit backoff state. */
+	jitEmptyExitLoops?: Map<string, JitEmptyExitState>;
 	/** Host bare mirror mounted read-only at the same path the job-side probe uses. */
 	gitMirror?: {
 		pathFor(repository: string): string | undefined;
@@ -261,6 +346,10 @@ export function createIsolatedContainerController(options: {
 			| "hobo_ci_job_pickup"
 			| "hobo_ci_launch_failed"
 			| "hobo_ci_launch_parked"
+			| "hobo_ci_launch_yielded_foreign_runner"
+			| "hobo_ci_jit_empty_exit"
+			| "hobo_ci_jit_empty_exit_backoff"
+			| "hobo_ci_jit_runner_served_other_job"
 			| "hobo_ci_work_dir_retired"
 			| "hobo_ci_work_dir_removed"
 			| "hobo_ci_work_dir_remove_failed"
@@ -670,6 +759,14 @@ export function createIsolatedContainerController(options: {
 		parkedAtMs?: number;
 	};
 	const launchLoops = new Map<string, LaunchLoopState>();
+	const emptyExitLoops =
+		options.jitEmptyExitLoops ?? new Map<string, JitEmptyExitState>();
+	const pendingExitEvidence = new Map<
+		string,
+		Awaited<ReturnType<typeof readRunnerExitEvidence>>
+	>();
+	/** Backoff recorded at exit-marker so settle/stop cannot release a slot first. */
+	const eagerEmptyExitBackoff = new Set<string>();
 	const launchKey = (repositoryId: number, jobId: number, runAttempt: number) =>
 		`${repositoryId}:${jobId}:${runAttempt}`;
 	const logLaunch = (
@@ -885,8 +982,89 @@ export function createIsolatedContainerController(options: {
 			lease.repository,
 			lease.jobId,
 		);
-		// GitHub can assign a different job sharing the runner label.
-		const unmet = original.status === "queued" ? requeueJob(lease) : undefined;
+		const custody = runnerCustody(original.runner_name);
+		const emptyKey = jitEmptyExitKey(
+			lease.repositoryId,
+			lease.jobId,
+			lease.runAttempt,
+		);
+		if (original.status !== "queued") clearJitEmptyExit(emptyExitLoops, emptyKey);
+		// Fleet mesh: another `hobo` runner may hold the job; withdraw instead of re-admitting.
+		// Empty JIT exit: job still queued on GitHub — withdraw local demand; poll re-ingest later.
+		const emptyJitExit =
+			original.status === "queued" && custody !== "foreign";
+		const unmet: ReturnType<typeof requeueJob> | undefined = undefined;
+		if (original.status === "queued" && custody === "foreign") {
+			await options.store.withdrawQueuedJob?.(
+				requeueJob(lease, original.labels),
+				observedAt,
+			);
+			clearJitEmptyExit(emptyExitLoops, emptyKey);
+		} else if (emptyJitExit) {
+			await options.store.withdrawQueuedJob?.(
+				requeueJob(lease, original.labels),
+				observedAt,
+				undefined,
+				lease.id,
+			);
+			let penalizeBackoff = true;
+			if (lease.runnerId > 0 || lease.runnerName) {
+				try {
+					const runJobs = await listRunWorkflowJobs(
+						options.github,
+						lease.installationId,
+						lease.repository,
+						lease.originalRunId,
+					);
+					const correlation = correlateRunnerOnRun(
+						runJobs,
+						lease.jobId,
+						lease.runnerName,
+						lease.runnerId,
+					);
+					if (correlation.kind === "served-other") {
+						penalizeBackoff = false;
+						clearJitEmptyExit(emptyExitLoops, emptyKey);
+						options.log?.("hobo_ci_jit_runner_served_other_job", {
+							reservedJobId: lease.jobId,
+							servedJobId: correlation.jobId,
+							servedStatus: correlation.status,
+							runId: lease.originalRunId,
+							runAttempt: lease.runAttempt,
+							runnerName: lease.runnerName,
+							runnerId: lease.runnerId,
+						});
+					}
+				} catch {
+					/* correlation is best-effort; empty-exit backoff stays conservative */
+				}
+			}
+			const evidence = pendingExitEvidence.get(lease.id) ?? {};
+			pendingExitEvidence.delete(lease.id);
+			eagerEmptyExitBackoff.delete(lease.id);
+			if (penalizeBackoff) {
+				const empty =
+					emptyExitLoops.get(emptyKey) ??
+					recordJitEmptyExit(emptyExitLoops, emptyKey, observedMs);
+				const emptyExitLog: JitEmptyExitLogFields = {
+					jobId: lease.jobId,
+					runId: lease.originalRunId,
+					runAttempt: lease.runAttempt,
+					repository: lease.repository,
+					runnerName: lease.runnerName,
+					emptyExitCount: empty.count,
+					nextLaunchMs: empty.nextLaunchMs,
+					githubStatus: original.status,
+					githubRunnerName: original.runner_name ?? "",
+					jobLabels: original.labels.join(","),
+				};
+				if (evidence.runShExit !== undefined)
+					emptyExitLog.runShExit = evidence.runShExit;
+				if (evidence.summary !== undefined)
+					emptyExitLog.runnerDiagTail = evidence.summary;
+				options.log?.("hobo_ci_jit_empty_exit", emptyExitLog);
+			}
+		}
 		await options.store.settle(
 			lease.id,
 			0,
@@ -900,6 +1078,27 @@ export function createIsolatedContainerController(options: {
 	const host: IsolatedRunnerHost = {
 		async isLaunchParked(job: Job) {
 			const key = launchKey(job.repositoryId, job.id, job.runAttempt);
+			const emptyKey = jitEmptyExitKey(
+				job.repositoryId,
+				job.id,
+				job.runAttempt,
+			);
+			const emptyBlocked = jitEmptyExitLaunchBlocked(
+				emptyExitLoops,
+				emptyKey,
+				Date.parse(now()),
+			);
+			if (emptyBlocked) {
+				options.log?.("hobo_ci_jit_empty_exit_backoff", {
+					jobId: job.id,
+					runId: job.runId,
+					runAttempt: job.runAttempt,
+					emptyExitCount: emptyBlocked.count,
+					nextLaunchMs: emptyBlocked.nextLaunchMs,
+					waitMs: emptyBlocked.nextLaunchMs - Date.parse(now()),
+				});
+				return true;
+			}
 			const state = launchLoops.get(key);
 			if (state?.parkedAtMs === undefined) return false;
 			if (Date.parse(now()) - state.parkedAtMs >= launchParkMs) {
@@ -932,6 +1131,27 @@ export function createIsolatedContainerController(options: {
 				const weights = containerResourceWeightsForRank(rank);
 				const initial = await options.store.get(id);
 				if (initial?.state !== "reserved") return;
+				const emptyBlocked = jitEmptyExitLaunchBlocked(
+					emptyExitLoops,
+					jitEmptyExitKey(
+						initial.repositoryId,
+						initial.jobId,
+						initial.runAttempt,
+					),
+					Date.parse(now()),
+				);
+				if (emptyBlocked) {
+					options.log?.("hobo_ci_jit_empty_exit_backoff", {
+						jobId: initial.jobId,
+						runId: initial.originalRunId,
+						runAttempt: initial.runAttempt,
+						emptyExitCount: emptyBlocked.count,
+						nextLaunchMs: emptyBlocked.nextLaunchMs,
+						waitMs: emptyBlocked.nextLaunchMs - Date.parse(now()),
+						stage: "launch",
+					});
+					return;
+				}
 				// Slot full: leave the lease reserved; the next relay tick retries it.
 				if ((await liveContainers(id)) >= slots) return;
 				let auth: Awaited<ReturnType<typeof authorize>>;
@@ -1080,9 +1300,84 @@ export function createIsolatedContainerController(options: {
 					);
 					if (!claiming)
 						throw new Error("reservation changed before runner registration");
+					let githubJob: Awaited<ReturnType<typeof getJob>> | undefined;
+					try {
+						githubJob = await getJob(
+							options.github,
+							claiming.installationId,
+							claiming.repository,
+							claiming.actualJobId > 0
+								? claiming.actualJobId
+								: claiming.jobId,
+						);
+					} catch {
+						/* registration may still fail closed into uncertain */
+					}
+					const custody = runnerCustody(githubJob?.runner_name);
+					if (
+						githubJob &&
+						(custody === "foreign" ||
+							(githubJob.status === "in_progress" &&
+								githubJob.runner_name &&
+								githubJob.runner_name !== claiming.runnerName))
+					) {
+						options.log?.("hobo_ci_launch_yielded_foreign_runner", {
+							jobId: claiming.jobId,
+							runId: claiming.originalRunId,
+							runnerName: githubJob.runner_name ?? "",
+							status: githubJob.status,
+						});
+						try {
+							await options.docker.stop(name, containerId);
+							await options.docker.remove(name, containerId);
+						} catch {
+							/* recovery tick retries */
+						}
+						await options.store.withdrawQueuedJob?.(
+							requeueJob(claiming),
+							now(),
+							auth.revision,
+						);
+						await options.store.transition(
+							id,
+							["claiming"],
+							(entry) => {
+								entry.state = "cancelled";
+							},
+							"ci.LeaseCancelled",
+							now(),
+							auth.revision,
+						);
+						launchLoops.delete(
+							launchKey(
+								claiming.repositoryId,
+								claiming.jobId,
+								claiming.runAttempt,
+							),
+						);
+						return;
+					}
 					stage = "jit";
 					assertQueueDeadline(planned, now());
 					registrationAttempted = true;
+					let jobLabels = githubJob?.labels;
+					if (!jobLabels?.length) {
+						try {
+							jobLabels = (
+								await getJob(
+									options.github,
+									claiming.installationId,
+									claiming.repository,
+									claiming.actualJobId > 0
+										? claiming.actualJobId
+										: claiming.jobId,
+								)
+							).labels;
+						} catch {
+							/* best effort */
+						}
+					}
+					const jitLabels = jitRunnerRegistrationLabels(jobLabels, label);
 					const response = await options.github.request(
 						created.installationId,
 						`/repos/${created.repository}/actions/runners/generate-jitconfig`,
@@ -1090,7 +1385,7 @@ export function createIsolatedContainerController(options: {
 						JSON.stringify({
 							name: created.runnerName,
 							runner_group_id: auth.connection.runnerGroupId,
-							labels: [label],
+							labels: jitLabels,
 							work_folder: "_hobo_work",
 						}),
 					);
@@ -1143,6 +1438,8 @@ export function createIsolatedContainerController(options: {
 					);
 					if (metadata?.event !== undefined) fields.runEvent = metadata.event;
 					fields.label = label;
+					fields.jitLabels = jitLabels.join(",");
+					fields.jobLabels = (jobLabels ?? []).join(",");
 					if (metadata?.jobCreatedAt !== undefined)
 						fields.jobCreatedAt = metadata.jobCreatedAt;
 					fields.admittedAt = registered.createdAt;
@@ -1344,7 +1641,7 @@ export function createIsolatedContainerController(options: {
 				}
 			}
 			let stop = forceStop === true || hasIsolatedStopIntent(lease);
-			if (!stop && lease.state === "running" && running) {
+			if (!stop && lease.state === "running") {
 				// The runner takes one job and exits, so its marker frees the slot on this
 				// tick instead of after GitHub reports the job (a poll interval later). A
 				// runner that died without a job lands here too; settle requeues its job.
@@ -1357,10 +1654,32 @@ export function createIsolatedContainerController(options: {
 							RUNNER_EXITED_PATH,
 						)) === true;
 				} catch {
-					// Same as a failed inspect: not proof of anything, retry next tick.
+					if (running) return;
 				}
-				if (!exited) return;
-				stop = true;
+				if (exited) {
+					const emptyKey = jitEmptyExitKey(
+						lease.repositoryId,
+						lease.jobId,
+						lease.runAttempt,
+					);
+					if (!eagerEmptyExitBackoff.has(lease.id)) {
+						recordJitEmptyExit(
+							emptyExitLoops,
+							emptyKey,
+							Date.parse(now()),
+						);
+						eagerEmptyExitBackoff.add(lease.id);
+					}
+					pendingExitEvidence.set(
+						lease.id,
+						await readRunnerExitEvidence(
+							options.docker,
+							lease.sandboxName,
+							lease.sandboxSessionId,
+						),
+					);
+					stop = true;
+				} else if (running) return;
 			}
 			if (running && stop) await measureMemoryPeak(lease);
 			const deadWhileRunning = !stop && lease.state === "running" && !running;

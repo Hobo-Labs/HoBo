@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AdmissionOrder } from "../admission-order.js";
 import type { GithubTransport } from "../github.js";
 import type { JobDurations } from "../job-durations.js";
+import { runnerCustody } from "../job-runner-custody.js";
 import { servedRunnerLabel } from "../runner-labels.js";
 import type { PollIngestCoalesce } from "./poll-ingest-coalesce.js";
 
@@ -319,12 +320,17 @@ export function createGithubJobPoller(options: GithubJobPollerOptions) {
 						// Assignment is only useful once GitHub names the runner.
 						if (status.data !== "queued" && !job.runner_name) continue;
 						summary.hoboJobs++;
+						const queuedSinceMs =
+							job.created_at !== undefined
+								? Date.parse(job.created_at)
+								: undefined;
 						if (
 							status.data === "queued" &&
 							options.ingestCoalesce?.shouldSkip(
 								connection.repositoryId,
 								job.id,
 								job.run_attempt,
+								queuedSinceMs,
 							)
 						) {
 							summary.waiting.push({
@@ -357,9 +363,10 @@ export function createGithubJobPoller(options: GithubJobPollerOptions) {
 						// The runner name is part of the body, so it is part of the id: a job
 						// GitHub reassigns to another runner is a new observation, not a
 						// conflicting replay of the old one.
-						const runnerKey = job.runner_name
-							? `-${createHash("sha256").update(job.runner_name).digest("hex").slice(0, 12)}`
-							: "";
+						const runnerKey =
+							runnerCustody(job.runner_name) === "foreign"
+								? `-${createHash("sha256").update(job.runner_name ?? "").digest("hex").slice(0, 12)}`
+								: "";
 						let result: Awaited<ReturnType<typeof options.ingest>>;
 						try {
 							result = await options.ingest({
