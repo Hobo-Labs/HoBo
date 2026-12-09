@@ -1573,6 +1573,96 @@ describe("release required gate", () => {
 		});
 	});
 
+	it("prepares the release shard once and shares its successful SDK build across live checks", () => {
+		withDirectory("hobo-release-sdk-", (directory) => {
+			const log = join(directory, "commands");
+			stub(
+				directory,
+				"git",
+				'if [ "$1" = rev-parse ]; then echo 0123456789; fi',
+			);
+			stub(directory, "docker", 'test -e "$COMMAND_LOG.cli"');
+			stub(
+				directory,
+				"node",
+				`if [[ "$1" == -e ]]; then
+  if [[ "$#" == 5 ]]; then echo 'hobo-cli hobo-mcp'; else echo manual; fi
+  exit 0
+fi
+case "$2" in
+  scripts/release/release-oci-affected.mts) echo '["hobo-wasm-toolchain", "hobo-cli", "hobo-mcp"]' ;;
+  scripts/release/build-release-oci-image.mts)
+    if [[ "$3" == --prepare-host ]]; then
+      echo prepare >>"$COMMAND_LOG"
+      if [[ "$SCENARIO" == prepare-fails ]]; then exit 3; fi
+      touch "$COMMAND_LOG.prepared"
+      exit 0
+    fi
+    if [[ "$4" == --keep-candidate ]]; then
+      [[ "$5" == --host-prepared && -e "$COMMAND_LOG.prepared" ]] || exit 4
+    fi
+    echo "build $3 $4" >>"$COMMAND_LOG"
+    if [[ "$3 $4" == 'hobo-sdk --keep-candidate' && "$FAIL_FIRST" == yes && ! -e "$COMMAND_LOG.retried" ]]; then
+      touch "$COMMAND_LOG.retried"
+      exit 1
+    fi
+    if [[ "$3 $4" == 'hobo-cli --keep-candidate' ]]; then touch "$COMMAND_LOG.cli"; fi
+    if [[ "$3 $4" == 'hobo-cli --cleanup-only' ]]; then rm -f "$COMMAND_LOG.cli"; fi
+    ;;
+esac`,
+			);
+			stub(
+				directory,
+				"pnpm",
+				'echo "test $HOBO_RELEASE_OCI_IMAGE_ID" >>"$COMMAND_LOG"',
+			);
+			for (const scenario of ["success", "sdk-fails", "prepare-fails"]) {
+				const failFirst = scenario === "sdk-fails";
+				writeFileSync(log, "");
+				const result = spawnSync("bash", [laneFile("release-contract.sh")], {
+					encoding: "utf8",
+					env: {
+						...process.env,
+						PATH: `${directory}:${process.env.PATH ?? ""}`,
+						LANE_TMP: directory,
+						LANE_SHARD: "1",
+						LANE_SHARDS: "2",
+						ROUTE_ATTESTED: "false",
+						COMMAND_LOG: log,
+						FAIL_FIRST: failFirst ? "yes" : "no",
+						SCENARIO: scenario,
+					},
+				});
+				assert.equal(
+					result.status,
+					scenario === "prepare-fails" ? 3 : failFirst ? 1 : 0,
+					result.stderr,
+				);
+				const commands = readFileSync(log, "utf8").trim().split("\n");
+				if (scenario === "prepare-fails") {
+					assert.deepEqual(
+						commands.filter((line) => !line.endsWith("--cleanup-only")),
+						["prepare"],
+					);
+					continue;
+				}
+				assert.deepEqual(
+					commands.filter((line) => !line.endsWith("--cleanup-only")),
+					[
+						"prepare",
+						"build hobo-sdk --keep-candidate",
+						...(failFirst ? ["build hobo-sdk --keep-candidate"] : []),
+						"build hobo-cli --keep-candidate",
+						...(failFirst ? [] : ["test hobo-cli"]),
+						"build hobo-mcp --keep-candidate",
+						"test hobo-mcp",
+					],
+				);
+				assert.equal(commands.at(-1), "build hobo-sdk --cleanup-only");
+			}
+		});
+	});
+
 	it("rejects a fully skipped release run even for a draft", () => {
 		const run = (
 			event: string,

@@ -5,7 +5,8 @@ CONSTANTS VerifyIdentity, RequireSuccess, UseEligible
 VARIABLES taskCache, checkpoints
 vars == <<taskCache, checkpoints>>
 
-Units == {"scripts-shard", "workspace-shard", "verification-shard", "merge-gate-task"}
+Units == {"scripts-shard", "workspace-shard", "verification-shard",
+          "release-integration-shard", "merge-gate-task"}
 Shared == Units \ {"merge-gate-task"}
 Records == {"missing", "hit", "different-input", "failed", "untrusted", "partial"}
 
