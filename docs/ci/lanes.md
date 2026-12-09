@@ -99,6 +99,11 @@ using the pinned runtime or carrier base. The SDK, CLI and MCP use a dedicated
 shard so the build can reuse their prerequisite candidates. The runner-image
 lane controls when the CI worker image itself needs verification.
 
+The pricing lane runs the composed Rivet test separately. The remaining Rivet
+tests share the Turbo prerequisites and type checks before running in up to
+three duration-balanced Vitest processes. Each process keeps one Vitest worker
+and its own temporary state directory.
+
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
 
