@@ -21,7 +21,11 @@ import {
 	createCiSharedBudgetHooks,
 } from "../src/shared-budget.js";
 import { SqliteCiStore } from "../src/sqlite-store.js";
-import { LeaseStore, leaseFinancialIdentity } from "../src/store.js";
+import {
+	type LeaseProgress,
+	LeaseStore,
+	leaseFinancialIdentity,
+} from "../src/store.js";
 import {
 	createBudgetStoreFixture,
 	NOW,
@@ -32,80 +36,9 @@ const start = "2026-10-30T12:00:00Z";
 const later = "2026-10-30T12:00:06Z";
 const until = "2026-10-30T14:00:00Z";
 const law = "execution progress preserves the approved reservation";
-const edits = {
-	"phase only": (_lease: Lease) => {},
-	"stale phase": (_lease: Lease) => {},
-	"replace payer": (lease: Lease) => {
-		lease.providerAccountId = "another-team";
-	},
-	"replace runner": (lease: Lease) => {
-		lease.runsOn = "unfunded-runner";
-	},
-	"change paid reservation": (lease: Lease) => {
-		lease.reservedPaidMicros += 10;
-	},
-	"change credit minutes": (lease: Lease) => {
-		lease.reservedFreeMinutes++;
-	},
-	"extend expiry": (lease: Lease) => {
-		lease.freeValidUntil = "2026-11-05T00:00:00Z";
-	},
-	"change host price": (lease: Lease) => {
-		lease.priceMicrosPerMinute++;
-	},
-	"change Sandbox rate": (lease: Lease) => {
-		if (!lease.sandboxPricing) throw new Error("missing reserved rate card");
-		lease.sandboxPricing.proxyFixedMicros++;
-	},
-	"remove rate card": (lease: Lease) => {
-		delete lease.sandboxPricing;
-	},
-	"post a consumed allowance": (lease: Lease) => {
-		lease.sandboxUsedAllowance = create(SandboxAllowanceSchema, {
-			creations: 1,
-		});
-	},
-	"change Sandbox allowance": (lease: Lease) => {
-		if (!lease.sandboxReservedAllowance)
-			throw new Error("missing reserved credit");
-		lease.sandboxReservedAllowance.creations++;
-	},
-	"discard reserved allowance": (lease: Lease) => {
-		delete lease.sandboxReservedAllowance;
-	},
-	"add Sandbox allowance": (lease: Lease) => {
-		lease.sandboxReservedAllowance = create(SandboxAllowanceSchema, {
-			creations: 1,
-		});
-	},
-};
-type Edit = keyof typeof edits;
-const common: Edit[] = [
-	"phase only",
-	"stale phase",
-	"replace payer",
-	"replace runner",
-	"change paid reservation",
-	"change credit minutes",
-	"extend expiry",
-	"change host price",
-];
-const histories = [
-	...([...common, "add Sandbox allowance"] as const).map((edit) => ({
-		sandbox: false,
-		edit,
-	})),
-	...(
-		[
-			...common,
-			"change Sandbox rate",
-			"remove rate card",
-			"change Sandbox allowance",
-			"discard reserved allowance",
-			"post a consumed allowance",
-		] as const
-	).map((edit) => ({ sandbox: true, edit })),
-];
+const histories = (["phase only", "stale phase"] as const).flatMap((edit) =>
+	[false, true].map((sandbox) => ({ sandbox, edit })),
+);
 
 function fundedAccount(sandbox: boolean) {
 	return create(AccountSchema, {
@@ -159,22 +92,18 @@ oracleProperty({
 	],
 	law: {
 		statement:
-			"Dispatch advances a reservation from its expected phase exactly once and records the first dispatch time. Its payer, approved price, held capacity and included credits stay as admitted. A rejected edit leaves no event or changed lease after replay.",
+			"Dispatch advances a reservation from its expected phase exactly once and records the first dispatch time. A stale phase leaves no event or changed lease after replay.",
 		authority:
 			"packages/ci/data-models/README.md, Shared CI contracts; packages/ci/README.md, Sandbox composite reservation and Event cursor",
 		limits:
-			"A real local SQLite reservation on GitHub or Vercel, with an in-place edit, removal, or addition of financial fields on its progress callback.",
+			"A real local SQLite reservation on GitHub or Vercel, advanced by a phase-only progress callback. Financial edits on that callback do not compile (test/lease-progress.type-tests.ts).",
 	},
 	histories,
 	label: ({ sandbox, edit }) => `${sandbox ? "Sandbox" : "GitHub"}: ${edit}`,
 	model({ edit }) {
 		const allowed = edit === "phase only";
 		return {
-			outcome: allowed
-				? "applied"
-				: edit === "stale phase"
-					? "stale"
-					: "immutable",
+			outcome: allowed ? "applied" : "stale",
 			events: Number(allowed),
 			returned: true,
 			immediate: true,
@@ -215,28 +144,16 @@ oracleProperty({
 				expected.dispatchingAt = later;
 			}
 			const event = "ci.DispatchRequested";
-			let returned: Lease | undefined;
-			let outcome = "stale";
-			try {
-				returned = store.transition(
-					held.id,
-					[edit === "stale phase" ? "running" : "reserved"],
-					(lease) => {
-						lease.state = "dispatching";
-						edits[edit](lease);
-					},
-					event,
-					later,
-				);
-				if (returned) outcome = "applied";
-			} catch (error) {
-				if (
-					!(error instanceof Error) ||
-					error.message !== "lease financial identity is immutable"
-				)
-					throw error;
-				outcome = "immutable";
-			}
+			const returned = store.transition(
+				held.id,
+				[edit === "stale phase" ? "running" : "reserved"],
+				(lease) => {
+					lease.state = "dispatching";
+				},
+				event,
+				later,
+			);
+			const outcome = returned ? "applied" : "stale";
 			const matches = (lease: Lease | undefined) =>
 				!!lease && equals(LeaseSchema, lease, expected);
 			const immediate = matches(store.get(held.id));
@@ -265,9 +182,9 @@ oracleProperty({
 	},
 	calibrations: [
 		{
-			name: "dispatch rewrites an approved host price",
+			name: "a stale dispatch applies",
 			law,
-			history: { enumerated: 7 },
+			history: { enumerated: 2 },
 			corrupt: (trace) =>
 				trace.map((entry) => ({
 					...entry,
@@ -432,30 +349,13 @@ oracleProperty({
 
 const settlementLaw = "a progress event cannot revise settled usage";
 const receiptEdits = {
-	"record provider metadata": (lease: Lease) => {
+	"record provider metadata": (lease: LeaseProgress) => {
 		lease.runnerDeletionConfirmed = true;
 	},
-	"erase invoiced micros": (lease: Lease) => {
-		lease.paidMicros = 0;
-	},
-	"erase billed duration": (lease: Lease) => {
-		lease.billedMinutes = 0;
-	},
-	"manufacture credit minutes": (lease: Lease) => {
-		lease.billedFreeMinutes++;
-	},
-	"manufacture consumed entitlement": (lease: Lease) => {
-		lease.sandboxUsedAllowance = create(SandboxAllowanceSchema, {
-			creations: 4,
-		});
-	},
-	"rewrite invoice time": (lease: Lease) => {
-		lease.settledAt = start;
-	},
-	"backdate usage before provider snapshot": (lease: Lease) => {
+	"backdate usage before provider snapshot": (lease: LeaseProgress) => {
 		lease.usageCompletedAt = start;
 	},
-	"reopen the invoiced reservation": (lease: Lease) => {
+	"reopen the invoiced reservation": (lease: LeaseProgress) => {
 		lease.state = "cancelled";
 	},
 };
@@ -468,11 +368,11 @@ oracleProperty({
 	],
 	law: {
 		statement:
-			"An ordinary progress update cannot erase, backdate, reopen or manufacture posted usage. A later job must still pay for capacity after the recorded charge; unrelated provider bookkeeping may complete.",
+			"An ordinary progress update cannot backdate or reopen posted usage. A later job must still pay for capacity after the recorded charge; unrelated provider bookkeeping may complete.",
 		authority:
 			"docs/design/shared-budget-policy.md, Admission and execution (steps 5–7); packages/ci/README.md, Apply routing and budgets",
 		limits:
-			"An account with a ten-microdollar budget and one GitHub offer. The first job costs ten micros and exhausts it. Each proposed update is made through the public lease callback and replayed before admitting a second job.",
+			"An account with a ten-microdollar budget and one GitHub offer. The first job costs ten micros and exhausts it. Each proposed update is made through the public lease callback and replayed before admitting a second job. Edits to posted charges do not compile (test/lease-progress.type-tests.ts).",
 	},
 
 	histories: Object.keys(receiptEdits) as ReceiptEdit[],
@@ -555,9 +455,9 @@ oracleProperty({
 	},
 	calibrations: [
 		{
-			name: "erasing an invoice funds a second job",
+			name: "reopening an invoice funds a second job",
 			law: settlementLaw,
-			history: { enumerated: 1 },
+			history: { enumerated: 2 },
 			corrupt: (trace) =>
 				trace.map((e) => ({
 					...e,
