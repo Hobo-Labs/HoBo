@@ -178,6 +178,8 @@ jobs:
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-deadlines.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
       - name: Exercise scoped Cloudflare storage components in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts
+      - name: Exercise Cloudflare D1 queue mapping in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-component.test.ts
 
   relay-pricing-models:
     if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -214,6 +216,7 @@ jobs:
           node --experimental-strip-types packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
