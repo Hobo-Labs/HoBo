@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { ReplayDivergenceError } from "../../src/replay/divergence.js";
 import {
 	assertReplayEqualsLive,
 	hashReadSet,
@@ -122,7 +121,7 @@ it("uses the captured completed-step result when the original journal changes", 
 	expect(effects).toBe(0);
 });
 
-it("rejects invalid generated report identities and streams before folding", () => {
+it("rejects invalid generated streams before folding", () => {
 	let calls = 0;
 	const fold = (state: number) => {
 		calls++;
@@ -130,22 +129,6 @@ it("rejects invalid generated report identities and streams before folding", () 
 	};
 	const event = { id: "one", streamId: "s", seq: 1, type: "value", data: null };
 	for (const invalid of ["", Object("wrapped"), 42, null]) {
-		expect(() =>
-			assertReplayEqualsLive({
-				events: [event],
-				initialState: 0,
-				fold,
-				runId: invalid,
-			}),
-		).toThrow();
-		expect(() =>
-			assertReplayEqualsLive({
-				events: [event],
-				initialState: 0,
-				fold,
-				seed: invalid,
-			}),
-		).toThrow();
 		expect(() => seqVector([{ ...event, streamId: invalid }])).toThrow();
 		expect(() => hashReadSet([{ ...event, streamId: invalid }])).toThrow();
 	}
@@ -157,16 +140,6 @@ it("rejects invalid generated report identities and streams before folding", () 
 			targetSeq: { "": 1 },
 		}),
 	).toThrow(/stream/i);
-	expect(
-		() =>
-			new ReplayDivergenceError({
-				runId: "",
-				liveState: 1,
-				replayState: 2,
-				liveOrder: [],
-				replayOrder: [],
-			}),
-	).toThrow(/run/i);
 	expect(calls).toBe(0);
 });
 

@@ -100,6 +100,7 @@ export function killModelMutants(
 ): void {
 	const jar = process.env.TLA2TOOLS;
 	if (!jar) throw new Error("TLA2TOOLS must point to the checked TLC jar");
+	const verifiedBaselines = new Set<string>();
 	const scratch = mkdtempSync(path.join(os.tmpdir(), "hobo-model-mutants-"));
 	try {
 		for (const mutant of cases) {
@@ -112,7 +113,12 @@ export function killModelMutants(
 				"utf8",
 			);
 			writeFileSync(path.join(scratch, `${mutant.model}.tla`), source);
-			if (options.baseline) {
+			const baselineIdentity = JSON.stringify([
+				mutant.model,
+				source,
+				baselineConfig,
+			]);
+			if (options.baseline && !verifiedBaselines.has(baselineIdentity)) {
 				writeFileSync(path.join(scratch, "Baseline.cfg"), baselineConfig);
 				const baseline = tlc(
 					path.resolve(jar),
@@ -128,6 +134,7 @@ export function killModelMutants(
 					throw new Error(
 						`${mutant.label}: unmutated model failed\n${baseline.output}`,
 					);
+				verifiedBaselines.add(baselineIdentity);
 			}
 			writeFileSync(
 				path.join(scratch, `${mutant.model}.tla`),

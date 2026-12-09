@@ -4,11 +4,14 @@ set -euo pipefail
 SHARD="${LANE_SHARD:?LANE_SHARD is required}"
 SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
 
-STATE_MACHINE_SKILLS_OUT="$(mktemp)"
-export STATE_MACHINE_SKILLS_OUT
-bash "$(dirname "${BASH_SOURCE[0]}")/state-machine-verification.scope.sh"
+skills_file="${STATE_MACHINE_PLAN:-}"
+if [ -z "$skills_file" ]; then
+	skills_file="$(mktemp)"
+	trap 'rm -f "$skills_file"' EXIT
+	STATE_MACHINE_SKILLS_OUT="$skills_file" bash "$(dirname "${BASH_SOURCE[0]}")/state-machine-verification.scope.sh"
+fi
 selected=()
-read -r -a selected < "$STATE_MACHINE_SKILLS_OUT"
+read -r -a selected < "$skills_file"
 if [[ "${selected[0]:-all}" == all ]]; then selected=(); fi
 
 HOBO_Z3="$(mise which z3)"
@@ -20,7 +23,8 @@ pnpm exec turbo run build --filter=@hobo/cli --filter=@hobo/economics-dispatcher
 	--filter=@hobo/data-eventstore-sqlite --filter=@hobo/runtime-core \
 	--concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}" --output-logs=new-only
 
-timeout 10m node --import tsx scripts/ci/prefetch-formal-verification-tools.mts
+TLA2TOOLS="$(timeout 10m node --no-warnings scripts/ci/prefetch-formal-verification-tools.mts)"
+export TLA2TOOLS
 
 export FORMAL_MODEL_TIMEOUT_SEC=600
 export FORMAL_SKILL_TIMEOUT_SEC=900

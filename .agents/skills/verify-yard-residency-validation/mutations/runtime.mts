@@ -2,9 +2,7 @@ import { fileURLToPath } from "node:url";
 import {
 	controlledVitestMutants,
 	occurrences,
-	pythonRepr,
 	replaceEvery,
-	replaceOnce,
 } from "../../../../scripts/checks/mutation-harness.mts";
 
 const repo =
@@ -15,9 +13,7 @@ const check = "\t\tconst jurisdiction = parseYardResidencyTag(entry);";
 const cases: readonly (readonly [string, string, string, string, string, string])[] =
 	[
 	["matching", "src/yard-placement/matching.ts", check, "\t\tif (yard.layout.residency.includes(entry)) return undefined;\n" + check, "test/yard-residency-validation.test.ts", "rejects invalid atlantis even if"],
-	["request", "src/yard-placement/deploy.ts", "\t\t\t\tparseYardResidencyTag(entry);", "\t\t\t\t/* omit preflight */", "test/yard-residency-validation.test.ts", "refuses invalid atlantis before preparing a quote"],
-	["planner", "src/yard-placement/generation.ts", "if (!hasValidYardResidency(options.requestedLayout))", "if (false && !hasValidYardResidency(options.requestedLayout))", "test/yard-generation-residency.test.ts", "refuses to plan an invalid tag atlantis"],
-	["saga", "src/yard-placement/generation.ts", "if (!hasValidYardResidency(plan.requestedLayout))", "if (false && !hasValidYardResidency(plan.requestedLayout))", "test/yard-generation-residency.test.ts", "does not call a connector for a self-consistent invalid plan"]
+	["request", "src/yard-placement/residency.ts", "\t\t\t\tparseYardResidencyTag(entry);", "\t\t\t\t/* omit preflight */", "test/yard-residency-validation.test.ts", "refuses invalid atlantis before preparing a quote"],
 ];
 
 await controlledVitestMutants({

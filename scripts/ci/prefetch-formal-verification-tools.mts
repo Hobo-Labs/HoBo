@@ -59,7 +59,7 @@ async function main(): Promise<void> {
 	const jar = join(base, "tla2tools.jar");
 	downloadJar(jar);
 	writeGithubEnv("TLA2TOOLS", jar);
-	process.stdout.write(`TLA2TOOLS=${jar}\n`);
+	process.stdout.write(`${jar}\n`);
 }
 
 main().catch((error) => {

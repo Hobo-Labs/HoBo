@@ -50,16 +50,9 @@ const cases: readonly (readonly [string, string, string, string, string])[] =
 		"round-up",
 		"componentize",
 		"src/source-date-epoch.ts",
-		"Math.floor(ms / 1000)",
-		"Math.ceil(ms / 1000)"
+		"Math.floor(parseSourceDateEpochMs(sourceDateEpoch) / 1000)",
+		"Math.ceil(parseSourceDateEpochMs(sourceDateEpoch) / 1000)"
 	],
-	[
-		"cli-independent-parser",
-		"cli",
-		"src/build/container-build.ts",
-		"let epochSeconds: string;\n\ttry {\n\t\tepochSeconds = sourceDateEpochToUnixSeconds(input.sourceDateEpoch);\n\t} catch {\n\t\tthrow new BuildError(\n\t\t\t\"HOBO_BUILD_USAGE\",\n\t\t\t\"SOURCE_DATE_EPOCH must name supported nonnegative epoch seconds or an unambiguous ISO timestamp\",\n\t\t);\n\t}",
-		"const epochSeconds = /^\\d+$/u.test(input.sourceDateEpoch)\n\t\t? Number(input.sourceDateEpoch)\n\t\t: Math.floor(Date.parse(input.sourceDateEpoch) / 1000);\n\tif (!Number.isSafeInteger(epochSeconds) || epochSeconds < 0)\n\t\tthrow new BuildError(\"HOBO_BUILD_USAGE\", \"invalid timestamp\");"
-	]
 ];
 
 await fullSkillMutants({

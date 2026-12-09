@@ -1,7 +1,6 @@
 package storage_postgres
 
-
-#Decimal64: =~"^(0|[1-9][0-9]*)$"
+#Decimal64:         =~"^(0|[1-9][0-9]*)$"
 #PositiveDecimal64: =~"^[1-9][0-9]*$"
 
 #SchemaName: =~"^[a-z_][a-z0-9_]{0,62}$"

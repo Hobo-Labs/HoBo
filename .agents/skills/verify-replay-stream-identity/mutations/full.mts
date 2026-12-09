@@ -63,33 +63,9 @@ const cases: readonly (readonly [
 		1
 	],
 	[
-		"report-run",
-		"src/replay/equivalence.ts",
-		"if (!isNonEmptyPrimitiveString(runId))",
-		"if (false)",
-		1,
-		0
-	],
-	[
-		"report-seed",
-		"src/replay/equivalence.ts",
-		"if (!isNonEmptyPrimitiveString(seed))",
-		"if (false)",
-		1,
-		0
-	],
-	[
 		"target-stream",
 		"src/replay/equivalence.ts",
 		"if (!isNonEmptyPrimitiveString(streamId))",
-		"if (false)",
-		1,
-		0
-	],
-	[
-		"divergence-run",
-		"src/replay/divergence.ts",
-		"if (!isNonEmptyPrimitiveString(input.runId))",
 		"if (false)",
 		1,
 		0

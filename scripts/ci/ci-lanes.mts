@@ -237,13 +237,41 @@ export type ScopeAnswer = Readonly<{
 }>;
 export type ScopeRunner = (lane: Lane) => ScopeAnswer;
 
+const PR_TREE_DELTA_LANES: ReadonlySet<string> = new Set([
+	"scripts-tests",
+	"state-machine-verification",
+	"workspace-tests",
+]);
+
+function prTreeDeltaBase(
+	env: NodeJS.ProcessEnv,
+	lane: Lane,
+): string | undefined {
+	return env.EVENT_NAME === "merge_group" && PR_TREE_DELTA_LANES.has(lane.id)
+		? env.CI_VERIFIED_PR_BASE || undefined
+		: undefined;
+}
+
+function laneBaseEnv(env: NodeJS.ProcessEnv, lane: Lane): NodeJS.ProcessEnv {
+	const base = prTreeDeltaBase(env, lane);
+	return base ? { ...env, CI_BASE: base } : env;
+}
+
 export function shellScope(dir: string, env: NodeJS.ProcessEnv): ScopeRunner {
+	const verifiedDiff =
+		env.EVENT_NAME === "merge_group" && env.CI_VERIFIED_PR_BASE
+			? changedFiles(env.CI_VERIFIED_PR_BASE)
+			: null;
+	const scopeEnv =
+		verifiedDiff === null ? { ...env, CI_VERIFIED_PR_BASE: "" } : env;
 	return (lane) => {
+		if (verifiedDiff?.length === 0 && prTreeDeltaBase(scopeEnv, lane))
+			return { needed: false, reason: "the successful PR tested this tree" };
 		const script = join(dir, `${lane.id}.scope.sh`);
 		if (!existsSync(script)) return { needed: true, reason: "no scope script" };
 		const result = spawnSync("bash", [script], {
 			encoding: "utf8",
-			env: { ...env, LANE_ID: lane.id },
+			env: { ...laneBaseEnv(scopeEnv, lane), LANE_ID: lane.id },
 			timeout: 120_000,
 		});
 		const shardLine = /^shards=(\[[0-9, ]*\])$/mu.exec(result.stdout ?? "");
@@ -456,10 +484,11 @@ export function plan(input: PlanInput): Plan {
 }
 
 export function laneEnv(env: NodeJS.ProcessEnv, lane: Lane): NodeJS.ProcessEnv {
+	const scoped = laneBaseEnv(env, lane);
 	return lane.needs.github_token
-		? { ...env }
+		? { ...scoped }
 		: Object.fromEntries(
-				Object.entries(env).filter(([name]) => !name.endsWith("_TOKEN")),
+				Object.entries(scoped).filter(([name]) => !name.endsWith("_TOKEN")),
 			);
 }
 
@@ -490,14 +519,14 @@ export function changedFiles(base: string): string[] | null {
 	if (!/^[0-9a-f]{40}$/u.test(base)) return null;
 	const diff = spawnSync(
 		"git",
-		["diff", "--name-only", "--no-renames", base, "HEAD"],
+		["diff", "--name-only", "--no-renames", "-z", base, "HEAD"],
 		{
 			encoding: "utf8",
 			maxBuffer: 64 * 1024 * 1024,
 		},
 	);
 	if (diff.status !== 0) return null;
-	return diff.stdout.split("\n").filter(Boolean);
+	return diff.stdout.split("\0").filter(Boolean);
 }
 
 function arg(args: readonly string[], name: string, fallback = ""): string {
@@ -516,7 +545,15 @@ function summary(text: string): void {
 }
 
 function planCommand(args: readonly string[]): number {
-	const lanes = loadLanes(arg(args, "dir", LANE_DIR));
+	const laneDir = arg(args, "dir", LANE_DIR);
+	const coalesceStateMachines = args.includes("--coalesce-state-machines");
+	const lanes = loadLanes(laneDir).map((lane) =>
+		coalesceStateMachines &&
+		lane.id === "state-machine-verification" &&
+		lane.shards
+			? { ...lane, shards: 1, seconds: lane.seconds * lane.shards }
+			: lane,
+	);
 	const base = arg(args, "base", process.env.CI_BASE ?? "");
 	const attested = JSON.parse(
 		arg(args, "attested-jobs", "[]") || "[]",
@@ -526,7 +563,7 @@ function planCommand(args: readonly string[]): number {
 		event: arg(args, "event", process.env.EVENT_NAME ?? ""),
 		changed: changedFiles(base),
 		attestedJobs: attested,
-		scope: shellScope(arg(args, "dir", LANE_DIR), {
+		scope: shellScope(laneDir, {
 			...process.env,
 			CI_BASE: base,
 		}),
@@ -580,7 +617,12 @@ export type LaneResult = Readonly<{
 	seconds: number;
 }>;
 
-function runOne(run: string, dir: string, root: string): Promise<LaneResult> {
+function runOne(
+	run: string,
+	dir: string,
+	root: string,
+	workspaceBatch?: string,
+): Promise<LaneResult> {
 	const [id, shardSpec] = run.split(":");
 	const [shard, shards] = (shardSpec ?? "").split("/");
 	const laneId = id ?? run;
@@ -598,7 +640,14 @@ function runOne(run: string, dir: string, root: string): Promise<LaneResult> {
 		...laneEnv(process.env, lane),
 		LANE_ID: laneId,
 		LANE_TMP: tmp,
+		JAVA_TOOL_OPTIONS: [
+			process.env.JAVA_TOOL_OPTIONS,
+			`-Djava.io.tmpdir=${tmp}`,
+		]
+			.filter(Boolean)
+			.join(" "),
 		LANE_ARTIFACTS: artifacts,
+		WORKSPACE_SHARD_BATCH: workspaceBatch ?? "",
 	};
 	if (shardSpec !== undefined) {
 		env.LANE_SHARD = shard;
@@ -645,12 +694,32 @@ export async function runLanes(
 	root: string,
 	jobs: number,
 	isTurbo: (run: string) => boolean,
+	parallelWorkspace = false,
 ): Promise<LaneResult[]> {
 	const serial = list.filter(isTurbo);
 	const parallel = list.filter((run) => !isTurbo(run));
 	const results: LaneResult[] = [];
+	const workspace = parallelWorkspace
+		? serial.filter((run) => /^workspace-tests:\d+\/\d+$/u.test(run))
+		: [];
+	const workspaceCount = workspace[0]?.split("/")[1];
+	const useBatch =
+		workspace.length > 1 &&
+		workspace.every((run) => run.split("/")[1] === workspaceCount);
+	const batch = useBatch
+		? `${workspace.map((run) => run.split(/[:/]/u)[1]).join(",")}/${workspaceCount}`
+		: undefined;
 	const serialDone = (async () => {
-		for (const run of serial) results.push(await runOne(run, dir, root));
+		for (const run of serial) {
+			if (batch && workspace.includes(run)) {
+				if (run === workspace[0]) {
+					const result = await runOne(run, dir, root, batch);
+					for (const id of workspace) results.push({ ...result, id });
+				}
+			} else {
+				results.push(await runOne(run, dir, root));
+			}
+		}
 	})();
 	const queue = [...parallel];
 	const workers = Array.from(
@@ -683,6 +752,7 @@ async function runCommand(args: readonly string[]): Promise<number> {
 		root,
 		Number(arg(args, "jobs", String(availableParallelism()))),
 		(run) => lanes.get(run.split(":")[0] ?? "")?.turbo === true,
+		args.includes("--parallel-workspace"),
 	);
 	writeFileSync(
 		join(root, `results-${arg(args, "bucket", "local")}.json`),
@@ -709,10 +779,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 				? runCommand(rest)
 				: Promise.reject(new Error("usage: ci-lanes.mts plan|run [--flags]"));
 	run.then(
-		(code) => process.exit(code),
+		(code) => {
+			process.exitCode = code;
+		},
 		(error: Error) => {
 			process.stderr.write(`${error.message}\n`);
-			process.exit(2);
+			process.exitCode = 2;
 		},
 	);
 }

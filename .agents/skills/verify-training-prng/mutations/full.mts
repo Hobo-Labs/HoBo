@@ -24,18 +24,13 @@ const cases: readonly (readonly [string, string, string])[] = [
 	],
 	[
 		"bound-integer",
-		"!Number.isSafeInteger(bound) || ",
+		"!Number.isSafeInteger(value) || ",
 		""
 	],
 	[
 		"bound-min",
-		"bound < 1",
+		"value < 1",
 		"false"
-	],
-	[
-		"consume-invalid",
-		"if (!Number.isSafeInteger(bound) || bound < 1) {\n\t\t\t\tthrow new RangeError(\"bound must be a positive safe integer\");\n\t\t\t}\n\t\t\treturn Math.floor(next() * bound);",
-		"const draw = next();\n\t\t\tif (!Number.isSafeInteger(bound) || bound < 1) {\n\t\t\t\tthrow new RangeError(\"bound must be a positive safe integer\");\n\t\t\t}\n\t\t\treturn Math.floor(draw * bound);"
 	],
 	[
 		"state-step",

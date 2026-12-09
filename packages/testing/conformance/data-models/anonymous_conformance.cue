@@ -30,18 +30,18 @@ package conformance
 }
 
 #AnonymousCaseRecord: {
-	id:    string & !=""
-	check: string & !=""
-	title: string & !=""
+	id:                string & !=""
+	check:             string & !=""
+	title:             string & !=""
 	request_json?:     _
 	expectation_json?: _
 }
 
 #AnonymousCaseResultRecord: {
-	case_id: string & !=""
-	check:   string & !=""
-	outcome: #AnonymousCheckOutcome
-	detail:  string & !=""
+	case_id:       string & !=""
+	check:         string & !=""
+	outcome:       #AnonymousCheckOutcome
+	detail:        string & !=""
 	failure_code?: #AnonymousFailureCode
 	// A case that passed has nothing to explain; a case that did not pass must
 	// say which way it went wrong.
@@ -83,8 +83,8 @@ package conformance
 #LiveCleanupOutcomeRecord: {
 	attempted: [...string & !=""]
 	destroyed: [...string & !=""]
-	leaked:    [...string & !=""]
-	detail:    string & !=""
+	leaked: [...string & !=""]
+	detail: string & !=""
 	// Cleanup cannot report destroying more resources than it attempted.
 	_destroyedWithinAttempted: true & (len(destroyed) <= len(attempted))
 }
@@ -127,10 +127,10 @@ package conformance
 }
 
 #LiveConformanceResultRecord: {
-	schema:   "hobo.conformance.live-run/v1"
-	grant:    #LiveRunGrantRecord
-	run_tag:  =~"^[a-z0-9][a-z0-9-]{2,40}$"
-	reports:  [...#AnonymousConformanceReportRecord] & [_, ...]
+	schema:  "hobo.conformance.live-run/v1"
+	grant:   #LiveRunGrantRecord
+	run_tag: =~"^[a-z0-9][a-z0-9-]{2,40}$"
+	reports: [...#AnonymousConformanceReportRecord] & [_, ...]
 	cleanup:  #LiveCleanupOutcomeRecord
 	artifact: #AnonymousTrustEvidenceArtifactRecord
 	// The artifact must belong to the run that produced it.

@@ -77,7 +77,7 @@ Every TLC counterexample's last state is replayed against `choosePool` from the 
 
 Each regression is a pair of files named after the bug, in lower-case kebab-case, never a number:
 
-- `scripts/test/routing-regression.<name>.property.test.ts`: one property that fails when the bug returns. Shared fixtures are in `scripts/test/support/routing-regressions.ts`.
+- `scripts/test/routing-regression.*.property.test.ts`: each named file contains a property that fails when the bug returns. Shared fixtures are in `scripts/test/support/routing-regressions.ts`.
 - `tests/regressions/<name>.json` (this skill): `fix` (the PR, commit or issue), `bug` (what went wrong), `edits` (the exact edits that put the pre-fix behaviour back), and `was` (the old `R##` number, kept only for history and search).
 
 `tests/regressions.mts` finds every pair, requires each name on both sides, copies the routing code to `.cache/`, checks that every property passes on the unmodified copy, then applies each regression's edits and requires its property to fail. Adding a regression adds two new files and edits no shared list, table or counter, so regressions added on different branches never conflict. Pick a name that says what must stay true (`throttled-repo-read-uses-event-evidence`); `ls tests/regressions` lists them all, and `jq -r '[.fix, .bug] | @tsv' tests/regressions/*.json` prints the fix and bug of each.

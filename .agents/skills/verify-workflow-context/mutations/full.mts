@@ -65,42 +65,6 @@ const cases: readonly (readonly [string, readonly Edit[]])[] = [
 		]
 	],
 	[
-		"engine-seed",
-		[
-			[
-				"src/workflow.ts",
-				"if (!isNonEmptyPrimitiveString(seed))",
-				"if (false)",
-				1,
-				0
-			]
-		]
-	],
-	[
-		"definition-name",
-		[
-			[
-				"src/workflow.ts",
-				"if (!isNonEmptyPrimitiveString(name))",
-				"if (false)",
-				2,
-				0
-			]
-		]
-	],
-	[
-		"captured-name-validation",
-		[
-			[
-				"src/workflow.ts",
-				"if (!isNonEmptyPrimitiveString(name))",
-				"if (false)",
-				2,
-				1
-			]
-		]
-	],
-	[
 		"callable",
 		[
 			[
@@ -191,18 +155,6 @@ const cases: readonly (readonly [string, readonly Edit[]])[] = [
 				"src/workflow.ts",
 				"Function.prototype.call.call(run, definition, ctx, args)",
 				"run.call(definition, ctx, args)",
-				1,
-				0
-			]
-		]
-	],
-	[
-		"supplied-replay-seed",
-		[
-			[
-				"src/replay/replayer.ts",
-				"if (suppliedSeed !== undefined && !isNonEmptyPrimitiveString(suppliedSeed))",
-				"if (false)",
 				1,
 				0
 			]

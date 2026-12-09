@@ -63,9 +63,7 @@ const cases: readonly (readonly [
 ];
 
 function makeScratch(root: string): void {
-	mkdirSync(path.join(root, "scripts/test"), { recursive: true });
-	mkdirSync(path.join(root, "scripts/dev"), { recursive: true });
-	mkdirSync(path.join(root, "tools"));
+	mkdirSync(path.join(root, "tools"), { recursive: true });
 	for (const directory of ["scripts/lib", "scripts/test/support", "tools/pins"])
 		copyTree(repoPath(directory), path.join(root, directory));
 	for (const relative of [
@@ -76,11 +74,14 @@ function makeScratch(root: string): void {
 		"mise.lock",
 		"AGENTS.md",
 		"CLAUDE.md",
-	])
-		cpSync(repoPath(relative), path.join(root, relative), {
+	]) {
+		const target = path.join(root, relative);
+		mkdirSync(path.dirname(target), { recursive: true });
+		cpSync(repoPath(relative), target, {
 			dereference: true,
 			preserveTimestamps: true,
 		});
+	}
 }
 
 await fullSkillMutants({

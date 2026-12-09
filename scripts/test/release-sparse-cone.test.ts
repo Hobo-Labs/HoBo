@@ -189,7 +189,7 @@ describe("release sparse cone requirements", () => {
 		assertConeCoversPaths(
 			"ts-autocode-release-contract",
 			tsAutocodeReleaseSparseCones(),
-			requiredPathsForTsAutocodeReleaseContract(),
+			requiredPathsForTsAutocodeReleaseContract(root),
 		);
 	});
 });
@@ -358,6 +358,8 @@ describe("release-hobo affected image job", () => {
 		);
 		expect(fetchIdx).toBeGreaterThan(0);
 		expect(installIdx).toBeGreaterThan(fetchIdx);
+		expect(stepBody).toContain("scripts/release/compute-release-version.mts");
+		expect(stepBody).not.toContain("vitest run");
 	});
 
 	it("reuses the Fabric deps layer instead of always installing", () => {
