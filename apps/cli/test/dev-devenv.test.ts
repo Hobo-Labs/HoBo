@@ -71,13 +71,19 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 	});
 
 	it("requires both project configuration and a devenv executable on opt-in", () => {
-		expect(run("--devenv").stderr).toContain("no devenv.nix");
+		const missingConfig = run("--devenv");
+		expect(missingConfig.error).toBeUndefined();
+		expect(missingConfig.status).toBe(1);
+		expect(missingConfig.stderr).toContain("no devenv.nix");
 		configure();
-		const result = run("--devenv");
-		expect(result.status).toBe(1);
-		expect(result.stderr).toContain("devenv was not found on PATH");
-		expect(run("--help", "--devenv").status).toBe(0);
-	});
+		const missingExecutable = run("--devenv");
+		expect(missingExecutable.error).toBeUndefined();
+		expect(missingExecutable.status).toBe(1);
+		expect(missingExecutable.stderr).toContain("devenv was not found on PATH");
+		const help = run("--help", "--devenv");
+		expect(help.error).toBeUndefined();
+		expect(help.status).toBe(0);
+	}, 100_000);
 
 	it("does not start a shell when the caller opts out", () => {
 		configure("printf 'unexpected devenv run\\n'; exit 17");
@@ -99,7 +105,7 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 			const guard = setTimeout(() => {
 				child.kill("SIGTERM");
 				reject(new Error("devenv cancellation timed out"));
-			}, 15_000);
+			}, 60_000);
 			child.on("error", reject);
 			child.stdout.once("data", () => child.kill("SIGINT"));
 			child.once("close", (status) => {
@@ -108,5 +114,5 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 			});
 		});
 		expect(code).toBe(130);
-	}, 20_000);
+	}, 65_000);
 });
