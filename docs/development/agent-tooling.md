@@ -50,6 +50,9 @@ For EffectTS and Alchemy v2 work, [`tsconfig.base.json`](../../tsconfig.base.jso
 
 Run `bash scripts/agent/setup-tools.sh --help` to inspect the zero-key setup path. The optional gbrain MCP launcher refuses to start without a configured embedding provider and reports how to configure local Ollama.
 
+The full workspace install provides the pinned Effect diagnostic binary in
+`tools/effect-tsgo`. Run `pnpm run typecheck:effect` from the repository root.
+
 OptimizeXP native captures persist the replay command's exit code, mark nonzero runs degraded, and promote only media created or changed by that command; a stale or generated image/video alone is not successful evidence.
 
 The mirrored subsystem verification skills pair implementation tests with TLA+

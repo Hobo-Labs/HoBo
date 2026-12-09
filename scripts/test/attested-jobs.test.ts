@@ -7,8 +7,8 @@ import {
 	asText,
 	COVERED_JOBS,
 	GATE_JOBS,
-	parseJson,
 	type JsonValue,
+	parseJson,
 } from "../ci/attestation.mts";
 import {
 	conditionHolds,
@@ -210,14 +210,21 @@ describe("the description of the covered jobs", () => {
 		assert.ok(!Object.values(gate.env).includes(JOB_TOKEN));
 		const script = laneScript("pr-gate-validation");
 		const plugin = script
-			.split("\n")
-			.filter((line) => /agent-plugin:(build|check)/u.test(line));
-		assert.equal(plugin.length, 2);
-		for (const line of plugin)
-			assert.match(
-				line,
-				/^env -u GH_TOKEN -u GITHUB_TOKEN -u GHCR_TOKEN GITHUB_HEAD_SHA="\$\{PR_HEAD_SHA:-\}" pnpm run agent-plugin:(build|check)$/u,
-			);
+			.split("run_plugin_validation() (\n")[1]
+			?.split("\n)")[0];
+		assert.ok(plugin);
+		assert.match(
+			plugin,
+			/^\s*unset GH_TOKEN GITHUB_TOKEN GHCR_TOKEN\n\s*export GITHUB_HEAD_SHA="\$\{PR_HEAD_SHA:-\}"\n/u,
+		);
+		assert.match(
+			plugin,
+			/pnpm run agent-plugin:build\s+pnpm run agent-plugin:check/u,
+		);
+		assert.match(
+			plugin,
+			/scripts\/agent\/build-plugin\.mts\n\s*wait "\$toolchain"\n\s*trap - EXIT\n\s*HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import tsx scripts\/agent\/check-plugin\.ts/u,
+		);
 		assert.doesNotMatch(
 			script,
 			/GITHUB_ENV|GITHUB_OUTPUT|--verify-attestation/u,

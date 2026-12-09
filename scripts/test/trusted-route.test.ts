@@ -37,6 +37,27 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.equal(steps[layer]?.if, "runner.environment == 'self-hosted'");
 	assert.equal(steps[install]?.if, "runner.environment == 'github-hosted'");
 	assert.match(asText(steps[install]?.run) ?? "", /--frozen-lockfile/u);
+	const sameTree = "${{ steps.group-tree.outputs.unchanged == 'true' }}";
+	assert.equal(
+		asObject(steps[install]?.env)?.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY,
+		sameTree,
+	);
+	assert.equal(
+		asObject(steps[layer]?.env)?.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY,
+		sameTree,
+	);
+	const store = steps.find(
+		(step) => step?.name === "Restore hosted pnpm store",
+	);
+	assert.equal(store?.uses, "$/.github/actions/pnpm-store");
+	assert.match(
+		asText(store?.if) ?? "",
+		/runner\.environment == 'github-hosted'/u,
+	);
+	assert.match(
+		asText(store?.if) ?? "",
+		/head\.repo\.full_name == github\.repository/u,
+	);
 	const restore = steps.find(
 		(step) => step?.name === "Restore Turbo task results",
 	);
@@ -60,6 +81,10 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.equal(
 		asObject(preflight?.with)?.browser,
 		"${{ steps.group-tree.outputs.unchanged != 'true' }}",
+	);
+	assert.equal(
+		asObject(preflight?.with)?.tools,
+		"${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}",
 	);
 	const compareShell = asText(compare?.run);
 	assert.ok(compareShell);
@@ -382,6 +407,11 @@ describe("base-controlled attestation verification", () => {
 		const checkout = asObject(checkouts[0]?.with);
 		assert.equal(checkout?.["fetch-depth"], 0);
 		assert.equal(checkout?.["sparse-checkout"], undefined);
+		assert.equal(
+			asObject(checkouts[0]?.env)?.GIT_CONFIG_KEY_0,
+			"checkout.workers",
+		);
+		assert.equal(asObject(checkouts[0]?.env)?.GIT_CONFIG_VALUE_0, "0");
 		assert.ok(
 			steps.some((step) =>
 				asText(step?.run)?.includes("scripts/ci/ci-lanes.mts plan"),

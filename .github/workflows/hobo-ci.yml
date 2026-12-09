@@ -47,6 +47,10 @@ jobs:
       TURBO_RUN_SUMMARY: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: checkout.workers
+          GIT_CONFIG_VALUE_0: "0"
         with:
           fetch-depth: 0
           submodules: recursive
@@ -66,8 +70,10 @@ jobs:
       - uses: $/.github/actions/ci-runner-preflight
         with:
           browser: ${{ steps.group-tree.outputs.unchanged != 'true' }}
-          tools: all
+          tools: ${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}
           install-toolchain: "false"
+        env:
+          HOBO_CI_JOB_TOOLS: ${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}
       - name: Restore Turbo task results
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: $/.github/actions/turbo-cache
@@ -98,9 +104,17 @@ jobs:
       - name: Reuse the mounted dependency layer
         if: runner.environment == 'self-hosted'
         uses: $/.github/actions/deps-layer
+        env:
+          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.group-tree.outputs.unchanged == 'true' }}
+      - name: Restore hosted pnpm store
+        if: runner.environment == 'github-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: $/.github/actions/pnpm-store
       - name: Install dependencies
+        id: install
         if: runner.environment == 'github-hosted'
-        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
+        env:
+          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.group-tree.outputs.unchanged == 'true' }}
+        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false
       - name: Check pull request or merge group
         id: check
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
@@ -195,6 +209,12 @@ jobs:
           fi
           node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
           pnpm run test:unit
+      - name: Save hosted pnpm store from main
+        if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' && steps.install.outcome == 'success'"
+        continue-on-error: true
+        uses: $/.github/actions/pnpm-store
+        with:
+          mode: save
       - name: Prune Turbo task results
         id: turbo-prune
         if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"

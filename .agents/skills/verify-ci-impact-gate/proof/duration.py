@@ -1,4 +1,4 @@
-from z3 import And, If, Int, Ints, Not, Solver, Sum, sat, unsat
+from z3 import And, If, Int, Ints, Not, Or, Solver, Sum, sat, unsat
 
 
 def check(name, conditions, expected):
@@ -110,6 +110,46 @@ fast_path = [runner_setup >= 69, unchanged_validation >= 0,
              identity == runner_setup, verify == unchanged_validation, finish <= 60]
 check("The measured hosted setup alone makes a one-minute workflow infeasible",
       schedule + fast_path, unsat)
+
+same_tree, local_archive, remote_reader = Ints("same_tree local_archive remote_reader")
+branch_inputs = [And(0 <= flag, flag <= 1)
+                 for flag in (same_tree, local_archive, remote_reader)]
+scoped_install = same_tree == 1
+single_compiler = And(scoped_install, local_archive == 0, remote_reader == 0)
+check("A changed or unresolved tree cannot use scoped dependency installation",
+      branch_inputs + [same_tree == 0, scoped_install], unsat)
+check("The cold plugin build cannot bypass either available Turbo cache tier",
+      branch_inputs + [single_compiler, local_archive + remote_reader > 0], unsat)
+check("An identical tree with neither cache tier can compile the plugin directly",
+      branch_inputs + [same_tree == 1, local_archive == 0, remote_reader == 0,
+                       Not(single_compiler)], unsat)
+
+cold_install, runner_and_fabric, plugin_compile, generated_check, bundle, toolchain, plugin_check, action_lock = Ints(
+    "cold_install runner_and_fabric plugin_compile generated_check bundle toolchain plugin_check action_lock"
+)
+cold_inputs = [duration >= 0 for duration in (cold_install, runner_and_fabric,
+               plugin_compile, generated_check, bundle, toolchain, plugin_check, action_lock, report)]
+plugin_build = plugin_compile + generated_check + bundle
+plugin_ready = If(plugin_build > toolchain, plugin_build, toolchain)
+cold_plugin = plugin_ready + plugin_check
+cold_validation = If(runner_and_fabric > cold_plugin, runner_and_fabric, cold_plugin)
+cold_finish = cold_install + If(cold_validation >= action_lock,
+                                cold_validation, action_lock) + report
+check("The longest required lane bounds the cold path following dependency installation",
+      cold_inputs + [finish >= cold_install + cold_validation + report,
+                     finish >= cold_install + action_lock + report,
+                     finish < cold_finish], unsat)
+check("Parallel version-tool preparation saves the overlap with plugin build",
+      cold_inputs + [plugin_build + toolchain - plugin_ready !=
+                     If(plugin_build < toolchain, plugin_build, toolchain)], unsat)
+check("Cold validation waits for both the contract and plugin branches",
+      cold_inputs + [Or(cold_validation < runner_and_fabric,
+                        cold_validation < cold_plugin)], unsat)
+bundle_start, bundle_end = Ints("bundle_start bundle_end")
+check("The bundle cannot complete before checked-in outputs are verified",
+      cold_inputs + [bundle_start >= plugin_compile + generated_check,
+                     bundle_end >= bundle_start + bundle,
+                     bundle_end < plugin_build], unsat)
 
 image_build = Int("image_build")
 check("A cold production path with the measured 168-second SDK build cannot meet 60 seconds",

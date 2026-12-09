@@ -44,6 +44,23 @@ failed, mismatched, or untrusted results require execution. The model assumes
 the runner discovers every available compatible record. It does not model cache
 eviction, archive lookup, provider availability, or independent lane resumption.
 
+The unchanged-tree path installs only the plugin build's workspace closure on
+a dependency-layer miss. It builds that closure in one compiler pass when no
+Turbo archive is present and no remote tier is configured. The runner image
+contract, CI Fabric contract, generated relay source checks, non-publishing plugin bundle and action lock still
+run. The duration proof includes dependency installation and the two concurrent
+required lanes. Local replay measures registry fetch, compilation, bundle
+verification and publication separately from hosted runner provisioning.
+
+`ColdMergeGate` enumerates tree identity, both cache tiers, failed or incomplete
+setup and validation stages, and outcomes on both sides of the local watchdog.
+Its eight mutations remove the identity, cache, build, version tool, contract,
+action lock, plugin and deadline requirements. Generated test cases also run
+the production validation shell with individual step failures and verify that
+the workspace compiler rejects omitted, reordered and non-checking generators.
+The watchdog model specifies which finished replays qualify. Runtime measurements
+establish whether the real workflow satisfies that budget.
+
 `WorkspaceCheckpoints` checks that tests start after one successful shared
 build, use scratch outside a checkout or `.git` marker, and cannot pass through
 a stale `--only` cache hit. A successful gate includes all required shards and

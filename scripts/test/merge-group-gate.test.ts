@@ -6,10 +6,12 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import fc from "fast-check";
 import {
 	type Lane,
 	loadLanes,
@@ -1243,18 +1245,30 @@ describe("merge-group S0 gate set scope", () => {
 
 	function runGate(
 		env: Readonly<{ [name: string]: string }>,
+		mutate?: (source: string) => string,
 	): readonly string[] {
 		return withDirectory("hobo-s0-", (directory) => {
 			const bin = join(directory, "bin");
 			const log = join(directory, "calls.log");
 			const count = join(directory, "proven-count");
+			const turboCache = join(directory, "turbo-cache");
 			mkdirSync(bin);
+			if (env.LOCAL_TURBO_ARCHIVE === "true") {
+				mkdirSync(turboCache);
+				writeFileSync(join(turboCache, "task.tar.zst"), "");
+			}
 			stub(
 				bin,
 				"node",
 				[
 					`printf 'node %s\\n' "$*" >> ${JSON.stringify(log)}`,
 					'case "$*" in',
+					"  *ensure-nbgv-toolchain.mts*) exit ${TOOLCHAIN_EXIT:-0} ;;",
+					"  *ci-runner-image-contract.test.ts*) exit ${RUNNER_EXIT:-0} ;;",
+					"  *assert-ci-contract.ts*) exit ${CONTRACT_EXIT:-0} ;;",
+					"  *build-workspace.mts*) exit ${GENERATED_EXIT:-0} ;;",
+					"  *build-plugin.mts*) exit ${BUNDLE_EXIT:-0} ;;",
+					"  *check-plugin.ts*) exit ${PLUGIN_EXIT:-0} ;;",
 					`  *proven-tree.mts*) n=$(( $(cat ${JSON.stringify(count)} 2>/dev/null || echo 0) + 1 )); echo "$n" > ${JSON.stringify(count)}; if [ "$n" = 1 ]; then printf '%s\\n' "$PROVEN_OUT"; else printf '%s\\n' "$PROVEN_RECHECK"; fi ;;`,
 					`  *--main-gate*) cat >/dev/null; printf '%s\\n' "$SCOPE_OUT" ;;`,
 					"  *affected-lanes.mts*) cat >/dev/null; echo --filter=./packages/x ;;",
@@ -1267,9 +1281,19 @@ describe("merge-group S0 gate set scope", () => {
 				"git",
 				'case "$1" in cat-file) exit 0 ;; diff) echo packages/x/a.ts ;; rev-parse) [[ "$2" == "HEAD^{tree}" || "$EQUAL_TREES" == true ]] && echo fixture-tree ;; *) exit 1 ;; esac',
 			);
-			const result = spawnSync("bash", [script], {
+			let entry = script;
+			if (mutate !== undefined) {
+				entry = join(directory, "pr-gate-validation.sh");
+				const source = readFileSync(script, "utf8");
+				const mutant = mutate(source);
+				assert.notEqual(mutant, source);
+				symlinkSync(join(lanesDir, "lib"), join(directory, "lib"));
+				writeFileSync(entry, mutant);
+			}
+			const result = spawnSync("bash", [entry], {
 				cwd: directory,
 				encoding: "utf8",
+				timeout: 2_000,
 				env: {
 					PATH: `${bin}:${process.env.PATH ?? ""}`,
 					EVENT_NAME: "merge_group",
@@ -1280,13 +1304,73 @@ describe("merge-group S0 gate set scope", () => {
 					PROVEN_OUT: "",
 					PROVEN_RECHECK: "",
 					EQUAL_TREES: "false",
+					TURBO_CACHE: "local:rw",
+					TURBO_CACHE_DIR: turboCache,
 					...env,
 				},
 			});
-			assert.equal(result.status, 0, result.stderr);
+			assert.equal(
+				result.status,
+				Number(env.EXPECTED_EXIT ?? 0),
+				result.stderr,
+			);
 			return readFileSync(log, "utf8").trim().split("\n");
 		});
 	}
+
+	it("detects mutations that detach the cold validation barriers", () => {
+		for (const [stage, command] of [
+			["CONTRACT_EXIT", 'wait "$contracts"'],
+			["TOOLCHAIN_EXIT", 'wait "$toolchain"'],
+		] as const) {
+			const failure = { EQUAL_TREES: "true", [stage]: "1", EXPECTED_EXIT: "1" };
+			runGate(failure);
+			assert.throws(
+				() => runGate(failure, (source) => source.replace(command, ":")),
+				assert.AssertionError,
+			);
+		}
+	});
+
+	it("fails closed for any failed cold validation step and honors either cache tier", () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom(
+					"RUNNER",
+					"CONTRACT",
+					"GENERATED",
+					"BUNDLE",
+					"TOOLCHAIN",
+					"PLUGIN",
+				),
+				fc.boolean(),
+				fc.boolean(),
+				(step, local, remote) => {
+					const cached = local || remote;
+					const expectedExit =
+						cached && step !== "RUNNER" && step !== "CONTRACT" ? "0" : "1";
+					const calls = runGate({
+						EQUAL_TREES: "true",
+						LOCAL_TURBO_ARCHIVE: String(local),
+						TURBO_CACHE: remote ? "local:rw,remote:ro" : "local:rw",
+						[`${step}_EXIT`]: "1",
+						EXPECTED_EXIT: expectedExit,
+					});
+					assert.equal(
+						calls.some((call) => call.includes("build-workspace.mts")),
+						!cached,
+					);
+					if (["GENERATED", "BUNDLE", "TOOLCHAIN"].includes(step))
+						assert.ok(
+							!calls.some((call) =>
+								call.includes("scripts/agent/check-plugin.ts"),
+							),
+						);
+				},
+			),
+			{ numRuns: 36, seed: 3680 },
+		);
+	});
 
 	it("keeps unconditional merge checks but avoids the repository sweep for the same base tree", () => {
 		const calls = runGate({ SCOPE_OUT: "repo-wide", EQUAL_TREES: "true" });
@@ -1294,10 +1378,52 @@ describe("merge-group S0 gate set scope", () => {
 			calls.some((call) => call.includes("ci-runner-image-contract.test.ts")),
 		);
 		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
-		assert.ok(calls.includes("pnpm run agent-plugin:build"));
-		assert.ok(calls.includes("pnpm run agent-plugin:check"));
+		assert.ok(
+			calls.some((call) =>
+				call.includes(
+					"build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --verify-generated",
+				),
+			),
+		);
+		assert.ok(
+			calls.some((call) => call.includes("scripts/agent/build-plugin.mts")),
+		);
+		assert.ok(
+			calls.some((call) => call.includes("scripts/agent/check-plugin.ts")),
+		);
 		assert.ok(!calls.includes("pnpm run check:all"));
 		assert.ok(!calls.some((call) => call.startsWith("pnpm agent:check")));
+	});
+
+	it("uses Turbo when either cache tier is available for an unchanged merge group", () => {
+		for (const cache of [
+			{ TURBO_CACHE: "local:rw,remote:ro" },
+			{ LOCAL_TURBO_ARCHIVE: "true" },
+		]) {
+			const calls = runGate({ EQUAL_TREES: "true", ...cache });
+			assert.ok(calls.includes("pnpm run agent-plugin:build"));
+			assert.ok(calls.includes("pnpm run agent-plugin:check"));
+			assert.ok(!calls.some((call) => call.includes("build-workspace.mts")));
+		}
+	});
+
+	it("fails closed when the pinned release toolchain cannot be prepared", () => {
+		const calls = runGate({
+			EQUAL_TREES: "true",
+			TOOLCHAIN_EXIT: "1",
+			EXPECTED_EXIT: "1",
+		});
+		assert.ok(calls.some((call) => call.includes("ensure-nbgv-toolchain.mts")));
+		assert.ok(!calls.some((call) => call.includes("check-plugin.ts")));
+	});
+
+	it("fails the cold gate when the parallel Fabric contract fails", () => {
+		const calls = runGate({
+			EQUAL_TREES: "true",
+			CONTRACT_EXIT: "1",
+			EXPECTED_EXIT: "1",
+		});
+		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
 	});
 
 	function assertPluginBuildFirst(calls: readonly string[]): void {

@@ -82,11 +82,11 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 	const contract =
 		"node --import tsx --test scripts/test/ci-runner-image-contract.test.ts\n\tnode --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
 	const validation = await lane("pr-gate-validation.sh");
-	assert.ok(
-		validation.includes(
-			`if [ "$EVENT_NAME" = "merge_group" ]; then\n\t${contract}\nfi`,
-		),
-		"pr-gate-validation runs both contracts in merge groups",
+	assert.ok(validation.includes(`check_merge_contracts() {\n\t${contract}\n}`));
+	assert.match(validation, /\bcheck_merge_contracts &\n/u);
+	assert.match(
+		validation,
+		/if \[ "\$EVENT_NAME" = "merge_group" \]; then check_merge_contracts; fi/u,
 	);
 	assert.deepEqual(JSON.parse(await lane("pr-gate-validation.json")).events, [
 		"pull_request",

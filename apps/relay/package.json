@@ -59,15 +59,15 @@
 		"effect": "^4.1.4",
 		"esbuild": "0.28.1",
 		"jose": "6.2.4",
-		"vercel": "65.2.0",
 		"ws": "8.21.0"
 	},
 	"scripts": {
 		"build": "node --import tsx scripts/generate-assets.mts && node --import tsx scripts/generate-proxy-bundle.mts && node --import tsx scripts/generate-offers.mts && tsrs -p tsconfig.json",
+		"build:verify-generated": "node --import tsx scripts/generate-assets.mts --check && node --import tsx scripts/generate-proxy-bundle.mts --check && node --import tsx scripts/generate-offers.mts --check",
 		"ci:local": "node dist/turbo-ci-cli.js",
 		"typecheck": "tsc --noEmit -p tsconfig.check.json",
 		"lint": "biome check .",
-		"test": "node --import tsx scripts/generate-assets.mts --check && node --import tsx scripts/generate-proxy-bundle.mts --check && node --import tsx scripts/generate-offers.mts --check && vitest run",
+		"test": "pnpm run build:verify-generated && vitest run",
 		"deploy:alchemy": "alchemy deploy --stage preview",
 		"deploy:alchemy:production": "alchemy deploy --stage production"
 	}

@@ -15,8 +15,26 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The planner still groups lanes for callers that use bucket jobs.
 - **Fabric** uses one `PR impact gate` runner, selected by RelayRunner's dashboard order.
   The job checks out full history, plans lanes from the tested tree, and runs the lane list in
-  that checkout. When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
+  that checkout. The pinned checkout action uses Git's automatic parallel checkout.
+  When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
+  On an unchanged tree, dependency-layer misses install the plugin build's workspace closure.
+  The scoped pnpm install uses symlinked executables and bounded package-fetch concurrency.
+  It runs workspace preparation and resolves native binaries from the lockfile's platform
+  packages. Dependency lifecycle hooks continue to run on full installs.
+  Effect diagnostics use their own tool workspace, so their native compiler is installed
+  by the full development install and stays outside the plugin build closure.
+  Protobuf generation resolves Buf from the schema tooling workspace.
+  Without a local Turbo archive or a configured remote tier, the plugin lane compiles that
+  closure in one pass with the workspace compiler driver before validating the relay's
+  generated sources, bundling and validating the plugin. The Vercel deployment CLI
+  is installed separately by the full workspace install.
+  The architecture guard classifies private manifests under `tools/` that declare
+  only development dependencies as tooling when the workspace contains no code.
+  The pinned version toolchain is prepared alongside that build and must pass before
+  bundle validation. The runner and Fabric contracts run alongside the cold plugin
+  validation. The gate waits for both branches.
+  Same-repository hosted runs can restore main's pnpm store before installing dependencies.
   An unreadable base keeps the full fallback. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
   Reporter routing starts when the workflow starts. Publication still requires the validation result.
