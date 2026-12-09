@@ -31,7 +31,6 @@ import {
 	hoboMcpServerIssues,
 	manifestSemanticIssues,
 	mcpSemanticIssues,
-	parseFrontmatterBlock,
 	parseMcpConfig,
 	parsePluginManifest,
 	pluginVersionInputsChanged,
@@ -749,10 +748,9 @@ describe("markdown link containment", () => {
 });
 
 describe("frontmatter helpers", () => {
-	it("splits frontmatter fields from the body", () => {
+	it("preserves the body after frontmatter", () => {
 		const markdown =
 			"---\nname: hobo-setup\nmetadata:\n  plugin: hobo\n---\n\n# Body\n";
-		expect(parseFrontmatterBlock(markdown)?.get("name")).toBe("hobo-setup");
 		expect(bodyAfterFrontmatter(markdown)).toBe("\n# Body\n");
 	});
 });
