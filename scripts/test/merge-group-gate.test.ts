@@ -1835,12 +1835,15 @@ describe("release required gate", () => {
 				directory,
 				"node",
 				`if [[ "$1" == -e ]]; then
-  if [[ "$#" == 5 ]]; then echo 'hobo-cli hobo-mcp'; else echo manual; fi
+  echo manual
   exit 0
 fi
 case "$2" in
-  scripts/release/release-oci-affected.mts) echo '["hobo-wasm-toolchain", "hobo-cli", "hobo-mcp"]' ;;
-  scripts/ci/ensure-ci-worker-image.mts) test "$3" = --use-docker-session ;;
+  scripts/release/release-oci-affected.mts)
+    if [[ "$4" != --shard=1/2 ]]; then exit 6; fi
+    echo 'hobo-cli hobo-mcp'
+    ;;
+  scripts/ci/ensure-ci-worker-image.mts) echo worker-image >>"$COMMAND_LOG"; exit 5 ;;
   scripts/release/build-release-oci-image.mts)
     if [[ "$3" == --prepare-host ]]; then
       echo prepare >>"$COMMAND_LOG"

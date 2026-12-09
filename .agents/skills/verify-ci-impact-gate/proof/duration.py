@@ -147,6 +147,20 @@ release_after = host_setup + image_work
 check("A single release-shard setup saves exactly the repeated host setup work",
       release_inputs + [release_before - release_after != (image_count - 1) * host_setup], unsat)
 
+sdk_shard, cli_shard, mcp_shard, oci_shards = Ints("sdk_shard cli_shard mcp_shard oci_shards")
+assignment_bounds = [oci_shards >= 1] + [And(0 <= shard, shard < oci_shards)
+                    for shard in (sdk_shard, cli_shard, mcp_shard)]
+sdk_builds = 1 + If(cli_shard == sdk_shard, 0, 1) + If(
+    Or(mcp_shard == sdk_shard, mcp_shard == cli_shard), 0, 1)
+cli_builds = 1 + If(mcp_shard == cli_shard, 0, 1)
+check("The release candidate chain needs at least one SDK and one CLI build",
+      assignment_bounds + [sdk_builds + cli_builds < 2], unsat)
+check("Sharing the release shard attains the minimum number of candidate builds",
+      assignment_bounds + [sdk_shard == cli_shard, cli_shard == mcp_shard,
+                           sdk_builds + cli_builds != 2], unsat)
+check("Splitting the SDK from its CLI consumer causes a redundant SDK build",
+      assignment_bounds + [sdk_shard != cli_shard, sdk_builds > 1], sat)
+
 report_durations = Ints("report_a report_b report_c report_d report_e")
 request_bounds = [duration >= 0 for duration in report_durations]
 report_wall = Int("report_wall")

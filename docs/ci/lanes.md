@@ -94,6 +94,11 @@ checked-in duration estimates with a small default for unmeasured files. The com
 suite retains full coverage for workspace dependency changes. Package tests with
 custom commands remain unsplit.
 
+The PR release contract checks each selected OCI image against its live contract
+using the pinned runtime or carrier base. The SDK, CLI and MCP stay in the same
+shard so the build can reuse their prerequisite candidates. The runner-image
+lane controls when the CI worker image itself needs verification.
+
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
 

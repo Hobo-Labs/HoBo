@@ -96,15 +96,9 @@
     "docker": true,
     "tools_all": false
   },
-  "privileged": {
-    "permissions": {
-      "contents": "read",
-      "packages": "read"
-    },
-    "reason": "ensure-ci-worker-image.mts can use the job's existing GHCR login to pull the content-keyed worker image"
-  },
+  "privileged": null,
   "timeout_minutes": 40,
-  "notes": "paths = release-hobo.yml on.pull_request.paths; the merge_group trigger lists paths too but GitHub ignores paths for merge_group, so today it runs on every merge group: the planner must not apply paths on merge_group for this lane to keep coverage. Skipped (78) when ROUTE_ATTESTED/ROUTE_ATTESTED_JOBS name release-contract, as the old if: did (route output attested-jobs). Builds affected OCI images with Docker. lint:shell:changed, HOBO_CHECK_BASE and HOBO_RELEASE_TURBO_BASE keep HEAD^1 verbatim. HOBO_RELEASE_TURBO_BASE=origin/main for the rest (workflow env). /tmp/hobo-release-staging moved to LANE_TMP. The static release contract tests (RELEASE_CONTRACT_TESTS in scripts/ci/scripts-test-selection.mts) run once, in the scripts-tests lane, which selects them whenever a changed file matches this lane's paths; this lane keeps only the live OCI image contract, which needs the images it builds. The build-all trigger now also fires when this lane script changes. PR number read from GITHUB_EVENT_PATH. Old job: route auto runner, sparse RELEASE_SPARSE_PATHS checkout, fetch-depth 2. seconds is an estimate. Shard 0 also runs lint:shell:changed and the npm publish scope check; the affected images are dealt round-robin across the two shards, with hobo-cli and hobo-mcp kept together because hobo-mcp builds on the hobo-cli candidate. seconds is half the 610 s estimate plus the shared worker-image setup.",
+  "notes": "Uses the release workflow path filters and skips with exit 78 when verified attestation covers release-contract. Shard 0 checks changed shell files and the npm publish scope. Each affected image is built and checked live with its pinned runtime or carrier base. The SDK, CLI and MCP share a shard so dependent candidates can reuse the SDK and CLI images. The scripts-tests lane owns the static release contract tests. A change to the release workflow or lane script selects every image. The PR number comes from GITHUB_EVENT_PATH. The duration estimate uses the two hosted shards (303s and 230s on run 48210217075) before removing worker image setup and sharing the SDK candidate.",
   "jobs": [
     "release-contract"
   ]

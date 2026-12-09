@@ -10,7 +10,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import * as fc from "fast-check";
 import {
 	ciWorkerImagePublished,
 	classifyWorkerManifestInspect,
@@ -1149,11 +1148,7 @@ describe("ensure-ci-worker-image", () => {
 		}
 	});
 
-	function materializeForPullRequest(
-		headRepository: string,
-		useDockerSession = false,
-		skip = false,
-	) {
+	function materializeForPullRequest(headRepository: string) {
 		const bin = mkdtempSync(join(tmpdir(), "hobo-ensure-worker-pr-"));
 		const calls = join(bin, "calls");
 		const event = join(bin, "event.json");
@@ -1194,15 +1189,12 @@ describe("ensure-ci-worker-image", () => {
 		try {
 			process.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
 			process.env.GITHUB_REPOSITORY = "Hobo-Labs/HoBo";
-			if (useDockerSession) delete process.env.GITHUB_TOKEN;
-			else process.env.GITHUB_TOKEN = "token-for-test";
+			process.env.GITHUB_TOKEN = "token-for-test";
 			process.env.GITHUB_EVENT_NAME = "pull_request";
 			process.env.GITHUB_EVENT_PATH = event;
-			if (skip) process.env.HOBO_CI_SKIP_GHCR_PULL = "1";
-			else delete process.env.HOBO_CI_SKIP_GHCR_PULL;
+			delete process.env.HOBO_CI_SKIP_GHCR_PULL;
 			delete process.env.HOBO_CI_WORKER_IMAGE_REF;
-			const result = materializeCiWorkerImageResult(useDockerSession);
-			const image = result.ok ? result.image : null;
+			const image = materializeCiWorkerImageOnly();
 			return {
 				image,
 				recorded: existsSync(calls) ? readFileSync(calls, "utf8") : "",
@@ -1238,28 +1230,6 @@ describe("ensure-ci-worker-image", () => {
 		const { image, recorded } = materializeForPullRequest("someone/HoBo");
 		assert.equal(image, null);
 		assert.doesNotMatch(recorded, /pr-2953-/u);
-	});
-
-	it("reuses Docker login only on eligible events without logging in again", () => {
-		fc.assert(
-			fc.property(fc.boolean(), fc.boolean(), (sameRepo, skip) => {
-				const { image, recorded } = materializeForPullRequest(
-					sameRepo ? "Hobo-Labs/HoBo" : "someone/HoBo",
-					true,
-					skip,
-				);
-				assert.doesNotMatch(recorded, /docker (?:login|manifest)/u);
-				if (sameRepo && !skip) {
-					assert.match(image ?? "", /^hobo-ci-worker:v[0-9a-f]{12}$/u);
-					assert.equal(recorded.match(/^docker pull /gmu)?.length, 2);
-					assert.match(recorded, /^docker tag .* hobo-ci-worker:local$/mu);
-				} else {
-					assert.equal(image, null);
-					assert.doesNotMatch(recorded, /docker (?:pull|tag)/u);
-				}
-			}),
-			{ numRuns: 16 },
-		);
 	});
 
 	// The post-green publisher asks what GHCR has for this tree (finding 113).
