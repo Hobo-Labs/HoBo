@@ -327,6 +327,46 @@ describe("state-machine-scope", () => {
 		assert.equal(stateMachineScope(["src/other/x.ts"], tree).needed, true);
 	});
 
+	it("tracks a named file glob, including additions, removals and transitive imports", () => {
+		const tree = memoryTree({
+			".agents/skills/verify-a/SKILL.md":
+				"- `scripts/test/routing-regression.*.property.test.ts`",
+			"scripts/test/routing-regression.live.property.test.ts":
+				"import './support/routing-helper.ts';",
+			"scripts/test/support/routing-helper.ts": "export {};",
+			"scripts/test/build-agent-plugin-ci.test.ts": "export {};",
+		});
+		for (const path of [
+			"scripts/test/routing-regression.live.property.test.ts",
+			"scripts/test/routing-regression.absent.property.test.ts",
+			"scripts/test/support/routing-helper.ts",
+		]) {
+			assert.deepEqual(stateMachineSelection([path], tree).skills, [
+				"verify-a",
+			]);
+		}
+		assert.deepEqual(
+			stateMachineSelection(
+				["scripts/test/build-agent-plugin-ci.test.ts"],
+				tree,
+			).skills,
+			[],
+		);
+	});
+
+	it("keeps unrelated plugin tests out of the routing, bootstrap and Yard proofs", () => {
+		const changed = [
+			"apps/agent-plugin/README.md",
+			"apps/agent-plugin/plugin.json",
+			"scripts/agent/build-plugin.mts",
+			"scripts/test/build-agent-plugin-ci.test.ts",
+		];
+		assert.deepEqual(
+			stateMachineSelection(changed, diskSkillTree()).skills,
+			[],
+		);
+	});
+
 	it("builds the packages the scope starts from", () => {
 		const lane = readFileSync(
 			"scripts/ci/lanes/state-machine-verification.sh",

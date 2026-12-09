@@ -5,10 +5,10 @@ description: Verify merge-group impact selection, tested PR tree reuse and shard
 
 # CI impact gate
 
-The gate retains merge-group-only checks. A successful PR tree can cover a
-shared lane when the delta from that tree misses the lane's inputs. An unknown
-diff or invalid proof keeps the conservative merge-group plan. Shards cover
-the selected work exactly once.
+The gate retains merge-group-only checks. The workflow plans against the full
+merge-group base and accepts checkpoints for complete shared lanes on the same
+tested tree and base tree. Missing evidence keeps the full merge-group plan.
+Shards cover the selected work exactly once.
 
 Run the model and implementation checks from the repository root with the
 pinned TLC and Z3 tools.
@@ -19,8 +19,9 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
 
 - `scripts/ci/proven-tree.mts` validates the tree and the ancestry and rejects a
   delta that introduces paths outside the group diff.
-- `scripts/ci/ci-lanes.mts` applies the verified base to workspace, scripts and
-  state-machine tests. The merge-group gate and other lanes retain the group base.
+- `scripts/ci/lane-checkpoints.mts` validates the same-tree, same-base and
+  same-runtime binding before reusing workspace, scripts, state-machine or
+  release-integration shards.
 - `scripts/checks/all-state-machines.sh` assigns selected skills to shards.
 - The regression suites check source resolution with and without generated
   outputs, artifact identity, and fallback cases.
@@ -40,3 +41,54 @@ identities. A tested-tree checkpoint covers only shared work. Missing, partial,
 failed, mismatched, or untrusted results require execution. The model assumes
 the runner discovers every available compatible record. It does not model cache
 eviction, archive lookup, provider availability, or independent lane resumption.
+
+`WorkspaceCheckpoints` checks that tests start after one successful shared
+build, use scratch outside a checkout or `.git` marker, and cannot pass through
+a stale `--only` cache hit. A successful gate includes all required shards and
+merge-only validation. Production conformance compares every combination of
+tree, base, runner identity, trusted policy, workspace scope and passing shard
+subsets. It rejects failed, cancelled, skipped, missing and duplicate results.
+The native Turbo regression first demonstrates the stale cache hit, then
+requires the scheduler to execute both shards concurrently against updated
+build outputs. A second run injects a failed build and checks that neither
+shard starts. GitHub run metadata and runner behavior are external inputs.
+
+`FabricRunLifecycle` distinguishes a verified checkpoint from missing,
+expired, duplicate, unreadable, and mismatched evidence. It models a bounded
+lookup and validation deadline, required merge-group validation, and the first
+attempt to report the result. A failed, cancelled, or timed-out validation
+cannot publish success or contribute reusable checkpoint evidence. A PR may
+upload an artifact before the producer run finishes. The consumer still
+requires a successful producer run. The time units describe ordering. Z3 checks
+elapsed-time lower bounds separately using the recorded task and shard durations.
+
+The lifecycle model has seven deliberate mutations for unsafe evidence, timeout
+fallback, early success, and successful publication after failure. The
+`scripts/test/pr-fabric-reuse.test.ts` CLI regression replays representative
+Actions API responses through the production output writer.
+`scripts/test/pr-batch-route.test.ts` runs the workflow shell and checks that
+a verifier timeout discards even its partial output and that a failed or
+cancelled validation produces only failed check reports. Report delivery
+during a GitHub outage is outside the model.
+
+`ReleaseStage` keeps the affected development suite intact, excludes the
+simulated owner ceremony from the release job, and requires a passing candidate
+suite on the selected release revision. It also checks that the five check
+publication requests can finish in any order and that each must succeed for the
+reporter to succeed. Z3 computes the longest request as the publication bound
+when the server can process the requests independently.
+
+`McpReleaseHandoff` models the OCI release job consuming the CLI handoff.
+Missing, stale, and corrupt handoffs cannot lead to a build. A verified handoff
+can build regardless of SDK availability, with both the image config and live
+probe required before the layout can advance to publication. A local image is
+reused when its identity matches the verified layout. A loaded image with a
+different identity cannot be accepted. The duration proof accounts for the
+two Pages channels keeping independent rollout evidence, the removed
+qualification windows when evidence can be reused, and the measured OCI setup.
+
+`StableReleaseFanout` models three stable release journals and two workers.
+Every journal must finish successfully before the tag can advance. An
+explicit shared journal or artifact store keeps the worker count at one.
+The production limit for independent journals is four. The offline release
+test overlaps two real promotions and exercises a missing journal.
