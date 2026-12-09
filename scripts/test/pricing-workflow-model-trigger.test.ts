@@ -189,6 +189,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/ExternalComposition.tla",
 			"packages/providers/iac/alchemy/model/ExternalComposition.cfg",
 			"packages/providers/iac/alchemy/model/check-external-composition.mts",
+			"packages/providers/iac/alchemy/model/BindingFinancialCoverage.tla",
+			"packages/providers/iac/alchemy/model/BindingFinancialCoverage.cfg",
+			"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.tla",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.cfg",
 			"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
@@ -501,6 +504,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
 		"packages/providers/iac/alchemy/model/check-external-composition.mts",
+		"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
 	]) {
