@@ -15,7 +15,8 @@ The in-process API surface is described by
 [HoBo fuzz nightly](../../.github/workflows/fuzz-nightly.yml) runs the bounded
 property tests and serialized-input/API harnesses every day at 04:41 UTC.
 Use GitHub Actions to run the same simulator suites on demand. The workflow
-needs no cloud credentials and uses the fleet’s routed runner.
+needs no cloud credentials and uses the fleet’s routed runner. The Actions
+policy checks the workflow’s routing and action pins.
 
 | Script | What it is | Default `agent:check` |
 |---|---|---|
