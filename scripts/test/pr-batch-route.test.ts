@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1200,6 +1200,11 @@ describe("PR batch routing", () => {
 			validate,
 			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-validate\.result == 'success' \}\}$/mu,
 		);
+		const relay =
+			workflow
+				.split("\n  relay-required-checks:\n")[1]
+				?.split("\n  required-checks:\n")[0] ?? "";
+		assert.match(relay, /^ {4}with:\n {6}github: ubuntu-latest\n*$/mu);
 		const report = workflow.split("\n  required-checks:\n")[1] ?? "";
 		assert.match(
 			report,

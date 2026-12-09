@@ -287,19 +287,21 @@ describe("Actions runner policy", () => {
 			assert.notEqual(await lintJobs(relayed({ request })), 0, request);
 	});
 
-	it("keeps a GitHub-hosted image only for the Docker job relays that need one in a relay-only workflow", async () => {
+	it("requires GitHub-hosted runners for the image and required-check reporting relays", async () => {
 		const lintCi = (jobs: string) =>
 			lintFile("hobo-ci.yml", `name: fixture\non:\n  push:\njobs:\n${jobs}`);
-		assert.equal(
-			await lintCi(
-				relayed({ id: "ci-runner-image", request: "github: ubuntu-latest" }),
-			),
-			0,
-		);
-		assert.notEqual(
-			await lintCi(relayed({ id: "ci-runner-image", request: "" })),
-			0,
-		);
+		for (const id of ["ci-runner-image", "required-checks"]) {
+			assert.equal(
+				await lintCi(relayed({ id, request: "github: ubuntu-latest" })),
+				0,
+			);
+			for (const request of [
+				"",
+				hostedRequest,
+				"warpbuild: warp-ubuntu-latest-x64-2x",
+			])
+				assert.notEqual(await lintCi(relayed({ id, request })), 0, request);
+		}
 		assert.equal(await lintCi(relayed({ id: "build", request: "" })), 0);
 		assert.notEqual(
 			await lintCi(relayed({ id: "build", request: "github: ubuntu-latest" })),

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import {
 	mkdir,
 	mkdtemp,
@@ -378,7 +378,9 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
-				if (
+				if (at === "hobo-ci.yml:relay-required-checks") {
+					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
+				} else if (
 					[
 						"hobo-ci.yml",
 						"lane-bucket.yml",
