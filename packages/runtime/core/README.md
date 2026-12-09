@@ -789,6 +789,10 @@ using the same graph validation. It rejects missing or duplicate edges, empty
 or unsupported grants, and resource dependencies on a key-value declaration.
 It does not provide a key-value transport, enforce the grants at runtime, or
 implement the synchronous WASI key-value store.
+`createBindleKvScopeFromWit` binds an asynchronous WIT key-value host to those
+grants. It forwards get, set and delete and preserves denied and uncertain
+mutation outcomes; its verifier must attest the selected port and authorize
+dispatch and disclosure.
 The bounded `BindleKvGrants` model checks two stores and all combinations of
 the three operations, with counterexamples for missing, broadened and extra
 grants. It models graph capture and does not prove the TypeScript implementation.
@@ -1038,3 +1042,12 @@ callback must verify the intended remote endpoint and caller scope.
 The bounded queue grant model also checks that declared verbs are unique and
 match the actor's permissions, and that lease settlement requires dequeue
 permission. It covers both permission subsets and all supported queue actions.
+
+## Actor placement requirements
+
+Call `resolveActorPlacement` with parsed `actorRequirements` and the
+capability evidence for the injected hosts. Placement selects the configured
+family first and verifies that family's evidence before returning the host.
+A missing or incompatible descriptor produces a refusal. Experimental
+capabilities require explicit opt-in. A host still has to be supplied for
+each selectable backend.
