@@ -91,6 +91,16 @@ published = retained + new_lookup + new_load + pull
 check("Published worker reuse saves time exactly when its lookup, transfer and load cost less than the native build",
       worker_inputs + [(published < native) != (new_lookup + new_load + pull < setup_removed)], unsat)
 
+archive_bytes, range_bytes, offset = Ints("archive_bytes range_bytes archive_offset")
+range_partition = [archive_bytes > 0, 8 * (range_bytes - 1) < archive_bytes,
+                   archive_bytes <= 8 * range_bytes, 0 <= offset, offset < archive_bytes]
+range_membership = [If(And(i * range_bytes <= offset, offset < (i + 1) * range_bytes), 1, 0)
+                    for i in range(8)]
+check("Every pinned package byte belongs to exactly one bounded request",
+      range_partition + [Sum(range_membership) != 1], unsat)
+check("Omitting the last nonempty request loses bytes from the pinned AWS package",
+      range_partition + [archive_bytes == 220565636, Sum(range_membership[:7]) == 0], sat)
+
 image_count, host_setup, image_work = Ints("image_count host_setup image_work")
 release_inputs = [image_count >= 1, host_setup >= 0, image_work >= 0]
 release_before = image_count * host_setup + image_work

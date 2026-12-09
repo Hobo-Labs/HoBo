@@ -81,6 +81,12 @@ upload an artifact before the producer run finishes. The consumer still
 requires a successful producer run. The time units describe ordering. Z3 checks
 elapsed-time lower bounds separately using the recorded task and shard durations.
 
+The AWS emulator package download partitions the pinned archive into bounded
+byte ranges. Z3 checks byte coverage and disjointness. Generated tests exercise
+the downloader with reordered completions, ignored ranges, incorrect range or
+size headers, truncated bytes and request failures. The runner still checks the
+assembled SHA-256 before extracting or starting containers.
+
 The lifecycle model has seven deliberate mutations for unsafe evidence, timeout
 fallback, early success, and successful publication after failure. The
 `scripts/test/pr-fabric-reuse.test.ts` CLI regression replays representative

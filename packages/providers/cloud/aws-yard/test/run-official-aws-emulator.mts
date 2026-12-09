@@ -17,10 +17,12 @@ import {
 	motoEmulatorEnvironment,
 	prepareAwsEmulatorImage,
 } from "./aws-emulator-container.mts";
+import { downloadAwsEmulatorPackage } from "./aws-emulator-download.mts";
 
 const version = "1.0.611";
 const digest =
 	"c64018e81ed049e87ff393f90f8878c64e32d43710968686fce78f77111ea8c0";
+const packageSize = 220_565_636;
 const image =
 	"debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e";
 const motoImage =
@@ -55,19 +57,11 @@ try {
 	const archive = join(scratch, "aws-emulator.deb");
 	if (cached) copyFileSync(resolve(cached), archive);
 	else
-		command("curl", [
-			"--fail",
-			"--location",
-			"--silent",
-			"--show-error",
-			"--retry",
-			"3",
-			"--max-time",
-			"120",
-			"--output",
-			archive,
+		await downloadAwsEmulatorPackage(
 			`https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator_${version}-1_amd64.deb`,
-		]);
+			archive,
+			packageSize,
+		);
 	const hash = createHash("sha256");
 	for await (const chunk of createReadStream(archive)) hash.update(chunk);
 	if (hash.digest("hex") !== digest)
