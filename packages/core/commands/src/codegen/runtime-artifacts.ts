@@ -78,7 +78,7 @@ export function renderRuntimeArtifacts(
 	const recordImports = `import type { ${imports} } from ${JSON.stringify(layout.imports.bindingsSpecifier)};`;
 	const fallbackValidation = renderFallbackValidation(model);
 	const runtimeSource = `import type { DurableEventStore, EventStore, PrincipalRef } from "@hobo/core";
-import { createWorkflowEngine, defineWorkflow } from ${JSON.stringify(layout.imports.runtimeModule)};
+import { createWorkflowEngine, defineWorkflow, workflowName, workflowRunId } from ${JSON.stringify(layout.imports.runtimeModule)};
 import { createEventStoreReader, type EventStoreWriter } from ${JSON.stringify(`${layout.imports.runtimeModule}/replay`)};
 ${recordImports}
 
@@ -288,7 +288,7 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
       const pipeline = pipelines.get(name);
       if (!handler && !pipeline) throw new Error("No implementation registered for declared workflow: " + name);
       const definition = defineWorkflow<GeneratedJson, GeneratedJson>({
-        name,
+        name: workflowName(name),
         async run(context, args) {
           if (handler) return context.step(name, async () => jsonValue(await handler(args)));
           let value = args;
@@ -296,9 +296,9 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
           return value;
         },
       });
-      const workflowRunId = prefix + "/" + encodeURIComponent(name) + "/" + encodeURIComponent(nonEmpty(runId, "runId"));
+      const engineRunId = workflowRunId(prefix + "/" + encodeURIComponent(name) + "/" + encodeURIComponent(nonEmpty(runId, "runId")));
       const parsedInput = jsonValue(input);
-      const journal = await workflowStore.readStream("run/" + workflowRunId);
+      const journal = await workflowStore.readStream("run/" + engineRunId);
       const started = journal.find(event => event.type === "run.Started");
       if (started) {
         const startedData = objectValue(started.data);
@@ -306,8 +306,8 @@ export function createGeneratedRuntime(options: GeneratedRuntimeOptions) {
         if (canonicalJson(journaledInput) !== canonicalJson(parsedInput)) throw new Error("Workflow runId is already bound to different input");
       }
       const result = started
-        ? await workflowEngine.resume(definition, workflowRunId, parsedInput)
-        : await workflowEngine.start(definition, parsedInput, { runId: workflowRunId });
+        ? await workflowEngine.resume(definition, engineRunId, parsedInput)
+        : await workflowEngine.start(definition, parsedInput, { runId: engineRunId });
       if (result.status !== "completed") throw new Error(result.error?.message ?? "Workflow execution failed");
       return { runId, result: result.result, status: result.status };
     },

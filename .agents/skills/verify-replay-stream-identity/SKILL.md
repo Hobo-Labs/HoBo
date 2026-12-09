@@ -25,7 +25,7 @@ From the repository root with dependencies installed, run:
 bash scripts/checks/state-machine.sh .agents/skills/verify-replay-stream-identity
 ```
 
-The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations for offline runs. Java 11+, Python, Node and the repository dependencies are required. This separate command checks fifteen deliberately broken scratch implementations with the full skill, then reruns the restored code:
+The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM, and uses Z3 4.15.4. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline runs. Python, Node and the repository dependencies are required. This separate command checks twelve deliberately broken scratch implementations with the full skill, then reruns the restored code:
 
 ```sh
 python3 .agents/skills/verify-replay-stream-identity/mutations/full.py

@@ -44,24 +44,24 @@
     "packages/economics/dispatcher/**",
     "scripts/checks/iac-models.ts",
     "scripts/checks/durable-topic-model.ts",
-    "scripts/lib/bounded-tlc.ts",
-    "scripts/test/bounded-tlc.test.ts",
+    "scripts/lib/model-check.mts",
+    "scripts/test/model-check.test.ts",
     "scripts/test/pricing-workflow-model-trigger.test.ts",
     "docs/reference/provider-pricing-scorecard.md",
     ".github/workflows/pricing-ci.yml"
   ],
   "turbo": false,
   "shards": 2,
-  "seconds": 310,
+  "seconds": 120,
   "needs": {
-    "install": false,
+    "install": true,
     "browser": false,
-    "java": true,
+    "java": false,
     "python": false,
     "docker": false,
     "tools_all": false
   },
   "privileged": null,
   "timeout_minutes": 60,
-  "notes": "Needs Java (temurin 21) for TLC; the old job had no pnpm install (setup-node 24 only), so install is false. Downloads tla2tools.jar v1.7.4 into LANE_TMP (HOBO_TLA_TOOLS) with JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2 as before, plus -Djava.io.tmpdir=$LANE_TMP: TLC extracts its standard modules (Naturals.tla, FiniteSets.tla) into the JVM temp directory, and two shards in one bucket sharing /tmp overwrote and removed each other's copies mid-parse. The previously timed workflow model commands run once each, with external connection models added: it runs check-queue-grant-mapping.mts and check-queue-actor-capacity.mts twice, the lane once. Shard LANE_SHARD runs every LANE_SHARDS-th model of the list from its own index, plus bounded-tlc.test.ts on shard 0; timed one by one on a 4-CPU container the two halves took 455 s and 450 s. Old job was RelayRunner-routed; relay job dropped. The old job's model step took 555 s median, 605 s at p75 and 692 s at p90 (runs 47731736180, 47736322040, 47734271370; jobs 146342644078, 146362777181, 146371991454), so seconds is half the p75 per shard."
+  "notes": "Installs dependencies (install true) so scripts/lib/model-check.mts can run the exact-pinned tla-next devDependency, with tla-ts as its decline fallback. The workflow adds the external connection, composition, and manifest pricing snapshot checks to the previously timed models. Both the workflow and the lane run check-queue-grant-mapping.mts and check-queue-actor-capacity.mts once. Shard LANE_SHARD runs every LANE_SHARDS-th model of the list from its own index, plus model-check.test.ts on shard 0. Timed one by one on a 4-CPU container, the previous 68 model scripts took 116 s on tla-next, against 1348 s of TLC CPU for the same invocations; TLC agreed on all 720 verdicts and state counts before the switch, so seconds is about one shard plus install. Old job was RelayRunner-routed; relay job dropped."
 }

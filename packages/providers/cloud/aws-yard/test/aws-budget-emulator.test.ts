@@ -885,6 +885,106 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		30_000,
 	);
 	official(
+		"does not reuse deployment pricing to destroy a mapped AWS bucket",
+		async () => {
+			const f = fixture(true, false, true);
+			try {
+				const selected = await pricedSelection(f);
+				await f.provider.applyWithAdmission(
+					program,
+					"deploy-request",
+					selected,
+				);
+				const effectsBeforeDestroy = f.effects();
+				expect(effectsBeforeDestroy).toBeGreaterThan(0);
+				const destroy = {
+					...program,
+					action: "destroy" as const,
+					operationGeneration: "generation-destroy",
+				};
+				await f.provider.preview(destroy);
+				await expect(f.provider.destroy(destroy)).rejects.toMatchObject({
+					code: "PRICING_MODEL_UNAVAILABLE",
+				});
+				expect(f.effects()).toBe(effectsBeforeDestroy);
+				expect(f.authority.read(NOW)).toMatchObject({
+					reservedMicros: 1_500_000,
+					unboundedExposureCount: 0,
+				});
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"refuses an unpriced destroy while a bounded reservation remains",
+		async () => {
+			const f = fixture(true, true, true);
+			try {
+				const selected = await pricedSelection(f);
+				await f.provider.applyWithAdmission(
+					program,
+					"deploy-request",
+					selected,
+				);
+				const effectsBeforeDestroy = f.effects();
+				const destroy = {
+					...program,
+					action: "destroy" as const,
+					operationGeneration: "generation-destroy",
+				};
+				await f.provider.preview(destroy);
+				await expect(f.provider.destroy(destroy)).rejects.toMatchObject({
+					code: "budget.bounded-exposure",
+				});
+				expect(f.effects()).toBe(effectsBeforeDestroy);
+				expect(f.authority.read(NOW)).toMatchObject({
+					reservedMicros: 1_500_000,
+					unboundedExposureCount: 0,
+				});
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
+		"records exposure before an authorized unpriced destroy",
+		async () => {
+			const f = fixture(false, true, true);
+			try {
+				await f.provider.assessPricing(program);
+				await f.provider.applyWithAdmission(program, "deploy-request");
+				const effectsBeforeDestroy = f.effects();
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(1);
+				const destroy = {
+					...program,
+					action: "destroy" as const,
+					operationGeneration: "generation-destroy",
+				};
+				await f.provider.preview(destroy);
+				await f.provider.destroy(destroy);
+				const exposure = f.exposuresAtEffects().slice(effectsBeforeDestroy);
+				expect(exposure.length).toBeGreaterThan(0);
+				expect(exposure.every((entry) => entry.unbounded === 2)).toBe(true);
+				expect(
+					f
+						.mutationRequests()
+						.slice(effectsBeforeDestroy)
+						.some((request) => request.startsWith("DELETE ")),
+				).toBe(true);
+				expect(f.authority.read(NOW).unboundedExposureCount).toBe(2);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	official(
 		"reserves supplied pricing before creating and using a mapped document table",
 		async () => {
 			const f = fixture(true, false, true, "document");
@@ -2002,6 +2102,45 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 			f.routeAuthority.close();
 		}
 	}, 30_000);
+	official(
+		"routes a priced Alchemy bucket around an unpriced target using the official AWS Emulator",
+		async () => {
+			const f = fixture(true, false, true);
+			try {
+				await routePriced(f);
+				expect(
+					f.mutationRequests().some((request) => request.startsWith("PUT /")),
+				).toBe(true);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	it("rejects a priced selection without its mode before an emulator mutation", async () => {
+		const f = fixture(true);
+		try {
+			const { targetId, inventoryHash, modelHash, quoteHash } =
+				await pricedSelection(f);
+			const malformed: Parameters<typeof f.provider.applyWithAdmission>[2] =
+				JSON.parse(
+					JSON.stringify({ targetId, inventoryHash, modelHash, quoteHash }),
+				);
+			await expect(
+				f.provider.applyWithAdmission(program, "missing-mode", malformed),
+			).rejects.toMatchObject({
+				code: "EXPECTATION_INVALID",
+				requiresReconciliation: false,
+			});
+			expect(f.effects()).toBe(0);
+			expect(f.authority.read(NOW).reservedMicros).toBe(0);
+			expect(getAwsStore(f.server.store).s3Buckets.all()).toHaveLength(0);
+		} finally {
+			f.authority.close();
+			f.routeAuthority.close();
+		}
+	});
 	it("denies missing pricing before an emulator mutation", async () => {
 		const f = fixture(false);
 		try {

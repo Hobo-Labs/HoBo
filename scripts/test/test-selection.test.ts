@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import {
 	broadScope,
@@ -77,6 +78,18 @@ function input(
 const modified = (path: string): Change => ({ path, kind: "modified" });
 
 describe("test selection", () => {
+	it("preserves the Node proxy opt-in through test selection and Turbo", () => {
+		const env = testStepEnvironment({
+			NODE_OPTIONS: "--require bad-loader",
+			NODE_USE_ENV_PROXY: "1",
+		});
+		const turbo = JSON.parse(
+			readFileSync(new URL("../../turbo.json", import.meta.url), "utf8"),
+		) as { globalPassThroughEnv: string[] };
+		assert.equal(env.NODE_OPTIONS, "");
+		assert.equal(env.NODE_USE_ENV_PROXY, "1");
+		assert.ok(turbo.globalPassThroughEnv.includes("NODE_USE_ENV_PROXY"));
+	});
 	it("runs selected tests without the invoking Git hook's repository and index", () => {
 		const env = testStepEnvironment({
 			GIT_DIR: "/outer/.git",
@@ -125,6 +138,37 @@ describe("test selection", () => {
 		assert.equal(plan.mode, "selected");
 		if (plan.mode !== "selected") return;
 		assert.deepEqual(plan.units[0]?.files, ["test/uses-lib.test.ts"]);
+	});
+
+	it("runs the dedicated config once and retains tests that import its shared suite list", () => {
+		const config = "vitest.release-integration.config.ts";
+		const list = "test/support/releases.ts";
+		const dedicated = "test/slow.integration.test.ts";
+		const ordinary = "test/uses-lib.test.ts";
+		const workspace = {
+			...app,
+			ownConfigs: new Map([[config, [dedicated]]]),
+			ownedConfigInputs: new Map([
+				[config, [config]],
+				[list, [config]],
+			]),
+		};
+		const plan = planTestSelection(
+			input(
+				[modified(`apps/app/${config}`), modified(`apps/app/${list}`)],
+				{ [`apps/app/${list}`]: [`apps/app/${ordinary}`] },
+				{ workspaces: [workspace, rootWorkspace] },
+			),
+		);
+		assert.equal(plan.mode, "selected");
+		if (plan.mode !== "selected") return;
+		assert.deepEqual(
+			plan.units.map(({ files, whole, config }) => ({ files, whole, config })),
+			[
+				{ files: [ordinary], whole: false, config: undefined },
+				{ files: [dedicated], whole: false, config },
+			],
+		);
 	});
 
 	it("runs a whole suite when a non-code input of the workspace changes", () => {
@@ -416,6 +460,23 @@ describe("selected unit commands", () => {
 			steps[0]?.label ?? "",
 			/^pnpm --dir apps\/app exec vitest run --passWithNoTests --exclude \*\*\/\*\.integration\.test\.ts test\/uses-lib\.test\.ts$/u,
 		);
+	});
+
+	it("passes the no-tests option only once when the package already declares it", () => {
+		const declared = {
+			...app,
+			testScript: "vitest run test/ --passWithNoTests",
+		};
+		for (const steps of [
+			unitSteps(subset, [declared]),
+			watchSteps(subset, [declared]),
+		]) {
+			assert.ok(steps);
+			assert.equal(
+				steps.at(-1)?.args.filter((arg) => arg === "--passWithNoTests").length,
+				1,
+			);
+		}
 	});
 
 	it("watches the package's own test run so Vitest's graph picks reruns", () => {

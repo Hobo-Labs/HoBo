@@ -47,8 +47,8 @@ abstraction covers one resource, two
 permission choices and two ownership incarnations. It checks three grant
 epochs with one request for A→B→A and, separately, two epochs with two
 concurrent requests for draining; it makes no liveness claim. From the
-repository root, run the pinned model runner with `HOBO_TLA_TOOLS` set to the
-path of the `tla2tools-1.7.4.jar` file:
+repository root, run the model runner, which checks the models with tla-next
+through `scripts/lib/model-check.mts` and needs no JVM:
 
 ```sh
 node --experimental-strip-types scripts/checks/iac-models.ts
@@ -168,6 +168,11 @@ const mapped = mapBindleToAlchemy(app, { external: connection.mapping }, {
 For multiple external declarations, use distinct Alchemy resource types and
 compose their mappings by declaration name. Merge each provider layer into the
 stack; an unlisted declaration or duplicate name or resource type is rejected.
+The `ExternalComposition` model checks two mapper slots, three declaration
+names, and two resource types. It covers duplicate names and types, mapping
+provenance, missing declarations, and per-connection verification. Host
+verification is abstracted as a Boolean; the model does not prove provider
+behavior or the TypeScript implementation.
 
 ```ts
 const external = composeExternalConnections([

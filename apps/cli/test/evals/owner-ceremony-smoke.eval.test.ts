@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -171,7 +171,7 @@ function startServer(env: NodeJS.ProcessEnv) {
 }
 
 describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
-	it("cd up with an existing journal: every owner step is a private form", async () => {
+	it("converges the CD project from the current checkout after the owner ceremony", async () => {
 		const config = mkdtempSync(path.join(tmpdir(), "hobo-smoke-config-"));
 		// The providers at their real hostnames, behind an inspecting proxy
 		// that trusts only its own CA: real-internet egress, or egress that
@@ -296,25 +296,50 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			});
 			vercel.approve(vercelUrl ?? "");
 			trail.push("vercel: approved");
-			// 3. The same call converges as far as the ceremony goes.
-			const fourth = JSON.stringify(await server.answer(run));
+			const response = z
+				.object({
+					result: z.object({
+						content: z.tuple([
+							z.object({ type: z.literal("text"), text: z.string() }),
+						]),
+						isError: z.literal(false).optional(),
+					}),
+				})
+				.parse(await server.answer(run));
+			const fourth = response.result.content[0].text;
 			trail.push(`cd: ${fourth.slice(0, 900)}`);
 			expect(fourth).not.toContain(copied);
 			expect(world.blocked).toEqual([]);
 			expect(world.requests).not.toContainEqual(
 				expect.stringMatching(/^neon\.new POST \/api\/v1\/database$/u),
 			);
-			expect(fourth).toContain("HOBO_OK");
-			expect(fourth).toContain('"status\\":\\"deployed\\"');
+			expect(JSON.parse(fourth)).toMatchObject({
+				ok: true,
+				status: "deployed",
+				code: "HOBO_OK",
+				action: "none",
+			});
 			expect(
 				world.requests.filter((request) =>
 					/^api\.vercel\.com POST \/v13\/deployments\b/u.test(request),
 				),
 			).toHaveLength(0);
+			const head = execFileSync("git", ["rev-parse", "HEAD"], {
+				cwd: REPO,
+				encoding: "utf8",
+			}).trim();
 			expect(readStagedBuilds(vercelCli.staged)).toEqual([
-				expect.objectContaining({ bundled: true }),
+				{
+					bundled: true,
+					meta: { hoboSha: head, hoboFreight: `hobo-cd-${head}` },
+				},
 			]);
 			expect(vercel.promoted).toEqual(["dpl_staged0"]);
+			expect(world.requests).toContainEqual(
+				expect.stringMatching(
+					/^api\.vercel\.com POST \/v10\/projects\/prj_hobo-cd\/promote\/dpl_staged0(?:\?|$)/u,
+				),
+			);
 			expect(world.requests).toContainEqual(
 				expect.stringMatching(
 					/^app\.infisical\.com POST \/api\/v1\/projects\/proj-1\/identities$/u,

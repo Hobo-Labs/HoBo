@@ -37,6 +37,7 @@
 		"@hobo/economics-pricing": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2",
 		"@tanstack/oracles": "^0.0.1",
