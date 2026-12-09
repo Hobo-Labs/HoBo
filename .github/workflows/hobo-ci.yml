@@ -25,6 +25,8 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      github: ubuntu-latest
 
   validate:
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || 'PR impact gate' }}
@@ -233,6 +235,8 @@ jobs:
     if: ${{ !cancelled() && needs.validation-probe.outputs.retry == 'true' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      github: ubuntu-latest
 
   validate-retry:
     name: Validate planned checks (retry)
