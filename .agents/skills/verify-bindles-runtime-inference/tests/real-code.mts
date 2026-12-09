@@ -1,6 +1,8 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {leavePackageSuiteToWorkspaceTests} from '../../../../scripts/lib/package-suite.mts';
+leavePackageSuiteToWorkspaceTests('BINDLE_RUNTIME_VERIFY_PACKAGE_ROOT');
 const vitest=path.resolve('node_modules/vitest/vitest.mjs');
 const config=fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url));
 const bindles=process.env.BINDLE_RUNTIME_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/core/bindles');

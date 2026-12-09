@@ -48,12 +48,12 @@ type Workflow = Readonly<{
 	document: ReturnType<typeof workflowDocument>;
 }>;
 
-const readWorkflow = (name: string): Workflow => {
-	const text = readFileSync(`.github/workflows/${name}`, "utf8");
+const readWorkflow = (path: string): Workflow => {
+	const text = readFileSync(path, "utf8");
 	return { text, document: workflowDocument(text) };
 };
-const train = readWorkflow("release-hobo.yml");
-const fabric = readWorkflow("hobo-ci.yml");
+const train = readWorkflow(".github/workflows/release-hobo.yml");
+const fabric = readWorkflow("scripts/test/fixtures/legacy-hobo-fabric.yml");
 const LANE = "scripts/ci/lanes/release-integration";
 const laneScript = readFileSync(`${LANE}.sh`, "utf8");
 const laneScopeScript = readFileSync(`${LANE}.scope.sh`, "utf8");
@@ -237,7 +237,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 			"timeout 12m pnpm exec turbo run build --filter=@hobo/cli...",
 		);
 		const suite = laneScript.indexOf(
-			"timeout 6m pnpm --filter @hobo/cli run test:release-integration",
+			"timeout 6m pnpm --filter @hobo/cli exec vitest run --config vitest.release-integration.config.ts",
 		);
 		assert.ok(build > -1, "the lane builds @hobo/cli and its dependencies");
 		assert.ok(suite > build, "the suites run after the build");
@@ -247,7 +247,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 				dependency,
 			);
 		const run = laneScript.slice(suite).split("\n").slice(0, 2).join("\n");
-		assert.doesNotMatch(run, /turbo/u);
+		assert.doesNotMatch(run, /turbo|run test:release-integration/u);
 		assert.match(
 			run,
 			/--shard="\$\(\( \$\{LANE_SHARD:-0\} \+ 1 \)\)\/\$\{LANE_SHARDS:-1\}"/u,
@@ -289,14 +289,61 @@ describe("release integration pull-request and merge-queue lane", () => {
 		assert.ok(entry.steps.indexOf(build) < entry.steps.indexOf(suite));
 		assert.equal(
 			suite.run,
-			"pnpm --filter @hobo/cli run test:release-integration",
+			"pnpm --filter @hobo/cli exec vitest run --config vitest.release-integration.config.ts --project release-candidate",
 		);
+		assert.equal(suite.if, "");
+		assert.equal(build.if, "");
 		assert.doesNotMatch(suite.run, /turbo/u);
 		assert.equal(suite.env.SHARD_INDEX, undefined);
 		assert.doesNotMatch(
 			suite.run,
 			/--shard|SHARD_INDEX|strategy\.job-index|passWithNoTests/u,
 		);
+	});
+
+	it("checks the revision selected for release before building the candidate", () => {
+		const entry = job(train, "release-hobo-integration");
+		const identity = namedStep(
+			entry,
+			"Verify the release integration checkout",
+		);
+		assert.equal(
+			identity.env.RELEASE_SHA,
+			"${{ github.event.workflow_run.head_sha || github.sha }}",
+		);
+		const actual = git(".", "rev-parse", "HEAD");
+		for (const [event, checkout, trainSha, exit] of [
+			["push", actual, "", 0],
+			["workflow_run", actual, actual, 0],
+			["workflow_run", actual, "", 1],
+			["workflow_run", actual, "0".repeat(40), 1],
+			["push", "0".repeat(40), "", 1],
+		] as const) {
+			const run = spawnSync("bash", ["-c", identity.run], {
+				env: {
+					...process.env,
+					GITHUB_EVENT_NAME: event,
+					RELEASE_SHA: checkout,
+					TRAIN_SHA: trainSha,
+				},
+				encoding: "utf8",
+			});
+			assert.equal(run.status, exit, run.stderr);
+		}
+		assert.ok(
+			entry.steps.indexOf(identity) <
+				entry.steps.indexOf(
+					namedStep(entry, "Build HoBo integration dependencies"),
+				),
+		);
+		for (const id of ["relay-release-npm", "relay-release-publish"]) {
+			const publish = job(train, id);
+			assert.ok(publish.needs.includes("release-hobo-integration"));
+			assert.match(
+				publish.if,
+				/needs\.release-hobo-integration\.result == 'success'/u,
+			);
+		}
 	});
 
 	it("starts the train lane on tags and release trains, never on pull requests, merge groups or branch pushes", () => {

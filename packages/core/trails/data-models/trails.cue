@@ -4,7 +4,7 @@
 	id:           string
 	kind:         string
 	description?: string
-	depends_on?:  [...string]
+	depends_on?: [...string]
 	recipe_id?:   string
 	progressive?: bool
 }
@@ -14,9 +14,9 @@
 	id:             string
 	version:        string
 	description:    string
-	targets:        [...string]
-	recipe_list?:   [...string]
-	content_hash:   string
+	targets: [...string]
+	recipe_list?: [...string]
+	content_hash: string
 }
 
 #TrailRunRecord: {
@@ -33,17 +33,17 @@
 }
 
 #CanTrailResultRecord: {
-	schema_version:          string
-	ok:                      bool
-	dimension:               "can-trail"
-	summary:                 string
-	trail_id:                string
-	trail_version:           string
-	identity_continuous:     bool
-	bindle_config_required:  bool
-	continuous_default:      bool
-	dry_run:                 true
-	rollback_posture:        "compensate-to-source"
+	schema_version:         string
+	ok:                     bool
+	dimension:              "can-trail"
+	summary:                string
+	trail_id:               string
+	trail_version:          string
+	identity_continuous:    bool
+	bindle_config_required: bool
+	continuous_default:     bool
+	dry_run:                true
+	rollback_posture:       "compensate-to-source"
 }
 
 #TrailHistoryEntryRecord: {

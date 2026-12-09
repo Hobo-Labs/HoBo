@@ -738,6 +738,11 @@ export interface HealthSource {
 	): Promise<Outcome<HealthSamples>>;
 }
 
+export type VerificationDeployment = Readonly<{
+	rolloutId: RolloutId;
+	setId: SetId;
+}>;
+
 export interface VerificationEngine {
 	start(
 		input: Readonly<{
@@ -745,10 +750,15 @@ export interface VerificationEngine {
 			freightId: FreightId;
 			campId: CampId;
 			cohortAware: boolean;
+			deployment?: VerificationDeployment;
 		}>,
 		ctx: CdContext,
 	): Promise<VerificationId>;
 	get(id: VerificationId): Promise<VerificationResultRecord | undefined>;
+	getForDeployment?(
+		id: VerificationId,
+		deployment: VerificationDeployment,
+	): Promise<VerificationResultRecord | undefined>;
 	tick(ctx: CdContext): Promise<readonly VerificationResultRecord[]>;
 }
 
@@ -815,6 +825,16 @@ export interface RolloutOrchestrator {
 		ctx: CdContext,
 	): Promise<RolloutSnapshot>;
 	get(rolloutId: RolloutId): Promise<RolloutSnapshot | undefined>;
+	passingVerificationFor?(
+		input: VerificationDeployment &
+			Readonly<{
+				promotionId: PromotionId;
+				campId: CampId;
+				freightId: FreightId;
+				spec: VerificationSpecRecord;
+			}>,
+		ctx: CdContext,
+	): Promise<VerificationResultRecord | undefined>;
 	tick(ctx: CdContext): Promise<void>;
 }
 

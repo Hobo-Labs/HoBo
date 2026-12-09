@@ -1,6 +1,5 @@
 package management
 
-
 #ManagementEnvelope: {
 	ok:      bool
 	code:    string
@@ -40,11 +39,11 @@ package management
 }
 
 #MeteringView: {
-	quota_used:    number & >=0
-	quota_limit:   number & >=0
-	spend_cap_usd: number & >=0
-	budget_usd:    number & >=0
-	traffic_rate:  number & >=0
+	quota_used:           number & >=0
+	quota_limit:          number & >=0
+	spend_cap_usd:        number & >=0
+	budget_usd:           number & >=0
+	traffic_rate:         number & >=0
 	traffic_rate_source?: "synthetic" | "otlp"
 }
 
@@ -79,11 +78,11 @@ package management
 }
 
 #YardProjectionSnapshot: {
-	occupancy:   #StationOccupancyView
+	occupancy: #StationOccupancyView
 	rails: [...#RailView]
 	connections: [...#ConnectionPublicView]
-	metering:    #MeteringView
+	metering: #MeteringView
 	activity: [...#ConnectorActivityView]
-	doctor:      #DoctorView
-	seq:         uint
+	doctor: #DoctorView
+	seq:    uint
 }
