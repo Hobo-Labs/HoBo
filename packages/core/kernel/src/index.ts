@@ -206,7 +206,10 @@ export {
 	isEnvType,
 	slotForProfile,
 } from "./ports/capability-catalog.js";
-export type { PublishedManifestParseResult } from "./ports/capability-manifest.js";
+export type {
+	ProviderTerms,
+	PublishedManifestParseResult,
+} from "./ports/capability-manifest.js";
 export {
 	AUTH_SCHEMA,
 	CAPABILITIES_SCHEMA,
@@ -216,6 +219,7 @@ export {
 	MANIFEST_INDEX_SCHEMA,
 	MANIFEST_PATHS,
 	MANIFEST_SCHEMA,
+	parseProviderTerms,
 	parsePublishedManifest,
 	sortKeys,
 	stableDigest,

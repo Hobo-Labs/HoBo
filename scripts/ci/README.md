@@ -36,7 +36,8 @@ The Alchemy Rivet queue and bindle messaging live fixtures register their
 `@hobo/runtime-core` and `@hobo/runtime-rivet` reaches there.
 `rivet-http-wit-queue-live.test.ts` builds its queue component with the WIT
 sources and tools under `packages/runtime/wit`, so it registers
-`@hobo/runtime-wit#build`.
+`@hobo/runtime-wit#build`. The gate refuses a test file the registry declares
+more than once, so each file has a single entry.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the
@@ -562,6 +563,10 @@ The GitHub Pages provider reads the actual build state while the release
 verification probe independently requires an authenticated, completed build
 of the current Pages branch head. Queued or building releases remain pending
 without requesting another build, and missing credentials fail verification.
+After convergence, each Pages channel uses a 12-second verification window.
+It requires at least two successful authenticated observations, polled at
+five-second intervals, and fails qualification if a sampled probe fails.
+The 14-minute progress deadline still covers slow GitHub build convergence.
 
 If GitHub temporarily reports an older completed build after a new build is
 requested, the provider can request another build on each reconciliation until

@@ -14,6 +14,7 @@ models=(
   packages/economics/broker/model/check-yard-unpriced-quote.mts
   packages/economics/broker/model/check-yard-quote-enumeration.mts
   packages/economics/broker/model/check-yard-quote-search.mts
+  packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
   scripts/checks/durable-topic-model.ts
