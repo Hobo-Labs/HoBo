@@ -436,10 +436,15 @@ them.
 
 ### CI performance and release gates
 
-- Target under five minutes end to end for every CI workflow, including cold
-  execution on one worker, and under three minutes for workspace tests. The
-  session baseline of 19m 42s has a 30x target of 39.4s. Existing overruns
-  require optimization. A timeout is a failure, and required checks remain.
+- Every CI path has one end-to-end target of **under ten minutes**. Measure
+  wall time from the triggering run's creation through the last required
+  result, including runner queues, setup, retries, handoffs and any required
+  downstream workflows. Count overlapping jobs once. Each scheduled promotion
+  starts its own clock when triggered. Job timeouts are failure safeguards.
+- Optimize cold single-worker runs to finish in under five minutes and
+  workspace tests in under three. The 30x goal for the 19m 42s merge-group
+  baseline is 39.4s. An overrun calls for reducing the critical path while
+  preserving all required checks.
 - Classify checks by the artifact and environment they protect. Integration
   gates affected product behavior, builds, types, contracts and security.
   Harness tests, workflow models, proofs and mutation sweeps run locally or on

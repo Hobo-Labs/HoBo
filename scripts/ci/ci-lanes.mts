@@ -563,6 +563,9 @@ function planCommand(args: readonly string[]): number {
 	const attested = JSON.parse(
 		arg(args, "attested-jobs", "[]") || "[]",
 	) as string[];
+	const targetSeconds = Number(
+		arg(args, "target-seconds", String(LANE_BUDGET_SECONDS)),
+	);
 	const result = plan({
 		lanes,
 		event: arg(args, "event", process.env.EVENT_NAME ?? ""),
@@ -572,9 +575,7 @@ function planCommand(args: readonly string[]): number {
 			...process.env,
 			CI_BASE: base,
 		}),
-		targetSeconds: Number(
-			arg(args, "target-seconds", String(LANE_BUDGET_SECONDS)),
-		),
+		targetSeconds,
 		maxBuckets: Number(arg(args, "max-buckets", String(MAX_BUCKETS))),
 		cpus: Number(arg(args, "cpus", "4")),
 	});
@@ -585,11 +586,11 @@ function planCommand(args: readonly string[]): number {
 	output("any-privileged", String(result.privileged.length > 0));
 	const slow = overBudget(
 		[...result.buckets, ...result.privileged],
-		LANE_BUDGET_SECONDS,
+		targetSeconds,
 	);
 	for (const bucket of slow)
 		process.stderr.write(
-			`::warning::${bucket.name} plans ${bucket.seconds}s of lanes, over the ${LANE_BUDGET_SECONDS}s that keeps a run within ${RUN_LIMIT_SECONDS / 60} minutes (${bucket.lanes})\n`,
+			`::warning::${bucket.name} plans ${bucket.seconds}s of lanes, over the ${targetSeconds}s bucket packing target (${bucket.lanes})\n`,
 		);
 	summary(
 		[

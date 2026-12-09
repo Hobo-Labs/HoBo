@@ -51,6 +51,20 @@ setup_path = And(setup >= 0, verification >= 0, publication >= 0,
 check("Lane-only acceleration cannot meet a budget already exceeded by mandatory setup",
       [setup_path, setup * 30 > baseline, wall * 30 <= baseline], unsat)
 
+trigger, ready_a, ready_b, report = Ints("trigger ready_a ready_b report")
+handoff = Int("handoff")
+completed_path = And(setup >= 0, shard_a >= 0, shard_b >= 0, handoff >= 0,
+                     ready_a == trigger + setup + shard_a,
+                     ready_b == trigger + setup + shard_b,
+                     report == If(ready_a >= ready_b, ready_a, ready_b) + handoff)
+check("Concurrent required branches share one strict end-to-end deadline",
+      [completed_path,
+       (report - trigger < 600) != And(ready_a + handoff < trigger + 600,
+                                       ready_b + handoff < trigger + 600)], unsat)
+check("Successful individually sub-budget serial jobs can miss the path deadline",
+      [setup == 0, shard_a == 360, shard_b == 360, handoff == 0,
+       shard_a < 600, shard_b < 600, setup + shard_a + shard_b + handoff >= 600], sat)
+
 jobs = [123, 82, 77, 56, 55, 43, 38, 35, 31, 31, 20, 18, 18, 15]
 assignment = [Int(f"formal_worker_{i}") for i in range(len(jobs))]
 workers = range(4)

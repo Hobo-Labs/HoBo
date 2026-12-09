@@ -5,10 +5,16 @@ description: Use before changing HoBo's GitHub Actions workflows, CI lanes, runn
 
 # Changing CI and landing work
 
-HoBo targets every workflow completing in under five minutes end to end on a
-cold single worker, workspace tests in under three minutes, and a 30x reduction
-from the recorded 19m 42s merge-group baseline. Keep required checks intact.
-The existing planner uses up to five routed jobs for a typical change.
+Every CI path has one wall-clock target of **under ten minutes**. Start at the
+triggering run's creation and finish at the last required result. Include
+runner waits, setup, retries and downstream workflow handoffs. Count parallel
+work once. This applies to PRs, merge groups, main, manual runs and each
+scheduled release or promotion from its own trigger. Job timeouts bound failure
+recovery. Measure the complete path to establish whether it met the target.
+
+For cold single-worker runs aim for under five minutes, and for workspace tests
+aim for under three. The 30x goal from the 19m 42s merge-group baseline is
+39.4s. Preserve the checks required for each path.
 
 ## 1. A new or changed check is a lane, not a job
 
@@ -17,7 +23,8 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
 
 - Add `scripts/ci/lanes/<id>.sh` and `<id>.json`, and an optional
   `<id>.scope.sh`. The planner `scripts/ci/ci-lanes.mts` packs lanes first-fit
-  into buckets of at most 480 s (ten minutes less setup), up to 16 buckets.
+  into up to 16 buckets with a default packing target of 480 s of estimated
+  lane work. Fabric collects the planned lanes into one validation job.
 - `<id>.scope.sh` runs with Node and no `node_modules`. It exits 78 when the
   change does not need the lane, and may print `shards=[…]`.
 - A lane script never repeats checkout, preflight, the turbo cache, the pnpm
@@ -29,7 +36,7 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
   Name those runs in `notes`.
 - A lane whose own work passes 480 s is split into shards, never trimmed and
   never given a longer timeout. The 480 s planner limit is existing behavior.
-  Reduce its work and overhead to meet the five-minute target.
+  Include work before and after validation when budgeting the complete path.
 - A lane needing more than read permissions is marked `privileged` and runs
   in the one privileged job; do not widen the standard buckets.
 - Required gates use `!cancelled()`, not `always()`. Otherwise a cancelled run

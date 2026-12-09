@@ -35,7 +35,10 @@ report counterexamples. The implementation check enumerates the same path
 subsets against the TypeScript verifier and compares shard lists from the
 production shell entry point. The Z3 proof checks serial elapsed-time arithmetic
 for arbitrary nonnegative work durations. Time saved must exceed added lookup
-and runner wait. GitHub availability and the completeness of each lane's input
+and runner wait. For a shared setup, two parallel branches and final reporting,
+the strict 600-second path target holds exactly when both branches can finish
+and report before the original deadline. Two serial 360-second jobs miss it.
+GitHub availability and the completeness of each lane's input
 graph require evidence outside this model.
 
 The same trace took 19m 42s end to end. Its checkout, preflight, and install
