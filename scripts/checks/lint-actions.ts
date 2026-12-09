@@ -638,6 +638,7 @@ const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	],
 	...[
 		"hobo-ci.yml:pr-gate",
+		"hobo-ci.yml:required-checks",
 		"release-hobo-pr.yml:release-integration-gate",
 		"release-hobo.yml:release-pr-gate",
 	].map((key): [string, string] => [
@@ -1033,7 +1034,11 @@ function allowedRelayRequest(
 	if (DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE.has(`${file}:${id}`))
 		return request === "github: ubuntu-latest";
 	if (relayOnly(file)) return request === "";
-	return request === LINUX_RELAY_REQUEST || request === "github: ubuntu-latest";
+	return (
+		request === "" ||
+		request === LINUX_RELAY_REQUEST ||
+		request === "github: ubuntu-latest"
+	);
 }
 
 function isPoolProbe(

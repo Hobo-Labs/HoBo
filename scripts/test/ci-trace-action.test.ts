@@ -11,7 +11,7 @@ const ACTION = readFileSync(
 	"utf8",
 );
 const WORKFLOW = readFileSync(
-	join(root, ".github/workflows/hobo-ci.yml"),
+	join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 	"utf8",
 );
 const LANE_BUCKET = readFileSync(

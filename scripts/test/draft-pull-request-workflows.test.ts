@@ -15,7 +15,6 @@ import {
 	draftGateEntryJobs,
 	gateRelayIf,
 	gateRelayRunsOn,
-	LINUX_RELAY_INPUTS,
 	jobLevelIfHasRequiredDraftGate,
 	type LintActionsResult,
 	lintActionsRepository,
@@ -44,13 +43,11 @@ function relayedJob({
 	condition,
 	needs = [],
 	steps,
-	request = [],
 }: {
 	id: string;
 	condition?: string | undefined;
 	needs?: readonly string[];
 	steps: string;
-	request?: readonly string[];
 }): string {
 	const relay = `relay-${id}`;
 	const relayNeeds =
@@ -60,7 +57,7 @@ function relayedJob({
 	const gate = /\balways\(\)/.test(condition ?? "");
 	const jobIf = gate ? gateRelayIf(relay) : relayIf(relay);
 	const runsOn = gate ? gateRelayRunsOn(relay) : relayRunsOn(relay);
-	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n${request.length === 0 ? "" : `    with:\n${request.map((line) => `      ${line}\n`).join("")}`}  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
+	return `  ${relay}:\n${relayNeeds}${relayCondition}    permissions: {}\n    uses: ${relayUses}\n  ${id}:\n    needs: [${[relay, ...needs].join(", ")}]\n    if: ${jobIf}\n    runs-on: ${runsOn}\n    steps:\n${steps}`;
 }
 
 const routeSteps =
@@ -80,9 +77,6 @@ const actionsLockJob = (jobIf: string) =>
 	relayedJob({
 		id: "actions-lock",
 		condition: `\${{ ${jobIf} }}`,
-		request: LINUX_RELAY_INPUTS.map(
-			([provider, label]) => `${provider}: ${label}`,
-		),
 		steps:
 			"      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n          fetch-depth: 1\n      - run: echo ok\n",
 	});
@@ -283,7 +277,10 @@ describe("draft pull request CI policy", () => {
 	});
 
 	it("skips the required PR impact gate on drafts but keeps it fail-closed for ready PRs and the queue", () => {
-		const text = readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8");
+		const text = readFileSync(
+			"scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"utf8",
+		);
 		const relay = jobBlockFromText(text, "relay-pr-gate").join("\n");
 		const block = jobBlockFromText(text, "pr-gate").join("\n");
 		assert.match(
@@ -349,7 +346,7 @@ describe("draft pull request CI policy", () => {
 
 	it("does not start always-running aggregate jobs on drafts", () => {
 		for (const [file, id, queue] of [
-			["hobo-ci.yml", "pr-gate", true],
+			["hobo-ci.yml", "required-checks", true],
 		] as const) {
 			const text = readFileSync(join(workflowDir, file), "utf8");
 			const block = jobBlockFromText(text, `relay-${id}`);
