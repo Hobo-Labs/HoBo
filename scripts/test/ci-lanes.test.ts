@@ -437,6 +437,22 @@ describe("ci-lanes runner", () => {
 					["pr-gate-validation", 0],
 				],
 			);
+			const gated = await runLanes(
+				["workspace-tests:0/2", "workspace-tests:1/2", "pr-gate-validation"],
+				dir,
+				join(dir, "gated"),
+				1,
+				() => true,
+				true,
+				true,
+			);
+			assert.deepEqual(
+				gated.map(({ id, code }) => [id, code]),
+				[
+					["workspace-tests:0/2", 7],
+					["workspace-tests:1/2", 7],
+				],
+			);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

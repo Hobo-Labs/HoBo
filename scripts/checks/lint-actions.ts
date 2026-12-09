@@ -1027,6 +1027,8 @@ function relayOnly(file: string): boolean {
 const GITHUB_HOSTED_RELAYS = new Set([
 	"hobo-ci.yml:relay-ci-runner-image",
 	"hobo-ci.yml:relay-required-checks",
+	"hobo-ci.yml:relay-validate",
+	"hobo-ci.yml:relay-validate-retry",
 ]);
 
 function allowedRelayRequest(

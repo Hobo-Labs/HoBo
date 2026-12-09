@@ -124,6 +124,14 @@ same product behavior against the exact production candidate revision.
 The `development-ceremony` project is available on demand. Both automatic
 jobs run Vitest directly after their Turbo build.
 
+Consolidated validation and its retry request GitHub-hosted Ubuntu through
+RelayRunner. The live release checks require disk space for their candidates.
+Changed-file Oxlint runs in sequential groups of at most eight files.
+
+PR and merge-group validation stop starting lanes after the first failed lane.
+Already running lanes finish. The failure reaches the required-check reporter.
+Manual runs collect results from every requested lane.
+
 The required-check reporter starts all five requests concurrently and waits
 for every response. A failed request fails the reporter, even if validation
 passed. Failed validation publishes failure for every required name.

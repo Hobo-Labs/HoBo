@@ -378,7 +378,13 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
-				if (at === "hobo-ci.yml:relay-required-checks") {
+				if (
+					[
+						"hobo-ci.yml:relay-required-checks",
+						"hobo-ci.yml:relay-validate",
+						"hobo-ci.yml:relay-validate-retry",
+					].includes(at)
+				) {
 					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
 				} else if (
 					[

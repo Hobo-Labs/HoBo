@@ -149,6 +149,25 @@ it("sends a small changed set to one Oxlint process with every check enabled", (
 		assert.ok(args?.includes(arg), arg);
 });
 
+it("visits all 38 files of the failed validation within the allocator batch bound", () => {
+	const dir = stagedRepo('#!/bin/sh\necho "$*" >> calls.log\n');
+	chmodSync(join(dir, "node_modules", ".bin", "oxlint"), 0o755);
+	for (let i = 1; i < 38; i++)
+		writeFileSync(join(dir, i + ".ts"), "export {};\n");
+	git(dir, ["add", "*.ts"]);
+	const result = runLane(dir, "--staged");
+	assert.equal(result.status, 0, result.stderr);
+	const batches = readFileSync(join(dir, "calls.log"), "utf8")
+		.trim()
+		.split("\n")
+		.map((line) => line.split(" ").filter((arg) => arg.endsWith(".ts")));
+	assert.deepEqual(
+		batches.map((files) => files.length),
+		[8, 8, 8, 8, 6],
+	);
+	assert.equal(new Set(batches.flat()).size, 38);
+});
+
 describe("lint:slop:changed with moved files", () => {
 	it("does not lint a file that was only moved", () => {
 		const dir = emptyRepo();
