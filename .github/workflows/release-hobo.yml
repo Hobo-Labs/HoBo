@@ -710,6 +710,8 @@ jobs:
             .github
             scripts
             deploy/release
+            .mise/locks
+            packages/providers/ci/gh-actions/deploy/ci-runner/mise-version.txt
           submodules: "false"
       - name: Free GitHub-hosted disk for release images
         if: runner.environment == 'github-hosted'
