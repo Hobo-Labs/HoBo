@@ -42,6 +42,10 @@ import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
+	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
+} from "../../deploy/release/pages-timing.ts";
 import { camps } from "../../deploy/release/train.delivery.ts";
 import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
 
@@ -849,10 +853,10 @@ export async function recordReleaseFreight(
 /** How long and how often a promotion is driven before it reads as blocked. */
 export const RELEASE_DRIVE = Object.freeze({ passes: 150, intervalMs: 2_000 });
 
-export const PAGES_RELEASE_BUILD_MARGIN_MS = 540_000;
-export const PAGES_RELEASE_VERIFICATION_WINDOW_MS = 300_000;
-export const PAGES_RELEASE_VERIFICATION_PROGRESS_MS =
-	PAGES_RELEASE_BUILD_MARGIN_MS + PAGES_RELEASE_VERIFICATION_WINDOW_MS;
+export {
+	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
+	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
+} from "../../deploy/release/pages-timing.ts";
 export const PAGES_RELEASE_PROMOTION_BUDGET_MS =
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS +
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS +
