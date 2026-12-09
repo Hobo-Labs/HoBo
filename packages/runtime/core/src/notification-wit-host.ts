@@ -185,7 +185,7 @@ export function createNotificationWitHost(
 			revokeAsyncComponentHost(host);
 		},
 	});
-	registerAsyncComponentHost(host, lifecycle);
+	registerAsyncComponentHost(host, lifecycle, "notification");
 	return host;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

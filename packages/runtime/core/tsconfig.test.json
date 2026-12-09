@@ -9,6 +9,8 @@
 		"test/job-wit-host.test.ts",
 		"test/notification-wit-host.test.ts",
 		"test/bindle-operations-composition.test.ts",
+		"test/bindle-named-component.test.ts",
+		"test/bindle-named-async-component.test.ts",
 		"test/bindle-operations-async-component.test.ts",
 		"test/job-scheduler-timer.test.ts",
 		"test/bindle-job-grants.test.ts",
