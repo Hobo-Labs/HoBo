@@ -357,7 +357,7 @@ describe("provider-neutral IaC target budget admission", () => {
 		}
 	});
 
-	it("does not admit a destroy operation using a placement estimate", async () => {
+	it("does not admit a declared destroy model using a placement estimate", async () => {
 		const ledger = authority();
 		try {
 			const { inventory, pricing, evidence } = fixture();
@@ -376,7 +376,7 @@ describe("provider-neutral IaC target budget admission", () => {
 				verifyLiability: verify,
 				authorize,
 				issueLiability,
-				pricing: {
+				destroyPricing: {
 					modelId: "terms",
 					revision: "1",
 					scenario: pricing.state.value.scenario,
