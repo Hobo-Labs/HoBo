@@ -86,8 +86,7 @@
     "apps/cli/test/cd-md-examples.test.ts"
   ],
   "turbo": true,
-  "shards": 2,
-  "seconds": 330,
+  "seconds": 660,
   "needs": {
     "install": true,
     "browser": false,

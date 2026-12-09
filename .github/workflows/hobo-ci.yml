@@ -247,7 +247,7 @@ jobs:
     outputs:
       retry: ${{ steps.classify.outputs.retry }}
     steps:
-      - name: Check whether validation started
+      - name: Classify interrupted validation
         id: classify
         env:
           GH_TOKEN: ${{ github.token }}
@@ -258,7 +258,12 @@ jobs:
           retry="$(jq -c '
             [.jobs[] | select(.name == "Validate planned checks")] |
             length == 1 and all(.[]; .status == "completed" and .conclusion == "failure" and
-              (.steps | (type == "array") and (length == 0)))
+              (.steps | type == "array" and (length == 0 or (
+                .[0].name == "Set up job" and .[0].conclusion == "success" and
+                ([.[] | select(.status == "in_progress")] | length == 1) and
+                all(.[]; (.status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) or
+                  ((.status == "pending" or .status == "in_progress") and has("conclusion") and .conclusion == null))
+              ))))
           ' <<< "$jobs")"
           printf 'retry=%s\n' "$retry" >> "$GITHUB_OUTPUT"
 

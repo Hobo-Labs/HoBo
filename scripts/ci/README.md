@@ -128,10 +128,11 @@ The required-check reporter starts all five requests concurrently and waits
 for every response. A failed request fails the reporter, even if validation
 passed. Failed validation publishes failure for every required name.
 
-The live release-contract shard verifies and installs its host dependencies once
-before building its candidates. It builds and verifies the SDK candidate once for
-the CLI and MCP images it checks together. Both live contracts still run, and
-the shard removes the SDK candidate on exit.
+The release-contract lane selects affected images and prepares its host once.
+The SDK, CLI and MCP live checks share one candidate chain, including when
+a caller explicitly partitions the lane. Each selected image gets its own live
+contract. An MCP-only change builds its CLI prerequisite from the current checkout.
+The lane cleans up the candidates it owns on exit.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
