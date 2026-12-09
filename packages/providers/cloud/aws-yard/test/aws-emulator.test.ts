@@ -2188,6 +2188,51 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	);
 
 	official(
+		"runs a verified storage component on mapped DynamoDB and S3 resources",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const ca = await readFile(caPath);
+			const transport = NodeHttpClient.layerUndiciOptions({
+				connect: { ca, servername: "localhost" },
+			});
+			const tableLayer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				transport,
+			);
+			const bucketLayer = Layer.mergeAll(
+				environment(endpoint.origin, "bucket"),
+				transport,
+			);
+			const { table, bucket } = await mappedResources(true, true);
+			const mappedTable = await reconcileTable(table, tableLayer);
+			const mappedBucket = await precreate(bucket, bucketLayer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-storage-component-live.mts", import.meta.url),
+					),
+					mappedTable.tableName,
+					mappedBucket.bucketName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-storage-component-ok");
+		},
+		180_000,
+	);
+
+	official(
 		"runs a verified bucket component on the mapped S3 bucket",
 		async () => {
 			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
