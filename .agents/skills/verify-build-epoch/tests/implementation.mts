@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leavePackageSuiteToWorkspaceTests } from '../../../../scripts/lib/package-suite.mts';
+leavePackageSuiteToWorkspaceTests('BUILD_EPOCH_COMPONENT_ROOT', 'BUILD_EPOCH_CLI_ROOT');
 const vitest = path.resolve('node_modules/vitest/vitest.mjs');
 const checks = [
   [process.env.BUILD_EPOCH_COMPONENT_ROOT ?? path.resolve('packages/runtime/componentize'), 'test/source-date-epoch.test.ts', '../models/component-vitest.config.mts'],

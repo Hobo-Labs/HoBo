@@ -58,7 +58,14 @@ import {
 import type { IacUnpricedAuthorizationInput } from "../../../../economics/broker/src/iac-unpriced.js";
 import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.js";
 import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.js";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.js";
+import {
+	executeRankedIacTargets,
+	rankIacTargets,
+} from "../../../../economics/dispatcher/src/iac-target-routing.js";
+import {
+	createTargetPricingInventory,
+	targetPricingUnavailable,
+} from "../../../../economics/pricing/src/index.js";
 import {
 	makeScenario,
 	perUnitCharge,
@@ -631,7 +638,13 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		if (!selected) throw new Error("ranking missing");
 		if (expectZero) expect(selected.incrementalBilled.decimal).toBe("0");
 		const { targetId, inventoryHash, modelHash, quoteHash } = selected;
-		return { targetId, inventoryHash, modelHash, quoteHash };
+		return {
+			kind: "priced" as const,
+			targetId,
+			inventoryHash,
+			modelHash,
+			quoteHash,
+		};
 	}
 	official(
 		"does not reuse deployment pricing to destroy a mapped AWS bucket",
@@ -1730,6 +1743,148 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 			f.routeAuthority.close();
 		}
 	}, 30_000);
+	async function routePriced(f: ReturnType<typeof fixture>) {
+		const assessment = await f.provider.assessPricing(program);
+		if (
+			assessment.pricing.state.case !== "model" ||
+			!assessment.pricing.state.value.scenario
+		)
+			throw new Error("pricing missing");
+		const { action, at, horizon } = assessment.pricing.state.value.scenario;
+		const unknownInventory = createTargetPricingInventory({
+			targetId: "yard-unknown",
+			tenantId: "tenant-a",
+			planDigest: assessment.inventory.planDigest,
+			complete: true,
+			evidenceRef: "inventory:unknown",
+			resources: [
+				{
+					resourceId: "objects",
+					providerId: "sandbox",
+					providerAccountRef: "account-a",
+					productId: "sandbox",
+				},
+			],
+		});
+		const ranking = rankIacTargets({
+			tenantId: "tenant-a",
+			workloadRef: "workload:1",
+			action,
+			at,
+			horizon,
+			candidates: [
+				{
+					workloadRef: "workload:1",
+					inventory: unknownInventory,
+					pricing: targetPricingUnavailable("no model supplied"),
+				},
+				{
+					workloadRef: "workload:1",
+					inventory: assessment.inventory,
+					pricing: assessment.pricing,
+				},
+			],
+		});
+		expect(ranking).toMatchObject({
+			coverage: "partial",
+			ranking: [{ targetId: "yard-a" }],
+			rejected: [
+				{ targetId: "yard-unknown", code: "PRICING_MODEL_UNAVAILABLE" },
+			],
+			budget: { evaluation: "not-evaluated", reservation: "not-created" },
+		});
+		let failure: unknown;
+		const result = await executeRankedIacTargets({
+			authority: f.routeAuthority,
+			tenantId: "tenant-a",
+			requestId: "request-1",
+			operation: {
+				operationId: `sha256:${"f".repeat(64)}`,
+				authorization: "host:proof",
+			},
+			ranking,
+			candidates: [
+				{
+					targetId: "yard-a",
+					run: async (requestId, expected, permit) => {
+						try {
+							const applied = await f.provider.applyWithAdmission(
+								program,
+								requestId,
+								expected,
+								permit,
+							);
+							return {
+								outputs: applied.outputs ?? {},
+								admission: applied.admission,
+							};
+						} catch (error) {
+							failure = error;
+							throw error;
+						}
+					},
+				},
+			],
+		});
+		expect(
+			result,
+			`provider failure: ${String(failure)}; route: ${JSON.stringify(result)}`,
+		).toMatchObject({
+			status: "selected",
+			targetId: "yard-a",
+			coverage: "partial",
+			budget: { evaluation: "allowed", reservation: "held" },
+		});
+		expect(f.exposuresAtEffects()).not.toHaveLength(0);
+		expect(
+			f
+				.exposuresAtEffects()
+				.every(
+					(entry) =>
+						entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+				),
+		).toBe(true);
+	}
+
+	official(
+		"routes a priced Alchemy bucket around an unpriced target using the official AWS Emulator",
+		async () => {
+			const f = fixture(true, false, true);
+			try {
+				await routePriced(f);
+				expect(
+					f.mutationRequests().some((request) => request.startsWith("PUT /")),
+				).toBe(true);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+	it("rejects a priced selection without its mode before an emulator mutation", async () => {
+		const f = fixture(true);
+		try {
+			const { targetId, inventoryHash, modelHash, quoteHash } =
+				await pricedSelection(f);
+			const malformed: Parameters<typeof f.provider.applyWithAdmission>[2] =
+				JSON.parse(
+					JSON.stringify({ targetId, inventoryHash, modelHash, quoteHash }),
+				);
+			await expect(
+				f.provider.applyWithAdmission(program, "missing-mode", malformed),
+			).rejects.toMatchObject({
+				code: "EXPECTATION_INVALID",
+				requiresReconciliation: false,
+			});
+			expect(f.effects()).toBe(0);
+			expect(f.authority.read(NOW).reservedMicros).toBe(0);
+			expect(getAwsStore(f.server.store).s3Buckets.all()).toHaveLength(0);
+		} finally {
+			f.authority.close();
+			f.routeAuthority.close();
+		}
+	});
 	it("denies missing pricing before an emulator mutation", async () => {
 		const f = fixture(false);
 		try {

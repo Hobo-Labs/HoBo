@@ -23,6 +23,7 @@ import {
 	withoutCredentials,
 	workingDirOf,
 } from "../credentials-opensesame.js";
+import { launchDevInDevenv } from "../dev-devenv.js";
 import { runFleetCli } from "../fleet-cli.js";
 import { createBareMetalProvider } from "../local-provider.js";
 import { removeOwnedDirsOnSignals } from "../owned-temp-dir.js";
@@ -97,17 +98,20 @@ async function runComposed(
 	if (args[0] === "fleet") return runFleetCli(args.slice(1));
 	// CI talks to its account relay and GitHub directly. It must work before
 	// local Yard provisioning and without creating an unrelated SQLite journal.
-	let verb: string | null;
-	let subcommand: string;
-	let help: boolean;
+	let parsed: ReturnType<typeof parseArgv>;
 	try {
-		const parsed = parseArgv(args);
-		verb = parsed.verb;
-		subcommand = parsed.args[0] ?? "";
-		help = parsed.help;
+		parsed = parseArgv(args);
 	} catch {
 		return writeResult(await createHoboCli().run(args));
 	}
+	const { verb, help } = parsed;
+	const subcommand = parsed.args[0] ?? "";
+	if (!help && verb === "dev" && parsed.flags.devenv)
+		return launchDevInDevenv(
+			parsed.cwd,
+			parsed.flags.devenvProfile ?? undefined,
+			args,
+		);
 	if (!help) await registerTypeScriptBindleSources();
 	// Keys the owner keeps across runs (the retained Pulumi workspace's, the
 	// claim actions'), read from their secret store into this process's vault.

@@ -24,6 +24,10 @@ for (const [label, manifestOf] of surfaces) {
 			const manifest = manifestOf();
 			expect(manifest.providerId).toBeTypeOf("string");
 			expect(manifest.providerId.length).toBeGreaterThan(0);
+			expect(manifest.capabilities.terms).toEqual({
+				url: "https://docs.blacksmith.sh/about/terms-of-service",
+				reviewedOn: "2026-07-27",
+			});
 		});
 
 		it("publishes the capabilities document", () => {

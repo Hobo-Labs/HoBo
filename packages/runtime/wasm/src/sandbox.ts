@@ -311,28 +311,36 @@ function wasiHttpWitDir(): string {
 	return wit;
 }
 
-function jcoEntry(root: string): string {
-	return join(
-		root,
-		"node_modules",
-		"@bytecodealliance",
-		"jco",
-		"src",
-		"jco.js",
+function jcoBinFrom(packageDir: string): string | undefined {
+	const manifestPath = join(packageDir, "package.json");
+	if (!existsSync(manifestPath)) return undefined;
+	const manifest: { bin?: string | { jco?: string } } = JSON.parse(
+		readFileSync(manifestPath, "utf8"),
 	);
+	const relative = isJsonString(manifest.bin)
+		? manifest.bin
+		: manifest.bin?.jco;
+	if (!isJsonString(relative)) return undefined;
+	const path = join(packageDir, relative);
+	return existsSync(path) ? path : undefined;
+}
+
+function jcoEntry(root: string): string | undefined {
+	return jcoBinFrom(join(root, "node_modules", "@bytecodealliance", "jco"));
 }
 
 function packagedJcoBin(): string | undefined {
 	const require = createRequire(import.meta.url);
 	try {
-		const jcoPkg = require.resolve("@bytecodealliance/jco/package.json");
-		const bin = join(dirname(jcoPkg), "src", "jco.js");
-		if (existsSync(bin)) return bin;
+		const bin = jcoBinFrom(
+			dirname(require.resolve("@bytecodealliance/jco/package.json")),
+		);
+		if (bin) return bin;
 	} catch {}
 	let dir = packageRoot();
 	for (let i = 0; i < 6; i += 1) {
 		const candidate = jcoEntry(dir);
-		if (existsSync(candidate)) return candidate;
+		if (candidate) return candidate;
 		const parent = dirname(dir);
 		if (parent === dir) break;
 		dir = parent;
@@ -353,7 +361,7 @@ function jcoVersion(binPath: string): string {
 
 export function resolveJcoTool(hoboHome: string): JcoTool {
 	const plugin = jcoEntry(wasmToolchainPluginDir(hoboHome));
-	if (existsSync(plugin))
+	if (plugin)
 		return { binPath: plugin, version: jcoVersion(plugin), source: "plugin" };
 	const packaged = packagedJcoBin();
 	if (packaged !== undefined)

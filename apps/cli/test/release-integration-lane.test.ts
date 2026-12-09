@@ -3,7 +3,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { ISOLATED_TEST_FILES } from "./support/isolated-test-files.js";
-import { RELEASE_INTEGRATION_TEST_FILES } from "./support/release-integration-test-files.js";
+import {
+	DEVELOPMENT_CEREMONY_TEST_FILES,
+	RELEASE_CANDIDATE_TEST_FILES,
+	RELEASE_INTEGRATION_TEST_FILES,
+} from "./support/release-integration-test-files.js";
 
 type Project = {
 	test?: {
@@ -59,14 +63,18 @@ describe("the slow integration lane split", () => {
 				expect(isolated.include, file).toContain(file);
 	});
 
-	it("includes exactly the moved suites, isolated, in the release lane", async () => {
+	it("keeps the release and development projects isolated and disjoint", async () => {
 		const config = await loadConfig("../vitest.release-integration.config.ts");
-		expect(config.test?.projects?.length).toBe(1);
-		const lane = projectsOf(config, "release-integration");
-		expect([...(lane.include ?? [])].sort()).toEqual(
-			[...RELEASE_INTEGRATION_TEST_FILES].sort(),
+		expect(config.test?.projects?.length).toBe(2);
+		const release = projectsOf(config, "release-candidate");
+		const development = projectsOf(config, "development-ceremony");
+		expect(release.include).toEqual([...RELEASE_CANDIDATE_TEST_FILES]);
+		expect(development.include).toEqual([...DEVELOPMENT_CEREMONY_TEST_FILES]);
+		expect(release.isolate).toBe(true);
+		expect(development.isolate).toBe(true);
+		expect(new Set(RELEASE_INTEGRATION_TEST_FILES).size).toBe(
+			RELEASE_INTEGRATION_TEST_FILES.length,
 		);
-		expect(lane.isolate).toBe(true);
 	});
 
 	it("keeps the lane on the root config's setup files", async () => {

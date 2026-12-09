@@ -45,8 +45,10 @@ type CdApiSchemaName =
 	| "PipelineView"
 	| "TimelineEntry"
 	| "FreightTimeline"
+	| "FreightCustody"
 	| "PromotionList"
 	| "CampStatusView"
+	| "DriftFinding"
 	| "CampTopology"
 	| "CampList"
 	| "CampInventoryView"
@@ -107,12 +109,73 @@ export const CD_API_SCHEMAS: Readonly<Record<CdApiSchemaName, CdApiSchema>> =
 			camps: strings,
 			timeline: arrayOf(ref("TimelineEntry")),
 		}),
+		FreightCustody: obj(
+			[
+				"freightId",
+				"withdrawn",
+				"expired",
+				"replacementFreightIds",
+				"artifacts",
+			],
+			{
+				freightId: str,
+				withdrawn: bool,
+				expired: bool,
+				replacesFreightId: str,
+				replacementFreightIds: strings,
+				artifacts: arrayOf(
+					obj(
+						[
+							"digest",
+							"kinds",
+							"disposition",
+							"bytesAvailable",
+							"journaled",
+							"provenanceDigests",
+						],
+						{
+							digest: str,
+							kinds: strings,
+							disposition: {
+								type: "string",
+								enum: ["retained", "expired", "unavailable", "withdrawn"],
+							},
+							bytesAvailable: bool,
+							journaled: bool,
+							provenanceDigests: strings,
+						},
+					),
+				),
+			},
+		),
 		PromotionList: obj(["promotions"], {
 			promotions: arrayOf(record("PromotionRecord", ["promotionId"])),
 		}),
-		CampStatusView: obj(["campId"], {
+		DriftFinding: obj(
+			[
+				"resource",
+				"driftClass",
+				"fields",
+				"kind",
+				"classification",
+				"outputsHash",
+			],
+			{
+				resource: str,
+				driftClass: str,
+				fields: strings,
+				kind: str,
+				classification: str,
+				outputsHash: str,
+			},
+		),
+		CampStatusView: obj(["campId", "drift"], {
 			campId: str,
 			current: record("SetRecord"),
+			drift: obj(["resources", "proposedDiff"], {
+				resources: arrayOf(ref("DriftFinding")),
+				proposedDiff: arrayOf(ref("DriftFinding")),
+			}),
 			observation: record("ReconcileObservationRecord"),
 			inventory: record("CampStatusRecord"),
 		}),
@@ -261,6 +324,12 @@ export function cdOpenApi(): CdOpenApiDocument {
 				[pathParam("id", "Freight id (sha256:…) or alias")],
 				true,
 			),
+			"/v1/cd/freight/{id}/custody": getOperation(
+				"Support-safe artifact custody and Freight lineage",
+				"FreightCustody",
+				[pathParam("id", "Freight id (sha256:…) or alias")],
+				true,
+			),
 			"/v1/cd/promotions": getOperation(
 				"Promotions, newest first",
 				"PromotionList",
@@ -284,7 +353,7 @@ export function cdOpenApi(): CdOpenApiDocument {
 				false,
 			),
 			"/v1/cd/camps/{id}/status": getOperation(
-				"Desired Set, last reconcile observation and inventory status",
+				"Desired Set, journaled drift and inventory status",
 				"CampStatusView",
 				[pathParam("id", "Camp id")],
 				true,

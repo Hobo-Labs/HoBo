@@ -178,6 +178,10 @@ import (
 	freightId:      string & !=""
 	campId:         string & !=""
 	cohortAware:    bool
-	startedAt:      #Timestamp
+	deployment?: {
+		rolloutId: string & !=""
+		setId:     string & !=""
+	}
+	startedAt: #Timestamp
 	spec: {...}
 }
