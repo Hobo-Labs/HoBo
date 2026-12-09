@@ -473,7 +473,7 @@ function parseFrontmatterFields(markdown: string): FrontmatterFields {
 	return { fields, children, deeplyNested, unrecognizedTopLevel };
 }
 
-function strictSkillIssues(
+export function checkHoboOwnedSkillFrontmatter(
 	skill: string,
 	markdown: string,
 ): SkillConformanceIssue[] {
@@ -618,7 +618,7 @@ export async function checkSkillsConformance(
 		try {
 			const parsed = parseSkillFrontmatter(markdown);
 			if (isStrict(dirent.name, parsed.name)) {
-				issues.push(...strictSkillIssues(dirent.name, markdown));
+				issues.push(...checkHoboOwnedSkillFrontmatter(dirent.name, markdown));
 			}
 			const prior = seen.get(parsed.name);
 			if (prior !== undefined) {
@@ -632,7 +632,7 @@ export async function checkSkillsConformance(
 			}
 		} catch (error) {
 			const strictIssues = isStrict(dirent.name, dirent.name)
-				? strictSkillIssues(dirent.name, markdown)
+				? checkHoboOwnedSkillFrontmatter(dirent.name, markdown)
 				: [];
 			issues.push(...strictIssues);
 			if (!strictIssues.some((issue) => issue.code === "unparseable")) {

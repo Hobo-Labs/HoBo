@@ -94,7 +94,12 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 				pipelines: {
 					get: () => ({
 						nodes: [
-							{ name: "preview", fromSources: ["ci"], fromNodes: ["build"] },
+							{
+								name: "preview",
+								fromSources: ["ci"],
+								fromNodes: ["build"],
+								campIds: ["preview-a"],
+							},
 						],
 					}),
 					available: () => [FREIGHT],
@@ -116,6 +121,7 @@ describe("hobo deploy CD subcommands (WP18)", () => {
 					fromSources: ["ci"],
 					fromNodes: ["build"],
 					available: [{ freightId: FREIGHT.freightId }],
+					camps: [{ campId: "preview-a" }],
 				},
 			],
 		});
