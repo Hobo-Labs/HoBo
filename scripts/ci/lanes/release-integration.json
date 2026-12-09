@@ -11,7 +11,7 @@
     "merge_group_reused"
   ],
   "turbo": true,
-  "shards": 4,
+  "shards": 2,
   "seconds": 180,
   "needs": {
     "install": true,

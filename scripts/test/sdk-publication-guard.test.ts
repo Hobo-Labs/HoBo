@@ -20,7 +20,7 @@ function job(id: string): string {
 const guard = job("release-npm-required");
 const guardRelay = job("relay-release-npm-required");
 const script = guard.split("        run: |\n")[1] ?? "";
-const met = Array.from({ length: 8 }, () => "success").join(" ");
+const met = Array.from({ length: 7 }, () => "success").join(" ");
 
 function runGuard(env: Record<string, string>) {
 	return spawnSync("bash", ["-e", "-c", script], {
@@ -65,10 +65,6 @@ test("the SDK publication gate runs for every train that would publish npm", () 
 			new RegExp(`\\$\\{\\{ needs\\.${need}\\.result \\}\\}`),
 		);
 	}
-	assert.match(
-		guard,
-		/needs\.release-main-train-gate\.outputs\.run == 'true' && 'success' \|\| needs\.release-contract\.result/,
-	);
 	assert.ok(script);
 });
 
@@ -99,7 +95,6 @@ test("the gate mirrors every clause of release-npm's condition except the switch
 			"needs.release-oci-build-mcp.result == 'success' &&",
 			"needs.release-hobo-integration.result == 'success' &&",
 			"( needs.release-main-train-gate.outputs.run == 'true' || startsWith(github.ref, 'refs/tags/sdk-v') || (github.event_name == 'workflow_dispatch' && inputs.push_images) ) &&",
-			"( needs.release-main-train-gate.outputs.run == 'true' || needs.release-contract.result == 'success' ) &&",
 			"needs.release-hobo-cli.result == 'success'",
 		].join(" "),
 	);
@@ -119,7 +114,7 @@ test("the gate mirrors every clause of release-npm's condition except the switch
 		.exec(guard)?.[1]
 		?.trim()
 		.split(/\s*\n\s*/u);
-	assert.equal(prerequisites?.length, 8);
+	assert.equal(prerequisites?.length, 7);
 });
 
 test("the gate passes a published SDK and an owner switch-off, and fails anything else", () => {

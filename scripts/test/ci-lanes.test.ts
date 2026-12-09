@@ -80,7 +80,7 @@ describe("ci-lanes planning", () => {
 					[
 						fileURLToPath(new URL("../ci/ci-lanes.mts", import.meta.url)),
 						"plan",
-						"--event=merge_group",
+						"--event=workflow_dispatch",
 						"--base=",
 						`--dir=${dir}`,
 						...options,
@@ -369,11 +369,7 @@ describe("ci-lanes environment", () => {
 		const noScopeScripts = mkdtempSync(join(tmpdir(), "hobo-proven-lanes-"));
 		try {
 			const scope = shellScope(noScopeScripts, mergeGroup);
-			const reused = [
-				"state-machine-verification",
-				"scripts-tests",
-				"workspace-tests",
-			];
+			const reused = ["scripts-tests", "workspace-tests"];
 			for (const id of reused) {
 				assert.equal(scope(lane(id)).needed, false);
 				assert.equal(laneEnv(mergeGroup, lane(id)).CI_BASE, verified);
@@ -391,10 +387,7 @@ describe("ci-lanes environment", () => {
 				...mergeGroup,
 				CI_VERIFIED_PR_BASE: "f".repeat(40),
 			});
-			assert.equal(
-				missingProof(lane("state-machine-verification")).needed,
-				true,
-			);
+			assert.equal(missingProof(lane("workspace-tests")).needed, true);
 		} finally {
 			rmSync(noScopeScripts, { recursive: true, force: true });
 		}

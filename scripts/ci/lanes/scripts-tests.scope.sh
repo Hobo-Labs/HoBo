@@ -29,13 +29,13 @@ fi
 SELECTION="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts-test-selection.mts"
 status=0
 git diff --name-only --no-renames "$BASE" HEAD \
-	| node --experimental-strip-types --no-warnings "$SELECTION" "${LIST[@]}" || status=$?
+	| node --experimental-strip-types --no-warnings "$SELECTION" --promotion "${LIST[@]}" || status=$?
 if [ "$status" -eq 78 ]; then
 	echo "No scripts test reads, imports or is this change; skipping the scripts lane"
 	exit 78
 fi
 if [ "$status" -ne 0 ]; then
 	if [ -n "$list_output" ]; then rm -f "$list_output"; fi
-	echo "Scripts-test selection failed; running every scripts test"
+	echo "Scripts-test selection failed; running every integration scripts test"
 fi
 exit 0

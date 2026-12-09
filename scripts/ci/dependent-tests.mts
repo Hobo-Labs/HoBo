@@ -1,3 +1,4 @@
+import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { spawn, spawnSync } from "node:child_process";
 import {
 	accessSync,
@@ -1049,7 +1050,11 @@ export function planDependentTests(
 		.filter((dir) => !changedPackages.has(dir) && !dependents.has(dir));
 	const testsOf = new Map<string, string[]>();
 	for (const path of repo.files) {
-		if (!TEST_FILE.test(path) || /(?:^|\/)(?:node_modules|dist)\//.test(path))
+		if (
+			!TEST_FILE.test(path) ||
+			/(?:^|\/)(?:node_modules|dist)\//.test(path) ||
+			isManualVerificationTest(path)
+		)
 			continue;
 		const owner = walker.ownerOf(path);
 		if (owner)

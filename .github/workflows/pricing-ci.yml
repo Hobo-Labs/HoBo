@@ -96,8 +96,6 @@ jobs:
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
       - name: Check core provider boundary
         run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
-      - name: Check pricing workflow coverage
-        run: node --experimental-strip-types --test scripts/test/pricing-workflow-model-trigger.test.ts
       - name: Turbo cache
         uses: $/.github/actions/turbo-cache
         with:
@@ -185,7 +183,7 @@ jobs:
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts
 
   relay-pricing-models:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
 

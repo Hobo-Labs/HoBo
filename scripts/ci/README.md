@@ -73,8 +73,8 @@ same-repository PR validation. On merge groups it looks up that record using the
 resolver and policy from the common ancestor of the queue base and `origin/main`.
 The lookup also finds per-lane checkpoints attached to successful runs. It
 skips receipts for other checkout trees and can use an older matching receipt
-for the same PR head. The gate plans against the merge-group base and can reuse scripts, workspace,
-state-machine and release-integration lanes individually when all planned shards
+for the same PR head. The gate plans against the merge-group base and can reuse scripts, workspace and
+release-integration lanes individually when all planned shards
 passed in the PR run. Reuse requires an identical tested tree and base tree, a
 base in the merge group's history, a matching hosted runner image and Node
 version, and workflow and CI code matching the trusted base. For a whole-workspace
@@ -107,12 +107,7 @@ Fabric job. A missing list falls back to the lane's normal scope check.
 The install-free workspace planner expects a nonempty Turbo test graph for a
 repository-wide run. An empty or undiscovered graph fails planning.
 
-Fabric runs state-machine verification once per gate and dispatches individual
-skills to its worker pool. The runner starts longer skills first using
-`scripts/checks/formal-skill-seconds.tsv`, seeded with the measured durations
-from hosted merge-group run `48107154843`. The runner test synchronizes the first two fake skills before checking dispatch order, so process startup delays do not change the result. Skill selection, shard membership,
-and the report order remain independent of these estimates. Reusable bucket
-callers retain separate shards.
+State-machine verification runs on demand through the Fabric input or locally.
 Fabric runs one workspace build for the test dependencies of all selected
 shards. One graph and one partition supply every shard in a batch. After the
 shared build succeeds, the shards run concurrently with separate
@@ -123,19 +118,11 @@ The shared build uses the normal Turbo task cache. The parallel test commands
 use `--only` to consume that build directly. They obtain reuse through
 verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
 
-The release integration lane runs the `release-candidate` and
-`development-ceremony` Vitest projects on affected pull requests and merge
-groups. The release workflow checks out the exact release revision and requires
-the `release-candidate` project before publishing npm packages or OCI images.
-That project covers fleet delivery, deployment examples and the Vercel deploy
-provider. The simulated owner and provider schedules stay in development CI.
-Both jobs run Vitest directly after their Turbo build, so the package script's
-local `pretest` hook does not start a second build. When the dedicated config or
-its suite list changes, the local test selector runs that config and any other
-tests that import the changed inputs.
-The scripts-test lane covers the release-version and toolchain fixtures. The
-main train still prepares the pinned versioning toolchain and computes the
-release version of the selected revision before publication.
+The release integration lane runs the `release-candidate` Vitest project on
+affected pull requests and merge groups. The release workflow verifies the
+same product behavior against the exact production candidate revision.
+The `development-ceremony` project is available on demand. Both automatic
+jobs run Vitest directly after their Turbo build.
 
 The required-check reporter starts all five requests concurrently and waits
 for every response. A failed request fails the reporter, even if validation

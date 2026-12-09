@@ -104,11 +104,8 @@
     "secrets": [
       "GITHUB_TOKEN"
     ],
-    "reason": "ensure-ci-worker-image.mts pulls the content-keyed worker image from GHCR with the job token when the runner lacks it"
+    "reason": "The release candidate contract uses the existing read-only package and repository scope for image and source inputs"
   },
   "timeout_minutes": 40,
-  "notes": "paths = release-hobo.yml on.pull_request.paths; the merge_group trigger lists paths too but GitHub ignores paths for merge_group, so today it runs on every merge group: the planner must not apply paths on merge_group for this lane to keep coverage. Skipped (78) when ROUTE_ATTESTED/ROUTE_ATTESTED_JOBS name release-contract, as the old if: did (route output attested-jobs). Builds affected OCI images with Docker. lint:shell:changed, HOBO_CHECK_BASE and HOBO_RELEASE_TURBO_BASE keep HEAD^1 verbatim. HOBO_RELEASE_TURBO_BASE=origin/main for the rest (workflow env). /tmp/hobo-release-staging moved to LANE_TMP. The static release contract tests (RELEASE_CONTRACT_TESTS in scripts/ci/scripts-test-selection.mts) run once, in the scripts-tests lane, which selects them whenever a changed file matches this lane's paths; this lane keeps only the live OCI image contract, which needs the images it builds. The build-all trigger now also fires when this lane script changes. PR number read from GITHUB_EVENT_PATH. Old job: route auto runner, sparse RELEASE_SPARSE_PATHS checkout, fetch-depth 2. seconds is an estimate. Shard 0 also runs lint:shell:changed and the npm publish scope check; the affected images are dealt round-robin across the two shards, with hobo-cli and hobo-mcp kept together because hobo-mcp builds on the hobo-cli candidate. seconds is half the 610 s estimate plus the shared worker-image setup.",
-  "jobs": [
-    "release-contract"
-  ]
+  "notes": "Validate affected OCI candidates with live image checks and validate npm staging scope. Verified layer caches can supply builds. The release workflow verifies the exact candidate layouts independently. Shard 0 also runs changed shell syntax checks."
 }

@@ -17,6 +17,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The job checks out full history, plans lanes from the tested tree, and runs the lane list in
   that checkout. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
+  Its relay requests GitHub-hosted `ubuntu-latest` so reporting can run during third-party pickup failures.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge groups retain 40 minutes within their 45-minute queue deadline. Runs 48128680996 and
   48129601262 reached the previous PR limit while still testing.
@@ -48,7 +49,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
   when any of its lanes fails), then reports its own result under the required check names the
   lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
-  `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`). It runs on `!cancelled()`, not `always()`: a run that a newer push cancels skips its gate instead of queuing it on a runner, which would hold the run's concurrency group and leave the newer run pending. `Main full gate (finish)` uses the same guard.
+  `artifact signing and install verification`). The legacy developer cold loop context reports skipped while the branch ruleset still lists it. It runs on `!cancelled()`, not `always()`: a run that a newer push cancels skips its gate instead of queuing it on a runner, which would hold the run's concurrency group and leave the newer run pending. `Main full gate (finish)` uses the same guard.
 
 Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the route job plans the lanes, then
 `lanes` (a matrix of buckets sized to the ten-minute budget, one for most changes),
@@ -88,6 +89,38 @@ passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
 only here: any changed file matching the `release-contract` lane's `paths` selects all
 of them, and the `release-contract` lane keeps only the live OCI image contract
 against the images it builds.
+
+The release-contract shards build the selected product images from their
+release runtime or carrier base and run the live candidate contracts. The CI
+worker image has its own lane. Building it again in the release-contract
+checkout consumed disk needed by the candidate builds in run 48409372004.
+The 12 GiB disk guard still applies on self-hosted workers.
+
+The changed-file Oxlint check batches up to 2,000 misses per process. For the
+34 changed sources in that run it starts one single-threaded Oxlint process
+and loads the JS plugins once. The full-repository lint keeps its parallel
+shards and both entry points enforce the same anti-slop rules.
+
+## Promotion stages
+
+Pull requests and merge groups gate integration on affected product behavior,
+builds, types, consumer contracts, action policy, and secret scanning.
+Verified evidence can satisfy a repeated check when its inputs still match.
+The cold developer loop, CI and release harness tests, simulations, formal
+models, and mutation sweeps run on demand. The legacy cold-loop check reports
+the integration gate's conclusion because the merge queue still requires all
+six check names. Use the Fabric workflow's `verification` input for an
+individual manual lane or run these locally:
+
+- `pnpm run verify:state-machines` for model checks and `pnpm run verify:state-machines:tlc` for differential checking.
+- `pnpm run test:scripts --manual` and `pnpm run test:root --manual` for the harness tests classified by the test runners.
+- `pnpm run test:ci-parity` for the CI parity scenarios and `pnpm run test:mutation:cd` for Stryker.
+- `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises.
+
+
+The scheduled Fabric workflow qualifies the exact main commit for production.
+It runs the product root suite and scans the release range. The production
+workflow picks up only a successful scheduled qualification.
 
 ## Validation runner recovery
 

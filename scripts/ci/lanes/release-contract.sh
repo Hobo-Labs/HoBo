@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "${ROUTE_ATTESTED:-}" = "true" ] && [[ "${ROUTE_ATTESTED_JOBS:-}" == *'"release-contract"'* ]]; then
-  echo "the route job verified a signed local run of release-contract for this tree"
-  exit 78
-fi
 export HOBO_RELEASE_TURBO_BASE=origin/main
 SHARD="${LANE_SHARD:-0}"
 SHARD_TOTAL="${LANE_SHARDS:-1}"
@@ -49,8 +45,6 @@ cleanup_images() {
 }
 trap cleanup_images EXIT
 
-node --no-warnings scripts/ci/ensure-ci-worker-image.mts
-
 pr_number="$(node -e 'const fs = require("node:fs"); const p = process.env.GITHUB_EVENT_PATH; const n = p && fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")).pull_request?.number : undefined; process.stdout.write(String(n ?? "manual"))')"
 export IMAGE_IDS
 export RUNNER_ENVIRONMENT="${RUNNER_ENVIRONMENT:-}"
@@ -58,7 +52,6 @@ export HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="$IMAGE_IDS"
 export HOBO_RELEASE_TURBO_BASE=HEAD^1
 export HOBO_RELEASE_VERSION="pr-${pr_number}"
 export HOBO_RELEASE_REVISION="${GITHUB_SHA:-$(git rev-parse HEAD)}"
-export HOBO_CI_WORKER_IMAGE=hobo-ci-worker:local
 export HOBO_TURBO_CONCURRENCY=1
 
 build() { node --no-warnings scripts/release/build-release-oci-image.mts "$@"; }

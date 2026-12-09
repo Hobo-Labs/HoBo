@@ -22,7 +22,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
 - `scripts/ci/proven-tree.mts` validates the tree and the ancestry and rejects a
   delta that introduces paths outside the group diff.
 - `scripts/ci/lane-checkpoints.mts` validates the same-tree, same-base and
-  same-runtime binding before reusing workspace, scripts, state-machine or
+  same-runtime binding before reusing workspace, scripts, or
   release-integration shards.
 - `scripts/checks/all-state-machines.sh` assigns selected skills to shards.
 - The regression suites check source resolution with and without generated
@@ -73,12 +73,14 @@ a verifier timeout discards even its partial output and that a failed or
 cancelled validation produces only failed check reports. Report delivery
 during a GitHub outage is outside the model.
 
-`ReleaseStage` keeps the affected development suite intact, excludes the
-simulated owner ceremony from the release job, and requires a passing candidate
-suite on the selected release revision. It also checks that the five check
-publication requests can finish in any order and that each must succeed for the
-reporter to succeed. Z3 computes the longest request as the publication bound
-when the server can process the requests independently.
+`ReleaseStage` requires affected candidate behavior in integration and makes
+ceremony, workflow fixtures, models, and mutation sweeps manual. An automatic
+production run requires a successful scheduled qualification, and publication
+requires passing candidate evidence for the selected revision. The model
+checks all orders and outcomes of the five legacy check-report requests.
+Explicit authorized releases are modeled as a separate trigger. The
+workflow conformance check enumerates event and conclusion combinations
+against the actual release relay predicate.
 
 `McpReleaseHandoff` models the OCI release job consuming the CLI handoff.
 Missing, stale, and corrupt handoffs cannot lead to a build. A verified handoff
