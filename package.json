@@ -118,7 +118,7 @@
 		"test:visual": "node --import tsx scripts/dev/run-tests.ts --category=visual",
 		"test:watch": "node --import tsx scripts/dev/run-changed-tests.mts --watch",
 		"typecheck": "turbo run typecheck --filter \"./packages/**\" --filter \"./apps/*\" --filter \"./tools/*\" --concurrency=100%",
-		"typecheck:root": "tsc -p tsconfig.json",
+		"typecheck:root": "tsrs -p tsconfig.json",
 		"validate:final": "pnpm run standards:check -- --base=origin/main && pnpm run test:unit",
 		"validate:local": "node --import tsx scripts/dev/validate-local.mts",
 		"lint:budget": "node --experimental-strip-types scripts/checks/biome-budget.mts",

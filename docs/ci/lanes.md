@@ -103,6 +103,10 @@ A promotion diff that only edits manual fixtures under the root scripts and
 test directories still checks root types. Root implementation, product-test,
 and shared configuration changes retain both the root suite and typecheck.
 
+The root, pricing test, and AWS Yard test typechecks use the same pinned
+compiler as the workspace builds. They retain their project files, file lists,
+and no-emit settings, with the compiler's compatibility mode defaults.
+
 Pull requests and merge groups gate integration on affected product behavior,
 builds, types, consumer contracts, action policy, and secret scanning.
 Verified evidence can satisfy a repeated check when its inputs still match.
