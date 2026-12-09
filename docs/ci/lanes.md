@@ -96,6 +96,8 @@ custom commands remain unsplit.
 After a successful shared workspace build, available workers take the longest
 estimated test commands first across the planned shards. Each command has its
 own scratch directory and retains its shard's identity in the logs.
+The CLI topology integration tests reuse Node bytecode across subprocesses
+while giving each test its own project and home directory.
 
 The PR release contract checks each selected OCI image against its live contract
 using the pinned runtime or carrier base. The SDK, CLI and MCP use a dedicated
