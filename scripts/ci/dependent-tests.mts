@@ -1261,6 +1261,9 @@ export function planCommands(
 				parallel,
 				"--",
 				...passWithNoTests(dir),
+				...(dir === "apps/cli"
+					? ["--config=../../scripts/ci/cli-vitest-shard.config.ts"]
+					: []),
 				`--shard=${index + 1}/${spec.count}`,
 				...(plan.subsets.get(dir) ?? []),
 			]);

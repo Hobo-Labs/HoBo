@@ -89,8 +89,10 @@ fork pull requests already did.
 
 CLI, CD core and commands suites use Vitest file shards when their estimated runtime
 warrants it. Every shard receives a distinct `--shard` index, and subsets pass the
-same selected file list to each index. The commands suite retains full coverage
-for workspace dependency changes. Package tests with custom commands remain unsplit.
+same selected file list to each index. CLI Vitest shards balance files using
+checked-in duration estimates with a small default for unmeasured files. The commands
+suite retains full coverage for workspace dependency changes. Package tests with
+custom commands remain unsplit.
 
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.

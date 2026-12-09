@@ -899,6 +899,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 				"--concurrency=1",
 				"--",
 				"--passWithNoTests",
+				"--config=../../scripts/ci/cli-vitest-shard.config.ts",
 				"--shard=1/4",
 			],
 			[
@@ -912,6 +913,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 				"--concurrency=1",
 				"--",
 				"--passWithNoTests",
+				"--config=../../scripts/ci/cli-vitest-shard.config.ts",
 				"--shard=3/4",
 			],
 		]);
