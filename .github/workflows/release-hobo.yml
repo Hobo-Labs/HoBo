@@ -470,7 +470,7 @@ jobs:
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
           jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
-          for attempt in $(seq 1 15); do docker info >/dev/null 2>&1 && break; sleep 2; done
+          for ((attempt=0; attempt<15; attempt++)); do docker info >/dev/null 2>&1 && break; sleep 2; done
           driver="$(docker info --format '{{json .DriverStatus}}')"
           echo "docker DriverStatus: $driver"
           if ! grep -q io.containerd.snapshotter <<<"$driver"; then
@@ -568,7 +568,7 @@ jobs:
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
           jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
-          for attempt in $(seq 1 15); do docker info >/dev/null 2>&1 && break; sleep 2; done
+          for ((attempt=0; attempt<15; attempt++)); do docker info >/dev/null 2>&1 && break; sleep 2; done
           driver="$(docker info --format '{{json .DriverStatus}}')"
           echo "docker DriverStatus: $driver"
           if ! grep -q io.containerd.snapshotter <<<"$driver"; then
@@ -681,7 +681,7 @@ jobs:
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
           jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
-          for attempt in $(seq 1 15); do docker info >/dev/null 2>&1 && break; sleep 2; done
+          for ((attempt=0; attempt<15; attempt++)); do docker info >/dev/null 2>&1 && break; sleep 2; done
           driver="$(docker info --format '{{json .DriverStatus}}')"
           echo "docker DriverStatus: $driver"
           if ! grep -q io.containerd.snapshotter <<<"$driver"; then
@@ -982,7 +982,7 @@ jobs:
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
           jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
-          for attempt in $(seq 1 15); do docker info >/dev/null 2>&1 && break; sleep 2; done
+          for ((attempt=0; attempt<15; attempt++)); do docker info >/dev/null 2>&1 && break; sleep 2; done
           driver="$(docker info --format '{{json .DriverStatus}}')"
           echo "docker DriverStatus: $driver"
           if ! grep -q io.containerd.snapshotter <<<"$driver"; then
