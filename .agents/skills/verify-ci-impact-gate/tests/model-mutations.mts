@@ -25,6 +25,8 @@ try {
 			RetainGate: "PreserveChecks",
 			IndependentScratch: "NoUnsafeScratch",
 			NoBlindCache: "NoStaleTestCache",
+			ShareBuild: "OneSharedBuild",
+			RespectCapacity: "WorkerCapacity",
 		},
 		FabricRunLifecycle: {
 			RequireUniqueArtifact: "NoUnsafeReuse",

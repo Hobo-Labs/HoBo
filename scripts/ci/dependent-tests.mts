@@ -1551,7 +1551,7 @@ async function runWorkspaceShards(
 		turboTestGraph,
 		buildConcurrencyFromEnv(),
 	);
-	if (!shared || concurrency < 2) {
+	if (!shared) {
 		console.log("Workspace shards will use the serial planner on this runner");
 		return (
 			plans.map((plan) => runPlan(plan, [])).find((code) => code !== 0) ?? 0
