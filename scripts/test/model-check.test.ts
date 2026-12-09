@@ -3,10 +3,12 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+	assertModelCheckExited,
 	checkerArgs,
 	DECLINED,
 	defaultCheckers,
 	type ModelChecker,
+	runBoundedModelCheck,
 	runModelCheck,
 	runModelCheckAsync,
 	sameVerdict,
@@ -184,5 +186,58 @@ describe("model checker helper", () => {
 			checkers: [decline, violate],
 		});
 		assert.equal(agreed.status, 12);
+	});
+});
+
+describe("bounded model checks", () => {
+	function bounded(script: string, timeoutMs: number) {
+		return runBoundedModelCheck(["-workers", "1"], cwd, {
+			timeoutMs,
+			checkers: [fake(script)],
+		});
+	}
+
+	it("passes the model arguments to each checker", () => {
+		const result = bounded(
+			"process.stdout.write(JSON.stringify(process.argv.slice(1)))",
+			5_000,
+		);
+		assert.equal(result.status, 0);
+		assert.deepEqual(JSON.parse(result.stdout), ["-workers", "1"]);
+	});
+
+	it("kills a checker that never finishes and reports a timeout", () => {
+		const result = bounded("setInterval(() => {}, 1000)", 100);
+		const error: NodeJS.ErrnoException | undefined = result.error;
+		assert.equal(error?.code, "ETIMEDOUT");
+		assert.equal(result.signal, "SIGKILL");
+	});
+
+	it("fails instead of accepting output beyond its capture bound", () => {
+		const result = bounded(
+			"process.stdout.write(Buffer.alloc(17 * 1024 * 1024))",
+			5_000,
+		);
+		const error: NodeJS.ErrnoException | undefined = result.error;
+		assert.equal(error?.code, "ENOBUFS");
+	});
+
+	it("rejects a signaled checker even if it printed a counterexample", () => {
+		const result = bounded(
+			'require("node:fs").writeSync(1, "Invariant Guard is violated"); process.kill(process.pid, "SIGKILL")',
+			5_000,
+		);
+		assert.match(result.stdout, /Invariant Guard is violated/u);
+		assert.equal(result.signal, "SIGKILL");
+		assert.throws(
+			() => assertModelCheckExited(result),
+			/without a normal exit/u,
+		);
+	});
+
+	it("does not allow callers to extend or remove the deadline", () => {
+		assert.throws(() => bounded("", 60_001), RangeError);
+		assert.throws(() => bounded("", 0), RangeError);
+		assert.throws(() => bounded("", 1.5), RangeError);
 	});
 });

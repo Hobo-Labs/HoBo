@@ -39,6 +39,7 @@ export function awsS3BindleMappers<Entrypoint, Requirements>(
 		annotations: ["aws:bounded-s3"],
 		limitations: [
 			"Bounded Node.js objects and async HoBo blobstore bindings require a verified AWS HTTP application.",
+			"The async component host limits bodies to 20 KiB and names to 512 UTF-8 bytes.",
 			"Synchronous WASI blobstore, blob events, presigned URLs and versioning are unsupported. The host must enforce IAM and reconcile uncertain mutations.",
 		],
 		validate(input) {

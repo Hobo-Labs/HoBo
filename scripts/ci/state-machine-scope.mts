@@ -30,7 +30,6 @@ export const SKILLS_DIR = ".agents/skills";
 export const SKILL_PREFIX = /^\.agents\/skills\/verify-[^/]+\//;
 
 export const BUILT_PACKAGES: readonly string[] = [
-	"@hobo/cli",
 	"@hobo/economics-dispatcher",
 	"@hobo/ci-core",
 	"@hobo/cd-core",

@@ -25,6 +25,7 @@ export default defineConfig({
 		"external/**",
 		"tools/oxlint/anti-slop/**",
 		"**/_generated/**",
+		"packages/runtime/wit/src/generated/**",
 		"**/dist/**",
 		"**/node_modules/**",
 	],
