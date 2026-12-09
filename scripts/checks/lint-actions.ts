@@ -638,6 +638,7 @@ const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	],
 	...[
 		"hobo-ci.yml:pr-gate",
+		"hobo-ci.yml:required-checks",
 		"release-hobo-pr.yml:release-integration-gate",
 		"release-hobo.yml:release-pr-gate",
 	].map((key): [string, string] => [
@@ -1022,9 +1023,22 @@ function relayOnly(file: string): boolean {
 	);
 }
 
-function allowedRelayRequest(file: string, request: string): boolean {
+export const DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE: ReadonlySet<string> =
+	new Set(["hobo-ci.yml:relay-ci-runner-image"]);
+
+function allowedRelayRequest(
+	file: string,
+	id: string,
+	request: string,
+): boolean {
+	if (DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE.has(`${file}:${id}`))
+		return request === "github: ubuntu-latest";
 	if (relayOnly(file)) return request === "";
-	return request === LINUX_RELAY_REQUEST || request === "github: ubuntu-latest";
+	return (
+		request === "" ||
+		request === LINUX_RELAY_REQUEST ||
+		request === "github: ubuntu-latest"
+	);
 }
 
 function isPoolProbe(
@@ -1053,7 +1067,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				!RELAY_USES.test(asText(job.uses) ?? "") ||
 				permissions === undefined ||
 				Object.keys(permissions).length > 0 ||
-				!allowedRelayRequest(file, request) ||
+				!allowedRelayRequest(file, id, request) ||
 				needsList(job.needs).join(",") !==
 					needsList(target.needs)
 						.filter((need) => need !== id)
