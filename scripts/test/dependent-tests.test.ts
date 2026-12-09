@@ -12,6 +12,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import * as fc from "fast-check";
 import { gitEnvironment } from "../lib/pins-git-core.ts";
 import {
 	BUILD_RESERVE_MB,
@@ -914,6 +915,56 @@ describe("vitest file shards of a heavy whole suite", () => {
 			],
 		]);
 	});
+});
+
+it("partitions the complete commands suite when an input package changes", () => {
+	const dir = "packages/core/commands";
+	const dependency = "packages/lib/src/client.ts";
+	const source = JSON.parse(
+		readFileSync(new URL(`../../${dir}/package.json`, import.meta.url), "utf8"),
+	);
+	assert.equal(source.scripts.test, "vitest run");
+	assert.match(source.scripts.pretest, /ensure-built\.mts$/u);
+	const fixture = {
+		...extend(repo, {
+			[`${dir}/package.json`]: JSON.stringify(source),
+			[`${dir}/test/compile.test.ts`]: 'import "@t/lib/client";',
+			[`${dir}/test/dynamic.test.ts`]:
+				'it("loads generated inputs", () => {});',
+		}),
+		workspaces: [
+			...repo.workspaces,
+			{ dir, name: "@hobo/commands", dependencies: ["@t/lib"] },
+		],
+	};
+	fc.assert(
+		fc.property(fc.integer({ min: 1, max: 16 }), (count) => {
+			const plan = planDependentTests([dependency], fixture);
+			assert.equal(plan.mode, "scoped");
+			if (plan.mode !== "scoped") throw new Error("expected scoped plan");
+			assert.ok(plan.full.includes(dir));
+			assert.equal(plan.subsets.has(dir), false);
+			const assignments = Array.from({ length: count }, (_, index) =>
+				shardTestPlan(
+					plan,
+					fixture.workspaces,
+					index,
+					count,
+					undefined,
+					undefined,
+					fixture,
+				),
+			).flatMap((part) =>
+				part.mode === "scoped"
+					? (part.vitestShards?.get(dir)?.indexes ?? [])
+					: [],
+			);
+			assert.deepEqual(
+				assignments.sort((a, b) => a - b),
+				[0, 1, 2, 3],
+			);
+		}),
+	);
 });
 
 describe("duration-based shard planning", () => {

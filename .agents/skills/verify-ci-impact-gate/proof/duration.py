@@ -72,6 +72,25 @@ check("Four workers cannot finish the recorded workspace shards in 1275 seconds"
 check("The recorded workspace shards admit a 1276-second four-worker schedule",
       placed + [load <= 1276 for load in workspace_loads], sat)
 
+setup_seconds_run_48163395449_attempt_4 = 76
+serial_lane_seconds_run_48163395449_attempt_4 = [450, 445, 137, 293, 221]
+serial_completion = Int("recorded_serial_completion")
+check("Packing the observed broad PR work into buckets on paper cannot shorten its serial runner",
+      [serial_completion >= setup_seconds_run_48163395449_attempt_4 + Sum(serial_lane_seconds_run_48163395449_attempt_4),
+       serial_completion <= 300], unsat)
+check("With observed setup the longest workspace shard exceeds five minutes even on its own runner",
+      [serial_completion >= setup_seconds_run_48163395449_attempt_4 + 399,
+       serial_completion <= 300], unsat)
+
+retained, setup_removed, new_lookup, new_load, pull = Ints(
+    "retained setup_removed new_lookup new_load pull"
+)
+worker_inputs = [seconds >= 0 for seconds in (retained, setup_removed, new_lookup, new_load, pull)]
+native = retained + setup_removed
+published = retained + new_lookup + new_load + pull
+check("Published worker reuse saves time exactly when its lookup, transfer and load cost less than the native build",
+      worker_inputs + [(published < native) != (new_lookup + new_load + pull < setup_removed)], unsat)
+
 image_count, host_setup, image_work = Ints("image_count host_setup image_work")
 release_inputs = [image_count >= 1, host_setup >= 0, image_work >= 0]
 release_before = image_count * host_setup + image_work

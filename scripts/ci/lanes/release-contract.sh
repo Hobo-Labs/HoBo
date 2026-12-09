@@ -47,9 +47,8 @@ cleanup_images() {
     node --no-warnings scripts/release/build-release-oci-image.mts hobo-sdk --cleanup-only || true
   fi
 }
+node --no-warnings scripts/ci/ensure-ci-worker-image.mts --use-docker-session
 trap cleanup_images EXIT
-
-node --no-warnings scripts/ci/ensure-ci-worker-image.mts
 
 pr_number="$(node -e 'const fs = require("node:fs"); const p = process.env.GITHUB_EVENT_PATH; const n = p && fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")).pull_request?.number : undefined; process.stdout.write(String(n ?? "manual"))')"
 export IMAGE_IDS

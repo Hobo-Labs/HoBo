@@ -121,6 +121,10 @@ serial execution path.
 The shared build uses the normal Turbo task cache. The parallel test commands
 use `--only` to consume that build directly. They obtain reuse through
 verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
+The commands package uses the shared build through the same `pretest` helper
+as the CLI. Its full Vitest suite is eligible for file sharding, including
+when a dependent change triggers the suite, because its compiler fixtures
+exercise generated inputs. A direct package test still invokes the build hook.
 
 The release integration lane runs the `release-candidate` and
 `development-ceremony` Vitest projects on affected pull requests and merge
@@ -144,6 +148,9 @@ The live release-contract shard verifies and installs its host dependencies once
 before building its candidates. It builds and verifies the SDK candidate once for
 the CLI and MCP images it checks together. Both live contracts still run, and
 the shard removes the SDK candidate on exit.
+The worker image loader can reuse the published content-keyed image through
+the job's existing Docker login for a same-repository PR or merge group.
+The release-contract lane runs without a registry token in its environment.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs

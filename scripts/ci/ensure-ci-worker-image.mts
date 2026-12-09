@@ -681,7 +681,9 @@ function tagWorkerImage(remote: string, candidate: string): void {
 	run("docker", ["tag", remote, "hobo-ci-worker:local"]);
 }
 
-export function materializeCiWorkerImageResult(): WorkerMaterializeResult {
+export function materializeCiWorkerImageResult(
+	useDockerSession = false,
+): WorkerMaterializeResult {
 	const version = ciRunnerImageVersion(root);
 	const candidate = `hobo-ci-worker:${version}`;
 	const repo = process.env.GITHUB_REPOSITORY?.trim();
@@ -711,7 +713,7 @@ export function materializeCiWorkerImageResult(): WorkerMaterializeResult {
 	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
 	const mayPullFromGhcr =
 		Boolean(repo) &&
-		Boolean(token) &&
+		(Boolean(token) || useDockerSession) &&
 		(event !== "pull_request" || sameRepositoryPullRequest()) &&
 		process.env.HOBO_CI_SKIP_GHCR_PULL !== "1";
 
@@ -723,23 +725,30 @@ export function materializeCiWorkerImageResult(): WorkerMaterializeResult {
 			process.env.HOBO_CI_WORKER_IMAGE_REF === undefined
 		)
 			sources.push(pullRequestWorkerTag(repo, pullRequest, version));
-		if (!dockerLoginGhcr(actor, token))
+		if (!useDockerSession && !dockerLoginGhcr(actor, token))
 			return { ok: false, failure: { kind: "login_failed" } };
 		let failure: WorkerMaterializeFailure | null = null;
 		for (const remote of sources) {
-			const manifestReachable = workerManifestReachable(remote, token);
-			console.log(
-				`GHCR manifest ${manifestReachable ? "present" : "absent or unreadable"} for ${remote}`,
-			);
-			const shortenForNextSource = !manifestReachable && sources.length > 1;
-			const budgetSec = shortenForNextSource
+			const manifestReachable =
+				!useDockerSession && workerManifestReachable(remote, token);
+			if (useDockerSession)
+				console.log(`Trying ${remote} with the existing Docker login`);
+			else
+				console.log(
+					`GHCR manifest ${manifestReachable ? "present" : "absent or unreadable"} for ${remote}`,
+				);
+			const singleAttempt =
+				useDockerSession || (!manifestReachable && sources.length > 1);
+			const budgetSec = singleAttempt
 				? Math.min(workerPullBudgetSec(), 45)
 				: workerPullBudgetSec();
 			if (
-				pullWorkerFromGhcr(
-					remote,
-					shortenForNextSource ? { attempts: 1, budgetSec } : undefined,
-				)
+				useDockerSession
+					? runTimedDockerPull(remote, budgetSec).status === 0
+					: pullWorkerFromGhcr(
+							remote,
+							singleAttempt ? { attempts: 1, budgetSec } : undefined,
+						)
 			) {
 				tagWorkerImage(remote, candidate);
 				console.log(`pulled worker ${remote}`);
@@ -762,8 +771,8 @@ export function materializeCiWorkerImageOnly(): string | null {
 	return result.ok ? result.image : null;
 }
 
-export function ensureCiWorkerImage(): string {
-	const materialized = materializeCiWorkerImageResult();
+export function ensureCiWorkerImage(useDockerSession = false): string {
+	const materialized = materializeCiWorkerImageResult(useDockerSession);
 	if (materialized.ok) return materialized.image;
 
 	const version = ciRunnerImageVersion(root);
@@ -941,7 +950,9 @@ function main(): void {
 		console.log(image);
 		return;
 	}
-	const image = ensureCiWorkerImage();
+	const image = ensureCiWorkerImage(
+		process.argv.includes("--use-docker-session"),
+	);
 	console.log(image);
 }
 

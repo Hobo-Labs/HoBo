@@ -87,10 +87,10 @@ release PR checks) keep only their push, tag, schedule and dispatch triggers; th
 lanes. The lane jobs use the Turbo cache without the stored Turbo token, like merge groups and
 fork pull requests already did.
 
-Large selected CLI test subsets are divided into Vitest file shards using the estimated subset
-runtime. Every shard receives the same selected file list and a distinct `--shard` index, so the
-union runs the selected tests. The planner tests reject CLI file names whose Vitest filters also
-match another test file. Packages with custom test commands remain unsplit.
+CLI and commands suites use Vitest file shards when their estimated runtime
+warrants it. Every shard receives a distinct `--shard` index, and subsets pass the
+same selected file list to each index. The commands suite retains full coverage
+for workspace dependency changes. Package tests with custom commands remain unsplit.
 
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
