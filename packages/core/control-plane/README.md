@@ -286,7 +286,13 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   cache, never a source of truth. Emits `projection.*`.
 - **Registry** (`src/registry/`) — a catalog **projection** over provider
   `capabilityManifest()` publications (Decision D2), plus the `PlannerRegistry`
-  the Planner consults.
+  the Planner consults. Manifest installs append `resource.DefinitionRegistered`
+  and `resource.DefinitionUpdated` beside the provider snapshot in one journal
+  write. An update names the prior definition hash. A change to the
+  port, or removal of an advertised feature or region, requires a new definition
+  alongside the old one. Historical provider registrations replay as before.
+  Provider approval still gates matching, and `match.Decided` records the
+  catalog hash after applying compatible revisions.
 - **Planner** (`src/planner/`) — the pure function
   `plan(bindle, config, registry) → DeploymentPlan` (6 steps): lower manifest IR →
   `ResourceIntent`; collect bind-edge DAG; resolve a Resource Definition per

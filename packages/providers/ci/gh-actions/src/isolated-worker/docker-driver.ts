@@ -10,6 +10,7 @@ export type IsolatedContainerSpec = Readonly<{
 	env: Record<string, string>;
 	command: readonly string[];
 	runAsUser?: string;
+	allowHostDocker?: boolean;
 	memoryMb?: number;
 	cpuShares?: number;
 	blkioWeight?: number;

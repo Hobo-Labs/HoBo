@@ -79,7 +79,7 @@ function controller(
 	slots: number,
 	container: Readonly<{
 		volumes?: readonly Readonly<{ source: string; target: string }>[];
-		containerEnv?: Readonly<Record<string, string>>;
+		trustedContainerEnv?: Readonly<Record<string, string>>;
 		gitMirror?: {
 			pathFor(repository: string): string | undefined;
 		};
@@ -163,23 +163,19 @@ describe("isolated worker parallel slots", () => {
 		expect(docker.calls.at(-1)).toMatch(/^remove hobo-warm-/);
 	});
 
-	it("mounts the shared store and selects hardlink imports", async () => {
+	it("prewarms without shared writable volumes or Docker access", async () => {
 		const docker = fakeDocker();
 		const { ctl } = controller(docker, [], 2, {
 			volumes: [{ source: "/srv/pnpm-store", target: "/pnpm-store" }],
-			containerEnv: {
-				npm_config_store_dir: "/pnpm-store",
-				npm_config_package_import_method: "hardlink",
-			},
+			trustedContainerEnv: { npm_config_store_dir: "/pnpm-store" },
 		});
 		await ctl.prewarm();
 		expect(docker.create).toHaveBeenCalledWith(
+			expect.objectContaining({ allowHostDocker: false, volumes: [] }),
+		);
+		expect(docker.create).not.toHaveBeenCalledWith(
 			expect.objectContaining({
-				volumes: [{ source: "/srv/pnpm-store", target: "/pnpm-store" }],
-				env: expect.objectContaining({
-					npm_config_store_dir: "/pnpm-store",
-					npm_config_package_import_method: "hardlink",
-				}),
+				env: expect.objectContaining({ npm_config_store_dir: "/pnpm-store" }),
 			}),
 		);
 		await ctl.discardWarm();

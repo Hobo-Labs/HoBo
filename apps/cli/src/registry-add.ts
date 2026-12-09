@@ -8,6 +8,7 @@ import {
 	foldRegistryStream,
 	registerProviderFact,
 	registryCatalogProjection,
+	resourceDefinitionRevisionFacts,
 } from "@hobo/control-plane";
 import type { JsonValue, PrincipalRef } from "@hobo/core";
 import {
@@ -188,8 +189,24 @@ export async function runRegistryAdd(
 		.manifestIndexDigest;
 	const registrationChanged =
 		installed && storedRow?.manifestIndexDigest !== newDigest;
+	const revisions = resourceDefinitionRevisionFacts(
+		base,
+		fold.installed.get(provider.id) ?? [],
+	);
+	if (revisions.incompatible.length > 0) {
+		return {
+			ok: false,
+			status: "conflict",
+			code: "HOBO_REGISTRY_ADD_CONFLICT",
+			message: `hobo registry add: incompatible changes to ${revisions.incompatible.join(", ")}.`,
+			remediation: [
+				"Preserve the existing definition contract or register a new provider definition alongside it.",
+			],
+			data,
+		};
+	}
 	const refreshFacts = [
-		...(registrationChanged ? [registered] : []),
+		...(registrationChanged ? [...revisions.facts, registered] : []),
 		...catalogFacts,
 	];
 	const pricingCatalog = {
@@ -256,7 +273,7 @@ export async function runRegistryAdd(
 
 	await runtime.store.append(
 		REGISTRY_STREAM,
-		[registered, ...catalogFacts],
+		[...revisions.facts, registered, ...catalogFacts],
 		append,
 	);
 	await runtime.registry.refresh?.();
