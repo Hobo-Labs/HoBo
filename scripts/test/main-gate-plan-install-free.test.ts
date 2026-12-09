@@ -118,9 +118,14 @@ describe("main-gate-plan install-free", () => {
 	it("runs plan-main-workspace-shards without resolving workspace node_modules", () => {
 		const bin = mkdtempSync(join(tmpdir(), "hobo-install-free-plan-"));
 		try {
+			const tasks = JSON.stringify({
+				tasks: [
+					{ taskId: "@hobo/cli#test", task: "test", directory: "apps/cli" },
+				],
+			});
 			writeFileSync(
 				join(bin, "mise"),
-				`#!/bin/sh\n[ "$1 $2 $3" = "exec -- turbo" ] || exit 1\nprintf '%s\\n' '{"tasks":[]}'\n`,
+				`#!/bin/sh\n[ "$1 $2 $3" = "exec -- turbo" ] || exit 1\nprintf '%s\\n' '${tasks}'\n`,
 				{ mode: 0o755 },
 			);
 			const capped = plan({

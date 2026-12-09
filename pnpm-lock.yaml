@@ -653,6 +653,9 @@ importers:
       tar-stream:
         specifier: 3.1.7
         version: 3.1.7
+      tsrs:
+        specifier: 7.1.0-rc.1
+        version: 7.1.0-rc.1
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -684,6 +687,9 @@ importers:
       '@hobo/runners-agent37':
         specifier: workspace:*
         version: link:../../packages/providers/runners/agent37
+      '@hobo/secrets-bitwarden':
+        specifier: workspace:*
+        version: link:../../packages/providers/secrets/bitwarden
       '@hobo/testing-contract-harness':
         specifier: workspace:*
         version: link:../../packages/testing/contract-harness

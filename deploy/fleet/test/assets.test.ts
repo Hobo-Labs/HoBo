@@ -568,6 +568,7 @@ describe("release images", () => {
 			"utf8",
 		);
 		expect(source).toContain("COPY iroh-relay /usr/local/bin/iroh-relay");
+		expect(source).not.toMatch(/^RUN .*\b(?:curl|wget)\b/mu);
 		expect(staging).toContain('IROH_RELAY_VERSION = "1.4.1"');
 		expect(staging).toContain('createHash("sha256")');
 		expect(staging.indexOf("actual !== asset.sha256")).toBeLessThan(

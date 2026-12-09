@@ -283,6 +283,13 @@ control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
 
+Run `hobo dev --devenv --devenv-profile backend` to enter the project's
+`devenv.nix` shell with the declared `backend` profile before starting the
+local loop. Omit the profile to use the base shell. This opt-in requires
+the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
+no Nix installation. The local Yard still runs the project and reports its
+existing service fidelity.
+
 Explicit cloud configuration selects the existing live IaC providers.
 `createDefaultYardRuntime` also remains available for explicitly injected
 deterministic library fixtures; product `up` does not treat its in-memory backend
@@ -570,7 +577,13 @@ deploy` (`src/ci-relay-deploy.ts`, a subcommand of the `ci` verb beside `hobo ci
 serve`) loads that Bindle from the project directory, checks it names no
 provider (`assertNoBindleProviderSelection`), places it with the relay's Yard
 (`apps/relay/deploy/yard.ts`, loaded and resolved by
-`src/ci-relay-yard.ts`: the Yard names the provider, the project and repository;
+`src/ci-relay-yard.ts`, which type-checks a TypeScript Yard module with
+`typeCheckTypeScriptModule` before importing it and refuses it with
+`HOBO_MODULE_TYPE_ERROR`, as `importTypeScriptModule` does for every TypeScript
+Bindle and delivery module. The check runs `tsrs --noEmit` against the module's
+nearest `tsconfig.json` and records a pass in `<HOBO_HOME>/cache/module-types`,
+keyed by a hash of the module, its local imports and its tsconfig chain; for the
+relay Yard it costs 0.29 s CPU cold and 0.09 s warm. The Yard names the provider, the project and repository;
 the target names a Camp, and the binding rows that Camp requires project the
 non-secret settings), and realizes it as one git-source Vercel deployment
 through the git-artifact mode above: the non-secret settings first, then each of
