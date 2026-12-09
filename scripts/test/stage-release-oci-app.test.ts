@@ -821,9 +821,14 @@ describe("bundled app compile cache", () => {
 	});
 
 	it("is enabled in every image that ships a bundled app", () => {
+		expect(
+			readFileSync(
+				join(root, "deploy", "release", "images", "hobo-mcp", "Dockerfile"),
+				"utf8",
+			),
+		).toMatch(/^FROM \$\{HOBO_CLI_CANDIDATE\}$/m);
 		for (const image of [
 			"hobo-cli",
-			"hobo-mcp",
 			"hobo-codegen",
 			"hobo-ci-serve",
 			"hobo-fleet-authority",
