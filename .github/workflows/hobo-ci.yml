@@ -27,17 +27,17 @@ jobs:
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
 
   validate:
-    name: PR impact gate
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || 'PR impact gate' }}
     needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 90 || 40 }}
-    permissions:
+    timeout-minutes: &validation-timeout ${{ github.event_name == 'pull_request' && 90 || 40 }}
+    permissions: &validation-permissions
       actions: read
       contents: write
       packages: read
       pull-requests: read
-    env:
+    env: &validation-env
       EVENT_NAME: ${{ github.event_name }}
       PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -45,7 +45,7 @@ jobs:
       PR_HEAD_REPO_FULL_NAME: ${{ github.event.pull_request.head.repo.full_name }}
       MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
       TURBO_RUN_SUMMARY: "true"
-    steps:
+    steps: &validation-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
@@ -210,14 +210,62 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node --experimental-strip-types --no-warnings scripts/ci/lint-cache-seed.mts
 
-  relay-required-checks:
+  relay-validation-probe:
     needs: [validate]
+    if: ${{ !cancelled() && needs.validate.result == 'failure' && (github.event_name == 'merge_group' || github.event_name == 'pull_request') }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+
+  validation-probe:
+    needs: [relay-validation-probe, validate]
+    if: ${{ !cancelled() && needs.relay-validation-probe.result == 'success' }}
+    runs-on: ${{ needs.relay-validation-probe.outputs.runner }}
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      retry: ${{ steps.classify.outputs.retry }}
+    steps:
+      - name: Check whether validation started
+        id: classify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jobs="$(curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100")"
+          retry="$(jq -c '
+            [.jobs[] | select(.name == "Validate planned checks")] |
+            length == 1 and all(.[]; .status == "completed" and .conclusion == "failure" and
+              (.steps | (type == "array") and (length == 0)))
+          ' <<< "$jobs")"
+          printf 'retry=%s\n' "$retry" >> "$GITHUB_OUTPUT"
+
+  relay-validate-retry:
+    needs: [validation-probe]
+    if: ${{ !cancelled() && needs.validation-probe.outputs.retry == 'true' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+
+  validate-retry:
+    name: Validate planned checks (retry)
+    needs: [relay-validate-retry, validation-probe]
+    if: ${{ !cancelled() && needs.relay-validate-retry.result == 'success' }}
+    runs-on: ${{ needs.relay-validate-retry.outputs.runner }}
+    timeout-minutes: *validation-timeout
+    permissions: *validation-permissions
+    env: *validation-env
+    steps: *validation-steps
+
+  relay-required-checks:
+    needs: [validate, validate-retry]
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
 
   required-checks:
-    needs: [relay-required-checks, validate]
+    name: PR impact gate
+    needs: [relay-required-checks, validate, validate-retry]
     if: ${{ !cancelled() && needs.relay-required-checks.result != 'skipped' }}
     runs-on: ${{ needs.relay-required-checks.outputs.runner }}
     timeout-minutes: 5
@@ -228,11 +276,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          GATE: ${{ needs.validate.result }}
+          GATE: ${{ needs.validate.result == 'success' || needs.validate-retry.result == 'success' }}
         run: |
           set -euo pipefail
           conclusion=failure
-          [ "$GATE" = success ] && conclusion=success
+          [ "$GATE" = true ] && conclusion=success
           pids=()
           for name in "CI runner image (mise oci)" "CI fabric contract guard" "Secret scan" \
             "artifact signing and install verification" "hobo dev cold loop (offline <=60s)"; do

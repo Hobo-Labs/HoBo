@@ -264,7 +264,7 @@ function jobTimeoutLine(block: string): string | undefined {
 	const stepsIndex = block.indexOf("\n    steps:");
 	const head = stepsIndex === -1 ? block : block.slice(0, stepsIndex);
 	const match = head.match(/^ {4}timeout-minutes:\s*(.*)$/m);
-	return match?.[1]?.trim();
+	return match?.[1]?.trim().replace(/^&[A-Za-z0-9_-]+ /u, "");
 }
 
 function numericLiteralsInExpression(expr: string): number[] {
@@ -287,6 +287,14 @@ function assertJobTimeout(
 			raw,
 			"${{ github.event_name == 'pull_request' && 90 || 40 }}",
 			`${label} must allow PR validation while preserving merge queue headroom`,
+		);
+		return;
+	}
+	if (file === "hobo-ci.yml" && jobId === "validate-retry") {
+		assert.equal(
+			raw,
+			"*validation-timeout",
+			`${label} must reuse the validated timeout`,
 		);
 		return;
 	}
