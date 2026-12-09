@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const entry = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
+const launcher = new URL("../dist/dev-devenv.js", import.meta.url).href;
 
 describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 	let project: string;
@@ -39,6 +40,24 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 		});
 	}
 
+	function runLauncher() {
+		return spawnSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"-e",
+				`import { launchDevInDevenv } from ${JSON.stringify(launcher)};
+process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--devenv"]);`,
+				entry,
+			],
+			{
+				...invocation(),
+				encoding: "utf8",
+				timeout: 10_000,
+			},
+		);
+	}
+
 	function configure(shell?: string) {
 		writeFileSync(join(project, "devenv.nix"), "{}");
 		if (shell !== undefined)
@@ -70,12 +89,20 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 		]);
 	});
 
-	it("requires both project configuration and a devenv executable on opt-in", () => {
-		expect(run("--devenv").stderr).toContain("no devenv.nix");
+	it("refuses a project with no devenv configuration", () => {
+		const result = runLauncher();
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain("no devenv.nix");
+	});
+
+	it("refuses a configured project with no devenv executable", () => {
 		configure();
-		const result = run("--devenv");
+		const result = runLauncher();
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain("devenv was not found on PATH");
+	});
+
+	it("prints help without entering devenv", () => {
 		expect(run("--help", "--devenv").status).toBe(0);
 	});
 
