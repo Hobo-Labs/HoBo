@@ -283,6 +283,13 @@ control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
 
+Run `hobo dev --devenv --devenv-profile backend` to enter the project's
+`devenv.nix` shell with the declared `backend` profile before starting the
+local loop. Omit the profile to use the base shell. This opt-in requires
+the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
+no Nix installation. The local Yard still runs the project and reports its
+existing service fidelity.
+
 Explicit cloud configuration selects the existing live IaC providers.
 `createDefaultYardRuntime` also remains available for explicitly injected
 deterministic library fixtures; product `up` does not treat its in-memory backend
