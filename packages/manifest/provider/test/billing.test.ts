@@ -59,6 +59,11 @@ auth:
 		expect(describePricingSupport(manifest)).toMatchObject({
 			status: "unavailable",
 			reason: "INVALID_MANIFEST",
+			issues: expect.arrayContaining([
+				expect.objectContaining({
+					path: "billing.products[0].plans[0].charges",
+				}),
+			]),
 			rated: [],
 		});
 	});
