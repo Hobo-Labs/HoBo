@@ -177,7 +177,7 @@ async function provesDeadLetterMaxAttempts(
 			!(error instanceof MessagingDeliveryExhaustedError)
 		)
 			return false;
-		if (bus.events().some((event) => event.type === "messaging.dead_lettered"))
+		if (bus.events().some((event) => event.type === "messaging.DeadLettered"))
 			return false;
 		await bus.nack(error.delivery.messageId, error.delivery.leaseId);
 		const replay = await bus.consume(topic, parseConsumerGroupId("dlq"));
