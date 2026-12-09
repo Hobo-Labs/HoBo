@@ -20,6 +20,14 @@ export type BitwardenSecret = {
 	readonly organizationId: string;
 	readonly projectId?: string | null;
 	readonly revisionDate: Date | string;
+	readonly creationDate?: Date | string | null;
+};
+
+export type BitwardenSecretsDeleted = {
+	readonly data: readonly {
+		readonly id: string;
+		readonly error?: string | null;
+	}[];
 };
 
 export interface BitwardenSdkClient {
@@ -43,5 +51,6 @@ export interface BitwardenSdkClient {
 			note: string,
 			projectIds: string[],
 		): Promise<BitwardenSecret>;
+		delete(ids: string[]): Promise<BitwardenSecretsDeleted>;
 	};
 }
