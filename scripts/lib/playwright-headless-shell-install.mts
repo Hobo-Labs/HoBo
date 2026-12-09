@@ -4,12 +4,14 @@ import {
 	constants,
 	existsSync,
 	mkdirSync,
+	readFileSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import {
 	CI_RUNNER_PLAYWRIGHT_CHROMIUM,
+	CI_RUNNER_SYSTEM_PACKAGES,
 	playwrightHeadlessShellExecutables,
 } from "./ci-runner-contract.mts";
 import {
@@ -135,4 +137,105 @@ export function installHostedPlaywrightHeadlessShell(
 		);
 	}
 	return installDir;
+}
+
+export type CommandResult = Readonly<{
+	status: number | null;
+	stdout: string;
+	stderr: string;
+}>;
+
+export type CommandRunner = (
+	command: string,
+	args: readonly string[],
+) => CommandResult;
+
+const runCommand: CommandRunner = (command, args) => {
+	const result = spawnSync(command, [...args], {
+		encoding: "utf8",
+		env: { ...process.env, DEBIAN_FRONTEND: "noninteractive" },
+	});
+	return {
+		status: result.status,
+		stdout: result.stdout ?? "",
+		stderr: result.stderr ?? result.error?.message ?? "",
+	};
+};
+
+export function missingSharedLibraries(lddOutput: string): string[] {
+	const missing = new Set<string>();
+	for (const line of lddOutput.split("\n")) {
+		const match = /^\s*(\S+)\s+=>\s+not found/.exec(line);
+		if (match?.[1]) missing.add(match[1]);
+	}
+	return [...missing].sort();
+}
+
+export function chromiumRuntimePackages(systemPackages: string): string[] {
+	const packages: string[] = [];
+	let inSection = false;
+	for (const raw of systemPackages.split("\n")) {
+		const line = raw.trim();
+		if (line.startsWith("#")) {
+			if (line.startsWith("# Chromium headless shell runtime libraries"))
+				inSection = true;
+			else if (inSection && packages.length > 0) break;
+			continue;
+		}
+		if (inSection && line.length > 0) packages.push(line);
+	}
+	return packages;
+}
+
+function lddMissing(executable: string, run: CommandRunner): string[] {
+	const result = run("ldd", [executable]);
+	return missingSharedLibraries(`${result.stdout}\n${result.stderr}`);
+}
+
+export type EnsureRuntimeLibrariesOptions = Readonly<{
+	browsersRoot?: string;
+	run?: CommandRunner;
+	systemPackages?: string;
+	isRoot?: boolean;
+}>;
+
+export function ensurePlaywrightHeadlessShellRuntimeLibraries(
+	options: EnsureRuntimeLibrariesOptions = {},
+): readonly string[] {
+	const browsersRoot = options.browsersRoot ?? HOSTED_PLAYWRIGHT_BROWSERS_ROOT;
+	const run = options.run ?? runCommand;
+	const executable = headlessShellExecutableOnDisk(browsersRoot);
+	if (executable === undefined)
+		throw new Error(`playwright headless-shell missing under ${browsersRoot}`);
+	const missing = lddMissing(executable, run);
+	if (missing.length === 0) return [];
+	const packages = chromiumRuntimePackages(
+		options.systemPackages ?? readFileSync(CI_RUNNER_SYSTEM_PACKAGES, "utf8"),
+	);
+	if (packages.length === 0)
+		throw new Error(
+			`no Chromium runtime packages listed in ${CI_RUNNER_SYSTEM_PACKAGES}`,
+		);
+	const isRoot = options.isRoot ?? process.getuid?.() === 0;
+	const apt = (args: readonly string[]): void => {
+		const [command, argv] = isRoot
+			? ["apt-get", args]
+			: [
+					"sudo",
+					["-n", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", ...args],
+				];
+		const result = run(command, argv);
+		if (result.status !== 0)
+			throw new Error(
+				`apt-get ${args[0]} failed while installing Chromium runtime libraries (${missing.join(", ")}): ${(result.stderr || result.stdout).trim().split("\n").slice(-3).join(" | ")}`,
+			);
+	};
+	apt(["update", "-qq"]);
+	apt(["install", "-y", "-qq", "--no-install-recommends", ...packages]);
+	const stillMissing = lddMissing(executable, run);
+	if (stillMissing.length > 0)
+		throw new Error(
+			`Chromium headless shell still missing ${stillMissing.join(", ")} after installing ${CI_RUNNER_SYSTEM_PACKAGES}`,
+		);
+	return missing;
 }

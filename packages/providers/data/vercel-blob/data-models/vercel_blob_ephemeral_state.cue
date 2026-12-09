@@ -1,6 +1,5 @@
 package data_models
 
-
 #RecordFormat: "hobo.vercel-blob.ephemeral/v1"
 #Incarnation:  =~"^[!-9;-~]{1,64}$"
 #WriteId:      =~"^[!-~]{1,64}$"

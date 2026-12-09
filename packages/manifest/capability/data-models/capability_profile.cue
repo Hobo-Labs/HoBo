@@ -13,7 +13,7 @@ package data_models
 #EvidenceSourceRef: {
 	url:        string & =~"^https://"
 	checked_at: #IsoDate
-	note?: string & !=""
+	note?:      string & !=""
 }
 
 #FeatureDescriptor: {

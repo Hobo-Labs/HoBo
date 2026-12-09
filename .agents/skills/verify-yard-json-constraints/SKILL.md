@@ -21,7 +21,7 @@ description: Verify preservation, immutability and structural matching of Yard J
 bash scripts/checks/state-machine.sh .agents/skills/verify-yard-json-constraints
 ```
 
-The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let the runner obtain it. Java 11+, Node, Vitest, fast-check and workspace dependencies are required. The wire suite also needs CUE 0.14.0 at `.tools/cue/v0.14.0/cue` or in `HOBO_CUE_BIN`. Use `/statechart` on the model and view to inspect transitions and counterexamples.
+The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let the runner obtain it. Java 11+, Node, Vitest, fast-check and workspace dependencies are required. The wire suite also needs CUE 0.14.0 on `PATH` from `mise install` or in `HOBO_CUE_BIN`. Use `/statechart` on the model and view to inspect transitions and counterexamples.
 
 ## Scope and evidence
 
