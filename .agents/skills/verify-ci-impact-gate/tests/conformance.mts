@@ -162,12 +162,12 @@ try {
 	);
 	writeFileSync(
 		join(fixture, "node"),
-		"#!/usr/bin/env sh\nprintf '%s\\n' /fixture/tla2tools.jar /fixture/python-z3\n",
+		"#!/usr/bin/env sh\nprintf '%s\\n' /fixture/python-z3\n",
 		{ mode: 0o755 },
 	);
 	writeFileSync(
 		join(fixture, "pnpm"),
-		'#!/usr/bin/env sh\nif [ "$2" = verify:state-machines ]; then\n  test "$TLA2TOOLS" = /fixture/tla2tools.jar && test "$BUDGET_Z3_PYTHONPATH" = /fixture/python-z3 || exit 1\n  printf \'%s\\n\' "$@"\nfi\n',
+		'#!/usr/bin/env sh\nif [ "$2" = verify:state-machines ]; then\n  test "$BUDGET_Z3_PYTHONPATH" = /fixture/python-z3 || exit 1\n  printf \'%s\\n\' "$@"\nfi\n',
 		{ mode: 0o755 },
 	);
 	const plan = join(fixture, "skills");
