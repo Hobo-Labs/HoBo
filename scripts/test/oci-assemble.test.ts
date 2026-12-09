@@ -138,7 +138,8 @@ function context(): string {
 	writeFileSync(join(dir, "app", "main.js.map"), "{}");
 	writeFileSync(join(dir, "app", "README.md"), "docs");
 	writeFileSync(join(dir, "app", "dist", "test", "spec.js"), "spec");
-	writeFileSync(join(dir, "app", "bin", "run"), "#!/bin/sh\n", { mode: 0o755 });
+	writeFileSync(join(dir, "app", "bin", "run"), "#!/bin/sh\n");
+	chmodSync(join(dir, "app", "bin", "run"), 0o755);
 	symlinkSync("run", join(dir, "app", "bin", "alias"));
 	for (const path of ["app", "app/bin", "app/dist", "app/dist/test"])
 		chmodSync(join(dir, path), 0o755);
@@ -409,9 +410,14 @@ describe("oci-assemble", () => {
 			try {
 				const plan = planDockerfile(
 					text,
-					new Map([["HOBO_TOOLCHAIN_IMAGE", "toolchain:x"]]),
+					new Map([
+						["HOBO_TOOLCHAIN_IMAGE", "toolchain:x"],
+						["HOBO_CLI_CANDIDATE", "cli:x"],
+					]),
 				);
-				expect(plan.stages.get("")).toBe("toolchain:x");
+				expect(plan.stages.get("")).toBe(
+					id === "hobo-mcp" ? "cli:x" : "toolchain:x",
+				);
 			} catch (error) {
 				expect(error).toBeInstanceOf(UnsupportedDockerfile);
 			}

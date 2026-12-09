@@ -41,6 +41,7 @@ export const BUILT_PACKAGES: readonly string[] = [
 
 export const DRIVERS: readonly string[] = [
 	"scripts/checks/all-state-machines.sh",
+	"scripts/checks/formal-skill-seconds.tsv",
 	"scripts/checks/state-machine.sh",
 	"scripts/ci/lanes/state-machine-verification.sh",
 	"scripts/ci/prefetch-formal-verification-tools.mts",

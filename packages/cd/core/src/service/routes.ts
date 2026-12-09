@@ -34,6 +34,7 @@ export type CdReadRoute =
 	| Readonly<{ kind: "ready" }>
 	| Readonly<{ kind: "pipeline"; name: PathName }>
 	| Readonly<{ kind: "freight"; idOrAlias: PathName }>
+	| Readonly<{ kind: "freightCustody"; idOrAlias: PathName }>
 	| Readonly<{ kind: "promotions"; campId: CampId | undefined; limit: number }>
 	| Readonly<{ kind: "campStatus"; campId: CampId }>
 	| Readonly<{
@@ -70,6 +71,7 @@ const PATTERNS: readonly (readonly [RegExp, string])[] = [
 	[/^\/v1\/cd\/ready$/, "ready"],
 	[/^\/v1\/cd\/pipelines\/([^/]+)$/, "pipeline"],
 	[/^\/v1\/cd\/freight\/([^/]+)$/, "freight"],
+	[/^\/v1\/cd\/freight\/([^/]+)\/custody$/, "freightCustody"],
 	[/^\/v1\/cd\/promotions$/, "promotions"],
 	[/^\/v1\/cd\/camps$/, "camps"],
 	[/^\/v1\/cd\/camps\/([^/]+)\/status$/, "campStatus"],
@@ -305,11 +307,10 @@ function parseRoute(
 				? { ok: true, value: { kind: "pipeline", name: n.value } }
 				: n;
 		}
-		case "freight": {
+		case "freight":
+		case "freightCustody": {
 			const n = parsePathName(p1, "id");
-			return n.ok
-				? { ok: true, value: { kind: "freight", idOrAlias: n.value } }
-				: n;
+			return n.ok ? { ok: true, value: { kind: name, idOrAlias: n.value } } : n;
 		}
 		case "promotions": {
 			const camp = optional(q.get("camp"), (r) =>
