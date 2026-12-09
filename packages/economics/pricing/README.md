@@ -460,3 +460,5 @@ rating path.
 Pricing tags of the form `pricing-v<version>` publish `@hobo-labs/economics-pricing` at the exact semantic version in the tag. The workspace manifest is public SDK source with `publishConfig.access` set to `public`; the release workflow stages the mapped public manifest, packs and installs it with pnpm in a clean consumer, then publishes that same verified tarball using npm trusted publishing and provenance.
 
 Stable Pricing releases use npm’s default `latest` tag. Every prerelease uses the `next` dist-tag, including numeric prerelease identifiers, so prereleases cannot replace `latest`.
+
+The official AWS emulator routing test covers selecting a priced target while refusing an unpriced candidate. The Vercel Labs AWS emulator test rejects a selection without its financial mode before any mutation.
