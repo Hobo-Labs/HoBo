@@ -2,7 +2,7 @@
 EXTENDS FiniteSets
 
 CONSTANTS KeepAffectedCandidate, KeepHarnessManual, RequireScheduledQualification,
-          BindReleaseRevision, RequireCandidatePass, RequireAllReports
+          BindReleaseRevision, RequireCandidatePass, RequireAllReports, PreserveLegacyConclusion
 VARIABLES stage, trigger, qualified, affected, matches, selected, passed, send, outcome
 vars == <<stage, trigger, qualified, affected, matches, selected, passed, send, outcome>>
 
@@ -48,6 +48,11 @@ Send(name, result) ==
   /\ send' = [send EXCEPT ![name] = result]
   /\ UNCHANGED <<stage, trigger, qualified, affected, matches, selected, passed, outcome>>
 
+Report(name) ==
+  IF send[name] # "ok" THEN "unavailable"
+  ELSE IF name = "cold-loop" /\ ~PreserveLegacyConclusion THEN "skipped"
+  ELSE "success"
+
 Succeed ==
   /\ outcome = "running"
   /\ CASE stage = "production" -> Candidate \subseteq passed \/ ~RequireCandidatePass
@@ -67,4 +72,5 @@ ProductionAdmission == stage = "production" /\ outcome # "planning" => Productio
 CandidateRevision == stage = "production" /\ passed # {} => matches
 CandidateRequired == stage = "production" /\ outcome = "success" => Candidate \subseteq passed
 ReportCompletion == stage = "integration" /\ outcome = "success" => \A name \in Names : send[name] = "ok"
+QueueAdmission == stage = "integration" /\ outcome = "success" => \A name \in Names : Report(name) = "success"
 ====================================================================================

@@ -294,7 +294,7 @@ describe("merge-group required gate", () => {
 		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
 		assert.match(
 			fabric,
-			/result=skipped\n\s+summary="Developer verification runs on demand."/u,
+			/summary="Result of PR impact gate\. Developer verification runs on demand\."/u,
 		);
 	});
 
