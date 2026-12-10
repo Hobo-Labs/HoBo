@@ -26,6 +26,7 @@ models=(
   packages/providers/iac/alchemy/model/check-existing-external.mts
   packages/providers/iac/alchemy/model/check-external-composition.mts
   packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
+  packages/providers/iac/alchemy/model/check-binding-ownership.mts
   packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
   packages/providers/iac/alchemy/model/check-external-check-capacity.mts
   packages/providers/iac/alchemy/model/check-external-admission.mts
@@ -101,7 +102,7 @@ models=(
   packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
   packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
   packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
-  packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts
+  packages/providers/iac/alchemy/model/check-container-ports.mts
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
 )
 commands=()

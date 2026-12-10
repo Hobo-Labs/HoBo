@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -18,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import { listPackageDirs } from "../lib/workspace-packages.mts";
+import { makePluginReadable } from "../release/bundle-workspace-app.mts";
 import {
 	COMPILE_CACHE_DIR,
 	compileCacheEnv,
@@ -211,6 +213,37 @@ describe("release OCI app staging", () => {
 			"@bytecodealliance/jco",
 		]);
 	});
+
+	it.skipIf(process.platform === "win32")(
+		"preserves executable plugin files and makes private staging readable by the image user",
+		() => {
+			const scratch = mkdtempSync(join(tmpdir(), "hobo-plugin-readability-"));
+			try {
+				const plugin = join(scratch, "plugin");
+				const data = join(plugin, "package.json");
+				const binary = join(plugin, "runner");
+				const external = join(scratch, "external");
+				mkdirSync(plugin, { mode: 0o700 });
+				for (const [path, mode] of [
+					[data, 0o600],
+					[binary, 0o700],
+					[external, 0o600],
+				] as const) {
+					writeFileSync(path, "");
+					chmodSync(path, mode);
+				}
+				symlinkSync(external, join(plugin, "link"));
+				makePluginReadable(plugin);
+				expect(
+					[plugin, data, binary, external].map(
+						(path) => statSync(path).mode & 0o777,
+					),
+				).toEqual([0o755, 0o644, 0o755, 0o600]);
+			} finally {
+				rmSync(scratch, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("hands the bundler the SDK overlay when the image has one", () => {
 		expect(

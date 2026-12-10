@@ -8,15 +8,12 @@ import {
 } from "../../../../../scripts/lib/model-check.mts";
 
 const root = dirname(fileURLToPath(import.meta.url));
-const model = readFileSync(join(root, "CloudflareContainerPorts.tla"), "utf8");
-const config = readFileSync(join(root, "CloudflareContainerPorts.cfg"), "utf8");
-const scratch = mkdtempSync(join(tmpdir(), "hobo-cloudflare-container-ports-"));
+const model = readFileSync(join(root, "BindingOwnership.tla"), "utf8");
+const config = readFileSync(join(root, "BindingOwnership.cfg"), "utf8");
+const scratch = mkdtempSync(join(tmpdir(), "hobo-binding-ownership-"));
 function check(name: string, source: string, cfg: string, invariant?: string) {
 	const path = join(scratch, name);
-	writeFileSync(
-		`${path}.tla`,
-		source.replaceAll("CloudflareContainerPorts", name),
-	);
+	writeFileSync(`${path}.tla`, source.replaceAll("BindingOwnership", name));
 	writeFileSync(`${path}.cfg`, cfg);
 	const result = runBoundedModelCheck(
 		[
@@ -48,38 +45,44 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 	process.stdout.write(`${name}: ${invariant} counterexample found\n`);
 }
 try {
-	check("CloudflareContainerPorts", model, config);
-	const guard = String.raw`/\ ~mapped /\ NonEmpty /\ Private /\ Unique`;
-	if (model.split(guard).length !== 2) throw new Error("model guard changed");
-	for (const [index, replacement] of [
-		String.raw`/\ ~mapped /\ TRUE /\ Private /\ Unique`,
-		String.raw`/\ ~mapped /\ NonEmpty /\ TRUE /\ Unique`,
-		String.raw`/\ ~mapped /\ NonEmpty /\ Private /\ TRUE`,
-	].entries())
+	check("BindingOwnership", model, config);
+	const mutations = [
+		["IF HasOwner", "IF TRUE", "ExactBindings"],
+		["OnlyDeclared /\\ expected", "TRUE /\\ expected", "ExactBindings"],
+		[
+			"expected = observed /\\ ~resourceWrites",
+			"TRUE /\\ ~resourceWrites",
+			"ExactBindings",
+		],
+		[
+			"~resourceWrites /\\ typeMatches",
+			"TRUE /\\ typeMatches",
+			"ExactBindings",
+		],
+		["/\\ typeMatches\n", "/\\ TRUE\n", "ExactBindings"],
+	] as const;
+	for (const [index, [before, after, invariant]] of mutations.entries()) {
+		if (model.split(before).length !== 2)
+			throw new Error("model mutation target changed");
 		check(
-			`CloudflareContainerPortsGuard${index}`,
-			model.replace(guard, replacement),
+			`BindingOwnershipMutation${index}`,
+			model.replace(before, after),
 			config,
-			"SafeMapping",
+			invariant,
 		);
-	const assignment = "output' = declared";
-	if (model.split(assignment).length !== 2)
-		throw new Error("model output changed");
-	check(
-		"CloudflareContainerPortsDropped",
-		model.replace(
-			assignment,
-			`output' = [name \\in Names |-> IF name = "metrics" THEN Absent ELSE declared[name]]`,
-		),
-		config,
-		"SafeMapping",
-	);
-	check(
-		"CloudflareContainerPortsWitness",
-		model,
-		`${config}\nINVARIANT WitnessTwoPorts\n`,
-		"WitnessTwoPorts",
-	);
+	}
+	for (const invariant of [
+		"UnattachedWitness",
+		"WrongOwnerWitness",
+		"SharedWitness",
+		"WriteWitness",
+	])
+		check(
+			`BindingOwnership${invariant}`,
+			model,
+			`${config}\nINVARIANT ${invariant}\n`,
+			invariant,
+		);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }

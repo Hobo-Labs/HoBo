@@ -1,4 +1,4 @@
--------------------- MODULE CloudflareContainerPorts --------------------
+-------------------- MODULE ContainerPorts --------------------
 EXTENDS FiniteSets
 Names == {"api", "metrics"}
 Numbers == {"80", "81"}

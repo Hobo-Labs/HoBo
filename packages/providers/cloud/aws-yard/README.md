@@ -353,9 +353,14 @@ configuration are correct.
 
 ### AWS Fargate containers
 
+The bounded `ContainerPorts` model checks the shared abstract acceptance and
+preservation rules for two names and two port numbers. It does not prove the
+mapper implementation or AWS behavior.
+
 The opt-in container mapper creates an Alchemy ECS cluster, task definition,
-and service for a digest-pinned container with one internal TCP endpoint. It
-uses an existing VPC, subnet, security group, and execution role supplied by
+and service for a digest-pinned container with one to sixteen named internal
+TCP endpoints with distinct ports. It uses an existing VPC, subnet, security
+group, and execution role supplied by
 the host. The service has one Fargate task and no public IP.
 
 ```ts
@@ -377,9 +382,9 @@ const mappers = awsFargateContainerMappers({
 });
 ```
 
-Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, multiple
-ports, service discovery, and application bindings are rejected or unsupported;
-the port declaration does not create a reachable endpoint. The host must
+Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, service
+discovery, and application bindings are rejected or unsupported; the port
+declaration does not create a reachable endpoint. The host must
 provide network access for image pulls and authenticate the existing network
 resources and role. A supplied pricing model must cover all three mapped
 resources and external Fargate, networking, and image retrieval charges.
@@ -490,6 +495,10 @@ the expected table storage, reads and writes; individual queue calls do not run
 budget admission or enforce the estimate. This is a DynamoDB queue, with no SQS
 integration or automatic dead-lettering. An AWS HTTP application can declare the queue as
 a dependency and access it with `awsHttpBindings(context).queue("jobs")`.
+For an asynchronous component, `awsHttpBindings(context).queueWit("jobs")`
+provides the request-scoped host for `instantiateBindleQueueAsync` from
+`@hobo/runtime-core/bindle-queue-component`. The host uses the same declared
+permissions and is revoked when the request ends.
 Compose `awsHttpBindleMappers` with `awsDynamoDurableQueueMappers` and configure
 `defineAwsHttpSource` to resolve the mapped table ARN to a queue constructed
 with `createAwsQueueAtomicStore` and `createAtomicDurableQueue`. The source
