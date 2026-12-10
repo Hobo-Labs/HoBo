@@ -89,6 +89,15 @@ export {
 	rivetSchedulerResource,
 } from "./rivet-scheduler-mapper.js";
 export {
+	bindRivetWebSocketCallbacks,
+	bindRivetWebSocketComponent,
+	type RivetWebSocketComponentBindings,
+} from "./rivet-websocket-component.js";
+export {
+	bindRivetWebSocketSessions,
+	createRivetWebSocketSessions,
+} from "./rivet-websocket-sessions.js";
+export {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
