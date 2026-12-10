@@ -13,6 +13,7 @@ models=(
   packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
+  packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts

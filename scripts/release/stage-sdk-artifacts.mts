@@ -35,6 +35,13 @@ export type { SdkArtifactManifest } from "./sdk-artifact-manifest.mts";
 export { orderedSdkTarballPaths } from "./sdk-artifact-manifest.mts";
 export { SDK_PACKAGES };
 
+export function sdkReleaseVersion(
+	env: NodeJS.ProcessEnv = process.env,
+): string {
+	const version = releaseSemverFromEnv(env);
+	return version === "dev" ? "0.0.0-dev" : version;
+}
+
 export function releaseSdkTurboBuildArgv(
 	env: NodeJS.ProcessEnv = process.env,
 ): string[] {
@@ -380,7 +387,7 @@ export function stageSdkArtifactsDir(outDir: string): SdkArtifactManifest {
 			}),
 		),
 	};
-	const semver = releaseSemverFromEnv();
+	const semver = sdkReleaseVersion();
 	const packages = SDK_PACKAGES.map((workspaceName) => {
 		const pkgDir = findPackageDir(workspaceName);
 		const rawPkg: WorkspaceManifest = JSON.parse(
