@@ -17,6 +17,7 @@ models=(
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
+  packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
   packages/providers/iac/alchemy/model/check-existing-external.mts
   packages/providers/iac/alchemy/model/check-external-composition.mts
   packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
