@@ -18,6 +18,7 @@
 		"test/bindle-schedule-grants.test.ts",
 		"test/bindle-scheduler-host.test.ts",
 		"test/scheduler-wit-host.test.ts",
+		"test/bindle-external-host.test.ts",
 		"test/bindle-topic-grants.test.ts",
 		"test/bindle-kv-async-component.test.ts",
 		"test/bindle-kv-timer.test.ts",

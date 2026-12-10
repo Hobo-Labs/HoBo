@@ -482,13 +482,40 @@ export function snapshotData<T>(input: T): T {
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 
-export function mapBindleToAlchemy<Entrypoint, Requirements, Services>(
-	bindle: BindleForAlchemy<Entrypoint, Requirements>,
-	mappers: Readonly<
-		Record<string, AlchemyPrimitiveMapper<Entrypoint, Requirements, Services>>
+type MapperServices<Mapper> = Mapper extends {
+	readonly build: (
+		...args: never[]
+	) => Effect.Effect<infer _Output, never, infer Services>;
+}
+	? Services
+	: never;
+
+export function mapBindleToAlchemy<
+	Entrypoint,
+	Requirements,
+	const Mappers extends Readonly<
+		Record<
+			string,
+			{
+				readonly build: (
+					...args: never[]
+				) => Effect.Effect<unknown, never, unknown>;
+			}
+		>
 	>,
+>(
+	bindle: BindleForAlchemy<Entrypoint, Requirements>,
+	mappers: Mappers &
+		Readonly<
+			Record<string, AlchemyPrimitiveMapper<Entrypoint, Requirements, unknown>>
+		>,
 	options: AlchemyBindleOptions<Requirements>,
-): Effect.Effect<AlchemyBindleMapping, never, Services> {
+): Effect.Effect<
+	AlchemyBindleMapping,
+	never,
+	MapperServices<Mappers[keyof Mappers]>
+> {
+	type Services = MapperServices<Mappers[keyof Mappers]>;
 	/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: Bindle objects and callbacks cross an external boundary and must be validated before reflection or invocation. */
 	if (
 		isProxy(bindle) ||
@@ -683,13 +710,15 @@ export function mapBindleToAlchemy<Entrypoint, Requirements, Services>(
 				Services
 			>]: AlchemyPrimitiveMapper<Entrypoint, Requirements, Services>[Key];
 		};
+		/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion */
 		const mapper: MutableMapper = {
 			resourceTypes: Object.freeze([...candidate.resourceTypes]),
 			operations: Object.freeze([...candidate.operations]),
 			annotations: Object.freeze([...candidate.annotations]),
 			bindsEntrypoint: candidate.bindsEntrypoint,
-			build: candidate.build,
+			build: candidate.build as MutableMapper["build"],
 		};
+		/* oxlint-enable anti-slop/require-safety-comment-for-type-assertion */
 		if (candidate.limitations !== undefined)
 			mapper.limitations = Object.freeze([...candidate.limitations]);
 		if (candidate.validate !== undefined) mapper.validate = candidate.validate;
@@ -956,6 +985,8 @@ export function mapBindleToAlchemy<Entrypoint, Requirements, Services>(
 		for (const row of order) {
 			ownedActions.clear();
 			const previousResources = new Set(ownedResources);
+			const stackResources = new Map(Object.entries(stack.resources));
+			const stackActions = new Map(Object.entries(stack.actions));
 			const previousResourceWrites = resourceWrites;
 			const previousActionWrites = actionWrites;
 			const previousBindings = new Map(
@@ -1010,6 +1041,24 @@ export function mapBindleToAlchemy<Entrypoint, Requirements, Services>(
 					dependencyDeclarations: Object.freeze(dependencyDeclarations),
 				})
 				.pipe(Effect.provideService(StackContext, guardedStack));
+			if (
+				[...stackResources].some(
+					([name, value]) => stack.resources[name] !== value,
+				) ||
+				[...stackActions].some(
+					([name, value]) => stack.actions[name] !== value,
+				) ||
+				Object.keys(stack.resources).some(
+					(name) => !stackResources.has(name) && !ownedResources.has(name),
+				) ||
+				Object.keys(stack.actions).some(
+					(name) => !stackActions.has(name) && !ownedActions.has(name),
+				)
+			)
+				throw new AlchemyIacError(
+					"MAPPING_INCOMPLETE",
+					`mapping for ${row.declaration.name} changed the stack outside its reported resources`,
+				);
 			const shared = mapped.sharedDependency ?? mapped.sharedPrimitive;
 			if (
 				resources.length + mapped.resources.length > 256 ||

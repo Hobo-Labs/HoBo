@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
 	bucketCost,
 	elevated,
@@ -338,7 +340,7 @@ describe("ci-lanes runner", () => {
 			};
 			write(
 				"ok",
-				'test -d "$LANE_TMP" && test -d "$LANE_ARTIFACTS" && echo fine',
+				'test -d "$LANE_TMP" && test -d "$LANE_ARTIFACTS" && case "$JAVA_TOOL_OPTIONS" in *"-Djava.io.tmpdir=$LANE_TMP") echo fine ;; *) exit 9 ;; esac',
 			);
 			write("skip", "exit 78");
 			write("bad", "exit 3");
@@ -370,6 +372,68 @@ describe("ci-lanes runner", () => {
 				t1: "passed",
 				t2: "passed",
 			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+	it("delivers a failing lane's whole log through a pipe before exiting", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-lanes-"));
+		try {
+			writeFileSync(
+				join(dir, "loud.json"),
+				JSON.stringify({ id: "loud", events: ["pull_request"] }),
+			);
+			writeFileSync(
+				join(dir, "loud.sh"),
+				'set -euo pipefail\nfor i in $(seq 1 20000); do echo "line $i of a long lane log"; done\necho LAST-LANE-LINE\nexit 1\n',
+			);
+			const run = spawnSync(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					"--no-warnings",
+					fileURLToPath(new URL("../ci/ci-lanes.mts", import.meta.url)),
+					"run",
+					"--lanes=loud",
+					`--dir=${dir}`,
+					`--out=${join(dir, "out")}`,
+				],
+				{ encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+			);
+			assert.equal(run.status, 1);
+			assert.match(run.stdout, /LAST-LANE-LINE/u);
+			assert.match(run.stdout, /::error title=lane loud failed::/u);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("lane CLI output", () => {
+	it("flushes the end of a large failed lane log before exiting", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-lane-output-"));
+		try {
+			writeFileSync(join(dir, "large.json"), JSON.stringify(lane("large")));
+			writeFileSync(
+				join(dir, "large.sh"),
+				"head -c 1048576 /dev/zero | tr '\\000' x\nprintf '\\nEND-OF-LANE-OUTPUT\\n'\nexit 3\n",
+			);
+			const result = spawnSync(
+				process.execPath,
+				[
+					"--import",
+					"tsx",
+					"scripts/ci/ci-lanes.mts",
+					"run",
+					`--dir=${dir}`,
+					"--lanes=large",
+					`--out=${join(dir, "out")}`,
+				],
+				{ encoding: "utf8", maxBuffer: 4 * 1024 * 1024 },
+			);
+			assert.equal(result.status, 1);
+			assert.ok(result.stdout.includes("END-OF-LANE-OUTPUT"));
+			assert.ok(result.stdout.includes("large exited 3"));
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

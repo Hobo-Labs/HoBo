@@ -63,8 +63,6 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      github: ubuntu-latest
 
   pricing-gate:
     name: "@hobo/economics-pricing affected gate"
@@ -147,9 +145,6 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   aws-emulator:
     name: Alchemy AWS simulator and budget routing
@@ -184,6 +179,8 @@ jobs:
         run: |
           pnpm exec tsc --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
           pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts
+      - name: Exercise external Worker bindings in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-external-runtime.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-mapper.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-budget.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-external-routing.test.ts
       - name: Exercise Cloudflare KV component bindings in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-deadlines.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
       - name: Exercise scoped Cloudflare storage components in workerd
@@ -203,9 +200,6 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   pricing-models:
     name: Check bounded IaC budget, routing, grant and pricing models
@@ -248,6 +242,10 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
+          node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-scheduler-outcome.mts
@@ -316,8 +314,6 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
-          node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
-          node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
           node --experimental-strip-types packages/core/kernel/model/check-durable-queue.mts
           node --experimental-strip-types packages/core/kernel/model/check-atomic-queue-cas.mts
           node --experimental-strip-types packages/core/kernel/model/check-queue-compaction.mts

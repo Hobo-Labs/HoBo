@@ -145,6 +145,10 @@ export type CloudflareBindingDescriptor = {
 	| { readonly kind: "d1-topic"; readonly topics: readonly string[] }
 	| { readonly kind: "d1-document" }
 	| {
+			readonly kind: "external";
+			readonly endpoints: readonly Readonly<{ name: string; url: string }>[];
+	  }
+	| {
 			readonly kind: "kv";
 			readonly mode: CloudflareKvMode;
 			readonly grantEpoch: string;
@@ -177,6 +181,7 @@ export interface CloudflareService {
 
 export interface CloudflareResources {
 	service(name: string): CloudflareService;
+	external(name: string): Readonly<Record<string, string>>;
 	data(
 		name: string,
 	): Omit<
@@ -540,6 +545,25 @@ function resources(
 		return scope;
 	};
 	const result: CloudflareResources = {
+		external(name) {
+			if (!request.active)
+				throw new Error("external request scope is unavailable");
+			const binding = find(name, "external");
+			if (binding.kind !== "external")
+				throw new Error("external binding is invalid");
+			const value = environment[binding.env];
+			if (
+				!Array.isArray(value) ||
+				value.length !== 2 ||
+				value[0] !== true ||
+				value[1] !== JSON.stringify(binding.endpoints)
+			)
+				throw new Error("external endpoint binding is unavailable");
+			const endpoints: Record<string, string> = Object.create(null);
+			for (const endpoint of binding.endpoints)
+				endpoints[endpoint.name] = endpoint.url;
+			return Object.freeze(endpoints);
+		},
 		data(name) {
 			if (!request.active || queueHost?.createDocumentScope === undefined)
 				throw new Error("document request scope is unavailable");
@@ -953,8 +977,107 @@ export function cloudflareR2Configuration(declaration: PrimitiveDeclaration) {
 	);
 }
 
+export function cloudflareExternalEndpoints(declaration: PrimitiveDeclaration) {
+	const annotation = declaration.annotations[0];
+	if (
+		declaration.kind !== "external" ||
+		declaration.annotations.length !== 1 ||
+		annotation?.provider !== "hobo" ||
+		annotation.option !== "dependency" ||
+		typeof annotation.config !== "object" ||
+		annotation.config === null
+	)
+		throw new Error("external endpoint declaration is required");
+	const fields = Object.getOwnPropertyDescriptors(annotation.config);
+	if (
+		Reflect.ownKeys(fields).some(
+			(key) =>
+				typeof key !== "string" ||
+				!["runtime", "kind", "endpoints", "managedBy"].includes(key),
+		) ||
+		fields.runtime?.value !== "none" ||
+		fields.kind?.value !== "external" ||
+		!fields.runtime.enumerable ||
+		!fields.kind.enumerable ||
+		!fields.endpoints?.enumerable ||
+		!("value" in fields.endpoints)
+	)
+		throw new Error(
+			"external binding requires HTTPS endpoints without credentials, query or fragment",
+		);
+	if (fields.managedBy !== undefined) {
+		const owner = fields.managedBy;
+		if (
+			!owner.enumerable ||
+			!("value" in owner) ||
+			typeof owner.value !== "object" ||
+			owner.value === null
+		)
+			throw new Error("external ownership is invalid");
+		const ownership = Object.getOwnPropertyDescriptors(owner.value);
+		if (
+			Reflect.ownKeys(ownership).length !== 2 ||
+			!ownership.provider?.enumerable ||
+			typeof ownership.provider.value !== "string" ||
+			!name(ownership.provider.value) ||
+			!ownership.via?.enumerable ||
+			ownership.via.value !== "marketplace"
+		)
+			throw new Error("external ownership is invalid");
+	}
+	const values = fields.endpoints.value;
+	if (typeof values !== "object" || values === null || Array.isArray(values))
+		throw new Error("external endpoints are invalid");
+	const descriptors = Object.getOwnPropertyDescriptors(values);
+	const keys = Reflect.ownKeys(descriptors);
+	if (
+		keys.length < 1 ||
+		keys.length > 16 ||
+		keys.some((key) => typeof key !== "string")
+	)
+		throw new Error("one to sixteen external endpoints are required");
+	const endpoints: Readonly<{ name: string; url: string }>[] = [];
+	for (const key of keys.sort()) {
+		if (typeof key !== "string" || !name(key))
+			throw new Error("external endpoint is invalid");
+		const field = descriptors[key];
+		if (
+			!field?.enumerable ||
+			!("value" in field) ||
+			typeof field.value !== "string" ||
+			field.value.length > 2048
+		)
+			throw new Error("external endpoint is invalid");
+		let url: URL;
+		try {
+			url = new URL(field.value);
+		} catch {
+			throw new Error("external endpoint is invalid");
+		}
+		if (
+			url.protocol !== "https:" ||
+			!url.hostname ||
+			url.username ||
+			url.password ||
+			field.value.includes("?") ||
+			field.value.includes("#")
+		)
+			throw new Error(
+				"external binding requires HTTPS endpoints without credentials, query or fragment",
+			);
+		endpoints.push(Object.freeze({ name: key, url: field.value }));
+	}
+	return Object.freeze(endpoints);
+}
+
 function allowFor(declaration: PrimitiveDeclaration) {
 	switch (declaration.kind) {
+		case "external":
+			return {
+				kind: "external",
+				verbs: [],
+				endpoints: cloudflareExternalEndpoints(declaration),
+			} as const;
 		case "bucket": {
 			const grant = cloudflareR2Configuration(declaration);
 			return {
@@ -1092,48 +1215,55 @@ export function cloudflareDependencyBindings(
 			)
 				throw new Error(`${dependency.kind} operation is unsupported`);
 			const base = { name: resourceName, env: `HOBO_RESOURCE_${index}` };
-			return support.kind === "d1-document"
+			return support.kind === "external"
 				? Object.freeze({
 						...base,
-						kind: "d1-document",
-						allow: Object.freeze([...dependency.declaredAllow]),
+						kind: "external",
+						allow: Object.freeze([]),
+						endpoints: support.endpoints,
 					})
-				: support.kind === "d1-topic"
+				: support.kind === "d1-document"
 					? Object.freeze({
 							...base,
-							env: `HOBO_RESOURCE_${names.indexOf(support.topics[0] ?? "")}`,
-							kind: "d1-topic",
-							topics: support.topics,
+							kind: "d1-document",
 							allow: Object.freeze([...dependency.declaredAllow]),
 						})
-					: support.kind === "d1-queue"
+					: support.kind === "d1-topic"
 						? Object.freeze({
 								...base,
-								kind: "d1-queue",
+								env: `HOBO_RESOURCE_${names.indexOf(support.topics[0] ?? "")}`,
+								kind: "d1-topic",
+								topics: support.topics,
 								allow: Object.freeze([...dependency.declaredAllow]),
 							})
-						: support.kind === "r2"
+						: support.kind === "d1-queue"
 							? Object.freeze({
 									...base,
-									kind: "r2",
-									allow: support.verbs,
-									grantEpoch: support.grantEpoch,
-									bucketEpoch: support.bucketEpoch,
+									kind: "d1-queue",
+									allow: Object.freeze([...dependency.declaredAllow]),
 								})
-							: support.kind === "kv"
+							: support.kind === "r2"
 								? Object.freeze({
 										...base,
-										kind: "kv",
+										kind: "r2",
 										allow: support.verbs,
-										mode: support.mode,
 										grantEpoch: support.grantEpoch,
-										namespaceEpoch: support.namespaceEpoch,
+										bucketEpoch: support.bucketEpoch,
 									})
-								: Object.freeze({
-										...base,
-										kind: "service",
-										allow: Object.freeze(["fetch"]),
-									});
+								: support.kind === "kv"
+									? Object.freeze({
+											...base,
+											kind: "kv",
+											allow: support.verbs,
+											mode: support.mode,
+											grantEpoch: support.grantEpoch,
+											namespaceEpoch: support.namespaceEpoch,
+										})
+									: Object.freeze({
+											...base,
+											kind: "service",
+											allow: Object.freeze(["fetch"]),
+										});
 		},
 	);
 	for (const binding of bindings) {

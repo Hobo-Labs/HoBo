@@ -672,7 +672,8 @@ Topics are optional as well. Use `mode: "topicless"` for an application without
 topic dependencies: omit `bus`, `clientOptions`, `operations` and `hostOptions`,
 and supply an empty `bindings` array, an `environmentDigest`, a `verifyScope`
 callback and an HTTP `authorize` callback. The application factory receives
-the queue, document, key-value, bucket, job and schedule hosts in that order.
+the queue, document, key-value, bucket, job, schedule and external access hosts
+in that order.
 Bind the entrypoint with `bindRivetBindleMessagingEntrypoint` and use the same
 composed mapper. Its pool verification claim has an undefined `topicBus` and no
 topic bindings. The registry, source fence and pricing must cover every actor
@@ -705,6 +706,16 @@ const deployed = bindRivetBindleMessagingEntrypoint(bindle, application);
 ```
 
 An `unknown` queue outcome requires reconciliation before retrying.
+
+An application with declared external endpoints supplies `verifyExternal` to
+attest each captured claim. Its external accessor checks the verifier on each
+lookup; claims and revocation remain with the host. Revocation invalidates both
+topic-backed and topicless application bindings. A provider mapper must attest
+and account for those claims when constructing a shared pool. A request already
+in flight may have produced effects before revocation and requires reconciliation. The
+bounded `RivetExternalLifecycle` model checks admission and response decisions
+for both modes, including revocation during verification or handling; it assumes
+the host enforces those decisions and does not prove the runtime implementation.
 
 ## Rivet job submissions
 
