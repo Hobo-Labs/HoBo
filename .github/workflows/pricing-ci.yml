@@ -212,6 +212,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-websocket-admission.mts
           node --experimental-strip-types packages/runtime/core/model/check-websocket-component-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-websocket-callback-outcome.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-bucket-objects.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-interface-outcome.mts
