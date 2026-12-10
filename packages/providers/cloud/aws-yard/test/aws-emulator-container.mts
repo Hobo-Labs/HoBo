@@ -19,7 +19,7 @@ export function stageAwsEmulatorArgs(
 		"--rm",
 		"-i",
 		"--name",
-		name + "-stage",
+		`${name}-stage`,
 		"--network",
 		"none",
 		"--read-only",
