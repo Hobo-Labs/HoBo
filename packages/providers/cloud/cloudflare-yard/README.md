@@ -153,4 +153,15 @@ abstractions; they do not prove the behavior of Cloudflare's production service.
 For multiple independent buses, `withCloudflareD1TopicBuses` accepts disjoint
 topic groups; each group maps to its own database and must be priced separately.
 
+A JavaScript Worker can bind these D1 resources to declared application
+dependencies. Supply `createCloudflareD1QueueWorkerHost`,
+`createCloudflareD1TopicWorkerHost`, or `createCloudflareD1DocumentWorkerHost`
+to `bindleCloudflareWorker`; application code accesses them with
+`cloudflareBindings(context).queue(name)`, `.topic(name)`, or `.data(name)`.
+The document binding must be initialized before use, and dataset schemas are
+provisioned separately. The host verifies physical database identity and grants;
+request scopes are revoked when the handler settles. Shared capacity remains
+reserved until in-flight work settles, including after timeouts. The composed
+workerd tests exercise queue, topic, document and pricing behavior together.
+
 The sharded pricing CI lane runs the D1 queue, document, topic partition, and schedule models and their mutation checks.
