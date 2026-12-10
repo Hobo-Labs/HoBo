@@ -102,6 +102,8 @@ HoBo cloud agents must do implementation work through **T3 Code** (grok-build an
 
 The Dockerfile prefetches the verified runtime tarball for Docker `TARGETARCH` (`amd64` or `arm64`) into the image layer and fails the build on any other architecture, because the agent store mount cannot hold the full release artifact.
 
+Run `node --experimental-strip-types --test scripts/test/cursor-bootstrap.test.ts` to check both supported image architectures, missing or corrupt archives, and mounted-store bootstrap failures. The test uses temporary fixtures and does not require a real bot store.
+
 ## Completion review
 
 The outcome-based completion rule in [`AGENTS.md`](../../AGENTS.md) applies to
