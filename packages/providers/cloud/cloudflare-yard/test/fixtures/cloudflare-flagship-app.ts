@@ -5,12 +5,16 @@ import {
 	cloudflareBindings,
 } from "../../src/cloudflare-runtime.js";
 
-const entrypoint: CloudflareBindleEntrypoint = (context) => async () => {
+const entrypoint: CloudflareBindleEntrypoint = (context) => async (request) => {
 	const flag = cloudflareBindings(context).flag("checkout");
+	const region = new URL(request.url).searchParams.get("region") ?? "west";
 	return Response.json(
 		await flag.evaluateBoolean({
 			fallback: false,
-			context: { targetingKey: "user-1", attributes: [] },
+			context: {
+				targetingKey: "user-1",
+				attributes: [{ key: "region", value: region }],
+			},
 		}),
 	);
 };
