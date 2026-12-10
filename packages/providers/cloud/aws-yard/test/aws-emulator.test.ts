@@ -1,7 +1,15 @@
+import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { Api, ApiProvider } from "@alchemy.run/aws/ApiGatewayV2";
+import {
+	DeploymentStrategy,
+	DeploymentStrategyProvider,
+} from "@alchemy.run/aws/AppConfig";
 import { UserPool, UserPoolProvider } from "@alchemy.run/aws/Cognito";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import { Table, TableProvider } from "@alchemy.run/aws/DynamoDB";
@@ -13,6 +21,7 @@ import { Bucket, BucketProvider } from "@alchemy.run/aws/S3";
 import { Secret, SecretProvider } from "@alchemy.run/aws/SecretsManager";
 import { Topic, TopicProvider } from "@alchemy.run/aws/SNS";
 import { Queue, QueueProvider } from "@alchemy.run/aws/SQS";
+import * as AppConfig from "@distilled.cloud/aws/appconfig";
 import * as KMS from "@distilled.cloud/aws/kms";
 import * as AwsRetry from "@distilled.cloud/aws/Retry";
 import * as SecretsManager from "@distilled.cloud/aws/secrets-manager";
@@ -20,7 +29,7 @@ import * as SNS from "@distilled.cloud/aws/sns";
 import * as SQS from "@distilled.cloud/aws/sqs";
 import { NodeHttpClient } from "@effect/platform-node";
 import { awsPlugin, getAwsStore } from "@emulators/aws";
-import { createServer } from "@emulators/core";
+import { createServer, serve } from "@emulators/core";
 import { durableMessagingOperation } from "@hobo/core";
 import {
 	createAtomicDocumentEngine,
@@ -95,6 +104,10 @@ import {
 	awsDynamoDurableQueueMappers,
 	withAwsDynamoDurableQueue,
 } from "../src/aws-queue-mapper.js";
+import {
+	awsRolloutStrategyMappers,
+	withAwsRolloutStrategies,
+} from "../src/aws-rollout-strategy.js";
 import { createAwsS3Store } from "../src/aws-s3.js";
 import { awsS3BindleMappers, withAwsS3 } from "../src/aws-s3-mapper.js";
 import { createAwsS3WitHost } from "../src/aws-s3-wit.js";
@@ -107,8 +120,10 @@ import {
 	withAwsVersionedSecret,
 } from "../src/aws-secret-mapper.js";
 import {
+	awsDynamoDurableTopicBusesMappers,
 	awsDynamoDurableTopicBusMappers,
 	withAwsDynamoDurableTopicBus,
+	withAwsDynamoDurableTopicBuses,
 } from "../src/aws-topic-bus-mapper.js";
 import {
 	awsDynamoDurableTopicMappers,
@@ -130,6 +145,8 @@ const credentials = {
 	accessKeyId: Redacted.make("local"),
 	secretAccessKey: Redacted.make("local"),
 };
+const execute = promisify(execFile);
+const requireFromTest = createRequire(import.meta.url);
 
 async function mappedResources(
 	nativeKv = false,
@@ -277,7 +294,7 @@ async function mappedCrypto() {
 
 function environment(
 	endpoint: string,
-	kind: "bucket" | "queue" | "topic" | "kv" | "secret" = "bucket",
+	kind: "bucket" | "queue" | "topic" | "kv" | "secret" | "rollout" = "bucket",
 	instanceId = "12345678901234567890123456789012",
 ) {
 	return Layer.mergeAll(
@@ -313,7 +330,9 @@ function environment(
 							? "events"
 							: kind === "secret"
 								? "credentials"
-								: "sessions",
+								: kind === "rollout"
+									? "release"
+									: "sessions",
 			fqn:
 				kind === "bucket"
 					? "objects"
@@ -323,7 +342,9 @@ function environment(
 							? "events"
 							: kind === "secret"
 								? "credentials"
-								: "sessions",
+								: kind === "rollout"
+									? "release"
+									: "sessions",
 			instanceId,
 			type:
 				kind === "bucket"
@@ -334,7 +355,9 @@ function environment(
 							? Topic.Type
 							: kind === "secret"
 								? Secret.Type
-								: Table.Type,
+								: kind === "rollout"
+									? DeploymentStrategy.Type
+									: Table.Type,
 		}),
 	);
 }
@@ -440,6 +463,52 @@ async function reconcileTable(
 }
 
 describe("mapped Alchemy AWS resources in emulators", () => {
+	it("routes a compiled bucket component through the Vercel Labs AWS emulator", async () => {
+		const { app } = createServer(awsPlugin);
+		const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
+		try {
+			await once(server, "listening");
+			const address = server.address();
+			/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
+			if (address === null || typeof address === "string")
+				throw new Error("emulator endpoint missing");
+			const endpoint = `http://127.0.0.1:${address.port}`;
+			const layer = Layer.mergeAll(
+				environment(endpoint),
+				FetchHttpClient.layer,
+			);
+			const { bucket } = await mappedResources(false, true);
+			const mapped = await precreate(bucket, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-bucket-component-live.mts", import.meta.url),
+					),
+					mapped.bucketName,
+				],
+				{
+					timeout: 120_000,
+					maxBuffer: 2_000_000,
+					env: {
+						...process.env,
+						HOBO_ALCHEMY_AWS_ENDPOINT: endpoint,
+						HOBO_ALCHEMY_AWS_CA: "",
+					},
+				},
+			);
+			expect(stdout).toContain("aws-bucket-component-ok");
+		} finally {
+			if (server.listening)
+				await new Promise<void>((resolve, reject) =>
+					server.close((error) => (error ? reject(error) : resolve())),
+				);
+		}
+	}, 180_000);
+
 	it("precreates the mapped S3 bucket through Vercel Labs AWS emulator", async () => {
 		const { app, store } = createServer(awsPlugin, {
 			baseUrl: "http://localhost:4566",
@@ -523,6 +592,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			body,
 		};
 		let calls = 0;
+		let componentBucket:
+			| ReturnType<ReturnType<typeof awsHttpBindings>["bucketWit"]>
+			| undefined;
 		const definition = bindle("shop", (b) => {
 			const objects = b.bucket().allow("read", "write", "delete");
 			return {
@@ -530,6 +602,23 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				web: b
 					.web((context) => async (request: Request) => {
 						calls++;
+						if (new URL(request.url).pathname === "/component") {
+							const bucket = awsHttpBindings(context).bucketWit("objects");
+							componentBucket = bucket;
+							if (request.method === "PUT") {
+								const result = await bucket.write({
+									...object,
+									size: BigInt(object.size),
+								});
+								return Response.json(result);
+							}
+							if (request.method === "DELETE")
+								return Response.json(await bucket.delete(object.name));
+							const result = await bucket.read(object.name);
+							return Response.json(
+								result.tag === "ok" ? [...(result.val?.body ?? [])] : result,
+							);
+						}
 						const bucket = awsHttpBindings(context).bucket("objects");
 						if (request.method === "PUT") {
 							await bucket.write(object);
@@ -642,6 +731,31 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			).status,
 		).toBe(204);
 		expect(await store.read(object.name)).toBeUndefined();
+		expect(
+			await (
+				await runtime.fetch(
+					new Request("https://app.test/component", { method: "PUT" }),
+				)
+			).json(),
+		).toEqual({ tag: "ok" });
+		if (!componentBucket) throw new Error("component bucket missing");
+		expect(await componentBucket.read(object.name)).toEqual({
+			tag: "denied",
+			val: "forbidden",
+		});
+		expect(
+			await (
+				await runtime.fetch(new Request("https://app.test/component"))
+			).json(),
+		).toEqual([0, 255, 7]);
+		expect(
+			await (
+				await runtime.fetch(
+					new Request("https://app.test/component", { method: "DELETE" }),
+				)
+			).json(),
+		).toEqual({ tag: "ok" });
+		expect(await store.read(object.name)).toBeUndefined();
 	}, 30_000);
 
 	it("reports the unsupported queue tag check after the emulator creates the queue", async () => {
@@ -669,6 +783,318 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 
 	const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
 	const moto = process.env.HOBO_ALCHEMY_KMS_EMULATOR ? it : it.skip;
+	official(
+		"reconciles the mapped AppConfig rollout strategy through the official AWS Emulator",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const ca = await readFile(caPath);
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "rollout"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca, servername: "localhost" },
+				}),
+			);
+			const definition = bindle("shop", (b) => ({ release: b.rollout() }));
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(
+					withAwsRolloutStrategies(definition, { release: true }),
+					awsRolloutStrategyMappers({
+						durationMinutes: 20,
+						growthPercent: 25,
+						bakeMinutes: 5,
+					}),
+					{ assessRequirements: () => ({ status: "supported" as const }) },
+				).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+			);
+			const strategy = mapped.primary.release;
+			if (!strategy || strategy.Type !== DeploymentStrategy.Type)
+				throw new Error("rollout strategy mapping missing");
+			const reconcile = (
+				output: DeploymentStrategy["Attributes"] | undefined,
+			) =>
+				Effect.runPromise(
+					Effect.gen(function* () {
+						const provider = yield* Provider.Provider<DeploymentStrategy>(
+							DeploymentStrategy.Type,
+						);
+						return yield* provider.reconcile({
+							id: strategy.LogicalId,
+							fqn: strategy.FQN,
+							instanceId: "12345678901234567890123456789012",
+							session: noopSession,
+							bindings: [],
+							news: strategy.Props,
+							olds: output === undefined ? undefined : strategy.Props,
+							output,
+						});
+					}).pipe(
+						Effect.provide(DeploymentStrategyProvider()),
+						AwsRetry.none,
+						Effect.provide(layer),
+					) as Effect.Effect<
+						DeploymentStrategy["Attributes"],
+						Provider.ProviderError,
+						never
+					>,
+				);
+			const first = await reconcile(undefined);
+			const second = await reconcile(first);
+			expect(second.deploymentStrategyId).toBe(first.deploymentStrategyId);
+			const observed = await Effect.runPromise(
+				AppConfig.getDeploymentStrategy({
+					DeploymentStrategyId: first.deploymentStrategyId,
+				}).pipe(AwsRetry.none, Effect.provide(layer)) as Effect.Effect<
+					AppConfig.DeploymentStrategy,
+					unknown,
+					never
+				>,
+			);
+			expect(observed).toMatchObject({
+				Id: first.deploymentStrategyId,
+				DeploymentDurationInMinutes: 20,
+				GrowthFactor: 25,
+				GrowthType: "LINEAR",
+				FinalBakeTimeInMinutes: 5,
+			});
+		},
+		30_000,
+	);
+	official(
+		"routes disjoint mapped topic buses through the official AWS Emulator",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv", randomUUID().replaceAll("-", "")),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const app = bindle("shop", (b) => ({
+				orders: b.topic(),
+				dead: b.topic(),
+				alerts: b.topic(),
+				discard: b.topic(),
+			}));
+			const groups = [
+				["orders", "dead"],
+				["alerts", "discard"],
+			] as const;
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(
+					withAwsDynamoDurableTopicBuses(app, groups),
+					awsDynamoDurableTopicBusesMappers(groups),
+					{ assessRequirements: () => ({ status: "supported" as const }) },
+				).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+			);
+			const first = mapped.primary.orders;
+			const second = mapped.primary.alerts;
+			if (
+				!first ||
+				!second ||
+				first.Type !== Table.Type ||
+				second.Type !== Table.Type
+			)
+				throw new Error("mapped topic tables missing");
+			expect(mapped.primary.dead).toBe(first);
+			expect(mapped.primary.discard).toBe(second);
+			expect(mapped.resources).toHaveLength(2);
+			const firstTarget = await reconcileTable(first as Table, layer);
+			const secondTarget = await reconcileTable(second as Table, layer);
+			expect(firstTarget.tableName).not.toBe(secondTarget.tableName);
+			const store = (tableName: string) =>
+				createAwsTopicAtomicStore({
+					grant: {
+						tableName,
+						accountId: "000000000000",
+						partition: "aws",
+						region: "us-east-1",
+						resourceEpoch: `sha256:${"a".repeat(64)}`,
+						grantEpoch: `sha256:${"b".repeat(64)}`,
+						allow: ["get", "set"],
+					},
+					verify: () => true,
+					layer,
+				});
+			const firstStore = store(firstTarget.tableName);
+			const secondStore = store(secondTarget.tableName);
+			const base = {
+				scope: { tenant: "tenant", instance: "shop" },
+				semanticDigest: `sha256:${"c".repeat(64)}`,
+				now: () => 1000,
+				authorize: () => true,
+			};
+			const orders = createAtomicTopicPort({
+				...base,
+				store: firstStore,
+				topic: "orders",
+				additionalTopics: ["dead"],
+			});
+			const alerts = createAtomicTopicPort({
+				...base,
+				store: secondStore,
+				topic: "alerts",
+				additionalTopics: ["discard"],
+			});
+			const operation = () =>
+				durableMessagingOperation(10_000, randomUUID().replaceAll("-", ""));
+			expect(
+				await orders.publish({
+					operation: operation(),
+					topic: "orders",
+					message: {
+						id: "one",
+						subject: "created",
+						payload: new Uint8Array([7]),
+						attributes: [],
+					},
+				}),
+			).toMatchObject({ status: "committed" });
+			expect(await secondStore.load()).toMatchObject({ status: "missing" });
+			const before = await firstStore.load();
+			expect(
+				await orders.ensureSubscription({
+					operation: operation(),
+					subscription: {
+						topic: "orders",
+						consumerGroup: "workers",
+						deadLetterTopic: "discard",
+						maxDeliveryAttempts: 1,
+						startAt: "earliest",
+					},
+				}),
+			).toMatchObject({ status: "unknown" });
+			expect(await firstStore.load()).toEqual(before);
+			expect(
+				await alerts.publish({
+					operation: operation(),
+					topic: "alerts",
+					message: {
+						id: "two",
+						subject: "notice",
+						payload: new Uint8Array([8]),
+						attributes: [],
+					},
+				}),
+			).toMatchObject({ status: "committed" });
+			expect(await firstStore.load()).toEqual(before);
+			const dead = createAtomicTopicPort({
+				...base,
+				store: firstStore,
+				topic: "dead",
+				additionalTopics: ["orders"],
+			});
+			const discard = createAtomicTopicPort({
+				...base,
+				store: secondStore,
+				topic: "discard",
+				additionalTopics: ["alerts"],
+			});
+			const application = bindle("shop", (b) => {
+				const ordersResource = b.topic().allow("publish");
+				const deadResource = b.topic().allow("publish");
+				const alertsResource = b.topic().allow("publish");
+				const discardResource = b.topic().allow("publish");
+				return {
+					orders: ordersResource,
+					dead: deadResource,
+					alerts: alertsResource,
+					discard: discardResource,
+					web: b
+						.web((context) => async () => {
+							const bindings = awsHttpBindings(context);
+							const message = {
+								subject: "created",
+								payload: new Uint8Array([9]),
+								attributes: [],
+							};
+							return Response.json({
+								orders: await bindings.topic("orders").publish({
+									operation: operation(),
+									message: { ...message, id: "app-orders" },
+								}),
+								alerts: await bindings.topic("alerts").publish({
+									operation: operation(),
+									message: { ...message, id: "app-alerts" },
+								}),
+							});
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(
+							ordersResource,
+							deadResource,
+							alertsResource,
+							discardResource,
+						),
+				};
+			});
+			const resourceEnvironment = {
+				HOBO_RESOURCE_0: String(secondTarget.tableArn),
+				HOBO_RESOURCE_1: String(firstTarget.tableArn),
+				HOBO_RESOURCE_2: String(secondTarget.tableArn),
+				HOBO_RESOURCE_3: String(firstTarget.tableArn),
+			};
+			const defineSource = (resources: typeof resourceEnvironment) =>
+				defineAwsHttpSource({
+					bindle: withAwsDynamoDurableTopicBuses(application, groups),
+					applicationName: "web",
+					environment: resources,
+					resolveStores: () => ({ orders, dead, alerts, discard }),
+					verifyBinding: (claim) =>
+						claim.kind === "topic" &&
+						claim.grant.tableName ===
+							(["orders", "dead"].includes(claim.topic)
+								? firstTarget.tableName
+								: secondTarget.tableName),
+				});
+			const response = await defineSource(resourceEnvironment).fetch(
+				new Request("https://app.test"),
+			);
+			expect(response.status).toBe(200);
+			expect(await response.json()).toMatchObject({
+				orders: { status: "committed", value: { sequence: 2 } },
+				alerts: { status: "committed", value: { sequence: 2 } },
+			});
+			expect(
+				(
+					await defineSource({
+						...resourceEnvironment,
+						HOBO_RESOURCE_0: String(firstTarget.tableArn),
+					}).fetch(new Request("https://app.test"))
+				).status,
+			).toBe(503);
+		},
+		120_000,
+	);
 	official(
 		"reconciles an explicitly mapped document table in the official AWS Emulator",
 		async () => {
@@ -1633,6 +2059,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				) as Effect.Effect<unknown, unknown, never>,
 			);
 		},
+		180_000,
 	);
 	official(
 		"reconciles a mapped durable topic journal and recovers an uncertain publish",
@@ -2180,6 +2607,134 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			});
 			expect(ackChecks).toBe(4);
 		},
+	);
+
+	official(
+		"runs a verified storage component on mapped DynamoDB and S3 resources",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const ca = await readFile(caPath);
+			const transport = NodeHttpClient.layerUndiciOptions({
+				connect: { ca, servername: "localhost" },
+			});
+			const tableLayer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				transport,
+			);
+			const bucketLayer = Layer.mergeAll(
+				environment(endpoint.origin, "bucket"),
+				transport,
+			);
+			const { table, bucket } = await mappedResources(true, true);
+			const mappedTable = await reconcileTable(table, tableLayer);
+			const mappedBucket = await precreate(bucket, bucketLayer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--experimental-transform-types",
+					"--import",
+					requireFromTest.resolve(
+						"@hobo/testing-contract-harness/ts-source-loader",
+					),
+					fileURLToPath(
+						new URL("./aws-storage-component-live.mts", import.meta.url),
+					),
+					mappedTable.tableName,
+					mappedBucket.bucketName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-storage-component-ok");
+		},
+		180_000,
+	);
+
+	official(
+		"runs a verified bucket component on the mapped S3 bucket",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "bucket"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const { bucket } = await mappedResources(false, true);
+			const mapped = await precreate(bucket, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--experimental-transform-types",
+					"--import",
+					requireFromTest.resolve(
+						"@hobo/testing-contract-harness/ts-source-loader",
+					),
+					fileURLToPath(
+						new URL("./aws-bucket-component-live.mts", import.meta.url),
+					),
+					mapped.bucketName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-bucket-component-ok");
+		},
+		180_000,
+	);
+
+	official(
+		"runs a verified key-value component on the mapped DynamoDB table",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const { table } = await mappedResources(true);
+			const mapped = await reconcileTable(table, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--experimental-transform-types",
+					"--import",
+					requireFromTest.resolve(
+						"@hobo/testing-contract-harness/ts-source-loader",
+					),
+					fileURLToPath(
+						new URL("./aws-kv-component-live.mts", import.meta.url),
+					),
+					mapped.tableName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-kv-component-ok");
+		},
+		180_000,
 	);
 
 	official(
@@ -2940,6 +3495,77 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			const uiResponse = await ui.fetch(new Request("https://app.test/"));
 			expect(uiResponse.status).toBe(200);
 			expect(await uiResponse.json()).toEqual({ value: [1, 2], body: [4, 5] });
+			const mutableKv = createAwsDynamoKvStore({
+				grant: { ...kvGrant, allow: ["get", "set", "delete"] },
+				verify: () => true,
+				layer: tableLayer,
+			});
+			const mutableBucket = createAwsS3Store({
+				grant: { ...bucketGrant, allow: ["read", "write", "delete"] },
+				verify: () => true,
+				layer: bucketLayer,
+			});
+			const mutable = bindle("shop", (b) => {
+				const sessions = b.kv().allow("get", "set", "delete");
+				const objects = b.bucket().allow("read", "write", "delete");
+				return {
+					sessions,
+					objects,
+					web: b
+						.web((context) => async (request: Request) => {
+							const resources = awsHttpBindings(context);
+							const keyValue = resources.kvWit("sessions");
+							const blob = resources.bucketWit("objects");
+							if (request.method === "PUT")
+								return Response.json({
+									key: await keyValue.set("component-key", body),
+									blob: await blob.write({
+										name: "component-object",
+										contentType: "application/octet-stream",
+										digest,
+										size: BigInt(body.length),
+										body,
+									}),
+								});
+							if (request.method === "DELETE")
+								return Response.json({
+									key: await keyValue.delete("component-key"),
+									blob: await blob.delete("component-object"),
+								});
+							const value = await keyValue.get("component-key");
+							const object = await blob.read("component-object");
+							if (value.tag !== "ok" || object.tag !== "ok")
+								throw new Error("component read denied");
+							return Response.json({
+								value: [...(value.val ?? [])],
+								body: [...(object.val?.body ?? [])],
+							});
+						})
+						.with(sessionReplay({ enabled: false }))
+						.dependsOn(sessions, objects),
+				};
+			});
+			const mutableApp = createAwsBindleApplication({
+				bindle: withAwsS3(withAwsDynamoKv(mutable, { sessions: true }), {
+					objects: true,
+				}),
+				applicationName: "web",
+				stores: { sessions: mutableKv, objects: mutableBucket },
+				verifyBinding: () => authorized,
+			});
+			for (const method of ["PUT", "GET", "DELETE"] as const) {
+				const actual = await mutableApp.fetch(
+					new Request("https://app.test/", { method }),
+				);
+				expect(actual.status).toBe(200);
+				expect(await actual.json()).toEqual(
+					method === "GET"
+						? { value: [4, 5], body: [4, 5] }
+						: { key: { tag: "ok" }, blob: { tag: "ok" } },
+				);
+			}
+			expect(await kv.get("component-key")).toBeUndefined();
+			expect(await objectStore.read("component-object")).toBeUndefined();
 			authorized = false;
 			expect((await ui.fetch(new Request("https://app.test/"))).status).toBe(
 				503,
@@ -2950,6 +3576,9 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			expect((await app.fetch(new Request("https://app.test/"))).status).toBe(
 				503,
 			);
+			expect(
+				(await mutableApp.fetch(new Request("https://app.test/"))).status,
+			).toBe(503);
 		},
 		30_000,
 	);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +20,7 @@ import {
 	plan,
 	RUN_LIMIT_SECONDS,
 	runLanes,
+	shellScope,
 } from "../ci/ci-lanes.mts";
 import { testRunner } from "./support/test-runner.ts";
 
@@ -65,6 +66,43 @@ describe("ci-lanes globs", () => {
 });
 
 describe("ci-lanes planning", () => {
+	it("runs all state-machine shards in one lane when the gate requests coalescing", () => {
+		const dir = mkdtempSync(join(tmpdir(), "ci-lanes-plan-"));
+		try {
+			const name = "state-machine-verification.json";
+			copyFileSync(
+				new URL(`../ci/lanes/${name}`, import.meta.url),
+				join(dir, name),
+			);
+			const planWith = (...options: string[]) => {
+				const result = spawnSync(
+					process.execPath,
+					[
+						fileURLToPath(new URL("../ci/ci-lanes.mts", import.meta.url)),
+						"plan",
+						"--event=workflow_dispatch",
+						"--base=",
+						`--dir=${dir}`,
+						...options,
+					],
+					{ encoding: "utf8" },
+				);
+				assert.equal(result.status, 0, result.stderr);
+				return JSON.parse(result.stdout).planned;
+			};
+			assert.deepEqual(planWith(), [
+				"state-machine-verification:0/3",
+				"state-machine-verification:1/3",
+				"state-machine-verification:2/3",
+			]);
+			assert.deepEqual(planWith("--coalesce-state-machines"), [
+				"state-machine-verification:0/1",
+			]);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("drops lanes for other events, unmatched paths, attested jobs and a no from scope", () => {
 		const result = plan({
 			lanes: [
@@ -317,6 +355,44 @@ describe("ci-lanes planning", () => {
 });
 
 describe("ci-lanes environment", () => {
+	it("reuses only the shared PR lanes and only on merge groups", () => {
+		const verified = spawnSync("git", ["rev-parse", "HEAD"], {
+			encoding: "utf8",
+		}).stdout.trim();
+		assert.match(verified, /^[0-9a-f]{40}$/u);
+		const mergeGroup = {
+			CI_BASE: "previous",
+			CI_VERIFIED_PR_BASE: verified,
+			EVENT_NAME: "merge_group",
+		};
+		const pullRequest = { ...mergeGroup, EVENT_NAME: "pull_request" };
+		const noScopeScripts = mkdtempSync(join(tmpdir(), "hobo-proven-lanes-"));
+		try {
+			const scope = shellScope(noScopeScripts, mergeGroup);
+			const reused = ["scripts-tests", "workspace-tests"];
+			for (const id of reused) {
+				assert.equal(scope(lane(id)).needed, false);
+				assert.equal(laneEnv(mergeGroup, lane(id)).CI_BASE, verified);
+				assert.equal(laneEnv(pullRequest, lane(id)).CI_BASE, "previous");
+			}
+			for (const id of [
+				"pr-gate-validation",
+				"actions-lock",
+				"release-contract",
+			]) {
+				assert.equal(scope(lane(id)).needed, true);
+				assert.equal(laneEnv(mergeGroup, lane(id)).CI_BASE, "previous");
+			}
+			const missingProof = shellScope(noScopeScripts, {
+				...mergeGroup,
+				CI_VERIFIED_PR_BASE: "f".repeat(40),
+			});
+			assert.equal(missingProof(lane("workspace-tests")).needed, true);
+		} finally {
+			rmSync(noScopeScripts, { recursive: true, force: true });
+		}
+	});
+
 	it("hands job tokens only to lanes that declare them", () => {
 		const base = { RUN_TOKEN: "job", PATH: "/bin" };
 		assert.deepEqual(Object.keys(laneEnv(base, lane("plain"))), ["PATH"]);
@@ -328,6 +404,59 @@ describe("ci-lanes environment", () => {
 });
 
 describe("ci-lanes runner", () => {
+	it("keeps the gate in the plan and reports a failed workspace batch for every member", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-batched-lanes-"));
+		try {
+			for (const id of ["workspace-tests", "pr-gate-validation"]) {
+				writeFileSync(
+					join(dir, `${id}.json`),
+					JSON.stringify({ id, events: ["merge_group"], turbo: true }),
+				);
+			}
+			writeFileSync(
+				join(dir, "workspace-tests.sh"),
+				'test "$WORKSPACE_SHARD_BATCH" = "0,1/2" || exit 9\nexit 7\n',
+			);
+			writeFileSync(
+				join(dir, "pr-gate-validation.sh"),
+				'test -z "$WORKSPACE_SHARD_BATCH"\n',
+			);
+			const results = await runLanes(
+				["workspace-tests:0/2", "workspace-tests:1/2", "pr-gate-validation"],
+				dir,
+				join(dir, "out"),
+				4,
+				() => true,
+				true,
+			);
+			assert.deepEqual(
+				results.map(({ id, code }) => [id, code]),
+				[
+					["workspace-tests:0/2", 7],
+					["workspace-tests:1/2", 7],
+					["pr-gate-validation", 0],
+				],
+			);
+			const gated = await runLanes(
+				["workspace-tests:0/2", "workspace-tests:1/2", "pr-gate-validation"],
+				dir,
+				join(dir, "gated"),
+				1,
+				() => true,
+				true,
+				true,
+			);
+			assert.deepEqual(
+				gated.map(({ id, code }) => [id, code]),
+				[
+					["workspace-tests:0/2", 7],
+					["workspace-tests:1/2", 7],
+				],
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
 	it("runs lanes concurrently, keeps turbo lanes serial, and reports exit 78 as not needed", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-lanes-"));
 		try {
@@ -409,7 +538,38 @@ describe("ci-lanes runner", () => {
 	});
 });
 
-describe("the ten-minute run limit", () => {
+describe("lane CLI output", () => {
+	it("flushes the end of a large failed lane log before exiting", () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-lane-output-"));
+		try {
+			writeFileSync(join(dir, "large.json"), JSON.stringify(lane("large")));
+			writeFileSync(
+				join(dir, "large.sh"),
+				"head -c 1048576 /dev/zero | tr '\\000' x\nprintf '\\nEND-OF-LANE-OUTPUT\\n'\nexit 3\n",
+			);
+			const result = spawnSync(
+				process.execPath,
+				[
+					"--import",
+					"tsx",
+					"scripts/ci/ci-lanes.mts",
+					"run",
+					`--dir=${dir}`,
+					"--lanes=large",
+					`--out=${join(dir, "out")}`,
+				],
+				{ encoding: "utf8", maxBuffer: 4 * 1024 * 1024 },
+			);
+			assert.equal(result.status, 1);
+			assert.ok(result.stdout.includes("END-OF-LANE-OUTPUT"));
+			assert.ok(result.stdout.includes("large exited 3"));
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("lane bucket packing", () => {
 	const turboLanes = Array.from({ length: MAX_BUCKETS - 2 }, (_, i) =>
 		lane(`t${i}`, { seconds: 300, turbo: true }),
 	);
@@ -425,7 +585,7 @@ describe("the ten-minute run limit", () => {
 			cpus: 4,
 		});
 
-	it("leaves setup time inside ten minutes", () => {
+	it("uses a default packing target below the end-to-end target", () => {
 		assert.equal(RUN_LIMIT_SECONDS, 600);
 		assert.ok(LANE_BUDGET_SECONDS < RUN_LIMIT_SECONDS);
 	});
@@ -434,6 +594,33 @@ describe("the ten-minute run limit", () => {
 		const result = budgeted(turboLanes);
 		assert.equal(result.buckets.length, MAX_BUCKETS - 2);
 		assert.deepEqual(overBudget(result.buckets, LANE_BUDGET_SECONDS), []);
+	});
+
+	it("compares an oversized lane to the requested packing target", () => {
+		const dir = mkdtempSync(join(tmpdir(), "ci-lanes-budget-"));
+		try {
+			writeFileSync(join(dir, "sample.json"), JSON.stringify(lane("sample")));
+			const result = spawnSync(
+				process.execPath,
+				[
+					fileURLToPath(new URL("../ci/ci-lanes.mts", import.meta.url)),
+					"plan",
+					"--event=pull_request",
+					"--base=",
+					"--target-seconds=45",
+					`--dir=${dir}`,
+				],
+				{ encoding: "utf8" },
+			);
+			assert.equal(result.status, 0, result.stderr);
+			assert.deepEqual(JSON.parse(result.stdout).planned, ["sample"]);
+			assert.match(
+				result.stderr,
+				/60s of lanes, over the 45s bucket packing target/u,
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 
 	it("keeps a small change in one bucket", () => {

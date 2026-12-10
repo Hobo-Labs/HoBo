@@ -6,7 +6,7 @@
     ".github/workflows/fleet-enrollment.yml#route"
   ],
   "events": [
-    "pull_request"
+    "workflow_dispatch"
   ],
   "paths": [
     "packages/ci/core/**",

@@ -63,6 +63,13 @@
 		"@hobo/cd-source-adapters": "@hobo-labs/cd-source-adapters",
 		"@hobo/cloud-catalog": "@hobo-labs/cloud-catalog",
 		"@hobo/ci-runner-catalog": "@hobo-labs/ci-runner-catalog",
-		"@hobo/cd-npm-signer": "@hobo-labs/cd-npm-signer"
+		"@hobo/cd-npm-signer": "@hobo-labs/cd-npm-signer",
+		"@hobo/camps": "@hobo-labs/camps",
+		"@hobo/yards": "@hobo-labs/yards",
+		"@hobo/data-object-r2": "@hobo-labs/data-object-r2",
+		"@hobo/cloud-aws": "@hobo-labs/cloud-aws",
+		"@hobo/cloud-cloudflare": "@hobo-labs/cloud-cloudflare",
+		"@hobo/yard-aws": "@hobo-labs/yard-aws",
+		"@hobo/yard-cloudflare": "@hobo-labs/yard-cloudflare"
 	}
 }

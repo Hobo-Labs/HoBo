@@ -4,13 +4,30 @@ import {
 	createBoundaryDeferred,
 	observeBoundary,
 } from "@hobo/iac-alchemy/worker-boundary";
-import type { AsyncBucketWitHost } from "@hobo/runtime-core/bindle-bucket-host";
-import type { AsyncKvWitHost } from "@hobo/runtime-core/bindle-kv-host";
+import {
+	type AsyncBucketWitHost,
+	type BindleBucketClaim,
+	createBindleBucketScopeFromWit,
+} from "@hobo/runtime-core/bindle-bucket-host";
+import {
+	type AsyncKvWitHost,
+	type BindleKvClaim,
+	createBindleKvScopeFromWit,
+} from "@hobo/runtime-core/bindle-kv-host";
 import {
 	quarantineCloudflareNative,
 	releaseCloudflareNative,
 	reserveCloudflareNative,
 } from "./cloudflare-capacity.js";
+import type {
+	CloudflareD1DocumentDatabase,
+	createCloudflareD1DocumentScope,
+} from "./cloudflare-d1-document.js";
+import type {
+	CloudflareD1QueueDatabase,
+	createCloudflareD1QueueScope,
+} from "./cloudflare-d1-queue.js";
+import type { createCloudflareD1TopicBusScope } from "./cloudflare-d1-topic-bus-runtime.js";
 import { createCloudflareKvWitHost } from "./cloudflare-kv-wit.js";
 import {
 	type CloudflareR2Store,
@@ -123,6 +140,9 @@ export type CloudflareBindingDescriptor = {
 	readonly allow: readonly string[];
 } & (
 	| { readonly kind: "service" }
+	| { readonly kind: "d1-queue" }
+	| { readonly kind: "d1-topic"; readonly topics: readonly string[] }
+	| { readonly kind: "d1-document" }
 	| {
 			readonly kind: "kv";
 			readonly mode: CloudflareKvMode;
@@ -156,12 +176,38 @@ export interface CloudflareService {
 
 export interface CloudflareResources {
 	service(name: string): CloudflareService;
+	data(
+		name: string,
+	): Omit<
+		ReturnType<CloudflareWorkerDocumentHost["createDocumentScope"]>,
+		"revoke"
+	>;
+	queue(name: string): ReturnType<typeof createCloudflareD1QueueScope>["queue"];
+	topic(
+		name: string,
+	): ReturnType<ReturnType<typeof createCloudflareD1TopicBusScope>["topic"]>;
 
 	kv(name: string): CloudflareKvStore;
 	kvWit(name: string): AsyncKvWitHost;
+	kvComponentScope(
+		name: string,
+		options: {
+			readonly maxInFlight: number;
+			readonly timeoutMs: number;
+			readonly verify: (claim: BindleKvClaim) => boolean;
+		},
+	): ReturnType<typeof createBindleKvScopeFromWit>;
 
 	bucket(name: string): CloudflareR2Store;
 	bucketWit(name: string): AsyncBucketWitHost;
+	bucketComponentScope(
+		name: string,
+		options: {
+			readonly maxInFlight: number;
+			readonly timeoutMs: number;
+			readonly verify: (claim: BindleBucketClaim) => boolean;
+		},
+	): ReturnType<typeof createBindleBucketScopeFromWit>;
 }
 
 export interface CloudflareKvStore {
@@ -176,6 +222,66 @@ export interface CloudflareKvStore {
 
 const contexts = new WeakMap<object, CloudflareResources>();
 const workers = new WeakMap<object, CloudflareWorkerDescription>();
+
+export interface CloudflareWorkerQueueHost {
+	readonly createQueueScope: (input: {
+		readonly database: CloudflareD1QueueDatabase;
+		readonly resourceName: string;
+		readonly bindleName: string;
+		readonly applicationName: string;
+		readonly allow: readonly string[];
+		readonly current: () => boolean;
+	}) => ReturnType<typeof createCloudflareD1QueueScope>;
+}
+
+export interface CloudflareWorkerTopicHost {
+	readonly createTopicScope: (input: {
+		readonly database: CloudflareD1QueueDatabase;
+		readonly bindleName: string;
+		readonly applicationName: string;
+		readonly current: () => boolean;
+		readonly bindings: readonly {
+			readonly name: string;
+			readonly allow: readonly string[];
+		}[];
+	}) => ReturnType<typeof createCloudflareD1TopicBusScope>;
+}
+
+export interface CloudflareWorkerDocumentHost {
+	readonly createDocumentScope: (input: {
+		readonly database: CloudflareD1DocumentDatabase;
+		readonly resourceName: string;
+		readonly bindleName: string;
+		readonly applicationName: string;
+		readonly allow: readonly string[];
+		readonly current: () => boolean;
+	}) => Pick<
+		ReturnType<typeof createCloudflareD1DocumentScope>,
+		"records" | "initialize" | "revoke"
+	>;
+}
+
+export type CloudflareWorkerHost = Partial<
+	CloudflareWorkerQueueHost &
+		CloudflareWorkerTopicHost &
+		CloudflareWorkerDocumentHost
+>;
+
+function revokeQueueRequest(scope: {
+	active: boolean;
+	readonly scopes: { revoke(): void }[];
+}) {
+	scope.active = false;
+	let failed = false;
+	for (const queue of scope.scopes) {
+		try {
+			queue.revoke();
+		} catch {
+			failed = true;
+		}
+	}
+	if (failed) throw new Error("queue scope revocation failed");
+}
 
 export function withCloudflareR2<Requirements>(
 	bindle: BindleForAlchemy<CloudflareBindleEntrypoint, Requirements>,
@@ -364,6 +470,13 @@ function invoke(
 function resources(
 	bindings: readonly CloudflareBindingDescriptor[],
 	environment: CloudflareEnvironment,
+	bindleName: string,
+	applicationName: string,
+	queueHost: CloudflareWorkerHost | undefined,
+	request: {
+		active: boolean;
+		readonly scopes: { revoke(): void }[];
+	},
 ): CloudflareResources {
 	const find = (name: string, kind: CloudflareBindingDescriptor["kind"]) => {
 		for (let index = 0; index < bindings.length; index++) {
@@ -377,9 +490,121 @@ function resources(
 		}
 		throw new Error(`resource is not bound: ${name}`);
 	};
+	const queueCache = new Map<
+		string,
+		ReturnType<typeof createCloudflareD1QueueScope>["queue"]
+	>();
+	const topicCache = new Map<
+		string,
+		ReturnType<typeof createCloudflareD1TopicBusScope>
+	>();
+	const dataCache = new Map<
+		string,
+		ReturnType<CloudflareWorkerDocumentHost["createDocumentScope"]>
+	>();
 	const result: CloudflareResources = {
+		data(name) {
+			if (!request.active || queueHost?.createDocumentScope === undefined)
+				throw new Error("document request scope is unavailable");
+			const binding = find(name, "d1-document");
+			const database = environment[binding.env];
+			if (typeof database !== "object" || database === null)
+				throw new Error("document database is unavailable");
+			const existing = dataCache.get(name);
+			if (existing !== undefined) return existing;
+			const scope = queueHost.createDocumentScope({
+				database: database as CloudflareD1DocumentDatabase,
+				resourceName: name,
+				bindleName,
+				applicationName,
+				allow: binding.allow,
+				current: () => request.active && environment[binding.env] === database,
+			});
+			request.scopes.push(scope);
+			dataCache.set(name, scope);
+			return scope;
+		},
+		topic(name) {
+			if (!request.active || queueHost?.createTopicScope === undefined)
+				throw new Error("topic request scope is unavailable");
+			const binding = find(name, "d1-topic");
+			if (binding.kind !== "d1-topic")
+				throw new Error("topic binding is invalid");
+			const group = binding.topics.map((member) => find(member, "d1-topic"));
+			const database = environment[binding.env];
+			if (
+				typeof database !== "object" ||
+				database === null ||
+				group.some((item) => environment[item.env] !== database)
+			)
+				throw new Error("topic bus database is unavailable or inconsistent");
+			const key = JSON.stringify(binding.topics);
+			let scope = topicCache.get(key);
+			if (scope === undefined) {
+				scope = queueHost.createTopicScope({
+					database: database as CloudflareD1QueueDatabase,
+					bindleName,
+					applicationName,
+					current: () =>
+						request.active &&
+						group.every((item) => environment[item.env] === database),
+					bindings: group.map(({ name, allow }) => ({ name, allow })),
+				});
+				request.scopes.push(scope);
+				topicCache.set(key, scope);
+			}
+			return scope.topic(name);
+		},
+		queue(name) {
+			if (!request.active || queueHost?.createQueueScope === undefined)
+				throw new Error("queue request scope is unavailable");
+			const binding = find(name, "d1-queue");
+			const database = environment[binding.env];
+			if (typeof database !== "object" || database === null)
+				throw new Error("queue database is unavailable");
+			const existing = queueCache.get(name);
+			if (existing !== undefined) return existing;
+			const scope = queueHost.createQueueScope({
+				database: database as CloudflareD1QueueDatabase,
+				resourceName: name,
+				bindleName,
+				applicationName,
+				allow: binding.allow,
+				current: () => request.active && environment[binding.env] === database,
+			});
+			request.scopes.push(scope);
+			queueCache.set(name, scope.queue);
+			return scope.queue;
+		},
 		kvWit(name) {
 			return createCloudflareKvWitHost(result.kv(name));
+		},
+		kvComponentScope(name, options) {
+			const binding = find(name, "kv");
+			return createBindleKvScopeFromWit(
+				{
+					bindleName,
+					applicationName,
+					resources: {
+						[applicationName]: {
+							name: applicationName,
+							kind: "application",
+							declaredAllow: [],
+							dependsOn: ["kv"],
+						},
+						[name]: {
+							name,
+							kind: "kv",
+							declaredAllow: binding.allow,
+							dependsOn: [],
+						},
+					},
+					edges: [{ from: applicationName, to: name }],
+				},
+				name,
+				result.kvWit(name),
+				options,
+			);
 		},
 		bucket(name) {
 			const binding = find(name, "r2");
@@ -389,6 +614,33 @@ function resources(
 			const binding = find(name, "r2");
 			return createCloudflareR2WitHost(
 				createCloudflareR2Store(environment[binding.env], binding.allow),
+			);
+		},
+		bucketComponentScope(name, options) {
+			const binding = find(name, "r2");
+			return createBindleBucketScopeFromWit(
+				{
+					bindleName,
+					applicationName,
+					resources: {
+						[applicationName]: {
+							name: applicationName,
+							kind: "application",
+							declaredAllow: [],
+							dependsOn: ["bucket"],
+						},
+						[name]: {
+							name,
+							kind: "bucket",
+							declaredAllow: binding.allow,
+							dependsOn: [],
+						},
+					},
+					edges: [{ from: applicationName, to: name }],
+				},
+				name,
+				result.bucketWit(name),
+				options,
 			);
 		},
 		service(name) {
@@ -689,10 +941,83 @@ function allowFor(declaration: PrimitiveDeclaration) {
 				namespaceEpoch: grant.namespaceEpoch,
 			} as const;
 		}
-		case "queue":
-			throw new Error(
-				"queue operation is unsupported: native queue send lacks HoBo idempotency and receipt semantics",
-			);
+		case "queue": {
+			const annotation = declaration.annotations[0];
+			const fields =
+				annotation && Object.getOwnPropertyDescriptors(annotation.config);
+			if (
+				declaration.annotations.length !== 1 ||
+				annotation?.provider !== "cloudflare" ||
+				annotation.option !== "d1-durable-queue" ||
+				!fields ||
+				Object.keys(fields).length !== 2 ||
+				fields.maxLogEvents?.value !== 512 ||
+				fields.maxLogBytes?.value !== 262_144
+			)
+				throw new Error(
+					"queue operation is unsupported: native queues lack idempotency and receipt semantics; explicit bounded D1 queue selection is required",
+				);
+			return { kind: "d1-queue", verbs: ["enqueue", "dequeue"] } as const;
+		}
+		case "data": {
+			const annotation = declaration.annotations[0];
+			const fields =
+				annotation && Object.getOwnPropertyDescriptors(annotation.config);
+			if (
+				declaration.annotations.length !== 1 ||
+				annotation?.provider !== "cloudflare" ||
+				annotation.option !== "d1-document" ||
+				!fields ||
+				Object.keys(fields).length !== 1 ||
+				fields.profile?.value !== "data.document/v1"
+			)
+				throw new Error(
+					"data operation requires an explicit D1 document target",
+				);
+			return { kind: "d1-document", verbs: ["read", "write"] } as const;
+		}
+		case "topic": {
+			const annotation = declaration.annotations[0];
+			const fields =
+				annotation && Object.getOwnPropertyDescriptors(annotation.config);
+			const topics = fields?.topics?.value;
+			if (
+				declaration.annotations.length !== 1 ||
+				annotation?.provider !== "cloudflare" ||
+				annotation.option !== "d1-durable-topic-bus" ||
+				!fields ||
+				Object.keys(fields).length !== 3 ||
+				fields.consistency?.value !== "primary" ||
+				fields.maxSnapshotBytes?.value !== 262_144 ||
+				!Array.isArray(topics) ||
+				topics.length < 2 ||
+				topics.length > 256 ||
+				Reflect.ownKeys(topics).length !== topics.length + 1
+			)
+				throw new Error("topic operation requires an explicit D1 topic bus");
+			const captured: string[] = [];
+			for (let index = 0; index < topics.length; index++) {
+				const item = Object.getOwnPropertyDescriptor(topics, String(index));
+				if (
+					!item ||
+					!("value" in item) ||
+					!item.enumerable ||
+					typeof item.value !== "string" ||
+					!name(item.value) ||
+					(index > 0 &&
+						compareCodeUnits(captured[index - 1] ?? "", item.value) >= 0)
+				)
+					throw new Error("topic bus membership is invalid");
+				captured.push(item.value);
+			}
+			if (!captured.includes(declaration.name))
+				throw new Error("topic bus membership is invalid");
+			return {
+				kind: "d1-topic",
+				verbs: ["publish", "subscribe"],
+				topics: Object.freeze(captured),
+			} as const;
+		}
 		case "api":
 		case "service":
 		case "ui":
@@ -711,8 +1036,8 @@ export function cloudflareDependencyBindings(
 	const names = Object.keys(declarations).sort();
 	if (names.length > 256)
 		throw new Error("HTTP dependencies exceed the resource limit");
-	return Object.freeze(
-		names.map((resourceName, index): CloudflareBindingDescriptor => {
+	const bindings = names.map(
+		(resourceName, index): CloudflareBindingDescriptor => {
 			const dependency = Object.hasOwn(declarations, resourceName)
 				? declarations[resourceName]
 				: undefined;
@@ -734,30 +1059,64 @@ export function cloudflareDependencyBindings(
 			)
 				throw new Error(`${dependency.kind} operation is unsupported`);
 			const base = { name: resourceName, env: `HOBO_RESOURCE_${index}` };
-			return support.kind === "r2"
+			return support.kind === "d1-document"
 				? Object.freeze({
 						...base,
-						kind: "r2",
-						allow: support.verbs,
-						grantEpoch: support.grantEpoch,
-						bucketEpoch: support.bucketEpoch,
+						kind: "d1-document",
+						allow: Object.freeze([...dependency.declaredAllow]),
 					})
-				: support.kind === "kv"
+				: support.kind === "d1-topic"
 					? Object.freeze({
 							...base,
-							kind: "kv",
-							allow: support.verbs,
-							mode: support.mode,
-							grantEpoch: support.grantEpoch,
-							namespaceEpoch: support.namespaceEpoch,
+							env: `HOBO_RESOURCE_${names.indexOf(support.topics[0] ?? "")}`,
+							kind: "d1-topic",
+							topics: support.topics,
+							allow: Object.freeze([...dependency.declaredAllow]),
 						})
-					: Object.freeze({
-							...base,
-							kind: "service",
-							allow: Object.freeze(["fetch"]),
-						});
-		}),
+					: support.kind === "d1-queue"
+						? Object.freeze({
+								...base,
+								kind: "d1-queue",
+								allow: Object.freeze([...dependency.declaredAllow]),
+							})
+						: support.kind === "r2"
+							? Object.freeze({
+									...base,
+									kind: "r2",
+									allow: support.verbs,
+									grantEpoch: support.grantEpoch,
+									bucketEpoch: support.bucketEpoch,
+								})
+							: support.kind === "kv"
+								? Object.freeze({
+										...base,
+										kind: "kv",
+										allow: support.verbs,
+										mode: support.mode,
+										grantEpoch: support.grantEpoch,
+										namespaceEpoch: support.namespaceEpoch,
+									})
+								: Object.freeze({
+										...base,
+										kind: "service",
+										allow: Object.freeze(["fetch"]),
+									});
+		},
 	);
+	for (const binding of bindings) {
+		if (binding.kind !== "d1-topic") continue;
+		for (const member of binding.topics) {
+			const matched = bindings.find((candidate) => candidate.name === member);
+			if (
+				matched?.kind !== "d1-topic" ||
+				JSON.stringify(matched.topics) !== JSON.stringify(binding.topics)
+			)
+				throw new Error(
+					"all topic bus members must be declared as dependencies",
+				);
+		}
+	}
+	return Object.freeze(bindings);
 }
 
 export function validateCloudflareHttpAnnotations(
@@ -782,6 +1141,7 @@ export function validateCloudflareHttpAnnotations(
 export function bindleCloudflareWorker<Requirements>(
 	bindle: BindleForAlchemy<CloudflareBindleEntrypoint, Requirements>,
 	resourceName: string,
+	queueHost?: CloudflareWorkerHost,
 ): CloudflareWorker {
 	const declaration = Object.hasOwn(bindle.resources, resourceName)
 		? bindle.resources[resourceName]
@@ -822,6 +1182,26 @@ export function bindleCloudflareWorker<Requirements>(
 		dependencies[edge.to] = dependency;
 	}
 	const bindings = cloudflareDependencyBindings(dependencies);
+	if (
+		bindings.some((binding) => binding.kind === "d1-queue") &&
+		(queueHost === undefined ||
+			typeof queueHost.createQueueScope !== "function")
+	)
+		throw new Error("D1 queue dependencies require an explicit queue host");
+	if (
+		bindings.some((binding) => binding.kind === "d1-topic") &&
+		(queueHost === undefined ||
+			typeof queueHost.createTopicScope !== "function")
+	)
+		throw new Error("D1 topic dependencies require an explicit topic host");
+	if (
+		bindings.some((binding) => binding.kind === "d1-document") &&
+		(queueHost === undefined ||
+			typeof queueHost.createDocumentScope !== "function")
+	)
+		throw new Error(
+			"D1 document dependencies require an explicit document host",
+		);
 	const kinds = edges.map((edge) => bindle.resources[edge.to]?.kind).sort();
 	const declared = [...declaration.dependsOn].sort();
 	if (
@@ -837,68 +1217,83 @@ export function bindleCloudflareWorker<Requirements>(
 	});
 	const worker: CloudflareWorker = {
 		async fetch(request, environment) {
-			const context: CloudflareBindleContext = Object.freeze({
-				connector() {
-					throw new Error("connector bindings are unsupported");
-				},
-			});
-			applyNative(setWeakMap, contexts, [
-				context,
-				resources(bindings, environment),
-			]);
-			const result = entrypoint(context);
-			let output: unknown;
-			if (typeof result === "function")
-				output = applyNative(result, undefined, [request]);
-			else if (typeof result === "object" && result !== null) {
+			const scope = {
+				active: true,
+				scopes: [] as { revoke(): void }[],
+			};
+			try {
+				const context: CloudflareBindleContext = Object.freeze({
+					connector() {
+						throw new Error("connector bindings are unsupported");
+					},
+				});
+				applyNative(setWeakMap, contexts, [
+					context,
+					resources(
+						bindings,
+						environment,
+						description.bindleName,
+						description.resourceName,
+						queueHost,
+						scope,
+					),
+				]);
+				const result = entrypoint(context);
+				let output: unknown;
+				if (typeof result === "function")
+					output = applyNative(result, undefined, [request]);
+				else if (typeof result === "object" && result !== null) {
+					if (
+						observeCloudflareNativePromise(
+							result,
+							() => {},
+							() => {},
+						)
+					)
+						throw new Error("bindle entrypoint did not return an HTTP handler");
+					let current: object | null = result;
+					let found = false;
+					for (
+						let depth = 0;
+						current !== null && current !== objectPrototype && depth < 32;
+						depth++
+					) {
+						const field = handlerDescriptor(current, "fetch");
+						if (field !== undefined) {
+							if (
+								!handlerHasOwn(field, "value") ||
+								typeof field.value !== "function"
+							)
+								throw new Error(
+									"bindle entrypoint did not return an HTTP handler",
+								);
+							output = applyNative(field.value, result, [request]);
+							found = true;
+							break;
+						}
+						current = handlerPrototype(current);
+					}
+					if (!found)
+						throw new Error("bindle entrypoint did not return an HTTP handler");
+				} else
+					throw new Error("bindle entrypoint did not return an HTTP handler");
+				if (cloudflareProtectResponse(output)) return output;
+				const pending = createBoundaryDeferred<unknown>();
 				if (
-					observeCloudflareNativePromise(
-						result,
-						() => {},
-						() => {},
+					!observeCloudflareNativePromise(
+						output,
+						(value) => pending.resolve(value),
+						(reason) => pending.reject(reason),
 					)
 				)
-					throw new Error("bindle entrypoint did not return an HTTP handler");
-				let current: object | null = result;
-				let found = false;
-				for (
-					let depth = 0;
-					current !== null && current !== objectPrototype && depth < 32;
-					depth++
-				) {
-					const field = handlerDescriptor(current, "fetch");
-					if (field !== undefined) {
-						if (
-							!handlerHasOwn(field, "value") ||
-							typeof field.value !== "function"
-						)
-							throw new Error(
-								"bindle entrypoint did not return an HTTP handler",
-							);
-						output = applyNative(field.value, result, [request]);
-						found = true;
-						break;
-					}
-					current = handlerPrototype(current);
-				}
-				if (!found)
-					throw new Error("bindle entrypoint did not return an HTTP handler");
-			} else
-				throw new Error("bindle entrypoint did not return an HTTP handler");
-			if (cloudflareProtectResponse(output)) return output;
-			const pending = createBoundaryDeferred<unknown>();
-			if (
-				!observeCloudflareNativePromise(
-					output,
-					(value) => pending.resolve(value),
-					(reason) => pending.reject(reason),
-				)
-			)
-				throw new Error("bindle handler result could not be observed");
-			const response = (await pending.promise).value;
-			if (!cloudflareProtectResponse(response))
-				throw new Error("bindle handler returned an invalid response");
-			return response;
+					throw new Error("bindle handler result could not be observed");
+				const response = (await pending.promise).value;
+				if (!cloudflareProtectResponse(response))
+					throw new Error("bindle handler returned an invalid response");
+				return response;
+			} finally {
+				revokeQueueRequest(scope);
+			}
 		},
 	};
 	applyNative(setWeakMap, workers, [worker, description]);

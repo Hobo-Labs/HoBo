@@ -676,6 +676,7 @@ describe("hobo down is a teardown Delta", () => {
 			expect(result.exitCode).toBe(0);
 			const envelope = envelopeOf(result.stdout);
 			expect(envelope.status).toBe("destroyed");
+			expect(envelope.data).not.toHaveProperty("handoff");
 			expect([...envelope.data.destroyed].sort()).toEqual([
 				"assets",
 				"service",
@@ -735,6 +736,13 @@ describe("hobo down is a teardown Delta", () => {
 					destroyed: [],
 					unverifiedResources: ["assets", "service", "sessions"],
 					delivery: { refusal: DELIVERY_REFUSAL.teardownUnverified, passes: 0 },
+					handoff: {
+						owner: "deployment-operator",
+						limitation: "Teardown completion is unverified.",
+						evidenceGap:
+							"The provisioning Yard still needs to confirm the affected resources are absent.",
+						nextAction: expect.stringContaining("Inspect these resources"),
+					},
 				},
 			});
 			expect(

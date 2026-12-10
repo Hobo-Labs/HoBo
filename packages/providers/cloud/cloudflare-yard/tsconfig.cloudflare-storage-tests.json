@@ -2,16 +2,41 @@
 	"extends": "../../../../tsconfig.base.json",
 	"compilerOptions": {
 		"noEmit": true,
-		"types": ["node"]
+		"types": [
+			"node"
+		]
 	},
 	"include": [
+		"test/cloudflare-d1-document.test.ts",
+		"test/fixtures/cloudflare-d1-document-app.ts",
+		"test/cloudflare-d1-document-plan.test.ts",
+		"test/cloudflare-d1-topic-component.test.ts",
+		"test/fixtures/cloudflare-d1-topic-component-app.ts",
+		"test/cloudflare-d1-topic-bus-plan.test.ts",
+		"test/cloudflare-d1-topic-bus.test.ts",
+		"test/fixtures/cloudflare-d1-topic-bus-app.ts",
+		"test/cloudflare-d1-queue-plan.test.ts",
+		"test/cloudflare-static-schedule.test.ts",
+		"test/cloudflare-static-schedule-plan.test.ts",
+		"test/cloudflare-d1-composed-plan.test.ts",
+		"test/cloudflare-http-workerd-compat.test.ts",
+		"test/cloudflare-r2-queue-composition.test.ts",
+		"test/cloudflare-r2-queue-financial.test.ts",
+		"test/cloudflare-d1-queue-component.test.ts",
+		"test/fixtures/cloudflare-d1-queue-component-app.ts",
+		"test/cloudflare-d1-queue.test.ts",
+		"test/fixtures/cloudflare-d1-queue-app.ts",
 		"test/cloudflare-native-kv.test.ts",
 		"test/cloudflare-kv-wit.test.ts",
+		"test/cloudflare-kv-deadlines.test.ts",
 		"test/cloudflare-kv-workerd.test.ts",
 		"test/cloudflare-native-r2.test.ts",
 		"test/cloudflare-r2-wit.test.ts",
 		"test/cloudflare-r2-workerd.test.ts",
+		"test/cloudflare-storage-component-workerd.test.ts",
+		"test/fixtures/cloudflare-kv-component-app.ts",
 		"test/fixtures/cloudflare-r2-app.ts",
+		"test/fixtures/cloudflare-r2-component-app.ts",
 		"test/cloudflare-secret.test.ts",
 		"test/cloudflare-native-cancel-timer.test.ts"
 	]
