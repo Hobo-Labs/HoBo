@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
+import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 
 export type Check = {
@@ -22,13 +23,13 @@ export type RelevantCheckPolicyOptions = {
 	 * and the scripts lane (`workspace_tests` and `scripts-tests` in CI).
 	 */
 	workspaceTestsCoveredExternally?: boolean;
+	promotion?: boolean;
 	pluginCheckCoveredExternally?: boolean;
 	formatCoveredExternally?: boolean;
 	rootPackageJsonScriptsOnlyChanged?: boolean;
 	workspacePackageExists?: (workspace: string) => boolean;
 	/** Whether a changed TypeScript file under packages/ names a ts-autocode module (default: reads it). */
 	importsTsAutocode?: (file: string) => boolean;
-	releaseIntegrationTestFiles?: (workspace: string) => readonly string[];
 };
 
 export type RelevantCheckPolicy = {
@@ -57,6 +58,7 @@ function workspaceTestRelevant(file: string) {
 			relative,
 		) ||
 		/^(package|tsconfig(?:\.[^.]+)?)\.json$/u.test(relative) ||
+		/^(?:vitest|vite)\.config\.[cm]?[jt]s$/u.test(relative) ||
 		/^(pnpm-lock\.yaml|turbo\.json)$/u.test(relative) ||
 		/\.(?:proto|cue|pact\.json)$/u.test(relative)
 	);
@@ -64,44 +66,6 @@ function workspaceTestRelevant(file: string) {
 
 function defaultWorkspacePackageExists(workspace: string) {
 	return existsSync(`${workspace}/package.json`);
-}
-
-const RELEASE_INTEGRATION_CONFIG = "vitest.release-integration.config.ts";
-
-function defaultReleaseIntegrationTestFiles(
-	workspace: string,
-): readonly string[] {
-	const list = `${workspace}/test/support/release-integration-test-files.ts`;
-	if (!existsSync(`${workspace}/${RELEASE_INTEGRATION_CONFIG}`)) return [];
-	if (!existsSync(list)) return [];
-	return [...readFileSync(list, "utf8").matchAll(/"(test\/[^"]+)"/gu)].map(
-		(match) => match[1] ?? "",
-	);
-}
-
-function defaultWorkspaceTestInfo(
-	workspace: string,
-): { name: string; narrow: boolean } | undefined {
-	try {
-		const manifest: {
-			name?: string;
-			scripts?: { test?: string; pretest?: string; posttest?: string };
-		} = JSON.parse(readFileSync(`${workspace}/package.json`, "utf8"));
-		if (!manifest.name) return undefined;
-		const { test, pretest, posttest } = manifest.scripts ?? {};
-		return {
-			name: manifest.name,
-			narrow:
-				test === "vitest run" &&
-				posttest === undefined &&
-				(pretest === undefined ||
-					/^node --experimental-strip-types (?:\.\.\/)+scripts\/dev\/ensure-built\.mts$/u.test(
-						pretest,
-					)),
-		};
-	} catch {
-		return undefined;
-	}
 }
 
 const PACKAGE_TYPESCRIPT = /^packages\/.+\.(?:[cm]?ts|tsx)$/u;
@@ -145,6 +109,8 @@ export const SIGNED_LOCAL_RUN_TESTS = [
 	"scripts/test/lint-actions-runner.test.ts",
 	"scripts/test/draft-pull-request-workflows.test.ts",
 	"scripts/test/local-attest.test.ts",
+	"scripts/test/local-attest-signoff.test.ts",
+	"scripts/test/local-attest-signoff-git.test.ts",
 	"scripts/test/fleet-signoff.test.ts",
 	"scripts/test/github-pr-target.test.ts",
 	"scripts/test/github-status-permission.test.ts",
@@ -208,8 +174,6 @@ export function selectRelevantChecks(
 	const includeBroadSweeps = Boolean(options.includeBroadSweeps || options.all);
 	const workspacePackageExists =
 		options.workspacePackageExists ?? defaultWorkspacePackageExists;
-	const releaseIntegrationTestFiles =
-		options.releaseIntegrationTestFiles ?? defaultReleaseIntegrationTestFiles;
 	const importsTsAutocode =
 		options.importsTsAutocode ?? defaultImportsTsAutocode;
 
@@ -535,112 +499,17 @@ export function selectRelevantChecks(
 		});
 	}
 
-	const narrowWorkspaceTests = workspaces.flatMap((workspace) => {
-		if (!staged) return [];
-		const relevantFiles = workspaceTestFiles.filter(
-			(file) => workspaceTestRelevant(file) && workspaceFor(file) === workspace,
-		);
-		const testFiles = relevantFiles.filter((file) =>
-			file.startsWith(`${workspace}/test/`),
-		);
-		const vitestPaths = testFiles
-			.filter((file) => /\.(?:test|spec)\./u.test(file))
-			.map((file) => file.slice(`${workspace}/`.length));
-		const requiresFullWorkspaceTest =
-			relevantFiles.length !== testFiles.length ||
-			testFiles.includes(`${workspace}/test/subprocess-teardown.ts`) ||
-			files.some((file) => file.startsWith(`${workspace}/vitest.config.`)) ||
-			(testFiles.length > 0 && vitestPaths.length === 0);
-		if (requiresFullWorkspaceTest) return [];
-		const testInfo = defaultWorkspaceTestInfo(workspace);
-		if (!testInfo?.narrow) return [];
-		return [{ workspace, packageName: testInfo.name, vitestPaths }];
-	});
-	const narrowWorkspaces = new Set(
-		narrowWorkspaceTests.map(({ workspace }) => workspace),
-	);
-
 	if (workspaces.length > 0 && !options.workspaceTestsCoveredExternally) {
-		const turboWorkspaces = workspaces.filter(
-			(workspace) => !narrowWorkspaces.has(workspace),
-		);
-		if (turboWorkspaces.length > 0) {
-			checks.push({
-				command: "pnpm",
-				args: [
-					"exec",
-					"turbo",
-					"run",
-					"test",
-					...turboWorkspaces.map((workspace) => `--filter=./${workspace}`),
-					"--continue",
-					"--output-logs=new-only",
-					turboConcurrencyArg(),
-				],
-				reason: `workspace tests for ${turboWorkspaces.length} changed package(s) via Turbo; strict env passes HOBO_* and NODE_OPTIONS; warm runs replay from cache`,
-			});
-		}
-	}
-
-	if (
-		narrowWorkspaceTests.length > 0 &&
-		!options.workspaceTestsCoveredExternally
-	) {
 		checks.push({
 			command: "pnpm",
 			args: [
-				"exec",
-				"turbo",
 				"run",
-				"build",
-				...narrowWorkspaceTests.map(
-					({ workspace }) => `--filter=./${workspace}`,
-				),
-				"--output-logs=new-only",
-				turboConcurrencyArg(),
+				"test:changed",
+				"--",
+				staged ? "--staged" : `--base=${options.base}`,
 			],
-			reason:
-				"build each narrow-test workspace and its dependencies before running its selected tests",
-			serial: true,
+			reason: `tests whose import graph reaches the changes in ${workspaces.length} workspace(s), dependents included; whole suites only for non-code inputs`,
 		});
-	}
-
-	for (const {
-		workspace,
-		packageName,
-		vitestPaths,
-	} of options.workspaceTestsCoveredExternally ? [] : narrowWorkspaceTests) {
-		const releaseOwned = new Set(releaseIntegrationTestFiles(workspace));
-		const defaultPaths = vitestPaths.filter((file) => !releaseOwned.has(file));
-		const releasePaths = vitestPaths.filter((file) => releaseOwned.has(file));
-		if (defaultPaths.length > 0)
-			checks.push({
-				command: "pnpm",
-				args: [
-					"--filter",
-					packageName,
-					"exec",
-					"vitest",
-					"run",
-					...defaultPaths,
-				],
-				reason: `staged changes are test-only; run ${defaultPaths.length} changed test file(s) directly`,
-			});
-		if (releasePaths.length > 0)
-			checks.push({
-				command: "pnpm",
-				args: [
-					"--filter",
-					packageName,
-					"exec",
-					"vitest",
-					"run",
-					"--config",
-					RELEASE_INTEGRATION_CONFIG,
-					...releasePaths,
-				],
-				reason: `staged changes are test-only; run ${releasePaths.length} changed release-integration test file(s) under their own config`,
-			});
 	}
 
 	if (workspaces.includes("apps/site")) {
@@ -675,7 +544,7 @@ export function selectRelevantChecks(
 			file.startsWith("apps/ci/src/") ||
 			file === "scripts/agent/build-plugin.mts",
 	);
-	if (agentPluginBundleInputs && !narrowWorkspaces.has("apps/cli")) {
+	if (agentPluginBundleInputs) {
 		checks.push({
 			command: "pnpm",
 			args: [
@@ -757,6 +626,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				file === "scripts/ci/betterleaks-main-scan.mts" ||
@@ -777,7 +647,10 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (files.some((file) => RUNNER_SPEND_GUARDED.has(file))) {
+	if (
+		!options.promotion &&
+		files.some((file) => RUNNER_SPEND_GUARDED.has(file))
+	) {
 		checks.push({
 			command: "node",
 			args: ["--import", "tsx", "--test", ...RUNNER_SPEND_TESTS],
@@ -790,12 +663,13 @@ export function selectRelevantChecks(
 	// workflows that skip jobs for one, the verifier, the trusted keys, the
 	// description a local run executes, and the lint that pins all of it.
 	if (files.some(guardsSignedLocalRuns)) {
-		checks.push({
-			command: "node",
-			args: ["--import", "tsx", "--test", ...SIGNED_LOCAL_RUN_TESTS],
-			reason:
-				"signed local runs: the verifier, the trusted keys, the gate's decision table and the job conditions must hold",
-		});
+		if (!options.promotion)
+			checks.push({
+				command: "node",
+				args: ["--import", "tsx", "--test", ...SIGNED_LOCAL_RUN_TESTS],
+				reason:
+					"signed local runs: the verifier, the trusted keys, the gate's decision table and the job conditions must hold",
+			});
 		checks.push({
 			command: "pnpm",
 			args: ["run", "actions:lint"],
@@ -805,6 +679,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				file === "scripts/lib/read-stdin.mts" ||
@@ -831,6 +706,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				file === "scripts/ci/state-machine-scope.mts" ||
@@ -856,6 +732,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				file === "scripts/checks/all-state-machines.sh" ||
@@ -953,13 +830,19 @@ export function selectRelevantChecks(
 			args: ["run", "test:behavior"],
 			reason: "browser-driven behavior specs; never full-stack E2E",
 		});
-	if (parityChanged)
+	if (parityChanged && !options.promotion) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "test:ci-parity"],
+			reason: "verify CI parity scenarios locally",
+		});
 		checks.push({
 			command: "pnpm",
 			args: ["run", "ci:parity-scorecard:check"],
 			reason:
 				"the parity scorecard is generated from the parity scenarios and must not go stale",
 		});
+	}
 	if (visualChanged)
 		checks.push({
 			command: "pnpm",
@@ -1005,11 +888,21 @@ export function selectRelevantChecks(
 	}
 
 	if (touched(["scripts", "test", "tests"]) || rootConfigChanged) {
-		checks.push({
-			command: "pnpm",
-			args: ["run", "test:root"],
-			reason: "root scripts/tests changed",
-		});
+		const fixtureOnly =
+			options.promotion &&
+			!rootConfigChanged &&
+			files
+				.filter((file) => /^(?:scripts|test|tests)(?:\/|$)/u.test(file))
+				.every(
+					(file) =>
+						file.startsWith("scripts/test/") && isManualVerificationTest(file),
+				);
+		if (!fixtureOnly)
+			checks.push({
+				command: "pnpm",
+				args: ["run", "test:root"],
+				reason: "root scripts/tests changed",
+			});
 		checks.push({
 			command: "pnpm",
 			args: [

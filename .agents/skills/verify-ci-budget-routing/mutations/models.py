@@ -1,12 +1,11 @@
 """Check weakened CI budget models against independent invariants."""
 
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 
 models = Path(__file__).resolve().parent.parent / "models"
-jar = Path(os.environ["TLA2TOOLS"]).resolve()
+checker = Path(__file__).resolve().parents[4] / "scripts/lib/model-check.mts"
 cases = [
     (
         "duplicate provider allocation",
@@ -41,7 +40,7 @@ with tempfile.TemporaryDirectory(prefix="hobo-ci-budget-model-mutants-") as dire
         config = (models / f"{name}.cfg").read_text()
         (scratch / f"{name}.cfg").write_text(config)
         result = subprocess.run(
-            ["java", "-XX:+UseParallelGC", "-cp", str(jar), "tlc2.TLC", "-workers", "1", "-config", f"{name}.cfg", f"{name}.tla"],
+            ["node", str(checker), "-workers", "1", "-config", f"{name}.cfg", f"{name}.tla"],
             cwd=scratch, text=True, capture_output=True, check=False,
         )
         output = result.stdout + result.stderr

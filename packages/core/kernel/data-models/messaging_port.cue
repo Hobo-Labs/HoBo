@@ -1,6 +1,5 @@
 package hobo
 
-
 #DeliveryGuarantee: "at-least-once" | "exactly-once" | "at-most-once"
 
 #ActorPlacementMode: "native" | "dapr" | "rivet" | "celld"
@@ -12,7 +11,7 @@ package hobo
 	delivery:           #DeliveryGuarantee
 	dead_letter_topic?: string
 	schema_ref?:        string
-	labels?:            {[string]: string}
+	labels?: {[string]: string}
 }
 
 #SubscriptionSpec: {
@@ -26,21 +25,21 @@ package hobo
 }
 
 #MessagingSpec: {
-	id:            string & !=""
-	tenant_id:     string & !=""
-	topics:        [...#TopicSpec]
+	id:        string & !=""
+	tenant_id: string & !=""
+	topics: [...#TopicSpec]
 	subscriptions: [...#SubscriptionSpec]
-	backend:       string & !=""
+	backend: string & !=""
 }
 
 #PublishRequest: {
-	topic:             string & !=""
-	key?:              string
-	body_json:         string
-	idempotency_key?:  string
-	content_type?:     string
-	headers?:          {[string]: string}
-	tenant_id:         string & !=""
+	topic:            string & !=""
+	key?:             string
+	body_json:        string
+	idempotency_key?: string
+	content_type?:    string
+	headers?: {[string]: string}
+	tenant_id: string & !=""
 }
 
 #PublishedMessage: {
@@ -60,7 +59,7 @@ package hobo
 	delivery_attempt: int & >=0
 	lease_id:         string & !=""
 	received_at:      string & !=""
-	headers?:         {[string]: string}
+	headers?: {[string]: string}
 }
 
 #MessagingEventRecord: {

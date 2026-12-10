@@ -511,6 +511,7 @@ try {
 		);
 	const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 	const outcome = await provider.applyWithAdmission(program, "request-1", {
+		kind: "priced",
 		targetId,
 		inventoryHash,
 		modelHash,

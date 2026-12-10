@@ -1,4 +1,3 @@
-
 package stations
 
 #CutoverTtlPrecondition: {
@@ -13,10 +12,10 @@ package stations
 }
 
 #CutoverPreconditionRecord: {
-	validation:         #CutoverValidation
-	ttl?:               #CutoverTtlPrecondition
-	mechanism?: "weighted" | "dns"
-	incumbent_plan_id?: string
+	validation:           #CutoverValidation
+	ttl?:                 #CutoverTtlPrecondition
+	mechanism?:           "weighted" | "dns"
+	incumbent_plan_id?:   string
 	incumbent_plan_json?: string
 }
 
@@ -34,12 +33,12 @@ package stations
 }
 
 #TtlLoweredEventData: {
-	service:              string & !=""
-	previous_ttl_seconds: uint32 & >0
-	lowered_ttl_seconds:  uint32 & >0
-	waited_seconds:       uint32 & >0
+	service:               string & !=""
+	previous_ttl_seconds:  uint32 & >0
+	lowered_ttl_seconds:   uint32 & >0
+	waited_seconds:        uint32 & >0
 	effective_rto_seconds: uint32 & >0
-	lowered_at:           string & !=""
+	lowered_at:            string & !=""
 }
 
 #CutoverStartedEventData: {

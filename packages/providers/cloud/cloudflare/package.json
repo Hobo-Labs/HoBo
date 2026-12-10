@@ -5,9 +5,10 @@
 	},
 	"version": "0.0.1",
 	"license": "MIT",
+	"publishConfig": { "access": "public" },
 	"type": "module",
-	"private": true,
 	"files": [
+		"LICENSE",
 		"dist"
 	],
 	"exports": {
@@ -33,7 +34,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../../vitest.config.ts"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
