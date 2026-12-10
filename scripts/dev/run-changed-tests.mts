@@ -138,7 +138,7 @@ export function scopedPrerequisites(pretest: string): boolean {
 			(step) =>
 				step ===
 					"node --experimental-strip-types test/ensure-integration-built.mts" ||
-				/^tsc --noEmit -p tsconfig\.[\w-]+\.json$/u.test(step),
+				/^(?:tsc|tsrs) --noEmit -p tsconfig\.[\w-]+\.json$/u.test(step),
 		)
 	);
 }
