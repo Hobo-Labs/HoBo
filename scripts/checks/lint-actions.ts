@@ -1060,6 +1060,10 @@ function isPoolProbe(
 	);
 }
 
+function isFabricReporter(file: string, job: string): boolean {
+	return file === "hobo-ci.yml" && job === "required-checks";
+}
+
 function lintRelayRoutes(errors: string[], file: string, text: string): void {
 	const jobs = asObject(workflowDocument(text).jobs);
 	if (jobs === undefined) return;
@@ -1070,16 +1074,16 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			const target = asObject(jobs[targetId]);
 			const permissions = asObject(job.permissions);
 			const request = relayRequest(job);
+			const dependencies = isFabricReporter(file, targetId)
+				? []
+				: needsList(target?.needs).filter((need) => need !== id);
 			if (
 				target === undefined ||
 				!RELAY_USES.test(asText(job.uses) ?? "") ||
 				permissions === undefined ||
 				Object.keys(permissions).length > 0 ||
 				!allowedRelayRequest(file, id, request) ||
-				needsList(job.needs).join(",") !==
-					needsList(target.needs)
-						.filter((need) => need !== id)
-						.join(",")
+				needsList(job.needs).join(",") !== dependencies.join(",")
 			)
 				errors.push(
 					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with the permitted runner inputs, and the needs of job ${targetId}`,
@@ -1089,13 +1093,17 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 		if (job.uses !== undefined || isPoolProbe(file, job)) continue;
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
+		const reporter = isFabricReporter(file, id);
 		const runsOn =
-			gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+			gate && (reporter || !relayOnly(file))
+				? gateRelayRunsOn(relay)
+				: relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 		if (
 			asText(job["runs-on"]) !== runsOn ||
 			asText(job.if) !== condition ||
 			needsList(job.needs)[0] !== relay ||
+			(reporter && (!gate || !needsList(job.needs).includes("validate"))) ||
 			jobs[relay] === undefined
 		)
 			errors.push(

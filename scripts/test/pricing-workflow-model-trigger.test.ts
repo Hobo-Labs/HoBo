@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it } from "node:test";
+import fc from "fast-check";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { matchesAny } from "../ci/ci-lanes.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
@@ -37,6 +47,77 @@ function laneCommands(script: string): string[] {
 const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
 	pricingLane,
 );
+
+it("partitions the production model lane exactly once and fails if a worker fails", () => {
+	const script = "scripts/ci/lanes/pricing-models.sh";
+	const list = readFileSync(script, "utf8")
+		.split("\nmodels=(\n")[1]
+		?.split("\n)\n")[0];
+	assert.ok(list);
+	const models = list.trim().split(/\s+/u);
+	assert.equal(new Set(models).size, models.length);
+	const bounds = "scripts/test/model-check.test.ts";
+	const dir = mkdtempSync(join(tmpdir(), "pricing-model-workers-"));
+	try {
+		const bin = join(dir, "bin");
+		const log = join(dir, "models.log");
+		mkdirSync(bin);
+		writeFileSync(
+			join(bin, "node"),
+			'#!/bin/bash\nchecker="${!#}"\nprintf "%s\\t%s\\n" "$checker" "$TMPDIR" >> "$CHECKER_LOG"\n[ "$checker" != "$FAIL_MODEL" ]\n',
+			{ mode: 0o755 },
+		);
+		const run = (shard: number, count: number, workers: number, fail = "") => {
+			writeFileSync(log, "");
+			const result = spawnSync("bash", [script], {
+				encoding: "utf8",
+				timeout: 5_000,
+				env: {
+					...process.env,
+					PATH: `${bin}:${process.env.PATH}`,
+					LANE_TMP: dir,
+					LANE_SHARD: String(shard),
+					LANE_SHARDS: String(count),
+					HOBO_PRICING_MODEL_WORKERS: String(workers),
+					CHECKER_LOG: log,
+					FAIL_MODEL: fail,
+				},
+			});
+			assert.ifError(result.error);
+			const calls = readFileSync(log, "utf8")
+				.trim()
+				.split("\n")
+				.map((line) => line.split("\t"));
+			assert.equal(new Set(calls.map((call) => call[1])).size, calls.length);
+			return {
+				status: result.status,
+				checkers: calls.map((call) => call[0]).sort(),
+			};
+		};
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 8 }),
+				fc.integer({ min: 1, max: 4 }),
+				fc.nat(100),
+				(count, workers, seed) => {
+					const shard = seed % count;
+					const expected = models.filter((_, index) => index % count === shard);
+					if (shard === 0) expected.push(bounds);
+					assert.deepEqual(run(shard, count, workers), {
+						status: 0,
+						checkers: expected.sort(),
+					});
+				},
+			),
+			{ numRuns: 16, seed: 3794 },
+		);
+		const failure = run(0, 4, 4, bounds);
+		assert.equal(failure.status, 123);
+		assert.ok(failure.checkers.length > 1);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
 
 it("keeps the pricing models manual and affected product suites automatic", () => {
 	const workflow = workflowDocument(
@@ -327,6 +408,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/BindleKvStartup.tla",
 			"packages/runtime/core/model/BindleKvStartup.cfg",
 			"packages/runtime/core/model/check-bindle-kv-startup.mts",
+			"packages/runtime/core/model/MessagingScopeStartup.tla",
+			"packages/runtime/core/model/MessagingScopeStartup.cfg",
+			"packages/runtime/core/model/check-messaging-scope-startup.mts",
 			"packages/runtime/core/model/BindleBucketObjects.tla",
 			"packages/runtime/core/model/BindleBucketObjects.cfg",
 			"packages/runtime/core/model/check-bindle-bucket-objects.mts",
@@ -521,6 +605,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
 		"packages/runtime/core/model/check-bindle-kv-scope.mts",
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
+		"packages/runtime/core/model/check-messaging-scope-startup.mts",
 		"packages/runtime/core/model/check-bindle-storage-startup.mts",
 		"packages/runtime/core/model/check-bindle-bucket-objects.mts",
 		"packages/runtime/core/model/check-queue-input-outcome.mts",
@@ -599,6 +684,12 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			`pricing-models lane: ${checker}`,
 		);
 	}
+	assert.ok(
+		models.script.includes(
+			"packages/runtime/core/model/check-messaging-scope-startup.mts",
+		),
+		"messaging startup fencing must run in the model lane",
+	);
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
 		!gateCommands.includes(

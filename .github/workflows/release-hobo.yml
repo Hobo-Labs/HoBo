@@ -945,7 +945,7 @@ jobs:
     environment: release
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 3
       matrix:
         image_id: [hobo-fleet-authority, hobo-fleet-witness, hobo-fleet-relay]
     permissions:

@@ -146,7 +146,6 @@
 	"devDependencies": {
 		"@ast-grep/cli": "^0.44.0",
 		"@biomejs/biome": "^2.5.2",
-		"@bufbuild/buf": "1.71.0",
 		"@bufbuild/protoc-gen-es": "2.12.1",
 		"@changesets/cli": "^2.31.0",
 		"@cucumber/cucumber": "^13.0.0",
@@ -157,7 +156,6 @@
 		"@stryker-mutator/vitest-runner": "^10.1.1",
 		"@types/node": "^24.13.2",
 		"@types/pngjs": "^6.0.5",
-		"@typescript/native-preview": "^7.0.0-dev.20260629.1",
 		"@vitest/coverage-v8": "^5.1.2",
 		"konsistent": "1.0.0-beta.1",
 		"nerdbank-gitversioning": "3.10.94",
@@ -181,7 +179,6 @@
 		"@alchemy.run/rivet": "2.0.0-beta.87",
 		"@astrojs/compiler": "2.13.1",
 		"@bufbuild/protobuf": "2.12.1",
-		"@effect/tsgo": "^0.73.4",
 		"@hobo/agent-skills": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
 		"@jridgewell/sourcemap-codec": "1.5.5",
