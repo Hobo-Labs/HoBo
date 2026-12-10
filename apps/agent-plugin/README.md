@@ -80,6 +80,9 @@ pnpm exec turbo run build --filter=@hobo/cli...
 pnpm run agent-plugin:build
 ```
 
+AgentV's optional Pi SDK stays external to this bundle. AgentV can load the SDK
+at runtime when a user has installed it.
+
 On trusted `main` pushes, schedules, and manual runs, HoBo Fabric's isolated
 `agent-plugin-provenance` job builds the bundle and publishes GitHub artifact
 provenance with pinned `actions/attest-build-provenance`. It is the only

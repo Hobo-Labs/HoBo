@@ -303,6 +303,7 @@ const { checks, scopes } = selectRelevantChecks({
 	includeBuild,
 	includeBroadSweeps: all || finalValidation,
 	workspaceTestsCoveredExternally: externalWorkspaceTests,
+	promotion: args.has("--promotion"),
 	pluginCheckCoveredExternally: mainCiPluginAttestationCovered,
 	formatCoveredExternally: externalFormatCheck,
 	rootPackageJsonScriptsOnlyChanged: rootPackageJsonScriptsOnlyChanged(),

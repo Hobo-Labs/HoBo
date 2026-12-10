@@ -273,6 +273,7 @@ export {
 	parseIsoInstant,
 	parseScheduleId,
 	parseTimerId,
+	ScheduleConflictError,
 } from "./ports/clock.js";
 export type {
 	BuildSpec as ProviderBuildSpec,
@@ -541,6 +542,13 @@ export {
 	TRANSPORT_METHODS,
 	TransportGuardError,
 } from "./ports/http-transport.js";
+export type {
+	IacDiff,
+	IacDriftReport,
+	IacExecutionProvider,
+	IacProviderPort,
+	JsonIacProvider,
+} from "./ports/iac-provider.js";
 export {
 	JOB_MAX_PAYLOAD_BYTES,
 	JOB_SUBMISSION_CONTRACT,
@@ -792,9 +800,12 @@ export {
 	HOBO_RUNTIME_HOST_KINDS,
 	isHoboRuntimeHostKind,
 } from "./ports/runtime-host.js";
-export type { SchedulerPort } from "./ports/scheduler.js";
+export type {
+	ScheduleOutcome,
+	SchedulerDenialCode,
+	SchedulerPort,
+} from "./ports/scheduler.js";
 export {
-	CronExpressionUnsupportedError,
 	parseIntervalCronSpec,
 	SCHEDULER_PORT,
 	SCHEDULER_PORT_DESCRIPTOR,
@@ -1056,6 +1067,10 @@ export type {
 	RuntimePort,
 } from "./ports.js";
 export { createPortDescriptor } from "./ports.js";
+export {
+	isUnavailablePricingUnit,
+	MAX_PRICING_UNIT_LENGTH,
+} from "./pricing-unit.js";
 export type { PublicTypeSurfaceResult } from "./surface-guard.js";
 export {
 	assertCoreApiSnapshot,

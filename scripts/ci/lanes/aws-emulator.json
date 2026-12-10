@@ -2,14 +2,15 @@
   "id": "aws-emulator",
   "name": "Alchemy AWS simulator and budget routing",
   "from": [
-    ".github/workflows/pricing-ci.yml#aws-emulator",
-    ".github/workflows/pricing-ci.yml#relay-aws-emulator"
+    ".github/workflows/aws-emulator.yml#aws-emulator",
+    ".github/workflows/aws-emulator.yml#relay-aws-emulator"
   ],
   "events": [
     "pull_request"
   ],
   "paths": [
     "packages/economics/pricing/**",
+    "packages/providers/cloud/aws-sigv4/**",
     "packages/economics/broker/**",
     "packages/economics/backend-routing/**",
     "packages/core/control-plane/**",
@@ -31,10 +32,8 @@
     "packages/runtime/wit/**",
     "packages/providers/iac/alchemy/**",
     "packages/providers/cloud/aws-yard/**",
-    "packages/providers/cloud/cloudflare-yard/**",
     "test/iac-alchemy-core-boundary.test.ts",
     "test/iac-alchemy-integration.test.ts",
-    "test/iac-alchemy-cloudflare-catalog.test.ts",
     "packages/providers/iac/alchemy-rivet/**",
     "packages/manifest/provider/**",
     "packages/economics/broker/test/pricing-authorization.test.ts",
@@ -42,16 +41,26 @@
     "packages/data/events/test/pricing-upcaster-gate.test.ts",
     "packages/data/events/corpus/golden-replay-baseline.json",
     "packages/economics/dispatcher/**",
-    "scripts/checks/iac-models.ts",
-    "scripts/checks/durable-topic-model.ts",
-    "scripts/lib/bounded-tlc.ts",
-    "scripts/test/bounded-tlc.test.ts",
-    "scripts/test/pricing-workflow-model-trigger.test.ts",
-    "docs/reference/provider-pricing-scorecard.md",
-    ".github/workflows/pricing-ci.yml"
+    "packages/providers/cloud/aws/**",
+    "pnpm-lock.yaml",
+    "package.json",
+    "turbo.json",
+    "tsconfig.base.json",
+    "vitest.config.ts",
+    "scripts/ci/vitest-max-workers.mts",
+    ".github/workflows/aws-emulator.yml",
+    "scripts/ci/lanes/aws-emulator.sh",
+    "scripts/ci/lanes/aws-emulator.json",
+    "!packages/providers/cloud/cloudflare-yard/**",
+    "!packages/providers/cloud/cloudflare/**",
+    "!packages/providers/data/object-r2/**",
+    "!packages/providers/cd/s3/**",
+    "!packages/**/model/*.tla",
+    "!packages/**/model/*.cfg",
+    "!packages/**/model/check-*.mts"
   ],
   "turbo": true,
-  "seconds": 260,
+  "seconds": 311,
   "needs": {
     "install": true,
     "browser": false,
@@ -60,6 +69,6 @@
     "tools_all": false
   },
   "privileged": null,
-  "timeout_minutes": 40,
-  "notes": "Needs a Docker engine: test/run-official-aws-emulator.mts docker-builds and runs the AWS emulator and moto containers. Old job was RelayRunner-routed (github label, fallback ubuntu-24.04); relay job dropped. paths = pricing-ci.yml on.pull_request.paths verbatim. Dropped setup: checkout (submodules recursive), preflight, pins:fetch ts-autocode, pnpm-store, pnpm install. seconds is the old job's time less setup at p75 over 40 successful runs (median 242 s, p90 269 s; p75 run 47722599799, job 146313627204)."
+  "timeout_minutes": 10,
+  "notes": "Runs the pinned official AWS emulator and Moto. The p75 of build and AWS steps was 311 seconds across ten successful main pushes ending at run 48447091546, before removing the disposable image export."
 }

@@ -239,7 +239,6 @@ export type ScopeRunner = (lane: Lane) => ScopeAnswer;
 
 const PR_TREE_DELTA_LANES: ReadonlySet<string> = new Set([
 	"scripts-tests",
-	"state-machine-verification",
 	"workspace-tests",
 ]);
 
@@ -558,6 +557,9 @@ function planCommand(args: readonly string[]): number {
 	const attested = JSON.parse(
 		arg(args, "attested-jobs", "[]") || "[]",
 	) as string[];
+	const targetSeconds = Number(
+		arg(args, "target-seconds", String(LANE_BUDGET_SECONDS)),
+	);
 	const result = plan({
 		lanes,
 		event: arg(args, "event", process.env.EVENT_NAME ?? ""),
@@ -567,9 +569,7 @@ function planCommand(args: readonly string[]): number {
 			...process.env,
 			CI_BASE: base,
 		}),
-		targetSeconds: Number(
-			arg(args, "target-seconds", String(LANE_BUDGET_SECONDS)),
-		),
+		targetSeconds,
 		maxBuckets: Number(arg(args, "max-buckets", String(MAX_BUCKETS))),
 		cpus: Number(arg(args, "cpus", "4")),
 	});
@@ -580,11 +580,11 @@ function planCommand(args: readonly string[]): number {
 	output("any-privileged", String(result.privileged.length > 0));
 	const slow = overBudget(
 		[...result.buckets, ...result.privileged],
-		LANE_BUDGET_SECONDS,
+		targetSeconds,
 	);
 	for (const bucket of slow)
 		process.stderr.write(
-			`::warning::${bucket.name} plans ${bucket.seconds}s of lanes, over the ${LANE_BUDGET_SECONDS}s that keeps a run within ${RUN_LIMIT_SECONDS / 60} minutes (${bucket.lanes})\n`,
+			`::warning::${bucket.name} plans ${bucket.seconds}s of lanes, over the ${targetSeconds}s bucket packing target (${bucket.lanes})\n`,
 		);
 	summary(
 		[
@@ -695,6 +695,7 @@ export async function runLanes(
 	jobs: number,
 	isTurbo: (run: string) => boolean,
 	parallelWorkspace = false,
+	stopOnFailure = false,
 ): Promise<LaneResult[]> {
 	const serial = list.filter(isTurbo);
 	const parallel = list.filter((run) => !isTurbo(run));
@@ -709,15 +710,21 @@ export async function runLanes(
 	const batch = useBatch
 		? `${workspace.map((run) => run.split(/[:/]/u)[1]).join(",")}/${workspaceCount}`
 		: undefined;
+	let failed = false;
+	const record = (result: LaneResult) => {
+		results.push(result);
+		if (result.status === "failed") failed = true;
+	};
 	const serialDone = (async () => {
 		for (const run of serial) {
+			if (stopOnFailure && failed) break;
 			if (batch && workspace.includes(run)) {
 				if (run === workspace[0]) {
 					const result = await runOne(run, dir, root, batch);
-					for (const id of workspace) results.push({ ...result, id });
+					for (const id of workspace) record({ ...result, id });
 				}
 			} else {
-				results.push(await runOne(run, dir, root));
+				record(await runOne(run, dir, root));
 			}
 		}
 	})();
@@ -725,8 +732,11 @@ export async function runLanes(
 	const workers = Array.from(
 		{ length: Math.max(1, Math.min(jobs, queue.length)) },
 		async () => {
-			for (let run = queue.shift(); run !== undefined; run = queue.shift())
-				results.push(await runOne(run, dir, root));
+			while (!stopOnFailure || !failed) {
+				const run = queue.shift();
+				if (run === undefined) return;
+				record(await runOne(run, dir, root));
+			}
 		},
 	);
 	await Promise.all([serialDone, ...workers]);
@@ -753,6 +763,7 @@ async function runCommand(args: readonly string[]): Promise<number> {
 		Number(arg(args, "jobs", String(availableParallelism()))),
 		(run) => lanes.get(run.split(":")[0] ?? "")?.turbo === true,
 		args.includes("--parallel-workspace"),
+		args.includes("--stop-on-failure"),
 	);
 	writeFileSync(
 		join(root, `results-${arg(args, "bucket", "local")}.json`),

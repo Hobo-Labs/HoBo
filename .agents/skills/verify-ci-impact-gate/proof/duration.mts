@@ -1,6 +1,7 @@
 import {
 	add,
 	And,
+	Bool,
 	type CheckResult,
 	eq,
 	ge,
@@ -12,6 +13,7 @@ import {
 	mul,
 	ne,
 	Not,
+	Or,
 	print,
 	sat,
 	Solver,
@@ -133,6 +135,48 @@ export default async function proof(): Promise<void> {
 		unsat,
 	);
 
+	const trigger = Int("trigger");
+	const readyA = Int("ready_a");
+	const readyB = Int("ready_b");
+	const report = Int("report");
+	const handoff = Int("handoff");
+	const completedPath = And(
+		ge(setup, 0),
+		ge(shardA, 0),
+		ge(shardB, 0),
+		ge(handoff, 0),
+		eq(readyA, sum([trigger, setup, shardA])),
+		eq(readyB, sum([trigger, setup, shardB])),
+		eq(report, add(If(ge(readyA, readyB), readyA, readyB), handoff)),
+	);
+	await check(
+		"Concurrent required branches share one strict end-to-end deadline",
+		[
+			completedPath,
+			ne(
+				lt(sub(report, trigger), 600),
+				And(
+					lt(add(readyA, handoff), add(trigger, 600)),
+					lt(add(readyB, handoff), add(trigger, 600)),
+				),
+			),
+		],
+		unsat,
+	);
+	await check(
+		"Successful individually sub-budget serial jobs can miss the path deadline",
+		[
+			eq(setup, 0),
+			eq(shardA, 360),
+			eq(shardB, 360),
+			eq(handoff, 0),
+			lt(shardA, 600),
+			lt(shardB, 600),
+			ge(sum([setup, shardA, shardB, handoff]), 600),
+		],
+		sat,
+	);
+
 	const workers = [0, 1, 2, 3];
 	function assignments(prefix: string, jobs: readonly number[]) {
 		const selected = jobs.map((duration, index) => ({
@@ -181,6 +225,103 @@ export default async function proof(): Promise<void> {
 		"The recorded workspace shards admit a 1276-second four-worker schedule",
 		[...workspace.bounds, ...workspace.loads.map((load) => le(load, 1276))],
 		sat,
+	);
+
+	const latest = assignments("latest_workspace", [
+		294, 333, 290, 488, 477, 479, 345, 298,
+	]);
+	await check(
+		"PR 3637 fixed shards cannot finish within 777 seconds on four workers",
+		[...latest.bounds, ...latest.loads.map((load) => le(load, 777))],
+		unsat,
+	);
+	await check(
+		"PR 3637 fixed shards fit in 778 seconds on four workers",
+		[...latest.bounds, ...latest.loads.map((load) => le(load, 778))],
+		sat,
+	);
+	await check(
+		"Unlimited workers cannot finish the PR 3637 fixed shards and build in five minutes",
+		[ge(wall, 36 + 488), le(wall, 300)],
+		unsat,
+	);
+
+	const setupMs = 20_000 + 9_000 + 38_000;
+	await check(
+		"PR 3741 cannot reach 30x with recorded checkout, preflight and install",
+		[ge(wall, setupMs), le(mul(wall, 30), 1_182_000)],
+		unsat,
+	);
+
+	const exported = Bool("exported");
+	const trackedDirect = Bool("tracked_direct");
+	const changedTest = Bool("changed_test");
+	const readsInput = Bool("reads_input");
+	const configReads = Bool("config_reads");
+	const unclassified = And(Not(trackedDirect), Not(exported));
+	const wholePackage = Or(exported, unclassified, configReads);
+	const selectedTest = Or(wholePackage, changedTest, readsInput);
+	await check(
+		"Narrowing a tracked test input cannot omit the changed test or a reader",
+		[Or(changedTest, readsInput, configReads), Not(selectedTest)],
+		unsat,
+	);
+	await check(
+		"A possible export change or unknown input keeps downstream fanout",
+		[Or(exported, Not(trackedDirect)), Not(wholePackage)],
+		unsat,
+	);
+	await check(
+		"The scope mutation that ignores readers can drop a required test",
+		[
+			trackedDirect,
+			Not(exported),
+			Not(changedTest),
+			readsInput,
+			Not(configReads),
+			Not(Or(wholePackage, changedTest)),
+		],
+		sat,
+	);
+
+	const promotion = Bool("promotion");
+	const rootConfig = Bool("root_config");
+	const productRoot = Bool("product_root");
+	const manualFixture = Bool("manual_fixture");
+	const rootChanged = Or(productRoot, manualFixture);
+	const rootTypecheck = Or(rootChanged, rootConfig);
+	const runRootTests = And(
+		rootTypecheck,
+		Or(Not(promotion), rootConfig, productRoot),
+	);
+	await check(
+		"A manual harness fixture still typechecks in promotion",
+		[promotion, manualFixture, Not(rootTypecheck)],
+		unsat,
+	);
+	await check(
+		"Root runtime or tooling changes keep the root test suite",
+		[Or(productRoot, rootConfig), Not(runRootTests)],
+		unsat,
+	);
+	await check(
+		"Local validation can still run root tests after a manual fixture change",
+		[Not(promotion), manualFixture, Not(runRootTests)],
+		unsat,
+	);
+
+	const prerequisiteSeconds = Int("prerequisite_seconds");
+	const subsetSeconds = Int("subset_seconds");
+	const onePass = add(prerequisiteSeconds, subsetSeconds);
+	const twoPasses = add(mul(2, prerequisiteSeconds), subsetSeconds);
+	await check(
+		"The single prerequisite pass saves its repeated duration on a serial subset plan",
+		[
+			ge(prerequisiteSeconds, 0),
+			ge(subsetSeconds, 0),
+			ne(sub(twoPasses, onePass), prerequisiteSeconds),
+		],
+		unsat,
 	);
 
 	const imageCount = Int("image_count");
@@ -314,6 +455,52 @@ export default async function proof(): Promise<void> {
 	await check(
 		"Removing the two redundant Pages windows puts both jobs below the projected image path",
 		[797 + 722 - 600 >= projectedImagePath],
+		unsat,
+	);
+
+	const eligiblePushes = Int("eligible_pushes");
+	const configuredWindows = Int("configured_windows");
+	const qualifiedWindows = Int("qualified_windows");
+	const cadence = [
+		ge(eligiblePushes, 0),
+		ge(configuredWindows, 0),
+		ge(qualifiedWindows, 0),
+		le(qualifiedWindows, configuredWindows),
+	];
+	await check(
+		"An automatic release can be admitted at most once per qualified daily window",
+		[...cadence, gt(qualifiedWindows, configuredWindows)],
+		unsat,
+	);
+	await check(
+		"Daily batching reduces admission when eligible pushes exceed release windows",
+		[
+			...cadence,
+			gt(eligiblePushes, configuredWindows),
+			ge(qualifiedWindows, eligiblePushes),
+		],
+		unsat,
+	);
+
+	const manualLane = Int("manual_lane");
+	const plannerBefore = Int("planner_before");
+	const plannerAfter = Int("planner_after");
+	const replacementScan = Int("replacement_scan");
+	const mergeBefore = sum([sharedSetup, kept, manualLane, plannerBefore]);
+	const mergeAfter = sum([sharedSetup, kept, plannerAfter, replacementScan]);
+	await check(
+		"The merge path is shorter exactly when avoided serial work exceeds new work",
+		[
+			sameWork,
+			ge(manualLane, 0),
+			ge(plannerBefore, 0),
+			ge(plannerAfter, 0),
+			ge(replacementScan, 0),
+			ne(
+				lt(mergeAfter, mergeBefore),
+				gt(add(manualLane, plannerBefore), add(plannerAfter, replacementScan)),
+			),
+		],
 		unsat,
 	);
 }

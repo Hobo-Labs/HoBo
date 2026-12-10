@@ -73,8 +73,8 @@ same-repository PR validation. On merge groups it looks up that record using the
 resolver and policy from the common ancestor of the queue base and `origin/main`.
 The lookup also finds per-lane checkpoints attached to successful runs. It
 skips receipts for other checkout trees and can use an older matching receipt
-for the same PR head. The gate plans against the merge-group base and can reuse scripts, workspace,
-state-machine and release-integration lanes individually when all planned shards
+for the same PR head. The gate plans against the merge-group base and can reuse scripts, workspace and
+release-integration lanes individually when all planned shards
 passed in the PR run. Reuse requires an identical tested tree and base tree, a
 base in the merge group's history, a matching hosted runner image and Node
 version, and workflow and CI code matching the trusted base. For a whole-workspace
@@ -107,12 +107,7 @@ Fabric job. A missing list falls back to the lane's normal scope check.
 The install-free workspace planner expects a nonempty Turbo test graph for a
 repository-wide run. An empty or undiscovered graph fails planning.
 
-Fabric runs state-machine verification once per gate and dispatches individual
-skills to its worker pool. The runner starts longer skills first using
-`scripts/checks/formal-skill-seconds.tsv`, seeded with the measured durations
-from hosted merge-group run `48107154843`. The runner test synchronizes the first two fake skills before checking dispatch order, so process startup delays do not change the result. Skill selection, shard membership,
-and the report order remain independent of these estimates. Reusable bucket
-callers retain separate shards.
+State-machine verification runs on demand through the Fabric input or locally.
 Fabric runs one workspace build for the test dependencies of all selected
 shards. One graph and one partition supply every shard in a batch. After the
 shared build succeeds, the shards run concurrently with separate
@@ -123,28 +118,31 @@ The shared build uses the normal Turbo task cache. The parallel test commands
 use `--only` to consume that build directly. They obtain reuse through
 verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
 
-The release integration lane runs the `release-candidate` and
-`development-ceremony` Vitest projects on affected pull requests and merge
-groups. The release workflow checks out the exact release revision and requires
-the `release-candidate` project before publishing npm packages or OCI images.
-That project covers fleet delivery, deployment examples and the Vercel deploy
-provider. The simulated owner and provider schedules stay in development CI.
-Both jobs run Vitest directly after their Turbo build, so the package script's
-local `pretest` hook does not start a second build. When the dedicated config or
-its suite list changes, the local test selector runs that config and any other
-tests that import the changed inputs.
-The scripts-test lane covers the release-version and toolchain fixtures. The
-main train still prepares the pinned versioning toolchain and computes the
-release version of the selected revision before publication.
+The release integration lane runs the `release-candidate` Vitest project on
+affected pull requests and merge groups. The release workflow verifies the
+same product behavior against the exact production candidate revision.
+The `development-ceremony` project is available on demand. Both automatic
+jobs run Vitest directly after their Turbo build.
+
+Consolidated validation and its retry request GitHub-hosted Ubuntu through
+RelayRunner. The live release checks require disk space for their candidates.
+Changed-file Oxlint runs in sequential groups of at most eight files.
+
+PR and merge-group validation stop starting lanes after the first failed lane.
+Already running lanes finish. The failure reaches the required-check reporter.
+Manual runs collect results from every requested lane.
 
 The required-check reporter starts all five requests concurrently and waits
 for every response. A failed request fails the reporter, even if validation
 passed. Failed validation publishes failure for every required name.
 
-The live release-contract shard verifies and installs its host dependencies once
-before building its candidates. It builds and verifies the SDK candidate once for
-the CLI and MCP images it checks together. Both live contracts still run, and
-the shard removes the SDK candidate on exit.
+Integration runs changed shell lint and scoped npm staging in `release-contract`.
+The scripts lane checks the OCI manifest, Dockerfiles and image defaults. During
+promotion the release matrix, CLI and MCP jobs inspect the actual image at the
+release revision before exporting its layout. Publication requires all three
+producers to succeed. Manual lane `release-oci-live` exercises the whole image
+chain locally on a runner. The pricing train builds, packs and consumer-installs
+the tarball before publication. Select `pricing-release` for a packaging rehearsal.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
@@ -405,11 +403,7 @@ and structured GitHub Pages refusal detail on `::error::` lines instead of
 `blocked (none)`. The `Record and promote the Pages candidate` step of `release-hobo.yml`,
 and the stable job's `Promote the Pages stable channel` step, pass
 `GITHUB_TOKEN: ${{ github.token }}` so Pages realize uses the job-scoped
-token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
-packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
-`scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts can load release diagnostics from the compiled `@hobo/cd-release` package
-and compare the broker and core delivery policies using the built broker package.
+token with `contents: write`, not `secrets.GITHUB_TOKEN`.
 The
 main-gate **Verify agent plugin attestation** step passes the job
 `GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
@@ -454,8 +448,8 @@ and passes `station.wit` inline as `witWorld` to `componentize-js` before compon
 logs `componentize-js` / `preview2-shim` resolution, `TMPDIR`, `/tmp` mount metadata, runner identity,
 and container hints on the release path. Host `readFile` on sandbox `station.wit` passing while
 componentize fails indicates a **host vs WASI/preview2-shim view mismatch** (not only sparse checkout:
-#2995–#2997 still materialize and byte-compare before componentize). PR job
-`release-pages-browser-wit-smoke` on the **`hobo`** runner runs
+#2995–#2997 still materialize and byte-compare before componentize). Manual lane
+`release-pages-browser-wit-smoke` runs
 [`build-release-browser-wit-on-runner.mts`](../release/build-release-browser-wit-on-runner.mts) — the same
 `examples:runtime` script Pages publish runs (the site's `astro build` runs it from an
 `astro:build:start` hook, sharing the examples catalog with page generation), without pushing gh-pages.
@@ -649,3 +643,5 @@ Routing tests that model a fleet must supply an explicit runner list (`{ total_c
 `scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`. `scripts/test/job-matcher.property.test.ts` checks `starvedWithCapacity` on all 252 combinations of free slots -2 to 4, eligible jobs 0 to 5 and ticks 0 to 5.
 
 `scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. `fleet-probe.yml` sends Blacksmith and Depot a no-op job every six hours so a dead provider leaves evidence without spending the included minutes every five minutes.
+
+Selected tests clear `NODE_OPTIONS` before starting child processes. When Node must use the environment proxy, set `NODE_USE_ENV_PROXY=1`; Turbo passes this opt-in and the proxy variables through to test tasks.

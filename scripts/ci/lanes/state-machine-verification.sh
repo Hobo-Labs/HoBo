@@ -18,7 +18,7 @@ HOBO_Z3="$(mise which z3)"
 export HOBO_Z3
 "$HOBO_Z3" --version
 
-pnpm exec turbo run build --filter=@hobo/cli --filter=@hobo/economics-dispatcher \
+pnpm exec turbo run build --filter=@hobo/economics-dispatcher \
 	--filter=@hobo/ci-core --filter=@hobo/cd-core --filter=@hobo/identity-core \
 	--filter=@hobo/data-eventstore-sqlite --filter=@hobo/runtime-core \
 	--concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}" --output-logs=new-only

@@ -29,7 +29,7 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 		"No Rivet namespace mapper was supplied. Its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
 	websocket:
 		"Rivet WebSocket is available, but HoBo websocket lifecycle, sending, broadcast and subscription are not bound.",
-	job: "HoBo job submission and completion are not bound to Rivet.",
+	job: "No verified Rivet job mapper was supplied; job completion is not reported.",
 	external:
 		"External connection metadata, authorization and runtime binding are not mapped for Rivet.",
 	container:

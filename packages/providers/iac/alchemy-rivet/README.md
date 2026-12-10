@@ -7,6 +7,13 @@ external consumers use the corresponding public names after a release is publish
 This package composes the Alchemy IaC adapter with the Rivet runtime. It
 contains no independent actor implementation or persistent service.
 
+`createRivetSchedulerMapper` maps a standalone schedule declaration to an
+attested Rivet durable actor. The host binds the scheduler client and reconciles
+uncertain registrations before retrying. Recurring intervals must be at least
+five seconds; explicit start times, jitter and cron are unsupported. Include
+actor execution and storage in the pricing model: individual scheduling calls
+do not perform budget admission.
+
 The mapper follows parse, don't validate: `bindRivetDurableTopicSource`
 captures a source fence and returns the checked `RivetStandaloneSource` as a
 parsed domain type after authenticating the runtime's locally branded actor,
@@ -111,6 +118,8 @@ The application factory also receives the scoped `hobo:keyvalue/store@0.1.0`
 async WIT host as its second argument. The shared messaging composition exposes
 the same interface as `kv.wit("settings")`. A component runtime must connect
 that host through an async-capable execution path.
+The live Rivet composition test also runs a verified component with key-value,
+bucket, queue and topic hosts together against the mapped actor resources.
 
 The supplied `host` owns source, transport, storage, pool and authorization
 attestations. The scoped store enforces the declared operations and reports
@@ -207,6 +216,11 @@ const topicLog = rivetDurableTopicResource({
   verifySource: (claim) => host.verifyTopicSourceAndExclusivePool(claim),
 });
 ```
+
+Pass the binding returned by the topic factory directly to the resource. TypeScript
+rejects object spreads for both retained logs and buses. At runtime the host checks
+the original registered object and the source fence. The claim sent to Alchemy
+is checked against the generated protobuf fields, and CUE vets its data fixtures.
 
 The actor's captured `semanticDigest` must equal the source fence's
 `environmentDigest`, which appears in the authorized Alchemy plan. Equality
@@ -661,6 +675,20 @@ Topics are optional as well;
 the topic bus actor is still part of this composition and must be included in
 host attestation and pricing even when no topic is declared. Its scope and
 metadata authorities must remain valid for application startup.
+
+## Rivet job submissions
+
+`createRivetJobMapper` maps a HoBo job declaration to an Alchemy
+`Rivet.DurableObject` using a verified actor and source. The mapper supports
+`submit`; it does not report job completion or bind standalone clients to an
+application. `createRivetHttpJobApplication` and `createRivetHttpJobMappers`
+bind a job to a verified HTTP actor and its declared dependency.
+
+A submission with an unknown outcome may have been accepted. Reconcile the
+receipt before retrying. Native delivery may execute a handler more than once,
+so the handler must tolerate repeated execution. A supplied pricing model must
+cover the actor, execution, and storage; individual job submissions do not run
+budget admission.
 
 ## Rivet mappings, actor runtimes and hosts
 
