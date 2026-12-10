@@ -292,6 +292,106 @@ describe("the CD function's HTTP entry", () => {
 		expect(handled).toBe(0);
 	});
 
+	it("renders pipeline topology from the existing operator projection", async () => {
+		const paths: string[] = [];
+		const host: CdHost = {
+			handle: async (request: { path: string }) => {
+				paths.push(request.path);
+				return {
+					status: 200,
+					headers: {},
+					body: new TextEncoder().encode(
+						JSON.stringify({
+							ok: true,
+							value: {
+								pipeline: { name: "shop" },
+								nodes: [
+									{
+										name: "preview <eu>",
+										edges: { fromSources: ["checkout"], fromNodes: [] },
+										camps: [
+											{
+												campId: "shop/preview",
+												freightId: "freight-19",
+												setId: "set-42",
+											},
+										],
+									},
+									{
+										name: "production",
+										edges: { fromSources: [], fromNodes: ["preview <eu>"] },
+										camps: [],
+									},
+								],
+							},
+						}),
+					),
+				};
+			},
+		} as never;
+		const origin = await serve(
+			createCdHttpEntry(async () => host, { operatorReads: "allow" }),
+		);
+		const empty = await fetch(`${origin}/v1/cd/dashboard`);
+		expect(empty.status).toBe(200);
+		expect(await empty.text()).toContain('name="pipeline"');
+		expect(paths).toEqual([]);
+		const result = await fetch(`${origin}/v1/cd/dashboard?pipeline=shop`);
+		expect(result.status).toBe(200);
+		expect(result.headers.get("cache-control")).toBe("no-store");
+		expect(result.headers.get("content-security-policy")).toContain(
+			"frame-ancestors 'none'",
+		);
+		const html = await result.text();
+		for (const value of [
+			"<h1>Deployment topology</h1>",
+			"<h2>shop</h2>",
+			"Source: checkout",
+			'Stage: <a href="#stage-0">preview &lt;eu&gt;</a>',
+			"shop/preview",
+			"freight-19",
+			"set-42",
+			"No Camps assigned.",
+		])
+			expect(html).toContain(value);
+		expect(html).not.toContain("<eu>");
+		expect(paths).toEqual(["/v1/cd/pipelines/shop"]);
+	});
+
+	it("does not expose the dashboard through the default public mount", async () => {
+		const host: CdHost = {
+			handle: async () => {
+				throw new Error("operator projection must not be read");
+			},
+		} as never;
+		const origin = await serve(createCdHttpEntry(async () => host));
+		const result = await fetch(`${origin}/v1/cd/dashboard?pipeline=shop`);
+		expect(result.status).toBe(401);
+		expect(await result.json()).toMatchObject({
+			code: "cd-operator-read-denied",
+		});
+	});
+
+	it("renders a safe retry state when the topology projection is unavailable", async () => {
+		const host: CdHost = {
+			handle: async () => ({
+				status: 503,
+				headers: {},
+				body: new TextEncoder().encode("internal projection detail"),
+			}),
+		} as never;
+		const origin = await serve(
+			createCdHttpEntry(async () => host, { operatorReads: "allow" }),
+		);
+		const response = await fetch(`${origin}/v1/cd/dashboard?pipeline=shop`);
+		expect(response.status).toBe(503);
+		const html = await response.text();
+		expect(html).toContain(
+			"Pipeline data is unavailable. Try again in a moment.",
+		);
+		expect(html).not.toContain("internal projection detail");
+	});
+
 	it("denies requests the read parser refuses", async () => {
 		let handled = 0;
 		const host: CdHost = {

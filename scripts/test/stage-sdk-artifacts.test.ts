@@ -96,7 +96,7 @@ describe("stage-sdk-artifacts", () => {
 		}
 	});
 
-	it("keeps private Yard inventories and hosting adapters out of published dependencies", () => {
+	it("keeps the station and connectivity contracts independent of cloud providers", () => {
 		const map = loadNpmScopeMap();
 		const stage = (name: string) =>
 			prepareSdkPackageManifest(
@@ -137,7 +137,11 @@ describe("stage-sdk-artifacts", () => {
 			expect(connectivity.dependencies).not.toHaveProperty(
 				`@hobo/cloud-${provider}`,
 			);
-			expect(map.packages[`@hobo/cloud-${provider}`]).toBeUndefined();
+			if (provider === "aws" || provider === "cloudflare")
+				expect(map.packages[`@hobo/cloud-${provider}`]).toBe(
+					`@hobo-labs/cloud-${provider}`,
+				);
+			else expect(map.packages[`@hobo/cloud-${provider}`]).toBeUndefined();
 		}
 		expect(connectivity).toHaveProperty(
 			["imports", "#cloud-netlify/traffic-routing", "default"],
@@ -311,6 +315,43 @@ describe("stage-sdk-artifacts", () => {
 					);
 					expect(staged.dependencies?.[dependency]).toBeUndefined();
 				}
+		}
+	});
+
+	it("stages cloud Yard SDK packages and their workspace dependencies", () => {
+		const root = join(import.meta.dirname, "..", "..");
+		const map = loadNpmScopeMap();
+		const names: readonly string[] = SDK_PACKAGES;
+		for (const directory of [
+			"packages/core/camps",
+			"packages/core/yards",
+			"packages/providers/data/object-r2",
+			"packages/providers/cloud/aws",
+			"packages/providers/cloud/cloudflare",
+			"packages/providers/cloud/aws-yard",
+			"packages/providers/cloud/cloudflare-yard",
+		]) {
+			const manifest = JSON.parse(
+				readFileSync(join(root, directory, "package.json"), "utf8"),
+			);
+			const index = names.indexOf(manifest.name);
+			expect(index).toBeGreaterThanOrEqual(0);
+			expect(manifest.private).not.toBe(true);
+			expect(manifest.files).toContain("LICENSE");
+			expect(readFileSync(join(root, directory, "LICENSE"), "utf8")).toContain(
+				"MIT License",
+			);
+			const staged = prepareSdkPackageManifest(manifest, map, "1.0.0");
+			expect(staged.name).toBe(map.packages[manifest.name]);
+			for (const dependency of Object.keys(manifest.dependencies ?? {})) {
+				if (!dependency.startsWith("@hobo/")) continue;
+				expect(names.indexOf(dependency)).toBeGreaterThanOrEqual(0);
+				expect(names.indexOf(dependency)).toBeLessThan(index);
+				expect(staged.dependencies?.[map.packages[dependency] ?? ""]).toBe(
+					"1.0.0",
+				);
+				expect(staged.dependencies?.[dependency]).toBeUndefined();
+			}
 		}
 	});
 

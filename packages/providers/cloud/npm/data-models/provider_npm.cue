@@ -1,4 +1,3 @@
-
 package provider_npm
 
 import "strings"

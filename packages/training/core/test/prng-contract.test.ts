@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createSeededPrng } from "../src/index.js";
+import { createSeededPrng, positiveSafeInteger } from "../src/index.js";
 
 it("rejects seeds outside the unsigned 32-bit integer contract", () => {
 	for (const seed of [
@@ -18,9 +18,7 @@ it("rejects seeds outside the unsigned 32-bit integer contract", () => {
 	}
 });
 
-it("rejects invalid bounds without consuming the stream", () => {
-	const actual = createSeededPrng(42);
-	const reference = createSeededPrng(42);
+it("admits only positive safe-integer bounds", () => {
 	for (const bound of [
 		Number.NaN,
 		Infinity,
@@ -31,10 +29,10 @@ it("rejects invalid bounds without consuming the stream", () => {
 		1.5,
 		Number.MAX_SAFE_INTEGER + 1,
 	]) {
-		expect(() => actual.nextInt(bound)).toThrow(/bound/);
+		expect(() => positiveSafeInteger(bound)).toThrow(/bound/);
 	}
-	for (let index = 0; index < 16; index++)
-		expect(actual.next()).toBe(reference.next());
+	for (const bound of [1, 2, Number.MAX_SAFE_INTEGER])
+		expect(positiveSafeInteger(bound)).toBe(bound);
 });
 
 it("replays generated seeds and bounds while keeping draws in range", () => {
@@ -43,7 +41,9 @@ it("replays generated seeds and bounds while keeping draws in range", () => {
 		seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
 		return seed;
 	};
-	const bounds = [1, 2, 3, 65537, 2 ** 32, Number.MAX_SAFE_INTEGER];
+	const bounds = [1, 2, 3, 65537, 2 ** 32, Number.MAX_SAFE_INTEGER].map(
+		positiveSafeInteger,
+	);
 	for (let trial = 0; trial < 100; trial++) {
 		const caseSeed = nextSeed();
 		const actual = createSeededPrng(caseSeed);

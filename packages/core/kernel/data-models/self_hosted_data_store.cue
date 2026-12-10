@@ -31,10 +31,10 @@ package core
 }
 
 #RegisteredHostFormRecord: {
-	product_id?:       string & !=""
-	resource_class?:   string & !=""
-	provider_service:  string & !=""
-	form:              "vm" | "container"
+	product_id?:      string & !=""
+	resource_class?:  string & !=""
+	provider_service: string & !=""
+	form:             "vm" | "container"
 	form_sources: [#HostFormSourceRecord, ...#HostFormSourceRecord]
 	volume_product_id?: string & !=""
 	facets: [...#RegisteredHostFacetClaimRecord]
