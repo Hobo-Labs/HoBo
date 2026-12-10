@@ -27,6 +27,8 @@ The team-provider example implements an SDK Resource with `Provider.succeed`, ma
 
 `@hobo/yards/catalog` parses product bindings, region constraints, Camps and other provider inventory. A provider with an existing catalog can pass it to `configureYard(catalog, { mappings, providers })`. Serialized inventory carries the provider and product identifiers used in receipts. A Station needs the provider module’s configured Yard to deploy.
 
+Provider Yard mappings may return a binding without a primary resource when no new resource is created. The mapping still reports its bound dependencies and returns an empty resource list.
+
 `yardToContract` projects inventory to the topology wire format. `seedLocalhostYard` derives local inventory from capability observations. The catalog parser validates profile names, canonicalizes bindings and rejects duplicates or embedded credentials. [Yard binding contract](contracts/pacts/yard-binding-rows.pact.json)
 
 ## Validate stage names

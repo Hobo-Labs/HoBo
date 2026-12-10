@@ -156,6 +156,9 @@ for (const selection of [[], focused]) {
 }
 const fixture = mkdtempSync(join(tmpdir(), "hobo-planned-skills-"));
 try {
+	writeFileSync(join(fixture, "python3"), "#!/usr/bin/env sh\nexit 0\n", {
+		mode: 0o755,
+	});
 	writeFileSync(
 		join(fixture, "z3"),
 		"#!/usr/bin/env sh\nprintf '%s\\n' 'Z3 version 4.15.4'\n",

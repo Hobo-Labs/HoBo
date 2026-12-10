@@ -20,7 +20,7 @@ export function createProbe(
 	digest: string,
 ) {
 	const definition = bindle("r2-app", (b) => {
-		const assets = b.bucket().allow("read");
+		const assets = b.bucket().allow("read", "write");
 		const web = b
 			.web((context) => async () => {
 				const scope = cloudflareBindings(context).bucketComponentScope(

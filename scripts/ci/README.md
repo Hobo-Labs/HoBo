@@ -337,6 +337,11 @@ batch ran (15), not the jobs this one will run.
 
 ## Merge queue reaper
 
+The merge queue allows 45 minutes for required checks. HoBo CI Fabric's
+merge-group validation job is limited to 40 minutes, leaving five minutes for
+reporting before that deadline; pull-request validation retains its separate
+90-minute limit. Keep the job limit and queue configuration aligned.
+
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub
 deletes its `gh-readonly-queue/...` branch but leaves that entry's
 `merge_group` runs queued. Their jobs keep their place in the fleet's queue,

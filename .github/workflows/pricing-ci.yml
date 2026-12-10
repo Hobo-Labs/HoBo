@@ -178,9 +178,11 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-composition.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-ownership.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
@@ -195,6 +197,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-scope.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-startup.mts
+          node --experimental-strip-types packages/runtime/core/model/check-messaging-scope-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-storage-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-bucket-objects.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts

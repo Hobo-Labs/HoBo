@@ -13,6 +13,17 @@ try {
 			CheckSubset: "WorkCannotGrow",
 			KeepGate: "Sound",
 			UniqueShard: "ExactOnce",
+			RequireKnownDiff: "Sound",
+		},
+		ColdMergeGate: {
+			RequireIdentity: "TrustedScope",
+			HonorCache: "UsesCache",
+			RequireBuild: "CheckedGeneratedFiles",
+			RequireToolchain: "VersionToolReady",
+			RequireContracts: "ContractBarrier",
+			RequireActionLock: "ActionLockBarrier",
+			RequirePlugin: "PluginBarrier",
+			EnforceDeadline: "TimeBudget",
 		},
 		CacheReuse: {
 			VerifyIdentity: "NoUnsafeReuse",
