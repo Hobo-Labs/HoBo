@@ -159,7 +159,9 @@ describe.each([
 			expect((await running).status).toBe("cancelled");
 			await writeFile(join(stepWorkspace, "release"), "");
 			await new Promise<void>((resolve) => setTimeout(resolve, 1100));
-			await expect(readFile(join(stepWorkspace, "forbidden"))).rejects.toThrow();
+			await expect(
+				readFile(join(stepWorkspace, "forbidden")),
+			).rejects.toThrow();
 		} finally {
 			controller.abort();
 			await running.catch(() => undefined);
