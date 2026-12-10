@@ -95,15 +95,34 @@ package hobo
 	rejectedCandidates: [...#RejectedCandidate]
 	tie:          bool
 	catalogContentHash: string & !=""
-	objective:    #CloudPlanObjective
-	region?:      string
-	rationale:    string
+	objective:          #CloudPlanObjective
+	region?:            string
+	rationale:          string
+	financialRouting:   #FinancialRoutingDisclosure
 	// ADR-0157 Yard binding authority. Absent means no Yard constrained the
 	// decision, never "any product will do".
 	productId?: string & !=""
 	appliedRows?: [...string & !=""]
 	realizationParameters?: {[!~#CloudCredentialKeyPattern]: string}
 	nonPortableRows?: [...string & !=""]
+}
+
+#FinancialRoutingDisclosure: {
+	budgetEvaluation!:  "eligibility-checked" | "not-evaluated"
+	budgetReservation!: "not-created"
+	pricingSource!:     "hosting-quote" | "catalog"
+	rankingOrder!: ["specificity", "priority", "price", "definition-id"]
+	unpricedCandidates!: [...string & !=""]
+	unparseableCandidates!: [...string & !=""]
+	costOptimumClaimed!: false
+	if pricingSource == "hosting-quote" {
+		if budgetEvaluation != "eligibility-checked" {_|_}
+		if len(unpricedCandidates) != 0 {_|_}
+		if len(unparseableCandidates) != 0 {_|_}
+	}
+	if pricingSource == "catalog" {
+		if budgetEvaluation != "not-evaluated" {_|_}
+	}
 }
 
 #ResourcePlan: {

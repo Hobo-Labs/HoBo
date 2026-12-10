@@ -20,7 +20,15 @@ it("preserves Cloudflare HTTP handler behavior in workerd", async () => {
 	const modules = names.map((name) => ({
 		type: "ESModule" as const,
 		path: `${name}.js`,
-		contents: workerModuleSource(name),
+		contents: workerModuleSource(name)
+			.replaceAll(
+				'"@hobo/runtime-core/bindle-bucket-host"',
+				'"./bindle-bucket-host.js"',
+			)
+			.replaceAll(
+				'"@hobo/runtime-core/bindle-kv-host"',
+				'"./bindle-kv-host.js"',
+			),
 	}));
 	const entry = `
 import { bindleCloudflareWorker } from './cloudflare-runtime.js';
@@ -59,6 +67,18 @@ export default { async fetch() {
 		compatibilityDate: "2026-01-01",
 		modules: [
 			{ type: "ESModule", path: "app.js", contents: entry },
+			{
+				type: "ESModule",
+				path: "bindle-bucket-host.js",
+				contents:
+					"export function createBindleBucketScopeFromWit() { throw Error('unused'); }",
+			},
+			{
+				type: "ESModule",
+				path: "bindle-kv-host.js",
+				contents:
+					"export function createBindleKvScopeFromWit() { throw Error('unused'); }",
+			},
 			{
 				type: "ESModule",
 				path: "cloudflare-kv-wit.js",

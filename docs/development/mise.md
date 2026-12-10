@@ -129,6 +129,10 @@ Self-hosted **`runs-on: hobo`** jobs use a container built from this repo’s **
 
 Preflight: `node --no-warnings scripts/ci/runner-preflight.mts` (Node 24 native TS; no `pnpm install` / tsx required before CI steps). Runner contract probes invoke every tool with `mise exec -- <tool> …` from the repo root rather than executing mise shims directly; `cue`, `go`, `betterleaks` and `syft` answer `version` instead of `--version`. `build.sh` also verifies `mise exec -- shellcheck --version` before the OCI build. Release sparse checkouts include `.mise/locks` so backend sidecars such as turbo's aube lock remain available. After `mise.lock` changes, rebuild `hobo-ci-worker:local` on the box so the OCI layer ships new tools. Fallback monolithic Dockerfile: [`deploy/ci-runner/README.md`](../../packages/providers/ci/gh-actions/deploy/ci-runner/README.md).
 
+## Cursor Cloud bot babysit bootstrap
+
+When the environment mount exposes `/cursor/stores/bot/t3-babysit/bootstrap.sh`, [`.cursor/install.sh`](../../.cursor/install.sh) runs it with `--install-only` after `pnpm run install:check`. That restores Grok/Muse/OpenCode auth, T3 babysit scripts, and (when present) `~/.cursor/sdk/auth.json` for the **grok-build** provider without starting the babysit daemon in the image build.
+
 ## Tasks vs package.json scripts
 
 `[tasks]` in `mise.toml` delegate to existing npm scripts so muscle memory stays (`pnpm run test:unit`). Prefer adding behavior once in `package.json` and wrapping with `mise run` for discoverability (`mise tasks`).

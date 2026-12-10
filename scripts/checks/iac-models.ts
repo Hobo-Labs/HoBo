@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -7,28 +6,22 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertTlcExited, runBoundedTlc } from "../lib/bounded-tlc.ts";
+import {
+	assertModelCheckExited,
+	runBoundedModelCheck,
+} from "../lib/model-check.mts";
 
-const configuredJar = process.env.HOBO_TLA_TOOLS;
-const expected =
-	"936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
-if (!configuredJar) throw new Error("Set HOBO_TLA_TOOLS to tla2tools 1.7.4");
-const jar = resolve(configuredJar);
-const actual = createHash("sha256").update(readFileSync(jar)).digest("hex");
-if (actual !== expected)
-	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const modelDirectory = join(root, "packages/economics/pricing/model");
 const scratch = mkdtempSync(join(tmpdir(), "hobo-iac-models-"));
 
 function check(name: string, directory: string, stateDirectory: string) {
-	const result = runBoundedTlc(
-		jar,
+	const result = runBoundedModelCheck(
 		[
 			"-workers",
-			"2",
+			"1",
 			"-metadir",
 			stateDirectory,
 			"-config",
@@ -37,7 +30,7 @@ function check(name: string, directory: string, stateDirectory: string) {
 		],
 		directory,
 	);
-	assertTlcExited(result);
+	assertModelCheckExited(result);
 	return result;
 }
 
@@ -792,11 +785,10 @@ try {
 		mkdirSync(isolated);
 		writeFileSync(join(isolated, "IacGrant.tla"), source);
 		writeFileSync(join(isolated, "IacGrant.cfg"), config);
-		const result = runBoundedTlc(
-			jar,
+		const result = runBoundedModelCheck(
 			[
 				"-workers",
-				"2",
+				"1",
 				"-metadir",
 				join(isolated, "states"),
 				"-config",
@@ -805,7 +797,7 @@ try {
 			],
 			isolated,
 		);
-		assertTlcExited(result);
+		assertModelCheckExited(result);
 		if (
 			result.status === 0 ||
 			!result.stdout.includes(`Invariant ${invariant} is violated`)
@@ -907,11 +899,10 @@ try {
 	mkdirSync(concurrencyDirectory);
 	writeFileSync(join(concurrencyDirectory, "IacGrant.tla"), grantSource);
 	writeFileSync(join(concurrencyDirectory, "IacGrant.cfg"), concurrencyConfig);
-	const concurrent = runBoundedTlc(
-		jar,
+	const concurrent = runBoundedModelCheck(
 		[
 			"-workers",
-			"2",
+			"1",
 			"-metadir",
 			join(concurrencyDirectory, "states"),
 			"-config",
@@ -920,7 +911,7 @@ try {
 		],
 		concurrencyDirectory,
 	);
-	assertTlcExited(concurrent);
+	assertModelCheckExited(concurrent);
 	process.stdout.write(concurrent.stdout);
 	process.stderr.write(concurrent.stderr);
 	if (concurrent.status !== 0)

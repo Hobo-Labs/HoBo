@@ -15,6 +15,7 @@ type Project = {
 		include?: string[];
 		exclude?: string[];
 		isolate?: boolean;
+		globalSetup?: unknown[];
 	};
 };
 type VitestConfig = {
@@ -77,12 +78,16 @@ describe("the slow integration lane split", () => {
 		);
 	});
 
-	it("keeps the lane on the root config's setup files", async () => {
+	it("keeps isolated homes and SQLite without downloading Wasmtime for the offline candidate", async () => {
 		const [lane, root] = await Promise.all([
 			loadConfig("../vitest.release-integration.config.ts"),
 			loadConfig("../../../vitest.config.ts"),
 		]);
-		expect(lane.test?.globalSetup).toEqual(root.test?.globalSetup);
+		expect(lane.test?.globalSetup).toEqual(root.test?.globalSetup?.slice(0, 1));
+		expect(lane.test?.globalSetup?.[0]).toMatch(/hobo-test-homes\.ts$/u);
+		expect(projectsOf(lane, "development-ceremony").globalSetup).toEqual(
+			root.test?.globalSetup?.slice(1),
+		);
 		expect(lane.test?.setupFiles).toEqual(root.test?.setupFiles);
 	});
 });

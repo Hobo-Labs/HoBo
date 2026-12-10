@@ -20,6 +20,14 @@ runtimes and the Rivet CD, CI and identity hosts live in
 [`@hobo/iac-alchemy-rivet`](../alchemy-rivet/README.md), which owns the
 `@alchemy.run/rivet` and `rivetkit` dependencies.
 Install the peers for the targets your application uses.
+
+With Alchemy beta.87's AWS or Cloudflare packages, TypeScript consumers using
+`moduleResolution: "NodeNext"` need `skipLibCheck: true`: those packages'
+published declarations reference unavailable source files or cloud ambient
+types. This skips checking declaration files from dependencies; your own source
+is still typechecked. The staged SDK acceptance test checks a consumer under
+this configuration.
+
 Provider packages share three helper entry points. `@hobo/iac-alchemy/adapter-support`
 serves deploy-time mappers. `@hobo/iac-alchemy/node-runtime-boundary` serves code that
 runs in a Node runtime, such as AWS Lambda handlers, and imports only `node:util`.
@@ -47,8 +55,8 @@ abstraction covers one resource, two
 permission choices and two ownership incarnations. It checks three grant
 epochs with one request for A→B→A and, separately, two epochs with two
 concurrent requests for draining; it makes no liveness claim. From the
-repository root, run the pinned model runner with `HOBO_TLA_TOOLS` set to the
-path of the `tla2tools-1.7.4.jar` file:
+repository root, run the model runner, which checks the models with tla-next
+through `scripts/lib/model-check.mts` and needs no JVM:
 
 ```sh
 node --experimental-strip-types scripts/checks/iac-models.ts
@@ -149,6 +157,66 @@ mapping declarations are not a conformance proof.
 Alchemy components that generate stack actions or executable plan values remain
 subject to the plan-inspection restrictions below.
 
+An existing external service can be declared with `b.external(...)` and
+represented by an Alchemy resource through `existingExternalConnection` from
+`@hobo/iac-alchemy/existing-connection`:
+
+```ts
+const connection = existingExternalConnection("Partner.Connection", {
+  check: host.checkConnection,
+  timeoutMs: 5000,
+  verify: (claim) => host.verifyExternalConnection(claim),
+});
+const mapped = mapBindleToAlchemy(app, { external: connection.mapping }, {
+  assessRequirements: host.assessRequirements,
+});
+// Add connection.providers() to the Alchemy provider layer for the stack.
+```
+
+For multiple external declarations, use distinct Alchemy resource types and
+compose their mappings by declaration name. Merge each provider layer into the
+stack; an unlisted declaration or duplicate name or resource type is rejected.
+The `ExternalComposition` model checks two mapper slots, three declaration
+names, and two resource types. It covers duplicate names and types, mapping
+provenance, missing declarations, and per-connection verification. Host
+verification is abstracted as a Boolean; the model does not prove provider
+behavior or the TypeScript implementation.
+
+```ts
+const external = composeExternalConnections([
+  { name: "customers", mapping: customerConnection.mapping },
+  { name: "payments", mapping: paymentConnection.mapping },
+]);
+const mapped = mapBindleToAlchemy(app, { external }, {
+  assessRequirements: host.assessRequirements,
+});
+const providers = Layer.merge(customerConnection.providers(), paymentConnection.providers());
+```
+
+Create one mapper for each external declaration. The synchronous verifier
+receives the exact Bindle name, resource name, Alchemy type and frozen connection
+metadata; it must bind those values to the actual connection and be safe to call
+before and after the bounded check. A rejected, asynchronous or throwing
+verification and a failed or timed-out check report an unavailable connection.
+Alchemy planning and refresh read cached state without probing the service. A
+`reachable` output records the last successful reconciliation check; it does not
+guarantee current availability. The resource persists only reachability, not connection metadata. The host
+remains responsible for the connection, its runtime binding and a complete
+pricing model; an absent pricing model requires explicit unpriced routing. A
+synchronous verifier cannot be preempted while it blocks the event loop, and a
+timeout requests interruption but cannot guarantee cancellation of external work.
+Only one check
+per mapper may run at a time; retries fail until an outstanding check finishes.
+A check that never finishes therefore keeps that mapper unavailable.
+
+The bounded `ExistingExternal` model checks two configurations and the mapping,
+dispatch, disclosure and check decisions. It abstracts the host verifier and
+provider behavior and does not prove the TypeScript implementation. The
+`ExternalCheckCapacity` model separately checks the single outstanding check
+slot across dispatch, timeout and completion; it abstracts the effect runtime.
+`ExternalAdmission` checks a bounded budget or explicitly authorized unpriced
+decision before a check, assuming the host and admission authority act as modeled.
+
 Create a target with `alchemyTarget({ targetId, tenantId, stackName, stage,
 programResourceId, sourceDigest, inventoryEvidenceRef, resources })`. Each
 resource scope names its Alchemy FQN and resource type plus its underlying
@@ -211,6 +279,16 @@ control. State identity fields are snapshotted for guarded writes, but provider
 properties, attributes and other nonidentity values may still be shared by
 reference. The host must fence those values, the plan and its capabilities
 against concurrent mutation throughout the operation.
+
+`assessBindingFinancialInventory` checks that each observed binding has one
+verified financial-coverage declaration. A binding can be covered by its owner
+or represented by a separate pricing subject. `coverage-complete` means only
+that the declarations match; it does not mean the subjects are priced or that a
+budget was evaluated. This helper does not add subjects to an Alchemy provider
+plan or change routing. Hosts must not treat its result as financial admission.
+The `BindingFinancialCoverage` model uses two binding identities and abstracts
+host verification and quote availability; it does not prove the TypeScript or
+the host's pricing claims.
 
 For example, a host can supply its own pricing terms for a Rivet resource.
 The `host` values below are application-supplied configuration and verified

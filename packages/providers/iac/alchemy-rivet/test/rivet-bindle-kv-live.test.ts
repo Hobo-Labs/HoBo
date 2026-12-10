@@ -11,7 +11,9 @@ it("runs a Bindle HTTP and KV application in a real Rivet 3 registry", {
 	timeout: 100_000,
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-kv-live-"));
-	const loader = createRequire(import.meta.url).resolve("tsx");
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-bindle-kv-live.mts", import.meta.url),
 	);
@@ -62,7 +64,13 @@ await writeFiles(output.files, { baseDir: ${JSON.stringify(compiled)} });
 		}>((resolve, reject) => {
 			const child = spawn(
 				process.execPath,
-				["--experimental-wasm-stack-switching", "--import", loader, fixture],
+				[
+					"--experimental-wasm-stack-switching",
+					"--experimental-transform-types",
+					"--import",
+					loader,
+					fixture,
+				],
 				{
 					cwd: directory,
 					env: {

@@ -434,6 +434,44 @@ them.
 
 ## Building before a repo-wide test run
 
+### CI performance and release gates
+
+- Every CI path has one end-to-end target of **under ten minutes**. Measure
+  wall time from the triggering run's creation through the last required
+  result, including runner queues, setup, retries, handoffs and any required
+  downstream workflows. Count overlapping jobs once. Each scheduled promotion
+  starts its own clock when triggered. Job timeouts are failure safeguards.
+- Optimize cold single-worker runs to finish in under five minutes and
+  workspace tests in under three. The 30x goal for the 19m 42s merge-group
+  baseline is 39.4s. An overrun calls for reducing the critical path while
+  preserving all required checks.
+- Classify checks by the artifact and environment they protect. Integration
+  gates affected product behavior, builds, types, contracts and security.
+  Harness tests, workflow models, proofs and mutation sweeps run locally or on
+  demand. Production qualification retains every check needed for the actual
+  release, including checks moved off the PR path. Aggregate routine production
+  releases on a schedule while retaining an authorized manual release path.
+- Reuse compatible successful builds and verified checkpoints across lanes,
+  shards and promotion stages. Bind evidence to the relevant inputs, tested
+  tree, base, trust and runtime. Missing, incomplete or mismatched evidence
+  fails closed to fresh work. A shared-build failure prevents all dependent
+  tests from starting. Test that subset runs cannot reuse a whole-suite result.
+- Before adding impact analysis or a dependency, check the current official
+  documentation for built-in selection and caching. Preserve direct readers,
+  configuration dependencies and conservative fallback for unknown inputs.
+  Split packages only when usage, release cadence and enforced boundaries
+  justify the split. Prefer fake clocks in deterministic timing tests.
+- Reproduce recorded regressions locally with each attempt bounded to five
+  minutes. Measure cold and warm cases, including checkout, setup and install,
+  on equivalent inputs. Include before-and-after tables with revisions, worker
+  counts, cache state, sample counts, P0, P50 and P95 when available, and the
+  end-to-end critical path. Label censored and unmeasured values. Do not use
+  GitHub workflow runs for benchmarking.
+- Model scheduling, scope, stage eligibility, cache reuse and failure paths.
+  Verify the model against production entry points and add each observed
+  failure as a deterministic regression. State the model's assumptions and
+  limits. Claim optimality only for the specified model and measured inputs.
+
 `pnpm run build` covers `./packages/**`, `./apps/*` and `./tools/*` — every
 `packages/<family>/<member>` library, every deployable app and every internal
 tool — in one compiler process (see "One compiler pass" below). `pnpm run test` / `test:unit` is one turbo graph over

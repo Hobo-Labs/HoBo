@@ -6,10 +6,13 @@ export {
 export {
 	buildDeploymentRequestFromParts,
 	type LocalHostingAuthorizationContext,
+	MAX_YARD_QUOTE_PLANS,
 	prepareYardHostingWork,
+	prepareYardHostingWorkCandidates,
 	resolveBindleDeployment,
 	type YardFirstPlacementDeps,
 	type YardFirstPlacementResult,
+	type YardHostingWorkCandidate,
 	type YardHostingWorkInput,
 } from "./deploy.js";
 export {
@@ -100,6 +103,7 @@ export {
 	YARD_RUNTIME_CATALOG_SCHEMA,
 	YARD_RUNTIME_SCHEMA,
 	type YardCandidateDecision,
+	type YardFundingDisclosure,
 	type YardGenerationPlan,
 	type YardGenerationPolicy,
 	type YardGenerationResult,

@@ -46,6 +46,7 @@
 		"@hobo/example-try-site": "workspace:*",
 		"rehype-autolink-headings": "^7.1.0",
 		"rehype-slug": "^6.0.0",
-		"tsx": "^4.23.15"
+		"tsx": "^4.23.15",
+		"typescript": "^6.0.3"
 	}
 }

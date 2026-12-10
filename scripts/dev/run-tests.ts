@@ -17,6 +17,8 @@ import {
 
 const args = new Set(process.argv.slice(2));
 const quiet = args.has("--quiet");
+import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
+
 const categoryArg = process.argv.find((arg) => arg.startsWith("--category="));
 const category = categoryArg?.slice("--category=".length) ?? "unit";
 const finalValidation = process.argv.includes("--final");
@@ -80,8 +82,15 @@ if (!patterns) {
 
 const nodeTestFiles = new Set<string>();
 const only = readFilesFrom(process.argv.slice(2));
+const manualOnly = process.argv.includes("--manual");
+const promotion =
+	process.argv.includes("--promotion") || process.env.GITHUB_ACTIONS === "true";
 const listedFiles = gitLsFiles(patterns).filter(
-	(file) => only === undefined || only.has(file),
+	(file) =>
+		(only === undefined || only.has(file)) &&
+		(manualOnly
+			? isManualVerificationTest(file)
+			: !promotion || !isManualVerificationTest(file)),
 );
 const selectedFiles = listedFiles.filter((file) => {
 	if (file.endsWith(".feature")) return false;

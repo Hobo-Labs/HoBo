@@ -26,7 +26,7 @@ From the repository root after installing workspace dependencies:
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-budget-routing
 ```
 
-The command runs fast-check against the actual CI route, tla-next (through `scripts/lib/model-check.mts`, with no JVM), a Z3 4.15.4 induction proof, and deliberately weakened models, proof, and scratch implementations. Set `BUDGET_Z3_PYTHONPATH` to the pinned Python solver or let the check install it in a temporary directory. Node with the repo's `tsx`, Vitest and fast-check are required. Use `/statechart` to read the TLA+ result and draw its view.
+The command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM), a Z3 4.15.4 induction proof, and deliberately weakened models, proof, and scratch implementations. Set `BUDGET_Z3_PYTHONPATH` to the pinned Python solver or let the check install it in a temporary directory. Node with the repo's `tsx`, Vitest and fast-check are required. Use `/statechart` to read the TLA+ result and draw its view. The fast-check properties against the actual CI route are package tests in `packages/ci/core`, and workspace-tests runs them.
 
 ## Scope and evidence
 
