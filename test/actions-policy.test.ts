@@ -75,7 +75,15 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts run/u);
+	assert.match(
+		workflow,
+		/run: mise run --skip-tools --output interleave ci:verify/u,
+	);
+	const tasks = await readFile(
+		new URL("../.mise/tasks/fabric.toml", import.meta.url),
+		"utf8",
+	);
+	assert.match(tasks, /node --no-warnings scripts\/ci\/workflow\.mts verify/u);
 	assert.doesNotMatch(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
