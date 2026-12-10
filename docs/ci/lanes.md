@@ -113,6 +113,8 @@ The PR release contract checks each selected OCI image against its live contract
 using the pinned runtime or carrier base. The SDK, CLI and MCP use a dedicated
 shard so the build can reuse their prerequisite candidates. The runner-image
 lane controls when the CI worker image itself needs verification.
+The assembler tries the archive format that matches Docker's image store first
+and verifies the loaded image identity.
 
 The pricing lane runs the composed Rivet test separately. The remaining Rivet
 tests share the Turbo prerequisites and type checks before running in up to

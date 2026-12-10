@@ -130,27 +130,42 @@ export async function assembleReleaseImage(
 		epoch: Number.isFinite(epoch) ? epoch : 0,
 		created: new Date().toISOString(),
 	});
+	if (!loadAssembledImage(outDir, input.candidateRef, image))
+		throw new Error(
+			`docker load of the assembled ${input.imageId} layout failed`,
+		);
+	return image.digest;
+}
+
+export function loadAssembledImage(
+	dir: string,
+	ref: string,
+	image: Readonly<{
+		digest: string;
+		config: string;
+		layer: { digest: string };
+	}>,
+	driverStatus = dockerText([
+		"info",
+		"--format",
+		"{{range .DriverStatus}}{{println (index . 0) (index . 1)}}{{end}}",
+	]),
+	load = loadLayout,
+): boolean {
+	const legacy =
+		driverStatus !== undefined &&
+		!driverStatus
+			.split("\n")
+			.includes("driver-type io.containerd.snapshotter.v1");
+	if (legacy && loadDockerArchive(dir, ref, image.config, load)) return true;
 	const ownBlobs = [image.digest, image.config, image.layer.digest].map(
 		(digest) => `blobs/${digest.replace(":", "/")}`,
 	);
-	if (
-		!loadLayout(
-			outDir,
-			["index.json", "oci-layout", ...ownBlobs],
-			input.candidateRef,
-			image.digest,
-		)
-	) {
-		if (
-			!loadLayout(outDir, ["."], input.candidateRef, image.digest) &&
-			!loadDockerArchive(outDir, input.candidateRef, image.config)
-		) {
-			throw new Error(
-				`docker load of the assembled ${input.imageId} layout failed`,
-			);
-		}
-	}
-	return image.digest;
+	return (
+		load(dir, ["index.json", "oci-layout", ...ownBlobs], ref, image.digest) ||
+		load(dir, ["."], ref, image.digest) ||
+		(!legacy && loadDockerArchive(dir, ref, image.config, load))
+	);
 }
 
 export function dockerArchiveManifest(layout: string, ref: string) {
@@ -167,12 +182,13 @@ function loadDockerArchive(
 	layout: string,
 	ref: string,
 	config: string,
+	load: typeof loadLayout,
 ): boolean {
 	const manifest = dockerArchiveManifest(layout, ref);
 	const scratch = mkdtempSync(join(tmpdir(), "hobo-oci-docker-load-"));
 	try {
 		writeFileSync(join(scratch, "manifest.json"), JSON.stringify([manifest]));
-		return loadLayout(
+		return load(
 			layout,
 			[
 				"-C",

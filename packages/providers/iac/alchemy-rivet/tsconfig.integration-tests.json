@@ -16,10 +16,12 @@
 		"test/rivet-bindle-bucket-live.test.ts",
 		"test/rivet-bindle-bucket.test.ts",
 		"test/rivet-bindle-document-messaging.test.ts",
+		"test/rivet-bindle-job-messaging-live.test.ts",
 		"test/rivet-bindle-kv-live.test.ts",
 		"test/rivet-bindle-kv.test.ts",
 		"test/rivet-bindle-messaging-live.test.ts",
 		"test/rivet-bindle-messaging.test.ts",
+		"test/rivet-bindle-schedule-messaging-live.test.ts",
 		"test/rivet-bindle-topic-bus.test.ts",
 		"test/rivet-bindle-topic-live.test.ts",
 		"test/rivet-bucket-record.test.ts",
@@ -62,6 +64,7 @@
 		"test/rivet-topic-alchemy.test.ts",
 		"test/rivet-topic-bindings.type-tests.ts",
 		"test/rivet-topic-bus-alchemy.test.ts",
+		"test/wait-for-http-ready.test.ts",
 		"test/support"
 	]
 }

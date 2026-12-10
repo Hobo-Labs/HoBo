@@ -38,6 +38,9 @@
 		},
 		"./scheduler": {
 			"types": "./src/generated/scheduler-guest/interfaces/hobo-scheduler-scheduler.d.ts"
+		},
+		"./job": {
+			"types": "./src/generated/job-guest/interfaces/hobo-job-job.d.ts"
 		}
 	},
 	"publishConfig": {
@@ -50,7 +53,7 @@
 		"codegen": "node --import ../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts",
 		"wit:gen": "node --import ../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts",
 		"wit:check": "node --import ../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts --check",
-		"roundtrip": "node --import ../../../scripts/lib/ts-loader.mts bin/reverse-extract.ts --wit wit/hobo-sdk.wit --artifact fixtures/golden-component.imports-exports.json",
+		"roundtrip": "node --import ../../../scripts/lib/ts-loader.mts scripts/roundtrip-component.ts",
 		"test": "vitest run --config ../../../vitest.config.ts"
 	},
 	"devDependencies": {

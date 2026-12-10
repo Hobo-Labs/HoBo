@@ -280,6 +280,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/SchedulerOutcome.tla",
 			"packages/runtime/core/model/SchedulerOutcome.cfg",
 			"packages/runtime/core/model/check-scheduler-outcome.mts",
+			"packages/runtime/core/model/check-job-wit-host.mts",
+			"packages/runtime/core/model/check-bindle-job-grants.mts",
+			"packages/runtime/core/model/check-bindle-schedule-grants.mts",
 			"packages/providers/runtime/rivet/model/SchedulerReservation.tla",
 			"packages/providers/runtime/rivet/model/SchedulerReservation.cfg",
 			"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
@@ -451,6 +454,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/ExternalAdmission.tla",
 			"packages/providers/iac/alchemy/model/ExternalAdmission.cfg",
 			"packages/providers/iac/alchemy/model/check-external-admission.mts",
+			"packages/providers/cloud/cloudflare-yard/model/ExternalEndpointBinding.tla",
+			"packages/providers/cloud/cloudflare-yard/model/ExternalEndpointBinding.cfg",
+			"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -689,6 +695,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-scheduler-outcome.mts",
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
 		"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
 		"packages/providers/runtime/rivet/model/check-job-reservation.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
@@ -764,6 +773,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
+		"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
@@ -776,6 +786,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			`pricing-models lane: ${checker}`,
 		);
 	}
+	for (const checker of [
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
+	])
+		assert.ok(
+			models.script.includes(checker),
+			`${checker} must run in the model lane`,
+		);
 	assert.ok(
 		models.script.includes(
 			"packages/runtime/core/model/check-messaging-scope-startup.mts",
@@ -990,6 +1009,10 @@ it("selects independent AWS and Cloudflare suites on the same inputs locally and
 		suites?.sort(),
 		[
 			"iac-alchemy-cloudflare-catalog.test.ts",
+			"cloudflare-external-runtime.test.ts",
+			"cloudflare-external-mapper.test.ts",
+			"cloudflare-external-budget.test.ts",
+			"cloudflare-external-routing.test.ts",
 			"cloudflare-kv-wit.test.ts",
 			"cloudflare-kv-deadlines.test.ts",
 			"cloudflare-kv-workerd.test.ts",
