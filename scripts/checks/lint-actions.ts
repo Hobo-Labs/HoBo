@@ -87,6 +87,9 @@ const allowedEnabled = new Set([
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
 	"fuzz-nightly.yml",
+	"aws-emulator.yml",
+	"cloudflare-workerd.yml",
+	"cloudflare-container.yml",
 	"pricing-ci.yml",
 	"relay-deploy.yml",
 	"release-hobo.yml",
@@ -1024,15 +1027,19 @@ function relayOnly(file: string): boolean {
 	);
 }
 
-export const DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE: ReadonlySet<string> =
-	new Set(["hobo-ci.yml:relay-ci-runner-image"]);
+const GITHUB_HOSTED_RELAYS = new Set([
+	"hobo-ci.yml:relay-ci-runner-image",
+	"hobo-ci.yml:relay-required-checks",
+	"hobo-ci.yml:relay-validate",
+	"hobo-ci.yml:relay-validate-retry",
+]);
 
 function allowedRelayRequest(
 	file: string,
 	id: string,
 	request: string,
 ): boolean {
-	if (DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE.has(`${file}:${id}`))
+	if (GITHUB_HOSTED_RELAYS.has(`${file}:${id}`))
 		return request === "github: ubuntu-latest";
 	if (relayOnly(file)) return request === "";
 	return (

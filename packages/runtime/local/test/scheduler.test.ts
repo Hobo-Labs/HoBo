@@ -1,8 +1,8 @@
 import {
-	CronExpressionUnsupportedError,
 	type FiredTimer,
 	parseScheduleId,
 	SCHEDULER_PORT,
+	ScheduleConflictError,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
@@ -44,14 +44,65 @@ describe("runtime-local hobo:scheduler port", () => {
 		]);
 	});
 
-	it("every() is idempotent per schedule id (dedupes like clock cron)", () => {
+	it("every() is idempotent per schedule id (dedupes like clock cron)", async () => {
 		const { scheduler } = schedulerFixture();
-		const first = scheduler.every(parseScheduleId("sync"), { everyMs: 500 });
-		const second = scheduler.every(parseScheduleId("sync"), { everyMs: 500 });
+		const first = await scheduler.every(parseScheduleId("sync"), {
+			everyMs: 500,
+		});
+		const second = await scheduler.every(parseScheduleId("sync"), {
+			everyMs: 500,
+		});
 
-		expect(first.deduped).toBe(false);
-		expect(second.deduped).toBe(true);
-		expect(second.scheduleId).toBe(first.scheduleId);
+		expect(first).toMatchObject({
+			tag: "ok",
+			val: { scheduleId: "sync", deduped: false },
+		});
+		expect(second).toMatchObject({
+			tag: "ok",
+			val: { scheduleId: "sync", deduped: true },
+		});
+	});
+
+	it("rejects a changed interval or start without replacing the existing job", async () => {
+		const { scheduler, runtime } = schedulerFixture();
+		const id = parseScheduleId("sync");
+		const firstStart = runtime.clock.nowMs() + 500;
+		const fires: FiredTimer[] = [];
+		scheduler.registerJob(id, { everyMs: 500, startAtMs: firstStart }, (fire) =>
+			fires.push(fire),
+		);
+		expect(await scheduler.every(id, { everyMs: 1000 })).toEqual({
+			tag: "denied",
+			val: "conflict",
+		});
+		expect(() =>
+			scheduler.registerJob(
+				id,
+				{ everyMs: 500, startAtMs: firstStart + 1 },
+				() => fires.splice(0),
+			),
+		).toThrow(ScheduleConflictError);
+		scheduler.advance(500);
+		expect(fires).toHaveLength(1);
+	});
+
+	it("reports an uncertain outcome when a provider fails after dispatch", async () => {
+		const { runtime } = schedulerFixture();
+		const clock = {
+			...runtime.clock,
+			cron(
+				id: Parameters<typeof runtime.clock.cron>[0],
+				spec: Parameters<typeof runtime.clock.cron>[1],
+			) {
+				runtime.clock.cron(id, spec);
+				throw new Error("response lost");
+			},
+		};
+		const id = parseScheduleId("uncertain");
+		expect(
+			await createLocalScheduler(clock).every(id, { everyMs: 1000 }),
+		).toEqual({ tag: "unknown", val: id });
+		expect(runtime.clock.advance(1000)).toHaveLength(1);
 	});
 
 	it("a scheduled bindle resource registers an interval job via the link table", async () => {
@@ -82,12 +133,14 @@ describe("runtime-local hobo:scheduler port", () => {
 			importInterface: SCHEDULER_PORT,
 		});
 
-		const registered = (await table.callWithHandle(handle, "every", {
+		const registered = await table.callWithHandle(handle, "every", {
 			scheduleId: "nightly",
 			everyMs: 1_000,
-		})) as { scheduleId: string; deduped: boolean };
-		expect(registered.scheduleId).toBe("nightly");
-		expect(registered.deduped).toBe(false);
+		});
+		expect(registered).toMatchObject({
+			tag: "ok",
+			val: { scheduleId: "nightly", deduped: false },
+		});
 
 		const fired = runtime.clock.advance(2_000);
 		expect(fired.map((fire) => fire.fireId)).toEqual([
@@ -97,6 +150,6 @@ describe("runtime-local hobo:scheduler port", () => {
 
 		await expect(
 			table.callWithHandle(handle, "cron", { expr: "*/5 * * * *" }),
-		).rejects.toThrow(CronExpressionUnsupportedError);
+		).resolves.toEqual({ tag: "denied", val: "unsupported" });
 	});
 });

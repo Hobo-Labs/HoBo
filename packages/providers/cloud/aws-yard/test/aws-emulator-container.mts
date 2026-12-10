@@ -1,6 +1,3 @@
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-
 export function motoEmulatorEnvironment(endpoint: string | undefined) {
 	return {
 		HOBO_ALCHEMY_KMS_EMULATOR: endpoint,
@@ -8,28 +5,49 @@ export function motoEmulatorEnvironment(endpoint: string | undefined) {
 	};
 }
 
-export function prepareAwsEmulatorImage(
-	scratch: string,
-	executable: string,
-	baseImage: string,
-): string {
-	const context = join(scratch, "docker-context");
-	mkdirSync(context);
-	copyFileSync(executable, join(context, "aws-emulator"));
-	writeFileSync(
-		join(context, "Dockerfile"),
-		`FROM ${baseImage}\nCOPY --chmod=0755 aws-emulator /usr/local/bin/aws-emulator\n`,
-	);
-	return context;
+type EmulatorExecutable =
+	| { readonly kind: "mount"; readonly path: string }
+	| { readonly kind: "volume"; readonly name: string };
+
+export function stageAwsEmulatorArgs(
+	name: string,
+	image: string,
+	digest: string,
+): string[] {
+	return [
+		"run",
+		"--rm",
+		"-i",
+		"--name",
+		`${name}-stage`,
+		"--network",
+		"none",
+		"--read-only",
+		"--cap-drop",
+		"ALL",
+		"--security-opt",
+		"no-new-privileges",
+		"--tmpfs",
+		"/tmp:rw,noexec,nosuid,nodev,size=256m",
+		"--mount",
+		`type=volume,source=${name},target=/stage,volume-nocopy`,
+		image,
+		"sh",
+		"-euc",
+		'cat > /tmp/aws.deb && printf "%s  /tmp/aws.deb\\n" "$1" | sha256sum -c - && dpkg-deb -x /tmp/aws.deb /stage && test -x /stage/opt/aws-emulator/bin/aws-emulator',
+		"stage-aws-emulator",
+		digest,
+	];
 }
 
 export function awsEmulatorRunArgs(
 	name: string,
-	shared?: { readonly executable: string; readonly image: string },
+	image: string,
+	executable: EmulatorExecutable,
 ): string[] {
 	if (
-		shared &&
-		(!shared.executable.startsWith("/") || shared.executable.includes(","))
+		executable.kind === "mount" &&
+		(!executable.path.startsWith("/") || executable.path.includes(","))
 	)
 		throw new Error(
 			"Shared emulator path must be absolute and cannot contain a comma",
@@ -52,14 +70,17 @@ export function awsEmulatorRunArgs(
 		"--publish",
 		"127.0.0.1::9297",
 	];
-	if (shared)
-		args.push(
-			"--mount",
-			`type=bind,source=${shared.executable},target=/usr/local/bin/aws-emulator,readonly`,
-		);
 	args.push(
-		shared?.image ?? name,
-		"/usr/local/bin/aws-emulator",
+		"--mount",
+		executable.kind === "mount"
+			? `type=bind,source=${executable.path},target=/usr/local/bin/aws-emulator,readonly`
+			: `type=volume,source=${executable.name},target=/verified,readonly,volume-nocopy`,
+	);
+	args.push(
+		image,
+		executable.kind === "mount"
+			? "/usr/local/bin/aws-emulator"
+			: "/verified/opt/aws-emulator/bin/aws-emulator",
 		"--bind",
 		"0.0.0.0",
 		"--port",
