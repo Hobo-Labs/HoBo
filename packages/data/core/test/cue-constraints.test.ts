@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,20 +31,8 @@ import {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const schemaFile = path.join(here, "..", "data-models", "data_core.cue");
-const cached = path.join(
-	here,
-	"..",
-	"..",
-	"..",
-	"..",
-	".tools",
-	"cue",
-	"v0.14.0",
-	"cue",
-);
 
 function findCue(): string | undefined {
-	if (existsSync(cached)) return cached;
 	const probe = spawnSync("cue", ["version"], { encoding: "utf8" });
 	return probe.status === 0 && probe.stdout.includes("0.14.0")
 		? "cue"

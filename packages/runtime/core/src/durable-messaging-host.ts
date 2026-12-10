@@ -1,4 +1,4 @@
-import { performance } from "node:perf_hooks";
+import { Buffer } from "node:buffer";
 import { types } from "node:util";
 import {
 	DURABLE_MESSAGING_LIMITS,
@@ -1156,6 +1156,12 @@ export interface DurableMessagingWitHostOptions {
 		request: DurableMessagingAuthorization,
 	) => boolean | Promise<boolean>;
 	readonly timeoutMs?: number;
+}
+
+export function revokeDurableMessagingWitHost(
+	host: DurableMessagingWitHost,
+): void {
+	revokeAsyncComponentHost(host);
 }
 
 export function createDurableMessagingWitHost(

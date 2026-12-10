@@ -231,8 +231,8 @@ cyclic dead-letter chains, multiple groups, audit or sequence exhaustion,
 receipt and state-size exhaustion, batch rollback, clocks, authorization,
 storage isolation, host fencing or progress under persistent saturation.
 Run it from the repository root with
-`HOBO_TLA_TOOLS=/path/to/tla2tools-1.7.4.jar node --experimental-strip-types scripts/checks/durable-topic-model.ts`;
-the checker refuses any jar other than the pinned TLA+ 1.7.4 release digest.
+`node --experimental-strip-types scripts/checks/durable-topic-model.ts`;
+it checks the model with tla-next through `scripts/lib/model-check.mts`, with no JVM.
 
 The test-only `durable-topic-conformance` harness adapts host-supplied process,
 clock, fault and ownership controls to the generic durable-messaging suite. It
@@ -342,5 +342,7 @@ Its mutation checks exercise both false acceptance and false denial. The model
 assumes weekday names are classified correctly; it does not prove the TypeScript
 implementation or Rivet's timer behavior. The Rivet engine test separately
 checks the next UTC fire time for every supported calendar step, weekday name, and ascending weekday range.
+
+The bounded `RivetCalendarSchedule` model checks numeric date and weekday admission, invalid boundaries, and ambiguous day fields. It abstracts the admission decision; the actor tests enumerate calendar dates, and the live engine tests exercise scheduling separately.
 
 The job and scheduler clients use the shared timed operation boundary. A deadline that cannot be armed, expires before dispatch, or expires while the outcome is unresolved returns `unknown`. Capacity remains occupied until an already-dispatched operation settles. If timer cancellation fails after a verified response, the response is preserved. The finite runtime outcome models cover these boundary transitions under their stated assumptions; they do not prove the Rivet implementation.

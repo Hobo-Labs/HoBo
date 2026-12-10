@@ -37,15 +37,15 @@ import "list"
 #PostgresFleetReplicationStatus: "replicated" | "refused" | "failed"
 
 #PostgresFleetReplicationResult: {
-	source:     #PostgresFleetBackendId
-	target:     #PostgresFleetBackendId & !=source
-	epoch:      int & >=1
-	status:     #PostgresFleetReplicationStatus
-	refusal?:   "same-backend" | "source-is-not-writer" | "target-is-writer" | "target-log-differs" | "schema-mismatch" | "oversized" | "busy" | "digest-mismatch"
+	source:         #PostgresFleetBackendId
+	target:         #PostgresFleetBackendId & !=source
+	epoch:          int & >=1
+	status:         #PostgresFleetReplicationStatus
+	refusal?:       "same-backend" | "source-is-not-writer" | "target-is-writer" | "target-log-differs" | "schema-mismatch" | "oversized" | "busy" | "digest-mismatch"
 	failureHealth?: "HEALTH_DRAINING" | "HEALTH_PRESSURED" | "HEALTH_UNREACHABLE" | "HEALTH_QUOTA_EXHAUSTED" | "HEALTH_AUTH" | "HEALTH_UNKNOWN"
-	rows?:      int & >=0
-	bytes?:     int & >=0
-	durationMs: int & >=0
+	rows?:          int & >=0
+	bytes?:         int & >=0
+	durationMs:     int & >=0
 
 	// Each status carries its own detail and no other.
 	if status == "refused" {
@@ -55,8 +55,8 @@ import "list"
 		failureHealth: string
 	}
 	if status == "replicated" {
-		rows:     int
-		bytes:    int
+		rows:           int
+		bytes:          int
 		refusal?:       _|_
 		failureHealth?: _|_
 	}

@@ -356,8 +356,7 @@ it("accepts ascending weekday ranges and rejects ambiguous or reversed ranges", 
 			}),
 		).toEqual({ tag: "denied", val: "conflict" });
 		const nativeJob = f.jobs.get("hobo:named-1-5");
-		if (!nativeJob || nativeJob.kind !== "cron")
-			throw new Error("missing cron job");
+		if (nativeJob?.kind !== "cron") throw new Error("missing cron job");
 		f.jobs.set("hobo:named-1-5", { ...nativeJob, expression: "0 3 * * 0-6" });
 		expect(
 			await f.actions.cron(f.context, {

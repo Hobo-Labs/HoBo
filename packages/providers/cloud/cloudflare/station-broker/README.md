@@ -21,8 +21,8 @@ Prints `relayUrl` + `claimUrl`. Set Examples `PUBLIC_HOBO_STATION_BROKER_URL` /
 `?stationBroker=` to `relayUrl`. Open `claimUrl` in a browser to keep the relay
 past ~60m (Cloudflare claim — not an API token in the repo).
 
-Agents/CLI alternative: `wrangler deploy --temporary` while **logged out**,
-using `CORS_RELAY_WORKER_MODULE` from `@hobo/cloud-cloudflare`.
+Agents/CLI alternative: `deployTemporaryWithCf()` (`cf deploy --prebuilt --temporary-account`)
+while **logged out**, using `CORS_RELAY_WORKER_MODULE` from `@hobo/cloud-cloudflare`.
 
 ## Endpoints
 
@@ -40,7 +40,7 @@ same account via Workers Scripts API. Response never includes `apiToken`.
 If Cloudflare returns edge error **1042** on `/station`, Temporary Workers are
 blocked from managing sibling Workers Scripts on that account — use local
 same-origin `/api/cf-temp`, open the `claimUrl`, or provision stations with
-`provisionTemporaryEnvironmentStation` / `wrangler deploy --temporary` from an
+`provisionTemporaryEnvironmentStation` / `cf deploy --temporary-account` from an
 agent (still zero permanent secrets).
 
 ## Limits
