@@ -5,6 +5,10 @@ SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
+  packages/economics/broker/model/check-quoted-catalog.mts
+  packages/economics/broker/model/check-yard-unpriced-quote.mts
+  packages/economics/broker/model/check-yard-quote-enumeration.mts
+  packages/economics/broker/model/check-yard-quote-search.mts
   packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts

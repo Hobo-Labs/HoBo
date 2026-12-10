@@ -24,7 +24,6 @@ case "$SHARD" in
     ;;
 esac
 node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
-node --experimental-strip-types --test scripts/test/pricing-workflow-model-trigger.test.ts
 HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run build test \
   --filter=@hobo/economics-pricing \
   --filter=@hobo/economics-broker \

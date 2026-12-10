@@ -20,6 +20,14 @@ runtimes and the Rivet CD, CI and identity hosts live in
 [`@hobo/iac-alchemy-rivet`](../alchemy-rivet/README.md), which owns the
 `@alchemy.run/rivet` and `rivetkit` dependencies.
 Install the peers for the targets your application uses.
+
+With Alchemy beta.87's AWS or Cloudflare packages, TypeScript consumers using
+`moduleResolution: "NodeNext"` need `skipLibCheck: true`: those packages'
+published declarations reference unavailable source files or cloud ambient
+types. This skips checking declaration files from dependencies; your own source
+is still typechecked. The staged SDK acceptance test checks a consumer under
+this configuration.
+
 Provider packages share three helper entry points. `@hobo/iac-alchemy/adapter-support`
 serves deploy-time mappers. `@hobo/iac-alchemy/node-runtime-boundary` serves code that
 runs in a Node runtime, such as AWS Lambda handlers, and imports only `node:util`.
