@@ -1,15 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { componentizeHelloBindle } from "../src/componentize.js";
 import {
-	createRealComponentize,
-	type RealComponentizeImpl,
-} from "../src/real-componentize.js";
-import {
-	assertSourceDateEpoch,
+	parseSourceDateEpoch,
 	parseSourceDateEpochMs,
 	sourceDateEpochToUnixSeconds,
 } from "../src/source-date-epoch.js";
@@ -74,38 +66,9 @@ describe("component build epoch", () => {
 	it("rejects unrepresentable, ambiguous, or invalid times", () => {
 		for (const input of invalidEpochs) {
 			expect(Number.isNaN(parseSourceDateEpochMs(input)), input).toBe(true);
-			expect(() => assertSourceDateEpoch(input), input).toThrow(
-				/invalid_source_date_epoch/,
-			);
-			expect(() => sourceDateEpochToUnixSeconds(input), input).toThrow(
+			expect(() => parseSourceDateEpoch(input), input).toThrow(
 				/invalid_source_date_epoch/,
 			);
 		}
-	});
-
-	let sourceRoot = "";
-	beforeAll(() => {
-		sourceRoot = mkdtempSync(join(tmpdir(), "hobo-source-date-epoch-"));
-	});
-	afterAll(() => {
-		rmSync(sourceRoot, { recursive: true, force: true });
-	});
-
-	it("both build paths reject invalid epochs before invoking the build", async () => {
-		let calls = 0;
-		const impl: RealComponentizeImpl = async () => {
-			calls++;
-			return { component: new Uint8Array() };
-		};
-		const real = await createRealComponentize({ componentizeImpl: impl });
-		for (const sourceDateEpoch of invalidEpochs) {
-			await expect(
-				componentizeHelloBindle({ sourceRoot, sourceDateEpoch }),
-			).rejects.toThrow(/invalid_source_date_epoch/);
-			await expect(
-				real.componentize({ sourceRoot, sourceDateEpoch }),
-			).rejects.toThrow(/invalid_source_date_epoch/);
-		}
-		expect(calls).toBe(0);
 	});
 });

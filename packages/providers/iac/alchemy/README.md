@@ -20,6 +20,14 @@ runtimes and the Rivet CD, CI and identity hosts live in
 [`@hobo/iac-alchemy-rivet`](../alchemy-rivet/README.md), which owns the
 `@alchemy.run/rivet` and `rivetkit` dependencies.
 Install the peers for the targets your application uses.
+
+With Alchemy beta.87's AWS or Cloudflare packages, TypeScript consumers using
+`moduleResolution: "NodeNext"` need `skipLibCheck: true`: those packages'
+published declarations reference unavailable source files or cloud ambient
+types. This skips checking declaration files from dependencies; your own source
+is still typechecked. The staged SDK acceptance test checks a consumer under
+this configuration.
+
 Provider packages share three helper entry points. `@hobo/iac-alchemy/adapter-support`
 serves deploy-time mappers. `@hobo/iac-alchemy/node-runtime-boundary` serves code that
 runs in a Node runtime, such as AWS Lambda handlers, and imports only `node:util`.
@@ -47,8 +55,8 @@ abstraction covers one resource, two
 permission choices and two ownership incarnations. It checks three grant
 epochs with one request for A→B→A and, separately, two epochs with two
 concurrent requests for draining; it makes no liveness claim. From the
-repository root, run the pinned model runner with `HOBO_TLA_TOOLS` set to the
-path of the `tla2tools-1.7.4.jar` file:
+repository root, run the model runner, which checks the models with tla-next
+through `scripts/lib/model-check.mts` and needs no JVM:
 
 ```sh
 node --experimental-strip-types scripts/checks/iac-models.ts
@@ -168,6 +176,11 @@ const mapped = mapBindleToAlchemy(app, { external: connection.mapping }, {
 For multiple external declarations, use distinct Alchemy resource types and
 compose their mappings by declaration name. Merge each provider layer into the
 stack; an unlisted declaration or duplicate name or resource type is rejected.
+The `ExternalComposition` model checks two mapper slots, three declaration
+names, and two resource types. It covers duplicate names and types, mapping
+provenance, missing declarations, and per-connection verification. Host
+verification is abstracted as a Boolean; the model does not prove provider
+behavior or the TypeScript implementation.
 
 ```ts
 const external = composeExternalConnections([
@@ -266,6 +279,16 @@ control. State identity fields are snapshotted for guarded writes, but provider
 properties, attributes and other nonidentity values may still be shared by
 reference. The host must fence those values, the plan and its capabilities
 against concurrent mutation throughout the operation.
+
+`assessBindingFinancialInventory` checks that each observed binding has one
+verified financial-coverage declaration. A binding can be covered by its owner
+or represented by a separate pricing subject. `coverage-complete` means only
+that the declarations match; it does not mean the subjects are priced or that a
+budget was evaluated. This helper does not add subjects to an Alchemy provider
+plan or change routing. Hosts must not treat its result as financial admission.
+The `BindingFinancialCoverage` model uses two binding identities and abstracts
+host verification and quote availability; it does not prove the TypeScript or
+the host's pricing claims.
 
 For example, a host can supply its own pricing terms for a Rivet resource.
 The `host` values below are application-supplied configuration and verified

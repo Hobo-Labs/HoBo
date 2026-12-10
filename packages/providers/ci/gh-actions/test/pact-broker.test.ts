@@ -15,8 +15,12 @@ it.each([
 ])("gates deployment on the verified local relay contract (verified=%s)", async (verified) => {
 	const selected: string[][] = [];
 	const server = createServer((request, response) => {
-		const query = new URL(request.url ?? "", "http://localhost").searchParams;
-		const versions = query.getAll("q[][version]");
+		const url = new URL(request.url ?? "", "http://localhost");
+		if (request.method !== "GET" || url.pathname !== "/matrix") {
+			response.writeHead(404).end();
+			return;
+		}
+		const versions = url.searchParams.getAll("q[][version]");
 		selected.push(versions);
 		response.setHeader("Content-Type", "application/json");
 		response.end(

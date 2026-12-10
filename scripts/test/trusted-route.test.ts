@@ -18,6 +18,96 @@ import { workflowDocument } from "../lib/workflow-job-steps.mts";
 const PROVEN_NONE =
 	"reuse=false\nreuse-run=\nproven-base=\nproven-tree=\nproven-run=\nproven-pr=\nsmoke=false\n";
 
+it("the current gate records successful PR evidence and consumes it from a trusted base", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/hobo-ci.yml", "utf8"),
+	);
+	const gate = asObject(asObject(workflow.jobs)?.validate);
+	const permissions = asObject(gate?.permissions);
+	assert.equal(permissions?.actions, "read");
+	assert.equal(permissions?.["pull-requests"], "read");
+	const steps = asList(gate?.steps)?.map(asObject) ?? [];
+	const install = steps.findIndex(
+		(step) => step?.name === "Install dependencies",
+	);
+	const layer = steps.findIndex(
+		(step) => step?.uses === "$/.github/actions/deps-layer",
+	);
+	assert.ok(layer >= 0 && layer < install);
+	assert.equal(
+		steps[layer]?.if,
+		"github.event_name != 'push' && runner.environment == 'self-hosted'",
+	);
+	assert.equal(
+		steps[install]?.if,
+		"github.event_name != 'push' && runner.environment == 'github-hosted'",
+	);
+	assert.match(asText(steps[install]?.run) ?? "", /--frozen-lockfile/u);
+	const restore = steps.find(
+		(step) => step?.name === "Restore Turbo task results",
+	);
+	const save = steps.find(
+		(step) => step?.name === "Save new Turbo task results",
+	);
+	assert.equal(
+		asObject(restore?.with)?.["archive-platform"],
+		"${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}",
+	);
+	assert.equal(
+		asObject(save?.with)?.["archive-platform"],
+		asObject(restore?.with)?.["archive-platform"],
+	);
+	const lookup = steps.find((step) => step?.id === "pr-tree");
+	assert.equal(lookup?.if, "github.event_name == 'merge_group'");
+	assert.match(
+		asText(lookup?.run) ?? "",
+		/git merge-base refs\/remotes\/origin\/main "\$BASE_SHA"/u,
+	);
+	assert.match(asText(lookup?.run) ?? "", /git archive "\$trusted_base"/u);
+	const check = steps.find((step) => step?.id === "check");
+	assert.match(asText(check?.run) ?? "", /lane-checkpoints\.mts verify/u);
+	assert.match(asText(check?.run) ?? "", /--parallel-workspace/u);
+	assert.match(asText(check?.run) ?? "", /CI_BASE="\$MERGE_GROUP_BASE_SHA"/u);
+	assert.doesNotMatch(
+		asText(check?.run) ?? "",
+		/STATE_MACHINE_(?:SKILLS_OUT|PLAN)|--coalesce-state-machines/u,
+	);
+	const record = steps.find((step) => step?.id === "tested");
+	assert.match(asText(record?.if) ?? "", /steps\.check\.outcome == 'success'/u);
+	assert.match(
+		asText(record?.if) ?? "",
+		/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/u,
+	);
+	assert.match(asText(record?.run) ?? "", /git rev-parse HEAD\^2/u);
+	assert.match(asText(record?.run) ?? "", /lane-checkpoints\.mts record/u);
+	assert.match(
+		asText(record?.run) ?? "",
+		/pr-fabric-tested-\$\{GITHUB_SHA\}-\$\{tree\}/u,
+	);
+	const upload = steps.find((step) =>
+		asText(step?.uses)?.startsWith("actions/upload-artifact@"),
+	);
+	assert.match(
+		asText(upload?.if) ?? "",
+		/steps\.tested\.outcome == 'success'/u,
+	);
+	assert.equal(
+		asObject(upload?.with)?.name,
+		"${{ steps.tested.outputs.name }}",
+	);
+	const checkpoint = steps.find(
+		(step) => step?.name === "Upload verified lane checkpoint evidence",
+	);
+	assert.equal(
+		asObject(checkpoint?.with)?.name,
+		"${{ steps.tested.outputs.checkpoint }}",
+	);
+	assert.match(
+		asText(checkpoint?.if) ?? "",
+		/steps\.tested\.outcome == 'success'/u,
+	);
+});
+
 describe("base-controlled attestation verification", () => {
 	for (const workflow of ["hobo-ci.yml", "release-hobo.yml"]) {
 		it(`${workflow} loads the route action and verifier from the event base`, () => {
@@ -60,6 +150,8 @@ describe("base-controlled attestation verification", () => {
 
 	for (const workflow of [
 		"pricing-ci.yml",
+		"aws-emulator.yml",
+		"cloudflare-workerd.yml",
 		"release-pricing.yml",
 		"release-ts-autocode.yml",
 	]) {
