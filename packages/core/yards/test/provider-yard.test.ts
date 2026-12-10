@@ -51,11 +51,12 @@ it("registers a binding-only primitive without inventing a resource", () => {
 	const configured = registerProviderYard(catalog, {
 		mappings: {
 			notify: {
-				build: () => Effect.succeed({
-					binding,
-					resources: [] as const,
-					boundDependencies: [],
-				}),
+				build: () =>
+					Effect.succeed({
+						binding,
+						resources: [] as const,
+						boundDependencies: [],
+					}),
 			},
 		},
 		providers: () => Layer.empty,
