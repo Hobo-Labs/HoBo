@@ -216,8 +216,20 @@ Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, simulations, formal
 models, and mutation sweeps run on demand. The legacy cold-loop check reports
 the integration gate's conclusion because the merge queue still requires all
-six check names. Use the Fabric workflow's `verification` input for an
-individual manual lane or run these locally:
+six check names. Use [HoBo manual verification](../../.github/workflows/verification.yml)
+on `main` to dispatch an individual suite. The workflow reads the lane's tool
+and dependency requirements before setup. Site, CLI, and Relay typechecks are
+also available there, or locally as `mise run site:typecheck`,
+`mise run cli:typecheck`, and `mise run relay:typecheck`. The project task
+files delegate to Turbo and the package scripts. The site uses Astro, the CLI
+uses TSRS for its build and TypeScript for its type checks and declarations,
+and Relay generates its assets before its TSRS build and Vitest tests, and uses TypeScript for its typecheck.
+
+Fabric invokes `mise run ci:verify` for the PR and merge-group events. The same
+planner selects impact-scoped tests and the same executor batches workspace
+shards around one prerequisite build.
+
+Other local verification commands include the following.
 
 - `pnpm run verify:state-machines` for model checks and `pnpm run verify:state-machines:tlc` for differential checking.
 - `pnpm run test:scripts --manual` and `pnpm run test:root --manual` for the harness tests classified by the test runners.
@@ -226,11 +238,12 @@ individual manual lane or run these locally:
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
 
 
-The production workflow selects one main revision on its daily schedule. The train gate
+The npm and GHCR production workflow selects one main revision on its daily schedule. The train gate
 shares one checkout and dependency installation for the release-range secret scan, product
 root suite, version calculation and image selection. The candidate integration suite tests the same CLI build
-that supplies the digest-verified promotion bundle. Package, image and Pages publication
-wait for the applicable qualification in the same run. Main Fabric pushes scan the merged
+that supplies the digest-verified promotion bundle. Package and image publication
+wait for qualification in the same run. The independently scheduled site release
+has its own freshness, artifact verification, and promotion gates. Main Fabric pushes scan the merged
 range without installing the workspace or restoring Turbo.
 
 Workspace model drivers select their direct product readers, while model execution stays

@@ -82,6 +82,7 @@ const allowedEnabled = new Set([
 	hostingEvidenceFile,
 	vercelEvidenceFile,
 	"hobo-ci.yml",
+	"verification.yml",
 	"lane-bucket.yml",
 	"ci-deps-publish.yml",
 	"examples-e2e.yml",
@@ -93,6 +94,7 @@ const allowedEnabled = new Set([
 	"pricing-ci.yml",
 	"relay-deploy.yml",
 	"release-hobo.yml",
+	"cd-site.yml",
 	"release-hobo-pr.yml",
 	"release-pricing.yml",
 	"release-ts-autocode.yml",
@@ -1060,6 +1062,13 @@ function isPoolProbe(
 	);
 }
 
+const GITHUB_HOSTED_JOBS = new Set([
+	"cd-site.yml:freshness",
+	"cd-site.yml:candidate",
+	"cd-site.yml:publish",
+	"verification.yml:verify",
+]);
+
 function isFabricReporter(file: string, job: string): boolean {
 	return file === "hobo-ci.yml" && job === "required-checks";
 }
@@ -1090,7 +1099,13 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				);
 			continue;
 		}
-		if (job.uses !== undefined || isPoolProbe(file, job)) continue;
+		if (
+			job.uses !== undefined ||
+			isPoolProbe(file, job) ||
+			(GITHUB_HOSTED_JOBS.has(`${file}:${id}`) &&
+				job["runs-on"] === "ubuntu-24.04")
+		)
+			continue;
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
 		const reporter = isFabricReporter(file, id);

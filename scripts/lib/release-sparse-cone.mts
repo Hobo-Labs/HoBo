@@ -139,6 +139,7 @@ export function hoboReleasePagesMaterializePaths(): readonly string[] {
 export function hoboReleasePagesSparseCones(): readonly string[] {
 	return Object.freeze([
 		".github",
+		".hobo",
 		"scripts",
 		"packages",
 		"apps",

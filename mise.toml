@@ -73,3 +73,16 @@ run = "pnpm run lint:domain-boundaries"
 [tasks.doctor]
 description = "Environment doctor"
 run = "pnpm run doctor"
+
+[task_config]
+includes = [
+  "mise-tasks",
+  ".mise-tasks",
+  ".mise/tasks",
+  ".config/mise/tasks",
+  "mise/tasks",
+  "scripts/ci/tasks.toml",
+  "apps/site/ci/tasks.toml",
+  "apps/cli/ci/tasks.toml",
+  "apps/relay/ci/tasks.toml",
+]
