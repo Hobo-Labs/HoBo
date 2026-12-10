@@ -14,7 +14,7 @@ import { testRunner } from "./support/test-runner.ts";
 const { describe, it } = await testRunner();
 
 const repo = readScriptsRepo();
-const releaseLane = readFileSync(
+const releaseContract = readFileSync(
 	"scripts/ci/lanes/release-contract.sh",
 	"utf8",
 );
@@ -134,7 +134,11 @@ describe("scripts test selection", () => {
 			for (const test of RELEASE_CONTRACT_TESTS)
 				assert.ok(tests.includes(test), `${path} misses ${test}`);
 		}
-		assert.doesNotMatch(releaseLane, /--test\b/u);
+		assert.doesNotMatch(releaseContract, /vitest run|--test\b/u);
+		const releaseLane = readFileSync(
+			"scripts/ci/lanes/release-oci-live.sh",
+			"utf8",
+		);
 		const vitestRuns = [...releaseLane.matchAll(/vitest run ([^\n|]+)/gu)].map(
 			([, args = ""]) => args.trim(),
 		);
