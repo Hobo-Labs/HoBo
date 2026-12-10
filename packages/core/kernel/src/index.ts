@@ -1067,6 +1067,10 @@ export type {
 	RuntimePort,
 } from "./ports.js";
 export { createPortDescriptor } from "./ports.js";
+export {
+	isUnavailablePricingUnit,
+	MAX_PRICING_UNIT_LENGTH,
+} from "./pricing-unit.js";
 export type { PublicTypeSurfaceResult } from "./surface-guard.js";
 export {
 	assertCoreApiSnapshot,

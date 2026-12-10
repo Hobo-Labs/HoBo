@@ -337,10 +337,24 @@ function validateHoboCiWorkflow(
 			message: "hobo-ci.yml must define pr-gate job",
 		});
 	}
-	if (!/main-gate:|pnpm run (?:verify:full|test:unit)/u.test(workflow)) {
+	const releaseWorkflow =
+		findWorkflow(workflows, "release-hobo.yml")?.content ?? "";
+	const qualification =
+		workflowJob(releaseWorkflow, "release-main-train-gate") ?? "";
+	const verifiesScheduledMain =
+		/^ {2}schedule:\s*$/mu.test(workflowSection(releaseWorkflow, "on") ?? "") &&
+		qualification.includes("ref: ${{ github.sha }}") &&
+		qualification.includes('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"') &&
+		qualification.includes("scripts/ci/betterleaks-main-scan.mts --range") &&
+		qualification.includes("run: pnpm run test:unit");
+	if (
+		!verifiesScheduledMain &&
+		!/main-gate:|pnpm run (?:verify:full|test:unit)/u.test(workflow)
+	) {
 		violations.push({
 			code: "workflow.main-gate.missing",
-			message: "hobo-ci.yml must validate main",
+			message:
+				"require main validation in Fabric or the scheduled production qualification",
 		});
 	}
 	const laneJob = workflowJob(workflow, "lanes") ?? "";

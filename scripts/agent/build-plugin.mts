@@ -286,7 +286,12 @@ export async function buildAgentPlugin(
 				"apps/agent-plugin/src/bitwarden-sdk-napi.mts",
 			),
 		},
-		external: ["typescript", "@effect/platform-bun/*", "react-devtools-core"],
+		external: [
+			"typescript",
+			"@effect/platform-bun/*",
+			"react-devtools-core",
+			"@earendil-works/pi-coding-agent",
+		],
 		banner: {
 			js: 'import { createRequire as __hoboCreateRequire } from "node:module";const require = __hoboCreateRequire(import.meta.url);',
 		},

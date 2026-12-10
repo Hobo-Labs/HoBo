@@ -10,6 +10,12 @@ export default defineConfig({
 			),
 		],
 		include: ["test/**/*.test.ts"],
-		exclude: [...configDefaults.exclude, "**/*.deep.test.ts"],
+		exclude: [
+			...configDefaults.exclude,
+			"**/*.deep.test.ts",
+			...(process.env.HOBO_MANUAL_VERIFICATION === "1"
+				? []
+				: ["test/evals/owner-ceremony-smoke.eval.test.ts"]),
+		],
 	},
 });

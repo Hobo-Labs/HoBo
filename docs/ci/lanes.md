@@ -7,20 +7,32 @@ tags: [hobo, ci, lanes, performance]
 
 # CI lanes
 
+Every CI path has one end-to-end target of **under ten minutes**. Start the
+clock at creation of the triggering run. Stop when its last required result
+is available, including any required downstream workflow. This covers PRs,
+merge groups, main, dispatches and scheduled promotions. Runner waits, setup,
+retries and reporting consume that same budget. Parallel jobs overlap on the
+clock. For example, two consecutive six-minute jobs take twelve minutes even
+if both succeed. Job timeouts bound failures, and lane estimates size buckets.
+
+Cold single-worker runs have a tighter optimization goal of under five minutes,
+and workspace tests under three. For a CI/CD path with captured delivery
+evidence, `scripts/ci/measure-cicd-gauntlet.mts` checks the full interval.
+Report before-and-after wall times on comparable inputs and cache states.
+
 Every check a pull request or merge group needs is a **lane**: `scripts/ci/lanes/<id>.sh`
 plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gates them.
 
 - **Plan** (`ci-lanes.mts plan`) selects lanes by event, changed paths, reusable evidence when
   supplied, and optional scope scripts. With an unknown base, it plans every eligible lane.
   The planner still groups lanes for callers that use bucket jobs.
-- **Fabric** uses one `PR impact gate` runner, selected by RelayRunner's dashboard order.
+- **Fabric** routes the `Validate planned checks` job through RelayRunner.
   The job checks out full history, plans lanes from the tested tree, and runs the lane list in
   that checkout. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
-  Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
-  merge groups retain 40 minutes within their 45-minute queue deadline. Runs 48128680996 and
-  48129601262 reached the previous PR limit while still testing.
-  The longer PR budget does not extend individual lane timeouts or remove any selected checks.
+  Its relay requests GitHub-hosted `ubuntu-latest` so reporting can run during third-party pickup failures.
+  Validation jobs have a 90-minute timeout on PRs and 40 minutes on merge groups.
+  The performance target covers the entire path from trigger to required checks in under ten minutes.
   Update the Actions lock when the workflow adds or removes an external action.
   Agent and queue-relay Git subprocesses clear inherited Git repository and index locations
   before operating on their own workspaces, including when invoked from a Git hook.
@@ -44,20 +56,20 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
-- **Gate** (`pr-gate`, the required `PR impact gate`): no repository code, on its relay's label. It
-  fails unless the route job succeeded and every planned bucket job succeeded (a bucket job fails
-  when any of its lanes fails), then reports its own result under the required check names the
-  lanes replaced (`CI runner image (mise oci)`, `CI fabric contract guard`, `Secret scan`,
-  `artifact signing and install verification`, `hobo dev cold loop (offline <=60s)`). It runs on `!cancelled()`, not `always()`: a run that a newer push cancels skips its gate instead of queuing it on a runner, which would hold the run's concurrency group and leave the newer run pending. `Main full gate (finish)` uses the same guard.
+- **Gate** (the required `PR impact gate`) reports the validation result under the
+  required check names. If the original validation job failed before any step
+  started, Fabric probes the failed job and can route one retry before
+  reporting. Both attempts and the intervening wait share the original clock.
+  The reporting job runs on its relay, uses no repository code, and mirrors
+  the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
+  `Secret scan`, `artifact signing and install verification` and the legacy
+  developer cold-loop context. Its `!cancelled()` guard releases the
+  concurrency group when a newer push cancels the run.
 
-Only `hobo-ci.yml` runs on `pull_request` and `merge_group`: the route job plans the lanes, then
-`lanes` (a matrix of buckets sized to the ten-minute budget, one for most changes),
-`lanes-privileged` (only when a lane needs more than read access) and `pr-gate` run, each after
-its relay: three routed jobs for a typical change, more only when the lane time would otherwise pass ten minutes. The sidecar workflows (actions lock, pricing,
-pricing release, ts-autocode release, fleet enrollment, dev environment smoke, examples, the
-release PR checks) keep only their push, tag, schedule and dispatch triggers; their PR checks are
-lanes. The lane jobs use the Turbo cache without the stored Turbo token, like merge groups and
-fork pull requests already did.
+Fabric flattens the planned buckets for PRs and merge groups and executes the
+selected lanes in the validation checkout. The separate reporting job uses its
+own relay. The standalone actions lock, pricing and release workflows keep
+their push, tag, schedule or dispatch triggers as applicable.
 
 Large selected CLI test subsets are divided into Vitest file shards using the estimated subset
 runtime. Every shard receives the same selected file list and a distinct `--shard` index, so the
@@ -88,6 +100,72 @@ passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
 only here: any changed file matching the `release-contract` lane's `paths` selects all
 of them, and the `release-contract` lane keeps only the live OCI image contract
 against the images it builds.
+
+The release-contract shards build the selected product images from their
+release runtime or carrier base and run the live candidate contracts. The CI
+worker image has its own lane. Building it again in the release-contract
+checkout consumed disk needed by the candidate builds in run 48409372004.
+The 12 GiB disk guard still applies on self-hosted workers.
+
+The changed-file Oxlint check batches up to 2,000 misses per process. For the
+34 changed sources in that run it starts one single-threaded Oxlint process
+and loads the JS plugins once. The full-repository lint keeps its parallel
+shards and both entry points enforce the same anti-slop rules.
+
+## Promotion stages
+
+Changes to the pricing README and the AWS Yard budget emulator test reach the
+changed test and workspace tests or configurations that read those files.
+These inputs are outside the packages' exported builds. Missing or unreadable
+inputs, test support changes, and package source changes retain broader scope.
+An all-subset serial plan restores or builds its Turbo prerequisites once
+before running the selected tests. Subset execution bypasses the whole-suite
+test-result cache.
+
+A promotion diff that only edits manual fixtures under the root scripts and
+test directories still checks root types. Root implementation, product-test,
+and shared configuration changes retain both the root suite and typecheck.
+
+The root, pricing test, and AWS Yard test typechecks use the same pinned
+compiler as the workspace builds. They retain their project files, file lists,
+and no-emit settings, with the compiler's compatibility mode defaults.
+
+Pull requests and merge groups gate integration on affected product behavior,
+builds, types, consumer contracts, action policy, and secret scanning.
+Verified evidence can satisfy a repeated check when its inputs still match.
+The cold developer loop, CI and release harness tests, simulations, formal
+models, and mutation sweeps run on demand. The legacy cold-loop check reports
+the integration gate's conclusion because the merge queue still requires all
+six check names. Use the Fabric workflow's `verification` input for an
+individual manual lane or run these locally:
+
+- `pnpm run verify:state-machines` for model checks and `pnpm run verify:state-machines:tlc` for differential checking.
+- `pnpm run test:scripts --manual` and `pnpm run test:root --manual` for the harness tests classified by the test runners.
+- `pnpm run test:ci-parity` for the CI parity scenarios and `pnpm run test:mutation:cd` for Stryker.
+- `pnpm --filter @hobo/cli run test:release-integration --project development-ceremony` for the operator ceremony and CLI documentation exercises.
+- `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
+
+
+The production workflow selects one main revision on its daily schedule. The train gate
+shares one checkout and dependency installation for the release-range secret scan, product
+root suite, version calculation and image selection. The candidate integration suite tests the same CLI build
+that supplies the digest-verified promotion bundle. Package, image and Pages publication
+wait for the applicable qualification in the same run. Main Fabric pushes scan the merged
+range without installing the workspace or restoring Turbo.
+
+Workspace model drivers select their direct product readers, while model execution stays
+manual. Integration runs the candidate project once on the validation worker. The offline
+candidate keeps isolated homes and SQLite setup. The development project retains Wasmtime
+setup. Scripts test workers share Node bytecode within each validation job.
+Workspace shard batches share one prerequisite build even with a single test worker.
+Each remaining shard runs against those build outputs with isolated scratch space
+and with Turbo test-result replay disabled. The workspace checkpoint model and the
+native Turbo shard fixture cover the build barrier and the worker limit.
+
+The production MCP build consumes the verified CLI image layout. Its narrow
+checkout includes the pinned `mise` installer version and lock sidecars so
+fallback to a fresh hosted runner can complete preflight. The release sparse
+checkout contract and `McpReleaseHandoff` model cover this dependency.
 
 ## Validation runner recovery
 
