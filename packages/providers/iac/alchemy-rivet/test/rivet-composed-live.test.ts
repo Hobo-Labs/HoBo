@@ -4,9 +4,20 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { buildComposedPool } from "./rivet-composed-bundle.mjs";
 
-it.each([
+let directory: string;
+let executable: string;
+beforeAll(async () => {
+	directory = await mkdtemp(join(tmpdir(), "hobo-rivet-pool-"));
+	executable = await buildComposedPool(directory);
+}, 60_000);
+afterAll(async () => {
+	if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+it.concurrent.each([
 	["web", "yes", "yes", "yes", "yes", "no"],
 	["web", "no", "yes", "yes", "yes", "no"],
 	["web", "yes", "no", "yes", "yes", "no"],
@@ -57,6 +68,10 @@ it.each([
 							PATH: process.env.PATH,
 							TMPDIR: process.env.TMPDIR,
 							NODE_ENV: "test",
+							TOKIO_WORKER_THREADS: "2",
+							UV_THREADPOOL_SIZE: "1",
+							NODE_OPTIONS: "--v8-pool-size=1",
+							HOBO_TEST_COMPOSED_POOL: executable,
 							HOBO_TEST_APP_KIND: kind,
 							HOBO_TEST_QUEUE: queue,
 							HOBO_TEST_TOPIC: topic,

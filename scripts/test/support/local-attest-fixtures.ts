@@ -207,27 +207,6 @@ export const passingPlan = planOf([
 			},
 		],
 	},
-	{
-		id: "release-contract",
-		uncoveredWhen: {
-			step: "affected",
-			output: "image_ids",
-			reason: "an image is affected",
-		},
-		steps: [
-			{
-				name: "Affected",
-				id: "affected",
-				run: 'echo "image_ids=hobo-cli" >> "$GITHUB_OUTPUT"',
-				local: "run",
-			},
-			{
-				name: "After",
-				run: 'echo "after-affected" >> "$RECORD"',
-				local: "run",
-			},
-		],
-	},
 ]);
 
 export const TEST_TOOLS = {
@@ -310,7 +289,6 @@ export async function signoffFixture(
 	drift = false,
 	extraJobs: string[] = [],
 	mutateFiles?: (files: Record<string, string>) => void,
-	releaseImages = "",
 ) {
 	const jobs = [
 		"pr_gate_validation",
@@ -319,31 +297,13 @@ export async function signoffFixture(
 		"ci-guard",
 		"secret-scan",
 		...extraJobs,
-	].map((id) =>
-		id === "release-contract"
-			? {
-					id,
-					uncoveredWhen: {
-						step: "affected",
-						output: "image_ids",
-						reason: "a release image is affected",
-					},
-					steps: [
-						{
-							id: "affected",
-							run: `printf '%s\\n' 'image_ids=${releaseImages}' >> "$GITHUB_OUTPUT"`,
-							local: "run",
-						},
-					],
-				}
-			: {
-					id,
-					if: ["pr_affected", "ci-guard", "secret-scan"].includes(id)
-						? "github.event_name == 'pull_request'"
-						: undefined,
-					steps: [{ name: id, run: `echo ${id} >/dev/null`, local: "run" }],
-				},
-	);
+	].map((id) => ({
+		id,
+		if: ["pr_affected", "ci-guard", "secret-scan"].includes(id)
+			? "github.event_name == 'pull_request'"
+			: undefined,
+		steps: [{ name: id, run: `echo ${id} >/dev/null`, local: "run" }],
+	}));
 	const sourceRoot = fileURLToPath(new URL("../../..", import.meta.url));
 	const sourcePaths = [
 		"scripts/ci/attested-jobs.json",
