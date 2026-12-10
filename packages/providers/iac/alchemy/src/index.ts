@@ -136,6 +136,14 @@ export {
 	TargetSchema,
 } from "./_generated/alchemy_iac_pb.js";
 export type {
+	BindingAction,
+	BindingFinancialInventory,
+	BindingFinancialSubject,
+	DeclaredBindingCoverage,
+	ObservedFinancialBinding,
+} from "./binding-financial-inventory.js";
+export { assessBindingFinancialInventory } from "./binding-financial-inventory.js";
+export type {
 	AlchemyBindleMapping,
 	AlchemyBindleOptions,
 	AlchemyMappedPrimitive,
