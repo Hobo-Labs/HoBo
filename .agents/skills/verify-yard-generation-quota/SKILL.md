@@ -20,13 +20,13 @@ description: Verify durable Yard quota admission, execution fencing, cancellatio
 
 ```sh
 bash scripts/checks/state-machine.sh .agents/skills/verify-yard-generation-quota
-python3 .agents/skills/verify-yard-generation-quota/mutations/runtime.py
-python3 .agents/skills/verify-yard-generation-quota/mutations/admission.py
-python3 .agents/skills/verify-yard-generation-quota/mutations/release.py
-python3 .agents/skills/verify-yard-generation-quota/mutations/full.py
+node .agents/skills/verify-yard-generation-quota/mutations/runtime.mts
+node .agents/skills/verify-yard-generation-quota/mutations/admission.mts
+node .agents/skills/verify-yard-generation-quota/mutations/release.mts
+node .agents/skills/verify-yard-generation-quota/mutations/full.mts
 ```
 
-The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation or let the check install that pinned version in a temporary directory. Python with pip, Node with SQLite and workspace dependencies are required. Use `/statechart` with the models and adjacent views to inspect transitions and counterexamples.
+The shared runner runs the TLA+ models with the pinned checker. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Node with SQLite and workspace dependencies are required. Use `/statechart` with the models and adjacent views to inspect transitions and counterexamples.
 
 ## Scope and evidence
 

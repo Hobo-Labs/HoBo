@@ -107,21 +107,19 @@ for skill in "${skills[@]}"; do
 	[[ -f "$skill/tests/proof.mts" ]] && needs_z3=true
 done
 if [[ "$needs_z3" == true ]]; then
-	if [[ -n "${BUDGET_Z3_PYTHONPATH:-}" ]]; then
-		if ! PYTHONPATH="$BUDGET_Z3_PYTHONPATH" python3 -c $'import sys, z3\nversion = z3.get_version_string()\nif version != "4.15.4":\n\tprint(f"Z3 4.15.4 is required; found {version}.", file=sys.stderr)\n\tsys.exit(1)'; then
-			echo 'BUDGET_Z3_PYTHONPATH must contain z3-solver 4.15.4.0.' >&2
+	if [[ -z "${HOBO_Z3:-}" ]]; then
+		HOBO_Z3="$(mise which z3 2>/dev/null)" || {
+			mise install --locked z3 >&2 && HOBO_Z3="$(mise which z3)"
+		} || {
+			echo 'Unable to install the mise-pinned Z3; run mise install or set HOBO_Z3.' >&2
 			exit 2
-		fi
-	elif ! python3 -c $'import sys, z3\nversion = z3.get_version_string()\nif version != "4.15.4":\n\tprint(f"Z3 4.15.4 is required; found {version}.", file=sys.stderr)\n\tsys.exit(1)' 2>/dev/null; then
-		if ! python3 -m pip install --disable-pip-version-check --no-cache-dir --no-deps \
-			--require-hashes --only-binary=:all: --target "$scratch_dir/python" \
-			-r "$repo_dir/.agents/skills/verify-broker-budget-authority/proof/requirements-z3.txt"; then
-			echo 'Unable to install hash-pinned Z3; set BUDGET_Z3_PYTHONPATH.' >&2
-			exit 2
-		fi
-		BUDGET_Z3_PYTHONPATH="$scratch_dir/python"
-		export BUDGET_Z3_PYTHONPATH
+		}
 	fi
+	if [[ "$("$HOBO_Z3" --version 2>/dev/null)" != "Z3 version 4.15.4 "* ]]; then
+		echo 'HOBO_Z3 must be the Z3 4.15.4 binary.' >&2
+		exit 2
+	fi
+	export HOBO_Z3
 fi
 
 run_skill() {

@@ -25,7 +25,7 @@ The shared runner checks models with tla-next through `scripts/lib/model-check.m
 
 ## Scope and evidence
 
-`YardResidency` explores 16 states for valid or invalid tags, an explicit matching attestation, and sufficient or insufficient region evidence. It checks that invalid tags are refused, evidence is required, and a valid explicit attestation is accepted. Its three-state projection has two arrows and hides eight same-label steps. One weakened model check produces a counterexample. Two source mutations can be run with `python3 .agents/skills/verify-yard-residency-validation/mutations/runtime.py`; each passes a control and then fails an actual assertion.
+`YardResidency` explores 16 states for valid or invalid tags, an explicit matching attestation, and sufficient or insufficient region evidence. It checks that invalid tags are refused, evidence is required, and a valid explicit attestation is accepted. Its three-state projection has two arrows and hides eight same-label steps. One weakened model check produces a counterexample. Two source mutations can be run with `node .agents/skills/verify-yard-residency-validation/mutations/runtime.mts`; each passes a control and then fails an actual assertion.
 
 The finite models abstract the core jurisdiction parser, the region evaluator, the Yard's attestation and financial admission. An explicit valid attestation is trusted and takes precedence over region-derived evidence; this check does not independently establish actual data location, prove that the attestation is honest, or prove TypeScript refinement. A valid residency tag does not authenticate or authorize a supplied plan or validate its other fields. Camp residency, remote execution and liveness are also outside this skill.
 
