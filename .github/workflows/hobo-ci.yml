@@ -241,7 +241,6 @@ jobs:
     outputs:
       retry: ${{ steps.classify.outputs.retry }}
     steps:
-      - uses: $/.github/actions/install-sjq
       - name: Classify interrupted validation
         id: classify
         env:
@@ -250,7 +249,7 @@ jobs:
           set -euo pipefail
           jobs="$(curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100")"
-          retry="$(sjq -c --no-od '
+          retry="$(jq -c '
             [.jobs[] | select(.name == "Validate planned checks")] |
             length == 1 and all(.[]; .status == "completed" and .conclusion == "failure" and
               (.steps | type == "array" and (length == 0 or (
@@ -297,7 +296,6 @@ jobs:
     permissions:
       checks: write
     steps:
-      - uses: $/.github/actions/install-sjq
       - name: Report the gate under the required check names
         env:
           GH_TOKEN: ${{ github.token }}
@@ -316,7 +314,7 @@ jobs:
               if [ "$name" = "hobo dev cold loop (offline <=60s)" ]; then
                 summary="Result of PR impact gate. Developer verification runs on demand."
               fi
-              sjq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$result" --arg summary "$summary" \
+              jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$result" --arg summary "$summary" \
                 '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:$summary}}' \
                 | curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
                     "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null

@@ -6,9 +6,6 @@ runs:
     - shell: bash
       run: |
         set -euo pipefail
-        if command -v sjq >/dev/null 2>&1; then
-          exit 0
-        fi
         dest="${RUNNER_TEMP:-/tmp}/sjq-bin"
         mkdir -p "$dest"
         pins="${GITHUB_WORKSPACE}/.github/action-pins.env"

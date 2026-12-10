@@ -48,7 +48,7 @@ done <"$pins_file"
 }
 
 if command -v sjq >/dev/null 2>&1; then
-	if sjq --version 2>/dev/null | grep -q "sjq ${sjq_version}"; then
+	if [[ "$(sjq --version 2>/dev/null)" == "sjq ${sjq_version} ("* ]]; then
 		exit 0
 	fi
 fi
