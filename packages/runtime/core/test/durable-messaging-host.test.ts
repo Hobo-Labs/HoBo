@@ -306,6 +306,87 @@ describe("durable messaging WIT host boundary", () => {
 		combined.revoke();
 	});
 
+	it.each([
+		"throws",
+		"not finite",
+	] as const)("reports unavailable without starting composed limits when the clock %s", async (failure) => {
+		const lifecycle = createDurableMessagingLifecycle();
+		const source = createDurableMessagingWitHost(fixture().port, {
+			lifecycle,
+			limitsGrant: createDurableMessagingLimitsGrant(),
+			authorize: () => true,
+		});
+		const combined = composeDurableMessagingWitHosts([
+			{ topic: "orders", host: source },
+		]);
+		const clock = vi.spyOn(performance, "now").mockImplementationOnce(() => {
+			if (failure === "throws") throw new Error("clock unavailable");
+			return Number.NaN;
+		});
+		try {
+			await expect(combined.host.limits()).resolves.toEqual({
+				tag: "unavailable",
+			});
+		} finally {
+			clock.mockRestore();
+			combined.revoke();
+		}
+	});
+
+	it.each([
+		2, 3,
+	] as const)("withholds composed limits when a clock read fails at check %i", async (failureRead) => {
+		const lifecycle = createDurableMessagingLifecycle();
+		const source = createDurableMessagingWitHost(fixture().port, {
+			lifecycle,
+			limitsGrant: createDurableMessagingLimitsGrant(),
+			authorize: () => true,
+		});
+		const combined = composeDurableMessagingWitHosts([
+			{ topic: "orders", host: source },
+		]);
+		const realNow = performance.now.bind(performance);
+		let reads = 0;
+		const clock = vi.spyOn(performance, "now").mockImplementation(() => {
+			reads++;
+			if (reads === failureRead) throw new Error("clock unavailable");
+			return realNow();
+		});
+		try {
+			await expect(combined.host.limits()).resolves.toEqual({
+				tag: "unavailable",
+			});
+		} finally {
+			clock.mockRestore();
+			combined.revoke();
+		}
+	});
+
+	it("reports unavailable when the composed limits clock moves backwards", async () => {
+		const lifecycle = createDurableMessagingLifecycle();
+		const source = createDurableMessagingWitHost(fixture().port, {
+			lifecycle,
+			limitsGrant: createDurableMessagingLimitsGrant(),
+			authorize: () => true,
+		});
+		const combined = composeDurableMessagingWitHosts([
+			{ topic: "orders", host: source },
+		]);
+		const start = performance.now();
+		const clock = vi
+			.spyOn(performance, "now")
+			.mockReturnValueOnce(start)
+			.mockReturnValueOnce(start - 1);
+		try {
+			await expect(combined.host.limits()).resolves.toEqual({
+				tag: "unavailable",
+			});
+		} finally {
+			clock.mockRestore();
+			combined.revoke();
+		}
+	});
+
 	it("reports unavailable when the combined limits deadline elapses before dispatch", async () => {
 		const lifecycle = createDurableMessagingLifecycle();
 		const source = createDurableMessagingWitHost(fixture().port, {

@@ -1,6 +1,6 @@
-import type * as Handler from "@hobo/runtime-wit/websocket-handler";
-import type * as Wit from "@hobo/runtime-wit/websocket";
 import { types } from "node:util";
+import type * as Wit from "@hobo/runtime-wit/websocket";
+import type * as Handler from "@hobo/runtime-wit/websocket-handler";
 import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 import type { createWebSocketWitHost } from "./websocket-wit-host.js";
 

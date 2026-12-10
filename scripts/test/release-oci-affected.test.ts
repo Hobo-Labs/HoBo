@@ -21,9 +21,37 @@ import {
 	isReleaseOciLayerNoise,
 	type RepoTree,
 	releaseInputGitTree,
+	releaseOciShard,
 } from "../release/release-oci-affected.mts";
 
 const root = join(import.meta.dirname, "..", "..");
+
+describe("release OCI shards", () => {
+	it("partitions every image subset and keeps the selected candidate dependencies together", () => {
+		const ids = loadReleaseOciManifest(root).images.map(({ id }) => id);
+		const chain = ["hobo-sdk", "hobo-cli", "hobo-mcp"];
+		for (let mask = 0; mask < 2 ** ids.length; mask++) {
+			const selected = ids.filter((_, index) => (mask & (1 << index)) !== 0);
+			for (const count of [1, 2, 3, 4]) {
+				const shards = Array.from({ length: count }, (_, index) =>
+					releaseOciShard(selected, index, count),
+				);
+				expect(shards.flat().sort()).toEqual([...selected].sort());
+				const selectedChain = chain.filter((id) => selected.includes(id));
+				if (selectedChain.length > 0) {
+					const containing = shards.filter((shard) =>
+						shard.some((id) => selectedChain.includes(id)),
+					);
+					expect(containing).toHaveLength(1);
+					expect(containing[0]?.filter((id) => chain.includes(id))).toEqual(
+						selectedChain,
+					);
+					if (count > 1) expect(shards.at(-1)).toEqual(selectedChain);
+				}
+			}
+		}
+	});
+});
 
 const LOCKFILE = `lockfileVersion: '9.0'
 
@@ -463,6 +491,8 @@ describe("affected release OCI images", () => {
 		"mise.lock",
 		"deploy/release/images/hobo-runtime/Dockerfile",
 		"scripts/release/build-release-oci-image.mts",
+		"scripts/release/assemble-release-image.mts",
+		"scripts/release/oci-assemble.mts",
 		"scripts/lib/release-oci-disk-guard.mts",
 		"scripts/lib/runner-job-disk-prune.mts",
 		"scripts/ci/runner-job-disk-prune.mts",
@@ -518,6 +548,7 @@ describe("affected release OCI images", () => {
 			"scripts/release/verify-cli-sdk-artifacts.mts",
 			"scripts/release/cli-sdk-acceptance-child.mts",
 			"scripts/release/financial-sdk-acceptance-child.mts",
+			"scripts/release/iac-sdk-acceptance-child.mts",
 			"scripts/release/fixtures/financial-sdk-scenario.json",
 			"scripts/release/bundle-cli-sdk.mts",
 			"scripts/release/bundle-cli-declarations.mts",
@@ -670,5 +701,47 @@ describe("release input trees in a partial clone", () => {
 			clearReleaseOciGitTreeCache();
 			rmSync(scratch, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("release contract partition", () => {
+	const chain = ["hobo-sdk", "hobo-cli", "hobo-mcp"];
+	const all = [
+		...chain,
+		"hobo-site",
+		"hobo-codegen",
+		"hobo-wasm-toolchain",
+		"hobo-ci-serve",
+	];
+
+	it("covers every selected contract exactly once and builds the candidate chain on one worker", () => {
+		for (let mask = 0; mask < 2 ** all.length; mask++) {
+			const selected = all.filter((_, i) => mask & (1 << i));
+			for (let count = 1; count <= 16; count++) {
+				const partitions = Array.from({ length: count }, (_, index) =>
+					releaseOciShard(selected, index, count),
+				);
+				expect(partitions.flat().sort()).toEqual([...selected].sort());
+				const owners = partitions.filter((ids) =>
+					ids.some((id) => chain.includes(id)),
+				);
+				expect(owners).toHaveLength(
+					selected.some((id) => chain.includes(id)) ? 1 : 0,
+				);
+				expect(owners.flat().filter((id) => chain.includes(id))).toEqual(
+					chain.filter((id) => selected.includes(id)),
+				);
+			}
+		}
+	});
+	it("rejects invalid shard coordinates", () => {
+		for (const [index, count] of [
+			[-1, 2],
+			[2, 2],
+			[0, 0],
+			[0.5, 2],
+			[0, NaN],
+		] as const)
+			expect(() => releaseOciShard(all, index, count)).toThrow();
 	});
 });

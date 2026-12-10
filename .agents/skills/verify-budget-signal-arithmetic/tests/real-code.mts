@@ -1,9 +1,10 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-const build=spawnSync('pnpm',['exec','turbo','run','build','--filter=@hobo/ci-core','--concurrency=2'],{stdio:'inherit'});
-if (build.error) throw build.error;
-if (build.status !== 0) process.exit(build.status ?? 1);
+import {leavePackageSuiteToWorkspaceTests} from '../../../../scripts/lib/package-suite.mts';
+import { ensureFormalBuild } from "../../../../scripts/lib/ensure-formal-build.mts";
+leavePackageSuiteToWorkspaceTests('BUDGET_ARITHMETIC_BROKER_ROOT', 'BUDGET_ARITHMETIC_CI_ROOT');
+ensureFormalBuild("@hobo/ci-core");
 const config=fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url));
 const vitest=path.resolve('node_modules/vitest/vitest.mjs');
 const targets=[

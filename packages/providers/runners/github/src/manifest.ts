@@ -1,4 +1,10 @@
-import { canonicalJson, sortKeys, stableDigest } from "@hobo/core";
+import {
+	canonicalJson,
+	type ProviderTerms,
+	parseProviderTerms,
+	sortKeys,
+	stableDigest,
+} from "@hobo/core";
 
 import {
 	type JsonObject,
@@ -68,10 +74,7 @@ export const COST_SOURCE: CostProvenance = {
  * usage HoBo will drive; GitHub's Actions terms in particular restrict
  * commercial resale of Actions and per-VM sharing.
  */
-export interface ProviderTerms {
-	readonly url: string;
-	readonly reviewedOn: string;
-}
+export type { ProviderTerms } from "@hobo/core";
 
 // public-contract: GitHub's additional product terms covering Actions.
 export const PROVIDER_TERMS: ProviderTerms = {
@@ -107,6 +110,7 @@ export function executionHostManifest(
 	// SAFETY: sortKeys preserves the ExecutionHostManifest field set; schema is the host contract.
 	return sortKeys({
 		schema: EXECUTION_HOST_MANIFEST_SCHEMA,
+		terms: { ...PROVIDER_TERMS },
 		provider: {
 			id: providerId,
 			category,
@@ -234,6 +238,9 @@ export function parseExecutionHostManifest(
 			}
 		}
 	}
+	if (view.terms !== undefined && !parseProviderTerms(view.terms)) {
+		errors.push("terms must contain an HTTPS URL and a calendar date");
+	}
 	if (!isJsonString(provider?.id) || provider.id.length === 0) {
 		errors.push("provider.id must be a non-empty string");
 	}
@@ -276,6 +283,7 @@ export function publishCapabilityManifest(
 	const capabilitiesDocument = {
 		schema: CAPABILITIES_SCHEMA,
 		providerId,
+		terms: { ...PROVIDER_TERMS },
 		capabilities: categories.map((category) => {
 			const manifest = executionHostManifest(category, { providerId });
 			const capability = manifest.capabilities[0];

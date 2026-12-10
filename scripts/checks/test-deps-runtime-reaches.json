@@ -1,6 +1,13 @@
 {
 	"reaches": [
 		{
+			"from": "packages/runtime/core/test/bindle-flag-async-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds an asynchronous flag component using WIT tools and sources reached through computed paths"
+		},
+		{
 			"from": "packages/runtime/core/test/websocket-wit-component.test.ts",
 			"needs": ["@hobo/runtime-wit#build"],
 			"why": "builds a WebSocket component using WIT tools and sources reached through computed workspace paths"
@@ -70,6 +77,13 @@
 				"@hobo/runtime-rivet#build"
 			],
 			"why": "runs a spawned bindle topic live fixture that loads the adapter and runtime through computed module paths"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-wit-queue-live.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "reads the queue WIT sources and componentizes a guest with the WIT package's tools through a computed path"
 		},
 		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-queue-live.mjs",
@@ -216,6 +230,13 @@
 			"why": "reads the example apps under examples/try-site/apps from the repository root at run time to build the site catalog"
 		},
 		{
+			"from": "examples/try-site/test/app-definitions.test.ts",
+			"needs": [
+				"@hobo/example-convex-swaghaus#build"
+			],
+			"why": "discovers the Convex env of examples/convex-swaghaus from the repository root at run time"
+		},
+		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-messaging-live.mjs",
 			"needs": [
 				"@hobo/runtime-core#build",
@@ -276,13 +297,6 @@
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
-		},
-		{
-			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-wit-queue-live.test.ts",
-			"needs": [
-				"@hobo/runtime-wit#build"
-			],
-			"why": "builds a queue component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
 			"from": "packages/runtime/core/test/bindle-kv-async-component.test.ts",

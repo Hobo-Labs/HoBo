@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runEventStoreConformance } from "@hobo/testing-conformance";
@@ -11,6 +12,10 @@ import {
 	manualClock,
 	POSTGRES_URL,
 } from "./support/live.js";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageDir = join(here, "..");
@@ -79,7 +84,14 @@ function runCrasher(schema: string): Promise<number[]> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			process.execPath,
-			["--import", "tsx", crasher, POSTGRES_URL, schema],
+			[
+				"--experimental-transform-types",
+				"--import",
+				TS_SOURCE_LOADER,
+				crasher,
+				POSTGRES_URL,
+				schema,
+			],
 			{
 				cwd: packageDir,
 				stdio: ["ignore", "pipe", "inherit"],

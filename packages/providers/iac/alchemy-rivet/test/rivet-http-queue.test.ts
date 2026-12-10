@@ -616,6 +616,7 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 			bindleName: "app",
 			dependencyDeclarations: {},
 			dependencies: {},
+			bindingDependencies: {},
 		};
 		expect(() =>
 			mappers.web.validate({

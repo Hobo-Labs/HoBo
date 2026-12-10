@@ -322,10 +322,19 @@ export function matchResource(
 		tie,
 		objective: intent.objective,
 		rationale: hosting
-			? "expected incremental cost after shared entitlements; bounded exposure within budget; stable tiebreak=definition-id"
+			? "bounded budget eligibility; specificity, priority, then expected incremental cost after shared entitlements; stable tiebreak=definition-id"
 			: !priceQuality.claimable
-				? `cost optimum unclaimed: ${priceQuality.reason}; stable tiebreak=definition-id`
-				: "min-cost within constraints; stable tiebreak=definition-id",
+				? `cost optimum unclaimed: ${priceQuality.reason}; specificity, priority, then available catalog price; budget not evaluated; stable tiebreak=definition-id`
+				: "specificity, priority, then catalog price; budget not evaluated; stable tiebreak=definition-id",
+		financialRouting: {
+			budgetEvaluation: hosting ? "eligibility-checked" : "not-evaluated",
+			budgetReservation: "not-created",
+			pricingSource: hosting ? "hosting-quote" : "catalog",
+			rankingOrder: ["specificity", "priority", "price", "definition-id"],
+			unpricedCandidates: hosting ? [] : [...priceQuality.unpriced],
+			unparseableCandidates: hosting ? [] : [...priceQuality.unparseable],
+			costOptimumClaimed: false,
+		},
 		catalogContentHash: registry.catalogHash,
 	};
 	if (region) decision.region = region;
