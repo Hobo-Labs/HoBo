@@ -26,10 +26,35 @@ const reservePort = () =>
 const MAX_ATTEMPTS = 3;
 const token = "local-test-token";
 let fireCount = 0;
+function nextCalendarFire(
+	now: number,
+	day: number,
+	weekday: boolean,
+	month?: number,
+): number {
+	const date = new Date(now);
+	const midnight = Date.UTC(
+		date.getUTCFullYear(),
+		date.getUTCMonth(),
+		date.getUTCDate(),
+		3,
+	);
+	for (let offset = 0; offset < 2928; offset++) {
+		const candidate = midnight + offset * 86_400_000;
+		const next = new Date(candidate);
+		if (
+			candidate > now &&
+			(month === undefined || next.getUTCMonth() + 1 === month) &&
+			(weekday ? next.getUTCDay() : next.getUTCDate()) === day
+		)
+			return candidate;
+	}
+	throw new Error("calendar fire not found within bound");
+}
 const scheduler = createRivetSchedulerActor({
 	actorName: "scheduler",
 	semanticDigest: `sha256:${"a".repeat(64)}`,
-	maxSchedules: 4,
+	maxSchedules: 9,
 	maxInFlight: 8,
 	authorize: () => true,
 	verifyFire: () => true,
@@ -176,6 +201,60 @@ for (let attempt = 1; ; attempt++) {
 		if (crossKind.tag !== "denied" || crossKind.val !== "conflict")
 			throw new Error(
 				`cross-kind conflict missing: ${JSON.stringify(crossKind)}`,
+			);
+		for (const [name, expression, calendar] of [
+			["stepped", "*/15 */2 * */2 *", undefined],
+			["bounds", "59 23 * 12 *", undefined],
+			[
+				"month-first",
+				"0 3 1 * *",
+				{ day: 1, weekday: false, month: undefined },
+			],
+			[
+				"month-last",
+				"0 3 31 * *",
+				{ day: 31, weekday: false, month: undefined },
+			],
+			["week-first", "0 3 * * 0", { day: 0, weekday: true, month: undefined }],
+			["week-last", "0 3 * * 6", { day: 6, weekday: true, month: undefined }],
+			["leap-day", "0 3 29 2 *", { day: 29, weekday: false, month: 2 }],
+		] as const) {
+			const before = Date.now();
+			const result = await schedulerPort.cron(parseScheduleId(name), {
+				expression,
+			});
+			const after = Date.now();
+			if (result.tag !== "ok")
+				throw new Error(
+					`native cron ${name} failed: ${JSON.stringify(result)}`,
+				);
+			if (calendar) {
+				const actual = Date.parse(result.val.nextFireAt);
+				if (
+					actual !==
+						nextCalendarFire(
+							before,
+							calendar.day,
+							calendar.weekday,
+							calendar.month,
+						) &&
+					actual !==
+						nextCalendarFire(
+							after,
+							calendar.day,
+							calendar.weekday,
+							calendar.month,
+						)
+				)
+					throw new Error(`native cron ${name} scheduled the wrong UTC day`);
+			}
+		}
+		const unsupported = await schedulerPort.cron(parseScheduleId("weekday"), {
+			expression: "0 3 * * MON",
+		});
+		if (unsupported.tag !== "denied" || unsupported.val !== "unsupported")
+			throw new Error(
+				`unsupported cron was not denied: ${JSON.stringify(unsupported)}`,
 			);
 		const deadline = Date.now() + 20_000;
 		while (fireCount === 0 && Date.now() < deadline)
