@@ -2263,8 +2263,11 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				process.execPath,
 				[
 					"--experimental-wasm-stack-switching",
+					"--experimental-transform-types",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					requireFromTest.resolve(
+						"@hobo/testing-contract-harness/ts-source-loader",
+					),
 					fileURLToPath(
 						new URL("./aws-storage-component-live.mts", import.meta.url),
 					),
@@ -2301,8 +2304,11 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				process.execPath,
 				[
 					"--experimental-wasm-stack-switching",
+					"--experimental-transform-types",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					requireFromTest.resolve(
+						"@hobo/testing-contract-harness/ts-source-loader",
+					),
 					fileURLToPath(
 						new URL("./aws-bucket-component-live.mts", import.meta.url),
 					),
@@ -2338,8 +2344,11 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				process.execPath,
 				[
 					"--experimental-wasm-stack-switching",
+					"--experimental-transform-types",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					requireFromTest.resolve(
+						"@hobo/testing-contract-harness/ts-source-loader",
+					),
 					fileURLToPath(
 						new URL("./aws-kv-component-live.mts", import.meta.url),
 					),
