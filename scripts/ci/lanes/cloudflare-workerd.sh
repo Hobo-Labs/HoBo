@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+pnpm exec turbo run build \
+  --filter=@hobo/yard-cloudflare \
+  --filter=@hobo/economics-broker \
+  --filter=@hobo/economics-pricing \
+  --filter=@hobo/bindles \
+  --filter=@hobo/runtime-wit \
+  --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+pnpm exec tsrs --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
+pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-deadlines.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-plan.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-component.test.ts \
+  test/iac-alchemy-cloudflare-catalog.test.ts
