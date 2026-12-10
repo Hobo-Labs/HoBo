@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { types } from "node:util";
 import type { DurableQueue } from "@hobo/core";
+import { revokeAsyncComponentHost } from "./bindle-async-component.js";
 import {
 	type BindleQueueGrant,
 	type BindleQueueGraph,
@@ -259,6 +260,10 @@ function createQueueHosts<Port extends DurableQueue | DurableQueueWitHost>(
 		},
 		revoke() {
 			active = false;
+			for (let index = 0; index < byName.length; index++) {
+				const entry = byName[index];
+				if (entry) revokeAsyncComponentHost(entry.queue);
+			}
 		},
 	});
 }

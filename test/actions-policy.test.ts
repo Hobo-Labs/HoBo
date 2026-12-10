@@ -82,17 +82,22 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 	const contract =
 		"node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts";
 	const validation = await lane("pr-gate-validation.sh");
+	const mergeContracts = /check_merge_contracts\(\) \{([\s\S]*?)\n\}/u.exec(
+		validation,
+	)?.[1];
+	assert.ok(mergeContracts?.includes(contract));
 	assert.ok(
-		validation.includes(
-			`if [ "$EVENT_NAME" = "merge_group" ]; then\n\t${contract}\nfi`,
-		),
-		"pr-gate-validation checks candidate configuration in merge groups",
+		mergeContracts?.includes("scripts/test/ci-runner-image-contract.test.ts"),
+	);
+	assert.match(validation, /\bcheck_merge_contracts &\n/u);
+	assert.match(
+		validation,
+		/if \[ "\$EVENT_NAME" = "merge_group" \]; then check_merge_contracts; fi/u,
 	);
 	assert.deepEqual(JSON.parse(await lane("pr-gate-validation.json")).events, [
 		"pull_request",
 		"merge_group",
 	]);
-	assert.doesNotMatch(validation, /ci-runner-image-contract\.test\.ts/u);
 	const guard = JSON.parse(await lane("ci-guard.json"));
 	assert.deepEqual(guard.events, ["pull_request"]);
 	assert.deepEqual(guard.jobs, ["ci-guard"]);
@@ -109,7 +114,7 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 	);
 });
 
-test("Fabric validation prepares the browser and leaves runner selection to RelayRunner", async () => {
+test("Fabric prepares the browser for pull requests and changed merge groups", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -120,7 +125,7 @@ test("Fabric validation prepares the browser and leaves runner selection to Rela
 	);
 	assert.match(
 		workflow,
-		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: \$\{\{ github\.event_name != 'push' && 'true' \|\| 'false' \}\}/u,
+		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: \$\{\{ github\.event_name != 'push' && steps\.group-tree\.outputs\.unchanged != 'true' \}\}/u,
 	);
 	assert.doesNotMatch(
 		workflow,
@@ -425,10 +430,11 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 			const relay = `relay-${id}`;
 			assert.ok(blocks.has(relay), `${at} has no relay`);
 			const gate = /^ {4}if: .*\balways\(\)/m.test(blocks.get(relay) ?? "");
+			const fabricReporter = file === "hobo-ci.yml" && id === "required-checks";
 			const header = block.split("\n");
 			assert.ok(
 				header.includes(
-					`    runs-on: ${gate && file !== "hobo-ci.yml" ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
+					`    runs-on: ${gate && (file !== "hobo-ci.yml" || fabricReporter) ? gateRelayRunsOn(relay) : relayRunsOn(relay)}`,
 				),
 				at,
 			);

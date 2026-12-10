@@ -1,7 +1,7 @@
 ----------------------------- MODULE ImpactGate -----------------------------
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS CheckSubset, KeepGate, UniqueShard
+CONSTANTS CheckSubset, KeepGate, UniqueShard, RequireKnownDiff
 VARIABLES queueDelta, prDelta, known, evidence, shardCount
 vars == <<queueDelta, prDelta, known, evidence, shardCount>>
 
@@ -32,7 +32,9 @@ Covered ==
   ELSE {}
 Selected ==
   (IF KeepGate THEN {Gate} ELSE {})
-    \cup (IF Reuse THEN Affected(prDelta) ELSE Before \cap Shared)
+    \cup (IF Reuse THEN Affected(prDelta)
+          ELSE IF ~RequireKnownDiff THEN Affected(queueDelta)
+          ELSE Before \cap Shared)
 
 Safe(plan) == Before \subseteq (plan \cup Covered)
 Sound == Safe(Selected)

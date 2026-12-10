@@ -135,6 +135,12 @@ export function planUnitLoadSeconds(
 
 export const VITEST_SHARDABLE_PACKAGES: ReadonlySet<string> = new Set([
 	"apps/cli",
+	"packages/cd/core",
+	"packages/core/commands",
+]);
+
+const FULL_DEPENDENT_TEST_PACKAGES: ReadonlySet<string> = new Set([
+	"packages/core/commands",
 ]);
 
 export const VITEST_SHARD_TARGET_SECONDS = 45;
@@ -1097,8 +1103,9 @@ export function planDependentTests(
 		const scripts = ws ? walker.manifestOf(ws)?.scripts : undefined;
 		const test = isObject(scripts) ? scripts.test : undefined;
 		if (!isString(test)) continue;
-		const plain = PLAIN_VITEST.test(test.trim());
-		if (!plain && !lenient) {
+		const canSelectFiles =
+			PLAIN_VITEST.test(test.trim()) && !FULL_DEPENDENT_TEST_PACKAGES.has(dir);
+		if (!canSelectFiles && !lenient) {
 			full.push(dir);
 			continue;
 		}
@@ -1115,7 +1122,8 @@ export function planDependentTests(
 		);
 		if (selected.length === 0) {
 			if (!lenient) skipped.push(dir);
-		} else if (!plain || selected.length === tests.length) full.push(dir);
+		} else if (!canSelectFiles || selected.length === tests.length)
+			full.push(dir);
 		else
 			subsets.set(
 				dir,
@@ -1295,6 +1303,9 @@ export function planCommands(
 				parallel,
 				"--",
 				...passWithNoTests(dir),
+				...(dir === "apps/cli"
+					? ["--config=../../scripts/ci/cli-vitest-shard.config.ts"]
+					: []),
 				`--shard=${index + 1}/${spec.count}`,
 				...(plan.subsets.get(dir) ?? []),
 			]);

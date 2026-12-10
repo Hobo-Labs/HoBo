@@ -10,6 +10,7 @@ import {
 	testStepEnvironment,
 	unitSteps,
 	watchSteps,
+	withScriptTestBuilds,
 } from "../dev/run-changed-tests.mts";
 import {
 	type Change,
@@ -79,6 +80,29 @@ function input(
 const modified = (path: string): Change => ({ path, kind: "modified" });
 
 describe("test selection", () => {
+	it("builds the workspace dependencies of selected script tests", () => {
+		const plan = planTestSelection(
+			input([modified("scripts/test/tool.test.ts")]),
+		);
+		let observed: readonly string[] = [];
+		const result = withScriptTestBuilds(
+			plan,
+			[lib, app, rootWorkspace],
+			(files) => {
+				observed = [...files];
+				return ["@t/app", "@t/lib", "@t/app"];
+			},
+		);
+		assert.deepEqual(observed, ["scripts/test/tool.test.ts"]);
+		assert.equal(result.mode, "selected");
+		if (result.mode !== "selected") return;
+		assert.deepEqual(result.build, ["apps/app", "packages/core/lib"]);
+		assert.throws(
+			() => withScriptTestBuilds(plan, [rootWorkspace], () => ["@t/missing"]),
+			/unknown workspace @t\/missing/u,
+		);
+	});
+
 	it("preserves the Node proxy opt-in through test selection and Turbo", () => {
 		const env = testStepEnvironment({
 			NODE_OPTIONS: "--require bad-loader",
