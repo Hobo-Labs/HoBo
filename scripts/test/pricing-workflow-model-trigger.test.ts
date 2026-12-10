@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it } from "node:test";
+import fc from "fast-check";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { matchesAny } from "../ci/ci-lanes.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
@@ -37,6 +47,77 @@ function laneCommands(script: string): string[] {
 const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
 	pricingLane,
 );
+
+it("partitions the production model lane exactly once and fails if a worker fails", () => {
+	const script = "scripts/ci/lanes/pricing-models.sh";
+	const list = readFileSync(script, "utf8")
+		.split("\nmodels=(\n")[1]
+		?.split("\n)\n")[0];
+	assert.ok(list);
+	const models = list.trim().split(/\s+/u);
+	assert.equal(new Set(models).size, models.length);
+	const bounds = "scripts/test/model-check.test.ts";
+	const dir = mkdtempSync(join(tmpdir(), "pricing-model-workers-"));
+	try {
+		const bin = join(dir, "bin");
+		const log = join(dir, "models.log");
+		mkdirSync(bin);
+		writeFileSync(
+			join(bin, "node"),
+			'#!/bin/bash\nchecker="${!#}"\nprintf "%s\\t%s\\n" "$checker" "$TMPDIR" >> "$CHECKER_LOG"\n[ "$checker" != "$FAIL_MODEL" ]\n',
+			{ mode: 0o755 },
+		);
+		const run = (shard: number, count: number, workers: number, fail = "") => {
+			writeFileSync(log, "");
+			const result = spawnSync("bash", [script], {
+				encoding: "utf8",
+				timeout: 5_000,
+				env: {
+					...process.env,
+					PATH: `${bin}:${process.env.PATH}`,
+					LANE_TMP: dir,
+					LANE_SHARD: String(shard),
+					LANE_SHARDS: String(count),
+					HOBO_PRICING_MODEL_WORKERS: String(workers),
+					CHECKER_LOG: log,
+					FAIL_MODEL: fail,
+				},
+			});
+			assert.ifError(result.error);
+			const calls = readFileSync(log, "utf8")
+				.trim()
+				.split("\n")
+				.map((line) => line.split("\t"));
+			assert.equal(new Set(calls.map((call) => call[1])).size, calls.length);
+			return {
+				status: result.status,
+				checkers: calls.map((call) => call[0]).sort(),
+			};
+		};
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 8 }),
+				fc.integer({ min: 1, max: 4 }),
+				fc.nat(100),
+				(count, workers, seed) => {
+					const shard = seed % count;
+					const expected = models.filter((_, index) => index % count === shard);
+					if (shard === 0) expected.push(bounds);
+					assert.deepEqual(run(shard, count, workers), {
+						status: 0,
+						checkers: expected.sort(),
+					});
+				},
+			),
+			{ numRuns: 16, seed: 3794 },
+		);
+		const failure = run(0, 4, 4, bounds);
+		assert.equal(failure.status, 123);
+		assert.ok(failure.checkers.length > 1);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
 
 it("keeps the pricing models manual and affected product suites automatic", () => {
 	const workflow = workflowDocument(
@@ -261,6 +342,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.tla",
 			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
+			"packages/providers/iac/alchemy/model/CloudflareContainerPorts.tla",
+			"packages/providers/iac/alchemy/model/CloudflareContainerPorts.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts",
 			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
 			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
 			"packages/providers/iac/alchemy/model/check-existing-external.mts",
@@ -587,6 +671,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
 		"packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
 		"packages/providers/iac/alchemy/model/check-external-composition.mts",
 		"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",

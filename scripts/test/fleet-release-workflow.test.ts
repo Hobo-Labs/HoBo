@@ -38,13 +38,17 @@ const L23_IMAGES = [
 describe("the release workflow's fleet service images", () => {
 	const block = job("release-service-images");
 
-	it("builds one leg per image L23 defines, one at a time", () => {
+	it("builds one independently named image and journal per runner", () => {
 		assert.deepEqual([...SERVICE_IMAGE_IDS], [...L23_IMAGES]);
 		assert.match(
 			block,
 			/ {8}image_id: \[hobo-fleet-authority, hobo-fleet-witness, hobo-fleet-relay\]\n/u,
 		);
-		assert.match(block, /max-parallel: 1/u);
+		assert.match(block, /max-parallel: 3/u);
+		assert.match(
+			block,
+			/name: hobo-service-freight-\$\{\{ matrix\.image_id \}\}/u,
+		);
 		assert.match(block, /fail-fast: false/u);
 	});
 

@@ -50,7 +50,8 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc -p tsconfig.oracles.json",
 		"lint": "biome check .",
-		"test": "pnpm run build && vitest run",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
+		"test": "vitest run",
 		"test:oracles": "node --experimental-strip-types ../../../scripts/ci/check-oracles.mts --package . --source src/cloud/hosting-custody.ts --pool forks --contexts 2 --config vitest.oracle.config.ts"
 	}
 }

@@ -39,28 +39,38 @@ function container(input: AlchemyPrimitiveInput<unknown, unknown>) {
 		data.endpoints === null ||
 		Array.isArray(data.endpoints)
 	)
-		return invalid("one internal container endpoint is required");
+		return invalid("bounded internal container endpoints are required");
 	const endpoints = Object.entries(data.endpoints);
-	if (
-		endpoints.length !== 1 ||
-		!endpoints[0] ||
-		!/^[a-z][a-z0-9-]{0,62}$/u.test(endpoints[0][0]) ||
-		typeof endpoints[0][1] !== "object" ||
-		endpoints[0][1] === null ||
-		Array.isArray(endpoints[0][1])
-	)
-		return invalid("one internal container endpoint is required");
-	const [endpointName, endpointValue] = endpoints[0];
-	const endpoint = endpointValue as Record<string, unknown>;
-	if (
-		Object.keys(endpoint).some((key) => key !== "port" && key !== "external") ||
-		(endpoint.external !== undefined && endpoint.external !== false) ||
-		typeof endpoint.port !== "number" ||
-		!Number.isInteger(endpoint.port) ||
-		endpoint.port < 1 ||
-		endpoint.port > 65535
-	)
-		return invalid("only a bounded internal TCP endpoint is supported");
+	if (endpoints.length < 1 || endpoints.length > 16)
+		return invalid("one to sixteen internal container endpoints are required");
+	const ports: { name: string; port: number }[] = [];
+	for (const [endpointName, endpointValue] of endpoints) {
+		if (
+			!/^[a-z][a-z0-9-]{0,62}$/u.test(endpointName) ||
+			typeof endpointValue !== "object" ||
+			endpointValue === null ||
+			Array.isArray(endpointValue)
+		)
+			return invalid("invalid container endpoint");
+		const endpoint = endpointValue as Record<string, unknown>;
+		if (
+			Object.keys(endpoint).some(
+				(key) => key !== "port" && key !== "external",
+			) ||
+			(endpoint.external !== undefined && endpoint.external !== false) ||
+			typeof endpoint.port !== "number" ||
+			!Number.isInteger(endpoint.port) ||
+			endpoint.port < 1 ||
+			endpoint.port > 65535
+		)
+			return invalid("only bounded internal TCP endpoints are supported");
+		if (ports.some((port) => port.port === endpoint.port))
+			return invalid("container endpoint ports must be distinct");
+		ports.push({ name: endpointName, port: endpoint.port });
+	}
+	ports.sort((left, right) =>
+		left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+	);
 	const env = data.env;
 	if (
 		env !== undefined &&
@@ -82,8 +92,7 @@ function container(input: AlchemyPrimitiveInput<unknown, unknown>) {
 		return invalid("container environment exceeds supported bounds");
 	return {
 		image: data.image,
-		endpointName,
-		port: endpoint.port,
+		ports,
 		environment: entries.map(([name, value]) => ({
 			name,
 			value: value as string,
@@ -102,7 +111,7 @@ export function cloudflareContainerMapper<
 		annotations: ["hobo:dependency"],
 		bindsEntrypoint: false,
 		limitations: [
-			"A pinned image and one private TCP port are provisioned; application bindings, service discovery, and public ingress are not implemented.",
+			"A pinned image and up to sixteen private TCP ports are provisioned; application bindings, service discovery, and public ingress are not implemented.",
 			"The host must manage container execution and pricing must cover compute, image transfer, and external resources.",
 		],
 		validate(input) {
@@ -113,7 +122,7 @@ export function cloudflareContainerMapper<
 				const config = container(input);
 				const primary = yield* Container(input.declaration.name, {
 					image: config.image,
-					ports: [{ name: config.endpointName, port: config.port }],
+					ports: config.ports,
 					environmentVariables: config.environment,
 					network: { assignIpv4: "none", assignIpv6: "none", mode: "private" },
 				}).Application;
