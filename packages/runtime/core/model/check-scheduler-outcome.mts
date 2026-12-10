@@ -50,6 +50,11 @@ try {
 	check("SchedulerOutcome", model, config);
 	const mutations = [
 		[
+			String.raw`/\ phase' = "closed" /\ disclosure' = "denied"`,
+			String.raw`/\ phase' = "closed" /\ disclosure' = "unknown"`,
+			"PreDispatchDenial",
+		],
+		[
 			String.raw`/\ disclosure' = "unknown"`,
 			String.raw`/\ disclosure' = "denied"`,
 			"TimeoutIsUnknown",
@@ -80,6 +85,7 @@ try {
 		);
 	}
 	for (const invariant of [
+		"WitnessWithdrawnBeforeDispatch",
 		"WitnessCommittedUnknown",
 		"WitnessDenied",
 		"WitnessSuccess",

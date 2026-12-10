@@ -1,5 +1,5 @@
 import { CoreParseError } from "../errors.js";
-import type { JsonValue } from "../json.js";
+import { isJsonString, type JsonValue } from "../json.js";
 import {
 	deepFreeze,
 	nonNegativeInteger,
@@ -30,11 +30,31 @@ export type ScheduleOutcome =
 	| { readonly tag: "denied"; readonly val: SchedulerDenialCode }
 	| { readonly tag: "unknown"; readonly val: ScheduleId };
 
+export interface CronExpressionSpec {
+	readonly expression: string;
+}
+
+export interface CronExpressionSchedule {
+	readonly scheduleId: ScheduleId;
+	readonly expression: string;
+	readonly nextFireAt: CronSchedule["nextFireAt"];
+	readonly deduped: boolean;
+}
+
+export type CronExpressionOutcome =
+	| { readonly tag: "ok"; readonly val: CronExpressionSchedule }
+	| { readonly tag: "denied"; readonly val: SchedulerDenialCode }
+	| { readonly tag: "unknown"; readonly val: ScheduleId };
+
 export interface SchedulerPort {
 	every(
 		scheduleId: ScheduleId,
 		spec: IntervalCronSpec,
 	): Promise<ScheduleOutcome>;
+	cron?(
+		scheduleId: ScheduleId,
+		spec: CronExpressionSpec,
+	): Promise<CronExpressionOutcome>;
 }
 
 export class SchedulerParseError extends CoreParseError {
@@ -65,4 +85,20 @@ export function parseIntervalCronSpec(record: {
 				}
 			: undefined),
 	});
+}
+
+export function parseCronExpressionSpec(
+	expression: string,
+): CronExpressionSpec {
+	if (
+		!isJsonString(expression) ||
+		expression.length > 128 ||
+		!/^[\x21-\x7e]+(?: [\x21-\x7e]+){4}$/u.test(expression)
+	)
+		throw new SchedulerParseError(
+			"expression",
+			"a bounded five-field ASCII cron expression",
+			isJsonString(expression) ? expression : undefined,
+		);
+	return deepFreeze({ expression });
 }

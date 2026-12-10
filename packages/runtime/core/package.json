@@ -40,6 +40,10 @@
 			"types": "./dist/durable-queue-host.d.ts",
 			"default": "./dist/durable-queue-host.js"
 		},
+		"./bindle-external-host": {
+			"types": "./dist/bindle-external-host.d.ts",
+			"default": "./dist/bindle-external-host.js"
+		},
 		"./scheduler-wit-host": {
 			"types": "./dist/scheduler-wit-host.d.ts",
 			"default": "./dist/scheduler-wit-host.js"

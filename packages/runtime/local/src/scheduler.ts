@@ -1,7 +1,9 @@
 import {
+	type CronExpressionOutcome,
 	type CronSchedule,
 	type FiredTimer,
 	type IntervalCronSpec,
+	parseCronExpressionSpec,
 	parseIntervalCronSpec,
 	parseScheduleId,
 	SCHEDULER_PORT,
@@ -33,7 +35,7 @@ export interface LocalScheduler extends SchedulerPort {
 export interface SchedulerProviderExports {
 	readonly [port: string]: {
 		readonly every: (payload: JsonValue) => Promise<ScheduleOutcome>;
-		readonly cron: (payload: JsonValue) => Promise<ScheduleOutcome>;
+		readonly cron: (payload: JsonValue) => Promise<CronExpressionOutcome>;
 	};
 }
 
@@ -145,10 +147,21 @@ export function createLocalScheduler(clock: VirtualClock): LocalScheduler {
 							return { tag: "denied", val: "invalid-argument" };
 						}
 					},
-					cron: async (): Promise<ScheduleOutcome> => ({
-						tag: "denied",
-						val: "unsupported",
-					}),
+					cron: async (payload: JsonValue): Promise<CronExpressionOutcome> => {
+						try {
+							if (
+								!isJsonObject(payload) ||
+								!isJsonString(payload.scheduleId) ||
+								!isJsonString(payload.expr)
+							)
+								return { tag: "denied", val: "invalid-argument" };
+							parseScheduleId(payload.scheduleId);
+							parseCronExpressionSpec(payload.expr);
+							return { tag: "denied", val: "unsupported" };
+						} catch {
+							return { tag: "denied", val: "invalid-argument" };
+						}
+					},
 				},
 			};
 		},
