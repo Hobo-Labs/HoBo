@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import type {
 	DurableQueue,
 	DurableQueueDelivery,
@@ -500,5 +501,3 @@ export function transitionAtomicQueue(
 		changed: true,
 	};
 }
-
-import { Buffer } from "node:buffer";
