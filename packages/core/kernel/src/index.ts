@@ -801,11 +801,15 @@ export {
 	isHoboRuntimeHostKind,
 } from "./ports/runtime-host.js";
 export type {
+	CronExpressionOutcome,
+	CronExpressionSchedule,
+	CronExpressionSpec,
 	ScheduleOutcome,
 	SchedulerDenialCode,
 	SchedulerPort,
 } from "./ports/scheduler.js";
 export {
+	parseCronExpressionSpec,
 	parseIntervalCronSpec,
 	SCHEDULER_PORT,
 	SCHEDULER_PORT_DESCRIPTOR,

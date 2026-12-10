@@ -10,7 +10,9 @@ contains no independent actor implementation or persistent service.
 `createRivetSchedulerMapper` maps a standalone schedule declaration to an
 attested Rivet durable actor. The host binds the scheduler client and reconciles
 uncertain registrations before retrying. Recurring intervals must be at least
-five seconds; explicit start times, jitter and cron are unsupported. Include
+five seconds. Cron accepts numeric, wildcard, or wildcard-step minute, hour,
+and month fields, with both day fields set to `*`. Explicit start times, jitter,
+and other cron expressions are unsupported. Include
 actor execution and storage in the pricing model: individual scheduling calls
 do not perform budget admission.
 

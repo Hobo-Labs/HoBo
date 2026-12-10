@@ -79,6 +79,10 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 			onFire: () => {},
 		});
 		const scheduleTransport = {
+			cron: async () => ({
+				tag: "denied" as const,
+				val: "unsupported" as const,
+			}),
 			async every(input: { scheduleId: string; everyMs: number }) {
 				return {
 					tag: "ok" as const,
