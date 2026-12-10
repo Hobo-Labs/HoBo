@@ -638,6 +638,9 @@ unavailable coverage fail before provider execution with a
 `BINDING_FINANCIAL_*` code. A separate subject without a complete developer
 pricing model remains explicitly unpriced; a coverage declaration is not a
 price or a budget decision.
+Reinspection compares the plan against the previously verified declarations
+without calling the host declaration or verification callbacks again. A changed
+binding invalidates the inspected plan.
 
 For example, the binding part of a trusted composite guard can declare a mail
 binding separately, using host-owned evidence:
