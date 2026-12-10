@@ -14,6 +14,7 @@ import {
 	type BindleKvClaim,
 	createBindleKvScopeFromWit,
 } from "@hobo/runtime-core/bindle-kv-host";
+import { composeDurableMessagingWitHosts } from "@hobo/runtime-core/durable-messaging-host";
 import {
 	quarantineCloudflareNative,
 	releaseCloudflareNative,
@@ -201,6 +202,7 @@ export interface CloudflareResources {
 	topicWit(
 		name: string,
 	): ReturnType<typeof createCloudflareD1TopicBusScope>["host"];
+	topicsWit(): ReturnType<typeof createCloudflareD1TopicBusScope>["host"];
 
 	kv(name: string): CloudflareKvStore;
 	kvWit(name: string): AsyncKvWitHost;
@@ -526,6 +528,7 @@ function resources(
 		string,
 		ReturnType<typeof createCloudflareD1TopicBusScope>
 	>();
+	let allTopics: ReturnType<typeof composeDurableMessagingWitHosts> | undefined;
 	const dataCache = new Map<
 		string,
 		ReturnType<CloudflareWorkerDocumentHost["createDocumentScope"]>
@@ -628,6 +631,27 @@ function resources(
 		},
 		topicWit(name) {
 			return topicScope(name).host;
+		},
+		topicsWit() {
+			if (!request.active)
+				throw new Error("topic request scope is unavailable");
+			if (allTopics === undefined) {
+				const routes: Parameters<
+					typeof composeDurableMessagingWitHosts
+				>[0][number][] = [];
+				for (const binding of bindings) {
+					if (binding.kind === "d1-topic")
+						routes.push({
+							topic: binding.name,
+							host: topicScope(binding.name).host,
+						});
+				}
+				if (routes.length === 0)
+					throw new Error("topic request scope is unavailable");
+				allTopics = composeDurableMessagingWitHosts(routes);
+				request.scopes.push(allTopics);
+			}
+			return allTopics.host;
 		},
 		queue(name) {
 			if (!request.active || queueHost?.createQueueScope === undefined)

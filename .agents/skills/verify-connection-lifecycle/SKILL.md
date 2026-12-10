@@ -26,7 +26,7 @@ From the repository root:
 bash scripts/checks/state-machine.sh .agents/skills/verify-connection-lifecycle
 ```
 
-The command runs the real-code checks, fast-check histories, tla-next (through `scripts/lib/model-check.mts`, with no JVM), weakened models, and an abstract Z3 4.15.4 proof. Python, Node with the repo's `tsx` are required. Set `BUDGET_Z3_PYTHONPATH` to an existing Z3 4.15.4 installation for offline use. Read each TLA+ result with `/statechart`; it can draw the model using the view in `models/`.
+The command runs the real-code checks, fast-check histories, the pinned TLA+ checker, weakened models, and an abstract Z3 4.15.4 proof. Node with the repo's `tsx`, `curl`, and `sha256sum` are required. Set `HOBO_Z3` to a Z3 4.15.4 binary for offline use. Read each TLA+ result with `/statechart`; it can draw the model using the view in `models/`.
 
 ## Scope and evidence
 
@@ -51,7 +51,7 @@ The real-code suite checks the collision cases and 100 generated name sets, incl
 Six scratch implementation mutations exercise revocation and the replay and creation name guards, then rerun the restored skill:
 
 ```sh
-python3 .agents/skills/verify-connection-lifecycle/mutations/full.py
+node .agents/skills/verify-connection-lifecycle/mutations/full.mts
 ```
 
 A TLC pass checks this model, not the entire implementation. The alias model assumes the existing ID and alias are distinct and explores one candidate creation. The tests exercise the stated real-code cases, not all possible implementations or production integrations. The generated-ID collision check is not directly forced by the tests. Existing logs with conflicting names now refuse replay and require reconciliation; the checks do not authenticate event history or cover arbitrary runtime mutation of service internals. See the identity README for the user-facing chart.

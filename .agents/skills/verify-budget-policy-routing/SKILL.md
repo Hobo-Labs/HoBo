@@ -34,20 +34,20 @@ From the repository root after installing workspace dependencies:
 bash scripts/checks/state-machine.sh .agents/skills/verify-budget-policy-routing
 ```
 
-The command runs the Alchemy Domain BDD + property suites, the core Z3 4.15.4 `budget_induction.py` exact-arithmetic proof, tla-next (through `scripts/lib/model-check.mts`, with no JVM) on `BudgetRouting.tla` (plus its three weakened-model mutation checks), and CUE wire fixtures. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline runs.
+The command runs the Alchemy Domain BDD + property suites, the core Z3 4.15.4 `budget_induction.mts` exact-arithmetic proof, the pinned checker for `BudgetRouting.tla` (plus its three weakened-model mutation checks), and CUE wire fixtures. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs.
 
 ## Scope and evidence
 
 - **Alchemy Domain BDD + static types (`dispatch-routing-domain.test.ts`):** Verifies `Domain.verify(DispatchRouting) === []`, nominal category isolation, terminal reservation hold absence, branded integer micro-dollar and hold bounds, deterministic tie-breaking, hard budget caps, running-settlement evidence, single release, and atomic expiry.
 - **TLC (`BudgetRouting.tla`):** Explores 1,246 distinct states with two requests, two attempts, one provider, a two-unit budget, and unit holds; proves `NoUnfundedAdmission`, `RunningSettlementNeedsEvidence`, and `BudgetSafeUntilProviderOverrun`, with three mutant models confirming counterexamples when those guards are removed.
-- **Z3 (`budget_induction.py`):** Proves by induction over exact reals that reserve, pending-release, and bounded settlement preserve `spent + held <= cap`, that a positive quote cannot fit a zero cap, and that provider overrun outside the hold can exceed the cap.
+- **Z3 (`budget_induction.mts`):** Proves by induction over exact reals that reserve, pending-release, and bounded settlement preserve `spent + held <= cap`, that a positive quote cannot fit a zero cap, and that provider overrun outside the hold can exceed the cap.
 
 Scratch mutations for overflow and estimate regressions remain runnable via:
 
 ```sh
-python3 .agents/skills/verify-budget-policy-routing/mutations/full.py
+node .agents/skills/verify-budget-policy-routing/mutations/full.mts
 ```
 
 ## Keep in sync
 
-When dispatcher routing rules change, prefer tightening Effect schemas, nominal brands, and `DispatchRouting` aggregate invariants first, then update `dispatch-routing-domain.test.ts`, `BudgetRouting.tla`, and `budget_induction.py` only for invariants that static types cannot express. Keep `.agents/skills/verify-budget-policy-routing/` and `.claude/skills/verify-budget-policy-routing/` byte-identical.
+When dispatcher routing rules change, prefer tightening Effect schemas, nominal brands, and `DispatchRouting` aggregate invariants first, then update `dispatch-routing-domain.test.ts`, `BudgetRouting.tla`, and `budget_induction.mts` only for invariants that static types cannot express. Keep `.agents/skills/verify-budget-policy-routing/` and `.claude/skills/verify-budget-policy-routing/` byte-identical.

@@ -25,10 +25,10 @@ From the repository root after installing workspace dependencies:
 
 ```sh
 bash scripts/checks/state-machine.sh .agents/skills/verify-shared-budget-policy
-python3 .agents/skills/verify-shared-budget-policy/mutations/implementation.py
+node .agents/skills/verify-shared-budget-policy/mutations/implementation.mts
 ```
 
-The first command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM), model mutations, and Z3 4.15.4 with deliberately weakened variants. The second runs nine broken implementations in scratch copies and reruns the restored tests. Set `BUDGET_Z3_PYTHONPATH` to the pinned solver or allow a temporary installation. Python, CUE 0.14.0, Node with the repo's `tsx`, Vitest and fast-check are required. Set `HOBO_CUE_BIN` to the pinned executable, put it on `PATH`, or populate the repository CUE cache. Use `/statechart` to read the model result and chart. The fast-check properties and the CUE contract against the actual policy boundary are package tests in `packages/core/kernel`, and workspace-tests runs them.
+The first command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM), model mutations, and Z3 4.15.4 with deliberately weakened variants. The second runs nine broken implementations in scratch copies and reruns the restored tests. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. CUE 0.14.0, Node with the repo's `tsx`, Vitest and fast-check are required. Set `HOBO_CUE_BIN` to the pinned executable, put it on `PATH`, or populate the repository CUE cache. Use `/statechart` to read the model result and chart. The fast-check properties and the CUE contract against the actual policy boundary are package tests in `packages/core/kernel`, and workspace-tests runs them.
 
 ## Scope and evidence
 

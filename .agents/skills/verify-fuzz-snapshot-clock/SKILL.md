@@ -22,10 +22,10 @@ From the repository root with dependencies installed, run:
 bash scripts/checks/state-machine.sh .agents/skills/verify-fuzz-snapshot-clock
 ```
 
-The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM, and uses Z3 4.15.4. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline runs. Python, Node and repository dependencies are required. This separate command tests seven deliberately broken scratch implementations and reruns the restored skill:
+The runner runs the TLA+ models with the pinned checker and uses Z3 4.15.4. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs. Node and repository dependencies are required. This separate command tests seven deliberately broken scratch implementations and reruns the restored skill:
 
 ```sh
-python3 .agents/skills/verify-fuzz-snapshot-clock/mutations/full.py
+node .agents/skills/verify-fuzz-snapshot-clock/mutations/full.mts
 ```
 
 ## Model and evidence

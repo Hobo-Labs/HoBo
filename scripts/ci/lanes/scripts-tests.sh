@@ -33,12 +33,6 @@ else
 		--output-logs=new-only --concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"
 fi
 
-if command -v mise >/dev/null 2>&1; then
-	python_bin="$(mise which python3)"
-	test -x "$python_bin"
-	PATH="$(dirname "$python_bin"):$PATH"
-	export PATH
-fi
 if [ -z "${NODE_V8_COVERAGE:-}" ]; then
 	export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${RUNNER_TEMP:-$LANE_TMP}/hobo-script-bytecode}"
 fi

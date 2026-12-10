@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EventInput } from "@hobo/core";
-import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createRuntimeLocalEventStore } from "../../../local/dist/eventstore/eventstore.js";
 import { FatalError } from "../../src/errors.js";
@@ -383,45 +382,40 @@ describe("nested workflow resume", () => {
 	});
 
 	it("recovers interleaved completed sibling trees before later root work", async () => {
-		await fc.assert(
-			fc.asyncProperty(
-				fc.integer({ min: 0, max: 4 }),
-				fc.integer({ min: 0, max: 4 }),
-				async (leftDelay, rightDelay) => {
-					const store = createInMemoryEventStore();
-					let childEffects = 0;
-					const wf = defineWorkflow({
-						name: "sibling-resume",
-						async run(ctx) {
-							const sibling = (name: string, delay: number) =>
-								ctx.step(name, async () => {
-									for (let i = 0; i < delay; i++) await Promise.resolve();
-									return ctx.step(`${name}-child`, () => {
-										childEffects++;
-										return name;
-									});
+		for (const leftDelay of [0, 1, 2, 3, 4]) {
+			for (const rightDelay of [0, 1, 2, 3, 4]) {
+				const store = createInMemoryEventStore();
+				let childEffects = 0;
+				const wf = defineWorkflow({
+					name: "sibling-resume",
+					async run(ctx) {
+						const sibling = (name: string, delay: number) =>
+							ctx.step(name, async () => {
+								for (let i = 0; i < delay; i++) await Promise.resolve();
+								return ctx.step(`${name}-child`, () => {
+									childEffects++;
+									return name;
 								});
-							const values = await Promise.all([
-								sibling("left", leftDelay),
-								sibling("right", rightDelay),
-							]);
-							await ctx.step("later", () => "done");
-							return values;
-						},
-					});
-					await expect(
-						createWorkflowEngine({
-							store: failOneSchedule(store, "later"),
-						}).start(wf, null, { runId: "siblings" }),
-					).rejects.toThrow("stopped before later");
-					expect(
-						(await createWorkflowEngine({ store }).resume(wf, "siblings", null))
-							.result,
-					).toEqual(["left", "right"]);
-					expect(childEffects).toBe(2);
-				},
-			),
-			{ seed: 614465, numRuns: 100 },
-		);
+							});
+						const values = await Promise.all([
+							sibling("left", leftDelay),
+							sibling("right", rightDelay),
+						]);
+						await ctx.step("later", () => "done");
+						return values;
+					},
+				});
+				await expect(
+					createWorkflowEngine({
+						store: failOneSchedule(store, "later"),
+					}).start(wf, null, { runId: "siblings" }),
+				).rejects.toThrow("stopped before later");
+				expect(
+					(await createWorkflowEngine({ store }).resume(wf, "siblings", null))
+						.result,
+				).toEqual(["left", "right"]);
+				expect(childEffects).toBe(2);
+			}
+		}
 	});
 });
