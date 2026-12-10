@@ -138,7 +138,7 @@ import { awsFargateContainerMappers } from "../src/aws-container-mapper.js";
 		const app = bindle(name, (b) => ({
 			worker: b.container({
 				image,
-				endpoints: { metrics: { port: 8080 } },
+				endpoints: { metrics: { port: 9090 }, http: { port: 8080 } },
 				env: { MODE: "worker" },
 			}),
 		}));
@@ -209,6 +209,17 @@ import { awsFargateContainerMappers } from "../src/aws-container-mapper.js";
 				Effect.provideService(ResourceContext, context(task)),
 			) as Effect.Effect<TaskDefinition["Attributes"], unknown, never>,
 		);
+		const registered = await run(
+			ECS.describeTaskDefinition({
+				taskDefinition: taskOutput.taskDefinitionArn,
+			}) as Effect.Effect<ECS.DescribeTaskDefinitionResponse, unknown, never>,
+		);
+		expect(
+			registered.taskDefinition?.containerDefinitions?.[0]?.portMappings,
+		).toMatchObject([
+			{ name: "http", containerPort: 8080, protocol: "tcp" },
+			{ name: "metrics", containerPort: 9090, protocol: "tcp" },
+		]);
 		const props = await run(
 			evaluate(service.Props, {
 				[cluster.FQN]: clusterOutput,

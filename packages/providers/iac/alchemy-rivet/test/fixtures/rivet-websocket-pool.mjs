@@ -1,23 +1,23 @@
-import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DurableObject, DurableObjectState } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
 import { bindle, sessionReplay } from "@hobo/bindles";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { createBindleWebSocketWitHostForDefinition } from "@hobo/runtime-core/websocket-wit-host";
+import { createBindleKvScope } from "@hobo/runtime-core/bindle-kv-host";
+import { instantiateBindleAsync } from "@hobo/runtime-core/bindle-storage-component";
 import {
 	bindStartedWebSocketApplication,
 	instantiateBindleWebSocketApplication,
 } from "@hobo/runtime-core/bindle-websocket-application";
-import { createBindleKvScope } from "@hobo/runtime-core/bindle-kv-host";
-import { instantiateBindleAsync } from "@hobo/runtime-core/bindle-storage-component";
+import { createBindleWebSocketWitHostForDefinition } from "@hobo/runtime-core/websocket-wit-host";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { createRivetDurableObjectKvPort } from "../../src/rivet-durable-object-kv.js";
 import { createRivetWebSocketDurableHandlers } from "../../src/rivet-websocket-durable-handlers.js";
 import { createRivetWebSocketDurableObject } from "../../src/rivet-websocket-durable-object.js";
-import { createRivetDurableObjectKvPort } from "../../src/rivet-durable-object-kv.js";
 
 const require = createRequire(import.meta.url);
 const root = dirname(require.resolve("@alchemy.run/rivet/package.json"));

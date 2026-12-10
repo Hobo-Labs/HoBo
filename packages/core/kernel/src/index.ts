@@ -206,7 +206,10 @@ export {
 	isEnvType,
 	slotForProfile,
 } from "./ports/capability-catalog.js";
-export type { PublishedManifestParseResult } from "./ports/capability-manifest.js";
+export type {
+	ProviderTerms,
+	PublishedManifestParseResult,
+} from "./ports/capability-manifest.js";
 export {
 	AUTH_SCHEMA,
 	CAPABILITIES_SCHEMA,
@@ -216,6 +219,7 @@ export {
 	MANIFEST_INDEX_SCHEMA,
 	MANIFEST_PATHS,
 	MANIFEST_SCHEMA,
+	parseProviderTerms,
 	parsePublishedManifest,
 	sortKeys,
 	stableDigest,
@@ -538,6 +542,13 @@ export {
 	TRANSPORT_METHODS,
 	TransportGuardError,
 } from "./ports/http-transport.js";
+export type {
+	IacDiff,
+	IacDriftReport,
+	IacExecutionProvider,
+	IacProviderPort,
+	JsonIacProvider,
+} from "./ports/iac-provider.js";
 export {
 	JOB_MAX_PAYLOAD_BYTES,
 	JOB_SUBMISSION_CONTRACT,
@@ -1060,6 +1071,10 @@ export type {
 	RuntimePort,
 } from "./ports.js";
 export { createPortDescriptor } from "./ports.js";
+export {
+	isUnavailablePricingUnit,
+	MAX_PRICING_UNIT_LENGTH,
+} from "./pricing-unit.js";
 export type { PublicTypeSurfaceResult } from "./surface-guard.js";
 export {
 	assertCoreApiSnapshot,

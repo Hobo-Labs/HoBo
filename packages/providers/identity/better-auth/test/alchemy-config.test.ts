@@ -41,4 +41,44 @@ describe("@hobo/identity-better-auth/alchemy configuration", () => {
 			);
 		}
 	});
+	it.each([
+		{ HOBO_AUTH_BASE_URL: "http://auth.hobo.test" },
+		{ HOBO_AUTH_BASE_URL: "https://auth.hobo.test/login" },
+		{ HOBO_AUTH_TRUSTED_ORIGINS: "https://*.hobo.test" },
+		{ HOBO_AUTH_TRUSTED_ORIGINS: "http://box2.hobo.test" },
+		{ HOBO_AUTH_TRUSTED_ORIGINS: "http://localhost:3000" },
+		{ HOBO_AUTH_TRUSTED_ORIGINS: "https://box2.hobo.test/login?continue=1" },
+	])("refuses an insecure or non-origin HTTP configuration", async (config) => {
+		const provider = ConfigProvider.fromUnknown({
+			HOBO_AUTH_SECRET: "synthetic-signing-secret-32-bytes-min!",
+			HOBO_AUTH_BASE_URL: "https://auth.hobo.test",
+			...config,
+		});
+		await expect(
+			Effect.runPromise(
+				readHoboBetterAuthConfig.pipe(
+					Effect.provideService(ConfigProvider.ConfigProvider, provider),
+				),
+			),
+		).rejects.toThrow(/origin/iu);
+	});
+
+	it("allows loopback development origins and normalizes trailing slashes", async () => {
+		const provider = ConfigProvider.fromUnknown({
+			HOBO_AUTH_SECRET: "synthetic-signing-secret-32-bytes-min!",
+			HOBO_AUTH_BASE_URL: "http://127.0.0.1:3000/",
+			HOBO_AUTH_TRUSTED_ORIGINS:
+				"http://box-b.hobo.localhost:3000/, http://[::1]:3000",
+		});
+		const resolved = await Effect.runPromise(
+			readHoboBetterAuthConfig.pipe(
+				Effect.provideService(ConfigProvider.ConfigProvider, provider),
+			),
+		);
+		expect(resolved.baseUrl).toBe("http://127.0.0.1:3000");
+		expect(resolved.trustedOrigins).toEqual([
+			"http://box-b.hobo.localhost:3000",
+			"http://[::1]:3000",
+		]);
+	});
 });

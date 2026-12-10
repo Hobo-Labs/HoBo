@@ -3,7 +3,7 @@
   "package": "hobo:sdk@0.1.0",
   "canonical_generator": {
     "name": "@bytecodealliance/jco",
-    "version": "1.24.3",
+    "version": "1.42.0",
     "role": "canonical-ts-bindings"
   },
   "smoke_generators": [
@@ -169,7 +169,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/hobo-sdk.wit",
-      "sha256": "sha256:6272739ba6f9853847dea14de04e9b1775ed6e072f8a6daa86250ce559aa1990"
+      "sha256": "sha256:e3cda4d000f933f04937a9c9089368e0db4e6f13fa620fe537737125eaf5f880"
     },
     {
       "id": "hobo:runtime/workflow@0.1.0@experimental",
@@ -230,6 +230,16 @@
       "stability": "experimental",
       "path": "wit/deps/hobo-runtime/hobo-runtime.wit",
       "sha256": "sha256:c1f5874b5c0c930f1ca68196f5be2f3bcd512821d9be94e1fe523945208e96cf"
+    },
+    {
+      "id": "hobo:feature-flag/evaluation@0.1.0@experimental",
+      "namespace": "hobo",
+      "package_name": "feature-flag",
+      "interface_name": "evaluation",
+      "version": "0.1.0",
+      "stability": "experimental",
+      "path": "wit/deps/hobo-feature-flag/hobo-feature-flag.wit",
+      "sha256": "sha256:0cd87056c2519d91e14ea5351d9ffd692835caa2ed93b4651e7f0129c0d9f280"
     },
     {
       "id": "hobo:queue/queue@0.1.0@experimental",

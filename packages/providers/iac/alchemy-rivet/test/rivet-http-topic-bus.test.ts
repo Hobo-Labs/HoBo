@@ -347,6 +347,7 @@ describe("Rivet HTTP application with a durable topic bus", () => {
 			bindleName: "app",
 			dependencyDeclarations: {},
 			dependencies: {},
+			bindingDependencies: {},
 		};
 		expect(() =>
 			mappers.web.validate({

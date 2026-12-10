@@ -4,11 +4,11 @@ import { types } from "node:util";
 import { DurableObject } from "@alchemy.run/rivet";
 import { PlatformDeclaration } from "@alchemy.run/rivet/DurableObject";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
-import type { BindleWebSocketAsyncComponent } from "@hobo/runtime-core/bindle-websocket-component";
 import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
+import type { BindleWebSocketAsyncComponent } from "@hobo/runtime-core/bindle-websocket-component";
 import {
-	compileBindleWebSocketDefinitionGrant,
 	type BindleWebSocketDefinition,
+	compileBindleWebSocketDefinitionGrant,
 } from "@hobo/runtime-core/bindle-websocket-grants";
 import type { WebSocketCallbackLimits } from "@hobo/runtime-core/websocket-component-callbacks";
 import {

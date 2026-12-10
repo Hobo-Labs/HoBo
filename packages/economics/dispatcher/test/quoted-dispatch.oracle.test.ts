@@ -39,7 +39,7 @@ oracleProperty({
 		statement:
 			"For every set of fully covered quotes, automatic ranking requires matching currencies, tenants, actions and time windows. Within one currency the smallest unused commitment wins, then earliest expiry and provider ID break ties.",
 		authority:
-			"docs/design/provider-pricing-commercial-terms.md §§7.4, 10.9, 10.11",
+			"https://linear.app/quickdeploy-ai/document/provider-pricing-and-commercial-terms-archived-design-ca423c46cc0b §§7.4, 10.9, 10.11",
 		limits:
 			"Two positive, equal-duration usage obligations covered by monetary commitments; FX conversion is unsupported.",
 	},
@@ -224,7 +224,7 @@ oracleProperty({
 		statement:
 			"Every priced candidate ranks by its incremental bill. Rejected quotes carry a reason, and the public dispatch event identifies the same winner and priced ranking as the decision.",
 		authority:
-			"docs/design/provider-pricing-commercial-terms.md §§6.4, 7.4 and 10.8 and the quoted dispatch public contract",
+			"https://linear.app/quickdeploy-ai/document/provider-pricing-and-commercial-terms-archived-design-ca423c46cc0b §§6.4, 7.4 and 10.8 and the quoted dispatch public contract",
 		limits:
 			"Single-currency, per-minute charges, two providers, and stale or malformed requests.",
 	},
