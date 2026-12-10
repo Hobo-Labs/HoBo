@@ -534,6 +534,17 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/WebSocketCallbackOutcome.cfg",
 			"packages/runtime/core/model/WebSocketDispatcherBound.tla",
 			"packages/runtime/core/model/WebSocketDispatcherBound.cfg",
+			"packages/runtime/core/model/WebSocketCompositionBound.tla",
+			"packages/runtime/core/model/WebSocketCompositionBound.cfg",
+			"packages/runtime/core/model/WebSocketCompositePorts.tla",
+			"packages/runtime/core/model/WebSocketCompositePorts.cfg",
+			"packages/providers/iac/alchemy-rivet/model/NativeDurableKv.tla",
+			"packages/providers/iac/alchemy-rivet/model/NativeDurableKv.cfg",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketLifecycle.tla",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketLifecycle.cfg",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
 			"packages/runtime/core/model/check-websocket-callback-outcome.mts",
 			"packages/runtime/core/src/websocket-sessions.ts",
 			"packages/runtime/core/model/BindleKvStartup.tla",
@@ -752,6 +763,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",
 		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
 		"packages/runtime/core/model/check-bindle-bucket-objects.mts",
 		"packages/runtime/core/model/check-queue-input-outcome.mts",
 		"packages/runtime/core/model/check-topic-interface-outcome.mts",
@@ -945,6 +957,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",
 		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
 	])
 		assert.equal(models.script.split(model).length - 1, 1, model);
 	assert.equal(emulator.needs.docker, true);
