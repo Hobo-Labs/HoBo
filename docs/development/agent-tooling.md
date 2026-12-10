@@ -96,8 +96,9 @@ essential work remains and a safe, authorized next step is available. It also
 preserves explicit stops and scope changes, real approval and safety boundaries,
 and honest reports of actual blockers.
 
-[`scripts/agent/completion_hook.py`](../../scripts/agent/completion_hook.py)
-reviews completed responses in Claude Code, Codex, Cursor, and Copilot. During
+[`scripts/agent/completion-hook.mts`](../../scripts/agent/completion-hook.mts)
+reviews completed responses in Claude Code, Codex, Cursor, and Copilot. It runs
+on Node's TypeScript type stripping, so the hooks need no Python. During
 that review, an agent that identifies a safe, authorized next action records it
 as ready before acting. A stop with that record still present requests another
 continuation. The agent clears the record once no such action remains, the user
@@ -144,8 +145,8 @@ incorrectly. The review asks the agent to act on evidence and never to clear the
 record merely to end a turn. The hook does not call a model or use the network.
 It adds a continuation to reviewed responses, including simple answers.
 
-The script uses the Python standard library and requires Python 3.8 or later.
-The configured Unix hooks use `python3`; Copilot on Windows uses `python`.
+Every configured hook, including Copilot's on Windows, runs the script with
+`node --experimental-strip-types`.
 Other harnesses can pass compatible prompt and stop events as JSON on standard
 input and use the returned `decision` and `reason`, or adapt Cursor's
 `followup_message` format. A compatible harness needs a reliable continuation
@@ -610,7 +611,9 @@ The **optimizexp** skill reviews actual UX, DX, and AX behavior, implements impr
 
 The **skill-creator-plus** initializer requires a complete description and
 instructions. It creates only the requested `SKILL.md`, without placeholder
-scripts or unfinished reference files.
+scripts or unfinished reference files. Its initializer and validator are
+TypeScript scripts that Node runs directly (`init-skill.mts`,
+`quick-validate.mts`), so creating or checking a skill needs no Python.
 
 Repo-local skills keep Codex-valid `SKILL.md` frontmatter. `pnpm run docs:okf` validates the docs and the `repo` reference bundles.
 

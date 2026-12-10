@@ -28,6 +28,7 @@ import type {
 	createCloudflareD1QueueScope,
 } from "./cloudflare-d1-queue.js";
 import type { createCloudflareD1TopicBusScope } from "./cloudflare-d1-topic-bus-runtime.js";
+import type { createCloudflareFlagshipHost } from "./cloudflare-flagship-host.js";
 import { createCloudflareKvWitHost } from "./cloudflare-kv-wit.js";
 import {
 	type CloudflareR2Store,
@@ -140,6 +141,7 @@ export type CloudflareBindingDescriptor = {
 	readonly allow: readonly string[];
 } & (
 	| { readonly kind: "service" }
+	| { readonly kind: "flagship" }
 	| { readonly kind: "d1-queue" }
 	| { readonly kind: "d1-topic"; readonly topics: readonly string[] }
 	| { readonly kind: "d1-document" }
@@ -180,6 +182,11 @@ export interface CloudflareService {
 
 export interface CloudflareResources {
 	service(name: string): CloudflareService;
+	flag(
+		name: string,
+	): ReturnType<
+		ReturnType<typeof createCloudflareFlagshipHost>["createFlagScope"]
+	>["wit"];
 	external(name: string): Readonly<Record<string, string>>;
 	data(
 		name: string,
@@ -269,8 +276,15 @@ export interface CloudflareWorkerDocumentHost {
 	>;
 }
 
+export interface CloudflareWorkerFlagHost {
+	readonly createFlagScope: ReturnType<
+		typeof createCloudflareFlagshipHost
+	>["createFlagScope"];
+}
+
 export type CloudflareWorkerHost = Partial<
-	CloudflareWorkerQueueHost &
+	CloudflareWorkerFlagHost &
+		CloudflareWorkerQueueHost &
 		CloudflareWorkerTopicHost &
 		CloudflareWorkerDocumentHost
 >;
@@ -498,6 +512,12 @@ function resources(
 		}
 		throw new Error(`resource is not bound: ${name}`);
 	};
+	const flagCache = new Map<
+		string,
+		ReturnType<
+			ReturnType<typeof createCloudflareFlagshipHost>["createFlagScope"]
+		>
+	>();
 	const queueCache = new Map<
 		string,
 		ReturnType<typeof createCloudflareD1QueueScope>["queue"]
@@ -542,6 +562,27 @@ function resources(
 		return scope;
 	};
 	const result: CloudflareResources = {
+		flag(name) {
+			if (!request.active || queueHost?.createFlagScope === undefined)
+				throw new Error("flag request scope is unavailable");
+			const binding = find(name, "flagship");
+			const native = environment[binding.env];
+			if (typeof native !== "object" || native === null)
+				throw new Error("Flagship binding is unavailable");
+			const existing = flagCache.get(name);
+			if (existing !== undefined) return existing.wit;
+			const scope = queueHost.createFlagScope({
+				native,
+				resourceName: name,
+				bindleName,
+				applicationName,
+				allow: binding.allow,
+				current: () => request.active && environment[binding.env] === native,
+			});
+			request.scopes.push(scope);
+			flagCache.set(name, scope);
+			return scope.wit;
+		},
 		external(name) {
 			if (!request.active)
 				throw new Error("external request scope is unavailable");
@@ -1048,6 +1089,8 @@ export function cloudflareExternalEndpoints(declaration: PrimitiveDeclaration) {
 
 function allowFor(declaration: PrimitiveDeclaration) {
 	switch (declaration.kind) {
+		case "flag":
+			return { kind: "flagship", verbs: ["eval"] } as const;
 		case "external":
 			return {
 				kind: "external",
@@ -1191,55 +1234,61 @@ export function cloudflareDependencyBindings(
 			)
 				throw new Error(`${dependency.kind} operation is unsupported`);
 			const base = { name: resourceName, env: `HOBO_RESOURCE_${index}` };
-			return support.kind === "external"
+			return support.kind === "flagship"
 				? Object.freeze({
 						...base,
-						kind: "external",
-						allow: Object.freeze([]),
-						endpoints: support.endpoints,
+						kind: "flagship",
+						allow: Object.freeze([...dependency.declaredAllow]),
 					})
-				: support.kind === "d1-document"
+				: support.kind === "external"
 					? Object.freeze({
 							...base,
-							kind: "d1-document",
-							allow: Object.freeze([...dependency.declaredAllow]),
+							kind: "external",
+							allow: Object.freeze([]),
+							endpoints: support.endpoints,
 						})
-					: support.kind === "d1-topic"
+					: support.kind === "d1-document"
 						? Object.freeze({
 								...base,
-								env: `HOBO_RESOURCE_${names.indexOf(support.topics[0] ?? "")}`,
-								kind: "d1-topic",
-								topics: support.topics,
+								kind: "d1-document",
 								allow: Object.freeze([...dependency.declaredAllow]),
 							})
-						: support.kind === "d1-queue"
+						: support.kind === "d1-topic"
 							? Object.freeze({
 									...base,
-									kind: "d1-queue",
+									env: `HOBO_RESOURCE_${names.indexOf(support.topics[0] ?? "")}`,
+									kind: "d1-topic",
+									topics: support.topics,
 									allow: Object.freeze([...dependency.declaredAllow]),
 								})
-							: support.kind === "r2"
+							: support.kind === "d1-queue"
 								? Object.freeze({
 										...base,
-										kind: "r2",
-										allow: support.verbs,
-										grantEpoch: support.grantEpoch,
-										bucketEpoch: support.bucketEpoch,
+										kind: "d1-queue",
+										allow: Object.freeze([...dependency.declaredAllow]),
 									})
-								: support.kind === "kv"
+								: support.kind === "r2"
 									? Object.freeze({
 											...base,
-											kind: "kv",
+											kind: "r2",
 											allow: support.verbs,
-											mode: support.mode,
 											grantEpoch: support.grantEpoch,
-											namespaceEpoch: support.namespaceEpoch,
+											bucketEpoch: support.bucketEpoch,
 										})
-									: Object.freeze({
-											...base,
-											kind: "service",
-											allow: Object.freeze(["fetch"]),
-										});
+									: support.kind === "kv"
+										? Object.freeze({
+												...base,
+												kind: "kv",
+												allow: support.verbs,
+												mode: support.mode,
+												grantEpoch: support.grantEpoch,
+												namespaceEpoch: support.namespaceEpoch,
+											})
+										: Object.freeze({
+												...base,
+												kind: "service",
+												allow: Object.freeze(["fetch"]),
+											});
 		},
 	);
 	for (const binding of bindings) {
@@ -1321,6 +1370,11 @@ export function bindleCloudflareWorker<Requirements>(
 		dependencies[edge.to] = dependency;
 	}
 	const bindings = cloudflareDependencyBindings(dependencies);
+	if (
+		bindings.some((binding) => binding.kind === "flagship") &&
+		(queueHost === undefined || typeof queueHost.createFlagScope !== "function")
+	)
+		throw new Error("Flagship dependencies require an explicit flag host");
 	if (
 		bindings.some((binding) => binding.kind === "d1-queue") &&
 		(queueHost === undefined ||

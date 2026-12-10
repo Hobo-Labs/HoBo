@@ -160,18 +160,23 @@ try {
 		mode: 0o755,
 	});
 	writeFileSync(
+		join(fixture, "z3"),
+		"#!/usr/bin/env sh\nprintf '%s\\n' 'Z3 version 4.15.4'\n",
+		{ mode: 0o755 },
+	);
+	writeFileSync(
 		join(fixture, "mise"),
-		"#!/usr/bin/env sh\ncommand -v python3\n",
+		'#!/usr/bin/env sh\nprintf \'%s\\n\' "${0%/*}/z3"\n',
 		{ mode: 0o755 },
 	);
 	writeFileSync(
 		join(fixture, "node"),
-		"#!/usr/bin/env sh\nprintf '%s\\n' /fixture/python-z3\n",
+		"#!/usr/bin/env sh\nprintf '%s\\n' /fixture/tla2tools.jar\n",
 		{ mode: 0o755 },
 	);
 	writeFileSync(
 		join(fixture, "pnpm"),
-		'#!/usr/bin/env sh\nif [ "$2" = verify:state-machines ]; then\n  test "$BUDGET_Z3_PYTHONPATH" = /fixture/python-z3 || exit 1\n  printf \'%s\\n\' "$@"\nfi\n',
+		'#!/usr/bin/env sh\nif [ "$2" = verify:state-machines ]; then\n  test -z "$TLA2TOOLS" && test "$HOBO_Z3" = "${0%/*}/z3" || exit 1\n  printf \'%s\\n\' "$@"\nfi\n',
 		{ mode: 0o755 },
 	);
 	const plan = join(fixture, "skills");
@@ -187,6 +192,8 @@ try {
 				EVENT_NAME: "workflow_dispatch",
 				LANE_SHARD: "0",
 				LANE_SHARDS: "3",
+				HOBO_MODEL_CHECKER: "default",
+				TLA2TOOLS: "",
 				PATH: `${fixture}${delimiter}${process.env.PATH ?? ""}`,
 				STATE_MACHINE_PLAN: plan,
 			},

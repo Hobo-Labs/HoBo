@@ -1,6 +1,13 @@
 {
 	"reaches": [
 		{
+			"from": "packages/runtime/core/test/bindle-flag-async-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds an asynchronous flag component using WIT tools and sources reached through computed paths"
+		},
+		{
 			"from": "packages/runtime/core/test/websocket-wit-component.test.ts",
 			"needs": ["@hobo/runtime-wit#build"],
 			"why": "builds a WebSocket component using WIT tools and sources reached through computed workspace paths"

@@ -217,6 +217,65 @@ it("does not dispatch cron expressions outside the supported UTC subset", async 
 	}
 });
 
+it("accepts bounded numeric calendar days and rejects ambiguous or invalid days", async () => {
+	const f = fixture({ limit: 8 });
+	try {
+		for (const [index, expression] of [
+			"0 3 1 * *",
+			"0 3 31 * *",
+			"0 3 * * 0",
+			"0 3 * * 6",
+			"0 3 29 2 *",
+		].entries()) {
+			expect(
+				await f.actions.cron(f.context, {
+					scheduleId: `valid-${index}`,
+					expression,
+				}),
+			).toMatchObject({ tag: "ok", val: { expression } });
+		}
+		for (const [index, expression] of [
+			"0 3 0 * *",
+			"0 3 32 * *",
+			"0 3 * * 7",
+			"0 3 15 * 1",
+			"0 3 30 2 *",
+			"0 3 31 4 *",
+		].entries()) {
+			expect(
+				await f.actions.cron(f.context, {
+					scheduleId: `invalid-${index}`,
+					expression,
+				}),
+			).toEqual({ tag: "denied", val: "unsupported" });
+		}
+		expect(f.cron.set).toHaveBeenCalledTimes(5);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("matches the leap-year calendar for every numeric month and day", async () => {
+	const f = fixture({ limit: 400 });
+	try {
+		for (let month = 1; month <= 12; month++) {
+			for (let day = 1; day <= 31; day++) {
+				const result = await f.actions.cron(f.context, {
+					scheduleId: `date-${month}-${day}`,
+					expression: `0 3 ${day} ${month} *`,
+				});
+				const exists =
+					new Date(Date.UTC(2024, month - 1, day)).getUTCMonth() === month - 1;
+				expect(result.tag, `${month}/${day}`).toBe(exists ? "ok" : "denied");
+				if (!exists)
+					expect(result).toEqual({ tag: "denied", val: "unsupported" });
+			}
+		}
+	} finally {
+		f.sqlite.close();
+	}
+});
+
 it("does not report conflicts from malformed reservations of the other kind", async () => {
 	const f = fixture();
 	try {

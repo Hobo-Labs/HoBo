@@ -1,6 +1,11 @@
 import { Buffer } from "node:buffer";
 import { types } from "node:util";
 
+export type BindleFlagOperation = "eval" | "change";
+export interface BindleFlagGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleFlagOperation[];
+}
 export type BindleQueueOperation = "enqueue" | "dequeue";
 export interface BindleQueueGrant {
 	readonly resourceName: string;
@@ -144,6 +149,21 @@ function names(value: unknown): readonly string[] {
 	const result: string[] = [];
 	for (let i = 0; i < source.length; i++) append(result, name(source[i]));
 	return result;
+}
+
+export function compileBindleFlagGrants(
+	graph: BindleResourceGraph,
+): readonly BindleFlagGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"flag",
+			(operation): operation is BindleFlagOperation =>
+				operation === "eval" || operation === "change",
+		);
+	} catch {
+		throw new TypeError("bindle_flag.invalid_binding");
+	}
 }
 
 export function compileBindleQueueGrants(
