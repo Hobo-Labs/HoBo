@@ -24,6 +24,8 @@ const RELEASE_IMAGE_ORDER = [
 
 const RELEASE_BUILD_INPUTS = [
 	"scripts/release/build-release-oci-image.mts",
+	"scripts/release/assemble-release-image.mts",
+	"scripts/release/oci-assemble.mts",
 	"scripts/lib/release-oci-disk-guard.mts",
 	"scripts/lib/runner-job-disk-prune.mts",
 	"scripts/ci/runner-job-disk-prune.mts",
@@ -460,24 +462,29 @@ export function orderedImageIds(ids: Iterable<string>): string[] {
 	];
 }
 
-export function releaseContractShard(
+export function releaseOciShard(
 	ids: readonly string[],
-	shard: number,
-	total: number,
+	index: number,
+	count: number,
 ): string[] {
 	if (
-		!Number.isInteger(total) ||
-		!Number.isInteger(shard) ||
-		total < 1 ||
-		shard < 0 ||
-		shard >= total
+		!Number.isSafeInteger(count) ||
+		!Number.isSafeInteger(index) ||
+		index < 0 ||
+		index >= count
 	)
-		throw new Error("invalid release contract shard");
-	const chain = ["hobo-sdk", "hobo-cli", "hobo-mcp"];
-	const units = ids.filter((id) => !chain.includes(id)).map((id) => [id]);
-	const candidates = chain.filter((id) => ids.includes(id));
-	if (candidates.length) units.push(candidates);
-	return units.filter((_, index) => index % total === shard).flat();
+		throw new Error(`invalid release OCI shard ${index}/${count}`);
+	const chain = new Set(["hobo-sdk", "hobo-cli", "hobo-mcp"]);
+	const ordered = orderedImageIds(new Set(ids));
+	const units = ordered.filter((id) => !chain.has(id)).map((id) => [id]);
+	const selectedChain = ordered.filter((id) => chain.has(id));
+	if (selectedChain.length === 0 || count === 1)
+		return units
+			.filter((_, ordinal) => ordinal % count === index)
+			.flat()
+			.concat(selectedChain);
+	if (index === count - 1) return selectedChain;
+	return units.filter((_, ordinal) => ordinal % (count - 1) === index).flat();
 }
 
 export type AffectedImage = { readonly id: string; readonly changed: string[] };
@@ -728,6 +735,7 @@ function listFlag(
 function main(): void {
 	const root = join(import.meta.dirname, "..", "..");
 	const argv = process.argv.slice(2);
+	const shard = argv.find((arg) => arg.startsWith("--shard="));
 	const only = listFlag(argv, "--only");
 	const exclude = listFlag(argv, "--exclude") ?? new Set<string>();
 	const headRev = process.env.HOBO_CHECK_HEAD ?? "HEAD";
@@ -759,15 +767,15 @@ function main(): void {
 				`${id}: ${changed.join(", ")}${selected.some((image) => image.id === id) ? "" : " (filtered out)"}\n`,
 			);
 	const ids = selected.map(({ id }) => id);
-	const partition = argv.find((arg) => arg.startsWith("--shard="));
-	if (partition) {
-		const match = /^--shard=(\d+)\/(\d+)$/u.exec(partition);
-		if (!match) throw new Error("invalid release contract shard coordinates");
+	if (shard !== undefined) {
+		const match = /^--shard=(\d+)\/(\d+)$/u.exec(shard);
+		if (!match) throw new Error(`invalid release OCI shard ${shard}`);
 		process.stdout.write(
-			releaseContractShard(ids, Number(match[1]), Number(match[2])).join(" ") +
-				"\n",
+			`${releaseOciShard(ids, Number(match[1]), Number(match[2])).join(" ")}\n`,
 		);
-	} else process.stdout.write(`${JSON.stringify(ids)}\n`);
+		return;
+	}
+	process.stdout.write(`${JSON.stringify(ids)}\n`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -26,7 +26,7 @@ const JCO_PACKAGE = join(
 	"@bytecodealliance",
 	"jco",
 );
-const JCO_PATH = join(
+export const JCO_PATH = join(
 	JCO_PACKAGE,
 	(
 		JSON.parse(readFileSync(join(JCO_PACKAGE, "package.json"), "utf8")) as {
@@ -42,6 +42,7 @@ const HOBO_DEP_DIRS = [
 	"hobo-blobstore",
 	"hobo-durable-messaging",
 	"hobo-scheduler",
+	"hobo-job",
 	"hobo-blob-events",
 	"hobo-evidence",
 ] as const;
@@ -110,6 +111,16 @@ export const GENERATION_TARGETS = [
 		outSubdir: "scheduler-provider",
 	},
 	{
+		witPath: "wit/deps/hobo-job/hobo-job.wit",
+		worldName: "job-guest",
+		outSubdir: "job-guest",
+	},
+	{
+		witPath: "wit/deps/hobo-job/hobo-job.wit",
+		worldName: "job-provider",
+		outSubdir: "job-provider",
+	},
+	{
 		witPath: "wit/deps/hobo-blob-events/hobo-blob-events.wit",
 		worldName: "blob-events-guest",
 		outSubdir: "blob-events-guest",
@@ -153,16 +164,21 @@ export function digestSource(source: string | Buffer): string {
 	return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 }
 
-async function stageHoboSdkWitRoot(): Promise<string> {
+export async function stageHoboSdkWitRoot(): Promise<string> {
 	const stagedRoot = await mkdtemp(join(tmpdir(), "hobo-wit-sdk-"));
-	const stagedDeps = join(stagedRoot, "deps");
-	await cp(join(WIT_ROOT, "hobo-sdk.wit"), join(stagedRoot, "hobo-sdk.wit"));
-	for (const depDir of HOBO_DEP_DIRS) {
-		await cp(join(WIT_ROOT, "deps", depDir), join(stagedDeps, depDir), {
-			recursive: true,
-		});
+	try {
+		const stagedDeps = join(stagedRoot, "deps");
+		await cp(join(WIT_ROOT, "hobo-sdk.wit"), join(stagedRoot, "hobo-sdk.wit"));
+		for (const depDir of HOBO_DEP_DIRS) {
+			await cp(join(WIT_ROOT, "deps", depDir), join(stagedDeps, depDir), {
+				recursive: true,
+			});
+		}
+		return stagedRoot;
+	} catch (error) {
+		await rm(stagedRoot, { recursive: true, force: true });
+		throw error;
 	}
-	return stagedRoot;
 }
 
 async function stageWasiServicesWitRoot(): Promise<string> {

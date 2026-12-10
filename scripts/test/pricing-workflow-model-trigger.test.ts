@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { it } from "node:test";
+import fc from "fast-check";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { matchesAny } from "../ci/ci-lanes.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
@@ -37,6 +47,165 @@ function laneCommands(script: string): string[] {
 const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
 	pricingLane,
 );
+
+it("shares the Rivet preparation and fails the pricing lane if a shard fails", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pricing-rivet-workers-"));
+	try {
+		const log = join(dir, "calls");
+		const bin = join(dir, "bin");
+		mkdirSync(bin);
+		writeFileSync(
+			join(bin, "pnpm"),
+			`#!/bin/bash
+if [[ "\${!#}" == --dry=json ]]; then
+  echo '{"tasks":[{"task":"build","taskId":"@hobo/iac-alchemy-rivet#build"}]}'
+  exit 0
+fi
+if [[ "$1" == exec ]]; then
+  [[ "$*" == *'@hobo/iac-alchemy-rivet#build'* ]] || exit 8
+  exit "$PREPARE_STATUS"
+fi
+if [[ "\${!#}" == pretest ]]; then
+  [[ "$TURBO_HASH" == prepared ]] || exit 9
+  printf 'prepare\n' >> "$CALL_LOG"
+  exit 0
+fi
+[[ -d "$TMPDIR" ]] || exit 8
+[[ "$HOBO_TEST_MAX_WORKERS" == 1 ]] || exit 10
+grep -qx prepare "$CALL_LOG" || exit 9
+printf '%s\t%s\n' "\${!#}" "$TMPDIR" >> "$CALL_LOG"
+[[ "\${!#}" != "$FAILED_SHARD" ]]
+`,
+			{ mode: 0o755 },
+		);
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 2, max: 6 }),
+				fc.boolean(),
+				fc.boolean(),
+				(workers, prepareFails, shardFails) => {
+					const count = Math.min(workers, 3);
+					const shards = Array.from(
+						{ length: count },
+						(_, index) => `--shard=${index + 1}/${count}`,
+					);
+					writeFileSync(log, "");
+					const result = spawnSync(
+						"bash",
+						["scripts/ci/lanes/pricing-gate.sh"],
+						{
+							encoding: "utf8",
+							timeout: 5_000,
+							env: {
+								...process.env,
+								PATH: `${bin}:${process.env.PATH}`,
+								TMPDIR: dir,
+								LANE_TMP: dir,
+								LANE_SHARD: "1",
+								LANE_SHARDS: "3",
+								HOBO_TEST_MAX_WORKERS: String(workers),
+								CALL_LOG: log,
+								PREPARE_STATUS: prepareFails ? "7" : "0",
+								FAILED_SHARD: shardFails ? shards[0] : "",
+							},
+						},
+					);
+					assert.equal(
+						result.status,
+						prepareFails ? 7 : shardFails ? 1 : 0,
+						result.stderr,
+					);
+					const [prepare, ...calls] = readFileSync(log, "utf8")
+						.trim()
+						.split("\n");
+					assert.equal(prepare, prepareFails ? "" : "prepare");
+					assert.deepEqual(
+						calls.map((call) => call.split("\t")[0]).sort(),
+						prepareFails ? [] : shards,
+					);
+					assert.equal(
+						new Set(calls.map((call) => call.split("\t")[1])).size,
+						calls.length,
+					);
+				},
+			),
+			{ numRuns: 16, seed: 3794 },
+		);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+it("partitions the production model lane exactly once and fails if a worker fails", () => {
+	const script = "scripts/ci/lanes/pricing-models.sh";
+	const list = readFileSync(script, "utf8")
+		.split("\nmodels=(\n")[1]
+		?.split("\n)\n")[0];
+	assert.ok(list);
+	const models = list.trim().split(/\s+/u);
+	assert.equal(new Set(models).size, models.length);
+	const bounds = "scripts/test/model-check.test.ts";
+	const dir = mkdtempSync(join(tmpdir(), "pricing-model-workers-"));
+	try {
+		const bin = join(dir, "bin");
+		const log = join(dir, "models.log");
+		mkdirSync(bin);
+		writeFileSync(
+			join(bin, "node"),
+			'#!/bin/bash\nchecker="${!#}"\nprintf "%s\\t%s\\n" "$checker" "$TMPDIR" >> "$CHECKER_LOG"\n[ "$checker" != "$FAIL_MODEL" ]\n',
+			{ mode: 0o755 },
+		);
+		const run = (shard: number, count: number, workers: number, fail = "") => {
+			writeFileSync(log, "");
+			const result = spawnSync("bash", [script], {
+				encoding: "utf8",
+				timeout: 5_000,
+				env: {
+					...process.env,
+					PATH: `${bin}:${process.env.PATH}`,
+					LANE_TMP: dir,
+					LANE_SHARD: String(shard),
+					LANE_SHARDS: String(count),
+					HOBO_PRICING_MODEL_WORKERS: String(workers),
+					CHECKER_LOG: log,
+					FAIL_MODEL: fail,
+				},
+			});
+			assert.ifError(result.error);
+			const calls = readFileSync(log, "utf8")
+				.trim()
+				.split("\n")
+				.map((line) => line.split("\t"));
+			assert.equal(new Set(calls.map((call) => call[1])).size, calls.length);
+			return {
+				status: result.status,
+				checkers: calls.map((call) => call[0]).sort(),
+			};
+		};
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 1, max: 8 }),
+				fc.integer({ min: 1, max: 4 }),
+				fc.nat(100),
+				(count, workers, seed) => {
+					const shard = seed % count;
+					const expected = models.filter((_, index) => index % count === shard);
+					if (shard === 0) expected.push(bounds);
+					assert.deepEqual(run(shard, count, workers), {
+						status: 0,
+						checkers: expected.sort(),
+					});
+				},
+			),
+			{ numRuns: 16, seed: 3794 },
+		);
+		const failure = run(0, 4, 4, bounds);
+		assert.equal(failure.status, 123);
+		assert.ok(failure.checkers.length > 1);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
 
 it("keeps the pricing models manual and affected product suites automatic", () => {
 	const workflow = workflowDocument(
@@ -111,6 +280,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/SchedulerOutcome.tla",
 			"packages/runtime/core/model/SchedulerOutcome.cfg",
 			"packages/runtime/core/model/check-scheduler-outcome.mts",
+			"packages/runtime/core/model/check-job-wit-host.mts",
+			"packages/runtime/core/model/check-bindle-job-grants.mts",
+			"packages/runtime/core/model/check-bindle-schedule-grants.mts",
 			"packages/providers/runtime/rivet/model/SchedulerReservation.tla",
 			"packages/providers/runtime/rivet/model/SchedulerReservation.cfg",
 			"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
@@ -258,6 +430,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.tla",
 			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
+			"packages/providers/iac/alchemy/model/ContainerPorts.tla",
+			"packages/providers/iac/alchemy/model/ContainerPorts.cfg",
+			"packages/providers/iac/alchemy/model/check-container-ports.mts",
 			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
 			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
 			"packages/providers/iac/alchemy/model/check-existing-external.mts",
@@ -267,6 +442,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/BindingFinancialCoverage.tla",
 			"packages/providers/iac/alchemy/model/BindingFinancialCoverage.cfg",
 			"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
+			"packages/providers/iac/alchemy/model/BindingOwnership.tla",
+			"packages/providers/iac/alchemy/model/BindingOwnership.cfg",
+			"packages/providers/iac/alchemy/model/check-binding-ownership.mts",
 			"packages/providers/iac/alchemy/model/BindingFinancialRecheck.tla",
 			"packages/providers/iac/alchemy/model/BindingFinancialRecheck.cfg",
 			"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
@@ -517,6 +695,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-scheduler-outcome.mts",
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
 		"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
 		"packages/providers/runtime/rivet/model/check-job-reservation.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
@@ -584,9 +765,11 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
 		"packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
+		"packages/providers/iac/alchemy/model/check-container-ports.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
 		"packages/providers/iac/alchemy/model/check-external-composition.mts",
 		"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
+		"packages/providers/iac/alchemy/model/check-binding-ownership.mts",
 		"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
@@ -603,6 +786,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			`pricing-models lane: ${checker}`,
 		);
 	}
+	for (const checker of [
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
+	])
+		assert.ok(
+			models.script.includes(checker),
+			`${checker} must run in the model lane`,
+		);
 	assert.ok(
 		models.script.includes(
 			"packages/runtime/core/model/check-messaging-scope-startup.mts",
@@ -638,6 +830,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		gateCommands.includes(
 			"rivet_suite --exclude=test/rivet-composed-live.test.ts",
 		),
+	);
+	assert.ok(
+		gateCommands.includes(
+			"TURBO_HASH=prepared pnpm --filter @hobo/iac-alchemy-rivet run pretest",
+		),
+	);
+	assert.match(
+		gate.script,
+		/--config=\.\.\/\.\.\/\.\.\/\.\.\/scripts\/ci\/rivet-vitest-shard\.config\.ts/u,
 	);
 	const filters = (command: string) =>
 		command.split(/\s+/u).filter((word) => word.startsWith("--filter="));

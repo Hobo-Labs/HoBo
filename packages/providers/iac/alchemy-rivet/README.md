@@ -159,8 +159,8 @@ This mapping limits a body to 20,480 bytes and requires the host to attest
 exclusive access to the bucket's byte-store namespace and tenant isolation.
 Rivet's actor storage bounds and the shared pool must be included in any
 supplied pricing model. Unknown writes and deletes require reconciliation.
-The mapper reports that blob events, presigned URLs, streaming and synchronous
-WASI blobstore access are unsupported. The live test uses a local Rivet engine;
+The mapper reports that blob events, presigned URLs and streaming are
+unsupported. The live test uses a local Rivet engine;
 its source, pool and transport attestations are test stubs.
 `createRivetBucketRecordBinding` captures the same grant, actor and transport
 for a host that composes multiple application dependencies. Its scope and
@@ -827,8 +827,9 @@ delete and exists, with bounded keys, values and storage. Its exported
 `RIVET_ASYNC_KV_CAPABILITIES` reports missing operations, including listing,
 compare-and-set, TTL and watches. It has no durable idempotency or automatic
 retries; an uncertain write requires reconciliation. The host supplies the
-source, pool and ingress authorities and enforces single dispatch. This is not
-yet the synchronous HoBo WASI store or a Bindle storage dependency.
+source, pool and ingress authorities and enforces single dispatch. This
+standalone client does not itself bind a Bindle dependency; the scoped Bindle
+KV mapper and async WIT host are described above.
 The finite [`model/RivetKv.tla`](../alchemy/model/RivetKv.tla) checks one set or delete, a lost reply, late
 commit and fenced retirement. It assumes an independently effective host fence
 and does not prove the implementation, host callbacks or provider behavior.
@@ -837,8 +838,9 @@ and does not prove the implementation, host callbacks or provider behavior.
 key-value actor in one Rivet program. The host must attest the exact registry,
 source, transport, pool and isolation domain. HTTP authorization, storage
 authorization and response disclosure remain distinct decisions, and an
-uncertain write must be reconciled before retrying. This binding does not
-implement the synchronous HoBo WASI store or Bindle storage dependencies.
+uncertain write must be reconciled before retrying. This standalone binding
+does not itself bind a Bindle storage dependency; use the scoped Bindle KV
+mapper and async WIT host described above for that integration.
 The bounded [`model/RivetHttpKv.tla`](../alchemy/model/RivetHttpKv.tla) checks one HTTP request and one write under
 the host authority, fencing and draining assumptions described in the model;
 it does not prove those assumptions or the implementation.
@@ -898,10 +900,10 @@ host assumptions; it does not prove the implementation or external provider.
 
 `@hobo/iac-alchemy-rivet/queue` provides a separate, asynchronous JSON queue
 capability built on a real RivetKit actor and Alchemy `Rivet.DurableObject`.
-It is not an implementation of HoBo's synchronous core `Queue` interface or
-the byte-and-attribute WIT queue port, and does not change Bindle queue support
-reporting. Applications must explicitly use the async client. It is also not a
-publish/subscribe topic.
+It does not implement the byte-and-attribute WIT queue port or change Bindle
+queue support reporting. Applications must explicitly use this client. The
+separate asynchronous WIT queue mapping is described above; this JSON queue is
+not a publish/subscribe topic.
 
 The host supplies an independently authenticated authorizer for each actor
 key and operation, and a trusted clock that remains monotonic across actor
@@ -1029,3 +1031,74 @@ or otherwise reconcile messages, and authorize destruction before deleting or
 recreating the actor: destroying its database destroys messages and deduplication
 history. Provider credentials, pool isolation, source identity, durable storage,
 and clock correctness remain independently verified host responsibilities.
+
+A named job can also share the verified messaging pool. Declare it as a Bindle
+dependency and opt out of session replay until a replay implementation is
+available:
+
+```ts
+const shop = bindle("shop", (b) => {
+  const events = b.topic().allow("publish");
+  const worker = b.job().with(sessionReplay({ enabled: false })).allow("submit");
+  return {
+    events,
+    worker,
+    web: b.web().with(sessionReplay({ enabled: false })).dependsOn(events, worker),
+  };
+});
+
+const application = createRivetBindleMessagingApplication({
+  ...host.messagingOptionsFor(shop),
+  jobs: [{
+    resourceName: "worker", job: host.workerActor,
+    transport: host.workerTransport, maxInFlight: 8, timeoutMs: 5000,
+  }],
+  verifyJob: (claim) => host.authorizeJob(claim),
+  application: (_topics, _queues, _documents, _kv, _buckets, jobs) => async () =>
+    Response.json(await jobs.job("worker").submit({
+      attemptId: "attempt_1234567890123456", payload: new Uint8Array([7]),
+    })),
+});
+const deployed = bindRivetBindleTopicEntrypoint(shop, application.application);
+const mappers = createRivetBindleMessagingMappers({
+  ...host.mapperOptionsFor(application),
+  application,
+});
+const resources = mapBindleToAlchemy(deployed, mappers, {
+  assessRequirements: host.assessRequirements,
+});
+```
+
+The host supplies the Rivet actor, transport, messaging options and synchronous
+job authority. The mapper checks the declared grants and actor registry and
+inventories the shared `Rivet.DurableObject` once. A supplied pricing model
+must cover the pool, its storage and job activity; individual submissions do not
+perform budget admission. Submission returns `accepted`, `rejected`, or
+`unknown`. Verified native delivery can recover a lost receipt, but a pending
+attempt with no verified delivery stays unknown. Job completion is not reported;
+handlers must tolerate native delivery retries. The bounded models describe
+these decisions under their stated assumptions and do not prove Rivet itself.
+
+Recurring schedules can share the same application pool. Add `clock: b.schedule()`
+to the Bindle and make the application depend on it, then supply its actor and
+transport as another captured dependency:
+
+```ts
+const application = createRivetBindleMessagingApplication({
+  ...host.messagingOptionsFor(shop),
+  schedules: [{
+    resourceName: "clock", scheduler: host.clockActor,
+    transport: host.clockTransport, maxInFlight: 8, timeoutMs: 5000,
+  }],
+  verifySchedule: (claim) => host.authorizeSchedule(claim),
+  application: (_topics, _queues, _documents, _kv, _buckets, _jobs, schedules) =>
+    async () => Response.json(await schedules.scheduler("clock").every({
+      scheduleId: "nightly", everyMs: 5000n,
+    })),
+});
+```
+
+Schedule registration returns `ok`, `denied`, or `unknown`. The Rivet adapter
+requires an interval of at least five seconds and explicitly denies jitter and
+an explicit start time. The pool pricing model must cover scheduled activity;
+individual schedule registrations do not perform budget admission.

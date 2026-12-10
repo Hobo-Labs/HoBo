@@ -125,6 +125,22 @@ resources and the original entrypoint to the mapper, and rejects missing
 mappings, unbound dependencies, unsupported permissions or annotations, and
 cycles. The dependency kinds recorded on each declaration must agree with the
 graph, including dependencies omitted from the returned bindle.
+A provider may map a primitive to an Alchemy binding descriptor rather than a
+standalone resource. Such a mapper declares its `bindingTypes`, returns the
+descriptor and an attachment function, and names its bound dependencies. The
+adapter supplies binding descriptors only to declared dependents and requires
+each descriptor to attach exactly once to each chosen owner without creating
+unreported resources or bindings. An unattached descriptor fails mapping.
+`describeAlchemyPrimitiveSupport` reports binding types separately from resource
+types. The host must still verify the native binding's financial coverage before
+pricing or admission; a mapped descriptor is not a price.
+The bounded `BindingOwnership` model covers two descriptors and two owners,
+including missing, extra, shared and wrong-owner attachments under host-fenced
+callback assumptions. It does not prove the implementation or callback behavior.
+The attachment checks compare the identity and order of existing binding entries;
+they do not detect mutation inside an existing entry or descriptor. Hosts must
+trust and fence mapper callbacks and prevent concurrent mutation while mapping.
+
 Mapping runs inside an Alchemy stack and rejects resource or action FQNs owned
 outside the current Bindle with `BINDLE_IDENTITY_COLLISION`. Existing names stay
 unchanged. Distinct Alchemy namespaces can separate supported mappings, but
