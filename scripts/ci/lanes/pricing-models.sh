@@ -28,6 +28,7 @@ models=(
   scripts/checks/durable-topic-model.ts
   packages/runtime/core/model/check-topic-policy.mts
   packages/runtime/core/model/check-scheduler-outcome.mts
+  packages/runtime/core/model/check-messaging-scope-startup.mts
   packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
   packages/providers/runtime/rivet/model/check-job-reservation.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
@@ -95,6 +96,7 @@ models=(
   packages/providers/iac/alchemy/model/check-cloudflare-secret.mts
   packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
   packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
 )
 if [ "$SHARD" -eq 0 ]; then
