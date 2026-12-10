@@ -1,6 +1,5 @@
 package hobo
 
-
 #CopilotLaunchRecord: {
 	command: "copilot"
 	args: ["--acp"]

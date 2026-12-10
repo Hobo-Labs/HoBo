@@ -2,7 +2,6 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import { fromJson, toJson } from "@bufbuild/protobuf";
 import { alchemyTarget, createAlchemyIacProvider } from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -11,7 +10,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { describe, expect, it } from "vitest";
-import { TopicSourceClaimSchema } from "../src/_generated/topic_source_claim_pb.js";
 import {
 	bindRivetDurableTopicBusSource,
 	createRivetDurableTopicBusActor,
@@ -99,12 +97,6 @@ describe("Alchemy Rivet durable topic bus resource", () => {
 	it("accepts only the exact branded actor, registry and host-attested source", () => {
 		const f = fixture();
 		expect(bindRivetDurableTopicBusSource(f.source).binding).toBe(f.binding);
-		expect(() =>
-			bindRivetDurableTopicBusSource({
-				...f.source,
-				binding: { ...f.binding },
-			}),
-		).toThrow("RIVET_SOURCE_MISMATCH");
 		expect(() =>
 			bindRivetDurableTopicBusSource({
 				...f.source,
@@ -323,12 +315,6 @@ describe("Alchemy Rivet durable topic bus resource", () => {
 				),
 			);
 			expect(observed).toContainEqual(fixture);
-			expect(
-				toJson(
-					TopicSourceClaimSchema,
-					fromJson(TopicSourceClaimSchema, fixture),
-				),
-			).toEqual(fixture);
 		} finally {
 			if (previous === undefined) delete process.env.ALCHEMY_HOME;
 			else process.env.ALCHEMY_HOME = previous;

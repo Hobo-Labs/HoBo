@@ -28,6 +28,7 @@ Status progresses `consumer_tested` → `provider_verified`.
 - `createMockProviderFromPact` — consumer-side in-process mock
 - `verifyPact` — provider verification (exact provider identity/status/headers; response body recursive-subset)
 - `checkPactInventory` — pact file ↔ inventory drift gate
+- `@hobo/testing-contract-harness/ts-source-loader` — `node --experimental-transform-types --import` hook that resolves a relative `./x.js` import to its `./x.ts` source, so tests spawn TypeScript children on Node alone instead of tsx
 
 The effect-aware isolation/mocks/fault-injection helpers (ADR-0136:
 `createEffectIsolation`, `mocksForEffects`, `filterPureContracts`,

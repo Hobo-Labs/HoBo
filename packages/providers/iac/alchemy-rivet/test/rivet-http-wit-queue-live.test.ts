@@ -11,7 +11,9 @@ it("runs the Rivet HTTP application bound to a durable queue", {
 	timeout: 240_000,
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-http-"));
-	const loader = createRequire(import.meta.url).resolve("tsx");
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-http-wit-queue-live.mjs", import.meta.url),
 	);
@@ -60,7 +62,13 @@ await writeFiles(output.files,{baseDir:${JSON.stringify(compiled)}});`,
 		}>((resolve, reject) => {
 			const child = spawn(
 				process.execPath,
-				["--experimental-wasm-stack-switching", "--import", loader, fixture],
+				[
+					"--experimental-transform-types",
+					"--experimental-wasm-stack-switching",
+					"--import",
+					loader,
+					fixture,
+				],
 				{
 					cwd: directory,
 					env: {
