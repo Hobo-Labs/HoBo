@@ -475,7 +475,7 @@ describe("runProxied hands the passphrase to the executable it identified, and t
 	it("one that does identify itself is started for the run and gets the passphrase then", async () => {
 		const record = join(work, "ran.jsonl");
 		const wrapper = join(work, "tools", "opensesame");
-		mkdirSync(dirname(wrapper), { recursive: true });
+		mkdirSync(dirname(wrapper), { recursive: true, mode: 0o700 });
 		writeFileSync(
 			wrapper,
 			`#!/bin/sh\nprintf '%s\\n' "${"$"}{OPENSESAME_STORE_PASSWORD:-absent} $1" >> '${record}'\nexec '${FAKE}' "$@"\n`,

@@ -111,7 +111,6 @@ describe("state-machine verification jobs", () => {
 			"",
 		].join("\n"),
 	);
-	writeFileSync(join(repo, "tla2tools.jar"), "");
 	for (const name of [
 		"verify-e",
 		"verify-bad",
@@ -139,8 +138,6 @@ describe("state-machine verification jobs", () => {
 				encoding: "utf8",
 				env: {
 					...isolated,
-					"BASH_FUNC_sha256sum%%": "() {  cat >/dev/null\n}",
-					TLA2TOOLS: join(repo, "tla2tools.jar"),
 					...env,
 				},
 			},

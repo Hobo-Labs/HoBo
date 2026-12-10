@@ -16,7 +16,6 @@ import { testRunner } from "./support/test-runner.ts";
 const { describe, it } = await testRunner();
 
 const builtDirs = new Map([
-	["@hobo/cli", "apps/cli"],
 	["@hobo/economics-dispatcher", "packages/economics/dispatcher"],
 	["@hobo/ci-core", "packages/ci/core"],
 	["@hobo/cd-core", "packages/cd/core"],
@@ -124,7 +123,6 @@ describe("state-machine-scope", () => {
 		const reached = stateMachineReach(memoryTree());
 		assert.ok(!("unscoped" in reached), JSON.stringify(reached));
 		assert.deepEqual([...reached.packages].sort(), [
-			"apps/cli",
 			"packages/cd/core",
 			"packages/ci/core",
 			"packages/core/kernel",
@@ -308,7 +306,7 @@ describe("state-machine-scope", () => {
 			[],
 			[DRIVERS[0] ?? ""],
 			["package.json"],
-			["apps/cli/src/main.ts"],
+			["packages/runtime/core/src/workflow.ts"],
 		])
 			assert.equal(
 				stateMachineSelection(paths, tree).skills,

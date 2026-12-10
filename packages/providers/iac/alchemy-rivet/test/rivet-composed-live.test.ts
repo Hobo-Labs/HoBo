@@ -36,7 +36,9 @@ it.each([
 	},
 	async (kind, queue, topic, kv, data, bucket) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
-		const loader = createRequire(import.meta.url).resolve("tsx");
+		const loader = createRequire(import.meta.url).resolve(
+			"@hobo/testing-contract-harness/ts-source-loader",
+		);
 		const fixture = fileURLToPath(
 			new URL("./rivet-composed-live.mjs", import.meta.url),
 		);
@@ -46,21 +48,25 @@ it.each([
 				output: string;
 				timedOut: boolean;
 			}>((resolve, reject) => {
-				const child = spawn(process.execPath, ["--import", loader, fixture], {
-					cwd: directory,
-					env: {
-						PATH: process.env.PATH,
-						TMPDIR: process.env.TMPDIR,
-						NODE_ENV: "test",
-						HOBO_TEST_APP_KIND: kind,
-						HOBO_TEST_QUEUE: queue,
-						HOBO_TEST_TOPIC: topic,
-						HOBO_TEST_KV: kv,
-						HOBO_TEST_DATA: data,
-						HOBO_TEST_BUCKET: bucket,
+				const child = spawn(
+					process.execPath,
+					["--experimental-transform-types", "--import", loader, fixture],
+					{
+						cwd: directory,
+						env: {
+							PATH: process.env.PATH,
+							TMPDIR: process.env.TMPDIR,
+							NODE_ENV: "test",
+							HOBO_TEST_APP_KIND: kind,
+							HOBO_TEST_QUEUE: queue,
+							HOBO_TEST_TOPIC: topic,
+							HOBO_TEST_KV: kv,
+							HOBO_TEST_DATA: data,
+							HOBO_TEST_BUCKET: bucket,
+						},
+						detached: process.platform !== "win32",
 					},
-					detached: process.platform !== "win32",
-				});
+				);
 				let output = "";
 				let timedOut = false;
 				const stop = () => {

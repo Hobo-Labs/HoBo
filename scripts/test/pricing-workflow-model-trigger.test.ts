@@ -138,15 +138,12 @@ it("partitions the production model lane exactly once and fails if a worker fail
 	assert.ok(list);
 	const models = list.trim().split(/\s+/u);
 	assert.equal(new Set(models).size, models.length);
-	const bounds = "scripts/test/bounded-tlc.test.ts";
+	const bounds = "scripts/test/model-check.test.ts";
 	const dir = mkdtempSync(join(tmpdir(), "pricing-model-workers-"));
 	try {
 		const bin = join(dir, "bin");
 		const log = join(dir, "models.log");
 		mkdirSync(bin);
-		writeFileSync(join(bin, "sha256sum"), "#!/bin/bash\ncat >/dev/null\n", {
-			mode: 0o755,
-		});
 		writeFileSync(
 			join(bin, "node"),
 			'#!/bin/bash\nchecker="${!#}"\nprintf "%s\\t%s\\n" "$checker" "$TMPDIR" >> "$CHECKER_LOG"\n[ "$checker" != "$FAIL_MODEL" ]\n',
@@ -161,7 +158,6 @@ it("partitions the production model lane exactly once and fails if a worker fail
 					...process.env,
 					PATH: `${bin}:${process.env.PATH}`,
 					LANE_TMP: dir,
-					TLA2TOOLS: join(dir, "fixture.jar"),
 					LANE_SHARD: String(shard),
 					LANE_SHARDS: String(count),
 					HOBO_PRICING_MODEL_WORKERS: String(workers),
@@ -228,9 +224,14 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/pricing/src/quote.ts",
 			"packages/economics/pricing/src/fixed-charge-coverage.ts",
 			"packages/economics/broker/model/IacBudget.tla",
+			"packages/economics/broker/model/IacFinancialExpectation.tla",
+			"packages/economics/broker/model/IacFinancialExpectation.cfg",
 			"packages/economics/broker/model/CatalogPricing.tla",
 			"packages/economics/broker/model/CatalogPricing.cfg",
 			"packages/economics/broker/model/check-catalog-pricing.mts",
+			"packages/manifest/provider/model/ManifestPricingSnapshot.tla",
+			"packages/manifest/provider/model/ManifestPricingSnapshot.cfg",
+			"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 			"packages/economics/broker/model/IacPricedReceipt.tla",
 			"packages/economics/broker/model/IacPricedReceipt.cfg",
 			"packages/economics/broker/src/iac-target.ts",
@@ -349,6 +350,15 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/check-http-ui-mapping.mts",
 			"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.tla",
+			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
+			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
+			"packages/providers/iac/alchemy/model/check-existing-external.mts",
+			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.tla",
+			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.cfg",
+			"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
+			"packages/providers/iac/alchemy/model/ExternalAdmission.tla",
+			"packages/providers/iac/alchemy/model/ExternalAdmission.cfg",
+			"packages/providers/iac/alchemy/model/check-external-admission.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -450,8 +460,8 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/dispatcher/src/iac-target-routing.ts",
 			"packages/manifest/provider/src/billing.ts",
 			"scripts/checks/iac-models.ts",
-			"scripts/lib/bounded-tlc.ts",
-			"scripts/test/bounded-tlc.test.ts",
+			"scripts/lib/model-check.mts",
+			"scripts/test/model-check.test.ts",
 			"scripts/test/pricing-workflow-model-trigger.test.ts",
 			".github/workflows/pricing-ci.yml",
 		])
@@ -561,10 +571,12 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	);
 	for (const file of [
 		"cloudflare-kv-wit.test.ts",
+		"cloudflare-kv-deadlines.test.ts",
 		"cloudflare-kv-workerd.test.ts",
 		"cloudflare-native-kv.test.ts",
 		"cloudflare-r2-wit.test.ts",
 		"cloudflare-r2-workerd.test.ts",
+		"cloudflare-storage-component-workerd.test.ts",
 	]) {
 		const index =
 			simulatorSteps?.findIndex((step) =>
@@ -583,17 +595,19 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
-		.find(
-			(step) => asText(step?.name) === "Verify tool digest and check models",
-		);
-	assert.equal(
-		asText(asObject(modelCheck?.env)?.JAVA_TOOL_OPTIONS),
-		"-XX:ActiveProcessorCount=2",
+		.find((step) => asText(step?.name) === "Check models");
+	assert.ok(modelCheck);
+	assert.equal(modelCheck.env, undefined);
+	assert.ok(
+		!modelSteps?.some((step) =>
+			asText(asObject(step)?.uses)?.startsWith("actions/setup-java@"),
+		),
 	);
 	for (const checker of [
-		"scripts/test/bounded-tlc.test.ts",
+		"scripts/test/model-check.test.ts",
 		"scripts/checks/iac-models.ts",
 		"packages/economics/broker/model/check-catalog-pricing.mts",
+		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
@@ -649,6 +663,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-rivet-namespace.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
+		"packages/providers/iac/alchemy/model/check-existing-external.mts",
+		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
+		"packages/providers/iac/alchemy/model/check-external-admission.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
@@ -722,12 +739,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	);
 	assert.ok(gatePrerequisites >= 0 && gatePrerequisites < gateIntegration);
 	assert.equal(gate.needs.install, true);
-	assert.equal(models.needs.java, true);
-	assert.ok(
-		models.script.includes(
-			'export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=1 -Djava.io.tmpdir=$temporary"\n',
-		),
-	);
+	assert.equal(models.needs.java, false);
+	assert.equal(models.needs.install, true);
+	assert.ok(!models.script.includes("tla2tools"));
 	assert.equal(emulator.needs.docker, true);
 	assert.equal(emulator.needs.install, true);
 	const emulatorCommands = laneCommands(emulator.script);

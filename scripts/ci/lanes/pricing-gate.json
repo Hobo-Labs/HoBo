@@ -48,8 +48,8 @@
     "packages/economics/dispatcher/**",
     "scripts/checks/iac-models.ts",
     "scripts/checks/durable-topic-model.ts",
-    "scripts/lib/bounded-tlc.ts",
-    "scripts/test/bounded-tlc.test.ts",
+    "scripts/lib/model-check.mts",
+    "scripts/test/model-check.test.ts",
     "scripts/test/pricing-workflow-model-trigger.test.ts",
     "docs/reference/provider-pricing-scorecard.md",
     ".github/workflows/pricing-ci.yml"

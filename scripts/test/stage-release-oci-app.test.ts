@@ -814,6 +814,13 @@ stageReleaseOciApp("hobo-sdk", process.argv[1], { root: process.argv[2], skipBui
 			"@hobo/cd-source-adapters",
 			"@hobo/runtime-componentize",
 			"@hobo/patterns",
+			"@hobo/camps",
+			"@hobo/yards",
+			"@hobo/data-object-r2",
+			"@hobo/cloud-aws",
+			"@hobo/cloud-cloudflare",
+			"@hobo/yard-aws",
+			"@hobo/yard-cloudflare",
 			"@hobo/commands",
 		]);
 	});
@@ -908,9 +915,14 @@ describe("bundled app compile cache", () => {
 	});
 
 	it("is enabled in every image that ships a bundled app", () => {
+		expect(
+			readFileSync(
+				join(root, "deploy", "release", "images", "hobo-mcp", "Dockerfile"),
+				"utf8",
+			),
+		).toMatch(/^FROM \$\{HOBO_CLI_CANDIDATE\}$/m);
 		for (const image of [
 			"hobo-cli",
-			"hobo-mcp",
 			"hobo-codegen",
 			"hobo-ci-serve",
 			"hobo-fleet-authority",

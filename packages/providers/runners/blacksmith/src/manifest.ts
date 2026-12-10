@@ -84,6 +84,7 @@ export function executionHostManifest(
 	// SAFETY: sortKeys preserves the ExecutionHostManifest field set; schema is the host contract.
 	return sortKeys({
 		schema: EXECUTION_HOST_MANIFEST_SCHEMA,
+		terms: { ...PROVIDER_TERMS },
 		provider: {
 			id: providerId,
 			category,
@@ -162,6 +163,7 @@ export function publishCapabilityManifest(
 	const capabilitiesDocument = {
 		schema: CAPABILITIES_SCHEMA,
 		providerId,
+		terms: { ...PROVIDER_TERMS },
 		capabilities: categories.map((category) => {
 			const manifest = executionHostManifest(category, { providerId });
 			const capability = manifest.capabilities[0];

@@ -1,5 +1,7 @@
 # @hobo/yard-cloudflare
 
+The SDK release stages this package as `@hobo-labs/yard-cloudflare`. Examples use workspace imports; external consumers use the public name after a release is published.
+
 Configure Cloudflare as a HoBo deployment target. Import `Yard`, supply its Worker modules and source verification settings, and register the returned object in your Station. The Yard holds the provider's Alchemy Layer and resource mappings. Its `Catalog` export projects the adapter’s inventory for coverage reports.
 
 [Configured Cloudflare Yard](../../../../examples/try-site/checkout/cloudflare-yard.ts)
@@ -53,8 +55,10 @@ the implementation or Cloudflare's behavior.
 
 The opt-in `@hobo/yard-cloudflare/kv` and `@hobo/yard-cloudflare/r2` mappers bind
 Worker JavaScript to separately authorized KV and R2 proxy resources. KV grants
-are read-only or write-only and have eventual visibility; read-your-writes and
-WASI guests are unsupported. R2 supports bounded object reads, writes and deletes;
+are read-only or write-only and have eventual visibility; read-your-writes is
+unsupported. Scoped asynchronous component hosts expose those KV and R2
+operations to a verified component and revoke access when its request ends.
+R2 supports bounded object reads, writes and deletes;
 blob events, presigned URLs, ranges and multipart uploads remain unsupported.
 Source, resource and grant authorities must be synchronous and host-attested.
 The finite [`model/CloudflareGrant.tla`](../../iac/alchemy/model/CloudflareGrant.tla) checks the abstract mapping decision under

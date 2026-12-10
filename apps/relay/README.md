@@ -1401,7 +1401,9 @@ This relay no longer serves fleet verdicts. `GET`/`PUT /v1/fleet/verdicts/{owner
 `GET /v1/fleet/reporters/{owner}/{repo}` answer 404, nothing is kept on the cache for them, and the
 reporter enrollment, kill switch and daily allowance are gone
 (ADR-0181, which supersedes ADR-0180's hosted
-transport). Routing reads each runner's own `Observation` as a member of fleet `hobo`, through
+transport). The relay ignores the retired config-store keys
+`HOBO_CI_FLEET_REPORTERS_JSON`, `HOBO_CI_FLEET_VERDICT_SERVING` and
+`HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES` on startup. Routing reads each runner's own `Observation` as a member of fleet `hobo`, through
 `@hobo/fleet-core/client` (see [No fleet verdicts](#the-stateless-relay) above), and the box relay hands
 each run its route as a routing slip at `refs/hobo/routing-slip`, which the route job reads with its
 own `GITHUB_TOKEN`; nothing on this relay is asked. Operating the fleet itself is covered by the

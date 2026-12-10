@@ -60,7 +60,7 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		"release-hobo.yml:release-oci-build-mcp",
 		{
 			minutes: 30,
-			why: "On a GitHub-hosted runner the MCP leg loads the SDK and CLI layouts, copies the 2.3 GB CLI app again and gzips it into the containerd store; the CLI leg alone took 12 minutes to reach export in release run 47619175403",
+			why: "GitHub-hosted runner setup, the verified CLI load, and the live MCP probe need to finish before upload",
 		},
 	],
 	[
@@ -264,7 +264,7 @@ function jobTimeoutLine(block: string): string | undefined {
 	const stepsIndex = block.indexOf("\n    steps:");
 	const head = stepsIndex === -1 ? block : block.slice(0, stepsIndex);
 	const match = head.match(/^    timeout-minutes:\s*(.*)$/m);
-	return match?.[1]?.trim();
+	return match?.[1]?.trim().replace(/^&[A-Za-z0-9_-]+ /u, "");
 }
 
 function numericLiteralsInExpression(expr: string): number[] {
@@ -287,6 +287,14 @@ function assertJobTimeout(
 			raw,
 			"${{ github.event_name == 'pull_request' && 90 || 40 }}",
 			`${label} must allow PR validation while preserving merge queue headroom`,
+		);
+		return;
+	}
+	if (file === "hobo-ci.yml" && jobId === "validate-retry") {
+		assert.equal(
+			raw,
+			"*validation-timeout",
+			`${label} must reuse the validated timeout`,
 		);
 		return;
 	}
@@ -417,7 +425,7 @@ describe("GitHub Actions job timeouts", () => {
 		assert.equal(
 			jobTimeoutLine(mcp.block),
 			"30",
-			"the MCP job re-copies and compresses the CLI app on a hosted runner",
+			"the MCP job loads the verified CLI image and runs its live probe",
 		);
 		const tag = jobs.find((entry) => entry.id === "release-oci-build-tag");
 		assert.ok(tag, "missing release-oci-build-tag");
