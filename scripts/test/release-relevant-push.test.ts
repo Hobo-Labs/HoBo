@@ -287,7 +287,9 @@ describe("as the release workflow runs it", () => {
 			const entry = lane(id);
 			expect(entry.paths, id).toEqual(filters);
 			expect(entry.events, id).toEqual(
-				expect.arrayContaining(["pull_request", "merge_group"]),
+				id === "release-contract"
+					? expect.arrayContaining(["pull_request", "merge_group"])
+					: ["workflow_dispatch"],
 			);
 		}
 	});
@@ -351,14 +353,17 @@ describe("as the release workflow runs it", () => {
 			"an independent tag release still requires this run's publish",
 		).toContain("needs.release-publish.result == 'success'");
 		expect(workflow).not.toMatch(/\n {2}(?:pull_request|merge_group):/u);
-		for (const id of releaseLanes) {
-			const entry = lane(id);
-			for (const event of entry.events)
-				expect(
-					["pull_request", "merge_group", "merge_group_reused"],
-					`${id}: a release lane runs only as a pull-request or merge-queue check`,
-				).toContain(event);
-		}
+		expect(lane("release-contract").events).toEqual([
+			"pull_request",
+			"merge_group",
+			"merge_group_reused",
+		]);
+		for (const id of [
+			"release-pages-browser-wit-smoke",
+			"release-oci-live",
+			"pricing-release",
+		])
+			expect(lane(id).events, id).toEqual(["workflow_dispatch"]);
 		expect(
 			lane("release-realize").privileged,
 			"the offline realize proof holds no credential it could publish with",

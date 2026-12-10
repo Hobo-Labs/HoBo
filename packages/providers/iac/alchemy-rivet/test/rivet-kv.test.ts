@@ -9,6 +9,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { types as utilTypes } from "node:util";
 import type { RawAccess } from "rivetkit/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { installBlockedMonotonicClock } from "./blocked-monotonic-clock.js";
 import {
 	createRivetAsyncKvClient,
 	RIVET_ASYNC_KV_CAPABILITIES,
@@ -3173,9 +3174,14 @@ describe("Rivet actor-local async byte storage", () => {
 	});
 
 	it("does not dispatch or disclose after a synchronous authority blocks beyond the monotonic deadline", async () => {
+		const advanceClock = installBlockedMonotonicClock();
+		const { createRivetAsyncKvClient } = await import("../src/rivet-kv.js");
+		const { createRivetAsyncKvActor } = await import(
+			"../src/rivet-kv-runtime.js"
+		);
 		const f = await fixture();
 		const blockPastDeadline = () => {
-			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_050);
+			advanceClock(10_050);
 			return true;
 		};
 		let dispatched = 0;
@@ -3227,7 +3233,7 @@ describe("Rivet actor-local async byte storage", () => {
 			status: "ok",
 			value: false,
 		});
-	}, 30_000);
+	});
 
 	it("uses native stream and reader intrinsics without invoking accessor overrides", async () => {
 		let traps = 0;

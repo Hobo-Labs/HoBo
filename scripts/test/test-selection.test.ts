@@ -504,11 +504,17 @@ describe("selection inputs from the repository", () => {
 	it("runs every declared build and typecheck prerequisite before a selected suite", () => {
 		const first =
 			"node --experimental-strip-types ../../scripts/dev/ensure-built.mts";
+		for (const compiler of ["tsc", "tsrs"]) {
+			assert.equal(
+				scopedPrerequisites(
+					first + ` && ${compiler} --noEmit -p tsconfig.http-tests.json`,
+				),
+				true,
+			);
+		}
 		assert.equal(
-			scopedPrerequisites(
-				first + " && tsc --noEmit -p tsconfig.http-tests.json",
-			),
-			true,
+			scopedPrerequisites(first + " && tsrs -p tsconfig.json"),
+			false,
 		);
 		assert.equal(scopedPrerequisites(first + " && node release.mjs"), false);
 		const unit = {

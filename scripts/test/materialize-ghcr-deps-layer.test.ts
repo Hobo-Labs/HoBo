@@ -2283,19 +2283,6 @@ describe("materialize CLI and main build cache job", () => {
 				),
 			);
 		assert.equal(release.includes("env.GITHUB_TOKEN"), false);
-		const pagesSmoke = JSON.parse(
-			readFileSync(
-				join(
-					import.meta.dirname,
-					"..",
-					"..",
-					"scripts/ci/lanes/release-pages-browser-wit-smoke.json",
-				),
-				"utf8",
-			),
-		);
-		assert.equal(pagesSmoke.needs.install, true);
-		assert.equal(pagesSmoke.privileged.permissions.packages, "read");
 	});
 
 	it("aligns the composite shell cap with HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS", () => {

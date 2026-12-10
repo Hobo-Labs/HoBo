@@ -273,6 +273,7 @@ export {
 	parseIsoInstant,
 	parseScheduleId,
 	parseTimerId,
+	ScheduleConflictError,
 } from "./ports/clock.js";
 export type {
 	BuildSpec as ProviderBuildSpec,
@@ -799,9 +800,12 @@ export {
 	HOBO_RUNTIME_HOST_KINDS,
 	isHoboRuntimeHostKind,
 } from "./ports/runtime-host.js";
-export type { SchedulerPort } from "./ports/scheduler.js";
+export type {
+	ScheduleOutcome,
+	SchedulerDenialCode,
+	SchedulerPort,
+} from "./ports/scheduler.js";
 export {
-	CronExpressionUnsupportedError,
 	parseIntervalCronSpec,
 	SCHEDULER_PORT,
 	SCHEDULER_PORT_DESCRIPTOR,
