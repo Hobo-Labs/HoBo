@@ -995,13 +995,18 @@ export function createRivetBindleTopicBusMappers<Requirements>(
 					entrypoint: application.http.entrypoint,
 					dependencyDeclarations: {},
 					dependencies: {},
+					bindingDependencies: {},
 				})
 				.pipe(
-					Effect.map((mapped) => ({
-						primary: mapped.primary,
-						resources: mapped.resources,
-						boundDependencies: [],
-					})),
+					Effect.map((mapped) => {
+						if (mapped.binding !== undefined)
+							return invalid("the topic owner requires a native resource");
+						return {
+							primary: mapped.primary,
+							resources: mapped.resources,
+							boundDependencies: [],
+						};
+					}),
 				);
 		},
 	});
