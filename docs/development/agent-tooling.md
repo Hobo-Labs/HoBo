@@ -101,7 +101,7 @@ HoBo cloud agents must do implementation work through **T3 Code** (grok-build an
 
 The Dockerfile prefetches the verified runtime tarball for Docker `TARGETARCH` (`amd64` or `arm64`) into the image layer and fails the build on any other architecture, because the agent store mount cannot hold the full release artifact.
 
-Image-build versus store-mounted install behavior is covered by `scripts/test/cursor-install-t3-bootstrap.test.ts` (helpers in `.cursor/lib/t3-install-runtime.sh`).
+`.cursor/install.sh` sources [`.cursor/lib/t3-install-runtime.sh`](../../.cursor/lib/t3-install-runtime.sh). Run `node --experimental-strip-types --test scripts/test/cursor-bootstrap.test.ts` to check both supported image architectures, missing or corrupt archives, and mounted-store bootstrap failures. That test uses temporary fixtures and does not require a real bot store. `scripts/test/cursor-install-t3-bootstrap.test.ts` covers the sourced helpers: a missing tarball, a sha256 mismatch, a successful prefetch seed, and fail-closed bootstrap when the bot store is mounted (`HOBO_CURSOR_T3_BOT_STORE` is a test hook only).
 
 ## Completion review
 

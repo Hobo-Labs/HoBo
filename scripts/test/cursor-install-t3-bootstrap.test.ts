@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import {
 	createReadStream,
 	existsSync,
@@ -35,7 +35,7 @@ function runtimeSha(): string {
 function bashLib(
 	script: string,
 	env: Record<string, string> = {},
-): ReturnType<typeof spawnSync> {
+): SpawnSyncReturns<string> {
 	return spawnSync("bash", ["-c", script], {
 		cwd: REPO_ROOT,
 		encoding: "utf8",
@@ -47,7 +47,7 @@ function bashLib(
 	});
 }
 
-function makeHome(): { home: string; cleanup: () => void } {
+function makeHome() {
 	const home = mkdtempSync(join(tmpdir(), "cursor-install-t3-"));
 	return {
 		home,
@@ -84,11 +84,9 @@ async function ensureReleaseArchive(): Promise<string> {
 	const dir = mkdtempSync(join(tmpdir(), "t3-release-"));
 	const dest = join(dir, `t3-${T3_VERSION}-${runtimeKey()}.tar.gz`);
 	const url = `https://github.com/pingdotgg/t3code/releases/download/v${T3_VERSION}/t3-${T3_VERSION}-${runtimeKey()}.tar.gz`;
-	const res = spawnSync(
-		"curl",
-		["-fsSL", "-o", dest, url],
-		{ encoding: "utf8" },
-	);
+	const res = spawnSync("curl", ["-fsSL", "-o", dest, url], {
+		encoding: "utf8",
+	});
 	assert.equal(res.status, 0, `curl release archive: ${res.stderr}`);
 	assert.equal(await sha256File(dest), runtimeSha());
 	cachedReleaseArchive = dest;
@@ -162,16 +160,8 @@ install_t3_image_build`,
 				0,
 				`install_t3_image_build failed: ${res.stderr}\n${res.stdout}`,
 			);
-			assert.match(
-				res.stdout ?? "",
-				/skipping t3-babysit bootstrap/,
-			);
-			const runtimeBin = join(
-				home,
-				".t3/runtime/versions",
-				T3_VERSION,
-				"t3",
-			);
+			assert.match(res.stdout ?? "", /skipping t3-babysit bootstrap/);
+			const runtimeBin = join(home, ".t3/runtime/versions", T3_VERSION, "t3");
 			assert.ok(existsSync(runtimeBin));
 		} finally {
 			cleanup();
