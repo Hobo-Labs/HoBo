@@ -28,3 +28,13 @@ RUN npm install -g "@moonshot-ai/kimi-code@${KIMI_CODE_VERSION}" \
 USER node
 ENV PATH="/home/node/.local/bin:${PATH}"
 RUN curl -fsSL https://mise.run | sh
+
+ARG T3_VERSION=0.1.15
+ARG T3_RUNTIME_SHA256=e7dc5bb8d5fd0059fbca314810fd12e5e42b65f4222514059e6cd1b8c4670015
+RUN set -eux \
+	&& mkdir -p "/home/node/vendor-cache/v${T3_VERSION}" \
+	&& curl -fsSL -o "/home/node/vendor-cache/v${T3_VERSION}/t3-${T3_VERSION}-linux-arm64.tar.gz" \
+		"https://github.com/pingdotgg/t3code/releases/download/v${T3_VERSION}/t3-${T3_VERSION}-linux-arm64.tar.gz" \
+	&& printf '%s  %s\n' "${T3_RUNTIME_SHA256}" \
+		"/home/node/vendor-cache/v${T3_VERSION}/t3-${T3_VERSION}-linux-arm64.tar.gz" \
+	| sha256sum -c -
