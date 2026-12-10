@@ -87,10 +87,37 @@ try {
 		"NoRevokedComplete",
 	);
 	check(
+		"MessagingScopeStartupMetadataMutation",
+		mutate(
+			String.raw`ReadMetadata(h) == /\ h \notin revoked`,
+			String.raw`ReadMetadata(h) == /\ h \in Hosts`,
+		),
+		config,
+		"NoRevokedMetadata",
+	);
+	check(
 		"MessagingScopeStartupWitnessIndependentStart",
 		model,
 		`${config}\nINVARIANT WitnessIndependentStart\n`,
 		"WitnessIndependentStart",
+	);
+	check(
+		"MessagingScopeStartupWitnessIndependentMetadata",
+		model,
+		`${config}\nINVARIANT WitnessIndependentMetadata\n`,
+		"WitnessIndependentMetadata",
+	);
+	check(
+		"MessagingScopeStartupWitnessDeniedMetadata",
+		model,
+		`${config}\nINVARIANT WitnessDeniedMetadata\n`,
+		"WitnessDeniedMetadata",
+	);
+	check(
+		"MessagingScopeStartupWitnessRejectedStart",
+		model,
+		`${config}\nINVARIANT WitnessRejectedStart\n`,
+		"WitnessRejectedStart",
 	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });

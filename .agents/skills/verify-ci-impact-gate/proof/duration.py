@@ -44,6 +44,18 @@ check("A tested-tree checkpoint cannot beat the time spent on required remaining
 check("Contention can erase a positive parallel overlap",
       [durations, serial_shards > longest_shard, parallel >= sequential], sat)
 
+workspace_commands = [162, 84, 957, 1252, 2661, 2089, 119, 480,
+                      134, 26, 12, 91, 83, 2887, 1450]
+command_worker = [Int(f"workspace_command_worker_{i}") for i in range(len(workspace_commands))]
+command_placement = [And(0 <= worker, worker < 4) for worker in command_worker]
+command_loads = [Sum([If(choice == worker, cost, 0)
+                     for choice, cost in zip(command_worker, workspace_commands)])
+                 for worker in range(4)]
+check("Four workers cannot schedule the recorded workspace commands in 314.0 seconds",
+      command_placement + [load <= 3140 for load in command_loads], unsat)
+check("Four workers can schedule the recorded workspace commands in 314.1 seconds",
+      command_placement + [load <= 3141 for load in command_loads], sat)
+
 setup, verification, publication, wall, baseline = Ints(
     "setup verification publication wall baseline"
 )
