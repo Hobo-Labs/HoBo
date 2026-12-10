@@ -1158,6 +1158,12 @@ export interface DurableMessagingWitHostOptions {
 	readonly timeoutMs?: number;
 }
 
+export function revokeDurableMessagingWitHost(
+	host: DurableMessagingWitHost,
+): void {
+	revokeAsyncComponentHost(host);
+}
+
 export function createDurableMessagingWitHost(
 	port: DurableMessaging,
 	options: DurableMessagingWitHostOptions,

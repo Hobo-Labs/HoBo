@@ -33,6 +33,9 @@
 		"./durable-messaging": {
 			"types": "./src/generated/durable-messaging-guest/interfaces/hobo-durable-messaging-messaging.d.ts"
 		},
+		"./feature-flag": {
+			"types": "./src/generated/feature-flag-guest/interfaces/hobo-feature-flag-evaluation.d.ts"
+		},
 		"./queue": {
 			"types": "./src/generated/queue-guest/interfaces/hobo-queue-queue.d.ts"
 		},
