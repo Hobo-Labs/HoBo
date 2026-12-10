@@ -217,6 +217,11 @@ const topicLog = rivetDurableTopicResource({
 });
 ```
 
+Pass the binding returned by the topic factory directly to the resource. TypeScript
+rejects object spreads for both retained logs and buses. At runtime the host checks
+the original registered object and the source fence. The claim sent to Alchemy
+is checked against the generated protobuf fields, and CUE vets its data fixtures.
+
 The actor's captured `semanticDigest` must equal the source fence's
 `environmentDigest`, which appears in the authorized Alchemy plan. Equality
 is only an identity check: the trusted host must independently attest that the
