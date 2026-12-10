@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 it.each([
 	"web",
 	"ui",
-] as const)("runs the Alchemy-selected topic entrypoint in a Rivet %s application and durable topic", {
+] as const)("routes two Alchemy-mapped topics through a Rivet %s application", {
 	timeout: 100_000,
 }, async (kind) => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));

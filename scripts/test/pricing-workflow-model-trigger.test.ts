@@ -402,6 +402,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/AwsTopicComponentRouting.tla",
 			"packages/providers/iac/alchemy/model/AwsTopicComponentRouting.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts",
+			"packages/runtime/core/model/TopicHostComposition.tla",
+			"packages/runtime/core/model/TopicHostComposition.cfg",
+			"packages/runtime/core/model/check-topic-host-composition.mts",
 			"packages/providers/iac/alchemy/model/AwsViteMapping.tla",
 			"packages/providers/iac/alchemy/test/run-official-aws-emulator.mts",
 			"packages/providers/iac/alchemy/model/AwsViteMapping.cfg",
@@ -518,6 +521,21 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/BindleStorageStartup.tla",
 			"packages/runtime/core/model/BindleStorageStartup.cfg",
 			"packages/runtime/core/model/check-bindle-storage-startup.mts",
+			"packages/runtime/core/model/WebSocketSessions.tla",
+			"packages/runtime/core/model/WebSocketSessions.cfg",
+			"packages/runtime/core/model/check-websocket-sessions.mts",
+			"packages/runtime/core/model/WebSocketAdmission.tla",
+			"packages/runtime/core/model/WebSocketAdmission.cfg",
+			"packages/runtime/core/model/check-websocket-admission.mts",
+			"packages/runtime/core/model/WebSocketComponentStartup.tla",
+			"packages/runtime/core/model/WebSocketComponentStartup.cfg",
+			"packages/runtime/core/model/check-websocket-component-startup.mts",
+			"packages/runtime/core/model/WebSocketCallbackOutcome.tla",
+			"packages/runtime/core/model/WebSocketCallbackOutcome.cfg",
+			"packages/runtime/core/model/WebSocketDispatcherBound.tla",
+			"packages/runtime/core/model/WebSocketDispatcherBound.cfg",
+			"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+			"packages/runtime/core/src/websocket-sessions.ts",
 			"packages/runtime/core/model/BindleKvStartup.tla",
 			"packages/runtime/core/model/BindleKvStartup.cfg",
 			"packages/runtime/core/model/check-bindle-kv-startup.mts",
@@ -730,6 +748,10 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
 		"packages/runtime/core/model/check-messaging-scope-startup.mts",
 		"packages/runtime/core/model/check-bindle-storage-startup.mts",
+		"packages/runtime/core/model/check-websocket-sessions.mts",
+		"packages/runtime/core/model/check-websocket-admission.mts",
+		"packages/runtime/core/model/check-websocket-component-startup.mts",
+		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
 		"packages/runtime/core/model/check-bindle-bucket-objects.mts",
 		"packages/runtime/core/model/check-queue-input-outcome.mts",
 		"packages/runtime/core/model/check-topic-interface-outcome.mts",
@@ -769,6 +791,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts",
 		"packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts",
 		"packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts",
+		"packages/runtime/core/model/check-topic-host-composition.mts",
 		"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 		"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 		"packages/providers/iac/alchemy/model/check-aws-calendar-schedule.mts",
@@ -840,6 +863,13 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		1,
 		"AWS topic component routing must run once in the model lane",
 	);
+	assert.equal(
+		models.script.split(
+			"packages/runtime/core/model/check-topic-host-composition.mts",
+		).length - 1,
+		1,
+		"topic host composition must run once in the model lane",
+	);
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
 		!gateCommands.includes(
@@ -910,6 +940,13 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		).length - 1,
 		1,
 	);
+	for (const model of [
+		"packages/runtime/core/model/check-websocket-sessions.mts",
+		"packages/runtime/core/model/check-websocket-admission.mts",
+		"packages/runtime/core/model/check-websocket-component-startup.mts",
+		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+	])
+		assert.equal(models.script.split(model).length - 1, 1, model);
 	assert.equal(emulator.needs.docker, true);
 	assert.equal(emulator.needs.install, true);
 	const emulatorCommands = laneCommands(emulator.script);

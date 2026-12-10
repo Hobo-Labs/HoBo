@@ -246,12 +246,20 @@ work, using authenticated noncommit evidence where noncommit is asserted.
 
 `composeDurableMessagingWitHosts` combines explicit topic-to-host routes for
 one component. Each source host must be branded and share the same lifecycle;
-duplicate routes, revoked hosts, and mixed lifecycles are rejected. Requests
+duplicate routes, revoked hosts, and mixed lifecycles are rejected. Supply
+original hosts in a single flat list; nested compositions are rejected so
+revocation of every source remains visible. Requests
 still pass through the selected host's authorization. Revocation of any source
 withholds in-flight results and disables the combined host. Limits are available
-only when all sources report the same bounds. Instance-wide event reads and
+only when all sources report the same bounds within the 30-second combined
+deadline. A failed, non-finite, or backwards clock read makes limits unavailable. Timed-out
+checks retain their capacity until in-flight source work settles. Instance-wide event reads and
 administration are unavailable. The caller supplies the mapping and must bind
 each topic to its verified source.
+The bounded `TopicHostComposition` model covers two sources, construction
+checks, revocation, in-flight disclosure, and one sequential limits check with
+a timeout or clock failure. It abstracts source implementations and is not a
+proof of the TypeScript code.
 
 For JCO components, `instantiateDurableMessagingAsync` links the native
 `hobo:durable-messaging/messaging@0.1.0` asynchronous ABI using JSPI
@@ -1102,3 +1110,38 @@ family first and verifies that family's evidence before returning the host.
 A missing or incompatible descriptor produces a refusal. Experimental
 capabilities require explicit opt-in. A host still has to be supplied for
 each selectable backend.
+
+### WebSocket session lifecycle
+
+`createWebSocketSessions` manages bounded, process-local connection handles and
+subscriptions over an injected transport. An adapter attaches a transport after
+its provider accepts an upgrade and detaches the handle on close or failure.
+An adapter can reserve a connection slot before an upgrade and release it if
+the upgrade fails; pending reservations count against the connection limit.
+Reusing an ID creates a new handle; a stale handle cannot act on the replacement.
+The host must re-establish sessions after a process restart.
+
+A send reports `accepted` only when the transport confirms it accepted a frame,
+not when the peer receives it. Rejection or a deadline after dispatch is `unknown`: the frame may
+have been sent, so a caller cannot assume a retry is safe. An unresolved send
+continues to occupy its bounded in-flight slot until the transport settles.
+Broadcast takes a subscription snapshot and returns a separate outcome for every
+recipient; concurrent sends have no ordering guarantee. The session registry
+alone does not implement an HTTP upgrade, an outbound connection, or a provider
+binding.
+
+`createWebSocketWitHost` binds those sessions to the asynchronous component
+interface. Its caller supplies an activation scope that is unique across host
+restarts and an explicit set of allowed operations. Each admission consumes a
+fresh generation, including an admission that is later abandoned. Stale and
+foreign references are rejected. The current host explicitly reports outbound
+connect and close as unsupported when granted. `instantiateBindleWebSocketAsync`
+starts a verified component against this host, and `instantiateBindleAsync`
+can compose it with selected storage and messaging hosts. Startup refuses
+occupied hosts, blocks new admissions while starting and retires the host if
+startup times out or fails. The provider invokes the guest callbacks when socket
+events arrive.
+
+The bounded WebSocket models cover admission, startup, callback outcomes,
+session reuse and the shared dispatcher limit. They abstract transport and
+guest behavior; they do not prove a network delivery or provider implementation.

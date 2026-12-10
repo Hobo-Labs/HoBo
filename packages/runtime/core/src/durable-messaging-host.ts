@@ -21,6 +21,7 @@ import {
 	startAsyncComponent,
 } from "./bindle-async-component.js";
 import { synchronousResult } from "./synchronous-result.js";
+import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 
 const intrinsicApply = Reflect.apply;
 const intrinsicArrayMap = Array.prototype.map;
@@ -1751,6 +1752,8 @@ export function createDurableMessagingWitHost(
 	return host;
 }
 
+const composedTopicHosts = new WeakMap<object, true>();
+
 export function composeDurableMessagingWitHosts(
 	input: readonly {
 		readonly topic: string;
@@ -1776,6 +1779,7 @@ export function composeDurableMessagingWitHosts(
 		const state = readPrivate(hostLifecycles, data.host);
 		if (
 			state === undefined ||
+			readPrivate(composedTopicHosts, data.host) === true ||
 			(lifecycle !== undefined && lifecycle !== state) ||
 			isAsyncComponentHostRevoked(data.host)
 		)
@@ -1787,6 +1791,10 @@ export function composeDurableMessagingWitHosts(
 	}
 	if (lifecycle === undefined) return invalid();
 	const state = lifecycle;
+	const limitsBoundary = createTimedOperationBoundary(
+		state.maxInFlight,
+		30_000,
+	);
 	const current = () =>
 		!isAsyncComponentHostRevoked(host) &&
 		sources.every((source) => !isAsyncComponentHostRevoked(source));
@@ -1815,29 +1823,54 @@ export function composeDurableMessagingWitHosts(
 		return routes.get(field.value);
 	};
 	const host = Object.freeze<DurableMessagingWitHost>({
-		limits: async () => {
-			if (!current()) return { tag: "unavailable" };
-			const source = sources[0];
-			if (!source) return { tag: "unavailable" };
-			const first = await source.limits();
-			if (!current() || first.tag !== "available")
-				return { tag: "unavailable" };
-			for (let index = 1; index < sources.length; index++) {
-				const next = sources[index];
-				if (!next || !current()) return { tag: "unavailable" };
-				const outcome = await next.limits();
-				if (
-					!current() ||
-					outcome.tag !== "available" ||
-					Object.entries(first.val).some(
-						([key, value]) =>
-							Object.getOwnPropertyDescriptor(outcome.val, key)?.value !==
-							value,
-					)
-				)
-					return { tag: "unavailable" };
+		limits: () => {
+			const unavailable: Wit.LimitsOutcome = { tag: "unavailable" };
+			let deadline: number;
+			let last: number;
+			try {
+				const start = performance.now();
+				last = start;
+				deadline = start + 30_000;
+				if (!Number.isFinite(start) || !Number.isFinite(deadline))
+					return Promise.resolve(unavailable);
+			} catch {
+				return Promise.resolve(unavailable);
 			}
-			return first;
+			const expired = () => {
+				try {
+					const now = performance.now();
+					if (!Number.isFinite(now) || now < last) return true;
+					last = now;
+					return now >= deadline;
+				} catch {
+					return true;
+				}
+			};
+			return limitsBoundary.run(unavailable, unavailable, async () => {
+				if (!current() || expired()) return unavailable;
+				const source = sources[0];
+				if (!source) return unavailable;
+				const first = await source.limits();
+				if (!current() || expired() || first.tag !== "available")
+					return unavailable;
+				for (let index = 1; index < sources.length; index++) {
+					const next = sources[index];
+					if (!next || !current() || expired()) return unavailable;
+					const outcome = await next.limits();
+					if (
+						!current() ||
+						expired() ||
+						outcome.tag !== "available" ||
+						Object.entries(first.val).some(
+							([key, value]) =>
+								Object.getOwnPropertyDescriptor(outcome.val, key)?.value !==
+								value,
+						)
+					)
+						return unavailable;
+				}
+				return first;
+			});
 		},
 		ensureTopic: (input) =>
 			mutation(
@@ -1917,6 +1950,7 @@ export function composeDurableMessagingWitHosts(
 		},
 	});
 	writePrivate(hostLifecycles, host, state);
+	writePrivate(composedTopicHosts, host, true);
 	registerAsyncComponentHost(host, {
 		available: () => !state.unresolved && current(),
 		occupied: () => state.active !== 0,
