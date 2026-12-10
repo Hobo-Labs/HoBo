@@ -153,6 +153,7 @@ function fixture() {
 		bindleName: "app",
 		dependencyDeclarations: {},
 		dependencies: {},
+		bindingDependencies: {},
 	};
 	return {
 		storage,

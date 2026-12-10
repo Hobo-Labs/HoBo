@@ -1,3 +1,5 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { camp } from "@hobo/camps";
@@ -340,6 +342,25 @@ describe("loadRelayYard", () => {
 				resource: "hobo-ci-cache",
 			},
 		]);
+	});
+
+	it("refuses a Yard module that does not type-check before importing it", async () => {
+		const project = mkdtempSync(
+			join(fileURLToPath(new URL("..", import.meta.url)), ".relay-yard-type-"),
+		);
+		try {
+			mkdirSync(join(project, "deploy"));
+			writeFileSync(
+				join(project, "deploy", "yard.ts"),
+				'import { camp } from "@hobo/camps";\nexport default camp("prod", { envType: "production", tier: "backend" });\n',
+			);
+			await expect(loadRelayYard(project)).rejects.toMatchObject({
+				code: "HOBO_MODULE_TYPE_ERROR",
+				message: expect.stringContaining("backend"),
+			});
+		} finally {
+			rmSync(project, { recursive: true, force: true });
+		}
 	});
 
 	it("answers undefined for a project with no Yard source", async () => {

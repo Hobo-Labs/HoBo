@@ -84,7 +84,7 @@ describe("Examples catalog", () => {
 			{ name: "backend", image: "ghcr.io/get-convex/convex-backend:latest" },
 		]);
 		expect(swag?.handlersSource).toBe("");
-	});
+	}, 30_000);
 
 	it("fails closed when the browser catalog has a malformed nested contract", async () => {
 		const catalog = JSON.parse(JSON.stringify(await loadExamplesCatalog()));

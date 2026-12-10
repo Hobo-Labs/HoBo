@@ -65,6 +65,48 @@ describe("AWS Fargate container mapping", () => {
 			],
 		});
 	});
+	it("maps all named private endpoints to the ECS task definition", async () => {
+		const app = bindle("shop", (b) => ({
+			worker: b.container({
+				image,
+				endpoints: { metrics: { port: 9090 }, http: { port: 8080 } },
+			}),
+		}));
+		const mapped = await run(app);
+		expect(mapped.resources[1]?.Props).toMatchObject({
+			containerDefinitions: [
+				{
+					portMappings: [
+						{ name: "http", containerPort: 8080, protocol: "tcp" },
+						{ name: "metrics", containerPort: 9090, protocol: "tcp" },
+					],
+				},
+			],
+		});
+	});
+	it("accepts the full sixteen-port bound", async () => {
+		const endpoints = Object.fromEntries(
+			Array.from({ length: 16 }, (_, i) => [
+				`port-${String(i).padStart(2, "0")}`,
+				{ port: 8000 + i },
+			]),
+		);
+		const app = bindle("shop", (b) => ({
+			worker: b.container({ image, endpoints }),
+		}));
+		const mapped = await run(app);
+		expect(mapped.resources[1]?.Props).toMatchObject({
+			containerDefinitions: [
+				{
+					portMappings: Array.from({ length: 16 }, (_, i) => ({
+						name: `port-${String(i).padStart(2, "0")}`,
+						containerPort: 8000 + i,
+						protocol: "tcp",
+					})),
+				},
+			],
+		});
+	});
 	it("reports the lack of application and public ingress bindings", () => {
 		const support = describeAwsPrimitiveSupport(
 			[{ factory: "container", allowVerbs: [] }],
@@ -79,7 +121,19 @@ describe("AWS Fargate container mapping", () => {
 	it.each([
 		{ image: "example/worker:latest", endpoints: { metrics: { port: 8080 } } },
 		{ image, endpoints: { metrics: { port: 8080, external: true } } },
-		{ image, endpoints: { one: { port: 80 }, two: { port: 81 } } },
+		{ image, endpoints: { one: { port: 80 }, two: { port: 80 } } },
+		{
+			image,
+			endpoints: { one: { port: 80 }, two: { port: 81, external: true } },
+		},
+		{ image, endpoints: {} },
+		{
+			image,
+			endpoints: Object.fromEntries(
+				Array.from({ length: 17 }, (_, i) => [`port-${i}`, { port: 8000 + i }]),
+			),
+		},
+		{ image, endpoints: { BAD: { port: 80 } } },
 		{
 			image,
 			endpoints: { metrics: { port: 8080 } },

@@ -14,6 +14,17 @@ provenance half lives in [`../provenance`](../provenance/README.md).
 
 Pass `{backend: "provider", driver}` to `createArtifactStore` to use an imported backend. Its `name` forms the coordinate host in `store://<name>/sha256:…`. The driver implements the read, write, list and delete operations defined by `BlobBackend`. The wrapper verifies digests and journals successful transitions for every backend.
 
+Use `readOfflinePackageClosure` with a local artifact store and an explicit
+digest-pinned graph from the package resolver. The manifest includes every
+reachable npm, WIT, Wasm, OCI, or bundle subject, including references with
+missing dependency descriptions. The closure digest covers the graph and
+Freight ID. Cache decisions remain separate from that digest and reflect
+the current bytes and Freight journal. A yank, retirement, or distinct
+same-Bindle replacement with a `hobo.cd/replaces-freight` label invalidates
+reuse. `lookupOfflinePackageSubject` returns the support-facing decision
+and provenance digests without exposing package coordinates or provider
+responses. This view consumes the graph supplied by its caller.
+
 ## Design
 
 - **Parse, don't validate.** Every untrusted input becomes a parsed type
