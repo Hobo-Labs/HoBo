@@ -30,7 +30,7 @@ export interface BooleanEvaluation {
  *
  * ## `"unavailable"`
  */
-export type DenialCode = 'invalid-argument' | 'forbidden' | 'capacity-exhausted' | 'unavailable';
+export type DenialCode = "invalid-argument" | "forbidden" | "capacity-exhausted" | "unavailable";
 export type BooleanOutcome = BooleanOutcomeEvaluated | BooleanOutcomeFallback | BooleanOutcomeDenied;
 export interface BooleanOutcomeEvaluated {
   tag: 'evaluated',

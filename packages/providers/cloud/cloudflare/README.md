@@ -60,7 +60,7 @@ are the **only** auth model — **no** permanent `CLOUDFLARE_API_TOKEN` /
 | Path | When | API |
 |---|---|---|
 | `provisionTemporaryEnvironmentStation()` | Agents / Node backends | REST `provisioning/previews` + PoW + Workers script upload |
-| `deployTemporaryWithWrangler()` | Agents / CLI | `wrangler deploy --temporary` (Wrangler ≥ 4.102, **logged out**) |
+| `deployTemporaryWithCf()` | Agents / CLI | `cf deploy --prebuilt --temporary-account` (Cloudflare `cf` CLI, **logged out**) |
 | `bootstrapCorsRelayViaTemporaryAccounts()` | Fix browser CORS | Deploys CORS relay Worker via Temporary Accounts |
 | CORS relay `POST /station` | Examples static site | Browser → relay `workers.dev` → Temporary Accounts (Worker→CF has no CORS) |
 

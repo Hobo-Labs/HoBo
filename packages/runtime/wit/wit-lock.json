@@ -3,7 +3,7 @@
   "package": "hobo:sdk@0.1.0",
   "canonical_generator": {
     "name": "@bytecodealliance/jco",
-    "version": "1.24.3",
+    "version": "1.42.0",
     "role": "canonical-ts-bindings"
   },
   "smoke_generators": [
@@ -169,7 +169,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/hobo-sdk.wit",
-      "sha256": "sha256:c07eefb44a637840a4c5ab6e9e4606b46626cd534b0961cd575f5d686281332b"
+      "sha256": "sha256:f481f061033c794b6610fbd3733265475342b2c276bf601fc20b6956782a9667"
     },
     {
       "id": "hobo:runtime/workflow@0.1.0@experimental",
@@ -289,7 +289,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/deps/hobo-scheduler/hobo-scheduler.wit",
-      "sha256": "sha256:63985c77cee5ac44defb47a67c28c0e88258727757f32e48d6a4e63b9230a0cc"
+      "sha256": "sha256:a52996d67cd4e01ef99b690c991054747cbce384cd7ff4633a78d3837daa7d8a"
     },
     {
       "id": "hobo:blob-events/blob-events@0.1.0@experimental",
@@ -350,6 +350,16 @@
       "stability": "experimental",
       "path": "wit/deps/hobo-storage/hobo-storage.wit",
       "sha256": "sha256:bf02d3848e70b222fd22e1a9181781160c06ed3ae7e97ea783e6c659269a3df9"
+    },
+    {
+      "id": "hobo:job/job@0.1.0@experimental",
+      "namespace": "hobo",
+      "package_name": "job",
+      "interface_name": "job",
+      "version": "0.1.0",
+      "stability": "experimental",
+      "path": "wit/deps/hobo-job/hobo-job.wit",
+      "sha256": "sha256:cbeaaa98e3d8be230fee8042c63847776c5fcc416a546d052d8b602a3c6ed5d1"
     }
   ],
   "guards": [

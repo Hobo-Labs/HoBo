@@ -86,6 +86,10 @@ const allowedEnabled = new Set([
 	"ci-deps-publish.yml",
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
+	"fuzz-nightly.yml",
+	"aws-emulator.yml",
+	"cloudflare-workerd.yml",
+	"cloudflare-container.yml",
 	"pricing-ci.yml",
 	"relay-deploy.yml",
 	"release-hobo.yml",
@@ -638,6 +642,7 @@ const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	],
 	...[
 		"hobo-ci.yml:pr-gate",
+		"hobo-ci.yml:required-checks",
 		"release-hobo-pr.yml:release-integration-gate",
 		"release-hobo.yml:release-pr-gate",
 	].map((key): [string, string] => [
@@ -981,7 +986,7 @@ export function gateRelayRunsOn(relay: string): string {
 }
 
 export function gateRelayIf(relay: string): string {
-	return `\${{ always() && needs.${relay}.result != 'skipped' }}`;
+	return `\${{ !cancelled() && needs.${relay}.result != 'skipped' }}`;
 }
 
 function needsList(value: JsonValue | undefined): readonly string[] {
@@ -1001,7 +1006,6 @@ export const LANE_BUCKET_FILE = "lane-bucket.yml";
 
 const DEPS_LAYER_INLINE_JOBS = new Set([
 	"hobo-ci.yml:main_workspace_tests",
-	"hobo-ci.yml:main_build_cache",
 	`${LANE_BUCKET_FILE}:lane`,
 	...loadPlan().map(
 		(job) => `${basename(job.workflow)}:${job.workflowJob ?? job.id}`,
@@ -1017,14 +1021,31 @@ export const LINUX_RELAY_REQUEST = LINUX_RELAY_INPUTS.map(
 	([input, value]) => `${input}: ${value}`,
 ).join(", ");
 
-export const LANE_BUCKET_RELAY_REQUEST =
-	"os: ${{ inputs.relay-os }}, github: ${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}";
+function relayOnly(file: string): boolean {
+	return ["hobo-ci.yml", LANE_BUCKET_FILE, "merge-queue-reaper.yml"].includes(
+		file,
+	);
+}
 
-function allowedRelayRequest(file: string, request: string): boolean {
+const GITHUB_HOSTED_RELAYS = new Set([
+	"hobo-ci.yml:relay-ci-runner-image",
+	"hobo-ci.yml:relay-required-checks",
+	"hobo-ci.yml:relay-validate",
+	"hobo-ci.yml:relay-validate-retry",
+]);
+
+function allowedRelayRequest(
+	file: string,
+	id: string,
+	request: string,
+): boolean {
+	if (GITHUB_HOSTED_RELAYS.has(`${file}:${id}`))
+		return request === "github: ubuntu-latest";
+	if (relayOnly(file)) return request === "";
 	return (
+		request === "" ||
 		request === LINUX_RELAY_REQUEST ||
-		request === "github: ubuntu-latest" ||
-		(file === LANE_BUCKET_FILE && request === LANE_BUCKET_RELAY_REQUEST)
+		request === "github: ubuntu-latest"
 	);
 }
 
@@ -1039,6 +1060,10 @@ function isPoolProbe(
 	);
 }
 
+function isFabricReporter(file: string, job: string): boolean {
+	return file === "hobo-ci.yml" && job === "required-checks";
+}
+
 function lintRelayRoutes(errors: string[], file: string, text: string): void {
 	const jobs = asObject(workflowDocument(text).jobs);
 	if (jobs === undefined) return;
@@ -1049,31 +1074,36 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			const target = asObject(jobs[targetId]);
 			const permissions = asObject(job.permissions);
 			const request = relayRequest(job);
+			const dependencies = isFabricReporter(file, targetId)
+				? []
+				: needsList(target?.needs).filter((need) => need !== id);
 			if (
 				target === undefined ||
 				!RELAY_USES.test(asText(job.uses) ?? "") ||
 				permissions === undefined ||
 				Object.keys(permissions).length > 0 ||
-				!allowedRelayRequest(file, request) ||
-				needsList(job.needs).join(",") !==
-					needsList(target.needs)
-						.filter((need) => need !== id)
-						.join(",")
+				!allowedRelayRequest(file, id, request) ||
+				needsList(job.needs).join(",") !== dependencies.join(",")
 			)
 				errors.push(
-					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with only os: linux plus github: ubuntu-latest, or github: ubuntu-latest alone, and the needs of job ${targetId}`,
+					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with the permitted runner inputs, and the needs of job ${targetId}`,
 				);
 			continue;
 		}
 		if (job.uses !== undefined || isPoolProbe(file, job)) continue;
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
-		const runsOn = gate ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+		const reporter = isFabricReporter(file, id);
+		const runsOn =
+			gate && (reporter || !relayOnly(file))
+				? gateRelayRunsOn(relay)
+				: relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 		if (
 			asText(job["runs-on"]) !== runsOn ||
 			asText(job.if) !== condition ||
 			needsList(job.needs)[0] !== relay ||
+			(reporter && (!gate || !needsList(job.needs).includes("validate"))) ||
 			jobs[relay] === undefined
 		)
 			errors.push(

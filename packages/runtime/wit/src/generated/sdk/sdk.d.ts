@@ -4,6 +4,7 @@ export type * as HoboBlobstoreStore010 from './interfaces/hobo-blobstore-store.j
 export type * as HoboDurableMessagingMessaging010 from './interfaces/hobo-durable-messaging-messaging.js'; // import hobo:durable-messaging/messaging@0.1.0
 export type * as HoboEvidenceEvidence010 from './interfaces/hobo-evidence-evidence.js'; // import hobo:evidence/evidence@0.1.0
 export type * as HoboFeatureFlagEvaluation010 from './interfaces/hobo-feature-flag-evaluation.js'; // import hobo:feature-flag/evaluation@0.1.0
+export type * as HoboJobJob010 from './interfaces/hobo-job-job.js'; // import hobo:job/job@0.1.0
 export type * as HoboKeyvalueStore010 from './interfaces/hobo-keyvalue-store.js'; // import hobo:keyvalue/store@0.1.0
 export type * as HoboQueueQueue010 from './interfaces/hobo-queue-queue.js'; // import hobo:queue/queue@0.1.0
 export type * as HoboRuntimeActor010 from './interfaces/hobo-runtime-actor.js'; // import hobo:runtime/actor@0.1.0
@@ -14,3 +15,5 @@ export type * as HoboRuntimeSubscribe010 from './interfaces/hobo-runtime-subscri
 export type * as HoboRuntimeTypes010 from './interfaces/hobo-runtime-types.js'; // import hobo:runtime/types@0.1.0
 export type * as HoboRuntimeWorkflow010 from './interfaces/hobo-runtime-workflow.js'; // import hobo:runtime/workflow@0.1.0
 export type * as HoboSchedulerScheduler010 from './interfaces/hobo-scheduler-scheduler.js'; // import hobo:scheduler/scheduler@0.1.0
+/** Permanently stop this instance and dispose guest-owned host resources. */
+export const _util: { stop(): void; whenIdle(): Promise<void>; };

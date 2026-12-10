@@ -23,6 +23,8 @@ import {
 	registerAlchemySource,
 	verifyAlchemySourceFence,
 } from "@hobo/iac-alchemy";
+import { existingExternalReachability } from "@hobo/iac-alchemy/existing-connection";
+import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import {
 	type CloudflareFlagshipBoolean,
@@ -123,7 +125,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		service:
 			"HTTP Worker requires an exported bindle module and disabled session replay.",
 		external:
-			"External dependency authority and connection metadata are not mapped.",
+			"No external mapper is selected by default. @hobo-labs/iac-alchemy/existing-connection (workspace: @hobo/iac-alchemy/existing-connection) verifies an existing connection; Worker application binding supports declared HTTPS endpoints with host verification and explicit pricing or unpriced policy.",
 		container:
 			"Opt in: @hobo-labs/yard-cloudflare/container-mapper (workspace: @hobo/yard-cloudflare/container-mapper) provisions an image and private ports; the host manages execution and ingress is unsupported.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",
@@ -426,8 +428,13 @@ export function cloudflareBindleMappers<Requirements>(
 						"ENTRYPOINT_UNSUPPORTED",
 						"worker module does not bind this entrypoint and its declared dependencies",
 					);
-				const bindings: Record<string, Worker | Database | FlagshipApp> =
-					Object.create(null);
+				const bindings: Record<
+					string,
+					| Worker
+					| Database
+					| FlagshipApp
+					| Output.Output<readonly [boolean, string]>
+				> = Object.create(null);
 				for (const binding of description.bindings) {
 					const dependency = input.dependencies[binding.name];
 					if (binding.kind === "flagship") {
@@ -455,6 +462,26 @@ export function cloudflareBindleMappers<Requirements>(
 								`invalid Flagship binding for ${binding.name}`,
 							);
 						bindings[binding.env] = appResource;
+						continue;
+					}
+					if (binding.kind === "external") {
+						const declaration = input.dependencyDeclarations[binding.name];
+						if (!dependency || !declaration)
+							throw new AlchemyIacError(
+								"BINDLE_GRAPH_UNSUPPORTED",
+								`missing external binding for ${binding.name}`,
+							);
+						const reachable = existingExternalReachability(dependency, {
+							bindleName: input.bindleName,
+							declaration,
+							requirements: input.requirements,
+							entrypoint: undefined,
+							dependencyDeclarations: {},
+						});
+						bindings[binding.env] = Output.all(
+							reachable,
+							Output.literal(JSON.stringify(binding.endpoints)),
+						);
 						continue;
 					}
 					if (

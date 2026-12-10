@@ -68,6 +68,24 @@ describe("Cloudflare container mapping", () => {
 			],
 		});
 	});
+	it("maps the maximum of sixteen private endpoints", async () => {
+		const endpoints = Object.fromEntries(
+			Array.from({ length: 16 }, (_, index) => [
+				`port-${index}`,
+				{ port: 8000 + index },
+			]),
+		);
+		const app = bindle("shop", (b) => ({
+			worker: b.container({ image, endpoints }),
+		}));
+		const result = await run(app);
+		expect(result.primary.worker?.Props.ports).toEqual(
+			[0, 1, 10, 11, 12, 13, 14, 15, 2, 3, 4, 5, 6, 7, 8, 9].map((index) => ({
+				name: `port-${index}`,
+				port: 8000 + index,
+			})),
+		);
+	});
 	it("discloses that application binding and ingress remain unsupported", () => {
 		const report = describeCloudflarePrimitiveSupport(
 			[{ factory: "container", allowVerbs: [] }],

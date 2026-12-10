@@ -113,17 +113,17 @@ export interface ConsumedMessage<TBody = unknown> {
 
 export interface MessagingEvent {
 	readonly type:
-		| "messaging.topic.created"
-		| "messaging.subscription.created"
-		| "messaging.published"
-		| "messaging.published.deduped"
-		| "messaging.consumed"
-		| "messaging.acked"
-		| "messaging.nacked"
-		| "messaging.dead_lettered"
-		| "messaging.delivery.permanent_failure"
-		| "messaging.delivery.exhausted"
-		| "messaging.federated";
+		| "messaging.TopicCreated"
+		| "messaging.SubscriptionCreated"
+		| "messaging.Published"
+		| "messaging.PublishDeduplicated"
+		| "messaging.Consumed"
+		| "messaging.Acknowledged"
+		| "messaging.NegativelyAcknowledged"
+		| "messaging.DeadLettered"
+		| "messaging.DeliveryPermanentlyFailed"
+		| "messaging.DeliveryExhausted"
+		| "messaging.Federated";
 	readonly topic: TopicName;
 	readonly messageId?: MessagingMessageId;
 	readonly consumerGroup?: ConsumerGroupId;
@@ -559,7 +559,7 @@ export function createInMemoryMessaging(
 			if (!topics.has(scoped.name)) {
 				topics.set(scoped.name, scoped);
 				logs.set(scoped.name, []);
-				emit({ type: "messaging.topic.created", topic: scoped.name });
+				emit({ type: "messaging.TopicCreated", topic: scoped.name });
 			}
 			return mustGet(topics, scoped.name);
 		},
@@ -587,7 +587,7 @@ export function createInMemoryMessaging(
 			if (!subscriptions.has(key)) {
 				subscriptions.set(key, scoped);
 				emit({
-					type: "messaging.subscription.created",
+					type: "messaging.SubscriptionCreated",
 					topic,
 					consumerGroup: group,
 				});
@@ -614,7 +614,7 @@ export function createInMemoryMessaging(
 				);
 				if (prior) {
 					emit({
-						type: "messaging.published.deduped",
+						type: "messaging.PublishDeduplicated",
 						topic: physical,
 						messageId: prior.messageId,
 					});
@@ -653,7 +653,7 @@ export function createInMemoryMessaging(
 					result,
 				);
 			}
-			emit({ type: "messaging.published", topic: physical, messageId });
+			emit({ type: "messaging.Published", topic: physical, messageId });
 			return result;
 		},
 
@@ -707,7 +707,7 @@ export function createInMemoryMessaging(
 				});
 				out.push(consumed);
 				emit({
-					type: "messaging.consumed",
+					type: "messaging.Consumed",
 					topic: physical,
 					messageId: msg.messageId,
 					consumerGroup: group,
@@ -732,7 +732,7 @@ export function createInMemoryMessaging(
 			for (const [index, message] of batch.entries()) {
 				const exhausted = (): never => {
 					emit({
-						type: "messaging.delivery.exhausted",
+						type: "messaging.DeliveryExhausted",
 						topic: physical,
 						messageId: message.messageId,
 						consumerGroup: group,
@@ -778,7 +778,7 @@ export function createInMemoryMessaging(
 				cursor.inflight.delete(messageId);
 				const topic = parseTopicName(key.split("::")[0] ?? "unknown");
 				try {
-					emit({ type: "messaging.acked", topic, messageId });
+					emit({ type: "messaging.Acknowledged", topic, messageId });
 				} catch {
 					throw new MessagingSettlementCommittedError(
 						"ack",
@@ -811,7 +811,7 @@ export function createInMemoryMessaging(
 				const topic = parseTopicName(key.split("::")[0] ?? "unknown");
 				try {
 					emit({
-						type: "messaging.nacked",
+						type: "messaging.NegativelyAcknowledged",
 						topic,
 						messageId,
 						reason: reason ?? "nack",

@@ -150,8 +150,6 @@ import "list"
 #MeshCapacitySummary: {nodes?: int & >=0, healthy?: int & >=0, available?: int & >=0, totalSlots?: int & >=0, freeSlots?: int & >=0, freeMemoryMb?: int & >=0, largestFreeMemoryMb?: int & >=0, freeDiskMb?: int & >=0}
 #MeshNodeReports: {mesh: "configured" | "not-configured" | "unreachable", nodes?: [...#MeshNodeReport], capacity?: #MeshCapacitySummary, readAt?: string, requireTrusted?: bool, truncated?: bool}
 
-
-
 #FleetVerdictReason: "no-node" | "no-capacity"
 #FleetVerdictBlock: {reason: #FleetVerdictReason}
 #FleetVerdictBlocked: {[=~"^[a-z0-9][a-z0-9_.-]{0,79}$"]: #FleetVerdictBlock}
@@ -159,8 +157,6 @@ import "list"
 #FleetVerdict: {repository: string & =~"^[a-z0-9][a-z0-9_-]{0,38}/[a-z0-9_.-]{1,100}$", blocked: #FleetVerdictBlocked, observedAt?: #FleetVerdictTime, expiresAt?: #FleetVerdictTime}
 #FleetVerdictMode: "shadow" | "report"
 #FleetVerdictReport: {blocked?: #FleetVerdictBlocked, ttlSeconds: int & >=1 & <=180, mode: #FleetVerdictMode}
-
-
 
 #FleetReporterId:   string & =~"^[A-Za-z0-9_-]{1,64}$"
 #FleetVerdictLabel: string & =~"^[a-z0-9][a-z0-9_.-]{0,79}$"
@@ -189,6 +185,7 @@ import "list"
 #RunnerRoutingLabel: string & =~"^[a-z0-9][a-z0-9_.-]{0,79}$" & !="self-hosted" & !="linux" & !="x64" & !="arm64" & !="windows" & !="macos"
 #RoutingSlipClass: {runner: #RunnerRoutingLabel, tier: "fleet", reason: "fleet-open" | "fleet-busy" | "pinned"} | {runner: #RunnerRoutingLabel, tier: "local" | "github", reason: "pinned"} | {runner: "", tier: "refused", reason: "no-node" | "no-capacity" | "stalled" | "local-pin-on-fork"}
 #RoutingSlipRelay: {nodeId: #MeshNodeId, commit: string & =~"^[0-9a-f]{7,40}$"}
+
 #RoutingSlip: {
 	version:    1
 	repository: string & =~"^[a-z0-9][a-z0-9_-]{0,38}/[a-z0-9_.-]{1,100}$"
