@@ -18,7 +18,7 @@
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../../vitest.config.ts"
 	},
 	"dependencies": {
 		"@alchemy.run/boat": "2.0.0-beta.87",
@@ -27,7 +27,7 @@
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	},
 	"description": "HoBo Boat sandboxes for Alchemy stacks: builds a golden snapshot and forks a CI/CD sandbox from it."
 }

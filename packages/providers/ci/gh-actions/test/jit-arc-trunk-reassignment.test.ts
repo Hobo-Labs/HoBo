@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { type Lease, LeaseSchema } from "@hobo/ci-core";
+import { LeaseSchema } from "@hobo/ci-core";
 import type { SqliteCiStore } from "@hobo/ci-core/sqlite";
 import { describe, expect, it, vi } from "vitest";
 import type { GithubTransport } from "../src/github.js";
@@ -7,22 +7,7 @@ import * as githubModule from "../src/github.js";
 import type { HostedRelayStore } from "../src/hosted-relay.js";
 import { createIsolatedContainerController } from "../src/isolated-worker/container-controller.js";
 import type { DockerDriver } from "../src/isolated-worker/docker-driver.js";
-
-function transitionFor(lease: Lease) {
-	return vi.fn(
-		async (
-			id: string,
-			_from: string[],
-			mutate: (entry: Lease) => void,
-			_event: string,
-			_at: string,
-		) => {
-			if (id !== lease.id) return undefined;
-			mutate(lease);
-			return lease;
-		},
-	);
-}
+import { identityCheckedLeaseWrites } from "./support/identity-checked-lease.js";
 
 describe("arc takes reserved trunk job", () => {
 	it("keeps the container while GitHub assigned a different hobo-trunk job on another run", async () => {
@@ -50,7 +35,7 @@ describe("arc takes reserved trunk job", () => {
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
-			transition: transitionFor(lease),
+			...identityCheckedLeaseWrites(lease),
 			settle: vi.fn(),
 			withdrawQueuedJob: vi.fn(async () => true),
 		} as SqliteCiStore & HostedRelayStore;
@@ -129,7 +114,7 @@ describe("arc takes reserved trunk job", () => {
 		expect(stop).not.toHaveBeenCalled();
 		expect(remove).not.toHaveBeenCalled();
 		expect(lease.actualJobId).toBe(130234722114);
-		expect(lease.originalRunId).toBe(42932519565);
+		expect(lease.originalRunId).toBe(42932527285);
 		expect(log).toHaveBeenCalledWith(
 			"hobo_ci_jit_runner_custody_transferred",
 			expect.objectContaining({ servedJobId: 130234722114 }),

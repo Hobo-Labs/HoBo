@@ -18,6 +18,7 @@ import {
 	createSqliteYardGenerationQuotaAuthority,
 	createYardRuntimeCatalog,
 	DEFAULT_YARD_GENERATION_POLICY,
+	EntitlementClaimSchema,
 	EVENT_STORE_SLOT,
 	foldYardEventStoreAll,
 	HostingPolicyProofSchema,
@@ -26,6 +27,7 @@ import {
 	LOCAL_HOST_PROVIDER_ID,
 	createDefaultEventStoreFoldResolvers as localFoldResolvers,
 	localYardInstance,
+	ProviderAccountExposureSchema,
 	planYardGeneration,
 	prepareYardHostingWork,
 	resolveBindleDeployment,
@@ -260,6 +262,10 @@ describe("yard event-store folds + provider resolvers", () => {
 		"generation-budget-fence-wrong-amount",
 		"generation-budget-fence-wrong-identity",
 		"generation-budget-fence-wrong-execution",
+		"generation-budget-fence-wrong-accounts",
+		"generation-budget-fence-wrong-claims",
+		"generation-budget-fence-wrong-plan",
+		"generation-budget-fence-unbounded",
 		"generation-budget-fence-changed-before-provider",
 		"generation-budget-hold-wrong-binding",
 		"generation-budget-reserve-wrong-binding",
@@ -923,6 +929,32 @@ describe("yard event-store folds + provider resolvers", () => {
 				}
 				if (mode === "generation-budget-fence-wrong-execution")
 					return { ...claimed, executionDigest: "wrong-execution" };
+				if (mode === "generation-budget-fence-wrong-accounts")
+					return {
+						...claimed,
+						providerAccounts: [
+							create(ProviderAccountExposureSchema, {
+								providerAccountId: "wrong",
+								liabilityMicros: 20,
+							}),
+						],
+					};
+				if (mode === "generation-budget-fence-wrong-claims")
+					return {
+						...claimed,
+						entitlementClaims: [
+							create(EntitlementClaimSchema, {
+								kind: "allowance",
+								bucketId: "wrong",
+								unit: "request",
+								units: 1,
+							}),
+						],
+					};
+				if (mode === "generation-budget-fence-wrong-plan")
+					return { ...claimed, financialPlanHash: "wrong" };
+				if (mode === "generation-budget-fence-unbounded")
+					return { ...claimed, unboundedExposure: true };
 				if (
 					mode === "generation-budget-claim-commits-then-fails" ||
 					mode === "generation-budget-claim-commits-uncertain-write-failed"
@@ -1518,7 +1550,11 @@ describe("yard event-store folds + provider resolvers", () => {
 				mode === "generation-budget-fence-wrong-digest" ||
 				mode === "generation-budget-fence-wrong-amount" ||
 				mode === "generation-budget-fence-wrong-identity" ||
-				mode === "generation-budget-fence-wrong-execution"
+				mode === "generation-budget-fence-wrong-execution" ||
+				mode === "generation-budget-fence-wrong-accounts" ||
+				mode === "generation-budget-fence-wrong-claims" ||
+				mode === "generation-budget-fence-wrong-plan" ||
+				mode === "generation-budget-fence-unbounded"
 			) {
 				expect(result.outcome).toBe("rejected");
 				expect(provisionCalls).toBe(0);

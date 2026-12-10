@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
-import { chromium } from "playwright";
+import { join } from "node:path";
+import { type Browser, chromium } from "playwright";
 import { describe, expect, it } from "vitest";
 import {
 	createStoreChoiceApp,
@@ -7,13 +8,30 @@ import {
 } from "../src/mcp-store-choice.js";
 import { OwnerWriteGuardUnavailableError } from "../src/owner-write-guard.js";
 
-const usePlaywrightManagedHeadlessShell =
-	process.env.PLAYWRIGHT_BROWSERS_PATH !== undefined;
-const executable = [chromium.executablePath(), "/usr/bin/chromium"].find(
-	(path) => existsSync(path),
-);
+const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH;
+const installedChromium = [
+	chromium.executablePath(),
+	...(browsersPath ? [join(browsersPath, "chromium")] : []),
+	"/usr/bin/chromium",
+].find((path) => existsSync(path));
 const skipVisualTest =
-	!usePlaywrightManagedHeadlessShell && executable === undefined;
+	browsersPath === undefined && installedChromium === undefined;
+
+async function launchChromium(): Promise<Browser> {
+	const options = { headless: true, args: ["--no-sandbox"] };
+	if (browsersPath === undefined)
+		return chromium.launch({ ...options, executablePath: installedChromium });
+	try {
+		return await chromium.launch(options);
+	} catch (error) {
+		if (
+			installedChromium === undefined ||
+			!String(error).includes("Executable doesn't exist")
+		)
+			throw error;
+		return chromium.launch({ ...options, executablePath: installedChromium });
+	}
+}
 
 describe.skipIf(skipVisualTest)("store selection form", () => {
 	it("shows the unavailable-store message at desktop and narrow widths", async () => {
@@ -38,13 +56,7 @@ describe.skipIf(skipVisualTest)("store selection form", () => {
 		);
 		const content = result.content.find((item) => item.type === "text");
 		if (content?.type !== "text") throw new Error("No status message.");
-		const browser = await chromium.launch({
-			executablePath: usePlaywrightManagedHeadlessShell
-				? undefined
-				: executable,
-			headless: true,
-			args: ["--no-sandbox"],
-		});
+		const browser = await launchChromium();
 		try {
 			for (const viewport of [
 				{ width: 1440, height: 900 },
@@ -105,13 +117,7 @@ describe.skipIf(skipVisualTest)("store selection form", () => {
 	}, 60_000);
 
 	it("shows only the selected store's fields without overflowing mobile", async () => {
-		const browser = await chromium.launch({
-			executablePath: usePlaywrightManagedHeadlessShell
-				? undefined
-				: executable,
-			headless: true,
-			args: ["--no-sandbox"],
-		});
+		const browser = await launchChromium();
 		try {
 			const page = await browser.newPage({
 				viewport: { width: 390, height: 844 },
@@ -133,13 +139,7 @@ describe.skipIf(skipVisualTest)("store selection form", () => {
 	}, 60_000);
 
 	it("submits the project received from the host with the selected store", async () => {
-		const browser = await chromium.launch({
-			executablePath: usePlaywrightManagedHeadlessShell
-				? undefined
-				: executable,
-			headless: true,
-			args: ["--no-sandbox"],
-		});
+		const browser = await launchChromium();
 		try {
 			const page = await browser.newPage();
 			await page.setContent(renderStoreChoiceHtml());

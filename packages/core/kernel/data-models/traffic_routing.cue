@@ -11,11 +11,11 @@ package data_models
 #Capability: "weighted-backends" | "health-aware" | "locality-aware" | "path-prefix" | "header-match" | "availability-constraints" | "resiliency"
 
 #TrafficRoutingBackendRecord: {
-	id:              string & != ""
-	service:         string & != ""
-	location_hints?: [...string & != ""]
-	weight?:         int & >=1 & <=100
-	endpoint?:       string & =~"^https?://[^@/?#[:space:]]+[^?#[:space:]]*$"
+	id:      string & !=""
+	service: string & !=""
+	location_hints?: [...string & !=""]
+	weight?:   int & >=1 & <=100
+	endpoint?: string & =~"^https?://[^@/?#[:space:]]+[^?#[:space:]]*$"
 }
 
 #TrafficRoutingMatchRecord: {
@@ -24,15 +24,15 @@ package data_models
 }
 
 #TrafficRoutingRuleRecord: {
-	match?:           #TrafficRoutingMatchRecord
-	backends:         [#TrafficRoutingBackendRecord, ...#TrafficRoutingBackendRecord]
+	match?: #TrafficRoutingMatchRecord
+	backends: [#TrafficRoutingBackendRecord, ...#TrafficRoutingBackendRecord]
 	weight_strategy?: #WeightStrategy
 }
 
 #TrafficRoutingAvailabilityRecord: {
 	min_healthy_backends?:   int & >=1
 	min_distinct_locations?: int & >=1
-	location_labels?:        [...string & != ""]
+	location_labels?: [...string & !=""]
 }
 
 #TrafficRoutingResiliencyRecord: {
@@ -41,38 +41,38 @@ package data_models
 }
 
 #TrafficRoutingIntentRecord: {
-	service:      string & != ""
-	tenant_id:    string & != ""
-	rules:        [#TrafficRoutingRuleRecord, ...#TrafficRoutingRuleRecord]
+	service:   string & !=""
+	tenant_id: string & !=""
+	rules: [#TrafficRoutingRuleRecord, ...#TrafficRoutingRuleRecord]
 	availability?: #TrafficRoutingAvailabilityRecord
 	resiliency?:   #TrafficRoutingResiliencyRecord
 }
 
 #TrafficRoutingPlanRecord: {
-	plan_id:    string & != ""
-	intent:     #TrafficRoutingIntentRecord
-	backends:   [#TrafficRoutingBackendRecord, ...#TrafficRoutingBackendRecord]
-	station_id?: string & != ""
+	plan_id: string & !=""
+	intent:  #TrafficRoutingIntentRecord
+	backends: [#TrafficRoutingBackendRecord, ...#TrafficRoutingBackendRecord]
+	station_id?: string & !=""
 	rail_hash?:  =~"^sha256:[a-f0-9]{64}$"
 	created_at:  string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$"
 	degraded:    bool
-	notes?:      [...string & != ""]
+	notes?: [...string & !=""]
 }
 
 #TrafficRoutingApplyResultRecord: {
-	plan_id:       string & != ""
-	provider:      #ProviderKind
-	realized:      #Realization
-	notes?:        [...string & != ""]
+	plan_id:  string & !=""
+	provider: #ProviderKind
+	realized: #Realization
+	notes?: [...string & !=""]
 	applied_rules?: int & >=0
-	unmet?:        [...string & != ""]
+	unmet?: [...string & !=""]
 	capabilities?: [...#Capability]
 	if realized == "full" {
 		applied_rules: int & >=1
 		unmet?: []
 	}
 	if realized == "partial" {
-		unmet: [string & != "", ...string & != ""]
+		unmet: [string & !="", ...string & !=""]
 	}
 	if realized == "none" {
 		applied_rules?: 0
@@ -80,10 +80,10 @@ package data_models
 }
 
 #TrafficRoutingStatusRecord: {
-	plan_id:       string & != ""
-	active:        bool
-	realized:      #Realization
-	notes?:        [...string & != ""]
+	plan_id:  string & !=""
+	active:   bool
+	realized: #Realization
+	notes?: [...string & !=""]
 	if active {
 		realized: "full" | "partial"
 	}
@@ -93,8 +93,8 @@ package data_models
 }
 
 #TrafficRoutingRevokeResultRecord: {
-	ok:     bool
-	notes?: [...string & != ""]
+	ok: bool
+	notes?: [...string & !=""]
 }
 
 // Package-level CUE vet entrypoint; the portable apply unit is RoutingPlan.
