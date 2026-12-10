@@ -68,23 +68,23 @@ describe("Cloudflare container mapping", () => {
 			],
 		});
 	});
-	it("accepts the full sixteen-port bound", async () => {
+	it("maps the maximum of sixteen private endpoints", async () => {
 		const endpoints = Object.fromEntries(
-			Array.from({ length: 16 }, (_, i) => [
-				`port-${String(i).padStart(2, "0")}`,
-				{ port: 8000 + i },
+			Array.from({ length: 16 }, (_, index) => [
+				`port-${index}`,
+				{ port: 8000 + index },
 			]),
 		);
 		const app = bindle("shop", (b) => ({
 			worker: b.container({ image, endpoints }),
 		}));
-		const mapped = await run(app);
-		expect(mapped.primary.worker?.Props).toMatchObject({
-			ports: Array.from({ length: 16 }, (_, i) => ({
-				name: `port-${String(i).padStart(2, "0")}`,
-				port: 8000 + i,
+		const result = await run(app);
+		expect(result.primary.worker?.Props.ports).toEqual(
+			[0, 1, 10, 11, 12, 13, 14, 15, 2, 3, 4, 5, 6, 7, 8, 9].map((index) => ({
+				name: `port-${index}`,
+				port: 8000 + index,
 			})),
-		});
+		);
 	});
 	it("discloses that application binding and ingress remain unsupported", () => {
 		const report = describeCloudflarePrimitiveSupport(

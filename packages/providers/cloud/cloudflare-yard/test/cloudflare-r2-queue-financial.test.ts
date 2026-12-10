@@ -12,6 +12,7 @@ import {
 	type FinancialPlan,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -27,6 +28,10 @@ import {
 } from "../src/cloudflare-native-r2.js";
 import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";
 import { application } from "./fixtures/cloudflare-r2-queue-app.js";
+import {
+	includedBindingCoverage,
+	r2BindingNames,
+} from "./included-binding-coverage.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
@@ -37,7 +42,10 @@ function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
 	});
 }
 
-it("requires pricing for the mapped R2 bucket, proxy, D1 queue, and application Worker", async () => {
+it.each([
+	false,
+	true,
+])("requires complete pricing for the composed Worker with external dependency: %s", async (includeExternal) => {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-composed-plan-"));
 	const prior = process.env.ALCHEMY_HOME;
 	process.env.ALCHEMY_HOME = join(dir, "auth");
@@ -60,9 +68,57 @@ it("requires pricing for the mapped R2 bucket, proxy, D1 queue, and application 
 		};
 		const proxy = cloudflareR2ProxySource("shop", "assets", grant);
 		const bucket = cloudflareR2BucketClaim("shop", "assets", grant.bucketEpoch);
-		const resourceIds = [bucket.resourceId, proxy.resourceId, "jobs", "web"];
-		const program = mapBindleToAlchemy(
-			application,
+		let externalChecks = 0;
+		const external = existingExternalConnection("Example.External", {
+			check: Effect.sync(() => {
+				externalChecks += 1;
+			}),
+			timeoutMs: 1000,
+			verify: (claim) =>
+				claim.bindleName === "shop" &&
+				claim.resourceName === "upstream" &&
+				claim.configuration.endpoints?.api === "https://partner.example",
+		});
+		const selected = includeExternal
+			? {
+					...application,
+					resources: {
+						...application.resources,
+						upstream: {
+							kind: "external",
+							name: "upstream",
+							stableId: "external:upstream",
+							declaredAllow: [],
+							dependsOn: [],
+							annotations: [
+								{
+									provider: "hobo",
+									option: "dependency",
+									config: {
+										runtime: "none",
+										kind: "external",
+										endpoints: { api: "https://partner.example" },
+										managedBy: { provider: "cloudflare", via: "marketplace" },
+									},
+								},
+							],
+						},
+					},
+				}
+			: application;
+		const resourceIds = [
+			bucket.resourceId,
+			proxy.resourceId,
+			"jobs",
+			"web",
+			...(includeExternal ? ["upstream"] : []),
+		];
+		const program = mapBindleToAlchemy<
+			NonNullable<ReturnType<typeof application.entrypoint>>,
+			typeof application.requirements,
+			Providers | Effect.Services<ReturnType<typeof external.mapping.build>>
+		>(
+			selected,
 			{
 				...cloudflareNativeR2BindleMappers({
 					workerModules: { web: main },
@@ -76,6 +132,7 @@ it("requires pricing for the mapped R2 bucket, proxy, D1 queue, and application 
 					verifyGrant: () => true,
 				}),
 				queue: cloudflareD1DurableQueueMapper(),
+				external: external.mapping,
 			},
 			{ assessRequirements: () => ({ status: "supported" as const }) },
 		);
@@ -90,7 +147,10 @@ it("requires pricing for the mapped R2 bucket, proxy, D1 queue, and application 
 		);
 		const stack = Stack(
 			"Demo",
-			{ providers, state: inMemoryState() },
+			{
+				providers: Layer.merge(providers, external.providers()),
+				state: inMemoryState(),
+			},
 			program.pipe(Effect.map(() => ({}))),
 		);
 		const observed: FinancialPlan[] = [];
@@ -110,11 +170,13 @@ it("requires pricing for the mapped R2 bucket, proxy, D1 queue, and application 
 				resources: resourceIds.map((resourceId) => ({
 					resourceId,
 					resourceType:
-						resourceId === bucket.resourceId
-							? Bucket.Type
-							: resourceId === "jobs"
-								? Database.Type
-								: Worker.Type,
+						resourceId === "upstream"
+							? "Example.External"
+							: resourceId === bucket.resourceId
+								? Bucket.Type
+								: resourceId === "jobs"
+									? Database.Type
+									: Worker.Type,
 					providerId: "cloudflare",
 					providerAccountRef: "account-a",
 					productId: "synthetic",
@@ -125,8 +187,13 @@ it("requires pricing for the mapped R2 bucket, proxy, D1 queue, and application 
 				environmentDigest: `sha256:${"b".repeat(64)}`,
 				sourceRequirements: [source, proxy],
 				verifyEnvironment: () => true,
-				verifyPlan: ({ scope, effects, sourceClaims }) =>
-					scope.length === 4 &&
+				bindingFinancialCoverage: includedBindingCoverage([
+					[proxy.resourceId, r2BindingNames],
+					["web", ["HOBO_RESOURCE_0", "HOBO_RESOURCE_1"]],
+				]),
+				verifyPlan: ({ scope, effects, sourceClaims, bindingCoverage }) =>
+					bindingCoverage.length === 4 &&
+					scope.length === resourceIds.length &&
 					effects.length === 1 &&
 					effects[0]?.kind === "expression" &&
 					effects[0]?.type === "ApplyExpr" &&
@@ -153,12 +220,22 @@ it("requires pricing for the mapped R2 bucket, proxy, D1 queue, and application 
 			action: "apply",
 			stackName: "Demo",
 		});
-		expect(preview.changes).toBe(4);
+		expect(preview.changes).toBe(resourceIds.length);
 		const plan = observed[0];
 		if (!plan) throw Error("financial preview missing");
 		expect(
 			plan.resources.map((resource) => resource.resourceId).sort(),
 		).toEqual([...resourceIds].sort());
+		expect(externalChecks).toBe(0);
+		if (includeExternal)
+			expect(
+				plan.resources.find((resource) => resource.resourceId === "upstream"),
+			).toEqual({
+				resourceId: "upstream",
+				providerId: "cloudflare",
+				providerAccountRef: "account-a",
+				productId: "synthetic",
+			});
 		expectCompleteCloudflarePricing(plan, resourceIds);
 	} finally {
 		if (prior === undefined) delete process.env.ALCHEMY_HOME;

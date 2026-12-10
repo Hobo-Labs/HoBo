@@ -64,13 +64,13 @@ it.skipIf(process.env.HOBO_CLOUDFLARE_CONTAINER_EMULATOR !== "1")(
 		)
 			throw new Error("mapped runtime configuration mismatch");
 		const className = `HoboContainerProbe${randomUUID().replaceAll("-", "")}`;
-		const shell =
-			ports
-				.map(
-					({ name, port }) =>
-						`while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Length: ${7 + name.length}\\r\\nConnection: close\\r\\n\\r\\n%s' "$MODE:${name}" | nc -l -p ${port}; done &`,
-				)
-				.join("\n") + "\nwait";
+		const shell = [
+			...ports.map(
+				({ name, port }) =>
+					`while true; do printf 'HTTP/1.1 200 OK\\r\\nContent-Length: ${7 + name.length}\\r\\nConnection: close\\r\\n\\r\\n%s' "$MODE:${name}" | nc -l -p ${port}; done &`,
+			),
+			"wait",
+		].join("\n");
 		const script = `import { DurableObject } from 'cloudflare:workers';
 export class ${className} extends DurableObject {
  async fetch() {
