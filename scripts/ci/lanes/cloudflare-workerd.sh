@@ -9,6 +9,9 @@ pnpm exec turbo run build \
   --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
 pnpm exec tsrs --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
 pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-flagship.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-flagship-host.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-flagship-simulator.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-external-runtime.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-external-mapper.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-external-budget.test.ts \
