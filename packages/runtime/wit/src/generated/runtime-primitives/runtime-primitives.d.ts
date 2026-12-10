@@ -6,3 +6,5 @@ export type * as HoboRuntimeSaga010 from './interfaces/hobo-runtime-saga.js'; //
 export type * as HoboRuntimeSubscribe010 from './interfaces/hobo-runtime-subscribe.js'; // import hobo:runtime/subscribe@0.1.0
 export type * as HoboRuntimeTypes010 from './interfaces/hobo-runtime-types.js'; // import hobo:runtime/types@0.1.0
 export type * as HoboRuntimeWorkflow010 from './interfaces/hobo-runtime-workflow.js'; // import hobo:runtime/workflow@0.1.0
+/** Permanently stop this instance and dispose guest-owned host resources. */
+export const _util: { stop(): void; whenIdle(): Promise<void>; };

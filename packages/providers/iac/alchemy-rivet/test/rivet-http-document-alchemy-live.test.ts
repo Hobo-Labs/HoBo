@@ -10,7 +10,9 @@ it("runs the Alchemy-selected HTTP application and document in a standalone Rive
 	timeout: 100_000,
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-http-"));
-	const loader = createRequire(import.meta.url).resolve("tsx");
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-http-document-alchemy-live.mjs", import.meta.url),
 	);
@@ -20,11 +22,15 @@ it("runs the Alchemy-selected HTTP application and document in a standalone Rive
 			output: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", loader, fixture], {
-				cwd: directory,
-				env: { PATH: process.env.PATH, NODE_ENV: "test" },
-				detached: process.platform !== "win32",
-			});
+			const child = spawn(
+				process.execPath,
+				["--experimental-transform-types", "--import", loader, fixture],
+				{
+					cwd: directory,
+					env: { PATH: process.env.PATH, NODE_ENV: "test" },
+					detached: process.platform !== "win32",
+				},
+			);
 			let output = "";
 			let timedOut = false;
 			const stop = () => {

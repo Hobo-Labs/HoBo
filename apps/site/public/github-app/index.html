@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-E9+GrYZ+YnWgdny0iZ6P3Ekuy5N7LLVOBm2o2e707hw='; style-src 'unsafe-inline'; form-action https://github.com; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Oa2sXWStI//k32ywNx8HBcx+CKKUquQOvCblbCPSPow='; style-src 'unsafe-inline'; form-action https://github.com; base-uri 'none'">
 <title>HoBo GitHub App hand-off</title>
 <style>
   :root { color-scheme: light dark; --ink: #111; --paper: #fff; }
@@ -50,7 +50,14 @@
   } else if (/^[A-Za-z0-9_-]{1,200}$/.test(query.get("code") || "") && /^[A-Za-z0-9_-]{1,200}$/.test(query.get("state") || "")) {
     var value = query.get("code") + "~" + query.get("state");
     document.getElementById("value").textContent = value;
-    document.getElementById("copy").onclick = function () { navigator.clipboard.writeText(value); };
+    document.getElementById("copy").onclick = function () {
+      Promise.resolve().then(function () { return navigator.clipboard.writeText(value); }).catch(function () {
+        var range = document.createRange();
+        range.selectNodeContents(document.getElementById("value"));
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+      });
+    };
     show("code");
   }
   // The code and manifest leave the address bar and history at once.

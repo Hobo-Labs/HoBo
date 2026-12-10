@@ -2,8 +2,8 @@
 	"name": "@hobo/yard-cloudflare",
 	"version": "0.0.1",
 	"license": "MIT",
+	"publishConfig": { "access": "public" },
 	"type": "module",
-	"private": true,
 	"description": "Alchemy Yard configuration and resource mappings for cloudflare.",
 	"files": [
 		"LICENSE",
@@ -13,6 +13,10 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
+		},
+		"./container-mapper": {
+			"types": "./dist/cloudflare-container-mapper.d.ts",
+			"default": "./dist/cloudflare-container-mapper.js"
 		},
 		"./d1-queue": {
 			"types": "./dist/cloudflare-d1-queue.d.ts",
@@ -67,7 +71,7 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && tsrs --noEmit -p tsconfig.cloudflare-storage-tests.json",
 		"test": "vitest run"
 	},
 	"dependencies": {
@@ -88,7 +92,7 @@
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",
 		"miniflare": "4.20260722.0",
-		"vitest": "^4.1.9",
+		"vitest": "^5.1.2",
 		"ws": "8.21.0"
 	},
 	"peerDependencies": {

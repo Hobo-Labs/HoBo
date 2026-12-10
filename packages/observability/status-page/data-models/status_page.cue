@@ -53,9 +53,9 @@ import (
 }
 
 #IncidentRecord: {
-	id:    string & =~"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
-	title: string & strings.MinRunes(1)
-	state: #IncidentState
+	id:     string & =~"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+	title:  string & strings.MinRunes(1)
+	state:  #IncidentState
 	impact: #IncidentImpact
 	affectedComponents: [...string]
 	openedAt:    string & strings.MinRunes(1)

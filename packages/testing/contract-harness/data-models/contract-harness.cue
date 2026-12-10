@@ -21,8 +21,8 @@ package contract_harness
 
 #PactInteraction: {
 	description: string & !=""
-	request:    #PactRequest
-	response:   #PactResponse
+	request:     #PactRequest
+	response:    #PactResponse
 }
 
 #PactSpecification: {
@@ -34,10 +34,10 @@ package contract_harness
 }
 
 #PactDocument: {
-	consumer:     #PactParticipant
-	provider:     #PactParticipant
+	consumer: #PactParticipant
+	provider: #PactParticipant
 	interactions: [#PactInteraction, ...#PactInteraction]
-	metadata:     #PactMetadata
+	metadata: #PactMetadata
 }
 
 #InteractionFailure: {
@@ -48,6 +48,6 @@ package contract_harness
 #VerificationReport: {
 	providerName: #ParticipantName
 	ok:           bool
-	failures:     [...#InteractionFailure]
+	failures: [...#InteractionFailure]
 	if ok {failures: []}
 }

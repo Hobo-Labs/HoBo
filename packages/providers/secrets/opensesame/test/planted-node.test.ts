@@ -21,14 +21,25 @@ const here = dirname(fileURLToPath(import.meta.url));
 const FAKE = join(here, "fixtures/fake-opensesame.mts");
 const CHILD = join(here, "fixtures/child.mts");
 const PASSPHRASE = "DUMMY_PASSPHRASE_marker";
-const NODE_DIR = dirname(process.execPath);
 
 let work = "";
 let checkout = "";
 let cwd = "";
+let opensesame = "";
+let nodeDir = "";
 beforeEach(() => {
 	cwd = process.cwd();
 	work = mkdtempSync(join(tmpdir(), "hobo-planted-node-"));
+	nodeDir = join(work, "tools");
+	mkdirSync(nodeDir, { mode: 0o700 });
+	symlinkSync(process.execPath, join(nodeDir, "node"));
+	opensesame = join(work, "opensesame");
+	writeFileSync(
+		opensesame,
+		`#!/bin/sh\nif [ "$1" = "--version" ]; then printf 'opensesame 0.1.0\\n'; exit 0; fi\nexec '${FAKE}' "$@"\n`,
+		{ mode: 0o700 },
+	);
+	chmodSync(opensesame, 0o700);
 	checkout = join(work, "checkout");
 	mkdirSync(checkout, { mode: 0o755 });
 	// A hostile checkout: a program called `node`, which records what it was started with and then runs the real one.
@@ -49,24 +60,24 @@ afterEach(() => {
 describe("OpenSesame's own bare `node` lookup cannot find a planted node with the store passphrase beside it", () => {
 	// OpenSesame's first act is to run `node` by name, with everything it was started with but the passphrase's removal for the final child.
 	const variants: [string, () => string][] = [
-		["a `.` entry first", () => `.${delimiter}${NODE_DIR}`],
-		["a trailing empty entry", () => `${NODE_DIR}${delimiter}`],
+		["a `.` entry first", () => `.${delimiter}${nodeDir}`],
+		["a trailing empty entry", () => `${nodeDir}${delimiter}`],
 		[
 			"an empty entry in the middle",
-			() => `${NODE_DIR}${delimiter}${delimiter}/usr/bin`,
+			() => `${nodeDir}${delimiter}${delimiter}/usr/bin`,
 		],
-		["a relative entry", () => `../checkout${delimiter}${NODE_DIR}`],
+		["a relative entry", () => `../checkout${delimiter}${nodeDir}`],
 		[
 			"a symlink entry to the checkout",
-			() => `${join(work, "alias")}${delimiter}${NODE_DIR}`,
+			() => `${join(work, "alias")}${delimiter}${nodeDir}`,
 		],
 		[
 			"the checkout by its absolute path",
-			() => `${checkout}${delimiter}${NODE_DIR}`,
+			() => `${checkout}${delimiter}${nodeDir}`,
 		],
 		[
 			"a node_modules/.bin entry",
-			() => `${join(checkout, "node_modules", ".bin")}${delimiter}${NODE_DIR}`,
+			() => `${join(checkout, "node_modules", ".bin")}${delimiter}${nodeDir}`,
 		],
 		[
 			"a sticky directory anyone can add a file to, like /tmp",
@@ -82,7 +93,7 @@ describe("OpenSesame's own bare `node` lookup cannot find a planted node with th
 						mode: 0o755,
 					},
 				);
-				return `${shared}${delimiter}${NODE_DIR}`;
+				return `${shared}${delimiter}${nodeDir}`;
 			},
 		],
 	];
@@ -95,7 +106,7 @@ describe("OpenSesame's own bare `node` lookup cannot find a planted node with th
 				{ mode: 0o755 },
 			);
 			const outcome = await runProxied({
-				bin: FAKE,
+				bin: opensesame,
 				bindings: parsed(),
 				argv: [
 					process.execPath,

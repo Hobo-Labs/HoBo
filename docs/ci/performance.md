@@ -11,16 +11,19 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
 
 - **Pull requests and merge groups run lanes, not per-check jobs.** Every PR and merge-group check is a lane (`scripts/ci/lanes/<id>.sh`), planned from the diff by the route job and packed into a few bucket jobs that check out, preflight and install once; see [CI lanes](lanes.md). A small change runs Route runners, one bucket, the privileged lane job when an image lane is planned, and PR impact gate. The job names below that predate lanes (`pr_gate_plan`, `pr_gate_validation`, `workspace_tests`, `pr_affected`, `scripts-tests`, `pr-offpath`, `ci-guard`, `secret-scan`, `artifact-trust`, `ci-deps-image`, `dev-cold-loop-gate`, `data-live`, `merge-group-smoke`, `state-machine-verification`) are now lanes of the same id, with hyphens.
 - **Pull request CI runs when ready for review.** Draft PRs skip entry and aggregate jobs, including when a label is applied. Review and validate the change locally, then mark it ready for review to start its applicable CI and release checks. Land it only after the ready-state checks pass. If a gate fails, keep the PR ready and push the fix to the same branch, which re-runs CI; never convert it back to draft. While the merge queue or the runners are broken, land through the admin bypass (see `AGENTS.md`). Required gates still reject failed, cancelled, or unverifiably skipped prerequisites on ready PRs and merge groups. Non-PR workflows keep their existing triggers.
-- **CI stays inside the shared `GITHUB_TOKEN` REST budget.** Every workflow in the repository draws on one installation rate limit, and on 2026-12-05 the stranded-run reroute sweep spent it: it ran on every `HoBo CI Fabric` request and completion (60–80 times an hour) and each run read a page of runs plus one jobs page per unfinished routed run (about 24 reads), so required checks such as `actions lock` failed with `API rate limit exceeded for installation`. The sweep wakes on every Fabric completion and when a merge-group run is requested. Other Fabric requests skip runner allocation and carry a run title that excludes them from the sweep election. The first eligible, uncancelled `workflow_run` in each five-minute window sweeps. Scheduled and dispatched runs always sweep. It also reads no jobs pages while every reroutable run started less than five minutes ago, since none of their jobs can have waited long enough to be stranded. The route job sends repeated reads as conditional requests with the page's ETag, so the polls it makes while waiting for a probe cost nothing when the page has not changed (`304` answers are not charged). `actions-lock.yml` retries the extension install and `--verify` with growing waits when GitHub answers with a rate limit or a 5xx. When the route job's public-repository read answers 403 or 429, it takes the public-compute evidence from the `repository` object of the event payload GitHub wrote for the run (same id, owner id, visibility, archived and disabled checks), so a throttled read sends a PR batch or merge group to `ubuntu-24.04` instead of failing the required `Route runners` job; any other failed read still fails closed.
+- **CI stays inside the shared `GITHUB_TOKEN` REST budget.** Every workflow in the repository draws on one installation rate limit, and on 2026-12-05 the stranded-run reroute sweep spent it: it ran on every `HoBo CI Fabric` request and completion (60–80 times an hour) and each run read a page of runs plus one jobs page per unfinished routed run (about 24 reads), so required checks such as `actions lock` failed with `API rate limit exceeded for installation`. The sweep wakes on every Fabric completion and when a merge-group run is requested. Other Fabric requests skip runner allocation and carry a run title that excludes them from the sweep election. While recovery is in progress, only the latest pending Fabric wakeup of each kind is kept: merge-group completion, which also checks for orphaned queue branches, or a sweep alone. Each wakeup uses one runner and one setup for both scripts. A failed orphan check still allows the sweep to run. The sweep runs until an eligible `workflow_run` succeeds in the five-minute window. Scheduled and dispatched runs always sweep and wait their turn for the shared recovery job. It also reads no jobs pages while every reroutable run started less than five minutes ago, since none of their jobs can have waited long enough to be stranded. The route job sends repeated reads as conditional requests with the page's ETag, so the polls it makes while waiting for a probe cost nothing when the page has not changed (`304` answers are not charged). `actions-lock.yml` retries the extension install and `--verify` with growing waits when GitHub answers with a rate limit or a 5xx. When the route job's public-repository read answers 403 or 429, it takes the public-compute evidence from the `repository` object of the event payload GitHub wrote for the run (same id, owner id, visibility, archived and disabled checks), so a throttled read sends a PR batch or merge group to `ubuntu-24.04` instead of failing the required `Route runners` job; any other failed read still fails closed.
 - **A self-hosted runner that takes a GitHub-hosted job stops it in seconds.** On 2026-12-06 self-hosted runners named `hobo-local-<epoch>`, registered outside this repository with the `ubuntu-24.04` label, took jobs that asked only for that GitHub-hosted image; they ran in slow containers, so checkouts timed out and shards hung until cancelled. The first step of `ci-runner-preflight` now reads the run's jobs page (without the token when the job token cannot read it, since the repository is public), and when its own job asked only for GitHub-hosted image labels (`ubuntu-*`, `windows-*`, `macos-*`) on a self-hosted runner it fails with an error naming the runner to remove under **Settings > Actions > Runners**. When the read fails, the job continues with a warning. The stranded-run reroute job cancels and re-runs any unfinished run that has a GitHub-hosted job running outside the `GitHub Actions` runner group, without waiting the five-minute stranding window, up to the usual three attempts.
 - **Merge-queue jobs never ask for a label the box serves.** The box's local pool registers just-in-time runners (`hobo-local-<epoch>`) with `ubuntu-24.04`, and GitHub may hand such a runner any queued job with that label; the preflight above then fails it, and in a merge group a failed required check evicts the entry and cancels every group queued behind it (on 2026-12-07 nothing merged for over two hours). Every merge-group job now runs on the label its `relay-<job>` job answered, and a gate whose relay answered nothing falls back to `ubuntu-latest`, a label no pool registers; the workflows name no other label. `mergeGroupRunsOn` in `scripts/ci/route-runner.mts` still maps an `ubuntu-24.04` decision to `ubuntu-26.04` in a merge group. `scripts/test/merge-group-label-capture.test.ts` checks that every merge-group job's `runs-on` is its relay's answer, and emulates the outage locally: `scripts/ci/label-capture.mts` evaluates every merge-group job's `if` and `runs-on` expressions, lets each pool controller register runners with the real `JOB_MATCHERS` and `pickJob`, hands each runner every queued job its labels cover (as GitHub may), and runs the real preflight `runnerBinding` on each. The test requires no rejected merge-group job and reproduces the five jobs lost on 2026-12-07 when the relayed jobs ask for `ubuntu-24.04` instead. The `verify-ci-pool-routing` skill model-checks the same rule in `LabelCapture.tla` over the hosted images `ubuntu-24.04`, `ubuntu-26.04`, `ubuntu-latest` and `ubuntu-slim` (its constants tested against the code and the emulator).
 - **Hosted toolchain bootstrap uses the pinned mise installer.** GitHub-hosted jobs fetch the installer for the exact version in `mise-version.txt` and verify it against the release digest in `.github/actions/ci-runner-preflight/mise-installer.sha256` before executing it. That versioned installer verifies its archive using the embedded release checksum, so a transient failure to fetch the separate GitHub checksum file does not prevent installation. An explicit `MISE_INSTALL_PATH` selects that installation even if another mise is already on PATH. Update both pins together when changing the mise version.
+- **JSON tooling is pinned where repository actions are available.** The sjq installer checks the installed version and verifies the release archive against the configured SHA-256 before installing it. The validation probe and required-check reporter use the runner's jq without checking out repository actions, keeping their narrow token permissions and checkout-free execution. The Git safety hook blocks a command if sjq is missing or cannot inspect its input.
 - **Pricing model budget.** The bounded IaC model lane has 20 minutes so it can finish on a slower
   runner. It still runs the same model checks and fails if they do not complete successfully.
 - **AWS emulator Docker context.** The Alchemy emulator lane builds a temporary image from the
   digest-verified emulator binary so a Docker daemon without the runner's temporary directory can
   start it. The container keeps its read-only filesystem, dropped capabilities and loopback port;
-  the test removes its uniquely named image after use.
+  the test removes its uniquely named image after use. An uncached package is fetched as eight
+  concurrent byte ranges, checked for complete assembly, and verified against the pinned SHA-256.
+  The emulator suite uses up to four Vitest workers within the runner's memory budget.
 - **Box-only Docker build.** The job that runs `deps/build-deps.sh` can ask for `runs-on: hobo-box` on
   pull requests, so fleet overflow (ARC pods under the shared `hobo` label) never builds a deps image that
   no job container reads. Trunk events keep the trunk label. It is opt-in: the job asks for the box
@@ -135,8 +138,15 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   with the hosted relay's database (ADR-0179 phase 7). `ci-store-contract.test.ts` runs the store
   contract against it; see `packages/ci/core/RUNNER-QUEUE.md` for the env vars.
 - **Pinned SBOM scanner.** `syft@1.56.0` is pinned through mise for the hermetic runner image, so runner and release SBOM generation use the same reproducible scanner version.
-- **Shared pnpm store.** The box worker bind-mounts one content-addressed store into every job container
-  and sets `HOBO_CI_PNPM_STORE_MOUNTED=1`; `.github/actions/pnpm-store` reads that from the process env
+- **Job mounts.** A worker with missing run metadata, a fork head, or a
+  mismatched run attempt starts without the host Docker socket or shared
+  writable mounts. A warm spare starts with the same restricted mounts.
+  Same-repository reserved runs can use the socket when fleet policy allows
+  it. GitHub still chooses assignments on a shared runner label, so the
+  reserved-run check does not establish the identity of the eventual job.
+
+- **Shared pnpm store.** The box worker uses GitHub’s run metadata to check the reserved run’s repository and attempt.
+  For a same-repository run it bind-mounts the content-addressed store and sets `HOBO_CI_PNPM_STORE_MOUNTED=1`; `.github/actions/pnpm-store` reads that from the process env
   (an `if: env.X` expression never sees container env) and skips `actions/cache`. An ARC pod gets its
   node's store as a hostPath at `/pnpm-store` (`HOBO_CI_PNPM_STORE_DIR`, applied by
   `hobo ci fleet caches --apply`), which `scripts/ci/pnpm-install.mts` installs into when it is
@@ -205,42 +215,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   matrix-index key, so concurrent saves do not contend for one immutable key. These caches share only
   within the run; fork PRs never opt in. Run-scoped saves contain only entries written for this job's
   misses, avoiding a full copy of every restored shard in every save.
-- **Main seeds a whole-workspace build cache.** The `main_build_cache` job builds every package on
-  each push to main (on the routed runner, with the workspace shards' checkout and install, so the
-  build hashes match theirs; on the box the shared host cache already holds them) and saves `.turbo/cache` under `turbo-<os>-main-build-…`, pruned with
-  `HOBO_TURBO_CACHE_KEEP_DAYS=0` to that tree's builds. On a deps-layer miss it pulls the published
-  `ghcr.io/<repository>/hobo-ci-deps:<checkout-key>` image (`packages: read`) and materializes
-  `/opt/hobo-deps`, then links and checks again. A `docker manifest inspect` miss is checked again
-  against the registry with the job token, since a runner's Docker can miss an image GHCR serves.
-  Only a registry miss, or a registry that cannot be read before `/opt/hobo-deps` is touched, counts as
-  missing after Docker's miss, and neither removes the payload an earlier link step may point at. An
-  unreadable registry is not a confirmed manifest miss, so with no warm store the job still fails. Any
-  other registry answer (a refused token, a digest or key mismatch, an oversized or escaping layer), or
-  a connection that fails once extraction has begun, is a failure that removes the partial payload.
-  Materialize refuses tar members whose ancestor chain
-  inside `/opt/hobo-deps` contains a symlink, so extraction cannot write or delete outside the payload.
-  If key or repository resolution fails before a pull, a warm pnpm store still allows install;
-  otherwise the job fails as `hobo-ci-deps-layer-unavailable`. It does not build a deps image. A confirmed
-  GHCR manifest miss (the tag was never published) is deferred to CI deps image publisher and the daemon
-  ensure loop: Main build cache succeeds without a cold install or a deps image build, and materializes
-  the layer on a later push once the tag exists. `pnpm install` runs
-  only when a warm store is mounted (`HOBO_CI_PNPM_STORE_MOUNTED=1`), `HOBO_CI_PNPM_STORE_DIR` is a
-  non-empty directory, or `pnpm store path` already has entries. A confirmed miss does not start a cold
-  registry install. Other materialize failures with no warm store still fail as
-  `hobo-ci-deps-layer-unavailable` while the 20-minute limit still has time, instead of a cold
-  registry install.
-  When GHCR has the deps tag but the runner does not, materialize streams it from the
-  registry instead of running `docker pull` and then `docker cp`, which unpacked every file
-  twice. On 2026-12-06 that took 855–887 s of the 900 s budget on `hobo-trunk` pods
-  (340–390 s pull, then 510–550 s copy), and timed out the `hobo-sdk` release image build.
-  The registry path reads the image config and fetches only the layers built under
-  `/opt/hobo-deps`, skipping the toolchain base. It falls back to every layer when the
-  history does not line up, and downloads the next layer while the current one unpacks.
-  If the registry fails after a Docker hit, materialize falls back to pull and copy.
-  Turbo-cache input   `main-build: "true"`
-  restores the newest one before the job's own caches; PR impact validation, the workspace shards,
-  PR affected package lanes and both scripts-test jobs set it. A merge-queue-reused push still runs
-  this job. The release workflow's `release-pages-browser-wit-smoke` job runs on the runner its
+- The release workflow's `release-pages-browser-wit-smoke` job runs on the runner its
   route step chose, falling back to `ubuntu-24.04`. Route scoring picks Agent37 only when it
   has verified free slots. A fixed `agent37` label in the merge queue left the job queued with
   no runner online, and the required release gate held every merge group behind it. It uses the same
@@ -290,6 +265,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
 - **Type-check tests.** A test that spawns `tsc --noEmit` declares `{ timeout: 60_000 }`.
   The compile takes about 1.4 s on an idle machine, but on a shared runner it can run past the
   10 s default, which failed a merge-queue run on 2026-12-01.
+- **Changed-test flags.** Selected and watch runs preserve a package’s no-tests option without adding it twice, which keeps strict Vitest versions runnable.
+- **Git test isolation.** Changed-test subprocesses clear inherited repository and index variables, so Git hooks run their temporary checkout tests against the intended repositories.
+- **Root test and typecheck builds.** `test:root`, the root unit-test shards, and root typecheck build the Alchemy adapter before the Cloudflare catalog test imports it. The root typecheck also builds the GitHub Actions and 1Password packages before checking the CI app's imports.
 - **Workspace duration table typing.** `scripts/ci/workspace-test-durations.mts` uses pins-json tag narrowing so root `typecheck:root` accepts the JSON leaf parser on CI.
 - **Test results across runs.** Without a remote Turbo cache, the only cache that crossed runs
   was `main-build`, so every `test` task missed in PR and merge-group shards. Each main workspace
@@ -525,7 +503,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `.github/actions/`, the action pins, the job-scope CI inputs (pins, submodules, runner image, root
   `vitest.config.*`), root `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `turbo.json`,
   `mise.*`, `.npmrc`, `.node-version` and `tsconfig*.json`, every workspace-wide input `affected-lanes.mts`
-  knows, and the workspace closure (from package manifests) of the seven packages the job builds plus
+  knows, and the workspace closure (from package manifests) of the six packages the job builds plus
   every package, file or directory a skill file or a reached shell script names. Relative imports of
   reached code are followed; a package-relative name such as `src/github.ts` counts when a reached
   package holds it and otherwise widens to the nearest existing directory. An empty diff, a missing
@@ -534,14 +512,14 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   merge group when `pr-fabric-green` is `true`; `pr-gate` accepts a skipped run only in those two
   cases. A skipped plan (a signed local run) leaves the output empty, so the job runs. The job is not
   an attestation-covered job: a local run would need Java and TLC. Its build step uses
-  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. The lane has three shards. Each builds and
+  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. It no longer builds `@hobo/cli`: since the skill runners leave package tests to workspace-tests, only those runners (in mutation runs, where they build it themselves) read the CLI. On an unbuilt worktree all 79 skills passed with no build except nine, and those nine passed once the six remaining packages were built. Without `@hobo/cli` the step is 55 Turbo tasks instead of 141; built cold (`--force --no-cache`, median of three on a 4-vCPU container) that is 34.5 s of wall and 33.9 s of CPU instead of 102.7 s and 95.9 s, and with a warm cache it restores 86 fewer task outputs. The lane has three shards. Each builds and
   runs `pnpm run verify:state-machines -- "--jobs=$(nproc)" "--shard=${SHARD}/${SHARD_TOTAL}"` from
   `LANE_SHARD` and `LANE_SHARDS`, which checks every third skill of the sorted list, up to that many at
   a time, each in its own scratch and Java temporary directory, and reports them in sorted order. As one
   job the 79 skills took 628 seconds at the median and 822 at p90, past the 480-second lane budget; in
   three shards the slowest, which holds `verify-ci-pool-routing` (386 seconds alone), takes about 407.
   The scope script also writes the selected skills: the sorted skills whose own files or walk (without
-  the seven built packages) reach a changed path. It selects `all` when the diff is empty, touches a
+  the six built packages) reach a changed path. It selects `all` when the diff is empty, touches a
   driver, a workflow or root input, an all-lane input, or a path no single skill accounts for. With a
   selection it prints `shards=[0..n-1]` for at most one shard per skill, and each shard passes the
   selection to the verifier. Over 30 `main` commits, 16 selected 2 to 42 of the 79 skills and 14 ran all.
@@ -601,6 +579,10 @@ them, and each of the rest from the built `dist` where TypeScript loading is not
   receipt is left.
 - `composed-temp-dirs` runs its fixture on bare node against `dist`, in seven cases instead of nine.
 - `bin-opensesame` keeps `node --import tsx` only for the case about relaunching with the loader.
+- `dev-devenv` exercises missing configuration and missing executable through
+  the compiled launcher. Profile arguments, help, opt-out and signal forwarding
+  still exercise the composed CLI. The signal test sends SIGINT after the
+  fixture confirms it has installed its signal handler.
 - `ci-runs` passes its no-op `sleep` from the shared harness, and `runtime-requirements` gives the oci
   placement case a ready stub host instead of equipping kubectl, asserting only that it gets past the
   runtime check.
@@ -889,7 +871,8 @@ head, live remote base, local signature and event coverage first. The statuses
 are separate from Actions job checks and do not by themselves satisfy the
 current required checks or a merge queue's generated commit. The runbook below
 documents installation, status names and the no-Docker partial result.
-`scripts/test/local-attest.test.ts` exercises the CLI-to-`gh` contract with a
+`scripts/test/local-attest.test.ts` and its `local-attest-signoff*.test.ts`
+siblings exercise the CLI-to-`gh` contract with a
 local executable and git remotes, including failed publication and stale or
 partial evidence. `scripts/test/fleet-signoff.test.ts` exercises the fleet
 selection and fallback execution. These TypeScript changes add no Protobuf or
@@ -1025,11 +1008,31 @@ else it imports. The script used to hand the whole directory to `node --test`, w
 Vitest-style file, so it reported one failure per such file (25 of them) on any tree and nobody could
 use it as a gate.
 
+The slowest scripts tests are kept cheap by sharing work, not by dropping cases (median of three
+`node --test` runs of the file alone, user plus system CPU, on a 4-vCPU container):
+
+- `lint-actions-runner.test.ts` lints its 49 fixtures in process through `lintActionsRepository`
+  (with `HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY=1` for the call, and an exception counted as the
+  CLI's exit 1) instead of starting `lint-actions.ts` once per fixture; it still runs the CLI on
+  the repository twice. 43.7 s of CPU and 54.3 s of wall became 2.4 s and 4.2 s.
+- `check-package-boundaries.test.ts` runs the boundary scan once and its four tests read the same
+  report: 31.6 s of CPU and 38.7 s of wall became 8.1 s and 11.2 s.
+- `local-attest.test.ts` held 114 tests in one file, and its `local gh-signoff` suite alone took about
+  100 s, so the shard that drew it (shard 3 of 4, with `fleet-signoff.test.ts`) was the lane's slowest.
+  The suite now lives in `local-attest-signoff.test.ts` and `local-attest-signoff-git.test.ts`, which
+  hash to shards 0 and 1, with the shared fixtures in `support/local-attest-fixtures.ts`. The same
+  114 tests under `--test-concurrency=4`: 86.6 s of wall became 55.4 s, CPU unchanged (96.4 s and 92.4 s).
+
 No workflow and no commit hook runs that lane. CI names single files instead: `hobo-ci.yml` runs a
 few `node:test` files with `node --import tsx --test`, `release-hobo.yml` runs its Vitest-style files
 with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects four sets by changed path.
 `scripts/test/script-test-runners.test.ts` holds each of those invocations to the runner
 `test:scripts` gives the same file.
+
+`pnpm run test:changed` (`scripts/dev/test-selection.mts`) skips a selected test that sits inside a
+nested package directory that is not a pnpm workspace member, such as `examples/wasp-opensaas/app`,
+and lists it as `skip` in the plan. Such a package has its own manifest, Vitest config and
+dependencies, so the root `vitest.config.ts` cannot load its tests.
 
 GitHub's native `.github/workflows/actions.lock` must be regenerated with
 `gh actions-lock` when verify fails: apply the CI `actions-lock-patch` artifact
@@ -1045,7 +1048,10 @@ Some runners (celesto) use umask 002. A test fixture whose file modes or
 directory permissions it asserts, or which a permission check reads, sets
 them explicitly (`chmodSync`, `mkdirSync(..., { mode: 0o700 })`) rather than
 relying on the default umask: `scripts/test/oci-assemble.test.ts` and the
-ceremony explorer under `apps/cli/test/evals/support/` do.
+ceremony explorer under `apps/cli/test/evals/support/` do. `fileSettingsStore`
+in `@hobo/ui-connect` creates the secret-store locator's directories
+owner-only, so the owner write guard and sign-in cache accept them whatever the
+umask.
 
 Hosted Fabric workspace shards pass `save-playwright-cache: true` on
 `matrix.shard == 0` only so parallel shards do not race on a cold Playwright
