@@ -76,7 +76,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   directory. The worker pool passes checker paths as arguments and suppresses
   empty batches. A failing checker fails the shard after the pool finishes.
 - **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
-  the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
+  the union the lanes ask for), restores the Turbo cache and installs once. Hosted bootstrap
+  installs scoped tools such as Z3 only when requested. It then runs its lanes:
   non-Turbo lanes concurrently, starting with the longest estimates, and `turbo: true` lanes one at
   a time in plan order. Fabric builds release integration dependencies once and lets Vitest schedule
   both integration projects within the runner's worker budget. Each lane gets private `LANE_TMP`
