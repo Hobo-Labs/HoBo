@@ -3,9 +3,9 @@
 import { types } from "node:util";
 import type { RawAccess } from "rivetkit/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installBlockedMonotonicClock } from "./blocked-monotonic-clock.js";
 import { createRivetQueueActor } from "../src/rivet-queue-runtime.js";
 import { readRivetQueueStream } from "../src/rivet-queue-stream.js";
+import { installBlockedMonotonicClock } from "./blocked-monotonic-clock.js";
 
 afterEach(() => vi.useRealTimers());
 

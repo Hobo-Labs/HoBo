@@ -11,6 +11,7 @@ import {
 	isRivetSchedulerBinding,
 	type RivetSchedulerBinding,
 } from "./scheduler-actor.js";
+import { synchronousResult } from "./synchronous-result.js";
 
 export interface RivetSchedulerTransport {
 	readonly every: (
@@ -57,7 +58,8 @@ export function createRivetSchedulerClient(
 			return (
 				isRivetSchedulerBinding(binding) &&
 				transport.every === send &&
-				verify({ binding, transport, scheduleId, phase }) === true
+				synchronousResult(verify({ binding, transport, scheduleId, phase })) ===
+					true
 			);
 		} catch {
 			return false;

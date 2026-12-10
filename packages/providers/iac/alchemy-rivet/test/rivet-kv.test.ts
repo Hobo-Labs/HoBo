@@ -9,7 +9,6 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { types as utilTypes } from "node:util";
 import type { RawAccess } from "rivetkit/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { installBlockedMonotonicClock } from "./blocked-monotonic-clock.js";
 import {
 	createRivetAsyncKvClient,
 	RIVET_ASYNC_KV_CAPABILITIES,
@@ -29,6 +28,7 @@ import {
 	isRivetAsyncKvBinding,
 	migrateRivetAsyncKv,
 } from "../src/rivet-kv-runtime.js";
+import { installBlockedMonotonicClock } from "./blocked-monotonic-clock.js";
 
 const timerHarness = vi.hoisted(() => {
 	vi.resetModules();

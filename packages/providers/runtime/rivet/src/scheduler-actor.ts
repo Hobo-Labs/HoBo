@@ -7,6 +7,7 @@ import {
 } from "@hobo/core";
 import { type ActorCron, actor, type ScheduledFireInfo } from "rivetkit";
 import { db, type RawAccess } from "rivetkit/db";
+import { synchronousResult } from "./synchronous-result.js";
 
 const schedulerBindings = new WeakMap<object, object>();
 
@@ -96,12 +97,14 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 				context.name === actorName &&
 				context.key.length > 0 &&
 				context.key.length <= 16 &&
-				authorize({
-					actorName,
-					actorKey: [...context.key],
-					scheduleId,
-					phase,
-				}) === true
+				synchronousResult(
+					authorize({
+						actorName,
+						actorKey: [...context.key],
+						scheduleId,
+						phase,
+					}),
+				) === true
 			);
 		} catch {
 			return false;
@@ -269,7 +272,7 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 					!fire ||
 					fire.kind !== "every" ||
 					fire.name !== `hobo:${scheduleId}` ||
-					!verifyFire(context, scheduleId, fire)
+					synchronousResult(verifyFire(context, scheduleId, fire)) !== true
 				)
 					throw new Error("rivet_scheduler.fire_unverified");
 				await onFire(context, scheduleId, fire);
