@@ -14,6 +14,14 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./d1-queue": {
+			"types": "./dist/cloudflare-d1-queue.d.ts",
+			"default": "./dist/cloudflare-d1-queue.js"
+		},
+		"./d1-queue-mapper": {
+			"types": "./dist/cloudflare-d1-queue-mapper.d.ts",
+			"default": "./dist/cloudflare-d1-queue-mapper.js"
+		},
 		"./mappers": {
 			"types": "./dist/cloudflare.d.ts",
 			"default": "./dist/cloudflare.js"
@@ -39,12 +47,13 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && tsrs --noEmit -p tsconfig.cloudflare-storage-tests.json",
 		"test": "vitest run"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/cloud-cloudflare": "workspace:*",
+		"@hobo/core": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@hobo/yards": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
