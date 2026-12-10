@@ -1,6 +1,6 @@
 {
   "id": "release-contract",
-  "name": "Release contract + affected OCI images",
+  "name": "Release shell and npm staging contract",
   "from": [
     ".github/workflows/release-hobo.yml#release-contract",
     ".github/workflows/release-hobo.yml#release-pr-gate"
@@ -85,21 +85,17 @@
     "apps/cli/test/cd-runner-fleet-delivery.test.ts",
     "apps/cli/test/cd-md-examples.test.ts"
   ],
-  "turbo": true,
-  "shards": 2,
-  "seconds": 330,
+  "turbo": false,
+  "seconds": 3,
   "needs": {
     "install": true,
     "browser": false,
     "java": false,
     "python": false,
-    "docker": true,
+    "docker": false,
     "tools_all": false
   },
   "privileged": null,
-  "timeout_minutes": 40,
-  "notes": "Uses the release workflow path filters and skips with exit 78 when verified attestation covers release-contract. Shard 0 checks changed shell files and the npm publish scope. Each affected image is built and checked live with its pinned runtime or carrier base. The SDK, CLI and MCP share a shard so dependent candidates can reuse the SDK and CLI images. The scripts-tests lane owns the static release contract tests. A change to the release workflow or lane script selects every image. The PR number comes from GITHUB_EVENT_PATH. The duration estimate uses the two hosted shards (303s and 230s on run 48210217075) before removing worker image setup and sharing the SDK candidate.",
-  "jobs": [
-    "release-contract"
-  ]
+  "timeout_minutes": 5,
+  "notes": "Lint changed shell files and verify scoped npm staging. The affected scripts lane owns static OCI manifest tests. Release jobs verify each candidate before layout handoff."
 }

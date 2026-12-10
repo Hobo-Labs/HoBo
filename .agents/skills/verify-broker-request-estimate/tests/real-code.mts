@@ -1,7 +1,9 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {leavePackageSuiteToWorkspaceTests} from '../../../../scripts/lib/package-suite.mts';
 import { ensureFormalBuild } from "../../../../scripts/lib/ensure-formal-build.mts";
+leavePackageSuiteToWorkspaceTests('BROKER_REQUEST_VERIFY_PACKAGE_ROOT', 'HOBO_REQUEST_VERIFY_PACKAGE_ROOT');
 ensureFormalBuild("@hobo/cli");
 const vitest=path.resolve('node_modules/vitest/vitest.mjs');
 const config=fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url));

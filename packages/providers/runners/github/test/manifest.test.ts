@@ -59,6 +59,10 @@ describe("published well-known bundle (registry lane)", () => {
 		const documents = publishCapabilityManifest();
 		const parsed = parsePublishedManifest(documents);
 		assert.deepEqual(parsed.errors, []);
+		assert.deepEqual(parsed.capabilities.terms, {
+			url: "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features",
+			reviewedOn: "2026-07-27",
+		});
 		assert.equal(parsed.ok, true);
 	});
 

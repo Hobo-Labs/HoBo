@@ -2283,19 +2283,6 @@ describe("materialize CLI and main build cache job", () => {
 				),
 			);
 		assert.equal(release.includes("env.GITHUB_TOKEN"), false);
-		const pagesSmoke = JSON.parse(
-			readFileSync(
-				join(
-					import.meta.dirname,
-					"..",
-					"..",
-					"scripts/ci/lanes/release-pages-browser-wit-smoke.json",
-				),
-				"utf8",
-			),
-		);
-		assert.equal(pagesSmoke.needs.install, true);
-		assert.equal(pagesSmoke.privileged.permissions.packages, "read");
 	});
 
 	it("aligns the composite shell cap with HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS", () => {
@@ -2393,7 +2380,6 @@ describe("materialize CLI and main build cache job", () => {
 		for (const [id, next] of [
 			["release-oci-build-tag", "release-oci-build-cli"],
 			["release-oci-build-cli", "release-oci-build-mcp"],
-			["release-oci-build-mcp", "release-images"],
 		] as const) {
 			const block = job(id, next);
 			const fetchAt = block.indexOf("pnpm run pins:fetch ts-autocode");
@@ -2411,5 +2397,8 @@ describe("materialize CLI and main build cache job", () => {
 			assert.equal(block.includes("$/.github/actions/deps-layer\n"), false, id);
 			assert.match(block, /packages: read/);
 		}
+		const mcp = job("release-oci-build-mcp", "relay-release-publish");
+		assert.match(mcp, /Download verified hobo-cli OCI layout/);
+		assert.doesNotMatch(mcp, /ci-deps-recovery|deps-layer|pins:fetch/);
 	});
 });

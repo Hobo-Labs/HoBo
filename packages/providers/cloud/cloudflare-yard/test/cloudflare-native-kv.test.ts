@@ -13,6 +13,10 @@ import {
 	hashAlchemyPriorState,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
+import {
+	BINDLE_KV_WIT_INTERFACE,
+	instantiateBindleKvAsync,
+} from "@hobo/runtime-core/bindle-kv-host";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -47,6 +51,10 @@ import {
 	neutralApplication,
 } from "./fixtures/cloudflare-kv-app.js";
 import { application as writerApplication } from "./fixtures/cloudflare-kv-writer-app.js";
+import {
+	includedBindingCoverage,
+	kvBindingNames,
+} from "./included-binding-coverage.js";
 import {
 	routeFixture,
 	testOperation,
@@ -839,6 +847,57 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 		expect(native.calls).toEqual(["put:ok"]);
 	});
 
+	it("starts a verified component with an explicitly scoped KV host", async () => {
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		try {
+			const native = nativeNamespace();
+			const app = appFor("write-only", ["set"], (context) => async () => {
+				const scope = cloudflareBindings(context).kvComponentScope("cache", {
+					maxInFlight: 1,
+					timeoutMs: 10_000,
+					verify: () => true,
+				});
+				try {
+					const component = {
+						digest: `sha256:${"a".repeat(64)}`,
+						imports: [BINDLE_KV_WIT_INTERFACE],
+						instantiate: () => "ready",
+					};
+					expect(
+						await instantiateBindleKvAsync(scope.wit, {
+							component,
+							verify: () => true,
+						}),
+					).toEqual({ status: "started", value: "ready" });
+					expect(await scope.wit.set("ok", new Uint8Array([4]))).toEqual({
+						tag: "ok",
+					});
+					expect(await scope.wit.get("ok")).toEqual({
+						tag: "denied",
+						val: "forbidden",
+					});
+					return new Response("ok");
+				} finally {
+					scope.revoke();
+				}
+			});
+			const response = await bindleCloudflareWorker(app, "web").fetch(
+				new Request("https://app.test"),
+				{
+					HOBO_RESOURCE_0: service({
+						HOBO_KV_MODE: "write-only",
+						HOBO_KV_ALLOW: "set",
+						HOBO_KV_NAMESPACE: native.binding,
+					}),
+				},
+			);
+			expect(response.status).toBe(200);
+			expect(native.values.get("ok")).toEqual(new Uint8Array([4]));
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it("maps and applies real Alchemy Namespace and private proxy Worker resources", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-cf-kv-"));
 		const before = process.env.ALCHEMY_HOME;
@@ -1030,6 +1089,10 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 						environmentDigest: `sha256:${"b".repeat(64)}`,
 						sourceRequirements: currentSources,
 						verifyEnvironment: () => true,
+						bindingFinancialCoverage: includedBindingCoverage([
+							[proxyId, kvBindingNames],
+							["web", ["HOBO_RESOURCE_0"]],
+						]),
 						verifyPlan: ({ sourceClaims }) => {
 							expect(sourceClaims).toHaveLength(2);
 							expect(sourceClaims).toEqual(
@@ -1420,6 +1483,11 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 						environmentDigest: `sha256:${"b".repeat(64)}`,
 						sourceRequirements: nextSources,
 						verifyEnvironment: () => true,
+						bindingFinancialCoverage: includedBindingCoverage([
+							[proxyId, kvBindingNames],
+							[writerSource.resourceId, kvBindingNames],
+							["web", ["HOBO_RESOURCE_0"]],
+						]),
 						verifyPlan: ({ scope, historicalSources }) => {
 							expect(scope.map(({ resourceId }) => resourceId)).toEqual(
 								expect.arrayContaining([proxyId, writerSource.resourceId]),

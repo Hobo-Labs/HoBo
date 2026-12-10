@@ -21,7 +21,7 @@ description: Verify that Bindle authoring preserves declared and resource-implie
 bash scripts/checks/state-machine.sh .agents/skills/verify-bindles-runtime-inference
 ```
 
-The shared runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations or let the runner obtain them. Java 11+, Python, Node, pnpm, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on the model and view to inspect the transitions and any counterexample.
+The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM, and uses Z3 4.15.4. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation or let the runner obtain it. Python, Node, pnpm, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on the model and view to inspect the transitions and any counterexample.
 
 ## Scope and evidence
 
