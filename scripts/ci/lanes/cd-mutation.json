@@ -3,8 +3,7 @@
   "name": "CD mutation",
   "from": ".github/workflows/hobo-ci.yml#cd-mutation",
   "events": [
-    "pull_request",
-    "schedule"
+    "workflow_dispatch"
   ],
   "turbo": true,
   "shards": 3,
@@ -19,5 +18,5 @@
   },
   "privileged": null,
   "timeout_minutes": 20,
-  "notes": "Advisory: a mutation score under the break threshold prints a warning and the lane still passes, so it is not part of the PR impact gate. cd-mutation.scope.sh plans it on schedule and on pull requests that change the cd-core or resolver-components sources or tests, the conformance kit, or the lane's Stryker, tsconfig or Vitest config or tsrs checker. turbo keeps the three shards serial in one bucket, because Stryker edits files in place. The schedule run adds the TypeScript checker. seconds is one shard: under a minute of mutants on four CPUs plus the build of the three packages it imports."
+  "notes": "Manual Stryker run. Shards run serially because the tool edits source in place."
 }

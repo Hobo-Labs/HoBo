@@ -7,6 +7,10 @@
 		]
 	},
 	"include": [
+		"test/binding-financial-inventory.test.ts",
+		"test/binding-financial-inventory.typecheck.ts",
+		"test/plan-binding-financial.test.ts",
+		"test/provider-binding-financial.test.ts",
 		"test/financial-routing.typecheck.ts",
 		"test/bindle-services.typecheck.ts",
 		"test/bindle-shared.test.ts",

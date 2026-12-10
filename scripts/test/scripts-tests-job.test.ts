@@ -119,6 +119,7 @@ function scope(
 
 function scopeOutput(cwd: string, base: string) {
 	const list = join(cwd, ".selected");
+	writeFileSync(list, "stale.test.ts\n");
 	const run = spawnSync("bash", [SCOPE_SCRIPT], {
 		cwd,
 		encoding: "utf8",
@@ -126,7 +127,8 @@ function scopeOutput(cwd: string, base: string) {
 			...process.env,
 			EVENT_NAME: "pull_request",
 			CI_BASE: base,
-			SCRIPTS_TESTS_LIST: list,
+			SCRIPTS_TESTS_LIST: "",
+			SCRIPTS_TESTS_PLAN: list,
 		},
 	});
 	let selected: string[] | undefined;
@@ -192,7 +194,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(!("scripts-tests-build" in (jobs ?? {})));
 		assert.ok(
 			laneScript.includes(
-				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"',
+				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --promotion --shard="$SHARD/$SHARD_TOTAL"',
 			),
 		);
 		assert.ok(
@@ -527,6 +529,8 @@ describe("the scripts lane is a pull-request gate", () => {
 	});
 
 	it("hands the selected list to the build filters and the test run", () => {
+		assert.match(laneScript, /if \[ -s "\$SELECTED_LIST" \]; then/u);
+		assert.match(laneScript, /SELECTED_LIST="\$\{SCRIPTS_TESTS_PLAN:-\}"/u);
 		assert.ok(
 			laneScript.includes(
 				'SCRIPTS_TESTS_LIST="$SELECTED_LIST" bash "$(dirname "${BASH_SOURCE[0]}")/scripts-tests.scope.sh"',
@@ -534,15 +538,19 @@ describe("the scripts lane is a pull-request gate", () => {
 		);
 		assert.ok(
 			laneScript.includes(
-				'scripts/ci/scripts-test-imports.mts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
+				'scripts/ci/scripts-test-imports.mts --promotion --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
 			),
 		);
 		assert.ok(
 			laneScript.includes(
-				'pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
+				'pnpm run test:scripts --promotion --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
 			),
 		);
 		assert.match(scopeScript, /diff --name-only --no-renames "\$BASE" HEAD/u);
+		assert.match(
+			scopeScript,
+			/SCRIPTS_TESTS_LIST:-\$\{SCRIPTS_TESTS_PLAN:-\}/u,
+		);
 	});
 
 	it("re-verifies a fetched merge-group base in the scripts scope", () => {

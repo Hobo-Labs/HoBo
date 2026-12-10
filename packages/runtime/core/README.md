@@ -67,6 +67,12 @@ audit reads return `invalid-argument`. A lost reply, timeout, thrown provider ca
 contradictory mutation response likewise returns `unknown`; none is treated as a
 definite rejection.
 
+Component startup checks the bound host's revocation before invocation and
+before reporting a successful start. Revocation during startup yields an unknown
+outcome; it does not prove that a component already invoked has stopped. The
+bounded `MessagingScopeStartup` model checks those decisions for two independent
+hosts and assumes that host revocation is propagated correctly.
+
 `createDurableTopicPolicy` provides a provider-independent allow list for
 application topic access. Each grant names a topic, whether publishing is
 allowed, and the exact consumer groups and dead-letter destinations allowed
@@ -357,7 +363,7 @@ stateDiagram-v2
   s1 --> s4: start execution
 ```
 
-`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. New definitions and engine seeds require nonempty primitive strings. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../.agents/skills/verify-workflow-replay/SKILL.md).
+`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. Workflow and agent names, run IDs and engine or replay seeds are `WorkflowName`, `WorkflowRunId` and `WorkflowSeed` brands; `workflowName`, `workflowRunId` and `workflowSeed` refuse an empty string, and `test/workflow-identity.type-tests.ts` checks that an unparsed one does not compile. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../.agents/skills/verify-workflow-replay/SKILL.md).
 
 `replayRun` requires the recorded input, workflow name and seed and checks
 them. An explicitly supplied seed must match the recorded seed. Replay captures input, options, and callback references
@@ -402,7 +408,7 @@ replay refuses an unsafe journal sequence before calling workflow callbacks.
 Replay report parsing also rejects unsafe positions. The values remain trusted
 as observations of the underlying event store.
 
-Stream IDs, report run IDs and seeds must be nonempty primitive strings;
+Stream IDs must be nonempty primitive strings, and report run IDs and seeds are branded;
 parsed evidence also requires primitive strings in its other string fields.
 Resume, replay and journal reads refuse records returned for a different
 run's stream before using them. This checks the reader's returned identities;
@@ -865,9 +871,12 @@ implementation. For a component with both key-value and bucket imports, use
 `instantiateBindleStorageQueueAsync` adds a scoped queue to the same verified
 startup and fences all three scopes if startup fails or times out.
 `instantiateBindleMessagingStorageAsync` additionally binds the async topic
-host and fences all four scopes together. `instantiateBindleQueueAsync` starts
-a queue-only component under the same
-identity, import, deadline and outstanding-operation checks.
+host and fences all four scopes together. If revocation or the startup deadline
+occurs while the component factory is running, startup returns `unknown` and a
+late result cannot publish an instance. The host must reconcile any uncertain
+provider effects before retrying with new scopes. `instantiateBindleQueueAsync`
+starts a queue-only component under the same identity, import, deadline and
+outstanding-operation checks.
 `createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
 local queue ports. It checks the remote limits and verifies the actual transport
 as well as the named grant before dispatch, and validates remote responses.
@@ -1058,3 +1067,12 @@ admits requests against a budget.
 The `verify-bindle-external-scope` model checks host-claim separation and bounded
 authorization, revocation and reentrancy scenarios. It assumes the host verifier's decisions accurately
 represent the intended service and does not prove an external service's state.
+
+## Actor placement requirements
+
+Call `resolveActorPlacement` with parsed `actorRequirements` and the
+capability evidence for the injected hosts. Placement selects the configured
+family first and verifies that family's evidence before returning the host.
+A missing or incompatible descriptor produces a refusal. Experimental
+capabilities require explicit opt-in. A host still has to be supplied for
+each selectable backend.

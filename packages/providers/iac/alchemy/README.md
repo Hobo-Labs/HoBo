@@ -20,6 +20,14 @@ runtimes and the Rivet CD, CI and identity hosts live in
 [`@hobo/iac-alchemy-rivet`](../alchemy-rivet/README.md), which owns the
 `@alchemy.run/rivet` and `rivetkit` dependencies.
 Install the peers for the targets your application uses.
+
+With Alchemy beta.87's AWS or Cloudflare packages, TypeScript consumers using
+`moduleResolution: "NodeNext"` need `skipLibCheck: true`: those packages'
+published declarations reference unavailable source files or cloud ambient
+types. This skips checking declaration files from dependencies; your own source
+is still typechecked. The staged SDK acceptance test checks a consumer under
+this configuration.
+
 Provider packages share three helper entry points. `@hobo/iac-alchemy/adapter-support`
 serves deploy-time mappers. `@hobo/iac-alchemy/node-runtime-boundary` serves code that
 runs in a Node runtime, such as AWS Lambda handlers, and imports only `node:util`.
@@ -47,8 +55,8 @@ abstraction covers one resource, two
 permission choices and two ownership incarnations. It checks three grant
 epochs with one request for A→B→A and, separately, two epochs with two
 concurrent requests for draining; it makes no liveness claim. From the
-repository root, run the pinned model runner with `HOBO_TLA_TOOLS` set to the
-path of the `tla2tools-1.7.4.jar` file:
+repository root, run the model runner, which checks the models with tla-next
+through `scripts/lib/model-check.mts` and needs no JVM:
 
 ```sh
 node --experimental-strip-types scripts/checks/iac-models.ts
@@ -168,6 +176,11 @@ const mapped = mapBindleToAlchemy(app, { external: connection.mapping }, {
 For multiple external declarations, use distinct Alchemy resource types and
 compose their mappings by declaration name. Merge each provider layer into the
 stack; an unlisted declaration or duplicate name or resource type is rejected.
+The `ExternalComposition` model checks two mapper slots, three declaration
+names, and two resource types. It covers duplicate names and types, mapping
+provenance, missing declarations, and per-connection verification. Host
+verification is abstracted as a Boolean; the model does not prove provider
+behavior or the TypeScript implementation.
 
 ```ts
 const external = composeExternalConnections([
@@ -266,6 +279,21 @@ control. State identity fields are snapshotted for guarded writes, but provider
 properties, attributes and other nonidentity values may still be shared by
 reference. The host must fence those values, the plan and its capabilities
 against concurrent mutation throughout the operation.
+
+`assessBindingFinancialInventory` checks that each observed binding has one
+verified financial-coverage declaration. A binding can be covered by its owner
+or represented by a separate pricing subject. `coverage-complete` means only
+that the declarations match; it does not mean the subjects are priced or that a
+budget was evaluated. Provider plan inspection uses this check for every native
+binding and adds verified separate subjects to the financial plan. Hosts must not
+treat coverage as financial admission.
+The `BindingFinancialCoverage` model uses two binding identities and abstracts
+host verification and quote availability; it does not prove the TypeScript or
+the host's pricing claims. `BindingFinancialRecheck` separately models bounded
+admission and explicit unpriced admission, revocation before the final state
+scan, changed plan and subject identities, and a retained hold after an uncertain
+completion. It assumes the host fences authority and state between verification
+and provider start; it does not prove the implementation or host evidence.
 
 For example, a host can supply its own pricing terms for a Rivet resource.
 The `host` values below are application-supplied configuration and verified
@@ -604,6 +632,47 @@ action must have its own target scope, using its Alchemy FQN as `resourceId`
 and `alchemy:action:<action type>` as `resourceType`; its provider account and
 product must cover the action's financial liability. The broker sees those
 scopes alongside resources when assessing and admitting the target.
+
+Every native binding also needs an explicit `bindingFinancialCoverage` host
+authority. Its synchronous `declare` callback receives the owning resource FQN,
+binding ID, planned action and fingerprint of the exact native binding. Return
+`coverage: "included"` only when independently verified pricing for the owner
+covers the binding. Otherwise return `coverage: "separate"` and a subject with
+its own resource ID, provider, account and product. The target must contain
+one exactly matching scope with `resourceType: "alchemy:binding"`. The host's
+`verify` callback independently authenticates the declaration and remains valid
+through provider completion. Unknown, duplicate, mismatched, denied and
+unavailable coverage fail before provider execution with a
+`BINDING_FINANCIAL_*` code. A separate subject without a complete developer
+pricing model remains explicitly unpriced; a coverage declaration is not a
+price or a budget decision.
+Reinspection compares the plan against the previously verified declarations
+without calling the host declaration or verification callbacks again. A changed
+binding invalidates the inspected plan.
+
+For example, the binding part of a trusted composite guard can declare a mail
+binding separately, using host-owned evidence:
+
+```ts
+bindingFinancialCoverage: {
+  declare(binding) {
+    if (binding.ownerId !== "worker" || binding.bindingId !== "mail") {
+      throw new Error("unrecognized binding");
+    }
+    return { ...binding, coverage: "separate", subject: mailSubject };
+  },
+  verify(coverage) {
+    return host.verifyBindingCoverage(coverage);
+  },
+},
+```
+
+Here `mailSubject` is the exact `{ resourceId, providerId, providerAccountRef,
+productId }` also supplied in the target scope. Supply a developer pricing
+model covering that subject as well as every other target scope to use bounded
+budget routing. The host must authenticate the fingerprint and coverage against
+independent provider and accounting evidence; simply echoing the observed
+fingerprint does not establish that a price covers it.
 
 The guard is a trusted host boundary, separate from developer pricing models.
 Its `verifyEnvironment` callback must independently authenticate the named
