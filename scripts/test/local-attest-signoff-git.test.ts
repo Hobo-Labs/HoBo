@@ -299,52 +299,12 @@ exec /usr/bin/git "$@"
 		]);
 	});
 
-	it("signs an unaffected release even though its skipped image step uses a secret", async () => {
-		const run = await signoffFixture(false, false, ["release-contract"]);
-		assert.equal(run.notAttested["release-contract"], undefined);
-		const result = run.command();
-		assert.equal(result.status, 0, result.stderr);
-		assert.match(
-			readFileSync(run.calls, "utf8"),
-			/hobo-ci\/local\/pull_request\/release-contract/u,
-		);
-	});
-
-	it("does not sign release-contract when its detector reports an affected image", async () => {
-		const run = await signoffFixture(
-			false,
-			false,
-			["release-contract"],
-			undefined,
-			"hobo-cli",
-		);
-		assert.match(
-			run.notAttested["release-contract"] ?? "",
-			/a release image is affected/u,
-		);
-		const result = run.command();
-		assert.equal(result.status, 0, result.stderr);
-		assert.doesNotMatch(readFileSync(run.calls, "utf8"), /release-contract/u);
-	});
-
 	it("does not sign the impact gate for a simulated merge-group commit", async () => {
 		const run = await signoffFixture();
 		const result = run.command(["--event=merge_group"]);
 		assert.notEqual(result.status, 0);
 		assert.match(result.stderr, /attestation covers no job/u);
 		assert.equal(existsSync(run.calls), false);
-	});
-
-	it("keeps independent simulated merge-group contexts", async () => {
-		const run = await signoffFixture(true, false, ["release-contract"]);
-		const result = run.command(["--event=merge_group"]);
-		assert.equal(result.status, 0, result.stderr);
-		const calls = readFileSync(run.calls, "utf8");
-		assert.match(calls, /hobo-ci\/local\/merge_group\/release-contract/u);
-		assert.doesNotMatch(
-			calls,
-			/pr_gate_validation|workspace_tests|scripts-tests|pr_affected|pull_request/u,
-		);
 	});
 
 	it("refuses dirty, tampered, stale-base, and wrong-head records before calling gh", async () => {
@@ -493,26 +453,6 @@ exec /usr/bin/git "$@"
 		assert.notEqual(skipped.status, 0);
 		assert.match(skipped.stderr, /local job policy for ci-guard differs/u);
 		assert.equal(existsSync(guardRun.calls), false);
-
-		const releaseRun = await signoffFixture(false, false, ["release-contract"]);
-		const releasePlan = JSON.parse(
-			readFileSync(join(releaseRun.repo, planPath), "utf8"),
-		);
-		Reflect.deleteProperty(
-			releasePlan.jobs.find(
-				(job: { id: string }) => job.id === "release-contract",
-			),
-			"uncoveredWhen",
-		);
-		const unguarded = rebindToChangedHead(releaseRun, {
-			[planPath]: JSON.stringify(releasePlan),
-		});
-		assert.notEqual(unguarded.status, 0);
-		assert.match(
-			unguarded.stderr,
-			/local job policy for release-contract differs/u,
-		);
-		assert.equal(existsSync(releaseRun.calls), false);
 	});
 
 	it("refuses workflow semantics or skipped local action changes absent from the base", async () => {

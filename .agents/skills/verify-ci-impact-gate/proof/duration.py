@@ -1,4 +1,4 @@
-from z3 import And, If, Int, Ints, Not, Solver, Sum, sat, unsat
+from z3 import And, Bools, If, Int, Ints, Not, Or, Solver, Sum, sat, unsat
 
 
 def check(name, conditions, expected):
@@ -51,6 +51,20 @@ setup_path = And(setup >= 0, verification >= 0, publication >= 0,
 check("Lane-only acceleration cannot meet a budget already exceeded by mandatory setup",
       [setup_path, setup * 30 > baseline, wall * 30 <= baseline], unsat)
 
+trigger, ready_a, ready_b, report = Ints("trigger ready_a ready_b report")
+handoff = Int("handoff")
+completed_path = And(setup >= 0, shard_a >= 0, shard_b >= 0, handoff >= 0,
+                     ready_a == trigger + setup + shard_a,
+                     ready_b == trigger + setup + shard_b,
+                     report == If(ready_a >= ready_b, ready_a, ready_b) + handoff)
+check("Concurrent required branches share one strict end-to-end deadline",
+      [completed_path,
+       (report - trigger < 600) != And(ready_a + handoff < trigger + 600,
+                                       ready_b + handoff < trigger + 600)], unsat)
+check("Successful individually sub-budget serial jobs can miss the path deadline",
+      [setup == 0, shard_a == 360, shard_b == 360, handoff == 0,
+       shard_a < 600, shard_b < 600, setup + shard_a + shard_b + handoff >= 600], sat)
+
 jobs = [123, 82, 77, 56, 55, 43, 38, 35, 31, 31, 20, 18, 18, 15]
 assignment = [Int(f"formal_worker_{i}") for i in range(len(jobs))]
 workers = range(4)
@@ -71,6 +85,60 @@ check("Four workers cannot finish the recorded workspace shards in 1275 seconds"
       placed + [load <= 1275 for load in workspace_loads], unsat)
 check("The recorded workspace shards admit a 1276-second four-worker schedule",
       placed + [load <= 1276 for load in workspace_loads], sat)
+
+shards_from_run_48349349963 = [294, 333, 290, 488, 477, 479, 345, 298]
+latest_placements = [Int(f"latest_workspace_worker_{i}")
+                     for i in range(len(shards_from_run_48349349963))]
+latest_placed = [And(0 <= worker, worker < len(workers))
+                 for worker in latest_placements]
+latest_loads = [Sum([If(choice == worker, seconds, 0)
+                     for choice, seconds in zip(latest_placements, shards_from_run_48349349963)])
+                for worker in workers]
+check("PR 3637 fixed shards cannot finish within 777 seconds on four workers",
+      latest_placed + [load <= 777 for load in latest_loads], unsat)
+check("PR 3637 fixed shards fit in 778 seconds on four workers",
+      latest_placed + [load <= 778 for load in latest_loads], sat)
+check("Unlimited workers cannot finish the PR 3637 fixed shards and build in five minutes",
+      [wall >= 36 + max(shards_from_run_48349349963), wall <= 300], unsat)
+
+checkout_ms, preflight_ms, install_ms = 20_000, 9_000, 38_000
+setup_ms_from_run_48364268578 = checkout_ms + preflight_ms + install_ms
+check("PR 3741 cannot reach 30x with recorded checkout, preflight and install",
+      [wall >= setup_ms_from_run_48364268578, wall * 30 <= 1_182_000], unsat)
+
+exported, tracked_direct, changed_test, reads_input, config_reads = Bools(
+    "exported tracked_direct changed_test reads_input config_reads"
+)
+unclassified = And(Not(tracked_direct), Not(exported))
+whole_package = Or(exported, unclassified, config_reads)
+selected_test = Or(whole_package, changed_test, reads_input)
+check("Narrowing a tracked test input cannot omit the changed test or a reader",
+      [Or(changed_test, reads_input, config_reads), Not(selected_test)], unsat)
+check("A possible export change or unknown input keeps downstream fanout",
+      [Or(exported, Not(tracked_direct)), Not(whole_package)], unsat)
+check("The scope mutation that ignores readers can drop a required test",
+      [tracked_direct, Not(exported), Not(changed_test), reads_input,
+       Not(config_reads), Not(Or(whole_package, changed_test))], sat)
+
+promotion, root_config, product_root, manual_fixture = Bools(
+    "promotion root_config product_root manual_fixture"
+)
+root_changed = Or(product_root, manual_fixture)
+root_typecheck = Or(root_changed, root_config)
+run_root_tests = And(root_typecheck, Or(Not(promotion), root_config, product_root))
+check("A manual harness fixture still typechecks in promotion",
+      [promotion, manual_fixture, Not(root_typecheck)], unsat)
+check("Root runtime or tooling changes keep the root test suite",
+      [Or(product_root, root_config), Not(run_root_tests)], unsat)
+check("Local validation can still run root tests after a manual fixture change",
+      [Not(promotion), manual_fixture, Not(run_root_tests)], unsat)
+
+prerequisite_seconds, subset_seconds = Ints("prerequisite_seconds subset_seconds")
+one_pass = prerequisite_seconds + subset_seconds
+two_passes = 2 * prerequisite_seconds + subset_seconds
+check("The single prerequisite pass saves its repeated duration on a serial subset plan",
+      [prerequisite_seconds >= 0, subset_seconds >= 0,
+       two_passes - one_pass != prerequisite_seconds], unsat)
 
 image_count, host_setup, image_work = Ints("image_count host_setup image_work")
 release_inputs = [image_count >= 1, host_setup >= 0, image_work >= 0]
@@ -136,3 +204,25 @@ check("Even instantaneous MCP cannot meet the one-minute release target on the r
 baseline_pages_jobs = 797 + 722
 check("Removing the two redundant Pages windows puts both jobs below the projected image path",
       [baseline_pages_jobs - 600 >= projected_image_path], unsat)
+
+eligible_pushes, configured_windows, qualified_windows = Ints(
+    "eligible_pushes configured_windows qualified_windows"
+)
+cadence = [eligible_pushes >= 0, configured_windows >= 0,
+           qualified_windows >= 0, qualified_windows <= configured_windows]
+check("An automatic release can be admitted at most once per qualified daily window",
+      cadence + [qualified_windows > configured_windows], unsat)
+check("Daily batching reduces admission when eligible pushes exceed release windows",
+      cadence + [eligible_pushes > configured_windows,
+                 qualified_windows >= eligible_pushes], unsat)
+
+manual_lane, planner_before, planner_after, replacement_scan = Ints(
+    "manual_lane planner_before planner_after replacement_scan"
+)
+merge_before = shared_setup + kept + manual_lane + planner_before
+merge_after = shared_setup + kept + planner_after + replacement_scan
+check("The merge path is shorter exactly when avoided serial work exceeds new work",
+      [same_work, manual_lane >= 0, planner_before >= 0,
+       planner_after >= 0, replacement_scan >= 0,
+       (merge_after < merge_before) !=
+       (manual_lane + planner_before > planner_after + replacement_scan)], unsat)

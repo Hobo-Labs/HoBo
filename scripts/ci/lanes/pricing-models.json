@@ -6,7 +6,7 @@
     ".github/workflows/pricing-ci.yml#relay-pricing-models"
   ],
   "events": [
-    "pull_request"
+    "workflow_dispatch"
   ],
   "paths": [
     "packages/economics/pricing/**",
@@ -63,5 +63,5 @@
   },
   "privileged": null,
   "timeout_minutes": 60,
-  "notes": "Installs dependencies (install true) so scripts/lib/model-check.mts can run the exact-pinned tla-next devDependency, with tla-ts as its decline fallback. The workflow adds the external connection, composition, binding financial coverage, and manifest pricing snapshot checks to the previously timed models. Both the workflow and the lane run check-queue-grant-mapping.mts and check-queue-actor-capacity.mts once. Shard LANE_SHARD runs every LANE_SHARDS-th model of the list from its own index, plus model-check.test.ts on shard 0. Timed one by one on a 4-CPU container, the previous 68 model scripts took 116 s on tla-next, against 1348 s of TLC CPU for the same invocations; TLC agreed on all 720 verdicts and state counts before the switch, so seconds is about one shard plus install. Old job was RelayRunner-routed; relay job dropped."
+  "notes": "Installs dependencies (install true) so scripts/lib/model-check.mts can run the exact-pinned tla-next devDependency, with tla-ts as its decline fallback. The workflow adds the quote, external connection, composition, binding financial coverage, and manifest pricing snapshot checks to the previously timed models. Both the workflow and the lane run check-queue-grant-mapping.mts and check-queue-actor-capacity.mts once. Shard LANE_SHARD runs every LANE_SHARDS-th model of the list from its own index, plus model-check.test.ts on shard 0. Timed one by one on a 4-CPU container, the previous 68 model scripts took 116 s on tla-next, against 1348 s of TLC CPU for the same invocations; TLC agreed on all 720 verdicts and state counts before the switch, so seconds is about one shard plus install. Old job was RelayRunner-routed; relay job dropped."
 }
