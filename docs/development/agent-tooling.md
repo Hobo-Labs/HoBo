@@ -186,6 +186,18 @@ wired the same way in Claude Code, Codex, Cursor, Gemini and Copilot, also appli
   also intersects staged diffs across merge parents (`scripts/lib/staged-merge-files.mts`)
   so merging `origin/main` checks only conflict-resolved or merge-introduced files
   instead of unrelated upstream commits.
+- It refuses running the toolchains HoBo replaced: TypeScript through `tsx`
+  (`tsx <file>`, `npx`/`pnpm exec`/`pnpm dlx`/`mise exec` `tsx`, and `node`
+  with `--import`, `--loader` or `-r` `tsx`, including through
+  `NODE_OPTIONS`), and Cloudflare through `wrangler`. The refusal names the
+  replacement: `node --experimental-strip-types` to run TypeScript, tsrs to
+  type-check it, and Cloudflare's `cf` CLI. Package scripts that still start
+  `tsx` internally are not refused; heredoc bodies and search commands that
+  only mention the names are not refused either. Commands split into
+  statements at `;`, `|`, `&` and newlines outside quotes only, so a quoted
+  pattern such as `grep -E 'jsx|tsx'` stays one statement. The broad-test-sweep
+  refusal recommends the same native strip-types invocation, so no refusal
+  message names a refused command as its remedy.
 
 [`scripts/test/agent-session-policy.test.ts`](../../scripts/test/agent-session-policy.test.ts)
 and [`scripts/test/staged-merge-files.test.ts`](../../scripts/test/staged-merge-files.test.ts)
@@ -704,6 +716,12 @@ When merging `origin/main` into an active branch, recently merged
 workspaces may require fresh `pnpm-lock.yaml` importer entries. Keep those
 lockfile updates with the merge repair and rerun the normal relevant check path
 instead of treating them as unrelated churn.
+A text merge can also leave an importer naming a snapshot the other side
+removed (for example a `vitest@…(tsx@<old>)` peer string after a tsx bump), and
+`pnpm install --lockfile-only` does not notice it; `pnpm install
+--frozen-lockfile` reports `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`. Point the
+importer at the snapshot the workspace resolves, or run
+`pnpm install --lockfile-only --fix-lockfile`, and confirm with a frozen install.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 

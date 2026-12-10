@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { matchesGlob } from "node:path";
 import { it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
+import { matchesAny } from "../ci/ci-lanes.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 type PullRequestLane = Readonly<{
@@ -11,11 +11,15 @@ type PullRequestLane = Readonly<{
 	needs: Readonly<Record<string, boolean>>;
 }>;
 
-function pullRequestLane(id: string): PullRequestLane & { script: string } {
+function pricingLane(id: string): PullRequestLane & { script: string } {
 	const lane = JSON.parse(
 		readFileSync(`scripts/ci/lanes/${id}.json`, "utf8"),
 	) as PullRequestLane;
-	assert.deepEqual(lane.events, ["pull_request"], id);
+	assert.deepEqual(
+		lane.events,
+		[id === "pricing-models" ? "workflow_dispatch" : "pull_request"],
+		id,
+	);
 	return {
 		...lane,
 		script: readFileSync(`scripts/ci/lanes/${id}.sh`, "utf8"),
@@ -31,10 +35,10 @@ function laneCommands(script: string): string[] {
 }
 
 const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
-	pullRequestLane,
+	pricingLane,
 );
 
-it("runs pricing models and affected suites for stacked pull requests", () => {
+it("keeps the pricing models manual and affected product suites automatic", () => {
 	const workflow = workflowDocument(
 		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
 	);
@@ -46,10 +50,21 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.deepEqual(asList(push.branches), ["main"]);
 	const pushPatterns = asList(push.paths)?.map(asText);
 	assert.ok(pushPatterns?.every((pattern) => pattern !== undefined));
-	for (const patterns of [
+	const manualModels = pricingLane("pricing-models").paths;
+	const productPatterns = [
 		pushPatterns as string[],
-		...pricingLanes.map((lane) => [...lane.paths]),
-	]) {
+		pricingLane("pricing-gate").paths,
+	];
+	const isProofInput = (path: string) =>
+		/\/model\/(?:[^/]+\.(?:cfg|tla)|check-[^/]+\.mts)$/u.test(path) ||
+		[
+			"scripts/checks/iac-models.ts",
+			"scripts/checks/durable-topic-model.ts",
+			"scripts/lib/model-check.mts",
+			"scripts/test/model-check.test.ts",
+			"scripts/test/pricing-workflow-model-trigger.test.ts",
+		].includes(path);
+	for (const patterns of [manualModels, ...productPatterns]) {
 		for (const path of [
 			"packages/economics/pricing/model/IacDestroyPricing.tla",
 			"packages/economics/pricing/model/IacFixedPricing.tla",
@@ -62,9 +77,6 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/broker/model/CatalogPricing.tla",
 			"packages/economics/broker/model/CatalogPricing.cfg",
 			"packages/economics/broker/model/check-catalog-pricing.mts",
-			"packages/manifest/provider/model/ManifestPricingSnapshot.tla",
-			"packages/manifest/provider/model/ManifestPricingSnapshot.cfg",
-			"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 			"packages/economics/broker/model/QuotedCatalog.tla",
 			"packages/economics/broker/model/QuotedCatalog.cfg",
 			"packages/economics/broker/model/check-quoted-catalog.mts",
@@ -77,6 +89,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/broker/model/YardQuoteSearch.tla",
 			"packages/economics/broker/model/YardQuoteSearch.cfg",
 			"packages/economics/broker/model/check-yard-quote-search.mts",
+			"packages/manifest/provider/model/ManifestPricingSnapshot.tla",
+			"packages/manifest/provider/model/ManifestPricingSnapshot.cfg",
+			"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 			"packages/economics/broker/model/IacPricedReceipt.tla",
 			"packages/economics/broker/model/IacPricedReceipt.cfg",
 			"packages/economics/broker/src/iac-target.ts",
@@ -93,6 +108,21 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/core/kernel/src/ports/durable-messaging.ts",
 			"packages/core/kernel/test/durable-messaging-model.test.ts",
 			"packages/runtime/core/src/durable-messaging-host.ts",
+			"packages/runtime/core/model/SchedulerOutcome.tla",
+			"packages/runtime/core/model/SchedulerOutcome.cfg",
+			"packages/runtime/core/model/check-scheduler-outcome.mts",
+			"packages/providers/runtime/rivet/model/SchedulerReservation.tla",
+			"packages/providers/runtime/rivet/model/SchedulerReservation.cfg",
+			"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
+			"packages/providers/runtime/rivet/model/JobReservation.tla",
+			"packages/providers/runtime/rivet/model/JobReservation.cfg",
+			"packages/providers/runtime/rivet/model/check-job-reservation.mts",
+			"packages/providers/iac/alchemy-rivet/model/BindleSchedulerMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/BindleSchedulerMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
+			"packages/providers/iac/alchemy-rivet/model/BindleJobMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/BindleJobMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts",
 			"packages/runtime/core/test/durable-messaging-async-component.test.ts",
 			"packages/providers/runtime/rivet/src/distributed-journal.ts",
 			"packages/providers/runtime/rivet/test/distributed-journal.test.ts",
@@ -100,6 +130,9 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/runtime/core/model/DurableTopic.cfg",
 			"packages/runtime/core/model/DeclaredTopics.tla",
 			"packages/runtime/core/model/DeclaredTopics.cfg",
+			"packages/runtime/core/model/AtomicTopicBus.tla",
+			"packages/runtime/core/model/AtomicTopicBus.cfg",
+			"packages/runtime/core/model/check-atomic-topic-bus.mts",
 			"packages/runtime/core/model/TopicProvisioning.tla",
 			"packages/runtime/core/model/TopicProvisioning.cfg",
 			"packages/runtime/core/model/check-topic-provisioning.mts",
@@ -198,6 +231,39 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/providers/iac/alchemy/model/check-http-ui-mapping.mts",
 			"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1Queue.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1Queue.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentBatch.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentBatch.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentInit.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentInit.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentVerifier.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentVerifier.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
+			"packages/providers/iac/alchemy/model/CloudflareScheduleBinding.tla",
+			"packages/providers/iac/alchemy/model/CloudflareScheduleBinding.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
+			"packages/providers/iac/alchemy/model/TopicBusPartitions.tla",
+			"packages/providers/iac/alchemy/model/TopicBusPartitions.cfg",
+			"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
+			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
+			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
+			"packages/providers/iac/alchemy/model/check-existing-external.mts",
+			"packages/providers/iac/alchemy/model/ExternalComposition.tla",
+			"packages/providers/iac/alchemy/model/ExternalComposition.cfg",
+			"packages/providers/iac/alchemy/model/check-external-composition.mts",
+			"packages/providers/iac/alchemy/model/BindingFinancialCoverage.tla",
+			"packages/providers/iac/alchemy/model/BindingFinancialCoverage.cfg",
+			"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
+			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.tla",
+			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.cfg",
+			"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
+			"packages/providers/iac/alchemy/model/ExternalAdmission.tla",
+			"packages/providers/iac/alchemy/model/ExternalAdmission.cfg",
+			"packages/providers/iac/alchemy/model/check-external-admission.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -299,15 +365,17 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/dispatcher/src/iac-target-routing.ts",
 			"packages/manifest/provider/src/billing.ts",
 			"scripts/checks/iac-models.ts",
-			"scripts/lib/bounded-tlc.ts",
-			"scripts/test/bounded-tlc.test.ts",
+			"scripts/lib/model-check.mts",
+			"scripts/test/model-check.test.ts",
 			"scripts/test/pricing-workflow-model-trigger.test.ts",
 			".github/workflows/pricing-ci.yml",
-		])
-			assert.ok(
-				patterns.some((pattern) => matchesGlob(path, pattern)),
+		]) {
+			assert.equal(
+				matchesAny(path, patterns),
+				patterns === manualModels || !isProofInput(path),
 				path,
 			);
+		}
 	}
 	const jobs = asObject(workflow.jobs);
 	assert.equal(jobs?.route, undefined);
@@ -324,7 +392,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	);
 	const pricingSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
 	assert.ok(
-		pricingSteps?.some((step) =>
+		!pricingSteps?.some((step) =>
 			asText(asObject(step)?.run)?.includes(
 				"scripts/test/pricing-workflow-model-trigger.test.ts",
 			),
@@ -335,6 +403,26 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		.find((run) => run?.includes("pnpm exec turbo run build test"));
 	assert.ok(testStep);
 	const words = new Set(testStep.split(/\s+/u));
+	for (const name of ["pricing", "dispatcher"]) {
+		const manifest = JSON.parse(
+			readFileSync(`packages/economics/${name}/package.json`, "utf8"),
+		);
+		const scripts = asObject(asObject(manifest)?.scripts);
+		assert.equal(
+			scripts?.test,
+			"vitest run --config ../../../vitest.config.ts",
+		);
+		assert.equal(
+			scripts?.["test:contract:consumer"],
+			`${scripts?.test} contracts/consumer`,
+		);
+	}
+	assert.ok(
+		!pricingSteps?.some((step) =>
+			asText(asObject(step)?.run)?.includes("test:contract:consumer"),
+		),
+	);
+	assert.ok(!pricingLanes[0]?.script.includes("test:contract:consumer"));
 	for (const name of [
 		"@hobo/economics-pricing",
 		"@hobo/economics-broker",
@@ -378,79 +466,43 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		prerequisitesIndex >= 0 && prerequisitesIndex < integrationIndex,
 		"Alchemy integration prerequisites must build before the test",
 	);
-	const simulatorJob = asObject(jobs?.["aws-emulator"]);
-	assert.deepEqual(asList(simulatorJob?.needs), ["relay-aws-emulator"]);
-	assert.equal(asObject(jobs?.["relay-aws-emulator"])?.needs, undefined);
-	assert.equal(
-		asText(simulatorJob?.if),
-		"${{ !cancelled() && needs.relay-aws-emulator.result == 'success' }}",
-	);
-	assert.equal(
-		asText(simulatorJob?.["runs-on"]),
-		"${{ needs.relay-aws-emulator.outputs.runner }}",
-	);
-	const simulatorSteps = asList(simulatorJob?.steps);
-	const checkout = simulatorSteps?.find((step) =>
-		asText(asObject(step)?.uses)?.startsWith("actions/checkout@"),
-	);
-	assert.equal(asObject(asObject(checkout)?.with)?.clean, false);
-	const simulatorBuild =
-		simulatorSteps?.findIndex((step) =>
-			asText(asObject(step)?.run)?.includes("turbo run build"),
-		) ?? -1;
-	const simulatorTest =
-		simulatorSteps?.findIndex((step) =>
-			asText(asObject(step)?.run)?.includes(
-				"pnpm --filter @hobo/yard-aws run test:aws-emulator",
-			),
-		) ?? -1;
-	assert.ok(
-		simulatorBuild >= 0 && simulatorTest > simulatorBuild,
-		"official AWS emulator tests must run after their dependencies build",
-	);
-	for (const file of [
-		"cloudflare-kv-wit.test.ts",
-		"cloudflare-kv-workerd.test.ts",
-		"cloudflare-native-kv.test.ts",
-		"cloudflare-r2-wit.test.ts",
-		"cloudflare-r2-workerd.test.ts",
-	]) {
-		const index =
-			simulatorSteps?.findIndex((step) =>
-				asText(asObject(step)?.run)?.includes(file),
-			) ?? -1;
-		assert.ok(
-			index > simulatorBuild,
-			`${file} must run after dependencies build`,
-		);
-	}
 	const [gate, models, emulator] = pricingLanes as [
 		(typeof pricingLanes)[number],
 		(typeof pricingLanes)[number],
 		(typeof pricingLanes)[number],
 	];
+	assert.equal(
+		asText(asObject(jobs?.["relay-pricing-models"])?.if),
+		"${{ github.event_name == 'workflow_dispatch' }}",
+	);
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
-		.find(
-			(step) => asText(step?.name) === "Verify tool digest and check models",
-		);
-	assert.equal(
-		asText(asObject(modelCheck?.env)?.JAVA_TOOL_OPTIONS),
-		"-XX:ActiveProcessorCount=2",
+		.find((step) => asText(step?.name) === "Check models");
+	assert.ok(modelCheck);
+	assert.equal(modelCheck.env, undefined);
+	assert.ok(
+		!modelSteps?.some((step) =>
+			asText(asObject(step)?.uses)?.startsWith("actions/setup-java@"),
+		),
 	);
 	for (const checker of [
-		"scripts/test/bounded-tlc.test.ts",
+		"scripts/test/model-check.test.ts",
 		"scripts/checks/iac-models.ts",
 		"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 		"packages/economics/broker/model/check-catalog-pricing.mts",
-		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 		"packages/economics/broker/model/check-quoted-catalog.mts",
 		"packages/economics/broker/model/check-yard-unpriced-quote.mts",
 		"packages/economics/broker/model/check-yard-quote-enumeration.mts",
 		"packages/economics/broker/model/check-yard-quote-search.mts",
+		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
+		"packages/runtime/core/model/check-scheduler-outcome.mts",
+		"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
+		"packages/providers/runtime/rivet/model/check-job-reservation.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts",
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
 		"packages/runtime/core/model/check-bindle-kv-scope.mts",
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
@@ -494,6 +546,11 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts",
 		"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 		"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
+		"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",
 		"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
 		"packages/providers/iac/alchemy/model/check-aws-graph-capture.mts",
@@ -504,6 +561,12 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"packages/providers/iac/alchemy/model/check-rivet-namespace.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
+		"packages/providers/iac/alchemy/model/check-existing-external.mts",
+		"packages/providers/iac/alchemy/model/check-external-composition.mts",
+		"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
+		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
+		"packages/providers/iac/alchemy/model/check-external-admission.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
@@ -518,7 +581,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	}
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
-		gateCommands.includes(
+		!gateCommands.includes(
 			"node --experimental-strip-types --test scripts/test/pricing-workflow-model-trigger.test.ts",
 		),
 	);
@@ -568,17 +631,14 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	);
 	assert.ok(gatePrerequisites >= 0 && gatePrerequisites < gateIntegration);
 	assert.equal(gate.needs.install, true);
-	assert.equal(models.needs.java, true);
+	assert.equal(models.needs.java, false);
+	assert.equal(models.needs.install, true);
+	assert.ok(!models.script.includes("tla2tools"));
 	assert.equal(
 		models.script.split(
 			"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 		).length - 1,
 		1,
-	);
-	assert.ok(
-		models.script.includes(
-			'export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=$LANE_TMP"\n',
-		),
 	);
 	assert.equal(emulator.needs.docker, true);
 	assert.equal(emulator.needs.install, true);
@@ -590,21 +650,153 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"pnpm --filter @hobo/yard-aws run test:aws-emulator",
 	);
 	assert.ok(emulatorBuild >= 0 && emulatorTest > emulatorBuild);
-	assert.ok(
-		emulatorCommands[emulatorBuild]?.includes("--filter=@hobo/yard-cloudflare"),
+	const awsEmulatorRunner = readFileSync(
+		"packages/providers/cloud/aws-yard/test/run-official-aws-emulator.mts",
+		"utf8",
 	);
 	for (const file of [
-		"cloudflare-kv-wit.test.ts",
-		"cloudflare-kv-workerd.test.ts",
-		"cloudflare-native-kv.test.ts",
-		"cloudflare-r2-wit.test.ts",
-		"cloudflare-r2-workerd.test.ts",
+		"test/aws-external-emulator.test.ts",
+		"test/aws-budget-emulator.test.ts",
 	])
 		assert.ok(
-			emulatorCommands.findIndex((command) => command.includes(file)) >
-				emulatorBuild,
-			`${file} must run after dependencies build`,
+			awsEmulatorRunner.includes(file),
+			`${file} must run in the AWS emulator lane`,
 		);
+});
+
+it("selects independent AWS and Cloudflare suites on the same inputs locally and on main", () => {
+	const providers = [
+		{ lane: "aws-emulator", own: "aws", other: "cloudflare", docker: true },
+		{
+			lane: "cloudflare-workerd",
+			own: "cloudflare",
+			other: "aws",
+			docker: false,
+		},
+	];
+	for (const { lane: id, own, other, docker } of providers) {
+		const lane = pricingLane(id);
+		const workflow = workflowDocument(
+			readFileSync(`.github/workflows/${id}.yml`, "utf8"),
+		);
+		const events = asObject(workflow.on);
+		const push = asObject(events?.push);
+		assert.deepEqual(push?.branches, ["main"]);
+		assert.equal(events?.pull_request, undefined);
+		assert.equal(events?.merge_group, undefined);
+		assert.ok(Object.hasOwn(events ?? {}, "workflow_dispatch"));
+		assert.deepEqual(push?.paths, lane.paths);
+		assert.equal(lane.needs.docker, docker);
+		assert.equal(
+			matchesAny("packages/providers/cd/s3/package.json", lane.paths),
+			false,
+		);
+		const jobs = asObject(workflow.jobs);
+		const job = asObject(jobs?.[id]);
+		assert.deepEqual(job?.needs, [`relay-${id}`]);
+		assert.equal(
+			job?.["runs-on"],
+			"${{ needs.relay-" + id + ".outputs.runner }}",
+		);
+		assert.ok(
+			asList(job?.steps)?.some(
+				(step) => asObject(step)?.run === `bash scripts/ci/lanes/${id}.sh`,
+			),
+		);
+		for (const suffix of [
+			"src/index.ts",
+			"test/provider.test.ts",
+			"package.json",
+		]) {
+			for (const directory of [own, `${own}-yard`])
+				assert.ok(
+					matchesAny(
+						`packages/providers/cloud/${directory}/${suffix}`,
+						lane.paths,
+					),
+				);
+			for (const directory of [other, `${other}-yard`])
+				assert.ok(
+					!matchesAny(
+						`packages/providers/cloud/${directory}/${suffix}`,
+						lane.paths,
+					),
+				);
+		}
+		for (const shared of [
+			"packages/economics/pricing/src/quote.ts",
+			"packages/providers/cloud/aws-sigv4/src/index.ts",
+			"packages/core/bindles/src/bindle.ts",
+			"packages/providers/iac/alchemy/src/index.ts",
+			"packages/runtime/wit/wit/deps/hobo-blobstore/hobo-blobstore.wit",
+			"pnpm-lock.yaml",
+		])
+			assert.ok(matchesAny(shared, lane.paths), shared);
+		assert.ok(
+			!matchesAny(
+				"packages/economics/pricing/model/IacFixedPricing.tla",
+				lane.paths,
+			),
+		);
+	}
+	const aws = pricingLane("aws-emulator").script;
+	const catalog = "test/iac-alchemy-cloudflare-catalog.test.ts";
+	assert.doesNotMatch(
+		pricingLane("pricing-gate").script,
+		/iac-alchemy-cloudflare-catalog/u,
+	);
+	for (const input of [
+		catalog,
+		"packages/providers/data/object-r2/src/index.ts",
+		"packages/providers/data/object-r2/package.json",
+	]) {
+		assert.equal(matchesAny(input, pricingLane("aws-emulator").paths), false);
+		assert.equal(
+			matchesAny(input, pricingLane("cloudflare-workerd").paths),
+			true,
+		);
+	}
+	const cf = pricingLane("cloudflare-workerd").script;
+	assert.doesNotMatch(aws, /cloudflare|workerd/u);
+	assert.doesNotMatch(cf, /yard-aws|test:aws-emulator|docker/u);
+	const commands = laneCommands(cf).filter((command) =>
+		command.startsWith("pnpm "),
+	);
+	assert.match(
+		commands[0] ?? "",
+		/turbo run build.*--filter=@hobo\/yard-cloudflare/u,
+	);
+	assert.match(
+		commands[1] ?? "",
+		/tsrs --noEmit.*tsconfig.cloudflare-storage-tests.json/u,
+	);
+	const suites = commands[2]
+		?.split(/\s+/u)
+		.slice(4)
+		.map((path) => path.split("/").at(-1));
+	assert.deepEqual(
+		suites?.sort(),
+		[
+			"iac-alchemy-cloudflare-catalog.test.ts",
+			"cloudflare-kv-wit.test.ts",
+			"cloudflare-kv-deadlines.test.ts",
+			"cloudflare-kv-workerd.test.ts",
+			"cloudflare-native-kv.test.ts",
+			"cloudflare-r2-wit.test.ts",
+			"cloudflare-r2-workerd.test.ts",
+			"cloudflare-storage-component-workerd.test.ts",
+			"cloudflare-d1-queue.test.ts",
+			"cloudflare-d1-queue-plan.test.ts",
+			"cloudflare-d1-queue-component.test.ts",
+			"cloudflare-d1-document.test.ts",
+			"cloudflare-d1-document-plan.test.ts",
+			"cloudflare-d1-topic-bus.test.ts",
+			"cloudflare-d1-topic-bus-plan.test.ts",
+			"cloudflare-d1-topic-component.test.ts",
+			"cloudflare-static-schedule.test.ts",
+			"cloudflare-static-schedule-plan.test.ts",
+		].sort(),
+	);
 });
 
 it("runs the core provider-boundary check when source or workspace dependencies change", () => {
@@ -632,10 +824,7 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"pnpm-workspace.yaml",
 			"test/iac-alchemy-core-boundary.test.ts",
 		])
-			assert.ok(
-				patterns.some((pattern) => matchesGlob(path, pattern)),
-				path,
-			);
+			assert.ok(matchesAny(path, patterns), path);
 	}
 	const jobs = asObject(workflow.jobs);
 	const steps = asList(asObject(jobs?.["pricing-gate"])?.steps);
@@ -651,4 +840,29 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
 		),
 	);
+});
+
+it("runs each bounded pricing model command only once", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
+	);
+	const jobs = asObject(workflow.jobs);
+	const job = asObject(jobs?.["pricing-models"]);
+	const steps = asList(job?.steps);
+	assert.ok(steps);
+	const commands = steps.flatMap((step) => {
+		const run = asText(asObject(step)?.run);
+		return (
+			run
+				?.split("\n")
+				.map((line) => line.trim())
+				.filter(
+					(line) =>
+						line.startsWith("node --experimental-strip-types ") &&
+						line.includes("/model/"),
+				) ?? []
+		);
+	});
+	assert.ok(commands.length > 0);
+	assert.equal(new Set(commands).size, commands.length);
 });

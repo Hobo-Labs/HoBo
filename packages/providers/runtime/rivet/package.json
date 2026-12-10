@@ -26,6 +26,7 @@
 		"rivetkit": "3.0.0"
 	},
 	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*",
 		"@types/node": ">=24.0.0"

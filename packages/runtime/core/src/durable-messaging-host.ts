@@ -1,4 +1,4 @@
-import { performance } from "node:perf_hooks";
+import { Buffer } from "node:buffer";
 import { types } from "node:util";
 import {
 	DURABLE_MESSAGING_LIMITS,

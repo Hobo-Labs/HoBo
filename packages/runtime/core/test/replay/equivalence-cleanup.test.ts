@@ -1,8 +1,13 @@
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { expect, it } from "vitest";
 import { assertReplayEqualsLive } from "../../src/replay/equivalence.js";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 
 const event = {
 	id: "one",
@@ -148,8 +153,12 @@ it("still restores the clock if restoring random fails", () => {
 	const helper = fileURLToPath(
 		new URL("./helpers/equivalence-unrestorable.ts", import.meta.url),
 	);
-	const child = spawnSync(process.execPath, ["--import", "tsx", helper], {
-		encoding: "utf8",
-	});
+	const child = spawnSync(
+		process.execPath,
+		["--experimental-transform-types", "--import", TS_SOURCE_LOADER, helper],
+		{
+			encoding: "utf8",
+		},
+	);
 	expect(child.status, child.stderr).toBe(0);
 });

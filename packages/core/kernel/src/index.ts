@@ -206,7 +206,10 @@ export {
 	isEnvType,
 	slotForProfile,
 } from "./ports/capability-catalog.js";
-export type { PublishedManifestParseResult } from "./ports/capability-manifest.js";
+export type {
+	ProviderTerms,
+	PublishedManifestParseResult,
+} from "./ports/capability-manifest.js";
 export {
 	AUTH_SCHEMA,
 	CAPABILITIES_SCHEMA,
@@ -216,6 +219,7 @@ export {
 	MANIFEST_INDEX_SCHEMA,
 	MANIFEST_PATHS,
 	MANIFEST_SCHEMA,
+	parseProviderTerms,
 	parsePublishedManifest,
 	sortKeys,
 	stableDigest,
@@ -269,6 +273,7 @@ export {
 	parseIsoInstant,
 	parseScheduleId,
 	parseTimerId,
+	ScheduleConflictError,
 } from "./ports/clock.js";
 export type {
 	BuildSpec as ProviderBuildSpec,
@@ -537,6 +542,13 @@ export {
 	TRANSPORT_METHODS,
 	TransportGuardError,
 } from "./ports/http-transport.js";
+export type {
+	IacDiff,
+	IacDriftReport,
+	IacExecutionProvider,
+	IacProviderPort,
+	JsonIacProvider,
+} from "./ports/iac-provider.js";
 export {
 	JOB_MAX_PAYLOAD_BYTES,
 	JOB_SUBMISSION_CONTRACT,
@@ -788,9 +800,12 @@ export {
 	HOBO_RUNTIME_HOST_KINDS,
 	isHoboRuntimeHostKind,
 } from "./ports/runtime-host.js";
-export type { SchedulerPort } from "./ports/scheduler.js";
+export type {
+	ScheduleOutcome,
+	SchedulerDenialCode,
+	SchedulerPort,
+} from "./ports/scheduler.js";
 export {
-	CronExpressionUnsupportedError,
 	parseIntervalCronSpec,
 	SCHEDULER_PORT,
 	SCHEDULER_PORT_DESCRIPTOR,

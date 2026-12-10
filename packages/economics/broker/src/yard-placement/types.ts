@@ -68,12 +68,19 @@ export interface YardLayout {
 	readonly camps: readonly CampLayout[];
 }
 
+declare const yardResidencyTag: unique symbol;
+export type YardResidencyTag = string & { readonly [yardResidencyTag]: true };
+
+export type RequestedYardLayout = Omit<YardLayout, "residency"> & {
+	readonly residency: readonly YardResidencyTag[];
+};
+
 // domain-view: planning/placement domain type (wire form in broker.proto when present).
 export interface YardPlacementRequest {
 	readonly requestId: string;
 	readonly selectionMode: YardSelectionMode;
 	readonly requestedYardId?: string;
-	readonly requestedLayout: YardLayout;
+	readonly requestedLayout: RequestedYardLayout;
 	readonly bindleManifestHash: ContentHash;
 	readonly bindleRequirementsHash: ContentHash;
 	readonly allowGenerationRequested: boolean;
@@ -199,7 +206,7 @@ export interface YardGenerationPlan {
 	readonly schemaVersion: typeof YARD_GENERATION_PLAN_SCHEMA;
 	readonly attemptId: string;
 	readonly idempotencyKey: ContentHash;
-	readonly requestedLayout: YardLayout;
+	readonly requestedLayout: RequestedYardLayout;
 	readonly requestedLayoutHash: ContentHash;
 	readonly runtimeId: string;
 	readonly providerId: string;

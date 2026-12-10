@@ -21,6 +21,7 @@ import {
 	isReleaseOciLayerNoise,
 	type RepoTree,
 	releaseInputGitTree,
+	releaseContractShard,
 } from "../release/release-oci-affected.mts";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -671,5 +672,47 @@ describe("release input trees in a partial clone", () => {
 			clearReleaseOciGitTreeCache();
 			rmSync(scratch, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("release contract partition", () => {
+	const chain = ["hobo-sdk", "hobo-cli", "hobo-mcp"];
+	const all = [
+		...chain,
+		"hobo-site",
+		"hobo-codegen",
+		"hobo-wasm-toolchain",
+		"hobo-ci-serve",
+	];
+
+	it("covers every selected contract exactly once and builds the candidate chain on one worker", () => {
+		for (let mask = 0; mask < 2 ** all.length; mask++) {
+			const selected = all.filter((_, i) => mask & (1 << i));
+			for (let count = 1; count <= 16; count++) {
+				const partitions = Array.from({ length: count }, (_, index) =>
+					releaseContractShard(selected, index, count),
+				);
+				expect(partitions.flat().sort()).toEqual([...selected].sort());
+				const owners = partitions.filter((ids) =>
+					ids.some((id) => chain.includes(id)),
+				);
+				expect(owners).toHaveLength(
+					selected.some((id) => chain.includes(id)) ? 1 : 0,
+				);
+				expect(owners.flat().filter((id) => chain.includes(id))).toEqual(
+					chain.filter((id) => selected.includes(id)),
+				);
+			}
+		}
+	});
+	it("rejects invalid shard coordinates", () => {
+		for (const [index, count] of [
+			[-1, 2],
+			[2, 2],
+			[0, 0],
+			[0.5, 2],
+			[0, NaN],
+		] as const)
+			expect(() => releaseContractShard(all, index, count)).toThrow();
 	});
 });
