@@ -1247,7 +1247,7 @@ describe("PR batch routing", () => {
 			const log = join(directory, "checks.jsonl");
 			writeFileSync(
 				join(directory, "curl"),
-				'#!/usr/bin/env bash\nbody="$(jq -c .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
+				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
 				{ mode: 0o755 },
 			);
 			for (const [gate, failedReport] of [
