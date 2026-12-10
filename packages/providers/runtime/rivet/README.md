@@ -334,7 +334,14 @@ not establish production deployment, provider availability or billing behavior.
 
 JSON parsing and guards come from `@hobo/core/json`; this package keeps no copy of its own.
 
-The Rivet scheduler supports intervals of at least five seconds and a bounded UTC cron subset: numeric, wildcard, or wildcard-step minute, hour, and month fields. A day-of-month may be `1`–`31` or a weekday may be `0`–`6` (Sunday through Saturday); the other day field must be `*`. Impossible dates, other cron expressions, explicit starts, and jitter are denied as unsupported. Interval and cron registrations share the same identity and capacity. An uncertain result requires reconciliation using the same schedule ID and specification; it does not authorize a second native registration. The host must fence the scheduler namespace so only the verified actor controls its `hobo:` cron names. Pricing supplied to HoBo must cover scheduled activity; individual registrations do not perform budget admission.
+The Rivet scheduler supports intervals of at least five seconds and a bounded UTC cron subset: numeric, wildcard, or wildcard-step minute, hour, and month fields. A day-of-month may be `1`–`31` or `*/N` for `N` in `1`–`31`; a weekday may be `0`–`6` (Sunday through Saturday), `SUN`–`SAT`, or `*/N` for `N` in `1`–`7`. Weekdays also accept ascending numeric or uppercase named ranges, such as `1-5` or `MON-FRI`. Named ranges are translated to numeric ranges for the Rivet engine while the declared expression remains the schedule identity. Weekday names use uppercase three-letter abbreviations. The other day field must be `*`. Day-of-month steps start at 1 and weekday steps start at 0. Impossible dates, other cron expressions, explicit starts, and jitter are denied as unsupported. Interval and cron registrations share the same identity and capacity. An uncertain result requires reconciliation using the same schedule ID and specification; it does not authorize a second native registration. The host must fence the scheduler namespace so only the verified actor controls its `hobo:` cron names. Pricing supplied to HoBo must cover scheduled activity; individual registrations do not perform budget admission.
+
+The bounded `CalendarSchedule` model checks admission of month/day pairs,
+step bounds, classified weekday names and ranges, mixed-endpoint denial, wildcard days, and conflicting day fields.
+Its mutation checks exercise both false acceptance and false denial. The model
+assumes weekday names are classified correctly; it does not prove the TypeScript
+implementation or Rivet's timer behavior. The Rivet engine test separately
+checks the next UTC fire time for every supported calendar step, weekday name, and ascending weekday range.
 
 The bounded `RivetCalendarSchedule` model checks numeric date and weekday admission, invalid boundaries, and ambiguous day fields. It abstracts the admission decision; the actor tests enumerate calendar dates, and the live engine tests exercise scheduling separately.
 
