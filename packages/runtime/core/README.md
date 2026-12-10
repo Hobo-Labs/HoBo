@@ -1142,6 +1142,9 @@ occupied hosts, blocks new admissions while starting and retires the host if
 startup times out or fails. The provider invokes the guest callbacks when socket
 events arrive.
 
+The topic and WebSocket integration test starts one component with both
+verified hosts and checks that an import without its selected host is rejected.
+
 The bounded WebSocket models cover admission, startup, callback outcomes,
 session reuse and the shared dispatcher limit. They abstract transport and
 guest behavior; they do not prove a network delivery or provider implementation.
