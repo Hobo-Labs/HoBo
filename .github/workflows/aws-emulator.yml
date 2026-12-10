@@ -48,6 +48,8 @@ on:
       - "scripts/ci/lanes/aws-emulator.json"
       - "!packages/providers/cloud/cloudflare-yard/**"
       - "!packages/providers/cloud/cloudflare/**"
+      - "!packages/providers/data/object-r2/**"
+      - "!packages/providers/cd/s3/**"
       - "!packages/**/model/*.tla"
       - "!packages/**/model/*.cfg"
       - "!packages/**/model/check-*.mts"

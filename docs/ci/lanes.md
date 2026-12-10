@@ -118,6 +118,8 @@ workers with a separate Alchemy profile per file. The runner's memory cap can lo
 The pricing and dispatcher package suites collect their Pact consumer cases.
 Cloudflare has a separate workerd lane and main workflow. They typecheck the
 storage bindings and exercise the Cloudflare catalog, R2, KV and D1 without starting either AWS emulator.
+The AWS and Cloudflare suites both select changes to SigV4, which signs AWS and R2 requests.
+The R2 adapter selects Cloudflare. The CD S3 artifact-store package runs its own workspace tests.
 Provider-owned changes select their own suite. Shared pricing, runtime and
 workspace inputs select both. Each provider workflow calls its PR lane script.
 

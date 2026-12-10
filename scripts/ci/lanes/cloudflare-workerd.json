@@ -55,6 +55,7 @@
     "scripts/ci/lanes/cloudflare-workerd.json",
     "!packages/providers/cloud/aws-yard/**",
     "!packages/providers/cloud/aws/**",
+    "!packages/providers/cd/s3/**",
     "!packages/**/model/*.tla",
     "!packages/**/model/*.cfg",
     "!packages/**/model/check-*.mts"
@@ -71,5 +72,5 @@
   },
   "privileged": null,
   "timeout_minutes": 10,
-  "notes": "Runs Miniflare and workerd without Docker. Ten test files plus the storage compiler project took 16 seconds after build on one worker. The Cloudflare catalog also runs in this lane. Parent run 48447091546 exercised the storage and queue files in four steps after AWS."
+  "notes": "Runs the Cloudflare catalog and workerd storage and queue checks without Docker. The p75 of build and Cloudflare storage steps was 40 seconds across ten successful main pushes ending at run 48447091546. The independent cold-build lane passed locally in 40.64 seconds."
 }

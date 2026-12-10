@@ -652,6 +652,10 @@ it("selects independent AWS and Cloudflare suites on the same inputs locally and
 		assert.ok(Object.hasOwn(events ?? {}, "workflow_dispatch"));
 		assert.deepEqual(push?.paths, lane.paths);
 		assert.equal(lane.needs.docker, docker);
+		assert.equal(
+			matchesAny("packages/providers/cd/s3/package.json", lane.paths),
+			false,
+		);
 		const jobs = asObject(workflow.jobs);
 		const job = asObject(jobs?.[id]);
 		assert.deepEqual(job?.needs, [`relay-${id}`]);
@@ -709,6 +713,7 @@ it("selects independent AWS and Cloudflare suites on the same inputs locally and
 	for (const input of [
 		catalog,
 		"packages/providers/data/object-r2/src/index.ts",
+		"packages/providers/data/object-r2/package.json",
 	]) {
 		assert.equal(matchesAny(input, pricingLane("aws-emulator").paths), false);
 		assert.equal(

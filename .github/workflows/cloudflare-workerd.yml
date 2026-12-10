@@ -50,6 +50,7 @@ on:
       - "scripts/ci/lanes/cloudflare-workerd.json"
       - "!packages/providers/cloud/aws-yard/**"
       - "!packages/providers/cloud/aws/**"
+      - "!packages/providers/cd/s3/**"
       - "!packages/**/model/*.tla"
       - "!packages/**/model/*.cfg"
       - "!packages/**/model/check-*.mts"
