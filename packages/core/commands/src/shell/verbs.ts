@@ -540,6 +540,7 @@ Example:
 
 Usage:
   hobo dev [global flags] [--once] [--serve] [--port <port>] [--host <host>] [--home <path>]
+           [--devenv | --no-devenv] [--devenv-profile <name>]
 
 Role: ${verb.role}
 ${statusLine}
@@ -547,6 +548,8 @@ Serve the project on the local Yard (bare-metal runtime-local). Long-lived
 on an interactive terminal; --once (or a non-TTY / --json run) probes and
 exits for tests and CI. Pass --serve to force the long-lived server from a
 non-TTY caller (agent, supervisor, container); --once and --json win over --serve.
+Pass --devenv to enter the project's devenv shell first. Use --devenv-profile
+to select a profile declared by the project. The local Yard still owns placement.
 
 Example:
   hobo dev --once

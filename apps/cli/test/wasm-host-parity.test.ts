@@ -60,13 +60,23 @@ describe("Yard / Camp / component host + hobo-managed sandboxes", () => {
 				hosts: Array<{
 					kind: string;
 					ready: boolean;
+					notes: readonly string[];
 					details?: { wasmtimeVersion?: string };
 				}>;
 			};
 		};
-		expect(envelope.ok, envelope.message ?? result.stdout).toBe(true);
-		expect(envelope.code).toBe("HOBO_YARD_ENSURE");
-		expect(envelope.data.hosts.every((h) => h.ready)).toBe(true);
+		const unready = envelope.data.hosts.filter((host) => !host.ready);
+		expect(unready.map((host) => host.kind)).toEqual(
+			unready.length === 0 ? [] : ["oci"],
+		);
+		expect(envelope.ok, envelope.message ?? result.stdout).toBe(
+			unready.length === 0,
+		);
+		expect(envelope.code).toBe(
+			unready.length === 0 ? "HOBO_YARD_ENSURE" : "HOBO_YARD_ENSURE_PARTIAL",
+		);
+		for (const host of unready)
+			expect(host.notes.join(" ")).toMatch(/kubectl|cluster|oci/i);
 		const wasmHost = envelope.data.hosts.find((h) => h.kind === "wasm");
 		expect(wasmHost?.details?.wasmtimeVersion).toMatch(/^\d+\.\d+\.\d+$/);
 	}, 180_000);

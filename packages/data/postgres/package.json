@@ -29,14 +29,14 @@
 		"@types/node": "^22.15.29",
 		"@types/pg": "8.15.5",
 		"pg": "8.22.0",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "vitest run test/",
-		"test:unit": "vitest run test/"
+		"test": "vitest run --config ../../../vitest.config.ts test/",
+		"test:unit": "vitest run --config ../../../vitest.config.ts test/"
 	}
 }

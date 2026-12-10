@@ -33,7 +33,7 @@ package bindings
 }
 
 #BindingWithLocatorPolicy: {
-	#AcceptedLocator: #LocatorReference
+	#AcceptedLocator:       #LocatorReference
 	schema_version:         "hobo.capability-binding/v1"
 	id:                     string & !=""
 	resource_ref:           string & !=""
@@ -41,15 +41,15 @@ package bindings
 	binding_profile_ref:    #BindingProfileId
 	type:                   string & !=""
 	provider?:              string
-	endpoints:              [...#BindingEndpointRecord]
-	credential_ref?:        #AcceptedLocator
-	certificate_ref?:       #AcceptedLocator
+	endpoints: [...#BindingEndpointRecord]
+	credential_ref?:  #AcceptedLocator
+	certificate_ref?: #AcceptedLocator
 	metadata_refs?: [string]: string
-	expires_at?:            =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T"
-	renewable:              bool
-	rotation_supported:     bool
-	revocation_supported:   bool
-	producer_evidence_ref:  string & !=""
+	expires_at?:           =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T"
+	renewable:             bool
+	rotation_supported:    bool
+	revocation_supported:  bool
+	producer_evidence_ref: string & !=""
 	// An expiring binding that cannot be renewed or rotated strands the
 	// workload at expiry, so the catalog refuses to describe one.
 	_expiryIsRecoverable: true & (expires_at == _|_ | renewable | rotation_supported)

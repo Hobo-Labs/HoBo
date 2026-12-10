@@ -231,8 +231,8 @@ cyclic dead-letter chains, multiple groups, audit or sequence exhaustion,
 receipt and state-size exhaustion, batch rollback, clocks, authorization,
 storage isolation, host fencing or progress under persistent saturation.
 Run it from the repository root with
-`HOBO_TLA_TOOLS=/path/to/tla2tools-1.7.4.jar node --experimental-strip-types scripts/checks/durable-topic-model.ts`;
-the checker refuses any jar other than the pinned TLA+ 1.7.4 release digest.
+`node --experimental-strip-types scripts/checks/durable-topic-model.ts`;
+it checks the model with tla-next through `scripts/lib/model-check.mts`, with no JVM.
 
 The test-only `durable-topic-conformance` harness adapts host-supplied process,
 clock, fault and ownership controls to the generic durable-messaging suite. It
@@ -333,3 +333,9 @@ through the actor and checked client, including tenant separation. The test does
 not establish production deployment, provider availability or billing behavior.
 
 JSON parsing and guards come from `@hobo/core/json`; this package keeps no copy of its own.
+
+The Rivet scheduler supports intervals of at least five seconds and a bounded UTC cron subset: numeric, wildcard, or wildcard-step minute, hour, and month fields. A day-of-month may be `1`–`31` or a weekday may be `0`–`6` (Sunday through Saturday); the other day field must be `*`. Impossible dates, other cron expressions, explicit starts, and jitter are denied as unsupported. Interval and cron registrations share the same identity and capacity. An uncertain result requires reconciliation using the same schedule ID and specification; it does not authorize a second native registration. The host must fence the scheduler namespace so only the verified actor controls its `hobo:` cron names. Pricing supplied to HoBo must cover scheduled activity; individual registrations do not perform budget admission.
+
+The bounded `RivetCalendarSchedule` model checks numeric date and weekday admission, invalid boundaries, and ambiguous day fields. It abstracts the admission decision; the actor tests enumerate calendar dates, and the live engine tests exercise scheduling separately.
+
+The job and scheduler clients use the shared timed operation boundary. A deadline that cannot be armed, expires before dispatch, or expires while the outcome is unresolved returns `unknown`. Capacity remains occupied until an already-dispatched operation settles. If timer cancellation fails after a verified response, the response is preserved. The finite runtime outcome models cover these boundary transitions under their stated assumptions; they do not prove the Rivet implementation.

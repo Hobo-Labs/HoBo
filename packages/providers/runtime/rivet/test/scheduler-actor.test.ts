@@ -1,5 +1,5 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
-import type { ScheduleOutcome } from "@hobo/core";
+import type { CronExpressionOutcome, ScheduleOutcome } from "@hobo/core";
 import type { CronJobInfo, ScheduledFireInfo } from "rivetkit";
 import type { RawAccess } from "rivetkit/db";
 import { expect, it, vi } from "vitest";
@@ -20,6 +20,9 @@ function fixture(
 	const sqlite = new DatabaseSync(":memory:");
 	sqlite.exec(
 		"CREATE TABLE hobo_scheduler(id TEXT PRIMARY KEY, interval INTEGER NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL)",
+	);
+	sqlite.exec(
+		"CREATE TABLE hobo_scheduler_cron(id TEXT PRIMARY KEY, expression TEXT NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL)",
 	);
 	let tail = Promise.resolve();
 	const execute = async (query: string, ...args: SQLInputValue[]) =>
@@ -68,6 +71,27 @@ function fixture(
 	);
 	const cron = {
 		every,
+		set: vi.fn(
+			async (request: {
+				name: string;
+				expression: string;
+				action: string;
+				args?: unknown[];
+				timezone?: string;
+				maxHistory?: number;
+			}) => {
+				jobs.set(request.name, {
+					kind: "cron",
+					name: request.name,
+					expression: request.expression,
+					timezone: request.timezone ?? "UTC",
+					action: request.action,
+					args: request.args ?? [],
+					maxHistory: request.maxHistory ?? 100,
+					nextRunAt: 1_800_000_000_000,
+				});
+			},
+		),
 		get: async (name: string) => jobs.get(name),
 	};
 	const onFire = vi.fn();
@@ -85,6 +109,10 @@ function fixture(
 			context: RivetSchedulerContext,
 			input: { scheduleId: string; everyMs: number; startAtMs?: number },
 		): Promise<ScheduleOutcome>;
+		cron(
+			context: RivetSchedulerContext,
+			input: { scheduleId: string; expression: string },
+		): Promise<CronExpressionOutcome>;
 		fire(
 			context: RivetSchedulerContext,
 			id: string,
@@ -93,8 +121,224 @@ function fixture(
 		): Promise<void>;
 	};
 	const context = { name: "scheduler", key: ["tenant"], db: raw, cron };
-	return { sqlite, jobs, every, actions, context, onFire, binding: actor };
+	return {
+		sqlite,
+		jobs,
+		every,
+		cron,
+		actions,
+		context,
+		onFire,
+		binding: actor,
+	};
 }
+
+it("registers cron expressions in the same bounded identity space as intervals", async () => {
+	const f = fixture({ limit: 2 });
+	try {
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "daily",
+				expression: "0 3 * * *",
+			}),
+		).toMatchObject({
+			tag: "ok",
+			val: { scheduleId: "daily", expression: "0 3 * * *", deduped: false },
+		});
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "daily",
+				expression: "0 3 * * *",
+			}),
+		).toMatchObject({ tag: "ok", val: { deduped: true } });
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "daily",
+				expression: "0 4 * * *",
+			}),
+		).toEqual({ tag: "denied", val: "conflict" });
+		expect(
+			await f.actions.every(f.context, { scheduleId: "daily", everyMs: 5000 }),
+		).toEqual({ tag: "denied", val: "conflict" });
+		expect(
+			await f.actions.every(f.context, { scheduleId: "other", everyMs: 5000 }),
+		).toMatchObject({ tag: "ok" });
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "third",
+				expression: "0 3 * * *",
+			}),
+		).toEqual({ tag: "denied", val: "unavailable" });
+		expect(f.cron.set).toHaveBeenCalledTimes(1);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("reconciles an uncertain cron registration without scheduling it twice", async () => {
+	const f = fixture();
+	try {
+		const native = f.cron.set.getMockImplementation();
+		if (!native) throw new Error("native cron unavailable");
+		f.cron.set.mockImplementationOnce(async (input) => {
+			await native(input);
+			throw new Error("lost response");
+		});
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "daily",
+				expression: "0 3 * * *",
+			}),
+		).toEqual({ tag: "unknown", val: "daily" });
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "daily",
+				expression: "0 3 * * *",
+			}),
+		).toMatchObject({ tag: "ok", val: { deduped: true } });
+		expect(f.cron.set).toHaveBeenCalledTimes(1);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("does not dispatch cron expressions outside the supported UTC subset", async () => {
+	const f = fixture();
+	try {
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "a",
+				expression: "0 0 * * MON",
+			}),
+		).toEqual({ tag: "denied", val: "unsupported" });
+		expect(f.cron.set).not.toHaveBeenCalled();
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("accepts bounded numeric calendar days and rejects ambiguous or invalid days", async () => {
+	const f = fixture({ limit: 8 });
+	try {
+		for (const [index, expression] of [
+			"0 3 1 * *",
+			"0 3 31 * *",
+			"0 3 * * 0",
+			"0 3 * * 6",
+			"0 3 29 2 *",
+		].entries()) {
+			expect(
+				await f.actions.cron(f.context, {
+					scheduleId: `valid-${index}`,
+					expression,
+				}),
+			).toMatchObject({ tag: "ok", val: { expression } });
+		}
+		for (const [index, expression] of [
+			"0 3 0 * *",
+			"0 3 32 * *",
+			"0 3 * * 7",
+			"0 3 15 * 1",
+			"0 3 30 2 *",
+			"0 3 31 4 *",
+		].entries()) {
+			expect(
+				await f.actions.cron(f.context, {
+					scheduleId: `invalid-${index}`,
+					expression,
+				}),
+			).toEqual({ tag: "denied", val: "unsupported" });
+		}
+		expect(f.cron.set).toHaveBeenCalledTimes(5);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("matches the leap-year calendar for every numeric month and day", async () => {
+	const f = fixture({ limit: 400 });
+	try {
+		for (let month = 1; month <= 12; month++) {
+			for (let day = 1; day <= 31; day++) {
+				const result = await f.actions.cron(f.context, {
+					scheduleId: `date-${month}-${day}`,
+					expression: `0 3 ${day} ${month} *`,
+				});
+				const exists =
+					new Date(Date.UTC(2024, month - 1, day)).getUTCMonth() === month - 1;
+				expect(result.tag, `${month}/${day}`).toBe(exists ? "ok" : "denied");
+				if (!exists)
+					expect(result).toEqual({ tag: "denied", val: "unsupported" });
+			}
+		}
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("does not report conflicts from malformed reservations of the other kind", async () => {
+	const f = fixture();
+	try {
+		f.sqlite
+			.prepare(
+				"INSERT INTO hobo_scheduler(id, interval, digest, state) VALUES(?,?,?,?)",
+			)
+			.run("broken-interval", 1, f.binding.semanticDigest, "attempted");
+		f.sqlite
+			.prepare(
+				"INSERT INTO hobo_scheduler_cron(id, expression, digest, state) VALUES(?,?,?,?)",
+			)
+			.run("broken-cron", "bad", f.binding.semanticDigest, "attempted");
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "broken-interval",
+				expression: "0 3 * * *",
+			}),
+		).toEqual({ tag: "unknown", val: "broken-interval" });
+		expect(
+			await f.actions.every(f.context, {
+				scheduleId: "broken-cron",
+				everyMs: 5000,
+			}),
+		).toEqual({ tag: "unknown", val: "broken-cron" });
+		expect(f.cron.set).not.toHaveBeenCalled();
+		expect(f.every).not.toHaveBeenCalled();
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("delivers only a registered cron fire", async () => {
+	const f = fixture();
+	try {
+		const fire: ScheduledFireInfo = {
+			kind: "cron",
+			id: "fire-1",
+			name: "hobo:daily",
+			scheduledAt: 1000,
+			firedAt: 1001,
+		};
+		await expect(
+			f.actions.fire(f.context, "daily", f.binding.semanticDigest, fire),
+		).rejects.toThrow();
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "daily",
+				expression: "0 3 * * *",
+			}),
+		).toMatchObject({ tag: "ok" });
+		await f.actions.fire(f.context, "daily", f.binding.semanticDigest, fire);
+		expect(f.onFire).toHaveBeenCalledWith(f.context, "daily", fire);
+		await expect(
+			f.actions.fire(f.context, "daily", f.binding.semanticDigest, {
+				...fire,
+				kind: "every",
+			}),
+		).rejects.toThrow();
+	} finally {
+		f.sqlite.close();
+	}
+});
 
 it("registers native intervals, deduplicates, and rejects conflicting or excessive requests", async () => {
 	const f = fixture({ limit: 1 });
@@ -258,6 +502,9 @@ it("bounds concurrent registration work until the native call settles", async ()
 it("delivers verified native timer events to application logic", async () => {
 	const f = fixture();
 	try {
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "ok" });
 		const fire: ScheduledFireInfo = {
 			kind: "every",
 			id: "fire-1",
@@ -283,6 +530,9 @@ it("rejects asynchronous fire verification", async () => {
 		verifyFire: vi.fn().mockRejectedValue(new Error("unavailable")),
 	});
 	try {
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "ok" });
 		const fire: ScheduledFireInfo = {
 			kind: "every",
 			id: "fire-1",
@@ -294,6 +544,27 @@ it("rejects asynchronous fire verification", async () => {
 			f.actions.fire(f.context, "a", f.binding.semanticDigest, fire),
 		).rejects.toThrow();
 		expect(f.onFire).not.toHaveBeenCalled();
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("does not disclose a cron reservation after authorization is revoked", async () => {
+	let checks = 0;
+	const f = fixture({ authorize: () => ++checks === 1 });
+	try {
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "daily",
+				expression: "0 3 * * *",
+			}),
+		).toEqual({ tag: "unknown", val: "daily" });
+		expect(f.cron.set).not.toHaveBeenCalled();
+		expect(
+			f.sqlite
+				.prepare("SELECT state FROM hobo_scheduler_cron WHERE id = ?")
+				.get("daily"),
+		).toMatchObject({ state: "reserved" });
 	} finally {
 		f.sqlite.close();
 	}

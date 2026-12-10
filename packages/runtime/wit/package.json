@@ -33,6 +33,9 @@
 		"./durable-messaging": {
 			"types": "./src/generated/durable-messaging-guest/interfaces/hobo-durable-messaging-messaging.d.ts"
 		},
+		"./feature-flag": {
+			"types": "./src/generated/feature-flag-guest/interfaces/hobo-feature-flag-evaluation.d.ts"
+		},
 		"./queue": {
 			"types": "./src/generated/queue-guest/interfaces/hobo-queue-queue.d.ts"
 		},
@@ -54,15 +57,15 @@
 		"wit:gen": "tsx scripts/generate-bindings.ts",
 		"wit:check": "tsx scripts/generate-bindings.ts --check",
 		"roundtrip": "tsx scripts/roundtrip-component.ts",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../vitest.config.ts"
 	},
 	"devDependencies": {
-		"@bytecodealliance/jco": "1.24.3",
+		"@bytecodealliance/jco": "1.42.0",
 		"@bytecodealliance/jco-transpile": "0.24.0",
 		"@types/node": "^22.15.29",
 		"componentize-qjs": "0.5.0",
 		"tsx": "^4.23.15",
 		"typescript": "^6.0.3",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	}
 }

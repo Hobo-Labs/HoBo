@@ -49,6 +49,7 @@
 		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/cloud-kafka": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@hobo/runtime-dapr": "workspace:*",

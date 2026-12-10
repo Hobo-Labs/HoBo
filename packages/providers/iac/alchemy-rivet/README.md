@@ -10,7 +10,11 @@ contains no independent actor implementation or persistent service.
 `createRivetSchedulerMapper` maps a standalone schedule declaration to an
 attested Rivet durable actor. The host binds the scheduler client and reconciles
 uncertain registrations before retrying. Recurring intervals must be at least
-five seconds; explicit start times, jitter and cron are unsupported. Include
+five seconds. Cron expressions use UTC and accept numeric, wildcard, or
+wildcard-step minute, hour, and month fields. A numeric day-of-month (`1`–`31`)
+or weekday (`0`–`6`, Sunday through Saturday) can be used when the other day
+field is `*`; impossible dates are denied. Explicit
+start times, jitter, and other cron expressions are unsupported. Include
 actor execution and storage in the pricing model: individual scheduling calls
 do not perform budget admission.
 
@@ -159,8 +163,8 @@ This mapping limits a body to 20,480 bytes and requires the host to attest
 exclusive access to the bucket's byte-store namespace and tenant isolation.
 Rivet's actor storage bounds and the shared pool must be included in any
 supplied pricing model. Unknown writes and deletes require reconciliation.
-The mapper reports that blob events, presigned URLs, streaming and synchronous
-WASI blobstore access are unsupported. The live test uses a local Rivet engine;
+The mapper reports that blob events, presigned URLs and streaming are
+unsupported. The live test uses a local Rivet engine;
 its source, pool and transport attestations are test stubs.
 `createRivetBucketRecordBinding` captures the same grant, actor and transport
 for a host that composes multiple application dependencies. Its scope and
@@ -216,6 +220,11 @@ const topicLog = rivetDurableTopicResource({
   verifySource: (claim) => host.verifyTopicSourceAndExclusivePool(claim),
 });
 ```
+
+Pass the binding returned by the topic factory directly to the resource. TypeScript
+rejects object spreads for both retained logs and buses. At runtime the host checks
+the original registered object and the source fence. The claim sent to Alchemy
+is checked against the generated protobuf fields, and CUE vets its data fixtures.
 
 The actor's captured `semanticDigest` must equal the source fence's
 `environmentDigest`, which appears in the authorized Alchemy plan. Equality
@@ -822,8 +831,9 @@ delete and exists, with bounded keys, values and storage. Its exported
 `RIVET_ASYNC_KV_CAPABILITIES` reports missing operations, including listing,
 compare-and-set, TTL and watches. It has no durable idempotency or automatic
 retries; an uncertain write requires reconciliation. The host supplies the
-source, pool and ingress authorities and enforces single dispatch. This is not
-yet the synchronous HoBo WASI store or a Bindle storage dependency.
+source, pool and ingress authorities and enforces single dispatch. This
+standalone client does not itself bind a Bindle dependency; the scoped Bindle
+KV mapper and async WIT host are described above.
 The finite [`model/RivetKv.tla`](../alchemy/model/RivetKv.tla) checks one set or delete, a lost reply, late
 commit and fenced retirement. It assumes an independently effective host fence
 and does not prove the implementation, host callbacks or provider behavior.
@@ -832,8 +842,9 @@ and does not prove the implementation, host callbacks or provider behavior.
 key-value actor in one Rivet program. The host must attest the exact registry,
 source, transport, pool and isolation domain. HTTP authorization, storage
 authorization and response disclosure remain distinct decisions, and an
-uncertain write must be reconciled before retrying. This binding does not
-implement the synchronous HoBo WASI store or Bindle storage dependencies.
+uncertain write must be reconciled before retrying. This standalone binding
+does not itself bind a Bindle storage dependency; use the scoped Bindle KV
+mapper and async WIT host described above for that integration.
 The bounded [`model/RivetHttpKv.tla`](../alchemy/model/RivetHttpKv.tla) checks one HTTP request and one write under
 the host authority, fencing and draining assumptions described in the model;
 it does not prove those assumptions or the implementation.
@@ -893,10 +904,10 @@ host assumptions; it does not prove the implementation or external provider.
 
 `@hobo/iac-alchemy-rivet/queue` provides a separate, asynchronous JSON queue
 capability built on a real RivetKit actor and Alchemy `Rivet.DurableObject`.
-It is not an implementation of HoBo's synchronous core `Queue` interface or
-the byte-and-attribute WIT queue port, and does not change Bindle queue support
-reporting. Applications must explicitly use the async client. It is also not a
-publish/subscribe topic.
+It does not implement the byte-and-attribute WIT queue port or change Bindle
+queue support reporting. Applications must explicitly use this client. The
+separate asynchronous WIT queue mapping is described above; this JSON queue is
+not a publish/subscribe topic.
 
 The host supplies an independently authenticated authorizer for each actor
 key and operation, and a trusted clock that remains monotonic across actor

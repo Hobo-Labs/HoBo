@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import {
+	type CronExpressionOutcome,
+	parseCronExpressionSpec,
 	parseIntervalCronSpec,
 	parseIsoInstant,
 	parseScheduleId,
@@ -27,7 +29,42 @@ export interface RivetSchedulerContext {
 	readonly name: string;
 	readonly key: readonly string[];
 	readonly db: RawAccess;
-	readonly cron: Pick<ActorCron, "every" | "get">;
+	readonly cron: Pick<ActorCron, "every" | "get" | "set">;
+}
+
+function supportedCron(expression: string): boolean {
+	const fields = expression.split(" ");
+	const field = (value: string | undefined, min: number, max: number) => {
+		if (value === "*") return true;
+		if (value === undefined) return false;
+		const step = /^\*\/([1-9][0-9]?)$/u.exec(value);
+		if (step !== null) return Number(step[1]) <= max - min + 1;
+		if (!/^(0|[1-9][0-9]?)$/u.test(value)) return false;
+		const number = Number(value);
+		return number >= min && number <= max;
+	};
+	const calendarDay = (value: string | undefined, min: number, max: number) =>
+		value === "*" ||
+		(value !== undefined &&
+			/^(0|[1-9][0-9]?)$/u.test(value) &&
+			Number(value) >= min &&
+			Number(value) <= max);
+	const day = Number(fields[2]);
+	const month = Number(fields[3]);
+	const calendarDateExists =
+		!Number.isInteger(day) ||
+		!Number.isInteger(month) ||
+		day <= (month === 2 ? 29 : [4, 6, 9, 11].includes(month) ? 30 : 31);
+	return (
+		fields.length === 5 &&
+		field(fields[0], 0, 59) &&
+		field(fields[1], 0, 23) &&
+		calendarDay(fields[2], 1, 31) &&
+		field(fields[3], 1, 12) &&
+		calendarDay(fields[4], 0, 6) &&
+		(fields[2] === "*" || fields[4] === "*") &&
+		calendarDateExists
+	);
 }
 export interface RivetSchedulerOptions {
 	readonly actorName: string;
@@ -78,7 +115,7 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 	const semanticDigest = `sha256:${createHash("sha256")
 		.update(
 			JSON.stringify([
-				"hobo.rivet.scheduler/v1",
+				"hobo.rivet.scheduler/v3",
 				sourceDigest,
 				actorName,
 				maxSchedules,
@@ -110,7 +147,9 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 			return false;
 		}
 	};
-	const unknown = (scheduleId: string): ScheduleOutcome => ({
+	const unknown = (
+		scheduleId: string,
+	): Extract<ScheduleOutcome, { tag: "unknown" }> => ({
 		tag: "unknown",
 		val: parseScheduleId(scheduleId),
 	});
@@ -141,6 +180,24 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 		active++;
 		try {
 			const reservation = await context.db.transaction(async (tx) => {
+				const other = await tx.execute<{
+					expression: string;
+					digest: string;
+					state: string;
+				}>(
+					"SELECT expression, digest, state FROM hobo_scheduler_cron WHERE id=?",
+					id,
+				);
+				if (
+					other.length > 1 ||
+					(other.length === 1 &&
+						(!supportedCron(other[0]?.expression ?? "") ||
+							other[0]?.digest !== semanticDigest ||
+							(other[0]?.state !== "reserved" &&
+								other[0]?.state !== "attempted")))
+				)
+					throw new Error("invalid reservation");
+				if (other.length === 1) return "conflict";
 				const rows = await tx.execute<{
 					interval: number;
 					digest: string;
@@ -152,6 +209,7 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 					if (
 						!prior ||
 						!Number.isSafeInteger(prior.interval) ||
+						prior.interval < 5000 ||
 						prior.digest !== semanticDigest ||
 						(prior.state !== "reserved" && prior.state !== "attempted")
 					)
@@ -160,7 +218,7 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 					return prior.state === "attempted" ? "existing" : "reserved";
 				}
 				const count = await tx.execute<{ count: number }>(
-					"SELECT count(*) AS count FROM hobo_scheduler",
+					"SELECT (SELECT count(*) FROM hobo_scheduler) + (SELECT count(*) FROM hobo_scheduler_cron) AS count",
 				);
 				if (
 					count.length !== 1 ||
@@ -178,6 +236,7 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 				);
 				return "created";
 			});
+			if (!permitted(context, id, "disclose")) return unknown(id);
 			if (reservation === "conflict") return { tag: "denied", val: "conflict" };
 			if (reservation === "capacity")
 				return { tag: "denied", val: "unavailable" };
@@ -247,15 +306,169 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 			active--;
 		}
 	};
+	const registerCron = async (
+		context: RivetSchedulerContext,
+		input: { scheduleId: string; expression: string },
+	): Promise<CronExpressionOutcome> => {
+		let id: ReturnType<typeof parseScheduleId>;
+		let expression: string;
+		try {
+			if (!/^[A-Za-z0-9._:-]{1,128}$/u.test(input.scheduleId))
+				return { tag: "denied", val: "invalid-argument" };
+			id = parseScheduleId(input.scheduleId);
+			expression = parseCronExpressionSpec(input.expression).expression;
+		} catch {
+			return { tag: "denied", val: "invalid-argument" };
+		}
+		if (!supportedCron(expression))
+			return { tag: "denied", val: "unsupported" };
+		if (!permitted(context, id, "dispatch") || active >= maxInFlight)
+			return { tag: "denied", val: "unavailable" };
+		active++;
+		try {
+			const reservation = await context.db.transaction(async (tx) => {
+				const other = await tx.execute<{
+					interval: number;
+					digest: string;
+					state: string;
+				}>("SELECT interval, digest, state FROM hobo_scheduler WHERE id=?", id);
+				if (
+					other.length > 1 ||
+					(other.length === 1 &&
+						(!Number.isSafeInteger(other[0]?.interval) ||
+							(other[0]?.interval ?? 0) < 5000 ||
+							other[0]?.digest !== semanticDigest ||
+							(other[0]?.state !== "reserved" &&
+								other[0]?.state !== "attempted")))
+				)
+					throw new Error("invalid reservation");
+				if (other.length === 1) return "conflict";
+				const rows = await tx.execute<{
+					expression: string;
+					digest: string;
+					state: string;
+				}>(
+					"SELECT expression, digest, state FROM hobo_scheduler_cron WHERE id=?",
+					id,
+				);
+				if (rows.length > 1) throw new Error("invalid reservation");
+				if (rows.length === 1) {
+					const prior = rows[0];
+					if (
+						!prior ||
+						!supportedCron(prior.expression) ||
+						prior.digest !== semanticDigest ||
+						(prior.state !== "reserved" && prior.state !== "attempted")
+					)
+						throw new Error("invalid reservation");
+					if (prior.expression !== expression) return "conflict";
+					return prior.state === "attempted" ? "existing" : "reserved";
+				}
+				const count = await tx.execute<{ count: number }>(
+					"SELECT (SELECT count(*) FROM hobo_scheduler) + (SELECT count(*) FROM hobo_scheduler_cron) AS count",
+				);
+				if (
+					count.length !== 1 ||
+					!Number.isSafeInteger(count[0]?.count) ||
+					(count[0]?.count ?? -1) < 0
+				)
+					throw new Error("invalid count");
+				if ((count[0]?.count ?? maxSchedules) >= maxSchedules)
+					return "capacity";
+				await tx.execute(
+					"INSERT INTO hobo_scheduler_cron(id, expression, digest, state) VALUES(?,?,?,'reserved')",
+					id,
+					expression,
+					semanticDigest,
+				);
+				return "created";
+			});
+			if (!permitted(context, id, "disclose")) return unknown(id);
+			if (reservation === "conflict") return { tag: "denied", val: "conflict" };
+			if (reservation === "capacity")
+				return { tag: "denied", val: "unavailable" };
+			if (reservation === "reserved" || !permitted(context, id, "dispatch"))
+				return unknown(id);
+			const name = `hobo:${id}`;
+			let job = await context.cron.get(name);
+			if (job && reservation === "created") return unknown(id);
+			if (!job && reservation === "created") {
+				await context.db.transaction(async (tx) => {
+					const rows = await tx.execute<{
+						expression: string;
+						digest: string;
+						state: string;
+					}>(
+						"SELECT expression, digest, state FROM hobo_scheduler_cron WHERE id=?",
+						id,
+					);
+					if (
+						rows.length !== 1 ||
+						rows[0]?.expression !== expression ||
+						rows[0]?.digest !== semanticDigest ||
+						rows[0]?.state !== "reserved" ||
+						!permitted(context, id, "dispatch")
+					)
+						throw new Error("reservation changed");
+					await tx.execute(
+						"UPDATE hobo_scheduler_cron SET state='attempted' WHERE id=? AND state='reserved'",
+						id,
+					);
+				});
+				if (!permitted(context, id, "dispatch")) return unknown(id);
+				await context.cron.set({
+					name,
+					expression,
+					timezone: "UTC",
+					action: "fire",
+					args: [id, semanticDigest],
+					maxHistory: 0,
+				});
+				job = await context.cron.get(name);
+			}
+			if (
+				job?.kind !== "cron" ||
+				job.expression !== expression ||
+				job.timezone !== "UTC" ||
+				job.action !== "fire" ||
+				job.name !== name ||
+				job.args.length !== 2 ||
+				job.args[0] !== id ||
+				job.args[1] !== semanticDigest ||
+				!Number.isSafeInteger(job.nextRunAt) ||
+				job.nextRunAt < 0 ||
+				!permitted(context, id, "disclose")
+			)
+				return unknown(id);
+			return {
+				tag: "ok",
+				val: {
+					scheduleId: id,
+					expression,
+					nextFireAt: parseIsoInstant(new Date(job.nextRunAt).toISOString()),
+					deduped: reservation === "existing",
+				},
+			};
+		} catch {
+			return unknown(id);
+		} finally {
+			active--;
+		}
+	};
 	const definition = actor({
 		db: db({
 			onMigrate: async (database) => {
 				await database.execute(
 					"CREATE TABLE IF NOT EXISTS hobo_scheduler(id TEXT PRIMARY KEY, interval INTEGER NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL)",
 				);
+				await database.execute(
+					"CREATE TABLE IF NOT EXISTS hobo_scheduler_cron(id TEXT PRIMARY KEY, expression TEXT NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL)",
+				);
 			},
 		}),
 		actions: {
+			cron: (context, input: { scheduleId: string; expression: string }) =>
+				registerCron(context, input),
 			every: (
 				context,
 				input: { scheduleId: string; everyMs: number; startAtMs?: number },
@@ -270,7 +483,25 @@ export function createRivetSchedulerActor(options: RivetSchedulerOptions) {
 					digest !== semanticDigest ||
 					!/^[A-Za-z0-9._:-]{1,128}$/u.test(scheduleId) ||
 					!fire ||
-					fire.kind !== "every" ||
+					(fire.kind !== "every" && fire.kind !== "cron") ||
+					fire.name !== `hobo:${scheduleId}`
+				)
+					throw new Error("rivet_scheduler.fire_unverified");
+				const kind = fire.kind;
+				const rows = await context.db.execute<{
+					digest: string;
+					state: string;
+				}>(
+					kind === "cron"
+						? "SELECT digest, state FROM hobo_scheduler_cron WHERE id=?"
+						: "SELECT digest, state FROM hobo_scheduler WHERE id=?",
+					scheduleId,
+				);
+				if (
+					rows.length !== 1 ||
+					rows[0]?.digest !== semanticDigest ||
+					rows[0]?.state !== "attempted" ||
+					fire.kind !== kind ||
 					fire.name !== `hobo:${scheduleId}` ||
 					synchronousResult(verifyFire(context, scheduleId, fire)) !== true
 				)

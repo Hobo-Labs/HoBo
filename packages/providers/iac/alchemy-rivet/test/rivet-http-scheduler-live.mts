@@ -20,6 +20,7 @@ import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpSchedulerApplication } from "../src/rivet-http-scheduler.js";
 import { createRivetHttpSchedulerMappers } from "../src/rivet-http-scheduler-mapper.js";
+import { waitForHttpReady } from "./wait-for-http-ready.mjs";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));
@@ -54,7 +55,12 @@ const scheduler = createRivetSchedulerActor({
 let invokeScheduler: RivetSchedulerTransport["every"] = async () => {
 	throw new Error("scheduler client is not ready");
 };
+let invokeCron: RivetSchedulerTransport["cron"] = async () => {
+	throw new Error("scheduler client is not ready");
+};
 const transport = {
+	cron: (input: Parameters<RivetSchedulerTransport["cron"]>[0]) =>
+		invokeCron(input),
 	every: (input: Parameters<RivetSchedulerTransport["every"]>[0]) =>
 		invokeScheduler(input),
 };
@@ -165,6 +171,7 @@ for (let attempt = 1; ; attempt++) {
 	});
 	let failure: unknown;
 	try {
+		await waitForHttpReady(publicUrl, engine.child);
 		const sourceDigest = `sha256:${"a".repeat(64)}`;
 		const source = {
 			main: "/src/app-main.ts",
@@ -253,6 +260,7 @@ for (let attempt = 1; ; attempt++) {
 		);
 		invokeScheduler = (input) =>
 			client.scheduler.getOrCreate(["test"]).every(input);
+		invokeCron = (input) => client.scheduler.getOrCreate(["test"]).cron(input);
 		const web = client.web.getOrCreate(["test"]);
 		const first = await (await web.fetch("/")).json();
 		if (first.tag !== "ok" || first.deduped)
