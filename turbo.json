@@ -98,6 +98,7 @@
     },
     "@hobo/economics-broker#test": { "dependsOn": ["build", "@hobo/control-plane#build", "@hobo/data-node-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/iac-alchemy-rivet#test": { "dependsOn": ["build", "@hobo/stations#build", "@hobo/data-core#build", "@hobo/data-sqlite#build", "@hobo/bindles#build", "@hobo/economics-broker#build", "@hobo/economics-dispatcher#build", "@hobo/economics-pricing#build", "@hobo/economics-backend-routing#build", "@hobo/policy-cedar#build", "@hobo/policy-opa#build", "@hobo/contracts#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
+    "@hobo/yard-cloudflare#test": { "dependsOn": ["build", "@hobo/economics-pricing#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/yard-aws#test": { "dependsOn": ["build", "@hobo/bindles#build", "@hobo/economics-broker#build", "@hobo/economics-dispatcher#build", "@hobo/economics-pricing#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/iac-alchemy#test": { "dependsOn": ["build", "@hobo/bindles#build",
 				"@hobo/economics-broker#build",
@@ -152,6 +153,7 @@
       "outputs": []
     },
     "//#test:unit:root:0": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",
@@ -181,6 +183,7 @@
       "outputs": []
     },
     "//#test:unit:root:1": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",
@@ -212,6 +215,7 @@
       "outputs": []
     },
     "//#test:unit:root:2": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",
@@ -252,6 +256,7 @@
       "outputs": []
     },
     "//#test:unit:root:3": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",

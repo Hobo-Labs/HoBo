@@ -69,6 +69,57 @@ Cloudflare Worker runtime modules import only the dependency-free
 pull in the deploy-time Alchemy adapter. Tests that run the emitted adapters in
 a fresh Node realm import this package's `dist/`; the workerd tests load
 `worker-boundary` from the built `@hobo/iac-alchemy` package.
+The root `package.json` overrides the `workerd` that `miniflare` and `wrangler`
+would pin to the one `@alchemy.run/cloudflare` resolves, so the miniflare tests
+run on the same workerd build as Alchemy and the install keeps one copy.
 
 `@hobo/yard-cloudflare/git` describes a self-hosted `@alchemy.run/git` host on
 R2 (`describeAlchemyGitHostSpec`), rejecting the Git registry's reserved owners.
+For a bounded durable queue backed by D1, select the queue target explicitly:
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { cloudflareBindleMappers } from "@hobo/yard-cloudflare/mappers";
+import {
+  cloudflareD1DurableQueueMapper,
+  withCloudflareD1DurableQueue,
+} from "@hobo/yard-cloudflare/d1-queue-mapper";
+
+const app = bindle("shop", (b) => ({
+  jobs: b.queue().allow("enqueue", "dequeue"),
+}));
+const targetApp = withCloudflareD1DurableQueue(app, { jobs: true });
+const mappers = {
+  ...cloudflareBindleMappers({ workerModules: {} }),
+  queue: cloudflareD1DurableQueueMapper(),
+};
+```
+
+The mapper provisions a dedicated Alchemy D1 database with read replication
+disabled. `createCloudflareD1QueueStore` from `@hobo/yard-cloudflare/d1-queue`
+supplies the atomic store for the provider-neutral durable queue and its
+asynchronous WIT host. The host must bind and authorize the database, fence
+its physical identity, reconcile unknown results, and compact the bounded
+journal. This mapper does not provision a Cloudflare Queues queue or bind the
+application automatically. Include D1 storage and requests in supplied pricing;
+individual queue calls do not perform budget admission. Workerd tests cover
+competing writes, lost responses, queue replay, delivery, and component calls.
+
+For a shared durable topic bus, `withCloudflareD1TopicBus` and
+`cloudflareD1TopicBusMapper` from `@hobo/yard-cloudflare/d1-topic-bus` select two
+or more declared topics and map them to one Alchemy D1 database.
+`createCloudflareD1TopicBusPort` and `createCloudflareD1TopicBusScope` from
+`@hobo/yard-cloudflare/d1-topic-bus/runtime` provide asynchronous messaging and
+scope it to an application graph. Supply the complete topic set and a stable
+bus key. The host must authenticate the physical database, bus key, topic
+membership, grants and operation authority; provision journals; reconcile
+unknown outcomes; and bind the application host. Include the shared database
+and its requests once in the supplied pricing model. Workerd tests exercise
+publishing, lost responses, replay, scoped application calls, revocation,
+subscription, dead-letter delivery, and asynchronous component calls. The
+bounded topic-routing and D1 conditional-write models cover their stated
+abstractions; they do not prove the behavior of Cloudflare's production service.
+For multiple independent buses, `withCloudflareD1TopicBuses` accepts disjoint
+topic groups; each group maps to its own database and must be priced separately.
+
+The sharded pricing CI lane runs the D1 queue and topic partition models and their mutation checks.

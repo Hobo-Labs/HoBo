@@ -9,10 +9,6 @@ pnpm exec turbo run build --filter=@hobo/cd-core --filter=@hobo/cd-resolver-comp
 
 shard="${LANE_SHARD:?LANE_SHARD is required}"
 typecheck=0
-if [ "${EVENT_NAME:-}" = "schedule" ]; then typecheck=1; fi
-status=0
+if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then typecheck=1; fi
 HOBO_MUTATION_SHARD="$((shard + 1))" HOBO_MUTATION_TYPECHECK="$typecheck" \
-	timeout 15m pnpm run test:mutation:cd || status=$?
-if [ "$status" -ne 0 ]; then
-	echo "::warning title=cd mutation shard $((shard + 1))::the cd mutation lane is advisory; Stryker exited ${status}"
-fi
+	timeout 15m pnpm run test:mutation:cd

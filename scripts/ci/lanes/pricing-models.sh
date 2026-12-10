@@ -5,14 +5,26 @@ SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
+  packages/core/control-plane/model/check-catalog-routing-disclosure.mts
+  packages/economics/broker/model/check-quoted-catalog.mts
+  packages/economics/broker/model/check-yard-unpriced-quote.mts
+  packages/economics/broker/model/check-yard-quote-enumeration.mts
+  packages/economics/broker/model/check-yard-quote-search.mts
   packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
+  packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
   packages/providers/iac/alchemy/model/check-existing-external.mts
+  packages/providers/iac/alchemy/model/check-external-composition.mts
+  packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
   packages/providers/iac/alchemy/model/check-external-check-capacity.mts
   packages/providers/iac/alchemy/model/check-external-admission.mts
   scripts/checks/durable-topic-model.ts
   packages/runtime/core/model/check-topic-policy.mts
+  packages/runtime/core/model/check-scheduler-outcome.mts
+  packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
   packages/runtime/core/model/check-bindle-queue-host.mts
   packages/runtime/core/model/check-bindle-kv-grants.mts
   packages/runtime/core/model/check-bindle-kv-scope.mts

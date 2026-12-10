@@ -144,14 +144,12 @@ aws-emulator:
   relay succeeds, on the label the relay answered.
 - HoBo CI Fabric, its lane buckets, and merge-queue recovery call the relay
   without inputs. RelayRunner uses the workspace or repository's runner order
-  and the job size configured on its Router page. The exceptions are
-  `relay-ci-runner-image`, which asks for `github: ubuntu-latest` because its
-  job builds the runner image with Docker, which the local pool lacks, and
-  `relay-validate` and `relay-validate-retry`, which ask for
-  `github: ubuntu-latest` so Validate planned checks and its retry run on
-  GitHub-hosted runners (which have enough free disk for HoBo's 12 GiB Docker
-  preflight) instead of Celesto
-  (`DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE` in `scripts/checks/lint-actions.ts`).
+  and the job size configured on its Router page. The runner image build and
+  Fabric's required-check reporter ask for `github: ubuntu-latest`. The image
+  build needs Docker and the reporter needs to remain available during
+  third-party runner pickup failures (`GITHUB_HOSTED_RELAYS` in `scripts/checks/lint-actions.ts`).
+  Validate planned checks and its retry also use `github: ubuntu-latest` for the
+  same 12 GiB Docker preflight disk.
 - Workflows outside Fabric and recovery can declare a job's platform needs
   or an exact label when a job requires a specific provider.
 - The Router order must start with a runner type that can take the job:
