@@ -132,7 +132,7 @@ test("Fabric retries only a failed validation that ran no steps", async () => {
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	const filter = workflow.match(/retry="\$\(jq -c '([\s\S]+?)'/u)?.[1];
+	const filter = workflow.match(/retry="\$\(sjq -c --no-od '([\s\S]+?)'/u)?.[1];
 	assert.ok(filter);
 	const job = {
 		name: "Validate planned checks",
@@ -152,7 +152,7 @@ test("Fabric retries only a failed validation that ran no steps", async () => {
 		[[job, job], false],
 		[[], false],
 	] as const) {
-		const result: SpawnSyncReturns<string> = spawnSync("jq", ["-c", filter], {
+		const result: SpawnSyncReturns<string> = spawnSync("sjq", ["-c", filter], {
 			input: JSON.stringify({ jobs }),
 			encoding: "utf8",
 		});

@@ -534,8 +534,17 @@ const SYSTEM_COMMANDS = {
 	tmux: "tmux",
 } as const satisfies Record<string, string>;
 
+const PINNED_BINARY_COMMANDS = new Set<string>(["sjq"]);
+
 /** Minimum invocations the repo relies on beyond mise.toml (wasmtime tar extract, etc.). */
-export const REQUIRED_COMMANDS = ["xz", "git", "curl", "ps", "docker"] as const;
+export const REQUIRED_COMMANDS = [
+	"xz",
+	"git",
+	"curl",
+	"ps",
+	"docker",
+	"sjq",
+] as const;
 
 export const IMAGE_CONTRACT_COMMANDS = ["skopeo", "tmux"] as const;
 
@@ -649,13 +658,18 @@ export function evaluateCiRunnerContract(
 		: REQUIRED_COMMANDS;
 	for (const cmd of commands) {
 		const which = run("sh", ["-c", `command -v ${cmd}`]);
-		const packageName = SYSTEM_COMMANDS[cmd];
+		const packageName =
+			cmd in SYSTEM_COMMANDS
+				? SYSTEM_COMMANDS[cmd as keyof typeof SYSTEM_COMMANDS]
+				: undefined;
 		checks.push({
 			ok: which.ok,
 			name: `system:${cmd}`,
 			detail: which.ok
 				? which.out
-				: `missing ${cmd} (install ${packageName} via ${CI_RUNNER_SYSTEM_PACKAGES})`,
+				: PINNED_BINARY_COMMANDS.has(cmd)
+					? `missing ${cmd} (install via .github/actions/install-sjq or rebuild the runner base image)`
+					: `missing ${cmd} (install ${packageName} via ${CI_RUNNER_SYSTEM_PACKAGES})`,
 		});
 	}
 

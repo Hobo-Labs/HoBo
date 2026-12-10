@@ -1,7 +1,7 @@
 #!/bin/bash
 
 INPUT=$(cat)
-COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command')
+COMMAND=$(echo "$INPUT" | sjq -r --no-od '.tool_input.command')
 
 DANGEROUS_PATTERNS=(
   "git push"
