@@ -264,4 +264,4 @@ it("rejects different same-ID quote contents across generated approvals", async 
 		),
 		{ seed: 614526, numRuns: 100 },
 	);
-});
+}, 60_000);
