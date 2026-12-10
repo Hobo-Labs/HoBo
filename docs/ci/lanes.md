@@ -221,7 +221,7 @@ on `main` to dispatch an individual suite. The workflow reads the lane's tool
 and dependency requirements before setup. Site, CLI, and Relay typechecks are
 also available there, or locally as `mise run site:typecheck`,
 `mise run cli:typecheck`, and `mise run relay:typecheck`. The project task
-files delegate to Turbo and the package scripts. The site uses Astro, the CLI
+files delegate to Turbo and the package scripts. CLI and Relay tasks live in their respective directories under `scripts/ci/projects/`. The site uses Astro, the CLI
 uses TSRS for its build and TypeScript for its type checks and declarations,
 and Relay generates its assets before its TSRS build and Vitest tests, and uses TypeScript for its typecheck.
 
