@@ -8,7 +8,7 @@ export default mergeConfig(root, {
 		maxWorkers: capVitestWorkers(
 			process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? 4 : 1,
 		),
-		globalSetup: [
+		setupFiles: [
 			fileURLToPath(new URL("./test/alchemy-home.setup.ts", import.meta.url)),
 		],
 		server: { deps: { inline: [/@alchemy\.run\//, /\/alchemy\//] } },

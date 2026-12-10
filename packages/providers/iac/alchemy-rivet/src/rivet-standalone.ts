@@ -3,6 +3,7 @@ import { isAbsolute, resolve } from "node:path";
 import { types } from "node:util";
 import { DurableObject } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
+import type { Message } from "@bufbuild/protobuf";
 import {
 	AlchemyIacError,
 	type AlchemySourceClaim,
@@ -13,6 +14,7 @@ import {
 } from "@hobo/iac-alchemy";
 import * as Effect from "effect/Effect";
 import type { AnyActorDefinition } from "rivetkit";
+import type { TopicSourceClaim } from "./_generated/topic_source_claim_pb.js";
 import { inspectRivetRegistry, rivetOwnData } from "./rivet-source-boundary.js";
 import { isRivetSynchronousTrue } from "./rivet-synchronous-authority.js";
 
@@ -248,7 +250,7 @@ export function rivetStandaloneResource<Binding extends RivetStandaloneBinding>(
 			matchesHost()
 		);
 	};
-	const claim: AlchemySourceClaim = freeze({
+	const claim: Readonly<Omit<TopicSourceClaim, keyof Message>> = freeze({
 		resourceId: source.resourceName,
 		resourceType: "Rivet.DurableObject",
 		bindleName: source.bindleName,

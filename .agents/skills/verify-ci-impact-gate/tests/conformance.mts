@@ -22,9 +22,11 @@ const releaseLane = loadLanes("scripts/ci/lanes").find(({ id }) => id === "relea
 assert.ok(releaseLane);
 assert.ok(releaseLane.events.includes("pull_request"));
 assert.ok(releaseLane.events.includes("merge_group"));
-assert.equal(releaseLane.shards, 4);
+assert.equal(releaseLane.shards, 1);
 
-const paths = ["workspace-input", "script-input", "verification-input"];
+assert.deepEqual(loadLanes("scripts/ci/lanes").find(({ id }) => id === "state-machine-verification")?.events, ["workflow_dispatch"]);
+
+const paths = ["workspace-input", "script-input", "release-integration-input"];
 const subsets = Array.from({ length: 2 ** paths.length }, (_, bits) =>
 	paths.filter((_, index) => (bits & (1 << index)) !== 0),
 );
@@ -32,7 +34,7 @@ const base = "1".repeat(40);
 const proven = "2".repeat(40);
 const tree = "3".repeat(40);
 
-const planned = ["pr-gate-validation", "actions-lock", "scripts-tests:0/1", "workspace-tests:0/2", "workspace-tests:1/2", "state-machine-verification:0/1", "release-integration:0/1"];
+const planned = ["pr-gate-validation", "actions-lock", "scripts-tests:0/1", "workspace-tests:0/2", "workspace-tests:1/2", "release-integration:0/1"];
 const runtime = { RUNNER_ENVIRONMENT: "github-hosted", ImageOS: "ubuntu24", ImageVersion: "version" };
 const recordGit = (args: readonly string[]) => args[0] === "rev-parse" ? base : undefined;
 const workspace = ["workspace-tests:0/2", "workspace-tests:1/2"];
@@ -70,7 +72,7 @@ for (let completed = 0; completed < 2 ** planned.length; completed++) {
 						const eligible = sameTree && sameImage && sameBase && policyMatches;
 						assert.deepEqual(covered, eligible ? planned.filter((id) => {
 							if (id.startsWith("workspace-tests:")) return workspaceCovered && passed.includes("workspace-tests:0/2") && passed.includes("workspace-tests:1/2");
-							return (id.startsWith("scripts-tests:") || id.startsWith("state-machine-verification:") || id.startsWith("release-integration:")) && passed.includes(id);
+							return (id.startsWith("scripts-tests:") || id.startsWith("release-integration:")) && passed.includes(id);
 						}) : []);
 					}
 				}
@@ -117,7 +119,6 @@ for (const lane of loadLanes("scripts/ci/lanes")) {
 			lane,
 		).CI_BASE;
 		const shared = [
-			"state-machine-verification",
 			"scripts-tests",
 			"workspace-tests",
 		].includes(lane.id);
@@ -183,7 +184,7 @@ try {
 			env: {
 				...process.env,
 				CI_BASE: "",
-				EVENT_NAME: "merge_group",
+				EVENT_NAME: "workflow_dispatch",
 				LANE_SHARD: "0",
 				LANE_SHARDS: "3",
 				PATH: `${fixture}${delimiter}${process.env.PATH ?? ""}`,
