@@ -170,6 +170,9 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-composition.mts
@@ -180,7 +183,9 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-scheduler-outcome.mts
           node --experimental-strip-types packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+          node --experimental-strip-types packages/providers/runtime/rivet/model/check-job-reservation.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-scope.mts

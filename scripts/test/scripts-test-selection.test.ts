@@ -18,6 +18,10 @@ const releaseContract = readFileSync(
 	"scripts/ci/lanes/release-contract.sh",
 	"utf8",
 );
+const releaseOciLane = readFileSync(
+	"scripts/ci/lanes/release-oci-live.sh",
+	"utf8",
+);
 
 function affected(changed: readonly string[]): readonly string[] {
 	const selection = selectScriptsTests(changed, repo);
@@ -135,18 +139,14 @@ describe("scripts test selection", () => {
 				assert.ok(tests.includes(test), `${path} misses ${test}`);
 		}
 		assert.doesNotMatch(releaseContract, /vitest run|--test\b/u);
-		const releaseLane = readFileSync(
-			"scripts/ci/lanes/release-oci-live.sh",
-			"utf8",
-		);
-		const vitestRuns = [...releaseLane.matchAll(/vitest run ([^\n|]+)/gu)].map(
-			([, args = ""]) => args.trim(),
-		);
+		const vitestRuns = [
+			...releaseOciLane.matchAll(/vitest run ([^\n|]+)/gu),
+		].map(([, args = ""]) => args.trim());
 		assert.deepEqual(vitestRuns, [
 			"scripts/test/release-oci-image-contract.test.ts",
 		]);
 		assert.match(
-			releaseLane,
+			releaseOciLane,
 			/HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID="\$id" \\\n\s+pnpm exec vitest run scripts\/test\/release-oci-image-contract\.test\.ts/u,
 		);
 	});

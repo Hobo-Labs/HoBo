@@ -14,6 +14,9 @@ models=(
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
   packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
   packages/providers/iac/alchemy/model/check-existing-external.mts
   packages/providers/iac/alchemy/model/check-external-composition.mts
@@ -24,7 +27,9 @@ models=(
   packages/runtime/core/model/check-topic-policy.mts
   packages/runtime/core/model/check-scheduler-outcome.mts
   packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+  packages/providers/runtime/rivet/model/check-job-reservation.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
   packages/runtime/core/model/check-bindle-queue-host.mts
   packages/runtime/core/model/check-bindle-kv-grants.mts
   packages/runtime/core/model/check-bindle-kv-scope.mts

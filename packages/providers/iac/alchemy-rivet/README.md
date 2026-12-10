@@ -676,6 +676,20 @@ the topic bus actor is still part of this composition and must be included in
 host attestation and pricing even when no topic is declared. Its scope and
 metadata authorities must remain valid for application startup.
 
+## Rivet job submissions
+
+`createRivetJobMapper` maps a HoBo job declaration to an Alchemy
+`Rivet.DurableObject` using a verified actor and source. The mapper supports
+`submit`; it does not report job completion or bind standalone clients to an
+application. `createRivetHttpJobApplication` and `createRivetHttpJobMappers`
+bind a job to a verified HTTP actor and its declared dependency.
+
+A submission with an unknown outcome may have been accepted. Reconcile the
+receipt before retrying. Native delivery may execute a handler more than once,
+so the handler must tolerate repeated execution. A supplied pricing model must
+cover the actor, execution, and storage; individual job submissions do not run
+budget admission.
+
 ## Rivet mappings, actor runtimes and hosts
 
 This package owns the Alchemy Rivet mappers (`@hobo/iac-alchemy-rivet/mappers`, `/namespace`, `/queue`, `/kv`, `/http-kv`, `/http-queue`, `/multi`, `/standalone`, `/composition`), the actor runtimes (`/runtime`, `/queue/runtime`, `/kv/runtime`) and the Rivet hosts for the CD, CI and identity Alchemy Domain models (`/host/cd`, `/host/ci`, `/host/identity`). The provider-neutral in-memory, HTTP and SQLite hosts remain in `@hobo/iac-alchemy/host/*`. The bounded TLA+ models referenced below live in `@hobo/iac-alchemy`.

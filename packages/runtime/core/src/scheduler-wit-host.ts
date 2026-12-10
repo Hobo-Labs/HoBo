@@ -7,6 +7,7 @@ import {
 } from "@hobo/core";
 import type * as Wit from "@hobo/runtime-wit/scheduler";
 import { isJsonBigInt } from "./json.js";
+import { synchronousResult } from "./synchronous-result.js";
 
 export interface SchedulerWitHost {
 	readonly every: typeof Wit.every;
@@ -37,7 +38,7 @@ export function createSchedulerWitHost(
 	let revoked = false;
 	const permitted = (id: string): boolean => {
 		try {
-			return !revoked && verify(id) === true;
+			return !revoked && synchronousResult(verify(id)) === true;
 		} catch {
 			return false;
 		}
