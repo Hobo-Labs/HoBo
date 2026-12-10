@@ -1,37 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
+import { CATALOG_ROWS } from "../../../../core/bindles/src/types.js";
 import { describeCloudflarePrimitiveSupport } from "../src/cloudflare.js";
 import { cloudflareNativeR2BindleMappers } from "../src/cloudflare-native-r2.js";
 
 it("only advertises Cloudflare mapper paths that the package exports", () => {
-	const factories = [
-		"api",
-		"web",
-		"service",
-		"kv",
-		"bucket",
-		"queue",
-		"topic",
-		"secret",
-		"data",
-		"schedule",
-		"project",
-		"websocket",
-		"job",
-		"external",
-		"container",
-		"wasm-component",
-		"flag",
-		"auth",
-		"crypto",
-		"notify",
-		"guardrail",
-		"ui",
-		"experiment",
-		"rollout",
-	];
-	const report = describeCloudflarePrimitiveSupport(
-		factories.map((factory) => ({ factory, allowVerbs: [] })),
+	const report = describeCloudflarePrimitiveSupport(CATALOG_ROWS);
+	expect(report.map(({ kind }) => kind)).toEqual(
+		CATALOG_ROWS.map(({ factory }) => factory),
 	);
 	const manifest = JSON.parse(
 		readFileSync(new URL("../package.json", import.meta.url), "utf8"),
