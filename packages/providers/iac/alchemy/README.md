@@ -280,6 +280,16 @@ properties, attributes and other nonidentity values may still be shared by
 reference. The host must fence those values, the plan and its capabilities
 against concurrent mutation throughout the operation.
 
+`assessBindingFinancialInventory` checks that each observed binding has one
+verified financial-coverage declaration. A binding can be covered by its owner
+or represented by a separate pricing subject. `coverage-complete` means only
+that the declarations match; it does not mean the subjects are priced or that a
+budget was evaluated. This helper does not add subjects to an Alchemy provider
+plan or change routing. Hosts must not treat its result as financial admission.
+The `BindingFinancialCoverage` model uses two binding identities and abstracts
+host verification and quote availability; it does not prove the TypeScript or
+the host's pricing claims.
+
 For example, a host can supply its own pricing terms for a Rivet resource.
 The `host` values below are application-supplied configuration and verified
 authorities, not services created by the adapter:

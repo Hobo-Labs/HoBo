@@ -16,6 +16,7 @@ models=(
   packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
   packages/providers/iac/alchemy/model/check-existing-external.mts
   packages/providers/iac/alchemy/model/check-external-composition.mts
+  packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
   packages/providers/iac/alchemy/model/check-external-check-capacity.mts
   packages/providers/iac/alchemy/model/check-external-admission.mts
   scripts/checks/durable-topic-model.ts

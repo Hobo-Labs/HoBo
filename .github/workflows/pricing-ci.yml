@@ -172,6 +172,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-composition.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
