@@ -97,15 +97,11 @@ way against the merge-group base; with no base, or when the selection fails, all
 four shards run every test. The lane recomputes the list and
 passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
 `--files-from`. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
-only here: any changed file matching the `release-contract` lane's `paths` selects all
-of them, and the `release-contract` lane keeps only the live OCI image contract
-against the images it builds.
-
-The release-contract shards build the selected product images from their
-release runtime or carrier base and run the live candidate contracts. The CI
-worker image has its own lane. Building it again in the release-contract
-checkout consumed disk needed by the candidate builds in run 48409372004.
-The 12 GiB disk guard still applies on self-hosted workers.
+in the affected scripts lane. The integration release contract also checks changed
+shell syntax and the scoped npm manifest. Docker runs when the release train
+builds the layouts it will publish. Each candidate must pass inspection before
+handoff. `release-oci-live` gives developers the same inspection for a local
+candidate build. The 12 GiB disk guard applies on self-hosted workers.
 
 The changed-file Oxlint check batches up to 2,000 misses per process. For the
 34 changed sources in that run it starts one single-threaded Oxlint process
@@ -113,6 +109,20 @@ and loads the JS plugins once. The full-repository lint keeps its parallel
 shards and both entry points enforce the same anti-slop rules.
 
 ## Promotion stages
+
+| Environment or decision | Automatic work | Separate cadence or manual work |
+| --- | --- | --- |
+| Integration on a ready PR or merge group | Fabric plans affected workspace, script, CLI behavior, dependency, consumer, trust, action and secret checks. The aggregate reporter preserves the required contexts. A failed validation can trigger the recovery probe. | Developer bootstraps, CI parity, formal models, mutation sweeps and forced cold Pages builds run on request. |
+| Integrated main | Fabric checks the push, Actions lock verifies changed action pins, pricing and fleet integration check their affected paths. The dependency-image publisher and store prewarm maintain CI inputs. | Pricing and provider emulator jobs ignore edits confined to proof models, checker drivers or the scorecard. Product source, CUE contracts and mixed diffs retain product validation. |
+| Release candidate and stable | The HoBo train qualifies the daily revision or authorized release, inspects image layouts, publishes digests, attests and promotes. Pages checks WIT inputs and the site at rollout. Pricing packs, installs and verifies its tagged tarball. The ts-autocode release checks its npm contents. | Integrating a pinned ts-autocode dependency checks the consumer surface. Pricing packaging, live OCI and the full CLI pnpm-deploy rehearsal are available on demand. The release CLI bundles its SDK overlay. Integration exercises the tarball overlay and verifies a consumer import. |
+| Operations and evidence | CI health and fleet probes, queue recovery, PR supersession, the provider ledger, scheduled examples and nightly fuzzing follow their own triggers. | App credentials, hosting and Vercel evidence, fleet scorecards and runner acceptance have manual entries. Reusable lane and relay workflows run on their caller's event. |
+
+The Rivet topic claim's protobuf records strings. Its package-local CUE definition
+restricts topic kinds, digest syntax and actor identity. These checks apply at
+validation. Alchemy also checks registry identity and the source fence against
+the current binding. A copied binding, revoked authority or stale digest is a
+reachable external input and belongs in the boundary tests. Within a validated
+state, enumerate the alternatives its type and contract admit.
 
 Changes to the pricing README and the AWS Yard budget emulator test reach the
 changed test and workspace tests or configurations that read those files.

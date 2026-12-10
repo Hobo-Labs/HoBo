@@ -145,7 +145,7 @@ const LONG_LANE_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"release-contract",
+		"release-oci-live",
 		{
 			minutes: 40,
 			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",

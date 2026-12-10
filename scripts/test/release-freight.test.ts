@@ -18,6 +18,7 @@ import {
 import { loadLanes } from "../ci/ci-lanes.mts";
 import { RELEASE_CONTRACT_TESTS } from "../ci/scripts-test-selection.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
+import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import { loadReleasePathFilters } from "../lib/release-path-filters.mts";
 import {
 	announceVerdict,
@@ -1254,6 +1255,59 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		if (!found) throw new Error(`missing lane ${id}`);
 		return found;
 	};
+	it("checks every manifest image at the release revision before publication", () => {
+		const matrixJob = job("release-oci-build-tag");
+		const matrix = /image_id: \[([^\]]+)\]/u
+			.exec(matrixJob)?.[1]
+			?.split(", ")
+			.map((id) => id.trim());
+		expect(matrix).toBeDefined();
+		expect([...(matrix ?? []), "hobo-cli", "hobo-mcp"].sort()).toEqual(
+			loadReleaseOciManifest(repoRoot)
+				.images.map(({ id }) => id)
+				.sort(),
+		);
+		for (const [producer, inspect, id] of [
+			[
+				"release-oci-build-tag",
+				"pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts",
+				"${{ matrix.image_id }}",
+			],
+			[
+				"release-oci-build-cli",
+				"pnpm exec vitest run scripts/test/release-oci-image-contract.test.ts",
+				"hobo-cli",
+			],
+			[
+				"release-oci-build-mcp",
+				"verify-release-oci-image.mts hobo-mcp",
+				"hobo-mcp",
+			],
+		] as const) {
+			const block = job(producer);
+			expect(block).toContain(
+				"HOBO_RELEASE_REVISION: ${{ env.HOBO_RELEASE_CHECKOUT_REF }}",
+			);
+			if (id !== "hobo-mcp")
+				expect(block).toContain(
+					`HOBO_RELEASE_OCI_CONTRACT=live HOBO_RELEASE_OCI_IMAGE_ID=${id}`,
+				);
+			before(
+				block,
+				`build-release-oci-image.mts ${id} --keep-candidate`,
+				inspect,
+			);
+			before(block, inspect, `release-oci-handoff.mts ${id}`);
+			before(
+				block,
+				`release-oci-handoff.mts ${id}`,
+				"Upload verified OCI layout",
+			);
+			expect(relayed("release-publish")).toContain(
+				`needs.${producer}.result == 'success'`,
+			);
+		}
+	});
 	it("offers the offline realize proof on demand without a publication dependency", () => {
 		const contract = laneScript("release-contract");
 		expect(contract).not.toContain("release-freight-realize.test.ts");
@@ -1271,12 +1325,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 	it("leaves the static contract tests to the scripts lane, which owns them", () => {
 		const script = laneScript("release-contract");
 		for (const test of RELEASE_CONTRACT_TESTS)
-			expect(
-				script.replace(
-					/HOBO_RELEASE_OCI_CONTRACT=live [^\n]*\\\n\s*pnpm exec vitest run scripts\/test\/release-oci-image-contract\.test\.ts/u,
-					"",
-				),
-			).not.toContain(test);
+			expect(script).not.toContain(test);
 		expect(script).not.toContain("pnpm exec turbo run build");
 	});
 

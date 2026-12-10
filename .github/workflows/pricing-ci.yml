@@ -37,13 +37,10 @@ on:
       - "packages/data/events/test/pricing-upcaster-gate.test.ts"
       - "packages/data/events/corpus/golden-replay-baseline.json"
       - "packages/economics/dispatcher/**"
-      - "scripts/checks/iac-models.ts"
-      - "scripts/checks/durable-topic-model.ts"
-      - "scripts/lib/model-check.mts"
-      - "scripts/test/model-check.test.ts"
-      - "scripts/test/pricing-workflow-model-trigger.test.ts"
-      - "docs/reference/provider-pricing-scorecard.md"
       - ".github/workflows/pricing-ci.yml"
+      - "!packages/**/model/*.tla"
+      - "!packages/**/model/*.cfg"
+      - "!packages/**/model/check-*.mts"
   workflow_dispatch:
 
 permissions:
@@ -181,6 +178,8 @@ jobs:
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-deadlines.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-native-kv.test.ts
       - name: Exercise scoped Cloudflare storage components in workerd
         run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts
+      - name: Exercise Cloudflare D1 queue mapping in workerd
+        run: pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-plan.test.ts packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-queue-component.test.ts
 
   relay-pricing-models:
     if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -209,6 +208,7 @@ jobs:
       - name: Check models
         run: |
           node --experimental-strip-types scripts/checks/iac-models.ts
+          node --experimental-strip-types packages/core/control-plane/model/check-catalog-routing-disclosure.mts
           node --experimental-strip-types packages/economics/broker/model/check-catalog-pricing.mts
           node --experimental-strip-types packages/economics/broker/model/check-quoted-catalog.mts
           node --experimental-strip-types packages/economics/broker/model/check-yard-unpriced-quote.mts
@@ -217,6 +217,7 @@ jobs:
           node --experimental-strip-types packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-composition.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
@@ -224,6 +225,9 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
+          node --experimental-strip-types packages/runtime/core/model/check-scheduler-outcome.mts
+          node --experimental-strip-types packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+          node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-queue-host.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-scope.mts

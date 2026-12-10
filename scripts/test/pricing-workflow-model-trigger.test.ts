@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { matchesGlob } from "node:path";
 import { it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
+import { matchesAny } from "../ci/ci-lanes.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 type PullRequestLane = Readonly<{
@@ -50,10 +50,22 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	assert.deepEqual(asList(push.branches), ["main"]);
 	const pushPatterns = asList(push.paths)?.map(asText);
 	assert.ok(pushPatterns?.every((pattern) => pattern !== undefined));
-	for (const patterns of [
+	const manualModels = pricingLane("pricing-models").paths;
+	const productPatterns = [
 		pushPatterns as string[],
-		...pricingLanes.map((lane) => [...lane.paths]),
-	]) {
+		pricingLane("pricing-gate").paths,
+		pricingLane("aws-emulator").paths,
+	];
+	const isProofInput = (path: string) =>
+		/\/model\/(?:[^/]+\.(?:cfg|tla)|check-[^/]+\.mts)$/u.test(path) ||
+		[
+			"scripts/checks/iac-models.ts",
+			"scripts/checks/durable-topic-model.ts",
+			"scripts/lib/model-check.mts",
+			"scripts/test/model-check.test.ts",
+			"scripts/test/pricing-workflow-model-trigger.test.ts",
+		].includes(path);
+	for (const patterns of [manualModels, ...productPatterns]) {
 		for (const path of [
 			"packages/economics/pricing/model/IacDestroyPricing.tla",
 			"packages/economics/pricing/model/IacFixedPricing.tla",
@@ -86,6 +98,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/economics/broker/src/iac-target.ts",
 			"packages/economics/backend-routing/src/index.ts",
 			"packages/core/control-plane/model/IacTransitions.tla",
+			"packages/core/control-plane/model/CatalogRoutingDisclosure.tla",
+			"packages/core/control-plane/model/CatalogRoutingDisclosure.cfg",
+			"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 			"packages/core/control-plane/src/orchestrator/recovery.ts",
 			"packages/core/kernel/model/JobSubmission.tla",
 			"packages/core/kernel/model/JobSubmission.cfg",
@@ -94,6 +109,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/core/kernel/src/ports/durable-messaging.ts",
 			"packages/core/kernel/test/durable-messaging-model.test.ts",
 			"packages/runtime/core/src/durable-messaging-host.ts",
+			"packages/runtime/core/model/SchedulerOutcome.tla",
+			"packages/runtime/core/model/SchedulerOutcome.cfg",
+			"packages/runtime/core/model/check-scheduler-outcome.mts",
+			"packages/providers/runtime/rivet/model/SchedulerReservation.tla",
+			"packages/providers/runtime/rivet/model/SchedulerReservation.cfg",
+			"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
+			"packages/providers/iac/alchemy-rivet/model/BindleSchedulerMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/BindleSchedulerMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
 			"packages/runtime/core/test/durable-messaging-async-component.test.ts",
 			"packages/providers/runtime/rivet/src/distributed-journal.ts",
 			"packages/providers/runtime/rivet/test/distributed-journal.test.ts",
@@ -199,6 +223,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/check-http-ui-mapping.mts",
 			"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1Queue.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1Queue.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
 			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
 			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
 			"packages/providers/iac/alchemy/model/check-existing-external.mts",
@@ -319,11 +346,13 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"scripts/test/model-check.test.ts",
 			"scripts/test/pricing-workflow-model-trigger.test.ts",
 			".github/workflows/pricing-ci.yml",
-		])
-			assert.ok(
-				patterns.some((pattern) => matchesGlob(path, pattern)),
+		]) {
+			assert.equal(
+				matchesAny(path, patterns),
+				patterns === manualModels || !isProofInput(path),
 				path,
 			);
+		}
 	}
 	const jobs = asObject(workflow.jobs);
 	assert.equal(jobs?.route, undefined);
@@ -432,6 +461,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"cloudflare-r2-wit.test.ts",
 		"cloudflare-r2-workerd.test.ts",
 		"cloudflare-storage-component-workerd.test.ts",
+		"cloudflare-d1-queue.test.ts",
+		"cloudflare-d1-queue-plan.test.ts",
+		"cloudflare-d1-queue-component.test.ts",
 	]) {
 		const index =
 			simulatorSteps?.findIndex((step) =>
@@ -465,6 +497,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	for (const checker of [
 		"scripts/test/model-check.test.ts",
 		"scripts/checks/iac-models.ts",
+		"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 		"packages/economics/broker/model/check-catalog-pricing.mts",
 		"packages/economics/broker/model/check-quoted-catalog.mts",
 		"packages/economics/broker/model/check-yard-unpriced-quote.mts",
@@ -473,6 +506,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
+		"packages/runtime/core/model/check-scheduler-outcome.mts",
+		"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
 		"packages/runtime/core/model/check-bindle-kv-scope.mts",
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
@@ -516,6 +552,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts",
 		"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 		"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",
 		"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
 		"packages/providers/iac/alchemy/model/check-aws-graph-capture.mts",
@@ -598,6 +635,12 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	assert.equal(models.needs.java, false);
 	assert.equal(models.needs.install, true);
 	assert.ok(!models.script.includes("tla2tools"));
+	assert.equal(
+		models.script.split(
+			"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
+		).length - 1,
+		1,
+	);
 	assert.equal(emulator.needs.docker, true);
 	assert.equal(emulator.needs.install, true);
 	const emulatorCommands = laneCommands(emulator.script);
@@ -663,10 +706,7 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"pnpm-workspace.yaml",
 			"test/iac-alchemy-core-boundary.test.ts",
 		])
-			assert.ok(
-				patterns.some((pattern) => matchesGlob(path, pattern)),
-				path,
-			);
+			assert.ok(matchesAny(path, patterns), path);
 	}
 	const jobs = asObject(workflow.jobs);
 	const steps = asList(asObject(jobs?.["pricing-gate"])?.steps);

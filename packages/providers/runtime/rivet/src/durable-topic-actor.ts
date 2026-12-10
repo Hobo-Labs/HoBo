@@ -50,7 +50,10 @@ type TopicClaim = Readonly<
 		readonly headers: Headers;
 	}
 >;
-export interface RivetDurableTopicBinding {
+declare class RegisteredTopicBinding {
+	private readonly registeredTopicBinding: never;
+}
+interface TopicActorFields {
 	readonly actorName: string;
 	readonly semanticDigest: string;
 	readonly actor: AnyActorDefinition;
@@ -58,18 +61,17 @@ export interface RivetDurableTopicBinding {
 		context: RivetDurableTopicContext,
 		request: Request,
 	) => Promise<Response>;
+}
+export interface RivetDurableTopicBinding
+	extends RegisteredTopicBinding,
+		TopicActorFields {
 	readonly limits: typeof RIVET_DURABLE_TOPIC_LOG_LIMITS;
 	readonly capabilities: typeof RIVET_DURABLE_TOPIC_LOG_CAPABILITIES;
 }
-export interface RivetDurableTopicBusBinding {
-	readonly actorName: string;
-	readonly semanticDigest: string;
+export interface RivetDurableTopicBusBinding
+	extends RegisteredTopicBinding,
+		TopicActorFields {
 	readonly declaredTopics: readonly string[];
-	readonly actor: AnyActorDefinition;
-	readonly handle: (
-		context: RivetDurableTopicContext,
-		request: Request,
-	) => Promise<Response>;
 	readonly limits: typeof RIVET_DURABLE_TOPIC_BUS_LIMITS;
 	readonly capabilities: typeof RIVET_DURABLE_TOPIC_BUS_CAPABILITIES;
 }
@@ -663,7 +665,7 @@ function buildTopicActor(
 		binding,
 		Object.freeze({ database, semanticDigest, mode }),
 	);
-	return binding;
+	return binding as typeof binding & RegisteredTopicBinding;
 }
 export function createRivetDurableTopicActor(
 	options: RivetDurableTopicOptions,
@@ -675,31 +677,29 @@ export function createRivetDurableTopicBusActor(
 ): RivetDurableTopicBusBinding {
 	return buildTopicActor(options, "bus");
 }
-export function isRivetDurableTopicBinding(
-	binding: RivetDurableTopicBinding,
+function isRegisteredTopicBinding(
+	binding: unknown,
+	mode: "log" | "bus",
 ): boolean {
+	if (typeof binding !== "object" || binding === null) return false;
 	const identity = readPrivate(registered, binding);
+	if (identity?.mode !== mode) return false;
+	const fields = binding as TopicActorFields;
 	return (
-		identity !== undefined &&
-		identity.mode === "log" &&
-		binding.semanticDigest === identity.semanticDigest &&
-		isStaticActorDefinition(binding.actor) &&
-		"db" in binding.actor.config &&
-		binding.actor.config.db === identity.database &&
-		binding.actor.config.onRequest === binding.handle
+		fields.semanticDigest === identity.semanticDigest &&
+		isStaticActorDefinition(fields.actor) &&
+		"db" in fields.actor.config &&
+		fields.actor.config.db === identity.database &&
+		fields.actor.config.onRequest === fields.handle
 	);
 }
+export function isRivetDurableTopicBinding(
+	binding: unknown,
+): binding is RivetDurableTopicBinding {
+	return isRegisteredTopicBinding(binding, "log");
+}
 export function isRivetDurableTopicBusBinding(
-	binding: RivetDurableTopicBusBinding,
-): boolean {
-	const identity = readPrivate(registered, binding);
-	return (
-		identity !== undefined &&
-		identity.mode === "bus" &&
-		binding.semanticDigest === identity.semanticDigest &&
-		isStaticActorDefinition(binding.actor) &&
-		"db" in binding.actor.config &&
-		binding.actor.config.db === identity.database &&
-		binding.actor.config.onRequest === binding.handle
-	);
+	binding: unknown,
+): binding is RivetDurableTopicBusBinding {
+	return isRegisteredTopicBinding(binding, "bus");
 }
