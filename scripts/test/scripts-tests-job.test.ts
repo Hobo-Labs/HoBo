@@ -318,7 +318,7 @@ describe("the scripts lane is a pull-request gate", () => {
 
 	it("builds each scripts-test shard's import roots and the affected-lanes union", () => {
 		const build = laneScript.slice(
-			laneScript.indexOf("node scripts/ci/scripts-test-imports.mts"),
+			laneScript.indexOf("scripts/ci/scripts-test-imports.mts"),
 			laneScript.indexOf("if command -v mise"),
 		);
 		assert.match(build, /timeout 25m pnpm exec turbo run build\b/u);
