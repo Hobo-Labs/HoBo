@@ -39,7 +39,7 @@ export function cloudflareD1DurableQueueMapper<
 		annotations: ["cloudflare:d1-durable-queue"],
 		bindsEntrypoint: false,
 		limitations: [
-			"A dedicated D1 database stores the bounded queue journal; application binding and authorization must be supplied by the host.",
+			"A dedicated D1 database stores the bounded queue journal; a Worker binding requires an explicit host to verify the database and authorize operations.",
 			"The host must reconcile unknown operations and compact the bounded journal. Supplied pricing must cover D1 storage and requests; queue calls do not perform budget admission.",
 		],
 		validate(input) {

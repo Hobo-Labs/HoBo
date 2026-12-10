@@ -24,11 +24,19 @@ import {
 	runCliSdkBundleSync,
 	SDK_PACKAGES,
 	sdkPackageWorkerLimit,
+	sdkReleaseVersion,
 	stageSdkArtifactsDir,
 	verifyStagedSdkArtifacts,
 } from "../release/stage-sdk-artifacts.mts";
 
 describe("stage-sdk-artifacts", () => {
+	it("uses an installable npm version for local stages and preserves release versions", () => {
+		expect(sdkReleaseVersion({})).toBe("0.0.0-dev");
+		expect(sdkReleaseVersion({ HOBO_RELEASE_VERSION: "pr-123" })).toBe(
+			"0.0.0-pr.123",
+		);
+		expect(sdkReleaseVersion({ HOBO_RELEASE_SEMVER: "1.2.3" })).toBe("1.2.3");
+	});
 	it("packs starter gitignore templates", { timeout: 60_000 }, () => {
 		const cache = mkdtempSync(join(tmpdir(), "hobo-patterns-pack-cache-"));
 		try {
