@@ -55,6 +55,12 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 try {
 	check("TopicBusPartitions", model, config);
 	check(
+		"TopicBusPartitionsDeadLetterMutation",
+		mutate(String.raw`/\ Group(t) = Group(d)`, String.raw`/\ TRUE`),
+		config,
+		"NoCrossDeadLetter",
+	);
+	check(
 		"TopicBusPartitionsMutation",
 		mutate(
 			"routes' = [routes EXCEPT ![t] = Group(t)]",
@@ -74,6 +80,12 @@ try {
 		model,
 		`${config}\nINVARIANT NeverComplete\n`,
 		"NeverComplete",
+	);
+	check(
+		"TopicBusPartitionsSubscriptionWitness",
+		model,
+		`${config}\nINVARIANT NeverSubscribed\n`,
+		"NeverSubscribed",
 	);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });

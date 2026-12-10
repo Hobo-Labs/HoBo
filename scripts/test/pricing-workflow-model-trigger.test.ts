@@ -249,6 +249,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/TopicBusPartitions.tla",
 			"packages/providers/iac/alchemy/model/TopicBusPartitions.cfg",
 			"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
+			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.tla",
+			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
 			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
 			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
 			"packages/providers/iac/alchemy/model/check-existing-external.mts",
@@ -551,6 +554,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
 		"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",
 		"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
 		"packages/providers/iac/alchemy/model/check-aws-graph-capture.mts",
@@ -795,6 +799,10 @@ it("selects independent AWS and Cloudflare suites on the same inputs locally and
 			"cloudflare-d1-topic-component.test.ts",
 			"cloudflare-static-schedule.test.ts",
 			"cloudflare-static-schedule-plan.test.ts",
+			"cloudflare-d1-composed-plan.test.ts",
+			"cloudflare-r2-queue-composition.test.ts",
+			"cloudflare-r2-queue-financial.test.ts",
+			"cloudflare-http-workerd-compat.test.ts",
 		].sort(),
 	);
 });
