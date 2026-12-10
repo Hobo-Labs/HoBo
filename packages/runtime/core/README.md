@@ -782,6 +782,16 @@ settle an earlier uncertain attempt with the same operation identity. The finite
 uncertain dispatch; it abstracts validation and provider
 behavior. The host does not itself implement or map a cloud queue.
 
+`createSchedulerWitHost` accepts identified interval and cron registrations.
+Cron requests use a bounded five-field ASCII expression; the selected provider
+validates the expression's semantics. A provider without cron support returns
+`unsupported`. A timeout or an unverified response after dispatch returns
+`unknown` with the schedule identity, and occupied capacity remains held until
+the provider operation settles. The finite `SchedulerOutcome` model covers
+interval and expression outcomes, including grant withdrawal between the first
+check and dispatch. It assumes the operation timer is available; timer setup and
+timeout failures are covered separately by `MessagingOperationTimer`.
+
 `createBindleQueueWitHost` in `@hobo/runtime-core/bindle-queue-host` binds the
 named queues used by one application in a captured Bindle graph. Each queue
 requires a distinct supplied port, limits and a bounded host configuration. The
