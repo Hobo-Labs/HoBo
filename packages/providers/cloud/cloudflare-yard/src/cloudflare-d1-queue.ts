@@ -8,8 +8,10 @@ import {
 	type BindleQueueGraph,
 	compileBindleQueueGrants,
 	createBindleQueueWitHost,
+	createBindleRemoteQueueWitHost,
 } from "@hobo/runtime-core/bindle-queue-host";
 import { createSqliteAtomicQueueStore } from "@hobo/runtime-core/sqlite-atomic-queue-store";
+import type { CloudflareWorkerQueueHost } from "./cloudflare-runtime.js";
 
 export interface CloudflareD1QueueDatabase {
 	prepare(query: string): {
@@ -50,6 +52,97 @@ export function createCloudflareD1QueueStore(options: {
 export interface CloudflareD1QueueClaim extends BindleQueueClaim {
 	readonly database: CloudflareD1QueueDatabase;
 	readonly queueKey: string;
+}
+
+export function createCloudflareD1QueueWorkerHost(options: {
+	readonly queueKey: (input: {
+		readonly bindleName: string;
+		readonly resourceName: string;
+	}) => string;
+	readonly limits: DurableQueueLimits;
+	readonly maxInFlight: number;
+	readonly timeoutMs: number;
+	readonly now: () => number;
+	readonly verify: (
+		claim: CloudflareD1QueueClaim,
+	) => boolean | Promise<boolean>;
+}): CloudflareWorkerQueueHost {
+	const shared = new Map<
+		string,
+		{
+			readonly database: CloudflareD1QueueDatabase;
+			readonly allow: string;
+			readonly scope: ReturnType<typeof createCloudflareD1QueueScope>;
+		}
+	>();
+	const host: CloudflareWorkerQueueHost = {
+		createQueueScope(input) {
+			const { bindleName, applicationName, resourceName, allow, database } =
+				input;
+			const key = JSON.stringify([bindleName, applicationName, resourceName]);
+			const allowKey = JSON.stringify(allow);
+			const graph: BindleQueueGraph = {
+				bindleName,
+				applicationName,
+				resources: {
+					[applicationName]: {
+						name: applicationName,
+						kind: "application",
+						declaredAllow: [],
+						dependsOn: ["queue"],
+					},
+					[resourceName]: {
+						name: resourceName,
+						kind: "queue",
+						declaredAllow: allow,
+						dependsOn: [],
+					},
+				},
+				edges: [{ from: applicationName, to: resourceName }],
+			};
+			let entry = shared.get(key);
+			if (entry && (entry.database !== database || entry.allow !== allowKey))
+				throw new Error("cloudflare_d1_queue.binding_changed");
+			if (!entry) {
+				if (shared.size >= 256)
+					throw new Error("cloudflare_d1_queue.host_capacity");
+				entry = {
+					database,
+					allow: allowKey,
+					scope: createCloudflareD1QueueScope({
+						graph,
+						resourceName,
+						database,
+						queueKey: options.queueKey({ bindleName, resourceName }),
+						limits: options.limits,
+						maxInFlight: options.maxInFlight,
+						timeoutMs: options.timeoutMs,
+						now: options.now,
+						verify: options.verify,
+					}),
+				};
+				shared.set(key, entry);
+			}
+			const request = createBindleRemoteQueueWitHost(
+				graph,
+				[
+					{
+						resourceName,
+						port: entry.scope.queue,
+						limits: options.limits,
+						maxInFlight: options.maxInFlight,
+						timeoutMs: options.timeoutMs,
+					},
+				],
+				{ now: options.now, verify: () => input.current() },
+			);
+			return Object.freeze({
+				queue: request.queue(resourceName),
+				revoke: request.revoke,
+			});
+		},
+	};
+	return Object.freeze(host);
 }
 
 export function createCloudflareD1QueueScope(options: {
