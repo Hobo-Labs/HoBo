@@ -246,12 +246,19 @@ describe("Cloudflare Flagship infrastructure mapping", () => {
 	});
 
 	it("constructs Alchemy's actual app and boolean flag, capturing the settings", async () => {
-		const config = { ...settings };
+		const rule = {
+			priority: 2,
+			attribute: "region",
+			equals: "west",
+			value: true,
+		};
+		const config = { ...settings, rules: [rule] };
 		const mappers = cloudflareBindleMappers({
 			workerModules: {},
 			flagshipFlags: [config],
 		});
 		config.defaultValue = true;
+		rule.value = false;
 		const mapping = mapBindleToAlchemy(bindle(), mappers, options);
 		const result = await Effect.runPromise(
 			Effect.provide(mapping, providers()).pipe(
@@ -277,8 +284,51 @@ describe("Cloudflare Flagship infrastructure mapping", () => {
 				enabled: true,
 				defaultVariation: "disabled",
 				variations: { disabled: false, enabled: true },
+				rules: [
+					{
+						priority: 2,
+						conditions: [
+							{ attribute: "region", operator: "equals", value: "west" },
+						],
+						serveVariation: "enabled",
+					},
+				],
 			},
 		});
+	});
+
+	it("rejects ambiguous, malformed and unbounded targeting rules", () => {
+		const rule = {
+			priority: 1,
+			attribute: "region",
+			equals: "west",
+			value: true,
+		};
+		const sparse = [rule];
+		sparse.length = 2;
+		const accessor = { ...rule };
+		Object.defineProperty(accessor, "equals", {
+			enumerable: true,
+			get() {
+				throw new Error("getter invoked");
+			},
+		});
+		for (const rules of [
+			[rule, { ...rule, value: false }],
+			[{ ...rule, attribute: "region.path" }],
+			[{ ...rule, priority: 1000 }],
+			[{ ...rule, equals: "x".repeat(257) }],
+			Array.from({ length: 33 }, (_, priority) => ({ ...rule, priority })),
+			sparse,
+			[accessor],
+		]) {
+			expect(() =>
+				cloudflareBindleMappers({
+					workerModules: {},
+					flagshipFlags: [{ ...settings, rules }],
+				}),
+			).toThrow("FLAGSHIP_CONFIG_INVALID");
+		}
 	});
 
 	it("includes both Flagship resources in preview and the pricing inventory", async () => {

@@ -54,6 +54,20 @@ it("reconciles mapped Flagship resources and routes evaluations through Alchemy'
 							resourceName: "checkout",
 							enabled: true,
 							defaultValue: true,
+							rules: [
+								{
+									priority: 10,
+									attribute: "region",
+									equals: "west",
+									value: true,
+								},
+								{
+									priority: 1,
+									attribute: "region",
+									equals: "west",
+									value: false,
+								},
+							],
 						},
 					],
 					sourceFence: {
@@ -185,15 +199,48 @@ it("reconciles mapped Flagship resources and routes evaluations through Alchemy'
 							}),
 						],
 					});
-					const request = () =>
-						fetch(url).then(async (response) => {
+					const request = (region: string) =>
+						fetch(new URL(`?region=${region}`, url)).then(async (response) => {
 							const body = await response.json();
 							expect(response.status).toBe(200);
 							return body;
 						});
-					expect(yield* Effect.promise(request)).toEqual({
+					expect(yield* Effect.promise(() => request("west"))).toEqual({
 						tag: "evaluated",
-						val: { value: true, variant: "enabled", reason: "STATIC" },
+						val: {
+							value: false,
+							variant: "disabled",
+							reason: "TARGETING_MATCH",
+						},
+					});
+					expect(yield* Effect.promise(() => request("east"))).toEqual({
+						tag: "evaluated",
+						val: { value: true, variant: "enabled", reason: "DEFAULT" },
+					});
+					const disabledProps = { ...props, enabled: false };
+					const disabledOutput = yield* Effect.promise(() =>
+						run(
+							Effect.gen(function* () {
+								const provider = yield* Provider.Provider<Flag>(Flag.Type);
+								return yield* provider.reconcile({
+									id: flag.LogicalId,
+									fqn: flag.FQN,
+									instanceId: context(flag).instanceId,
+									session: noopSession,
+									bindings: [],
+									news: disabledProps,
+									olds: props,
+									output: flagOutput,
+								});
+							}).pipe(
+								Effect.provide(FlagProviderLocal()),
+								Effect.provideService(ResourceContext, context(flag)),
+							) as Effect.Effect<Flag["Attributes"], unknown, never>,
+						),
+					);
+					expect(yield* Effect.promise(() => request("west"))).toEqual({
+						tag: "evaluated",
+						val: { value: true, variant: "enabled", reason: "DISABLED" },
 					});
 					yield* Effect.promise(() =>
 						run(
@@ -205,8 +252,8 @@ it("reconciles mapped Flagship resources and routes evaluations through Alchemy'
 									instanceId: context(flag).instanceId,
 									session: noopSession,
 									bindings: [],
-									olds: props,
-									output: flagOutput,
+									olds: disabledProps,
+									output: disabledOutput,
 								});
 							}).pipe(
 								Effect.provide(FlagProviderLocal()),
@@ -214,7 +261,7 @@ it("reconciles mapped Flagship resources and routes evaluations through Alchemy'
 							) as Effect.Effect<void, unknown, never>,
 						),
 					);
-					expect(yield* Effect.promise(request)).toEqual({
+					expect(yield* Effect.promise(() => request("west"))).toEqual({
 						tag: "fallback",
 						val: { value: false, reason: "ERROR", errorCode: "FLAG_NOT_FOUND" },
 					});

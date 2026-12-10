@@ -196,6 +196,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-bindle-schedule-grants.mts
           node --experimental-strip-types packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
           node --experimental-strip-types packages/providers/runtime/rivet/model/check-rivet-calendar-schedule.mts
+          node --experimental-strip-types packages/providers/runtime/rivet/model/check-calendar-schedule.mts
           node --experimental-strip-types packages/providers/runtime/rivet/model/check-job-reservation.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
@@ -203,6 +204,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-scope.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-flag-scope.mts
+          node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-flagship-targeting.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-messaging-scope-startup.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-storage-startup.mts
