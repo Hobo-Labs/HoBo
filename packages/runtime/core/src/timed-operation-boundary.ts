@@ -31,9 +31,12 @@ export function createTimedOperationBoundary(
 			if (start === undefined || !Number.isFinite(start + timeoutMs))
 				return Promise.resolve(uncertain);
 			const deadline = start + timeoutMs;
+			let last = start;
 			const deadlineReached = () => {
 				const current = instant();
-				return current === undefined || current >= deadline;
+				if (current === undefined || current < last) return true;
+				last = current;
+				return current >= deadline;
 			};
 			active++;
 			let expired = false;

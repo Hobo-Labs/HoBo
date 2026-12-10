@@ -105,6 +105,12 @@ try {
 		"WitnessSuccess",
 		"WitnessClockFailure",
 		"WitnessClockFailureAfter",
+		"WitnessClockThrowBefore",
+		"WitnessClockNonfiniteBefore",
+		"WitnessClockBackwardsBefore",
+		"WitnessClockThrowAfter",
+		"WitnessClockNonfiniteAfter",
+		"WitnessClockBackwardsAfter",
 	]) {
 		check(
 			`Scheduler${invariant}`,
