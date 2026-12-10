@@ -23,7 +23,7 @@ Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, m
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
 for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).
 
-172 codes.
+177 codes.
 
 | Code | Returned from |
 | --- | --- |
@@ -37,6 +37,10 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_ADOPT_NOT_FOUND`](#hobo_ci_adopt_not_found) | `apps/cli/src/ci-relay-adopt.ts` |
 | [`HOBO_CI_ADOPT_NOT_READY_IN_BUDGET`](#hobo_ci_adopt_not_ready_in_budget) | `apps/cli/src/ci-relay-adopt.ts` |
 | [`HOBO_CI_ADOPT_ORIGIN_UNSET`](#hobo_ci_adopt_origin_unset) | `apps/cli/src/ci-relay-adopt.ts` |
+| [`HOBO_CI_AGENT37_ALREADY_CONFIGURED`](#hobo_ci_agent37_already_configured) | `apps/cli/src/ci-agent37-connect.ts` |
+| [`HOBO_CI_AGENT37_CREDENTIAL_REQUIRED`](#hobo_ci_agent37_credential_required) | `apps/cli/src/ci-agent37-connect.ts` |
+| [`HOBO_CI_AGENT37_SETTINGS_INVALID`](#hobo_ci_agent37_settings_invalid) | `apps/cli/src/ci-agent37-connect.ts` |
+| [`HOBO_CI_AGENT37_SETTINGS_REQUIRED`](#hobo_ci_agent37_settings_required) | `apps/cli/src/ci-agent37-connect.ts` |
 | [`HOBO_CI_APP_CODE_INVALID`](#hobo_ci_app_code_invalid) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_APP_CONVERSION_UNCERTAIN`](#hobo_ci_app_conversion_uncertain) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_APP_DEPOSIT_FAILED`](#hobo_ci_app_deposit_failed) | `apps/cli/src/ci-app-create.ts` |
@@ -50,7 +54,8 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_APP_TIMEOUT`](#hobo_ci_app_timeout) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_APP_UNVERIFIED`](#hobo_ci_app_unverified) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_AUTH_REQUIRED`](#hobo_ci_auth_required) | `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-runners.ts` |
-| [`HOBO_CI_CONFIG_INVALID`](#hobo_ci_config_invalid) | `apps/cli/src/ci-connect.ts` |
+| [`HOBO_CI_CONFIG_CHANGED`](#hobo_ci_config_changed) | `apps/cli/src/ci-agent37-connect.ts` |
+| [`HOBO_CI_CONFIG_INVALID`](#hobo_ci_config_invalid) | `apps/cli/src/ci-agent37-connect.ts`, `apps/cli/src/ci-connect.ts` |
 | [`HOBO_CI_CONFIG_SERVICE_ERROR`](#hobo_ci_config_service_error) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_CONFIG_SERVICE_UNCONFIGURED`](#hobo_ci_config_service_unconfigured) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_CONNECTION_MODE`](#hobo_ci_connection_mode) | `apps/cli/src/ci-command.ts` |
@@ -337,6 +342,54 @@ Message:
 
 What to do: follow the message.
 
+### HOBO_CI_AGENT37_ALREADY_CONFIGURED
+
+Returned from `apps/cli/src/ci-agent37-connect.ts`.
+
+Message:
+
+```text
+This environment already has an Agent37 pool. Edit the existing pool in the CI configuration.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_AGENT37_CREDENTIAL_REQUIRED
+
+Returned from `apps/cli/src/ci-agent37-connect.ts`.
+
+Message:
+
+```text
+Connect the owner's store through HoBo MCP and capture {AGENT37_API_KEY_REF} privately. Use --dry-run to preview the pool without credentials.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_AGENT37_SETTINGS_INVALID
+
+Returned from `apps/cli/src/ci-agent37-connect.ts`.
+
+Message:
+
+```text
+The proposed Agent37 pool does not satisfy the CI runner policy. Check the region, box type, size and capacity.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_AGENT37_SETTINGS_REQUIRED
+
+Returned from `apps/cli/src/ci-agent37-connect.ts`.
+
+Message:
+
+```text
+Choose valid Agent37 pool settings or pass --pool-settings with a settings JSON file.
+```
+
+What to do: follow the message.
+
 ### HOBO_CI_APP_CODE_INVALID
 
 Returned from `apps/cli/src/ci-app-create.ts`.
@@ -524,11 +577,31 @@ What to do:
 - Call the HoBo MCP tool choose_secret_store for this project directory.
 - Have the owner store the relay account credential in that store under {…}.
 
-### HOBO_CI_CONFIG_INVALID
+### HOBO_CI_CONFIG_CHANGED
 
-Returned from `apps/cli/src/ci-connect.ts`.
+Returned from `apps/cli/src/ci-agent37-connect.ts`.
 
 Message:
+
+```text
+The CI configuration changed during Agent37 setup. Review it and run the command again.
+```
+
+What to do: follow the message.
+
+### HOBO_CI_CONFIG_INVALID
+
+Returned from `apps/cli/src/ci-agent37-connect.ts`, `apps/cli/src/ci-connect.ts`.
+
+Messages:
+
+```text
+Agent37 needs a valid CI project and environment. Run hobo ci enable first or choose an existing environment.
+```
+
+```text
+Agent37 needs an inline providers list in the selected CI environment.
+```
 
 ```text
 The CI config has invalid integrations or JSON. Fix it (references only) before connecting.

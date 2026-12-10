@@ -42,22 +42,22 @@ package data_models
 	transactionRollback?:  bool
 
 	// Features. Ranked and gated, frequently absent.
-	serverVersion?:              string
-	serverVersionMajor?:         int & >=1 & <=999
+	serverVersion?:      string
+	serverVersionMajor?: int & >=1 & <=999
 	isolationLevels?: [...#PostgresIsolationLevel]
-	preparedStatements?:         bool
-	jsonDocuments?:              bool
-	jsonb?:                      bool
+	preparedStatements?: bool
+	jsonDocuments?:      bool
+	jsonb?:              bool
 	migrationToolCompatibility?: [...#PostgresMigrationTool]
-	maxConnections?:             int & >=1
-	pooling?:                    bool
+	maxConnections?: int & >=1
+	pooling?:        bool
 	connectivityTransports?: [...#PostgresConnectivityTransport]
 	extensions?: [...(string & =~"^[a-z_][a-z0-9_-]{0,62}$")]
-	credentialRotation?:  #PostgresCredentialRotationMode
-	logicalReplication?:  bool
-	exportSupported?:     bool
-	importSupported?:     bool
-	maxStorageBytes?:     int & >=1
+	credentialRotation?: #PostgresCredentialRotationMode
+	logicalReplication?: bool
+	exportSupported?:    bool
+	importSupported?:    bool
+	maxStorageBytes?:    int & >=1
 
 	// Cross-field invariants the prose version of this vocabulary implies.
 	//
@@ -66,10 +66,12 @@ package data_models
 	if jsonb != _|_ && jsonb {
 		jsonDocuments: true
 	}
+
 	// Rollback is meaningless without transactions.
 	if transactionRollback != _|_ && transactionRollback {
 		transactions: true
 	}
+
 	// A product that says it cannot export cannot also claim pg_dump works.
 	if exportSupported != _|_ && !exportSupported {
 		migrationToolCompatibility?: [...(#PostgresMigrationTool & !="pg-dump")]

@@ -1,4 +1,3 @@
-
 package provider_opa
 
 #RegoDecisionReason: {

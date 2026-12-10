@@ -62,7 +62,7 @@ export interface Operation {
  *
  * ## `"unavailable"`
  */
-export type RejectionCode = 'invalid-argument' | 'unauthorized' | 'not-found' | 'unsupported' | 'operation-conflict' | 'message-conflict' | 'subscription-conflict' | 'retention-blocked' | 'lease-lost' | 'capacity-exceeded' | 'unavailable';
+export type RejectionCode = "invalid-argument" | "unauthorized" | "not-found" | "unsupported" | "operation-conflict" | "message-conflict" | "subscription-conflict" | "retention-blocked" | "lease-lost" | "capacity-exceeded" | "unavailable";
 export interface Attribute {
   key: string,
   value: string,
@@ -106,7 +106,7 @@ export interface Delivery {
  *
  * ## `"latest"`
  */
-export type StartAt = 'earliest' | 'latest';
+export type StartAt = "earliest" | "latest";
 export interface Subscription {
   topic: string,
   consumerGroup: string,
@@ -351,7 +351,7 @@ export interface CompactionOutcomeExpired {
  *
  * ## `"compacted"`
  */
-export type EventKind = 'topic-created' | 'subscription-created' | 'published' | 'leased' | 'acknowledged' | 'released' | 'dead-lettered' | 'compacted';
+export type EventKind = "topic-created" | "subscription-created" | "published" | "leased" | "acknowledged" | "released" | "dead-lettered" | "compacted";
 export interface Event {
   sequence: bigint,
   kind: EventKind,

@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { describe, it } from "node:test";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { basename, delimiter, dirname, join } from "node:path";
+import { describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import * as fc from "fast-check";
 import {
 	BUILD_RESERVE_MB,
 	BUILD_TASK_MB,
@@ -16,13 +24,416 @@ import {
 	planHasWorkspaceWork,
 	planShardCount,
 	planShardCountBalanced,
+	queueWorkspaceTests,
 	type Repo,
 	readRepo,
 	shardTestPlan,
+	sharedWorkspaceCommands,
 	type TestGraph,
 	type TestPlan,
 	turboTestGraph,
+	vitestShardsForUnit,
 } from "../ci/dependent-tests.mts";
+import { gitEnvironment } from "../lib/pins-git-core.ts";
+
+describe("parallel workspace shards", () => {
+	const plan = (file: string): TestPlan => ({
+		mode: "scoped",
+		full: [],
+		subsets: new Map([["packages/lib", [file]]]),
+		skipped: [],
+	});
+	const graph: TestGraph = () => [
+		{
+			taskId: "@t/lib#build",
+			task: "build",
+			directory: "packages/lib",
+			dependencies: [],
+		},
+		{
+			taskId: "@t/lib#test",
+			task: "test",
+			directory: "packages/lib",
+			dependencies: ["@t/lib#build"],
+		},
+	];
+	it("builds the union once and preserves the file list of each shard", () => {
+		const commands = sharedWorkspaceCommands(
+			[plan("a.test.ts"), plan("b.test.ts")],
+			graph,
+			"4",
+		);
+		assert.deepEqual(commands?.build, [
+			"exec",
+			"turbo",
+			"run",
+			"@t/lib#build",
+			"--concurrency=4",
+		]);
+		for (const [index, file] of ["a.test.ts", "b.test.ts"].entries()) {
+			const command: readonly string[] =
+				commands?.tests[index]?.[0]?.args ?? [];
+			assert.ok(command.includes("--only"));
+			assert.ok(command.includes("--cache=local:,remote:"));
+			assert.equal(command.at(-1), file);
+			assert.ok(!command.includes("@t/lib#build"));
+		}
+	});
+	it("dispatches each command once and prioritizes long commands across shards", () => {
+		fc.assert(
+			fc.property(
+				fc.array(fc.array(fc.integer({ min: 1, max: 500 })), {
+					minLength: 2,
+					maxLength: 8,
+				}),
+				(weights) => {
+					const shards = weights.map((_, index) => index * 2);
+					const commands = weights.map((entries, shard) =>
+						entries.map((seconds, position) => ({
+							args: [`${shard}:${position}`],
+							seconds,
+						})),
+					);
+					const queue = queueWorkspaceTests(commands, shards);
+					assert.deepEqual(
+						queue.map(({ seconds }) => seconds),
+						weights.flat().sort((a, b) => b - a),
+					);
+					const identity = (item: {
+						shard: number | undefined;
+						position: number;
+						args: readonly string[];
+					}) => `${item.shard}/${item.position}/${item.args[0]}`;
+					assert.deepEqual(
+						queue.map(identity).sort(),
+						commands
+							.flatMap((group, index) =>
+								group.map(({ args }, position) =>
+									identity({ shard: shards[index], position, args }),
+								),
+							)
+							.sort(),
+					);
+				},
+			),
+		);
+	});
+
+	it("builds once for a serial plan that only runs test subsets", () => {
+		const commands = planCommands(plan("a.test.ts"), [], "1", graph, "1");
+		assert.equal(commands.length, 2);
+		assert.equal(
+			commands.filter((args) => args.includes("@t/lib#build")).length,
+			1,
+		);
+		assert.ok(commands[1]?.includes("--only"));
+		assert.equal(commands[1]?.at(-1), "a.test.ts");
+	});
+	it("keeps the normal scheduler when a test requires another test task", () => {
+		const [build, test] = graph([]);
+		assert.ok(build && test);
+		assert.equal(
+			sharedWorkspaceCommands(
+				[plan("a.test.ts")],
+				() => [build, { ...test, dependencies: ["@t/extra#test"] }],
+				"4",
+			),
+			undefined,
+		);
+	});
+	it("keeps each whole suite in a separately dispatchable command", () => {
+		const current: TestPlan = {
+			mode: "scoped",
+			full: ["apps/a", "apps/b"],
+			subsets: new Map(),
+			skipped: [],
+		};
+		const tasks = current.full.map((directory) => ({
+			taskId: `${directory}#test`,
+			task: "test",
+			directory,
+			dependencies: [],
+		}));
+		const durations = {
+			defaultSeconds: 6,
+			seconds: new Map([
+				["apps/a", 10],
+				["apps/b", 90],
+			]),
+		};
+		const shared = sharedWorkspaceCommands(
+			[current],
+			() => tasks,
+			"4",
+			durations,
+		);
+		assert.ok(shared);
+		assert.deepEqual(
+			queueWorkspaceTests(shared.tests, [0]).map(({ args, seconds }) => [
+				args.find((arg) => arg.startsWith("--filter=")),
+				seconds,
+			]),
+			[
+				["--filter=./apps/b", 90],
+				["--filter=./apps/a", 10],
+			],
+		);
+		assert.equal(
+			sharedWorkspaceCommands(
+				[current],
+				() => tasks.map((task) => ({ ...task, directory: "apps/a" })),
+				"4",
+				durations,
+			),
+			undefined,
+		);
+	});
+	const runNativeShards = (workers: number, context: TestContext) => {
+		const directory = mkdtempSync(join(tmpdir(), "hobo-native-shards-"));
+		context.after(() => rmSync(directory, { recursive: true, force: true }));
+		const cwd = join(directory, "workspace");
+		const scratch = join(directory, "incomplete-checkout", "scratch");
+		mkdirSync(join(dirname(scratch), ".git"), { recursive: true });
+		mkdirSync(scratch);
+		const write = (path: string, value: string) => {
+			const target = join(cwd, path);
+			mkdirSync(dirname(target), { recursive: true });
+			writeFileSync(target, value);
+		};
+		const planner = fileURLToPath(
+			new URL("../ci/dependent-tests.mts", import.meta.url),
+		);
+		const toolPath = fileURLToPath(
+			new URL("../../node_modules/.bin/", import.meta.url),
+		);
+		const env = {
+			...gitEnvironment(),
+			PATH: `${toolPath}${delimiter}${process.env.PATH}`,
+			HOBO_TURBO_INVOKER: "pnpm",
+			HOBO_TURBO_USE_AFFECTED: "0",
+			HOBO_TEST_MAX_WORKERS: String(workers),
+			LANE_TMP: scratch,
+			TMPDIR: scratch,
+			npm_config_store_dir: join(directory, "store"),
+		};
+		const run = (
+			command: string,
+			args: string[],
+			fixtureMode = workers === 1 ? "serial" : "parallel",
+		) =>
+			spawnSync(command, args, {
+				cwd,
+				env: { ...env, FIXTURE_MODE: fixtureMode },
+				encoding: "utf8",
+				input: "",
+				timeout: 50_000,
+			});
+		const succeeded = (result: ReturnType<typeof run>) =>
+			assert.equal(
+				result.status,
+				0,
+				`${result.error ?? ""}\n${result.stdout}\n${result.stderr}`,
+			);
+		const realPnpm = spawnSync("which", ["pnpm"], {
+			env,
+			encoding: "utf8",
+		}).stdout.trim();
+		assert.ok(realPnpm);
+		const bin = join(directory, "bin");
+		mkdirSync(bin);
+		const graphCalls = join(directory, "whole-graph-calls");
+		writeFileSync(
+			join(bin, "pnpm"),
+			`#!/usr/bin/env bash
+if [[ "$*" == 'exec turbo run test --dry=json' ]]; then printf 'whole graph\\n' >> "${graphCalls}"; fi
+exec "${realPnpm}" "$@"
+`,
+			{ mode: 0o755 },
+		);
+		env.PATH = `${bin}${delimiter}${env.PATH}`;
+		const { packageManager } = JSON.parse(
+			readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
+		);
+		write(
+			"package.json",
+			JSON.stringify({
+				name: "shard-fixture",
+				private: true,
+				packageManager,
+			}),
+		);
+		write("pnpm-workspace.yaml", "packages:\n  - 'apps/*'\n  - 'packages/*'\n");
+		write(".gitignore", ".turbo/\nnode_modules/\ndist/\n*.fixture-log\n");
+		write(
+			"turbo.json",
+			JSON.stringify({
+				globalPassThroughEnv: [
+					"FIXTURE_MODE",
+					"TMPDIR",
+					"TMP",
+					"TEMP",
+					"XDG_STATE_HOME",
+					"XDG_CONFIG_HOME",
+				],
+				tasks: {
+					build: { outputs: ["dist/**"] },
+					test: { dependsOn: ["^build"] },
+				},
+			}),
+		);
+		write(
+			"packages/lib/package.json",
+			JSON.stringify({
+				name: "lib",
+				version: "1.0.0",
+				scripts: { build: "node build.mjs" },
+			}),
+		);
+		write("packages/lib/input", "old");
+		write(
+			"packages/lib/build.mjs",
+			`import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+const value = readFileSync("input", "utf8");
+appendFileSync("../../build.fixture-log", value + "\\n");
+if (value === "broken") process.exit(1);
+mkdirSync("dist", { recursive: true });
+writeFileSync("dist/value", value);
+`,
+		);
+		for (const [app, other] of [
+			["a", "b"],
+			["b", "a"],
+		]) {
+			write(
+				`apps/${app}/package.json`,
+				JSON.stringify({
+					name: app,
+					version: "1.0.0",
+					scripts: { test: "node worker.test.mjs" },
+					dependencies: { lib: "workspace:*" },
+				}),
+			);
+			write(
+				`apps/${app}/worker.test.mjs`,
+				`import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { setTimeout } from "node:timers/promises";
+const built = readFileSync("../../packages/lib/dist/value", "utf8");
+if (process.env.FIXTURE_MODE === "seed") {
+  assert.equal(built, "old");
+  process.exit(0);
+}
+assert.equal(built, "new");
+const scratch = process.env.TMPDIR;
+assert.equal(process.env.TMP, scratch);
+assert.equal(process.env.TEMP, scratch);
+assert.ok(Buffer.byteLength(scratch) <= 37);
+assert.equal(process.env.XDG_STATE_HOME, join(scratch, "state"));
+assert.equal(process.env.XDG_CONFIG_HOME, join(scratch, "config"));
+for (let dir = scratch; dir !== dirname(dir); dir = dirname(dir)) assert.ok(!existsSync(join(dir, ".git")), dir);
+assert.equal(spawnSync("git", ["-C", scratch, "rev-parse", "--git-dir"]).status, 128);
+appendFileSync("../../${app}.fixture-log", scratch + "\\n");
+if (process.env.FIXTURE_MODE === "parallel") {
+  for (let i = 0; i < 200 && !existsSync("../../${other}.fixture-log"); i++) await setTimeout(25);
+  assert.notEqual(readFileSync("../../${other}.fixture-log", "utf8").trim(), scratch);
+}
+`,
+			);
+		}
+		succeeded(run("git", ["init", "-q"]));
+		succeeded(
+			run("pnpm", [
+				"install",
+				"--lockfile-only",
+				"--offline",
+				"--ignore-scripts",
+			]),
+		);
+		succeeded(run("git", ["add", "."]));
+		succeeded(
+			run("git", [
+				"-c",
+				"user.name=Fixture",
+				"-c",
+				"user.email=fixture@example.invalid",
+				"-c",
+				"core.hooksPath=/dev/null",
+				"commit",
+				"-qm",
+				"fixture",
+			]),
+		);
+		const turbo = ["exec", "turbo", "run"];
+		succeeded(run("pnpm", [...turbo, "lib#build"]));
+		for (const app of ["a", "b"])
+			succeeded(
+				run(
+					"pnpm",
+					[
+						...turbo,
+						"test",
+						`--filter=./apps/${app}`,
+						"--continue",
+						"--only",
+						"--concurrency=1",
+						"--cache=local:rw",
+					],
+					"seed",
+				),
+			);
+		write("packages/lib/input", "new");
+		const stale = run("pnpm", [
+			...turbo,
+			"test",
+			"--filter=./apps/a",
+			"--continue",
+			"--only",
+			"--concurrency=1",
+			"--cache=local:rw",
+		]);
+		succeeded(stale);
+		assert.match(stale.stdout, /cache hit/u);
+		assert.equal(existsSync(join(cwd, "a.fixture-log")), false);
+		const command = [planner, "--parallel-shards=0,1/2"];
+		const shards = run(process.execPath, command);
+		succeeded(shards);
+		assert.equal(readFileSync(graphCalls, "utf8"), "whole graph\n");
+		assert.ok(
+			shards.stdout.includes(
+				`Running 2 commands from 2 workspace shards with ${workers} concurrent workers`,
+			),
+		);
+		assert.equal(
+			readFileSync(join(cwd, "build.fixture-log"), "utf8"),
+			"old\nnew\n",
+		);
+		const a = readFileSync(join(cwd, "a.fixture-log"), "utf8").trim();
+		const b = readFileSync(join(cwd, "b.fixture-log"), "utf8").trim();
+		assert.notEqual(a, b);
+		assert.ok(!existsSync(a) && !existsSync(b));
+		write("packages/lib/input", "broken");
+		const failed = run(process.execPath, command);
+		assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+		assert.doesNotMatch(failed.stdout, /concurrent workers/u);
+		assert.equal(
+			readFileSync(join(cwd, "build.fixture-log"), "utf8"),
+			"old\nnew\nbroken\n",
+		);
+		assert.equal(readFileSync(join(cwd, "a.fixture-log"), "utf8"), `${a}\n`);
+		assert.equal(readFileSync(join(cwd, "b.fixture-log"), "utf8"), `${b}\n`);
+	};
+	for (const workers of [1, 2])
+		it(
+			`runs both native Turbo shards from one build with ${workers} worker(s) and isolated scratch`,
+			{
+				skip: availableParallelism() < workers,
+				timeout: 60_000,
+			},
+			(context) => runNativeShards(workers, context),
+		);
+});
 
 const manifest = (name: string, test: string, extra = {}) =>
 	JSON.stringify({ name, scripts: { test }, ...extra });
@@ -115,6 +526,102 @@ const repo: Repo = {
 	],
 	laneGlobs: ["packages/*"],
 };
+
+describe("workspace inputs excluded from exported builds", () => {
+	const aws = "packages/providers/cloud/aws-yard";
+	const pricing = "packages/economics/pricing";
+	const awsTest = `${aws}/test/aws-budget-emulator.test.ts`;
+	const pricingReadme = `${pricing}/README.md`;
+	const fixture: Repo = {
+		...repo,
+		laneGlobs: [
+			"packages/providers/cloud/*",
+			"packages/economics/*",
+			"packages/*",
+		],
+		workspaces: [
+			{ dir: aws, name: "@t/aws", dependencies: [] },
+			{ dir: pricing, name: "@t/pricing", dependencies: [] },
+			{
+				dir: "packages/consumer",
+				name: "@t/consumer",
+				dependencies: ["@t/aws", "@t/pricing"],
+			},
+		],
+	};
+	const sample = (consumer: string, config = "export default {};") =>
+		extend(fixture, {
+			[`${aws}/package.json`]: manifest("@t/aws", "vitest run"),
+			[`${aws}/src/runtime.ts`]: "export const runtime = true;",
+			[awsTest]: 'import "./helper.js";',
+			[`${aws}/test/helper.ts`]: "export {};",
+			[`${aws}/test/unrelated.test.ts`]: "export {};",
+			[`${pricing}/package.json`]: manifest("@t/pricing", "vitest run"),
+			[pricingReadme]: "# Pricing",
+			[`${pricing}/test/guide.test.ts`]: 'const readme = "../README.md";',
+			[`${pricing}/test/unrelated.test.ts`]: "export {};",
+			"packages/consumer/package.json": manifest(
+				"@t/consumer",
+				"pnpm run prepare && vitest run",
+			),
+			"packages/consumer/test/consumer.test.ts": consumer,
+			"packages/consumer/vitest.config.ts": config,
+		});
+
+	it("runs the changed AWS test and the pricing documentation reader", () => {
+		const selected = scoped(
+			planDependentTests([awsTest, pricingReadme], sample("export {};")),
+		);
+		assert.deepEqual(selected.full, []);
+		assert.deepEqual(selected.subsets, {
+			[aws]: ["test/aws-budget-emulator.test.ts"],
+			[pricing]: ["test/guide.test.ts"],
+		});
+	});
+
+	it("keeps external test and config readers even with a nonstandard test command", () => {
+		const consumer = "packages/consumer";
+		for (const testRepo of [
+			sample(`const input = "${awsTest}";`),
+			sample("export {};", `const input = "${pricingReadme}";`),
+		]) {
+			assert.ok(
+				scoped(
+					planDependentTests([awsTest, pricingReadme], testRepo),
+				).full.includes(consumer),
+			);
+		}
+	});
+
+	it("keeps conservative downstream selection for source, support, and deleted files", () => {
+		const tree = sample("await import(name);");
+		for (const path of [`${aws}/src/runtime.ts`, `${aws}/test/helper.ts`]) {
+			assert.ok(
+				scoped(planDependentTests([path], tree)).full.includes(
+					"packages/consumer",
+				),
+			);
+		}
+		const withoutAwsTest = {
+			...tree,
+			files: new Set([...tree.files].filter((path) => path !== awsTest)),
+		};
+		assert.ok(
+			scoped(planDependentTests([awsTest], withoutAwsTest)).full.includes(
+				"packages/consumer",
+			),
+		);
+		const unreadableAwsTest = {
+			...tree,
+			read: (path: string) => (path === awsTest ? undefined : tree.read(path)),
+		};
+		assert.ok(
+			scoped(planDependentTests([awsTest], unreadableAwsTest)).full.includes(
+				"packages/consumer",
+			),
+		);
+	});
+});
 
 describe("planHasWorkspaceWork", () => {
 	it("is false for an empty scoped plan and true for all or non-empty scoped", () => {
@@ -375,7 +882,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 		const custom = extend(heavy, {
 			"apps/cli/package.json": manifest(
 				"@t/hobo",
-				"pnpm run build && vitest run",
+				"pnpm run precheck && vitest run",
 			),
 		});
 		const part = shardTestPlan(
@@ -596,9 +1103,11 @@ describe("vitest file shards of a heavy whole suite", () => {
 				"test",
 				"--filter=./apps/cli",
 				"--only",
+				"--cache=local:,remote:",
 				"--concurrency=1",
 				"--",
 				"--passWithNoTests",
+				"--config=../../scripts/ci/cli-vitest-shard.config.ts",
 				"--shard=1/4",
 			],
 			[
@@ -608,13 +1117,129 @@ describe("vitest file shards of a heavy whole suite", () => {
 				"test",
 				"--filter=./apps/cli",
 				"--only",
+				"--cache=local:,remote:",
 				"--concurrency=1",
 				"--",
 				"--passWithNoTests",
+				"--config=../../scripts/ci/cli-vitest-shard.config.ts",
 				"--shard=3/4",
 			],
 		]);
 	});
+});
+
+it("partitions the complete commands suite when an input package changes", () => {
+	const dir = "packages/core/commands";
+	const dependency = "packages/lib/src/client.ts";
+	const source = JSON.parse(
+		readFileSync(new URL(`../../${dir}/package.json`, import.meta.url), "utf8"),
+	);
+	assert.equal(source.scripts.test, "vitest run");
+	assert.match(source.scripts.pretest, /ensure-built\.mts$/u);
+	const fixture = {
+		...extend(repo, {
+			[`${dir}/package.json`]: JSON.stringify(source),
+			[`${dir}/test/compile.test.ts`]: 'import "@t/lib/client";',
+			[`${dir}/test/dynamic.test.ts`]:
+				'it("loads generated inputs", () => {});',
+		}),
+		workspaces: [
+			...repo.workspaces,
+			{ dir, name: "@hobo/commands", dependencies: ["@t/lib"] },
+		],
+	};
+	fc.assert(
+		fc.property(fc.integer({ min: 1, max: 16 }), (count) => {
+			const plan = planDependentTests([dependency], fixture);
+			assert.equal(plan.mode, "scoped");
+			if (plan.mode !== "scoped") throw new Error("expected scoped plan");
+			assert.ok(plan.full.includes(dir));
+			assert.equal(plan.subsets.has(dir), false);
+			const assignments = Array.from({ length: count }, (_, index) =>
+				shardTestPlan(
+					plan,
+					fixture.workspaces,
+					index,
+					count,
+					undefined,
+					undefined,
+					fixture,
+				),
+			).flatMap((part) =>
+				part.mode === "scoped"
+					? (part.vitestShards?.get(dir)?.indexes ?? [])
+					: [],
+			);
+			assert.deepEqual(
+				assignments.sort((a, b) => a - b),
+				[0, 1, 2, 3],
+			);
+		}),
+	);
+});
+
+it("assigns CD core file shards once without expanding an affected subset", () => {
+	const dir = "packages/cd/core";
+	const manifest = readFileSync(
+		new URL(`../../${dir}/package.json`, import.meta.url),
+		"utf8",
+	);
+	const files = Array.from({ length: 8 }, (_, i) => `${dir}/test/${i}.test.ts`);
+	const fixture: Repo = {
+		...extend(repo, {
+			[`${dir}/package.json`]: manifest,
+			...Object.fromEntries(files.map((file) => [file, ""])),
+		}),
+		workspaces: [
+			...repo.workspaces,
+			{ dir, name: "@hobo/cd-core", dependencies: [] },
+		],
+	};
+	const full: TestPlan = {
+		mode: "scoped",
+		full: [dir],
+		subsets: new Map(),
+		skipped: [],
+	};
+	assert.equal(vitestShardsForUnit(full, dir, undefined, fixture), 4);
+	fc.assert(
+		fc.property(
+			fc.integer({ min: 1, max: 16 }),
+			fc.integer({ min: 1, max: files.length }),
+			(count, selected) => {
+				const subset = files.slice(0, selected);
+				const plan: TestPlan = {
+					mode: "scoped",
+					full: [],
+					subsets: new Map([[dir, subset]]),
+					skipped: [],
+				};
+				const assignments: number[] = [];
+				for (let index = 0; index < count; index += 1) {
+					const part = shardTestPlan(
+						plan,
+						fixture.workspaces,
+						index,
+						count,
+						undefined,
+						undefined,
+						fixture,
+					);
+					assert.equal(part.mode, "scoped");
+					if (part.mode !== "scoped") throw new Error("expected scoped plan");
+					assert.deepEqual(part.full, []);
+					if (part.subsets.has(dir))
+						assert.deepEqual(part.subsets.get(dir), subset);
+					assignments.push(...(part.vitestShards?.get(dir)?.indexes ?? []));
+				}
+				const expected = vitestShardsForUnit(plan, dir, undefined, fixture);
+				assert.deepEqual(
+					assignments.sort((a, b) => a - b),
+					expected === 1 ? [] : Array.from({ length: expected }, (_, i) => i),
+				);
+			},
+		),
+	);
 });
 
 describe("duration-based shard planning", () => {
@@ -743,7 +1368,7 @@ const rootConfigRepo: Repo = {
 		"test/setup/homes.ts": "export default () => {};\n",
 		"packages/heavy/package.json": manifest(
 			"@t/heavy",
-			"pnpm run build && vitest run",
+			"pnpm run precheck && vitest run",
 		),
 		"packages/heavy/vitest.config.ts":
 			'import root from "../../vitest.config.js";\nexport default root;\n',
@@ -1207,7 +1832,7 @@ describe("planDependentTests", () => {
 		});
 	});
 
-	it("runs a changed package whole even when only a test or a doc changed", () => {
+	it("runs a changed package whole when its test or documentation changes", () => {
 		for (const changed of [
 			"packages/app/test/pure.test.ts",
 			"packages/conf/README.md",
@@ -1215,6 +1840,29 @@ describe("planDependentTests", () => {
 			assert.deepEqual(scoped(planDependentTests([changed], repo)).full, [
 				changed.split("/").slice(0, 2).join("/"),
 			]);
+	});
+
+	it("checks the readers of formal drivers", () => {
+		for (const relative of [
+			"model/check-limit.mts",
+			"model/Limit.tla",
+			"model/Limit.cfg",
+		]) {
+			const file = `packages/lib/${relative}`;
+			const tree = extend(repo, {
+				[file]: "",
+				"packages/lib/test/reads.test.ts": `new URL("../${relative}", import.meta.url)`,
+				"packages/app/test/reads.test.ts": `new URL("../../lib/${relative}", import.meta.url)`,
+			});
+			const plan = scoped(planDependentTests([file], tree));
+			assert.deepEqual(plan.subsets["packages/lib"], ["test/reads.test.ts"]);
+			assert.deepEqual(plan.subsets["packages/app"], ["test/reads.test.ts"]);
+			assert.ok(
+				scoped(
+					planDependentTests([file, "packages/lib/src/worker.ts"], tree),
+				).full.includes("packages/lib"),
+			);
+		}
 	});
 
 	it("runs the whole workspace for a workspace-wide input or an empty diff", () => {
@@ -1377,6 +2025,7 @@ describe("planCommands", () => {
 					"test",
 					"--filter=./packages/app",
 					"--only",
+					"--cache=local:,remote:",
 					"--concurrency=1",
 					"--",
 					"--passWithNoTests",

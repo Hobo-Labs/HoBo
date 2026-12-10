@@ -1,6 +1,18 @@
+declare const positiveSafeIntegerBrand: unique symbol;
+export type PositiveSafeInteger = number & {
+	readonly [positiveSafeIntegerBrand]: true;
+};
+
+export function positiveSafeInteger(value: number): PositiveSafeInteger {
+	if (!Number.isSafeInteger(value) || value < 1) {
+		throw new RangeError("bound must be a positive safe integer");
+	}
+	return value as PositiveSafeInteger;
+}
+
 export interface SeededPrng {
 	next(): number;
-	nextInt(bound: number): number;
+	nextInt(bound: PositiveSafeInteger): number;
 }
 
 export function createSeededPrng(seed: number): SeededPrng {
@@ -18,10 +30,7 @@ export function createSeededPrng(seed: number): SeededPrng {
 	};
 	return {
 		next,
-		nextInt(bound: number): number {
-			if (!Number.isSafeInteger(bound) || bound < 1) {
-				throw new RangeError("bound must be a positive safe integer");
-			}
+		nextInt(bound: PositiveSafeInteger): number {
 			return Math.floor(next() * bound);
 		},
 	};

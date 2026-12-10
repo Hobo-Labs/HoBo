@@ -26,10 +26,21 @@ else. See ADR-0170.
 | | |
 |---|---|
 | **Vercel** | Brokered. Verified against the real `opensesame` and the plugin's test build (`test:real`), with global `fetch`. |
-| **AWS** | **Not brokered.** A binding with `provider: "aws"` fails with `provider_not_brokered`. AWS requests are signed with SigV4 in process from a live secret key, which header substitution cannot serve, and OpenSesame's AWS helper fails closed until its STS mint exists. |
+| **AWS** | Use the separate STS credential resolver with an OpenSesame daemon and an AWS connection configured to mint sessions. AWS surrogate bindings still return `provider_not_brokered`. |
 | Other providers | `provider_not_brokered`. |
 | Platforms | Linux. The real lane reads `/proc`. |
 | Node | `^22.21 \|\| >=24` (the adapter's `engines`; Node 23 has no `NODE_USE_ENV_PROXY`): it is what sends `fetch` through `HTTPS_PROXY`. Without it `fetch` ignores `HTTPS_PROXY` and dials the provider directly, with a surrogate only the proxy can redeem, so the launch refuses (`node_proxy_unsupported`). |
+
+## AWS STS credential resolver
+
+Configure an AWS connection with an STS role in OpenSesame and install its
+`opensesame-credential-process` helper. Pass the helper and daemon socket
+absolute paths, connection ID, and HoBo credential reference to
+`createOpenSesameAwsCredentialResolver`. Use the returned function as
+`awsResolverRegistry`'s `resolveCredential` callback. The AWS resolver signs
+requests with the short-lived session, including its session token. A missing
+or expired session fails before signing. The adapter invokes the helper for
+each credential resolution.
 
 ## The bindings file
 
