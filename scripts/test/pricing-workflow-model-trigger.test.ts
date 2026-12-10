@@ -255,6 +255,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.tla",
 			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
+			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.tla",
+			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
 			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
 			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
 			"packages/providers/iac/alchemy/model/check-existing-external.mts",
@@ -561,6 +564,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
 		"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",
 		"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
 		"packages/providers/iac/alchemy/model/check-aws-graph-capture.mts",
@@ -811,7 +815,56 @@ it("selects independent AWS and Cloudflare suites on the same inputs locally and
 			"cloudflare-r2-queue-composition.test.ts",
 			"cloudflare-r2-queue-financial.test.ts",
 			"cloudflare-http-workerd-compat.test.ts",
+			"cloudflare-container-mapper.test.ts",
+			"cloudflare-container-plan.test.ts",
 		].sort(),
+	);
+});
+
+it("runs mapped Cloudflare containers in the Docker-backed workerd lane", () => {
+	const lane = pricingLane("cloudflare-container");
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/cloudflare-container.yml", "utf8"),
+	);
+	const events = asObject(workflow.on);
+	assert.deepEqual(asObject(events?.push)?.paths, lane.paths);
+	assert.deepEqual(asObject(events?.push)?.branches, ["main"]);
+	assert.equal(events?.pull_request, undefined);
+	assert.equal(events?.merge_group, undefined);
+	assert.ok(Object.hasOwn(events ?? {}, "workflow_dispatch"));
+	assert.equal(lane.needs.docker, true);
+	assert.ok(
+		matchesAny(
+			"packages/providers/cloud/cloudflare-yard/src/cloudflare-container-mapper.ts",
+			lane.paths,
+		),
+	);
+	assert.ok(
+		matchesAny(
+			"packages/providers/cloud/cloudflare-yard/test/cloudflare-container-workerd.test.ts",
+			lane.paths,
+		),
+	);
+	const jobs = asObject(workflow.jobs);
+	assert.equal(
+		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with)?.github,
+		"ubuntu-latest",
+	);
+	const job = asObject(jobs?.["cloudflare-container"]);
+	assert.ok(
+		asList(job?.steps)?.some(
+			(step) =>
+				asObject(step)?.run === "bash scripts/ci/lanes/cloudflare-container.sh",
+		),
+	);
+	assert.match(lane.script, /docker pull postgres@sha256:/u);
+	assert.match(
+		lane.script,
+		/docker pull cloudflare\/proxy-everything:[^\s]+@sha256:/u,
+	);
+	assert.match(
+		lane.script,
+		/HOBO_CLOUDFLARE_CONTAINER_EMULATOR=1 pnpm exec vitest run .*cloudflare-container-workerd\.test\.ts/u,
 	);
 });
 

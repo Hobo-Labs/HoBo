@@ -7,6 +7,9 @@
 		]
 	},
 	"include": [
+		"test/cloudflare-container-mapper.test.ts",
+		"test/cloudflare-container-plan.test.ts",
+		"test/cloudflare-container-workerd.test.ts",
 		"test/cloudflare-d1-document.test.ts",
 		"test/fixtures/cloudflare-d1-document-app.ts",
 		"test/cloudflare-d1-document-plan.test.ts",

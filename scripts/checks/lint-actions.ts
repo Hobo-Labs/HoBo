@@ -89,6 +89,7 @@ const allowedEnabled = new Set([
 	"fuzz-nightly.yml",
 	"aws-emulator.yml",
 	"cloudflare-workerd.yml",
+	"cloudflare-container.yml",
 	"pricing-ci.yml",
 	"relay-deploy.yml",
 	"release-hobo.yml",
