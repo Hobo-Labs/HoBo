@@ -67,6 +67,12 @@ audit reads return `invalid-argument`. A lost reply, timeout, thrown provider ca
 contradictory mutation response likewise returns `unknown`; none is treated as a
 definite rejection.
 
+Component startup checks the bound host's revocation before invocation and
+before reporting a successful start. Revocation during startup yields an unknown
+outcome; it does not prove that a component already invoked has stopped. The
+bounded `MessagingScopeStartup` model checks those decisions for two independent
+hosts and assumes that host revocation is propagated correctly.
+
 `createDurableTopicPolicy` provides a provider-independent allow list for
 application topic access. Each grant names a topic, whether publishing is
 allowed, and the exact consumer groups and dead-letter destinations allowed
@@ -789,6 +795,10 @@ using the same graph validation. It rejects missing or duplicate edges, empty
 or unsupported grants, and resource dependencies on a key-value declaration.
 It does not provide a key-value transport, enforce the grants at runtime, or
 implement the synchronous WASI key-value store.
+`createBindleKvScopeFromWit` binds an asynchronous WIT key-value host to those
+grants. It forwards get, set and delete and preserves denied and uncertain
+mutation outcomes; its verifier must attest the selected port and authorize
+dispatch and disclosure.
 The bounded `BindleKvGrants` model checks two stores and all combinations of
 the three operations, with counterexamples for missing, broadened and extra
 grants. It models graph capture and does not prove the TypeScript implementation.
@@ -861,9 +871,12 @@ implementation. For a component with both key-value and bucket imports, use
 `instantiateBindleStorageQueueAsync` adds a scoped queue to the same verified
 startup and fences all three scopes if startup fails or times out.
 `instantiateBindleMessagingStorageAsync` additionally binds the async topic
-host and fences all four scopes together. `instantiateBindleQueueAsync` starts
-a queue-only component under the same
-identity, import, deadline and outstanding-operation checks.
+host and fences all four scopes together. If revocation or the startup deadline
+occurs while the component factory is running, startup returns `unknown` and a
+late result cannot publish an instance. The host must reconcile any uncertain
+provider effects before retrying with new scopes. `instantiateBindleQueueAsync`
+starts a queue-only component under the same identity, import, deadline and
+outstanding-operation checks.
 `createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
 local queue ports. It checks the remote limits and verifies the actual transport
 as well as the named grant before dispatch, and validates remote responses.
@@ -1038,3 +1051,12 @@ callback must verify the intended remote endpoint and caller scope.
 The bounded queue grant model also checks that declared verbs are unique and
 match the actor's permissions, and that lease settlement requires dequeue
 permission. It covers both permission subsets and all supported queue actions.
+
+## Actor placement requirements
+
+Call `resolveActorPlacement` with parsed `actorRequirements` and the
+capability evidence for the injected hosts. Placement selects the configured
+family first and verifies that family's evidence before returning the host.
+A missing or incompatible descriptor produces a refusal. Experimental
+capabilities require explicit opt-in. A host still has to be supplied for
+each selectable backend.

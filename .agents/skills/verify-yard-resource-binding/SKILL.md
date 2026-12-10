@@ -21,7 +21,7 @@ description: Verify exact associations between Yard resource requests, selected 
 bash scripts/checks/state-machine.sh .agents/skills/verify-yard-resource-binding
 ```
 
-The shared runner checks the pinned TLC 1.7.4 jar and Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations or let the runner obtain them. Java 11+, Python, Node, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on each model and view to inspect transitions and counterexamples.
+The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM, and uses Z3 4.15.4. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation or let the runner obtain it. Python, Node, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on each model and view to inspect transitions and counterexamples.
 
 ## Scope and evidence
 

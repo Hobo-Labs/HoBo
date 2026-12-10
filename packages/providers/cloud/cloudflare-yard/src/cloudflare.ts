@@ -23,6 +23,8 @@ import {
 	registerAlchemySource,
 	verifyAlchemySourceFence,
 } from "@hobo/iac-alchemy";
+import { existingExternalReachability } from "@hobo/iac-alchemy/existing-connection";
+import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import {
 	type CloudflareFlagshipBoolean,
@@ -122,7 +124,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		service:
 			"HTTP Worker requires an exported bindle module and disabled session replay.",
 		external:
-			"External dependency authority and connection metadata are not mapped.",
+			"No external mapper is selected by default. @hobo-labs/iac-alchemy/existing-connection (workspace: @hobo/iac-alchemy/existing-connection) verifies an existing connection; Worker application binding supports declared HTTPS endpoints with host verification and explicit pricing or unpriced policy.",
 		container:
 			"Containers.ContainerApplication is available, but HoBo container configuration, endpoint and lifecycle are not bound.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",
@@ -425,24 +427,61 @@ export function cloudflareBindleMappers<Requirements>(
 						"ENTRYPOINT_UNSUPPORTED",
 						"worker module does not bind this entrypoint and its declared dependencies",
 					);
-				const bindings: Record<string, Worker> = Object.create(null);
+				const bindings: Record<
+					string,
+					Worker | Database | Output.Output<readonly [boolean, string]>
+				> = Object.create(null);
 				for (const binding of description.bindings) {
 					const dependency = input.dependencies[binding.name];
+					if (binding.kind === "external") {
+						const declaration = input.dependencyDeclarations[binding.name];
+						if (!dependency || !declaration)
+							throw new AlchemyIacError(
+								"BINDLE_GRAPH_UNSUPPORTED",
+								`missing external binding for ${binding.name}`,
+							);
+						const reachable = existingExternalReachability(dependency, {
+							bindleName: input.bindleName,
+							declaration,
+							requirements: input.requirements,
+							entrypoint: undefined,
+							dependencyDeclarations: {},
+						});
+						bindings[binding.env] = Output.all(
+							reachable,
+							Output.literal(JSON.stringify(binding.endpoints)),
+						);
+						continue;
+					}
 					if (
 						dependency === undefined ||
-						dependency.Type !== "Cloudflare.Worker"
+						dependency.Type !==
+							(binding.kind === "d1-queue" ||
+							binding.kind === "d1-topic" ||
+							binding.kind === "d1-document"
+								? "Cloudflare.D1Database"
+								: "Cloudflare.Worker")
 					)
 						throw new AlchemyIacError(
 							"BINDLE_GRAPH_UNSUPPORTED",
 							`invalid native binding for ${binding.name}`,
 						);
 					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the dependency's Alchemy resource type was checked above.
-					bindings[binding.env] = dependency as Worker;
+					bindings[binding.env] = dependency as Worker | Database;
 				}
-				const primary = yield* Worker(input.declaration.name, {
-					main: sourcePath,
-					env: bindings,
-				});
+				const workerOptions = description.bindings.some(
+					(binding) =>
+						binding.kind === "d1-queue" ||
+						binding.kind === "d1-topic" ||
+						binding.kind === "d1-document",
+				)
+					? {
+							main: sourcePath,
+							env: bindings,
+							compatibility: { date: "2026-01-01", flags: ["nodejs_compat"] },
+						}
+					: { main: sourcePath, env: bindings };
+				const primary = yield* Worker(input.declaration.name, workerOptions);
 				registerAlchemySource(
 					primary,
 					sourceBinding(input, "worker", sourcePath, primary.FQN),

@@ -1,4 +1,5 @@
 import type * as BlobEventsIface from "../src/generated/blob-events-guest/interfaces/hobo-blob-events-blob-events.js";
+import type * as JobIface from "../src/generated/job-guest/interfaces/hobo-job-job.js";
 import type * as QueueIface from "../src/generated/queue-guest/interfaces/hobo-queue-queue.js";
 import type * as RuntimeActor from "../src/generated/runtime-primitives/interfaces/hobo-runtime-actor.js";
 import type * as RuntimeAgent from "../src/generated/runtime-primitives/interfaces/hobo-runtime-agent.js";
@@ -15,6 +16,7 @@ type AgentRun = typeof RuntimeAgent.run;
 type CommandExecute = typeof RuntimeCommand.execute;
 type SubscribeSubscribe = typeof RuntimeSubscribe.subscribe;
 type QueueEnqueue = typeof QueueIface.enqueue;
+type JobSubmit = typeof JobIface.submit;
 type SchedulerEvery = typeof SchedulerIface.every;
 type BlobEventsOn = typeof BlobEventsIface.on;
 
@@ -27,5 +29,6 @@ export type GuestStubSurface = [
 	SubscribeSubscribe,
 	QueueEnqueue,
 	SchedulerEvery,
+	JobSubmit,
 	BlobEventsOn,
 ];

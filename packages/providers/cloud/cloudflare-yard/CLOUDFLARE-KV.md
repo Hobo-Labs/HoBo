@@ -1,11 +1,12 @@
 # Cloudflare eventual KV for JavaScript Workers
 
 This opt-in target mapping supports a limited, eventual-consistency subset of
-KV for JavaScript Worker entrypoints. It does not implement HoBo's WASI guest
-store or the `kv.key-value/v1` conformance profile. A target cannot accept a
-Bindle that requires WASI or the complete KV profile on the strength of this
-mapping. In particular, HoBo's inferred HTTP requirement includes `wasm`; use
-explicit requirements that a trusted host can assess truthfully.
+KV for JavaScript Workers and supplies an asynchronous WIT host for a separately
+verified component runtime. It does not instantiate components or implement the
+complete `kv.key-value/v1` conformance profile. A target cannot accept a Bindle
+that requires the complete profile on the strength of this mapping. In
+particular, HoBo's inferred HTTP requirement includes `wasm`; use explicit
+requirements that a trusted host can assess truthfully.
 
 An application can declare a provider-neutral Bindle and construct a
 Cloudflare-specific adapter view. Apply the choice with
@@ -169,6 +170,13 @@ unavailable and a mutation with an uncertain provider outcome is `unknown`.
 This host is an interface for a separately supplied component runtime; it does
 not run components itself or provide synchronous WASI key-value. Workers KV
 remains eventually consistent, including after a successful write.
+
+To start a verified asynchronous component, request
+`cloudflareBindings(context).kvComponentScope("cache", options)` and pass its
+`wit` host to `instantiateBindleKvAsync`. Set `maxInFlight`, `timeoutMs`, and
+an operation-claim `verify` callback in `options`; verify the component and
+its imports separately at startup. The caller owns the scope and must call
+`scope.revoke()` when component access ends, including on errors.
 
 The workerd integration test runs the Alchemy-bundled application with its
 mapped service binding and grant, reading an emulated KV namespace through the

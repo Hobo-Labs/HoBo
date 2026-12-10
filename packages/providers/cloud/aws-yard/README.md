@@ -1,5 +1,7 @@
 # @hobo/yard-aws
 
+The SDK release stages this package as `@hobo-labs/yard-aws`. Examples use workspace imports; external consumers use the public name after a release is published.
+
 Configure AWS as a HoBo deployment target. Import `Yard`, supply its HTTP entrypoint and source verification settings, and register the returned object in your Station. The Yard holds the provider's Alchemy Layer and resource mappings. Its `Catalog` export projects the adapter’s inventory for coverage reports.
 
 [Configured AWS Yard](../../../../examples/try-site/checkout/aws-yard.ts)
@@ -351,9 +353,14 @@ configuration are correct.
 
 ### AWS Fargate containers
 
+The bounded `ContainerPorts` model checks the shared abstract acceptance and
+preservation rules for two names and two port numbers. It does not prove the
+mapper implementation or AWS behavior.
+
 The opt-in container mapper creates an Alchemy ECS cluster, task definition,
-and service for a digest-pinned container with one internal TCP endpoint. It
-uses an existing VPC, subnet, security group, and execution role supplied by
+and service for a digest-pinned container with one to sixteen named internal
+TCP endpoints with distinct ports. It uses an existing VPC, subnet, security
+group, and execution role supplied by
 the host. The service has one Fargate task and no public IP.
 
 ```ts
@@ -375,9 +382,9 @@ const mappers = awsFargateContainerMappers({
 });
 ```
 
-Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, multiple
-ports, service discovery, and application bindings are rejected or unsupported;
-the port declaration does not create a reachable endpoint. The host must
+Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, service
+discovery, and application bindings are rejected or unsupported; the port
+declaration does not create a reachable endpoint. The host must
 provide network access for image pulls and authenticate the existing network
 resources and role. A supplied pricing model must cover all three mapped
 resources and external Fargate, networking, and image retrieval charges.
@@ -391,10 +398,14 @@ reconciliation. It does not demonstrate a running container or network route.
 
 The opt-in static schedule mapper creates an Alchemy `AWS.Scheduler.Schedule`
 for a schedule that depends on exactly one SQS queue. Its cadence is UTC and
-supports wildcard day and weekday fields, and numeric, wildcard or step minute,
-hour and month fields. It rejects other cron
-forms before registering resources. Supply a nonempty, valid Unicode SQS message
-body and an existing Scheduler execution role for each declared schedule.
+supports numeric, wildcard or step minute, hour and month fields. The day of
+month accepts a number, wildcard or wildcard step; the weekday accepts 0–6
+(Sunday–Saturday), SUN–SAT, ascending ranges, wildcard steps or a wildcard.
+Weekday steps start on Sunday. At most one day field may be restricted.
+Impossible dates and other cron forms are rejected before registering resources.
+February 29 is accepted because it occurs in leap years. Supply a nonempty,
+valid Unicode SQS message body and an existing Scheduler execution role for
+each declared schedule.
 Message bodies containing Scheduler's `<aws.scheduler.` substitution prefix are
 rejected so a configured body remains literal.
 The mapper composes with an AWS mapper set whose entries are own data properties
@@ -488,6 +499,10 @@ the expected table storage, reads and writes; individual queue calls do not run
 budget admission or enforce the estimate. This is a DynamoDB queue, with no SQS
 integration or automatic dead-lettering. An AWS HTTP application can declare the queue as
 a dependency and access it with `awsHttpBindings(context).queue("jobs")`.
+For an asynchronous component, `awsHttpBindings(context).queueWit("jobs")`
+provides the request-scoped host for `instantiateBindleQueueAsync` from
+`@hobo/runtime-core/bindle-queue-component`. The host uses the same declared
+permissions and is revoked when the request ends.
 Compose `awsHttpBindleMappers` with `awsDynamoDurableQueueMappers` and configure
 `defineAwsHttpSource` to resolve the mapped table ARN to a queue constructed
 with `createAwsQueueAtomicStore` and `createAtomicDurableQueue`. The source
@@ -579,3 +594,24 @@ does not prove the TypeScript implementation or host fencing.
 The S3 component host exposes asynchronous blobstore operations and reports pre-dispatch denials separately from unknown mutation outcomes. The `ObjectWitOutcome` model checks those outcomes under its bounded assumptions.
 
 DynamoDB-backed applications can also use the asynchronous key-value component host, which preserves denied and unknown outcomes across the component boundary.
+
+Request-scoped S3 bucket hosts can start verified asynchronous components and revoke access when the request completes. The host must reconcile mutations with unknown outcomes.
+
+The official AWS simulator test also starts one verified component with both
+the scoped DynamoDB key-value host and S3 bucket host, then checks each resource.
+
+The bounded `AwsCalendarSchedule` model checks date admission and weekday translation, including ranges and steps, with mutation witnesses. It abstracts the mapper and does not establish the behavior of AWS Scheduler.
+
+`withAwsRolloutStrategies` and `awsRolloutStrategyMappers` from
+`@hobo/yard-aws/rollout-strategy` map selected rollout declarations to Alchemy
+`AWS.AppConfig.DeploymentStrategy` resources. The mapper supports a bounded
+linear strategy; the host owns the AppConfig application, configuration,
+environment, alarms and deployment. Start, step, promote and rollback operations
+are unsupported and declarations granting them are rejected. The capability
+report marks this mapping partial. Include the strategy and host-managed
+resources in the supplied pricing model; an absent model requires an explicit
+unpriced policy. Emulator tests cover strategy reconciliation and budget
+admission, while the bounded model checks selection and accounting under its
+stated assumptions.
+The pricing-model lane runs that model and its mutation and witness checks
+through the shared bounded model checker.

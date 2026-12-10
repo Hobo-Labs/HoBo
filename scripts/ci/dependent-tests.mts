@@ -14,6 +14,10 @@ import {
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import process from "node:process";
+import {
+	isManualVerificationTest,
+	isWorkspaceModelInput,
+} from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import {
 	affectedLanes,
@@ -610,7 +614,11 @@ const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
-const PLAIN_VITEST = /^vitest run(?: [^;&|`$<>]*)?$/;
+const TEST_INPUTS_OUTSIDE_EXPORTED_BUILDS = new Set([
+	"packages/economics/pricing/README.md",
+	"packages/providers/cloud/aws-yard/test/aws-budget-emulator.test.ts",
+]);
+const PLAIN_VITEST = /^(?:pnpm run build && )?vitest run(?: [^;&|`$<>]*)?$/;
 const STATIC_IMPORT =
 	/\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"'\n]+)["']/g;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*(?:(["'])([^"'\n]+)\1\s*\))?/g;
@@ -993,7 +1001,16 @@ export function createWalker(repo: Repo) {
 			}
 			for (const dir of next.dirs) {
 				const prefix = dir === "." ? "" : `${dir}/`;
-				for (const path of changed) if (path.startsWith(prefix)) return path;
+				for (const path of changed) {
+					if (!path.startsWith(prefix)) continue;
+					const owner = ownerOf(path);
+					if (
+						!owner ||
+						!isWorkspaceModelInput(path, owner.dir) ||
+						dir === `${owner.dir}/model`
+					)
+						return path;
+				}
 			}
 			queue.push(...next.files);
 		}
@@ -1027,7 +1044,16 @@ export function planDependentTests(
 	const changedPackages = new Set<string>();
 	for (const path of changed) {
 		const owner = walker.ownerOf(path);
-		if (owner) changedPackages.add(owner.dir);
+		if (
+			owner &&
+			!isWorkspaceModelInput(path, owner.dir) &&
+			!(
+				TEST_INPUTS_OUTSIDE_EXPORTED_BUILDS.has(path) &&
+				repo.files.has(path) &&
+				repo.read(path) !== undefined
+			)
+		)
+			changedPackages.add(owner.dir);
 	}
 	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
 	const dependents = new Set<string>();
@@ -1055,7 +1081,11 @@ export function planDependentTests(
 		.filter((dir) => !changedPackages.has(dir) && !dependents.has(dir));
 	const testsOf = new Map<string, string[]>();
 	for (const path of repo.files) {
-		if (!TEST_FILE.test(path) || /(?:^|\/)(?:node_modules|dist)\//.test(path))
+		if (
+			!TEST_FILE.test(path) ||
+			/(?:^|\/)(?:node_modules|dist)\//.test(path) ||
+			isManualVerificationTest(path)
+		)
 			continue;
 		const owner = walker.ownerOf(path);
 		if (owner)
@@ -1227,8 +1257,20 @@ export function planCommands(
 		...new Set([...plan.full, ...plan.subsets.keys(), ...slices.keys()]),
 	]);
 	buildPass(planned);
+	const onlyPrerequisitesRemain =
+		buildFirst &&
+		plan.full.length === 0 &&
+		planned.every(
+			(task) =>
+				task.task === "build" ||
+				separateTests.has(`${task.directory}\0${task.task}`),
+		);
 	const tasks = planned
-		.filter((task) => !separateTests.has(`${task.directory}\0${task.task}`))
+		.filter(
+			(task) =>
+				!(onlyPrerequisitesRemain && task.task === "build") &&
+				!separateTests.has(`${task.directory}\0${task.task}`),
+		)
 		.map((task) => task.taskId);
 	if (tasks.length > 0)
 		commands.push([
@@ -1593,7 +1635,7 @@ async function runWorkspaceShards(
 		durations,
 		repo,
 	);
-	if (!shared || workers < 2) {
+	if (!shared) {
 		console.log("Workspace shards will use the serial planner on this runner");
 		return (
 			plans.map((plan) => runPlan(plan, [])).find((code) => code !== 0) ?? 0
