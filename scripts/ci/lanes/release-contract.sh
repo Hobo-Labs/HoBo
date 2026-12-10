@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "${ROUTE_ATTESTED:-}" = "true" ] && [[ "${ROUTE_ATTESTED_JOBS:-}" == *'"release-contract"'* ]]; then
-  echo "the route job verified a signed local run of release-contract for this tree"
-  exit 78
-fi
 export HOBO_RELEASE_TURBO_BASE=origin/main
 SHARD="${LANE_SHARD:-0}"
 SHARD_TOTAL="${LANE_SHARDS:-1}"
@@ -19,37 +15,32 @@ fi
 
 if [ "${EVENT_NAME:-}" = "workflow_dispatch" ] \
   || ! git diff --quiet HEAD^1 HEAD -- .github/workflows/release-hobo.yml scripts/ci/lanes/release-contract.sh; then
-  images="$(HOBO_CHECK_BASE=HEAD^1 node --no-warnings scripts/release/release-oci-affected.mts --all)"
+  scope=--all
 else
-  images="$(HOBO_CHECK_BASE=HEAD^1 node --no-warnings scripts/release/release-oci-affected.mts --explain)"
+  scope=--explain
 fi
-echo "affected: ${images}"
-IMAGE_IDS="$(node -e '
-const [list, shard, total] = process.argv.slice(1);
-const ids = JSON.parse(list);
-const units = ids.filter((id) => id !== "hobo-cli" && id !== "hobo-mcp").map((id) => [id]);
-const cli = ids.filter((id) => id === "hobo-cli" || id === "hobo-mcp");
-if (cli.length > 0) units.push(cli);
-process.stdout.write(units.filter((_, i) => i % Number(total) === Number(shard)).flat().join(" "));
-' "$images" "$SHARD" "$SHARD_TOTAL")"
+IMAGE_IDS="$(HOBO_CHECK_BASE=HEAD^1 node --no-warnings scripts/release/release-oci-affected.mts "$scope" "--shard=$SHARD/$SHARD_TOTAL")"
 echo "shard ${SHARD}/${SHARD_TOTAL}: ${IMAGE_IDS:-none}"
 if [ -z "$IMAGE_IDS" ]; then
   exit 0
 fi
 
 sdk_attempted=0
+cli_built=0
+cli_prerequisite=0
 cleanup_images() {
-  for id in $IMAGE_IDS hobo-cli; do
+  for id in $IMAGE_IDS; do
     if [ "$id" = hobo-sdk ]; then continue; fi
     node --no-warnings scripts/release/build-release-oci-image.mts "$id" --cleanup-only || true
   done
+  if [ "$cli_prerequisite" = 1 ]; then
+    node --no-warnings scripts/release/build-release-oci-image.mts hobo-cli --cleanup-only || true
+  fi
   if [ "$sdk_attempted" = 1 ]; then
     node --no-warnings scripts/release/build-release-oci-image.mts hobo-sdk --cleanup-only || true
   fi
 }
 trap cleanup_images EXIT
-
-node --no-warnings scripts/ci/ensure-ci-worker-image.mts
 
 pr_number="$(node -e 'const fs = require("node:fs"); const p = process.env.GITHUB_EVENT_PATH; const n = p && fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")).pull_request?.number : undefined; process.stdout.write(String(n ?? "manual"))')"
 export IMAGE_IDS
@@ -58,7 +49,6 @@ export HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="$IMAGE_IDS"
 export HOBO_RELEASE_TURBO_BASE=HEAD^1
 export HOBO_RELEASE_VERSION="pr-${pr_number}"
 export HOBO_RELEASE_REVISION="${GITHUB_SHA:-$(git rev-parse HEAD)}"
-export HOBO_CI_WORKER_IMAGE=hobo-ci-worker:local
 export HOBO_TURBO_CONCURRENCY=1
 
 build() { node --no-warnings scripts/release/build-release-oci-image.mts "$@"; }
@@ -77,7 +67,8 @@ build_one() {
       ok=0
     fi
   fi
-  if [ "$ok" = 1 ] && [ "$id" = "hobo-mcp" ] && ! docker image inspect hobo-cli:candidate >/dev/null 2>&1; then
+  if [ "$ok" = 1 ] && [ "$id" = "hobo-mcp" ] && [ "$cli_built" = 0 ]; then
+    cli_prerequisite=1
     HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-cli" \
       build hobo-cli --keep-candidate --host-prepared || ok=0
   fi
@@ -85,6 +76,7 @@ build_one() {
     if [ "$id" = hobo-sdk ]; then sdk_attempted=1; fi
     if build "$id" --keep-candidate --host-prepared; then
       if [ "$id" = hobo-sdk ]; then sdk_built=1; fi
+      if [ "$id" = hobo-cli ]; then cli_built=1; fi
     else
       ok=0
     fi
