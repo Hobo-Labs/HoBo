@@ -115,8 +115,9 @@ snapshot store; renderers and inspect panels are the read store consumers.
 ## Boundary
 
 `@hobo/ui-yard-world` has **zero runtime dependencies** and depends on no other
-`@hobo/*` package. PACT evidence in [`contracts/`](./contracts) pins the
-serving boundary the hosting service (control-api) must provide.
+`@hobo/*` package. The [Yard World Pact](./contracts/yard-world-boundary.pact.json) covers the
+snapshot, OTLP ingest, and event stream. The control API verifies it over HTTP
+using the repository contract harness.
 
 ## Validation
 

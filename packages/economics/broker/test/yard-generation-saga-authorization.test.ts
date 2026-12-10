@@ -1,4 +1,3 @@
-import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 import type { YardGenerationPlan } from "../src/index.js";
 import {
@@ -208,20 +207,17 @@ describe("standalone Yard generation authorization", () => {
 	});
 
 	it("enforces the current inspection decision for generated cases", async () => {
-		await fc.assert(
-			fc.asyncProperty(fc.boolean(), async (allowed) => {
-				const { connector, plan } = fixture();
-				let current = true;
-				const saga = createYardGenerationSaga({
-					connectors: new Map([[connector.id, connector]]),
-					authorizePlan: () => current,
-				});
-				await saga.run(plan);
-				current = allowed;
-				expect(Boolean(saga.inspect(plan.idempotencyKey))).toBe(allowed);
-			}),
-			{ seed: 614_600, numRuns: 40 },
-		);
+		for (const allowed of [false, true]) {
+			const { connector, plan } = fixture();
+			let current = true;
+			const saga = createYardGenerationSaga({
+				connectors: new Map([[connector.id, connector]]),
+				authorizePlan: () => current,
+			});
+			await saga.run(plan);
+			current = allowed;
+			expect(Boolean(saga.inspect(plan.idempotencyKey))).toBe(allowed);
+		}
 	});
 
 	it("does not return an in-flight result to callers whose authorization is revoked", async () => {
@@ -338,12 +334,9 @@ describe("standalone Yard generation authorization", () => {
 	});
 
 	it("checks generated provider outcomes and authorization changes for all waiters", async () => {
-		await fc.assert(
-			fc.asyncProperty(
-				fc.boolean(),
-				fc.boolean(),
-				fc.boolean(),
-				async (revoked, throws, retry) => {
+		for (const revoked of [false, true]) {
+			for (const throws of [false, true]) {
+				for (const retry of [false, true]) {
 					const { connector, plan } = fixture();
 					let resume = () => {};
 					let started = () => {};
@@ -390,10 +383,9 @@ describe("standalone Yard generation authorization", () => {
 					expect(saga.inspect(plan.idempotencyKey)?.status).toBe(
 						throws ? "started" : "ready",
 					);
-				},
-			),
-			{ seed: 614_601, numRuns: 32 },
-		);
+				}
+			}
+		}
 	});
 
 	it("does not expose the provider's plan to a retained authorization input", async () => {
@@ -421,24 +413,19 @@ describe("standalone Yard generation authorization", () => {
 	});
 
 	it("requires both initial and provider-boundary decisions for generated cases", async () => {
-		await fc.assert(
-			fc.asyncProperty(
-				fc.boolean(),
-				fc.boolean(),
-				async (initial, boundary) => {
-					const { connector, plan } = fixture();
-					const provision = vi.fn(connector.provision.bind(connector));
-					let calls = 0;
-					const saga = createYardGenerationSaga({
-						connectors: new Map([[connector.id, { ...connector, provision }]]),
-						authorizePlan: () => (++calls === 1 ? initial : boundary),
-					});
-					const result = await saga.run(plan);
-					expect(provision.mock.calls.length).toBe(initial && boundary ? 1 : 0);
-					expect(result.status).toBe(initial && boundary ? "ready" : "failed");
-				},
-			),
-			{ seed: 614_599, numRuns: 40 },
-		);
+		for (const initial of [false, true]) {
+			for (const boundary of [false, true]) {
+				const { connector, plan } = fixture();
+				const provision = vi.fn(connector.provision.bind(connector));
+				let calls = 0;
+				const saga = createYardGenerationSaga({
+					connectors: new Map([[connector.id, { ...connector, provision }]]),
+					authorizePlan: () => (++calls === 1 ? initial : boundary),
+				});
+				const result = await saga.run(plan);
+				expect(provision.mock.calls.length).toBe(initial && boundary ? 1 : 0);
+				expect(result.status).toBe(initial && boundary ? "ready" : "failed");
+			}
+		}
 	});
 });

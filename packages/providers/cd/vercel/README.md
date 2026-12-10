@@ -132,3 +132,12 @@ connection strings the owner's store holds.
   projections (its materialized views, the read store), and the fleet's
   copies and backups are its snapshots. A function instance only composes
   these and forwards to them.
+
+## Deployment topology
+
+Operator-enabled mounts serve a read-only topology at
+`/v1/cd/dashboard?pipeline=<name>`. It reads the same CD projection as
+`/v1/cd/pipelines/<name>` and shows upstream sources and stages, current
+Freight, and current Sets by Camp. The public Vercel entry denies operator
+reads by default. Enable operator reads only on a host with its own
+operator authentication.

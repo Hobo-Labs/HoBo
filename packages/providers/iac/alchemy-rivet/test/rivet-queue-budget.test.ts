@@ -384,6 +384,7 @@ it.each([
 				if (zeroQuote) expect(selected.incrementalBilled.decimal).toBe("0");
 				const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 				const result = await provider.applyWithAdmission(program, "request-1", {
+					kind: "priced",
 					targetId,
 					inventoryHash,
 					modelHash,

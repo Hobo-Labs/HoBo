@@ -34,9 +34,36 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		(step) => step?.uses === "$/.github/actions/deps-layer",
 	);
 	assert.ok(layer >= 0 && layer < install);
-	assert.equal(steps[layer]?.if, "runner.environment == 'self-hosted'");
-	assert.equal(steps[install]?.if, "runner.environment == 'github-hosted'");
+	assert.equal(
+		steps[layer]?.if,
+		"github.event_name != 'push' && runner.environment == 'self-hosted'",
+	);
+	assert.equal(
+		steps[install]?.if,
+		"github.event_name != 'push' && runner.environment == 'github-hosted'",
+	);
 	assert.match(asText(steps[install]?.run) ?? "", /--frozen-lockfile/u);
+	const sameTree = "${{ steps.group-tree.outputs.unchanged == 'true' }}";
+	assert.equal(
+		asObject(steps[install]?.env)?.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY,
+		sameTree,
+	);
+	assert.equal(
+		asObject(steps[layer]?.env)?.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY,
+		sameTree,
+	);
+	const store = steps.find(
+		(step) => step?.name === "Restore hosted pnpm store",
+	);
+	assert.equal(store?.uses, "$/.github/actions/pnpm-store");
+	assert.match(
+		asText(store?.if) ?? "",
+		/runner\.environment == 'github-hosted'/u,
+	);
+	assert.match(
+		asText(store?.if) ?? "",
+		/head\.repo\.full_name == github\.repository/u,
+	);
 	const restore = steps.find(
 		(step) => step?.name === "Restore Turbo task results",
 	);
@@ -52,7 +79,54 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		asObject(restore?.with)?.["archive-platform"],
 	);
 	const lookup = steps.find((step) => step?.id === "pr-tree");
-	assert.equal(lookup?.if, "github.event_name == 'merge_group'");
+	const compare = steps.find((step) => step?.id === "group-tree");
+	const preflight = steps.find(
+		(step) => step?.uses === "$/.github/actions/ci-runner-preflight",
+	);
+	assert.ok(steps.indexOf(compare) < steps.indexOf(preflight));
+	assert.equal(
+		asObject(preflight?.with)?.browser,
+		"${{ github.event_name != 'push' && steps.group-tree.outputs.unchanged != 'true' }}",
+	);
+	assert.equal(
+		asObject(preflight?.with)?.tools,
+		"${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}",
+	);
+	const compareShell = asText(compare?.run);
+	assert.ok(compareShell);
+	const dir = mkdtempSync(join(tmpdir(), "hobo-compare-group-tree-"));
+	try {
+		const head = spawnSync("git", ["rev-parse", "HEAD"], {
+			encoding: "utf8",
+		}).stdout.trim();
+		for (const [base, expected] of [
+			[head, "unchanged=true\n"],
+			["f".repeat(40), ""],
+		]) {
+			const output = join(dir, "output");
+			writeFileSync(output, "");
+			const result: SpawnSyncReturns<string> = spawnSync(
+				"bash",
+				["-c", compareShell],
+				{
+					encoding: "utf8",
+					env: {
+						...process.env,
+						MERGE_GROUP_BASE_SHA: base,
+						GITHUB_OUTPUT: output,
+					},
+				},
+			);
+			assert.equal(result.status, 0, result.stderr);
+			assert.equal(readFileSync(output, "utf8"), expected);
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+	assert.equal(
+		lookup?.if,
+		"github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true'",
+	);
 	assert.match(
 		asText(lookup?.run) ?? "",
 		/git merge-base refs\/remotes\/origin\/main "\$BASE_SHA"/u,
@@ -62,12 +136,10 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.match(asText(check?.run) ?? "", /lane-checkpoints\.mts verify/u);
 	assert.match(asText(check?.run) ?? "", /--parallel-workspace/u);
 	assert.match(asText(check?.run) ?? "", /CI_BASE="\$MERGE_GROUP_BASE_SHA"/u);
-	assert.match(
+	assert.doesNotMatch(
 		asText(check?.run) ?? "",
-		/STATE_MACHINE_SKILLS_OUT="\$STATE_MACHINE_PLAN"/u,
+		/STATE_MACHINE_(?:SKILLS_OUT|PLAN)|--coalesce-state-machines/u,
 	);
-	assert.match(asText(check?.run) ?? "", /export STATE_MACHINE_PLAN/u);
-	assert.match(asText(check?.run) ?? "", /--coalesce-state-machines/u);
 	const record = steps.find((step) => step?.id === "tested");
 	assert.match(asText(record?.if) ?? "", /steps\.check\.outcome == 'success'/u);
 	assert.match(
@@ -146,6 +218,9 @@ describe("base-controlled attestation verification", () => {
 
 	for (const workflow of [
 		"pricing-ci.yml",
+		"aws-emulator.yml",
+		"cloudflare-workerd.yml",
+		"cloudflare-container.yml",
 		"release-pricing.yml",
 		"release-ts-autocode.yml",
 	]) {
@@ -336,6 +411,11 @@ describe("base-controlled attestation verification", () => {
 		const checkout = asObject(checkouts[0]?.with);
 		assert.equal(checkout?.["fetch-depth"], 0);
 		assert.equal(checkout?.["sparse-checkout"], undefined);
+		assert.equal(
+			asObject(checkouts[0]?.env)?.GIT_CONFIG_KEY_0,
+			"checkout.workers",
+		);
+		assert.equal(asObject(checkouts[0]?.env)?.GIT_CONFIG_VALUE_0, "0");
 		assert.ok(
 			steps.some((step) =>
 				asText(step?.run)?.includes("scripts/ci/ci-lanes.mts plan"),

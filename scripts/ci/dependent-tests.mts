@@ -14,6 +14,10 @@ import {
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import process from "node:process";
+import {
+	isManualVerificationTest,
+	isWorkspaceModelInput,
+} from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import {
 	affectedLanes,
@@ -131,6 +135,12 @@ export function planUnitLoadSeconds(
 
 export const VITEST_SHARDABLE_PACKAGES: ReadonlySet<string> = new Set([
 	"apps/cli",
+	"packages/cd/core",
+	"packages/core/commands",
+]);
+
+const FULL_DEPENDENT_TEST_PACKAGES: ReadonlySet<string> = new Set([
+	"packages/core/commands",
 ]);
 
 export const VITEST_SHARD_TARGET_SECONDS = 45;
@@ -604,7 +614,11 @@ const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
-const PLAIN_VITEST = /^vitest run(?: [^;&|`$<>]*)?$/;
+const TEST_INPUTS_OUTSIDE_EXPORTED_BUILDS = new Set([
+	"packages/economics/pricing/README.md",
+	"packages/providers/cloud/aws-yard/test/aws-budget-emulator.test.ts",
+]);
+const PLAIN_VITEST = /^(?:pnpm run build && )?vitest run(?: [^;&|`$<>]*)?$/;
 const STATIC_IMPORT =
 	/\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"'\n]+)["']/g;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*(?:(["'])([^"'\n]+)\1\s*\))?/g;
@@ -987,7 +1001,16 @@ export function createWalker(repo: Repo) {
 			}
 			for (const dir of next.dirs) {
 				const prefix = dir === "." ? "" : `${dir}/`;
-				for (const path of changed) if (path.startsWith(prefix)) return path;
+				for (const path of changed) {
+					if (!path.startsWith(prefix)) continue;
+					const owner = ownerOf(path);
+					if (
+						!owner ||
+						!isWorkspaceModelInput(path, owner.dir) ||
+						dir === `${owner.dir}/model`
+					)
+						return path;
+				}
 			}
 			queue.push(...next.files);
 		}
@@ -1021,7 +1044,16 @@ export function planDependentTests(
 	const changedPackages = new Set<string>();
 	for (const path of changed) {
 		const owner = walker.ownerOf(path);
-		if (owner) changedPackages.add(owner.dir);
+		if (
+			owner &&
+			!isWorkspaceModelInput(path, owner.dir) &&
+			!(
+				TEST_INPUTS_OUTSIDE_EXPORTED_BUILDS.has(path) &&
+				repo.files.has(path) &&
+				repo.read(path) !== undefined
+			)
+		)
+			changedPackages.add(owner.dir);
 	}
 	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
 	const dependents = new Set<string>();
@@ -1049,7 +1081,11 @@ export function planDependentTests(
 		.filter((dir) => !changedPackages.has(dir) && !dependents.has(dir));
 	const testsOf = new Map<string, string[]>();
 	for (const path of repo.files) {
-		if (!TEST_FILE.test(path) || /(?:^|\/)(?:node_modules|dist)\//.test(path))
+		if (
+			!TEST_FILE.test(path) ||
+			/(?:^|\/)(?:node_modules|dist)\//.test(path) ||
+			isManualVerificationTest(path)
+		)
 			continue;
 		const owner = walker.ownerOf(path);
 		if (owner)
@@ -1067,8 +1103,9 @@ export function planDependentTests(
 		const scripts = ws ? walker.manifestOf(ws)?.scripts : undefined;
 		const test = isObject(scripts) ? scripts.test : undefined;
 		if (!isString(test)) continue;
-		const plain = PLAIN_VITEST.test(test.trim());
-		if (!plain && !lenient) {
+		const canSelectFiles =
+			PLAIN_VITEST.test(test.trim()) && !FULL_DEPENDENT_TEST_PACKAGES.has(dir);
+		if (!canSelectFiles && !lenient) {
 			full.push(dir);
 			continue;
 		}
@@ -1085,7 +1122,8 @@ export function planDependentTests(
 		);
 		if (selected.length === 0) {
 			if (!lenient) skipped.push(dir);
-		} else if (!plain || selected.length === tests.length) full.push(dir);
+		} else if (!canSelectFiles || selected.length === tests.length)
+			full.push(dir);
 		else
 			subsets.set(
 				dir,
@@ -1099,6 +1137,7 @@ export type GraphTask = Readonly<{
 	taskId: string;
 	task: string;
 	directory: string;
+	command?: string | undefined;
 	dependencies?: readonly string[] | undefined;
 }>;
 
@@ -1218,8 +1257,20 @@ export function planCommands(
 		...new Set([...plan.full, ...plan.subsets.keys(), ...slices.keys()]),
 	]);
 	buildPass(planned);
+	const onlyPrerequisitesRemain =
+		buildFirst &&
+		plan.full.length === 0 &&
+		planned.every(
+			(task) =>
+				task.task === "build" ||
+				separateTests.has(`${task.directory}\0${task.task}`),
+		);
 	const tasks = planned
-		.filter((task) => !separateTests.has(`${task.directory}\0${task.task}`))
+		.filter(
+			(task) =>
+				!(onlyPrerequisitesRemain && task.task === "build") &&
+				!separateTests.has(`${task.directory}\0${task.task}`),
+		)
 		.map((task) => task.taskId);
 	if (tasks.length > 0)
 		commands.push([
@@ -1253,6 +1304,9 @@ export function planCommands(
 				parallel,
 				"--",
 				...passWithNoTests(dir),
+				...(dir === "apps/cli"
+					? ["--config=../../scripts/ci/cli-vitest-shard.config.ts"]
+					: []),
 				`--shard=${index + 1}/${spec.count}`,
 				...(plan.subsets.get(dir) ?? []),
 			]);
@@ -1299,6 +1353,7 @@ export function turboTestGraph(
 			taskId: task.taskId,
 			task: task.task,
 			directory: task.directory,
+			command: isString(task.command) ? task.command : undefined,
 			dependencies:
 				isList(task.dependencies) && task.dependencies.every(isString)
 					? task.dependencies
@@ -1408,10 +1463,12 @@ export function sharedWorkspaceCommands(
 	plans: readonly TestPlan[],
 	graph: TestGraph,
 	buildConcurrency: string,
+	durations: WorkspaceDurationTable = loadWorkspaceDurations(),
+	repo?: Repo,
 ):
 	| Readonly<{
 			build: readonly string[];
-			tests: readonly (readonly (readonly string[])[])[];
+			tests: readonly (readonly WorkspaceTestCommand[])[];
 	  }>
 	| undefined {
 	if (turboAffectedArgs().length > 0) return undefined;
@@ -1429,7 +1486,12 @@ export function sharedWorkspaceCommands(
 			tasks.filter((task) => task.task === "build").map((task) => task.taskId),
 		);
 		const testTasks = tasks.filter((task) => task.task === "test");
+		const executable = testTasks.filter(
+			(task) => task.command !== "<NONEXISTENT>",
+		);
 		if (
+			new Set(testTasks.map((task) => task.directory)).size !==
+				testTasks.length ||
 			testTasks.length !== dirs.size ||
 			testTasks.some((task) => !dirs.has(task.directory)) ||
 			tasks.some(
@@ -1442,11 +1504,28 @@ export function sharedWorkspaceCommands(
 			return undefined;
 		for (const build of buildIds) builds.add(build);
 		tests.push(
-			planCommands(plan, [], "1", () => testTasks).map((command) =>
-				command.includes("--only")
-					? command
-					: [...command, "--only", NO_TEST_TASK_CACHE],
-			),
+			executable.flatMap((task) => {
+				const dir = task.directory;
+				const files = plan.subsets.get(dir);
+				const slices = plan.vitestShards?.get(dir);
+				const single: TestPlan = {
+					mode: "scoped",
+					full: plan.full.includes(dir) ? [dir] : [],
+					subsets: new Map(files === undefined ? [] : [[dir, files]]),
+					vitestShards:
+						slices === undefined ? undefined : new Map([[dir, slices]]),
+					skipped: [],
+				};
+				const seconds =
+					planUnitLoadSeconds(plan, dir, repo, durations) /
+					(slices?.count ?? 1);
+				return planCommands(single, [], "1", () => [task]).map((command) => ({
+					args: command.includes("--only")
+						? command
+						: [...command, "--only", NO_TEST_TASK_CACHE],
+					seconds,
+				}));
+			}),
 		);
 	}
 	return {
@@ -1455,6 +1534,26 @@ export function sharedWorkspaceCommands(
 			: [],
 		tests,
 	};
+}
+
+type WorkspaceTestCommand = Readonly<{
+	args: readonly string[];
+	seconds: number;
+}>;
+
+export function queueWorkspaceTests(
+	tests: readonly (readonly WorkspaceTestCommand[])[],
+	shards: readonly number[],
+) {
+	return tests
+		.flatMap((commands, index) =>
+			commands.map((command, position) => ({
+				...command,
+				shard: shards[index],
+				position,
+			})),
+		)
+		.sort((a, b) => b.seconds - a.seconds);
 }
 
 function hasGitAncestor(dir: string): boolean {
@@ -1520,6 +1619,8 @@ async function runWorkspaceShards(
 	plans: readonly TestPlan[],
 	shards: readonly number[],
 	count: number,
+	durations: WorkspaceDurationTable,
+	repo: Repo,
 ): Promise<number> {
 	const root = process.env.LANE_TMP;
 	if (!root) throw new Error("a workspace shard batch requires LANE_TMP");
@@ -1527,18 +1628,21 @@ async function runWorkspaceShards(
 		availableParallelism(),
 		Number(process.env.HOBO_TEST_MAX_WORKERS) || availableParallelism(),
 	);
-	const concurrency = Math.max(1, Math.min(plans.length, Math.floor(workers)));
 	const shared = sharedWorkspaceCommands(
 		plans,
 		turboTestGraph,
 		buildConcurrencyFromEnv(),
+		durations,
+		repo,
 	);
-	if (!shared || concurrency < 2) {
+	if (!shared) {
 		console.log("Workspace shards will use the serial planner on this runner");
 		return (
 			plans.map((plan) => runPlan(plan, [])).find((code) => code !== 0) ?? 0
 		);
 	}
+	const work = queueWorkspaceTests(shared.tests, shards);
+	const concurrency = Math.max(1, Math.min(work.length, Math.floor(workers)));
 	const scratchParent = workspaceScratchParent(root);
 	if (shared.build.length > 0) {
 		const started = performance.now();
@@ -1549,19 +1653,15 @@ async function runWorkspaceShards(
 		if (result.status !== 0) return result.status ?? 1;
 	}
 	console.log(
-		`Running ${shards.length} workspace shards with ${concurrency} concurrent workers`,
+		`Running ${work.length} commands from ${shards.length} workspace shards with ${concurrency} concurrent workers`,
 	);
-	const work = shared.tests.map((tests, index) => ({
-		tests,
-		shard: shards[index],
-	}));
 	const results = await Promise.all(
 		Array.from({ length: concurrency }, async () => {
 			let failed = false;
 			for (let item = work.shift(); item; item = work.shift()) {
 				const dir = join(root, `workspace-shard-${item.shard}`);
 				mkdirSync(dir, { recursive: true });
-				const log = join(dir, "tests.log");
+				const log = join(dir, `command-${item.position}.log`);
 				const scratch = mkdtempSync(join(scratchParent, SHARD_SCRATCH_PREFIX));
 				const state = join(scratch, "state");
 				const config = join(scratch, "config");
@@ -1569,36 +1669,33 @@ async function runWorkspaceShards(
 				mkdirSync(config, { mode: 0o700 });
 				const fd = openSync(log, "w");
 				const began = performance.now();
-				let code = 0;
+				let code: number;
 				try {
-					for (const args of item.tests) {
-						const status = await new Promise<number>((resolve) => {
-							const child = spawn("pnpm", args, {
-								stdio: ["ignore", fd, fd],
-								env: {
-									...process.env,
-									TMPDIR: scratch,
-									TMP: scratch,
-									TEMP: scratch,
-									XDG_STATE_HOME: state,
-									XDG_CONFIG_HOME: config,
-									HOBO_TEST_MAX_WORKERS: String(
-										Math.max(1, Math.floor(workers / concurrency)),
-									),
-								},
-							});
-							child.once("error", () => resolve(1));
-							child.once("close", (exit) => resolve(exit ?? 1));
+					code = await new Promise<number>((resolve) => {
+						const child = spawn("pnpm", item.args, {
+							stdio: ["ignore", fd, fd],
+							env: {
+								...process.env,
+								TMPDIR: scratch,
+								TMP: scratch,
+								TEMP: scratch,
+								XDG_STATE_HOME: state,
+								XDG_CONFIG_HOME: config,
+								HOBO_TEST_MAX_WORKERS: String(
+									Math.max(1, Math.floor(workers / concurrency)),
+								),
+							},
 						});
-						if (status !== 0) code = status;
-					}
+						child.once("error", () => resolve(1));
+						child.once("close", (exit) => resolve(exit ?? 1));
+					});
 				} finally {
 					closeSync(fd);
 					rmSync(scratch, { recursive: true, force: true });
 				}
 				const elapsed = Math.round((performance.now() - began) / 1000);
 				process.stdout.write(
-					`Workspace shard ${item.shard}/${count}: ${elapsed}s (${code === 0 ? "passed" : "failed"})\n${readFileSync(log, "utf8")}\n`,
+					`Workspace shard ${item.shard}/${count} command ${item.position + 1}: ${elapsed}s (${code === 0 ? "passed" : "failed"})\n${readFileSync(log, "utf8")}\n`,
 				);
 				failed ||= code !== 0;
 			}
@@ -1704,16 +1801,23 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			planShards
 		)
 			throw new Error("invalid workspace shard batch");
+		const durations = loadWorkspaceDurations();
 		const plans = shardTestPlans(
 			plan,
 			repo.workspaces,
 			shards,
 			count,
-			loadWorkspaceDurations(),
+			durations,
 			turboTestGraph,
 			repo,
 		);
-		process.exitCode = await runWorkspaceShards(plans, shards, count);
+		process.exitCode = await runWorkspaceShards(
+			plans,
+			shards,
+			count,
+			durations,
+			repo,
+		);
 	}
 	if (planShards !== undefined) {
 		const durations = loadWorkspaceDurations();

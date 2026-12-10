@@ -283,6 +283,13 @@ control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
 
+Run `hobo dev --devenv --devenv-profile backend` to enter the project's
+`devenv.nix` shell with the declared `backend` profile before starting the
+local loop. Omit the profile to use the base shell. This opt-in requires
+the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
+no Nix installation. The local Yard still runs the project and reports its
+existing service fidelity.
+
 Explicit cloud configuration selects the existing live IaC providers.
 `createDefaultYardRuntime` also remains available for explicitly injected
 deterministic library fixtures; product `up` does not treat its in-memory backend
@@ -1189,3 +1196,11 @@ and off. Built, not proven: no serve has claimed a check job from GitHub yet.
 - **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, fails closed if the Better Auth cookie is absent or `/sign-out` returns non-2xx, and revokes the session in `AuthOnboarding` only after issuer sign-out succeeds so all boxes fail closed; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
 - **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.
+
+
+### Provider terms at registration
+
+GitHub Actions, Blacksmith, and Depot publish their recorded terms URL and
+review date in the capabilities manifest. `hobo add` shows the reference at
+installation and returns it as `data.terms` in JSON. The operator's own vendor
+agreement governs usage. Older capabilities documents may omit the reference.

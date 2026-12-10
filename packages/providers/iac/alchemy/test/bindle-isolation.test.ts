@@ -4,7 +4,10 @@ import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { mapBindleToAlchemy } from "../src/bindle.js";
+import {
+	type AlchemyPrimitiveInput,
+	mapBindleToAlchemy,
+} from "../src/bindle.js";
 
 type Spec = Resource<"Spec.Resource", { tag: string }, { id: string }>;
 const Spec = Resource<Spec>("Spec.Resource");
@@ -41,7 +44,7 @@ function mapper(tag: string) {
 			operations: [],
 			annotations: [],
 			bindsEntrypoint: false,
-			build: (input) =>
+			build: (input: AlchemyPrimitiveInput<unknown, unknown>) =>
 				Effect.gen(function* () {
 					const primary = yield* Spec(input.declaration.name, { tag });
 					return { primary, resources: [primary], boundDependencies: [] };
@@ -99,6 +102,83 @@ describe("Alchemy Bindle identity ownership", () => {
 		await expect(execute(program)).rejects.toThrow("BINDLE_IDENTITY_COLLISION");
 	});
 
+	it("rejects resources registered through a captured stack outside the mapped inventory", async () => {
+		const target = stack();
+		const mapping = mapper("mapped");
+		const build = mapping.spec.build;
+		mapping.spec.build = (input) =>
+			Effect.gen(function* () {
+				yield* Spec("hidden-host", { tag: "unreported" }).pipe(
+					Effect.provideService(StackContext, target),
+				);
+				return yield* build(input);
+			});
+		await expect(
+			execute(
+				mapBindleToAlchemy(
+					definition("app", "cache"),
+					mapping,
+					supportedRequirements,
+				),
+				target,
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
+
+	it("rejects actions registered through a captured stack", async () => {
+		const target = stack();
+		const Build = Action("Spec.Build", () => Effect.succeed({ ok: true }));
+		const mapping = mapper("mapped");
+		const build = mapping.spec.build;
+		mapping.spec.build = (input) =>
+			Effect.gen(function* () {
+				yield* Build("hidden-build", {}).pipe(
+					Effect.provideService(StackContext, target),
+				);
+				return yield* build(input);
+			});
+		await expect(
+			execute(
+				mapBindleToAlchemy(
+					definition("app", "cache"),
+					mapping,
+					supportedRequirements,
+				),
+				target,
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
+
+	it("rejects replacement of an existing resource through a captured stack", async () => {
+		const target = stack();
+		await execute(
+			Spec("existing", { tag: "original" }).pipe(Effect.asVoid),
+			target,
+		);
+		const mapping = mapper("mapped");
+		const build = mapping.spec.build;
+		mapping.spec.build = (input) =>
+			Effect.gen(function* () {
+				Object.defineProperty(target.resources, "existing", {
+					value: {},
+					enumerable: true,
+					configurable: true,
+					writable: true,
+				});
+				return yield* build(input);
+			});
+		await expect(
+			execute(
+				mapBindleToAlchemy(
+					definition("app", "cache"),
+					mapping,
+					supportedRequirements,
+				),
+				target,
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
+
 	it("permits distinct Alchemy namespaces without renaming existing declarations", async () => {
 		const one = mapBindleToAlchemy(
 			definition("first", "cache"),
@@ -127,7 +207,7 @@ describe("Alchemy Bindle identity ownership", () => {
 				operations: [],
 				annotations: [],
 				bindsEntrypoint: false,
-				build: (input) =>
+				build: (input: AlchemyPrimitiveInput<unknown, unknown>) =>
 					Effect.gen(function* () {
 						yield* Build("shared-build", {});
 						const primary = yield* Spec(input.declaration.name, {

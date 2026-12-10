@@ -1,9 +1,28 @@
+import { Buffer } from "node:buffer";
 import { types } from "node:util";
 
+export type BindleFlagOperation = "eval" | "change";
+export interface BindleFlagGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleFlagOperation[];
+}
 export type BindleQueueOperation = "enqueue" | "dequeue";
 export interface BindleQueueGrant {
 	readonly resourceName: string;
 	readonly allow: readonly BindleQueueOperation[];
+}
+export interface BindleScheduleGrant {
+	readonly resourceName: string;
+	readonly allow: readonly never[];
+}
+export type BindleJobOperation = "submit";
+export interface BindleJobGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleJobOperation[];
+}
+export interface BindleExternalGrant {
+	readonly resourceName: string;
+	readonly allow: readonly never[];
 }
 export type BindleKvOperation = "get" | "set" | "delete";
 export interface BindleKvGrant {
@@ -117,6 +136,21 @@ function names(value: unknown): readonly string[] {
 	return result;
 }
 
+export function compileBindleFlagGrants(
+	graph: BindleResourceGraph,
+): readonly BindleFlagGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"flag",
+			(operation): operation is BindleFlagOperation =>
+				operation === "eval" || operation === "change",
+		);
+	} catch {
+		throw new TypeError("bindle_flag.invalid_binding");
+	}
+}
+
 export function compileBindleQueueGrants(
 	graph: BindleQueueGraph,
 ): readonly BindleQueueGrant[] {
@@ -126,6 +160,50 @@ export function compileBindleQueueGrants(
 		(operation): operation is BindleQueueOperation =>
 			operation === "enqueue" || operation === "dequeue",
 	);
+}
+
+export function compileBindleScheduleGrants(
+	graph: BindleResourceGraph,
+): readonly BindleScheduleGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"schedule",
+			(_operation): _operation is never => false,
+			true,
+		);
+	} catch {
+		throw new TypeError("bindle_schedule.invalid_binding");
+	}
+}
+
+export function compileBindleJobGrants(
+	graph: BindleResourceGraph,
+): readonly BindleJobGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"job",
+			(operation): operation is BindleJobOperation => operation === "submit",
+		);
+	} catch {
+		throw new TypeError("bindle_job.invalid_binding");
+	}
+}
+
+export function compileBindleExternalGrants(
+	graph: BindleResourceGraph,
+): readonly BindleExternalGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"external",
+			(_operation): _operation is never => false,
+			true,
+		);
+	} catch {
+		throw new TypeError("bindle_external.invalid_binding");
+	}
 }
 
 export function compileBindleKvGrants(
@@ -162,6 +240,7 @@ function compileBindleResourceGrants<Operation extends string>(
 	graph: BindleResourceGraph,
 	kind: string,
 	isOperation: (operation: string) => operation is Operation,
+	allowEmpty = false,
 ): readonly {
 	readonly resourceName: string;
 	readonly allow: readonly Operation[];
@@ -224,7 +303,10 @@ function compileBindleResourceGrants<Operation extends string>(
 		if (resourceName === undefined) return invalid();
 		const resource = get(resourceName);
 		if (!resource) return invalid();
-		if (resource.dependsOn.length !== 0 || resource.allow.length === 0)
+		if (
+			resource.dependsOn.length !== 0 ||
+			(!allowEmpty && resource.allow.length === 0)
+		)
 			return invalid();
 		const allow: Operation[] = [];
 		for (let j = 0; j < resource.allow.length; j++) {

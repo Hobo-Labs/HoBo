@@ -21,11 +21,11 @@ description: Verify residency tags before Yard matching, request admission and d
 bash scripts/checks/state-machine.sh .agents/skills/verify-yard-residency-validation
 ```
 
-The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let the runner obtain it. Java 11+, Node, pnpm, Vitest, fast-check and workspace dependencies are required. The real-code check builds `@hobo/core` first so it exercises the current jurisdiction parser. Use `/statechart` on the model and view to inspect transitions and counterexamples.
+The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Node, pnpm, Vitest, fast-check and workspace dependencies are required. The real-code check builds `@hobo/core` first so it exercises the current jurisdiction parser. Use `/statechart` on the model and view to inspect transitions and counterexamples.
 
 ## Scope and evidence
 
-`YardResidency` explores 16 states for valid or invalid tags, an explicit matching attestation, and sufficient or insufficient region evidence. It checks that invalid tags are refused, evidence is required, and a valid explicit attestation is accepted. Its three-state projection has two arrows and hides eight same-label steps. One weakened model check produces a counterexample. Two source mutations can be run with `python3 .agents/skills/verify-yard-residency-validation/mutations/runtime.py`; each passes a control and then fails an actual assertion.
+`YardResidency` explores 16 states for valid or invalid tags, an explicit matching attestation, and sufficient or insufficient region evidence. It checks that invalid tags are refused, evidence is required, and a valid explicit attestation is accepted. Its three-state projection has two arrows and hides eight same-label steps. One weakened model check produces a counterexample. Two source mutations can be run with `node .agents/skills/verify-yard-residency-validation/mutations/runtime.mts`; each passes a control and then fails an actual assertion.
 
 The finite models abstract the core jurisdiction parser, the region evaluator, the Yard's attestation and financial admission. An explicit valid attestation is trusted and takes precedence over region-derived evidence; this check does not independently establish actual data location, prove that the attestation is honest, or prove TypeScript refinement. A valid residency tag does not authenticate or authorize a supplied plan or validate its other fields. Camp residency, remote execution and liveness are also outside this skill.
 

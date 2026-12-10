@@ -1,4 +1,4 @@
-import { performance } from "node:perf_hooks";
+import { Buffer } from "node:buffer";
 import { types } from "node:util";
 import {
 	DURABLE_MESSAGING_LIMITS,
@@ -15,12 +15,17 @@ import {
 import type * as Wit from "@hobo/runtime-wit/durable-messaging";
 import {
 	type AsyncComponentLifecycle,
+	isAsyncComponentHostRevoked,
 	registerAsyncComponentHost,
+	revokeAsyncComponentHost,
+	startAsyncComponent,
 } from "./bindle-async-component.js";
 import { synchronousResult } from "./synchronous-result.js";
 
 const intrinsicApply = Reflect.apply;
 const intrinsicArrayMap = Array.prototype.map;
+const intrinsicSchedule = setTimeout;
+const intrinsicCancel = clearTimeout;
 function mapArray<T, U>(
 	items: readonly T[],
 	mapper: (value: T, index: number) => U,
@@ -1121,6 +1126,11 @@ interface LifecycleState {
 }
 const lifecycles = new WeakMap<object, LifecycleState>();
 const hostLifecycles = new WeakMap<object, LifecycleState>();
+function isRegisteredMessagingHost<Value extends object>(
+	value: Value,
+): value is Value & DurableMessagingWitHost {
+	return readPrivate(hostLifecycles, value) !== undefined;
+}
 const privateLimit = Symbol("private-limit");
 export function createDurableMessagingLifecycle(
 	options: { readonly maxInFlight?: number } = {},
@@ -1151,6 +1161,12 @@ export interface DurableMessagingWitHostOptions {
 		request: DurableMessagingAuthorization,
 	) => boolean | Promise<boolean>;
 	readonly timeoutMs?: number;
+}
+
+export function revokeDurableMessagingWitHost(
+	host: DurableMessagingWitHost,
+): void {
+	revokeAsyncComponentHost(host);
 }
 
 export function createDurableMessagingWitHost(
@@ -1206,7 +1222,8 @@ export function createDurableMessagingWitHost(
 			? limits(portField(port, "limits"))
 			: metadata.claim.limits;
 	const metadataCurrent = () =>
-		metadata === undefined || portMetadataVerified(metadata);
+		!isAsyncComponentHostRevoked(host) &&
+		(metadata === undefined || portMetadataVerified(metadata));
 	const guardedOutcome = <T>(
 		op: DurableMessagingOperation,
 		run: () => Promise<unknown>,
@@ -1230,27 +1247,45 @@ export function createDurableMessagingWitHost(
 			(!lifecycle.startPending ||
 				performance.now() < lifecycle.startDeadline) &&
 			performance.now() < deadline;
-		const work = Promise.resolve()
-			.then(() => {
+		return new Promise<T>((resolve, reject) => {
+			let timer: ReturnType<typeof intrinsicSchedule>;
+			try {
+				timer = intrinsicSchedule(() => {
+					expired = true;
+					reject(new Error("durable_messaging.host_timeout"));
+				}, timeoutMs);
+			} catch (error) {
+				lifecycle.active--;
+				reject(error);
+				return;
+			}
+			const finish = () => {
+				lifecycle.active--;
+				try {
+					intrinsicCancel(timer);
+				} catch {}
+			};
+			if (!alive()) {
+				expired = true;
+				finish();
+				reject(new Error("durable_messaging.host_timeout"));
+				return;
+			}
+			const work = Promise.resolve().then(() => {
 				if (!alive()) throw new Error("durable_messaging.host_timeout");
 				return run(alive);
-			})
-			.finally(() => {
-				lifecycle.active--;
 			});
-		const inTime = work.then((value) => {
-			if (!alive()) throw new Error("durable_messaging.host_timeout");
-			return value;
-		});
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const timeout = new Promise<never>((_resolve, reject) => {
-			timer = setTimeout(() => {
-				expired = true;
-				reject(new Error("durable_messaging.host_timeout"));
-			}, timeoutMs);
-		});
-		return Promise.race([inTime, timeout]).finally(() => {
-			if (timer !== undefined) clearTimeout(timer);
+			void work.then(
+				(value) => {
+					finish();
+					if (!alive()) reject(new Error("durable_messaging.host_timeout"));
+					else resolve(value);
+				},
+				(error: unknown) => {
+					finish();
+					reject(error);
+				},
+			);
 		});
 	};
 	const original = {
@@ -1716,6 +1751,200 @@ export function createDurableMessagingWitHost(
 	return host;
 }
 
+export function composeDurableMessagingWitHosts(
+	input: readonly {
+		readonly topic: string;
+		readonly host: DurableMessagingWitHost;
+	}[],
+): { readonly host: DurableMessagingWitHost; readonly revoke: () => void } {
+	const rows = array(input, 256);
+	if (rows.length === 0) return invalid();
+	const routes = new Map<string, DurableMessagingWitHost>();
+	const sources: DurableMessagingWitHost[] = [];
+	let lifecycle: LifecycleState | undefined;
+	for (const row of rows) {
+		const data = record(row, ["topic", "host"]);
+		const topic = text(data.topic, DURABLE_MESSAGING_LIMITS.nameBytes);
+		if (
+			typeof data.host !== "object" ||
+			data.host === null ||
+			types.isProxy(data.host) ||
+			routes.has(topic)
+		)
+			return invalid();
+		if (!isRegisteredMessagingHost(data.host)) return invalid();
+		const state = readPrivate(hostLifecycles, data.host);
+		if (
+			state === undefined ||
+			(lifecycle !== undefined && lifecycle !== state) ||
+			isAsyncComponentHostRevoked(data.host)
+		)
+			return invalid();
+		lifecycle = state;
+		const host = data.host;
+		routes.set(topic, host);
+		if (!sources.includes(host)) sources.push(host);
+	}
+	if (lifecycle === undefined) return invalid();
+	const state = lifecycle;
+	const current = () =>
+		!isAsyncComponentHostRevoked(host) &&
+		sources.every((source) => !isAsyncComponentHostRevoked(source));
+	const select = (
+		value: unknown,
+		nested: boolean,
+	): DurableMessagingWitHost | undefined => {
+		if (typeof value !== "object" || value === null || types.isProxy(value))
+			return undefined;
+		if (nested) {
+			const field = Object.getOwnPropertyDescriptor(value, "subscription");
+			if (!field || !Object.hasOwn(field, "value") || !field.enumerable)
+				return undefined;
+			value = field.value;
+		}
+		if (typeof value !== "object" || value === null || types.isProxy(value))
+			return undefined;
+		const field = Object.getOwnPropertyDescriptor(value, "topic");
+		if (
+			!field ||
+			!Object.hasOwn(field, "value") ||
+			!field.enumerable ||
+			typeof field.value !== "string"
+		)
+			return undefined;
+		return routes.get(field.value);
+	};
+	const host = Object.freeze<DurableMessagingWitHost>({
+		limits: async () => {
+			if (!current()) return { tag: "unavailable" };
+			const source = sources[0];
+			if (!source) return { tag: "unavailable" };
+			const first = await source.limits();
+			if (!current() || first.tag !== "available")
+				return { tag: "unavailable" };
+			for (let index = 1; index < sources.length; index++) {
+				const next = sources[index];
+				if (!next || !current()) return { tag: "unavailable" };
+				const outcome = await next.limits();
+				if (
+					!current() ||
+					outcome.tag !== "available" ||
+					Object.entries(first.val).some(
+						([key, value]) =>
+							Object.getOwnPropertyDescriptor(outcome.val, key)?.value !==
+							value,
+					)
+				)
+					return { tag: "unavailable" };
+			}
+			return first;
+		},
+		ensureTopic: (input) =>
+			mutation(
+				input,
+				async () => {
+					throw new Error("unavailable");
+				},
+				current,
+			),
+		compact: (input) =>
+			mutation(
+				input,
+				async () => {
+					throw new Error("unavailable");
+				},
+				current,
+			),
+		ensureSubscription: (input) =>
+			mutation(
+				input,
+				async () => {
+					const target = select(input, true);
+					if (!current() || !target) throw new Error("unavailable");
+					return target.ensureSubscription(input);
+				},
+				current,
+			),
+		publish: (input) =>
+			mutation(
+				input,
+				async () => {
+					const target = select(input, false);
+					if (!current() || !target) throw new Error("unavailable");
+					return target.publish(input);
+				},
+				current,
+			),
+		consume: (input) =>
+			mutation(
+				input,
+				async () => {
+					const target = select(input, false);
+					if (!current() || !target) throw new Error("unavailable");
+					return target.consume(input);
+				},
+				current,
+			),
+		ack: (input) =>
+			mutation(
+				input,
+				async () => {
+					const target = select(input, false);
+					if (!current() || !target) throw new Error("unavailable");
+					return target.ack(input);
+				},
+				current,
+			),
+		nack: (input) =>
+			mutation(
+				input,
+				async () => {
+					const target = select(input, false);
+					if (!current() || !target) throw new Error("unavailable");
+					return target.nack(input);
+				},
+				current,
+			),
+		events: async (input) => {
+			try {
+				const data = record(input, ["afterSequence", "limit"]);
+				fromU64(data.afterSequence);
+				integer(data.limit, DURABLE_MESSAGING_LIMITS.eventPageSize, 1);
+			} catch {
+				return { tag: "rejected", val: "invalid-argument" };
+			}
+			return { tag: "rejected", val: "unavailable" };
+		},
+	});
+	writePrivate(hostLifecycles, host, state);
+	registerAsyncComponentHost(host, {
+		available: () => !state.unresolved && current(),
+		occupied: () => state.active !== 0,
+		fail: () => {
+			state.unresolved = true;
+		},
+		get starting() {
+			return state.startPending;
+		},
+		set starting(value) {
+			state.startPending = value;
+		},
+		get deadline() {
+			return state.startDeadline;
+		},
+		set deadline(value) {
+			state.startDeadline = value;
+		},
+		get unresolved() {
+			return state.unresolved;
+		},
+		set unresolved(value) {
+			state.unresolved = value;
+		},
+	});
+	return Object.freeze({ host, revoke: () => revokeAsyncComponentHost(host) });
+}
+
 export function createDurableMessagingWitImports(
 	port: DurableMessaging,
 	options: DurableMessagingWitHostOptions,
@@ -1991,7 +2220,15 @@ export function createBindleTopicWitHost(
 				),
 		});
 	};
-	return Object.freeze({ host, bindings, topic, revoke: policy.revoke });
+	return Object.freeze({
+		host,
+		bindings,
+		topic,
+		revoke() {
+			policy.revoke();
+			revokeAsyncComponentHost(host);
+		},
+	});
 }
 export interface BindleTopicProvisionOperation {
 	readonly topic: string;
@@ -2354,8 +2591,7 @@ export async function instantiateDurableMessagingAsync<T>(
 		throw new Error("durable_messaging.async_unavailable");
 	if (typeof host !== "object" || host === null || types.isProxy(host))
 		return invalid();
-	const lifecycle = readPrivate(hostLifecycles, host);
-	if (lifecycle === undefined) return invalid();
+	if (readPrivate(hostLifecycles, host) === undefined) return invalid();
 	const settings = record(options, ["component", "verify"], ["timeoutMs"]);
 	const timeoutMs =
 		settings.timeoutMs === undefined
@@ -2372,11 +2608,6 @@ export async function instantiateDurableMessagingAsync<T>(
 		text(entry, 256),
 	);
 	if (new Set(imports).size !== imports.length) return invalid();
-	const matching = imports.filter(
-		(entry) => entry.split("@")[0] === NATIVE_IMPORT_ALIAS,
-	);
-	if (matching.length !== 1 || matching[0] !== DURABLE_MESSAGING_WIT_INTERFACE)
-		throw new Error("durable_messaging.async_interface_unverified");
 	if (
 		typeof component.instantiate !== "function" ||
 		types.isProxy(component.instantiate) ||
@@ -2384,68 +2615,24 @@ export async function instantiateDurableMessagingAsync<T>(
 		types.isProxy(settings.verify)
 	)
 		return invalid();
-	// SAFETY: the trusted host supplies a callable factory of the declared generic result.
-	const instantiate =
-		component.instantiate as DurableMessagingAsyncComponent<T>["instantiate"];
-	const captured = Object.freeze({
-		digest,
-		imports: Object.freeze(imports),
-		instantiate,
-	});
-	let verified = false;
-	try {
-		verified = synchronousResult(settings.verify(captured, host)) === true;
-	} catch {}
-	if (!verified)
-		throw new Error("durable_messaging.async_component_unverified");
-	const table = Object.freeze({
-		[DURABLE_MESSAGING_WIT_INTERFACE]: host,
-		[NATIVE_IMPORT_ALIAS]: host,
-	});
-	if (lifecycle.unresolved) return { status: "unknown" };
-	if (lifecycle.startPending || lifecycle.active !== 0)
-		return { status: "busy" };
-	lifecycle.startPending = true;
-	lifecycle.startDeadline = performance.now() + timeoutMs;
-	const work = Promise.resolve().then(async () => {
-		try {
-			if (lifecycle.unresolved || performance.now() >= lifecycle.startDeadline)
-				throw new Error("durable_messaging.start_timeout");
-			const value = await instantiate(table);
-			if (
-				lifecycle.unresolved ||
-				performance.now() >= lifecycle.startDeadline ||
-				lifecycle.active !== 0
-			)
-				throw new Error("durable_messaging.start_unresolved");
-			return value;
-		} catch (error) {
-			lifecycle.unresolved = true;
-			throw error;
-		} finally {
-			lifecycle.startPending = false;
-		}
-	});
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<never>((_resolve, reject) => {
-		timer = setTimeout(() => {
-			lifecycle.unresolved = true;
-			reject(new Error("durable_messaging.start_timeout"));
-		}, timeoutMs);
-	});
-	try {
-		const value = await Promise.race([work, timeout]);
-		if (lifecycle.unresolved || performance.now() >= lifecycle.startDeadline) {
-			lifecycle.unresolved = true;
-			return { status: "unknown" };
-		}
-		return { status: "started", value };
-	} catch {
-		lifecycle.unresolved = true;
-		return { status: "unknown" };
-	} finally {
-		if (timer !== undefined) clearTimeout(timer);
-	}
+	return startAsyncComponent(
+		host,
+		{
+			component: {
+				digest,
+				imports,
+				instantiate:
+					component.instantiate as DurableMessagingAsyncComponent<T>["instantiate"],
+			},
+			verify: settings.verify as DurableMessagingAsyncOptions<T>["verify"],
+			timeoutMs,
+		},
+		{
+			interfaceName: DURABLE_MESSAGING_WIT_INTERFACE,
+			alias: NATIVE_IMPORT_ALIAS,
+			errorPrefix: "durable_messaging",
+		},
+	);
 }
 
 /* oxlint-enable anti-slop/no-runtime-typeof */

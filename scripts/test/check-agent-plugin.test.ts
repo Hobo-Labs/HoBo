@@ -31,7 +31,6 @@ import {
 	hoboMcpServerIssues,
 	manifestSemanticIssues,
 	mcpSemanticIssues,
-	parseFrontmatterBlock,
 	parseMcpConfig,
 	parsePluginManifest,
 	pluginVersionInputsChanged,
@@ -749,10 +748,9 @@ describe("markdown link containment", () => {
 });
 
 describe("frontmatter helpers", () => {
-	it("splits frontmatter fields from the body", () => {
+	it("preserves the body after frontmatter", () => {
 		const markdown =
 			"---\nname: hobo-setup\nmetadata:\n  plugin: hobo\n---\n\n# Body\n";
-		expect(parseFrontmatterBlock(markdown)?.get("name")).toBe("hobo-setup");
 		expect(bodyAfterFrontmatter(markdown)).toBe("\n# Body\n");
 	});
 });
@@ -2840,25 +2838,24 @@ describe("release-train pin scope", () => {
 			...pinnedManifestFiles("0.0.0-alpha.9"),
 		});
 		git(root, "checkout", "-q", "pr");
-		await mkdir(path.join(root, "moved"), { recursive: true });
-		for (let index = 0; index < 5000; index += 1) {
-			await writeFile(
-				path.join(
-					root,
-					"moved",
-					`${String(index).padStart(5, "0")}${"x".repeat(220)}`,
-				),
-				"",
-			);
-		}
-		git(root, "add", "-A");
+		const blob = git(root, "rev-parse", "HEAD:version.json");
+		const entries = Array.from({ length: 5000 }, (_, index) => {
+			const file = `moved/${String(index).padStart(5, "0")}${"x".repeat(220)}`;
+			return `100644 ${blob}\t${file}\n`;
+		}).join("");
+		const stage = spawnSync("git", ["update-index", "--index-info"], {
+			cwd: root,
+			encoding: "utf8",
+			input: entries,
+		});
+		expect(stage.status, stage.stderr).toBe(0);
 		git(root, "commit", "-q", "--amend", "--no-edit");
 		stubCiEnvironment("merge_group");
 		expect(pluginVersionScope(root)).toEqual({
 			kind: "landing",
 			parentVersion: undefined,
 		});
-	});
+	}, 120_000);
 
 	it("scopes a local commit to its staged changes", async () => {
 		const { repoRoot: root } = await scratchMergeRepo();

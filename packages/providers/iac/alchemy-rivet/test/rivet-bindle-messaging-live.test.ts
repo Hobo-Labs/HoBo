@@ -13,7 +13,9 @@ it.each(["web", "ui"] as const)(
 	},
 	async (kind) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
-		const loader = createRequire(import.meta.url).resolve("tsx");
+		const loader = createRequire(import.meta.url).resolve(
+			"@hobo/testing-contract-harness/ts-source-loader",
+		);
 		const sqliteSetup = fileURLToPath(
 			new URL(
 				"../../../../../test/setup/install-sqlite-provider.ts",
@@ -31,7 +33,14 @@ it.each(["web", "ui"] as const)(
 			}>((resolve, reject) => {
 				const child = spawn(
 					process.execPath,
-					["--import", loader, "--import", sqliteSetup, fixture],
+					[
+						"--experimental-transform-types",
+						"--import",
+						loader,
+						"--import",
+						sqliteSetup,
+						fixture,
+					],
 					{
 						cwd: directory,
 						env: {

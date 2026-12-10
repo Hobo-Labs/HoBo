@@ -51,6 +51,9 @@ For EffectTS and Alchemy v2 work, [`tsconfig.base.json`](../../tsconfig.base.jso
 
 Run `bash scripts/agent/setup-tools.sh --help` to inspect the zero-key setup path. The optional gbrain MCP launcher refuses to start without a configured embedding provider and reports how to configure local Ollama.
 
+The full workspace install provides the pinned Effect diagnostic binary in
+`tools/effect-tsgo`. Run `pnpm run typecheck:effect` from the repository root.
+
 OptimizeXP native captures persist the replay command's exit code, mark nonzero runs degraded, and promote only media created or changed by that command; a stale or generated image/video alone is not successful evidence.
 
 The mirrored subsystem verification skills pair implementation tests with TLA+
@@ -81,10 +84,17 @@ CLI output is bounded to 8 MiB per stream; truncated or interrupted captures are
 
 The [default dev container](../../.devcontainer/devcontainer.json) installs **mise** (pinned Node, pnpm, cue, gitleaks, turbo from [`../../mise.toml`](../../mise.toml)) on a **digest-pinned** Node 24 Bookworm base (see
 [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile)), plus GitHub CLI, Docker in Docker, native Actions runner dependencies and pinned act. Personal dotfiles install via [`../../scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) (see [`dev-env/mise.md`](mise.md)).
+
 The local CI runner controller and its `HOBO_CI_LOCAL_*` settings are gone. To
 run CI work on a development machine, enroll it as a `PERSONAL` fleet device
 and run `hobo fleet run` (the [fleet quick start](../runbooks/fleet/quick-start.md)); only HoBo's reserved JIT runners use
 `hobo`.
+
+## Cursor Cloud T3 Code bootstrap
+
+HoBo cloud agents must do implementation work through **T3 Code** (grok-build and related providers). If bot babysit bootstrap fails, stop and fix vendor/auth — do not code through another harness.
+
+[`.cursor/install.sh`](../../.cursor/install.sh) requires `/cursor/stores/bot/t3-babysit/bootstrap.sh` to be executable and runs `bootstrap.sh --install-only` after dependency checks. That path installs the pinned T3 CLI/runtime from the bot vendor cache (`vendor/t3-0.1.15.tgz` plus `~/vendor-cache/v0.1.15/t3-0.1.15-linux-arm64.tar.gz`, verified against the bot store manifest at `/cursor/stores/bot/t3-babysit/vendor/MANIFEST.json`), seeds Grok/Muse/OpenCode auth when configured, and runs `health-check.sh` (runtime layout, grok-build auth, and a trivial grok thread round-trip). Any failure exits non-zero and fails the cloud install. The babysit daemon is not started during image build. [`.cursor/Dockerfile`](../../.cursor/Dockerfile) prefetches the verified runtime tarball into the image layer because the agent store mount cannot hold the full release artifact.
 
 ## Completion review
 
@@ -94,8 +104,9 @@ essential work remains and a safe, authorized next step is available. It also
 preserves explicit stops and scope changes, real approval and safety boundaries,
 and honest reports of actual blockers.
 
-[`scripts/agent/completion_hook.py`](../../scripts/agent/completion_hook.py)
-reviews completed responses in Claude Code, Codex, Cursor, and Copilot. During
+[`scripts/agent/completion-hook.mts`](../../scripts/agent/completion-hook.mts)
+reviews completed responses in Claude Code, Codex, Cursor, and Copilot. It runs
+on Node's TypeScript type stripping, so the hooks need no Python. During
 that review, an agent that identifies a safe, authorized next action records it
 as ready before acting. A stop with that record still present requests another
 continuation. The agent clears the record once no such action remains, the user
@@ -142,8 +153,8 @@ incorrectly. The review asks the agent to act on evidence and never to clear the
 record merely to end a turn. The hook does not call a model or use the network.
 It adds a continuation to reviewed responses, including simple answers.
 
-The script uses the Python standard library and requires Python 3.8 or later.
-The configured Unix hooks use `python3`; Copilot on Windows uses `python`.
+Every configured hook, including Copilot's on Windows, runs the script with
+`node --experimental-strip-types`.
 Other harnesses can pass compatible prompt and stop events as JSON on standard
 input and use the returned `decision` and `reason`, or adapt Cursor's
 `followup_message` format. A compatible harness needs a reliable continuation
@@ -608,7 +619,9 @@ The **optimizexp** skill reviews actual UX, DX, and AX behavior, implements impr
 
 The **skill-creator-plus** initializer requires a complete description and
 instructions. It creates only the requested `SKILL.md`, without placeholder
-scripts or unfinished reference files.
+scripts or unfinished reference files. Its initializer and validator are
+TypeScript scripts that Node runs directly (`init-skill.mts`,
+`quick-validate.mts`), so creating or checking a skill needs no Python.
 
 Repo-local skills keep Codex-valid `SKILL.md` frontmatter. `pnpm run docs:okf` validates the docs and the `repo` reference bundles.
 
@@ -748,6 +761,22 @@ When merging `origin/main` into an active branch, recently merged
 workspaces may require fresh `pnpm-lock.yaml` importer entries. Keep those
 lockfile updates with the merge repair and rerun the normal relevant check path
 instead of treating them as unrelated churn.
+A text merge can also leave an importer naming a snapshot the other side
+removed (for example a `vitest@…(tsx@<old>)` peer string after a tsx bump), and
+`pnpm install --lockfile-only` does not notice it; `pnpm install
+--frozen-lockfile` reports `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`. Point the
+importer at the snapshot the workspace resolves, or run
+`pnpm install --lockfile-only --fix-lockfile`, and confirm with a frozen install.
+After dependency bumps, run `pnpm dedupe` so transitive packages that several
+ranges can share collapse onto one version; a plain install keeps whatever
+older versions the lockfile already holds.
+Check what a dedupe moves before keeping it: a dependency can change generated
+output across minor versions. For example, zod 4.6 emits the provider union under
+`$defs.Provider`, while zod 4.4 emitted it at the root. Regenerate and verify
+`@hobo/ci-gh-actions`' shipped provider schema when its zod version changes.
+A dedupe cannot merge versions a dependent pins exactly. Root `pnpm.overrides`
+entries such as `vercel>esbuild` move those pins onto a version already in the
+tree, reducing the number of native esbuild binaries in an install.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 
