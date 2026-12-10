@@ -14,6 +14,7 @@
 		"test/financial-routing.typecheck.ts",
 		"test/bindle-services.typecheck.ts",
 		"test/bindle-shared.test.ts",
+		"test/bindle-isolation.test.ts",
 		"test/bindle-binding-only.test.ts",
 		"test/budget-integration.test.ts",
 		"test/composite.test.ts",

@@ -141,6 +141,38 @@ describe("Alchemy binding-only primitive mapping", () => {
 	] as const)("rejects a binding that did not attach exactly to its owner: %s", async (kind) => {
 		await expect(setup(kind).execute()).rejects.toThrow("MAPPING_INCOMPLETE");
 	});
+	it("rejects a binding mapper that registers an unreported resource through a captured stack", async () => {
+		const f = setup();
+		const notify = {
+			...f.registry.notify,
+			build: () =>
+				Effect.gen(function* () {
+					yield* Worker("unreported", {}).pipe(
+						Effect.provideService(StackContext, f.stack),
+					);
+					return {
+						resources: [],
+						boundDependencies: [],
+						binding: {
+							type: "Spec.Mail",
+							bindingId: "mail",
+							descriptor: f.descriptor,
+							attach: () => Effect.void,
+						},
+					};
+				}),
+		};
+		const effect = mapBindleToAlchemy(
+			declaration,
+			{ ...f.registry, notify } as never,
+			{ assessRequirements: () => ({ status: "supported" }) },
+		);
+		await expect(
+			Effect.runPromise(
+				effect.pipe(Effect.provideService(StackContext, f.stack)),
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
 	it("reports binding-only capability separately from native resources", () => {
 		const { registry } = setup();
 		const report = describeAlchemyPrimitiveSupport(
