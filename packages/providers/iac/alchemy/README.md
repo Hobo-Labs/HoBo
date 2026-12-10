@@ -173,6 +173,26 @@ const mapped = mapBindleToAlchemy(app, { external: connection.mapping }, {
 // Add connection.providers() to the Alchemy provider layer for the stack.
 ```
 
+For multiple external declarations, use distinct Alchemy resource types and
+compose their mappings by declaration name. Merge each provider layer into the
+stack; an unlisted declaration or duplicate name or resource type is rejected.
+The `ExternalComposition` model checks two mapper slots, three declaration
+names, and two resource types. It covers duplicate names and types, mapping
+provenance, missing declarations, and per-connection verification. Host
+verification is abstracted as a Boolean; the model does not prove provider
+behavior or the TypeScript implementation.
+
+```ts
+const external = composeExternalConnections([
+  { name: "customers", mapping: customerConnection.mapping },
+  { name: "payments", mapping: paymentConnection.mapping },
+]);
+const mapped = mapBindleToAlchemy(app, { external }, {
+  assessRequirements: host.assessRequirements,
+});
+const providers = Layer.merge(customerConnection.providers(), paymentConnection.providers());
+```
+
 Create one mapper for each external declaration. The synchronous verifier
 receives the exact Bindle name, resource name, Alchemy type and frozen connection
 metadata; it must bind those values to the actual connection and be safe to call

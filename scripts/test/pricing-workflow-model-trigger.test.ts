@@ -98,6 +98,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/economics/broker/src/iac-target.ts",
 			"packages/economics/backend-routing/src/index.ts",
 			"packages/core/control-plane/model/IacTransitions.tla",
+			"packages/core/control-plane/model/CatalogRoutingDisclosure.tla",
+			"packages/core/control-plane/model/CatalogRoutingDisclosure.cfg",
+			"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 			"packages/core/control-plane/src/orchestrator/recovery.ts",
 			"packages/core/kernel/model/JobSubmission.tla",
 			"packages/core/kernel/model/JobSubmission.cfg",
@@ -235,6 +238,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
 			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
 			"packages/providers/iac/alchemy/model/check-existing-external.mts",
+			"packages/providers/iac/alchemy/model/ExternalComposition.tla",
+			"packages/providers/iac/alchemy/model/ExternalComposition.cfg",
+			"packages/providers/iac/alchemy/model/check-external-composition.mts",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.tla",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.cfg",
 			"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
@@ -499,6 +505,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	for (const checker of [
 		"scripts/test/model-check.test.ts",
 		"scripts/checks/iac-models.ts",
+		"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 		"packages/economics/broker/model/check-catalog-pricing.mts",
 		"packages/economics/broker/model/check-quoted-catalog.mts",
 		"packages/economics/broker/model/check-yard-unpriced-quote.mts",
@@ -568,6 +575,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
+		"packages/providers/iac/alchemy/model/check-external-composition.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
 	]) {
@@ -637,6 +645,12 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	assert.equal(models.needs.java, false);
 	assert.equal(models.needs.install, true);
 	assert.ok(!models.script.includes("tla2tools"));
+	assert.equal(
+		models.script.split(
+			"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
+		).length - 1,
+		1,
+	);
 	assert.equal(emulator.needs.docker, true);
 	assert.equal(emulator.needs.install, true);
 	const emulatorCommands = laneCommands(emulator.script);
@@ -647,6 +661,19 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"pnpm --filter @hobo/yard-aws run test:aws-emulator",
 	);
 	assert.ok(emulatorBuild >= 0 && emulatorTest > emulatorBuild);
+	const awsEmulatorRunner = readFileSync(
+		"packages/providers/cloud/aws-yard/test/run-official-aws-emulator.mts",
+		"utf8",
+	);
+	for (const file of [
+		"test/aws-external-emulator.test.ts",
+		"test/aws-budget-emulator.test.ts",
+	])
+		assert.ok(
+			awsEmulatorRunner.includes(file),
+			`${file} must run in the AWS emulator lane`,
+		);
+
 	assert.ok(
 		emulatorCommands[emulatorBuild]?.includes("--filter=@hobo/yard-cloudflare"),
 	);
@@ -705,4 +732,29 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
 		),
 	);
+});
+
+it("runs each bounded pricing model command only once", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
+	);
+	const jobs = asObject(workflow.jobs);
+	const job = asObject(jobs?.["pricing-models"]);
+	const steps = asList(job?.steps);
+	assert.ok(steps);
+	const commands = steps.flatMap((step) => {
+		const run = asText(asObject(step)?.run);
+		return (
+			run
+				?.split("\n")
+				.map((line) => line.trim())
+				.filter(
+					(line) =>
+						line.startsWith("node --experimental-strip-types ") &&
+						line.includes("/model/"),
+				) ?? []
+		);
+	});
+	assert.ok(commands.length > 0);
+	assert.equal(new Set(commands).size, commands.length);
 });

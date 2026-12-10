@@ -210,6 +210,7 @@ jobs:
       - name: Check models
         run: |
           node --experimental-strip-types scripts/checks/iac-models.ts
+          node --experimental-strip-types packages/core/control-plane/model/check-catalog-routing-disclosure.mts
           node --experimental-strip-types packages/economics/broker/model/check-catalog-pricing.mts
           node --experimental-strip-types packages/economics/broker/model/check-quoted-catalog.mts
           node --experimental-strip-types packages/economics/broker/model/check-yard-unpriced-quote.mts
@@ -223,6 +224,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-composition.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
@@ -273,8 +275,6 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
-          node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
-          node --experimental-strip-types packages/runtime/core/model/check-queue-actor-capacity.mts
           node --experimental-strip-types packages/core/kernel/model/check-durable-queue.mts
           node --experimental-strip-types packages/core/kernel/model/check-atomic-queue-cas.mts
           node --experimental-strip-types packages/core/kernel/model/check-queue-compaction.mts
