@@ -105,4 +105,41 @@ application automatically. Include D1 storage and requests in supplied pricing;
 individual queue calls do not perform budget admission. Workerd tests cover
 competing writes, lost responses, queue replay, delivery, and component calls.
 
-The sharded pricing CI lane runs the bounded D1 queue model and its mutation checks.
+For documents, `withCloudflareD1Document` and `cloudflareD1DocumentMapper`
+from `@hobo/yard-cloudflare/d1-document-mapper` explicitly select a HoBo data
+resource and map it to an Alchemy D1 database with read replicas disabled.
+`createCloudflareD1DocumentExecutor` from `@hobo/yard-cloudflare/d1-document`
+provides atomic document operations. Call `initialize()` with host authorization
+before use. Verify the physical database, operation, keys, and dispatch and
+disclosure phases; reconcile writes whose outcome is unknown. Query and
+administration are unsupported. Include D1 storage and requests in supplied
+pricing; individual calls do not perform budget admission.
+
+Verifiers return synchronous booleans. An unexpected asynchronous result
+quarantines initialization or the affected record scope; resolve the verifier
+before creating a new executor or scope. A write whose disclosure fails after
+dispatch reports an unknown outcome. `createCloudflareD1DocumentScope` compiles
+application grants and provides revocation; the host retains dataset
+administration and gives the application only the scoped records port. Workerd
+tests cover the document contract, batch rollback, lost responses and
+initialization. The bounded initialization, batch and verifier models assume D1
+batch atomicity and do not prove the behavior of Cloudflare's service.
+
+For a shared durable topic bus, `withCloudflareD1TopicBus` and
+`cloudflareD1TopicBusMapper` from `@hobo/yard-cloudflare/d1-topic-bus` select two
+or more declared topics and map them to one Alchemy D1 database.
+`createCloudflareD1TopicBusPort` and `createCloudflareD1TopicBusScope` from
+`@hobo/yard-cloudflare/d1-topic-bus/runtime` provide asynchronous messaging and
+scope it to an application graph. Supply the complete topic set and a stable
+bus key. The host must authenticate the physical database, bus key, topic
+membership, grants and operation authority; provision journals; reconcile
+unknown outcomes; and bind the application host. Include the shared database
+and its requests once in the supplied pricing model. Workerd tests exercise
+publishing, lost responses, replay, scoped application calls, revocation,
+subscription, dead-letter delivery, and asynchronous component calls. The
+bounded topic-routing and D1 conditional-write models cover their stated
+abstractions; they do not prove the behavior of Cloudflare's production service.
+For multiple independent buses, `withCloudflareD1TopicBuses` accepts disjoint
+topic groups; each group maps to its own database and must be priced separately.
+
+The sharded pricing CI lane runs the D1 queue, document, and topic partition models and their mutation checks.

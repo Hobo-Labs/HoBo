@@ -148,6 +148,9 @@ aws-emulator:
   Fabric's required-check reporter ask for `github: ubuntu-latest`. The image
   build needs Docker and the reporter needs to remain available during
   third-party runner pickup failures (`GITHUB_HOSTED_RELAYS` in `scripts/checks/lint-actions.ts`).
+  Validate planned checks and its retry also require `github: ubuntu-latest`;
+  the provider is pinned rather than a fallback because the validation preflight
+  requires 12 GiB of free disk for Docker.
 - Workflows outside Fabric and recovery can declare a job's platform needs
   or an exact label when a job requires a specific provider.
 - The Router order must start with a runner type that can take the job:
