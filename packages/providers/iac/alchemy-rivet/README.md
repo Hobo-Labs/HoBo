@@ -10,9 +10,14 @@ contains no independent actor implementation or persistent service.
 `createRivetSchedulerMapper` maps a standalone schedule declaration to an
 attested Rivet durable actor. The host binds the scheduler client and reconciles
 uncertain registrations before retrying. Recurring intervals must be at least
-five seconds. Cron accepts numeric, wildcard, or wildcard-step minute, hour,
-and month fields, with both day fields set to `*`. Explicit start times, jitter,
-and other cron expressions are unsupported. Include
+five seconds. Cron expressions use UTC and accept numeric, wildcard, or
+wildcard-step minute, hour, and month fields. A day-of-month (`1`–`31`) or
+weekday (`0`–`6`, Sunday through Saturday) can be numeric or use `*/N` when
+the other day field is `*`. Weekdays also accept uppercase `SUN`, `MON`,
+`TUE`, `WED`, `THU`, `FRI`, and `SAT`, plus ascending numeric or named ranges such as `1-5` or `MON-FRI`. Mixed and reversed ranges are denied. Steps range from 1 to 31 for the day-of-month
+and 1 to 7 for the weekday, starting at 1 and 0 respectively; impossible
+dates are denied. Explicit
+start times, jitter, and other cron expressions are unsupported. Include
 actor execution and storage in the pricing model: individual scheduling calls
 do not perform budget admission.
 
@@ -217,6 +222,11 @@ const topicLog = rivetDurableTopicResource({
   verifySource: (claim) => host.verifyTopicSourceAndExclusivePool(claim),
 });
 ```
+
+Pass the binding returned by the topic factory directly to the resource. TypeScript
+rejects object spreads for both retained logs and buses. At runtime the host checks
+the original registered object and the source fence. The claim sent to Alchemy
+is checked against the generated protobuf fields, and CUE vets its data fixtures.
 
 The actor's captured `semanticDigest` must equal the source fence's
 `environmentDigest`, which appears in the authorized Alchemy plan. Equality
@@ -1148,8 +1158,7 @@ native upgrade, the result is `unknown` and includes the socket for cleanup. Use
 confirm that an open socket accepted the frame, so the adapter reports its
 outcome as `unknown`, including when the effect completes successfully.
 
-This adapter is not yet a Bindle WebSocket mapper. It does not provide outbound
-connections or session replay.
+This session adapter does not provide outbound connections or session replay.
 
 Use `bindRivetWebSocketSessions(host)` with a `createWebSocketWitHost` registry
 to share the same connections with a component. The caller supplies a unique
@@ -1170,3 +1179,40 @@ close callback and releases the session after the callback settles or times out.
 When using `instantiateBindleWebSocketApplication`, pass its callbacks to
 `bindRivetWebSocketCallbacks(host, callbacks)`. Each host has one callback
 dispatcher, so all events share the same concurrency limit.
+
+`createRivetWebSocketDurableHandlers(host, callbacks, options)` builds the
+native Durable Object lifecycle from that dispatcher. Supply a unique ID and
+open metadata through `nextConnection`, and record the admission and callback
+outcomes through `observe`. Rejected callbacks close the affected socket with
+code 1008; unknown outcomes close it with code 1011. Retirement fences the
+other connections in that activation, which are closed when they next dispatch
+an event. The observations describe callback outcomes, not confirmation that
+the peer received the close frame. A request without a WebSocket upgrade
+returns HTTP 426 and reports `not-upgrade` before allocating a connection.
+
+`createRivetWebSocketDurableObject` constructs an Alchemy Rivet Durable Object
+for a WebSocket-only component. It captures the declared Bindle grants and
+component metadata, creates a separate bounded host for each activation, and
+starts the component before serving connections. Set the Bindle's session
+replay annotation to `enabled: false`; outbound `connect` and additional ports
+are rejected by this factory. The caller supplies the
+artifact verifier and must include pool activity in its pricing model. Composed
+components with additional ports use the explicit host and dispatcher APIs.
+Supply the Alchemy pool layer and export the class from `main` under the
+specified `handler` (default `default`); the layer is built during the class
+phase. `createRivetWebSocketBindleMapper` binds the matching SDK declaration and
+entrypoint to that class. Its source fence and binding verifier must attest the
+source, component, entrypoint and pool. Supply every resource type the pool
+declares; the mapper rejects undisclosed types and reports the generated
+resources for inventory and pricing. The mapper supports the WebSocket-only
+case and rejects additional ports, replay and outbound connections.
+
+`createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
+Durable Object's storage to the asynchronous HoBo key-value port. Assign each
+Bindle resource and tenant an exclusive, stable namespace, then pass the port
+to `createBindleKvScope` to enforce that Bindle's declared operations. Reads
+that cannot be confirmed return `unavailable`; writes and deletes that might
+have run return `unknown` and must be reconciled before a retry. A timed-out
+native operation retains its concurrency slot until it settles. The pool's
+pricing model must cover this activity: individual storage operations do not
+perform budget admission.

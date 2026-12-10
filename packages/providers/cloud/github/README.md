@@ -178,7 +178,8 @@ mismatch is a refusal, not a repair).
 GitHub world (`test/support/world.ts`) that builds real git object ids
 independently of `src/`; the git ids are also pinned to known answers recorded
 from `git hash-object`/`git write-tree`. The CUE lane needs the pinned `cue`
-binary (`.tools/cue/v0.14.0` or `HOBO_CUE_BIN`) and skips visibly without it.
+binary (mise-pinned on `PATH` via `mise install`, or `HOBO_CUE_BIN`) and skips
+visibly without it.
 The live lane is read-only and skips visibly unless
 `HOBO_GITHUB_PAGES_LIVE_OWNER`, `HOBO_GITHUB_PAGES_LIVE_REPO`,
 `HOBO_GITHUB_PAGES_LIVE_BRANCH` and `HOBO_GITHUB_PAGES_LIVE_TOKEN` are set.

@@ -89,7 +89,7 @@ pnpm --filter @hobo/runtime-wit test
 1. Vendored WIT lives under `wit/deps/` and the aggregate under `wit/hobo-sdk.wit`.
 2. `wit-lock.json` records each pin as `namespace:package/interface@semver@stability` plus `sha256:` digest.
 3. `verifyVendoredWit` fails closed on digest mismatch before any pin can be used.
-4. jco `@bytecodealliance/jco@1.24.3` is the canonical TS binding generator; `wit-bindgen-cli@0.58.0` is compatibility-smoke only.
+4. jco `@bytecodealliance/jco@1.42.0` is the canonical TS binding generator; `wit-bindgen-cli@0.58.0` is compatibility-smoke only.
 
 ## Parse, don't validate
 
@@ -122,7 +122,6 @@ CI guard `preview-bump-declares-upcaster` rejects preview pin changes lacking th
 - SDK is WIT-first (ADR-0072)
 - wRPC + WIT baseline (ADR-0085)
 - Exact upstream pins (ADR-0024)
-
 
 ## WebSocket component contract
 

@@ -25,7 +25,7 @@ await cli.run(["up", "--json"], { cwd: projectDir });
 - `createDefaultDevRuntime(options?)` — the default offline dev runtime.
 - `createDefaultCollectionTarget(projectDir?)` — the default collect target.
 
-Composed binaries: `dist/bin/hobo.js` (product `hobo`) and `dist/bin/hobo-mcp.js`.
+Composed binaries: `dist/bin/hobo-launcher.js` (product `hobo`, which loads `dist/bin/hobo.js` for a verb) and `dist/bin/hobo-mcp.js`; the `hobo-cli` image bundles all three.
 `createDefaultYardRuntime()` without a `dataDir` keeps its throwaway event store in a
 `hobo-yard-*` directory under `TMPDIR` that the process owns and removes when it exits,
 an uncaught error included (`src/owned-temp-dir.ts`). The `hobo` binary instead passes a
@@ -282,6 +282,13 @@ The CLI returns only after a real HTTP readiness probe. Authenticated loopback
 control verifies lease and process identity for reuse and shutdown. Temporary
 expiry closes the server and records teardown. No broker or relay account is
 needed. `hobo dev --serve` remains the foreground development loop.
+
+Run `hobo dev --devenv --devenv-profile backend` to enter the project's
+`devenv.nix` shell with the declared `backend` profile before starting the
+local loop. Omit the profile to use the base shell. This opt-in requires
+the `devenv` executable on `PATH`. Plain `hobo dev` and `--no-devenv` require
+no Nix installation. The local Yard still runs the project and reports its
+existing service fidelity.
 
 Explicit cloud configuration selects the existing live IaC providers.
 `createDefaultYardRuntime` also remains available for explicitly injected
@@ -570,7 +577,13 @@ deploy` (`src/ci-relay-deploy.ts`, a subcommand of the `ci` verb beside `hobo ci
 serve`) loads that Bindle from the project directory, checks it names no
 provider (`assertNoBindleProviderSelection`), places it with the relay's Yard
 (`apps/relay/deploy/yard.ts`, loaded and resolved by
-`src/ci-relay-yard.ts`: the Yard names the provider, the project and repository;
+`src/ci-relay-yard.ts`, which type-checks a TypeScript Yard module with
+`typeCheckTypeScriptModule` before importing it and refuses it with
+`HOBO_MODULE_TYPE_ERROR`, as `importTypeScriptModule` does for every TypeScript
+Bindle and delivery module. The check runs `tsrs --noEmit` against the module's
+nearest `tsconfig.json` and records a pass in `<HOBO_HOME>/cache/module-types`,
+keyed by a hash of the module, its local imports and its tsconfig chain; for the
+relay Yard it costs 0.29 s CPU cold and 0.09 s warm. The Yard names the provider, the project and repository;
 the target names a Camp, and the binding rows that Camp requires project the
 non-secret settings), and realizes it as one git-source Vercel deployment
 through the git-artifact mode above: the non-secret settings first, then each of
@@ -1182,3 +1195,12 @@ and off. Built, not proven: no serve has claimed a check job from GitHub yet.
 - **Same-box restart & cross-box reuse (`hobo login --resume`):** re-resolves `owner://HOBO_AUTH_SECRET` from the owner's secret store, verifies the Better Auth session cookie and confirms its handle digest and principal match the active `AuthOnboarding` session before authorizing a new machine (`--authorize-box`) and committing `ResumeAuthSession`.
 - **Cross-box revocation & rotation (`hobo login --revoke`):** forwards `--stage`, fails closed if the Better Auth cookie is absent or `/sign-out` returns non-2xx, and revokes the session in `AuthOnboarding` only after issuer sign-out succeeds so all boxes fail closed; rotating `owner://HOBO_AUTH_SECRET` invalidates existing sessions immediately.
 - **Diagnostics (`hobo doctor`):** reports `data.alchemyAuth` readiness (`configured`, `authProvider`, `signingKeyLocator`, `boxId`, `allowCrossBoxReuse`, `sessionExpired`) without exposing secret values.
+- **Toolchain (`hobo doctor`):** in a project with `mise.toml`, `data.toolchain` compares the installed `node`, `pnpm` and `turbo` against their pins in `mise.toml` and the `package.json` `packageManager`/`turbo` entries, and runs `mise doctor` and `pnpm doctor`; each drift or reported problem becomes a remediation line.
+
+
+### Provider terms at registration
+
+GitHub Actions, Blacksmith, and Depot publish their recorded terms URL and
+review date in the capabilities manifest. `hobo add` shows the reference at
+installation and returns it as `data.terms` in JSON. The operator's own vendor
+agreement governs usage. Older capabilities documents may omit the reference.

@@ -1,6 +1,12 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import {
+	type AsyncComponentStart,
+	claimStartedAsyncComponent,
+	isStartedAsyncComponentForHost,
+	retireStartedAsyncComponent,
+} from "./bindle-async-component.js";
+import {
 	type BindleWebSocketAsyncComponent,
 	instantiateBindleWebSocketAsync,
 } from "./bindle-websocket-component.js";
@@ -36,10 +42,23 @@ export async function instantiateBindleWebSocketApplication(
 		verify: options.verify,
 		timeoutMs: options.timeoutMs ?? 30_000,
 	});
+	return bindStartedWebSocketApplication(host, start, callbackLimits);
+}
+
+export function bindStartedWebSocketApplication(
+	host: Host,
+	start: AsyncComponentStart<unknown>,
+	limits: WebSocketCallbackLimits,
+) {
+	const callbackLimits = Object.freeze({ ...limits });
+	assertWebSocketCallbackLimits(callbackLimits);
 	if (start.status !== "started") return start;
+	if (hasWebSocketComponentCallbacks(host)) return { status: "busy" } as const;
+	if (!isStartedAsyncComponentForHost(start, host.wit))
+		return { status: "unverified-start" } as const;
 	const value = start.value;
 	if (typeof value !== "object" || value === null || types.isProxy(value)) {
-		host.retire();
+		retireStartedAsyncComponent(start);
 		return { status: "invalid-handler" } as const;
 	}
 	const canonical = Object.getOwnPropertyDescriptor(value, handlerName);
@@ -51,10 +70,21 @@ export async function instantiateBindleWebSocketApplication(
 			alias !== undefined &&
 			canonical.value !== alias.value)
 	) {
-		host.retire();
+		retireStartedAsyncComponent(start);
 		return { status: "invalid-handler" } as const;
 	}
 	const handler: WebSocketComponentHandler = canonical?.value ?? alias?.value;
+	if (!claimStartedAsyncComponent(start, host.wit))
+		return { status: "busy" } as const;
+	if (
+		!host.linkRetirement(
+			() => retireStartedAsyncComponent(start),
+			() => isStartedAsyncComponentForHost(start, host.wit),
+		)
+	) {
+		retireStartedAsyncComponent(start);
+		return { status: "unknown" } as const;
+	}
 	try {
 		const callbacks = createWebSocketComponentCallbacks(
 			host,
@@ -63,7 +93,7 @@ export async function instantiateBindleWebSocketApplication(
 		);
 		return { status: "started", handler, callbacks } as const;
 	} catch {
-		host.retire();
+		retireStartedAsyncComponent(start);
 		return { status: "invalid-handler" } as const;
 	}
 }

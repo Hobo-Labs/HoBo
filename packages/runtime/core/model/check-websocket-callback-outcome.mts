@@ -1,21 +1,12 @@
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-	assertTlcExited,
-	runBoundedTlc,
-} from "../../../../scripts/lib/bounded-tlc.ts";
+	assertModelCheckExited,
+	runBoundedModelCheck,
+} from "../../../../scripts/lib/model-check.mts";
 
-const configured = process.env.HOBO_TLA_TOOLS;
-if (!configured) throw new Error("Set HOBO_TLA_TOOLS to tla2tools 1.7.4");
-const jar = resolve(configured);
-if (
-	createHash("sha256").update(readFileSync(jar)).digest("hex") !==
-	"936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
-)
-	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = dirname(fileURLToPath(import.meta.url));
 const model = readFileSync(join(root, "WebSocketCallbackOutcome.tla"), "utf8");
 const config = readFileSync(join(root, "WebSocketCallbackOutcome.cfg"), "utf8");
@@ -37,8 +28,7 @@ function check(
 	const path = join(scratch, name);
 	writeFileSync(`${path}.tla`, source.replaceAll(moduleName, name));
 	writeFileSync(`${path}.cfg`, cfg);
-	const result = runBoundedTlc(
-		jar,
+	const result = runBoundedModelCheck(
 		[
 			"-workers",
 			"1",
@@ -50,7 +40,7 @@ function check(
 		],
 		scratch,
 	);
-	assertTlcExited(result);
+	assertModelCheckExited(result);
 	const output = `${result.stdout}\n${result.stderr}`;
 	if (invariant === undefined) {
 		if (result.status !== 0 || !output.includes("No error has been found"))
@@ -142,6 +132,111 @@ try {
 			`${dispatcherConfig}\nINVARIANT ${witness}\n`,
 			witness,
 			"WebSocketDispatcherBound",
+		);
+	}
+	const composition = readFileSync(
+		join(root, "WebSocketCompositionBound.tla"),
+		"utf8",
+	);
+	const compositionConfig = readFileSync(
+		join(root, "WebSocketCompositionBound.cfg"),
+		"utf8",
+	);
+	check(
+		"WebSocketCompositionBound",
+		composition,
+		compositionConfig,
+		undefined,
+		"WebSocketCompositionBound",
+	);
+	for (const [name, before, after, invariant] of [
+		[
+			"Stale",
+			String.raw`/\ token.generation = epoch /\ token.host = 1`,
+			String.raw`/\ token.host = 1`,
+			"ValidBinding",
+		],
+		[
+			"Foreign",
+			String.raw`/\ token.generation = epoch /\ token.host = 1`,
+			String.raw`/\ token.generation = epoch`,
+			"ValidBinding",
+		],
+		[
+			"Restart",
+			String.raw`/\ epoch < 2 /\ ~bound`,
+			String.raw`/\ epoch < 2`,
+			"StableBinding",
+		],
+	] as const) {
+		if (composition.split(before).length !== 2)
+			throw new Error("composition mutation target changed");
+		check(
+			`WebSocketComposition${name}Mutation`,
+			composition.replace(before, after),
+			compositionConfig,
+			invariant,
+			"WebSocketCompositionBound",
+		);
+	}
+	for (const witness of ["WitnessBound", "WitnessAliasRestart"]) {
+		check(
+			`WebSocketComposition${witness}`,
+			composition,
+			`${compositionConfig}\nINVARIANT ${witness}\n`,
+			witness,
+			"WebSocketCompositionBound",
+		);
+	}
+	const ports = readFileSync(join(root, "WebSocketCompositePorts.tla"), "utf8");
+	const portsConfig = readFileSync(
+		join(root, "WebSocketCompositePorts.cfg"),
+		"utf8",
+	);
+	check(
+		"WebSocketCompositePorts",
+		ports,
+		portsConfig,
+		undefined,
+		"WebSocketCompositePorts",
+	);
+	for (const [name, before, after, invariant] of [
+		[
+			"StaleStore",
+			String.raw`/\ tokenSocket = socketEpoch /\ tokenStore = storeEpoch`,
+			String.raw`/\ tokenSocket = socketEpoch`,
+			"CurrentAtBind",
+		],
+		[
+			"RestartStore",
+			String.raw`/\ storeEpoch = 1 /\ ~bound /\ storeLive`,
+			String.raw`/\ storeEpoch = 1 /\ storeLive`,
+			"StableAfterBind",
+		],
+		[
+			"PartialRetire",
+			String.raw`/\ socketLive' = FALSE /\ storeLive' = FALSE`,
+			String.raw`/\ socketLive' = FALSE /\ storeLive' = storeLive`,
+			"CohortRetired",
+		],
+	] as const) {
+		if (ports.split(before).length !== 2)
+			throw new Error("composite ports mutation target changed");
+		check(
+			`WebSocketPorts${name}Mutation`,
+			ports.replace(before, after),
+			portsConfig,
+			invariant,
+			"WebSocketCompositePorts",
+		);
+	}
+	for (const witness of ["WitnessBound", "WitnessRetired"]) {
+		check(
+			`WebSocketPorts${witness}`,
+			ports,
+			`${portsConfig}\nINVARIANT ${witness}\n`,
+			witness,
+			"WebSocketCompositePorts",
 		);
 	}
 } finally {
