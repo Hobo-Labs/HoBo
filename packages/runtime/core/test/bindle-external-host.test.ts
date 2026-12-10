@@ -127,7 +127,9 @@ it.each([
 
 it("bounds reentrant authorization without disclosing a nested binding", () => {
 	let scope: ReturnType<typeof createBindleExternalScope> | undefined;
-	let nested: ReturnType<NonNullable<typeof scope>["access"]["external"]> | undefined;
+	let nested:
+		| ReturnType<NonNullable<typeof scope>["access"]["external"]>
+		| undefined;
 	scope = createBindleExternalScope(graph(), {
 		verify: () => {
 			nested = scope?.access.external("catalog");
