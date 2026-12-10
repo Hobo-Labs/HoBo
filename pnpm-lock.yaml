@@ -3597,6 +3597,9 @@ importers:
       '@hobo/runtime-core':
         specifier: workspace:*
         version: link:../../../runtime/core
+      '@hobo/runtime-wit':
+        specifier: workspace:*
+        version: link:../../../runtime/wit
       '@hobo/stations':
         specifier: workspace:*
         version: link:../../../core/stations
