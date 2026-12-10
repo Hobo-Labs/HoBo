@@ -36,6 +36,7 @@ env:
     media
     tools/pins
     .mise/locks
+    .mise/tasks
     patches
     mise.toml
     mise.lock

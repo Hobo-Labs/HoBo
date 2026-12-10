@@ -221,13 +221,21 @@ on `main` to dispatch an individual suite. The workflow reads the lane's tool
 and dependency requirements before setup. Site, CLI, and Relay typechecks are
 also available there, or locally as `mise run site:typecheck`,
 `mise run cli:typecheck`, and `mise run relay:typecheck`. The project task
-files delegate to Turbo and the package scripts. CLI and Relay tasks live in their respective directories under `scripts/ci/projects/`. The site uses Astro, the CLI
+files under `.mise/tasks/` delegate to Turbo and the package scripts. Mise
+discovers these files automatically. Adding an orchestration task leaves the
+root toolchain inputs intact, so workspace and scripts test selection can stay
+impact-scoped. The site uses Astro, the CLI
 uses TSRS for its build and TypeScript for its type checks and declarations,
 and Relay generates its assets before its TSRS build and Vitest tests, and uses TypeScript for its typecheck.
 
 Fabric invokes `mise run ci:verify` for the PR and merge-group events. The same
 planner selects impact-scoped tests and the same executor batches workspace
-shards around one prerequisite build.
+shards around one prerequisite build. When all scripts-test shards remain, the
+executor also builds their combined prerequisite graph once and gives the full
+selected list to the existing Vitest and Node test workers. Partial checkpoints
+retain the original shard boundaries. The production package gate reuses the
+affected Turbo build graph on package-scoped PRs. Changes to sibling pins or
+workspace-wide inputs still run the full production build.
 
 Other local verification commands include the following.
 

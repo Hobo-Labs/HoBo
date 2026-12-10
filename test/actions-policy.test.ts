@@ -80,7 +80,7 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		/run: mise run --skip-tools --output interleave ci:verify/u,
 	);
 	const tasks = await readFile(
-		new URL("../scripts/ci/tasks.toml", import.meta.url),
+		new URL("../.mise/tasks/fabric.toml", import.meta.url),
 		"utf8",
 	);
 	assert.match(tasks, /node --no-warnings scripts\/ci\/workflow\.mts verify/u);

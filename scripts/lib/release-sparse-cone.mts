@@ -149,6 +149,7 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 		"external",
 		"examples",
 		"media",
+		".mise/tasks",
 		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
 		...PNPM_PATCHES_SPARSE_CONES,

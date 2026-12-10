@@ -968,7 +968,7 @@ describe("scheduled Pages release", () => {
 	});
 
 	it("assembles and checks the site, media catalogue, and browser runtime together", () => {
-		const tasks = readFileSync(join(root, "apps/site/ci/tasks.toml"), "utf8");
+		const tasks = readFileSync(join(root, ".mise/tasks/site.toml"), "utf8");
 		expect(tasks).toContain('depends = ["pages:astro", "pages:media"]');
 		expect(tasks).toContain('depends = ["pages:verify-dist"]');
 		expect(scheduled).toContain('"media/index.html"');

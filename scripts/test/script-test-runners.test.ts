@@ -223,7 +223,7 @@ test("fixture ${index}", async () => {
 			"utf8",
 		);
 		assert.match(fabric, /run: mise run .*ci:verify/u);
-		const tasks = readFileSync(join(root, "scripts/ci/tasks.toml"), "utf8");
+		const tasks = readFileSync(join(root, ".mise/tasks/fabric.toml"), "utf8");
 		assert.match(
 			tasks,
 			/node --no-warnings scripts\/ci\/workflow\.mts verify"/u,
