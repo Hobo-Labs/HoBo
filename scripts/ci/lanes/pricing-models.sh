@@ -95,6 +95,7 @@ models=(
   packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts
   packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts
   packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
+  packages/runtime/core/model/check-topic-host-composition.mts
   packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
   packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
   packages/core/kernel/model/check-durable-queue.mts
