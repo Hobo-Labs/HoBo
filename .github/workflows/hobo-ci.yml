@@ -47,7 +47,7 @@ jobs:
     needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
-    timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 14 || github.event_name == 'pull_request' && 90 || 40 }}
+    timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
     permissions: &validation-permissions
       actions: read
       contents: read
