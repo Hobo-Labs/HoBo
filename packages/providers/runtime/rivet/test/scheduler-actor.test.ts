@@ -208,7 +208,7 @@ it("does not dispatch cron expressions outside the supported UTC subset", async 
 		expect(
 			await f.actions.cron(f.context, {
 				scheduleId: "a",
-				expression: "0 0 * * MON",
+				expression: "0 0 * * MONDAY",
 			}),
 		).toEqual({ tag: "denied", val: "unsupported" });
 		expect(f.cron.set).not.toHaveBeenCalled();
@@ -217,7 +217,7 @@ it("does not dispatch cron expressions outside the supported UTC subset", async 
 	}
 });
 
-it("accepts bounded numeric calendar days and rejects ambiguous or invalid days", async () => {
+it("accepts bounded calendar fields and rejects ambiguous or invalid days", async () => {
 	const f = fixture({ limit: 8 });
 	try {
 		for (const [index, expression] of [
@@ -226,6 +226,8 @@ it("accepts bounded numeric calendar days and rejects ambiguous or invalid days"
 			"0 3 * * 0",
 			"0 3 * * 6",
 			"0 3 29 2 *",
+			"0 3 */2 * *",
+			"0 3 * * */2",
 		].entries()) {
 			expect(
 				await f.actions.cron(f.context, {
@@ -241,6 +243,13 @@ it("accepts bounded numeric calendar days and rejects ambiguous or invalid days"
 			"0 3 15 * 1",
 			"0 3 30 2 *",
 			"0 3 31 4 *",
+			"0 3 1 0 *",
+			"0 3 1 13 *",
+			"0 3 */32 * *",
+			"0 3 * * */8",
+			"0 3 */0 * *",
+			"0 3 * * */0",
+			"0 3 */2 * 1",
 		].entries()) {
 			expect(
 				await f.actions.cron(f.context, {
@@ -249,7 +258,150 @@ it("accepts bounded numeric calendar days and rejects ambiguous or invalid days"
 				}),
 			).toEqual({ tag: "denied", val: "unsupported" });
 		}
-		expect(f.cron.set).toHaveBeenCalledTimes(5);
+		expect(f.cron.set).toHaveBeenCalledTimes(7);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("accepts every numeric UTC weekday", async () => {
+	const f = fixture({ limit: 7 });
+	try {
+		for (let day = 0; day <= 6; day++) {
+			const result = await f.actions.cron(f.context, {
+				scheduleId: `weekday-${day}`,
+				expression: `0 3 * * ${day}`,
+			});
+			expect(result.tag, `weekday ${day}`).toBe("ok");
+		}
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("accepts canonical weekday names without accepting ambiguous day fields", async () => {
+	const f = fixture({ limit: 7 });
+	try {
+		for (const [index, day] of [
+			"SUN",
+			"MON",
+			"TUE",
+			"WED",
+			"THU",
+			"FRI",
+			"SAT",
+		].entries()) {
+			const result = await f.actions.cron(f.context, {
+				scheduleId: `weekday-name-${index}`,
+				expression: `0 3 * * ${day}`,
+			});
+			expect(result.tag, day).toBe("ok");
+		}
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "ambiguous-name",
+				expression: "0 3 1 * MON",
+			}),
+		).toEqual({ tag: "denied", val: "unsupported" });
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "lowercase-name",
+				expression: "0 3 * * mon",
+			}),
+		).toEqual({ tag: "denied", val: "unsupported" });
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("accepts ascending weekday ranges and rejects ambiguous or reversed ranges", async () => {
+	const f = fixture({ limit: 60 });
+	const names = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+	try {
+		for (let start = 0; start <= 6; start++) {
+			for (let end = start; end <= 6; end++) {
+				for (const [kind, range] of [
+					["numeric", `${start}-${end}`],
+					["named", `${names[start]}-${names[end]}`],
+				] as const) {
+					const result = await f.actions.cron(f.context, {
+						scheduleId: `${kind}-${start}-${end}`,
+						expression: `0 3 * * ${range}`,
+					});
+					expect(result.tag, range).toBe("ok");
+					expect(result).toMatchObject({
+						val: { expression: `0 3 * * ${range}` },
+					});
+					expect(f.cron.set).toHaveBeenLastCalledWith(
+						expect.objectContaining({
+							expression: `0 3 * * ${start}-${end}`,
+						}),
+					);
+				}
+			}
+		}
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "named-1-5",
+				expression: "0 3 * * MON-FRI",
+			}),
+		).toMatchObject({
+			tag: "ok",
+			val: { deduped: true, expression: "0 3 * * MON-FRI" },
+		});
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "named-1-5",
+				expression: "0 3 * * 1-5",
+			}),
+		).toEqual({ tag: "denied", val: "conflict" });
+		const nativeJob = f.jobs.get("hobo:named-1-5");
+		if (nativeJob?.kind !== "cron") throw new Error("missing cron job");
+		f.jobs.set("hobo:named-1-5", { ...nativeJob, expression: "0 3 * * 0-6" });
+		expect(
+			await f.actions.cron(f.context, {
+				scheduleId: "named-1-5",
+				expression: "0 3 * * MON-FRI",
+			}),
+		).toEqual({ tag: "unknown", val: "named-1-5" });
+		for (const [index, expression] of [
+			"0 3 * * 6-0",
+			"0 3 * * SAT-SUN",
+			"0 3 * * 0-7",
+			"0 3 * * MON-5",
+			"0 3 * * 1-FRI",
+			"0 3 1 * MON-FRI",
+		].entries()) {
+			expect(
+				await f.actions.cron(f.context, {
+					scheduleId: `invalid-range-${index}`,
+					expression,
+				}),
+			).toEqual({ tag: "denied", val: "unsupported" });
+		}
+		expect(f.cron.set).toHaveBeenCalledTimes(56);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("accepts every bounded step in either calendar field", async () => {
+	const f = fixture({ limit: 40 });
+	try {
+		for (let step = 1; step <= 31; step++) {
+			const result = await f.actions.cron(f.context, {
+				scheduleId: `month-step-${step}`,
+				expression: `0 3 */${step} * *`,
+			});
+			expect(result.tag, `day step ${step}`).toBe("ok");
+		}
+		for (let step = 1; step <= 7; step++) {
+			const result = await f.actions.cron(f.context, {
+				scheduleId: `week-step-${step}`,
+				expression: `0 3 * * */${step}`,
+			});
+			expect(result.tag, `weekday step ${step}`).toBe("ok");
+		}
 	} finally {
 		f.sqlite.close();
 	}
