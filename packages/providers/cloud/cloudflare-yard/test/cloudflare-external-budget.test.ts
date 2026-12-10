@@ -20,6 +20,7 @@ import { expect, it } from "vitest";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { application } from "./fixtures/cloudflare-external-worker.js";
 import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";
+import { includedBindingCoverage } from "./included-binding-coverage.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 it("accounts for both the Worker and external service before either effect", async () => {
@@ -108,7 +109,11 @@ it("accounts for both the Worker and external service before either effect", asy
 				environmentDigest: `sha256:${"b".repeat(64)}`,
 				sourceRequirements: [source],
 				verifyEnvironment: () => true,
-				verifyPlan: ({ scope, effects, sourceClaims }) =>
+				bindingFinancialCoverage: includedBindingCoverage([
+					["web", ["HOBO_RESOURCE_0"]],
+				]),
+				verifyPlan: ({ scope, effects, sourceClaims, bindingCoverage }) =>
+					bindingCoverage.length === 1 &&
 					scope.length === 2 &&
 					effects.length === 1 &&
 					effects[0]?.kind === "expression" &&

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import {
 	mkdir,
 	mkdtemp,
@@ -76,22 +76,22 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		"utf8",
 	);
 	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts run/u);
-	assert.match(workflow, /pnpm run test:unit/u);
+	assert.doesNotMatch(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
-	const contract =
-		"node --import tsx --test scripts/test/ci-runner-image-contract.test.ts\n\tnode --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
+	const contract = "node --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
 	const validation = await lane("pr-gate-validation.sh");
 	assert.ok(
 		validation.includes(
 			`if [ "$EVENT_NAME" = "merge_group" ]; then\n\t${contract}\nfi`,
 		),
-		"pr-gate-validation runs both contracts in merge groups",
+		"pr-gate-validation checks candidate configuration in merge groups",
 	);
 	assert.deepEqual(JSON.parse(await lane("pr-gate-validation.json")).events, [
 		"pull_request",
 		"merge_group",
 	]);
+	assert.doesNotMatch(validation, /ci-runner-image-contract\.test\.ts/u);
 	const guard = JSON.parse(await lane("ci-guard.json"));
 	assert.deepEqual(guard.events, ["pull_request"]);
 	assert.deepEqual(guard.jobs, ["ci-guard"]);
@@ -99,9 +99,8 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 	const scope = guardScript.indexOf("ci-guard.scope.sh");
 	assert.ok(scope >= 0, "ci-guard asks its scope first");
 	assert.ok(
-		guardScript.indexOf("ci-runner-image-contract.test.ts") > scope &&
-			guardScript.indexOf("tools/ci-guard/bin/assert-ci-contract.ts") > scope,
-		"ci-guard runs both contracts on pull requests",
+		guardScript.indexOf("tools/ci-guard/bin/assert-ci-contract.ts") > scope,
+		"ci-guard checks candidate configuration on pull requests",
 	);
 	assert.match(
 		await lane("ci-guard.scope.sh"),
@@ -120,11 +119,51 @@ test("Fabric validation prepares the browser and leaves runner selection to Rela
 	);
 	assert.match(
 		workflow,
-		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: "true"/u,
+		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: \$\{\{ github\.event_name != 'push' && 'true' \|\| 'false' \}\}/u,
 	);
 	assert.doesNotMatch(
 		workflow,
 		/^ {2}(?:route|lanes|main_workspace_tests):$/mu,
+	);
+});
+
+test("Fabric retries only a failed validation that ran no steps", async () => {
+	const workflow = await readFile(
+		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
+		"utf8",
+	);
+	const filter = workflow.match(/retry="\$\(jq -c '([\s\S]+?)'/u)?.[1];
+	assert.ok(filter);
+	const job = {
+		name: "Validate planned checks",
+		status: "completed",
+		conclusion: "failure",
+		steps: [],
+	};
+	for (const [jobs, retry] of [
+		[[job], true],
+		[
+			[{ ...job, steps: [{ name: "Run checks", conclusion: "failure" }] }],
+			false,
+		],
+		[[{ ...job, steps: null }], false],
+		[[{ ...job, conclusion: "cancelled" }], false],
+		[[{ ...job, conclusion: "success" }], false],
+		[[job, job], false],
+		[[], false],
+	] as const) {
+		const result: SpawnSyncReturns<string> = spawnSync("jq", ["-c", filter], {
+			input: JSON.stringify({ jobs }),
+			encoding: "utf8",
+		});
+		assert.equal(result.status, 0, result.stderr);
+		assert.equal(result.stdout.trim(), String(retry));
+	}
+	assert.match(workflow, /steps: &validation-steps/u);
+	assert.match(workflow, /steps: \*validation-steps/u);
+	assert.match(
+		workflow,
+		/GATE: \$\{\{ needs\.validate\.result == 'success' \|\| needs\.validate-retry\.result == 'success' \}\}/u,
 	);
 });
 
@@ -305,6 +344,8 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 		"dev-env-smoke.yml",
 		"release-hobo.yml",
 		"pricing-ci.yml",
+		"aws-emulator.yml",
+		"cloudflare-workerd.yml",
 		"release-pricing.yml",
 	]) {
 		const text = await readFile(
@@ -341,11 +382,22 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
 				if (
 					[
+						"hobo-ci.yml:relay-ci-runner-image",
+						"hobo-ci.yml:relay-required-checks",
+						"hobo-ci.yml:relay-validate",
+						"hobo-ci.yml:relay-validate-retry",
+					].includes(at)
+				) {
+					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
+				} else if (
+					[
 						"hobo-ci.yml",
 						"lane-bucket.yml",
 						"examples-e2e.yml",
 						"dev-env-smoke.yml",
 						"pricing-ci.yml",
+						"aws-emulator.yml",
+						"cloudflare-workerd.yml",
 					].includes(file)
 				) {
 					assert.doesNotMatch(block, /^ {4}with:/m, at);

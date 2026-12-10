@@ -27,6 +27,7 @@
     "XDG_CACHE_HOME",
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
     "HOBO_*",
     "PLAYWRIGHT_*",
     "TMPDIR",
@@ -132,6 +133,8 @@
         "@hobo/manifest-bindings#build",
         "@hobo/bindles#build",
         "@hobo/ci-core#build",
+        "@hobo/ci-gh-actions#build",
+        "@hobo/iac-alchemy#build",
         "@hobo/claims#build",
         "@hobo/control-plane#build",
         "@hobo/fleet-connectivity#build",
@@ -143,12 +146,14 @@
         "@hobo/secrets-claim-adapters#build",
         "@hobo/commands#build",
         "@hobo/secrets-bitwarden#build",
+        "@hobo/secrets-1password#build",
         "@hobo/cd-core#build"
       ],
       "inputs": ["tsconfig.json", "tsconfig.base.json", "scripts/**", "test/**"],
       "outputs": []
     },
     "//#test:unit:root:0": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",
@@ -178,6 +183,7 @@
       "outputs": []
     },
     "//#test:unit:root:1": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",
@@ -209,6 +215,7 @@
       "outputs": []
     },
     "//#test:unit:root:2": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",
@@ -249,6 +256,7 @@
       "outputs": []
     },
     "//#test:unit:root:3": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",
@@ -282,6 +290,7 @@
         "ts-autocode-grounding#build",
         "ts-autocode-training#build",
         "@hobo/ci-guard#build",
+        "@hobo/iac-alchemy#build",
         "@hobo/economics-pricing#build",
         "@hobo/agent-skills#build",
         "@hobo/runtime-wit#build",

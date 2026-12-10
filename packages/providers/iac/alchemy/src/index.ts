@@ -8,6 +8,10 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Layer from "effect/Layer";
 import type { ResourceScope, Target } from "./_generated/alchemy_iac_pb.js";
+import type {
+	DeclaredBindingCoverage,
+	ObservedFinancialBinding,
+} from "./binding-financial-inventory.js";
 import {
 	type BoundedValue,
 	boundedOperation as runBoundedOperation,
@@ -135,6 +139,14 @@ export {
 	ResourceScopeSchema,
 	TargetSchema,
 } from "./_generated/alchemy_iac_pb.js";
+export type {
+	BindingAction,
+	BindingFinancialInventory,
+	BindingFinancialSubject,
+	DeclaredBindingCoverage,
+	ObservedFinancialBinding,
+} from "./binding-financial-inventory.js";
+export { assessBindingFinancialInventory } from "./binding-financial-inventory.js";
 export type {
 	AlchemyBindleMapping,
 	AlchemyBindleOptions,
@@ -532,6 +544,33 @@ function captureCompositeGuard(
 		)
 			throw new Error("invalid secret authority");
 		const secretFingerprint = secretField?.value;
+		const bindingField = getOwnDescriptor(input, "bindingFinancialCoverage");
+		if (
+			bindingField !== undefined &&
+			(!hasOwnDescriptor(bindingField, "value") || !bindingField.enumerable)
+		)
+			throw new Error("invalid binding authority");
+		const bindingAuthority = bindingField?.value;
+		let bindingFinancialCoverage: AlchemyCompositeGuard["bindingFinancialCoverage"];
+		if (bindingAuthority !== undefined) {
+			if (!hostAuthority(bindingAuthority))
+				throw new Error("invalid binding authority");
+			const declare = hostField(bindingAuthority, "declare");
+			const verify = hostField(bindingAuthority, "verify");
+			if (
+				typeof declare !== "function" ||
+				isProxy(declare) ||
+				typeof verify !== "function" ||
+				isProxy(verify)
+			)
+				throw new Error("invalid binding authority");
+			bindingFinancialCoverage = Object.freeze({
+				declare: (binding: ObservedFinancialBinding) =>
+					applyHostCallback(declare, bindingAuthority, [binding]),
+				verify: (coverage: DeclaredBindingCoverage) =>
+					applyHostCallback(verify, bindingAuthority, [coverage]),
+			});
+		}
 		const proofRef = hostField(input, "proofRef");
 		const environmentDigest = hostField(input, "environmentDigest");
 		const verifyEnvironment = hostField(input, "verifyEnvironment");
@@ -564,6 +603,9 @@ function captureCompositeGuard(
 		return Object.freeze({
 			...base,
 			sourceRequirements: capturedRequirements,
+			...(bindingFinancialCoverage === undefined
+				? undefined
+				: { bindingFinancialCoverage }),
 			...(secretFingerprint === undefined
 				? undefined
 				: {
@@ -1707,8 +1749,14 @@ export function createAlchemyIacProvider<
 	};
 	const reinspectSafely = (
 		plan: Parameters<typeof reinspectAlchemyPlan>[0],
+		bindingCoverage: readonly DeclaredBindingCoverage[],
 	) => {
-		const result = captureAlchemyReinspection(plan, target, composite);
+		const result = captureAlchemyReinspection(
+			plan,
+			target,
+			composite,
+			bindingCoverage,
+		);
 		if (result.ok) return result.value;
 		throw new AlchemyIacError(
 			result.code,
@@ -2163,7 +2211,10 @@ export function createAlchemyIacProvider<
 								"persisted Alchemy state changed during planning",
 							),
 						};
-					if (reinspectSafely(plan) !== inspected.digest)
+					if (
+						reinspectSafely(plan, inspected.bindingCoverage) !==
+						inspected.digest
+					)
 						return {
 							ok: false as const,
 							error: new AlchemyIacError(
@@ -2786,7 +2837,10 @@ export function createAlchemyIacProvider<
 					if (deadlineExpired(deadline))
 						return { error: deadlineError(deadline) };
 					try {
-						if (reinspectSafely(plan) !== inspected.digest) {
+						if (
+							reinspectSafely(plan, inspected.bindingCoverage) !==
+							inspected.digest
+						) {
 							yield* Effect.promise(() => markUncertain(claimedReservationId));
 							return {
 								error: new AlchemyIacError(

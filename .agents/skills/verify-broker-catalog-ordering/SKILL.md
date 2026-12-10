@@ -22,7 +22,7 @@ description: Verify exact, deterministic and comparable catalog-price selection 
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-catalog-ordering
 ```
 
-The shared runner checks checksum-pinned TLC 1.7.4. Set `TLA2TOOLS` to its jar and `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or allow the runner to obtain them. Java 11+, Python with pip, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` with the models and their views.
+The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation, or allow the runner to obtain it. Python with pip, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` with the models and their views.
 
 ## Scope and evidence
 

@@ -52,6 +52,10 @@ import {
 } from "./fixtures/cloudflare-kv-app.js";
 import { application as writerApplication } from "./fixtures/cloudflare-kv-writer-app.js";
 import {
+	includedBindingCoverage,
+	kvBindingNames,
+} from "./included-binding-coverage.js";
+import {
 	routeFixture,
 	testOperation,
 	testStateOwnership,
@@ -1085,6 +1089,10 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 						environmentDigest: `sha256:${"b".repeat(64)}`,
 						sourceRequirements: currentSources,
 						verifyEnvironment: () => true,
+						bindingFinancialCoverage: includedBindingCoverage([
+							[proxyId, kvBindingNames],
+							["web", ["HOBO_RESOURCE_0"]],
+						]),
 						verifyPlan: ({ sourceClaims }) => {
 							expect(sourceClaims).toHaveLength(2);
 							expect(sourceClaims).toEqual(
@@ -1475,6 +1483,11 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 						environmentDigest: `sha256:${"b".repeat(64)}`,
 						sourceRequirements: nextSources,
 						verifyEnvironment: () => true,
+						bindingFinancialCoverage: includedBindingCoverage([
+							[proxyId, kvBindingNames],
+							[writerSource.resourceId, kvBindingNames],
+							["web", ["HOBO_RESOURCE_0"]],
+						]),
 						verifyPlan: ({ scope, historicalSources }) => {
 							expect(scope.map(({ resourceId }) => resourceId)).toEqual(
 								expect.arrayContaining([proxyId, writerSource.resourceId]),
