@@ -60,6 +60,10 @@
 			"types": "./dist/durable-queue-host.d.ts",
 			"default": "./dist/durable-queue-host.js"
 		},
+		"./timed-operation-boundary": {
+			"types": "./dist/timed-operation-boundary.d.ts",
+			"default": "./dist/timed-operation-boundary.js"
+		},
 		"./bindle-external-host": {
 			"types": "./dist/bindle-external-host.d.ts",
 			"default": "./dist/bindle-external-host.js"

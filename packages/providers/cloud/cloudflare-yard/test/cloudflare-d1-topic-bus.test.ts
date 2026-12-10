@@ -540,6 +540,138 @@ it("maps disjoint topic buses to separate D1 databases and isolates their journa
 			}),
 		).toMatchObject({ status: "committed" });
 		expect(await first.store.load()).toEqual(before);
+		let combinedHost:
+			| ReturnType<ReturnType<typeof cloudflareBindings>["topicsWit"]>
+			| undefined;
+		const application = bindle("shop", (b) => {
+			const orders = b.topic().allow("publish");
+			const dead = b.topic().allow("publish");
+			const alerts = b.topic().allow("publish");
+			const discard = b.topic().allow("publish");
+			return {
+				orders,
+				dead,
+				alerts,
+				discard,
+				web: b
+					.web((context) => async () => {
+						const bindings = cloudflareBindings(context);
+						const ordersHost = bindings.topicWit("orders");
+						const alertsHost = bindings.topicWit("alerts");
+						combinedHost = bindings.topicsWit();
+						const op = (id: string) => ({
+							id: `v1.10000.${id.padStart(16, "0")}`,
+							expiresAtMs: 10000n,
+						});
+						const message = {
+							subject: "created",
+							payload: new Uint8Array([9]),
+							attributes: [],
+						};
+						const beforeCross = await Promise.all([
+							first.store.load(),
+							second.store.load(),
+						]);
+						const crossed = await ordersHost.publish({
+							operation: op("4"),
+							topic: "alerts",
+							message: { ...message, id: "crossed" },
+						});
+						const afterCross = await Promise.all([
+							first.store.load(),
+							second.store.load(),
+						]);
+						const unchanged = beforeCross.every(
+							(value, index) =>
+								value.status === "available" &&
+								afterCross[index]?.status === "available" &&
+								value.revision === afterCross[index].revision,
+						);
+						const witDead = await ordersHost.publish({
+							operation: op("5"),
+							topic: "dead",
+							message: { ...message, id: "wit-dead" },
+						});
+						const witDiscard = await alertsHost.publish({
+							operation: op("6"),
+							topic: "discard",
+							message: { ...message, id: "wit-discard" },
+						});
+						const combinedOrders = await combinedHost.publish({
+							operation: op("7"),
+							topic: "orders",
+							message: { ...message, id: "combined-orders" },
+						});
+						const combinedAlerts = await combinedHost.publish({
+							operation: op("8"),
+							topic: "alerts",
+							message: { ...message, id: "combined-alerts" },
+						});
+						const combinedMissing = await combinedHost.publish({
+							operation: op("9"),
+							topic: "missing",
+							message: { ...message, id: "combined-missing" },
+						});
+						return Response.json({
+							crossed: crossed.tag,
+							unchanged,
+							aliases:
+								bindings.topicWit("dead") === ordersHost &&
+								bindings.topicWit("discard") === alertsHost,
+							distinct: ordersHost !== alertsHost,
+							witDead: witDead.tag,
+							witDiscard: witDiscard.tag,
+							combinedOrders: combinedOrders.tag,
+							combinedAlerts: combinedAlerts.tag,
+							combinedMissing: combinedMissing.tag,
+							combinedCached: combinedHost === bindings.topicsWit(),
+						});
+					})
+					.with(sessionReplay({ enabled: false }))
+					.dependsOn(orders, dead, alerts, discard),
+			};
+		});
+		const host = createCloudflareD1TopicWorkerHost({
+			bus: {
+				scope: base.scope,
+				semanticDigest: base.semanticDigest,
+				now: base.now,
+				authorize: base.authorize,
+			},
+			busKey: () => "bus",
+			subscriptions: () => [],
+			host: {
+				lifecycle: createDurableMessagingLifecycle(),
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				verify: () => true,
+			},
+		});
+		const worker = bindleCloudflareWorker(
+			withCloudflareD1TopicBuses(application, groups),
+			"web",
+			host,
+		);
+		const ordersDb = await simulator.getD1Database("ORDERS");
+		const alertsDb = await simulator.getD1Database("ALERTS");
+		const response = await worker.fetch(new Request("https://app.test"), {
+			HOBO_RESOURCE_0: alertsDb,
+			HOBO_RESOURCE_1: ordersDb,
+			HOBO_RESOURCE_2: alertsDb,
+			HOBO_RESOURCE_3: ordersDb,
+		});
+		expect(await response.json()).toEqual({
+			crossed: "unknown",
+			unchanged: true,
+			aliases: true,
+			distinct: true,
+			witDead: "committed",
+			witDiscard: "committed",
+			combinedOrders: "committed",
+			combinedAlerts: "committed",
+			combinedMissing: "unknown",
+			combinedCached: true,
+		});
+		expect(await combinedHost?.limits()).toEqual({ tag: "unavailable" });
 	} finally {
 		await simulator.dispose();
 	}

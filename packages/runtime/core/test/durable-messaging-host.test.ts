@@ -7,6 +7,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { bindle } from "../../../core/bindles/src/bindle.js";
 import {
+	composeDurableMessagingWitHosts,
 	createBindleTopicPreparation,
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
@@ -20,6 +21,7 @@ import {
 	instantiateDurableMessagingAsync,
 	prepareBindleTopicWitHost,
 	provisionBindleTopics,
+	revokeDurableMessagingWitHost,
 	supportsDurableMessagingAsync,
 } from "../src/durable-messaging-host.js";
 
@@ -108,6 +110,212 @@ function fixture(overrides: Partial<DurableMessaging> = {}) {
 }
 
 describe("durable messaging WIT host boundary", () => {
+	it("composes topic hosts on one lifecycle without crossing their grants", async () => {
+		const lifecycle = createDurableMessagingLifecycle({ maxInFlight: 1 });
+		const orders = fixture().port;
+		const alerts = fixture().port;
+		const makeHost = (port: DurableMessaging, topic: string) =>
+			createDurableMessagingWitHost(port, {
+				lifecycle,
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				authorize: (claim) =>
+					claim.topic === topic && claim.method === "publish",
+			});
+		const ordersHost = makeHost(orders, "orders");
+		const alertsHost = makeHost(alerts, "alerts");
+		const combined = composeDurableMessagingWitHosts([
+			{ topic: "orders", host: ordersHost },
+			{ topic: "alerts", host: alertsHost },
+		]);
+		expect((await combined.host.limits()).tag).toBe("available");
+		expect(
+			(await combined.host.publish({ operation, topic: "orders", message }))
+				.tag,
+		).toBe("committed");
+		expect(
+			(await combined.host.publish({ operation, topic: "alerts", message }))
+				.tag,
+		).toBe("committed");
+		expect(
+			(await combined.host.publish({ operation, topic: "missing", message }))
+				.tag,
+		).toBe("unknown");
+		expect(orders.publish).toHaveBeenCalledTimes(1);
+		expect(alerts.publish).toHaveBeenCalledTimes(1);
+		revokeDurableMessagingWitHost(alertsHost);
+		expect(await combined.host.limits()).toEqual({ tag: "unavailable" });
+		expect(
+			(await combined.host.publish({ operation, topic: "orders", message }))
+				.tag,
+		).toBe("unknown");
+		expect(orders.publish).toHaveBeenCalledTimes(1);
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		try {
+			const instantiate = vi.fn(() => "started");
+			const options = {
+				component: {
+					digest: `sha256:${"a".repeat(64)}`,
+					imports: [DURABLE_MESSAGING_WIT_INTERFACE],
+					instantiate,
+				},
+				verify: () => true,
+			};
+			expect(
+				await instantiateDurableMessagingAsync(combined.host, options),
+			).toEqual({ status: "unknown" });
+			expect(instantiate).not.toHaveBeenCalled();
+			expect(
+				await instantiateDurableMessagingAsync(ordersHost, options),
+			).toEqual({ status: "started", value: "started" });
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		combined.revoke();
+	});
+
+	it("rejects duplicate routes, unregistered hosts, and different lifecycles", () => {
+		const first = fixture().host;
+		const second = fixture().host;
+		expect(() =>
+			composeDurableMessagingWitHosts([
+				{ topic: "orders", host: first },
+				{ topic: "orders", host: first },
+			]),
+		).toThrow();
+		expect(() =>
+			composeDurableMessagingWitHosts([
+				{ topic: "orders", host: first },
+				{ topic: "alerts", host: second },
+			]),
+		).toThrow();
+		expect(() =>
+			composeDurableMessagingWitHosts([
+				{ topic: "orders", host: { ...first } },
+			]),
+		).toThrow();
+		expect(() =>
+			composeDurableMessagingWitHosts([
+				{ topic: "orders", host: new Proxy(first, {}) },
+			]),
+		).toThrow();
+	});
+
+	it("withholds a result if another source is revoked while it is in flight", async () => {
+		const lifecycle = createDurableMessagingLifecycle();
+		let complete: (() => void) | undefined;
+		const pending = new Promise<void>((resolve) => {
+			complete = resolve;
+		});
+		let entered: (() => void) | undefined;
+		const started = new Promise<void>((resolve) => {
+			entered = resolve;
+		});
+		const first = fixture({
+			publish: async ({ message: value }) => {
+				entered?.();
+				await pending;
+				return {
+					status: "committed",
+					value: { messageId: value.id, sequence: 1 },
+				};
+			},
+		}).port;
+		const second = fixture().port;
+		const makeHost = (port: DurableMessaging) =>
+			createDurableMessagingWitHost(port, {
+				lifecycle,
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				authorize: () => true,
+			});
+		const firstHost = makeHost(first);
+		const secondHost = makeHost(second);
+		const combined = composeDurableMessagingWitHosts([
+			{ topic: "orders", host: firstHost },
+			{ topic: "alerts", host: secondHost },
+		]);
+		const result = combined.host.publish({
+			operation,
+			topic: "orders",
+			message,
+		});
+		await started;
+		revokeDurableMessagingWitHost(secondHost);
+		complete?.();
+		expect((await result).tag).toBe("unknown");
+		combined.revoke();
+	});
+
+	it("reports unavailable limits if composed sources disagree", async () => {
+		const lifecycle = createDurableMessagingLifecycle();
+		const first = fixture().port;
+		const second = fixture({
+			limits: { ...DURABLE_MESSAGING_LIMITS, payloadBytes: 1 },
+		}).port;
+		const makeHost = (port: DurableMessaging) =>
+			createDurableMessagingWitHost(port, {
+				lifecycle,
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				authorize: () => true,
+			});
+		const combined = composeDurableMessagingWitHosts([
+			{ topic: "orders", host: makeHost(first) },
+			{ topic: "alerts", host: makeHost(second) },
+		]);
+		expect(await combined.host.limits()).toEqual({ tag: "unavailable" });
+		combined.revoke();
+	});
+
+	it("routes subscription, consumption and acknowledgement calls to their selected source", async () => {
+		const lifecycle = createDurableMessagingLifecycle();
+		const orders = fixture().port;
+		const alerts = fixture({
+			consume: async () => ({ status: "committed", value: [] }),
+		}).port;
+		const makeHost = (port: DurableMessaging, topic: string) =>
+			createDurableMessagingWitHost(port, {
+				lifecycle,
+				limitsGrant: createDurableMessagingLimitsGrant(),
+				authorize: (claim) => claim.topic === topic,
+			});
+		const combined = composeDurableMessagingWitHosts([
+			{ topic: "orders", host: makeHost(orders, "orders") },
+			{ topic: "alerts", host: makeHost(alerts, "alerts") },
+		]);
+		expect(
+			(await combined.host.ensureSubscription({ operation, subscription })).tag,
+		).toBe("committed");
+		expect(
+			(
+				await combined.host.consume({
+					operation,
+					topic: "alerts",
+					consumerGroup: "workers",
+					maxMessages: 1,
+					visibilityTimeoutMs: 10n,
+				})
+			).tag,
+		).toBe("committed");
+		const acknowledgement = {
+			operation,
+			topic: "orders",
+			consumerGroup: "workers",
+			messageId: "message-1",
+			sequence: 1n,
+			leaseId: "lease-1",
+		};
+		expect((await combined.host.ack(acknowledgement)).tag).toBe("committed");
+		expect(
+			(await combined.host.nack({ ...acknowledgement, reason: "retry" })).tag,
+		).toBe("committed");
+		expect(orders.ensureSubscription).toHaveBeenCalledTimes(1);
+		expect(alerts.ensureSubscription).not.toHaveBeenCalled();
+		expect(orders.consume).not.toHaveBeenCalled();
+		expect(orders.ack).toHaveBeenCalledTimes(1);
+		expect(orders.nack).toHaveBeenCalledTimes(1);
+		expect(alerts.ack).not.toHaveBeenCalled();
+		expect(alerts.nack).not.toHaveBeenCalled();
+		combined.revoke();
+	});
 	it("refuses an exotic verifier promise without reading its constructor", () => {
 		const { port } = fixture();
 		let reads = 0;

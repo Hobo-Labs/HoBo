@@ -279,3 +279,96 @@ it("reports inconsistent or lost cron responses as unknown", async () => {
 		});
 	}
 });
+
+it.each([
+	"every",
+	"cron",
+] as const)("does not dispatch %s when the deadline cannot be armed", async (kind) => {
+	const timer = vi
+		.spyOn(globalThis, "setTimeout")
+		.mockImplementationOnce(() => {
+			throw new Error("timer unavailable");
+		});
+	try {
+		const send = vi.fn(async () => ({ tag: "unknown" as const, val: id }));
+		const client = createRivetSchedulerClient({
+			binding,
+			transport: { every: send, cron: send },
+			maxInFlight: 1,
+			timeoutMs: 100,
+			verify: () => true,
+		});
+		if (!client.cron) throw new Error("missing cron capability");
+		const result =
+			kind === "every"
+				? client.every(id, { everyMs: 5000 })
+				: client.cron(id, { expression: "0 3 * * *" });
+		expect(await result).toEqual({ tag: "unknown", val: id });
+		expect(send).not.toHaveBeenCalled();
+	} finally {
+		timer.mockRestore();
+	}
+});
+
+it("preserves a cron receipt when timer cancellation fails", async () => {
+	const cancel = vi.spyOn(globalThis, "clearTimeout").mockImplementation(() => {
+		throw new Error("cancel unavailable");
+	});
+	try {
+		const client = createRivetSchedulerClient({
+			binding,
+			transport: {
+				every: async () => ({ tag: "unknown", val: id }),
+				cron: async ({ scheduleId, expression }) => ({
+					tag: "ok",
+					val: {
+						scheduleId: parseScheduleId(scheduleId),
+						expression,
+						nextFireAt,
+						deduped: false,
+					},
+				}),
+			},
+			maxInFlight: 1,
+			timeoutMs: 100,
+			verify: () => true,
+		});
+		if (!client.cron) throw new Error("missing cron capability");
+		expect(await client.cron(id, { expression: "0 3 * * *" })).toMatchObject({
+			tag: "ok",
+		});
+	} finally {
+		cancel.mockRestore();
+	}
+});
+
+it.each([
+	"fires",
+	"fires then throws",
+] as const)("does not dispatch cron when its deadline %s while being armed", async (mode) => {
+	const timer = vi
+		.spyOn(globalThis, "setTimeout")
+		.mockImplementationOnce((callback) => {
+			callback();
+			if (mode === "fires then throws") throw new Error("timer unavailable");
+			return 0 as never;
+		});
+	try {
+		const send = vi.fn(async () => ({ tag: "unknown" as const, val: id }));
+		const client = createRivetSchedulerClient({
+			binding,
+			transport: { every: send, cron: send },
+			maxInFlight: 1,
+			timeoutMs: 100,
+			verify: () => true,
+		});
+		if (!client.cron) throw new Error("missing cron capability");
+		expect(await client.cron(id, { expression: "0 3 * * *" })).toEqual({
+			tag: "unknown",
+			val: id,
+		});
+		expect(send).not.toHaveBeenCalled();
+	} finally {
+		timer.mockRestore();
+	}
+});
