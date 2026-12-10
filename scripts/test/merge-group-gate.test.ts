@@ -6,10 +6,12 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import fc from "fast-check";
 import {
 	type Lane,
 	loadLanes,
@@ -18,6 +20,7 @@ import {
 	shellScope,
 } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
+import { BUILT_PACKAGES } from "../ci/state-machine-scope.mts";
 import { testRunner } from "./support/test-runner.ts";
 
 const { describe, it } = await testRunner();
@@ -213,6 +216,116 @@ function runRoutePlan(
 }
 
 describe("merge-group required gate", () => {
+	it("publishes shared formal build evidence only after the checked build succeeds", () => {
+		withDirectory("hobo-formal-shared-build-", (directory) => {
+			const trace = join(directory, "trace");
+			const selection = join(directory, "skills");
+			writeFileSync(selection, "verify-ci-impact-gate\n");
+			stub(directory, "python3", "exit 0");
+			stub(directory, "mise", "command -v python3");
+			stub(directory, "timeout", 'shift; exec "$@"');
+			stub(directory, "node", "echo /dev/null");
+			stub(
+				directory,
+				"pnpm",
+				`
+if [ "$1" = exec ]; then
+  printf '%s\\n' "$*" >>"$TRACE"
+  exit "$BUILD_RESULT"
+fi
+printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
+			);
+			fc.assert(
+				fc.property(fc.constantFrom(0, 1, 3, 99), (status) => {
+					writeFileSync(trace, "");
+					const ran = spawnSync(
+						"bash",
+						[laneFile("state-machine-verification.sh")],
+						{
+							encoding: "utf8",
+							env: {
+								...process.env,
+								BUILD_RESULT: String(status),
+								LANE_SHARD: "0",
+								LANE_SHARDS: "1",
+								STATE_MACHINE_PLAN: selection,
+								PATH: `${directory}:${process.env.PATH ?? ""}`,
+								TRACE: trace,
+							},
+						},
+					);
+					assert.equal(ran.status, status, ran.stderr);
+					const [build, ready, extra] = readFileSync(trace, "utf8")
+						.trim()
+						.split("\n");
+					assert.match(build ?? "", /^exec turbo run build /u);
+					if (status === 0) {
+						assert.ok(ready && ready.startsWith("ready "));
+						const built = (build ?? "")
+							.split(" ")
+							.filter((arg) => arg.startsWith("--filter="))
+							.map((arg) => arg.slice("--filter=".length));
+						assert.deepEqual(ready.slice("ready ".length).split(" "), built);
+						assert.deepEqual([...built].sort(), [...BUILT_PACKAGES].sort());
+					} else assert.equal(ready, undefined);
+					assert.equal(extra, undefined);
+				}),
+				{ numRuns: 12 },
+			);
+		});
+	});
+
+	it("requires a fresh build for packages without shared formal build evidence", () => {
+		withDirectory("hobo-formal-build-helper-", (directory) => {
+			const trace = join(directory, "trace");
+			stub(
+				directory,
+				"pnpm",
+				'printf "%s\\n" "$*" >>"$TRACE"; exit "$BUILD_RESULT"',
+			);
+			fc.assert(
+				fc.property(
+					fc.array(
+						fc.constantFrom("@hobo/ci-core", "@hobo/cli", "@hobo/cli-extra"),
+					),
+					fc.boolean(),
+					(names, fails) => {
+						writeFileSync(trace, "");
+						const run = spawnSync(
+							process.execPath,
+							[
+								"--no-warnings",
+								"--input-type=module",
+								"-e",
+								'import { ensureFormalBuild } from "./scripts/lib/ensure-formal-build.mts"; ensureFormalBuild("@hobo/cli"); console.log("verify");',
+							],
+							{
+								encoding: "utf8",
+								env: {
+									...process.env,
+									BUILD_RESULT: fails ? "9" : "0",
+									HOBO_FORMAL_BUILT_PACKAGES: names.join(" "),
+									PATH: `${directory}:${process.env.PATH ?? ""}`,
+									TRACE: trace,
+								},
+							},
+						);
+						const reusable = names.includes("@hobo/cli");
+						assert.equal(run.status, !reusable && fails ? 9 : 0, run.stderr);
+						assert.equal(run.stdout.trim(), !reusable && fails ? "" : "verify");
+						assert.equal(
+							readFileSync(trace, "utf8").trim(),
+							reusable
+								? ""
+								: "exec turbo run build --filter=@hobo/cli --concurrency=2",
+						);
+					},
+				),
+				{ numRuns: 18 },
+			);
+		});
+	});
+
 	it("offers state-machine verification only on demand", () => {
 		const verification = laneSpec("state-machine-verification");
 		const shell = laneShell("state-machine-verification");
@@ -603,7 +716,7 @@ describe("merge-group required gate", () => {
 		assert.match(validationShell, /^\tBASE="\$\(lane_pr_base\)"$/mu);
 		assert.match(
 			validationShell,
-			/pnpm agent:check -- --base="\$BASE" --promotion --external-workspace-tests/u,
+			/pnpm agent:check -- --base="\$BASE" --external-workspace-tests/u,
 		);
 		assert.match(validationShell, /^\tlane_merge_group_plan$/mu);
 		assert.match(validationShell, /^\tSCOPE="\$MERGE_SCOPE"$/mu);
@@ -1240,12 +1353,12 @@ describe("main S0 gate set", () => {
 		);
 		const windows = [
 			...mergeGroup.matchAll(
-				/^\s+timeout (\d+)m (pnpm (?:agent:check|run check:integration)\b.*)$/gmu,
+				/^\s+timeout (\d+)m (pnpm (?:agent:check|run check:all)\b.*)$/gmu,
 			),
 		];
 		assert.deepEqual(
 			windows.map((match) => match[2]?.split(" -- ")[0]),
-			["pnpm agent:check", "pnpm run check:integration"],
+			["pnpm agent:check", "pnpm run check:all"],
 		);
 		for (const match of windows) {
 			assert.equal(
@@ -1266,18 +1379,30 @@ describe("merge-group S0 gate set scope", () => {
 
 	function runGate(
 		env: Readonly<{ [name: string]: string }>,
+		mutate?: (source: string) => string,
 	): readonly string[] {
 		return withDirectory("hobo-s0-", (directory) => {
 			const bin = join(directory, "bin");
 			const log = join(directory, "calls.log");
 			const count = join(directory, "proven-count");
+			const turboCache = join(directory, "turbo-cache");
 			mkdirSync(bin);
+			if (env.LOCAL_TURBO_ARCHIVE === "true") {
+				mkdirSync(turboCache);
+				writeFileSync(join(turboCache, "task.tar.zst"), "");
+			}
 			stub(
 				bin,
 				"node",
 				[
 					`printf 'node %s\\n' "$*" >> ${JSON.stringify(log)}`,
 					'case "$*" in',
+					"  *ensure-nbgv-toolchain.mts*) exit ${TOOLCHAIN_EXIT:-0} ;;",
+					"  *ci-runner-image-contract.test.ts*) exit ${RUNNER_EXIT:-0} ;;",
+					"  *assert-ci-contract.ts*) exit ${CONTRACT_EXIT:-0} ;;",
+					"  *build-workspace.mts*) exit ${GENERATED_EXIT:-0} ;;",
+					"  *build-plugin.mts*) exit ${BUNDLE_EXIT:-0} ;;",
+					"  *check-plugin.ts*) exit ${PLUGIN_EXIT:-0} ;;",
 					`  *proven-tree.mts*) n=$(( $(cat ${JSON.stringify(count)} 2>/dev/null || echo 0) + 1 )); echo "$n" > ${JSON.stringify(count)}; if [ "$n" = 1 ]; then printf '%s\\n' "$PROVEN_OUT"; else printf '%s\\n' "$PROVEN_RECHECK"; fi ;;`,
 					`  *--main-gate*) cat >/dev/null; printf '%s\\n' "$SCOPE_OUT" ;;`,
 					"  *affected-lanes.mts*) cat >/dev/null; echo --filter=./packages/x ;;",
@@ -1288,11 +1413,21 @@ describe("merge-group S0 gate set scope", () => {
 			stub(
 				bin,
 				"git",
-				'case "$1" in cat-file) exit 0 ;; diff) echo packages/x/a.ts ;; *) exit 1 ;; esac',
+				'case "$1" in cat-file) exit 0 ;; diff) echo packages/x/a.ts ;; rev-parse) [[ "$2" == "HEAD^{tree}" || "$EQUAL_TREES" == true ]] && echo fixture-tree ;; *) exit 1 ;; esac',
 			);
-			const result = spawnSync("bash", [script], {
+			let entry = script;
+			if (mutate !== undefined) {
+				entry = join(directory, "pr-gate-validation.sh");
+				const source = readFileSync(script, "utf8");
+				const mutant = mutate(source);
+				assert.notEqual(mutant, source);
+				symlinkSync(join(lanesDir, "lib"), join(directory, "lib"));
+				writeFileSync(entry, mutant);
+			}
+			const result = spawnSync("bash", [entry], {
 				cwd: directory,
 				encoding: "utf8",
+				timeout: 2_000,
 				env: {
 					PATH: `${bin}:${process.env.PATH ?? ""}`,
 					EVENT_NAME: "merge_group",
@@ -1302,20 +1437,134 @@ describe("merge-group S0 gate set scope", () => {
 					PROVEN_TREE: "",
 					PROVEN_OUT: "",
 					PROVEN_RECHECK: "",
+					EQUAL_TREES: "false",
+					TURBO_CACHE: "local:rw",
+					TURBO_CACHE_DIR: turboCache,
 					...env,
 				},
 			});
-			assert.equal(result.status, 0, result.stderr);
+			assert.equal(
+				result.status,
+				Number(env.EXPECTED_EXIT ?? 0),
+				result.stderr,
+			);
 			return readFileSync(log, "utf8").trim().split("\n");
 		});
 	}
+
+	it("detects mutations that detach the cold validation barriers", () => {
+		for (const [stage, command] of [
+			["CONTRACT_EXIT", 'wait "$contracts"'],
+			["TOOLCHAIN_EXIT", 'wait "$toolchain"'],
+		] as const) {
+			const failure = { EQUAL_TREES: "true", [stage]: "1", EXPECTED_EXIT: "1" };
+			runGate(failure);
+			assert.throws(
+				() => runGate(failure, (source) => source.replace(command, ":")),
+				assert.AssertionError,
+			);
+		}
+	});
+
+	it("fails closed for any failed cold validation step and honors either cache tier", () => {
+		fc.assert(
+			fc.property(
+				fc.constantFrom(
+					"RUNNER",
+					"CONTRACT",
+					"GENERATED",
+					"BUNDLE",
+					"TOOLCHAIN",
+					"PLUGIN",
+				),
+				fc.boolean(),
+				fc.boolean(),
+				(step, local, remote) => {
+					const cached = local || remote;
+					const expectedExit =
+						cached && step !== "RUNNER" && step !== "CONTRACT" ? "0" : "1";
+					const calls = runGate({
+						EQUAL_TREES: "true",
+						LOCAL_TURBO_ARCHIVE: String(local),
+						TURBO_CACHE: remote ? "local:rw,remote:ro" : "local:rw",
+						[`${step}_EXIT`]: "1",
+						EXPECTED_EXIT: expectedExit,
+					});
+					assert.equal(
+						calls.some((call) => call.includes("build-workspace.mts")),
+						!cached,
+					);
+					if (["GENERATED", "BUNDLE", "TOOLCHAIN"].includes(step))
+						assert.ok(
+							!calls.some((call) =>
+								call.includes("scripts/agent/check-plugin.ts"),
+							),
+						);
+				},
+			),
+			{ numRuns: 36, seed: 3680 },
+		);
+	});
+
+	it("keeps unconditional merge checks but avoids the repository sweep for the same base tree", () => {
+		const calls = runGate({ SCOPE_OUT: "repo-wide", EQUAL_TREES: "true" });
+		assert.ok(
+			calls.some((call) => call.includes("ci-runner-image-contract.test.ts")),
+		);
+		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
+		assert.ok(
+			calls.some((call) =>
+				call.includes(
+					"build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --verify-generated",
+				),
+			),
+		);
+		assert.ok(
+			calls.some((call) => call.includes("scripts/agent/build-plugin.mts")),
+		);
+		assert.ok(
+			calls.some((call) => call.includes("scripts/agent/check-plugin.ts")),
+		);
+		assert.ok(!calls.includes("pnpm run check:all"));
+		assert.ok(!calls.some((call) => call.startsWith("pnpm agent:check")));
+	});
+
+	it("uses Turbo when either cache tier is available for an unchanged merge group", () => {
+		for (const cache of [
+			{ TURBO_CACHE: "local:rw,remote:ro" },
+			{ LOCAL_TURBO_ARCHIVE: "true" },
+		]) {
+			const calls = runGate({ EQUAL_TREES: "true", ...cache });
+			assert.ok(calls.includes("pnpm run agent-plugin:build"));
+			assert.ok(calls.includes("pnpm run agent-plugin:check"));
+			assert.ok(!calls.some((call) => call.includes("build-workspace.mts")));
+		}
+	});
+
+	it("fails closed when the pinned release toolchain cannot be prepared", () => {
+		const calls = runGate({
+			EQUAL_TREES: "true",
+			TOOLCHAIN_EXIT: "1",
+			EXPECTED_EXIT: "1",
+		});
+		assert.ok(calls.some((call) => call.includes("ensure-nbgv-toolchain.mts")));
+		assert.ok(!calls.some((call) => call.includes("check-plugin.ts")));
+	});
+
+	it("fails the cold gate when the parallel Fabric contract fails", () => {
+		const calls = runGate({
+			EQUAL_TREES: "true",
+			CONTRACT_EXIT: "1",
+			EXPECTED_EXIT: "1",
+		});
+		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
+	});
 
 	function assertPluginBuildFirst(calls: readonly string[]): void {
 		const build = calls.indexOf("pnpm run agent-plugin:build");
 		const check = calls.findIndex(
 			(call) =>
-				call === "pnpm run check:integration" ||
-				call.startsWith("pnpm agent:check "),
+				call === "pnpm run check:all" || call.startsWith("pnpm agent:check "),
 		);
 		assert.ok(build >= 0, calls.join("\n"));
 		assert.ok(check > build, calls.join("\n"));
@@ -1337,7 +1586,7 @@ describe("merge-group S0 gate set scope", () => {
 			calls.join("\n"),
 		);
 		assertPluginBuildFirst(calls);
-		assert.ok(calls.includes("pnpm run check:integration"), calls.join("\n"));
+		assert.ok(calls.includes("pnpm run check:all"), calls.join("\n"));
 		assert.equal(
 			calls.some((call) => call.startsWith("pnpm agent:check")),
 			false,
@@ -1361,15 +1610,11 @@ describe("merge-group S0 gate set scope", () => {
 		assertPluginBuildFirst(calls);
 		assert.ok(
 			calls.includes(
-				`pnpm agent:check -- --base=${proven} --promotion --external-workspace-tests --external-plugin-check`,
+				`pnpm agent:check -- --base=${proven} --external-workspace-tests --external-plugin-check`,
 			),
 			calls.join("\n"),
 		);
-		assert.equal(
-			calls.includes("pnpm run check:integration"),
-			false,
-			calls.join("\n"),
-		);
+		assert.equal(calls.includes("pnpm run check:all"), false, calls.join("\n"));
 	});
 
 	it("diffs an affected check from the group base when the proven tree does not hold", () => {
@@ -1381,7 +1626,7 @@ describe("merge-group S0 gate set scope", () => {
 		});
 		assert.ok(
 			calls.includes(
-				`pnpm agent:check -- --base=${groupBase} --promotion --external-workspace-tests --external-plugin-check`,
+				`pnpm agent:check -- --base=${groupBase} --external-workspace-tests --external-plugin-check`,
 			),
 			calls.join("\n"),
 		);
@@ -1396,7 +1641,7 @@ describe("merge-group S0 gate set scope", () => {
 			PROVEN_RECHECK: "",
 		});
 		assertPluginBuildFirst(calls);
-		assert.ok(calls.includes("pnpm run check:integration"), calls.join("\n"));
+		assert.ok(calls.includes("pnpm run check:all"), calls.join("\n"));
 		assert.equal(
 			calls.some((call) => call.startsWith("pnpm agent:check")),
 			false,
@@ -1713,7 +1958,11 @@ describe("release required gate", () => {
   exit 0
 fi
 case "$2" in
-  scripts/release/release-oci-affected.mts) echo 'hobo-cli hobo-mcp' ;;
+  scripts/release/release-oci-affected.mts)
+    if [[ "$4" != --shard=1/2 ]]; then exit 6; fi
+    echo 'hobo-cli hobo-mcp'
+    ;;
+  scripts/ci/ensure-ci-worker-image.mts) echo worker-image >>"$COMMAND_LOG"; exit 5 ;;
   scripts/release/build-release-oci-image.mts)
     if [[ "$3" == --prepare-host ]]; then
       echo prepare >>"$COMMAND_LOG"

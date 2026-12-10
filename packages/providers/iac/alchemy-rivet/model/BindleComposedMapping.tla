@@ -1,10 +1,10 @@
 ------------------------- MODULE BindleComposedMapping -------------------------
 EXTENDS Naturals, FiniteSets
-Resources == {"topic", "queue", "data", "kv", "bucket"}
+Resources == {"topic", "queue", "data", "kv", "bucket", "job", "schedule"}
 VARIABLES declared, captured, registryMatches, graphMatches, mapped, physical, bound
 vars == <<declared, captured, registryMatches, graphMatches, mapped, physical, bound>>
-Init == /\ declared \in SUBSET Resources /\ declared # {}
-        /\ captured \in SUBSET Resources /\ registryMatches \in BOOLEAN
+Init == /\ declared \in SUBSET Resources /\ declared # {} /\ Cardinality(declared) <= 4
+        /\ captured \in SUBSET Resources /\ Cardinality(captured) <= 4 /\ registryMatches \in BOOLEAN
         /\ graphMatches \in BOOLEAN /\ mapped = FALSE /\ physical = 0 /\ bound = {}
 Map == /\ ~mapped /\ declared = captured /\ registryMatches /\ graphMatches
        /\ mapped' = TRUE /\ physical' = 1 /\ bound' = {"application"} \cup captured
@@ -25,6 +25,10 @@ WitnessWithoutQueue == ~(mapped /\ "queue" \notin bound)
 WitnessWithoutData == ~(mapped /\ "data" \notin bound)
 WitnessKv == ~(mapped /\ "kv" \in bound)
 WitnessWithoutKv == ~(mapped /\ "kv" \notin bound)
+WitnessSchedule == ~(mapped /\ "schedule" \in bound)
+WitnessAllFour == ~(mapped /\ {"topic", "queue", "job", "schedule"} \subseteq bound)
+WitnessJob == ~(mapped /\ "job" \in bound)
+WitnessWithoutJob == ~(mapped /\ "job" \notin bound)
 WitnessBucket == ~(mapped /\ "bucket" \in bound)
 WitnessWithoutBucket == ~(mapped /\ "bucket" \notin bound)
 =============================================================================

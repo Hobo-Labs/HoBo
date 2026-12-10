@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgv } from "@hobo/commands";
-import fc from "fast-check";
 import { expect, it } from "vitest";
 import { initBareMetalYard } from "../src/bare-metal-yard.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
@@ -106,16 +105,10 @@ it("keeps all budget sources from falling through to a stub preview or local sta
 		await check(false, false, false, true);
 		await check(true, false, false, false);
 		await check(true, false, false, true);
-		await fc.assert(
-			fc.asyncProperty(
-				fc.boolean(),
-				fc.boolean(),
-				fc.boolean(),
-				fc.boolean(),
-				check,
-			),
-			{ seed: 614532, numRuns: 32 },
-		);
+		for (const a of [false, true])
+			for (const b of [false, true])
+				for (const c of [false, true])
+					for (const d of [false, true]) await check(a, b, c, d);
 	});
 }, 300_000);
 

@@ -12,6 +12,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import * as fc from "fast-check";
 import {
 	BUILD_RESERVE_MB,
 	BUILD_TASK_MB,
@@ -23,6 +24,7 @@ import {
 	planHasWorkspaceWork,
 	planShardCount,
 	planShardCountBalanced,
+	queueWorkspaceTests,
 	type Repo,
 	readRepo,
 	shardTestPlan,
@@ -30,6 +32,7 @@ import {
 	type TestGraph,
 	type TestPlan,
 	turboTestGraph,
+	vitestShardsForUnit,
 } from "../ci/dependent-tests.mts";
 import { gitEnvironment } from "../lib/pins-git-core.ts";
 
@@ -68,12 +71,52 @@ describe("parallel workspace shards", () => {
 			"--concurrency=4",
 		]);
 		for (const [index, file] of ["a.test.ts", "b.test.ts"].entries()) {
-			const command: readonly string[] = commands?.tests[index]?.[0] ?? [];
+			const command: readonly string[] =
+				commands?.tests[index]?.[0]?.args ?? [];
 			assert.ok(command.includes("--only"));
 			assert.ok(command.includes("--cache=local:,remote:"));
 			assert.equal(command.at(-1), file);
 			assert.ok(!command.includes("@t/lib#build"));
 		}
+	});
+	it("dispatches each command once and prioritizes long commands across shards", () => {
+		fc.assert(
+			fc.property(
+				fc.array(fc.array(fc.integer({ min: 1, max: 500 })), {
+					minLength: 2,
+					maxLength: 8,
+				}),
+				(weights) => {
+					const shards = weights.map((_, index) => index * 2);
+					const commands = weights.map((entries, shard) =>
+						entries.map((seconds, position) => ({
+							args: [`${shard}:${position}`],
+							seconds,
+						})),
+					);
+					const queue = queueWorkspaceTests(commands, shards);
+					assert.deepEqual(
+						queue.map(({ seconds }) => seconds),
+						weights.flat().sort((a, b) => b - a),
+					);
+					const identity = (item: {
+						shard: number | undefined;
+						position: number;
+						args: readonly string[];
+					}) => `${item.shard}/${item.position}/${item.args[0]}`;
+					assert.deepEqual(
+						queue.map(identity).sort(),
+						commands
+							.flatMap((group, index) =>
+								group.map(({ args }, position) =>
+									identity({ shard: shards[index], position, args }),
+								),
+							)
+							.sort(),
+					);
+				},
+			),
+		);
 	});
 
 	it("builds once for a serial plan that only runs test subsets", () => {
@@ -94,6 +137,53 @@ describe("parallel workspace shards", () => {
 				[plan("a.test.ts")],
 				() => [build, { ...test, dependencies: ["@t/extra#test"] }],
 				"4",
+			),
+			undefined,
+		);
+	});
+	it("keeps each whole suite in a separately dispatchable command", () => {
+		const current: TestPlan = {
+			mode: "scoped",
+			full: ["apps/a", "apps/b"],
+			subsets: new Map(),
+			skipped: [],
+		};
+		const tasks = current.full.map((directory) => ({
+			taskId: `${directory}#test`,
+			task: "test",
+			directory,
+			dependencies: [],
+		}));
+		const durations = {
+			defaultSeconds: 6,
+			seconds: new Map([
+				["apps/a", 10],
+				["apps/b", 90],
+			]),
+		};
+		const shared = sharedWorkspaceCommands(
+			[current],
+			() => tasks,
+			"4",
+			durations,
+		);
+		assert.ok(shared);
+		assert.deepEqual(
+			queueWorkspaceTests(shared.tests, [0]).map(({ args, seconds }) => [
+				args.find((arg) => arg.startsWith("--filter=")),
+				seconds,
+			]),
+			[
+				["--filter=./apps/b", 90],
+				["--filter=./apps/a", 10],
+			],
+		);
+		assert.equal(
+			sharedWorkspaceCommands(
+				[current],
+				() => tasks.map((task) => ({ ...task, directory: "apps/a" })),
+				"4",
+				durations,
 			),
 			undefined,
 		);
@@ -312,7 +402,7 @@ if (process.env.FIXTURE_MODE === "parallel") {
 		assert.equal(readFileSync(graphCalls, "utf8"), "whole graph\n");
 		assert.ok(
 			shards.stdout.includes(
-				`Running 2 workspace shards with ${workers} concurrent workers`,
+				`Running 2 commands from 2 workspace shards with ${workers} concurrent workers`,
 			),
 		);
 		assert.equal(
@@ -1017,6 +1107,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 				"--concurrency=1",
 				"--",
 				"--passWithNoTests",
+				"--config=../../scripts/ci/cli-vitest-shard.config.ts",
 				"--shard=1/4",
 			],
 			[
@@ -1030,10 +1121,125 @@ describe("vitest file shards of a heavy whole suite", () => {
 				"--concurrency=1",
 				"--",
 				"--passWithNoTests",
+				"--config=../../scripts/ci/cli-vitest-shard.config.ts",
 				"--shard=3/4",
 			],
 		]);
 	});
+});
+
+it("partitions the complete commands suite when an input package changes", () => {
+	const dir = "packages/core/commands";
+	const dependency = "packages/lib/src/client.ts";
+	const source = JSON.parse(
+		readFileSync(new URL(`../../${dir}/package.json`, import.meta.url), "utf8"),
+	);
+	assert.equal(source.scripts.test, "vitest run");
+	assert.match(source.scripts.pretest, /ensure-built\.mts$/u);
+	const fixture = {
+		...extend(repo, {
+			[`${dir}/package.json`]: JSON.stringify(source),
+			[`${dir}/test/compile.test.ts`]: 'import "@t/lib/client";',
+			[`${dir}/test/dynamic.test.ts`]:
+				'it("loads generated inputs", () => {});',
+		}),
+		workspaces: [
+			...repo.workspaces,
+			{ dir, name: "@hobo/commands", dependencies: ["@t/lib"] },
+		],
+	};
+	fc.assert(
+		fc.property(fc.integer({ min: 1, max: 16 }), (count) => {
+			const plan = planDependentTests([dependency], fixture);
+			assert.equal(plan.mode, "scoped");
+			if (plan.mode !== "scoped") throw new Error("expected scoped plan");
+			assert.ok(plan.full.includes(dir));
+			assert.equal(plan.subsets.has(dir), false);
+			const assignments = Array.from({ length: count }, (_, index) =>
+				shardTestPlan(
+					plan,
+					fixture.workspaces,
+					index,
+					count,
+					undefined,
+					undefined,
+					fixture,
+				),
+			).flatMap((part) =>
+				part.mode === "scoped"
+					? (part.vitestShards?.get(dir)?.indexes ?? [])
+					: [],
+			);
+			assert.deepEqual(
+				assignments.sort((a, b) => a - b),
+				[0, 1, 2, 3],
+			);
+		}),
+	);
+});
+
+it("assigns CD core file shards once without expanding an affected subset", () => {
+	const dir = "packages/cd/core";
+	const manifest = readFileSync(
+		new URL(`../../${dir}/package.json`, import.meta.url),
+		"utf8",
+	);
+	const files = Array.from({ length: 8 }, (_, i) => `${dir}/test/${i}.test.ts`);
+	const fixture: Repo = {
+		...extend(repo, {
+			[`${dir}/package.json`]: manifest,
+			...Object.fromEntries(files.map((file) => [file, ""])),
+		}),
+		workspaces: [
+			...repo.workspaces,
+			{ dir, name: "@hobo/cd-core", dependencies: [] },
+		],
+	};
+	const full: TestPlan = {
+		mode: "scoped",
+		full: [dir],
+		subsets: new Map(),
+		skipped: [],
+	};
+	assert.equal(vitestShardsForUnit(full, dir, undefined, fixture), 4);
+	fc.assert(
+		fc.property(
+			fc.integer({ min: 1, max: 16 }),
+			fc.integer({ min: 1, max: files.length }),
+			(count, selected) => {
+				const subset = files.slice(0, selected);
+				const plan: TestPlan = {
+					mode: "scoped",
+					full: [],
+					subsets: new Map([[dir, subset]]),
+					skipped: [],
+				};
+				const assignments: number[] = [];
+				for (let index = 0; index < count; index += 1) {
+					const part = shardTestPlan(
+						plan,
+						fixture.workspaces,
+						index,
+						count,
+						undefined,
+						undefined,
+						fixture,
+					);
+					assert.equal(part.mode, "scoped");
+					if (part.mode !== "scoped") throw new Error("expected scoped plan");
+					assert.deepEqual(part.full, []);
+					if (part.subsets.has(dir))
+						assert.deepEqual(part.subsets.get(dir), subset);
+					assignments.push(...(part.vitestShards?.get(dir)?.indexes ?? []));
+				}
+				const expected = vitestShardsForUnit(plan, dir, undefined, fixture);
+				assert.deepEqual(
+					assignments.sort((a, b) => a - b),
+					expected === 1 ? [] : Array.from({ length: expected }, (_, i) => i),
+				);
+			},
+		),
+	);
 });
 
 describe("duration-based shard planning", () => {

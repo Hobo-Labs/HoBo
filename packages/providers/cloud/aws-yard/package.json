@@ -14,6 +14,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./rollout-strategy": {
+			"types": "./dist/aws-rollout-strategy.d.ts",
+			"default": "./dist/aws-rollout-strategy.js"
+		},
 		"./container": {
 			"types": "./dist/aws-container-mapper.d.ts",
 			"default": "./dist/aws-container-mapper.js"

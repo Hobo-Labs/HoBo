@@ -125,6 +125,22 @@ resources and the original entrypoint to the mapper, and rejects missing
 mappings, unbound dependencies, unsupported permissions or annotations, and
 cycles. The dependency kinds recorded on each declaration must agree with the
 graph, including dependencies omitted from the returned bindle.
+A provider may map a primitive to an Alchemy binding descriptor rather than a
+standalone resource. Such a mapper declares its `bindingTypes`, returns the
+descriptor and an attachment function, and names its bound dependencies. The
+adapter supplies binding descriptors only to declared dependents and requires
+each descriptor to attach exactly once to each chosen owner without creating
+unreported resources or bindings. An unattached descriptor fails mapping.
+`describeAlchemyPrimitiveSupport` reports binding types separately from resource
+types. The host must still verify the native binding's financial coverage before
+pricing or admission; a mapped descriptor is not a price.
+The bounded `BindingOwnership` model covers two descriptors and two owners,
+including missing, extra, shared and wrong-owner attachments under host-fenced
+callback assumptions. It does not prove the implementation or callback behavior.
+The attachment checks compare the identity and order of existing binding entries;
+they do not detect mutation inside an existing entry or descriptor. Hosts must
+trust and fence mapper callbacks and prevent concurrent mutation while mapping.
+
 Mapping runs inside an Alchemy stack and rejects resource or action FQNs owned
 outside the current Bindle with `BINDLE_IDENTITY_COLLISION`. Existing names stay
 unchanged. Distinct Alchemy namespaces can separate supported mappings, but
@@ -284,11 +300,16 @@ against concurrent mutation throughout the operation.
 verified financial-coverage declaration. A binding can be covered by its owner
 or represented by a separate pricing subject. `coverage-complete` means only
 that the declarations match; it does not mean the subjects are priced or that a
-budget was evaluated. This helper does not add subjects to an Alchemy provider
-plan or change routing. Hosts must not treat its result as financial admission.
+budget was evaluated. Provider plan inspection uses this check for every native
+binding and adds verified separate subjects to the financial plan. Hosts must not
+treat coverage as financial admission.
 The `BindingFinancialCoverage` model uses two binding identities and abstracts
 host verification and quote availability; it does not prove the TypeScript or
-the host's pricing claims.
+the host's pricing claims. `BindingFinancialRecheck` separately models bounded
+admission and explicit unpriced admission, revocation before the final state
+scan, changed plan and subject identities, and a retained hold after an uncertain
+completion. It assumes the host fences authority and state between verification
+and provider start; it does not prove the implementation or host evidence.
 
 For example, a host can supply its own pricing terms for a Rivet resource.
 The `host` values below are application-supplied configuration and verified
@@ -379,6 +400,14 @@ A zero estimate alone does not establish a zero maximum liability.
 `mapBindleToAlchemy` accepts provider-owned primitive mappers and assesses the
 Bindle's requirements, operations, annotations, dependencies and entrypoints.
 It refuses missing mappings and unbound dependencies.
+During each mapper build, the adapter rejects changes to existing stack
+resources or actions and registrations that bypass its ownership accounting.
+It also rejects concurrent changes by another stack writer during that build;
+hosts must serialize stack mutation. These checks observe completed builds, so
+the host must prevent deferred or transient out-of-band mutations as well.
+The bounded `StackInventory` model checks rejected unreported registrations
+and removal of existing resources, assuming completed changes remain visible;
+it does not prove the mapper or host implementation.
 When two declarations share one Alchemy resource, a mapper can set
 `sharedDependency` to a declared dependency's name and return that dependency's
 exact primary resource. It must return no additional resources, actions or
@@ -619,6 +648,47 @@ action must have its own target scope, using its Alchemy FQN as `resourceId`
 and `alchemy:action:<action type>` as `resourceType`; its provider account and
 product must cover the action's financial liability. The broker sees those
 scopes alongside resources when assessing and admitting the target.
+
+Every native binding also needs an explicit `bindingFinancialCoverage` host
+authority. Its synchronous `declare` callback receives the owning resource FQN,
+binding ID, planned action and fingerprint of the exact native binding. Return
+`coverage: "included"` only when independently verified pricing for the owner
+covers the binding. Otherwise return `coverage: "separate"` and a subject with
+its own resource ID, provider, account and product. The target must contain
+one exactly matching scope with `resourceType: "alchemy:binding"`. The host's
+`verify` callback independently authenticates the declaration and remains valid
+through provider completion. Unknown, duplicate, mismatched, denied and
+unavailable coverage fail before provider execution with a
+`BINDING_FINANCIAL_*` code. A separate subject without a complete developer
+pricing model remains explicitly unpriced; a coverage declaration is not a
+price or a budget decision.
+Reinspection compares the plan against the previously verified declarations
+without calling the host declaration or verification callbacks again. A changed
+binding invalidates the inspected plan.
+
+For example, the binding part of a trusted composite guard can declare a mail
+binding separately, using host-owned evidence:
+
+```ts
+bindingFinancialCoverage: {
+  declare(binding) {
+    if (binding.ownerId !== "worker" || binding.bindingId !== "mail") {
+      throw new Error("unrecognized binding");
+    }
+    return { ...binding, coverage: "separate", subject: mailSubject };
+  },
+  verify(coverage) {
+    return host.verifyBindingCoverage(coverage);
+  },
+},
+```
+
+Here `mailSubject` is the exact `{ resourceId, providerId, providerAccountRef,
+productId }` also supplied in the target scope. Supply a developer pricing
+model covering that subject as well as every other target scope to use bounded
+budget routing. The host must authenticate the fingerprint and coverage against
+independent provider and accounting evidence; simply echoing the observed
+fingerprint does not establish that a price covers it.
 
 The guard is a trusted host boundary, separate from developer pricing models.
 Its `verifyEnvironment` callback must independently authenticate the named

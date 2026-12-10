@@ -17,6 +17,7 @@ interface scheduler {
   }
 
   record cron-request {
+    schedule-id: string,
     expr: string,
   }
 
@@ -33,9 +34,22 @@ interface scheduler {
     unknown(string),
   }
 
+  record cron-ref {
+    schedule-id: string,
+    expr: string,
+    next-fire-at: string,
+    deduped: bool,
+  }
+
+  variant cron-outcome {
+    ok(cron-ref),
+    denied(denial-code),
+    unknown(string),
+  }
+
   every: async func(request: every-request) -> schedule-outcome;
 
-  cron: async func(request: cron-request) -> schedule-outcome;
+  cron: async func(request: cron-request) -> cron-outcome;
 }
 
 world scheduler-guest {

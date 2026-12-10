@@ -126,8 +126,9 @@ describe("shipped provider schema", () => {
 
 	it("is a oneOf of nine closed kind-specific shapes", () => {
 		const schema = ciProjectProvidersJsonSchema();
-		expect(schema.oneOf).toHaveLength(KINDS.length);
-		for (const entry of schema.oneOf ?? []) {
+		const provider = schema.$defs?.Provider;
+		expect(provider?.oneOf).toHaveLength(KINDS.length);
+		for (const entry of provider?.oneOf ?? []) {
 			const name = String(entry.$ref).replace("#/$defs/", "");
 			expect(schema.$defs?.[name]).toMatchObject({
 				type: "object",

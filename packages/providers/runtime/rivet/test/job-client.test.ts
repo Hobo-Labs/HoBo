@@ -114,3 +114,88 @@ it("denies asynchronous verification before dispatch", async () => {
 	});
 	expect(submit).not.toHaveBeenCalled();
 });
+
+it("does not submit a job when the deadline cannot be armed", async () => {
+	const timer = vi
+		.spyOn(globalThis, "setTimeout")
+		.mockImplementationOnce(() => {
+			throw new Error("timer unavailable");
+		});
+	try {
+		const submit = vi.fn(async () => ({
+			status: "unknown" as const,
+			attemptId,
+		}));
+		const client = createRivetJobClient({
+			binding,
+			transport: { submit },
+			maxInFlight: 1,
+			timeoutMs: 100,
+			verify: () => true,
+		});
+		expect(
+			await client.submit({ attemptId, payload: new Uint8Array([1]) }),
+		).toEqual({ status: "unknown", attemptId });
+		expect(submit).not.toHaveBeenCalled();
+	} finally {
+		timer.mockRestore();
+	}
+});
+
+it("preserves an accepted job receipt when timer cancellation fails", async () => {
+	const cancel = vi.spyOn(globalThis, "clearTimeout").mockImplementation(() => {
+		throw new Error("cancel unavailable");
+	});
+	try {
+		const client = createRivetJobClient({
+			binding,
+			transport: {
+				submit: async () => ({
+					status: "accepted",
+					attemptId,
+					receipt: "receipt-1",
+				}),
+			},
+			maxInFlight: 1,
+			timeoutMs: 100,
+			verify: () => true,
+		});
+		expect(
+			await client.submit({ attemptId, payload: new Uint8Array([1]) }),
+		).toEqual({ status: "accepted", attemptId, receipt: "receipt-1" });
+	} finally {
+		cancel.mockRestore();
+	}
+});
+
+it.each([
+	"fires",
+	"fires then throws",
+] as const)("does not dispatch a job when its deadline %s while being armed", async (mode) => {
+	const timer = vi
+		.spyOn(globalThis, "setTimeout")
+		.mockImplementationOnce((callback) => {
+			callback();
+			if (mode === "fires then throws") throw new Error("timer unavailable");
+			return 0 as never;
+		});
+	try {
+		const submit = vi.fn(async () => ({
+			status: "unknown" as const,
+			attemptId,
+		}));
+		const client = createRivetJobClient({
+			binding,
+			transport: { submit },
+			maxInFlight: 1,
+			timeoutMs: 100,
+			verify: () => true,
+		});
+		expect(
+			await client.submit({ attemptId, payload: new Uint8Array([1]) }),
+		).toEqual({ status: "unknown", attemptId });
+		expect(submit).not.toHaveBeenCalled();
+	} finally {
+		timer.mockRestore();
+	}
+});

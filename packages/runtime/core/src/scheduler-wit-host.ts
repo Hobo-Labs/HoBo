@@ -1,4 +1,7 @@
+/* oxlint-disable anti-slop/no-runtime-typeof */
 import {
+	type CronExpressionOutcome,
+	parseCronExpressionSpec,
 	parseIntervalCronSpec,
 	parseIsoInstant,
 	parseScheduleId,
@@ -8,6 +11,7 @@ import {
 import type * as Wit from "@hobo/runtime-wit/scheduler";
 import { isJsonBigInt } from "./json.js";
 import { synchronousResult } from "./synchronous-result.js";
+import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 
 export interface SchedulerWitHost {
 	readonly every: typeof Wit.every;
@@ -24,6 +28,10 @@ export function createSchedulerWitHost(
 	}>,
 ): SchedulerWitHost {
 	const { maxInFlight, timeoutMs, verify } = options;
+	const every = port.every;
+	const invoke = every.bind(port);
+	const cron = port.cron;
+	const invokeCron = cron?.bind(port);
 	if (
 		!Number.isSafeInteger(maxInFlight) ||
 		maxInFlight < 1 ||
@@ -34,11 +42,19 @@ export function createSchedulerWitHost(
 	) {
 		throw new RangeError("invalid scheduler host limits");
 	}
-	let active = 0;
+	const boundary = createTimedOperationBoundary(maxInFlight, timeoutMs);
 	let revoked = false;
+	let quarantined = false;
 	const permitted = (id: string): boolean => {
 		try {
-			return !revoked && synchronousResult(verify(id)) === true;
+			if (revoked || quarantined || port.every !== every) return false;
+			const decision: unknown = synchronousResult(verify(id));
+			if (
+				(typeof decision === "object" && decision !== null) ||
+				typeof decision === "function"
+			)
+				quarantined = true;
+			return decision === true && port.every === every;
 		} catch {
 			return false;
 		}
@@ -47,6 +63,57 @@ export function createSchedulerWitHost(
 		tag: "unknown",
 		val: id,
 	});
+	const cronAllowed = (id: string): boolean => {
+		try {
+			return permitted(id) && port.cron === cron;
+		} catch {
+			return false;
+		}
+	};
+	const unknownCron = (id: string): Wit.CronOutcome => ({
+		tag: "unknown",
+		val: id,
+	});
+	const translateCron = (
+		id: string,
+		expression: string,
+		outcome: CronExpressionOutcome,
+	): Wit.CronOutcome => {
+		try {
+			if (!cronAllowed(id)) return unknownCron(id);
+			if (outcome.tag === "denied") {
+				if (
+					[
+						"invalid-argument",
+						"conflict",
+						"unsupported",
+						"unavailable",
+					].includes(outcome.val)
+				)
+					return outcome;
+				return unknownCron(id);
+			}
+			if (outcome.tag !== "ok") return unknownCron(id);
+			const schedule = outcome.val;
+			if (
+				schedule.scheduleId !== id ||
+				schedule.expression !== expression ||
+				(schedule.deduped !== true && schedule.deduped !== false)
+			)
+				return unknownCron(id);
+			return {
+				tag: "ok",
+				val: {
+					scheduleId: id,
+					expr: expression,
+					nextFireAt: parseIsoInstant(schedule.nextFireAt),
+					deduped: schedule.deduped,
+				},
+			};
+		} catch {
+			return unknownCron(id);
+		}
+	};
 	const translate = (
 		id: string,
 		everyMs: number,
@@ -121,35 +188,50 @@ export function createSchedulerWitHost(
 			} catch {
 				return { tag: "denied", val: "invalid-argument" };
 			}
-			if (!permitted(id) || active >= maxInFlight)
-				return { tag: "denied", val: "unavailable" };
-			active++;
-			const completion = Promise.resolve()
-				.then(() =>
-					permitted(id)
-						? port.every(id, spec)
-						: { tag: "denied" as const, val: "unavailable" as const },
-				)
-				.then(
-					(outcome) => translate(id, spec.everyMs, outcome),
-					() => unknown(id),
-				)
-				.finally(() => {
-					active--;
-				});
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			const deadline = new Promise<Wit.ScheduleOutcome>((resolve) => {
-				timer = setTimeout(() => resolve(unknown(id)), timeoutMs);
-			});
-			const result = await Promise.race([completion, deadline]);
-			if (timer !== undefined) clearTimeout(timer);
-			return result;
+			if (!permitted(id)) return { tag: "denied", val: "unavailable" };
+			return boundary.run<Wit.ScheduleOutcome>(
+				{ tag: "denied", val: "unavailable" },
+				unknown(id),
+				() => {
+					if (!permitted(id))
+						return Promise.resolve({ tag: "denied", val: "unavailable" });
+					return Promise.resolve(invoke(id, spec)).then(
+						(outcome) => translate(id, spec.everyMs, outcome),
+						() => unknown(id),
+					);
+				},
+			);
 		},
-		async cron(): Promise<Wit.ScheduleOutcome> {
-			return { tag: "denied", val: "unsupported" };
+		async cron(request: Wit.CronRequest): Promise<Wit.CronOutcome> {
+			let id: ReturnType<typeof parseScheduleId>;
+			let spec: ReturnType<typeof parseCronExpressionSpec>;
+			try {
+				if (request.scheduleId.length > 256)
+					return { tag: "denied", val: "invalid-argument" };
+				id = parseScheduleId(request.scheduleId);
+				spec = parseCronExpressionSpec(request.expr);
+			} catch {
+				return { tag: "denied", val: "invalid-argument" };
+			}
+			if (!cronAllowed(id)) return { tag: "denied", val: "unavailable" };
+			if (invokeCron === undefined)
+				return { tag: "denied", val: "unsupported" };
+			return boundary.run<Wit.CronOutcome>(
+				{ tag: "denied", val: "unavailable" },
+				unknownCron(id),
+				() => {
+					if (!cronAllowed(id))
+						return Promise.resolve({ tag: "denied", val: "unavailable" });
+					return Promise.resolve(invokeCron(id, spec)).then(
+						(outcome) => translateCron(id, spec.expression, outcome),
+						() => unknownCron(id),
+					);
+				},
+			);
 		},
 		revoke() {
 			revoked = true;
 		},
 	});
 }
+/* oxlint-enable anti-slop/no-runtime-typeof */

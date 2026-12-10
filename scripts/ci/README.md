@@ -337,6 +337,11 @@ batch ran (15), not the jobs this one will run.
 
 ## Merge queue reaper
 
+The merge queue allows 45 minutes for required checks. HoBo CI Fabric's
+merge-group validation job is limited to 40 minutes, leaving five minutes for
+reporting before that deadline; pull-request validation retains its separate
+90-minute limit. Keep the job limit and queue configuration aligned.
+
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub
 deletes its `gh-readonly-queue/...` branch but leaves that entry's
 `merge_group` runs queued. Their jobs keep their place in the fleet's queue,
@@ -640,7 +645,7 @@ field walk parses `yaml` AST nodes in `scripts/checks/lint-actions.ts` via
 
 Routing tests that model a fleet must supply an explicit runner list (`{ total_count: 0, runners: [] }`) for `/actions/runners`; an unreadable page is treated as one unknown slot per non-down pool, matching production where the route token cannot read it.
 
-`scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`.
+`scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`. `scripts/test/job-matcher.property.test.ts` checks `starvedWithCapacity` on all 252 combinations of free slots -2 to 4, eligible jobs 0 to 5 and ticks 0 to 5.
 
 `scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. `fleet-probe.yml` sends Blacksmith and Depot a no-op job every six hours so a dead provider leaves evidence without spending the included minutes every five minutes.
 

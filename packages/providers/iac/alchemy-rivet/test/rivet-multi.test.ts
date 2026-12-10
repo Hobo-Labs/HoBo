@@ -68,6 +68,7 @@ function app(name: string, kind: "web" | "api", digest: string) {
 			bindleName: "app",
 			dependencyDeclarations: {},
 			dependencies: {},
+			bindingDependencies: {},
 		},
 	};
 }

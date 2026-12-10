@@ -9,6 +9,13 @@ pnpm exec turbo run build \
   --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
 pnpm exec tsrs --noEmit -p packages/providers/cloud/cloudflare-yard/tsconfig.cloudflare-storage-tests.json
 pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-wit.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-flagship.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-flagship-host.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-flagship-simulator.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-external-runtime.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-external-mapper.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-external-budget.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-external-routing.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-workerd.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-wit.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-kv-workerd.test.ts \
@@ -25,4 +32,10 @@ pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2
   packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-component.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule-plan.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-composed-plan.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-composition.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-financial.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-http-workerd-compat.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-container-mapper.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-container-plan.test.ts \
   test/iac-alchemy-cloudflare-catalog.test.ts

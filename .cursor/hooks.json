@@ -37,7 +37,7 @@
     ],
     "stop": [
       {
-        "command": "python3 scripts/agent/completion_hook.py cursor",
+        "command": "node --experimental-strip-types scripts/agent/completion-hook.mts cursor",
         "timeout": 10,
         "loop_limit": null
       },
@@ -48,7 +48,7 @@
     ],
     "beforeSubmitPrompt": [
       {
-        "command": "python3 scripts/agent/completion_hook.py prompt cursor",
+        "command": "node --experimental-strip-types scripts/agent/completion-hook.mts prompt cursor",
         "timeout": 10
       }
     ],

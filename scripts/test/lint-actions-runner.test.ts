@@ -273,6 +273,38 @@ describe("Actions runner policy", () => {
 		);
 	});
 
+	it("routes the Fabric reporter early but requires validation before publication", async () => {
+		const validation = relayed({
+			id: "validate",
+			request: "github: ubuntu-latest",
+		});
+		const report = relayed({
+			id: "required-checks",
+			request: "github: ubuntu-latest",
+			condition: "${{ always() }}",
+			needs: ["validate"],
+		});
+		const header = "name: Fabric\non: push\njobs:\n";
+		const early = report.replace("    needs: [validate]\n", "");
+		assert.equal(await lintFile("hobo-ci.yml", header + validation + early), 0);
+		assert.notEqual(
+			await lintFile("hobo-ci.yml", header + validation + report),
+			0,
+		);
+		assert.notEqual(
+			await lintFile(
+				"hobo-ci.yml",
+				header +
+					validation +
+					early.replace(
+						"relay-required-checks, validate",
+						"relay-required-checks",
+					),
+			),
+			0,
+		);
+	});
+
 	it("rejects a relay that asks for more than one runner choice", async () => {
 		for (const request of [
 			"os: linux",
@@ -291,16 +323,22 @@ describe("Actions runner policy", () => {
 		const lintCi = (jobs: string) =>
 			lintFile("hobo-ci.yml", `name: fixture\non:\n  push:\njobs:\n${jobs}`);
 		for (const id of ["ci-runner-image", "required-checks"]) {
-			assert.equal(
-				await lintCi(relayed({ id, request: "github: ubuntu-latest" })),
-				0,
-			);
+			const fixture = (request: string) =>
+				id === "required-checks"
+					? relayed({
+							id,
+							request,
+							condition: "${{ always() }}",
+							needs: ["validate"],
+						}).replace("    needs: [validate]\n", "")
+					: relayed({ id, request });
+			assert.equal(await lintCi(fixture("github: ubuntu-latest")), 0);
 			for (const request of [
 				"",
 				hostedRequest,
 				"warpbuild: warp-ubuntu-latest-x64-2x",
 			])
-				assert.notEqual(await lintCi(relayed({ id, request })), 0, request);
+				assert.notEqual(await lintCi(fixture(request)), 0, request);
 		}
 		assert.equal(await lintCi(relayed({ id: "build", request: "" })), 0);
 		assert.notEqual(

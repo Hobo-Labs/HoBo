@@ -23,7 +23,7 @@ description: Verify the general broker's quote-backed admission, current evidenc
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-quote-admission
 ```
 
-The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation, or allow the runner to obtain it. Python with pip, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` on the model and view to regenerate the user-flow projection.
+The runner runs the TLA+ models with the pinned checker. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary or let mise supply it. Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` on the model and view to regenerate the user-flow projection.
 
 ## Scope and evidence
 

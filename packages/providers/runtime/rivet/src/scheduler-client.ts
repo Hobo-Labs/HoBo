@@ -1,5 +1,8 @@
 import {
+	type CronExpressionOutcome,
+	type CronExpressionSpec,
 	type IntervalCronSpec,
+	parseCronExpressionSpec,
 	parseIntervalCronSpec,
 	parseIsoInstant,
 	parseScheduleId,
@@ -7,6 +10,7 @@ import {
 	type ScheduleOutcome,
 	type SchedulerPort,
 } from "@hobo/core";
+import { createTimedOperationBoundary } from "@hobo/runtime-core/timed-operation-boundary";
 import {
 	isRivetSchedulerBinding,
 	type RivetSchedulerBinding,
@@ -21,6 +25,9 @@ export interface RivetSchedulerTransport {
 			startAtMs?: number;
 		}>,
 	) => Promise<ScheduleOutcome>;
+	readonly cron: (
+		input: Readonly<{ scheduleId: string; expression: string }>,
+	) => Promise<CronExpressionOutcome>;
 }
 export interface RivetSchedulerClientOptions {
 	readonly binding: RivetSchedulerBinding;
@@ -42,6 +49,8 @@ export function createRivetSchedulerClient(
 	const { binding, transport, maxInFlight, timeoutMs, verify } = options;
 	const send = transport.every;
 	const invoke = send.bind(transport);
+	const sendCron = transport.cron;
+	const invokeCron = sendCron.bind(transport);
 	if (
 		!isRivetSchedulerBinding(binding) ||
 		!Number.isSafeInteger(maxInFlight) ||
@@ -52,12 +61,13 @@ export function createRivetSchedulerClient(
 		timeoutMs > 60_000
 	)
 		throw new TypeError("rivet_scheduler.invalid_client_options");
-	let active = 0;
+	const boundary = createTimedOperationBoundary(maxInFlight, timeoutMs);
 	const allowed = (scheduleId: ScheduleId, phase: "dispatch" | "disclose") => {
 		try {
 			return (
 				isRivetSchedulerBinding(binding) &&
 				transport.every === send &&
+				transport.cron === sendCron &&
 				synchronousResult(verify({ binding, transport, scheduleId, phase })) ===
 					true
 			);
@@ -65,7 +75,9 @@ export function createRivetSchedulerClient(
 			return false;
 		}
 	};
-	const unknown = (scheduleId: ScheduleId): ScheduleOutcome => ({
+	const unknown = (
+		scheduleId: ScheduleId,
+	): Extract<ScheduleOutcome, { tag: "unknown" }> => ({
 		tag: "unknown",
 		val: scheduleId,
 	});
@@ -108,7 +120,77 @@ export function createRivetSchedulerClient(
 			return unknown(id);
 		}
 	};
+	const translateCron = (
+		id: ScheduleId,
+		expression: string,
+		result: CronExpressionOutcome,
+	): CronExpressionOutcome => {
+		try {
+			if (!allowed(id, "disclose")) return unknown(id);
+			if (result.tag === "denied") {
+				if (
+					[
+						"invalid-argument",
+						"conflict",
+						"unsupported",
+						"unavailable",
+					].includes(result.val)
+				)
+					return { tag: "denied", val: result.val };
+				return unknown(id);
+			}
+			if (
+				result.tag !== "ok" ||
+				result.val.scheduleId !== id ||
+				result.val.expression !== expression ||
+				(result.val.deduped !== true && result.val.deduped !== false)
+			)
+				return unknown(id);
+			return {
+				tag: "ok",
+				val: {
+					scheduleId: id,
+					expression,
+					nextFireAt: parseIsoInstant(result.val.nextFireAt),
+					deduped: result.val.deduped,
+				},
+			};
+		} catch {
+			return unknown(id);
+		}
+	};
 	return Object.freeze({
+		async cron(
+			id: ScheduleId,
+			spec: CronExpressionSpec,
+		): Promise<CronExpressionOutcome> {
+			let captured: CronExpressionSpec;
+			try {
+				if (!/^[A-Za-z0-9._:-]{1,128}$/u.test(id))
+					return { tag: "denied", val: "invalid-argument" };
+				parseScheduleId(id);
+				captured = parseCronExpressionSpec(spec.expression);
+			} catch {
+				return { tag: "denied", val: "invalid-argument" };
+			}
+			if (!allowed(id, "dispatch"))
+				return { tag: "denied", val: "unavailable" };
+			return boundary.run<CronExpressionOutcome>(
+				{ tag: "denied", val: "unavailable" },
+				unknown(id),
+				() => {
+					if (!allowed(id, "dispatch"))
+						return Promise.resolve({ tag: "denied", val: "unavailable" });
+					return invokeCron({
+						scheduleId: id,
+						expression: captured.expression,
+					}).then(
+						(result) => translateCron(id, captured.expression, result),
+						() => unknown(id),
+					);
+				},
+			);
+		},
 		async every(
 			id: ScheduleId,
 			spec: IntervalCronSpec,
@@ -129,29 +211,20 @@ export function createRivetSchedulerClient(
 			}
 			if (captured.startAtMs !== undefined || captured.everyMs < 5000)
 				return { tag: "denied", val: "unsupported" };
-			if (active >= maxInFlight || !allowed(id, "dispatch"))
+			if (!allowed(id, "dispatch"))
 				return { tag: "denied", val: "unavailable" };
-			active++;
-			const completion = Promise.resolve()
-				.then(() =>
-					allowed(id, "dispatch")
-						? invoke({ scheduleId: id, everyMs: captured.everyMs })
-						: { tag: "denied" as const, val: "unavailable" as const },
-				)
-				.then(
-					(result) => translate(id, captured.everyMs, result),
-					() => unknown(id),
-				)
-				.finally(() => {
-					active--;
-				});
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			const deadline = new Promise<ScheduleOutcome>((resolve) => {
-				timer = setTimeout(() => resolve(unknown(id)), timeoutMs);
-			});
-			const result = await Promise.race([completion, deadline]);
-			if (timer !== undefined) clearTimeout(timer);
-			return result;
+			return boundary.run<ScheduleOutcome>(
+				{ tag: "denied", val: "unavailable" },
+				unknown(id),
+				() => {
+					if (!allowed(id, "dispatch"))
+						return Promise.resolve({ tag: "denied", val: "unavailable" });
+					return invoke({ scheduleId: id, everyMs: captured.everyMs }).then(
+						(result) => translate(id, captured.everyMs, result),
+						() => unknown(id),
+					);
+				},
+			);
 		},
 	});
 }

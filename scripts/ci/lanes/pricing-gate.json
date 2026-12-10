@@ -35,6 +35,10 @@
     "test/iac-alchemy-core-boundary.test.ts",
     "test/iac-alchemy-integration.test.ts",
     "packages/providers/iac/alchemy-rivet/**",
+    "scripts/ci/lanes/pricing-gate.*",
+    "scripts/ci/cli-shard-by-duration.ts",
+    "scripts/ci/rivet-shard-seconds.json",
+    "scripts/ci/rivet-vitest-shard.config.ts",
     "packages/manifest/provider/**",
     "packages/economics/broker/test/pricing-authorization.test.ts",
     "packages/data/events/src/pricing-event-contracts.ts",
@@ -53,11 +57,10 @@
     "install": true,
     "browser": false,
     "java": false,
-    "python": false,
     "docker": false,
     "tools_all": false
   },
   "privileged": null,
   "timeout_minutes": 60,
-  "notes": "pricing-ci.yml has no merge_group trigger, so pull_request only. paths = on.pull_request.paths verbatim. Old job ran on the route job's runner (route: github). Dropped setup: hobo-repo-checkout (fetch-depth 0, submodules recursive; bucket matches), pins:fetch ts-autocode (bucket's recursive submodule checkout + bootstrap-siblings cover it), pnpm-store, pnpm install, turbo-cache restore/save (TURBO_TOKEN for non-fork PRs). HOBO_TEST_TIMEOUT=120000 scoped to the build/test turbo step as before. Draft PRs were skipped by the route job. The old job took 423 s median, 546 s at p75 and 610 s at p90 less setup (runs 47718121431, 47743733395, 47731768651; jobs 146308345639, 146386462419, 146345611739), of which the @hobo/iac-alchemy-rivet suite took 343 to 365 s and its test/rivet-composed-live.test.ts file about 40% of that. So shard 0 runs that file, shard 1 the rest of the suite (--exclude of that file), and shard 2 everything else; locally the suite shards took 180 s and 292 s with cold builds, and seconds is per shard."
+  "notes": "pricing-ci.yml has no merge_group trigger, so pull_request only. paths = on.pull_request.paths verbatim. Old job ran on the route job's runner (route: github). Dropped setup: hobo-repo-checkout (fetch-depth 0, submodules recursive; bucket matches), pins:fetch ts-autocode (bucket's recursive submodule checkout + bootstrap-siblings cover it), pnpm-store, pnpm install, turbo-cache restore/save (TURBO_TOKEN for non-fork PRs). HOBO_TEST_TIMEOUT=120000 scoped to the build/test turbo step as before. Draft PRs were skipped by the route job. The old job took 423 s median, 546 s at p75 and 610 s at p90 less setup (runs 47718121431, 47743733395, 47731768651; jobs 146308345639, 146386462419, 146345611739), of which the @hobo/iac-alchemy-rivet suite took 343 to 365 s and its test/rivet-composed-live.test.ts file about 40% of that. Shard 0 runs that file. Shard 1 uses one shared Turbo build and type check before three duration-balanced, single-worker Vitest processes, or the serial suite on a one-worker runner. Shard 2 runs the rest of the affected cone. The original single-worker local Rivet suite took 239 seconds without prerequisite work. The same 570 tests in three balanced processes took 83 seconds."
 }

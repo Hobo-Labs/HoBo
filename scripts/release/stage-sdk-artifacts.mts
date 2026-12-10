@@ -35,6 +35,13 @@ export type { SdkArtifactManifest } from "./sdk-artifact-manifest.mts";
 export { orderedSdkTarballPaths } from "./sdk-artifact-manifest.mts";
 export { SDK_PACKAGES };
 
+export function sdkReleaseVersion(
+	env: NodeJS.ProcessEnv = process.env,
+): string {
+	const version = releaseSemverFromEnv(env);
+	return version === "dev" ? "0.0.0-dev" : version;
+}
+
 export function releaseSdkTurboBuildArgv(
 	env: NodeJS.ProcessEnv = process.env,
 ): string[] {
@@ -365,7 +372,10 @@ async function runPackWorkers(
 	}
 }
 
-export function stageSdkArtifactsDir(outDir: string): SdkArtifactManifest {
+export function stageSdkArtifactsDir(
+	outDir: string,
+	{ skipBuild = false } = {},
+): SdkArtifactManifest {
 	outDir = resolve(outDir);
 	rmSync(join(outDir, "MANIFEST.json"), { force: true });
 	const scopeMap = loadNpmScopeMap();
@@ -380,7 +390,7 @@ export function stageSdkArtifactsDir(outDir: string): SdkArtifactManifest {
 			}),
 		),
 	};
-	const semver = releaseSemverFromEnv();
+	const semver = sdkReleaseVersion();
 	const packages = SDK_PACKAGES.map((workspaceName) => {
 		const pkgDir = findPackageDir(workspaceName);
 		const rawPkg: WorkspaceManifest = JSON.parse(
@@ -392,7 +402,7 @@ export function stageSdkArtifactsDir(outDir: string): SdkArtifactManifest {
 		const staged = prepareSdkPackageManifest(rawPkg, map, semver);
 		return { workspaceName, pkgDir, staged, scripts: rawPkg.scripts };
 	});
-	buildReleaseSdkPackages();
+	if (!skipBuild) buildReleaseSdkPackages();
 	mkdirSync(outDir, { recursive: true });
 	const manifest: SdkArtifactManifest = {
 		version: semver,
@@ -456,13 +466,17 @@ function main(): void {
 		);
 		return;
 	}
-	if (!outDir) {
+	const flags = process.argv.slice(3);
+	if (
+		!outDir ||
+		(flags.length > 0 && (flags.length !== 1 || flags[0] !== "--skip-build"))
+	) {
 		console.error(
-			"usage: node scripts/release/stage-sdk-artifacts.mts <out-dir>",
+			"usage: node scripts/release/stage-sdk-artifacts.mts <out-dir> [--skip-build]",
 		);
 		process.exit(2);
 	}
-	stageSdkArtifactsDir(outDir);
+	stageSdkArtifactsDir(outDir, { skipBuild: flags[0] === "--skip-build" });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

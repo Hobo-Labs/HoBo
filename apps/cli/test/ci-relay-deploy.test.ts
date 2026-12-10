@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadDeliveryFile } from "../src/cd-delivery-module.js";
 import { createCiCommand } from "../src/ci-command.js";
 import { RELAY_DELIVERY_FILE } from "../src/ci-relay-delivery.js";
+import { relayVercelExecutable } from "../src/ci-relay-deploy.js";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
 import type { VercelCliRunner } from "../src/ci-relay-provision.js";
 import { recordVerifiedPreviewRecords } from "../src/ci-relay-verify.js";
@@ -64,6 +65,18 @@ symlinkSync(
 );
 const OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 keepInOwnerStore(OWNER_STORE, syntheticRelayBinding());
+
+it("resolves the explicit, workspace, and PATH Vercel CLI options in order", () => {
+	const bin = join(OWNER_STORE, "tools/vercel-cli/node_modules/.bin");
+	const executable = join(bin, "vercel");
+	expect(relayVercelExecutable({}, OWNER_STORE)).toBe("vercel");
+	mkdirSync(bin, { recursive: true });
+	writeFileSync(executable, "");
+	expect(relayVercelExecutable({}, OWNER_STORE)).toBe(executable);
+	expect(
+		relayVercelExecutable({ HOBO_VERCEL_CLI: "/explicit/vercel" }, OWNER_STORE),
+	).toBe("/explicit/vercel");
+});
 const CREDENTIAL_FREE_OWNER_STORE = mkdtempSync(
 	join(tmpdir(), "hobo-owner-store-"),
 );

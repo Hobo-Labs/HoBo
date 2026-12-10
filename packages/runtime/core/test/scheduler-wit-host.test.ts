@@ -55,10 +55,143 @@ describe("scheduler component host", () => {
 		expect(
 			await host.every({ scheduleId: id, everyMs: 5000n, jitterMs: 1n }),
 		).toEqual({ tag: "denied", val: "unsupported" });
-		expect(await host.cron({ expr: "* * * * *" })).toEqual({
+		expect(await host.cron({ scheduleId: id, expr: "* * * * *" })).toEqual({
 			tag: "denied",
 			val: "unsupported",
 		});
+		host.revoke();
+		expect(await host.cron({ scheduleId: id, expr: "* * * * *" })).toEqual({
+			tag: "denied",
+			val: "unavailable",
+		});
+	});
+	it("dispatches an identified cron expression and verifies its receipt", async () => {
+		const cron = vi.fn(
+			async (scheduleId: typeof id, spec: { readonly expression: string }) => ({
+				tag: "ok" as const,
+				val: {
+					scheduleId,
+					expression: spec.expression,
+					nextFireAt,
+					deduped: false,
+				},
+			}),
+		);
+		const host = createSchedulerWitHost({ ...accepted(), cron }, options);
+		expect(await host.cron({ scheduleId: id, expr: "*/5 * * * *" })).toEqual({
+			tag: "ok",
+			val: { scheduleId: id, expr: "*/5 * * * *", nextFireAt, deduped: false },
+		});
+		expect(cron).toHaveBeenCalledWith(id, { expression: "*/5 * * * *" });
+	});
+	it.each([
+		"",
+		"* * * *",
+		"*\n* * * *",
+		"*  * * * *",
+		"1".repeat(129),
+	])("denies malformed or unbounded cron expressions before dispatch", async (expr) => {
+		const cron = vi.fn(async () => ({
+			tag: "denied" as const,
+			val: "unsupported" as const,
+		}));
+		const host = createSchedulerWitHost({ ...accepted(), cron }, options);
+		expect(await host.cron({ scheduleId: id, expr })).toEqual({
+			tag: "denied",
+			val: "invalid-argument",
+		});
+		expect(cron).not.toHaveBeenCalled();
+	});
+	it("does not disclose a different cron schedule as success", async () => {
+		const host = createSchedulerWitHost(
+			{
+				...accepted(),
+				async cron(scheduleId) {
+					return {
+						tag: "ok",
+						val: {
+							scheduleId,
+							expression: "0 * * * *",
+							nextFireAt,
+							deduped: false,
+						},
+					};
+				},
+			},
+			options,
+		);
+		expect(await host.cron({ scheduleId: id, expr: "*/5 * * * *" })).toEqual({
+			tag: "unknown",
+			val: id,
+		});
+	});
+	it("keeps the shared slot occupied when a cron registration times out", async () => {
+		vi.useFakeTimers();
+		try {
+			let finish: (() => void) | undefined;
+			const host = createSchedulerWitHost(
+				{
+					...accepted(),
+					async cron() {
+						await new Promise<void>((resolve) => {
+							finish = resolve;
+						});
+						return { tag: "denied", val: "unavailable" };
+					},
+				},
+				options,
+			);
+			const first = host.cron({ scheduleId: id, expr: "0 0 * * MON" });
+			await Promise.resolve();
+			await vi.advanceTimersByTimeAsync(20);
+			expect(await first).toEqual({ tag: "unknown", val: id });
+			expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
+				tag: "denied",
+				val: "unavailable",
+			});
+			finish?.();
+			await vi.runAllTicks();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it("returns unknown when cron authorization is revoked after dispatch", async () => {
+		let finish: (() => void) | undefined;
+		const host = createSchedulerWitHost(
+			{
+				...accepted(),
+				async cron(scheduleId, spec) {
+					await new Promise<void>((resolve) => {
+						finish = resolve;
+					});
+					return {
+						tag: "ok",
+						val: {
+							scheduleId,
+							expression: spec.expression,
+							nextFireAt,
+							deduped: false,
+						},
+					};
+				},
+			},
+			{ ...options, timeoutMs: 1000 },
+		);
+		const pending = host.cron({ scheduleId: id, expr: "0 0 * * MON" });
+		await Promise.resolve();
+		host.revoke();
+		finish?.();
+		expect(await pending).toEqual({ tag: "unknown", val: id });
+	});
+	it("denies a withdrawn grant before dispatch", async () => {
+		const every = vi.fn(accepted().every);
+		const verify = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+		const host = createSchedulerWitHost({ every }, { ...options, verify });
+		expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
+			tag: "denied",
+			val: "unavailable",
+		});
+		expect(every).not.toHaveBeenCalled();
 	});
 	it("treats exceptions and inconsistent provider results as uncertain", async () => {
 		const failing = createSchedulerWitHost(
@@ -149,6 +282,10 @@ describe("scheduler component host", () => {
 				verify: vi.fn().mockRejectedValue(new Error("unavailable")),
 			},
 		);
+		expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
+			tag: "denied",
+			val: "unavailable",
+		});
 		expect(await host.every({ scheduleId: id, everyMs: 5000n })).toEqual({
 			tag: "denied",
 			val: "unavailable",

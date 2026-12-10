@@ -74,7 +74,9 @@ describe("scheduler provider outcomes", () => {
 		]);
 	});
 	it("denies cron expressions explicitly", async () => {
-		expect(await fixture().port.cron({ expr: "0 3 * * *" })).toEqual({
+		expect(
+			await fixture().port.cron({ scheduleId: "nightly", expr: "0 3 * * *" }),
+		).toEqual({
 			tag: "denied",
 			val: "unsupported",
 		});

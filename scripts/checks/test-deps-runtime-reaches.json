@@ -1,6 +1,13 @@
 {
 	"reaches": [
 		{
+			"from": "packages/runtime/core/test/bindle-flag-async-component.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds an asynchronous flag component using WIT tools and sources reached through computed paths"
+		},
+		{
 			"from": "packages/runtime/core/test/durable-messaging-packaging.test.ts",
 			"needs": [
 				"@hobo/core#build",
@@ -228,6 +235,22 @@
 			"why": "loads the topic journal and Rivet runtime through computed paths in the live bindle messaging fixture"
 		},
 		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-job-messaging-live.mjs",
+			"needs": [
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the topic journal and Rivet runtime through computed paths in the live job composition fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-schedule-messaging-live.mjs",
+			"needs": [
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the topic journal and Rivet runtime through computed paths in the live schedule composition fixture"
+		},
+		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-document-alchemy-live.mjs",
 			"needs": [
 				"@hobo/data-core#build",
@@ -325,6 +348,20 @@
 		},
 		{
 			"from": "packages/providers/cloud/aws-yard/test/aws-bucket-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-queue-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-topic-component-live.mts",
 			"needs": [
 				"@hobo/runtime-wit#build"
 			],
