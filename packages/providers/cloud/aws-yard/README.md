@@ -598,3 +598,5 @@ resources in the supplied pricing model; an absent model requires an explicit
 unpriced policy. Emulator tests cover strategy reconciliation and budget
 admission, while the bounded model checks selection and accounting under its
 stated assumptions.
+The pricing-model lane runs that model and its mutation and witness checks
+through the shared bounded model checker.
