@@ -372,7 +372,10 @@ async function runPackWorkers(
 	}
 }
 
-export function stageSdkArtifactsDir(outDir: string): SdkArtifactManifest {
+export function stageSdkArtifactsDir(
+	outDir: string,
+	{ skipBuild = false } = {},
+): SdkArtifactManifest {
 	outDir = resolve(outDir);
 	rmSync(join(outDir, "MANIFEST.json"), { force: true });
 	const scopeMap = loadNpmScopeMap();
@@ -399,7 +402,7 @@ export function stageSdkArtifactsDir(outDir: string): SdkArtifactManifest {
 		const staged = prepareSdkPackageManifest(rawPkg, map, semver);
 		return { workspaceName, pkgDir, staged, scripts: rawPkg.scripts };
 	});
-	buildReleaseSdkPackages();
+	if (!skipBuild) buildReleaseSdkPackages();
 	mkdirSync(outDir, { recursive: true });
 	const manifest: SdkArtifactManifest = {
 		version: semver,
@@ -463,13 +466,17 @@ function main(): void {
 		);
 		return;
 	}
-	if (!outDir) {
+	const flags = process.argv.slice(3);
+	if (
+		!outDir ||
+		(flags.length > 0 && (flags.length !== 1 || flags[0] !== "--skip-build"))
+	) {
 		console.error(
-			"usage: node scripts/release/stage-sdk-artifacts.mts <out-dir>",
+			"usage: node scripts/release/stage-sdk-artifacts.mts <out-dir> [--skip-build]",
 		);
 		process.exit(2);
 	}
-	stageSdkArtifactsDir(outDir);
+	stageSdkArtifactsDir(outDir, { skipBuild: flags[0] === "--skip-build" });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
