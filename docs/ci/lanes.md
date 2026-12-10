@@ -31,8 +31,14 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   that checkout. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
   Its relay requests GitHub-hosted `ubuntu-latest` so reporting can run during third-party pickup failures.
-  Validation jobs have a 90-minute timeout on PRs and 40 minutes on merge groups.
-  The performance target covers the entire path from trigger to required checks in under ten minutes.
+  Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
+  merge-group validation has a 14-minute job timeout to leave time to publish the required checks.
+  Set the `main` ruleset's **Status check timeout** to 15 minutes to bound the wait for each merge
+  group, including runner allocation and reporting. GitHub can rebuild a group when the queue's
+  order or inputs change. The status check timeout applies to each group, while the PR's displayed
+  queue age includes the time spent across those rebuilds. Runs 48128680996 and 48129601262 reached
+  the previous PR limit while still testing.
+  The longer PR budget does not extend individual lane timeouts or remove any selected checks.
   Update the Actions lock when the workflow adds or removes an external action.
   Agent and queue-relay Git subprocesses clear inherited Git repository and index locations
   before operating on their own workspaces, including when invoked from a Git hook.
@@ -107,6 +113,23 @@ The changed-file Oxlint check batches up to 2,000 misses per process. For the
 34 changed sources in that run it starts one single-threaded Oxlint process
 and loads the JS plugins once. The full-repository lint keeps its parallel
 shards and both entry points enforce the same anti-slop rules.
+
+## Pricing and provider integration
+
+AWS Yard declares the contract harness as a development dependency so component subprocesses can resolve the TypeScript source loader in an isolated pnpm install.
+
+The AWS emulator lane verifies the pinned package digest on the runner and again
+inside a network-isolated staging container. It extracts into a run-owned Docker
+volume that the emulator mounts read-only. Shared-filesystem callers may instead
+mount the verified executable read-only. Emulator test files run in up to four
+workers with a separate Alchemy profile per file. The runner's memory cap can lower the worker count.
+The pricing and dispatcher package suites collect their Pact consumer cases.
+Cloudflare has a separate workerd lane and main workflow. They typecheck the
+storage bindings and exercise the Cloudflare catalog, R2, KV and D1 without starting either AWS emulator.
+The AWS and Cloudflare suites both select changes to SigV4, which signs AWS and R2 requests.
+The R2 adapter selects Cloudflare. The CD S3 artifact-store package runs its own workspace tests.
+Provider-owned changes select their own suite. Shared pricing, runtime and
+workspace inputs select both. Each provider workflow calls its PR lane script.
 
 ## Promotion stages
 

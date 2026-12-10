@@ -136,4 +136,21 @@ for minute, hour and month and wildcard day and weekday fields. Dynamic
 registration and the scheduler runtime port remain unsupported. A
 supplied pricing model must cover both Workers and scheduled invocations.
 
-The sharded pricing CI lane runs the D1 queue and document models and their mutation checks.
+For a shared durable topic bus, `withCloudflareD1TopicBus` and
+`cloudflareD1TopicBusMapper` from `@hobo/yard-cloudflare/d1-topic-bus` select two
+or more declared topics and map them to one Alchemy D1 database.
+`createCloudflareD1TopicBusPort` and `createCloudflareD1TopicBusScope` from
+`@hobo/yard-cloudflare/d1-topic-bus/runtime` provide asynchronous messaging and
+scope it to an application graph. Supply the complete topic set and a stable
+bus key. The host must authenticate the physical database, bus key, topic
+membership, grants and operation authority; provision journals; reconcile
+unknown outcomes; and bind the application host. Include the shared database
+and its requests once in the supplied pricing model. Workerd tests exercise
+publishing, lost responses, replay, scoped application calls, revocation,
+subscription, dead-letter delivery, and asynchronous component calls. The
+bounded topic-routing and D1 conditional-write models cover their stated
+abstractions; they do not prove the behavior of Cloudflare's production service.
+For multiple independent buses, `withCloudflareD1TopicBuses` accepts disjoint
+topic groups; each group maps to its own database and must be priced separately.
+
+The sharded pricing CI lane runs the D1 queue, document, topic partition, and schedule models and their mutation checks.

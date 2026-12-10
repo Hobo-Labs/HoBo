@@ -77,13 +77,7 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 			why: "A cold PR runner exhausted 40 minutes while installing dependencies and building the start-fence test closure; fleet enrollment does not run on merge groups, so 60 minutes allows the conformance tests to complete without extending merge-queue checks",
 		},
 	],
-	[
-		"pricing-ci.yml:aws-emulator",
-		{
-			minutes: 40,
-			why: "Alchemy AWS simulator: a self-hosted runner without a shared pnpm store spends most of a 20-minute cap downloading the workspace, then the job is cancelled during the simulator build before test:aws-emulator runs. Warm runners still finish in a few minutes; 40 covers one cold install plus that build and the emulator lane",
-		},
-	],
+
 	[
 		"pricing-ci.yml:pricing-models",
 		{
@@ -158,13 +152,7 @@ const LONG_LANE_TIMEOUTS = new Map<string, LongJob>([
 			why: "A cold PR runner exhausted 40 minutes while installing dependencies and building the start-fence test closure; the lane does not run on merge groups, so 60 minutes allows the conformance tests to complete without extending merge-queue checks",
 		},
 	],
-	[
-		"aws-emulator",
-		{
-			minutes: 40,
-			why: "Alchemy AWS simulator: a cold bucket spends most of a 20-minute cap on the workspace before the simulator build; warm runners still finish in a few minutes, and 40 covers one cold install plus that build and the emulator lane",
-		},
-	],
+
 	[
 		"pricing-models",
 		{
@@ -271,8 +259,8 @@ function assertJobTimeout(
 	if (file === "hobo-ci.yml" && jobId === "validate") {
 		assert.equal(
 			raw,
-			"${{ github.event_name == 'pull_request' && 90 || 40 }}",
-			`${label} must allow PR validation while preserving merge queue headroom`,
+			"${{ github.event_name == 'merge_group' && 14 || github.event_name == 'pull_request' && 90 || 40 }}",
+			`${label} must reserve a minute for reporting within the 15-minute merge-group deadline`,
 		);
 		return;
 	}
@@ -322,14 +310,21 @@ describe("GitHub Actions job timeouts", () => {
 			assertJobTimeout(
 				"hobo-ci.yml",
 				"validate",
-				"${{ github.event_name == 'pull_request' && 90 || 40 }}",
+				"${{ github.event_name == 'merge_group' && 14 || github.event_name == 'pull_request' && 90 || 40 }}",
 			),
 		);
 		assert.throws(() =>
 			assertJobTimeout(
 				"hobo-ci.yml",
 				"validate",
-				"${{ github.event_name == 'pull_request' && 90 || 45 }}",
+				"${{ github.event_name == 'merge_group' && 15 || github.event_name == 'pull_request' && 90 || 40 }}",
+			),
+		);
+		assert.throws(() =>
+			assertJobTimeout(
+				"hobo-ci.yml",
+				"validate",
+				"${{ github.event_name == 'pull_request' && 90 || 40 }}",
 			),
 		);
 		assert.throws(() => assertJobTimeout("hobo-ci.yml", "validate", "90"));
