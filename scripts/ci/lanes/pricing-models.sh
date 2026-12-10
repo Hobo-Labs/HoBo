@@ -24,7 +24,9 @@ models=(
   packages/runtime/core/model/check-topic-policy.mts
   packages/runtime/core/model/check-scheduler-outcome.mts
   packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+  packages/providers/runtime/rivet/model/check-job-reservation.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
   packages/runtime/core/model/check-bindle-queue-host.mts
   packages/runtime/core/model/check-bindle-kv-grants.mts
   packages/runtime/core/model/check-bindle-kv-scope.mts

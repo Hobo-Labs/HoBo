@@ -26,6 +26,9 @@ const DISTRIBUTED_LIVE_FIXTURE = fileURLToPath(
 const SCHEDULER_LIVE_FIXTURE = fileURLToPath(
 	new URL("./fixtures/rivet3-scheduler-live.mts", import.meta.url),
 );
+const JOB_LIVE_FIXTURE = fileURLToPath(
+	new URL("./fixtures/rivet3-job-live.mts", import.meta.url),
+);
 
 async function runLiveFixture(
 	fixture: string,
@@ -181,5 +184,11 @@ describe("rivetkit live baremetal", () => {
 		timeout: 65_000,
 	}, async () => {
 		await runLiveFixture(SCHEDULER_LIVE_FIXTURE, "rivet3-scheduler-live-ok");
+	});
+
+	it("submits and runs a durable job on an isolated Rivet 3 engine", {
+		timeout: 65_000,
+	}, async () => {
+		await runLiveFixture(JOB_LIVE_FIXTURE, "rivet3-job-live-ok");
 	});
 });
