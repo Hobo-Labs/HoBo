@@ -226,6 +226,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
 			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
 			"packages/providers/iac/alchemy/model/check-existing-external.mts",
+			"packages/providers/iac/alchemy/model/ExternalComposition.tla",
+			"packages/providers/iac/alchemy/model/ExternalComposition.cfg",
+			"packages/providers/iac/alchemy/model/check-external-composition.mts",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.tla",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.cfg",
 			"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
@@ -554,6 +557,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
+		"packages/providers/iac/alchemy/model/check-external-composition.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
 	]) {
@@ -633,6 +637,19 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"pnpm --filter @hobo/yard-aws run test:aws-emulator",
 	);
 	assert.ok(emulatorBuild >= 0 && emulatorTest > emulatorBuild);
+	const awsEmulatorRunner = readFileSync(
+		"packages/providers/cloud/aws-yard/test/run-official-aws-emulator.mts",
+		"utf8",
+	);
+	for (const file of [
+		"test/aws-external-emulator.test.ts",
+		"test/aws-budget-emulator.test.ts",
+	])
+		assert.ok(
+			awsEmulatorRunner.includes(file),
+			`${file} must run in the AWS emulator lane`,
+		);
+
 	assert.ok(
 		emulatorCommands[emulatorBuild]?.includes("--filter=@hobo/yard-cloudflare"),
 	);
@@ -691,4 +708,29 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts",
 		),
 	);
+});
+
+it("runs each bounded pricing model command only once", () => {
+	const workflow = workflowDocument(
+		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
+	);
+	const jobs = asObject(workflow.jobs);
+	const job = asObject(jobs?.["pricing-models"]);
+	const steps = asList(job?.steps);
+	assert.ok(steps);
+	const commands = steps.flatMap((step) => {
+		const run = asText(asObject(step)?.run);
+		return (
+			run
+				?.split("\n")
+				.map((line) => line.trim())
+				.filter(
+					(line) =>
+						line.startsWith("node --experimental-strip-types ") &&
+						line.includes("/model/"),
+				) ?? []
+		);
+	});
+	assert.ok(commands.length > 0);
+	assert.equal(new Set(commands).size, commands.length);
 });
