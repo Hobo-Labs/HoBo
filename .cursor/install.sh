@@ -22,6 +22,7 @@ INSTALL_DEST="${HOME}/.local/bin" bash .github/actions/install-sjq/install-pinne
 
 if [[ -x /cursor/stores/bot/t3-babysit/bootstrap.sh ]]; then
 	if ! bash /cursor/stores/bot/t3-babysit/bootstrap.sh --install-only; then
-		printf '%s\n' "bot t3-babysit bootstrap: install-only failed (non-fatal for cloud image)"
+		printf '%s\n' "t3-babysit bootstrap failed; fix vendor/auth before coding" >&2
+		exit 1
 	fi
 fi
