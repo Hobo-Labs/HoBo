@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { matchesGlob } from "node:path";
 import { it } from "node:test";
 import { asList, asObject, asText } from "../ci/attestation.mts";
+import { matchesAny } from "../ci/ci-lanes.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 type PullRequestLane = Readonly<{
@@ -11,11 +11,15 @@ type PullRequestLane = Readonly<{
 	needs: Readonly<Record<string, boolean>>;
 }>;
 
-function pullRequestLane(id: string): PullRequestLane & { script: string } {
+function pricingLane(id: string): PullRequestLane & { script: string } {
 	const lane = JSON.parse(
 		readFileSync(`scripts/ci/lanes/${id}.json`, "utf8"),
 	) as PullRequestLane;
-	assert.deepEqual(lane.events, ["pull_request"], id);
+	assert.deepEqual(
+		lane.events,
+		[id === "pricing-models" ? "workflow_dispatch" : "pull_request"],
+		id,
+	);
 	return {
 		...lane,
 		script: readFileSync(`scripts/ci/lanes/${id}.sh`, "utf8"),
@@ -31,10 +35,10 @@ function laneCommands(script: string): string[] {
 }
 
 const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
-	pullRequestLane,
+	pricingLane,
 );
 
-it("runs pricing models and affected suites for stacked pull requests", () => {
+it("keeps the pricing models manual and affected product suites automatic", () => {
 	const workflow = workflowDocument(
 		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
 	);
@@ -46,10 +50,22 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	assert.deepEqual(asList(push.branches), ["main"]);
 	const pushPatterns = asList(push.paths)?.map(asText);
 	assert.ok(pushPatterns?.every((pattern) => pattern !== undefined));
-	for (const patterns of [
+	const manualModels = pricingLane("pricing-models").paths;
+	const productPatterns = [
 		pushPatterns as string[],
-		...pricingLanes.map((lane) => [...lane.paths]),
-	]) {
+		pricingLane("pricing-gate").paths,
+		pricingLane("aws-emulator").paths,
+	];
+	const isProofInput = (path: string) =>
+		/\/model\/(?:[^/]+\.(?:cfg|tla)|check-[^/]+\.mts)$/u.test(path) ||
+		[
+			"scripts/checks/iac-models.ts",
+			"scripts/checks/durable-topic-model.ts",
+			"scripts/lib/model-check.mts",
+			"scripts/test/model-check.test.ts",
+			"scripts/test/pricing-workflow-model-trigger.test.ts",
+		].includes(path);
+	for (const patterns of [manualModels, ...productPatterns]) {
 		for (const path of [
 			"packages/economics/pricing/model/IacDestroyPricing.tla",
 			"packages/economics/pricing/model/IacFixedPricing.tla",
@@ -62,6 +78,18 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/economics/broker/model/CatalogPricing.tla",
 			"packages/economics/broker/model/CatalogPricing.cfg",
 			"packages/economics/broker/model/check-catalog-pricing.mts",
+			"packages/economics/broker/model/QuotedCatalog.tla",
+			"packages/economics/broker/model/QuotedCatalog.cfg",
+			"packages/economics/broker/model/check-quoted-catalog.mts",
+			"packages/economics/broker/model/YardUnpricedQuote.tla",
+			"packages/economics/broker/model/YardUnpricedQuote.cfg",
+			"packages/economics/broker/model/check-yard-unpriced-quote.mts",
+			"packages/economics/broker/model/YardQuoteEnumeration.tla",
+			"packages/economics/broker/model/YardQuoteEnumeration.cfg",
+			"packages/economics/broker/model/check-yard-quote-enumeration.mts",
+			"packages/economics/broker/model/YardQuoteSearch.tla",
+			"packages/economics/broker/model/YardQuoteSearch.cfg",
+			"packages/economics/broker/model/check-yard-quote-search.mts",
 			"packages/manifest/provider/model/ManifestPricingSnapshot.tla",
 			"packages/manifest/provider/model/ManifestPricingSnapshot.cfg",
 			"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
@@ -78,6 +106,15 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"packages/core/kernel/src/ports/durable-messaging.ts",
 			"packages/core/kernel/test/durable-messaging-model.test.ts",
 			"packages/runtime/core/src/durable-messaging-host.ts",
+			"packages/runtime/core/model/SchedulerOutcome.tla",
+			"packages/runtime/core/model/SchedulerOutcome.cfg",
+			"packages/runtime/core/model/check-scheduler-outcome.mts",
+			"packages/providers/runtime/rivet/model/SchedulerReservation.tla",
+			"packages/providers/runtime/rivet/model/SchedulerReservation.cfg",
+			"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
+			"packages/providers/iac/alchemy-rivet/model/BindleSchedulerMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/BindleSchedulerMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
 			"packages/runtime/core/test/durable-messaging-async-component.test.ts",
 			"packages/providers/runtime/rivet/src/distributed-journal.ts",
 			"packages/providers/runtime/rivet/test/distributed-journal.test.ts",
@@ -306,11 +343,13 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 			"scripts/test/model-check.test.ts",
 			"scripts/test/pricing-workflow-model-trigger.test.ts",
 			".github/workflows/pricing-ci.yml",
-		])
-			assert.ok(
-				patterns.some((pattern) => matchesGlob(path, pattern)),
+		]) {
+			assert.equal(
+				matchesAny(path, patterns),
+				patterns === manualModels || !isProofInput(path),
 				path,
 			);
+		}
 	}
 	const jobs = asObject(workflow.jobs);
 	assert.equal(jobs?.route, undefined);
@@ -327,7 +366,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	);
 	const pricingSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
 	assert.ok(
-		pricingSteps?.some((step) =>
+		!pricingSteps?.some((step) =>
 			asText(asObject(step)?.run)?.includes(
 				"scripts/test/pricing-workflow-model-trigger.test.ts",
 			),
@@ -440,6 +479,10 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		(typeof pricingLanes)[number],
 		(typeof pricingLanes)[number],
 	];
+	assert.equal(
+		asText(asObject(jobs?.["relay-pricing-models"])?.if),
+		"${{ github.event_name == 'workflow_dispatch' }}",
+	);
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
@@ -455,9 +498,16 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		"scripts/test/model-check.test.ts",
 		"scripts/checks/iac-models.ts",
 		"packages/economics/broker/model/check-catalog-pricing.mts",
+		"packages/economics/broker/model/check-quoted-catalog.mts",
+		"packages/economics/broker/model/check-yard-unpriced-quote.mts",
+		"packages/economics/broker/model/check-yard-quote-enumeration.mts",
+		"packages/economics/broker/model/check-yard-quote-search.mts",
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
+		"packages/runtime/core/model/check-scheduler-outcome.mts",
+		"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
 		"packages/runtime/core/model/check-bindle-kv-scope.mts",
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
@@ -530,7 +580,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	}
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
-		gateCommands.includes(
+		!gateCommands.includes(
 			"node --experimental-strip-types --test scripts/test/pricing-workflow-model-trigger.test.ts",
 		),
 	);
@@ -635,10 +685,7 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"pnpm-workspace.yaml",
 			"test/iac-alchemy-core-boundary.test.ts",
 		])
-			assert.ok(
-				patterns.some((pattern) => matchesGlob(path, pattern)),
-				path,
-			);
+			assert.ok(matchesAny(path, patterns), path);
 	}
 	const jobs = asObject(workflow.jobs);
 	const steps = asList(asObject(jobs?.["pricing-gate"])?.steps);

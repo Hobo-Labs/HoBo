@@ -22,24 +22,10 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"release-hobo.yml:release-hobo-integration",
-		{
-			minutes: 40,
-			why: "RelayRunner runs the release integration suites as one unsharded job instead of four shards; the 24-minute suite step and 40-minute job cover setup, the prerequisite build and all four former shards' suites",
-		},
-	],
-	[
 		"ci-deps-publish.yml:publish",
 		{
 			minutes: 40,
 			why: "The publisher waits up to five minutes for other isolated jobs before building, and a fresh deps image for a changed lockfile took the rest of a 20-minute job and was cancelled before it could push, leaving main without the image its release jobs need",
-		},
-	],
-	[
-		"release-hobo.yml:release-contract",
-		{
-			minutes: 40,
-			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",
 		},
 	],
 	[
@@ -159,7 +145,7 @@ const LONG_LANE_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"release-contract",
+		"release-oci-live",
 		{
 			minutes: 40,
 			why: "Fleet runners without a shared pnpm store download every package from the registry; merge-group runs of this job hit 20 minutes three times in a row, and 40 minutes stays under the merge queue's 45-minute check timeout",

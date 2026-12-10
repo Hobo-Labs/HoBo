@@ -6,6 +6,7 @@ import {
 	lifecycleOf,
 	nestedPackages,
 	opaqueFiles,
+	scopedPrerequisites,
 	testStepEnvironment,
 	unitSteps,
 	watchSteps,
@@ -500,6 +501,49 @@ describe("selected unit commands", () => {
 });
 
 describe("selection inputs from the repository", () => {
+	it("runs every declared build and typecheck prerequisite before a selected suite", () => {
+		const first =
+			"node --experimental-strip-types ../../scripts/dev/ensure-built.mts";
+		for (const compiler of ["tsc", "tsrs"]) {
+			assert.equal(
+				scopedPrerequisites(
+					first + ` && ${compiler} --noEmit -p tsconfig.http-tests.json`,
+				),
+				true,
+			);
+		}
+		assert.equal(
+			scopedPrerequisites(first + " && tsrs -p tsconfig.json"),
+			false,
+		);
+		assert.equal(scopedPrerequisites(first + " && node release.mjs"), false);
+		const unit = {
+			workspace: "apps/app",
+			runner: "vitest",
+			files: ["test/a.test.ts"],
+			whole: false,
+			reasons: [],
+		} as const;
+		const workspace = {
+			dir: "apps/app",
+			name: "app",
+			testScript: "vitest run",
+			hasDist: true,
+			runPretest: true,
+		};
+		for (const selected of [
+			unit,
+			{ ...unit, config: "vitest.unit.config.ts" },
+		]) {
+			const steps = unitSteps(selected, [workspace]);
+			assert.equal(steps[0]?.label, "pnpm --dir apps/app run pretest");
+			assert.ok(steps[1]?.args.includes("test/a.test.ts"));
+			assert.match(
+				watchSteps(selected, [workspace])?.[0]?.label ?? "",
+				/pretest$/u,
+			);
+		}
+	});
 	it("keeps the ensure-built pretest narrow and widens any other lifecycle script", () => {
 		assert.equal(
 			lifecycleOf({
