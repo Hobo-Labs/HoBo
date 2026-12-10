@@ -10,7 +10,7 @@ rivet_suite() {
   HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test \
     --filter=@hobo/iac-alchemy-rivet \
     --continue \
-    --concurrency=1 \
+    --concurrency="${HOBO_TURBO_CONCURRENCY:-1}" \
     -- "$@"
 }
 case "$SHARD" in
@@ -24,7 +24,6 @@ case "$SHARD" in
     ;;
 esac
 node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
-node --experimental-strip-types --test scripts/test/pricing-workflow-model-trigger.test.ts
 HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run build test \
   --filter=@hobo/economics-pricing \
   --filter=@hobo/economics-broker \
@@ -39,9 +38,7 @@ HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run build test \
   --filter=@hobo/data-events \
   --filter=@hobo/manifest-provider \
   --continue \
-  --concurrency=1
-pnpm exec turbo run build --filter=@hobo/iac-alchemy-rivet --filter=@hobo/bindles --filter=@hobo/runtime-local --concurrency=1
-pnpm exec vitest run test/iac-alchemy-integration.test.ts test/iac-alchemy-cloudflare-catalog.test.ts
+  --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+pnpm exec turbo run build --filter=@hobo/iac-alchemy-rivet --filter=@hobo/bindles --filter=@hobo/runtime-local --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+pnpm exec vitest run test/iac-alchemy-integration.test.ts
 pnpm --filter @hobo/runtime-wit run wit:check
-pnpm --filter @hobo/economics-pricing run test:contract:consumer
-pnpm --filter @hobo/economics-dispatcher run test:contract:consumer

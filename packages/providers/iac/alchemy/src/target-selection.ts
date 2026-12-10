@@ -2,7 +2,6 @@ import { types } from "node:util";
 import type { BindleForAlchemy, PrimitiveDeclaration } from "./bindle.js";
 import { AlchemyIacError } from "./plan.js";
 
-/* oxlint-disable anti-slop/no-runtime-typeof */
 export function withAlchemyTargetSelection<Entrypoint, Requirements>(
 	bindle: BindleForAlchemy<Entrypoint, Requirements>,
 	choices: Readonly<Record<string, true>>,
@@ -13,6 +12,7 @@ export function withAlchemyTargetSelection<Entrypoint, Requirements>(
 ): BindleForAlchemy<Entrypoint, Requirements> {
 	if (
 		!choices ||
+		// oxlint-disable-next-line anti-slop/no-runtime-typeof -- SAFETY: provider choices cross an external boundary.
 		typeof choices !== "object" ||
 		types.isProxy(choices) ||
 		Array.isArray(choices) ||
@@ -74,4 +74,3 @@ export function withAlchemyTargetSelection<Entrypoint, Requirements>(
 		? Object.freeze(result)
 		: Object.freeze({ ...result, connectors: bindle.connectors });
 }
-/* oxlint-enable anti-slop/no-runtime-typeof */

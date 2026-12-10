@@ -140,8 +140,7 @@ export function sweepsThisWindow(
 		(run) =>
 			run.id < ownRunId &&
 			windowOf(run.createdAtMs) === windowOf(own.createdAtMs) &&
-			run.conclusion !== "cancelled" &&
-			run.conclusion !== "skipped",
+			run.conclusion === "success",
 	);
 }
 
@@ -349,7 +348,7 @@ export async function main(
 		).catch(() => null);
 		if (!sweepsThisWindow(own, ownRunId)) {
 			io.log(
-				`reroute-stranded: an earlier run already sweeps this ${SWEEP_WINDOW_SECONDS / 60}-minute window`,
+				`reroute-stranded: an earlier successful run covered this ${SWEEP_WINDOW_SECONDS / 60}-minute window`,
 			);
 			return 0;
 		}
