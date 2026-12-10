@@ -3,7 +3,36 @@ import { describe, expect, it } from "vitest";
 import { matchResource } from "../../../core/control-plane/src/planner/matching.js";
 import { defineResource } from "../../../core/sdk/src/resource.js";
 import { createBroker } from "../src/broker.js";
+import { assessCatalogPrice } from "../src/catalog-price.js";
 import type { BrokerCatalog, BrokerCatalogDefinition } from "../src/types.js";
+
+it.each(["unknown", " UNKNOWN ", "\tUnKnOwN\n"])(
+	"does not rank pricing with unavailable unit %j as priced",
+	(unit) => {
+		for (const [status, price] of [
+			["estimate", "1"],
+			["verified-zero", "0"],
+		] as const)
+			expect(assessCatalogPrice(status, price, unit, "sku")).toMatchObject({
+				ok: false,
+				code: "catalog-price-unavailable",
+			});
+	},
+);
+
+it("rejects an oversized unit before handling unknown pricing", () => {
+	expect(
+		assessCatalogPrice("estimate", "1", "x".repeat(128), "sku"),
+	).toMatchObject({
+		ok: true,
+	});
+	expect(
+		assessCatalogPrice("unknown", "", "x".repeat(129), "sku"),
+	).toMatchObject({
+		ok: false,
+		code: "catalog-price-invalid",
+	});
+});
 
 const definition: BrokerCatalogDefinition = {
 	id: "provider:service",
@@ -249,7 +278,7 @@ describe("broker catalog price ordering", () => {
 		).toBe("z");
 	});
 	it("refuses malformed or negative candidate prices before choosing a winner", async () => {
-		for (const price of ["0garbage", "-1", "", "Infinity"]) {
+		for (const price of ["0garbage", "-1", "Infinity"]) {
 			const broker = brokerFor([
 				candidate("a", "a", price),
 				candidate("z", "z", "1"),
@@ -258,6 +287,12 @@ describe("broker catalog price ordering", () => {
 			expect(result.outcome).toBe("rejected");
 			expect(result.rejection?.reasons[0]?.code).toBe("catalog-price-invalid");
 		}
+	});
+	it("reports an empty price as unavailable without an independent quote", async () => {
+		const result = await brokerFor([candidate("a", "a", "")]).resolve(request);
+		expect(result.rejection?.reasons[0]?.code).toBe(
+			"catalog-price-unavailable",
+		);
 	});
 	it("does not compare prices with different units", async () => {
 		const broker = brokerFor([
@@ -358,18 +393,17 @@ describe("broker catalog price ordering", () => {
 				throw new Error("broken capability");
 			},
 		};
-		for (const definition of [
-			missingProvider,
-			blankIdentity,
-			missingSku,
-			failing,
-		]) {
+		for (const definition of [missingProvider, blankIdentity, failing]) {
 			const result = await brokerFor([definition]).resolve(request);
 			expect(result.outcome).toBe("rejected");
 			expect(result.rejection?.reasons[0]?.code).toBe(
 				"catalog-definition-invalid",
 			);
 		}
+		expect(
+			(await brokerFor([missingSku]).resolve(request)).rejection?.reasons[0]
+				?.code,
+		).toBe("catalog-price-unavailable");
 	});
 
 	it("rejects a definition whose region changes during selection", async () => {

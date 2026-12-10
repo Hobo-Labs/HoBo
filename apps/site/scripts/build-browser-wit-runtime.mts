@@ -75,6 +75,7 @@ interface EsbuildModule {
 			loader: "js";
 		};
 		bundle: true;
+		external: string[];
 		write: false;
 		format: "esm";
 		platform: "browser";
@@ -224,6 +225,7 @@ export async function buildBrowserWitRuntime(
 				loader: "js",
 			},
 			bundle: true,
+			external: ["node:*"],
 			write: false,
 			format: "esm",
 			platform: "browser",

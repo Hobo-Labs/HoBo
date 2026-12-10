@@ -1,18 +1,18 @@
 ----------------------------- MODULE ImpactGate -----------------------------
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS CheckSubset, KeepGate, UniqueShard
+CONSTANTS CheckSubset, KeepGate, UniqueShard, RequireKnownDiff
 VARIABLES queueDelta, prDelta, known, evidence, shardCount
 vars == <<queueDelta, prDelta, known, evidence, shardCount>>
 
-Paths == {"workspace-input", "script-input", "verification-input"}
-Shared == {"workspace", "scripts", "state"}
+Paths == {"workspace-input", "script-input", "release-integration-input"}
+Shared == {"workspace", "scripts", "release-integration"}
 Gate == "merge-gate"
 Checks == Shared \cup {Gate}
 Depends(check) ==
   CASE check = "workspace" -> {"workspace-input"}
     [] check = "scripts" -> {"workspace-input", "script-input"}
-    [] check = "state" -> {"workspace-input", "verification-input"}
+    [] check = "release-integration" -> {"workspace-input", "release-integration-input"}
 Affected(delta) == {check \in Shared : Depends(check) \cap delta # {}}
 
 Init ==
@@ -32,7 +32,9 @@ Covered ==
   ELSE {}
 Selected ==
   (IF KeepGate THEN {Gate} ELSE {})
-    \cup (IF Reuse THEN Affected(prDelta) ELSE Before \cap Shared)
+    \cup (IF Reuse THEN Affected(prDelta)
+          ELSE IF ~RequireKnownDiff THEN Affected(queueDelta)
+          ELSE Before \cap Shared)
 
 Safe(plan) == Before \subseteq (plan \cup Covered)
 Sound == Safe(Selected)
@@ -42,7 +44,7 @@ MinimumWork == \A alternative \in SUBSET Checks :
 
 Rank(check) == CASE check = Gate -> 0
                  [] check = "scripts" -> 1
-                 [] check = "state" -> 2
+                 [] check = "release-integration" -> 2
                  [] check = "workspace" -> 3
 Shard(i) == {check \in Selected :
                Rank(check) % shardCount = i \/ (~UniqueShard /\ i = 0)}

@@ -127,6 +127,31 @@ test("the scripts lane is not selected for other paths, a staged commit, or CI",
 	);
 });
 
+test("promotion treats manual CI fixture edits as typechecked harness changes", () => {
+	const files = [
+		"scripts/test/ci-lanes.test.ts",
+		"scripts/test/draft-pull-request-workflows.test.ts",
+		"packages/providers/cloud/aws-yard/test/aws-budget-emulator.test.ts",
+		"packages/economics/pricing/README.md",
+	];
+	const fullRoot = (check: Check) => check.args.join(" ") === "run test:root";
+	const typecheck = (check: Check) => check.args.includes("typecheck:root");
+	const promotion = { promotion: true, workspaceTestsCoveredExternally: true };
+	const candidate = plan(files, promotion).checks;
+	assert.equal(candidate.some(fullRoot), false);
+	assert.equal(candidate.some(typecheck), true);
+	assert.ok(candidate.some(standardsCheck));
+	assert.ok(plan(files).checks.some(fullRoot));
+	for (const input of [
+		"scripts/dev/run-tests.ts",
+		"scripts/test/product-boundary.test.ts",
+		"test/iac-alchemy-integration.test.ts",
+		"turbo.json",
+	]) {
+		assert.ok(plan([...files, input], promotion).checks.some(fullRoot), input);
+	}
+});
+
 function standardsCheck(check: Check) {
 	return (
 		check.command === "pnpm" &&
@@ -685,6 +710,31 @@ test("OptimizeXP evidence features use their own gate, not the root behavior lan
 	assert.ok(
 		checks.some((check) => check.args.join(" ") === "run optimizexp:check"),
 	);
+});
+
+test("promotion runs product behavior checks and leaves manual harness checks out", () => {
+	const files = [
+		".github/workflows/hobo-ci.yml",
+		"scripts/ci/state-machine-scope.mts",
+		"test/features/ci-parity/README.md",
+		"test/features/cucumber.yaml",
+	];
+	const local = plan(files).checks;
+	const promotion = selectRelevantChecks({
+		files,
+		base: "HEAD",
+		promotion: true,
+	}).checks;
+	const isHarness = (check: Check) =>
+		check.args.some((arg) =>
+			/merge-group-gate\.test|state-machine-scope\.test|test:ci-parity|ci:parity-scorecard:check/u.test(
+				arg,
+			),
+		);
+	assert.ok(local.some(isHarness));
+	assert.ok(!promotion.some(isHarness));
+	assert.ok(promotion.some((check) => check.args.includes("actions:lint")));
+	assert.ok(promotion.some((check) => check.args.includes("test:behavior")));
 });
 
 test("editing test/features/cucumber.yaml trips the behavior lane", () => {

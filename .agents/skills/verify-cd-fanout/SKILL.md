@@ -26,7 +26,7 @@ From the repository root:
 bash scripts/checks/state-machine.sh .agents/skills/verify-cd-fanout
 ```
 
-The command runs the real-code examples, fast-check properties, a Z3 4.15.4 induction proof, and tla-next (through `scripts/lib/model-check.mts`, with no JVM). Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation or let the check install it temporarily. Python with pip, Node with the repo's `tsx`, Vitest and fast-check are required. A nonzero exit is a failure, including a currently recorded finding. Read each TLA+ result with `/statechart`; it can draw the model using the view in `models/`.
+The command runs the real-code examples, a Z3 4.15.4 induction proof, and tla-next (through `scripts/lib/model-check.mts`, with no JVM). Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Node with the repo's `tsx`, Vitest and fast-check, `curl`, and `sha256sum` are required. A nonzero exit is a failure, including a currently recorded finding. Read each TLA+ result with `/statechart`; it can draw the model using the view in `models/`. The fast-check properties in `packages/cd/core/test/fanout/schedule.property.test.ts` are a package test, and workspace-tests runs them.
 
 ## Scope and evidence
 

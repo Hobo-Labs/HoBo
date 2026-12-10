@@ -86,6 +86,10 @@ const allowedEnabled = new Set([
 	"ci-deps-publish.yml",
 	"examples-e2e.yml",
 	"dev-env-smoke.yml",
+	"fuzz-nightly.yml",
+	"aws-emulator.yml",
+	"cloudflare-workerd.yml",
+	"cloudflare-container.yml",
 	"pricing-ci.yml",
 	"relay-deploy.yml",
 	"release-hobo.yml",
@@ -629,6 +633,10 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
+		"hobo-ci.yml:lint-cache-seed",
+		"github.event_name == 'push' && github.ref == 'refs/heads/main'",
+	],
+	[
 		"examples-e2e.yml:hello-bindle-fixture-quarantine",
 		"github.event_name == 'pull_request' && (github.event.pull_request.draft == false) && contains(github.event.pull_request.labels.*.name, 'hobo/e2e-quarantine')",
 	],
@@ -1023,15 +1031,19 @@ function relayOnly(file: string): boolean {
 	);
 }
 
-export const DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE: ReadonlySet<string> =
-	new Set(["hobo-ci.yml:relay-ci-runner-image"]);
+const GITHUB_HOSTED_RELAYS = new Set([
+	"hobo-ci.yml:relay-ci-runner-image",
+	"hobo-ci.yml:relay-required-checks",
+	"hobo-ci.yml:relay-validate",
+	"hobo-ci.yml:relay-validate-retry",
+]);
 
 function allowedRelayRequest(
 	file: string,
 	id: string,
 	request: string,
 ): boolean {
-	if (DOCKER_JOB_RELAYS_KEEPING_A_HOSTED_IMAGE.has(`${file}:${id}`))
+	if (GITHUB_HOSTED_RELAYS.has(`${file}:${id}`))
 		return request === "github: ubuntu-latest";
 	if (relayOnly(file)) return request === "";
 	return (
@@ -1052,6 +1064,10 @@ function isPoolProbe(
 	);
 }
 
+function isFabricReporter(file: string, job: string): boolean {
+	return file === "hobo-ci.yml" && job === "required-checks";
+}
+
 function lintRelayRoutes(errors: string[], file: string, text: string): void {
 	const jobs = asObject(workflowDocument(text).jobs);
 	if (jobs === undefined) return;
@@ -1062,16 +1078,16 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			const target = asObject(jobs[targetId]);
 			const permissions = asObject(job.permissions);
 			const request = relayRequest(job);
+			const dependencies = isFabricReporter(file, targetId)
+				? []
+				: needsList(target?.needs).filter((need) => need !== id);
 			if (
 				target === undefined ||
 				!RELAY_USES.test(asText(job.uses) ?? "") ||
 				permissions === undefined ||
 				Object.keys(permissions).length > 0 ||
 				!allowedRelayRequest(file, id, request) ||
-				needsList(job.needs).join(",") !==
-					needsList(target.needs)
-						.filter((need) => need !== id)
-						.join(",")
+				needsList(job.needs).join(",") !== dependencies.join(",")
 			)
 				errors.push(
 					`${file}: ${id} must be a pinned RelayRunner relay with permissions: {}, with the permitted runner inputs, and the needs of job ${targetId}`,
@@ -1081,13 +1097,17 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 		if (job.uses !== undefined || isPoolProbe(file, job)) continue;
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
+		const reporter = isFabricReporter(file, id);
 		const runsOn =
-			gate && !relayOnly(file) ? gateRelayRunsOn(relay) : relayRunsOn(relay);
+			gate && (reporter || !relayOnly(file))
+				? gateRelayRunsOn(relay)
+				: relayRunsOn(relay);
 		const condition = gate ? gateRelayIf(relay) : relayIf(relay);
 		if (
 			asText(job["runs-on"]) !== runsOn ||
 			asText(job.if) !== condition ||
 			needsList(job.needs)[0] !== relay ||
+			(reporter && (!gate || !needsList(job.needs).includes("validate"))) ||
 			jobs[relay] === undefined
 		)
 			errors.push(

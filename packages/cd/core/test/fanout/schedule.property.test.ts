@@ -127,8 +127,8 @@ it("keeps mandatory gating during catch-up and treats missing slots as pending",
 });
 
 it("stops all new starts after a mandatory failure in either mode", () => {
-	fc.assert(
-		fc.property(fc.boolean(), fc.boolean(), (catchUp, failFirst) => {
+	for (const catchUp of [false, true]) {
+		for (const failFirst of [false, true]) {
 			const plan: FanoutPlan = {
 				strategy: "PROGRESSIVE_PER_GROUP",
 				maxConcurrency: 3,
@@ -157,7 +157,6 @@ it("stops all new starts after a mandatory failure in either mode", () => {
 			const result = schedule(plan, slots, { halted: false, catchUp });
 			expect(result.mandatoryFailed).toBe(true);
 			expect(result.candidates).toEqual([]);
-		}),
-		{ seed: 614453, numRuns: 100 },
-	);
+		}
+	}
 });

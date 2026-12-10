@@ -11,6 +11,7 @@ export type SelectionWorkspace = Readonly<{
 	hasDist: boolean;
 	ownConfigs?: ReadonlyMap<string, readonly string[]>;
 	lifecycle?: string;
+	runPretest?: boolean;
 	configInputs?: readonly string[];
 	ownedConfigInputs?: ReadonlyMap<string, readonly string[]> | undefined;
 }>;

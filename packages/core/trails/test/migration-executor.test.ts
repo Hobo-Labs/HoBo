@@ -50,7 +50,7 @@ function gate(consumers: readonly string[]): () => CompatGateEvidence {
 	return () => ({
 		gateId: "compat:checkout-readers",
 		consumersOnSourceSchema: consumers,
-		verifiedAt: "2026-08-03T00:00:00.000Z",
+		verifiedAt: new Date().toISOString(),
 	});
 }
 
@@ -160,6 +160,84 @@ test("milestone: failed verification restores the pre-migration snapshot", async
 	assert.throws(() => db.prepare("SELECT requester_ref FROM checkout").all());
 	const rows = db.prepare("SELECT id, email FROM checkout ORDER BY id").all();
 	assert.equal(rows.length, 2);
+});
+
+test.each(["afterBackfill", "afterContract"] as const)(
+	"restores the snapshot when the %s verification query throws",
+	async (phase) => {
+		const storePath = seededStore();
+		const port = createSqliteSchemaApplyPort({ path: storePath });
+		cleanups.push(() => port.close());
+		let replays = 0;
+		const result = await executeDataMigration({
+			port,
+			plan: {
+				...PLAN,
+				verify: {
+					...PLAN.verify,
+					[phase]: "SELECT missing FROM checkout",
+				},
+			},
+			compatGate: gate([]),
+			replayErasures: () => {
+				replays += 1;
+				return 0;
+			},
+		});
+
+		assert.equal(result.status, "rolled-back");
+		assert.equal(replays, 1);
+		assert.match(result.blockedReasons[0] ?? "", /verification failed/u);
+		const db = new DatabaseSync(storePath);
+		cleanups.push(() => db.close());
+		assert.throws(() => db.prepare("SELECT requester_ref FROM checkout"));
+		assert.equal(db.prepare("SELECT email FROM checkout").all().length, 2);
+	},
+);
+test.each(["2026-08-02T23:54:59Z", "2026-08-03T00:00:01Z", "2026-08-03"])(
+	"leaves the dual window open for invalid or stale evidence %s",
+	async (verifiedAt) => {
+		const storePath = seededStore();
+		const port = createSqliteSchemaApplyPort({ path: storePath });
+		cleanups.push(() => port.close());
+		const result = await executeDataMigration({
+			port,
+			plan: PLAN,
+			clock: () => "2026-08-03T00:00:00.000Z",
+			compatGate: () => ({
+				gateId: "compat:checkout-readers",
+				consumersOnSourceSchema: [],
+				verifiedAt,
+			}),
+		});
+		assert.equal(result.status, "contract-blocked");
+		assert.equal(result.dualWindowOpen, true);
+		assert.equal(
+			result.phases.some((phase) => phase.phase === "contract"),
+			false,
+		);
+		const db = new DatabaseSync(storePath);
+		cleanups.push(() => db.close());
+		assert.equal(
+			db.prepare("SELECT email, requester_ref FROM checkout").all().length,
+			2,
+		);
+	},
+);
+test("preserves the dual window if the compatibility evidence source fails", async () => {
+	const storePath = seededStore();
+	const port = createSqliteSchemaApplyPort({ path: storePath });
+	cleanups.push(() => port.close());
+	const result = await executeDataMigration({
+		port,
+		plan: PLAN,
+		compatGate: () => {
+			throw new Error("compat registry unavailable");
+		},
+	});
+	assert.equal(result.status, "contract-blocked");
+	assert.equal(result.dualWindowOpen, true);
+	assert.match(result.blockedReasons[0] ?? "", /^compat gate unavailable:/u);
 });
 
 test("a failing contract statement rolls back to the snapshot", async () => {

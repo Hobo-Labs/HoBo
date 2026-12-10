@@ -114,7 +114,6 @@ const RELEASE_PUBLISH_CHAIN_JOBS = [
 	"release-oci-build-tag",
 	"release-oci-build-cli",
 	"release-oci-build-mcp",
-	"release-images",
 	"release-publish",
 	"release-attest",
 	"release-npm",

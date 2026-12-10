@@ -17,6 +17,7 @@ export interface LintEngine {
 	readonly selects: (file: string) => boolean;
 	readonly crossFile: boolean;
 	readonly shards: number;
+	readonly batchSize?: number;
 	readonly command: (files: readonly string[]) => readonly string[];
 	readonly findingsByFile: (output: string) => ReadonlyMap<string, string>;
 	readonly completed: (status: number, output: string) => boolean;
@@ -327,17 +328,24 @@ export async function runEngine(
 		engine.shards,
 		Math.ceil(misses.length / MAX_FILES_PER_INVOCATION),
 	);
-	const results =
-		misses.length === 0
-			? []
-			: await Promise.all(
-					shard(misses, Math.min(shardCount, misses.length)).map(
-						async (files) => ({
+	const results = (
+		await Promise.all(
+			shard(misses, Math.max(1, Math.min(shardCount, misses.length))).map(
+				async (group) => {
+					const size = engine.batchSize ?? group.length;
+					const batches = [];
+					for (let start = 0; start < group.length; start += size) {
+						const files = group.slice(start, start + size);
+						batches.push({
 							files,
 							result: await run(root, engine.command(files)),
-						}),
-					),
-				);
+						});
+					}
+					return batches;
+				},
+			),
+		)
+	).flat();
 	const fresh = new Map<string, string>();
 	const trusted = new Set<string>();
 	let unexplained = "";

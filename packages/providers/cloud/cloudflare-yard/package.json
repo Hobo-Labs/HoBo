@@ -2,8 +2,8 @@
 	"name": "@hobo/yard-cloudflare",
 	"version": "0.0.1",
 	"license": "MIT",
+	"publishConfig": { "access": "public" },
 	"type": "module",
-	"private": true,
 	"description": "Alchemy Yard configuration and resource mappings for cloudflare.",
 	"files": [
 		"LICENSE",
@@ -14,9 +14,45 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./container-mapper": {
+			"types": "./dist/cloudflare-container-mapper.d.ts",
+			"default": "./dist/cloudflare-container-mapper.js"
+		},
+		"./d1-queue": {
+			"types": "./dist/cloudflare-d1-queue.d.ts",
+			"default": "./dist/cloudflare-d1-queue.js"
+		},
+		"./d1-queue-mapper": {
+			"types": "./dist/cloudflare-d1-queue-mapper.d.ts",
+			"default": "./dist/cloudflare-d1-queue-mapper.js"
+		},
+		"./d1-document": {
+			"types": "./dist/cloudflare-d1-document.d.ts",
+			"default": "./dist/cloudflare-d1-document.js"
+		},
+		"./d1-document-mapper": {
+			"types": "./dist/cloudflare-d1-document-mapper.d.ts",
+			"default": "./dist/cloudflare-d1-document-mapper.js"
+		},
+		"./static-schedule": {
+			"types": "./dist/cloudflare-static-schedule.d.ts",
+			"default": "./dist/cloudflare-static-schedule.js"
+		},
+		"./d1-topic-bus": {
+			"types": "./dist/cloudflare-d1-topic-bus.d.ts",
+			"default": "./dist/cloudflare-d1-topic-bus.js"
+		},
+		"./d1-topic-bus/runtime": {
+			"types": "./dist/cloudflare-d1-topic-bus-runtime.d.ts",
+			"default": "./dist/cloudflare-d1-topic-bus-runtime.js"
+		},
 		"./mappers": {
 			"types": "./dist/cloudflare.d.ts",
 			"default": "./dist/cloudflare.js"
+		},
+		"./flagship-host": {
+			"types": "./dist/cloudflare-flagship-host.d.ts",
+			"default": "./dist/cloudflare-flagship-host.js"
 		},
 		"./runtime": {
 			"types": "./dist/cloudflare-runtime.d.ts",
@@ -39,23 +75,30 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
-		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && tsrs --noEmit -p tsconfig.cloudflare-storage-tests.json",
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
-		"@hobo/cloud-cloudflare": "workspace:*",
-		"@hobo/stations": "workspace:*",
-		"@hobo/yards": "workspace:*",
-		"@hobo/iac-alchemy": "workspace:*",
 		"@alchemy.run/cloudflare": "2.0.0-beta.87",
 		"@alchemy.run/git": "2.0.0-beta.87",
-		"@hobo/runtime-core": "workspace:*"
+		"@bufbuild/protobuf": "2.12.1",
+		"@hobo/cloud-cloudflare": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/data-core": "workspace:*",
+		"@hobo/data-sqlite": "workspace:*",
+		"@hobo/iac-alchemy": "workspace:*",
+		"@hobo/runtime-core": "workspace:*",
+		"@hobo/stations": "workspace:*",
+		"@hobo/yards": "workspace:*"
 	},
 	"devDependencies": {
+		"@alchemy.run/cloudflare-runtime": "2.0.0-beta.87",
+		"@distilled.cloud/cloudflare": "1.0.0-rc.20",
+		"@effect/platform-node": "4.1.4",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",
+		"esbuild": "0.28.1",
 		"miniflare": "4.20260722.0",
 		"vitest": "^5.1.2",
 		"ws": "8.21.0"

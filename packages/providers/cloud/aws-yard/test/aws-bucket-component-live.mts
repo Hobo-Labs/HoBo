@@ -12,6 +12,7 @@ import {
 	type BindleBucketAsyncImports,
 	instantiateBindleBucketAsync,
 } from "@hobo/runtime-core/bindle-bucket-host";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
@@ -26,8 +27,14 @@ import { withAwsS3 } from "../src/aws-s3-mapper.js";
 const endpoint = process.env.HOBO_ALCHEMY_AWS_ENDPOINT;
 const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
 const bucketName = process.argv[2];
-if (!endpoint || !caPath || !bucketName)
-	throw new Error("emulator settings missing");
+if (!endpoint || !bucketName) throw new Error("emulator settings missing");
+const emulator = new URL(endpoint);
+if (
+	!["localhost", "127.0.0.1", "[::1]"].includes(emulator.hostname) ||
+	(emulator.protocol !== "http:" && emulator.protocol !== "https:") ||
+	(emulator.protocol === "https:" && !caPath)
+)
+	throw new Error("emulator must be loopback HTTP or HTTPS with a CA");
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const witRoot = resolve(packageRoot, "../../../runtime/wit");
 const requireFromWit = createRequire(join(witRoot, "package.json"));
@@ -51,13 +58,23 @@ try {
 	const objectDigest = `sha256:${createHash("sha256")
 		.update(new Uint8Array([4, 5]))
 		.digest("hex")}`;
+	const maxBody = new Uint8Array(20_480).fill(37);
+	const maxDigest = `sha256:${createHash("sha256").update(maxBody).digest("hex")}`;
+	const oversizedDigest = `sha256:${createHash("sha256")
+		.update(new Uint8Array(20_481))
+		.digest("hex")}`;
 	const guest = `import { read, write, delete as remove } from '${BINDLE_BUCKET_WIT_INTERFACE}';
 export async function run() {
  const object = { name:'component-object', contentType:'application/octet-stream', digest:'${objectDigest}', size:2n, body:new Uint8Array([4,5]) };
  const written = await write(object);
  const value = await read(object.name);
  const denied = await remove(object.name);
- return written.tag + ':' + value.tag + ':' + value.val.body[0] + ':' + denied.tag + ':' + denied.val;
+ const maximum = { name:'component-maximum', contentType:'application/octet-stream', digest:'${maxDigest}', size:20480n, body:new Uint8Array(20480).fill(37) };
+ const maxWritten = await write(maximum);
+ const maxRead = await read(maximum.name);
+ const oversized = { name:'component-oversized', contentType:'application/octet-stream', digest:'${oversizedDigest}', size:20481n, body:new Uint8Array(20481) };
+ const rejected = await write(oversized);
+ return written.tag + ':' + value.tag + ':' + value.val.body[0] + ':' + denied.tag + ':' + denied.val + ':' + maxWritten.tag + ':' + maxRead.tag + ':' + maxRead.val.body.length + ':' + maxRead.val.body[20479] + ':' + rejected.tag + ':' + rejected.val;
 }`;
 	const built = await componentize({
 		witPath,
@@ -90,9 +107,11 @@ export async function run() {
 			},
 			"us-east-1",
 		),
-		NodeHttpClient.layerUndiciOptions({
-			connect: { ca: await readFile(caPath), servername: "localhost" },
-		}),
+		caPath && emulator.protocol === "https:"
+			? NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				})
+			: FetchHttpClient.layer,
 	);
 	const grant = {
 		bucketName,
@@ -148,17 +167,28 @@ export async function run() {
 	if (response.status !== 200)
 		throw new Error(`application response: ${response.status}`);
 	const value = await response.text();
-	if (value !== "ok:ok:4:denied:forbidden")
+	if (
+		value !== "ok:ok:4:denied:forbidden:ok:ok:20480:37:denied:invalid-argument"
+	)
 		throw new Error(`unexpected component result: ${value}`);
 	const stored = await store.read("component-object");
 	if (stored?.body.length !== 2 || stored.body[0] !== 4 || stored.body[1] !== 5)
 		throw new Error("component object was not persisted");
+	const storedMaximum = await store.read("component-maximum");
+	if (
+		storedMaximum?.body.length !== maxBody.length ||
+		!storedMaximum.body.every((byte) => byte === 37)
+	)
+		throw new Error("maximum-sized component object was not persisted");
+	if (await store.read("component-oversized"))
+		throw new Error("oversized component object reached the bucket");
 	const cleanup = createAwsS3Store({
 		grant: { ...grant, allow: ["delete"] },
 		verify: () => true,
 		layer,
 	});
 	await cleanup.delete("component-object");
+	await cleanup.delete("component-maximum");
 	process.stdout.write("aws-bucket-component-ok\n");
 } finally {
 	await rm(directory, { recursive: true, force: true });

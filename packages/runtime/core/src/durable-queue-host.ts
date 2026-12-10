@@ -1,4 +1,3 @@
-import { performance } from "node:perf_hooks";
 import {
 	DURABLE_QUEUE_WIT_INTERFACE,
 	type DurableQueue,
@@ -156,16 +155,33 @@ export function createDurableQueueWitHost(
 			monotonicNow() < deadline &&
 			(!lifecycle.starting || monotonicNow() < lifecycle.deadline);
 		return new NativePromise<T>((resolve, reject) => {
-			const timer = nativeSchedule(() => {
-				expired = true;
-				reject(new Error("durable_queue.host_timeout"));
-			}, timeoutMs);
+			let timer: ReturnType<typeof nativeSchedule>;
+			try {
+				timer = nativeSchedule(() => {
+					expired = true;
+					reject(new Error("durable_queue.host_timeout"));
+				}, timeoutMs);
+			} catch (error) {
+				active--;
+				if (operation !== undefined)
+					nativeApply(nativeSetDelete, pending, [operation.id]);
+				reject(error);
+				return;
+			}
 			const finish = () => {
 				active--;
 				if (operation !== undefined)
 					nativeApply(nativeSetDelete, pending, [operation.id]);
-				nativeCancel(timer);
+				try {
+					nativeCancel(timer);
+				} catch {}
 			};
+			if (expired || monotonicNow() >= deadline) {
+				expired = true;
+				finish();
+				reject(new Error("durable_queue.host_timeout"));
+				return;
+			}
 			try {
 				const task = work(alive);
 				nativeApply(nativeThen, task, [

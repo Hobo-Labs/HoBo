@@ -22,7 +22,7 @@ description: Verify that uncertain CI runner slots retain capacity until confirm
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-uncertain-capacity
 ```
 
-The command runs the shared store conformance suite, tla-next (through `scripts/lib/model-check.mts`, with no JVM), and Z3 4.15.4. PostgreSQL cases run when `TESTCONTAINERS=1`, `HOBO_FLEET_ENROLLMENT_CI=1`, or `HOBO_CI_TEST_POSTGRES` supplies a test database. The container route requires Docker and the pinned PostgreSQL image in the test. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for an offline run. Python, Node, Vitest, fast-check, and workspace dependencies are required. Use `/statechart` with `models/view.mts` to regenerate the projection.
+The command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM) and Z3 4.15.4. The shared store conformance suite is a package test, and workspace-tests runs it. Its PostgreSQL cases run when `TESTCONTAINERS=1`, `HOBO_FLEET_ENROLLMENT_CI=1`, or `HOBO_CI_TEST_POSTGRES` supplies a test database. The container route requires Docker and the pinned PostgreSQL image in the test. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs. Node, Vitest, fast-check, and workspace dependencies are required. Use `/statechart` with `models/view.mts` to regenerate the projection.
 
 ## Scope and evidence
 

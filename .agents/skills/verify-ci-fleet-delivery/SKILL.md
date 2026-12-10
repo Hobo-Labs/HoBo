@@ -22,7 +22,7 @@ description: Verify strict fleet effect delivery fences, expiry, and ambiguous d
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-fleet-delivery
 ```
 
-The command runs the shared store conformance suite, tla-next (through `scripts/lib/model-check.mts`, with no JVM), and Z3 4.15.4. PostgreSQL cases run with `TESTCONTAINERS=1`, `HOBO_FLEET_ENROLLMENT_CI=1`, or `HOBO_CI_TEST_POSTGRES` set to a test database. The container route requires Docker and the test's pinned PostgreSQL image. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline runs. Python, Node, Vitest, fast-check, and workspace dependencies are required. Use `/statechart` with `models/view.mts` to regenerate the chart.
+The command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM) and Z3 4.15.4. The shared store conformance suite is a package test, and workspace-tests runs it. Its PostgreSQL cases run with `TESTCONTAINERS=1`, `HOBO_FLEET_ENROLLMENT_CI=1`, or `HOBO_CI_TEST_POSTGRES` set to a test database. The container route requires Docker and the test's pinned PostgreSQL image. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs. Node, Vitest, fast-check, and workspace dependencies are required. Use `/statechart` with `models/view.mts` to regenerate the chart.
 
 ## Scope and evidence
 

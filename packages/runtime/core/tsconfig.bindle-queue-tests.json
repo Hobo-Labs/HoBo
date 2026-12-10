@@ -8,6 +8,9 @@
 	},
 	"include": [
 		"test/bindle-queue-host.test.ts",
+		"test/bindle-flag-grants.test.ts",
+		"test/bindle-flag-host.test.ts",
+		"test/bindle-flag-async-component.test.ts",
 		"test/bindle-kv-grants.test.ts",
 		"test/bindle-kv-host.test.ts",
 		"test/bindle-queue-component.test.ts",
@@ -16,6 +19,7 @@
 		"test/bindle-storage-queue-async-component.test.ts",
 		"test/bindle-messaging-storage-async-component.test.ts",
 		"test/durable-queue-host.test.ts",
+		"test/durable-queue-timer.test.ts",
 		"test/remote-durable-queue-host.test.ts",
 		"test/durable-queue-async-component.test.ts"
 	]

@@ -6,8 +6,9 @@ import {
 } from "@hobo/economics-pricing";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
+import { defineResource } from "../../../core/sdk/src/resource.js";
 import { ResolutionReceiptSchema } from "../src/_generated/broker_pb.js";
-import { createBroker } from "../src/broker.js";
+import { type BrokerQuoteContext, createBroker } from "../src/broker.js";
 import { createBrokerHttpHandler } from "../src/http.js";
 import {
 	generateResolutionSigningKey,
@@ -73,6 +74,383 @@ function quote(amount: string) {
 }
 
 describe("broker quote-backed admission", () => {
+	it("quotes an SDK resource with an incomplete price without inventing a free offer", async () => {
+		const cost = { sku: "rate", unit: "hour", marginalPrice: "1" };
+		Reflect.deleteProperty(cost, "unit");
+		const candidate = defineResource({
+			type: "service",
+			regions: ["region"],
+			with: { providerId: "example", cost },
+		});
+		const seen = vi.fn((context: BrokerQuoteContext) => {
+			expect(context.placements[0]).toMatchObject({
+				pricingStatus: "unknown",
+				unit: "unknown",
+				marginalPrice: "",
+			});
+			return quote("2");
+		});
+		const broker = createBroker({
+			...common,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [candidate],
+			},
+			pricingAuthority: {
+				quote: seen,
+				attest: () => ({ liabilityBoundUsd: "3" }),
+			},
+		});
+		expect((await broker.resolve(request)).outcome).toBe("resolved");
+		expect(seen).toHaveBeenCalledOnce();
+	});
+	it.each([
+		{
+			sku: "",
+			unit: "hour",
+			marginalPrice: "1",
+			pricingStatus: "estimate" as const,
+		},
+		{
+			sku: "rate",
+			unit: " ",
+			marginalPrice: "1",
+			pricingStatus: "estimate" as const,
+		},
+		{
+			sku: "rate",
+			unit: "hour",
+			marginalPrice: "",
+			pricingStatus: "estimate" as const,
+		},
+	])("quotes incomplete terms as unknown: %j", async (cost) => {
+		const candidate: BrokerCatalogDefinition = { ...definition, cost };
+		const seen = vi.fn((context: BrokerQuoteContext) => {
+			expect(context.placements[0]).toMatchObject({
+				pricingStatus: "unknown",
+				marginalPrice: "",
+			});
+			return quote("2");
+		});
+		const broker = createBroker({
+			...common,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [candidate],
+			},
+			pricingAuthority: {
+				quote: seen,
+				attest: () => ({ liabilityBoundUsd: "3" }),
+			},
+		});
+		expect((await broker.resolve(request)).outcome).toBe("resolved");
+		expect(seen).toHaveBeenCalledOnce();
+	});
+
+	it("rejects oversized unknown price text before consulting the quote authority", async () => {
+		const candidate: BrokerCatalogDefinition = {
+			...definition,
+			cost: {
+				sku: "",
+				unit: "unknown",
+				marginalPrice: "1".repeat(129),
+				pricingStatus: "unknown",
+			},
+		};
+		const seen = vi.fn(() => quote("2"));
+		const broker = createBroker({
+			...common,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [candidate],
+			},
+			pricingAuthority: {
+				quote: seen,
+				attest: () => ({ liabilityBoundUsd: "3" }),
+			},
+		});
+		expect((await broker.resolve(request)).rejection?.reasons[0]?.code).toBe(
+			"catalog-price-invalid",
+		);
+		expect(seen).not.toHaveBeenCalled();
+	});
+	it.each(["unknown", " UNKNOWN ", "\tUnKnOwN\n", ""])(
+		"normalizes unavailable unit %j before quoting",
+		async (unit) => {
+			const unknown: BrokerCatalogDefinition = {
+				...definition,
+				cost: { sku: "", unit, marginalPrice: "", pricingStatus: "unknown" },
+			};
+			const seen = vi.fn((context: BrokerQuoteContext) => {
+				expect(context.placements[0]).toMatchObject({
+					unit: "unknown",
+					pricingStatus: "unknown",
+					marginalPrice: "",
+				});
+				return quote("2");
+			});
+			const broker = createBroker({
+				...common,
+				catalog: {
+					catalogHash: "sha256:catalog",
+					definitions: () => [unknown],
+				},
+				pricingAuthority: {
+					quote: seen,
+					attest: () => ({ liabilityBoundUsd: "3" }),
+				},
+			});
+			expect((await broker.resolve(request)).outcome).toBe("resolved");
+			expect(seen).toHaveBeenCalledOnce();
+		},
+	);
+
+	it("rejects oversized units before consulting a quote authority", async () => {
+		const unknown: BrokerCatalogDefinition = {
+			...definition,
+			cost: {
+				sku: "",
+				unit: "x".repeat(129),
+				marginalPrice: "",
+				pricingStatus: "unknown",
+			},
+		};
+		const seen = vi.fn(() => quote("2"));
+		const broker = createBroker({
+			...common,
+			catalog: { catalogHash: "sha256:catalog", definitions: () => [unknown] },
+			pricingAuthority: {
+				quote: seen,
+				attest: () => ({ liabilityBoundUsd: "3" }),
+			},
+		});
+		const result = await broker.resolve(request);
+		expect(result.rejection?.reasons[0]?.code).toBe("catalog-price-invalid");
+		expect(seen).not.toHaveBeenCalled();
+	});
+
+	it("admits an unpriced catalog candidate only with a separately attested quote", async () => {
+		const unknown: BrokerCatalogDefinition = {
+			...definition,
+			cost: {
+				sku: "",
+				unit: "unknown",
+				marginalPrice: "",
+				pricingStatus: "unknown",
+			},
+		};
+		const seen = vi.fn(async (context: BrokerQuoteContext) => {
+			expect(context.placements[0]).toMatchObject({
+				definitionId: unknown.id,
+				pricingStatus: "unknown",
+				sku: "",
+				unit: "unknown",
+				marginalPrice: "",
+			});
+			return quote("2");
+		});
+		const billing = vi.fn(() => ({
+			ok: true,
+			reasons: [],
+			reservationCreated: true,
+		}));
+		const broker = createBroker({
+			...common,
+			catalog: { catalogHash: "sha256:catalog", definitions: () => [unknown] },
+			pricingAuthority: {
+				quote: seen,
+				attest: () => ({ liabilityBoundUsd: "3" }),
+			},
+			billingPlane: { authorize: billing },
+		});
+		const result = await broker.resolve(request);
+		expect(result.outcome).toBe("resolved");
+		expect(result.receipt?.placements[0]).toMatchObject({
+			pricingStatus: "unknown",
+			marginalPrice: "",
+		});
+		expect(result.receipt?.authorizedUsd).toBe(3);
+		expect(billing.mock.calls[0]?.[0].spendEstimateUsd).toBe(3);
+		expect(seen).toHaveBeenCalledOnce();
+	});
+
+	it("never admits an unpriced candidate through an absent, unavailable, unattested, or over-budget quote", async () => {
+		const unknown = {
+			...definition,
+			cost: {
+				sku: "",
+				unit: "unknown",
+				marginalPrice: "",
+				pricingStatus: "unknown" as const,
+			},
+		};
+		for (const scenario of [
+			"caller",
+			"missing",
+			"unavailable",
+			"unattested",
+			"over-budget",
+		] as const) {
+			const billing = vi.fn(() => ({
+				ok: true,
+				reasons: [],
+				reservationCreated: true,
+			}));
+			const pricingAuthority =
+				scenario === "caller" || scenario === "missing"
+					? undefined
+					: {
+							quote: () =>
+								scenario === "unavailable" ? undefined : quote("1"),
+							attest: () =>
+								scenario === "unattested"
+									? undefined
+									: {
+											liabilityBoundUsd:
+												scenario === "over-budget" ? "11" : "1",
+										},
+						};
+			const broker = createBroker({
+				...common,
+				catalog: {
+					catalogHash: "sha256:catalog",
+					definitions: () => [unknown],
+				},
+				pricingAuthority,
+				trustCallerEstimates: scenario === "caller",
+				billingPlane: { authorize: billing },
+			});
+			const result = await broker.resolve(request);
+			expect(result.outcome, scenario).toBe("rejected");
+			expect(billing, scenario).not.toHaveBeenCalled();
+		}
+	});
+
+	it("compares independent quotes for priced and unpriced candidates", async () => {
+		const unknown = {
+			...definition,
+			id: "unknown:service",
+			providerId: "unknown",
+			cost: {
+				sku: "",
+				unit: "unknown",
+				marginalPrice: "",
+				pricingStatus: "unknown" as const,
+			},
+		};
+		const offered = vi.fn((context: BrokerQuoteContext) =>
+			quote(context.placements[0]?.providerId === "unknown" ? "1" : "2"),
+		);
+		const broker = createBroker({
+			...common,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [definition, unknown],
+			},
+			pricingAuthority: {
+				quote: offered,
+				attest: () => ({ liabilityBoundUsd: "2" }),
+			},
+		});
+		const result = await broker.resolve(request);
+		expect(result.outcome).toBe("resolved");
+		expect(result.receipt?.placements[0]).toMatchObject({
+			providerId: "unknown",
+			pricingStatus: "unknown",
+			marginalPrice: "",
+		});
+		expect(offered).toHaveBeenCalledTimes(2);
+	});
+
+	it("preserves unknown catalog pricing in signed wire and HTTP receipts", async () => {
+		const unknown = {
+			...definition,
+			cost: {
+				sku: "",
+				unit: "unknown",
+				marginalPrice: "",
+				pricingStatus: "unknown" as const,
+			},
+		};
+		const key = generateResolutionSigningKey();
+		const delivered = vi.fn((receipt) => ({
+			reconcilerMode: "conductor" as const,
+			target: "local",
+			document: {},
+			receipt,
+		}));
+		const broker = createBroker({
+			...common,
+			catalog: { catalogHash: "sha256:catalog", definitions: () => [unknown] },
+			signingKey: key,
+			pricingAuthority: {
+				quote: () => quote("1"),
+				attest: () => ({ liabilityBoundUsd: "2" }),
+			},
+			deliveryPlane: { submit: delivered },
+		});
+		const result = await broker.resolve(request);
+		if (!result.receipt || !result.signature)
+			throw new Error("expected signed receipt");
+		const decoded = fromBinary(
+			ResolutionReceiptSchema,
+			toBinary(
+				ResolutionReceiptSchema,
+				create(ResolutionReceiptSchema, result.receipt),
+			),
+		);
+		expect(decoded.placements[0]).toMatchObject({
+			pricingStatus: "unknown",
+			marginalPrice: "",
+		});
+		expect(
+			verifyResolution(result.receipt, result.signature, key.publicKeyPem),
+		).toBe(true);
+		const first = result.receipt.placements[0];
+		if (!first) throw new Error("expected placement");
+		expect(
+			verifyResolution(
+				{
+					...result.receipt,
+					placements: [
+						{ ...first, pricingStatus: "verified-zero", marginalPrice: "0" },
+					],
+				},
+				result.signature,
+				key.publicKeyPem,
+			),
+		).toBe(false);
+		const handler = createBrokerHttpHandler(broker);
+		expect(
+			(
+				await handler({
+					method: "POST",
+					path: "/broker/deliver",
+					body: result.receipt,
+				})
+			).status,
+		).toBe(200);
+		expect(delivered.mock.calls[0]?.[0]).toEqual(result.receipt);
+		for (const unit of [" UNKNOWN ", "x".repeat(129)]) {
+			const body = { ...result.receipt, placements: [{ ...first, unit }] };
+			expect(
+				(await handler({ method: "POST", path: "/broker/deliver", body }))
+					.status,
+			).toBe(400);
+		}
+		const withoutQuote = { ...result.receipt };
+		delete withoutQuote.quoteHash;
+		expect(
+			(
+				await handler({
+					method: "POST",
+					path: "/broker/deliver",
+					body: withoutQuote,
+				})
+			).status,
+		).toBe(400);
+	});
+
 	it("refuses caller estimates when no host pricing authority is configured", async () => {
 		const gate = vi.fn(() => ({
 			effect: "allow" as const,

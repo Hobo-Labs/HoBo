@@ -13,6 +13,17 @@ try {
 			CheckSubset: "WorkCannotGrow",
 			KeepGate: "Sound",
 			UniqueShard: "ExactOnce",
+			RequireKnownDiff: "Sound",
+		},
+		ColdMergeGate: {
+			RequireIdentity: "TrustedScope",
+			HonorCache: "UsesCache",
+			RequireBuild: "CheckedGeneratedFiles",
+			RequireToolchain: "VersionToolReady",
+			RequireContracts: "ContractBarrier",
+			RequireActionLock: "ActionLockBarrier",
+			RequirePlugin: "PluginBarrier",
+			EnforceDeadline: "TimeBudget",
 		},
 		CacheReuse: {
 			VerifyIdentity: "NoUnsafeReuse",
@@ -25,6 +36,8 @@ try {
 			RetainGate: "PreserveChecks",
 			IndependentScratch: "NoUnsafeScratch",
 			NoBlindCache: "NoStaleTestCache",
+			ShareBuild: "OneSharedBuild",
+			RespectCapacity: "WorkerCapacity",
 		},
 		FabricRunLifecycle: {
 			RequireUniqueArtifact: "NoUnsafeReuse",
@@ -41,6 +54,7 @@ try {
 			SkipWorkspaceSetup: "NoWorkspaceSetup",
 			VerifyLoadedImage: "MatchingImage",
 			ReuseMatchingImage: "MaximalImageReuse",
+			PreserveHostedPins: "HostedRunnerCanBuild",
 		},
 		StableReleaseFanout: {
 			CheckAllResults: "EveryJournalSettled",
@@ -49,11 +63,14 @@ try {
 			CheckCapacity: "BoundedFanout",
 		},
 		ReleaseStage: {
-			KeepDevelopmentCoverage: "DevelopmentCoverage",
-			IsolateReleaseStage: "ReleaseIsolation",
+			KeepAffectedCandidate: "AffectedCandidate",
+			KeepHarnessManual: "ManualIsolation",
+			RequireScheduledQualification: "ProductionAdmission",
 			BindReleaseRevision: "CandidateRevision",
 			RequireCandidatePass: "CandidateRequired",
 			RequireAllReports: "ReportCompletion",
+			PreserveLegacyConclusion: "QueueAdmission",
+			RequirePackAfterCandidate: "PackedCandidate",
 		},
 	};
 	for (const [model, invariants] of Object.entries(models)) {

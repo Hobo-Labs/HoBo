@@ -1,35 +1,38 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "oneOf": [
-    {
-      "$ref": "#/$defs/LocalProvider"
-    },
-    {
-      "$ref": "#/$defs/GithubProvider"
-    },
-    {
-      "$ref": "#/$defs/BlacksmithProvider"
-    },
-    {
-      "$ref": "#/$defs/DepotProvider"
-    },
-    {
-      "$ref": "#/$defs/WarpbuildProvider"
-    },
-    {
-      "$ref": "#/$defs/KubernetesProvider"
-    },
-    {
-      "$ref": "#/$defs/HoboBoxWorkerProvider"
-    },
-    {
-      "$ref": "#/$defs/VercelProvider"
-    },
-    {
-      "$ref": "#/$defs/Agent37Provider"
-    }
-  ],
+  "$ref": "#/$defs/Provider",
   "$defs": {
+    "Provider": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/LocalProvider"
+        },
+        {
+          "$ref": "#/$defs/GithubProvider"
+        },
+        {
+          "$ref": "#/$defs/BlacksmithProvider"
+        },
+        {
+          "$ref": "#/$defs/DepotProvider"
+        },
+        {
+          "$ref": "#/$defs/WarpbuildProvider"
+        },
+        {
+          "$ref": "#/$defs/KubernetesProvider"
+        },
+        {
+          "$ref": "#/$defs/HoboBoxWorkerProvider"
+        },
+        {
+          "$ref": "#/$defs/VercelProvider"
+        },
+        {
+          "$ref": "#/$defs/Agent37Provider"
+        }
+      ]
+    },
     "LocalProvider": {
       "type": "object",
       "properties": {

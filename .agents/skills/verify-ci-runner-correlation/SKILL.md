@@ -29,7 +29,7 @@ description: Check GitHub runner-job correlation and teardown decisions when cha
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-runner-correlation
 ```
 
-The command runs the focused TypeScript tests with fast-check, tla-next, and Z3 4.15.4. It requires installed workspace dependencies, Node, Python, and Z3 through `BUDGET_Z3_PYTHONPATH` or network access to install it; models are checked by tla-next through `scripts/lib/model-check.mts`, with no JVM. Use `/statechart` with the `models/*-view.mts` projections to inspect results and regenerate the charts.
+The command runs tla-next and Z3 4.15.4. The focused TypeScript tests with fast-check are package tests, and workspace-tests runs them. It requires installed workspace dependencies and Node. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Models are checked by tla-next through `scripts/lib/model-check.mts`, with no JVM. Use `/statechart` with the `models/*-view.mts` projections to inspect results and regenerate the charts.
 
 ## Scope and evidence
 

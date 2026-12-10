@@ -5,6 +5,7 @@ import type { RawAccess } from "rivetkit/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRivetQueueActor } from "../src/rivet-queue-runtime.js";
 import { readRivetQueueStream } from "../src/rivet-queue-stream.js";
+import { installBlockedMonotonicClock } from "./blocked-monotonic-clock.js";
 
 afterEach(() => vi.useRealTimers());
 
@@ -866,12 +867,16 @@ describe("bounded queue actor authority", () => {
 	it.each([true, false])(
 		"checks monotonic elapsed time after a blocking policy result %s",
 		async (decision) => {
+			const advanceClock = installBlockedMonotonicClock();
+			const { createRivetQueueActor } = await import(
+				"../src/rivet-queue-runtime.js"
+			);
 			const f = fixture();
 			const binding = createRivetQueueActor({
 				actorName: "jobs",
 				now: () => 1000,
 				authorize() {
-					Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_050);
+					advanceClock(10_050);
 					return decision;
 				},
 			});
@@ -879,6 +884,5 @@ describe("bounded queue actor authority", () => {
 			expect(f.commits()).toBe(0);
 			expect(f.queries()).toBe(0);
 		},
-		15_000,
 	);
 });

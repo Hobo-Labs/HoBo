@@ -55,8 +55,8 @@ describe("kafka live transport path", () => {
 		expect(again).toHaveLength(0);
 
 		const types = bus.events().map((e) => e.type);
-		expect(types).toContain("messaging.published");
-		expect(types).toContain("messaging.acked");
+		expect(types).toContain("messaging.Published");
+		expect(types).toContain("messaging.Acknowledged");
 	});
 
 	it("waits for broker acknowledgement and exposes an uncertain failure", async () => {
@@ -90,9 +90,9 @@ describe("kafka live transport path", () => {
 		);
 		const pending = bus.ack(message.messageId, message.leaseId);
 		expect(pending).toBeInstanceOf(Promise);
-		expect(bus.events().some((event) => event.type === "messaging.acked")).toBe(
-			false,
-		);
+		expect(
+			bus.events().some((event) => event.type === "messaging.Acknowledged"),
+		).toBe(false);
 		releaseCommit();
 		await expect(pending).rejects.toMatchObject({
 			code: "MESSAGING_SETTLEMENT_UNKNOWN",

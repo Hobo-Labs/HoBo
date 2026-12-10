@@ -16,6 +16,7 @@ import {
 	isRivetQueueBinding,
 } from "../src/rivet-queue-runtime.js";
 import { readRivetQueueStream } from "../src/rivet-queue-stream.js";
+import { installBlockedMonotonicClock } from "./blocked-monotonic-clock.js";
 
 const queueAuthority = {
 	scope: {
@@ -1551,11 +1552,13 @@ it("uses native stream and typed-array accessors even if later overrides are ins
 });
 
 it("checks monotonic elapsed time after a blocking dispatch verifier before sending", async () => {
+	const advanceClock = installBlockedMonotonicClock();
+	const { createRivetAsyncQueueClient } = await import("../src/rivet-queue.js");
 	let calls = 0;
 	const client = createRivetAsyncQueueClient({
 		...queueAuthority,
 		verifyDispatch() {
-			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_050);
+			advanceClock(10_050);
 			return true;
 		},
 		fetch: async () => {
@@ -1567,9 +1570,11 @@ it("checks monotonic elapsed time after a blocking dispatch verifier before send
 		code: "outcome-unknown",
 	});
 	expect(calls).toBe(0);
-}, 15_000);
+});
 
 it("does not invoke the response verifier after a blocking stream verifier exceeds the deadline", async () => {
+	const advanceClock = installBlockedMonotonicClock();
+	const { createRivetAsyncQueueClient } = await import("../src/rivet-queue.js");
 	let after = 0;
 	let pulls = 0;
 	const client = createRivetAsyncQueueClient({
@@ -1579,7 +1584,7 @@ it("does not invoke the response verifier after a blocking stream verifier excee
 			return true;
 		},
 		verifyResponseBounds() {
-			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_050);
+			advanceClock(10_050);
 			return true;
 		},
 		fetch: async () =>
@@ -1601,7 +1606,7 @@ it("does not invoke the response verifier after a blocking stream verifier excee
 	});
 	expect(after).toBe(0);
 	expect(pulls).toBe(0);
-}, 15_000);
+});
 
 /* oxlint-enable anti-slop/no-object-parameters */
 

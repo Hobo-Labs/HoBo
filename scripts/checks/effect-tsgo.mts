@@ -209,7 +209,7 @@ export function readChangedFiles(
 function effectTsgoBin(rootDir: string): string {
 	const binName =
 		process.platform === "win32" ? "effect-tsgo.cmd" : "effect-tsgo";
-	return join(rootDir, "node_modules", ".bin", binName);
+	return join(rootDir, "tools", "effect-tsgo", "node_modules", ".bin", binName);
 }
 
 function buildWorkspaceDepsForTargets(

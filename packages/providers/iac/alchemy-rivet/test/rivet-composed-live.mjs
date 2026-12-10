@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -17,12 +17,12 @@ import {
 import { createRivetDocumentClient } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { createClient } from "rivetkit/client";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
+import { buildComposedPool } from "./rivet-composed-bundle.mts";
 import { testStateOwnership } from "./route-fixture.ts";
 
 const require = createRequire(import.meta.url);
@@ -42,7 +42,7 @@ const [enginePort, peerPort, metricsPort] = ports.map(([port]) => port);
 for (const [, server] of ports)
 	await new Promise((resolve) => server.close(resolve));
 
-process.env.HOBO_TEST_TOPIC_EXPIRY = String(Date.now() + 120_000);
+process.env.HOBO_TEST_TOPIC_EXPIRY = String(Date.now() + 240_000);
 const {
 	application,
 	composition,
@@ -218,12 +218,29 @@ try {
 		"../../../../runtime/core/dist/bindle-async-component.js",
 		"../../../../runtime/core/dist/bindle-kv-grants.js",
 		"../../../../runtime/core/dist/bindle-kv-host.js",
+		"../../../../runtime/core/dist/bindle-storage-component.js",
+		"../../../../runtime/core/dist/durable-messaging-host.js",
 		"../../../../runtime/core/dist/bindle-resource-grants.js",
 		"../src/rivet-kv.ts",
 		"../src/rivet-kv-runtime.ts",
 		"../src/rivet-kv-protocol.ts",
 		"../src/rivet-kv-boundary.ts",
 	].map((path) => fileURLToPath(new URL(path, import.meta.url)));
+	if (process.env.HOBO_TEST_COMPONENT_DIR) {
+		const collect = (directory) => {
+			const entries = readdirSync(directory, { withFileTypes: true });
+			entries.sort((left, right) =>
+				left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+			);
+			for (const entry of entries) {
+				const path = join(directory, entry.name);
+				if (entry.isDirectory()) collect(path);
+				else if (entry.isFile()) documentSources.push(path);
+				else throw new Error("component contains an unsupported entry");
+			}
+		};
+		collect(process.env.HOBO_TEST_COMPONENT_DIR);
+	}
 	for (const path of [
 		"../../../../data/core/dist/",
 		"../../../../data/sqlite/dist/",
@@ -401,31 +418,12 @@ try {
 	if (plan.changes !== 1 || poolMain !== main)
 		throw new Error("Alchemy selected the wrong pool main");
 
-	const bundleDirectory = join(process.cwd(), "pool");
-	await mkdir(bundleDirectory);
-	await symlink(
-		fileURLToPath(new URL("../node_modules", import.meta.url)),
-		join(bundleDirectory, "node_modules"),
-		process.platform === "win32" ? "junction" : "dir",
-	);
-	const bundle = (input, entryFileNames) =>
-		Effect.runPromise(
-			Bundle.build(
-				{
-					input,
-					platform: "node",
-					external: ["rivetkit", /^rivetkit\//, /^@rivetkit\/(?!effect(\/|$))/],
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: bundleDirectory,
-					format: "esm",
-					entryFileNames,
-					codeSplitting: false,
-				},
-			),
-		);
+	let executable = process.env.HOBO_TEST_COMPOSED_POOL;
+	if (!executable) {
+		const directory = join(process.cwd(), "pool");
+		await mkdir(directory);
+		executable = await buildComposedPool(directory);
+	}
 	const runnerEnv = {
 		PATH: process.env.PATH,
 		NODE_ENV: "test",
@@ -438,12 +436,18 @@ try {
 		HOBO_TEST_KV: process.env.HOBO_TEST_KV,
 		HOBO_TEST_BUCKET: process.env.HOBO_TEST_BUCKET,
 		HOBO_TEST_DATA: process.env.HOBO_TEST_DATA,
+		HOBO_TEST_COMPONENT_DIR: process.env.HOBO_TEST_COMPONENT_DIR,
+		HOBO_TEST_COMPONENT_DIGEST: process.env.HOBO_TEST_COMPONENT_DIGEST,
+		TMPDIR: process.env.TMPDIR,
 	};
-	await bundle(poolMain, "node.mjs");
-	runner = spawn(process.execPath, [join(bundleDirectory, "node.mjs")], {
-		env: runnerEnv,
-		stdio: ["ignore", "pipe", "pipe"],
-	});
+	runner = spawn(
+		process.execPath,
+		["--experimental-wasm-stack-switching", executable],
+		{
+			env: runnerEnv,
+			stdio: ["ignore", "pipe", "pipe"],
+		},
+	);
 	runnerDone = once(runner, "exit");
 	let announceReady;
 	const readySignal = new Promise((resolve) => {
@@ -522,6 +526,10 @@ try {
 			(process.env.HOBO_TEST_KV === "yes" ? "hello" : "not-configured") ||
 		first.bucketValue !==
 			(process.env.HOBO_TEST_BUCKET === "yes" ? "picture" : "not-configured") ||
+		first.componentValue !==
+			(process.env.HOBO_TEST_COMPONENT_DIR
+				? "ok:ok:7:4:available:available:committed:committed"
+				: "not-configured") ||
 		first.messageId !==
 			(process.env.HOBO_TEST_TOPIC === "yes" ? "order-1" : null) ||
 		JSON.stringify(second) !== JSON.stringify(first)

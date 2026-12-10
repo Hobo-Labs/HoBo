@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -14,6 +20,29 @@ import {
 import { LINT_SEED_REF, seedLintCache } from "../lib/lint-seed.mts";
 
 const scratch: string[] = [];
+
+it("limits cache publishing credentials to trusted main pushes", () => {
+	const workflow = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+	const validation = workflow
+		.split("  validate:\n")[1]
+		?.split("  relay-lint-cache-seed:\n")[0];
+	const relay = workflow
+		.split("  relay-lint-cache-seed:\n")[1]
+		?.split("  lint-cache-seed:\n")[0];
+	const publisher = workflow
+		.split("  lint-cache-seed:\n")[1]
+		?.split("  relay-validation-probe:\n")[0];
+	assert.ok(validation && relay && publisher);
+	assert.match(validation, /contents: read/u);
+	assert.doesNotMatch(validation, /contents: write/u);
+	assert.match(
+		relay,
+		/github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/u,
+	);
+	assert.match(publisher, /needs\.relay-lint-cache-seed\.result == 'success'/u);
+	assert.match(publisher, /contents: write/u);
+});
+
 after(() => {
 	for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
 });

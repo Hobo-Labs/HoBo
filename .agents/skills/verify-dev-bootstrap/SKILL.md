@@ -23,10 +23,10 @@ From the repository root with workspace dependencies installed:
 
 ```sh
 bash scripts/checks/state-machine.sh .agents/skills/verify-dev-bootstrap
-python3 .agents/skills/verify-dev-bootstrap/mutations/full.py
+node .agents/skills/verify-dev-bootstrap/mutations/full.mts
 ```
 
-The first command runs the real-code tests, generated cases, tla-next (through `scripts/lib/model-check.mts`, with no JVM), and Z3 4.15.4. The second runs the full skill against five broken scratch implementations and then reruns the restored skill. The runner uses `BUDGET_Z3_PYTHONPATH` if set; otherwise it installs Z3 in a temporary directory. Python, Node with the workspace's `tsx` and `@hobo/runtime-core` fast-check dependency are required. Read the TLC result with `/statechart` and the view in `models/`.
+The first command runs the real-code tests, generated cases, the pinned TLA+ checker, and Z3 4.15.4. The second runs the full skill against five broken scratch implementations and then reruns the restored skill. The runner uses `HOBO_Z3` when set and otherwise uses the mise-pinned `z3`. Node with the workspace's `tsx` and `@hobo/runtime-core` fast-check dependency, `curl`, and `sha256sum` are required. Read the TLC result with `/statechart` and the view in `models/`.
 
 ## Scope and evidence
 

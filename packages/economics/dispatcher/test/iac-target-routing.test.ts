@@ -563,6 +563,7 @@ describe("budget-aware target execution", () => {
 					targetId: "expensive",
 					run: async (id, expected) => {
 						calls.push(`${id}/expensive`);
+						expect(expected).toMatchObject({ kind: "priced" });
 						return {
 							outputs: {},
 							admission: { ...decision("expensive", "admitted"), ...expected },

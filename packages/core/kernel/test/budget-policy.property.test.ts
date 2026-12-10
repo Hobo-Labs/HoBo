@@ -217,12 +217,9 @@ describe("shared budget-policy properties", () => {
 	});
 
 	it("rejects non-array constraints instead of silently dropping them", () => {
-		fc.assert(
-			fc.property(fc.constantFrom(null, false, 0, "", {}), (constraints) => {
-				expect(() => policy(100, { constraints })).toThrow();
-			}),
-			CHECK,
-		);
+		for (const constraints of [null, false, 0, "", {}]) {
+			expect(() => policy(100, { constraints })).toThrow();
+		}
 	});
 
 	it("refuses malformed measurement collections and records", () => {

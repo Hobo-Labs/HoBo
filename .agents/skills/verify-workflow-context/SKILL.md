@@ -13,8 +13,8 @@ description: Verify recorded resume context and captured workflow definition bin
 
 ## Covered code and checks
 
-- `packages/runtime/core/src/workflow-value.ts` parses the recorded `run.Started` fact and requires its input, name and seed. `workflow.ts` compares the recorded input and name before execution or terminal reuse and captures workflow names, callbacks, tools and capabilities before asynchronous journal work. New workflow names, run IDs and engine or replay seeds are `WorkflowName`, `WorkflowRunId` and `WorkflowSeed` brands from `workflow-identity.ts`, so an empty or non-string one does not compile. `replay/replayer.ts` uses the same parser and invokes captured callbacks without reading their mutable `call` properties.
-- `packages/runtime/core/test/authoring/workflow-context-validation.test.ts` checks missing fields with and without a terminal outcome, malformed recorded names and seeds, an uncallable definition, definition and tool changes while storage waits, replay adapter capture and changed callback `call` properties. Seed 614617 generates 50 invalid context and terminal combinations.
+- `packages/runtime/core/src/workflow-value.ts` parses the recorded `run.Started` fact and requires its input, name and seed. `workflow.ts` compares the recorded input and name before execution or terminal reuse and captures workflow names, callbacks, tools and capabilities before asynchronous journal work. `replay/replayer.ts` uses the same parser, validates supplied replay seeds and invokes captured callbacks without reading their mutable `call` properties.
+- `packages/runtime/core/test/authoring/workflow-context-validation.test.ts` checks missing fields with and without a terminal outcome, malformed recorded names and seeds, invalid new names and seeds, definition and tool changes while storage waits, replay adapter capture and changed callback `call` properties. Seed 614617 generates 50 invalid context and terminal combinations.
 - The broader [workflow replay skill](../verify-workflow-replay/SKILL.md) checks journal recovery, input snapshots, commands, timers and local execution fencing.
 
 - The related [stream identity skill](../verify-replay-stream-identity/SKILL.md) checks primitive identities and binds captured journal events to their requested stream.
@@ -27,10 +27,10 @@ From the repository root with dependencies installed, run:
 bash scripts/checks/state-machine.sh .agents/skills/verify-workflow-context
 ```
 
-The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM, and uses Z3 4.15.4. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline runs. Python, Node and the repository dependencies are required. This separate command checks thirteen deliberately broken scratch implementations with the full skill, then reruns the restored code:
+The runner runs the TLA+ models with the pinned checker and uses Z3 4.15.4. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs. Node and the repository dependencies are required. This separate command checks thirteen deliberately broken scratch implementations with the full skill, then reruns the restored code:
 
 ```sh
-python3 .agents/skills/verify-workflow-context/mutations/full.py
+node .agents/skills/verify-workflow-context/mutations/full.mts
 ```
 
 ## Model and evidence
