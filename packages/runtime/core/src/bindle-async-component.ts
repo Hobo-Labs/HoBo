@@ -69,6 +69,9 @@ export function revokeAsyncComponentHost(host: object): void {
 	if (!revocation) throw new TypeError("async_component.invalid_host");
 	revocation.revoked = true;
 }
+export function isAsyncComponentHostRevoked(host: object): boolean {
+	return hostRevocations.get(host)?.revoked !== false;
+}
 export interface AsyncComponentBinding {
 	readonly host: object;
 	readonly interfaceName: string;

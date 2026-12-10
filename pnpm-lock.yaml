@@ -5163,13 +5163,13 @@ importers:
 
   packages/runtime/componentize:
     dependencies:
+      '@bytecodealliance/componentize-js':
+        specifier: 0.23.0
+        version: 0.23.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
     devDependencies:
-      '@bytecodealliance/componentize-js':
-        specifier: 0.23.0
-        version: 0.23.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
       '@types/node':
         specifier: 24.13.2
         version: 24.13.2

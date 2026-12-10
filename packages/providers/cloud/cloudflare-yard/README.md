@@ -155,6 +155,10 @@ dependencies. Supply `createCloudflareD1QueueWorkerHost`,
 `createCloudflareD1TopicWorkerHost`, or `createCloudflareD1DocumentWorkerHost`
 to `bindleCloudflareWorker`; application code accesses them with
 `cloudflareBindings(context).queue(name)`, `.topic(name)`, or `.data(name)`.
+For an asynchronous component, `.topicWit(name)` exposes the scoped topic bus
+host for `instantiateDurableMessagingAsync` from
+`@hobo/runtime-core/durable-messaging-host`. Its operations remain limited to
+the application's declared topic grants and expire with the request.
 The document binding must be initialized before use, and dataset schemas are
 provisioned separately. The host verifies physical database identity and grants;
 request scopes are revoked when the handler settles. Shared capacity remains
