@@ -12,22 +12,19 @@ This package owns the Cloudflare Alchemy mappers and Worker runtime that HoBo Ya
 
 Cloudflare mappings use `@alchemy.run/cloudflare` beta.87, a dependency of this package.
 
-The Cloudflare worker runtime binds a module-exported HoBo HTTP entrypoint to
-declared Worker service dependencies. HoBo bucket, WASI KV and queue runtime
-contracts, topics, and enabled session replay are not yet supported; the adapter
-refuses those uses. An explicitly opted-in [eventual JavaScript KV subset](CLOUDFLARE-KV.md)
-uses a private, permission-enforcing Worker and is not full KV profile support.
-The optional KV guide describes host grant and namespace fencing requirements;
-the Worker module and the mapped Bindle must use matching binding epochs.
-The opt-in adapter also exposes asynchronous HoBo key-value component hosts
-through `cloudflareBindings(context).kvWit(name)`; it preserves denied and
-unknown outcomes and retains Workers KV's eventual consistency.
-The opt-in [bounded R2 object subset](CLOUDFLARE-R2.md) similarly binds
-JavaScript Worker applications through a private proxy. It does not claim the
-complete HoBo blobstore or blob-events interfaces.
-`cloudflareBindleMappers` can provision native R2, KV and queue infrastructure;
-it rejects their HoBo runtime operations until blob metadata and events, WASI KV
-semantics, and queue deduplication and leases are implemented.
+The Cloudflare Worker runtime binds a module-exported HoBo HTTP entrypoint to
+its declared service dependencies. The default KV, R2 and queue mappings
+provision infrastructure only. Opt-in adapters bind bounded KV and R2 subsets,
+and D1-backed queues, topic buses and documents can be bound with an explicit
+Worker host as described below. Enabled session replay remains unsupported.
+
+The [eventual KV subset](CLOUDFLARE-KV.md) and [bounded R2 object subset](CLOUDFLARE-R2.md)
+use private, permission-enforcing Workers. They do not claim the complete HoBo
+KV or blobstore profiles. Their asynchronous component hosts require a separately
+verified component runtime and operation scopes. The host must fence the grant
+and resource identities; the Worker module and mapped Bindle must use matching
+binding epochs. Native Cloudflare Queues do not implement the deduplication and
+lease semantics of HoBo's durable queue.
 It also rejects `continuity` annotations on these resources: provisioning the
 native component alone does not establish failover, backup or spending guarantees.
 `describeCloudflarePrimitiveSupport` reports partial or unsupported coverage
@@ -158,6 +155,10 @@ dependencies. Supply `createCloudflareD1QueueWorkerHost`,
 `createCloudflareD1TopicWorkerHost`, or `createCloudflareD1DocumentWorkerHost`
 to `bindleCloudflareWorker`; application code accesses them with
 `cloudflareBindings(context).queue(name)`, `.topic(name)`, or `.data(name)`.
+For an asynchronous component, `.topicWit(name)` exposes the scoped topic bus
+host for `instantiateDurableMessagingAsync` from
+`@hobo/runtime-core/durable-messaging-host`. Its operations remain limited to
+the application's declared topic grants and expire with the request.
 The document binding must be initialized before use, and dataset schemas are
 provisioned separately. The host verifies physical database identity and grants;
 request scopes are revoked when the handler settles. Shared capacity remains
@@ -170,4 +171,4 @@ The sharded pricing CI lane runs the D1 queue, document, topic partition, schedu
 
 The container emulator test uses a test-only Durable Object host to start the mapped image and route its mapped private ports through workerd. It requires Docker and a host kernel supporting the Cloudflare proxy container's network rules; this fixture does not implement production application binding.
 
-The bounded `CloudflareContainerPorts` model checks that a mapping preserves two named endpoints and rejects empty, public, or duplicate port selections; it is an abstraction, not a proof of Cloudflare or the implementation.
+The bounded `ContainerPorts` model checks that a mapping preserves two named endpoints and rejects empty, public, or duplicate port selections; it is an abstraction, not a proof of Cloudflare or the implementation.

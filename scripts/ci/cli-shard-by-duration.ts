@@ -35,7 +35,9 @@ export function partitionByDuration<T>(
 	return shards.map((shard) => shard.items);
 }
 
-export class DurationBasedCliSequencer extends BaseSequencer {
+export class DurationBasedSequencer extends BaseSequencer {
+	protected seconds: Readonly<Record<string, number>> = seconds;
+
 	override async shard(
 		files: TestSpecification[],
 	): Promise<TestSpecification[]> {
@@ -48,7 +50,7 @@ export class DurationBasedCliSequencer extends BaseSequencer {
 			files,
 			shard.count,
 			(file) => `${path(file)}\0${file.project.name}\0${file.pool}`,
-			(file) => seconds[path(file)] ?? 0.2,
+			(file) => this.seconds[path(file)] ?? 0.2,
 		);
 		return parts[shard.index - 1] ?? [];
 	}

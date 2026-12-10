@@ -47,25 +47,38 @@ function container(input: AlchemyPrimitiveInput<unknown, unknown>) {
 		data.endpoints === null ||
 		Array.isArray(data.endpoints)
 	)
-		return invalid("one internal container endpoint is required");
-	const endpoints = Object.values(data.endpoints);
-	if (
-		endpoints.length !== 1 ||
-		typeof endpoints[0] !== "object" ||
-		endpoints[0] === null ||
-		Array.isArray(endpoints[0])
-	)
-		return invalid("one internal container endpoint is required");
-	const endpoint = endpoints[0] as Record<string, unknown>;
-	if (
-		Object.keys(endpoint).some((key) => key !== "port" && key !== "external") ||
-		(endpoint.external !== undefined && endpoint.external !== false) ||
-		typeof endpoint.port !== "number" ||
-		!Number.isInteger(endpoint.port) ||
-		endpoint.port < 1 ||
-		endpoint.port > 65535
-	)
-		return invalid("only a bounded internal TCP endpoint is supported");
+		return invalid("bounded internal container endpoints are required");
+	const endpoints = Object.entries(data.endpoints);
+	if (endpoints.length < 1 || endpoints.length > 16)
+		return invalid("one to sixteen internal container endpoints are required");
+	const ports: { name: string; port: number }[] = [];
+	for (const [endpointName, endpointValue] of endpoints) {
+		if (
+			!/^[a-z][a-z0-9-]{0,62}$/u.test(endpointName) ||
+			typeof endpointValue !== "object" ||
+			endpointValue === null ||
+			Array.isArray(endpointValue)
+		)
+			return invalid("invalid container endpoint");
+		const endpoint = endpointValue as Record<string, unknown>;
+		if (
+			Object.keys(endpoint).some(
+				(key) => key !== "port" && key !== "external",
+			) ||
+			(endpoint.external !== undefined && endpoint.external !== false) ||
+			typeof endpoint.port !== "number" ||
+			!Number.isInteger(endpoint.port) ||
+			endpoint.port < 1 ||
+			endpoint.port > 65535
+		)
+			return invalid("only bounded internal TCP endpoints are supported");
+		if (ports.some((port) => port.port === endpoint.port))
+			return invalid("container endpoint ports must be distinct");
+		ports.push({ name: endpointName, port: endpoint.port });
+	}
+	ports.sort((left, right) =>
+		left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+	);
 	const env = data.env;
 	if (
 		env !== undefined &&
@@ -87,7 +100,7 @@ function container(input: AlchemyPrimitiveInput<unknown, unknown>) {
 		return invalid("container environment exceeds supported bounds");
 	return {
 		image: data.image,
-		port: endpoint.port,
+		ports,
 		environment: entries.map(([name, value]) => ({
 			name,
 			value: value as string,
@@ -160,7 +173,7 @@ export function awsFargateContainerMappers<Entrypoint, Requirements>(
 		annotations: ["hobo:dependency"],
 		bindsEntrypoint: false,
 		limitations: [
-			"One internal TCP port and an immutable image; application bindings, service discovery, and public ingress are not implemented.",
+			"Up to sixteen named internal TCP ports and an immutable image; application bindings, service discovery, and public ingress are not implemented.",
 			"The host supplies network resources and the execution role. Pricing must cover Fargate, networking, image retrieval, and any external resources.",
 		],
 		validate: (input) => {
@@ -181,7 +194,11 @@ export function awsFargateContainerMappers<Entrypoint, Requirements>(
 							name: "app",
 							image: config.image,
 							essential: true,
-							portMappings: [{ containerPort: config.port, protocol: "tcp" }],
+							portMappings: config.ports.map(({ name, port }) => ({
+								name,
+								containerPort: port,
+								protocol: "tcp" as const,
+							})),
 							environment: config.environment,
 						},
 					],
