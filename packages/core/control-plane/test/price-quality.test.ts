@@ -102,6 +102,31 @@ describe("classifyPriceQuality", () => {
 		).toBe("unpriced");
 	});
 
+	it.each([
+		"unknown",
+		" UNKNOWN ",
+		"\tUnKnOwN\n",
+	])("treats the unit %j as unavailable regardless of zero evidence", (unit) => {
+		for (const cost of [
+			{ marginalPrice: "1", pricingStatus: "estimate" as const },
+			{ marginalPrice: "0", pricingStatus: "verified-zero" as const },
+		])
+			expect(classifyPriceQuality({ sku: "s", unit, ...cost })).toBe(
+				"unpriced",
+			);
+	});
+
+	it("rejects oversized units even when pricing is explicitly unknown", () => {
+		expect(
+			classifyPriceQuality({
+				sku: "s",
+				unit: "x".repeat(129),
+				marginalPrice: "",
+				pricingStatus: "unknown",
+			}),
+		).toBe("unparseable");
+	});
+
 	it("treats a missing SKU as unavailable", () => {
 		expect(
 			classifyPriceQuality({

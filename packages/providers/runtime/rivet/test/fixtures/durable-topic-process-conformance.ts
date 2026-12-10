@@ -14,7 +14,9 @@ import { createRivetDurableTopicMetadataGrant } from "../../src/durable-topic-cl
 import { signFixtureClaim } from "./durable-topic-bus-conformance.js";
 import type { RivetMessagingConformanceHost } from "./durable-topic-conformance.js";
 
-const loader = createRequire(import.meta.url).resolve("tsx");
+const loader = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 const workerFile = fileURLToPath(
 	new URL("./durable-topic-bus-process.mjs", import.meta.url),
 );
@@ -52,7 +54,7 @@ async function startWorker(
 	afterReady?: (pid: number) => Promise<void>,
 ): Promise<Worker> {
 	const child = fork(workerFile, [directory, String(clock)], {
-		execArgv: ["--import", loader],
+		execArgv: ["--experimental-transform-types", "--import", loader],
 		stdio: ["ignore", "pipe", "pipe", "ipc"],
 	});
 	const pending = new Map<number, Pending>();

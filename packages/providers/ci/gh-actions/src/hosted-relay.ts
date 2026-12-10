@@ -17,6 +17,7 @@ import {
 import {
 	ciQueueDeadlineOpen,
 	compareCiUsageInstants,
+	type LeaseProgress,
 } from "@hobo/ci-core/store";
 import {
 	addFinancialMilliseconds,
@@ -171,11 +172,18 @@ export interface HostedRelayStore {
 	transition(
 		id: string,
 		expected: readonly string[],
-		update: (lease: Lease) => void,
+		update: (lease: LeaseProgress) => void,
 		event: string,
 		at: string,
 		expectedRevision?: number,
 	): Promise<Lease | undefined>;
+	repinRun(
+		id: string,
+		fromRunId: number,
+		toRunId: number,
+		at: string,
+		expectedRevision?: number,
+	): Promise<Lease>;
 	cancelAndRequeue(id: string, job: Job, at: string): Promise<void>;
 	withdrawQueuedJob?(
 		job: Job,

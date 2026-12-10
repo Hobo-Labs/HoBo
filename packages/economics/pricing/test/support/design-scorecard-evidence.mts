@@ -48,7 +48,7 @@ function packageRunsVitest(manifestPath: string): boolean {
 	return (
 		test !== undefined &&
 		ts.isStringLiteralLike(test) &&
-		test.text === "vitest run"
+		/^vitest run(?: --config [\w./-]+)?$/u.test(test.text)
 	);
 }
 
