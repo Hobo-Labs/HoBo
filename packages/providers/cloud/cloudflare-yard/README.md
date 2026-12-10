@@ -125,6 +125,17 @@ tests cover the document contract, batch rollback, lost responses and
 initialization. The bounded initialization, batch and verifier models assume D1
 batch atomicity and do not prove the behavior of Cloudflare's service.
 
+`cloudflareStaticScheduleMapper` from `@hobo/yard-cloudflare/static-schedule`
+maps a static schedule to an Alchemy Worker cron. The schedule declares a
+cadence and depends on exactly one HTTP Worker. Supply the scheduled module
+path, a source fence and a synchronous target verifier. Alchemy binds the
+selected Worker as `HOBO_SCHEDULE_TARGET` for the scheduled module. The host
+must attest and fence the module and target through deployment and handle
+repeated or missed events. Cron uses UTC, with numeric, wildcard or step values
+for minute, hour and month and wildcard day and weekday fields. Dynamic
+registration and the scheduler runtime port remain unsupported. A
+supplied pricing model must cover both Workers and scheduled invocations.
+
 For a shared durable topic bus, `withCloudflareD1TopicBus` and
 `cloudflareD1TopicBusMapper` from `@hobo/yard-cloudflare/d1-topic-bus` select two
 or more declared topics and map them to one Alchemy D1 database.
@@ -142,4 +153,4 @@ abstractions; they do not prove the behavior of Cloudflare's production service.
 For multiple independent buses, `withCloudflareD1TopicBuses` accepts disjoint
 topic groups; each group maps to its own database and must be priced separately.
 
-The sharded pricing CI lane runs the D1 queue, document, and topic partition models and their mutation checks.
+The sharded pricing CI lane runs the D1 queue, document, topic partition, and schedule models and their mutation checks.
