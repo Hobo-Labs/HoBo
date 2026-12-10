@@ -136,11 +136,13 @@ The required-check reporter starts all five requests concurrently and waits
 for every response. A failed request fails the reporter, even if validation
 passed. Failed validation publishes failure for every required name.
 
-The release-contract lane selects affected images and prepares its host once.
-The SDK, CLI and MCP live checks share one candidate chain, including when
-a caller explicitly partitions the lane. Each selected image gets its own live
-contract. An MCP-only change builds its CLI prerequisite from the current checkout.
-The lane cleans up the candidates it owns on exit.
+Integration runs changed shell lint and scoped npm staging in `release-contract`.
+The scripts lane checks the OCI manifest, Dockerfiles and image defaults. During
+promotion the release matrix, CLI and MCP jobs inspect the actual image at the
+release revision before exporting its layout. Publication requires all three
+producers to succeed. Manual lane `release-oci-live` exercises the whole image
+chain locally on a runner. The pricing train builds, packs and consumer-installs
+the tarball before publication. Select `pricing-release` for a packaging rehearsal.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
@@ -401,11 +403,7 @@ and structured GitHub Pages refusal detail on `::error::` lines instead of
 `blocked (none)`. The `Record and promote the Pages candidate` step of `release-hobo.yml`,
 and the stable job's `Promote the Pages stable channel` step, pass
 `GITHUB_TOKEN: ${{ github.token }}` so Pages realize uses the job-scoped
-token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
-packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
-`scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts can load release diagnostics from the compiled `@hobo/cd-release` package
-and compare the broker and core delivery policies using the built broker package.
+token with `contents: write`, not `secrets.GITHUB_TOKEN`.
 The
 main-gate **Verify agent plugin attestation** step passes the job
 `GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
@@ -450,8 +448,8 @@ and passes `station.wit` inline as `witWorld` to `componentize-js` before compon
 logs `componentize-js` / `preview2-shim` resolution, `TMPDIR`, `/tmp` mount metadata, runner identity,
 and container hints on the release path. Host `readFile` on sandbox `station.wit` passing while
 componentize fails indicates a **host vs WASI/preview2-shim view mismatch** (not only sparse checkout:
-#2995–#2997 still materialize and byte-compare before componentize). PR job
-`release-pages-browser-wit-smoke` on the **`hobo`** runner runs
+#2995–#2997 still materialize and byte-compare before componentize). Manual lane
+`release-pages-browser-wit-smoke` runs
 [`build-release-browser-wit-on-runner.mts`](../release/build-release-browser-wit-on-runner.mts) — the same
 `examples:runtime` script Pages publish runs (the site's `astro build` runs it from an
 `astro:build:start` hook, sharing the examples catalog with page generation), without pushing gh-pages.

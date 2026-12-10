@@ -1,0 +1,278 @@
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+import type { ScheduleOutcome } from "@hobo/core";
+import type { CronJobInfo, ScheduledFireInfo } from "rivetkit";
+import type { RawAccess } from "rivetkit/db";
+import { expect, it, vi } from "vitest";
+import {
+	createRivetSchedulerActor,
+	type RivetSchedulerContext,
+} from "../src/scheduler-actor.js";
+
+const digest = `sha256:${"a".repeat(64)}`;
+function fixture(
+	options: {
+		limit?: number;
+		maxInFlight?: number;
+		authorize?: () => boolean;
+	} = {},
+) {
+	const sqlite = new DatabaseSync(":memory:");
+	sqlite.exec(
+		"CREATE TABLE hobo_scheduler(id TEXT PRIMARY KEY, interval INTEGER NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL)",
+	);
+	let tail = Promise.resolve();
+	const execute = async (query: string, ...args: SQLInputValue[]) =>
+		sqlite.prepare(query).all(...args);
+	const raw = {
+		execute,
+		async transaction<T>(run: (tx: RawAccess) => Promise<T>) {
+			const previous = tail;
+			let release = () => {};
+			tail = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			await previous;
+			sqlite.exec("BEGIN IMMEDIATE");
+			try {
+				const value = await run(raw as RawAccess);
+				sqlite.exec("COMMIT");
+				return value;
+			} catch (error) {
+				sqlite.exec("ROLLBACK");
+				throw error;
+			} finally {
+				release();
+			}
+		},
+	} as RawAccess;
+	const jobs = new Map<string, CronJobInfo>();
+	const every = vi.fn(
+		async (request: {
+			name: string;
+			interval: number;
+			action: string;
+			args?: unknown[];
+			maxHistory?: number;
+		}) => {
+			jobs.set(request.name, {
+				kind: "every",
+				name: request.name,
+				action: request.action,
+				args: request.args ?? [],
+				interval: request.interval,
+				maxHistory: request.maxHistory ?? 100,
+				nextRunAt: 1_800_000_000_000,
+			});
+		},
+	);
+	const cron = {
+		every,
+		get: async (name: string) => jobs.get(name),
+	};
+	const onFire = vi.fn();
+	const actor = createRivetSchedulerActor({
+		actorName: "scheduler",
+		semanticDigest: digest,
+		maxSchedules: options.limit ?? 2,
+		maxInFlight: options.maxInFlight ?? 8,
+		authorize: options.authorize ?? (() => true),
+		verifyFire: () => true,
+		onFire,
+	});
+	const actions = actor.actor.config.actions as {
+		every(
+			context: RivetSchedulerContext,
+			input: { scheduleId: string; everyMs: number; startAtMs?: number },
+		): Promise<ScheduleOutcome>;
+		fire(
+			context: RivetSchedulerContext,
+			id: string,
+			digest: string,
+			fire: ScheduledFireInfo,
+		): Promise<void>;
+	};
+	const context = { name: "scheduler", key: ["tenant"], db: raw, cron };
+	return { sqlite, jobs, every, actions, context, onFire, binding: actor };
+}
+
+it("registers native intervals, deduplicates, and rejects conflicting or excessive requests", async () => {
+	const f = fixture({ limit: 1 });
+	try {
+		expect(
+			await f.actions.every(f.context, { scheduleId: "daily", everyMs: 5000 }),
+		).toMatchObject({
+			tag: "ok",
+			val: { scheduleId: "daily", everyMs: 5000, deduped: false },
+		});
+		expect(
+			await f.actions.every(f.context, { scheduleId: "daily", everyMs: 5000 }),
+		).toMatchObject({ tag: "ok", val: { deduped: true } });
+		expect(
+			await f.actions.every(f.context, { scheduleId: "daily", everyMs: 6000 }),
+		).toEqual({ tag: "denied", val: "conflict" });
+		expect(
+			await f.actions.every(f.context, { scheduleId: "other", everyMs: 5000 }),
+		).toEqual({ tag: "denied", val: "unavailable" });
+		expect(
+			await f.actions.every(f.context, { scheduleId: "short", everyMs: 4999 }),
+		).toEqual({ tag: "denied", val: "unsupported" });
+		expect(
+			await f.actions.every(f.context, {
+				scheduleId: "start",
+				everyMs: 5000,
+				startAtMs: 10,
+			}),
+		).toEqual({ tag: "denied", val: "unsupported" });
+		expect(f.every).toHaveBeenCalledTimes(1);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("binds scheduler limits into its semantic digest", () => {
+	const first = fixture({ limit: 1 });
+	const second = fixture({ limit: 2 });
+	try {
+		expect(first.binding.semanticDigest).not.toBe(
+			second.binding.semanticDigest,
+		);
+	} finally {
+		first.sqlite.close();
+		second.sqlite.close();
+	}
+});
+
+it("reconciles a lost response only if the native job is visible", async () => {
+	const f = fixture();
+	try {
+		const native = f.every.getMockImplementation();
+		if (!native) throw new Error("native scheduler unavailable");
+		f.every.mockImplementationOnce(async (input) => {
+			await native(input);
+			throw new Error("lost response");
+		});
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "unknown", val: "a" });
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "ok", val: { deduped: true } });
+		expect(f.every).toHaveBeenCalledTimes(1);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("does not retry a reservation whose dispatch outcome is uncertain", async () => {
+	const f = fixture();
+	try {
+		f.every.mockRejectedValueOnce(new Error("lost response"));
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "unknown", val: "a" });
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "unknown", val: "a" });
+		expect(f.every).toHaveBeenCalledTimes(1);
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("does not claim an existing native job that lacks its durable reservation", async () => {
+	const f = fixture();
+	try {
+		f.jobs.set("hobo:a", {
+			kind: "every",
+			name: "hobo:a",
+			interval: 5000,
+			action: "fire",
+			args: ["a", f.binding.semanticDigest],
+			maxHistory: 0,
+			nextRunAt: 1_800_000_000_000,
+		});
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "unknown", val: "a" });
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "unknown", val: "a" });
+		expect(f.every).not.toHaveBeenCalled();
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("does not report success after authority changes during native registration", async () => {
+	let allowed = true;
+	const f = fixture({ authorize: () => allowed });
+	try {
+		const native = f.every.getMockImplementation();
+		if (!native) throw new Error("native scheduler unavailable");
+		f.every.mockImplementationOnce(async (input) => {
+			await native(input);
+			allowed = false;
+		});
+		expect(
+			await f.actions.every(f.context, { scheduleId: "a", everyMs: 5000 }),
+		).toMatchObject({ tag: "unknown", val: "a" });
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("bounds concurrent registration work until the native call settles", async () => {
+	const f = fixture({ maxInFlight: 1 });
+	try {
+		let release = () => {};
+		let entered = () => {};
+		const started = new Promise<void>((resolve) => {
+			entered = resolve;
+		});
+		const pending = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const native = f.every.getMockImplementation();
+		if (!native) throw new Error("native scheduler unavailable");
+		f.every.mockImplementationOnce(async (input) => {
+			entered();
+			await pending;
+			await native(input);
+		});
+		const first = f.actions.every(f.context, {
+			scheduleId: "a",
+			everyMs: 5000,
+		});
+		await started;
+		expect(
+			await f.actions.every(f.context, { scheduleId: "b", everyMs: 5000 }),
+		).toEqual({ tag: "denied", val: "unavailable" });
+		release();
+		expect(await first).toMatchObject({ tag: "ok" });
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("delivers verified native timer events to application logic", async () => {
+	const f = fixture();
+	try {
+		const fire: ScheduledFireInfo = {
+			kind: "every",
+			id: "fire-1",
+			name: "hobo:a",
+			scheduledAt: 1000,
+			firedAt: 1001,
+		};
+		await f.actions.fire(f.context, "a", f.binding.semanticDigest, fire);
+		expect(f.onFire).toHaveBeenCalledWith(f.context, "a", fire);
+		await expect(
+			f.actions.fire(f.context, "a", f.binding.semanticDigest, {
+				...fire,
+				name: "hobo:other",
+			}),
+		).rejects.toThrow();
+	} finally {
+		f.sqlite.close();
+	}
+});

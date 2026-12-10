@@ -17,7 +17,7 @@ afterAll(async () => {
 	if (directory) await rm(directory, { recursive: true, force: true });
 });
 
-it.each([
+it.concurrent.each([
 	["web", "yes", "yes", "yes", "yes", "no"],
 	["web", "no", "yes", "yes", "yes", "no"],
 	["web", "yes", "no", "yes", "yes", "no"],
@@ -68,6 +68,9 @@ it.each([
 							PATH: process.env.PATH,
 							TMPDIR: process.env.TMPDIR,
 							NODE_ENV: "test",
+							TOKIO_WORKER_THREADS: "2",
+							UV_THREADPOOL_SIZE: "1",
+							NODE_OPTIONS: "--v8-pool-size=1",
 							HOBO_TEST_COMPOSED_POOL: executable,
 							HOBO_TEST_APP_KIND: kind,
 							HOBO_TEST_QUEUE: queue,

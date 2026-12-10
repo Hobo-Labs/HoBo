@@ -40,6 +40,17 @@ export interface CronSchedule {
 	readonly deduped: boolean;
 }
 
+export class ScheduleConflictError extends Error {
+	readonly code = "SCHEDULE_CONFLICT" as const;
+
+	constructor(scheduleId: ScheduleId) {
+		super(
+			`Schedule ${JSON.stringify(scheduleId)} already has a different specification`,
+		);
+		this.name = "ScheduleConflictError";
+	}
+}
+
 export interface FiredTimer {
 	readonly fireId: FireId;
 	readonly kind: "sleep" | "cron";

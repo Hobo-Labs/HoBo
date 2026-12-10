@@ -499,4 +499,6 @@ export function parseRemoteQueueLimits(value: unknown): DurableQueueLimits {
 		operationWindowMs: u64(fields.operationWindowMs, Number.MAX_SAFE_INTEGER),
 	});
 }
+
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply, anti-slop/no-unsafe-dictionary-type */
+import { Buffer } from "node:buffer";
