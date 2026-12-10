@@ -149,7 +149,11 @@ way against the merge-group base; with no base, or when the selection fails, all
 four shards run every test. The lane recomputes the list and
 passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
 `--files-from`. Subprocess-heavy scripts tests reuse Node's compiled bytecode
-within the shard. Coverage runs retain the caller's cache settings. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
+within the shard. An individual lane passes its `LANE_SHARD` and `LANE_SHARDS`
+as the same shard argument to import discovery and the test runner. When the
+runner batches scripts shards, it sets `SCRIPTS_SHARD_BATCH` and runs the
+selected list without an additional shard argument. Coverage runs retain the
+caller's cache settings. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
 in the affected scripts lane. The integration release contract also checks changed
 shell syntax and the scoped npm manifest. Docker runs when the release train
 builds the layouts it will publish. Each candidate must pass inspection before
