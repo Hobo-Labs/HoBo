@@ -36,6 +36,7 @@ const schedule = setTimeout;
 const cancel = clearTimeout;
 const startsWith = String.prototype.startsWith;
 const knownAliases = Object.freeze([
+	"hobo:feature-flag/evaluation",
 	"hobo:keyvalue/store",
 	"hobo:blobstore/store",
 	"hobo:queue/queue",
