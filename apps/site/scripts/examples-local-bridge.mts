@@ -366,7 +366,7 @@ async function deployCloudflare(waspAbsRoot: string): Promise<
 	{ ok: true; clientUrl: string; serverUrl: string } | { ok: false; error: string; remediation: string }
 > {
 	const waspOk = await commandAvailable("wasp");
-	const wranglerOk = await commandAvailable("wrangler");
+	const cfOk = await commandAvailable("cf");
 	if (!waspOk) {
 		return {
 			ok: false,
@@ -374,11 +374,11 @@ async function deployCloudflare(waspAbsRoot: string): Promise<
 			remediation: "Install Wasp, then retry Cloudflare deploy via the bridge",
 		};
 	}
-	if (!wranglerOk) {
+	if (!cfOk) {
 		return {
 			ok: false,
-			error: "wrangler CLI not found",
-			remediation: "Install Cloudflare wrangler (`npm i -g wrangler`) and `wrangler login`, then retry",
+			error: "cf CLI not found",
+			remediation: "Install the Cloudflare CLI (`npm i -g cf`) and run `cf auth login`, then retry",
 		};
 	}
 	const build = await run("wasp", ["build"], waspAbsRoot);
@@ -389,33 +389,14 @@ async function deployCloudflare(waspAbsRoot: string): Promise<
 			remediation: "Fix wasp build errors in examples/wasp-opensaas/app, then retry",
 		};
 	}
-	const webApp = path.join(waspAbsRoot, ".wasp/build/web-app");
-	const deploy = await run("wrangler", ["pages", "deploy", "build", "--project-name", "hobo-opensaas"], webApp);
+	const deploy = await run("cf", ["deploy", ".wasp/build/web-app/build"], waspAbsRoot);
 	if (deploy.code !== 0) {
-		const workers = await run("wrangler", ["deploy"], path.join(waspAbsRoot, ".wasp/build"));
-		if (workers.code !== 0) {
-			return {
-				ok: false,
-				error:
-					deploy.stderr.trim() ||
-					workers.stderr.trim() ||
-					"wrangler deploy failed",
-				remediation:
-					"Configure a Cloudflare Pages/Workers project and `wrangler login`, or set HOBO_OPENSAAS_CLOUDFLARE_CLIENT_URL after a manual deploy",
-			};
-		}
-		const url =
-			process.env.HOBO_OPENSAAS_CLOUDFLARE_CLIENT_URL ??
-			extractUrl(workers.stdout) ??
-			extractUrl(workers.stderr);
-		if (!url) {
-			return {
-				ok: false,
-				error: "wrangler deploy succeeded but no URL was parsed",
-				remediation: "Set HOBO_OPENSAAS_CLOUDFLARE_CLIENT_URL and retry",
-			};
-		}
-		return { ok: true, clientUrl: url, serverUrl: url };
+		return {
+			ok: false,
+			error: deploy.stderr.trim() || deploy.stdout.trim() || "cf deploy failed",
+			remediation:
+				"Run `cf auth login`, or set HOBO_OPENSAAS_CLOUDFLARE_CLIENT_URL after a manual deploy",
+		};
 	}
 	const url =
 		process.env.HOBO_OPENSAAS_CLOUDFLARE_CLIENT_URL ??
@@ -424,7 +405,7 @@ async function deployCloudflare(waspAbsRoot: string): Promise<
 	if (!url) {
 		return {
 			ok: false,
-			error: "wrangler pages deploy succeeded but no URL was parsed",
+			error: "cf deploy succeeded but no URL was parsed",
 			remediation: "Set HOBO_OPENSAAS_CLOUDFLARE_CLIENT_URL and retry",
 		};
 	}

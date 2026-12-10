@@ -18,6 +18,7 @@ import {
 	Credentials,
 	issuer,
 	publicDns,
+	publisher,
 	signedBundle,
 	verifierFor,
 } from "./harness.js";
@@ -36,7 +37,7 @@ async function refusalOf(
 
 describe("signed component bundles (verified via @hobo/registry)", () => {
 	it("verifies a correctly signed bundle and binds both digests", async () => {
-		const signer = issuer();
+		const signer = publisher();
 		const built = build(manifestJson(), "bundle-ok");
 		const verified = await verifyResolverComponentBundle(
 			await signedBundle(built, signer),
@@ -51,7 +52,7 @@ describe("signed component bundles (verified via @hobo/registry)", () => {
 		const built = build(manifestJson(), "bundle-unverified");
 		const error = await refusalOf(
 			verifyResolverComponentBundle(
-				await signedBundle(built, issuer()),
+				await signedBundle(built, publisher()),
 				undefined,
 			),
 		);
@@ -62,7 +63,7 @@ describe("signed component bundles (verified via @hobo/registry)", () => {
 		const built = build(manifestJson(), "bundle-foreign");
 		const error = await refusalOf(
 			verifyResolverComponentBundle(
-				await signedBundle(built, issuer()),
+				await signedBundle(built, publisher()),
 				verifierFor(issuer()),
 			),
 		);
@@ -70,7 +71,7 @@ describe("signed component bundles (verified via @hobo/registry)", () => {
 	});
 
 	it("refuses tampered bytes", async () => {
-		const signer = issuer();
+		const signer = publisher();
 		const built = build(manifestJson(), "bundle-bytes");
 		const bundle = await signedBundle(built, signer);
 		const wasm = Uint8Array.from(bundle.wasm);
@@ -82,7 +83,7 @@ describe("signed component bundles (verified via @hobo/registry)", () => {
 	});
 
 	it("refuses a widened allowlist that was not re-signed", async () => {
-		const signer = issuer();
+		const signer = publisher();
 		const built = build(manifestJson(), "bundle-widen");
 		const bundle = await signedBundle(built, signer);
 		const widened = build(
@@ -119,7 +120,7 @@ describe("signed component bundles (verified via @hobo/registry)", () => {
 	});
 
 	it("refuses bytes that are not wasm", async () => {
-		const signer = issuer();
+		const signer = publisher();
 		const built = build(manifestJson(), "bundle-magic");
 		const bundle = await signedBundle(built, signer);
 		const error = await refusalOf(
@@ -132,7 +133,7 @@ describe("signed component bundles (verified via @hobo/registry)", () => {
 	});
 
 	it("refuses to instantiate bytes no engine can run, and a mode the manifest does not allow", async () => {
-		const signer = issuer();
+		const signer = publisher();
 		const built = build(manifestJson(), "bundle-engine");
 		const verified = await verifyResolverComponentBundle(
 			await signedBundle(built, signer),
@@ -185,7 +186,7 @@ describe("signed component bundles (verified via @hobo/registry)", () => {
 	});
 
 	it("attestation helper signs the registry digest", async () => {
-		const token = await attest(issuer(), `sha256:${"0".repeat(64)}`);
+		const token = await attest(publisher(), `sha256:${"0".repeat(64)}`);
 		expect(token.split(".")).toHaveLength(3);
 	});
 });

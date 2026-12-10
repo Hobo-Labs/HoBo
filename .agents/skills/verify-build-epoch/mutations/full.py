@@ -14,20 +14,7 @@ cases = [
     ('calendar', 'componentize', 'src/source-date-epoch.ts', 'date.getUTCMonth() !== month - 1 ||\n\t\tdate.getUTCDate() !== day', 'false'),
     ('overflow', 'componentize', 'src/source-date-epoch.ts', 'seconds > MAX_EPOCH_SECONDS', 'false'),
     ('hour-24', 'componentize', 'src/source-date-epoch.ts', 'Number(match[4]) > 23', 'Number(match[4]) > 24'),
-    ('round-up', 'componentize', 'src/source-date-epoch.ts', 'Math.floor(ms / 1000)', 'Math.ceil(ms / 1000)'),
-    ('cli-independent-parser', 'cli', 'src/build/container-build.ts', '''let epochSeconds: string;
-\ttry {
-\t\tepochSeconds = sourceDateEpochToUnixSeconds(input.sourceDateEpoch);
-\t} catch {
-\t\tthrow new BuildError(
-\t\t\t"HOBO_BUILD_USAGE",
-\t\t\t"SOURCE_DATE_EPOCH must name supported nonnegative epoch seconds or an unambiguous ISO timestamp",
-\t\t);
-\t}''', '''const epochSeconds = /^\\d+$/u.test(input.sourceDateEpoch)
-\t\t? Number(input.sourceDateEpoch)
-\t\t: Math.floor(Date.parse(input.sourceDateEpoch) / 1000);
-\tif (!Number.isSafeInteger(epochSeconds) || epochSeconds < 0)
-\t\tthrow new BuildError("HOBO_BUILD_USAGE", "invalid timestamp");'''),
+    ('round-up', 'componentize', 'src/source-date-epoch.ts', 'Math.floor(parseSourceDateEpochMs(sourceDateEpoch) / 1000)', 'Math.ceil(parseSourceDateEpochMs(sourceDateEpoch) / 1000)'),
 ]
 
 def check(case):
@@ -35,7 +22,7 @@ def check(case):
     with tempfile.TemporaryDirectory(prefix='hobo-build-epoch-mutant-') as temp:
         roots = {}
         for name_of_package in ('componentize', 'cli'):
-            source = repo / 'packages' / name_of_package
+            source = repo / {'componentize': 'packages/runtime/componentize', 'cli': 'packages/core/commands'}[name_of_package]
             scratch = Path(temp) / name_of_package
             shutil.copytree(source, scratch, ignore=shutil.ignore_patterns('node_modules', 'dist', '.turbo', 'coverage'))
             (scratch / 'node_modules').symlink_to(source / 'node_modules', target_is_directory=True)

@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
 	cp,
 	mkdir,
@@ -19,13 +20,19 @@ const execFileAsync = promisify(execFile);
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const WIT_ROOT = join(PACKAGE_ROOT, "wit");
 export const GENERATED_ROOT = join(PACKAGE_ROOT, "src", "generated");
-const JCO_PATH = join(
+const JCO_PACKAGE = join(
 	PACKAGE_ROOT,
 	"node_modules",
 	"@bytecodealliance",
 	"jco",
-	"src",
-	"jco.js",
+);
+const JCO_PATH = join(
+	JCO_PACKAGE,
+	(
+		JSON.parse(readFileSync(join(JCO_PACKAGE, "package.json"), "utf8")) as {
+			bin: { jco: string };
+		}
+	).bin.jco,
 );
 
 const HOBO_DEP_DIRS = [

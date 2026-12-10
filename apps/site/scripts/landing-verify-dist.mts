@@ -9,6 +9,7 @@ for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i], proce
 
 const DIST = resolve(args.get("--dist") ?? "dist");
 const PORT = Number(args.get("--port") ?? 0);
+const PHASE_LANES = Number(args.get("--lanes") ?? 8);
 
 const TYPES = new Map([
 	[".html", "text/html"],
@@ -449,33 +450,45 @@ let browser: Browser | null = null;
 try {
 	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
 	browser = await chromium.launch(executablePath ? { executablePath } : {});
-	const page = await browser.newPage();
+	const open = browser;
 	const errors: string[] = [];
-	page.on("pageerror", (e) => errors.push(e.message));
-	for (const [w, h] of [
-		[900, 560],
-		[1024, 600],
-		[1280, 620],
-		[1366, 657],
-		[1440, 900],
-	]) {
-		await fitAt(page, origin, w, h);
-	}
-	for (const [w, h] of [
-		[900, 560],
-		[1024, 600],
-		[1280, 620],
-		[1280, 800],
-		[1366, 657],
-		[1440, 900],
-	]) {
-		await deskTable(page, origin, w, h);
-	}
-	await phone(page, origin);
-	await phoneTouch(browser, origin);
-	await phoneTable(browser, origin, 390, 844);
-	await phoneTable(browser, origin, 360, 740);
-	await focusAndLinks(page, origin);
+	const onPage = (run: (page: Page) => Promise<void>) => async () => {
+		const page = await open.newPage();
+		page.on("pageerror", (e) => errors.push(e.message));
+		try {
+			await run(page);
+		} finally {
+			await page.context().close();
+		}
+	};
+	const phases: (() => Promise<void>)[] = [
+		...[
+			[900, 560],
+			[1024, 600],
+			[1280, 620],
+			[1366, 657],
+			[1440, 900],
+		].map(([w, h]) => onPage((page) => fitAt(page, origin, w, h))),
+		...[
+			[900, 560],
+			[1024, 600],
+			[1280, 620],
+			[1280, 800],
+			[1366, 657],
+			[1440, 900],
+		].map(([w, h]) => onPage((page) => deskTable(page, origin, w, h))),
+		onPage((page) => phone(page, origin)),
+		() => phoneTouch(open, origin),
+		() => phoneTable(open, origin, 390, 844),
+		() => phoneTable(open, origin, 360, 740),
+		onPage((page) => focusAndLinks(page, origin)),
+	];
+	const lanes = Math.max(1, PHASE_LANES);
+	await Promise.all(
+		Array.from({ length: lanes }, async () => {
+			for (let phase = phases.shift(); phase; phase = phases.shift()) await phase();
+		}),
+	);
 	check("page: no uncaught errors", errors.length === 0, errors.slice(0, 3).join(" · "));
 } finally {
 	await browser?.close();

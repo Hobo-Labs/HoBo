@@ -520,6 +520,10 @@ export async function verifyCliSdkArtifacts(
 		let pricingArchive: string | undefined;
 		let sqliteArchive: string | undefined;
 		let protobufRange: string | undefined;
+		let alchemyArchive: string | undefined;
+		let rivetArchive: string | undefined;
+		let awsYardArchive: string | undefined;
+		let cloudflareYardArchive: string | undefined;
 		for (const pkg of artifacts.packages) {
 			if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.tgz$/u.test(pkg.file))
 				throw new Error("Unsafe SDK artifact name");
@@ -537,6 +541,11 @@ export async function verifyCliSdkArtifacts(
 				);
 			addPackage(index, { manifest, archive: await readFile(file) });
 			if (pkg.workspace === "@hobo/commands") cliArchive = file;
+			if (pkg.workspace === "@hobo/iac-alchemy") alchemyArchive = file;
+			if (pkg.workspace === "@hobo/iac-alchemy-rivet") rivetArchive = file;
+			if (pkg.workspace === "@hobo/yard-aws") awsYardArchive = file;
+			if (pkg.workspace === "@hobo/yard-cloudflare")
+				cloudflareYardArchive = file;
 			if (pkg.workspace === "@hobo/economics-pricing") pricingArchive = file;
 			if (pkg.workspace === "@hobo/data-node-sqlite") sqliteArchive = file;
 			if (pkg.workspace === "@hobo/economics-broker") {
@@ -551,6 +560,13 @@ export async function verifyCliSdkArtifacts(
 		if (!pricingArchive) throw new Error("Staged SDK has no pricing archive");
 		if (!sqliteArchive)
 			throw new Error("Staged SDK has no SQLite provider archive");
+		if (
+			!alchemyArchive ||
+			!rivetArchive ||
+			!awsYardArchive ||
+			!cloudflareYardArchive
+		)
+			throw new Error("Staged SDK has incomplete IaC provider archives");
 		if (!protobufRange)
 			throw new Error("Staged broker has no protobuf runtime dependency");
 		await indexInstalledPackages(workspace, index);
@@ -599,6 +615,10 @@ export async function verifyCliSdkArtifacts(
 					brokerArchive,
 					pricingArchive,
 					sqliteArchive,
+					alchemyArchive,
+					rivetArchive,
+					awsYardArchive,
+					cloudflareYardArchive,
 					`@bufbuild/protobuf@${protobufRange}`,
 				],
 				{
@@ -659,6 +679,22 @@ export async function verifyCliSdkArtifacts(
 				],
 				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
 			);
+			await cp(
+				join(
+					dirname(fileURLToPath(import.meta.url)),
+					"iac-sdk-acceptance-child.mts",
+				),
+				join(consumer, "iac-acceptance.mts"),
+			);
+			await exec(
+				process.execPath,
+				[
+					"--experimental-strip-types",
+					"--no-warnings",
+					join(consumer, "iac-acceptance.mts"),
+				],
+				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+			);
 			await writeFile(
 				join(consumer, "identity.ts"),
 				[
@@ -703,6 +739,23 @@ export async function verifyCliSdkArtifacts(
 					maxBuffer: 16 * 1024 * 1024,
 					timeout: 120_000,
 				},
+			);
+			await writeFile(
+				join(consumer, "iac-tsconfig.json"),
+				JSON.stringify({
+					extends: "./tsconfig.json",
+					compilerOptions: { skipLibCheck: true },
+					include: ["iac-acceptance.mts"],
+				}),
+			);
+			await exec(
+				process.execPath,
+				[
+					join(consumer, "node_modules/typescript/bin/tsc"),
+					"-p",
+					"iac-tsconfig.json",
+				],
+				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
 			);
 		} finally {
 			await server.close();
