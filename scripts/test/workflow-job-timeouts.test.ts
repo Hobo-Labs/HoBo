@@ -259,8 +259,8 @@ function assertJobTimeout(
 	if (file === "hobo-ci.yml" && jobId === "validate") {
 		assert.equal(
 			raw,
-			"${{ github.event_name == 'pull_request' && 90 || 40 }}",
-			`${label} must allow PR validation while preserving merge queue headroom`,
+			"${{ github.event_name == 'merge_group' && 14 || github.event_name == 'pull_request' && 90 || 40 }}",
+			`${label} must reserve a minute for reporting within the 15-minute merge-group deadline`,
 		);
 		return;
 	}
@@ -310,14 +310,21 @@ describe("GitHub Actions job timeouts", () => {
 			assertJobTimeout(
 				"hobo-ci.yml",
 				"validate",
-				"${{ github.event_name == 'pull_request' && 90 || 40 }}",
+				"${{ github.event_name == 'merge_group' && 14 || github.event_name == 'pull_request' && 90 || 40 }}",
 			),
 		);
 		assert.throws(() =>
 			assertJobTimeout(
 				"hobo-ci.yml",
 				"validate",
-				"${{ github.event_name == 'pull_request' && 90 || 45 }}",
+				"${{ github.event_name == 'merge_group' && 15 || github.event_name == 'pull_request' && 90 || 40 }}",
+			),
+		);
+		assert.throws(() =>
+			assertJobTimeout(
+				"hobo-ci.yml",
+				"validate",
+				"${{ github.event_name == 'pull_request' && 90 || 40 }}",
 			),
 		);
 		assert.throws(() => assertJobTimeout("hobo-ci.yml", "validate", "90"));
