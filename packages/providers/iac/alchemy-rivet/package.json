@@ -34,9 +34,21 @@
 			"types": "./dist/rivet-scheduler-mapper.d.ts",
 			"default": "./dist/rivet-scheduler-mapper.js"
 		},
+		"./job-mapper": {
+			"types": "./dist/rivet-job-mapper.d.ts",
+			"default": "./dist/rivet-job-mapper.js"
+		},
 		"./http-scheduler": {
 			"types": "./dist/rivet-http-scheduler.d.ts",
 			"default": "./dist/rivet-http-scheduler.js"
+		},
+		"./http-job": {
+			"types": "./dist/rivet-http-job.d.ts",
+			"default": "./dist/rivet-http-job.js"
+		},
+		"./http-job-mapper": {
+			"types": "./dist/rivet-http-job-mapper.d.ts",
+			"default": "./dist/rivet-http-job-mapper.js"
 		},
 		"./http-scheduler-mapper": {
 			"types": "./dist/rivet-http-scheduler-mapper.d.ts",

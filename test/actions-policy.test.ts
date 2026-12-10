@@ -382,6 +382,7 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
 				if (
 					[
+						"hobo-ci.yml:relay-ci-runner-image",
 						"hobo-ci.yml:relay-required-checks",
 						"hobo-ci.yml:relay-validate",
 						"hobo-ci.yml:relay-validate-retry",

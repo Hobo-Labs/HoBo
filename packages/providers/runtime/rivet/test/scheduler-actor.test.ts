@@ -14,6 +14,7 @@ function fixture(
 		limit?: number;
 		maxInFlight?: number;
 		authorize?: () => boolean;
+		verifyFire?: () => boolean;
 	} = {},
 ) {
 	const sqlite = new DatabaseSync(":memory:");
@@ -76,7 +77,7 @@ function fixture(
 		maxSchedules: options.limit ?? 2,
 		maxInFlight: options.maxInFlight ?? 8,
 		authorize: options.authorize ?? (() => true),
-		verifyFire: () => true,
+		verifyFire: options.verifyFire ?? (() => true),
 		onFire,
 	});
 	const actions = actor.actor.config.actions as {
@@ -272,6 +273,27 @@ it("delivers verified native timer events to application logic", async () => {
 				name: "hobo:other",
 			}),
 		).rejects.toThrow();
+	} finally {
+		f.sqlite.close();
+	}
+});
+
+it("rejects asynchronous fire verification", async () => {
+	const f = fixture({
+		verifyFire: vi.fn().mockRejectedValue(new Error("unavailable")),
+	});
+	try {
+		const fire: ScheduledFireInfo = {
+			kind: "every",
+			id: "fire-1",
+			name: "hobo:a",
+			scheduledAt: 1000,
+			firedAt: 1001,
+		};
+		await expect(
+			f.actions.fire(f.context, "a", f.binding.semanticDigest, fire),
+		).rejects.toThrow();
+		expect(f.onFire).not.toHaveBeenCalled();
 	} finally {
 		f.sqlite.close();
 	}
