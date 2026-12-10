@@ -123,3 +123,18 @@ CI guard `preview-bump-declares-upcaster` rejects preview pin changes lacking th
 - wRPC + WIT baseline (ADR-0085)
 - Exact upstream pins (ADR-0024)
 
+## WebSocket component contract
+
+The asynchronous `hobo:websocket/sockets` interface identifies a connection by
+its host activation scope, ID and generation. A host must choose a distinct scope
+for each activation and never reuse a generation for an ID within that scope, so
+references from a closed connection or previous activation are rejected. The
+`websocket-guest` world also exports asynchronous open, message and close
+callbacks. A host reports unsupported outbound connections explicitly, and a
+send or close can return `unknown` when completion cannot be established.
+Broadcast returns an outcome for each selected recipient. `accepted` means a
+transport confirmed acceptance; it does not mean a peer received the frame.
+
+The WIT contract and generated bindings define the component surface. A provider
+must supply and verify the host and guest callback wiring before advertising the
+corresponding operations as supported.
