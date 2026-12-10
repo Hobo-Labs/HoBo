@@ -117,6 +117,35 @@ export default async function proof(): Promise<void> {
 		sat,
 	);
 
+
+	const workspaceCommands = [
+		162, 84, 957, 1252, 2661, 2089, 119, 480, 134, 26, 12, 91, 83, 2887,
+		1450,
+	];
+	const commandWorkers = workspaceCommands.map((_, index) =>
+		Int(`workspace_command_worker_${index}`),
+	);
+	const commandPlacement = commandWorkers.map((worker) =>
+		And(ge(worker, 0), lt(worker, 4)),
+	);
+	const commandLoads = [0, 1, 2, 3].map((worker) =>
+		sum(
+			commandWorkers.map((choice, index) =>
+				If(eq(choice, worker), workspaceCommands[index] ?? 0, 0),
+			),
+		),
+	);
+	await check(
+		"Four workers cannot schedule the recorded workspace commands in 314.0 seconds",
+		[...commandPlacement, ...commandLoads.map((load) => le(load, 3140))],
+		unsat,
+	);
+	await check(
+		"Four workers can schedule the recorded workspace commands in 314.1 seconds",
+		[...commandPlacement, ...commandLoads.map((load) => le(load, 3141))],
+		sat,
+	);
+
 	const setup = Int("setup");
 	const verification = Int("verification");
 	const publication = Int("publication");
