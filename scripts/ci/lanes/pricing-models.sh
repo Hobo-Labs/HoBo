@@ -30,9 +30,13 @@ models=(
   packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
   packages/providers/iac/alchemy/model/check-external-check-capacity.mts
   packages/providers/iac/alchemy/model/check-external-admission.mts
+  packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
   scripts/checks/durable-topic-model.ts
   packages/runtime/core/model/check-topic-policy.mts
   packages/runtime/core/model/check-scheduler-outcome.mts
+  packages/runtime/core/model/check-job-wit-host.mts
+  packages/runtime/core/model/check-bindle-job-grants.mts
+  packages/runtime/core/model/check-bindle-schedule-grants.mts
   packages/runtime/core/model/check-messaging-scope-startup.mts
   packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
   packages/providers/runtime/rivet/model/check-job-reservation.mts
@@ -102,7 +106,7 @@ models=(
   packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
   packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
   packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
-  packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts
+  packages/providers/iac/alchemy/model/check-container-ports.mts
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
 )
 commands=()

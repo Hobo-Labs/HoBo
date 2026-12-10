@@ -48,6 +48,94 @@ const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
 	pricingLane,
 );
 
+it("shares the Rivet preparation and fails the pricing lane if a shard fails", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pricing-rivet-workers-"));
+	try {
+		const log = join(dir, "calls");
+		const bin = join(dir, "bin");
+		mkdirSync(bin);
+		writeFileSync(
+			join(bin, "pnpm"),
+			`#!/bin/bash
+if [[ "\${!#}" == --dry=json ]]; then
+  echo '{"tasks":[{"task":"build","taskId":"@hobo/iac-alchemy-rivet#build"}]}'
+  exit 0
+fi
+if [[ "$1" == exec ]]; then
+  [[ "$*" == *'@hobo/iac-alchemy-rivet#build'* ]] || exit 8
+  exit "$PREPARE_STATUS"
+fi
+if [[ "\${!#}" == pretest ]]; then
+  [[ "$TURBO_HASH" == prepared ]] || exit 9
+  printf 'prepare\n' >> "$CALL_LOG"
+  exit 0
+fi
+[[ -d "$TMPDIR" ]] || exit 8
+[[ "$HOBO_TEST_MAX_WORKERS" == 1 ]] || exit 10
+grep -qx prepare "$CALL_LOG" || exit 9
+printf '%s\t%s\n' "\${!#}" "$TMPDIR" >> "$CALL_LOG"
+[[ "\${!#}" != "$FAILED_SHARD" ]]
+`,
+			{ mode: 0o755 },
+		);
+		fc.assert(
+			fc.property(
+				fc.integer({ min: 2, max: 6 }),
+				fc.boolean(),
+				fc.boolean(),
+				(workers, prepareFails, shardFails) => {
+					const count = Math.min(workers, 3);
+					const shards = Array.from(
+						{ length: count },
+						(_, index) => `--shard=${index + 1}/${count}`,
+					);
+					writeFileSync(log, "");
+					const result = spawnSync(
+						"bash",
+						["scripts/ci/lanes/pricing-gate.sh"],
+						{
+							encoding: "utf8",
+							timeout: 5_000,
+							env: {
+								...process.env,
+								PATH: `${bin}:${process.env.PATH}`,
+								TMPDIR: dir,
+								LANE_TMP: dir,
+								LANE_SHARD: "1",
+								LANE_SHARDS: "3",
+								HOBO_TEST_MAX_WORKERS: String(workers),
+								CALL_LOG: log,
+								PREPARE_STATUS: prepareFails ? "7" : "0",
+								FAILED_SHARD: shardFails ? shards[0] : "",
+							},
+						},
+					);
+					assert.equal(
+						result.status,
+						prepareFails ? 7 : shardFails ? 1 : 0,
+						result.stderr,
+					);
+					const [prepare, ...calls] = readFileSync(log, "utf8")
+						.trim()
+						.split("\n");
+					assert.equal(prepare, prepareFails ? "" : "prepare");
+					assert.deepEqual(
+						calls.map((call) => call.split("\t")[0]).sort(),
+						prepareFails ? [] : shards,
+					);
+					assert.equal(
+						new Set(calls.map((call) => call.split("\t")[1])).size,
+						calls.length,
+					);
+				},
+			),
+			{ numRuns: 16, seed: 3794 },
+		);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 it("partitions the production model lane exactly once and fails if a worker fails", () => {
 	const script = "scripts/ci/lanes/pricing-models.sh";
 	const list = readFileSync(script, "utf8")
@@ -192,6 +280,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/SchedulerOutcome.tla",
 			"packages/runtime/core/model/SchedulerOutcome.cfg",
 			"packages/runtime/core/model/check-scheduler-outcome.mts",
+			"packages/runtime/core/model/check-job-wit-host.mts",
+			"packages/runtime/core/model/check-bindle-job-grants.mts",
+			"packages/runtime/core/model/check-bindle-schedule-grants.mts",
 			"packages/providers/runtime/rivet/model/SchedulerReservation.tla",
 			"packages/providers/runtime/rivet/model/SchedulerReservation.cfg",
 			"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
@@ -339,9 +430,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.tla",
 			"packages/providers/iac/alchemy/model/CloudflareContainerMapping.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
-			"packages/providers/iac/alchemy/model/CloudflareContainerPorts.tla",
-			"packages/providers/iac/alchemy/model/CloudflareContainerPorts.cfg",
-			"packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts",
+			"packages/providers/iac/alchemy/model/ContainerPorts.tla",
+			"packages/providers/iac/alchemy/model/ContainerPorts.cfg",
+			"packages/providers/iac/alchemy/model/check-container-ports.mts",
 			"packages/providers/iac/alchemy/model/ExistingExternal.tla",
 			"packages/providers/iac/alchemy/model/ExistingExternal.cfg",
 			"packages/providers/iac/alchemy/model/check-existing-external.mts",
@@ -363,6 +454,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/ExternalAdmission.tla",
 			"packages/providers/iac/alchemy/model/ExternalAdmission.cfg",
 			"packages/providers/iac/alchemy/model/check-external-admission.mts",
+			"packages/providers/cloud/cloudflare-yard/model/ExternalEndpointBinding.tla",
+			"packages/providers/cloud/cloudflare-yard/model/ExternalEndpointBinding.cfg",
+			"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -601,6 +695,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-scheduler-outcome.mts",
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
 		"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
 		"packages/providers/runtime/rivet/model/check-job-reservation.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
@@ -668,7 +765,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
 		"packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
-		"packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts",
+		"packages/providers/iac/alchemy/model/check-container-ports.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
 		"packages/providers/iac/alchemy/model/check-external-composition.mts",
 		"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
@@ -676,6 +773,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
+		"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
@@ -688,6 +786,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			`pricing-models lane: ${checker}`,
 		);
 	}
+	for (const checker of [
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
+	])
+		assert.ok(
+			models.script.includes(checker),
+			`${checker} must run in the model lane`,
+		);
 	assert.ok(
 		models.script.includes(
 			"packages/runtime/core/model/check-messaging-scope-startup.mts",
@@ -723,6 +830,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		gateCommands.includes(
 			"rivet_suite --exclude=test/rivet-composed-live.test.ts",
 		),
+	);
+	assert.ok(
+		gateCommands.includes(
+			"TURBO_HASH=prepared pnpm --filter @hobo/iac-alchemy-rivet run pretest",
+		),
+	);
+	assert.match(
+		gate.script,
+		/--config=\.\.\/\.\.\/\.\.\/\.\.\/scripts\/ci\/rivet-vitest-shard\.config\.ts/u,
 	);
 	const filters = (command: string) =>
 		command.split(/\s+/u).filter((word) => word.startsWith("--filter="));
@@ -893,6 +1009,10 @@ it("selects independent AWS and Cloudflare suites on the same inputs locally and
 		suites?.sort(),
 		[
 			"iac-alchemy-cloudflare-catalog.test.ts",
+			"cloudflare-external-runtime.test.ts",
+			"cloudflare-external-mapper.test.ts",
+			"cloudflare-external-budget.test.ts",
+			"cloudflare-external-routing.test.ts",
 			"cloudflare-kv-wit.test.ts",
 			"cloudflare-kv-deadlines.test.ts",
 			"cloudflare-kv-workerd.test.ts",

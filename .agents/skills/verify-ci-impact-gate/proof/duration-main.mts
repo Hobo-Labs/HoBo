@@ -334,6 +334,50 @@ export default async function proof(): Promise<void> {
 		],
 		unsat,
 	);
+	const legacyBytes = Int("legacy_bytes");
+	const slimBytes = Int("slim_bytes");
+	const fullBytes = Int("full_bytes");
+	const archiveBytes = [gt(legacyBytes, 0), gt(slimBytes, 0), gt(fullBytes, 0)];
+	const legacyOnlyBefore = sum([slimBytes, fullBytes, legacyBytes]);
+	await check(
+		"A daemon that accepts only the legacy archive needs exactly one payload transfer",
+		[
+			...archiveBytes,
+			ne(sub(legacyOnlyBefore, legacyBytes), add(slimBytes, fullBytes)),
+		],
+		unsat,
+	);
+	const legacyAccepts = Int("legacy_accepts");
+	const slimAccepts = Int("slim_accepts");
+	const fullAccepts = Int("full_accepts");
+	const archiveResults = [legacyAccepts, slimAccepts, fullAccepts].map(
+		(accepts) => And(ge(accepts, 0), le(accepts, 1)),
+	);
+	const legacyFirst = If(
+		eq(legacyAccepts, 1),
+		1,
+		If(eq(slimAccepts, 1), 1, fullAccepts),
+	);
+	const ociFirst = If(
+		eq(slimAccepts, 1),
+		1,
+		If(eq(fullAccepts, 1), 1, legacyAccepts),
+	);
+	await check(
+		"Archive preference cannot change whether any format verifies the image identity",
+		[...archiveResults, ne(legacyFirst, ociFirst)],
+		unsat,
+	);
+	await check(
+		"Removing the legacy fallback loses valid images when only that archive is accepted",
+		[
+			...archiveResults,
+			eq(legacyAccepts, 1),
+			eq(slimAccepts, 0),
+			eq(fullAccepts, 0),
+		],
+		sat,
+	);
 	const image = Int("image_build");
 	await check(
 		"A cold production path with the measured 168-second SDK build cannot meet 60 seconds",

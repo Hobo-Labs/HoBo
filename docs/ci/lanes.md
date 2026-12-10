@@ -52,8 +52,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   standalone workflows. A second job publishes the required check names from validation.
   Its relay requests GitHub-hosted `ubuntu-latest` so reporting can run during third-party pickup failures.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
-  merge-group validation has a 14-minute job timeout to leave time to publish the required checks.
-  Set the `main` ruleset's **Status check timeout** to 15 minutes to bound the wait for each merge
+  merge-group validation has a 40-minute job timeout within the `main` ruleset's 45-minute status
+  check timeout, leaving time to publish the required checks. The queue deadline bounds each merge
   group, including runner allocation and reporting. GitHub can rebuild a group when the queue's
   order or inputs change. The status check timeout applies to each group, while the PR's displayed
   queue age includes the time spent across those rebuilds. Runs 48128680996 and 48129601262 reached
@@ -113,6 +113,13 @@ The PR release contract checks each selected OCI image against its live contract
 using the pinned runtime or carrier base. The SDK, CLI and MCP use a dedicated
 shard so the build can reuse their prerequisite candidates. The runner-image
 lane controls when the CI worker image itself needs verification.
+The assembler tries the archive format that matches Docker's image store first
+and verifies the loaded image identity.
+
+The pricing lane runs the composed Rivet test separately. The remaining Rivet
+tests share the Turbo prerequisites and type checks before running in up to
+three duration-balanced Vitest processes. Each process keeps one Vitest worker
+and its own temporary state directory.
 
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
