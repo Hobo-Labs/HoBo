@@ -461,6 +461,8 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell || true
           df -h /
+      - uses: $/.github/actions/install-sjq
+        if: runner.environment == 'github-hosted'
       - name: Use the containerd image store (compressed release layers)
         if: runner.environment == 'github-hosted'
         run: |
@@ -468,7 +470,7 @@ jobs:
           conf=/etc/docker/daemon.json
           current='{}'
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
-          jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
+          sjq --no-od '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
           for ((attempt=0; attempt<15; attempt++)); do docker info >/dev/null 2>&1 && break; sleep 2; done
           driver="$(docker info --format '{{json .DriverStatus}}')"
@@ -559,6 +561,8 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell || true
           df -h /
+      - uses: $/.github/actions/install-sjq
+        if: runner.environment == 'github-hosted'
       - name: Use the containerd image store (compressed release layers)
         if: runner.environment == 'github-hosted'
         run: |
@@ -566,7 +570,7 @@ jobs:
           conf=/etc/docker/daemon.json
           current='{}'
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
-          jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
+          sjq --no-od '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
           for ((attempt=0; attempt<15; attempt++)); do docker info >/dev/null 2>&1 && break; sleep 2; done
           driver="$(docker info --format '{{json .DriverStatus}}')"
@@ -672,6 +676,8 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell || true
           df -h /
+      - uses: $/.github/actions/install-sjq
+        if: runner.environment == 'github-hosted'
       - name: Use the containerd image store (compressed release layers)
         if: runner.environment == 'github-hosted'
         run: |
@@ -679,7 +685,7 @@ jobs:
           conf=/etc/docker/daemon.json
           current='{}'
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
-          jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
+          sjq --no-od '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
           for ((attempt=0; attempt<15; attempt++)); do docker info >/dev/null 2>&1 && break; sleep 2; done
           driver="$(docker info --format '{{json .DriverStatus}}')"
@@ -973,6 +979,8 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/share/powershell || true
           df -h /
+      - uses: $/.github/actions/install-sjq
+        if: runner.environment == 'github-hosted'
       - name: Use the containerd image store (compressed release layers)
         if: runner.environment == 'github-hosted'
         run: |
@@ -980,7 +988,7 @@ jobs:
           conf=/etc/docker/daemon.json
           current='{}'
           if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
-          jq '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
+          sjq --no-od '.features["containerd-snapshotter"] = true' <<<"$current" | sudo tee "$conf" >/dev/null
           sudo systemctl restart docker
           for ((attempt=0; attempt<15; attempt++)); do docker info >/dev/null 2>&1 && break; sleep 2; done
           driver="$(docker info --format '{{json .DriverStatus}}')"

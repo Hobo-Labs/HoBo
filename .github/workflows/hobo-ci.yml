@@ -83,6 +83,7 @@ jobs:
             [ "$base_tree" = "$head_tree" ]; then
             echo "unchanged=true" >> "$GITHUB_OUTPUT"
           fi
+      - uses: $/.github/actions/install-sjq
       - uses: $/.github/actions/ci-runner-preflight
         with:
           browser: ${{ github.event_name != 'push' && steps.group-tree.outputs.unchanged != 'true' }}
@@ -158,14 +159,14 @@ jobs:
           plan="$(GITHUB_OUTPUT='' \
             node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME")"
           echo "PR impact gate planning: $((SECONDS - started))s"
-          lanes="$(jq -er '[.buckets[], .privileged[] | .lanes] | join(",")' <<< "$plan")"
+          lanes="$(sjq -er --no-od '[.buckets[], .privileged[] | .lanes] | join(",")' <<< "$plan")"
           echo "planned-lanes=$lanes" >> "$GITHUB_OUTPUT"
           if [ "$EVENT_NAME" = "merge_group" ] && [ -n "$PROVEN_LANE_CHECKPOINT" ]; then
             if remaining="$(timeout 10s node --no-warnings scripts/ci/lane-checkpoints.mts verify "$lanes")"; then
               lanes="$remaining"
             fi
           fi
-          if jq -e 'any(.buckets[], .privileged[]; .docker)' <<< "$plan" >/dev/null; then
+          if sjq -e --no-od 'any(.buckets[], .privileged[]; .docker)' <<< "$plan" >/dev/null; then
             printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           fi
           started="$SECONDS"
@@ -184,7 +185,7 @@ jobs:
           test "$(git rev-parse HEAD^2)" = "$PR_HEAD_SHA"
           tree="$(git rev-parse 'HEAD^{tree}')"
           base="$(git rev-parse HEAD^1)"
-          jq -n --arg mergeSha "$GITHUB_SHA" --arg tree "$tree" --arg prHead "$PR_HEAD_SHA" --arg base "$base" \
+          sjq -n --arg mergeSha "$GITHUB_SHA" --arg tree "$tree" --arg prHead "$PR_HEAD_SHA" --arg base "$base" \
             '{mergeSha:$mergeSha,tree:$tree,prHead:$prHead,base:$base}' > "$RUNNER_TEMP/pr-fabric-tested.json"
           echo "name=pr-fabric-tested-${GITHUB_SHA}-${tree}" >> "$GITHUB_OUTPUT"
           checkpoint="$(node --no-warnings scripts/ci/lane-checkpoints.mts record \
@@ -232,7 +233,7 @@ jobs:
         run: |
           set -euo pipefail
           plan="$(GITHUB_OUTPUT='' node --no-warnings scripts/ci/ci-lanes.mts plan --base='' --event=workflow_dispatch)"
-          lanes="$(jq -er --arg lane "$MANUAL_LANES" '[.planned[] | select(. == $lane or startswith($lane + ":"))] | select(length > 0) | join(",")' <<< "$plan")"
+          lanes="$(sjq -er --no-od --arg lane "$MANUAL_LANES" '[.planned[] | select(. == $lane or startswith($lane + ":"))] | select(length > 0) | join(",")' <<< "$plan")"
           if [[ "$MANUAL_LANES" == release-oci-live ]]; then
             printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           fi

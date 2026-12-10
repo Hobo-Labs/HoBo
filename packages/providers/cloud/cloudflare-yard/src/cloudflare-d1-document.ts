@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unsafe-dictionary-type */
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import {
 	AtomicDocumentOutcomeUnknown,
@@ -13,6 +13,7 @@ import {
 	type SqliteDocumentDatabase,
 } from "@hobo/data-sqlite/atomic-document";
 import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
+import type { CloudflareWorkerDocumentHost } from "./cloudflare-runtime.js";
 
 export interface CloudflareD1DocumentStatement {
 	bind(...parameters: string[]): CloudflareD1DocumentStatement;
@@ -222,6 +223,28 @@ export function createCloudflareD1DocumentScope(options: {
 		verify: verifyStorage,
 	});
 	const engine = createAtomicDocumentEngine(executor);
+	const binding = createDocumentRecordBinding({
+		graph,
+		resourceName,
+		database,
+		engine,
+		verifyRecords,
+	});
+	return Object.freeze({
+		initialize: executor.initialize,
+		datasets: engine.datasets,
+		...binding,
+	});
+}
+
+function createDocumentRecordBinding(options: {
+	readonly graph: BindleDocumentGraph;
+	readonly resourceName: string;
+	readonly database: CloudflareD1DocumentDatabase;
+	readonly engine: ReturnType<typeof createAtomicDocumentEngine>;
+	readonly verifyRecords: (claim: CloudflareD1DocumentBindingClaim) => boolean;
+}) {
+	const { graph, resourceName, database, engine, verifyRecords } = options;
 	let recordsQuarantined = false;
 	const scope = createBindleDocumentRecordScope(
 		graph,
@@ -260,10 +283,132 @@ export function createCloudflareD1DocumentScope(options: {
 		},
 	});
 	return Object.freeze({
-		initialize: executor.initialize,
-		datasets: engine.datasets,
 		records,
 		grant: scope.grant,
 		revoke: scope.revoke,
 	});
+}
+
+export function createCloudflareD1DocumentWorkerHost(options: {
+	readonly maxInFlight: number;
+	readonly timeoutMs: number;
+	readonly verifyStorage: (claim: CloudflareD1DocumentClaim) => boolean;
+	readonly verifyRecords: (claim: CloudflareD1DocumentBindingClaim) => boolean;
+}): CloudflareWorkerDocumentHost {
+	if (
+		typeof options.verifyRecords !== "function" ||
+		types.isProxy(options.verifyRecords)
+	)
+		throw new TypeError("cloudflare_d1_document.invalid_verifier");
+	const { maxInFlight, timeoutMs, verifyStorage, verifyRecords } = options;
+	const shared = new Map<
+		string,
+		{
+			readonly database: CloudflareD1DocumentDatabase;
+			readonly allow: string;
+			readonly executor: ReturnType<typeof createCloudflareD1DocumentExecutor>;
+			readonly engine: ReturnType<typeof createAtomicDocumentEngine>;
+			recordsQuarantined: boolean;
+		}
+	>();
+	const host: CloudflareWorkerDocumentHost = {
+		createDocumentScope(input) {
+			const { database, bindleName, applicationName, resourceName, allow } =
+				input;
+			const key = JSON.stringify([bindleName, applicationName, resourceName]);
+			const grant = JSON.stringify(allow);
+			let entry = shared.get(key);
+			if (entry && (entry.database !== database || entry.allow !== grant))
+				throw new Error("cloudflare_d1_document.binding_changed");
+			if (!entry) {
+				if (shared.size >= 256)
+					throw new Error("cloudflare_d1_document.host_capacity");
+				const executor = createCloudflareD1DocumentExecutor({
+					database,
+					maxInFlight,
+					timeoutMs,
+					verify: verifyStorage,
+				});
+				entry = {
+					database,
+					allow: grant,
+					executor,
+					engine: createAtomicDocumentEngine(executor),
+					recordsQuarantined: false,
+				};
+				shared.set(key, entry);
+			}
+			const current = entry;
+			const graph: BindleDocumentGraph = {
+				bindleName,
+				applicationName,
+				resources: {
+					[applicationName]: {
+						name: applicationName,
+						kind: "application",
+						declaredAllow: [],
+						dependsOn: ["data"],
+					},
+					[resourceName]: {
+						name: resourceName,
+						kind: "data",
+						declaredAllow: allow,
+						dependsOn: [],
+					},
+				},
+				edges: [{ from: applicationName, to: resourceName }],
+			};
+			const binding = createDocumentRecordBinding({
+				graph,
+				resourceName,
+				database,
+				engine: current.engine,
+				verifyRecords: (claim) => {
+					if (!input.current()) return false;
+					if (current.recordsQuarantined) return false;
+					const decision = verifyRecords(claim);
+					/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
+					if (typeof decision !== "boolean") {
+						current.recordsQuarantined = true;
+						return decision;
+					}
+					return decision && input.current();
+				},
+			});
+			const records = Object.freeze({
+				async read(request: Parameters<typeof binding.records.read>[0]) {
+					if (current.recordsQuarantined)
+						throw new CloudflareD1DocumentError(
+							"RECORD_AUTHORIZER_UNAVAILABLE",
+						);
+					return binding.records.read(request);
+				},
+				async write(request: Parameters<typeof binding.records.write>[0]) {
+					if (current.recordsQuarantined)
+						throw new CloudflareD1DocumentError(
+							"RECORD_AUTHORIZER_UNAVAILABLE",
+						);
+					return binding.records.write(request);
+				},
+			});
+			let active = true;
+			return Object.freeze({
+				records,
+				async initialize() {
+					if (!active || !input.current())
+						throw new DocumentRecordAccessDenied();
+					await current.executor.initialize();
+					if (!active || !input.current())
+						throw new AtomicDocumentOutcomeUnknown(
+							new DocumentRecordAccessDenied(),
+						);
+				},
+				revoke() {
+					active = false;
+					binding.revoke();
+				},
+			});
+		},
+	};
+	return Object.freeze(host);
 }
