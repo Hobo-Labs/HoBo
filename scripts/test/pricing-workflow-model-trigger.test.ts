@@ -599,6 +599,12 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			`pricing-models lane: ${checker}`,
 		);
 	}
+	assert.ok(
+		models.script.includes(
+			"packages/runtime/core/model/check-messaging-scope-startup.mts",
+		),
+		"messaging startup fencing must run in the model lane",
+	);
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
 		!gateCommands.includes(
