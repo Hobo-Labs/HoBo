@@ -169,6 +169,7 @@ jobs:
           node --experimental-strip-types packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-calendar-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
@@ -178,7 +179,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
-          node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-container-ports.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-composition.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
@@ -186,9 +187,13 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
+          node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
           node --experimental-strip-types scripts/checks/durable-topic-model.ts
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-scheduler-outcome.mts
+          node --experimental-strip-types packages/runtime/core/model/check-job-wit-host.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-job-grants.mts
+          node --experimental-strip-types packages/runtime/core/model/check-bindle-schedule-grants.mts
           node --experimental-strip-types packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
           node --experimental-strip-types packages/providers/runtime/rivet/model/check-job-reservation.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts

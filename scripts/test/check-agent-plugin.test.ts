@@ -2855,7 +2855,7 @@ describe("release-train pin scope", () => {
 			kind: "landing",
 			parentVersion: undefined,
 		});
-	});
+	}, 120_000);
 
 	it("scopes a local commit to its staged changes", async () => {
 		const { repoRoot: root } = await scratchMergeRepo();

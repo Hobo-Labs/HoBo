@@ -113,11 +113,7 @@ it.each([
 			"web",
 			...(includeExternal ? ["upstream"] : []),
 		];
-		const program = mapBindleToAlchemy<
-			NonNullable<ReturnType<typeof application.entrypoint>>,
-			typeof application.requirements,
-			Providers | Effect.Services<ReturnType<typeof external.mapping.build>>
-		>(
+		const program = mapBindleToAlchemy(
 			selected,
 			{
 				...cloudflareNativeR2BindleMappers({

@@ -2,6 +2,10 @@
 import { types } from "node:util";
 import { AlchemyIacError } from "@hobo/iac-alchemy";
 import {
+	createJobWitHost,
+	type JobWitHost,
+} from "@hobo/runtime-core/job-wit-host";
+import {
 	createRivetJobClient,
 	isRivetJobBinding,
 	type RivetJobBinding,
@@ -28,6 +32,7 @@ export interface RivetHttpJobApplication {
 	readonly http: RivetHttpBinding<RivetJobHttpEntrypoint>;
 	readonly job: RivetJobBinding;
 	readonly port: JobPort;
+	readonly wit: JobWitHost;
 }
 export interface RivetHttpJobOptions {
 	readonly actorName: string;
@@ -48,6 +53,7 @@ export interface RivetHttpJobOptions {
 	readonly timeoutMs: number;
 	readonly application: (
 		port: JobPort,
+		wit: JobWitHost,
 	) => (request: Request) => Response | Promise<Response>;
 }
 const captures = new WeakMap<
@@ -57,6 +63,7 @@ const captures = new WeakMap<
 		readonly http: RivetHttpJobApplication["http"];
 		readonly job: RivetJobBinding;
 		readonly port: JobPort;
+		readonly wit: JobWitHost;
 	}
 >();
 export function isRivetHttpJobApplication(
@@ -191,13 +198,14 @@ export function createRivetHttpJobApplication(
 		verify: (claim) =>
 			verify() && isRivetSynchronousTrue(verifyJob(claim)) && verify(),
 	});
+	const wit = createJobWitHost(port, { maxInFlight, timeoutMs, verify });
 	const entrypoint: RivetJobHttpEntrypoint = () => {
 		if (!verify())
 			throw new AlchemyIacError(
 				"RIVET_SOURCE_UNVERIFIED",
 				"the job transport scope is unavailable",
 			);
-		const handler = application(port);
+		const handler = application(port, wit);
 		if (
 			isRivetAsyncResult(handler) ||
 			typeof handler !== "function" ||
@@ -213,8 +221,8 @@ export function createRivetHttpJobApplication(
 		authorizationCoverage: "admission-and-response",
 		authorize: authorizeHttp,
 	});
-	const result = Object.freeze({ http, job, port });
-	captures.set(result, { http, job, port, verify });
+	const result = Object.freeze({ http, job, port, wit });
+	captures.set(result, { http, job, port, wit, verify });
 	return result;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */
