@@ -14,6 +14,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./container-mapper": {
+			"types": "./dist/cloudflare-container-mapper.d.ts",
+			"default": "./dist/cloudflare-container-mapper.js"
+		},
 		"./d1-queue": {
 			"types": "./dist/cloudflare-d1-queue.d.ts",
 			"default": "./dist/cloudflare-d1-queue.js"

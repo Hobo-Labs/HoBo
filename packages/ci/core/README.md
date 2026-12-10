@@ -704,6 +704,10 @@ The Node-only `@hobo/ci-core/workspace-backend` entrypoint owns shared POSIX pro
 path, cancellation and bounded-file artifact handling for Actions and ADO. It
 inherits only host plumbing and explicit step environments. The Worker-safe
 `@hobo/ci-core/execution` entrypoint remains free of Node process/filesystem imports.
+Before reporting a command complete, the workspace backend kills its process
+group and waits for runnable members to exit. It refuses to confirm shutdown if
+that cannot be established within the deadline; on Linux, unreaped zombies do
+not count as runnable processes.
 
 ## Runner routing
 
