@@ -1,30 +1,18 @@
 # @hobo/runtime-componentize
 
-Deterministic **TypeScript → wasm component contract artifact → OCI descriptor**
-boundary consumed by `examples/hello-bindle`, `hobo build`, and stage-gate /
-conformance slices.
+The default `hobo build` WebAssembly lane uses `createRealComponentize` and the
+pinned `componentize-js` 0.23.0 runtime dependency. It strips TypeScript syntax
+from the service entry, validates the component-model envelope, and returns the
+OCI descriptor and digest of the compiled bytes. The splicer needs
+`@bytecodealliance/preview2-shim` 0.17, pinned by the workspace's
+`packageExtensions`.
 
-## HONEST SCOPE — synthetic wasm contract bytes (not real jco)
-
-**This package does not run a production jco / `componentize-js` / `wasm-tools`
-pipeline.** `componentizeHelloBindle` builds **synthetic, contract-shaped wasm
-bytes** via `buildWasmContractBytes` in `src/componentize.ts`:
-
-- standard wasm module header / magic (`\0asm` + version)
-- a custom section named `hobo.componentize.contract` carrying canonicalized
-  JSON metadata (schema, WIT world, pinned toolchain pins, source digests,
-  smoke export expectations)
-
-Artifacts are valid enough for `WebAssembly.validate`, digest parity, and
-boundary/Pact tests. They are **not** guest modules produced by compiling
-TypeScript through the pinned jco/`componentize-js` toolchain. Toolchain version
-pins in `PINNED_TOOLCHAIN` document intended real-pipeline targets; the real
-pipeline remains deferred (ship remediation residual **H-E3b**).
-
-The optional real path (`createRealComponentize`) runs `componentize-js` 0.21, whose splicer needs `@bytecodealliance/preview2-shim` 0.17. `pnpm-workspace.yaml` declares that dependency through `packageExtensions`, because the package does not, and a hoisted 0.31 shim cannot see the `wit` folder the run writes under the temporary directory.
-
-Do not market `@hobo/runtime-componentize` output as a portable production WASM membrane
-until a real componentize path lands.
+`componentizeHelloBindle` produces a deterministic contract fixture with a
+`hobo.componentize.contract` custom section. Explicitly selected library
+fixtures and the S0 determinism and signing scripts still use that fixture.
+The current real toolchain embeds temporary paths and produces different
+digests for two builds of the same input. [HOBO-853](https://linear.app/quickdeploy-ai/issue/HOBO-853/make-real-component-builds-the-default-instead-of-synthetic-contract-bytes)
+tracks reproducible real components for the stage evidence.
 
 ## Parse, don't validate
 

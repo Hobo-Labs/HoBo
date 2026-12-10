@@ -525,6 +525,10 @@ describe("ci-runner image contract (repo manifests)", () => {
 				`mise exec -- ${tool} ${versionArgs}`,
 			);
 		}
+		expect(fallback).toContain("/usr/local/bin/sjq");
+		expect(fallback).toContain("SJQ_SHA256_X64");
+		const base = readFileSync(join(root, CI_RUNNER_BASE_DOCKERFILE), "utf8");
+		expect(base).toContain("/usr/local/bin/sjq");
 	});
 
 	it("uses mise-pinned Python in state-machine verification", () => {

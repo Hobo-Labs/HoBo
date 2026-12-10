@@ -6,6 +6,7 @@ export type YardIdNonblank = string
 export type U64 = string
 export type YardPlacementRequest = YardPlacementRequest1
 export type CampPlacementInput = CampPlacementInput1
+export type YardMicros = number
 
 export interface CueDefinitions {
 PlacementNonblank?: PlacementNonblank
@@ -23,7 +24,13 @@ YardInstanceRegistration?: YardInstanceRegistration
 YardInventorySnapshot?: YardInventorySnapshot
 YardRuntimeRegistration?: YardRuntimeRegistration
 BindleDeploymentRequest?: BindleDeploymentRequest
-YardPlacementReceipt?: YardPlacementReceipt
+YardMicros?: YardMicros
+YardBudgetIdentity?: YardBudgetIdentity
+YardAccountExposure?: YardAccountExposure
+YardEntitlementClaim?: YardEntitlementClaim
+YardHostingPolicyProof?: YardHostingPolicyProof
+YardHostingReservation?: YardHostingReservation
+LocalHostingProof?: LocalHostingProof
 }
 export interface PlacementLabelEntry {
 key: string
@@ -109,7 +116,7 @@ bindle_name: string
 bindle_requirements: BindleRequirements
 camp?: CampPlacementInput
 manifest_hash: string
-objective: string
+objective: PlacementNonblank
 owner_tenant_id: string
 request_digest: string
 request_id: string
@@ -122,13 +129,56 @@ properties_json: string
 }
 })
 }
-export interface YardPlacementReceipt {
-broker_id: string
-content_hash: string
-inventory_hash: string
-request_id: string
-schema_version: string
-selected_camp_id: string
-selected_provider_id: string
-selected_yard_id: string
+export interface YardBudgetIdentity {
+budget_id: string
+period_id: string
+policy_revision: string
+tenant_id: string
+}
+export interface YardAccountExposure {
+liability_micros?: YardMicros
+provider_account_id: string
+}
+export interface YardEntitlementClaim {
+bucket_id: string
+kind: ("allowance" | "credit" | "commitment")
+unit: string
+units?: YardMicros
+}
+export interface YardHostingPolicyProof {
+effect: ("allow" | "allow-degraded")
+evidence_ref: string
+identity: YardBudgetIdentity
+obligations_satisfied?: true
+policy_hash: string
+quote_digest: string
+quote_id: string
+request_digest: string
+}
+export interface YardHostingReservation {
+actual_micros?: YardMicros
+entitlement_claims?: YardEntitlementClaim[]
+execution_digest?: string
+financial_plan_hash?: string
+identity: YardBudgetIdentity
+ledger_seq: number
+provider_accounts?: YardAccountExposure[]
+quote_digest: string
+quote_id: string
+request_digest: string
+reservation_id: string
+reserved_micros?: YardMicros
+source_stopped_evidence_ref?: string
+status?: "held"
+unbounded_exposure?: false
+usage_evidence_ref?: string
+}
+export interface LocalHostingProof {
+binding_digest: string
+effect: ("allow" | "allow-degraded")
+evidence_ref: string
+liability_bound_micros?: 0
+obligations_satisfied?: true
+policy_hash: string
+schema_version?: "hobo.local-hosting-proof/v1"
 }

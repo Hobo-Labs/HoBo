@@ -2,9 +2,10 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 
-if [ "$EVENT_NAME" = "merge_group" ]; then
+check_merge_contracts() {
+	node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
 	node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
-fi
+}
 
 if [ "$EVENT_NAME" = "pull_request" ]; then
 	DCO_BASE="origin/${GITHUB_BASE_REF:-main}"
@@ -35,15 +36,61 @@ if [ "$EVENT_NAME" = "pull_request" ]; then
 	pnpm run lint:code
 fi
 
-env -u GH_TOKEN -u GITHUB_TOKEN -u GHCR_TOKEN GITHUB_HEAD_SHA="${PR_HEAD_SHA:-}" pnpm run agent-plugin:build
-env -u GH_TOKEN -u GITHUB_TOKEN -u GHCR_TOKEN GITHUB_HEAD_SHA="${PR_HEAD_SHA:-}" pnpm run agent-plugin:check
+same_group_tree() {
+	local base_tree head_tree
+	[ "$EVENT_NAME" = "merge_group" ] &&
+		[ -n "${CI_BASE:-}" ] &&
+		base_tree="$(git rev-parse --verify "${CI_BASE}^{tree}")" &&
+		head_tree="$(git rev-parse --verify 'HEAD^{tree}')" &&
+		[ "$base_tree" = "$head_tree" ]
+}
+
+run_plugin_validation() (
+	unset GH_TOKEN GITHUB_TOKEN GHCR_TOKEN
+	export GITHUB_HEAD_SHA="${PR_HEAD_SHA:-}"
+	if [ "$1" = "cold" ]; then
+		node --no-warnings scripts/release/ensure-nbgv-toolchain.mts &
+		toolchain=$!
+		trap 'kill "$toolchain" 2>/dev/null || true' EXIT
+		node --no-warnings scripts/dev/build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --verify-generated
+		HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import tsx scripts/agent/build-plugin.mts
+		wait "$toolchain"
+		trap - EXIT
+		HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import tsx scripts/agent/check-plugin.ts
+	else
+		pnpm run agent-plugin:build
+		pnpm run agent-plugin:check
+	fi
+)
+
+unchanged=false
+if same_group_tree; then unchanged=true; fi
+shopt -s nullglob
+turbo_archives=("${TURBO_CACHE_DIR:-.turbo/cache}"/*.tar.zst)
+shopt -u nullglob
+if [ "$unchanged" = "true" ] && [[ ",${TURBO_CACHE:-}," != *,remote:* ]] &&
+	[ "${#turbo_archives[@]}" -eq 0 ]; then
+	check_merge_contracts &
+	contracts=$!
+	trap 'kill "$contracts" 2>/dev/null || true' EXIT
+	run_plugin_validation cold
+	wait "$contracts"
+	trap - EXIT
+else
+	if [ "$EVENT_NAME" = "merge_group" ]; then check_merge_contracts; fi
+	run_plugin_validation turbo
+fi
 
 if [ "$EVENT_NAME" = "pull_request" ]; then
 	BASE="$(lane_pr_base)"
-	pnpm agent:check -- --base="$BASE" --promotion --external-workspace-tests --external-format-check --external-plugin-check
+	pnpm agent:check -- --base="$BASE" --external-workspace-tests --external-format-check --external-plugin-check
 fi
 
 if [ "$EVENT_NAME" = "merge_group" ]; then
+	if [ "$unchanged" = "true" ]; then
+		echo "Merge-group tree equals its base; changed-file checks are complete"
+		exit 0
+	fi
 	lane_merge_group_plan
 	export HOBO_RELEVANT_CHECK_CONCURRENCY=1
 	SCOPE="$MERGE_SCOPE"
@@ -57,8 +104,8 @@ if [ "$EVENT_NAME" = "merge_group" ]; then
 		if [ "$proven" != "$BASE" ]; then BASE="$MERGE_GROUP_BASE"; SCOPE="repo-wide"; fi
 	fi
 	if [ "$SCOPE" = "affected" ]; then
-		timeout 30m pnpm agent:check -- --base="$BASE" --promotion --external-workspace-tests --external-plugin-check
+		timeout 30m pnpm agent:check -- --base="$BASE" --external-workspace-tests --external-plugin-check
 	else
-		timeout 30m pnpm run check:integration
+		timeout 30m pnpm run check:all
 	fi
 fi

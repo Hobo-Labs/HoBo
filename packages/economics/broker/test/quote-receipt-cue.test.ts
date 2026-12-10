@@ -15,7 +15,7 @@ it("requires a complete independent quote for unknown catalog prices", () => {
 		process.env.HOBO_CUE_BIN ||
 		join(
 			root,
-			".tools/cue/v0.14.0",
+			".tools/cue/v0.18.0",
 			process.platform === "win32" ? "cue.exe" : "cue",
 		);
 	const directory = mkdtempSync(join(tmpdir(), "hobo-quote-receipt-cue-"));
@@ -114,7 +114,7 @@ it("requires an explicit Yard cost routing strategy", () => {
 		process.env.HOBO_CUE_BIN ||
 		join(
 			root,
-			".tools/cue/v0.14.0",
+			".tools/cue/v0.18.0",
 			process.platform === "win32" ? "cue.exe" : "cue",
 		);
 	const directory = mkdtempSync(join(tmpdir(), "hobo-yard-routing-cue-"));

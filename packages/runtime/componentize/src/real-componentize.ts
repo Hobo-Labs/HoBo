@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { JsonValue } from "@hobo/core";
@@ -177,7 +178,9 @@ async function probeToolchain(
 				disableFeatures: [...opts.disableFeatures],
 				env: { ...opts.env },
 			})) as { component: Uint8Array };
-			return { component: output.component };
+			const component = parseComponentBytes(output);
+			validateRealWasmComponent(component);
+			return { component };
 		};
 		return { ok: true, impl };
 	} catch (error) {
@@ -216,7 +219,10 @@ async function runRealComponentize(
 	try {
 		const jsEntryPath = join(workspace, "src/service.js");
 		await mkdir(dirname(jsEntryPath), { recursive: true });
-		await writeFile(jsEntryPath, source, "utf8");
+		const componentSource = /\.(?:[cm]?ts)$/u.test(entry)
+			? stripTypeScriptTypes(source, { mode: "transform" })
+			: source;
+		await writeFile(jsEntryPath, componentSource, "utf8");
 
 		const witPath = join(workspace, "wit");
 		await mkdir(witPath, { recursive: true });

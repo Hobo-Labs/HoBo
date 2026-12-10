@@ -47,7 +47,7 @@ jobs:
     needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
-    timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 14 || github.event_name == 'pull_request' && 90 || 40 }}
+    timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
     permissions: &validation-permissions
       actions: read
       contents: read
@@ -63,15 +63,34 @@ jobs:
       TURBO_RUN_SUMMARY: "true"
     steps: &validation-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: checkout.workers
+          GIT_CONFIG_VALUE_0: "0"
         with:
           fetch-depth: 0
           submodules: ${{ github.event_name != 'push' && 'recursive' || 'false' }}
           persist-credentials: false
+      - name: Compare merge-group tree to its base
+        id: group-tree
+        if: github.event_name == 'merge_group'
+        shell: bash
+        run: |
+          set -eu
+          if [[ "$MERGE_GROUP_BASE_SHA" =~ ^[0-9a-f]{40}$ ]] &&
+            base_tree="$(git rev-parse --verify "${MERGE_GROUP_BASE_SHA}^{tree}")" &&
+            head_tree="$(git rev-parse --verify 'HEAD^{tree}')" &&
+            [ "$base_tree" = "$head_tree" ]; then
+            echo "unchanged=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: $/.github/actions/install-sjq
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: ${{ github.event_name != 'push' && 'true' || 'false' }}
-          tools: all
+          browser: ${{ github.event_name != 'push' && steps.group-tree.outputs.unchanged != 'true' }}
+          tools: ${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}
           install-toolchain: "false"
+        env:
+          HOBO_CI_JOB_TOOLS: ${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}
       - name: Restore Turbo task results
         if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: $/.github/actions/turbo-cache
@@ -80,7 +99,7 @@ jobs:
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
       - name: Look up verified PR tree
         id: pr-tree
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' && steps.group-tree.outputs.unchanged != 'true'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -102,9 +121,17 @@ jobs:
       - name: Reuse the mounted dependency layer
         if: github.event_name != 'push' && runner.environment == 'self-hosted'
         uses: $/.github/actions/deps-layer
+        env:
+          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.group-tree.outputs.unchanged == 'true' }}
+      - name: Restore hosted pnpm store
+        if: runner.environment == 'github-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: $/.github/actions/pnpm-store
       - name: Install dependencies
+        id: install
         if: github.event_name != 'push' && runner.environment == 'github-hosted'
-        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
+        env:
+          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.group-tree.outputs.unchanged == 'true' }}
+        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false
       - name: Check pull request or merge group
         id: check
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
@@ -132,14 +159,14 @@ jobs:
           plan="$(GITHUB_OUTPUT='' \
             node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME")"
           echo "PR impact gate planning: $((SECONDS - started))s"
-          lanes="$(jq -er '[.buckets[], .privileged[] | .lanes] | join(",")' <<< "$plan")"
+          lanes="$(sjq -er --no-od '[.buckets[], .privileged[] | .lanes] | join(",")' <<< "$plan")"
           echo "planned-lanes=$lanes" >> "$GITHUB_OUTPUT"
           if [ "$EVENT_NAME" = "merge_group" ] && [ -n "$PROVEN_LANE_CHECKPOINT" ]; then
             if remaining="$(timeout 10s node --no-warnings scripts/ci/lane-checkpoints.mts verify "$lanes")"; then
               lanes="$remaining"
             fi
           fi
-          if jq -e 'any(.buckets[], .privileged[]; .docker)' <<< "$plan" >/dev/null; then
+          if sjq -e --no-od 'any(.buckets[], .privileged[]; .docker)' <<< "$plan" >/dev/null; then
             printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           fi
           started="$SECONDS"
@@ -158,7 +185,7 @@ jobs:
           test "$(git rev-parse HEAD^2)" = "$PR_HEAD_SHA"
           tree="$(git rev-parse 'HEAD^{tree}')"
           base="$(git rev-parse HEAD^1)"
-          jq -n --arg mergeSha "$GITHUB_SHA" --arg tree "$tree" --arg prHead "$PR_HEAD_SHA" --arg base "$base" \
+          sjq -n --arg mergeSha "$GITHUB_SHA" --arg tree "$tree" --arg prHead "$PR_HEAD_SHA" --arg base "$base" \
             '{mergeSha:$mergeSha,tree:$tree,prHead:$prHead,base:$base}' > "$RUNNER_TEMP/pr-fabric-tested.json"
           echo "name=pr-fabric-tested-${GITHUB_SHA}-${tree}" >> "$GITHUB_OUTPUT"
           checkpoint="$(node --no-warnings scripts/ci/lane-checkpoints.mts record \
@@ -206,7 +233,7 @@ jobs:
         run: |
           set -euo pipefail
           plan="$(GITHUB_OUTPUT='' node --no-warnings scripts/ci/ci-lanes.mts plan --base='' --event=workflow_dispatch)"
-          lanes="$(jq -er --arg lane "$MANUAL_LANES" '[.planned[] | select(. == $lane or startswith($lane + ":"))] | select(length > 0) | join(",")' <<< "$plan")"
+          lanes="$(sjq -er --no-od --arg lane "$MANUAL_LANES" '[.planned[] | select(. == $lane or startswith($lane + ":"))] | select(length > 0) | join(",")' <<< "$plan")"
           if [[ "$MANUAL_LANES" == release-oci-live ]]; then
             printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           fi
@@ -279,7 +306,6 @@ jobs:
     steps: *validation-steps
 
   relay-required-checks:
-    needs: [validate, validate-retry]
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
@@ -290,7 +316,7 @@ jobs:
     name: PR impact gate
     needs: [relay-required-checks, validate, validate-retry]
     if: ${{ !cancelled() && needs.relay-required-checks.result != 'skipped' }}
-    runs-on: ${{ needs.relay-required-checks.outputs.runner }}
+    runs-on: ${{ needs.relay-required-checks.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       checks: write

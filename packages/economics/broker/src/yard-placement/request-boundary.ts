@@ -15,6 +15,7 @@ import type {
 	CampPlacementLayout,
 	PlacementLabelEntry,
 } from "../_generated/cue/broker/types.js";
+import { isValidYardObjective } from "./matching.js";
 import { parseRequestedYardLayout } from "./residency.js";
 import {
 	type BindleDeploymentRequest,
@@ -276,6 +277,13 @@ export function parseBindleDeploymentRequest(
 			{ code: "bindle-provider-selection-forbidden" },
 		);
 	}
+	if (
+		input.objective !== undefined &&
+		(!isJsonString(input.objective) || !isValidYardObjective(input.objective))
+	)
+		throw new TypeError(
+			"objective must be a nonempty string of at most 128 UTF-16 code units",
+		);
 	const raw = withDefaults(input);
 	const wire = wireJson({ ...raw, requestDigest: contentHashOf(raw) });
 	const checked = checkBindleDeploymentRequest(wire);

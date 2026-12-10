@@ -7,7 +7,9 @@ description: Verify merge-group impact selection, tested PR tree reuse and shard
 
 The gate retains merge-group-only checks. The workflow plans against the full
 merge-group base and accepts checkpoints for complete shared lanes on the same
-tested tree and base tree. Missing evidence keeps the full merge-group plan.
+tested tree and base tree. A known empty merge-group diff skips diff-driven lanes
+while retaining action-lock and required validation. An unreadable diff keeps the
+full merge-group plan.
 Shards cover the selected work exactly once.
 
 Run the model and implementation checks from the repository root with the
@@ -30,8 +32,8 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
 
 The TLA+ model enumerates three representative inputs, proof and diff
 availability, and one to three shards. It checks coverage, inclusion-minimal
-work, and disjoint complete assignment. Three broken configurations make the model checker
-report counterexamples. The implementation check enumerates the same path
+work, and disjoint complete assignment. Four broken configurations make the
+model checker report counterexamples. The implementation check enumerates the same path
 subsets against the TypeScript verifier and compares shard lists from the
 production shell entry point. The Z3 proof checks serial elapsed-time arithmetic
 for arbitrary nonnegative work durations. Time saved must exceed added lookup
@@ -54,6 +56,23 @@ identities. A tested-tree checkpoint covers only shared work. Missing, partial,
 failed, mismatched, or untrusted results require execution. The model assumes
 the runner discovers every available compatible record. It does not model cache
 eviction, archive lookup, provider availability, or independent lane resumption.
+
+The unchanged-tree path installs only the plugin build's workspace closure on
+a dependency-layer miss. It builds that closure in one compiler pass when no
+Turbo archive is present and no remote tier is configured. The runner image
+contract, CI Fabric contract, generated relay source checks, non-publishing plugin bundle and action lock still
+run. The duration proof includes dependency installation and the two concurrent
+required lanes. Local replay measures registry fetch, compilation, bundle
+verification and publication separately from hosted runner provisioning.
+
+`ColdMergeGate` enumerates tree identity, both cache tiers, failed or incomplete
+setup and validation stages, and outcomes on both sides of the local watchdog.
+Its eight mutations remove the identity, cache, build, version tool, contract,
+action lock, plugin and deadline requirements. Generated test cases also run
+the production validation shell with individual step failures and verify that
+the workspace compiler rejects omitted, reordered and non-checking generators.
+The watchdog model specifies which finished replays qualify. Runtime measurements
+establish whether the real workflow satisfies that budget.
 
 `WorkspaceCheckpoints` checks that tests start after one successful shared
 build, use scratch outside a checkout or `.git` marker, and cannot pass through
@@ -79,6 +98,12 @@ cannot publish success or contribute reusable checkpoint evidence. A PR may
 upload an artifact before the producer run finishes. The consumer still
 requires a successful producer run. The time units describe ordering. Z3 checks
 elapsed-time lower bounds separately using the recorded task and shard durations.
+
+The AWS emulator package download partitions the pinned archive into bounded
+byte ranges. Z3 checks byte coverage and disjointness. Generated tests exercise
+the downloader with reordered completions, ignored ranges, incorrect range or
+size headers, truncated bytes and request failures. The runner still checks the
+assembled SHA-256 before extracting or starting containers.
 
 The lifecycle model has seven deliberate mutations for unsafe evidence, timeout
 fallback, early success, and successful publication after failure. The

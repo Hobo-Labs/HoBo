@@ -1,188 +1,307 @@
 {
-  "supported": 49,
-  "total": 74,
+  "supported": 54,
+  "total": 84,
   "definitions": [
     {
       "name": "PlacementNonblank",
-      "file": "yard_placement.cue",
-      "line": 3,
-      "supported": true
-    },
-    {
-      "name": "CampNonblank",
-      "file": "yard_placement.cue",
-      "line": 4,
-      "supported": true
-    },
-    {
-      "name": "YardIdNonblank",
-      "file": "yard_placement.cue",
-      "line": 5,
-      "supported": true
-    },
-    {
-      "name": "U64",
-      "file": "yard_placement.cue",
-      "line": 6,
-      "supported": true
-    },
-    {
-      "name": "PlacementLabelEntry",
       "file": "yard_placement.cue",
       "line": 8,
       "supported": true
     },
     {
-      "name": "CampPlacementLayout",
+      "name": "CampNonblank",
+      "file": "yard_placement.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "YardIdNonblank",
+      "file": "yard_placement.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "U64",
+      "file": "yard_placement.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "PlacementLabelEntry",
       "file": "yard_placement.cue",
       "line": 13,
       "supported": true
     },
     {
+      "name": "CampPlacementLayout",
+      "file": "yard_placement.cue",
+      "line": 18,
+      "supported": true
+    },
+    {
       "name": "YardShape",
       "file": "yard_placement.cue",
-      "line": 23,
+      "line": 28,
       "supported": true
     },
     {
       "name": "YardPlacementRequest",
       "file": "yard_placement.cue",
-      "line": 38,
+      "line": 43,
       "supported": true
     },
     {
       "name": "BindleRequirements",
       "file": "yard_placement.cue",
-      "line": 51,
+      "line": 56,
       "supported": true
     },
     {
       "name": "YardResourceRequest",
       "file": "yard_placement.cue",
-      "line": 58,
+      "line": 63,
       "supported": true
     },
     {
       "name": "CampPlacementInput",
       "file": "yard_placement.cue",
-      "line": 65,
+      "line": 70,
       "supported": true
     },
     {
       "name": "YardInstanceRegistration",
       "file": "yard_placement.cue",
-      "line": 74,
+      "line": 79,
       "supported": true
     },
     {
       "name": "YardInventorySnapshot",
       "file": "yard_placement.cue",
-      "line": 84,
+      "line": 89,
       "supported": true
     },
     {
       "name": "YardRuntimeRegistration",
       "file": "yard_placement.cue",
-      "line": 92,
+      "line": 97,
       "supported": true
     },
     {
       "name": "BindleDeploymentRequest",
       "file": "yard_placement.cue",
-      "line": 103,
+      "line": 108,
+      "supported": true
+    },
+    {
+      "name": "YardMicros",
+      "file": "yard_placement.cue",
+      "line": 124,
+      "supported": true
+    },
+    {
+      "name": "YardBudgetIdentity",
+      "file": "yard_placement.cue",
+      "line": 125,
+      "supported": true
+    },
+    {
+      "name": "YardAccountExposure",
+      "file": "yard_placement.cue",
+      "line": 131,
+      "supported": true
+    },
+    {
+      "name": "YardEntitlementClaim",
+      "file": "yard_placement.cue",
+      "line": 132,
+      "supported": true
+    },
+    {
+      "name": "YardAccountRowsMatch",
+      "file": "yard_placement.cue",
+      "line": 133,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "hidden-field",
+          "at": "yard_placement.cue:136:2"
+        },
+        {
+          "construct": "hidden-field",
+          "at": "yard_placement.cue:137:2"
+        },
+        {
+          "construct": "for-comprehension",
+          "at": "yard_placement.cue:138:2"
+        },
+        {
+          "construct": "comprehension:multi-clause",
+          "at": "yard_placement.cue:141:2"
+        }
+      ]
+    },
+    {
+      "name": "YardClaimRowsMatch",
+      "file": "yard_placement.cue",
+      "line": 145,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "hidden-field",
+          "at": "yard_placement.cue:148:2"
+        },
+        {
+          "construct": "hidden-field",
+          "at": "yard_placement.cue:149:2"
+        },
+        {
+          "construct": "for-comprehension",
+          "at": "yard_placement.cue:150:2"
+        },
+        {
+          "construct": "comprehension:multi-clause",
+          "at": "yard_placement.cue:153:2"
+        }
+      ]
+    },
+    {
+      "name": "YardHostingQuote",
+      "file": "yard_placement.cue",
+      "line": 157,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "bound-nonliteral",
+          "at": "yard_placement.cue:164:40"
+        },
+        {
+          "construct": "hidden-field",
+          "at": "yard_placement.cue:168:2"
+        },
+        {
+          "construct": "call:list.Sum",
+          "at": "yard_placement.cue:169:16"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "yard_placement.cue:175:2"
+        }
+      ]
+    },
+    {
+      "name": "YardHostingPolicyProof",
+      "file": "yard_placement.cue",
+      "line": 179,
+      "supported": true
+    },
+    {
+      "name": "YardHostingReservation",
+      "file": "yard_placement.cue",
+      "line": 189,
+      "supported": true
+    },
+    {
+      "name": "LocalHostingProof",
+      "file": "yard_placement.cue",
+      "line": 207,
       "supported": true
     },
     {
       "name": "YardPlacementReceipt",
       "file": "yard_placement.cue",
-      "line": 119,
-      "supported": true
+      "line": 216,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "let",
+          "at": "yard_placement.cue:217:2"
+        },
+        {
+          "construct": "embedding:parenexpr",
+          "at": "yard_placement.cue:229:2"
+        }
+      ]
     },
     {
       "name": "ScopeKind",
       "file": "broker.cue",
-      "line": 5,
+      "line": 8,
       "supported": true
     },
     {
       "name": "PlacementObjective",
       "file": "broker.cue",
-      "line": 7,
+      "line": 10,
       "supported": true
     },
     {
       "name": "PlacementPolicy",
       "file": "broker.cue",
-      "line": 9,
+      "line": 12,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:14:2"
+          "at": "broker.cue:17:2"
         }
       ]
     },
     {
       "name": "BillingPolicy",
       "file": "broker.cue",
-      "line": 24,
+      "line": 27,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "broker.cue:33:14"
+          "at": "broker.cue:36:14"
         }
       ]
     },
     {
       "name": "DeliveryPublisher",
       "file": "broker.cue",
-      "line": 36,
+      "line": 39,
       "supported": true
     },
     {
       "name": "DeliveryPolicy",
       "file": "broker.cue",
-      "line": 41,
+      "line": 44,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:46:2"
+          "at": "broker.cue:49:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:49:2"
+          "at": "broker.cue:52:2"
         }
       ]
     },
     {
       "name": "ConnectorKind",
       "file": "broker.cue",
-      "line": 55,
+      "line": 58,
       "supported": true
     },
     {
       "name": "ConnectorConfig",
       "file": "broker.cue",
-      "line": 57,
+      "line": 60,
       "supported": true
     },
     {
       "name": "BrokerPolicySet",
       "file": "broker.cue",
-      "line": 67,
+      "line": 70,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "broker.cue:33:14",
+          "at": "broker.cue:36:14",
           "via": "#BillingPolicy"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "broker.cue:46:2",
-          "via": "#DeliveryPolicy"
         },
         {
           "construct": "if-comprehension",
@@ -191,7 +310,12 @@
         },
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:14:2",
+          "at": "broker.cue:52:2",
+          "via": "#DeliveryPolicy"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "broker.cue:17:2",
           "via": "#PlacementPolicy"
         }
       ]
@@ -199,33 +323,33 @@
     {
       "name": "TopologyScope",
       "file": "broker.cue",
-      "line": 76,
+      "line": 79,
       "supported": true
     },
     {
       "name": "ResourceRequirement",
       "file": "broker.cue",
-      "line": 83,
+      "line": 86,
       "supported": true
     },
     {
       "name": "BrokerRequest",
       "file": "broker.cue",
-      "line": 90,
+      "line": 93,
       "supported": false,
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "broker.cue:95:2"
-        },
-        {
-          "construct": "if-comprehension",
-          "at": "broker.cue:126:2",
-          "via": "#GuestResolutionInput"
+          "at": "broker.cue:98:2"
         },
         {
           "construct": "if-comprehension",
           "at": "broker.cue:129:2",
+          "via": "#GuestResolutionInput"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "broker.cue:132:2",
           "via": "#GuestResolutionInput"
         }
       ]
@@ -233,90 +357,90 @@
     {
       "name": "Digest",
       "file": "broker.cue",
-      "line": 100,
+      "line": 103,
       "supported": true
     },
     {
       "name": "Instant",
       "file": "broker.cue",
-      "line": 101,
+      "line": 104,
       "supported": true
     },
     {
       "name": "BootstrapClass",
       "file": "broker.cue",
-      "line": 103,
+      "line": 106,
       "supported": true
     },
     {
       "name": "Realization",
       "file": "broker.cue",
-      "line": 107,
+      "line": 110,
       "supported": true
     },
     {
       "name": "ClaimAtomicity",
       "file": "broker.cue",
-      "line": 109,
+      "line": 112,
       "supported": true
     },
     {
       "name": "CleanupPolicy",
       "file": "broker.cue",
-      "line": 111,
+      "line": 114,
       "supported": true
     },
     {
       "name": "CreatorAuthorityAfterClaim",
       "file": "broker.cue",
-      "line": 113,
+      "line": 116,
       "supported": true
     },
     {
       "name": "GuestResolutionInput",
       "file": "broker.cue",
-      "line": 116,
+      "line": 119,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:126:2"
+          "at": "broker.cue:129:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:129:2"
+          "at": "broker.cue:132:2"
         }
       ]
     },
     {
       "name": "GuestPlacementEvidence",
       "file": "broker.cue",
-      "line": 134,
+      "line": 137,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:149:2"
+          "at": "broker.cue:152:2"
         }
       ]
     },
     {
       "name": "GuestResolutionEvidence",
       "file": "broker.cue",
-      "line": 154,
+      "line": 157,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:175:2"
+          "at": "broker.cue:178:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:180:2"
+          "at": "broker.cue:183:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:149:2",
+          "at": "broker.cue:152:2",
           "via": "#GuestPlacementEvidence"
         }
       ]
@@ -324,28 +448,70 @@
     {
       "name": "PlacementDecision",
       "file": "broker.cue",
-      "line": 185,
-      "supported": true
-    },
-    {
-      "name": "ResolutionReceipt",
-      "file": "broker.cue",
-      "line": 195,
+      "line": 188,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:175:2",
+          "at": "broker.cue:197:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "broker.cue:200:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "broker.cue:205:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "broker.cue:208:2"
+        }
+      ]
+    },
+    {
+      "name": "ResolutionReceipt",
+      "file": "broker.cue",
+      "line": 213,
+      "supported": false,
+      "unsupported": [
+        {
+          "construct": "for-comprehension",
+          "at": "broker.cue:227:2"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "broker.cue:178:2",
           "via": "#GuestResolutionEvidence"
         },
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:180:2",
+          "at": "broker.cue:183:2",
           "via": "#GuestResolutionEvidence"
         },
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:149:2",
+          "at": "broker.cue:197:2",
+          "via": "#PlacementDecision"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "broker.cue:200:2",
+          "via": "#PlacementDecision"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "broker.cue:205:2",
+          "via": "#PlacementDecision"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "broker.cue:208:2",
+          "via": "#PlacementDecision"
+        },
+        {
+          "construct": "if-comprehension",
+          "at": "broker.cue:152:2",
           "via": "#GuestPlacementEvidence"
         }
       ]
@@ -353,54 +519,54 @@
     {
       "name": "RejectionPlane",
       "file": "broker.cue",
-      "line": 211,
+      "line": 236,
       "supported": true
     },
     {
       "name": "RejectionReason",
       "file": "broker.cue",
-      "line": 213,
+      "line": 238,
       "supported": true
     },
     {
       "name": "ResolutionRejection",
       "file": "broker.cue",
-      "line": 219,
+      "line": 244,
       "supported": true
     },
     {
       "name": "BrokerEnvironment",
       "file": "broker.cue",
-      "line": 229,
+      "line": 254,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:235:2"
+          "at": "broker.cue:260:2"
         }
       ]
     },
     {
       "name": "ResolutionSignature",
       "file": "broker.cue",
-      "line": 241,
+      "line": 266,
       "supported": true
     },
     {
       "name": "ScaleDirection",
       "file": "broker.cue",
-      "line": 248,
+      "line": 273,
       "supported": true
     },
     {
       "name": "ScaleDirective",
       "file": "broker.cue",
-      "line": 250,
+      "line": 275,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "broker.cue:255:2"
+          "at": "broker.cue:280:2"
         }
       ]
     },

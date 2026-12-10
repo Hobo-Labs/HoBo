@@ -6,6 +6,10 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Api, ApiProvider } from "@alchemy.run/aws/ApiGatewayV2";
+import {
+	DeploymentStrategy,
+	DeploymentStrategyProvider,
+} from "@alchemy.run/aws/AppConfig";
 import { UserPool, UserPoolProvider } from "@alchemy.run/aws/Cognito";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import { Table, TableProvider } from "@alchemy.run/aws/DynamoDB";
@@ -17,6 +21,7 @@ import { Bucket, BucketProvider } from "@alchemy.run/aws/S3";
 import { Secret, SecretProvider } from "@alchemy.run/aws/SecretsManager";
 import { Topic, TopicProvider } from "@alchemy.run/aws/SNS";
 import { Queue, QueueProvider } from "@alchemy.run/aws/SQS";
+import * as AppConfig from "@distilled.cloud/aws/appconfig";
 import * as KMS from "@distilled.cloud/aws/kms";
 import * as AwsRetry from "@distilled.cloud/aws/Retry";
 import * as SecretsManager from "@distilled.cloud/aws/secrets-manager";
@@ -99,6 +104,10 @@ import {
 	awsDynamoDurableQueueMappers,
 	withAwsDynamoDurableQueue,
 } from "../src/aws-queue-mapper.js";
+import {
+	awsRolloutStrategyMappers,
+	withAwsRolloutStrategies,
+} from "../src/aws-rollout-strategy.js";
 import { createAwsS3Store } from "../src/aws-s3.js";
 import { awsS3BindleMappers, withAwsS3 } from "../src/aws-s3-mapper.js";
 import { createAwsS3WitHost } from "../src/aws-s3-wit.js";
@@ -285,7 +294,7 @@ async function mappedCrypto() {
 
 function environment(
 	endpoint: string,
-	kind: "bucket" | "queue" | "topic" | "kv" | "secret" = "bucket",
+	kind: "bucket" | "queue" | "topic" | "kv" | "secret" | "rollout" = "bucket",
 	instanceId = "12345678901234567890123456789012",
 ) {
 	return Layer.mergeAll(
@@ -321,7 +330,9 @@ function environment(
 							? "events"
 							: kind === "secret"
 								? "credentials"
-								: "sessions",
+								: kind === "rollout"
+									? "release"
+									: "sessions",
 			fqn:
 				kind === "bucket"
 					? "objects"
@@ -331,7 +342,9 @@ function environment(
 							? "events"
 							: kind === "secret"
 								? "credentials"
-								: "sessions",
+								: kind === "rollout"
+									? "release"
+									: "sessions",
 			instanceId,
 			type:
 				kind === "bucket"
@@ -342,7 +355,9 @@ function environment(
 							? Topic.Type
 							: kind === "secret"
 								? Secret.Type
-								: Table.Type,
+								: kind === "rollout"
+									? DeploymentStrategy.Type
+									: Table.Type,
 		}),
 	);
 }
@@ -768,6 +783,97 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 
 	const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
 	const moto = process.env.HOBO_ALCHEMY_KMS_EMULATOR ? it : it.skip;
+	official(
+		"reconciles the mapped AppConfig rollout strategy through the official AWS Emulator",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const ca = await readFile(caPath);
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "rollout"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca, servername: "localhost" },
+				}),
+			);
+			const definition = bindle("shop", (b) => ({ release: b.rollout() }));
+			const mapped = await Effect.runPromise(
+				mapBindleToAlchemy(
+					withAwsRolloutStrategies(definition, { release: true }),
+					awsRolloutStrategyMappers({
+						durationMinutes: 20,
+						growthPercent: 25,
+						bakeMinutes: 5,
+					}),
+					{ assessRequirements: () => ({ status: "supported" as const }) },
+				).pipe(
+					Effect.provideService(StackContext, {
+						name: "shop",
+						stage: "test",
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+			);
+			const strategy = mapped.primary.release;
+			if (!strategy || strategy.Type !== DeploymentStrategy.Type)
+				throw new Error("rollout strategy mapping missing");
+			const reconcile = (
+				output: DeploymentStrategy["Attributes"] | undefined,
+			) =>
+				Effect.runPromise(
+					Effect.gen(function* () {
+						const provider = yield* Provider.Provider<DeploymentStrategy>(
+							DeploymentStrategy.Type,
+						);
+						return yield* provider.reconcile({
+							id: strategy.LogicalId,
+							fqn: strategy.FQN,
+							instanceId: "12345678901234567890123456789012",
+							session: noopSession,
+							bindings: [],
+							news: strategy.Props,
+							olds: output === undefined ? undefined : strategy.Props,
+							output,
+						});
+					}).pipe(
+						Effect.provide(DeploymentStrategyProvider()),
+						AwsRetry.none,
+						Effect.provide(layer),
+					) as Effect.Effect<
+						DeploymentStrategy["Attributes"],
+						Provider.ProviderError,
+						never
+					>,
+				);
+			const first = await reconcile(undefined);
+			const second = await reconcile(first);
+			expect(second.deploymentStrategyId).toBe(first.deploymentStrategyId);
+			const observed = await Effect.runPromise(
+				AppConfig.getDeploymentStrategy({
+					DeploymentStrategyId: first.deploymentStrategyId,
+				}).pipe(AwsRetry.none, Effect.provide(layer)) as Effect.Effect<
+					AppConfig.DeploymentStrategy,
+					unknown,
+					never
+				>,
+			);
+			expect(observed).toMatchObject({
+				Id: first.deploymentStrategyId,
+				DeploymentDurationInMinutes: 20,
+				GrowthFactor: 25,
+				GrowthType: "LINEAR",
+				FinalBakeTimeInMinutes: 5,
+			});
+		},
+		30_000,
+	);
 	official(
 		"routes disjoint mapped topic buses through the official AWS Emulator",
 		async () => {
@@ -2848,6 +2954,42 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			).toEqual({ tag: "committed", val: { messageId: "m1", leaseId: "l2" } });
 		},
 		30_000,
+	);
+	official(
+		"runs a verified queue component on the mapped DynamoDB table",
+		async () => {
+			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
+			if (
+				endpoint.protocol !== "https:" ||
+				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
+			)
+				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
+			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+			if (!caPath) throw new Error("AWS Emulator CA is required");
+			const layer = Layer.mergeAll(
+				environment(endpoint.origin, "kv"),
+				NodeHttpClient.layerUndiciOptions({
+					connect: { ca: await readFile(caPath), servername: "localhost" },
+				}),
+			);
+			const { table: mapped } = await mappedDurableQueue();
+			const table = await reconcileTable(mapped, layer);
+			const { stdout } = await execute(
+				process.execPath,
+				[
+					"--experimental-wasm-stack-switching",
+					"--import",
+					requireFromTest.resolve("tsx"),
+					fileURLToPath(
+						new URL("./aws-queue-component-live.mts", import.meta.url),
+					),
+					table.tableName,
+				],
+				{ timeout: 120_000, maxBuffer: 2_000_000 },
+			);
+			expect(stdout).toContain("aws-queue-component-ok");
+		},
+		180_000,
 	);
 	official(
 		"maps and routes a durable queue through an Alchemy table in the official AWS Emulator",

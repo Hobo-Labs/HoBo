@@ -31,7 +31,6 @@ Realization?: Realization
 ClaimAtomicity?: ClaimAtomicity
 CleanupPolicy?: CleanupPolicy
 CreatorAuthorityAfterClaim?: CreatorAuthorityAfterClaim
-PlacementDecision?: PlacementDecision
 RejectionPlane?: RejectionPlane
 RejectionReason?: RejectionReason
 ResolutionRejection?: ResolutionRejection
@@ -79,15 +78,6 @@ features?: string[]
 port: string
 region?: string
 resource_id: string
-}
-export interface PlacementDecision {
-definition_id: string
-marginal_price: string
-provider_id: string
-region: string
-resource_id: string
-sku: string
-unit: string
 }
 export interface RejectionReason {
 code: string

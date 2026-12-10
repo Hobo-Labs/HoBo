@@ -128,6 +128,7 @@ describe("structural refusals", () => {
 		"",
 		"   ",
 		"x".repeat(129),
+		"😀".repeat(65),
 	])("rejects malformed objective %s instead of defaulting it", (objective) => {
 		expect(() =>
 			parseBindleDeploymentRequest({ ...request(), objective }),

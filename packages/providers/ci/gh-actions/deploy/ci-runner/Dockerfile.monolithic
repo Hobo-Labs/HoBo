@@ -44,6 +44,22 @@ RUN case "${TARGETARCH:-amd64}" in \
   && rm "/tmp/${archive}" \
   && betterleaks version
 
+ARG SJQ_VERSION=0.4.1
+ARG SJQ_SHA256_X64=60200bcf5fafda15e2a09cff6f9ef920043f4dd2072d87ef802dbbb6ba277f9b
+ARG SJQ_SHA256_ARM64=3b0f91f1199dcac18e83c626b337fb39eaccbcc77f929b22c9e0334f6c35a289
+RUN case "${TARGETARCH:-amd64}" in \
+      arm64) sjq_suffix=aarch64; digest="${SJQ_SHA256_ARM64}" ;; \
+      amd64) sjq_suffix=x86_64; digest="${SJQ_SHA256_X64}" ;; \
+      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+  && archive="sjq-linux-${sjq_suffix}.tar.gz" \
+  && curl -fsSL "https://github.com/simdjson/sjq/releases/download/v${SJQ_VERSION}/${archive}" -o "/tmp/${archive}" \
+  && echo "${digest}  /tmp/${archive}" | sha256sum -c - \
+  && tar -xzf "/tmp/${archive}" -C /tmp \
+  && install -m 0755 "/tmp/sjq-linux-${sjq_suffix}/sjq" /usr/local/bin/sjq \
+  && rm -rf "/tmp/${archive}" "/tmp/sjq-linux-${sjq_suffix}" \
+  && sjq --version
+
 RUN groupadd --gid 1000 hobo-ci 2>/dev/null || true \
   && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash hobo-ci \
   && mkdir -p /home/hobo-ci/.local/bin /home/hobo-ci/.local/share \

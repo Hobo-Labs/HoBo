@@ -1,6 +1,9 @@
 package broker
 
-import "list"
+import (
+	"list"
+	"strings"
+)
 
 #PlacementNonblank: string & !~"^[\\x{0009}-\\x{000D}\\x{0020}\\x{00A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]*$"
 #CampNonblank:      #PlacementNonblank
@@ -108,7 +111,7 @@ import "list"
 	bindle_name:         string & !=""
 	manifest_hash:       string & !=""
 	yard:                #YardPlacementRequest
-	objective:           string & !=""
+	objective:           #PlacementNonblank & strings.MaxRunes(128)
 	spend_estimate_usd:  number & >=0
 	owner_tenant_id:     string & !=""
 	bindle_requirements!: #BindleRequirements
@@ -210,7 +213,8 @@ import "list"
 	evidence_ref:           string & !=""
 	liability_bound_micros: *0 | 0
 }
-#YardPlacementReceipt: R={
+#YardPlacementReceipt: {
+	let R = self
 	schema_version:       string & !=""
 	request_id:           string & !=""
 	broker_id:            string & !=""

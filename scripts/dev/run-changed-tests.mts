@@ -6,6 +6,7 @@ import { basename, dirname, join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { readWorkspaces } from "../ci/job-scope.mts";
+import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
 import { commandForPlatform, sanitizeNodeOptions } from "../lib/env.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { gitEnvironment } from "../lib/pins-git-core.ts";
@@ -320,13 +321,39 @@ function mentioning(tests: readonly string[]) {
 	};
 }
 
+export function withScriptTestBuilds(
+	plan: SelectionPlan,
+	workspaces: readonly SelectionWorkspace[],
+	imports: (files: ReadonlySet<string>) => readonly string[],
+): SelectionPlan {
+	if (plan.mode !== "selected") return plan;
+	const files = new Set(
+		plan.units
+			.filter((unit) => unit.workspace === ".")
+			.flatMap((unit) => unit.files)
+			.filter((file) => /^scripts\/test\/[^/]+\.test\.ts$/u.test(file)),
+	);
+	if (files.size === 0) return plan;
+	const byName = new Map(
+		workspaces.map((workspace) => [workspace.name, workspace.dir]),
+	);
+	const builds = new Set(plan.build);
+	for (const name of imports(files)) {
+		const dir = byName.get(name);
+		if (dir === undefined)
+			throw new Error(`script test requires unknown workspace ${name}`);
+		builds.add(dir);
+	}
+	return { ...plan, build: [...builds].sort() };
+}
+
 export function selectTests(changes: readonly Change[]): SelectionPlan {
 	const affected = sovraAffected();
 	if (affected === undefined)
 		return { mode: "all", reason: "the sovra import graph is unavailable" };
 	const tests = testFiles();
 	const workspaces = selectionWorkspaces();
-	return planTestSelection({
+	const plan = planTestSelection({
 		changes,
 		workspaces,
 		testFiles: tests,
@@ -340,6 +367,9 @@ export function selectTests(changes: readonly Change[]): SelectionPlan {
 			workspaces,
 		),
 	});
+	return withScriptTestBuilds(plan, workspaces, (files) =>
+		packagesScriptsTestsImport(undefined, files),
+	);
 }
 
 type Step = Readonly<{

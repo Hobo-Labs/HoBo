@@ -458,6 +458,7 @@ test("the queue mapper refuses unsupported verbs and unbound dependencies", () =
 				declaredAllow: ["enqueue", "dequeue"],
 			},
 			dependencies: { other: Object.create(null) },
+			bindingDependencies: {},
 		}),
 	).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 });

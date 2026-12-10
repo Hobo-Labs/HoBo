@@ -1,6 +1,7 @@
 package hobo:sdk@0.1.0;
 
 world sdk {
+  import hobo:runtime/types@0.1.0;
   import hobo:runtime/workflow@0.1.0;
   import hobo:runtime/actor@0.1.0;
   import hobo:runtime/saga@0.1.0;
@@ -12,6 +13,7 @@ world sdk {
   import hobo:blobstore/store@0.1.0;
   import hobo:durable-messaging/messaging@0.1.0;
   import hobo:scheduler/scheduler@0.1.0;
+  import hobo:job/job@0.1.0;
   import hobo:blob-events/blob-events@0.1.0;
   import hobo:evidence/evidence@0.1.0;
 }
