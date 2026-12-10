@@ -454,6 +454,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/ExternalAdmission.tla",
 			"packages/providers/iac/alchemy/model/ExternalAdmission.cfg",
 			"packages/providers/iac/alchemy/model/check-external-admission.mts",
+			"packages/providers/cloud/cloudflare-yard/model/ExternalEndpointBinding.tla",
+			"packages/providers/cloud/cloudflare-yard/model/ExternalEndpointBinding.cfg",
+			"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -774,6 +777,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
+		"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
@@ -1015,6 +1019,10 @@ it("selects independent AWS and Cloudflare suites on the same inputs locally and
 		suites?.sort(),
 		[
 			"iac-alchemy-cloudflare-catalog.test.ts",
+			"cloudflare-external-runtime.test.ts",
+			"cloudflare-external-mapper.test.ts",
+			"cloudflare-external-budget.test.ts",
+			"cloudflare-external-routing.test.ts",
 			"cloudflare-kv-wit.test.ts",
 			"cloudflare-kv-deadlines.test.ts",
 			"cloudflare-kv-workerd.test.ts",

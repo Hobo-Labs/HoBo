@@ -229,6 +229,21 @@ check("Sharing the release shard attains the minimum number of candidate builds"
 check("Splitting the SDK from its CLI consumer causes a redundant SDK build",
       assignment_bounds + [sdk_shard != cli_shard, sdk_builds > 1], sat)
 
+legacy_bytes, slim_bytes, full_bytes = Ints("legacy_bytes slim_bytes full_bytes")
+archive_bytes = [legacy_bytes > 0, slim_bytes > 0, full_bytes > 0]
+legacy_only_before = slim_bytes + full_bytes + legacy_bytes
+check("A daemon that accepts only the legacy archive needs exactly one payload transfer",
+      archive_bytes + [legacy_only_before - legacy_bytes != slim_bytes + full_bytes], unsat)
+legacy_accepts, slim_accepts, full_accepts = Ints("legacy_accepts slim_accepts full_accepts")
+archive_results = [And(0 <= accepts, accepts <= 1)
+                   for accepts in (legacy_accepts, slim_accepts, full_accepts)]
+legacy_first = If(legacy_accepts == 1, 1, If(slim_accepts == 1, 1, full_accepts))
+oci_first = If(slim_accepts == 1, 1, If(full_accepts == 1, 1, legacy_accepts))
+check("Archive preference cannot change whether any format verifies the image identity",
+      archive_results + [legacy_first != oci_first], unsat)
+check("Removing the legacy fallback loses valid images when only that archive is accepted",
+      archive_results + [legacy_accepts == 1, slim_accepts == 0, full_accepts == 0], sat)
+
 report_durations = Ints("report_a report_b report_c report_d report_e")
 request_bounds = [duration >= 0 for duration in report_durations]
 report_wall = Int("report_wall")
