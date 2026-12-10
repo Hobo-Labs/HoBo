@@ -2,8 +2,9 @@
 # Idempotent Cursor Cloud Agent bootstrap (see .cursor/environment.json). No secrets; no daemons.
 set -euo pipefail
 
-T3_BOOTSTRAP=/cursor/stores/bot/t3-babysit/bootstrap.sh
-if [[ ! -x "$T3_BOOTSTRAP" ]]; then
+T3_STORE=/cursor/stores/bot
+T3_BOOTSTRAP="$T3_STORE/t3-babysit/bootstrap.sh"
+if [[ -d "$T3_STORE" && ! -x "$T3_BOOTSTRAP" ]]; then
 	printf '%s\n' "t3-babysit bootstrap is missing or not executable; fix the bot store before coding" >&2
 	exit 1
 fi
@@ -26,7 +27,11 @@ fi
 INSTALL_DEST="${HOME}/.local/bin" bash .github/actions/install-sjq/install-pinned-sjq.sh \
 	|| printf '%s\n' "pinned sjq install skipped (arch/network)"
 
-if ! bash "$T3_BOOTSTRAP" --install-only; then
-	printf '%s\n' "t3-babysit bootstrap failed; fix vendor/auth before coding" >&2
-	exit 1
+if [[ -d "$T3_STORE" ]]; then
+	if ! bash "$T3_BOOTSTRAP" --install-only; then
+		printf '%s\n' "t3-babysit bootstrap failed; fix vendor/auth before coding" >&2
+		exit 1
+	fi
+else
+	printf '%s\n' "bot store is not mounted; rerun the installer after it is available" >&2
 fi
