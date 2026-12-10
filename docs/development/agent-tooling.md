@@ -50,6 +50,9 @@ For EffectTS and Alchemy v2 work, [`tsconfig.base.json`](../../tsconfig.base.jso
 
 Run `bash scripts/agent/setup-tools.sh --help` to inspect the zero-key setup path. The optional gbrain MCP launcher refuses to start without a configured embedding provider and reports how to configure local Ollama.
 
+The full workspace install provides the pinned Effect diagnostic binary in
+`tools/effect-tsgo`. Run `pnpm run typecheck:effect` from the repository root.
+
 OptimizeXP native captures persist the replay command's exit code, mark nonzero runs degraded, and promote only media created or changed by that command; a stale or generated image/video alone is not successful evidence.
 
 The mirrored subsystem verification skills pair implementation tests with TLA+
@@ -725,15 +728,13 @@ importer at the snapshot the workspace resolves, or run
 After dependency bumps, run `pnpm dedupe` so transitive packages that several
 ranges can share collapse onto one version; a plain install keeps whatever
 older versions the lockfile already holds.
-Check what a dedupe moves before keeping it: a dependency whose output a
-package pins can change shape across minor versions (zod 4.6's `toJSONSchema`
-inlines a root union that 4.4 emitted under `$defs`, which breaks
-`@hobo/ci-gh-actions`' shipped provider schema), so such a dependency stays on
-its version while the rest of the lockfile dedupes.
+Check what a dedupe moves before keeping it: a dependency can change generated
+output across minor versions. For example, zod 4.6 emits the provider union under
+`$defs.Provider`, while zod 4.4 emitted it at the root. Regenerate and verify
+`@hobo/ci-gh-actions`' shipped provider schema when its zod version changes.
 A dedupe cannot merge versions a dependent pins exactly. Root `pnpm.overrides`
 entries such as `vercel>esbuild` move those pins onto a version already in the
-tree (esbuild 0.27.0 to 0.27.7, `@esbuild-kit/core-utils`' 0.18 to 0.25), so the
-install carries one native esbuild binary per remaining version instead of five.
+tree, reducing the number of native esbuild binaries in an install.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 

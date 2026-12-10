@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const jar = process.env.TLA2TOOLS;
-assert.ok(jar);
+import { runModelCheck } from "../../../../scripts/lib/model-check.mts";
+
 const scratch = mkdtempSync(join(tmpdir(), "hobo-impact-gate-model-"));
 try {
 	const models = {
@@ -14,6 +13,17 @@ try {
 			CheckSubset: "WorkCannotGrow",
 			KeepGate: "Sound",
 			UniqueShard: "ExactOnce",
+			RequireKnownDiff: "Sound",
+		},
+		ColdMergeGate: {
+			RequireIdentity: "TrustedScope",
+			HonorCache: "UsesCache",
+			RequireBuild: "CheckedGeneratedFiles",
+			RequireToolchain: "VersionToolReady",
+			RequireContracts: "ContractBarrier",
+			RequireActionLock: "ActionLockBarrier",
+			RequirePlugin: "PluginBarrier",
+			EnforceDeadline: "TimeBudget",
 		},
 		CacheReuse: {
 			VerifyIdentity: "NoUnsafeReuse",
@@ -26,6 +36,8 @@ try {
 			RetainGate: "PreserveChecks",
 			IndependentScratch: "NoUnsafeScratch",
 			NoBlindCache: "NoStaleTestCache",
+			ShareBuild: "OneSharedBuild",
+			RespectCapacity: "WorkerCapacity",
 		},
 		FabricRunLifecycle: {
 			RequireUniqueArtifact: "NoUnsafeReuse",
@@ -42,6 +54,7 @@ try {
 			SkipWorkspaceSetup: "NoWorkspaceSetup",
 			VerifyLoadedImage: "MatchingImage",
 			ReuseMatchingImage: "MaximalImageReuse",
+			PreserveHostedPins: "HostedRunnerCanBuild",
 		},
 		StableReleaseFanout: {
 			CheckAllResults: "EveryJournalSettled",
@@ -50,11 +63,14 @@ try {
 			CheckCapacity: "BoundedFanout",
 		},
 		ReleaseStage: {
-			KeepDevelopmentCoverage: "DevelopmentCoverage",
-			IsolateReleaseStage: "ReleaseIsolation",
+			KeepAffectedCandidate: "AffectedCandidate",
+			KeepHarnessManual: "ManualIsolation",
+			RequireScheduledQualification: "ProductionAdmission",
 			BindReleaseRevision: "CandidateRevision",
 			RequireCandidatePass: "CandidateRequired",
 			RequireAllReports: "ReportCompletion",
+			PreserveLegacyConclusion: "QueueAdmission",
+			RequirePackAfterCandidate: "PackedCandidate",
 		},
 	};
 	for (const [model, invariants] of Object.entries(models)) {
@@ -71,14 +87,8 @@ try {
 				join(scratch, "Mutant.cfg"),
 				`CONSTANTS ${flags.join("\n")}\nSPECIFICATION Spec\nINVARIANT ${invariant}\nCHECK_DEADLOCK FALSE\n`,
 			);
-			const result = spawnSync(
-				"java",
+			const result = runModelCheck(
 				[
-					"-Xmx512m",
-					"-XX:+UseParallelGC",
-					"-cp",
-					jar,
-					"tlc2.TLC",
 					"-workers",
 					"1",
 					"-metadir",
@@ -87,12 +97,10 @@ try {
 					"Mutant.cfg",
 					filename,
 				],
-				{
-					cwd: scratch,
-					encoding: "utf8",
-				},
+				{ cwd: scratch },
 			);
 			if (result.error) throw result.error;
+			assert.equal(result.signal, null);
 			assert.notEqual(result.status, 0);
 			assert.match(
 				result.stdout,

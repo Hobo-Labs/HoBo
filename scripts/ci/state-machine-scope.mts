@@ -30,7 +30,6 @@ export const SKILLS_DIR = ".agents/skills";
 export const SKILL_PREFIX = /^\.agents\/skills\/verify-[^/]+\//;
 
 export const BUILT_PACKAGES: readonly string[] = [
-	"@hobo/cli",
 	"@hobo/economics-dispatcher",
 	"@hobo/ci-core",
 	"@hobo/cd-core",
@@ -43,12 +42,14 @@ export const DRIVERS: readonly string[] = [
 	"scripts/checks/all-state-machines.sh",
 	"scripts/checks/formal-skill-seconds.tsv",
 	"scripts/checks/state-machine.sh",
+	"scripts/lib/ensure-formal-build.mts",
 	"scripts/ci/lanes/state-machine-verification.sh",
 	"scripts/ci/prefetch-formal-verification-tools.mts",
 	"scripts/ci/state-machine-scope.mts",
 	"scripts/ci/deps-layer.mts",
 	"scripts/ci/pnpm-install.mts",
 	"scripts/dev/ensure-ts-autocode-links.mts",
+	"scripts/lib/model-check.mts",
 ];
 
 export const WORKFLOW_INPUTS: readonly RegExp[] = [

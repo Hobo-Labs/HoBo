@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1200,7 +1200,17 @@ describe("PR batch routing", () => {
 			validate,
 			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-validate\.result == 'success' \}\}$/mu,
 		);
+		const relay =
+			workflow
+				.split("\n  relay-required-checks:\n")[1]
+				?.split("\n  required-checks:\n")[0] ?? "";
+		assert.match(relay, /^ {4}with:\n {6}github: ubuntu-latest\n*$/mu);
 		const report = workflow.split("\n  required-checks:\n")[1] ?? "";
+		assert.doesNotMatch(relay, /^ {4}needs:/mu);
+		assert.match(
+			report,
+			/needs\.relay-required-checks\.outputs\.runner \|\| 'ubuntu-latest'/u,
+		);
 		assert.match(
 			report,
 			/^ {4}needs: \[relay-required-checks, validate, validate-retry\]$/mu,
@@ -1224,7 +1234,7 @@ describe("PR batch routing", () => {
 		);
 	});
 
-	it("reports every required check as failed when validation fails or times out", () => {
+	it("reports the actual gate conclusion under all legacy names for queue admission", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/hobo-ci.yml"),
 			"utf8",
@@ -1242,7 +1252,7 @@ describe("PR batch routing", () => {
 			const log = join(directory, "checks.jsonl");
 			writeFileSync(
 				join(directory, "curl"),
-				'#!/usr/bin/env bash\nbody="$(jq -c .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
+				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
 				{ mode: 0o755 },
 			);
 			for (const [gate, failedReport] of [
@@ -1291,6 +1301,8 @@ describe("PR batch routing", () => {
 						check.conclusion,
 						gate === "true" ? "success" : "failure",
 					);
+					if (check.name === "hobo dev cold loop (offline <=60s)")
+						assert.match(check.output.summary, /runs on demand/u);
 				}
 			}
 		} finally {

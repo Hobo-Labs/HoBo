@@ -62,6 +62,10 @@ describe("published well-known bundle (registry lane)", () => {
 	it("publishes the four well-known documents and parses clean", () => {
 		const parsed = parsePublishedManifest(publishCapabilityManifest());
 		assert.deepEqual(parsed.errors, []);
+		assert.deepEqual(parsed.capabilities.terms, {
+			url: "https://depot.dev/terms-of-service",
+			reviewedOn: "2026-07-27",
+		});
 		assert.equal(parsed.ok, true);
 	});
 

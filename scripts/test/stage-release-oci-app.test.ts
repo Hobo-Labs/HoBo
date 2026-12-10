@@ -301,6 +301,13 @@ describe("release OCI app staging", () => {
 		const storeDir = releasePnpmStore(root);
 		const target = mkdtempSync(join(tmpdir(), "hobo-release-store-"));
 		try {
+			const { packageManager } = JSON.parse(
+				readFileSync(join(root, "package.json"), "utf8"),
+			);
+			writeFileSync(
+				join(target, "package.json"),
+				JSON.stringify({ packageManager }),
+			);
 			const result = spawnSync("pnpm", ["store", "path", "--silent"], {
 				cwd: target,
 				encoding: "utf8",
@@ -727,6 +734,13 @@ describe("release OCI app staging", () => {
 			"@hobo/cd-source-adapters",
 			"@hobo/runtime-componentize",
 			"@hobo/patterns",
+			"@hobo/camps",
+			"@hobo/yards",
+			"@hobo/data-object-r2",
+			"@hobo/cloud-aws",
+			"@hobo/cloud-cloudflare",
+			"@hobo/yard-aws",
+			"@hobo/yard-cloudflare",
 			"@hobo/commands",
 		]);
 	});

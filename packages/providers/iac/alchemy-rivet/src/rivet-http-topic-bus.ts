@@ -343,10 +343,7 @@ export function createRivetHttpTopicBusApplication(
 	);
 	if (
 		!name(data.actorName) ||
-		typeof data.bus !== "object" ||
-		data.bus === null ||
-		isProxy(data.bus) ||
-		!isRivetDurableTopicBusBinding(data.bus as RivetDurableTopicBusBinding) ||
+		!isRivetDurableTopicBusBinding(data.bus) ||
 		typeof data.verifyScope !== "function" ||
 		isProxy(data.verifyScope) ||
 		typeof data.authorize !== "function" ||
@@ -357,7 +354,7 @@ export function createRivetHttpTopicBusApplication(
 		return invalid(
 			"a branded bus, client options and host authorities are required",
 		);
-	const bus = data.bus as RivetDurableTopicBusBinding;
+	const bus = data.bus;
 	const expected = clientOptions(data.clientOptions);
 	if (
 		data.actorName === bus.actorName ||
@@ -995,13 +992,18 @@ export function createRivetBindleTopicBusMappers<Requirements>(
 					entrypoint: application.http.entrypoint,
 					dependencyDeclarations: {},
 					dependencies: {},
+					bindingDependencies: {},
 				})
 				.pipe(
-					Effect.map((mapped) => ({
-						primary: mapped.primary,
-						resources: mapped.resources,
-						boundDependencies: [],
-					})),
+					Effect.map((mapped) => {
+						if (mapped.binding !== undefined)
+							return invalid("the topic owner requires a native resource");
+						return {
+							primary: mapped.primary,
+							resources: mapped.resources,
+							boundDependencies: [],
+						};
+					}),
 				);
 		},
 	});

@@ -243,7 +243,6 @@ export type ScopeRunner = (lane: Lane) => ScopeAnswer;
 
 const PR_TREE_DELTA_LANES: ReadonlySet<string> = new Set([
 	"scripts-tests",
-	"state-machine-verification",
 	"workspace-tests",
 ]);
 
@@ -411,8 +410,17 @@ export function packBuckets(
 export function plan(input: PlanInput): Plan {
 	const skipped: { id: string; reason: string }[] = [];
 	const runs: LaneRun[] = [];
+	const unchangedMergeGroup =
+		input.event.startsWith("merge_group") && input.changed?.length === 0;
 	for (const lane of input.lanes) {
 		if (!lane.events.includes(input.event)) continue;
+		if (
+			unchangedMergeGroup &&
+			(PR_TREE_DELTA_LANES.has(lane.id) || lane.id === "release-integration")
+		) {
+			skipped.push({ id: lane.id, reason: "merge-group tree equals its base" });
+			continue;
+		}
 		const covered =
 			(lane.jobs ?? []).length > 0 &&
 			(lane.jobs ?? []).every((job) => input.attestedJobs.includes(job));
@@ -523,9 +531,25 @@ function withinQueue(bucket: Bucket, event: string): Bucket {
 
 export function changedFiles(base: string): string[] | null {
 	if (!/^[0-9a-f]{40}$/u.test(base)) return null;
+	const trees = spawnSync(
+		"git",
+		["rev-parse", "--verify", `${base}^{commit}`],
+		{
+			encoding: "utf8",
+		},
+	);
+	if (trees.status !== 0) return null;
 	const diff = spawnSync(
 		"git",
-		["diff", "--name-only", "--no-renames", "-z", base, "HEAD"],
+		[
+			"diff",
+			"--name-only",
+			"--no-renames",
+			"--ignore-submodules=none",
+			"-z",
+			base,
+			"HEAD",
+		],
 		{
 			encoding: "utf8",
 			maxBuffer: 64 * 1024 * 1024,
@@ -552,11 +576,13 @@ function summary(text: string): void {
 
 function planCommand(args: readonly string[]): number {
 	const laneDir = arg(args, "dir", LANE_DIR);
-	const coalesceStateMachines = args.includes("--coalesce-state-machines");
+	const coalesced = new Set<string>();
+	if (args.includes("--coalesce-state-machines"))
+		coalesced.add("state-machine-verification");
+	if (args.includes("--coalesce-release-integration"))
+		coalesced.add("release-integration");
 	const lanes = loadLanes(laneDir).map((lane) =>
-		coalesceStateMachines &&
-		lane.id === "state-machine-verification" &&
-		lane.shards
+		coalesced.has(lane.id) && lane.shards
 			? { ...lane, shards: 1, seconds: lane.seconds * lane.shards }
 			: lane,
 	);
@@ -564,6 +590,9 @@ function planCommand(args: readonly string[]): number {
 	const attested = JSON.parse(
 		arg(args, "attested-jobs", "[]") || "[]",
 	) as string[];
+	const targetSeconds = Number(
+		arg(args, "target-seconds", String(LANE_BUDGET_SECONDS)),
+	);
 	const result = plan({
 		lanes,
 		event: arg(args, "event", process.env.EVENT_NAME ?? ""),
@@ -573,9 +602,7 @@ function planCommand(args: readonly string[]): number {
 			...process.env,
 			CI_BASE: base,
 		}),
-		targetSeconds: Number(
-			arg(args, "target-seconds", String(LANE_BUDGET_SECONDS)),
-		),
+		targetSeconds,
 		maxBuckets: Number(arg(args, "max-buckets", String(MAX_BUCKETS))),
 		cpus: Number(arg(args, "cpus", "4")),
 	});
@@ -586,11 +613,11 @@ function planCommand(args: readonly string[]): number {
 	output("any-privileged", String(result.privileged.length > 0));
 	const slow = overBudget(
 		[...result.buckets, ...result.privileged],
-		LANE_BUDGET_SECONDS,
+		targetSeconds,
 	);
 	for (const bucket of slow)
 		process.stderr.write(
-			`::warning::${bucket.name} plans ${bucket.seconds}s of lanes, over the ${LANE_BUDGET_SECONDS}s that keeps a run within ${RUN_LIMIT_SECONDS / 60} minutes (${bucket.lanes})\n`,
+			`::warning::${bucket.name} plans ${bucket.seconds}s of lanes, over the ${targetSeconds}s bucket packing target (${bucket.lanes})\n`,
 		);
 	summary(
 		[
@@ -622,6 +649,55 @@ export type LaneResult = Readonly<{
 	code: number;
 	seconds: number;
 }>;
+
+function workspaceBatchRuns(list: readonly string[]): string[] {
+	const workspace = list.filter((run) =>
+		/^workspace-tests:\d+\/\d+$/u.test(run),
+	);
+	const count = workspace[0]?.split("/")[1];
+	return workspace.length > 1 &&
+		workspace.every((run) => run.split("/")[1] === count)
+		? workspace
+		: [];
+}
+
+export function estimateFabricExecution(
+	input: Readonly<{
+		list: readonly string[];
+		lanes: ReadonlyMap<string, Lane>;
+		workers: number;
+		workspaceWorkers: number;
+	}>,
+) {
+	const { list, lanes, workers, workspaceWorkers } = input;
+	const laneFor = (run: string) => lanes.get(run.split(":")[0] ?? "");
+	const serialRuns = list.filter((run) => laneFor(run)?.turbo === true);
+	const workspace = new Set(workspaceBatchRuns(serialRuns));
+	const seconds = (run: string) => laneFor(run)?.seconds ?? 0;
+	const workerPoolSeconds = (work: readonly number[], capacity: number) => {
+		const loads = Array<number>(
+			Math.max(1, Math.min(work.length, capacity)),
+		).fill(0);
+		for (const duration of work) {
+			const firstFree = loads.indexOf(Math.min(...loads));
+			loads[firstFree] = (loads[firstFree] ?? 0) + duration;
+		}
+		return Math.max(...loads);
+	};
+	const serial =
+		serialRuns
+			.filter((run) => !workspace.has(run))
+			.reduce((sum, run) => sum + seconds(run), 0) +
+		workerPoolSeconds([...workspace].map(seconds), workspaceWorkers);
+	const independent = workerPoolSeconds(
+		list
+			.filter((run) => !laneFor(run)?.turbo)
+			.map(seconds)
+			.sort((a, b) => b - a),
+		workers,
+	);
+	return { seconds: Math.max(serial, independent), serial, independent };
+}
 
 function runOne(
 	run: string,
@@ -701,29 +777,37 @@ export async function runLanes(
 	jobs: number,
 	isTurbo: (run: string) => boolean,
 	parallelWorkspace = false,
+	options: {
+		readonly estimate?: (run: string) => number;
+		readonly stopOnFailure?: boolean;
+	} = {},
 ): Promise<LaneResult[]> {
+	const { estimate = () => 0, stopOnFailure = false } = options;
 	const serial = list.filter(isTurbo);
-	const parallel = list.filter((run) => !isTurbo(run));
+	const parallel = list
+		.filter((run) => !isTurbo(run))
+		.sort((left, right) => estimate(right) - estimate(left));
 	const results: LaneResult[] = [];
-	const workspace = parallelWorkspace
-		? serial.filter((run) => /^workspace-tests:\d+\/\d+$/u.test(run))
-		: [];
+	const workspace = parallelWorkspace ? workspaceBatchRuns(serial) : [];
 	const workspaceCount = workspace[0]?.split("/")[1];
-	const useBatch =
-		workspace.length > 1 &&
-		workspace.every((run) => run.split("/")[1] === workspaceCount);
-	const batch = useBatch
+	const batch = workspaceCount
 		? `${workspace.map((run) => run.split(/[:/]/u)[1]).join(",")}/${workspaceCount}`
 		: undefined;
+	let failed = false;
+	const record = (result: LaneResult) => {
+		results.push(result);
+		if (result.status === "failed") failed = true;
+	};
 	const serialDone = (async () => {
 		for (const run of serial) {
+			if (stopOnFailure && failed) break;
 			if (batch && workspace.includes(run)) {
 				if (run === workspace[0]) {
 					const result = await runOne(run, dir, root, batch);
-					for (const id of workspace) results.push({ ...result, id });
+					for (const id of workspace) record({ ...result, id });
 				}
 			} else {
-				results.push(await runOne(run, dir, root));
+				record(await runOne(run, dir, root));
 			}
 		}
 	})();
@@ -731,8 +815,11 @@ export async function runLanes(
 	const workers = Array.from(
 		{ length: Math.max(1, Math.min(jobs, queue.length)) },
 		async () => {
-			for (let run = queue.shift(); run !== undefined; run = queue.shift())
-				results.push(await runOne(run, dir, root));
+			while (!stopOnFailure || !failed) {
+				const run = queue.shift();
+				if (run === undefined) return;
+				record(await runOne(run, dir, root));
+			}
 		},
 	);
 	await Promise.all([serialDone, ...workers]);
@@ -749,16 +836,40 @@ async function runCommand(args: readonly string[]): Promise<number> {
 	);
 	mkdirSync(root, { recursive: true });
 	const lanes = new Map(loadLanes(dir).map((lane) => [lane.id, lane]));
+	const laneFor = (run: string) => lanes.get(run.split(":")[0] ?? "");
 	for (const run of list)
-		if (!lanes.has(run.split(":")[0] ?? ""))
-			throw new Error(`unknown lane ${run}`);
+		if (!laneFor(run)) throw new Error(`unknown lane ${run}`);
+	const jobs = Number(arg(args, "jobs", String(availableParallelism())));
+	if (!Number.isSafeInteger(jobs) || jobs < 1)
+		throw new Error("invalid lane worker count");
+	const parallelWorkspace = args.includes("--parallel-workspace");
+	if (parallelWorkspace) {
+		const testWorkerCap = Number(process.env.HOBO_TEST_MAX_WORKERS);
+		const workspaceWorkers = Math.min(
+			availableParallelism(),
+			Math.max(1, Math.floor(testWorkerCap || availableParallelism())),
+		);
+		const forecast = estimateFabricExecution({
+			list,
+			lanes,
+			workers: jobs,
+			workspaceWorkers,
+		});
+		const label = `Fabric execution estimate ${forecast.seconds}s (serial chain ${forecast.serial}s, independent pool ${forecast.independent}s, before job setup and reporting)`;
+		if (forecast.seconds >= 60) process.stderr.write(`::warning::${label}\n`);
+		summary(label);
+	}
 	const results = await runLanes(
 		list,
 		dir,
 		root,
-		Number(arg(args, "jobs", String(availableParallelism()))),
-		(run) => lanes.get(run.split(":")[0] ?? "")?.turbo === true,
-		args.includes("--parallel-workspace"),
+		jobs,
+		(run) => laneFor(run)?.turbo === true,
+		parallelWorkspace,
+		{
+			estimate: (run) => laneFor(run)?.seconds ?? 0,
+			stopOnFailure: args.includes("--stop-on-failure"),
+		},
 	);
 	writeFileSync(
 		join(root, `results-${arg(args, "bucket", "local")}.json`),
