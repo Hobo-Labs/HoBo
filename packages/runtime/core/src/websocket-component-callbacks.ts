@@ -82,6 +82,8 @@ export function createWebSocketComponentCallbacks(
 		limits.timeoutMs,
 	);
 	const { onOpen, onMessage, onClose } = handler;
+	if (!host.claimCallbackDispatcher())
+		throw new TypeError("WebSocket callback dispatcher unavailable");
 	const reference = (peer: Wit.Connection): Wit.Connection =>
 		Object.freeze({
 			scope: peer.scope,
