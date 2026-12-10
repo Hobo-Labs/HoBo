@@ -64,6 +64,9 @@
 		"test/rivet-topic-alchemy.test.ts",
 		"test/rivet-topic-bindings.type-tests.ts",
 		"test/rivet-topic-bus-alchemy.test.ts",
+		"test/rivet-websocket-component.test.ts",
+		"test/rivet-websocket-live.test.ts",
+		"test/rivet-websocket-sessions.test.ts",
 		"test/wait-for-http-ready.test.ts",
 		"test/support"
 	]

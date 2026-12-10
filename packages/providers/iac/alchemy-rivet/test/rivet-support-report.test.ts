@@ -2,6 +2,18 @@ import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 
+it("distinguishes a native WebSocket binding from a mapped Bindle", () => {
+	const [socket] = describeRivetPrimitiveSupport(
+		[{ factory: "websocket", allowVerbs: ["accept", "connect", "send"] }],
+		{},
+	);
+	expect(socket?.status).toBe("unsupported");
+	expect(socket?.reason).toContain("No verified Rivet Bindle WebSocket mapper");
+	expect(socket?.reason).toContain(
+		"outbound connections and session replay remain unsupported",
+	);
+});
+
 it.each(["map", "join", "unshift", "iterator"] as const)(
 	"retains Rivet capability reasons when Array %s changes",
 	(method) => {
