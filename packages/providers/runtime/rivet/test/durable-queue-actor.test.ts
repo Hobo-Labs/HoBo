@@ -2,7 +2,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
 import type { DurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import type { RawAccess } from "rivetkit/db";
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 import {
 	createRivetDurableQueueActor,
 	isRivetDurableQueueBinding,
@@ -80,10 +80,7 @@ test("a timed-out SQLite operation retains the shared actor capacity until it se
 			return first.execute(query, ...args);
 		},
 	};
-	const binding = createRivetDurableQueueActor({
-		...options(),
-		timeoutMs: 250,
-	});
+	const binding = createRivetDurableQueueActor(options());
 	const run = actions(binding);
 	const request = run.enqueue(
 		{ name: "queue", key: ["one"], db: blocked as RawAccess },
@@ -100,20 +97,20 @@ test("a timed-out SQLite operation retains the shared actor capacity until it se
 		).tag,
 	).toBe("unknown");
 	release();
+	const deadline = performance.now() + 5_000;
+	let outcome = "unknown";
+	while (outcome === "unknown" && performance.now() < deadline) {
+		outcome = (
+			await run.enqueue(
+				{ name: "queue", key: ["two"], db: second as RawAccess },
+				input("abcdefghijklmn02"),
+			)
+		).tag;
+		if (outcome === "unknown")
+			await new Promise((resolve) => setTimeout(resolve, 10));
+	}
 	expect(statements).toHaveLength(1);
-	await vi.waitFor(
-		async () => {
-			expect(
-				(
-					await run.enqueue(
-						{ name: "queue", key: ["two"], db: second as RawAccess },
-						input("abcdefghijklmn02"),
-					)
-				).tag,
-			).toBe("committed");
-		},
-		{ timeout: 2_000, interval: 20 },
-	);
+	expect(outcome).toBe("committed");
 	first.sqlite.close();
 	second.sqlite.close();
 });

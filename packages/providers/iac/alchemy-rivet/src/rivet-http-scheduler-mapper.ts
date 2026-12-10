@@ -309,7 +309,10 @@ export function createRivetHttpSchedulerMappers<Requirements>(
 		limitations: Object.freeze([
 			"The schedule shares the application's verified pool; host fencing, storage bounds and pricing coverage are required.",
 			"Intervals below five seconds, explicit start times and jitter are unsupported.",
-			"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields; day-of-month 1–31 or weekday 0–6 may be numeric, but not both, and impossible dates are denied.",
+			"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields.",
+			"Day-of-month 1–31 or weekday 0–6 may use numeric or wildcard-step values, but not both; impossible dates are denied.",
+			"Weekdays also accept SUN, MON, TUE, WED, THU, FRI and SAT.",
+			"Weekday numeric or uppercase named ranges must ascend; mixed endpoints are unsupported.",
 			"Individual scheduling calls do not perform budget admission.",
 		]),
 		validateGraph,
