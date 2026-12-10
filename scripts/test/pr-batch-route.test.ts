@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1200,12 +1200,23 @@ describe("PR batch routing", () => {
 			validate,
 			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-validate\.result == 'success' \}\}$/mu,
 		);
+		const relay =
+			workflow
+				.split("\n  relay-required-checks:\n")[1]
+				?.split("\n  required-checks:\n")[0] ?? "";
+		assert.match(relay, /^ {4}with:\n {6}github: ubuntu-latest\n*$/mu);
 		const report = workflow.split("\n  required-checks:\n")[1] ?? "";
-		assert.match(report, /^ {4}needs: \[relay-required-checks, validate\]$/mu);
-		assert.match(report, /GATE: \$\{\{ needs\.validate\.result \}\}/u);
 		assert.match(
 			report,
-			/conclusion=failure\n[^\n]*\[ "\$GATE" = success \] && conclusion=success/u,
+			/^ {4}needs: \[relay-required-checks, validate, validate-retry\]$/mu,
+		);
+		assert.match(
+			report,
+			/GATE: \$\{\{ needs\.validate\.result == 'success' \|\| needs\.validate-retry\.result == 'success' \}\}/u,
+		);
+		assert.match(
+			report,
+			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
 		);
 		assert.match(report, /\[ "\$conclusion" = success \]/u);
 		const record =
@@ -1218,7 +1229,7 @@ describe("PR batch routing", () => {
 		);
 	});
 
-	it("reports every required check as failed when validation fails or times out", () => {
+	it("reports the actual gate conclusion under all legacy names for queue admission", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/hobo-ci.yml"),
 			"utf8",
@@ -1240,11 +1251,10 @@ describe("PR batch routing", () => {
 				{ mode: 0o755 },
 			);
 			for (const [gate, failedReport] of [
-				["success", ""],
+				["true", ""],
+				["false", ""],
 				["failure", ""],
-				["cancelled", ""],
-				["timed_out", ""],
-				["success", "Secret scan"],
+				["true", "Secret scan"],
 			]) {
 				writeFileSync(log, "");
 				const result: SpawnSyncReturns<string> = spawnSync(
@@ -1266,7 +1276,7 @@ describe("PR batch routing", () => {
 				);
 				assert.equal(
 					result.status,
-					gate === "success" && !failedReport ? 0 : 1,
+					gate === "true" && !failedReport ? 0 : 1,
 					result.stderr,
 				);
 				const checks = readFileSync(log, "utf8")
@@ -1284,8 +1294,10 @@ describe("PR batch routing", () => {
 					assert.equal(check.head_sha, "a".repeat(40));
 					assert.equal(
 						check.conclusion,
-						gate === "success" ? "success" : "failure",
+						gate === "true" ? "success" : "failure",
 					);
+					if (check.name === "hobo dev cold loop (offline <=60s)")
+						assert.match(check.output.summary, /runs on demand/u);
 				}
 			}
 		} finally {

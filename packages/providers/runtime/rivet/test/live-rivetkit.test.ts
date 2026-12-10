@@ -13,7 +13,9 @@ import {
 } from "../src/load-rivetkit.js";
 
 const require = createRequire(import.meta.url);
-const TSX_LOADER = require.resolve("tsx");
+const TSX_LOADER = require.resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LIVE_FIXTURE = fileURLToPath(
 	new URL("./fixtures/rivet3-live.mts", import.meta.url),
@@ -21,8 +23,14 @@ const LIVE_FIXTURE = fileURLToPath(
 const DISTRIBUTED_LIVE_FIXTURE = fileURLToPath(
 	new URL("./fixtures/rivet3-live.mjs", import.meta.url),
 );
+const SCHEDULER_LIVE_FIXTURE = fileURLToPath(
+	new URL("./fixtures/rivet3-scheduler-live.mts", import.meta.url),
+);
 
-async function runLiveFixture(fixture: string): Promise<void> {
+async function runLiveFixture(
+	fixture: string,
+	marker = "rivet3-live-ok",
+): Promise<void> {
 	assertRivetEngineSupported();
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-live-"));
 	try {
@@ -32,11 +40,21 @@ async function runLiveFixture(fixture: string): Promise<void> {
 			stderr: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", TSX_LOADER, fixture], {
-				cwd: directory,
-				detached: process.platform !== "win32",
-				env: { PATH: process.env.PATH, NODE_ENV: "test" },
-			});
+			const child = spawn(
+				process.execPath,
+				["--experimental-transform-types", "--import", TSX_LOADER, fixture],
+				{
+					cwd: directory,
+					detached: process.platform !== "win32",
+					env: {
+						PATH: process.env.PATH,
+						NODE_ENV: "test",
+						TOKIO_WORKER_THREADS: "2",
+						UV_THREADPOOL_SIZE: "1",
+						NODE_OPTIONS: "--v8-pool-size=1",
+					},
+				},
+			);
 			let stdout = "";
 			let stderr = "";
 			let timedOut = false;
@@ -77,7 +95,7 @@ async function runLiveFixture(fixture: string): Promise<void> {
 		});
 		expect(result.timedOut, result.stderr).toBe(false);
 		expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0);
-		expect(result.stdout).toContain("rivet3-live-ok");
+		expect(result.stdout).toContain(marker);
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
@@ -147,15 +165,21 @@ describe("rivetkit live baremetal", () => {
 		expect(result.stdout).toBe("cjs-ok");
 	});
 
-	it("persists actor state across an isolated Rivet 3 engine restart", {
+	it.concurrent("persists actor state across an isolated Rivet 3 engine restart", {
 		timeout: 65_000,
 	}, async () => {
 		await runLiveFixture(LIVE_FIXTURE);
 	});
 
-	it("runs the distributed journal, durable queue and document actor on an isolated Rivet 3 engine", {
+	it.concurrent("runs the distributed journal, durable queue and document actor on an isolated Rivet 3 engine", {
 		timeout: 65_000,
 	}, async () => {
 		await runLiveFixture(DISTRIBUTED_LIVE_FIXTURE);
+	});
+
+	it.concurrent("runs a native recurring schedule and application handler on an isolated Rivet 3 engine", {
+		timeout: 65_000,
+	}, async () => {
+		await runLiveFixture(SCHEDULER_LIVE_FIXTURE, "rivet3-scheduler-live-ok");
 	});
 });

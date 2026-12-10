@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { expect, it } from "vitest";
@@ -12,19 +13,27 @@ import {
 	workload,
 } from "./fixtures.js";
 
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
+
 function evaluate(locale: string, reverse = false) {
 	const fixture = fileURLToPath(
 		new URL("./fixtures/pricing-locale.mts", import.meta.url),
 	);
-	const child = spawnSync(process.execPath, ["--import", "tsx", fixture], {
-		encoding: "utf8",
-		timeout: 30_000,
-		env: {
-			...process.env,
-			LC_ALL: locale,
-			HOBO_TEST_REVERSE: reverse ? "1" : "0",
+	const child = spawnSync(
+		process.execPath,
+		["--experimental-transform-types", "--import", TS_SOURCE_LOADER, fixture],
+		{
+			encoding: "utf8",
+			timeout: 30_000,
+			env: {
+				...process.env,
+				LC_ALL: locale,
+				HOBO_TEST_REVERSE: reverse ? "1" : "0",
+			},
 		},
-	});
+	);
 	expect(child.status, child.stderr).toBe(0);
 	return JSON.parse(child.stdout);
 }

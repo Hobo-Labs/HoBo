@@ -50,3 +50,11 @@ it("permits the relay asset with its own source, but not unrelated generated fil
 it("refuses the relay asset alone when its generator cannot confirm it", () => {
 	assert.notEqual(runGuard([relayOutput]), 0);
 });
+
+it("permits a regenerated relay catalog with its offer source", () => {
+	const input = "apps/relay/offers/vercel-queues.provider.yaml";
+	const output = "apps/relay/src/_generated-assets/relay-offers.ts";
+	assert.equal(runGuard([input, output]), 0);
+	assert.notEqual(runGuard([output]), 0);
+	assert.notEqual(runGuard([input, output, relayOutput]), 0);
+});

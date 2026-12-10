@@ -1172,6 +1172,7 @@ export type ExternalCandidate = Readonly<{
 	publicRepositories: boolean;
 	concurrency?: number | undefined;
 	includedMinutesPerMonth?: number | undefined;
+	sharedLabels?: readonly string[] | undefined;
 }>;
 
 const EXTERNAL_LABEL = /^[a-z0-9][a-z0-9.-]{0,63}$/u;
@@ -1217,7 +1218,7 @@ export function externalCandidates(
 		label: string,
 		elastic: Pick<
 			ExternalCandidate,
-			"concurrency" | "includedMinutesPerMonth"
+			"concurrency" | "includedMinutesPerMonth" | "sharedLabels"
 		> = {},
 	) => {
 		const spend = externalProviderSpend(provider);
@@ -1248,6 +1249,17 @@ export function externalCandidates(
 		const provider = asText(integration?.provider);
 		if (!integration || !id || !provider || integration.enabled === false)
 			continue;
+		const integrationLabels = [
+			...new Set(
+				asList(integration.runsOn)
+					.flatMap((value) => asText(value) ?? [])
+					.filter(
+						(label) =>
+							EXTERNAL_LABEL.test(label) &&
+							!candidates.some((candidate) => candidate.label === label),
+					),
+			),
+		];
 		const elastic = {
 			concurrency:
 				wholeNumber(integration.maxConcurrency, 1) ??
@@ -1256,10 +1268,11 @@ export function externalCandidates(
 				integration.includedMinutesPerMonth,
 				0,
 			),
+			...(integrationLabels.length > 1
+				? { sharedLabels: integrationLabels }
+				: undefined),
 		};
-		for (const label of asList(integration.runsOn).flatMap(
-			(value) => asText(value) ?? [],
-		))
+		for (const label of integrationLabels)
 			add(`integration:${id}`, provider, label, elastic);
 	}
 	return candidates;
@@ -1461,19 +1474,23 @@ export function ledgerObservation(
 		nowMs - ledger.observedAtMs > LEDGER_MAX_AGE_MS
 	)
 		throw new Error("the provider ledger is too old to spend");
-	const entry = ledger.labels[candidate.label];
-	if (entry === undefined)
-		throw new Error(`the provider ledger does not count ${candidate.label}`);
+	const labels = candidate.sharedLabels ?? [candidate.label];
+	const used = labels.reduce((sum, label) => {
+		const entry = ledger.labels[label];
+		if (entry === undefined)
+			throw new Error(`the provider ledger does not count ${label}`);
+		return sum + entry.minutes;
+	}, 0);
 	const reserve =
 		(candidate.concurrency ?? DEFAULT_INTEGRATION_CONCURRENCY) *
 		ledgerReservePerSlot(nowMs - ledger.observedAtMs);
 	return {
 		minutesRemaining: Math.max(
 			0,
-			candidate.includedMinutesPerMonth - entry.minutes - reserve,
+			candidate.includedMinutesPerMonth - used - reserve,
 		),
 		observedAtMs: ledger.observedAtMs,
-		lastPickupAtMs: entry.lastPickupAtMs,
+		lastPickupAtMs: ledger.labels[candidate.label]?.lastPickupAtMs,
 	};
 }
 
@@ -1624,7 +1641,9 @@ export async function observeSelfHostedPools(
 		...(input.fleetLabel ? [input.fleetLabel] : []),
 		...(input.localLabel ? [input.localLabel] : []),
 		...(input.peerPools ?? []).map((pool) => pool.label),
-		...input.candidates.map((candidate) => candidate.label),
+		...input.candidates.flatMap(
+			(candidate) => candidate.sharedLabels ?? [candidate.label],
+		),
 	];
 	const view =
 		labels.length === 0
@@ -1648,13 +1667,20 @@ export async function observeSelfHostedPools(
 			labelLoad(jobs ?? [], label, nowMs, RECENT_PICKUP_SECONDS),
 			ladderLimits,
 		);
-	const freeOnDemandSlots = (slots: number, label: string) => {
+	const freeOnDemandSlots = (slots: number, candidate: ExternalCandidate) => {
+		const { label } = candidate;
 		if (jobs === undefined) return 0;
 		const load = {
 			...labelLoad(jobs, label, nowMs),
 			slowestRecentPickupSeconds: 0,
 		};
-		const held = load.queued + runningJobs(jobs, label);
+		const held = (candidate.sharedLabels ?? [label]).reduce(
+			(sum, sibling) =>
+				sum +
+				labelLoad(jobs, sibling, nowMs).queued +
+				runningJobs(jobs, sibling),
+			0,
+		);
 		return refusingJobs(load, { ...input.limits, maxQueued: slots })
 			? 0
 			: Math.max(0, slots - held);
@@ -1670,7 +1696,7 @@ export async function observeSelfHostedPools(
 				idleRunners: onPage > 0 ? onPage : Number(taking),
 				onDemand: false,
 			};
-		const free = freeOnDemandSlots(slots, candidate.label);
+		const free = freeOnDemandSlots(slots, candidate);
 		if (onPage > 0)
 			return { idleRunners: Math.min(onPage, free), onDemand: false };
 		if (taking && candidate.id.startsWith("integration:"))

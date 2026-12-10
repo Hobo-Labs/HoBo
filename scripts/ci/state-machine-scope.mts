@@ -30,7 +30,6 @@ export const SKILLS_DIR = ".agents/skills";
 export const SKILL_PREFIX = /^\.agents\/skills\/verify-[^/]+\//;
 
 export const BUILT_PACKAGES: readonly string[] = [
-	"@hobo/cli",
 	"@hobo/economics-dispatcher",
 	"@hobo/ci-core",
 	"@hobo/cd-core",
@@ -49,6 +48,7 @@ export const DRIVERS: readonly string[] = [
 	"scripts/ci/deps-layer.mts",
 	"scripts/ci/pnpm-install.mts",
 	"scripts/dev/ensure-ts-autocode-links.mts",
+	"scripts/lib/model-check.mts",
 ];
 
 export const WORKFLOW_INPUTS: readonly RegExp[] = [

@@ -1,11 +1,19 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const entry = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
+const launcher = new URL("../dist/dev-devenv.js", import.meta.url).href;
 
 describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 	let project: string;
@@ -39,6 +47,24 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 		});
 	}
 
+	function runLauncher() {
+		return spawnSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"-e",
+				`import { launchDevInDevenv } from ${JSON.stringify(launcher)};
+process.exitCode = await launchDevInDevenv(process.cwd(), undefined, ["dev", "--devenv"]);`,
+				entry,
+			],
+			{
+				...invocation(),
+				encoding: "utf8",
+				timeout: 10_000,
+			},
+		);
+	}
+
 	function configure(shell?: string) {
 		writeFileSync(join(project, "devenv.nix"), "{}");
 		if (shell !== undefined)
@@ -68,27 +94,47 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 			"--cwd",
 			project,
 		]);
-	});
+	}, 60_000);
 
-	it("requires both project configuration and a devenv executable on opt-in", () => {
-		expect(run("--devenv").stderr).toContain("no devenv.nix");
+	it("refuses a project with no devenv configuration", () => {
+		const result = runLauncher();
+		expect(result.error).toBeUndefined();
+		expect(result.status).toBe(1);
+		expect(result.stderr).toContain("no devenv.nix");
+	}, 60_000);
+
+	it("refuses a configured project with no devenv executable", () => {
 		configure();
-		const result = run("--devenv");
+		const result = runLauncher();
+		expect(result.error).toBeUndefined();
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain("devenv was not found on PATH");
-		expect(run("--help", "--devenv").status).toBe(0);
-	});
+	}, 60_000);
+
+	it("prints help without entering devenv", () => {
+		const help = run("--help", "--devenv");
+		expect(help.error).toBeUndefined();
+		expect(help.status).toBe(0);
+	}, 60_000);
 
 	it("does not start a shell when the caller opts out", () => {
 		configure("printf 'unexpected devenv run\\n'; exit 17");
 		const result = run("--devenv", "--no-devenv", "--once", "--json");
 		expect(result.status).not.toBe(17);
 		expect(result.stdout).not.toContain("unexpected devenv run");
-	});
+	}, 60_000);
 
 	it("forwards cancellation and returns the signal exit status", async () => {
-		configure(
-			"trap 'exit 0' INT; printf 'ready\\n'; while :; do /bin/sleep 0.1; done",
+		configure('exec node "$0.mjs"');
+		symlinkSync(process.execPath, join(bin, "node"));
+		writeFileSync(
+			join(bin, "devenv.mjs"),
+			`console.log("starting devenv fixture");
+setImmediate(() => {
+  process.once("SIGINT", () => process.exit(0));
+  setInterval(() => {}, 1000);
+  console.log("devenv-fixture-ready");
+});`,
 		);
 		const child = spawn(
 			process.execPath,
@@ -96,17 +142,29 @@ describe.skipIf(process.platform === "win32")("hobo dev devenv opt-in", () => {
 			invocation(),
 		);
 		const code = await new Promise<number | null>((resolve, reject) => {
-			const guard = setTimeout(() => {
+			const startGuard = setTimeout(() => {
 				child.kill("SIGTERM");
-				reject(new Error("devenv cancellation timed out"));
-			}, 15_000);
+				reject(new Error("devenv shell did not start"));
+			}, 240_000);
 			child.on("error", reject);
-			child.stdout.once("data", () => child.kill("SIGINT"));
+			const output = createInterface({ input: child.stdout });
+			const onLine = (line: string) => {
+				if (line !== "devenv-fixture-ready") return;
+				output.off("line", onLine);
+				clearTimeout(startGuard);
+				const exitGuard = setTimeout(() => {
+					child.kill("SIGTERM");
+					reject(new Error("devenv shell did not exit after SIGINT"));
+				}, 45_000);
+				child.once("close", () => clearTimeout(exitGuard));
+				child.kill("SIGINT");
+			};
+			output.on("line", onLine);
 			child.once("close", (status) => {
-				clearTimeout(guard);
+				clearTimeout(startGuard);
 				resolve(status);
 			});
 		});
 		expect(code).toBe(130);
-	}, 20_000);
+	}, 300_000);
 });

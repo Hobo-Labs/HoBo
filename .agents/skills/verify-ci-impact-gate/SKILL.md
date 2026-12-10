@@ -11,7 +11,9 @@ tested tree and base tree. Missing evidence keeps the full merge-group plan.
 Shards cover the selected work exactly once.
 
 Run the model and implementation checks from the repository root with the
-pinned TLC and Z3 tools.
+pinned model-checker and Z3 tools. The model runner uses tla-next with the
+repository's native checker helper. Use the repository's TLC mode to verify
+with the JVM checker.
 
 ```sh
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
@@ -20,7 +22,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
 - `scripts/ci/proven-tree.mts` validates the tree and the ancestry and rejects a
   delta that introduces paths outside the group diff.
 - `scripts/ci/lane-checkpoints.mts` validates the same-tree, same-base and
-  same-runtime binding before reusing workspace, scripts, state-machine or
+  same-runtime binding before reusing workspace, scripts, or
   release-integration shards.
 - `scripts/checks/all-state-machines.sh` assigns selected skills to shards.
 - The regression suites check source resolution with and without generated
@@ -28,13 +30,24 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate
 
 The TLA+ model enumerates three representative inputs, proof and diff
 availability, and one to three shards. It checks coverage, inclusion-minimal
-work, and disjoint complete assignment. Three broken configurations make TLC
+work, and disjoint complete assignment. Three broken configurations make the model checker
 report counterexamples. The implementation check enumerates the same path
 subsets against the TypeScript verifier and compares shard lists from the
 production shell entry point. The Z3 proof checks serial elapsed-time arithmetic
 for arbitrary nonnegative work durations. Time saved must exceed added lookup
-and runner wait. GitHub availability and the completeness of each lane's input
+and runner wait. For a shared setup, two parallel branches and final reporting,
+the strict 600-second path target holds exactly when both branches can finish
+and report before the original deadline. Two serial 360-second jobs miss it.
+GitHub availability and the completeness of each lane's input
 graph require evidence outside this model.
+
+The same trace took 19m 42s end to end. Its checkout, preflight, and install
+alone took 67s. Z3 proves the 39.4s target for a 30× improvement is infeasible
+while those setup costs stay on the critical path. A separate scope model
+holds direct readers, changed tests, and conservative fallback. The planner
+regression checks this contract on test-only, documentation, configuration,
+source, unreadable, and deleted inputs. Promotion regressions preserve the
+root typecheck and the product suite when root runtime inputs change.
 
 `CacheReuse` checks maximal reuse of successful, trusted records with matching
 identities. A tested-tree checkpoint covers only shared work. Missing, partial,
@@ -52,6 +65,11 @@ The native Turbo regression first demonstrates the stale cache hit, then
 requires the scheduler to execute both shards concurrently against updated
 build outputs. A second run injects a failed build and checks that neither
 shard starts. GitHub run metadata and runner behavior are external inputs.
+
+The duration proof also replays the fixed shard timings from merge-group run
+48349349963. Its four-worker optimum is 778 seconds after the shared build.
+Unlimited workers still need at least 524 seconds including that build when
+shard durations are fixed. The bound isolates what scheduling alone can save.
 
 `FabricRunLifecycle` distinguishes a verified checkpoint from missing,
 expired, duplicate, unreadable, and mismatched evidence. It models a bounded
@@ -71,9 +89,30 @@ a verifier timeout discards even its partial output and that a failed or
 cancelled validation produces only failed check reports. Report delivery
 during a GitHub outage is outside the model.
 
-`ReleaseStage` keeps the affected development suite intact, excludes the
-simulated owner ceremony from the release job, and requires a passing candidate
-suite on the selected release revision. It also checks that the five check
-publication requests can finish in any order and that each must succeed for the
-reporter to succeed. Z3 computes the longest request as the publication bound
-when the server can process the requests independently.
+`ReleaseStage` requires affected source contracts in integration and makes
+ceremony, workflow fixtures, models, and mutation sweeps manual. An automatic
+production run requires a successful scheduled qualification, and publication
+requires passing candidate evidence for the selected revision. The model
+checks all orders and delivery outcomes of the five legacy success reports after validation passes. Failure publication is covered by `FabricRunLifecycle`.
+Explicit authorized releases are modeled as a separate trigger. The
+workflow conformance check enumerates event and conclusion combinations
+against the actual release relay predicate.
+
+`McpReleaseHandoff` models the OCI release job consuming the CLI handoff.
+Missing, stale, and corrupt handoffs cannot lead to a build. A verified handoff
+can build regardless of SDK availability, with both the image config and live
+probe required before the layout can advance to publication. A local image is
+reused when its identity matches the verified layout. A loaded image with a
+different identity cannot be accepted. Hosted runner fallback requires the
+installer pin and lock sidecars within the sparse checkout. The duration proof
+accounts for the two Pages channels keeping independent rollout evidence, the removed
+qualification windows when evidence can be reused, and the measured OCI setup.
+The Pages window now lasts twelve seconds per channel after GitHub completes
+the build. The timing bound assumes a two-second drive cadence and healthy
+probes. Provider requests, time to converge, and runner wait are extra.
+
+`StableReleaseFanout` models three stable release journals and two workers.
+Every journal must finish successfully before the tag can advance. An
+explicit shared journal or artifact store keeps the worker count at one.
+The production limit for independent journals is four. The offline release
+test overlaps two real promotions and exercises a missing journal.
