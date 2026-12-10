@@ -34,7 +34,6 @@
     "packages/providers/cloud/cloudflare-yard/**",
     "test/iac-alchemy-core-boundary.test.ts",
     "test/iac-alchemy-integration.test.ts",
-    "test/iac-alchemy-cloudflare-catalog.test.ts",
     "packages/providers/iac/alchemy-rivet/**",
     "packages/manifest/provider/**",
     "packages/economics/broker/test/pricing-authorization.test.ts",

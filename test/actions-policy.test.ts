@@ -344,6 +344,8 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 		"dev-env-smoke.yml",
 		"release-hobo.yml",
 		"pricing-ci.yml",
+		"aws-emulator.yml",
+		"cloudflare-workerd.yml",
 		"release-pricing.yml",
 	]) {
 		const text = await readFile(
@@ -393,6 +395,8 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 						"examples-e2e.yml",
 						"dev-env-smoke.yml",
 						"pricing-ci.yml",
+						"aws-emulator.yml",
+						"cloudflare-workerd.yml",
 					].includes(file)
 				) {
 					assert.doesNotMatch(block, /^ {4}with:/m, at);
