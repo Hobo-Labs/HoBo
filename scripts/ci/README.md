@@ -601,7 +601,13 @@ any failure before packaging.
 SDK staging runs `verify-cli-sdk-artifacts.mts` before returning a manifest.
 The verifier checks the exact SDK allowlist, source and license provenance,
 every shipped CLI output, and a clean consumer installed from a loopback-only
-registry. The consumer imports core by its published package name and checks
+registry. Closing that registry waits for every in-flight archive pack,
+including a pack still running after the client disconnects and packs that
+remain after one pack fails. A failed pack ends the archive response instead
+of leaving it open. The installed acceptance child,
+`iac-sdk-acceptance-child.mts`, declares a Rivet scheduler through the staged
+public IaC SDK and requires the mapper to emit one Alchemy
+`Rivet.DurableObject`. The consumer imports core by its published package name and checks
 missing-pricing denial, a supplied model with a held SQLite budget reservation,
 and denial when another reservation exceeds the budget using the staged broker
 and pricing packages. Its allow proof binds the quote digest, as live admission

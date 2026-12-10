@@ -236,9 +236,9 @@ declared topic buses. Each operation is routed through its bus's existing grant
 and database checks. The source hosts must share one messaging lifecycle; if a
 source is revoked, the combined host becomes unavailable. Instance-wide event
 reads and administration are unavailable on the combined host.
-The bounded `AwsTopicComponentRouting` model exercises a two-source routing
-scenario, including source invalidation and disclosure checks; it abstracts the
-implementation and does not prove the TypeScript host.
+The bounded `AwsTopicComponentRouting` and `TopicHostComposition` models
+exercise two-source routing, invalidation and disclosure checks. They abstract
+the implementation and do not prove the TypeScript host.
 Looking up an unbound name or looking up a host after the request throws. A
 retained host reports limits as unavailable; valid mutation requests return
 unknown, and valid event reads are rejected with `unavailable` after revocation.

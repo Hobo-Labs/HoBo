@@ -347,11 +347,13 @@ export async function packOfflineDependency(
 	return readFile(join(dir, filename));
 }
 
-async function registry(
+export async function registry(
 	index: RegistryIndex,
 	packDir: string,
 	cacheDir: string,
+	pack: typeof packOfflineDependency = packOfflineDependency,
 ): Promise<{ url: string; close: () => Promise<void> }> {
+	const pending = new Set<Promise<void>>();
 	const archives = new Map<string, Promise<Buffer>>();
 	let slots = 3;
 	const waiters: (() => void)[] = [];
@@ -373,7 +375,7 @@ async function registry(
 		const key = `${entry.manifest.name}@${entry.manifest.version}`;
 		let work = archives.get(key);
 		if (!work) {
-			work = withSlot(() => packOfflineDependency(root, packDir, cacheDir));
+			work = withSlot(() => pack(root, packDir, cacheDir));
 			archives.set(key, work);
 		}
 		return work;
@@ -426,10 +428,18 @@ async function registry(
 		);
 	};
 	const server = createServer((request, response) => {
-		void serve(request, response).catch(() => {
-			response.writeHead(500);
-			response.end();
+		const work = serve(request, response).catch(() => {
+			if (response.headersSent) response.destroy();
+			else {
+				response.writeHead(500);
+				response.end();
+			}
 		});
+		pending.add(work);
+		void work.then(
+			() => pending.delete(work),
+			() => pending.delete(work),
+		);
 	});
 	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 	const address = z
@@ -437,10 +447,16 @@ async function registry(
 		.parse(server.address());
 	return {
 		url: `http://127.0.0.1:${address.port}/`,
-		close: () =>
-			new Promise<void>((done, fail) =>
-				server.close((error) => (error ? fail(error) : done())),
-			),
+		close: async () => {
+			try {
+				await new Promise<void>((done, fail) =>
+					server.close((error) => (error ? fail(error) : done())),
+				);
+			} finally {
+				await Promise.allSettled(pending);
+				await Promise.allSettled(archives.values());
+			}
+		},
 	};
 }
 

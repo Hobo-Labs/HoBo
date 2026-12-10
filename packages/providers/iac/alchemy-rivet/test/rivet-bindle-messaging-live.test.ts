@@ -6,12 +6,17 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-it.each(["web", "ui"] as const)(
-	"runs the budget-admitted Rivet %s app with a topic and queue",
+it.each([
+	["web", false],
+	["ui", false],
+	["web", true],
+	["ui", true],
+] as const)(
+	"runs the budget-admitted Rivet %s app (topicless: %s)",
 	{
 		timeout: 100_000,
 	},
-	async (kind) => {
+	async (kind, topicless) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
 		const loader = createRequire(import.meta.url).resolve(
 			"@hobo/testing-contract-harness/ts-source-loader",
@@ -48,6 +53,7 @@ it.each(["web", "ui"] as const)(
 							TMPDIR: process.env.TMPDIR,
 							NODE_ENV: "test",
 							HOBO_TEST_APP_KIND: kind,
+							HOBO_TEST_TOPICLESS: topicless ? "1" : "0",
 						},
 						detached: process.platform !== "win32",
 					},

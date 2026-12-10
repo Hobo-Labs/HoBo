@@ -16,6 +16,26 @@
 			"types": "./dist/replay/index.d.ts",
 			"default": "./dist/replay/index.js"
 		},
+		"./websocket-sessions": {
+			"types": "./dist/websocket-sessions.d.ts",
+			"default": "./dist/websocket-sessions.js"
+		},
+		"./websocket-wit-host": {
+			"types": "./dist/websocket-wit-host.d.ts",
+			"default": "./dist/websocket-wit-host.js"
+		},
+		"./websocket-component-callbacks": {
+			"types": "./dist/websocket-component-callbacks.d.ts",
+			"default": "./dist/websocket-component-callbacks.js"
+		},
+		"./bindle-websocket-component": {
+			"types": "./dist/bindle-websocket-component.d.ts",
+			"default": "./dist/bindle-websocket-component.js"
+		},
+		"./bindle-websocket-application": {
+			"types": "./dist/bindle-websocket-application.d.ts",
+			"default": "./dist/bindle-websocket-application.js"
+		},
 		"./durable-messaging-host": {
 			"types": "./dist/durable-messaging-host.d.ts",
 			"default": "./dist/durable-messaging-host.js"
@@ -79,6 +99,10 @@
 		"./bindle-kv-grants": {
 			"types": "./dist/bindle-kv-grants.d.ts",
 			"default": "./dist/bindle-kv-grants.js"
+		},
+		"./bindle-websocket-grants": {
+			"types": "./dist/bindle-websocket-grants.d.ts",
+			"default": "./dist/bindle-websocket-grants.js"
 		},
 		"./bindle-kv-host": {
 			"types": "./dist/bindle-kv-host.d.ts",
