@@ -110,6 +110,8 @@ shards and both entry points enforce the same anti-slop rules.
 
 ## Pricing and provider integration
 
+AWS Yard declares the contract harness as a development dependency so component subprocesses can resolve the TypeScript source loader in an isolated pnpm install.
+
 The AWS emulator lane verifies the pinned package digest on the runner and again
 inside a network-isolated staging container. It extracts into a run-owned Docker
 volume that the emulator mounts read-only. Shared-filesystem callers may instead

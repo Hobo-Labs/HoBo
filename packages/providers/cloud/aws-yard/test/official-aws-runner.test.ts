@@ -1,5 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -104,3 +110,12 @@ it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
 		}
 	},
 );
+
+it("declares the component subprocess loader directly in AWS Yard", () => {
+	const manifest = JSON.parse(
+		readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+	);
+	expect(manifest.devDependencies["@hobo/testing-contract-harness"]).toBe(
+		"workspace:*",
+	);
+});
