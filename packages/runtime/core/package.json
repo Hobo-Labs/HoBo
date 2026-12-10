@@ -20,6 +20,10 @@
 			"types": "./dist/websocket-sessions.d.ts",
 			"default": "./dist/websocket-sessions.js"
 		},
+		"./timed-operation-boundary": {
+			"types": "./dist/timed-operation-boundary.d.ts",
+			"default": "./dist/timed-operation-boundary.js"
+		},
 		"./websocket-wit-host": {
 			"types": "./dist/websocket-wit-host.d.ts",
 			"default": "./dist/websocket-wit-host.js"
