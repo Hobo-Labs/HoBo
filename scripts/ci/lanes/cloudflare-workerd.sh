@@ -23,4 +23,6 @@ pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2
   packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-bus.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-bus-plan.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-d1-topic-component.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-static-schedule-plan.test.ts \
   test/iac-alchemy-cloudflare-catalog.test.ts
