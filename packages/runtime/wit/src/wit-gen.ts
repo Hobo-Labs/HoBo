@@ -26,7 +26,7 @@ const JCO_PACKAGE = join(
 	"@bytecodealliance",
 	"jco",
 );
-const JCO_PATH = join(
+export const JCO_PATH = join(
 	JCO_PACKAGE,
 	(
 		JSON.parse(readFileSync(join(JCO_PACKAGE, "package.json"), "utf8")) as {
