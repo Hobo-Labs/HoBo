@@ -280,6 +280,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/SchedulerOutcome.tla",
 			"packages/runtime/core/model/SchedulerOutcome.cfg",
 			"packages/runtime/core/model/check-scheduler-outcome.mts",
+			"packages/runtime/core/model/check-job-wit-host.mts",
+			"packages/runtime/core/model/check-bindle-job-grants.mts",
+			"packages/runtime/core/model/check-bindle-schedule-grants.mts",
 			"packages/providers/runtime/rivet/model/SchedulerReservation.tla",
 			"packages/providers/runtime/rivet/model/SchedulerReservation.cfg",
 			"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
@@ -689,6 +692,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
 		"packages/runtime/core/model/check-scheduler-outcome.mts",
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
 		"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
 		"packages/providers/runtime/rivet/model/check-job-reservation.mts",
 		"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
@@ -776,6 +782,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			`pricing-models lane: ${checker}`,
 		);
 	}
+	for (const checker of [
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
+	])
+		assert.ok(
+			models.script.includes(checker),
+			`${checker} must run in the model lane`,
+		);
 	assert.ok(
 		models.script.includes(
 			"packages/runtime/core/model/check-messaging-scope-startup.mts",

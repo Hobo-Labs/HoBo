@@ -83,6 +83,26 @@
 		"./bindle-bucket-host": {
 			"types": "./dist/bindle-bucket-host.d.ts",
 			"default": "./dist/bindle-bucket-host.js"
+		},
+		"./job-wit-host": {
+			"types": "./dist/job-wit-host.d.ts",
+			"default": "./dist/job-wit-host.js"
+		},
+		"./bindle-job-grants": {
+			"types": "./dist/bindle-job-grants.d.ts",
+			"default": "./dist/bindle-job-grants.js"
+		},
+		"./bindle-job-host": {
+			"types": "./dist/bindle-job-host.d.ts",
+			"default": "./dist/bindle-job-host.js"
+		},
+		"./bindle-schedule-grants": {
+			"types": "./dist/bindle-schedule-grants.d.ts",
+			"default": "./dist/bindle-schedule-grants.js"
+		},
+		"./bindle-scheduler-host": {
+			"types": "./dist/bindle-scheduler-host.d.ts",
+			"default": "./dist/bindle-scheduler-host.js"
 		}
 	},
 	"publishConfig": {
