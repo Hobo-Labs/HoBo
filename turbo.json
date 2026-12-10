@@ -152,6 +152,7 @@
       "outputs": []
     },
     "//#test:unit:root:0": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",
@@ -181,6 +182,7 @@
       "outputs": []
     },
     "//#test:unit:root:1": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",
@@ -212,6 +214,7 @@
       "outputs": []
     },
     "//#test:unit:root:2": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",
@@ -252,6 +255,7 @@
       "outputs": []
     },
     "//#test:unit:root:3": {
+      "env": ["GITHUB_ACTIONS"],
       "dependsOn": ["//#test:unit:dependencies"],
       "inputs": [
         "package.json",

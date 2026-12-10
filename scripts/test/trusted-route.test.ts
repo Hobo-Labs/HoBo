@@ -34,8 +34,14 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		(step) => step?.uses === "$/.github/actions/deps-layer",
 	);
 	assert.ok(layer >= 0 && layer < install);
-	assert.equal(steps[layer]?.if, "runner.environment == 'self-hosted'");
-	assert.equal(steps[install]?.if, "runner.environment == 'github-hosted'");
+	assert.equal(
+		steps[layer]?.if,
+		"github.event_name != 'push' && runner.environment == 'self-hosted'",
+	);
+	assert.equal(
+		steps[install]?.if,
+		"github.event_name != 'push' && runner.environment == 'github-hosted'",
+	);
 	assert.match(asText(steps[install]?.run) ?? "", /--frozen-lockfile/u);
 	const restore = steps.find(
 		(step) => step?.name === "Restore Turbo task results",
@@ -62,12 +68,10 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	assert.match(asText(check?.run) ?? "", /lane-checkpoints\.mts verify/u);
 	assert.match(asText(check?.run) ?? "", /--parallel-workspace/u);
 	assert.match(asText(check?.run) ?? "", /CI_BASE="\$MERGE_GROUP_BASE_SHA"/u);
-	assert.match(
+	assert.doesNotMatch(
 		asText(check?.run) ?? "",
-		/STATE_MACHINE_SKILLS_OUT="\$STATE_MACHINE_PLAN"/u,
+		/STATE_MACHINE_(?:SKILLS_OUT|PLAN)|--coalesce-state-machines/u,
 	);
-	assert.match(asText(check?.run) ?? "", /export STATE_MACHINE_PLAN/u);
-	assert.match(asText(check?.run) ?? "", /--coalesce-state-machines/u);
 	const record = steps.find((step) => step?.id === "tested");
 	assert.match(asText(record?.if) ?? "", /steps\.check\.outcome == 'success'/u);
 	assert.match(

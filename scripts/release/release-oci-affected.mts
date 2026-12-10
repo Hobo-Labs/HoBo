@@ -460,6 +460,26 @@ export function orderedImageIds(ids: Iterable<string>): string[] {
 	];
 }
 
+export function releaseContractShard(
+	ids: readonly string[],
+	shard: number,
+	total: number,
+): string[] {
+	if (
+		!Number.isInteger(total) ||
+		!Number.isInteger(shard) ||
+		total < 1 ||
+		shard < 0 ||
+		shard >= total
+	)
+		throw new Error("invalid release contract shard");
+	const chain = ["hobo-sdk", "hobo-cli", "hobo-mcp"];
+	const units = ids.filter((id) => !chain.includes(id)).map((id) => [id]);
+	const candidates = chain.filter((id) => ids.includes(id));
+	if (candidates.length) units.push(candidates);
+	return units.filter((_, index) => index % total === shard).flat();
+}
+
 export type AffectedImage = { readonly id: string; readonly changed: string[] };
 
 export function affectedReleaseOciImages(
@@ -738,7 +758,16 @@ function main(): void {
 			process.stderr.write(
 				`${id}: ${changed.join(", ")}${selected.some((image) => image.id === id) ? "" : " (filtered out)"}\n`,
 			);
-	process.stdout.write(`${JSON.stringify(selected.map(({ id }) => id))}\n`);
+	const ids = selected.map(({ id }) => id);
+	const partition = argv.find((arg) => arg.startsWith("--shard="));
+	if (partition) {
+		const match = /^--shard=(\d+)\/(\d+)$/u.exec(partition);
+		if (!match) throw new Error("invalid release contract shard coordinates");
+		process.stdout.write(
+			releaseContractShard(ids, Number(match[1]), Number(match[2])).join(" ") +
+				"\n",
+		);
+	} else process.stdout.write(`${JSON.stringify(ids)}\n`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -740,6 +740,23 @@ export async function verifyCliSdkArtifacts(
 					timeout: 120_000,
 				},
 			);
+			await writeFile(
+				join(consumer, "iac-tsconfig.json"),
+				JSON.stringify({
+					extends: "./tsconfig.json",
+					compilerOptions: { skipLibCheck: true },
+					include: ["iac-acceptance.mts"],
+				}),
+			);
+			await exec(
+				process.execPath,
+				[
+					join(consumer, "node_modules/typescript/bin/tsc"),
+					"-p",
+					"iac-tsconfig.json",
+				],
+				{ cwd: consumer, env, maxBuffer: 16 * 1024 * 1024, timeout: 120_000 },
+			);
 		} finally {
 			await server.close();
 		}
