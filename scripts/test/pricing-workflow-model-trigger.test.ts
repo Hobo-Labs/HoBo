@@ -98,6 +98,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/economics/broker/src/iac-target.ts",
 			"packages/economics/backend-routing/src/index.ts",
 			"packages/core/control-plane/model/IacTransitions.tla",
+			"packages/core/control-plane/model/CatalogRoutingDisclosure.tla",
+			"packages/core/control-plane/model/CatalogRoutingDisclosure.cfg",
+			"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 			"packages/core/control-plane/src/orchestrator/recovery.ts",
 			"packages/core/kernel/model/JobSubmission.tla",
 			"packages/core/kernel/model/JobSubmission.cfg",
@@ -491,6 +494,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	for (const checker of [
 		"scripts/test/model-check.test.ts",
 		"scripts/checks/iac-models.ts",
+		"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
 		"packages/economics/broker/model/check-catalog-pricing.mts",
 		"packages/economics/broker/model/check-quoted-catalog.mts",
 		"packages/economics/broker/model/check-yard-unpriced-quote.mts",
@@ -627,6 +631,12 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	assert.equal(models.needs.java, false);
 	assert.equal(models.needs.install, true);
 	assert.ok(!models.script.includes("tla2tools"));
+	assert.equal(
+		models.script.split(
+			"packages/core/control-plane/model/check-catalog-routing-disclosure.mts",
+		).length - 1,
+		1,
+	);
 	assert.equal(emulator.needs.docker, true);
 	assert.equal(emulator.needs.install, true);
 	const emulatorCommands = laneCommands(emulator.script);
