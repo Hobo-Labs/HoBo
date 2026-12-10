@@ -112,15 +112,15 @@ function parsePythonJson(text: string): JsonValue {
 				index += 1;
 				continue;
 			}
-			const escape = text[index + 1] ?? fail();
-			if (escape === "u") {
+			const escaped = text[index + 1] ?? fail();
+			if (escaped === "u") {
 				const hex = text.slice(index + 2, index + 6);
 				if (!/^[0-9a-fA-F]{4}$/u.test(hex)) fail();
 				out += String.fromCharCode(Number.parseInt(hex, 16));
 				index += 6;
 				continue;
 			}
-			out += JSON_ESCAPES.get(escape) ?? fail();
+			out += JSON_ESCAPES.get(escaped) ?? fail();
 			index += 2;
 		}
 	};

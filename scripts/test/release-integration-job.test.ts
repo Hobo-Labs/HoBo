@@ -11,7 +11,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "vitest";
-import { LINUX_RELAY_INPUTS } from "../checks/lint-actions.ts";
 import {
 	asList,
 	asObject,

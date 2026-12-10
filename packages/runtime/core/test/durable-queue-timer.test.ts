@@ -24,53 +24,52 @@ function port(enqueue: DurableQueue["enqueue"]): DurableQueue {
 	};
 }
 
-it.each([
-	"throws",
-	"fires synchronously",
-	"fires then throws",
-] as const)("does not dispatch or retain capacity when queue timer setup %s", async (mode) => {
-	vi.resetModules();
-	const timer = vi.spyOn(globalThis, "setTimeout");
-	timer.mockImplementationOnce((callback) => {
-		if (mode === "throws") throw new Error("timer unavailable");
-		callback();
-		if (mode === "fires then throws") throw new Error("timer unavailable");
-		return 0 as never;
-	});
-	try {
-		const { createDurableQueueWitHost } = await import(
-			"../src/durable-queue-host.js"
-		);
-
-		const enqueue = vi.fn<DurableQueue["enqueue"]>(async (request) => ({
-			status: "committed",
-			value: {
-				messageId: "m1",
-				idempotencyKey: request.message.idempotencyKey,
-			},
-		}));
-		const host = createDurableQueueWitHost(port(enqueue), {
-			limits,
-			maxInFlight: 1,
-			timeoutMs: 1000,
-			now: () => 1000,
-			authorize: () => true,
-		});
-		expect(await host.enqueue({ operation, message })).toEqual({
-			tag: "unknown",
-			val: operation,
-		});
-		expect(enqueue).not.toHaveBeenCalled();
-		expect(await host.enqueue({ operation, message })).toEqual({
-			tag: "committed",
-			val: { messageId: "m1", idempotencyKey: "job" },
-		});
-		expect(enqueue).toHaveBeenCalledTimes(1);
-	} finally {
-		timer.mockRestore();
+it.each(["throws", "fires synchronously", "fires then throws"] as const)(
+	"does not dispatch or retain capacity when queue timer setup %s",
+	async (mode) => {
 		vi.resetModules();
-	}
-});
+		const timer = vi.spyOn(globalThis, "setTimeout");
+		timer.mockImplementationOnce((callback) => {
+			if (mode === "throws") throw new Error("timer unavailable");
+			callback();
+			if (mode === "fires then throws") throw new Error("timer unavailable");
+			return 0 as never;
+		});
+		try {
+			const { createDurableQueueWitHost } = await import(
+				"../src/durable-queue-host.js"
+			);
+
+			const enqueue = vi.fn<DurableQueue["enqueue"]>(async (request) => ({
+				status: "committed",
+				value: {
+					messageId: "m1",
+					idempotencyKey: request.message.idempotencyKey,
+				},
+			}));
+			const host = createDurableQueueWitHost(port(enqueue), {
+				limits,
+				maxInFlight: 1,
+				timeoutMs: 1000,
+				now: () => 1000,
+				authorize: () => true,
+			});
+			expect(await host.enqueue({ operation, message })).toEqual({
+				tag: "unknown",
+				val: operation,
+			});
+			expect(enqueue).not.toHaveBeenCalled();
+			expect(await host.enqueue({ operation, message })).toEqual({
+				tag: "committed",
+				val: { messageId: "m1", idempotencyKey: "job" },
+			});
+			expect(enqueue).toHaveBeenCalledTimes(1);
+		} finally {
+			timer.mockRestore();
+			vi.resetModules();
+		}
+	},
+);
 
 it("does not dispatch if the queue deadline expires while arming its timer", async () => {
 	vi.resetModules();

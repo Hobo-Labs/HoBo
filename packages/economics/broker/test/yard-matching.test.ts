@@ -487,16 +487,15 @@ describe("generation", () => {
 });
 
 describe("determinism", () => {
-	it.each([
-		"",
-		"  ",
-		"x".repeat(129),
-	])("rejects malformed objective without echoing it", (objective) => {
-		const decision = match(request(), [yard()], { objective });
-		expect(decision.outcome).toBe("rejected");
-		expect(decision.rationale).toBe("invalid Yard objective");
-		expect(decision.winnerYardId).toBeUndefined();
-	});
+	it.each(["", "  ", "x".repeat(129)])(
+		"rejects malformed objective without echoing it",
+		(objective) => {
+			const decision = match(request(), [yard()], { objective });
+			expect(decision.outcome).toBe("rejected");
+			expect(decision.rationale).toBe("invalid Yard objective");
+			expect(decision.winnerYardId).toBeUndefined();
+		},
+	);
 	it("rejects unsupported objectives instead of silently ranking by specificity", () => {
 		const decision = match(request(), [yard()], { objective: "min-latency" });
 		expect(decision.outcome).toBe("rejected");

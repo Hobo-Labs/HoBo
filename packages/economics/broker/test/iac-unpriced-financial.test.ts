@@ -281,105 +281,106 @@ describe("policy-directed unpriced IaC admission", () => {
 		}
 	});
 
-	it.each([
-		"missing",
-		"deny",
-		"allow",
-	] as const)("treats missing destroy pricing independently of deployment pricing (policy: %s)", async (policy) => {
-		const { authority, plan, authorize } = fixture();
-		try {
-			const scenario = makeScenario({
-				charges: [perUnitCharge("runtime", "minute", "0.25")],
-				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-			});
-			const state = scenario.state;
-			const agreement = state?.agreements[0];
-			const product = scenario.catalog?.products[0];
-			const candidate = scenario.candidate[0];
-			if (!state || !agreement || !product || !candidate)
-				throw new Error("missing pricing fixture");
-			state.tenantId = "tenant";
-			agreement.tenantId = "tenant";
-			agreement.providerAccountRef = "account";
-			agreement.productId = "compute";
-			product.id = "compute";
-			product.providerId = "provider";
-			candidate.productRef = "compute";
-			rehashScenario(scenario);
-			const unpriced = vi.fn((input: Parameters<typeof authorize>[0]) => {
-				const decision = authorize(input);
-				return policy === "deny"
-					? {
-							...decision,
-							gate: { effect: "deny" as const, reasons: [], events: [] },
-							proof: { ...decision.proof, effect: "deny" },
-						}
-					: decision;
-			});
-			const options = {
-				authority,
-				now: () => now,
-				pricing: {
-					modelId: "deployment-terms",
-					revision: "1",
-					scenario,
-					bindings: [{ resourceId: "worker", candidateIndex: 0 }],
-				},
-			};
-			const financial =
-				policy === "missing"
-					? createIacFinancialServices(options)
-					: createIacFinancialServices({
-							...options,
-							unpriced: { authorize: unpriced },
-						});
-			expect(financial.assess(plan).quote).toMatchObject({ ok: true });
-			plan.operation = "destroy";
-			expect(financial.assess(plan)).toMatchObject({
-				quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
-				providerCoverage: {
-					providers: [
-						{
-							providerId: "provider",
-							status: "unavailable",
-							resources: [{ resourceId: "worker", binding: "unavailable" }],
-						},
+	it.each(["missing", "deny", "allow"] as const)(
+		"treats missing destroy pricing independently of deployment pricing (policy: %s)",
+		async (policy) => {
+			const { authority, plan, authorize } = fixture();
+			try {
+				const scenario = makeScenario({
+					charges: [perUnitCharge("runtime", "minute", "0.25")],
+					candidate: [
+						workload("agreement-a", [usage("minute", "4", "minute")]),
 					],
-				},
-				admissionPath:
-					policy !== "missing"
-						? { kind: "unpriced-policy", budget: "bypassed-if-authorized" }
-						: { kind: "unavailable", code: "PRICING_MODEL_UNAVAILABLE" },
-			});
-			const result = await financial.admit(`destroy-policy-${policy}`, plan);
-			if (policy === "allow") {
-				expect(result).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "bypassed", reservation: "held" },
-					reservation: { unboundedExposure: true },
 				});
-				expect(unpriced).toHaveBeenCalledOnce();
-				expect(unpriced.mock.calls[0]?.[0]).toMatchObject({
-					inventory: { operation: "destroy" },
+				const state = scenario.state;
+				const agreement = state?.agreements[0];
+				const product = scenario.catalog?.products[0];
+				const candidate = scenario.candidate[0];
+				if (!state || !agreement || !product || !candidate)
+					throw new Error("missing pricing fixture");
+				state.tenantId = "tenant";
+				agreement.tenantId = "tenant";
+				agreement.providerAccountRef = "account";
+				agreement.productId = "compute";
+				product.id = "compute";
+				product.providerId = "provider";
+				candidate.productRef = "compute";
+				rehashScenario(scenario);
+				const unpriced = vi.fn((input: Parameters<typeof authorize>[0]) => {
+					const decision = authorize(input);
+					return policy === "deny"
+						? {
+								...decision,
+								gate: { effect: "deny" as const, reasons: [], events: [] },
+								proof: { ...decision.proof, effect: "deny" },
+							}
+						: decision;
 				});
-				expect(authority.read(now).unboundedExposureCount).toBe(1);
-			} else {
-				expect(result).toMatchObject({
-					status: "denied",
-					code:
-						policy === "deny"
-							? "UNPRICED_POLICY_NOT_ALLOWED"
-							: "PRICING_MODEL_UNAVAILABLE",
-					budget: { reservation: "not-created" },
+				const options = {
+					authority,
+					now: () => now,
+					pricing: {
+						modelId: "deployment-terms",
+						revision: "1",
+						scenario,
+						bindings: [{ resourceId: "worker", candidateIndex: 0 }],
+					},
+				};
+				const financial =
+					policy === "missing"
+						? createIacFinancialServices(options)
+						: createIacFinancialServices({
+								...options,
+								unpriced: { authorize: unpriced },
+							});
+				expect(financial.assess(plan).quote).toMatchObject({ ok: true });
+				plan.operation = "destroy";
+				expect(financial.assess(plan)).toMatchObject({
+					quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
+					providerCoverage: {
+						providers: [
+							{
+								providerId: "provider",
+								status: "unavailable",
+								resources: [{ resourceId: "worker", binding: "unavailable" }],
+							},
+						],
+					},
+					admissionPath:
+						policy !== "missing"
+							? { kind: "unpriced-policy", budget: "bypassed-if-authorized" }
+							: { kind: "unavailable", code: "PRICING_MODEL_UNAVAILABLE" },
 				});
-				if (policy === "deny") expect(unpriced).toHaveBeenCalledOnce();
-				else expect(unpriced).not.toHaveBeenCalled();
-				expect(authority.read(now).unboundedExposureCount).toBe(0);
+				const result = await financial.admit(`destroy-policy-${policy}`, plan);
+				if (policy === "allow") {
+					expect(result).toMatchObject({
+						status: "admitted",
+						budget: { evaluation: "bypassed", reservation: "held" },
+						reservation: { unboundedExposure: true },
+					});
+					expect(unpriced).toHaveBeenCalledOnce();
+					expect(unpriced.mock.calls[0]?.[0]).toMatchObject({
+						inventory: { operation: "destroy" },
+					});
+					expect(authority.read(now).unboundedExposureCount).toBe(1);
+				} else {
+					expect(result).toMatchObject({
+						status: "denied",
+						code:
+							policy === "deny"
+								? "UNPRICED_POLICY_NOT_ALLOWED"
+								: "PRICING_MODEL_UNAVAILABLE",
+						budget: { reservation: "not-created" },
+					});
+					if (policy === "deny") expect(unpriced).toHaveBeenCalledOnce();
+					else expect(unpriced).not.toHaveBeenCalled();
+					expect(authority.read(now).unboundedExposureCount).toBe(0);
+				}
+			} finally {
+				authority.close();
 			}
-		} finally {
-			authority.close();
-		}
-	});
+		},
+	);
 
 	it("pins the optional unpriced host and expectation across an in-flight authorization", async () => {
 		const { authority, plan, authorize } = fixture();

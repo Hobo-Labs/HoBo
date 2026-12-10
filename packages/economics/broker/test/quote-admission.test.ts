@@ -174,35 +174,36 @@ describe("broker quote-backed admission", () => {
 		);
 		expect(seen).not.toHaveBeenCalled();
 	});
-	it.each([
-		"unknown",
-		" UNKNOWN ",
-		"\tUnKnOwN\n",
-		"",
-	])("normalizes unavailable unit %j before quoting", async (unit) => {
-		const unknown: BrokerCatalogDefinition = {
-			...definition,
-			cost: { sku: "", unit, marginalPrice: "", pricingStatus: "unknown" },
-		};
-		const seen = vi.fn((context: BrokerQuoteContext) => {
-			expect(context.placements[0]).toMatchObject({
-				unit: "unknown",
-				pricingStatus: "unknown",
-				marginalPrice: "",
+	it.each(["unknown", " UNKNOWN ", "\tUnKnOwN\n", ""])(
+		"normalizes unavailable unit %j before quoting",
+		async (unit) => {
+			const unknown: BrokerCatalogDefinition = {
+				...definition,
+				cost: { sku: "", unit, marginalPrice: "", pricingStatus: "unknown" },
+			};
+			const seen = vi.fn((context: BrokerQuoteContext) => {
+				expect(context.placements[0]).toMatchObject({
+					unit: "unknown",
+					pricingStatus: "unknown",
+					marginalPrice: "",
+				});
+				return quote("2");
 			});
-			return quote("2");
-		});
-		const broker = createBroker({
-			...common,
-			catalog: { catalogHash: "sha256:catalog", definitions: () => [unknown] },
-			pricingAuthority: {
-				quote: seen,
-				attest: () => ({ liabilityBoundUsd: "3" }),
-			},
-		});
-		expect((await broker.resolve(request)).outcome).toBe("resolved");
-		expect(seen).toHaveBeenCalledOnce();
-	});
+			const broker = createBroker({
+				...common,
+				catalog: {
+					catalogHash: "sha256:catalog",
+					definitions: () => [unknown],
+				},
+				pricingAuthority: {
+					quote: seen,
+					attest: () => ({ liabilityBoundUsd: "3" }),
+				},
+			});
+			expect((await broker.resolve(request)).outcome).toBe("resolved");
+			expect(seen).toHaveBeenCalledOnce();
+		},
+	);
 
 	it("rejects oversized units before consulting a quote authority", async () => {
 		const unknown: BrokerCatalogDefinition = {
