@@ -26,6 +26,7 @@ esac
 node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
 node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
 node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
+node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-ownership.mts
 HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run build test \
   --filter=@hobo/economics-pricing \
   --filter=@hobo/economics-broker \

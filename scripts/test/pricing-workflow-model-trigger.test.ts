@@ -241,6 +241,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/BindingFinancialRecheck.tla",
 			"packages/providers/iac/alchemy/model/BindingFinancialRecheck.cfg",
 			"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
+			"packages/providers/iac/alchemy/model/BindingOwnership.tla",
+			"packages/providers/iac/alchemy/model/BindingOwnership.cfg",
+			"packages/providers/iac/alchemy/model/check-binding-ownership.mts",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.tla",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.cfg",
 			"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
@@ -648,6 +651,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-external-composition.mts",
 		"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
 		"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
+		"packages/providers/iac/alchemy/model/check-binding-ownership.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
@@ -766,6 +770,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	for (const checker of [
 		"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
 		"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
+		"packages/providers/iac/alchemy/model/check-binding-ownership.mts",
 	]) {
 		assert.ok(gate.script.includes(checker), checker);
 		assert.ok(

@@ -100,6 +100,7 @@ jobs:
         run: |
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-ownership.mts
       - name: Turbo cache
         uses: $/.github/actions/turbo-cache
         with:
@@ -235,6 +236,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-composition.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-ownership.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-check-capacity.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-admission.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
