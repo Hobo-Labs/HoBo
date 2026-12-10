@@ -21,7 +21,9 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
 - **AWS emulator Docker context.** The Alchemy emulator lane builds a temporary image from the
   digest-verified emulator binary so a Docker daemon without the runner's temporary directory can
   start it. The container keeps its read-only filesystem, dropped capabilities and loopback port;
-  the test removes its uniquely named image after use.
+  the test removes its uniquely named image after use. An uncached package is fetched as eight
+  concurrent byte ranges, checked for complete assembly, and verified against the pinned SHA-256.
+  The emulator suite uses up to four Vitest workers within the runner's memory budget.
 - **Box-only Docker build.** The job that runs `deps/build-deps.sh` can ask for `runs-on: hobo-box` on
   pull requests, so fleet overflow (ARC pods under the shared `hobo` label) never builds a deps image that
   no job container reads. Trunk events keep the trunk label. It is opt-in: the job asks for the box

@@ -349,11 +349,17 @@ describe("release-hobo affected image job", () => {
 		"utf8",
 	);
 
-	it("nbgv gate uses runner preflight instead of jdx/mise-action", () => {
+	it("nbgv gate decides release scope before preparing dotnet", () => {
 		const block = parseReleaseJobBlock(hoboWorkflow, "release-main-train-gate");
 		expect(block).toContain("$/.github/actions/ci-runner-preflight");
 		expect(block).toContain("scripts/release/ensure-nbgv-toolchain.mts");
 		expect(block).toMatch(/Prepare nbgv dotnet[\s\S]*timeout-minutes: 5/u);
+		expect(block.indexOf("id: scope")).toBeLessThan(
+			block.indexOf("Prepare nbgv dotnet"),
+		);
+		expect(block).toMatch(
+			/Prepare nbgv dotnet[\s\S]*steps\.scope\.outputs\.run == 'true'[\s\S]*ensure-nbgv-toolchain\.mts/u,
+		);
 		expect(block).not.toMatch(/jdx\/mise-action@/u);
 	});
 

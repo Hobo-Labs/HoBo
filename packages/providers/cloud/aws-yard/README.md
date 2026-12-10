@@ -490,6 +490,10 @@ the expected table storage, reads and writes; individual queue calls do not run
 budget admission or enforce the estimate. This is a DynamoDB queue, with no SQS
 integration or automatic dead-lettering. An AWS HTTP application can declare the queue as
 a dependency and access it with `awsHttpBindings(context).queue("jobs")`.
+For an asynchronous component, `awsHttpBindings(context).queueWit("jobs")`
+provides the request-scoped host for `instantiateBindleQueueAsync` from
+`@hobo/runtime-core/bindle-queue-component`. The host uses the same declared
+permissions and is revoked when the request ends.
 Compose `awsHttpBindleMappers` with `awsDynamoDurableQueueMappers` and configure
 `defineAwsHttpSource` to resolve the mapped table ARN to a queue constructed
 with `createAwsQueueAtomicStore` and `createAtomicDurableQueue`. The source

@@ -148,6 +148,8 @@ export type {
 } from "./binding-financial-inventory.js";
 export { assessBindingFinancialInventory } from "./binding-financial-inventory.js";
 export type {
+	AlchemyBindingPrimitive,
+	AlchemyBindingValue,
 	AlchemyBindleMapping,
 	AlchemyBindleOptions,
 	AlchemyMappedPrimitive,
