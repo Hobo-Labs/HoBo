@@ -6,18 +6,15 @@ if [[ ! "$SHARD" =~ ^(0|[1-9][0-9]?)$ || ! "$SHARD_TOTAL" =~ ^[1-9][0-9]?$ ]] ||
   echo 'Invalid pricing-model shard' >&2
   exit 2
 fi
-export HOBO_TLA_TOOLS="${TLA2TOOLS:-$LANE_TMP/tla2tools.jar}"
-if [ -z "${TLA2TOOLS:-}" ]; then
-  curl --fail --location --silent --show-error --retry 3 --max-time 60 \
-    --output "$HOBO_TLA_TOOLS" \
-    https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
-fi
-printf '%s  %s\n' '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88' "$HOBO_TLA_TOOLS" | sha256sum --check --status
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
+  packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
+  packages/providers/iac/alchemy/model/check-existing-external.mts
+  packages/providers/iac/alchemy/model/check-external-check-capacity.mts
+  packages/providers/iac/alchemy/model/check-external-admission.mts
   scripts/checks/durable-topic-model.ts
   packages/runtime/core/model/check-topic-policy.mts
   packages/runtime/core/model/check-bindle-queue-host.mts
@@ -84,7 +81,7 @@ models=(
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
 )
 commands=()
-if [ "$SHARD" -eq 0 ]; then commands+=(scripts/test/bounded-tlc.test.ts); fi
+if [ "$SHARD" -eq 0 ]; then commands+=(scripts/test/model-check.test.ts); fi
 for i in "${!models[@]}"; do
   if (( i % SHARD_TOTAL == SHARD )); then
     commands+=("${models[i]}")
@@ -101,8 +98,7 @@ run_pricing_model() {
   temporary="$(mktemp -d "$LANE_TMP/model.XXXXXX")"
   trap 'rm -rf -- "$temporary"' EXIT
   export TMPDIR="$temporary"
-  export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=1 -Djava.io.tmpdir=$temporary"
-  if [ "$checker" = scripts/test/bounded-tlc.test.ts ]; then
+  if [ "$checker" = scripts/test/model-check.test.ts ]; then
     node --experimental-strip-types --test "$checker"
   else
     node --experimental-strip-types "$checker"

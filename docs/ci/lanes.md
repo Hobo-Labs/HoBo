@@ -58,15 +58,16 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   `@hobo/iac-alchemy-rivet` suite, whose WIT queue live test needs `@hobo/runtime-wit` built (one entry in `scripts/checks/test-deps-runtime-reaches.json`), and the rest of the cone),
   and `pricing-models` two halves of its model list. Each pricing-model shard runs
   its assigned checkers concurrently, divides its worker budget by the number of
-  shards, verifies the pinned TLC jar, and gives each checker its own scratch
+  shards, uses the pinned model checker, and gives each checker its own scratch
   directory. The worker pool passes checker paths as arguments and suppresses
   empty batches. A failing checker fails the shard after the pool finishes.
 - **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
   the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
   non-Turbo lanes concurrently, starting with the longest estimates, and `turbo: true` lanes one at
   a time in plan order. Fabric builds release integration dependencies once and lets Vitest schedule
-  both integration projects within the runner's worker budget. Each lane gets a
-  private `LANE_TMP` and `LANE_ARTIFACTS`; its JVMs use `LANE_TMP` as `java.io.tmpdir`, so TLC runs in parallel lanes never share the standard modules TLC copies there. Exit 78 means "not needed for this diff". The runner sets its
+  both integration projects within the runner's worker budget. Each lane gets private `LANE_TMP`
+  and `LANE_ARTIFACTS`; `pricing-models` uses `scripts/lib/model-check.mts` with a separate temporary
+  directory for each checker. Exit 78 means "not needed for this diff". The runner sets its
   exit status and lets Node flush standard output, so a long failing lane's whole log reaches the
   job log instead of being cut off at the pipe buffer; `scripts/test/ci-lanes-output.test.ts`
   pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
@@ -130,3 +131,12 @@ static release contract tests (`RELEASE_CONTRACT_TESTS`) run
 only here: any changed file matching the `release-contract` lane's `paths` selects all
 of them, and the `release-contract` lane keeps only the live OCI image contract
 against the images it builds.
+
+## Validation runner recovery
+
+For a pull request or merge group, CI asks RelayRunner for a fresh runner once
+when GitHub reports that the validation job failed without starting any steps.
+The retry runs the same validation steps on the same commit. A failed check,
+cancelled job, or missing job record fails the gate unless validation succeeded.
+`scripts/test/pr-batch-route.test.ts` pins the gate wiring for the retry and
+`scripts/test/workflow-job-timeouts.test.ts` pins its shared timeout.

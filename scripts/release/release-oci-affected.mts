@@ -56,6 +56,7 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 			"scripts/release/verify-cli-sdk-artifacts.mts",
 			"scripts/release/cli-sdk-acceptance-child.mts",
 			"scripts/release/financial-sdk-acceptance-child.mts",
+			"scripts/release/iac-sdk-acceptance-child.mts",
 			"scripts/release/fixtures/financial-sdk-scenario.json",
 			"scripts/release/bundle-sqlite-sdk.mts",
 			"scripts/release/bundle-connectivity-sdk.mts",
