@@ -14,6 +14,9 @@ models=(
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
   packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
   packages/providers/iac/alchemy/model/check-existing-external.mts
   packages/providers/iac/alchemy/model/check-external-composition.mts
