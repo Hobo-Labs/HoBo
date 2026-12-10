@@ -45,6 +45,8 @@ tarball or by the `prisma/create-db` repository README.
 | <https://www.npmjs.com/package/create-db/v/1.2.1> | 2026-08-08 | The pinned version, and the `DatabaseResult`/`DatabaseError` shapes this package parses: `success`, `connectionString`, `claimUrl`, `deletionDate`, `region`, `name`, `projectId`, and on failure `error`, `message`, `status`, `rateLimitInfo.retryAfterMs`. **`deletionDate` is computed by the CLI from the local clock**, which is why this package labels the expiry source `cli-local-clock` |
 | <https://www.prisma.io/blog/give-your-agent-a-database> | 2026-08-08 | `--json` is the supported machine-readable path for agents, with a sample document matching the field names above |
 
+On December 8, 2026, the current [Prisma CLI documentation](https://www.prisma.io/docs/postgres/npx-create-db) listed a 72-hour default and configurable expiration from 30 minutes to 72 hours. The adapter still uses its pinned CLI and the historical parser limits below. The current default for the pinned path needs a live receipt before changing its contract.
+
 ### Not verified, and treated as unknown
 
 Unknown is modelled pessimistically, because an optimistic default here is a

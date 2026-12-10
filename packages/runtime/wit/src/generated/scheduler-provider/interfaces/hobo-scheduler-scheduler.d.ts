@@ -12,7 +12,7 @@ export function cron(request: CronRequest): Promise<ScheduleOutcome>;
  *
  * ## `"unavailable"`
  */
-export type DenialCode = 'invalid-argument' | 'conflict' | 'unsupported' | 'unavailable';
+export type DenialCode = "invalid-argument" | "conflict" | "unsupported" | "unavailable";
 export interface EveryRequest {
   scheduleId: string,
   everyMs: bigint,

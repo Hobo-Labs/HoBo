@@ -46,7 +46,7 @@ describe("@hobo/runtime-componentize hello-bindle", () => {
 		expect(second.component.digest).toBe(first.component.digest);
 		expect(second.component.bytes).toEqual(first.component.bytes);
 		expect(first.ciMatrix).toEqual(DEFAULT_CI_MATRIX);
-		expect(first.ciMatrix.toolchain.componentizeJs).toBe("0.21.0");
+		expect(first.ciMatrix.toolchain.componentizeJs).toBe("0.23.0");
 	});
 
 	it("runs wasmtime-shaped smoke for health export", async () => {
@@ -70,10 +70,10 @@ describe("@hobo/runtime-componentize hello-bindle", () => {
 			componentizeHelloBindle({
 				sourceRoot: HELLO_BINDLE_ROOT,
 				sourceDateEpoch: "2026-01-01T00:00:00.000Z",
-				toolchain: { ...PINNED_TOOLCHAIN, jco: "1.24.4" },
+				toolchain: { ...PINNED_TOOLCHAIN, jco: "1.42.1" },
 			}),
 		).rejects.toThrow(
-			/componentize\.toolchain_skew: jco expected 1\.24\.3 got 1\.24\.4/,
+			/componentize\.toolchain_skew: jco expected 1\.42\.0 got 1\.42\.1/,
 		);
 	});
 });

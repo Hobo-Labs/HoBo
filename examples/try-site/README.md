@@ -62,3 +62,5 @@ GitHub Pages never receives provider credentials.
 ## Maintenance
 
 App definitions use typed component constructors, parsed dynamic modules, explicit Node types, and decorator metadata compatible with exact optional properties.
+
+The app-definition tests read the Convex project in `examples/convex-swaghaus`, so this package depends on `@hobo/example-convex-swaghaus` and turbo builds it before they run.
