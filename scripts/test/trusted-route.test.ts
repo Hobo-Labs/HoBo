@@ -152,6 +152,7 @@ describe("base-controlled attestation verification", () => {
 		"pricing-ci.yml",
 		"aws-emulator.yml",
 		"cloudflare-workerd.yml",
+		"cloudflare-container.yml",
 		"release-pricing.yml",
 		"release-ts-autocode.yml",
 	]) {
