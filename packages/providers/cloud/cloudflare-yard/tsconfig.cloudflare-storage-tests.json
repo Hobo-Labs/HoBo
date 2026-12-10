@@ -40,6 +40,7 @@
 		"test/cloudflare-d1-queue.test.ts",
 		"test/fixtures/cloudflare-d1-queue-app.ts",
 		"test/cloudflare-native-kv.test.ts",
+		"test/cloudflare-native-cancel-timer.test.ts",
 		"test/cloudflare-kv-wit.test.ts",
 		"test/cloudflare-kv-deadlines.test.ts",
 		"test/cloudflare-kv-workerd.test.ts",

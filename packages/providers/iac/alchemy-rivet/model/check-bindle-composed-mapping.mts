@@ -85,6 +85,21 @@ try {
 			`bound' = {"application"}`,
 			"CompleteBindings",
 		],
+		[
+			`claim' = captured`,
+			String.raw`claim' = captured \ {"topic"}`,
+			"ClaimAgreement",
+		],
+		[
+			`claim' = captured`,
+			String.raw`claim' = captured \ {"queue"}`,
+			"ClaimAgreement",
+		],
+		[
+			String.raw`/\ (mode # "topicless" \/ "topic" \notin captured)`,
+			String.raw`/\ TRUE`,
+			"TopiclessExcludesTopics",
+		],
 	] as const;
 	for (const [index, [before, after, invariant]] of cases.entries()) {
 		check(
@@ -96,6 +111,8 @@ try {
 	}
 	for (const [index, invariant] of [
 		"WitnessData",
+		"WitnessTopicless",
+		"WitnessTopiclessKv",
 		"WitnessWithoutData",
 		"WitnessWithoutQueue",
 		"WitnessWithoutTopic",
