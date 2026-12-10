@@ -170,6 +170,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-vite.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-existing-external.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-external-composition.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
@@ -202,6 +203,7 @@ jobs:
           node --experimental-strip-types packages/data/core/model/check-bindle-document-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-journal.mts
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-journal.mts
+          node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-bus.mts
           node --experimental-strip-types packages/runtime/core/model/check-atomic-topic-dead-letter.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-topic-mapping.mts
           node --experimental-strip-types packages/providers/iac/alchemy-rivet/model/check-bindle-messaging-mapping.mts

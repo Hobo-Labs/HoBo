@@ -1,5 +1,6 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type */
 
+import { types } from "node:util";
 import type { DurableQueueLimits } from "@hobo/core";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import {
@@ -75,6 +76,9 @@ export function createCloudflareD1QueueScope(options: {
 		now,
 		verify,
 	} = options;
+	/* oxlint-disable-next-line anti-slop/no-runtime-typeof */
+	if (typeof verify !== "function" || types.isProxy(verify))
+		throw new TypeError("cloudflare_d1_queue.invalid_verifier");
 	const grants = compileBindleQueueGrants(graph);
 	let grant: (typeof grants)[number] | undefined;
 	for (let index = 0; index < grants.length; index++) {
