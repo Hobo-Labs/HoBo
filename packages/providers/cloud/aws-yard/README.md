@@ -398,10 +398,14 @@ reconciliation. It does not demonstrate a running container or network route.
 
 The opt-in static schedule mapper creates an Alchemy `AWS.Scheduler.Schedule`
 for a schedule that depends on exactly one SQS queue. Its cadence is UTC and
-supports wildcard day and weekday fields, and numeric, wildcard or step minute,
-hour and month fields. It rejects other cron
-forms before registering resources. Supply a nonempty, valid Unicode SQS message
-body and an existing Scheduler execution role for each declared schedule.
+supports numeric, wildcard or step minute, hour and month fields. The day of
+month accepts a number, wildcard or wildcard step; the weekday accepts 0–6
+(Sunday–Saturday), SUN–SAT, ascending ranges, wildcard steps or a wildcard.
+Weekday steps start on Sunday. At most one day field may be restricted.
+Impossible dates and other cron forms are rejected before registering resources.
+February 29 is accepted because it occurs in leap years. Supply a nonempty,
+valid Unicode SQS message body and an existing Scheduler execution role for
+each declared schedule.
 Message bodies containing Scheduler's `<aws.scheduler.` substitution prefix are
 rejected so a configured body remains literal.
 The mapper composes with an AWS mapper set whose entries are own data properties
@@ -595,6 +599,8 @@ Request-scoped S3 bucket hosts can start verified asynchronous components and re
 
 The official AWS simulator test also starts one verified component with both
 the scoped DynamoDB key-value host and S3 bucket host, then checks each resource.
+
+The bounded `AwsCalendarSchedule` model checks date admission and weekday translation, including ranges and steps, with mutation witnesses. It abstracts the mapper and does not establish the behavior of AWS Scheduler.
 
 `withAwsRolloutStrategies` and `awsRolloutStrategyMappers` from
 `@hobo/yard-aws/rollout-strategy` map selected rollout declarations to Alchemy

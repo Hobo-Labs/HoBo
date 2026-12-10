@@ -83,6 +83,7 @@ describe("AWS static schedules in the official emulator", () => {
 				Effect.runPromise(Effect.provide(effect, layer));
 			let queueUrl: string | undefined;
 			let scheduleName: string | undefined;
+			const calendarScheduleNames: string[] = [];
 			let roleCreated = false;
 			let policyCreated = false;
 			try {
@@ -198,6 +199,76 @@ describe("AWS static schedules in the official emulator", () => {
 					>,
 				);
 				scheduleName = output.scheduleName;
+				for (const [id, expression, expected] of [
+					["day", "0 3 1 * *", "cron(0 3 1 * ? *)"],
+					["dayStep", "0 3 */2 * *", "cron(0 3 */2 * ? *)"],
+					["weekday", "0 4 * * 0", "cron(0 4 ? * SUN *)"],
+					["weekdayRange", "0 4 * * 1-5", "cron(0 4 ? * MON-FRI *)"],
+					["weekdayStep", "0 4 * * */2", "cron(0 4 ? * SUN,TUE,THU,SAT *)"],
+				] as const) {
+					const calendar = bindle(`${name}-${id}`, (b) => {
+						const queue = b.queue();
+						return {
+							queue,
+							[id]: b.schedule().dependsOn(queue).with(cadence(expression)),
+						};
+					});
+					const calendarMapping = await Effect.runPromise(
+						mapBindleToAlchemy(
+							calendar,
+							awsStaticScheduleMappers(awsBindleMappers(), {
+								[id]: { roleArn: role.Role.Arn, input: body },
+							}),
+							{ assessRequirements: () => ({ status: "supported" }) },
+						).pipe(
+							Effect.provideService(StackContext, {
+								...stack,
+								resources: {},
+								bindings: {},
+								actions: {},
+							}),
+						) as Effect.Effect<
+							import("@hobo/iac-alchemy").AlchemyBindleMapping
+						>,
+					);
+					const calendarQueue = calendarMapping.primary.queue;
+					const calendarSchedule = calendarMapping.primary[id];
+					if (!calendarQueue || !calendarSchedule)
+						throw new Error("calendar resources are missing");
+					const calendarProps = await run(
+						evaluate(calendarSchedule.Props, {
+							[calendarQueue.FQN]: queueOutput,
+						}) as Effect.Effect<Schedule["Props"], unknown, never>,
+					);
+					const calendarOutput = await run(
+						Effect.gen(function* () {
+							const provider = yield* Provider.Provider<Schedule>(
+								Schedule.Type,
+							);
+							return yield* provider.reconcile({
+								id: calendarSchedule.LogicalId,
+								fqn: calendarSchedule.FQN,
+								instanceId: "12345678901234567890123456789012",
+								session: noopSession,
+								bindings: [],
+								news: calendarProps,
+								olds: undefined,
+								output: undefined,
+							});
+						}).pipe(Effect.provide(ScheduleProvider())) as Effect.Effect<
+							Schedule["Attributes"],
+							unknown,
+							never
+						>,
+					);
+					calendarScheduleNames.push(calendarOutput.scheduleName);
+					const stored = await run(
+						Scheduler.getSchedule({
+							Name: calendarOutput.scheduleName,
+						}) as Effect.Effect<Scheduler.GetScheduleOutput, unknown, never>,
+					);
+					expect(stored.ScheduleExpression).toBe(expected);
+				}
 				let delivered = false;
 				for (let attempt = 0; attempt < 18 && !delivered; attempt++) {
 					const started = Date.now();
@@ -223,6 +294,14 @@ describe("AWS static schedules in the official emulator", () => {
 				}
 				expect(delivered).toBe(true);
 			} finally {
+				for (const name of calendarScheduleNames)
+					await run(
+						Scheduler.deleteSchedule({ Name: name }) as Effect.Effect<
+							unknown,
+							unknown,
+							never
+						>,
+					);
 				if (scheduleName)
 					await run(
 						Scheduler.deleteSchedule({ Name: scheduleName }) as Effect.Effect<
