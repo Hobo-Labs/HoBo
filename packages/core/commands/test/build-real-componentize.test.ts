@@ -65,7 +65,7 @@ const fakeReal: RealComponentize = {
 					],
 					annotations: {
 						"org.opencontainers.image.title": "hello-bindle",
-						"org.opencontainers.image.source": "examples/hello-bindle",
+						"org.opencontainers.image.source": "services/hello-bindle",
 						"dev.hobo.wit.world": component.witWorld,
 					},
 				},
