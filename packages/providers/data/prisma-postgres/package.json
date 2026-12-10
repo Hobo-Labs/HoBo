@@ -39,6 +39,7 @@
 	"devDependencies": {
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@types/node": "^22.15.29",
+		"typescript": "^6.0.3",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {

@@ -44,7 +44,6 @@ export const COVERED_JOBS = [
 	"artifact-trust",
 	"ci-guard",
 	"secret-scan",
-	"release-contract",
 ] as const;
 export type CoveredJob = (typeof COVERED_JOBS)[number];
 

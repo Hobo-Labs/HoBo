@@ -51,6 +51,7 @@ export type RealComponentizeImpl = (
 	sourcePath: string,
 	opts: {
 		readonly witPath: string;
+		readonly witSource: string;
 		readonly worldName: string;
 		readonly disableFeatures: readonly string[];
 		readonly env: Readonly<Record<string, string>>;
@@ -171,7 +172,7 @@ async function probeToolchain(
 			// SAFETY: `const output = (await componentize({` is required at this I/O or test boundary.
 			const output = (await componentize({
 				sourcePath,
-				witPath: opts.witPath,
+				witWorld: opts.witSource,
 				worldName: opts.worldName,
 				disableFeatures: [...opts.disableFeatures],
 				env: { ...opts.env },
@@ -223,6 +224,7 @@ async function runRealComponentize(
 
 		const output = await impl(jsEntryPath, {
 			witPath,
+			witSource: wit.source,
 			worldName: wit.worldName,
 			disableFeatures: DISABLED_FEATURES,
 			env: { SOURCE_DATE_EPOCH: epochSeconds },

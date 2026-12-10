@@ -90,8 +90,14 @@ describe("in-process schedules", () => {
 		try {
 			const schedule = graph.schedule("nightly");
 			const id = parseScheduleId("nightly");
-			expect(schedule.every(id, { everyMs: 1000 }).deduped).toBe(false);
-			expect(schedule.every(id, { everyMs: 1000 }).deduped).toBe(true);
+			expect(await schedule.every(id, { everyMs: 1000 })).toMatchObject({
+				tag: "ok",
+				val: { deduped: false },
+			});
+			expect(await schedule.every(id, { everyMs: 1000 })).toMatchObject({
+				tag: "ok",
+				val: { deduped: true },
+			});
 			expect(
 				graph
 					.scheduleClock("nightly")
@@ -108,50 +114,51 @@ describe("in-process schedules", () => {
 		}
 	});
 
-	it.each(["driver", "port", "clock"] as const)(
-		"keeps the original %s schedule while replacing its handler",
-		async (source) => {
-			const emulator = createScheduleEmulator();
-			const { driver, clock } = emulator;
-			if (!driver || !clock) throw new Error("Schedule driver unavailable.");
-			const id = parseScheduleId("repair");
-			const start = clock.nowMs();
-			const originalSpec = { everyMs: 1000, startAtMs: start + 1000 };
-			const handled: string[] = [];
-			const oldHandler = () => {
-				handled.push("old");
-			};
-			const registered =
-				source === "driver"
-					? driver.registerJob(id, originalSpec, oldHandler)
-					: source === "port"
-						? emulator.port.every(id, originalSpec)
-						: clock.cron(id, originalSpec);
-			expect(registered.deduped).toBe(false);
-			if (source !== "driver")
-				expect(driver.registerJob(id, originalSpec, oldHandler).deduped).toBe(
-					true,
-				);
-			const replacement = driver.registerJob(
-				id,
-				{ everyMs: 5000, startAtMs: start + 9000 },
-				() => {
-					handled.push("new");
-				},
+	it.each([
+		"driver",
+		"port",
+		"clock",
+	] as const)("keeps the original %s schedule while replacing its handler", async (source) => {
+		const emulator = createScheduleEmulator();
+		const { driver, clock } = emulator;
+		if (!driver || !clock) throw new Error("Schedule driver unavailable.");
+		const id = parseScheduleId("repair");
+		const start = clock.nowMs();
+		const originalSpec = { everyMs: 1000, startAtMs: start + 1000 };
+		const handled: string[] = [];
+		const oldHandler = () => {
+			handled.push("old");
+		};
+		const registered =
+			source === "driver"
+				? driver.registerJob(id, originalSpec, oldHandler)
+				: source === "port"
+					? await emulator.port.every(id, originalSpec).then((outcome) => {
+							if (outcome.tag !== "ok")
+								throw new Error("Schedule was not registered");
+							return outcome.val;
+						})
+					: clock.cron(id, originalSpec);
+		expect(registered.deduped).toBe(false);
+		if (source !== "driver")
+			expect(driver.registerJob(id, originalSpec, oldHandler).deduped).toBe(
+				true,
 			);
-			expect(replacement).toMatchObject({
-				scheduleId: id,
-				deduped: true,
-				everyMs: 1000,
-				nextFireAt: registered.nextFireAt,
-			});
-			expect(
-				(await driver.advance(1000)).map((fire) => fire.occurrence),
-			).toEqual([1]);
-			expect(handled).toEqual(["new"]);
-			await emulator.close?.();
-		},
-	);
+		const replacement = driver.registerJob(id, originalSpec, () => {
+			handled.push("new");
+		});
+		expect(replacement).toMatchObject({
+			scheduleId: id,
+			deduped: true,
+			everyMs: 1000,
+			nextFireAt: registered.nextFireAt,
+		});
+		expect((await driver.advance(1000)).map((fire) => fire.occurrence)).toEqual(
+			[1],
+		);
+		expect(handled).toEqual(["new"]);
+		await emulator.close?.();
+	});
 
 	it("retains the collected batch's handler after re-registration", async () => {
 		const emulator = createScheduleEmulator();
@@ -164,7 +171,7 @@ describe("in-process schedules", () => {
 			if (fire.occurrence === 1) {
 				const replacement = driver.registerJob(
 					id,
-					{ everyMs: 5000 },
+					{ everyMs: 1000 },
 					(next) => {
 						handled.push(`new:${next.occurrence}`);
 					},

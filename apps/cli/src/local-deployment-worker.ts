@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
+import "@hobo/data-node-sqlite/install";
 import {
 	LocalDeploymentLaunchSchema,
 	type LocalDeploymentReceipt,

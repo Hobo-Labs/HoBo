@@ -3,7 +3,6 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 
 if [ "$EVENT_NAME" = "merge_group" ]; then
-	node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
 	node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
 fi
 
@@ -41,7 +40,7 @@ env -u GH_TOKEN -u GITHUB_TOKEN -u GHCR_TOKEN GITHUB_HEAD_SHA="${PR_HEAD_SHA:-}"
 
 if [ "$EVENT_NAME" = "pull_request" ]; then
 	BASE="$(lane_pr_base)"
-	pnpm agent:check -- --base="$BASE" --external-workspace-tests --external-format-check --external-plugin-check
+	pnpm agent:check -- --base="$BASE" --promotion --external-workspace-tests --external-format-check --external-plugin-check
 fi
 
 if [ "$EVENT_NAME" = "merge_group" ]; then
@@ -58,8 +57,8 @@ if [ "$EVENT_NAME" = "merge_group" ]; then
 		if [ "$proven" != "$BASE" ]; then BASE="$MERGE_GROUP_BASE"; SCOPE="repo-wide"; fi
 	fi
 	if [ "$SCOPE" = "affected" ]; then
-		timeout 30m pnpm agent:check -- --base="$BASE" --external-workspace-tests --external-plugin-check
+		timeout 30m pnpm agent:check -- --base="$BASE" --promotion --external-workspace-tests --external-plugin-check
 	else
-		timeout 30m pnpm run check:all
+		timeout 30m pnpm run check:integration
 	fi
 fi

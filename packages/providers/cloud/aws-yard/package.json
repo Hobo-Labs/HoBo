@@ -2,8 +2,8 @@
 	"name": "@hobo/yard-aws",
 	"version": "0.0.1",
 	"license": "MIT",
+	"publishConfig": { "access": "public" },
 	"type": "module",
-	"private": true,
 	"description": "Alchemy Yard configuration and resource mappings for aws.",
 	"files": [
 		"LICENSE",
@@ -135,7 +135,7 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
-		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.aws-tests.json && tsc --noEmit -p tsconfig.aws-document-tests.json",
+		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsrs --noEmit -p tsconfig.aws-tests.json && tsrs --noEmit -p tsconfig.aws-document-tests.json",
 		"test": "vitest run",
 		"test:aws-emulator": "node --experimental-strip-types test/run-official-aws-emulator.mts"
 	},
@@ -156,6 +156,7 @@
 		"@effect/platform-node": "4.1.4",
 		"@emulators/aws": "0.13.1",
 		"@emulators/core": "0.13.1",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",

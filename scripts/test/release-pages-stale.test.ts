@@ -884,14 +884,15 @@ describe("release-hobo pages jobs", () => {
 		return body.slice(start, permissions);
 	}
 
-	it("decides the deploy from what is published, apart from the release train", () => {
+	it("decides the deploy from what is published after scheduled qualification", () => {
 		const gate = job("release-pages-gate");
 		expect(gate).toContain("scripts/release/check-release-pages-stale.mts");
 		expect(gate).toContain("    needs: [relay-release-pages-gate, route]\n");
-		expect(gate).not.toContain("release-main-train-gate");
 		const gateRelay = job("relay-release-pages-gate");
 		expect(gateRelay).toContain("    needs: [route]\n");
-		expect(gateRelay).not.toContain("release-main-train-gate");
+		expect(job("relay-release-hobo-cli")).toContain(
+			"needs.release-main-train-gate.result == 'success'",
+		);
 		const pages = job("release-pages");
 		expect(pages).toMatch(/needs: \[[^\]]*\broute\b[^\]]*\]/u);
 		expect(pages).toMatch(/needs: \[[^\]]*\brelease-pages-gate\b[^\]]*\]/u);
@@ -959,7 +960,7 @@ describe("release-hobo pages jobs", () => {
 
 	it("cannot publish Pages from a pull_request or merge_group run", () => {
 		const gate = job("relay-release-pages-gate");
-		expect(gate).toMatch(/github\.event_name == 'workflow_run'/u);
+		expect(gate).toMatch(/github\.event_name == 'schedule'/u);
 		expect(gate).not.toMatch(/github\.event_name == 'pull_request'/u);
 		expect(gate).not.toMatch(/github\.event_name == 'merge_group'/u);
 		const pagesIf = jobIf("release-pages").replace(/^if: >-\n/u, "");

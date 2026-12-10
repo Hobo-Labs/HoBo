@@ -197,13 +197,19 @@ it("observes an ordinary rejected promise without inspecting its rejection", asy
 });
 
 it("keeps an authorizer from forging permission by replacing promise and timer intrinsics", () => {
-	const loader = createRequire(import.meta.url).resolve("tsx");
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-http-authorization-fixture.mts", import.meta.url),
 	);
-	const output = execFileSync(process.execPath, ["--import", loader, fixture], {
-		encoding: "utf8",
-		timeout: 5_000,
-	});
+	const output = execFileSync(
+		process.execPath,
+		["--experimental-transform-types", "--import", loader, fixture],
+		{
+			encoding: "utf8",
+			timeout: 5_000,
+		},
+	);
 	expect(output).toContain("http-authorization-intrinsics-ok");
 });

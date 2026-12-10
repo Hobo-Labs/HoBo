@@ -818,6 +818,7 @@ describe("financial admission modes", () => {
 			return value;
 		};
 		const expected = decorate({
+			kind: "priced" as const,
 			targetId: "target",
 			inventoryHash: `sha256:${"c".repeat(64)}`,
 			modelHash: `sha256:${"d".repeat(64)}`,
@@ -2417,11 +2418,49 @@ describe("financial admission modes", () => {
 		},
 	);
 
+	it("passes the reviewed priced mode and quote to the financial authority", async () => {
+		const expected = {
+			kind: "priced" as const,
+			targetId: "target",
+			inventoryHash: `sha256:${"c".repeat(64)}`,
+			modelHash: `sha256:${"d".repeat(64)}`,
+			quoteHash: `sha256:${"e".repeat(64)}`,
+		};
+		let received: unknown;
+		const f = fixture(
+			(id) => admitted(id, "allowed", false),
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			undefined,
+			(financial) => {
+				const admit = financial.admit;
+				financial.admit = async function (requestId, plan, reviewed) {
+					received = reviewed;
+					return admit.call(this, requestId, plan, reviewed);
+				};
+			},
+		);
+		await f.provider.preview(f.program);
+		const result = await f.provider.applyWithAdmission(
+			f.program,
+			"attempt",
+			expected,
+		);
+		expect(received).toEqual(expected);
+		expect(result.admission.budget.evaluation).toBe("allowed");
+		expect(f.applies()).toBe(1);
+	});
+
 	it("does not silently replace a ranked priced expectation with a bypassed decision", async () => {
 		const f = fixture((id) => admitted(id, "bypassed", true));
 		await f.provider.preview(f.program);
 		await expect(
 			f.provider.applyWithAdmission(f.program, "attempt", {
+				kind: "priced",
 				targetId: "target",
 				inventoryHash: `sha256:${"c".repeat(64)}`,
 				modelHash: `sha256:${"b".repeat(64)}`,
@@ -2456,6 +2495,12 @@ describe("financial admission modes", () => {
 	});
 
 	it.each([
+		{
+			targetId: "target",
+			inventoryHash: `sha256:${"c".repeat(64)}`,
+			modelHash: `sha256:${"d".repeat(64)}`,
+			quoteHash: `sha256:${"e".repeat(64)}`,
+		},
 		{
 			kind: "unknown",
 			targetId: "target",

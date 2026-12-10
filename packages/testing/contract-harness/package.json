@@ -9,6 +9,10 @@
 		"data-models"
 	],
 	"exports": {
+		"./ts-source-loader": {
+			"types": "./dist/ts-source-loader.d.ts",
+			"default": "./dist/ts-source-loader.js"
+		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
