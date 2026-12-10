@@ -46,10 +46,10 @@ import "strings"
 	"config" | "topology" | "failover" | "depart" | "posture-remediate"
 
 #ReasonRecord: {
-	code:         #Text
-	message:      #Text
-	remediation:  #Text
-	subject?:     string
+	code:        #Text
+	message:     #Text
+	remediation: #Text
+	subject?:    string
 }
 
 #ObligationRef: {
@@ -71,8 +71,8 @@ import "strings"
 	state:           #PromotionState
 	gateDecisionId?: #Id
 	obligations?: [...#ObligationRef]
-	requestedBy:     #Principal
-	requestedAt:     #Timestamp
+	requestedBy: #Principal
+	requestedAt: #Timestamp
 	reasons?: [...#ReasonRecord]
 	strategy?:       #RolloutStrategy
 	proposal?:       bool

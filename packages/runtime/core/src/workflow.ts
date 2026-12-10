@@ -39,14 +39,19 @@ import {
 import { runWithRetries } from "./step.js";
 import type { WitTokenHandle, WitTokenRequest } from "./wit.js";
 import {
+	type WorkflowName,
+	type WorkflowRunId,
+	type WorkflowSeed,
+	workflowRunId,
+	workflowSeed,
+} from "./workflow-identity.js";
+import {
 	captureWorkflowInput,
 	captureWorkflowResult,
-	isNonEmptyPrimitiveString,
 	parseRunCompletedFact,
 	parseRunFailedFact,
 	parseRunStartedFact,
 	readJournaledWorkflowResult,
-	requireWorkflowRunId,
 	terminalCompletedHandleResult,
 } from "./workflow-value.js";
 
@@ -62,7 +67,7 @@ export interface WorkflowContext extends RuntimeContext {
 }
 
 export interface WorkflowDefinition<A, R> {
-	readonly name: string;
+	readonly name: WorkflowName;
 	readonly capabilities: ReadonlySet<Capability>;
 	readonly tools: Readonly<
 		Record<string, (input: JsonValue) => Promise<JsonValue> | JsonValue>
@@ -71,7 +76,7 @@ export interface WorkflowDefinition<A, R> {
 }
 
 export interface DefineWorkflowInput<A, R> {
-	name: string;
+	name: WorkflowName;
 	capabilities?: Iterable<Capability>;
 	tools?: Record<string, (input: JsonValue) => Promise<JsonValue> | JsonValue>;
 	run(ctx: WorkflowContext, args: A): Promise<R> | R;
@@ -80,12 +85,8 @@ export interface DefineWorkflowInput<A, R> {
 export function defineWorkflow<A, R>(
 	input: DefineWorkflowInput<A, R>,
 ): WorkflowDefinition<A, R> {
-	const name = input.name;
-	if (!isNonEmptyPrimitiveString(name)) {
-		throw new TypeError("workflow name must be a non-empty string");
-	}
 	return Object.freeze({
-		name,
+		name: input.name,
 		// SAFETY: assertion to ` Set([ ...DURABILITY_CAPABILITIES, ...(input.capabilities ?? []), ]) as ReadonlySet<Capability>, ` is required at this boundary.
 		capabilities: new Set([
 			...DURABILITY_CAPABILITIES,
@@ -100,8 +101,6 @@ function captureWorkflowDefinition<A, R>(
 	definition: WorkflowDefinition<A, R>,
 ): WorkflowDefinition<A, R> {
 	const name = definition.name;
-	if (!isNonEmptyPrimitiveString(name))
-		throw new TypeError("workflow name must be a non-empty string");
 	const run = definition.run;
 	try {
 		Function.prototype.toString.call(run);
@@ -120,7 +119,7 @@ function captureWorkflowDefinition<A, R>(
 }
 
 export function workflow<A, R>(
-	name: string,
+	name: WorkflowName,
 	run: (ctx: WorkflowContext, args: A) => Promise<R> | R,
 	options: Omit<DefineWorkflowInput<A, R>, "name" | "run"> = {},
 ): WorkflowDefinition<A, R> {
@@ -130,7 +129,7 @@ export function workflow<A, R>(
 export type RunStatus = "completed" | "failed";
 
 export interface WorkflowRunHandle<R> {
-	runId: string;
+	runId: WorkflowRunId;
 	status: RunStatus;
 	result: R | undefined;
 	error: { code: string; message: string; step?: string } | undefined;
@@ -138,7 +137,7 @@ export interface WorkflowRunHandle<R> {
 
 export interface WorkflowEngineOptions {
 	store?: EventStoreWriter;
-	seed?: string;
+	seed?: WorkflowSeed;
 	clock?: RuntimeClock;
 	wait?: (delayMs: number) => Promise<void>;
 	actorHost?: ActorHost;
@@ -150,14 +149,14 @@ export interface WorkflowEngine {
 	start<A, R>(
 		def: WorkflowDefinition<A, R>,
 		args: A,
-		options?: { runId?: string },
+		options?: { runId?: WorkflowRunId },
 	): Promise<WorkflowRunHandle<R>>;
 	resume<A, R>(
 		def: WorkflowDefinition<A, R>,
-		runId: string,
+		runId: WorkflowRunId,
 		args: A,
 	): Promise<WorkflowRunHandle<R>>;
-	journal(runId: string): Promise<{ type: string; data: JsonValue }[]>;
+	journal(runId: WorkflowRunId): Promise<{ type: string; data: JsonValue }[]>;
 	toReplayDefinition<A, R>(
 		def: WorkflowDefinition<A, R>,
 	): ReplayWorkflowDefinition<R | null, A>;
@@ -212,15 +211,13 @@ function claimWorkflowExecution(
 }
 
 const MAX_COMMAND_INDEX = 1_000_000;
+const DEFAULT_WORKFLOW_SEED = workflowSeed("hobo-runtime-authoring-seed");
 
 export function createWorkflowEngine(
 	options: WorkflowEngineOptions = {},
 ): WorkflowEngine {
 	const store = options.store ?? createInMemoryEventStore();
-	const seed =
-		options.seed === undefined ? "hobo-runtime-authoring-seed" : options.seed;
-	if (!isNonEmptyPrimitiveString(seed))
-		throw new TypeError("workflow seed must be a non-empty string");
+	const seed = options.seed ?? DEFAULT_WORKFLOW_SEED;
 	const tokenBroker = options.tokenBroker ?? DEFAULT_TOKEN_BROKER;
 	const actorHost = options.actorHost;
 	const wait =
@@ -249,7 +246,7 @@ export function createWorkflowEngine(
 
 	async function execute<A, R>(
 		def: WorkflowDefinition<A, R>,
-		runId: string,
+		runId: WorkflowRunId,
 		args: A,
 		lease: WorkflowExecutionLease,
 	): Promise<WorkflowRunHandle<R>> {
@@ -812,10 +809,7 @@ export function createWorkflowEngine(
 	return {
 		store,
 		async start(def, args, startOptions) {
-			const requestedRunId = startOptions?.runId;
-			const runId = requireWorkflowRunId(
-				requestedRunId === undefined ? `run-${randomUUID()}` : requestedRunId,
-			);
+			const runId = startOptions?.runId ?? workflowRunId(`run-${randomUUID()}`);
 			const lease = claimWorkflowExecution(store, runId);
 			try {
 				const definition = captureWorkflowDefinition(def);
@@ -839,20 +833,18 @@ export function createWorkflowEngine(
 			}
 		},
 		async resume(def, runId, args) {
-			const id = requireWorkflowRunId(runId);
-			const lease = claimWorkflowExecution(store, id);
+			const lease = claimWorkflowExecution(store, runId);
 			try {
 				const definition = captureWorkflowDefinition(def);
 				const input = captureWorkflowInput(args);
-				return await execute(definition, id, input, lease);
+				return await execute(definition, runId, input, lease);
 			} finally {
 				lease.finished = true;
 				lease.releaseIfDrained();
 			}
 		},
 		async journal(runId) {
-			const id = requireWorkflowRunId(runId);
-			const streamId = `run/${id}`;
+			const streamId = `run/${runId}`;
 			const events = captureJournalStream(
 				await store.readStream(streamId),
 				streamId,

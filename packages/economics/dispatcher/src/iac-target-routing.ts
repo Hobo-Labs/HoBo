@@ -81,10 +81,11 @@ type MutableIacRoutingAdmission = {
 	-readonly [K in keyof IacRoutingAdmission]: IacRoutingAdmission[K];
 };
 
-export type IacRoutingExpectation = Pick<
-	IacPricingRanking,
-	"targetId" | "inventoryHash" | "modelHash" | "quoteHash"
->;
+export type IacRoutingExpectation = Readonly<{ kind: "priced" }> &
+	Pick<
+		IacPricingRanking,
+		"targetId" | "inventoryHash" | "modelHash" | "quoteHash"
+	>;
 
 export interface IacRoutingAttempt {
 	readonly targetId: string;
@@ -368,6 +369,7 @@ async function executeClaimedIacTargets(
 			const result = await candidate.run(
 				input.requestId,
 				{
+					kind: "priced",
 					targetId: entry.targetId,
 					inventoryHash: entry.inventoryHash,
 					modelHash: entry.modelHash,

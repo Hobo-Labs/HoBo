@@ -1,5 +1,4 @@
 /**
- * Placeholder — do not wrangler-deploy this file with permanent credentials.
  * Canonical deploy: `bootstrapCorsRelayViaTemporaryAccounts()` /
  * `pnpm exec tsx scripts/bootstrap-cf-cors-relay.mts` (Temporary Accounts only).
  * Module body: `CORS_RELAY_WORKER_MODULE` in ../src/cors-relay-source.ts

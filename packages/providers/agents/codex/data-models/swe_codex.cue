@@ -1,6 +1,5 @@
 package hobo
 
-
 #CodexLaunchRecord: {
 	command: "codex-acp"
 	args: []
