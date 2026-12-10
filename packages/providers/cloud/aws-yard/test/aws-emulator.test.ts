@@ -468,8 +468,11 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				process.execPath,
 				[
 					"--experimental-wasm-stack-switching",
+					"--experimental-transform-types",
 					"--import",
-					requireFromTest.resolve("tsx"),
+					requireFromTest.resolve(
+						"@hobo/testing-contract-harness/ts-source-loader",
+					),
 					fileURLToPath(
 						new URL("./aws-bucket-component-live.mts", import.meta.url),
 					),
