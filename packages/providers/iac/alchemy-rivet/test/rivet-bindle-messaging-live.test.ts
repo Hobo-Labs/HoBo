@@ -1,13 +1,10 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
-);
 
 it.each([
 	"web",
@@ -16,7 +13,9 @@ it.each([
 	timeout: 100_000,
 }, async (kind) => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
-	const loader = TYPESCRIPT_LOADER;
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
+	);
 	const sqliteSetup = fileURLToPath(
 		new URL(
 			"../../../../../test/setup/install-sqlite-provider.ts",
@@ -34,7 +33,14 @@ it.each([
 		}>((resolve, reject) => {
 			const child = spawn(
 				process.execPath,
-				["--import", loader, "--import", sqliteSetup, fixture],
+				[
+					"--experimental-transform-types",
+					"--import",
+					loader,
+					"--import",
+					sqliteSetup,
+					fixture,
+				],
 				{
 					cwd: directory,
 					env: {

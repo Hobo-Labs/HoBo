@@ -1,10 +1,14 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+const TSX_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 const FIXTURE = fileURLToPath(
 	new URL("./fixtures/owned-temp-dir.mts", import.meta.url),
 );
@@ -30,14 +34,25 @@ const SIGNAL_GRACE_MS = 15_000;
 function run(mode: string, signal?: NodeJS.Signals): Promise<Ended> {
 	const ready = join(scratch, "ready");
 	return new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [FIXTURE, mode, ready], {
-			env: {
-				PATH: process.env.PATH ?? "",
-				TMPDIR: scratch,
-				NODE_NO_WARNINGS: "1",
+		const child = spawn(
+			process.execPath,
+			[
+				"--experimental-transform-types",
+				"--import",
+				TSX_LOADER,
+				FIXTURE,
+				mode,
+				ready,
+			],
+			{
+				env: {
+					PATH: process.env.PATH ?? "",
+					TMPDIR: scratch,
+					NODE_NO_WARNINGS: "1",
+				},
+				stdio: ["ignore", "pipe", "ignore"],
 			},
-			stdio: ["ignore", "pipe", "ignore"],
-		});
+		);
 		const out: string[] = [];
 		child.stdout.on("data", (chunk) => out.push(String(chunk)));
 		child.on("error", reject);

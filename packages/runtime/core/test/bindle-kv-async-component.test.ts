@@ -7,8 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
 );
 
 const execute = promisify(execFile);
@@ -67,6 +67,7 @@ await writeFiles(result.files, { baseDir: ${JSON.stringify(output)} });
 import { createHash } from 'node:crypto';
 import { createBindleKvScope, instantiateBindleKvAsync } from ${JSON.stringify(host)};
 import { instantiate } from ${JSON.stringify(module)};
+
 const values = new Map();
 let deletes = 0;
 const port = {
@@ -91,8 +92,9 @@ console.log('async-kv-component-ok');
 			process.execPath,
 			[
 				"--experimental-wasm-stack-switching",
+				"--experimental-transform-types",
 				"--import",
-				TYPESCRIPT_LOADER,
+				TS_SOURCE_LOADER,
 				driver,
 			],
 			{ cwd: root, timeout: 60_000, maxBuffer: 2_000_000 },

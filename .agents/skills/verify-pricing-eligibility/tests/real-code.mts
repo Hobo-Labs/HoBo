@@ -1,6 +1,8 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {leavePackageSuiteToWorkspaceTests} from '../../../../scripts/lib/package-suite.mts';
+leavePackageSuiteToWorkspaceTests('PRICING_ELIGIBILITY_PRICING_ROOT', 'PRICING_ELIGIBILITY_DISPATCHER_ROOT');
 const pricing=process.env.PRICING_ELIGIBILITY_PRICING_ROOT ?? path.resolve('packages/economics/pricing');
 const dispatcher=process.env.PRICING_ELIGIBILITY_DISPATCHER_ROOT ?? path.resolve('packages/economics/dispatcher');
 const config=fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url));

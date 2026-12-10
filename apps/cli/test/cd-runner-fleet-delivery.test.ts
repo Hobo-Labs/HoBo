@@ -455,8 +455,7 @@ describe
 			it("refuses agent enrollment without a fleet authority and a token on the command line, and decides the fleet's Placement fail-closed", async ({
 				onTestFinished,
 			}) => {
-				const [home, tokenHome, raillessHome] = await Promise.all([
-					freshDir(onTestFinished),
+				const [home, raillessHome] = await Promise.all([
 					freshDir(onTestFinished),
 					freshDir(onTestFinished),
 				]);
@@ -488,29 +487,26 @@ describe
 						camps: runnerFleetTopology(hosts.value, { stationId: "" }),
 					}),
 				);
-				const applyThen = (where: string, next: () => Promise<Envelope>) =>
-					deploy(where, ["pipeline", "apply", "--file", MODULE]).then(
-						async (applied) => [applied, await next()] as const,
-					);
-				const [[applied, decided], [tokenApplied, token], [, railless]] =
-					await Promise.all([
-						applyThen(home, () => deploy(home, decideArgs)),
-						applyThen(tokenHome, () =>
-							deploy(tokenHome, [
-								"agent",
-								"token",
-								"--camp-set",
-								FLEET,
-								"--camp",
-								BOX,
-							]),
-						),
-						applyThen(raillessHome, () =>
-							deploy(raillessHome, decideArgs, { HOBO_CD_TOPOLOGY: camps }),
-						),
-					]);
-				expect(tokenApplied.ok, tokenApplied.message).toBe(true);
-				expect(applied.ok, applied.message).toBe(true);
+				const [applied, raillessSetup] = await Promise.all(
+					[home, raillessHome].map((where) =>
+						deploy(where, ["pipeline", "apply", "--file", MODULE]),
+					),
+				);
+				expect(applied?.ok, applied?.message).toBe(true);
+				expect(raillessSetup?.ok, raillessSetup?.message).toBe(true);
+
+				const [decided, railless] = await Promise.all([
+					deploy(home, decideArgs),
+					deploy(raillessHome, decideArgs, { HOBO_CD_TOPOLOGY: camps }),
+				]);
+				const token = await deploy(home, [
+					"agent",
+					"token",
+					"--camp-set",
+					FLEET,
+					"--camp",
+					BOX,
+				]);
 
 				expect(token.ok).toBe(false);
 				expect(token.code, token.message).toBe("fleet-unavailable");

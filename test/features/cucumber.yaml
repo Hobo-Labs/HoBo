@@ -2,10 +2,16 @@
 default:
   paths:
     - "test/features/fleet/*.feature"
-    - "test/features/ci-parity/*.feature"
     - "test/features/cd-*.feature"
   import:
     - "test/features/steps/**/*.ts"
+  tags: "not @pending and not @met-differently"
+  publishQuiet: true
+
+ci-parity:
+  paths:
+    - "test/features/ci-parity/*.feature"
+  import:
     - "test/features/ci-parity/steps/**/*.ts"
   tags: "not @pending and not @met-differently"
   publishQuiet: true

@@ -1,18 +1,17 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
-);
-
 const fixture = fileURLToPath(
 	new URL("./fixtures/rivet-topic-bus-live.mjs", import.meta.url),
 );
-const loader = TYPESCRIPT_LOADER;
+const loader = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 
 it("executes the durable topic bus and client after reopening a real Rivet registry", {
 	timeout: 90_000,
@@ -25,11 +24,15 @@ it("executes the durable topic bus and client after reopening a real Rivet regis
 			stderr: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", loader, fixture], {
-				cwd: directory,
-				detached: process.platform !== "win32",
-				env: { PATH: process.env.PATH, NODE_ENV: "test" },
-			});
+			const child = spawn(
+				process.execPath,
+				["--experimental-transform-types", "--import", loader, fixture],
+				{
+					cwd: directory,
+					detached: process.platform !== "win32",
+					env: { PATH: process.env.PATH, NODE_ENV: "test" },
+				},
+			);
 			let stdout = "";
 			let stderr = "";
 			let timedOut = false;

@@ -114,6 +114,12 @@ function selectionWorkspaces(): SelectionWorkspace[] {
 				? RELEASE_INTEGRATION_CONFIG_INPUTS
 				: undefined,
 		};
+		if (
+			scripts.pretest &&
+			scopedPrerequisites(scripts.pretest) &&
+			scripts.posttest === undefined
+		)
+			return { ...selected, runPretest: true };
 		const lifecycle = lifecycleOf(scripts);
 		if (lifecycle === undefined) return selected;
 		return { ...selected, lifecycle };
@@ -122,6 +128,20 @@ function selectionWorkspaces(): SelectionWorkspace[] {
 
 const ENSURE_BUILT =
 	/^node --experimental-strip-types (?:\.\.\/)+scripts\/dev\/ensure-built\.mts$/u;
+
+export function scopedPrerequisites(pretest: string): boolean {
+	const [first, ...steps] = pretest.split(" && ");
+	return (
+		ENSURE_BUILT.test(first ?? "") &&
+		steps.length > 0 &&
+		steps.every(
+			(step) =>
+				step ===
+					"node --experimental-strip-types test/ensure-integration-built.mts" ||
+				/^(?:tsc|tsrs) --noEmit -p tsconfig\.[\w-]+\.json$/u.test(step),
+		)
+	);
+}
 
 export function lifecycleOf(
 	scripts: Readonly<Record<string, string>>,
@@ -382,13 +402,17 @@ export function unitSteps(
 				"--output-logs=new-only",
 			]),
 		];
-	const script = workspaces.find(
-		(workspace) => workspace.dir === unit.workspace,
-	)?.testScript;
-	const command = parseVitestScript(script);
+	const workspace = workspaces.find(
+		(candidate) => candidate.dir === unit.workspace,
+	);
+	const setup = workspace?.runPretest
+		? [pnpm(["--dir", unit.workspace, "run", "pretest"])]
+		: [];
+	const command = parseVitestScript(workspace?.testScript);
 	if (command === undefined) return [];
 	if (unit.config !== undefined)
 		return [
+			...setup,
 			pnpm([
 				"--dir",
 				unit.workspace,
@@ -401,6 +425,7 @@ export function unitSteps(
 			]),
 		];
 	return [
+		...setup,
 		...command.prelude.map((segment) =>
 			pnpm(["--dir", unit.workspace, "exec", "sh", "-c", segment]),
 		),
@@ -439,8 +464,14 @@ export function watchSteps(
 				...unit.files,
 			]),
 		];
+	const workspace = workspaces.find(
+		(candidate) => candidate.dir === unit.workspace,
+	);
 	if (unit.config !== undefined)
 		return [
+			...(workspace?.runPretest
+				? [pnpm(["--dir", unit.workspace, "run", "pretest"])]
+				: []),
 			pnpm([
 				"--dir",
 				unit.workspace,
@@ -451,13 +482,10 @@ export function watchSteps(
 				unit.config,
 			]),
 		];
-	const workspace = workspaces.find(
-		(candidate) => candidate.dir === unit.workspace,
-	);
 	const command = parseVitestScript(workspace?.testScript);
 	if (command === undefined) return undefined;
 	return [
-		...(workspace?.lifecycle === undefined
+		...(workspace?.lifecycle === undefined && !workspace?.runPretest
 			? []
 			: [pnpm(["--dir", unit.workspace, "run", "--if-present", "pretest"])]),
 		...command.prelude.map((segment) =>

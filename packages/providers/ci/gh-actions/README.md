@@ -872,10 +872,13 @@ require `allowAboveFreeTier: true`. Labels are unique. Network allowlists contai
 1–100 unique lowercase DNS hostnames or leading-label wildcards; IP addresses
 and wildcard bases with fewer than three DNS labels, including `*.com`, `*.co.uk`,
 and `*.github.io`, are rejected, with everything else denied. Monthly USD-microdollar caps and bounded create-per-hour limits are
-required. The committed `agent37-runners` example is disabled and stores no API
-key or webhook secret. The default `runnerRouting.externalPools` list remains
-empty. A project must explicitly configure an external pool to opt into externally
-hosted runners.
+required. Use `hobo ci connect agent37 --dry-run` to preview a disabled pool for
+the selected CI environment. In HoBo MCP, the command asks for pool settings and
+uses the private capture page if the owner's store lacks `owner://AGENT37_API_KEY`.
+You can supply non-secret settings with `--pool-settings <file>` using
+`region`, `type`, `size`, `maxBoxes`, `monthlyBudgetUsd`, and
+`dedicatedWorkspace`. Review the project's policy before enabling the pool;
+setup preserves existing pools and does not start any boxes.
 
 ```json
 {

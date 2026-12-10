@@ -1,19 +1,18 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
-);
-
 it("routes and budgets Alchemy project namespaces on a local Rivet engine", {
 	timeout: 100_000,
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-namespace-"));
-	const loader = TYPESCRIPT_LOADER;
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
+	);
 	const sqliteSetup = fileURLToPath(
 		new URL(
 			"../../../../../test/setup/install-sqlite-provider.ts",
@@ -31,7 +30,14 @@ it("routes and budgets Alchemy project namespaces on a local Rivet engine", {
 		}>((resolve, reject) => {
 			const child = spawn(
 				process.execPath,
-				["--import", loader, "--import", sqliteSetup, fixture],
+				[
+					"--experimental-transform-types",
+					"--import",
+					loader,
+					"--import",
+					sqliteSetup,
+					fixture,
+				],
 				{
 					cwd: directory,
 					env: { PATH: process.env.PATH, NODE_ENV: "test" },

@@ -1,3 +1,9 @@
+import { createRequire } from "node:module";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
+
 /**
  * A real process running the adapter against the real opensesame, signalled
  * while the command runs. The unit tests pass a signal to a stub; only this says
@@ -21,10 +27,6 @@ import { type Kit, resolveKit } from "./kit.js";
 import { SANDBOX_PASS_ENV, Sandbox } from "./sandbox.js";
 import { canReadProcesses, processesNaming } from "./sweep.js";
 import { startUpstream, type Upstream } from "./tls.js";
-
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../../scripts/lib/ts-loader.mts", import.meta.url),
-);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RUNNER = join(here, "../fixtures/run-adapter.mts");
@@ -79,7 +81,14 @@ async function run(signal: NodeJS.Signals) {
 	mkdirSync(tmp);
 	const runner = spawn(
 		process.execPath,
-		["--import", TYPESCRIPT_LOADER, RUNNER, kit.opensesame, out],
+		[
+			"--experimental-transform-types",
+			"--import",
+			TS_SOURCE_LOADER,
+			RUNNER,
+			kit.opensesame,
+			out,
+		],
 		{
 			cwd: PACKAGE,
 			env: {

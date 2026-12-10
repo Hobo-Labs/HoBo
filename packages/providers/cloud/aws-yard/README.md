@@ -1,5 +1,7 @@
 # @hobo/yard-aws
 
+The SDK release stages this package as `@hobo-labs/yard-aws`. Examples use workspace imports; external consumers use the public name after a release is published.
+
 Configure AWS as a HoBo deployment target. Import `Yard`, supply its HTTP entrypoint and source verification settings, and register the returned object in your Station. The Yard holds the provider's Alchemy Layer and resource mappings. Its `Catalog` export projects the adapter’s inventory for coverage reports.
 
 [Configured AWS Yard](../../../../examples/try-site/checkout/aws-yard.ts)
@@ -581,3 +583,6 @@ The S3 component host exposes asynchronous blobstore operations and reports pre-
 DynamoDB-backed applications can also use the asynchronous key-value component host, which preserves denied and unknown outcomes across the component boundary.
 
 Request-scoped S3 bucket hosts can start verified asynchronous components and revoke access when the request completes. The host must reconcile mutations with unknown outcomes.
+
+The official AWS simulator test also starts one verified component with both
+the scoped DynamoDB key-value host and S3 bucket host, then checks each resource.

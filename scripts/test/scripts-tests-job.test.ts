@@ -194,7 +194,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(!("scripts-tests-build" in (jobs ?? {})));
 		assert.ok(
 			laneScript.includes(
-				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"',
+				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --promotion --shard="$SHARD/$SHARD_TOTAL"',
 			),
 		);
 		assert.ok(
@@ -527,12 +527,12 @@ describe("the scripts lane is a pull-request gate", () => {
 		);
 		assert.ok(
 			laneScript.includes(
-				'scripts/ci/scripts-test-imports.mts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
+				'scripts/ci/scripts-test-imports.mts --promotion --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
 			),
 		);
 		assert.ok(
 			laneScript.includes(
-				'pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
+				'pnpm run test:scripts --promotion --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
 			),
 		);
 		assert.match(scopeScript, /diff --name-only --no-renames "\$BASE" HEAD/u);

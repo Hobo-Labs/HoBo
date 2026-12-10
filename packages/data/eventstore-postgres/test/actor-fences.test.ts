@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { createDurableLifecycleGate } from "@hobo/core";
 import { expect, it } from "vitest";
@@ -13,8 +14,8 @@ import {
 	POSTGRES_URL,
 } from "./support/live.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
 );
 
 describeLive("shared PostgreSQL actor leases", () => {
@@ -511,8 +512,9 @@ describeLive("shared PostgreSQL actor leases", () => {
 		const child = spawn(
 			process.execPath,
 			[
+				"--experimental-transform-types",
 				"--import",
-				TYPESCRIPT_LOADER,
+				TS_SOURCE_LOADER,
 				fileURLToPath(
 					new URL("./support/actor-lease-crasher.ts", import.meta.url),
 				),

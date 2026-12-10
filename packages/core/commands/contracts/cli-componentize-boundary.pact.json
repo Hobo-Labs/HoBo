@@ -15,8 +15,8 @@
           "sourceRoot": "services/hello-bindle",
           "sourceDateEpoch": "2026-01-01T00:00:00.000Z",
           "toolchain": {
-            "jco": "1.24.3",
-            "componentizeJs": "0.21.0",
+            "jco": "1.42.0",
+            "componentizeJs": "0.23.0",
             "wasmTools": "1.235.0",
             "wasmtime": "46.0.1"
           }

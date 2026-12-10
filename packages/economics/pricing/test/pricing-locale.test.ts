@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { expect, it } from "vitest";
@@ -12,8 +13,8 @@ import {
 	workload,
 } from "./fixtures.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
 );
 
 function evaluate(locale: string, reverse = false) {
@@ -22,7 +23,7 @@ function evaluate(locale: string, reverse = false) {
 	);
 	const child = spawnSync(
 		process.execPath,
-		["--import", TYPESCRIPT_LOADER, fixture],
+		["--experimental-transform-types", "--import", TS_SOURCE_LOADER, fixture],
 		{
 			encoding: "utf8",
 			timeout: 30_000,

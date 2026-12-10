@@ -17,7 +17,7 @@ if [ -z "$BASE" ]; then
 	echo "Scripts-test build base is empty" >&2
 	exit 1
 fi
-node scripts/ci/scripts-test-imports.mts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}" \
+node --import ./scripts/lib/ts-loader.mts scripts/ci/scripts-test-imports.mts --promotion --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}" \
 	> "$LANE_TMP/scripts-tests-import-filters"
 mapfile -t IMPORTED < "$LANE_TMP/scripts-tests-import-filters"
 git diff --name-only "$BASE" HEAD \
@@ -39,4 +39,7 @@ if command -v mise >/dev/null 2>&1; then
 	PATH="$(dirname "$python_bin"):$PATH"
 	export PATH
 fi
-timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"
+if [ -z "${NODE_V8_COVERAGE:-}" ] && [ -n "${RUNNER_TEMP:-}" ]; then
+	export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$RUNNER_TEMP/hobo-script-bytecode}"
+fi
+timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --promotion --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"

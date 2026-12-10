@@ -1,11 +1,12 @@
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { expect, it } from "vitest";
 import { assertReplayEqualsLive } from "../../src/replay/equivalence.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
 );
 
 const event = {
@@ -154,7 +155,7 @@ it("still restores the clock if restoring random fails", () => {
 	);
 	const child = spawnSync(
 		process.execPath,
-		["--import", TYPESCRIPT_LOADER, helper],
+		["--experimental-transform-types", "--import", TS_SOURCE_LOADER, helper],
 		{
 			encoding: "utf8",
 		},

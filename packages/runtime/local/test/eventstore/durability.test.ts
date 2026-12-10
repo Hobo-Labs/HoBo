@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +13,8 @@ import {
 	createRuntimeLocalEventStore,
 } from "../../src/index.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
 );
 
 const crasherScript = join(
@@ -168,10 +169,11 @@ async function runCrasher(script: string, dataDir: string): Promise<number[]> {
 		const child = spawn(
 			process.execPath,
 			[
+				"--experimental-transform-types",
+				"--import",
+				TS_SOURCE_LOADER,
 				"--import",
 				sqliteProviderInstallModule(),
-				"--import",
-				TYPESCRIPT_LOADER,
 				script,
 				dataDir,
 			],

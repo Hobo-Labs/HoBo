@@ -9,9 +9,12 @@ import {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
+	createRivetSchedulerActor,
+	createRivetSchedulerClient,
 	isRivetDurableQueueBinding,
 	isRivetDurableTopicBinding,
 	isRivetDurableTopicBusBinding,
+	isRivetSchedulerBinding,
 	RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 	RIVET_DURABLE_TOPIC_BUS_LIMITS,
 	RIVET_DURABLE_TOPIC_LOG_CAPABILITIES,
@@ -37,14 +40,39 @@ export type {
 	RivetDurableTopicBusOptions,
 	RivetDurableTopicContext,
 	RivetDurableTopicOptions,
+	RivetSchedulerBinding,
+	RivetSchedulerClientOptions,
+	RivetSchedulerContext,
+	RivetSchedulerOptions,
+	RivetSchedulerTransport,
 } from "@hobo/runtime-rivet";
+export {
+	createRivetHttpSchedulerApplication,
+	isRivetHttpSchedulerApplication,
+	type RivetHttpSchedulerApplication,
+	type RivetHttpSchedulerOptions,
+	type RivetSchedulerHttpEntrypoint,
+} from "./rivet-http-scheduler.js";
+export {
+	createRivetHttpSchedulerMappers,
+	type RivetHttpSchedulerMapperOptions,
+} from "./rivet-http-scheduler-mapper.js";
+export {
+	bindRivetSchedulerSource,
+	createRivetSchedulerMapper,
+	type RivetSchedulerSource,
+	rivetSchedulerResource,
+} from "./rivet-scheduler-mapper.js";
 export {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
 	createRivetDurableTopicBusActor,
+	createRivetSchedulerActor,
+	createRivetSchedulerClient,
 	isRivetDurableQueueBinding,
 	isRivetDurableTopicBinding,
 	isRivetDurableTopicBusBinding,
+	isRivetSchedulerBinding,
 	RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 	RIVET_DURABLE_TOPIC_BUS_LIMITS,
 	RIVET_DURABLE_TOPIC_LOG_CAPABILITIES,

@@ -19,7 +19,14 @@ type BoundaryRun = {
 	readonly report: Report;
 };
 
+let boundaryRun: BoundaryRun | undefined;
+
 function run(): BoundaryRun {
+	boundaryRun ??= scan();
+	return boundaryRun;
+}
+
+function scan(): BoundaryRun {
 	const result = spawnSync(
 		process.execPath,
 		[

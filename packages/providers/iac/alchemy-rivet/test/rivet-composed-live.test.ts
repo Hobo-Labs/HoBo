@@ -1,15 +1,23 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { buildComposedPool } from "./rivet-composed-bundle.mjs";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
-);
+let directory: string;
+let executable: string;
+beforeAll(async () => {
+	directory = await mkdtemp(join(tmpdir(), "hobo-rivet-pool-"));
+	executable = await buildComposedPool(directory);
+}, 60_000);
+afterAll(async () => {
+	if (directory) await rm(directory, { recursive: true, force: true });
+});
 
-it.each([
+it.concurrent.each([
 	["web", "yes", "yes", "yes", "yes", "no"],
 	["web", "no", "yes", "yes", "yes", "no"],
 	["web", "yes", "no", "yes", "yes", "no"],
@@ -39,7 +47,9 @@ it.each([
 	},
 	async (kind, queue, topic, kv, data, bucket) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
-		const loader = TYPESCRIPT_LOADER;
+		const loader = createRequire(import.meta.url).resolve(
+			"@hobo/testing-contract-harness/ts-source-loader",
+		);
 		const fixture = fileURLToPath(
 			new URL("./rivet-composed-live.mjs", import.meta.url),
 		);
@@ -49,21 +59,29 @@ it.each([
 				output: string;
 				timedOut: boolean;
 			}>((resolve, reject) => {
-				const child = spawn(process.execPath, ["--import", loader, fixture], {
-					cwd: directory,
-					env: {
-						PATH: process.env.PATH,
-						TMPDIR: process.env.TMPDIR,
-						NODE_ENV: "test",
-						HOBO_TEST_APP_KIND: kind,
-						HOBO_TEST_QUEUE: queue,
-						HOBO_TEST_TOPIC: topic,
-						HOBO_TEST_KV: kv,
-						HOBO_TEST_DATA: data,
-						HOBO_TEST_BUCKET: bucket,
+				const child = spawn(
+					process.execPath,
+					["--experimental-transform-types", "--import", loader, fixture],
+					{
+						cwd: directory,
+						env: {
+							PATH: process.env.PATH,
+							TMPDIR: process.env.TMPDIR,
+							NODE_ENV: "test",
+							TOKIO_WORKER_THREADS: "2",
+							UV_THREADPOOL_SIZE: "1",
+							NODE_OPTIONS: "--v8-pool-size=1",
+							HOBO_TEST_COMPOSED_POOL: executable,
+							HOBO_TEST_APP_KIND: kind,
+							HOBO_TEST_QUEUE: queue,
+							HOBO_TEST_TOPIC: topic,
+							HOBO_TEST_KV: kv,
+							HOBO_TEST_DATA: data,
+							HOBO_TEST_BUCKET: bucket,
+						},
+						detached: process.platform !== "win32",
 					},
-					detached: process.platform !== "win32",
-				});
+				);
 				let output = "";
 				let timedOut = false;
 				const stop = () => {

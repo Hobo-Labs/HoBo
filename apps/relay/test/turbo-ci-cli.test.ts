@@ -15,8 +15,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, expect, it } from "vitest";
 import { isolateTurboEnv } from "./isolated-turbo-env.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
 );
 
 isolateTurboEnv();
@@ -70,7 +70,7 @@ async function fixture(tagged: boolean) {
 function start(cwd: string, args: string[]) {
 	const child = spawn(
 		process.execPath,
-		["--import", TYPESCRIPT_LOADER, cli, "--cwd", cwd, ...args],
+		["--import", TS_SOURCE_LOADER, cli, "--cwd", cwd, ...args],
 		{ stdio: ["ignore", "pipe", "pipe"] },
 	);
 	const stdout: Buffer[] = [];

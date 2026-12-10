@@ -1,6 +1,8 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {leavePackageSuiteToWorkspaceTests} from '../../../../scripts/lib/package-suite.mts';
+leavePackageSuiteToWorkspaceTests('HOBO_LOCAL_WORK_VERIFY_PACKAGE_ROOT');
 const build=spawnSync('pnpm',['exec','turbo','run','build','--filter=@hobo/cli','--concurrency=2'],{stdio:'inherit'});
 if(build.error) throw build.error;
 if(build.status !== 0) process.exit(build.status ?? 1);

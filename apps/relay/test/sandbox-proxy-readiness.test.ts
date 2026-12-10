@@ -2,9 +2,9 @@ import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -12,8 +12,8 @@ import {
 	proxyReadinessScript,
 } from "../src/sandbox-proxy-vm.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
 );
 
 function run(
@@ -162,7 +162,14 @@ describe("proxy startup readiness", () => {
 		expect(
 			(
 				await run(
-					["--import", TYPESCRIPT_LOADER, "--input-type=module", "-e", script],
+					[
+						"--experimental-transform-types",
+						"--import",
+						TS_SOURCE_LOADER,
+						"--input-type=module",
+						"-e",
+						script,
+					],
 					30000,
 				)
 			).code,

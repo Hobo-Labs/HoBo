@@ -35,6 +35,9 @@
 		},
 		"./queue": {
 			"types": "./src/generated/queue-guest/interfaces/hobo-queue-queue.d.ts"
+		},
+		"./scheduler": {
+			"types": "./src/generated/scheduler-guest/interfaces/hobo-scheduler-scheduler.d.ts"
 		}
 	},
 	"publishConfig": {
@@ -51,7 +54,7 @@
 		"test": "vitest run --config ../../../vitest.config.ts"
 	},
 	"devDependencies": {
-		"@bytecodealliance/jco": "1.24.3",
+		"@bytecodealliance/jco": "1.42.0",
 		"@bytecodealliance/jco-transpile": "0.24.0",
 		"@types/node": "^22.15.29",
 		"componentize-qjs": "0.5.0",

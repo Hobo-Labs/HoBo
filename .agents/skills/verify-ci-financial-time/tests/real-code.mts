@@ -1,6 +1,8 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {leavePackageSuiteToWorkspaceTests} from '../../../../scripts/lib/package-suite.mts';
+leavePackageSuiteToWorkspaceTests('CI_TIME_BROKER_ROOT', 'CI_TIME_CI_ROOT', 'CI_TIME_HOSTED_ROOT');
 const build=spawnSync('pnpm',['exec','turbo','run','build','--filter=@hobo/ci-gh-actions','--concurrency=2'],{stdio:'inherit'});
 if (build.error) throw build.error;
 if (build.status !== 0) process.exit(build.status ?? 1);

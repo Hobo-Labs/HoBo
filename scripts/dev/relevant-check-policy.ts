@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 
+import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 
 const SKILL_TYPECHECK_INPUTS = new Set([
@@ -31,6 +32,7 @@ export type RelevantCheckPolicyOptions = {
 	 * and the scripts lane (`workspace_tests` and `scripts-tests` in CI).
 	 */
 	workspaceTestsCoveredExternally?: boolean;
+	promotion?: boolean;
 	pluginCheckCoveredExternally?: boolean;
 	formatCoveredExternally?: boolean;
 	rootPackageJsonScriptsOnlyChanged?: boolean;
@@ -116,6 +118,8 @@ export const SIGNED_LOCAL_RUN_TESTS = [
 	"scripts/test/lint-actions-runner.test.ts",
 	"scripts/test/draft-pull-request-workflows.test.ts",
 	"scripts/test/local-attest.test.ts",
+	"scripts/test/local-attest-signoff.test.ts",
+	"scripts/test/local-attest-signoff-git.test.ts",
 	"scripts/test/fleet-signoff.test.ts",
 	"scripts/test/github-pr-target.test.ts",
 	"scripts/test/github-status-permission.test.ts",
@@ -640,6 +644,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				file === "scripts/ci/betterleaks-main-scan.mts" ||
@@ -655,7 +660,10 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (files.some((file) => RUNNER_SPEND_GUARDED.has(file))) {
+	if (
+		!options.promotion &&
+		files.some((file) => RUNNER_SPEND_GUARDED.has(file))
+	) {
 		checks.push({
 			command: "node",
 			args: ["--test", ...RUNNER_SPEND_TESTS],
@@ -668,12 +676,13 @@ export function selectRelevantChecks(
 	// workflows that skip jobs for one, the verifier, the trusted keys, the
 	// description a local run executes, and the lint that pins all of it.
 	if (files.some(guardsSignedLocalRuns)) {
-		checks.push({
-			command: "node",
-			args: ["--test", ...SIGNED_LOCAL_RUN_TESTS],
-			reason:
-				"signed local runs: the verifier, the trusted keys, the gate's decision table and the job conditions must hold",
-		});
+		if (!options.promotion)
+			checks.push({
+				command: "node",
+				args: ["--test", ...SIGNED_LOCAL_RUN_TESTS],
+				reason:
+					"signed local runs: the verifier, the trusted keys, the gate's decision table and the job conditions must hold",
+			});
 		checks.push({
 			command: "pnpm",
 			args: ["run", "actions:lint"],
@@ -683,6 +692,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				file === "scripts/lib/read-stdin.mts" ||
@@ -707,6 +717,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				file === "scripts/ci/state-machine-scope.mts" ||
@@ -727,6 +738,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				file === "scripts/checks/all-state-machines.sh" ||
@@ -817,13 +829,19 @@ export function selectRelevantChecks(
 			args: ["run", "test:behavior"],
 			reason: "browser-driven behavior specs; never full-stack E2E",
 		});
-	if (parityChanged)
+	if (parityChanged && !options.promotion) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "test:ci-parity"],
+			reason: "verify CI parity scenarios locally",
+		});
 		checks.push({
 			command: "pnpm",
 			args: ["run", "ci:parity-scorecard:check"],
 			reason:
 				"the parity scorecard is generated from the parity scenarios and must not go stale",
 		});
+	}
 	if (visualChanged)
 		checks.push({
 			command: "pnpm",
@@ -869,11 +887,21 @@ export function selectRelevantChecks(
 	}
 
 	if (touched(["scripts", "test", "tests"]) || rootConfigChanged) {
-		checks.push({
-			command: "pnpm",
-			args: ["run", "test:root"],
-			reason: "root scripts/tests changed",
-		});
+		const fixtureOnly =
+			options.promotion &&
+			!rootConfigChanged &&
+			files
+				.filter((file) => /^(?:scripts|test|tests)(?:\/|$)/u.test(file))
+				.every(
+					(file) =>
+						file.startsWith("scripts/test/") && isManualVerificationTest(file),
+				);
+		if (!fixtureOnly)
+			checks.push({
+				command: "pnpm",
+				args: ["run", "test:root"],
+				reason: "root scripts/tests changed",
+			});
 		checks.push({
 			command: "pnpm",
 			args: [

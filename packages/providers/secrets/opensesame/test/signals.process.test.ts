@@ -9,6 +9,7 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,8 +23,8 @@ import {
 	running,
 } from "./support/procs.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
 );
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -91,7 +92,14 @@ async function signalled(
 	};
 	const runner = spawn(
 		process.execPath,
-		["--import", TYPESCRIPT_LOADER, RUNNER, FAKE, out],
+		[
+			"--experimental-transform-types",
+			"--import",
+			TS_SOURCE_LOADER,
+			RUNNER,
+			FAKE,
+			out,
+		],
 		{
 			cwd: PACKAGE,
 			env,

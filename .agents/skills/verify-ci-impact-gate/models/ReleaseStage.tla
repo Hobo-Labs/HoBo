@@ -1,61 +1,86 @@
 ------------------------------- MODULE ReleaseStage -------------------------------
 EXTENDS FiniteSets
 
-CONSTANTS KeepDevelopmentCoverage, IsolateReleaseStage, BindReleaseRevision,
-          RequireCandidatePass, RequireAllReports
-VARIABLES stage, affected, matches, selected, passed, send, outcome
-vars == <<stage, affected, matches, selected, passed, send, outcome>>
+CONSTANTS KeepAffectedCandidate, KeepHarnessManual, RequireScheduledQualification,
+          BindReleaseRevision, RequireCandidatePass, RequireAllReports, PreserveLegacyConclusion, RequirePackAfterCandidate
+VARIABLES stage, trigger, qualified, affected, matches, selected, passed, send, packed, outcome
+vars == <<stage, trigger, qualified, affected, matches, selected, passed, send, packed, outcome>>
 
-Development == {"ceremony"}
-Candidate == {"release-candidate"}
-Suites == Development \cup Candidate
+Harness == {"ceremony", "workflow-fixtures", "models", "mutation"}
+Integration == {"source-contract"}
+Candidate == {"verified-release-artifact"}
+Suites == Harness \cup Candidate \cup Integration
 Names == {"image", "fabric", "secrets", "signing", "cold-loop"}
+ReleaseTriggers == {"schedule", "push", "authorized", "tag"}
+ProductionEligible == trigger \in {"authorized", "tag"} \/ (trigger = "schedule" /\ qualified)
 
 Init ==
-  /\ stage \in {"development", "release"}
-  /\ affected \in BOOLEAN
-  /\ matches \in BOOLEAN
+  /\ stage \in {"manual", "integration", "production"}
+  /\ trigger \in IF stage = "production" THEN ReleaseTriggers ELSE {"direct"}
+  /\ qualified \in IF trigger = "schedule" THEN BOOLEAN ELSE {FALSE}
+  /\ affected \in IF stage = "integration" THEN BOOLEAN ELSE {TRUE}
+  /\ matches \in IF stage = "production" THEN BOOLEAN ELSE {TRUE}
   /\ selected = {}
   /\ passed = {}
   /\ send = [name \in Names |-> "pending"]
+  /\ packed = FALSE
   /\ outcome = "planning"
 
 Plan ==
   /\ outcome = "planning"
-  /\ selected' = IF stage = "release"
-                 THEN IF IsolateReleaseStage THEN Candidate ELSE Suites
-                 ELSE IF ~affected THEN {}
-                      ELSE IF KeepDevelopmentCoverage THEN Suites ELSE Candidate
+  /\ stage # "production" \/ ProductionEligible \/ ~RequireScheduledQualification
+  /\ selected' = CASE stage = "manual" -> Harness
+                   [] stage = "production" -> IF KeepHarnessManual THEN Candidate ELSE Suites
+                   [] OTHER -> IF ~affected THEN {}
+                               ELSE IF ~KeepAffectedCandidate THEN {}
+                               ELSE IF KeepHarnessManual THEN Integration ELSE Suites
   /\ outcome' = "running"
-  /\ UNCHANGED <<stage, affected, matches, passed, send>>
+  /\ UNCHANGED <<stage, trigger, qualified, affected, matches, passed, send, packed>>
 
 Pass(suite) ==
   /\ outcome = "running"
   /\ suite \in selected \ passed
-  /\ stage = "development" \/ matches \/ ~BindReleaseRevision
+  /\ stage # "production" \/ matches \/ ~BindReleaseRevision
   /\ passed' = passed \cup {suite}
-  /\ UNCHANGED <<stage, affected, matches, selected, send, outcome>>
+  /\ UNCHANGED <<stage, trigger, qualified, affected, matches, selected, send, packed, outcome>>
 
 Send(name, result) ==
-  /\ outcome = "running" /\ stage = "development"
+  /\ outcome = "running" /\ stage = "integration"
+  /\ selected \subseteq passed
   /\ send[name] = "pending"
   /\ send' = [send EXCEPT ![name] = result]
-  /\ UNCHANGED <<stage, affected, matches, selected, passed, outcome>>
+  /\ UNCHANGED <<stage, trigger, qualified, affected, matches, selected, passed, packed, outcome>>
+
+Report(name) ==
+  IF send[name] # "ok" THEN "unavailable"
+  ELSE IF name = "cold-loop" /\ ~PreserveLegacyConclusion THEN "skipped"
+  ELSE "success"
+
+Pack ==
+  /\ stage = "production" /\ outcome = "running" /\ ~packed
+  /\ (Candidate \subseteq passed \/ ~RequirePackAfterCandidate)
+  /\ packed' = TRUE
+  /\ UNCHANGED <<stage, trigger, qualified, affected, matches, selected, passed, send, outcome>>
 
 Succeed ==
   /\ outcome = "running"
-  /\ IF stage = "release" THEN (Candidate \subseteq passed \/ ~RequireCandidatePass)
-     ELSE selected \subseteq passed /\ (~RequireAllReports \/ \A name \in Names : send[name] = "ok")
+  /\ CASE stage = "production" -> (packed /\ Candidate \subseteq passed) \/ ~RequireCandidatePass
+       [] stage = "integration" -> selected \subseteq passed /\
+              (~RequireAllReports \/ \A name \in Names : send[name] = "ok")
+       [] OTHER -> selected \subseteq passed
   /\ outcome' = "success"
-  /\ UNCHANGED <<stage, affected, matches, selected, passed, send>>
+  /\ UNCHANGED <<stage, trigger, qualified, affected, matches, selected, passed, send, packed>>
 
-Next == Plan \/ (\E suite \in Suites : Pass(suite)) \/ Succeed \/
+Next == Plan \/ (\E suite \in Suites : Pass(suite)) \/ Pack \/ Succeed \/
         (\E name \in Names, result \in {"ok", "error"} : Send(name, result))
 Spec == Init /\ [][Next]_vars
 
-DevelopmentCoverage == stage = "development" /\ affected /\ outcome # "planning" => selected = Suites
-ReleaseIsolation == stage = "release" => selected \subseteq Candidate
-CandidateRevision == stage = "release" /\ passed # {} => matches
-CandidateRequired == stage = "release" /\ outcome = "success" => Candidate \subseteq passed
-ReportCompletion == stage = "development" /\ outcome = "success" => \A name \in Names : send[name] = "ok"
+AffectedCandidate == stage = "integration" /\ affected /\ outcome # "planning" => Integration \subseteq selected /\ selected \cap Candidate = {}
+ManualIsolation == stage # "manual" => selected \cap Harness = {}
+ProductionAdmission == stage = "production" /\ outcome # "planning" => ProductionEligible
+CandidateRevision == stage = "production" /\ passed # {} => matches
+PackedCandidate == packed => Candidate \subseteq passed /\ matches
+CandidateRequired == stage = "production" /\ outcome = "success" => Candidate \subseteq passed
+ReportCompletion == stage = "integration" /\ outcome = "success" => \A name \in Names : send[name] = "ok"
+QueueAdmission == stage = "integration" /\ outcome = "success" => \A name \in Names : Report(name) = "success"
 ====================================================================================

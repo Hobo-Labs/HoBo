@@ -1,16 +1,13 @@
 /* oxlint-disable anti-slop/no-reflect-apply, anti-slop/no-runtime-typeof, unicorn/no-thenable -- SAFETY: the fixtures exercise hostile thenables and timer setup failure. */
 
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import {
 	createRivetHttpAuthorizationGate,
 	rivetHttpAuthorizationCurrent,
 } from "../src/rivet-http-authorization.js";
-
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
-);
 
 it.each([
 	"setup-failure",
@@ -197,13 +194,19 @@ it("observes an ordinary rejected promise without inspecting its rejection", asy
 });
 
 it("keeps an authorizer from forging permission by replacing promise and timer intrinsics", () => {
-	const loader = TYPESCRIPT_LOADER;
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-http-authorization-fixture.mts", import.meta.url),
 	);
-	const output = execFileSync(process.execPath, ["--import", loader, fixture], {
-		encoding: "utf8",
-		timeout: 5_000,
-	});
+	const output = execFileSync(
+		process.execPath,
+		["--experimental-transform-types", "--import", loader, fixture],
+		{
+			encoding: "utf8",
+			timeout: 5_000,
+		},
+	);
 	expect(output).toContain("http-authorization-intrinsics-ok");
 });

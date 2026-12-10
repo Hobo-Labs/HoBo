@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "vitest";
 import { isJsonObject, type JsonValue, parseJsonText } from "../src/index.js";
 
-const TYPESCRIPT_LOADER = fileURLToPath(
-	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
 );
 
 const PROBE = fileURLToPath(
@@ -18,11 +19,15 @@ function probe(zone: string): { [member: string]: JsonValue } {
 	const env = { ...process.env };
 	env.TZ = zone;
 	const report = parseJsonText(
-		execFileSync(process.execPath, ["--import", TYPESCRIPT_LOADER, PROBE], {
-			cwd: PACKAGE_ROOT,
-			env,
-			encoding: "utf8",
-		}),
+		execFileSync(
+			process.execPath,
+			["--experimental-transform-types", "--import", TS_SOURCE_LOADER, PROBE],
+			{
+				cwd: PACKAGE_ROOT,
+				env,
+				encoding: "utf8",
+			},
+		),
 	);
 	assert.ok(isJsonObject(report));
 	return report;

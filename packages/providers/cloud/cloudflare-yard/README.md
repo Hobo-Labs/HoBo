@@ -1,5 +1,7 @@
 # @hobo/yard-cloudflare
 
+The SDK release stages this package as `@hobo-labs/yard-cloudflare`. Examples use workspace imports; external consumers use the public name after a release is published.
+
 Configure Cloudflare as a HoBo deployment target. Import `Yard`, supply its Worker modules and source verification settings, and register the returned object in your Station. The Yard holds the provider's Alchemy Layer and resource mappings. Its `Catalog` export projects the adapter’s inventory for coverage reports.
 
 [Configured Cloudflare Yard](../../../../examples/try-site/checkout/cloudflare-yard.ts)
@@ -53,8 +55,10 @@ the implementation or Cloudflare's behavior.
 
 The opt-in `@hobo/yard-cloudflare/kv` and `@hobo/yard-cloudflare/r2` mappers bind
 Worker JavaScript to separately authorized KV and R2 proxy resources. KV grants
-are read-only or write-only and have eventual visibility; read-your-writes and
-WASI guests are unsupported. R2 supports bounded object reads, writes and deletes;
+are read-only or write-only and have eventual visibility; read-your-writes is
+unsupported. Scoped asynchronous component hosts expose those KV and R2
+operations to a verified component and revoke access when its request ends.
+R2 supports bounded object reads, writes and deletes;
 blob events, presigned URLs, ranges and multipart uploads remain unsupported.
 Source, resource and grant authorities must be synchronous and host-attested.
 The finite [`model/CloudflareGrant.tla`](../../iac/alchemy/model/CloudflareGrant.tla) checks the abstract mapping decision under
@@ -65,6 +69,40 @@ Cloudflare Worker runtime modules import only the dependency-free
 pull in the deploy-time Alchemy adapter. Tests that run the emitted adapters in
 a fresh Node realm import this package's `dist/`; the workerd tests load
 `worker-boundary` from the built `@hobo/iac-alchemy` package.
+The root `package.json` overrides the `workerd` that `miniflare` and `wrangler`
+would pin to the one `@alchemy.run/cloudflare` resolves, so the miniflare tests
+run on the same workerd build as Alchemy and the install keeps one copy.
 
 `@hobo/yard-cloudflare/git` describes a self-hosted `@alchemy.run/git` host on
 R2 (`describeAlchemyGitHostSpec`), rejecting the Git registry's reserved owners.
+For a bounded durable queue backed by D1, select the queue target explicitly:
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { cloudflareBindleMappers } from "@hobo/yard-cloudflare/mappers";
+import {
+  cloudflareD1DurableQueueMapper,
+  withCloudflareD1DurableQueue,
+} from "@hobo/yard-cloudflare/d1-queue-mapper";
+
+const app = bindle("shop", (b) => ({
+  jobs: b.queue().allow("enqueue", "dequeue"),
+}));
+const targetApp = withCloudflareD1DurableQueue(app, { jobs: true });
+const mappers = {
+  ...cloudflareBindleMappers({ workerModules: {} }),
+  queue: cloudflareD1DurableQueueMapper(),
+};
+```
+
+The mapper provisions a dedicated Alchemy D1 database with read replication
+disabled. `createCloudflareD1QueueStore` from `@hobo/yard-cloudflare/d1-queue`
+supplies the atomic store for the provider-neutral durable queue and its
+asynchronous WIT host. The host must bind and authorize the database, fence
+its physical identity, reconcile unknown results, and compact the bounded
+journal. This mapper does not provision a Cloudflare Queues queue or bind the
+application automatically. Include D1 storage and requests in supplied pricing;
+individual queue calls do not perform budget admission. Workerd tests cover
+competing writes, lost responses, queue replay, delivery, and component calls.
+
+The sharded pricing CI lane runs the bounded D1 queue model and its mutation checks.
