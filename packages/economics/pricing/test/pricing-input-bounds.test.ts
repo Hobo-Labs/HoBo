@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
@@ -21,6 +22,10 @@ import {
 	targetPricingUnavailable,
 } from "../src/target-pricing.js";
 import { makeScenario, perUnitCharge, usage, workload } from "./fixtures.js";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 
 describe("pricing input BigInt bounds", () => {
 	it("enforces the existing 128-character decimal limit at both signed boundaries", () => {
@@ -460,12 +465,14 @@ describe("pricing input descriptor inspection", () => {
 			process.execPath,
 			[
 				flag,
+				"--experimental-transform-types",
 				"--import",
-				"tsx",
+				TS_SOURCE_LOADER,
 				"--input-type=module",
 				"-e",
 				`import { isSupportedPricingRealm } from "./src/json.ts";
 import { createTargetPricingInventory, targetPricingUnavailable, quoteTargetPricing } from "./src/target-pricing.ts";
+
 const target = createTargetPricingInventory({ targetId: "target", tenantId: "tenant", planDigest: "sha256:" + "a".repeat(64), complete: true, evidenceRef: "evidence", resources: [{ resourceId: "resource", providerId: "provider", providerAccountRef: "account", productId: "product" }] });
 const quote = quoteTargetPricing(target, targetPricingUnavailable("no model"));
 if (!isSupportedPricingRealm() || quote.ok || quote.code !== "PRICING_MODEL_UNAVAILABLE") process.exitCode = 1;`,

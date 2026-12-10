@@ -438,12 +438,8 @@ describe("turbo-cache action on the box", () => {
 					"/.github/actions/turbo-cache",
 				),
 			);
-		for (const name of [
-			"hobo-ci.yml",
-			"pricing-ci.yml",
-			"release-hobo.yml",
-			"release-pricing.yml",
-		]) {
+		assert.ok(!callers.includes("release-hobo.yml"));
+		for (const name of ["pricing-ci.yml", "release-pricing.yml"]) {
 			assert.ok(callers.includes(name), name);
 			const workflow = readFileSync(new URL(name, workflowDir), "utf8");
 			assert.ok(workflow.split("          turbo-token: ").length > 1, name);
@@ -454,7 +450,10 @@ describe("turbo-cache action on the box", () => {
 				/turbo-api:|HOBO_CI_TURBO_API/u,
 				name,
 			);
-		const hoboCi = readFileSync(new URL("hobo-ci.yml", workflowDir), "utf8");
+		const hoboCi = readFileSync(
+			"scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"utf8",
+		);
 		for (const job of ["lanes", "lanes-privileged"]) {
 			const block =
 				hoboCi

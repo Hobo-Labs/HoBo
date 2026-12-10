@@ -40,6 +40,10 @@
 			"types": "./dist/durable-queue-host.d.ts",
 			"default": "./dist/durable-queue-host.js"
 		},
+		"./scheduler-wit-host": {
+			"types": "./dist/scheduler-wit-host.d.ts",
+			"default": "./dist/scheduler-wit-host.js"
+		},
 		"./remote-durable-queue-host": {
 			"types": "./dist/remote-durable-queue-host.d.ts",
 			"default": "./dist/remote-durable-queue-host.js"
@@ -87,6 +91,26 @@
 		"./bindle-bucket-host": {
 			"types": "./dist/bindle-bucket-host.d.ts",
 			"default": "./dist/bindle-bucket-host.js"
+		},
+		"./job-wit-host": {
+			"types": "./dist/job-wit-host.d.ts",
+			"default": "./dist/job-wit-host.js"
+		},
+		"./bindle-job-grants": {
+			"types": "./dist/bindle-job-grants.d.ts",
+			"default": "./dist/bindle-job-grants.js"
+		},
+		"./bindle-job-host": {
+			"types": "./dist/bindle-job-host.d.ts",
+			"default": "./dist/bindle-job-host.js"
+		},
+		"./bindle-schedule-grants": {
+			"types": "./dist/bindle-schedule-grants.d.ts",
+			"default": "./dist/bindle-schedule-grants.js"
+		},
+		"./bindle-scheduler-host": {
+			"types": "./dist/bindle-scheduler-host.d.ts",
+			"default": "./dist/bindle-scheduler-host.js"
 		}
 	},
 	"publishConfig": {
@@ -99,16 +123,18 @@
 		"@hobo/runtime-wit": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.3",
 		"fast-check": "^4.3.0",
 		"tsx": "^4.23.15"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.bindle-queue-tests.json",
+		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.bindle-queue-tests.json && tsc -p tsconfig.type-tests.json",
 		"lint": "biome check .",
+		"model:check": "node --experimental-strip-types model/check-scheduler-outcome.mts",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "tsc --noEmit -p tsconfig.test.json && vitest run",
-		"test:contract:consumer": "vitest run contracts/consumer"
+		"test": "tsc --noEmit -p tsconfig.test.json && vitest run --config ../../../vitest.config.ts",
+		"test:contract:consumer": "vitest run --config ../../../vitest.config.ts contracts/consumer"
 	}
 }

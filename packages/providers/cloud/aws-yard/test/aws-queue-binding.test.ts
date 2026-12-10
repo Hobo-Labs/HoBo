@@ -1,13 +1,19 @@
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
+import { DURABLE_QUEUE_WIT_INTERFACE } from "@hobo/core";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
+import { instantiateBindleQueueAsync } from "@hobo/runtime-core/bindle-queue-component";
+import type { DurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
-import { createAwsBindleApplication } from "../src/aws-http-runtime.js";
+import {
+	awsHttpBindings,
+	createAwsBindleApplication,
+} from "../src/aws-http-runtime.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import { createAwsDynamoKvStore } from "../src/aws-kv.js";
 import { withAwsDynamoKv } from "../src/aws-kv-mapper.js";
@@ -15,6 +21,110 @@ import { createAwsQueueAtomicStore } from "../src/aws-queue-atomic-store.js";
 import { withAwsDynamoDurableQueue } from "../src/aws-queue-mapper.js";
 
 const jobsArn = "arn:aws:dynamodb:us-east-1:000000000000:table/jobs";
+
+it("exposes a request-scoped async queue host and fences it after the response", async () => {
+	let retained: DurableQueueWitHost | undefined;
+	const definition = bindle("jobs-app", (b) => {
+		const jobs = b.queue().allow("enqueue");
+		return {
+			jobs,
+			web: b
+				.web((context) => async () => {
+					const bindings = awsHttpBindings(context);
+					retained = bindings.queueWit("jobs");
+					expect(bindings.queueWit("jobs")).toBe(retained);
+					expect(() => bindings.queueWit("missing")).toThrow();
+					const expiresAt = Date.now() + 5000;
+					const denied = await retained.dequeue({
+						operation: {
+							id: `v1.${expiresAt}.abcdefghijklmnop`,
+							expiresAtMs: BigInt(expiresAt),
+						},
+						maxMessages: 1,
+						visibilityTimeoutMs: 10n,
+					});
+					return Response.json({
+						tag: (await retained.limits()).tag,
+						denied: denied.tag,
+					});
+				})
+				.with(sessionReplay({ enabled: false }))
+				.dependsOn(jobs),
+		};
+	});
+	const layer = Layer.mergeAll(
+		Endpoint.of("http://localhost:4566"),
+		Credentials.fromCredentials(
+			{
+				accessKeyId: Redacted.make("local"),
+				secretAccessKey: Redacted.make("local"),
+			},
+			"us-east-1",
+		),
+		FetchHttpClient.layer,
+	);
+	const store = createAwsQueueAtomicStore({
+		grant: {
+			tableName: "jobs",
+			accountId: "000000000000",
+			partition: "aws",
+			region: "us-east-1",
+			resourceEpoch: `sha256:${"a".repeat(64)}`,
+			grantEpoch: `sha256:${"b".repeat(64)}`,
+			allow: ["get", "set"],
+		},
+		verify: () => true,
+		layer,
+	});
+	const queue = createAtomicDurableQueue({
+		store,
+		now: Date.now,
+		limits: {
+			nameBytes: 32,
+			payloadBytes: 64,
+			attributeCount: 2,
+			attributeBytes: 32,
+			batchSize: 2,
+			delayMs: 1000,
+			leaseMs: 100,
+			operationWindowMs: 10000,
+			deliveryAttempts: 2,
+			retainedMessages: 4,
+			retainedReceipts: 20,
+		},
+	});
+	const app = createAwsBindleApplication({
+		bindle: withAwsDynamoDurableQueue(definition, { jobs: true }),
+		applicationName: "web",
+		stores: { jobs: queue },
+		verifyBinding: () => true,
+	});
+	const response = await app.fetch(new Request("https://app.test"));
+	expect(response.status).toBe(200);
+	expect(await response.json()).toEqual({
+		tag: "available",
+		denied: "unknown",
+	});
+	if (!retained) throw new Error("queue host missing");
+	expect(await retained.limits()).toEqual({ tag: "unavailable" });
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	try {
+		const instantiate = vi.fn(() => "ready");
+		expect(
+			await instantiateBindleQueueAsync(retained, {
+				component: {
+					digest: `sha256:${"a".repeat(64)}`,
+					imports: [DURABLE_QUEUE_WIT_INTERFACE],
+					instantiate,
+				},
+				verify: () => true,
+			}),
+		).toEqual({ status: "unknown" });
+		expect(instantiate).not.toHaveBeenCalled();
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
 
 it("binds only the selected branded queue and its exact provisioned table", async () => {
 	const definition = bindle("jobs-app", (b) => {

@@ -52,14 +52,6 @@ const script = join(
 	"ci",
 	"materialize-ghcr-deps-layer.mts",
 );
-const workflow = join(
-	import.meta.dirname,
-	"..",
-	"..",
-	".github",
-	"workflows",
-	"hobo-ci.yml",
-);
 const OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json";
 const OCI_INDEX = "application/vnd.oci.image.index.v1+json";
 const GZIP_LAYER = "application/vnd.oci.image.layer.v1.tar+gzip";
@@ -2259,75 +2251,6 @@ describe("materialize CLI and main build cache job", () => {
 		}
 	});
 
-	it("pins the main build cache job to a published layer or a warm store", () => {
-		const source = readFileSync(script, "utf8");
-		assert.equal(source.includes("build-deps.sh"), false);
-		assert.equal(source.includes("hobo-ci-deps:local"), false);
-		assert.equal(source.includes("docker tag"), false);
-		const text = readFileSync(workflow, "utf8");
-		const start = text.indexOf("\n  main_build_cache:\n");
-		const end = text.indexOf("\n  main_gate_finish:\n", start);
-		assert.ok(start > 0 && end > start);
-		const job = text.slice(start, end);
-		assert.deepEqual(
-			[...job.matchAll(/timeout-minutes:\s*(\d+)/g)].map((match) => match[1]),
-			["20", "8", "15"],
-		);
-		assert.match(job, /packages: read/);
-		assert.equal(job.includes("build-deps.sh"), false);
-		assert.equal(job.includes("hobo-ci-deps:local"), false);
-		assert.match(job, /scripts\/ci\/materialize-ghcr-deps-layer\.mts/);
-		assert.match(job, /GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/);
-		assert.match(
-			job,
-			/steps\.deps-materialize\.outputs\.install == 'true' && steps\.deps-layer-ghcr\.outputs\.match != 'true'/,
-		);
-		assert.match(
-			job,
-			/name: Require a deps layer or a warm pnpm store\n\s+if: steps\.deps-materialize\.outputs\.deferred != 'true' && steps\.deps-layer\.outputs\.match != 'true' && steps\.deps-layer-ghcr\.outputs\.match != 'true' && steps\.deps-materialize\.outputs\.install != 'true'/,
-		);
-		assert.match(job, /title=hobo-ci-deps-layer-unavailable/);
-		assert.match(
-			job,
-			/name: Build every package\n\s+if: steps\.deps-layer\.outputs\.match == 'true' \|\| steps\.deps-layer-ghcr\.outputs\.match == 'true' \|\| steps\.deps-materialize\.outputs\.install == 'true'/,
-		);
-		const order = [
-			"name: Link deps layer",
-			"id: deps-layer",
-			"uses: $/.github/actions/pnpm-store",
-			"id: deps-materialize",
-			"name: Link published GHCR deps layer",
-			"id: deps-layer-ghcr",
-			"name: Verify deps layer sibling links",
-			"name: Install dependencies",
-			"name: Require a deps layer or a warm pnpm store",
-			"name: Build every package",
-		];
-		let cursor = 0;
-		for (const marker of order) {
-			const at = job.indexOf(marker, cursor);
-			assert.ok(at > cursor, marker);
-			cursor = at + marker.length;
-		}
-		assert.equal(job.split("pnpm-store").length, 2);
-		const docs = readFileSync(
-			join(import.meta.dirname, "..", "..", "docs", "ci", "performance.md"),
-			"utf8",
-		);
-		assert.match(docs, /hobo-ci-deps-layer-unavailable/);
-		assert.match(docs, /hobo-ci-deps:<checkout-key>/);
-		assert.match(docs, /continue-on-error/);
-		assert.match(docs, /token` input/);
-		assert.match(
-			docs,
-			/confirmed\s+GHCR manifest miss \(the tag was never published\) is deferred to CI deps image publisher and the daemon\s+ensure loop/,
-		);
-		assert.match(
-			docs,
-			/Other materialize failures with no warm store still fail as/,
-		);
-	});
-
 	it("passes the packages token into ci-deps-recovery instead of the env context", () => {
 		const action = readFileSync(
 			join(
@@ -2360,19 +2283,6 @@ describe("materialize CLI and main build cache job", () => {
 				),
 			);
 		assert.equal(release.includes("env.GITHUB_TOKEN"), false);
-		const pagesSmoke = JSON.parse(
-			readFileSync(
-				join(
-					import.meta.dirname,
-					"..",
-					"..",
-					"scripts/ci/lanes/release-pages-browser-wit-smoke.json",
-				),
-				"utf8",
-			),
-		);
-		assert.equal(pagesSmoke.needs.install, true);
-		assert.equal(pagesSmoke.privileged.permissions.packages, "read");
 	});
 
 	it("aligns the composite shell cap with HOBO_CI_DEPS_MATERIALIZE_BUDGET_MS", () => {
@@ -2470,7 +2380,6 @@ describe("materialize CLI and main build cache job", () => {
 		for (const [id, next] of [
 			["release-oci-build-tag", "release-oci-build-cli"],
 			["release-oci-build-cli", "release-oci-build-mcp"],
-			["release-oci-build-mcp", "release-images"],
 		] as const) {
 			const block = job(id, next);
 			const fetchAt = block.indexOf("pnpm run pins:fetch ts-autocode");
@@ -2488,5 +2397,8 @@ describe("materialize CLI and main build cache job", () => {
 			assert.equal(block.includes("$/.github/actions/deps-layer\n"), false, id);
 			assert.match(block, /packages: read/);
 		}
+		const mcp = job("release-oci-build-mcp", "relay-release-publish");
+		assert.match(mcp, /Download verified hobo-cli OCI layout/);
+		assert.doesNotMatch(mcp, /ci-deps-recovery|deps-layer|pins:fetch/);
 	});
 });

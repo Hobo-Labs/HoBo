@@ -69,6 +69,13 @@
 			"why": "runs a spawned bindle topic live fixture that loads the adapter and runtime through computed module paths"
 		},
 		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-wit-queue-live.test.ts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "reads the queue WIT sources and componentizes a guest with the WIT package's tools through a computed path"
+		},
+		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-queue-live.mjs",
 			"needs": [
 				"@hobo/runtime-core#build",
@@ -213,12 +220,35 @@
 			"why": "reads the example apps under examples/try-site/apps from the repository root at run time to build the site catalog"
 		},
 		{
+			"from": "examples/try-site/test/app-definitions.test.ts",
+			"needs": [
+				"@hobo/example-convex-swaghaus#build"
+			],
+			"why": "discovers the Convex env of examples/convex-swaghaus from the repository root at run time"
+		},
+		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-messaging-live.mjs",
 			"needs": [
 				"@hobo/runtime-core#build",
 				"@hobo/runtime-rivet#build"
 			],
 			"why": "loads the topic journal and Rivet runtime through computed paths in the live bindle messaging fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-job-messaging-live.mjs",
+			"needs": [
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the topic journal and Rivet runtime through computed paths in the live job composition fixture"
+		},
+		{
+			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-schedule-messaging-live.mjs",
+			"needs": [
+				"@hobo/runtime-core#build",
+				"@hobo/runtime-rivet#build"
+			],
+			"why": "loads the topic journal and Rivet runtime through computed paths in the live schedule composition fixture"
 		},
 		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-document-alchemy-live.mjs",
@@ -257,13 +287,6 @@
 				"@hobo/runtime-wit#build"
 			],
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
-		},
-		{
-			"from": "packages/providers/iac/alchemy-rivet/test/rivet-http-wit-queue-live.test.ts",
-			"needs": [
-				"@hobo/runtime-wit#build"
-			],
-			"why": "builds a queue component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
 			"from": "packages/runtime/core/test/bindle-kv-async-component.test.ts",
@@ -325,6 +348,13 @@
 		},
 		{
 			"from": "packages/providers/cloud/aws-yard/test/aws-bucket-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-queue-component-live.mts",
 			"needs": [
 				"@hobo/runtime-wit#build"
 			],

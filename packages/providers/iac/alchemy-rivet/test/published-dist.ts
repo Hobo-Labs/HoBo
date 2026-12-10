@@ -8,7 +8,7 @@ export function builtDistModuleUrl(entry: string): string {
 	const compiled = join(packageDir, "dist", entry);
 	if (!existsSync(compiled))
 		throw new Error(
-			`${compiled} is missing; run \`pnpm --filter @hobo/iac-alchemy build\` first`,
+			`${compiled} is missing; run \`pnpm --filter @hobo/iac-alchemy-rivet build\` first`,
 		);
 	return pathToFileURL(compiled).href;
 }

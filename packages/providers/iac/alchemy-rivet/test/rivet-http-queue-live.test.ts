@@ -10,7 +10,9 @@ it("runs the HTTP and queue actors in a real Rivet 3 registry", {
 	timeout: 100_000,
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-http-"));
-	const loader = createRequire(import.meta.url).resolve("tsx");
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-http-queue-live.mts", import.meta.url),
 	);
@@ -20,17 +22,21 @@ it("runs the HTTP and queue actors in a real Rivet 3 registry", {
 			output: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", loader, fixture], {
-				cwd: directory,
-				env: {
-					PATH: process.env.PATH,
-					NODE_ENV: "test",
-					TOKIO_WORKER_THREADS: "2",
-					NODE_OPTIONS: "--v8-pool-size=1",
-					UV_THREADPOOL_SIZE: "1",
+			const child = spawn(
+				process.execPath,
+				["--experimental-transform-types", "--import", loader, fixture],
+				{
+					cwd: directory,
+					env: {
+						PATH: process.env.PATH,
+						NODE_ENV: "test",
+						TOKIO_WORKER_THREADS: "2",
+						NODE_OPTIONS: "--v8-pool-size=1",
+						UV_THREADPOOL_SIZE: "1",
+					},
+					detached: process.platform !== "win32",
 				},
-				detached: process.platform !== "win32",
-			});
+			);
 			let output = "";
 			let timedOut = false;
 			const stop = () => {

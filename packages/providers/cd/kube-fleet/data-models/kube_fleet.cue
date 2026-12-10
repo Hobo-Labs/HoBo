@@ -1,6 +1,5 @@
 package data_models
 
-
 #ApiBaseUrl: string & =~"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$"
 
 #K8sLabel: string & =~"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
@@ -30,30 +29,30 @@ package data_models
 }
 
 #OcmRealizerRecord: {
-	schemaVersion:    "hobo.cd-kube-fleet.ocm/v1"
-	hub:              #KubeHubRecord & {kind: "HUB_KIND_OCM"}
-	clusters:         [...#CampClusterRecord] & [_, ...]
+	schemaVersion: "hobo.cd-kube-fleet.ocm/v1"
+	hub: #KubeHubRecord & {kind: "HUB_KIND_OCM"}
+	clusters: [...#CampClusterRecord] & [_, ...]
 	departureAction?: #DepartureAction
 }
 
 #KarmadaRealizerRecord: {
-	schemaVersion:    "hobo.cd-kube-fleet.karmada/v1"
-	hub:              #KubeHubRecord & {kind: "HUB_KIND_KARMADA"}
-	clusters:         [...#CampClusterRecord] & [_, ...]
+	schemaVersion: "hobo.cd-kube-fleet.karmada/v1"
+	hub: #KubeHubRecord & {kind: "HUB_KIND_KARMADA"}
+	clusters: [...#CampClusterRecord] & [_, ...]
 	departureAction?: #DepartureAction
 }
 
 #ClusterProfileImportRecord: {
-	schemaVersion:        "hobo.cd-kube-fleet.cluster-profiles/v1"
-	hub:                  #KubeHubRecord
-	namespace?:           #K8sLabel
-	yardId:               string & !=""
-	stationId:            string & !=""
-	provider:             string & !=""
-	envType:              string & !=""
-	regions:              [...(string & !="")] & [_, ...]
-	campIdPrefix?:        string & =~"^[a-z0-9-]{0,32}$"
-	labelSelector?:       {[string & =~"^([a-z0-9.-]{1,253}/)?[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$"]: string & =~"^([A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?)?$"}
+	schemaVersion: "hobo.cd-kube-fleet.cluster-profiles/v1"
+	hub:           #KubeHubRecord
+	namespace?:    #K8sLabel
+	yardId:        string & !=""
+	stationId:     string & !=""
+	provider:      string & !=""
+	envType:       string & !=""
+	regions: [...(string & !="")] & [_, ...]
+	campIdPrefix?: string & =~"^[a-z0-9-]{0,32}$"
+	labelSelector?: {[string & =~"^([a-z0-9.-]{1,253}/)?[A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?$"]: string & =~"^([A-Za-z0-9]([A-Za-z0-9._-]{0,61}[A-Za-z0-9])?)?$"}
 	watchTimeoutSeconds?: int & >=1 & <=300
 }
 
@@ -67,11 +66,11 @@ package data_models
 }
 
 #ImportedClusterRecord: {
-	campId:            #CampId
-	profileNamespace:  #K8sLabel
-	profileName:       #K8sName
-	clusterManager?:   string
+	campId:             #CampId
+	profileNamespace:   #K8sLabel
+	profileName:        #K8sName
+	clusterManager?:    string
 	kubernetesVersion?: string
-	accessProviders?:  [...(string & !="")]
-	resourceVersion?:  string
+	accessProviders?: [...(string & !="")]
+	resourceVersion?: string
 }
