@@ -19,8 +19,22 @@ export const SCHEDULER_PORT_DESCRIPTOR: PortDescriptor = createPortDescriptor({
 	stability: "preview",
 });
 
+export type SchedulerDenialCode =
+	| "invalid-argument"
+	| "conflict"
+	| "unsupported"
+	| "unavailable";
+
+export type ScheduleOutcome =
+	| { readonly tag: "ok"; readonly val: CronSchedule }
+	| { readonly tag: "denied"; readonly val: SchedulerDenialCode }
+	| { readonly tag: "unknown"; readonly val: ScheduleId };
+
 export interface SchedulerPort {
-	every(scheduleId: ScheduleId, spec: IntervalCronSpec): CronSchedule;
+	every(
+		scheduleId: ScheduleId,
+		spec: IntervalCronSpec,
+	): Promise<ScheduleOutcome>;
 }
 
 export class SchedulerParseError extends CoreParseError {
@@ -32,19 +46,6 @@ export class SchedulerParseError extends CoreParseError {
 	) {
 		super("HOBO_CORE_SCHEDULER_PARSE", path, expected, received, message);
 		this.name = "SchedulerParseError";
-	}
-}
-
-export class CronExpressionUnsupportedError extends Error {
-	readonly code = "SCHEDULER_CRON_UNSUPPORTED" as const;
-
-	constructor(expr: string) {
-		super(
-			`hobo:scheduler v1 is interval-only (IntervalCronSpec); cron expression ${JSON.stringify(
-				expr,
-			)} is unsupported — no cron-expression parser exists (D14 recorded decision)`,
-		);
-		this.name = "CronExpressionUnsupportedError";
 	}
 }
 

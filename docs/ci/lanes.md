@@ -50,10 +50,15 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Same-repository hosted runs can restore main's pnpm store before installing dependencies.
   An unreadable base keeps the full fallback. The scripts-test lane checks the current Fabric workflow alongside the
   standalone workflows. A second job publishes the required check names from validation.
-  Reporter routing starts when the workflow starts and requests GitHub-hosted
-  `ubuntu-latest`; publication requires the validation result. Validation jobs
-  have a 90-minute timeout on PRs and 40 minutes on merge groups. The performance
-  target covers the entire path from trigger to required checks in under ten minutes.
+  Its relay requests GitHub-hosted `ubuntu-latest` so reporting can run during third-party pickup failures.
+  Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
+  merge-group validation has a 14-minute job timeout to leave time to publish the required checks.
+  Set the `main` ruleset's **Status check timeout** to 15 minutes to bound the wait for each merge
+  group, including runner allocation and reporting. GitHub can rebuild a group when the queue's
+  order or inputs change. The status check timeout applies to each group, while the PR's displayed
+  queue age includes the time spent across those rebuilds. Runs 48128680996 and 48129601262 reached
+  the previous PR limit while still testing.
+  The longer PR budget does not extend individual lane timeouts or remove any selected checks.
   Update the Actions lock when the workflow adds or removes an external action.
   Agent and queue-relay Git subprocesses clear inherited Git repository and index locations
   before operating on their own workspaces, including when invoked from a Git hook.
@@ -130,24 +135,50 @@ way against the merge-group base; with no base, or when the selection fails, all
 four shards run every test. The lane recomputes the list and
 passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
 `--files-from`. Subprocess-heavy scripts tests reuse Node's compiled bytecode
-within the shard. Coverage runs retain the caller's cache settings. The
-static release contract tests (`RELEASE_CONTRACT_TESTS`) run
-only here: any changed file matching the `release-contract` lane's `paths` selects all
-of them, and the `release-contract` lane keeps only the live OCI image contract
-against the images it builds.
-
-The release-contract shards build the selected product images from their
-release runtime or carrier base and run the live candidate contracts. The CI
-worker image has its own lane. Building it again in the release-contract
-checkout consumed disk needed by the candidate builds in run 48409372004.
-The 12 GiB disk guard still applies on self-hosted workers.
+within the shard. Coverage runs retain the caller's cache settings. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
+in the affected scripts lane. The integration release contract also checks changed
+shell syntax and the scoped npm manifest. Docker runs when the release train
+builds the layouts it will publish. Each candidate must pass inspection before
+handoff. `release-oci-live` gives developers the same inspection for a local
+candidate build. The 12 GiB disk guard applies on self-hosted workers.
 
 The changed-file Oxlint check batches up to 2,000 misses per process. For the
 34 changed sources in that run it starts one single-threaded Oxlint process
 and loads the JS plugins once. The full-repository lint keeps its parallel
 shards and both entry points enforce the same anti-slop rules.
 
+## Pricing and provider integration
+
+AWS Yard declares the contract harness as a development dependency so component subprocesses can resolve the TypeScript source loader in an isolated pnpm install.
+
+The AWS emulator lane verifies the pinned package digest on the runner and again
+inside a network-isolated staging container. It extracts into a run-owned Docker
+volume that the emulator mounts read-only. Shared-filesystem callers may instead
+mount the verified executable read-only. Emulator test files run in up to four
+workers with a separate Alchemy profile per file. The runner's memory cap can lower the worker count.
+The pricing and dispatcher package suites collect their Pact consumer cases.
+Cloudflare has a separate workerd lane and main workflow. They typecheck the
+storage bindings and exercise the Cloudflare catalog, R2, KV and D1 without starting either AWS emulator.
+The AWS and Cloudflare suites both select changes to SigV4, which signs AWS and R2 requests.
+The R2 adapter selects Cloudflare. The CD S3 artifact-store package runs its own workspace tests.
+Provider-owned changes select their own suite. Shared pricing, runtime and
+workspace inputs select both. Each provider workflow calls its PR lane script.
+
 ## Promotion stages
+
+| Environment or decision | Automatic work | Separate cadence or manual work |
+| --- | --- | --- |
+| Integration on a ready PR or merge group | Fabric plans affected workspace, script, CLI behavior, dependency, consumer, trust, action and secret checks. The aggregate reporter preserves the required contexts. A failed validation can trigger the recovery probe. | Developer bootstraps, CI parity, formal models, mutation sweeps and forced cold Pages builds run on request. |
+| Integrated main | Fabric checks the push, Actions lock verifies changed action pins, pricing and fleet integration check their affected paths. The dependency-image publisher and store prewarm maintain CI inputs. | Pricing and provider emulator jobs ignore edits confined to proof models, checker drivers or the scorecard. Product source, CUE contracts and mixed diffs retain product validation. |
+| Release candidate and stable | The HoBo train qualifies the daily revision or authorized release, inspects image layouts, publishes digests, attests and promotes. Pages checks WIT inputs and the site at rollout. Pricing packs, installs and verifies its tagged tarball. The ts-autocode release checks its npm contents. | Integrating a pinned ts-autocode dependency checks the consumer surface. Pricing packaging, live OCI and the full CLI pnpm-deploy rehearsal are available on demand. The release CLI bundles its SDK overlay. Integration exercises the tarball overlay and verifies a consumer import. |
+| Operations and evidence | CI health and fleet probes, queue recovery, PR supersession, the provider ledger, scheduled examples and nightly fuzzing follow their own triggers. | App credentials, hosting and Vercel evidence, fleet scorecards and runner acceptance have manual entries. Reusable lane and relay workflows run on their caller's event. |
+
+The Rivet topic claim's protobuf records strings. Its package-local CUE definition
+restricts topic kinds, digest syntax and actor identity. These checks apply at
+validation. Alchemy also checks registry identity and the source fence against
+the current binding. A copied binding, revoked authority or stale digest is a
+reachable external input and belongs in the boundary tests. Within a validated
+state, enumerate the alternatives its type and contract admit.
 
 Changes to the pricing README and the AWS Yard budget emulator test reach the
 changed test and workspace tests or configurations that read those files.

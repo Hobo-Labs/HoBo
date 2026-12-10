@@ -1258,20 +1258,53 @@ work-binding digest and authorized amount; the optional receipt signature covers
 these fields. The host must authenticate quote sources and bind each quote to
 the work, current pricing evidence and a conservative provider liability.
 
-Catalog entries still require a provider, distinct definition ID, SKU, unit and
-nonnegative price in the pricing package's decimal syntax. A catalog price marked
-unknown, or a zero price without `pricingStatus: "verified-zero"`, is rejected
-as unavailable before comparison. Catalog decimal strings are limited to 128
-characters. A verified-zero status on a nonzero price is
-invalid. The bounded `CatalogPricing` model checks unknown prices and units,
-verified-zero selection and changes between observation and selection. It assumes
-values stop changing after selection; it does not prove the TypeScript implementation or
-provider evidence. Exponent notation and leading-zero spellings accepted by the
-former floating-point parser need migration. Different marginal units are allowed when comparing complete USD
-quotes. `trustCallerEstimates: true` explicitly trusts the caller's
-estimate and marginal-price ordering, which requires matching units and cannot
-establish the cheapest complete plan. Guest requests reject until consent and
-claim evidence are integrated into admission.
+Every catalog entry needs a provider and distinct definition ID. Price ordering
+without an independent quote also requires a SKU, unit and nonnegative decimal
+price; unknown prices and zeroes without `pricingStatus: "verified-zero"` are
+unavailable. Units are limited to 128 UTF-16 code units; case and surrounding
+whitespace do not make `unknown` a known unit. Decimal strings are limited to
+128 characters, and verified-zero on a nonzero price is invalid. A quote-backed
+search can include an unpriced candidate, including incomplete SKU, unit or
+price terms: the quote authority receives an
+explicit `pricingStatus: "unknown"` with no marginal price and must supply and
+attest a complete quote for that work. Receipts preserve the catalog status
+alongside the independent quote hash, binding digest and authorized liability.
+Missing, untrusted or over-budget quotes cannot create a hold. The bounded
+`CatalogPricing` model checks the catalog-only selection rule and assumes values
+stop changing after selection; it does not prove the TypeScript implementation
+or provider evidence. Different marginal units are allowed when comparing
+complete USD quotes. `trustCallerEstimates: true` trusts the caller's estimate
+and marginal-price ordering, which requires matching units and cannot establish
+the cheapest complete plan. Guest requests reject until consent and claim
+evidence are integrated into admission.
+
+Yard-first quote preparation can describe an unpriced resource when exactly one
+eligible definition exists for that resource. The resulting work digest includes
+its unknown pricing status, and placement requires a matching whole-work quote,
+a policy authorization, and a durable budget reservation. Without that evidence,
+the unpriced placement is rejected. When multiple definitions compete and any
+price is unknown, the single-work preparation rejects rather than claiming a
+cost ranking. `prepareYardHostingWorkCandidates` enumerates up to 128 distinct,
+work-bound resource and region combinations for independent quotes. The bounded
+`YardUnpricedQuote` model checks the single-candidate rule and the quote,
+binding, policy and durable-reservation guards; it abstracts the implementation
+and host. `YardQuoteEnumeration` checks completeness and the plan bound for two
+resources in a finite abstraction; it does not prove the TypeScript code.
+
+Yard-first routing can compare complete, independently supplied quotes for the
+enumerated plans. Each candidate requires a fresh work-bound quote; missing,
+duplicate or stale evidence stops selection before reservation. The selected
+receipt records whether resource selection used a whole quote or catalog pricing.
+Affordability includes the shared budget, provider-account limits, entitlement
+balances and active unbounded exposure; the authority rechecks these atomically
+when reserving.
+Yard receipts explicitly identify whether the shared budget was evaluated and
+whether funding came from a budget reservation or local proof. Unsupported or
+malformed Yard objectives are rejected. `YardQuoteSearch` checks a bounded
+two-plan abstraction of cost selection and authorization evidence; it does not
+prove the implementation or provider quotes.
+Pass `yardRegions` during quote preparation to restrict candidate regions to the
+Yard; an empty or omitted list applies no additional region restriction.
 
 The CLI's built-in local-host authority attests the local provider's zero service
 fee only. It does not cover charges for the underlying machine or other services.

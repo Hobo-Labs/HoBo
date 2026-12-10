@@ -218,6 +218,8 @@ describe("base-controlled attestation verification", () => {
 
 	for (const workflow of [
 		"pricing-ci.yml",
+		"aws-emulator.yml",
+		"cloudflare-workerd.yml",
 		"release-pricing.yml",
 		"release-ts-autocode.yml",
 	]) {

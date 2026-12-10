@@ -108,8 +108,6 @@ The install-free workspace planner expects a nonempty Turbo test graph for a
 repository-wide run. An empty or undiscovered graph fails planning.
 
 State-machine verification runs on demand through the Fabric input or locally.
-Its worker pool starts longer skills first using measured duration estimates;
-unknown skills retain a deterministic order.
 Fabric runs one workspace build for the test dependencies of all selected
 shards. One graph and one partition supply every shard in a batch. After the
 shared build succeeds, the shards run concurrently with separate
@@ -119,10 +117,6 @@ serial execution path.
 The shared build uses the normal Turbo task cache. The parallel test commands
 use `--only` to consume that build directly. They obtain reuse through
 verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
-The commands package uses the shared build through the same `pretest` helper
-as the CLI. Its full Vitest suite is eligible for file sharding, including
-when a dependent change triggers the suite, because its compiler fixtures
-exercise generated inputs. A direct package test still invokes the build hook.
 
 The release integration lane runs the `release-candidate` Vitest project on
 affected pull requests and merge groups. The release workflow verifies the
@@ -142,13 +136,13 @@ The required-check reporter starts all five requests concurrently and waits
 for every response. A failed request fails the reporter, even if validation
 passed. Failed validation publishes failure for every required name.
 
-The release-contract lane selects affected images and prepares its host once.
-The SDK, CLI and MCP live checks share one candidate chain, including when
-a caller explicitly partitions the lane. Each selected image gets its own live
-contract. An MCP-only change builds its CLI prerequisite from the current checkout.
-The lane cleans up the candidates it owns on exit. The worker image loader can
-reuse the published image through the job's existing Docker login for a
-same-repository PR or merge group.
+Integration runs changed shell lint and scoped npm staging in `release-contract`.
+The scripts lane checks the OCI manifest, Dockerfiles and image defaults. During
+promotion the release matrix, CLI and MCP jobs inspect the actual image at the
+release revision before exporting its layout. Publication requires all three
+producers to succeed. Manual lane `release-oci-live` exercises the whole image
+chain locally on a runner. The pricing train builds, packs and consumer-installs
+the tarball before publication. Select `pricing-release` for a packaging rehearsal.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
@@ -409,11 +403,7 @@ and structured GitHub Pages refusal detail on `::error::` lines instead of
 `blocked (none)`. The `Record and promote the Pages candidate` step of `release-hobo.yml`,
 and the stable job's `Promote the Pages stable channel` step, pass
 `GITHUB_TOKEN: ${{ github.token }}` so Pages realize uses the job-scoped
-token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
-packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
-`scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts can load release diagnostics from the compiled `@hobo/cd-release` package
-and compare the broker and core delivery policies using the built broker package.
+token with `contents: write`, not `secrets.GITHUB_TOKEN`.
 The
 main-gate **Verify agent plugin attestation** step passes the job
 `GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
@@ -458,8 +448,8 @@ and passes `station.wit` inline as `witWorld` to `componentize-js` before compon
 logs `componentize-js` / `preview2-shim` resolution, `TMPDIR`, `/tmp` mount metadata, runner identity,
 and container hints on the release path. Host `readFile` on sandbox `station.wit` passing while
 componentize fails indicates a **host vs WASI/preview2-shim view mismatch** (not only sparse checkout:
-#2995–#2997 still materialize and byte-compare before componentize). PR job
-`release-pages-browser-wit-smoke` on the **`hobo`** runner runs
+#2995–#2997 still materialize and byte-compare before componentize). Manual lane
+`release-pages-browser-wit-smoke` runs
 [`build-release-browser-wit-on-runner.mts`](../release/build-release-browser-wit-on-runner.mts) — the same
 `examples:runtime` script Pages publish runs (the site's `astro build` runs it from an
 `astro:build:start` hook, sharing the examples catalog with page generation), without pushing gh-pages.

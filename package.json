@@ -203,6 +203,8 @@
 			"@agentv/core>@github/copilot-sdk": "-",
 			"@agentv/core>@openai/codex-sdk": "-",
 			"@types/node": "24.13.2",
+			"miniflare>workerd": "1.20261026.1",
+			"wrangler>workerd": "1.20261026.1",
 			"@vercel/node>path-to-regexp": "6.3.0",
 			"@vercel/node>undici": "5.29.0",
 			"@vercel/queue>@vercel/oidc": "3.2.0",

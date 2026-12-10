@@ -12,9 +12,9 @@ import type {
 	PrimitiveDeclaration,
 } from "@hobo/iac-alchemy";
 import { AlchemyIacError } from "@hobo/iac-alchemy";
+import { withAlchemyTargetSelection } from "@hobo/iac-alchemy/adapter-support";
 import * as Effect from "effect/Effect";
 import { awsBindleMappers } from "./aws.js";
-import { withAwsTargetSelection } from "./aws-target-selection.js";
 
 export function awsBatchJob() {
 	return Object.freeze({
@@ -47,7 +47,7 @@ export function withAwsBatchJobs<Entrypoint, Requirements>(
 	bindle: BindleForAlchemy<Entrypoint, Requirements>,
 	choices: Readonly<Record<string, true>>,
 ): BindleForAlchemy<Entrypoint, Requirements> {
-	return withAwsTargetSelection(
+	return withAlchemyTargetSelection(
 		bindle,
 		choices,
 		"job",

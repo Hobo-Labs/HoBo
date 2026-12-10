@@ -156,6 +156,7 @@
 		"@effect/platform-node": "4.1.4",
 		"@emulators/aws": "0.13.1",
 		"@emulators/core": "0.13.1",
+		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",

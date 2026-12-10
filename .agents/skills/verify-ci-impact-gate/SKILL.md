@@ -114,11 +114,11 @@ a verifier timeout discards even its partial output and that a failed or
 cancelled validation produces only failed check reports. Report delivery
 during a GitHub outage is outside the model.
 
-`ReleaseStage` requires affected candidate behavior in integration and makes
+`ReleaseStage` requires affected source contracts in integration and makes
 ceremony, workflow fixtures, models, and mutation sweeps manual. An automatic
 production run requires a successful scheduled qualification, and publication
 requires passing candidate evidence for the selected revision. The model
-checks all orders and outcomes of the five legacy check-report requests.
+checks all orders and delivery outcomes of the five legacy success reports after validation passes. Failure publication is covered by `FabricRunLifecycle`.
 Explicit authorized releases are modeled as a separate trigger. The
 workflow conformance check enumerates event and conclusion combinations
 against the actual release relay predicate.
