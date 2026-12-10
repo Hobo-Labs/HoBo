@@ -22,7 +22,7 @@ description: Verify complete-quote plan ranking, safe budget fallback and pricin
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-whole-quote-routing
 ```
 
-The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM, and uses Z3 4.15.4; set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation or let the runner obtain it. The CUE check needs `HOBO_CUE_BIN` or `cue` on PATH. Node, Python, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on each model and its view to inspect the transitions and any counterexample.
+The shared runner runs the TLA+ models with the pinned checker and the proofs with Z3 4.15.4; set `HOBO_Z3` to a pinned binary for offline runs. The CUE check needs `HOBO_CUE_BIN` or `cue` on PATH. Node, Vitest, fast-check and installed workspace dependencies are required. Use `/statechart` on each model and its view to inspect the transitions and any counterexample.
 
 ## Scope and evidence
 

@@ -15,7 +15,6 @@ export type LaneNeeds = Readonly<{
 	install: boolean;
 	browser: boolean;
 	java: boolean;
-	python: boolean;
 	docker: boolean;
 	github_token: boolean;
 	tools_all: boolean;
@@ -53,7 +52,6 @@ export type Bucket = Readonly<{
 	install: boolean;
 	browser: boolean;
 	java: boolean;
-	python: boolean;
 	docker: boolean;
 	tools_all: boolean;
 	tools: string;
@@ -84,7 +82,6 @@ const DEFAULT_NEEDS: LaneNeeds = {
 	install: true,
 	browser: false,
 	java: false,
-	python: false,
 	docker: false,
 	github_token: false,
 	tools_all: false,
@@ -159,7 +156,6 @@ function parseNeeds(raw: RawNeeds | null | undefined): LaneNeeds {
 		install: flag("install"),
 		browser: flag("browser"),
 		java: flag("java"),
-		python: flag("python"),
 		docker: flag("docker"),
 		github_token: flag("github_token"),
 		tools_all: flag("tools_all"),
@@ -342,7 +338,6 @@ function jobTools(runs: readonly LaneRun[]): string {
 	if (runs.some(({ lane }) => lane.needs.tools_all)) return "all";
 	const tools = new Set<string>();
 	for (const { lane } of runs) {
-		if (lane.needs.python) tools.add("python");
 		for (const tool of lane.needs.tools ?? []) tools.add(tool);
 	}
 	return [...tools].sort().join(" ");
@@ -362,7 +357,6 @@ function toBucket(
 		install: any("install"),
 		browser: any("browser"),
 		java: any("java"),
-		python: any("python"),
 		docker: any("docker"),
 		tools_all: any("tools_all"),
 		tools: jobTools(runs),

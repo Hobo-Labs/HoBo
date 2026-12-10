@@ -1,4 +1,3 @@
-import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { WorkflowFailure } from "../../src/errors.js";
 import { replayRun } from "../../src/replay/replayer.js";
@@ -25,37 +24,33 @@ function storeWithInterruptedCompletion() {
 
 describe("workflow command history", () => {
 	it("refuses replay that leaves completed steps unused", async () => {
-		await fc.assert(
-			fc.asyncProperty(fc.integer({ min: 2, max: 6 }), async (count) => {
-				const engine = createWorkflowEngine();
-				const original = defineWorkflow({
-					name: "steps",
-					async run(ctx) {
-						for (let i = 0; i < count; i++)
-							await ctx.step(`step-${i}`, () => i);
-						return "done";
-					},
-				});
-				const shorter = defineWorkflow({
-					name: "steps",
-					async run(ctx) {
-						for (let i = 0; i < count - 1; i++)
-							await ctx.step(`step-${i}`, () => i);
-						return "done";
-					},
-				});
-				const run = await engine.start(original, null);
-				await expect(
-					replayRun(
-						engine.store,
-						run.runId,
-						engine.toReplayDefinition(shorter),
-						null,
-					),
-				).rejects.toThrow(/unconsumed.*StepCompleted/);
-			}),
-			{ seed: 614459, numRuns: 100 },
-		);
+		for (const count of [2, 3, 4, 5, 6]) {
+			const engine = createWorkflowEngine();
+			const original = defineWorkflow({
+				name: "steps",
+				async run(ctx) {
+					for (let i = 0; i < count; i++) await ctx.step(`step-${i}`, () => i);
+					return "done";
+				},
+			});
+			const shorter = defineWorkflow({
+				name: "steps",
+				async run(ctx) {
+					for (let i = 0; i < count - 1; i++)
+						await ctx.step(`step-${i}`, () => i);
+					return "done";
+				},
+			});
+			const run = await engine.start(original, null);
+			await expect(
+				replayRun(
+					engine.store,
+					run.runId,
+					engine.toReplayDefinition(shorter),
+					null,
+				),
+			).rejects.toThrow(/unconsumed.*StepCompleted/);
+		}
 	});
 
 	it("refuses to finish a resumed workflow with recorded steps left over", async () => {
