@@ -78,22 +78,22 @@ import (
 	// A placement cannot ask for `unavailable`; that is an outcome, not a
 	// request. The pairing below is the one that matters:
 	_class_matches_port: true & (
-		(port == "compute" && resource_class == "browser-wasm:guest") ||
+				(port == "compute" && resource_class == "browser-wasm:guest") ||
 		(port == "kv" && resource_class == "browser-wasm:kv") ||
 		(port == "queue" && resource_class == "browser-wasm:queue"))
 }
 
 #BrowserWasmGuestManifest: {
-	schema_version:     "hobo.browser-wasm.guest-manifest/v1"
-	guest_id:           #Dns1123Label
-	port:               #BrowserWasmPort
-	resource_class:     #BrowserWasmResourceClass
-	world:              #WitId
-	component_path:     #SameOriginPath & =~"\\.wasm$"
-	content_digest:     #ContentDigest
+	schema_version: "hobo.browser-wasm.guest-manifest/v1"
+	guest_id:       #Dns1123Label
+	port:           #BrowserWasmPort
+	resource_class: #BrowserWasmResourceClass
+	world:          #WitId
+	component_path: #SameOriginPath & =~"\\.wasm$"
+	content_digest: #ContentDigest
 	// 8 bytes is the component-model preamble; 64 MiB is more than a browser
 	// should be asked to compile on a page load.
-	byte_length:        uint64 & >=8 & <=67108864
+	byte_length: uint64 & >=8 & <=67108864
 	imports: [...#WitId]
 	exports: [...#WitId] & list.MinItems(1)
 	persistence:        #BrowserWasmPersistenceMode
@@ -142,15 +142,15 @@ import (
 }
 
 #BrowserWasmProvisionReceipt: {
-	schema_version: "hobo.provider-browser-wasm.receipt/v1"
-	provider_id:    "browser-wasm"
-	placement:      #BrowserWasmPlacementRequest
-	host:           #BrowserWasmHostCapabilities
-	manifest:       #BrowserWasmGuestManifest
-	artifact:       #BrowserWasmComponentArtifact
-	handle:         #BrowserWasmGuestHandle
+	schema_version:        "hobo.provider-browser-wasm.receipt/v1"
+	provider_id:           "browser-wasm"
+	placement:             #BrowserWasmPlacementRequest
+	host:                  #BrowserWasmHostCapabilities
+	manifest:              #BrowserWasmGuestManifest
+	artifact:              #BrowserWasmComponentArtifact
+	handle:                #BrowserWasmGuestHandle
 	effective_persistence: #BrowserWasmPersistenceMode
-	guest_url:      #HttpsOrigin
+	guest_url:             #HttpsOrigin
 
 	// The bundle that was fetched has to be the guest that was asked for, and
 	// the bytes have to be the bundle the manifest described.
@@ -172,8 +172,8 @@ import (
 	// a worker AND a partition. Downgrade is allowed; silently claiming the
 	// upgrade is not.
 	if effective_persistence == "opfs-sahpool" {
-		host: persistence: "opfs-sahpool"
-		handle: worker_name: =~"^[a-z0-9][a-z0-9-]{2,63}$"
+		host: persistence:    "opfs-sahpool"
+		handle: worker_name:  =~"^[a-z0-9][a-z0-9-]{2,63}$"
 		handle: partition_id: =~"^[a-z0-9][a-z0-9-]{2,63}$"
 	}
 	if effective_persistence != "opfs-sahpool" {
@@ -201,6 +201,7 @@ import (
 		partition_dropped: false
 		retained_reason:   =~"^[a-z][a-z0-9-]{2,63}$"
 	}
+
 	// An orphan is what a closed tab leaves; by definition nobody ran cleanup.
 	if state == "orphaned" {
 		worker_terminated: false

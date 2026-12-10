@@ -50,6 +50,9 @@ For EffectTS and Alchemy v2 work, [`tsconfig.base.json`](../../tsconfig.base.jso
 
 Run `bash scripts/agent/setup-tools.sh --help` to inspect the zero-key setup path. The optional gbrain MCP launcher refuses to start without a configured embedding provider and reports how to configure local Ollama.
 
+The full workspace install provides the pinned Effect diagnostic binary in
+`tools/effect-tsgo`. Run `pnpm run typecheck:effect` from the repository root.
+
 OptimizeXP native captures persist the replay command's exit code, mark nonzero runs degraded, and promote only media created or changed by that command; a stale or generated image/video alone is not successful evidence.
 
 The mirrored subsystem verification skills pair implementation tests with TLA+
@@ -80,10 +83,25 @@ CLI output is bounded to 8 MiB per stream; truncated or interrupted captures are
 
 The [default dev container](../../.devcontainer/devcontainer.json) installs **mise** (pinned Node, pnpm, cue, gitleaks, turbo from [`../../mise.toml`](../../mise.toml)) on a **digest-pinned** Node 24 Bookworm base (see
 [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile)), plus GitHub CLI, Docker in Docker, native Actions runner dependencies and pinned act. Personal dotfiles install via [`../../scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) (see [`dev-env/mise.md`](mise.md)).
+
 The local CI runner controller and its `HOBO_CI_LOCAL_*` settings are gone. To
 run CI work on a development machine, enroll it as a `PERSONAL` fleet device
 and run `hobo fleet run` (the [fleet quick start](../runbooks/fleet/quick-start.md)); only HoBo's reserved JIT runners use
 `hobo`.
+
+## Cursor Cloud T3 Code bootstrap
+
+HoBo cloud agents must do implementation work through **T3 Code** (grok-build and related providers). If bot babysit bootstrap fails while the bot store is mounted, stop and fix vendor/auth — do not code through another harness.
+
+[`.cursor/install.sh`](../../.cursor/install.sh) treats `/cursor/stores/bot/t3-babysit` as mounted only when that path is a directory (`cursor_bot_store_mounted`). Two contexts:
+
+**Image build / install (store not mounted).** Cursor Cloud builds [`.cursor/Dockerfile`](../../.cursor/Dockerfile) before the agent store is attached, then runs `install`. The bot store is absent, so a missing `bootstrap.sh` is not a failure. The script logs that it is on the image-build path and skips t3-babysit bootstrap. It installs the T3 **runtime** from the prefetched tarball at `~/vendor-cache/v0.1.15/` (`t3-0.1.15-linux-x64.tar.gz` on x86_64, `t3-0.1.15-linux-arm64.tar.gz` on aarch64), checks sha256 against the Dockerfile pins (x64 `ea80913cdfb6c823614cac110dc86b32dc7a9fb3369cedacea029ef08414e7a4`, arm64 `e7dc5bb8d5fd0059fbca314810fd12e5e42b65f4222514059e6cd1b8c4670015`), and seeds `~/.t3/runtime/versions/0.1.15` (`.install-complete` plus a working `t3` binary, same layout as the bot `seed_t3_runtime_from_vendor`). The npm package `t3@0.1.15` is installed to `~/.local` when the vendor `t3-0.1.15.tgz` is not in the image, so `t3` 0.1.15 is on `PATH`. A missing tarball, sha256 mismatch, seed failure, or CLI install failure exits non-zero. Skipping bootstrap itself does not. No health-check runs here: auth and the babysit scripts live on the store mount.
+
+**Agent runtime (store mounted).** The directory exists, so install fails closed. `bootstrap.sh` must be present and executable; otherwise install exits 1. After mise, dependency, and sjq steps, `bootstrap.sh --install-only` must succeed. That path installs the pinned T3 CLI/runtime from the bot vendor cache (`vendor/t3-0.1.15.tgz` plus the host-arch runtime under `~/vendor-cache/v0.1.15/`, verified against `/cursor/stores/bot/t3-babysit/vendor/MANIFEST.json`), seeds Grok/Muse/OpenCode auth when configured, and runs `health-check.sh` (runtime layout, grok-build auth, and a trivial grok thread round-trip). A bootstrap failure exits 1. The babysit daemon is not started.
+
+The Dockerfile prefetches the verified runtime tarball for Docker `TARGETARCH` (`amd64` or `arm64`) into the image layer and fails the build on any other architecture, because the agent store mount cannot hold the full release artifact.
+
+Run `node --experimental-strip-types --test scripts/test/cursor-bootstrap.test.ts` to check both supported image architectures, missing or corrupt archives, and mounted-store bootstrap failures. The test uses temporary fixtures and does not require a real bot store.
 
 ## Completion review
 
@@ -93,8 +111,9 @@ essential work remains and a safe, authorized next step is available. It also
 preserves explicit stops and scope changes, real approval and safety boundaries,
 and honest reports of actual blockers.
 
-[`scripts/agent/completion_hook.py`](../../scripts/agent/completion_hook.py)
-reviews completed responses in Claude Code, Codex, Cursor, and Copilot. During
+[`scripts/agent/completion-hook.mts`](../../scripts/agent/completion-hook.mts)
+reviews completed responses in Claude Code, Codex, Cursor, and Copilot. It runs
+on Node's TypeScript type stripping, so the hooks need no Python. During
 that review, an agent that identifies a safe, authorized next action records it
 as ready before acting. A stop with that record still present requests another
 continuation. The agent clears the record once no such action remains, the user
@@ -141,8 +160,8 @@ incorrectly. The review asks the agent to act on evidence and never to clear the
 record merely to end a turn. The hook does not call a model or use the network.
 It adds a continuation to reviewed responses, including simple answers.
 
-The script uses the Python standard library and requires Python 3.8 or later.
-The configured Unix hooks use `python3`; Copilot on Windows uses `python`.
+Every configured hook, including Copilot's on Windows, runs the script with
+`node --experimental-strip-types`.
 Other harnesses can pass compatible prompt and stop events as JSON on standard
 input and use the returned `decision` and `reason`, or adapt Cursor's
 `followup_message` format. A compatible harness needs a reliable continuation
@@ -186,6 +205,18 @@ wired the same way in Claude Code, Codex, Cursor, Gemini and Copilot, also appli
   also intersects staged diffs across merge parents (`scripts/lib/staged-merge-files.mts`)
   so merging `origin/main` checks only conflict-resolved or merge-introduced files
   instead of unrelated upstream commits.
+- It refuses running the toolchains HoBo replaced: TypeScript through `tsx`
+  (`tsx <file>`, `npx`/`pnpm exec`/`pnpm dlx`/`mise exec` `tsx`, and `node`
+  with `--import`, `--loader` or `-r` `tsx`, including through
+  `NODE_OPTIONS`), and Cloudflare through `wrangler`. The refusal names the
+  replacement: `node --experimental-strip-types` to run TypeScript, tsrs to
+  type-check it, and Cloudflare's `cf` CLI. Package scripts that still start
+  `tsx` internally are not refused; heredoc bodies and search commands that
+  only mention the names are not refused either. Commands split into
+  statements at `;`, `|`, `&` and newlines outside quotes only, so a quoted
+  pattern such as `grep -E 'jsx|tsx'` stays one statement. The broad-test-sweep
+  refusal recommends the same native strip-types invocation, so no refusal
+  message names a refused command as its remedy.
 
 [`scripts/test/agent-session-policy.test.ts`](../../scripts/test/agent-session-policy.test.ts)
 and [`scripts/test/staged-merge-files.test.ts`](../../scripts/test/staged-merge-files.test.ts)
@@ -214,6 +245,21 @@ The fail-fast check is `pnpm run architecture:guard` (`architecture:guard:staged
 The full compatibility gate is `pnpm run validate:final`, which runs standards and the same `test:unit` graph as `check:all`. [`../../scripts/dev/run-unit-tests.ts`](../../scripts/dev/run-unit-tests.ts) asks turbo for exactly the root `test/` Vitest set: four root shards selected by stable path hash. It does not run production `packages/**` suites (Workspace tests owns them) or `scripts/test/` (`test:scripts` owns them). Every shard uses [`../../scripts/dev/run-tests.ts`](../../scripts/dev/run-tests.ts) with the canonical root settings, and a shared turbo dependency supplies the builds the root tests import. The runner identifies `node:test` imports from parsed source, so quoted fixtures do not change which test runner executes a file. The coverage guard requires exact set equality, rejecting missing, extra, and duplicate files. It reads turbo's `--dry=json` plan of those tasks with a 512 MiB buffer, since the plan exceeds 120 MiB on the full workspace. Turbo parallelism follows `HOBO_TURBO_CONCURRENCY` (default `100%`); root runners honor `HOBO_TEST_MAX_WORKERS`, then `HOBO_RELEVANT_CHECK_CONCURRENCY` (default `4`). Package-scoped runs stay on `pnpm exec turbo run test --filter=./<workspace>`.
 
 Agent edit loops should not use Node test suites for discovery or broad diagnostics. Use `pnpm run search <text>` for exact indexed search, `pnpm run search:structure --filter <rule>` or `pnpm exec ast-grep run -p <pattern> -l ts` for AST search, then the narrowest compatible test command: `pnpm run test:smoke <file>` when Bun can run it, `pnpm run test:file <file>` or `pnpm run test:name <name> <file>` for normal local feedback, `HOBO_CHECK_BASE=origin/main pnpm run test:changed` for changed-scope validation, and `pnpm run validate:final` only after implementation is complete. `scripts/dev/run-tests.ts` refuses broad agent edit-loop categories when `CI_AGENT`, `CODEX`, `CLAUDECODE`, or `CURSOR_AGENT` is set unless `--final` is passed, and `scripts/dev/run-relevant-checks.ts` refuses broad root unit/contract scripts unless the caller explicitly passes `--final` or `--all`. Root `pnpm run lint:code` formats **`scripts/` and `test/` only** (Biome); keep those trees format-clean when editing automation.
+
+Tests run on Vitest 5. Vitest 5 does not look for a config in parent directories, so each package with no `vitest.config.ts` of its own passes the root config in its `test` script (`vitest run --config ../../../vitest.config.ts`). A test process must load one copy of `vitest`, because Vitest 5 keeps its runner and `expect` state inside that package. The root `pnpm.overrides` for `@types/node` and `yaml`, and a single esbuild line, keep pnpm from creating a separate copy per peer combination. After a dependency change, `grep -cE "^  vitest@5\.1\.2\(" pnpm-lock.yaml` should still print 1. A package that arrives from main with a Vitest 4 range, as `@hobo/data-wasm-sqlite` did, moves to `^5.1.2` in the merge, so no `vitest@4` entry stays in the lockfile. The CLI SDK release bundle (`scripts/release/bundle-cli-sdk.mts`) checks its direct dependencies against fixed ranges, esbuild and `@types/node` included, so a change to either updates that list too. Stryker's Vitest runner must be 10.1.1 or later under Vitest 5: 10.0.0 ran each mutant with no tests and reported it as survived. The cd mutation lane (`pnpm run test:mutation:cd`, settings in `test/mutation/stryker.cd.json`) runs in place, because in Stryker's sandbox the `@hobo/*` packages resolve to the original checkout while relative imports resolve to the sandbox copy, and the placement determinism test then fails the dry run. `disableTypeChecks` is off so only the mutated files change, static mutants are skipped, and results are kept in `reports/mutation/cd-incremental.json`, so a rerun tests only mutants whose code or tests changed. Its Vitest config leaves out the CUE agreement tests and the resolver-component conformance, pact and wit-and-build files: a run without bail showed that every mutant they kill is also killed by a unit test. The lane keeps each Vitest worker and the modules it loaded between mutants instead of starting a new worker for every mutant. Two pnpm patches (`patches/`, which every sparse CI and release checkout includes, since `pnpm install` reads them) make that work: Vitest keeps an idle `isolate: false` worker when `HOBO_VITEST_KEEP_IDLE_WORKERS=1`, and Stryker's Vitest runner passes each mutant's test filter on the run instead of on the worker's config, and stops a mutant's run at its first failing test inside the worker, because Vitest's own bail cancels the run and waits for the worker to exit. A mutant then costs its tests' time, not a worker start: the whole lane went from 400 s to 120 s on four CPUs with the same results. `HOBO_MUTATION_SHARD=1`, `2` or `3` runs a third of the lane in under a minute on four CPUs, with its own incremental file; two shards must not run at the same time in one checkout, because the lane edits files in place. `HOBO_MUTATION_TYPECHECK=1` adds a type checker over `test/mutation/tsconfig.cd.json`, which rejects a mutant that does not compile before any test runs, so a value typed as a literal union, such as an `EventStoreErrorCode` instead of a `string`, removes its mutants from the lane rather than leaving them to survive. The checker is `test/mutation/tsrs-checker.mts`, a Stryker checker plugin that type-checks up to 64 mutants in one `tsrs` run: it copies the program's sources, before Stryker instruments them in place, to `.stryker-tmp/tsrs-<pid>/` with each package's `package.json` and a link to its `node_modules`, writes each mutant into its own copy of the mutated file and of every file that imports it, and maps each error back to its mutant by file name. Nothing is written beside the real sources, so a checker that Stryker kills cannot leave files a build picks up; the next run deletes mirrors whose process is gone. On all three shards it rejects exactly the mutants Stryker's TypeScript checker rejects, and a shard with it takes 33 to 38 s on four CPUs, against 137 to 202 s with Stryker's checker and about the same as with no checker; `HOBO_MUTATION_TYPECHECK=typescript` still selects Stryker's checker for comparison. The CI lane still runs the checker only daily, because removing type-invalid mutants lowers shard 2's score below the lane's break threshold of 60. Later runs reuse the checker's results for unchanged code through the incremental file. In CI, the advisory `cd-mutation` lane (`scripts/ci/lanes/cd-mutation.*`) runs its three shards one after another in a lane bucket on pull requests that change the lane's modules, tests or config, and daily on main with the checker. A Stryker failure prints a warning and the lane still passes, so it is not part of the PR impact gate.
+
+`pnpm run lint:test-deps` (`scripts/checks/test-workspace-deps.mts`) reports a test that imports a workspace package its own package does not declare. It reads the tracked files with `git ls-files`, including those in checked-out submodules. Its git calls drop the repository-locating `GIT_*` variables that git exports to hooks, so a pre-commit run lists each submodule's own index, not the superproject's.
+
+Script tests pass every input a function would otherwise default from the environment, such as a GitHub token. CI runners and cloud sessions set `GITHUB_TOKEN`, so a test that relies on it being unset passes only on some machines.
+
+`pnpm run test:changed` selects test files from the working tree's changes (or `--staged`, or `--base=<ref>` / `HOBO_CHECK_BASE`). [`scripts/dev/test-selection.mts`](../../scripts/dev/test-selection.mts) plans the run and the [Sovra](https://www.npmjs.com/package/sovra) import graph answers which tests a change reaches. A `src/` edit is also traced through its `dist/` counterpart, so dependent packages that import the built output are selected too. Each package runs only its selected files, with its own `test` script's flags and exclusions. A package runs whole in these cases:
+
+- one of its non-code inputs changes: manifest, Vitest config, a file its Vitest config imports, test setup or data files;
+- a file in it is deleted;
+- its `test` script is not a plain `vitest run`;
+- it has a `posttest` script, or a `pretest` script other than ensure-built, because a subset run would skip them.
+
+A test whose own imports Sovra cannot resolve (a dynamic template-literal `import()`, or a module that is not installed) runs whenever its package changes. A root or document change selects the root tests (`scripts/`, `test/`) that name the file: by its path for a document inside a package, by its file name otherwise. Repository-wide inputs (lockfile, root configs, `test/setup/`) affect every workspace. They run `turbo run test --affected` only when `HOBO_ALLOW_BROAD_TESTS=1` or `CI` is set; otherwise only the changed workspaces' suites run. A platform without a Sovra binding falls back the same way. `--explain` prints the plan without running it and `--json` prints it as JSON. `pnpm run agent:check` uses the same selection for workspace tests, and runs it when a workspace's source, tests, manifest, `tsconfig`, or `vitest.config.ts` / `vite.config.ts` changes. `pnpm run test:watch` starts one `vitest watch` per selected package, plus `turbo watch build` for the packages whose `dist/` the selection crosses, so later edits rerun through Vitest's own module graph.
 
 ## The tools
 
@@ -580,7 +626,9 @@ The **optimizexp** skill reviews actual UX, DX, and AX behavior, implements impr
 
 The **skill-creator-plus** initializer requires a complete description and
 instructions. It creates only the requested `SKILL.md`, without placeholder
-scripts or unfinished reference files.
+scripts or unfinished reference files. Its initializer and validator are
+TypeScript scripts that Node runs directly (`init-skill.mts`,
+`quick-validate.mts`), so creating or checking a skill needs no Python.
 
 Repo-local skills keep Codex-valid `SKILL.md` frontmatter. `pnpm run docs:okf` validates the docs and the `repo` reference bundles.
 
@@ -592,6 +640,7 @@ Start with the common layer, then add one supported agent shim only when you nee
 bash scripts/agent/setup-tools.sh --help                 # flags only (no install)
 bash scripts/agent/setup-tools.sh --common-only --no-gbrain
 pnpm run doctor                                          # Node/pnpm + agent-tooling (AUTH/MCP/setup/PATH)
+pnpm run tools:doctor                                    # pnpm doctor, biome migrate and cue fmt drift (also part of check:all)
 # doctor: missing gbrain is a zero-key warn with pasteable --no-gbrain remediation (see AUTH.md)
 # later, choose one supported client:
 bash scripts/agent/setup-tools.sh --agent claude-code --no-gbrain
@@ -669,7 +718,7 @@ Use `pnpm run check:changed:build -- --base=<ref>` only when you intentionally n
 `standards:check` accepts `--base=<ref>` and falls back to `HEAD~1` when that ref is unavailable in a sandbox checkout without remotes; normal clones should still pass `origin/main` or the PR base.
 
 - `node --experimental-strip-types scripts/dev/run-script.mts check:relevant:staged` (or `pnpm run check:relevant:staged`) before commit; this is the hook path and should stay fast.
-- `pnpm run agent:check` after committing a focused fix; it compares the latest commit with `HEAD~1`.
+- `pnpm run agent:check` after committing a focused fix; it compares the latest commit with `HEAD~1`. A planned step that cannot start, such as a `pnpm exec turbo` step with turbo not installed, fails with its reason rather than a stack trace.
 - `pnpm run check:relevant -- --base=origin/main` when intentionally validating the whole branch against the PR base.
 - `pnpm run test:fast` for root test-runner smoke checks; it is root-only, quiet, and writes no runner log artifacts.
 - `pnpm run test:unit:quiet` when the full unit lane is needed without heartbeat/pass spam or runner log artifacts.
@@ -688,6 +737,22 @@ When merging `origin/main` into an active branch, recently merged
 workspaces may require fresh `pnpm-lock.yaml` importer entries. Keep those
 lockfile updates with the merge repair and rerun the normal relevant check path
 instead of treating them as unrelated churn.
+A text merge can also leave an importer naming a snapshot the other side
+removed (for example a `vitest@…(tsx@<old>)` peer string after a tsx bump), and
+`pnpm install --lockfile-only` does not notice it; `pnpm install
+--frozen-lockfile` reports `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`. Point the
+importer at the snapshot the workspace resolves, or run
+`pnpm install --lockfile-only --fix-lockfile`, and confirm with a frozen install.
+After dependency bumps, run `pnpm dedupe` so transitive packages that several
+ranges can share collapse onto one version; a plain install keeps whatever
+older versions the lockfile already holds.
+Check what a dedupe moves before keeping it: a dependency can change generated
+output across minor versions. For example, zod 4.6 emits the provider union under
+`$defs.Provider`, while zod 4.4 emitted it at the root. Regenerate and verify
+`@hobo/ci-gh-actions`' shipped provider schema when its zod version changes.
+A dedupe cannot merge versions a dependent pins exactly. Root `pnpm.overrides`
+entries such as `vercel>esbuild` move those pins onto a version already in the
+tree, reducing the number of native esbuild binaries in an install.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 
@@ -698,15 +763,13 @@ Research pass, 2026-06-29: Bun has the fastest headline installer and is worth r
 Chosen stack:
 
 - Package manager: `pnpm@10.33.4` via `packageManager` and `pnpm-lock.yaml`.
-- Task runner/cache: `turbo@2.8.6` via `pnpm exec turbo`. The pin stays below
-  `2.10.x` until the Windows platform package no longer imports an unshipped
-  `ghostty-vt.dll`; local and pre-commit gates must run without hidden machine
-  DLLs.
+- Task runner/cache: `turbo@2.11.10` via `pnpm exec turbo`, pinned in both
+  `package.json` and `mise.toml`.
 - Runtime for checks: Node >=24, matching `package.json` engines.
 - Bundler/dev server: none by default; add Vite only for runnable browser apps, not for docs/proof packages where it would add startup and dependency cost without serving a hot-reload UI.
 - Bun: not default. Use only for isolated proof packages that deliberately target Bun APIs or can prove Node-compatibility parity and faster measured gates.
 
-pnpm v11 build-script security is configured in `pnpm-workspace.yaml`: only `esbuild` and `protobufjs` may run install-time build scripts. Workspace packages pin the same `esbuild` version as `tsx` (0.28.1), so installs and the bundled `hobo-cli` image carry one esbuild tree; a package that bumps it should bump them all, including the `esbuild` entries the CLI SDK bundle expects in `scripts/release/bundle-cli-sdk.mts`. The recent `turbo` and `@typescript/native-preview` platform packages are listed in `minimumReleaseAgeExclude` so the repo can intentionally use current toolchain binaries while retaining pnpm's supply-chain policy checks for the rest of the graph.
+Build-script security is configured through `allowBuilds` in `pnpm-workspace.yaml`: only `@ast-grep/cli`, `@bufbuild/buf`, `esbuild` and `protobufjs` may run install-time build scripts. Workspace packages pin the same `esbuild` version as `tsx` (0.28.1), so installs and the bundled `hobo-cli` image carry one esbuild tree; a package that bumps it should bump them all, including the `esbuild` entries the CLI SDK bundle expects in `scripts/release/bundle-cli-sdk.mts`.
 
 ### Isolated test temp/log directories
 

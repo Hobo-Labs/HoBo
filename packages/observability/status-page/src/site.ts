@@ -11,9 +11,21 @@ export interface StatusSitePage {
 	readonly slug?: string;
 }
 
+declare const statusSiteSlug: unique symbol;
+export type StatusSiteSlug = string & { readonly [statusSiteSlug]: true };
+
+declare const statusSitePlan: unique symbol;
+export interface StatusSitePlan {
+	readonly [statusSitePlan]: true;
+	readonly entries: readonly {
+		readonly slug: StatusSiteSlug;
+		readonly model: StatusPageModel;
+	}[];
+}
+
 export interface WriteStatusSiteOptions {
 	readonly rootDir: string;
-	readonly pages: readonly StatusSitePage[];
+	readonly plan: StatusSitePlan;
 	readonly baseUrl?: string;
 }
 
@@ -26,14 +38,29 @@ export interface WrittenStatusPage {
 
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9._-]*$/;
 
-function slugFor(page: StatusSitePage): string {
+function slugFor(page: StatusSitePage): StatusSiteSlug {
 	const slug = page.slug ?? `${page.model.scope.kind}-${page.model.scope.id}`;
 	if (!SLUG_PATTERN.test(slug) || slug.includes("..")) {
 		throw new TypeError(
 			`status site slug must match ${SLUG_PATTERN} (got "${slug}")`,
 		);
 	}
-	return slug;
+	return slug as StatusSiteSlug;
+}
+
+export function planStatusSite(
+	pages: readonly StatusSitePage[],
+): StatusSitePlan {
+	const slugs = new Set<string>();
+	const entries = pages.map((page) => {
+		const slug = slugFor(page);
+		if (slugs.has(slug)) {
+			throw new TypeError(`duplicate status site slug "${slug}"`);
+		}
+		slugs.add(slug);
+		return Object.freeze({ slug, model: page.model });
+	});
+	return Object.freeze({ entries: Object.freeze(entries) }) as StatusSitePlan;
 }
 
 function assertInside(rootDir: string, target: string): void {
@@ -88,40 +115,31 @@ function renderDirectoryHtml(
 export function writeStatusSite(
 	options: WriteStatusSiteOptions,
 ): readonly WrittenStatusPage[] {
-	const slugs = new Set<string>();
-	const prepared = options.pages.map((page) => {
-		const slug = slugFor(page);
-		if (slugs.has(slug)) {
-			throw new TypeError(`duplicate status site slug "${slug}"`);
-		}
-		slugs.add(slug);
-		return { page, slug };
-	});
 	const written: WrittenStatusPage[] = [];
 	const directory: { slug: string; model: StatusPageModel }[] = [];
 	mkdirSync(options.rootDir, { recursive: true });
-	for (const { page, slug } of prepared) {
+	for (const { model, slug } of options.plan.entries) {
 		const pageDir = join(options.rootDir, slug);
 		const apiDir = join(pageDir, "api", "v2");
 		assertInside(options.rootDir, apiDir);
 		mkdirSync(apiDir, { recursive: true });
 		const pageUrl =
 			options.baseUrl !== undefined ? `${options.baseUrl}/${slug}/` : "";
-		const html = renderStatusPageHtml(page.model);
+		const html = renderStatusPageHtml(model);
 		const htmlPath = join(pageDir, "index.html");
 		writeFileSync(htmlPath, html, "utf8");
 		const summaryPath = join(apiDir, "summary.json");
 		writeFileSync(
 			summaryPath,
-			`${JSON.stringify(toStatuspageSummary(page.model, { pageUrl }), null, 2)}\n`,
+			`${JSON.stringify(toStatuspageSummary(model, { pageUrl }), null, 2)}\n`,
 			"utf8",
 		);
 		writeFileSync(
 			join(apiDir, "status.json"),
-			`${JSON.stringify(toStatuspageStatus(page.model, { pageUrl }), null, 2)}\n`,
+			`${JSON.stringify(toStatuspageStatus(model, { pageUrl }), null, 2)}\n`,
 			"utf8",
 		);
-		directory.push({ slug, model: page.model });
+		directory.push({ slug, model });
 		written.push(
 			Object.freeze({
 				slug,

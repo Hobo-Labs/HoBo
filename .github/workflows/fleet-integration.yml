@@ -21,9 +21,6 @@ jobs:
   relay-fleet-verify:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   fleet-verify:
     name: Fleet outcomes (fleet:verify)
@@ -111,9 +108,6 @@ jobs:
   relay-fleet-integration-tests:
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
 
   fleet-integration-tests:
     name: Fleet integration tests

@@ -28,9 +28,11 @@ import {
 	createRegistryFromProviders,
 	definitionsFor,
 	foldRegistryStream,
+	matchResource,
 	parseRegisteredDefinitions,
 	type RegistrableProvider,
 	registerProviderFact,
+	resourceDefinitionRevisionFacts,
 } from "../src/index.js";
 
 /** A minimal provider whose manifest and capabilities can be varied per test. */
@@ -79,6 +81,24 @@ function provider(
 }
 
 describe("definitionsFor", () => {
+	test.each([
+		"unknown",
+		" UNKNOWN ",
+		"\tUnKnOwN\n",
+		"x".repeat(129),
+	])("records unavailable unit %j as unknown", (unit) => {
+		for (const price of [
+			{ marginalPrice: "1" },
+			{ marginalPrice: "0", pricingStatus: "verified-zero" },
+		]) {
+			const cost = definitionsFor(
+				provider({
+					costFacts: [{ port: "database", sku: "db", unit, ...price }],
+				}),
+			)[0]?.cost;
+			expect(cost?.pricingStatus).toBe("unknown");
+		}
+	});
 	test("it produces one definition per capability, id-scoped to the provider", () => {
 		const defs = definitionsFor(provider({ ports: ["database", "queue"] }));
 		expect(defs.map((d) => d.id)).toEqual(["acme:database", "acme:queue"]);
@@ -746,6 +766,62 @@ describe("the event-backed registry", () => {
 		type: CLOUD_EVENTS.ProviderApproved,
 		data: { providerId: "installed-a" },
 	};
+
+	test("definition revisions replay once and reject stale predecessors", async () => {
+		const initial = registerProviderFact(provider());
+		const added = resourceDefinitionRevisionFacts(initial, []).facts;
+		const approval = approveProviderFact("acme");
+		const previous = foldRegistryStream(added).installed.get("acme") ?? [];
+		const changed = registerProviderFact(
+			provider({
+				manifestCapabilities: [{ port: "database", features: ["sql"] }],
+			}),
+		);
+		const update = resourceDefinitionRevisionFacts(changed, previous).facts;
+		expect(added.map((fact) => fact.type)).toEqual([
+			CLOUD_EVENTS.ResourceDefinitionRegistered,
+		]);
+		expect(update.map((fact) => fact.type)).toEqual([
+			CLOUD_EVENTS.ResourceDefinitionUpdated,
+		]);
+		const before = registryOver([initial, approval]);
+		const after = registryOver([
+			initial,
+			approval,
+			...update,
+			...added,
+			...update,
+		]);
+		await before.refresh();
+		await after.refresh();
+		expect(before.catalogHash).not.toBe(after.catalogHash);
+		const match = matchResource(
+			{
+				name: "db",
+				port: "database",
+				require: ["sql"],
+				prefer: [],
+				negotiation: "require",
+				deps: [],
+				objective: "min-cost",
+			},
+			after,
+		);
+		expect(match.ok && match.decision.catalogContentHash).toBe(
+			after.catalogHash,
+		);
+
+		expect(after.definitions()[0]?.features).toEqual(["sql"]);
+		const current = after.definitions();
+		expect(resourceDefinitionRevisionFacts(changed, current)).toEqual({
+			facts: [],
+			incompatible: [],
+		});
+		expect(resourceDefinitionRevisionFacts(initial, current)).toEqual({
+			facts: [],
+			incompatible: ["acme:database"],
+		});
+	});
 
 	test("before a refresh it exposes only the base providers", () => {
 		// The stream read is async; the Planner's view is sync. Exposing stream

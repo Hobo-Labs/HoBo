@@ -1,4 +1,7 @@
-import { durableMessagingOperation } from "@hobo/core";
+import {
+	type DurableMessagingOutcome,
+	durableMessagingOperation,
+} from "@hobo/core";
 import {
 	DURABLE_MESSAGING_CONFORMANCE_CASES,
 	runDurableMessagingConformance,
@@ -10,6 +13,179 @@ import {
 	runRivetMessagingConformance,
 } from "./fixtures/durable-topic-conformance.js";
 import { createProcessBusConformanceHost } from "./fixtures/durable-topic-process-conformance.js";
+
+it("retains dead-letter capacity reservations across real actor process replacement", {
+	timeout: 120_000,
+}, async () => {
+	const restartedPids: number[] = [];
+	const host = await createProcessBusConformanceHost({
+		afterRestartReady: async (pid) => {
+			restartedPids.push(pid);
+		},
+	});
+	let serial = 0;
+	const next = () =>
+		durableMessagingOperation(10_000, String(++serial).padStart(16, "0"));
+	const committed = async <T>(
+		operation: Promise<DurableMessagingOutcome<T>>,
+	): Promise<T> => {
+		const result = await operation;
+		if (result.status !== "committed")
+			throw new Error(`unexpected result: ${result.status}`);
+		return result.value;
+	};
+	try {
+		const first = createRivetDurableTopicClient(await host.open("tenant-a"));
+		for (const topic of ["orders", "dlq", "spare"])
+			await committed(first.ensureTopic({ operation: next(), topic }));
+		for (const [topic, consumerGroup, deadLetterTopic] of [
+			["orders", "group", "dlq"],
+			["dlq", "reader", "spare"],
+		] as const)
+			await committed(
+				first.ensureSubscription({
+					operation: next(),
+					subscription: {
+						topic,
+						consumerGroup,
+						deadLetterTopic,
+						maxDeliveryAttempts: 1,
+						startAt: "earliest",
+					},
+				}),
+			);
+		const publish = (topic: string, id: string) =>
+			first.publish({
+				operation: next(),
+				topic,
+				message: {
+					id,
+					subject: "created",
+					payload: new Uint8Array([1]),
+					attributes: [],
+				},
+			});
+		await committed(publish("spare", "spare"));
+		for (let index = 0; index < 31; index++)
+			await committed(publish("orders", `m${index}`));
+		const overflow = {
+			operation: next(),
+			topic: "orders",
+			message: {
+				id: "overflow",
+				subject: "created",
+				payload: new Uint8Array([1]),
+				attributes: [],
+			},
+		};
+		expect(await first.publish(overflow)).toMatchObject({
+			status: "rejected",
+			code: "capacity-exceeded",
+		});
+		let leased = 0;
+		for (;;) {
+			const batch = await committed(
+				first.consume({
+					operation: next(),
+					topic: "orders",
+					consumerGroup: "group",
+					maxMessages: 4,
+					visibilityTimeoutMs: 100,
+				}),
+			);
+			leased += batch.length;
+			if (batch.length === 0) break;
+		}
+		expect(leased).toBe(31);
+		await committed(publish("spare", "spare-2"));
+		await host.controls.advanceMs(101);
+		await host.controls.restart();
+		expect(restartedPids).toHaveLength(1);
+		expect(() => first.limits).toThrow();
+		const reopened = createRivetDurableTopicClient(await host.open("tenant-a"));
+		expect(await reopened.publish(overflow)).toMatchObject({
+			status: "rejected",
+			code: "capacity-exceeded",
+		});
+		const transfer = {
+			operation: next(),
+			topic: "orders",
+			consumerGroup: "group",
+			maxMessages: 2,
+			visibilityTimeoutMs: 100,
+		};
+		expect(await reopened.consume(transfer)).toEqual({
+			status: "committed",
+			value: [],
+		});
+		expect(await reopened.consume(transfer)).toEqual({
+			status: "committed",
+			value: [],
+		});
+		expect(
+			await reopened.consume({
+				operation: next(),
+				topic: "dlq",
+				consumerGroup: "reader",
+				maxMessages: 1,
+				visibilityTimeoutMs: 100,
+			}),
+		).toMatchObject({ status: "rejected", code: "capacity-exceeded" });
+		expect(
+			await committed(
+				reopened.compact({
+					operation: next(),
+					topic: "orders",
+					throughSequence: 31,
+				}),
+			),
+		).toMatchObject({ removedMessages: 31 });
+		const [dead] = await committed(
+			reopened.consume({
+				operation: next(),
+				topic: "dlq",
+				consumerGroup: "reader",
+				maxMessages: 1,
+				visibilityTimeoutMs: 100,
+			}),
+		);
+		expect(dead?.deadLetter).toMatchObject({
+			originalMessageId: "m0",
+			originalSequence: 1,
+			cause: { kind: "lease-expired" },
+		});
+		if (!dead) throw new Error("dead letter was not delivered");
+		await committed(
+			reopened.ack({
+				operation: next(),
+				topic: "dlq",
+				consumerGroup: "reader",
+				messageId: dead.message.id,
+				sequence: dead.sequence,
+				leaseId: dead.leaseId,
+			}),
+		);
+		await committed(
+			reopened.compact({
+				operation: next(),
+				topic: "dlq",
+				throughSequence: dead.sequence,
+			}),
+		);
+		const [second] = await committed(
+			reopened.consume({
+				operation: next(),
+				topic: "dlq",
+				consumerGroup: "reader",
+				maxMessages: 1,
+				visibilityTimeoutMs: 100,
+			}),
+		);
+		expect(second?.deadLetter?.originalMessageId).toBe("m1");
+	} finally {
+		await host.controls.close();
+	}
+});
 
 it("runs generic bus cases across real SQLite actor process termination", {
 	timeout: 180_000,

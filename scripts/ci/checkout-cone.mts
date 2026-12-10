@@ -25,6 +25,7 @@ export const S0_DIRECTORY_CONES = [
 	"examples",
 	"external",
 	"packages",
+	"patches",
 	"scripts",
 	"test",
 	"tools",

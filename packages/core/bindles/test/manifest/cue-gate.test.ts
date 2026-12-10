@@ -13,7 +13,6 @@ import { describe, expect, it } from "vitest";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const packageRoot = join(testDir, "../..");
-const repoRoot = join(packageRoot, "../..");
 const cueDir = join(packageRoot, "data-models/cue");
 const cueSchemaFile = join(cueDir, "hobo_manifest.cue");
 const goldenDir = join(packageRoot, "test/fixtures/manifests/golden");
@@ -23,17 +22,6 @@ function resolveCueBinary(): string {
 	const configured = process.env.HOBO_CUE_BIN;
 	if (configured && existsSync(configured)) {
 		return configured;
-	}
-
-	const cached = join(
-		repoRoot,
-		".tools",
-		"cue",
-		"v0.14.0",
-		process.platform === "win32" ? "cue.exe" : "cue",
-	);
-	if (existsSync(cached)) {
-		return cached;
 	}
 
 	try {
@@ -46,7 +34,7 @@ function resolveCueBinary(): string {
 			.trim();
 	} catch {
 		throw new Error(
-			"CUE binary not found. Run root test:schema to populate .tools/cue/v0.14.0 or install cue v0.14.0 on PATH.",
+			"CUE binary not found. Run `mise install` to put cue v0.14.0 on PATH, or set HOBO_CUE_BIN.",
 		);
 	}
 }
