@@ -1,5 +1,5 @@
 import { CoreParseError } from "../errors.js";
-import type { JsonValue } from "../json.js";
+import { isJsonString, type JsonValue } from "../json.js";
 import {
 	deepFreeze,
 	nonNegativeInteger,
@@ -19,8 +19,42 @@ export const SCHEDULER_PORT_DESCRIPTOR: PortDescriptor = createPortDescriptor({
 	stability: "preview",
 });
 
+export type SchedulerDenialCode =
+	| "invalid-argument"
+	| "conflict"
+	| "unsupported"
+	| "unavailable";
+
+export type ScheduleOutcome =
+	| { readonly tag: "ok"; readonly val: CronSchedule }
+	| { readonly tag: "denied"; readonly val: SchedulerDenialCode }
+	| { readonly tag: "unknown"; readonly val: ScheduleId };
+
+export interface CronExpressionSpec {
+	readonly expression: string;
+}
+
+export interface CronExpressionSchedule {
+	readonly scheduleId: ScheduleId;
+	readonly expression: string;
+	readonly nextFireAt: CronSchedule["nextFireAt"];
+	readonly deduped: boolean;
+}
+
+export type CronExpressionOutcome =
+	| { readonly tag: "ok"; readonly val: CronExpressionSchedule }
+	| { readonly tag: "denied"; readonly val: SchedulerDenialCode }
+	| { readonly tag: "unknown"; readonly val: ScheduleId };
+
 export interface SchedulerPort {
-	every(scheduleId: ScheduleId, spec: IntervalCronSpec): CronSchedule;
+	every(
+		scheduleId: ScheduleId,
+		spec: IntervalCronSpec,
+	): Promise<ScheduleOutcome>;
+	cron?(
+		scheduleId: ScheduleId,
+		spec: CronExpressionSpec,
+	): Promise<CronExpressionOutcome>;
 }
 
 export class SchedulerParseError extends CoreParseError {
@@ -32,19 +66,6 @@ export class SchedulerParseError extends CoreParseError {
 	) {
 		super("HOBO_CORE_SCHEDULER_PARSE", path, expected, received, message);
 		this.name = "SchedulerParseError";
-	}
-}
-
-export class CronExpressionUnsupportedError extends Error {
-	readonly code = "SCHEDULER_CRON_UNSUPPORTED" as const;
-
-	constructor(expr: string) {
-		super(
-			`hobo:scheduler v1 is interval-only (IntervalCronSpec); cron expression ${JSON.stringify(
-				expr,
-			)} is unsupported — no cron-expression parser exists (D14 recorded decision)`,
-		);
-		this.name = "CronExpressionUnsupportedError";
 	}
 }
 
@@ -64,4 +85,20 @@ export function parseIntervalCronSpec(record: {
 				}
 			: undefined),
 	});
+}
+
+export function parseCronExpressionSpec(
+	expression: string,
+): CronExpressionSpec {
+	if (
+		!isJsonString(expression) ||
+		expression.length > 128 ||
+		!/^[\x21-\x7e]+(?: [\x21-\x7e]+){4}$/u.test(expression)
+	)
+		throw new SchedulerParseError(
+			"expression",
+			"a bounded five-field ASCII cron expression",
+			isJsonString(expression) ? expression : undefined,
+		);
+	return deepFreeze({ expression });
 }

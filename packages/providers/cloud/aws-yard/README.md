@@ -236,6 +236,21 @@ still valid. Authorization or capacity rejection means no dispatch for that
 attempt; `unknown` can mean SNS accepted the message, and retry can duplicate
 it. Automatic AWS retries are disabled. SNS acceptance does not guarantee
 subscriber delivery; subscribers and their permissions are host-managed.
+For an async component in an AWS HTTP application, use
+`awsHttpBindings(context).notifyWit("alerts")` to obtain a host scoped to the
+declared resource and request. The host is revoked when that request ends.
+Outside an HTTP binding, `createAwsNotificationWitHost` from
+`@hobo/yard-aws/notification-wit` binds the exact publisher to the shared
+notification interface. Supply bounded concurrency, a timeout, and a
+synchronous verifier for the captured topic grant and each attempt. Start the
+component with `instantiateNotificationAsync` from
+`@hobo/runtime-core/notification-wit-host`, authenticating its digest, imports
+and runtime binding. A standalone host must also verify the application's
+declared notification grant. `unknown` retains the attempt ID and capacity remains held
+until the provider call settles. The attempt ID is correlation data, not an SNS
+deduplication key; reconcile an unknown result before any retry. The bounded
+`NotificationWitHost` model checks these outcome and capacity rules under a
+truthful provider and host verifier, and includes a repeated-delivery witness.
 The official AWS Emulator also checks priced, denied-unpriced and authorized
 unpriced admission before creating the selected notification topic, and sends
 from an HTTP application through that admitted topic. Provisioning admission
@@ -302,7 +317,41 @@ The application must declare both topics and its permitted operations. The host
 verifies each subscription request, including its consumer group and dead-letter
 destination. All bus members use one table, and the HTTP source refuses members whose
 environment names different tables; pricing covers that table once.
-The bounded subscription model assumes the host's verification faithfully
+For an asynchronous Wasm component, use
+`awsHttpBindings(context).topicWit("events")` as its messaging host. Each host
+is scoped to the request and the application's declared members of the selected
+bus; calls for undeclared topics are denied. It checks the same publish and
+subscription grants as `topic(...)`, including subscription details before
+dispatch and disclosure. Provisioning and instance-wide administration remain
+host responsibilities. The host is revoked when the HTTP request finishes.
+Use `awsHttpBindings(context).topicsWit()` when a single component needs topics
+from multiple buses. It routes each declared topic to its own bus and applies
+that topic's grants; it does not permit subscriptions to use a dead-letter
+topic from a different bus. The combined host shares the application's topic
+lifecycle and is revoked at the end of the request.
+The bounded `AwsTopicComponentRouting` model checks two topics on distinct
+tables, including grant withdrawal, request closure, unknown outcomes, and a
+wrong-table mutation. It abstracts the table mapping and does not prove the
+provider implementation.
+Looking up an unbound name or looking up a host after the request throws. A
+retained host reports limits as unavailable; valid mutation requests return
+unknown, and valid event reads are rejected with `unavailable` after revocation.
+A priced infrastructure apply uses budget admission; an explicitly authorized
+unpriced apply bypasses the budget and records unbounded exposure. Individual
+topic calls are neither routed nor admitted against the budget; the supplied
+pricing scenario must include the expected table and request usage.
+An `unknown` operation outcome can include a committed journal mutation;
+reconcile it with the same operation ID and request before issuing a new ID.
+If an attempted component startup becomes unresolved, the application's shared
+topic lifecycle is fenced. Resolve any possibly running component before
+restarting the application to create a new lifecycle. An `unknown` result from
+an already-revoked scope alone does not fence other scopes.
+The bounded component-routing model checks topic selection, per-topic grants,
+member revalidation, and request closure; it abstracts the implementation and
+the provider's journal.
+The bounded subscription model covers captured consumer groups, subscription
+dead-letter destinations, all four subscriber operations, and authorization at
+dispatch and disclosure. It assumes the host's verification faithfully
 represents its policy; it does not prove provider or application code. The
 bounded shared bus binding model checks that a publisher binds only when its
 table, semantics, grant epochs, bus members and topic set all match. A complete supplied
@@ -490,6 +539,10 @@ the expected table storage, reads and writes; individual queue calls do not run
 budget admission or enforce the estimate. This is a DynamoDB queue, with no SQS
 integration or automatic dead-lettering. An AWS HTTP application can declare the queue as
 a dependency and access it with `awsHttpBindings(context).queue("jobs")`.
+For an asynchronous component, `awsHttpBindings(context).queueWit("jobs")`
+provides the request-scoped host for `instantiateBindleQueueAsync` from
+`@hobo/runtime-core/bindle-queue-component`. The host uses the same declared
+permissions and is revoked when the request ends.
 Compose `awsHttpBindleMappers` with `awsDynamoDurableQueueMappers` and configure
 `defineAwsHttpSource` to resolve the mapped table ARN to a queue constructed
 with `createAwsQueueAtomicStore` and `createAtomicDurableQueue`. The source

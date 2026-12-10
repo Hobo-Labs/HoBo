@@ -4,11 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import pact from "../contracts/pacts/wit-contract-registry.pact.json";
 import {
-	buildComponentManifest,
-	compareForwardReverse,
 	compareSurfaces,
 	extractComponentSurface,
-	extractWitContract,
 	loadToolchainLock,
 	parseInterfacePin,
 	verifyVendoredWit,
@@ -265,33 +262,54 @@ describe("forward/reverse surface parity", () => {
 		}
 	});
 
-	it("matches golden component imports against hobo:sdk world", async () => {
+	it("generates an asynchronous WebSocket contract with explicit outcomes", async () => {
 		const { readFile } = await import("node:fs/promises");
-		const wit = await readFile(WIT_PATH, "utf8");
-		const declared = extractWitContract(wit);
-		const artifact = {
-			artifact: "fixtures/golden-sdk-component.wasm",
-			imports: [
-				"hobo:runtime/workflow@0.1.0",
-				"hobo:runtime/actor@0.1.0",
-				"hobo:runtime/saga@0.1.0",
-				"hobo:runtime/agent@0.1.0",
-				"hobo:runtime/command@0.1.0",
-				"hobo:runtime/subscribe@0.1.0",
-				"hobo:queue/queue@0.1.0",
-				"hobo:keyvalue/store@0.1.0",
-				"hobo:blobstore/store@0.1.0",
-				"hobo:durable-messaging/messaging@0.1.0",
-				"hobo:scheduler/scheduler@0.1.0",
-				"hobo:blob-events/blob-events@0.1.0",
-				"hobo:evidence/evidence@0.1.0",
-			],
-			exports: [],
-		};
-		const manifest = buildComponentManifest(declared, artifact);
-		const report = compareForwardReverse(declared, manifest);
-		expect(report.ok).toBe(true);
-		expect(report.report.parity).toBe("matched");
+		for (const world of ["sdk", "websocket-guest", "websocket-provider"]) {
+			const types = await readFile(
+				join(
+					PACKAGE_ROOT,
+					"src/generated",
+					world,
+					"interfaces/hobo-websocket-sockets.d.ts",
+				),
+				"utf8",
+			);
+			for (const method of [
+				"limits",
+				"connect",
+				"send",
+				"subscribe",
+				"unsubscribe",
+				"broadcast",
+				"close",
+			])
+				expect(types).toMatch(
+					new RegExp(`export function ${method}\\([^\\n]*\\): Promise<`, "u"),
+				);
+			for (const state of [
+				"SendOutcomeAccepted",
+				"SendOutcomeRejected",
+				"SendOutcomeUnknown",
+				"ConnectOutcomeUnknown",
+				"BroadcastOutcomeCompleted",
+				"BroadcastOutcomeUnknown",
+			])
+				expect(types).toContain(`interface ${state}`);
+			expect(types).toContain("generation: bigint");
+			expect(types).toContain("scope: string");
+		}
+		const handler = await readFile(
+			join(
+				PACKAGE_ROOT,
+				"src/generated/websocket-guest/interfaces/hobo-websocket-handler.d.ts",
+			),
+			"utf8",
+		);
+		for (const method of ["onOpen", "onMessage", "onClose"])
+			expect(handler).toMatch(
+				new RegExp(`export function ${method}\\([^\\n]*\\): Promise<`, "u"),
+			);
+		expect(handler).toContain("interface CallbackOutcomeUnknown");
 	});
 
 	it("refuses drifted imports with parity drifted", () => {

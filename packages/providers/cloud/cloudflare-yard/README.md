@@ -72,3 +72,117 @@ a fresh Node realm import this package's `dist/`; the workerd tests load
 
 `@hobo/yard-cloudflare/git` describes a self-hosted `@alchemy.run/git` host on
 R2 (`describeAlchemyGitHostSpec`), rejecting the Git registry's reserved owners.
+For a bounded durable queue backed by D1, select the queue target explicitly:
+
+```ts
+import { bindle } from "@hobo/bindles";
+import { cloudflareBindleMappers } from "@hobo/yard-cloudflare/mappers";
+import {
+  cloudflareD1DurableQueueMapper,
+  withCloudflareD1DurableQueue,
+} from "@hobo/yard-cloudflare/d1-queue-mapper";
+
+const app = bindle("shop", (b) => ({
+  jobs: b.queue().allow("enqueue", "dequeue"),
+}));
+const targetApp = withCloudflareD1DurableQueue(app, { jobs: true });
+const mappers = {
+  ...cloudflareBindleMappers({ workerModules: {} }),
+  queue: cloudflareD1DurableQueueMapper(),
+};
+```
+
+The mapper provisions a dedicated Alchemy D1 database with read replication
+disabled. `createCloudflareD1QueueStore` from `@hobo/yard-cloudflare/d1-queue`
+supplies the atomic store for the provider-neutral durable queue and its
+asynchronous WIT host. The host must bind and authorize the database, fence
+its physical identity, reconcile unknown results, and compact the bounded
+journal. This mapper does not provision a Cloudflare Queues queue or bind the
+application automatically. Include D1 storage and requests in supplied pricing;
+individual queue calls do not perform budget admission. Workerd tests cover
+competing writes, lost responses, queue replay, delivery, and component calls.
+
+For documents, `withCloudflareD1Document` and `cloudflareD1DocumentMapper`
+from `@hobo/yard-cloudflare/d1-document-mapper` explicitly select a HoBo data
+resource and map it to an Alchemy D1 database with read replicas disabled.
+`createCloudflareD1DocumentExecutor` from `@hobo/yard-cloudflare/d1-document`
+provides atomic document operations. Call `initialize()` with host authorization
+before use. Verify the physical database, operation, keys, and dispatch and
+disclosure phases; reconcile writes whose outcome is unknown. Query and
+administration are unsupported. Include D1 storage and requests in supplied
+pricing; individual calls do not perform budget admission.
+
+Verifiers return synchronous booleans. An unexpected asynchronous result
+quarantines initialization or the affected record scope; resolve the verifier
+before creating a new executor or scope. A write whose disclosure fails after
+dispatch reports an unknown outcome. `createCloudflareD1DocumentScope` compiles
+application grants and provides revocation; the host retains dataset
+administration and gives the application only the scoped records port. Workerd
+tests cover the document contract, batch rollback, lost responses and
+initialization. The bounded initialization, batch and verifier models assume D1
+batch atomicity and do not prove the behavior of Cloudflare's service.
+
+`cloudflareStaticScheduleMapper` from `@hobo/yard-cloudflare/static-schedule`
+maps a static schedule to an Alchemy Worker cron. The schedule declares a
+cadence and depends on exactly one HTTP Worker. Supply the scheduled module
+path, a source fence and a synchronous target verifier. Alchemy binds the
+selected Worker as `HOBO_SCHEDULE_TARGET` for the scheduled module. The host
+must attest and fence the module and target through deployment and handle
+repeated or missed events. Cron uses UTC, with numeric, wildcard or step values
+for minute, hour and month and wildcard day and weekday fields. Dynamic
+registration and the scheduler runtime port remain unsupported. A
+supplied pricing model must cover both Workers and scheduled invocations.
+
+For a shared durable topic bus, `withCloudflareD1TopicBus` and
+`cloudflareD1TopicBusMapper` from `@hobo/yard-cloudflare/d1-topic-bus` select two
+or more declared topics and map them to one Alchemy D1 database.
+`createCloudflareD1TopicBusPort` and `createCloudflareD1TopicBusScope` from
+`@hobo/yard-cloudflare/d1-topic-bus/runtime` provide asynchronous messaging and
+scope it to an application graph. Supply the complete topic set and a stable
+bus key. The host must authenticate the physical database, bus key, topic
+membership, grants and operation authority; provision journals; reconcile
+unknown outcomes; and bind the application host. Include the shared database
+and its requests once in the supplied pricing model. Workerd tests exercise
+publishing, lost responses, replay, scoped application calls, revocation,
+subscription, dead-letter delivery, and asynchronous component calls. The
+bounded topic-routing and D1 conditional-write models cover their stated
+abstractions; they do not prove the behavior of Cloudflare's production service.
+For multiple independent buses, `withCloudflareD1TopicBuses` accepts disjoint
+topic groups; each group maps to its own database and must be priced separately.
+
+A JavaScript Worker can bind these D1 resources to declared application
+dependencies. Supply `createCloudflareD1QueueWorkerHost`,
+`createCloudflareD1TopicWorkerHost`, or `createCloudflareD1DocumentWorkerHost`
+to `bindleCloudflareWorker`; application code accesses them with
+`cloudflareBindings(context).queue(name)`, `.topic(name)`, or `.data(name)`.
+For an asynchronous component, `.topicWit(name)` exposes the scoped topic bus
+host for `instantiateDurableMessagingAsync` from
+`@hobo/runtime-core/durable-messaging-host`. Its operations remain limited to
+the application's declared topic grants and expire with the request.
+Use `.topicsWit()` to provide one component access to all of the application's
+declared topic buses. Each operation is routed through its bus's existing grant
+and database checks. The source hosts must share one messaging lifecycle; if a
+source is revoked, the combined host becomes unavailable. Instance-wide event
+reads and administration are unavailable on the combined host.
+The bounded `TopicHostComposition` model exercises two sources, including
+invalidation and disclosure checks; it abstracts the implementation and does
+not prove the TypeScript host.
+Looking up an unbound name or looking up a host after the request throws. A
+retained host reports limits as unavailable; valid mutation requests return
+unknown, and valid event reads are rejected with `unavailable` after revocation.
+A priced infrastructure apply uses budget admission; an explicitly authorized
+unpriced apply bypasses the budget and records unbounded exposure. Individual
+topic calls are neither routed nor admitted against the budget; the supplied
+pricing scenario must include the expected database and request usage.
+An `unknown` operation may have committed; reconcile it with the same operation
+ID and request before issuing a new ID. If an attempted component startup
+becomes unresolved, it fences the supplied messaging lifecycle. Resolve any
+possibly running component before creating a new lifecycle. An `unknown` result
+from an already-revoked scope alone does not fence other scopes.
+The document binding must be initialized before use, and dataset schemas are
+provisioned separately. The host verifies physical database identity and grants;
+request scopes are revoked when the handler settles. Shared capacity remains
+reserved until in-flight work settles, including after timeouts. The composed
+workerd tests exercise queue, topic, document and pricing behavior together.
+
+The sharded pricing CI lane runs the D1 queue and document models and their mutation checks.

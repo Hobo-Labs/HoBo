@@ -3,7 +3,6 @@ const harnessScriptNames = new Set([
 	"attestation",
 	"attested-jobs",
 	"betterleaks-main-scan",
-	"bounded-tlc",
 	"ci-fabric-concurrency",
 	"ci-health",
 	"ci-lanes",

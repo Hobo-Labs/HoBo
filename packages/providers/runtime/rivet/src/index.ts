@@ -71,6 +71,18 @@ export {
 	type RivetRuntimeHostOptions,
 } from "./host.js";
 export {
+	createRivetJobActor,
+	isRivetJobBinding,
+	type RivetJobBinding,
+	type RivetJobContext,
+	type RivetJobOptions,
+} from "./job-actor.js";
+export {
+	createRivetJobClient,
+	type RivetJobClientOptions,
+	type RivetJobTransport,
+} from "./job-client.js";
+export {
 	type ActorLocalJournal,
 	createActorLocalJournal,
 	type JournalFactRecord,
@@ -86,6 +98,18 @@ export {
 	parseRivetRuntimeConfig,
 	parseRivetRuntimeMode,
 } from "./parse.js";
+export {
+	createRivetSchedulerActor,
+	isRivetSchedulerBinding,
+	type RivetSchedulerBinding,
+	type RivetSchedulerContext,
+	type RivetSchedulerOptions,
+} from "./scheduler-actor.js";
+export {
+	createRivetSchedulerClient,
+	type RivetSchedulerClientOptions,
+	type RivetSchedulerTransport,
+} from "./scheduler-client.js";
 export {
 	type AcceptCommandInput,
 	type AcceptCommandResult,

@@ -18,6 +18,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./websocket-sessions": {
+			"types": "./dist/rivet-websocket-sessions.d.ts",
+			"default": "./dist/rivet-websocket-sessions.js"
+		},
 		"./http-document": {
 			"types": "./dist/rivet-http-document.d.ts",
 			"default": "./dist/rivet-http-document.js"
@@ -29,6 +33,30 @@
 		"./document-mapper": {
 			"types": "./dist/rivet-document-mapper.d.ts",
 			"default": "./dist/rivet-document-mapper.js"
+		},
+		"./scheduler-mapper": {
+			"types": "./dist/rivet-scheduler-mapper.d.ts",
+			"default": "./dist/rivet-scheduler-mapper.js"
+		},
+		"./job-mapper": {
+			"types": "./dist/rivet-job-mapper.d.ts",
+			"default": "./dist/rivet-job-mapper.js"
+		},
+		"./http-scheduler": {
+			"types": "./dist/rivet-http-scheduler.d.ts",
+			"default": "./dist/rivet-http-scheduler.js"
+		},
+		"./http-job": {
+			"types": "./dist/rivet-http-job.d.ts",
+			"default": "./dist/rivet-http-job.js"
+		},
+		"./http-job-mapper": {
+			"types": "./dist/rivet-http-job-mapper.d.ts",
+			"default": "./dist/rivet-http-job-mapper.js"
+		},
+		"./http-scheduler-mapper": {
+			"types": "./dist/rivet-http-scheduler-mapper.d.ts",
+			"default": "./dist/rivet-http-scheduler-mapper.js"
 		},
 		"./http-wit-queue-mapper": {
 			"types": "./dist/rivet-http-wit-queue-mapper.d.ts",
@@ -154,6 +182,7 @@
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@alchemy.run/domain": "2.0.0-beta.87",
 		"@alchemy.run/rivet": "2.0.0-beta.87",
+		"@hobo/bindles": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",

@@ -78,6 +78,10 @@
 			"types": "./dist/aws-notification.d.ts",
 			"default": "./dist/aws-notification.js"
 		},
+		"./notification-wit": {
+			"types": "./dist/aws-notification-wit.d.ts",
+			"default": "./dist/aws-notification-wit.js"
+		},
 		"./queue-store": {
 			"types": "./dist/aws-queue-atomic-store.d.ts",
 			"default": "./dist/aws-queue-atomic-store.js"

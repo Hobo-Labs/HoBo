@@ -169,7 +169,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/hobo-sdk.wit",
-      "sha256": "sha256:d0d4115e31c797a3d3161f9551bcfedfe994815e0fad514b37ec96e7619065cc"
+      "sha256": "sha256:bb36bea833f01035e305995660e0af5e4fe75bfa41020aa911e160f9a7f3646f"
     },
     {
       "id": "hobo:runtime/workflow@0.1.0@experimental",
@@ -279,7 +279,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/deps/hobo-scheduler/hobo-scheduler.wit",
-      "sha256": "sha256:63985c77cee5ac44defb47a67c28c0e88258727757f32e48d6a4e63b9230a0cc"
+      "sha256": "sha256:a52996d67cd4e01ef99b690c991054747cbce384cd7ff4633a78d3837daa7d8a"
     },
     {
       "id": "hobo:blob-events/blob-events@0.1.0@experimental",
@@ -340,6 +340,46 @@
       "stability": "experimental",
       "path": "wit/deps/hobo-storage/hobo-storage.wit",
       "sha256": "sha256:bf02d3848e70b222fd22e1a9181781160c06ed3ae7e97ea783e6c659269a3df9"
+    },
+    {
+      "id": "hobo:job/job@0.1.0@experimental",
+      "namespace": "hobo",
+      "package_name": "job",
+      "interface_name": "job",
+      "version": "0.1.0",
+      "stability": "experimental",
+      "path": "wit/deps/hobo-job/hobo-job.wit",
+      "sha256": "sha256:cbeaaa98e3d8be230fee8042c63847776c5fcc416a546d052d8b602a3c6ed5d1"
+    },
+    {
+      "id": "hobo:notification/notification@0.1.0@experimental",
+      "namespace": "hobo",
+      "package_name": "notification",
+      "interface_name": "notification",
+      "version": "0.1.0",
+      "stability": "experimental",
+      "path": "wit/deps/hobo-notification/hobo-notification.wit",
+      "sha256": "sha256:0ed9dac37562b586fca85a6dc55ab3325f4e60a8248fa09d76332b934981c4c8"
+    },
+    {
+      "id": "hobo:websocket/sockets@0.1.0@experimental",
+      "namespace": "hobo",
+      "package_name": "websocket",
+      "interface_name": "sockets",
+      "version": "0.1.0",
+      "stability": "experimental",
+      "path": "wit/deps/hobo-websocket/hobo-websocket.wit",
+      "sha256": "sha256:374011cc4d38327000bdb41af836df351ac644e2c7a98b6c87ca0e6eece4c904"
+    },
+    {
+      "id": "hobo:websocket/handler@0.1.0@experimental",
+      "namespace": "hobo",
+      "package_name": "websocket",
+      "interface_name": "handler",
+      "version": "0.1.0",
+      "stability": "experimental",
+      "path": "wit/deps/hobo-websocket/hobo-websocket.wit",
+      "sha256": "sha256:374011cc4d38327000bdb41af836df351ac644e2c7a98b6c87ca0e6eece4c904"
     }
   ],
   "guards": [

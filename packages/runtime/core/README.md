@@ -67,6 +67,12 @@ audit reads return `invalid-argument`. A lost reply, timeout, thrown provider ca
 contradictory mutation response likewise returns `unknown`; none is treated as a
 definite rejection.
 
+Component startup checks the bound host's revocation before invocation and
+before reporting a successful start. Revocation during startup yields an unknown
+outcome; it does not prove that a component already invoked has stopped. The
+bounded `MessagingScopeStartup` model checks those decisions for two independent
+hosts and assumes that host revocation is propagated correctly.
+
 `createDurableTopicPolicy` provides a provider-independent allow list for
 application topic access. Each grant names a topic, whether publishing is
 allowed, and the exact consumer groups and dead-letter destinations allowed
@@ -237,6 +243,23 @@ from bypassing unresolved work. Creating a new in-memory lifecycle does not prov
 old starts, calls, or executor credentials were fenced. Before replacement the
 host must independently fence and drain old executors and reconcile unresolved
 work, using authenticated noncommit evidence where noncommit is asserted.
+
+`composeDurableMessagingWitHosts` combines explicit topic-to-host routes for
+one component. Each source host must be branded and share the same lifecycle;
+duplicate routes, revoked hosts, and mixed lifecycles are rejected. Supply
+original hosts in a single flat list; nested compositions are rejected so
+revocation of every source remains visible. Requests
+still pass through the selected host's authorization. Revocation of any source
+withholds in-flight results and disables the combined host. Limits are available
+only when all sources report the same bounds within the 30-second combined
+deadline. Timed-out checks retain their capacity until in-flight source work
+settles. Instance-wide event reads and
+administration are unavailable. The caller supplies the mapping and must bind
+each topic to its verified source.
+The bounded `TopicHostComposition` model covers two sources, construction
+checks, revocation, in-flight disclosure, and one sequential limits check with
+a timeout. It
+abstracts source implementations and is not a proof of the TypeScript code.
 
 For JCO components, `instantiateDurableMessagingAsync` links the native
 `hobo:durable-messaging/messaging@0.1.0` asynchronous ABI using JSPI
@@ -758,7 +781,12 @@ is denied, or a response cannot be trusted. Work that outlives a timeout keeps
 its per-host capacity slot until it settles; a repeated in-flight operation is
 not dispatched again by that host. Deadline observation and the in-flight guard
 use captured intrinsics; result variants have no inherited `then` property. The
-provider must durably bind operation IDs to exact requests, fence leases, and
+host does not dispatch if its timer cannot be armed or has already expired, and
+releases that unused capacity. A timer cancellation failure does not discard a
+completed result. The same timer rules apply to topic, job and schedule
+mutations and SQLite queue-store operations. The finite `MessagingOperationTimer` model checks these cases and
+capacity retention after dispatch; it does not prove the hosts or their providers.
+The provider must durably bind operation IDs to exact requests, fence leases, and
 supply idempotent replay across hosts and
 restarts. The host creator must authenticate and scope the queue binding, attest
 the limits, supply a trusted clock and authorization callback, and bound the
@@ -770,6 +798,16 @@ settle an earlier uncertain attempt with the same operation identity. The finite
 `QueueInputOutcome` model checks that distinction and unknown outcomes after an
 uncertain dispatch; it abstracts validation and provider
 behavior. The host does not itself implement or map a cloud queue.
+
+`createSchedulerWitHost` accepts identified interval and cron registrations.
+Cron requests use a bounded five-field ASCII expression; the selected provider
+validates the expression's semantics. A provider without cron support returns
+`unsupported`. A timeout or an unverified response after dispatch returns
+`unknown` with the schedule identity, and occupied capacity remains held until
+the provider operation settles. The finite `SchedulerOutcome` model covers
+interval and expression outcomes, including grant withdrawal between the first
+check and dispatch. It assumes the operation timer is available; timer setup and
+timeout failures are covered separately by `MessagingOperationTimer`.
 
 `createBindleQueueWitHost` in `@hobo/runtime-core/bindle-queue-host` binds the
 named queues used by one application in a captured Bindle graph. Each queue
@@ -1042,6 +1080,37 @@ callback must verify the intended remote endpoint and caller scope.
 The bounded queue grant model also checks that declared verbs are unique and
 match the actor's permissions, and that lease settlement requires dequeue
 permission. It covers both permission subsets and all supported queue actions.
+
+### WebSocket session lifecycle
+
+`createWebSocketSessions` manages bounded, process-local connection handles and
+subscriptions over an injected transport. An adapter attaches a transport after
+its provider accepts an upgrade and detaches the handle on close or failure.
+An adapter can reserve a connection slot before an upgrade and release it if
+the upgrade fails; pending reservations count against the connection limit.
+Reusing an ID creates a new handle; a stale handle cannot act on the replacement.
+The host must re-establish sessions after a process restart.
+
+A send reports `accepted` only when the transport confirms it accepted a frame,
+not when the peer receives it. Rejection or a deadline after dispatch is `unknown`: the frame may
+have been sent, so a caller cannot assume a retry is safe. An unresolved send
+continues to occupy its bounded in-flight slot until the transport settles.
+Broadcast takes a subscription snapshot and returns a separate outcome for every
+recipient; concurrent sends have no ordering guarantee. The session registry
+alone does not implement an HTTP upgrade, an outbound connection, or a provider
+binding.
+
+`createWebSocketWitHost` binds those sessions to the asynchronous component
+interface. Its caller supplies an activation scope that is unique across host
+restarts and an explicit set of allowed operations. Each admission consumes a
+fresh generation, including an admission that is later abandoned. Stale and
+foreign references are rejected. The current host explicitly reports outbound
+connect and close as unsupported when granted. `instantiateBindleWebSocketAsync`
+starts a verified component against this host, and `instantiateBindleAsync`
+can compose it with selected storage and messaging hosts. Startup refuses
+occupied hosts, blocks new admissions while starting and retires the host if
+startup times out or fails. The provider invokes the guest callbacks when socket
+events arrive.
 
 ## Actor placement requirements
 

@@ -27,6 +27,7 @@ export type AsyncComponentStart<T> =
 	| { readonly status: "started"; readonly value: T }
 	| { readonly status: "busy" | "unknown" };
 const lifecycles = new WeakMap<object, AsyncComponentLifecycle>();
+const hostRevocations = new WeakMap<object, { revoked: boolean }>();
 const apply = Reflect.apply;
 const descriptor = Object.getOwnPropertyDescriptor;
 const hasOwn = Object.hasOwn;
@@ -39,6 +40,8 @@ const knownAliases = Object.freeze([
 	"hobo:blobstore/store",
 	"hobo:queue/queue",
 	"hobo:durable-messaging/messaging",
+	"hobo:websocket/sockets",
+	"hobo:notification/notification",
 ]);
 function own(value: unknown, key: string): unknown {
 	if (typeof value !== "object" || value === null || types.isProxy(value))
@@ -53,11 +56,23 @@ export function registerAsyncComponentHost(
 	lifecycle: AsyncComponentLifecycle,
 ): void {
 	lifecycles.set(host, lifecycle);
+	hostRevocations.set(host, { revoked: false });
 }
 export function aliasAsyncComponentHost(source: object, alias: object): void {
 	const lifecycle = lifecycles.get(source);
-	if (!lifecycle) throw new TypeError("async_component.invalid_host");
+	const revocation = hostRevocations.get(source);
+	if (!lifecycle || !revocation)
+		throw new TypeError("async_component.invalid_host");
 	lifecycles.set(alias, lifecycle);
+	hostRevocations.set(alias, revocation);
+}
+export function revokeAsyncComponentHost(host: object): void {
+	const revocation = hostRevocations.get(host);
+	if (!revocation) throw new TypeError("async_component.invalid_host");
+	revocation.revoked = true;
+}
+export function isAsyncComponentHostRevoked(host: object): boolean {
+	return hostRevocations.get(host)?.revoked !== false;
 }
 export interface AsyncComponentBinding {
 	readonly host: object;
@@ -193,7 +208,12 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 			synchronousResult(apply(verify, undefined, [captured, host])) === true;
 	} catch {}
 	if (!verified) throw new Error(`${prefix}.async_component_unverified`);
-	if (scopes.some((scope) => scope.unresolved || !scope.available()))
+	const revoked = () =>
+		bindings.some((binding) => hostRevocations.get(binding.host)?.revoked);
+	if (
+		revoked() ||
+		scopes.some((scope) => scope.unresolved || !scope.available())
+	)
 		return { status: "unknown" };
 	if (scopes.some((scope) => scope.starting || scope.occupied()))
 		return { status: "busy" };
@@ -240,10 +260,15 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 		return { status: "unknown" };
 	}
 	const work = Promise.resolve().then(async () => {
-		if (scopes.some((scope) => !scope.available()) || now() >= deadline)
+		if (
+			revoked() ||
+			scopes.some((scope) => !scope.available()) ||
+			now() >= deadline
+		)
 			throw new Error(`${prefix}.start_timeout`);
 		const value = await captured.instantiate(table);
 		if (
+			revoked() ||
 			scopes.some((scope) => !scope.available() || scope.occupied()) ||
 			now() >= deadline
 		)
@@ -252,7 +277,11 @@ export async function startAsyncComponentSet<T, Imports, Host extends object>(
 	});
 	try {
 		const value = await Promise.race([work, timedOut]);
-		if (scopes.some((scope) => !scope.available()) || now() >= deadline) {
+		if (
+			revoked() ||
+			scopes.some((scope) => !scope.available()) ||
+			now() >= deadline
+		) {
 			fail();
 			return { status: "unknown" };
 		}

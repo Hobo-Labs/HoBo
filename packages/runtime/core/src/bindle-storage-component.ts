@@ -19,6 +19,12 @@ import {
 	type BindleKvAsyncImports,
 } from "./bindle-kv-host.js";
 import type { BindleQueueAsyncImports } from "./bindle-queue-component.js";
+import {
+	type BindleWebSocketAsyncImports,
+	WEBSOCKET_WIT_ALIAS,
+	WEBSOCKET_WIT_INTERFACE,
+} from "./bindle-websocket-component.js";
+import type { WebSocketWitHost } from "./websocket-wit-host.js";
 import type {
 	DurableMessagingAsyncImports,
 	DurableMessagingWitHost,
@@ -181,6 +187,7 @@ export interface BindleAsyncHosts {
 	readonly bucket?: AsyncBucketWitHost;
 	readonly queue?: DurableQueueWitHost;
 	readonly topics?: DurableMessagingWitHost;
+	readonly websocket?: WebSocketWitHost;
 }
 
 export type BindleAsyncImports<H extends BindleAsyncHosts> = (H extends {
@@ -196,6 +203,9 @@ export type BindleAsyncImports<H extends BindleAsyncHosts> = (H extends {
 		: unknown) &
 	(H extends { readonly topics: DurableMessagingWitHost }
 		? DurableMessagingAsyncImports
+		: unknown) &
+	(H extends { readonly websocket: WebSocketWitHost }
+		? BindleWebSocketAsyncImports
 		: unknown);
 
 export function instantiateBindleAsync<T, H extends BindleAsyncHosts>(
@@ -264,6 +274,11 @@ async function instantiateBindleAsyncSelection<T, H extends BindleAsyncHosts>(
 			key: "topics",
 			interfaceName: DURABLE_MESSAGING_WIT_INTERFACE,
 			alias: "hobo:durable-messaging/messaging",
+		},
+		{
+			key: "websocket",
+			interfaceName: WEBSOCKET_WIT_INTERFACE,
+			alias: WEBSOCKET_WIT_ALIAS,
 		},
 	] as const;
 	if (typeof hosts !== "object" || hosts === null || types.isProxy(hosts))

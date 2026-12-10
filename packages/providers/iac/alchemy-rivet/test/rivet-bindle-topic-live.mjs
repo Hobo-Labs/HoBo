@@ -392,8 +392,12 @@ try {
 		firstResponse.status !== 200 ||
 		secondResponse.status !== 200 ||
 		denied.status !== 403 ||
-		first.tag !== "committed" ||
-		first.messageId !== "order-1" ||
+		first.orders?.tag !== "committed" ||
+		first.orders.messageId !== "order-1" ||
+		first.orders.sequence !== "1" ||
+		first.audit?.tag !== "committed" ||
+		first.audit.messageId !== "audit-1" ||
+		first.audit.sequence !== "1" ||
 		JSON.stringify(second) !== JSON.stringify(first)
 	)
 		throw new Error(

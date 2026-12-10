@@ -94,6 +94,24 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/core/kernel/src/ports/durable-messaging.ts",
 			"packages/core/kernel/test/durable-messaging-model.test.ts",
 			"packages/runtime/core/src/durable-messaging-host.ts",
+			"packages/runtime/core/model/SchedulerOutcome.tla",
+			"packages/runtime/core/model/SchedulerOutcome.cfg",
+			"packages/runtime/core/model/check-scheduler-outcome.mts",
+			"packages/runtime/core/model/check-job-wit-host.mts",
+			"packages/runtime/core/model/check-bindle-job-grants.mts",
+			"packages/runtime/core/model/check-bindle-schedule-grants.mts",
+			"packages/providers/runtime/rivet/model/SchedulerReservation.tla",
+			"packages/providers/runtime/rivet/model/SchedulerReservation.cfg",
+			"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
+			"packages/providers/runtime/rivet/model/JobReservation.tla",
+			"packages/providers/runtime/rivet/model/JobReservation.cfg",
+			"packages/providers/runtime/rivet/model/check-job-reservation.mts",
+			"packages/providers/iac/alchemy-rivet/model/BindleSchedulerMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/BindleSchedulerMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
+			"packages/providers/iac/alchemy-rivet/model/BindleJobMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/BindleJobMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts",
 			"packages/runtime/core/test/durable-messaging-async-component.test.ts",
 			"packages/providers/runtime/rivet/src/distributed-journal.ts",
 			"packages/providers/runtime/rivet/test/distributed-journal.test.ts",
@@ -101,6 +119,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/DurableTopic.cfg",
 			"packages/runtime/core/model/DeclaredTopics.tla",
 			"packages/runtime/core/model/DeclaredTopics.cfg",
+			"packages/runtime/core/model/AtomicTopicBus.tla",
+			"packages/runtime/core/model/AtomicTopicBus.cfg",
+			"packages/runtime/core/model/check-atomic-topic-bus.mts",
 			"packages/runtime/core/model/TopicProvisioning.tla",
 			"packages/runtime/core/model/TopicProvisioning.cfg",
 			"packages/runtime/core/model/check-topic-provisioning.mts",
@@ -191,6 +212,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/AwsSharedTopicBinding.tla",
 			"packages/providers/iac/alchemy/model/AwsSharedTopicBinding.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts",
+			"packages/providers/iac/alchemy/model/AwsTopicComponentRouting.tla",
+			"packages/providers/iac/alchemy/model/AwsTopicComponentRouting.cfg",
+			"packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts",
+			"packages/runtime/core/model/TopicHostComposition.tla",
+			"packages/runtime/core/model/TopicHostComposition.cfg",
+			"packages/runtime/core/model/check-topic-host-composition.mts",
+			"packages/runtime/core/model/NotificationWitHost.tla",
+			"packages/runtime/core/model/NotificationWitHost.cfg",
+			"packages/runtime/core/model/check-notification-wit-host.mts",
 			"packages/providers/iac/alchemy/model/AwsViteMapping.tla",
 			"packages/providers/iac/alchemy/test/run-official-aws-emulator.mts",
 			"packages/providers/iac/alchemy/model/AwsViteMapping.cfg",
@@ -217,6 +247,27 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/ExternalAdmission.tla",
 			"packages/providers/iac/alchemy/model/ExternalAdmission.cfg",
 			"packages/providers/iac/alchemy/model/check-external-admission.mts",
+			"packages/providers/iac/alchemy/model/CloudflareD1Queue.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1Queue.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentBatch.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentBatch.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentInit.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentInit.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentVerifier.tla",
+			"packages/providers/iac/alchemy/model/CloudflareD1DocumentVerifier.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
+			"packages/providers/iac/alchemy/model/CloudflareScheduleBinding.tla",
+			"packages/providers/iac/alchemy/model/CloudflareScheduleBinding.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
+			"packages/providers/iac/alchemy/model/TopicBusPartitions.tla",
+			"packages/providers/iac/alchemy/model/TopicBusPartitions.cfg",
+			"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
+			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.tla",
+			"packages/providers/iac/alchemy/model/CloudflareMessagingRequests.cfg",
+			"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
 			"packages/providers/iac/alchemy/model/AwsStaticSchedule.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 			"packages/providers/iac/alchemy/model/AwsCryptoOperation.tla",
@@ -262,9 +313,27 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/BindleStorageStartup.tla",
 			"packages/runtime/core/model/BindleStorageStartup.cfg",
 			"packages/runtime/core/model/check-bindle-storage-startup.mts",
+			"packages/runtime/core/model/WebSocketSessions.tla",
+			"packages/runtime/core/model/WebSocketSessions.cfg",
+			"packages/runtime/core/model/check-websocket-sessions.mts",
+			"packages/runtime/core/model/WebSocketAdmission.tla",
+			"packages/runtime/core/model/WebSocketAdmission.cfg",
+			"packages/runtime/core/model/check-websocket-admission.mts",
+			"packages/runtime/core/model/WebSocketComponentStartup.tla",
+			"packages/runtime/core/model/WebSocketComponentStartup.cfg",
+			"packages/runtime/core/model/check-websocket-component-startup.mts",
+			"packages/runtime/core/model/WebSocketCallbackOutcome.tla",
+			"packages/runtime/core/model/WebSocketCallbackOutcome.cfg",
+			"packages/runtime/core/model/WebSocketDispatcherBound.tla",
+			"packages/runtime/core/model/WebSocketDispatcherBound.cfg",
+			"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+			"packages/runtime/core/src/websocket-sessions.ts",
 			"packages/runtime/core/model/BindleKvStartup.tla",
 			"packages/runtime/core/model/BindleKvStartup.cfg",
 			"packages/runtime/core/model/check-bindle-kv-startup.mts",
+			"packages/runtime/core/model/MessagingScopeStartup.tla",
+			"packages/runtime/core/model/MessagingScopeStartup.cfg",
+			"packages/runtime/core/model/check-messaging-scope-startup.mts",
 			"packages/runtime/core/model/BindleBucketObjects.tla",
 			"packages/runtime/core/model/BindleBucketObjects.cfg",
 			"packages/runtime/core/model/check-bindle-bucket-objects.mts",
@@ -274,6 +343,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/QueueInputOutcome.tla",
 			"packages/runtime/core/model/QueueInputOutcome.cfg",
 			"packages/runtime/core/model/check-queue-input-outcome.mts",
+			"packages/runtime/core/model/MessagingOperationTimer.tla",
+			"packages/runtime/core/model/MessagingOperationTimer.cfg",
+			"packages/runtime/core/model/check-messaging-operation-timer.mts",
 			"packages/runtime/core/model/ObjectWitOutcome.tla",
 			"packages/runtime/core/model/ObjectWitOutcome.cfg",
 			"packages/runtime/core/model/check-object-wit-outcome.mts",
@@ -435,6 +507,20 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"cloudflare-r2-wit.test.ts",
 		"cloudflare-r2-workerd.test.ts",
 		"cloudflare-storage-component-workerd.test.ts",
+		"cloudflare-d1-queue.test.ts",
+		"cloudflare-d1-queue-plan.test.ts",
+		"cloudflare-d1-queue-component.test.ts",
+		"cloudflare-d1-document.test.ts",
+		"cloudflare-d1-document-plan.test.ts",
+		"cloudflare-static-schedule.test.ts",
+		"cloudflare-static-schedule-plan.test.ts",
+		"cloudflare-d1-topic-bus.test.ts",
+		"cloudflare-d1-topic-bus-plan.test.ts",
+		"cloudflare-d1-topic-component.test.ts",
+		"cloudflare-d1-composed-plan.test.ts",
+		"cloudflare-r2-queue-composition.test.ts",
+		"cloudflare-r2-queue-financial.test.ts",
+		"cloudflare-http-workerd-compat.test.ts",
 	]) {
 		const index =
 			simulatorSteps?.findIndex((step) =>
@@ -450,6 +536,14 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		(typeof pricingLanes)[number],
 		(typeof pricingLanes)[number],
 	];
+	const listedModels = [
+		...models.script.matchAll(/^  ((?:packages|scripts)\/\S+\.(?:mts|ts))$/gmu),
+	].map((match) => match[1]);
+	assert.equal(
+		new Set(listedModels).size,
+		listedModels.length,
+		"pricing models must run once",
+	);
 	assert.equal(
 		asText(asObject(jobs?.["relay-pricing-models"])?.if),
 		"${{ github.event_name == 'workflow_dispatch' }}",
@@ -476,15 +570,29 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/manifest/provider/model/check-manifest-pricing-snapshot.mts",
 		"scripts/checks/durable-topic-model.ts",
 		"packages/runtime/core/model/check-topic-provisioning.mts",
+		"packages/runtime/core/model/check-scheduler-outcome.mts",
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
+		"packages/providers/runtime/rivet/model/check-scheduler-reservation.mts",
+		"packages/providers/runtime/rivet/model/check-job-reservation.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts",
 		"packages/runtime/core/model/check-bindle-kv-grants.mts",
 		"packages/runtime/core/model/check-bindle-kv-scope.mts",
 		"packages/runtime/core/model/check-bindle-kv-startup.mts",
+		"packages/runtime/core/model/check-messaging-scope-startup.mts",
 		"packages/runtime/core/model/check-bindle-storage-startup.mts",
+		"packages/runtime/core/model/check-websocket-sessions.mts",
+		"packages/runtime/core/model/check-websocket-admission.mts",
+		"packages/runtime/core/model/check-websocket-component-startup.mts",
+		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
 		"packages/runtime/core/model/check-bindle-bucket-objects.mts",
 		"packages/runtime/core/model/check-queue-input-outcome.mts",
 		"packages/runtime/core/model/check-topic-interface-outcome.mts",
 		"packages/runtime/core/model/check-object-wit-outcome.mts",
 		"packages/runtime/core/model/check-bindle-kv-timer.mts",
+		"packages/runtime/core/model/check-messaging-operation-timer.mts",
 		"packages/data/core/model/check-document-record-scope.mts",
 		"packages/data/core/model/check-bindle-document-grants.mts",
 		"packages/core/kernel/model/check-job-submission.mts",
@@ -517,8 +625,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-aws-document-retry.mts",
 		"packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts",
 		"packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts",
+		"packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts",
+		"packages/runtime/core/model/check-topic-host-composition.mts",
+		"packages/runtime/core/model/check-notification-wit-host.mts",
 		"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 		"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",
 		"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
 		"packages/providers/iac/alchemy/model/check-aws-graph-capture.mts",
@@ -535,6 +650,13 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
+		"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
@@ -547,6 +669,48 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			`pricing-models lane: ${checker}`,
 		);
 	}
+	for (const checker of [
+		"packages/runtime/core/model/check-job-wit-host.mts",
+		"packages/runtime/core/model/check-bindle-job-grants.mts",
+		"packages/runtime/core/model/check-bindle-schedule-grants.mts",
+	])
+		assert.ok(
+			models.script.includes(checker),
+			`${checker} must run in the model lane`,
+		);
+	assert.ok(
+		models.script.includes(
+			"packages/runtime/core/model/check-messaging-scope-startup.mts",
+		),
+		"messaging startup fencing must run in the model lane",
+	);
+	assert.ok(
+		models.script.includes(
+			"packages/runtime/core/model/check-messaging-operation-timer.mts",
+		),
+		"asynchronous operation timers must run in the model lane",
+	);
+	assert.equal(
+		models.script.split(
+			"packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts",
+		).length - 1,
+		1,
+		"AWS topic component routing must run once in the model lane",
+	);
+	assert.equal(
+		models.script.split(
+			"packages/runtime/core/model/check-topic-host-composition.mts",
+		).length - 1,
+		1,
+		"topic host composition must run once in the model lane",
+	);
+	assert.equal(
+		models.script.split(
+			"packages/runtime/core/model/check-notification-wit-host.mts",
+		).length - 1,
+		1,
+		"notification host must run once in the model lane",
+	);
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
 		!gateCommands.includes(
@@ -598,10 +762,28 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		command.includes("test/iac-alchemy-integration.test.ts"),
 	);
 	assert.ok(gatePrerequisites >= 0 && gatePrerequisites < gateIntegration);
+	const gateSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
+	for (const checker of [
+		"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
+		"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
+	]) {
+		assert.ok(gate.script.includes(checker), checker);
+		assert.ok(
+			gateSteps?.some((step) => asText(asObject(step)?.run)?.includes(checker)),
+			checker,
+		);
+	}
 	assert.equal(gate.needs.install, true);
-	assert.equal(models.needs.java, false);
 	assert.equal(models.needs.install, true);
+	assert.equal(models.needs.java, false);
 	assert.ok(!models.script.includes("tla2tools"));
+	for (const model of [
+		"packages/runtime/core/model/check-websocket-sessions.mts",
+		"packages/runtime/core/model/check-websocket-admission.mts",
+		"packages/runtime/core/model/check-websocket-component-startup.mts",
+		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+	])
+		assert.equal(models.script.split(model).length - 1, 1, model);
 	assert.equal(emulator.needs.docker, true);
 	assert.equal(emulator.needs.install, true);
 	const emulatorCommands = laneCommands(emulator.script);

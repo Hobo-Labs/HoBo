@@ -6,6 +6,15 @@ export interface BindleQueueGrant {
 	readonly resourceName: string;
 	readonly allow: readonly BindleQueueOperation[];
 }
+export interface BindleScheduleGrant {
+	readonly resourceName: string;
+	readonly allow: readonly never[];
+}
+export type BindleJobOperation = "submit";
+export interface BindleJobGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleJobOperation[];
+}
 export type BindleKvOperation = "get" | "set" | "delete";
 export interface BindleKvGrant {
 	readonly resourceName: string;
@@ -15,6 +24,16 @@ export type BindleBucketOperation = "read" | "write" | "delete";
 export interface BindleBucketGrant {
 	readonly resourceName: string;
 	readonly allow: readonly BindleBucketOperation[];
+}
+export type BindleWebSocketOperation =
+	| "accept"
+	| "connect"
+	| "send"
+	| "broadcast"
+	| "subscribe";
+export interface BindleWebSocketGrant {
+	readonly resourceName: string;
+	readonly allow: readonly BindleWebSocketOperation[];
 }
 export interface BindleResourceGraph {
 	readonly bindleName: string;
@@ -33,6 +52,11 @@ export interface BindleResourceGraph {
 	readonly edges: readonly { readonly from: string; readonly to: string }[];
 }
 export type BindleQueueGraph = BindleResourceGraph;
+export interface BindleWebSocketDefinition {
+	readonly name: string;
+	readonly resources: BindleResourceGraph["resources"];
+	readonly edges: BindleResourceGraph["edges"];
+}
 
 const apply = Reflect.apply;
 const define = Object.defineProperty;
@@ -129,6 +153,35 @@ export function compileBindleQueueGrants(
 	);
 }
 
+export function compileBindleScheduleGrants(
+	graph: BindleResourceGraph,
+): readonly BindleScheduleGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"schedule",
+			(_operation): _operation is never => false,
+			true,
+		);
+	} catch {
+		throw new TypeError("bindle_schedule.invalid_binding");
+	}
+}
+
+export function compileBindleJobGrants(
+	graph: BindleResourceGraph,
+): readonly BindleJobGrant[] {
+	try {
+		return compileBindleResourceGrants(
+			graph,
+			"job",
+			(operation): operation is BindleJobOperation => operation === "submit",
+		);
+	} catch {
+		throw new TypeError("bindle_job.invalid_binding");
+	}
+}
+
 export function compileBindleKvGrants(
 	graph: BindleResourceGraph,
 ): readonly BindleKvGrant[] {
@@ -159,10 +212,77 @@ export function compileBindleBucketGrants(
 	}
 }
 
+export function compileBindleWebSocketGrant(
+	graph: BindleResourceGraph,
+): BindleWebSocketGrant {
+	try {
+		const root = record(graph);
+		name(field(root, "bindleName"));
+		const applicationName = name(field(root, "applicationName"));
+		const resources = record(field(root, "resources"));
+		const keys = ownKeys(resources);
+		if (keys.length > 256) return invalid();
+		for (let i = 0; i < keys.length; i++) {
+			const key = keys[i];
+			if (typeof key !== "string") return invalid();
+			name(key);
+			const resource = record(field(resources, key));
+			if (field(resource, "name") !== key) return invalid();
+			name(field(resource, "kind"));
+			names(field(resource, "declaredAllow"));
+			names(field(resource, "dependsOn"));
+		}
+		const edges = list(field(root, "edges"), 1024);
+		for (let i = 0; i < edges.length; i++) {
+			const edge = record(edges[i]);
+			name(field(edge, "from"));
+			name(field(edge, "to"));
+		}
+		const application = record(field(resources, applicationName));
+		if (field(application, "kind") !== "websocket") return invalid();
+		const operations = names(field(application, "declaredAllow"));
+		const allow: BindleWebSocketOperation[] = [];
+		for (let i = 0; i < operations.length; i++) {
+			const operation = operations[i];
+			if (
+				operation !== "accept" &&
+				operation !== "connect" &&
+				operation !== "send" &&
+				operation !== "broadcast" &&
+				operation !== "subscribe"
+			)
+				return invalid();
+			if (contains(allow, operation)) return invalid();
+			append(allow, operation);
+		}
+		return freeze({ resourceName: applicationName, allow: freeze(allow) });
+	} catch {
+		throw new TypeError("bindle_websocket.invalid_binding");
+	}
+}
+
+export function compileBindleWebSocketDefinitionGrant(
+	definition: BindleWebSocketDefinition,
+	applicationName: string,
+): BindleWebSocketGrant {
+	try {
+		const input = record(definition);
+		return compileBindleWebSocketGrant({
+			bindleName: name(field(input, "name")),
+			applicationName: name(applicationName),
+			resources: field(input, "resources") as BindleResourceGraph["resources"],
+			edges: field(input, "edges") as BindleResourceGraph["edges"],
+		});
+	} catch {
+		throw new TypeError("bindle_websocket.invalid_binding");
+	}
+}
+
 function compileBindleResourceGrants<Operation extends string>(
 	graph: BindleResourceGraph,
 	kind: string,
 	isOperation: (operation: string) => operation is Operation,
+	allowEmpty = false,
 ): readonly {
 	readonly resourceName: string;
 	readonly allow: readonly Operation[];
@@ -225,7 +345,10 @@ function compileBindleResourceGrants<Operation extends string>(
 		if (resourceName === undefined) return invalid();
 		const resource = get(resourceName);
 		if (!resource) return invalid();
-		if (resource.dependsOn.length !== 0 || resource.allow.length === 0)
+		if (
+			resource.dependsOn.length !== 0 ||
+			(!allowEmpty && resource.allow.length === 0)
+		)
 			return invalid();
 		const allow: Operation[] = [];
 		for (let j = 0; j < resource.allow.length; j++) {

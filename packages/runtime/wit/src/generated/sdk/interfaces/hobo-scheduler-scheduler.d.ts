@@ -1,44 +1,63 @@
 /** @module Interface hobo:scheduler/scheduler@0.1.0 **/
-/**
- * @throws {SchedulerError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
- */
-export function every(spec: EverySpec): ScheduleRef;
-/**
- * @throws {SchedulerError} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
- */
-export function cron(expr: string): ScheduleRef;
+export function every(request: EveryRequest): Promise<ScheduleOutcome>;
+export function cron(request: CronRequest): Promise<CronOutcome>;
 /**
  * # Variants
  *
  * ## `"invalid-argument"`
  *
- * ## `"provider-error"`
+ * ## `"conflict"`
+ *
+ * ## `"unsupported"`
+ *
+ * ## `"unavailable"`
  */
-export type SchedulerErrorCode = "invalid-argument" | "provider-error";
-export interface SchedulerError {
-  code: SchedulerErrorCode,
-  message?: string,
-  retryable: boolean,
-}
-export interface EverySpec {
+export type DenialCode = "invalid-argument" | "conflict" | "unsupported" | "unavailable";
+export interface EveryRequest {
+  scheduleId: string,
   everyMs: bigint,
   startAtMs?: bigint,
   jitterMs?: bigint,
 }
-export interface CronSpec {
+export interface CronRequest {
+  scheduleId: string,
   expr: string,
-  timezone: string,
-}
-export type TriggerSpec = TriggerSpecEvery | TriggerSpecCron;
-export interface TriggerSpecEvery {
-  tag: 'every',
-  val: EverySpec,
-}
-export interface TriggerSpecCron {
-  tag: 'cron',
-  val: CronSpec,
 }
 export interface ScheduleRef {
   scheduleId: string,
-  spec: TriggerSpec,
+  everyMs: bigint,
+  nextFireAt: string,
+  deduped: boolean,
+}
+export type ScheduleOutcome = ScheduleOutcomeOk | ScheduleOutcomeDenied | ScheduleOutcomeUnknown;
+export interface ScheduleOutcomeOk {
+  tag: 'ok',
+  val: ScheduleRef,
+}
+export interface ScheduleOutcomeDenied {
+  tag: 'denied',
+  val: DenialCode,
+}
+export interface ScheduleOutcomeUnknown {
+  tag: 'unknown',
+  val: string,
+}
+export interface CronRef {
+  scheduleId: string,
+  expr: string,
+  nextFireAt: string,
+  deduped: boolean,
+}
+export type CronOutcome = CronOutcomeOk | CronOutcomeDenied | CronOutcomeUnknown;
+export interface CronOutcomeOk {
+  tag: 'ok',
+  val: CronRef,
+}
+export interface CronOutcomeDenied {
+  tag: 'denied',
+  val: DenialCode,
+}
+export interface CronOutcomeUnknown {
+  tag: 'unknown',
+  val: string,
 }
