@@ -185,7 +185,8 @@ describe("release topology names", () => {
 	it("sizes the Pages drive from convergence, verification, and one poll interval", () => {
 		const drive = releaseDriveFor("pages");
 		expect(drive).toEqual(RELEASE_DRIVE_PAGES);
-		expect(RELEASE_DRIVE_PAGES.passes).toBe(572);
+		expect(RELEASE_DRIVE_PAGES.passes).toBe(428);
+		expect(PAGES_RELEASE_VERIFICATION_PROGRESS_MS).toBe(840_000);
 		const drivenMs = (drive.passes - 1) * drive.intervalMs;
 		expect(drivenMs).toBe(
 			PAGES_RELEASE_VERIFICATION_PROGRESS_MS +
@@ -345,10 +346,15 @@ describe("release topology names", () => {
 			expect(node.verification).toMatchObject({
 				windowMs: String(PAGES_RELEASE_VERIFICATION_WINDOW_MS),
 				progressDeadlineMs: String(PAGES_RELEASE_VERIFICATION_PROGRESS_MS),
+				requiredObservations: 2,
+				failOnNoData: true,
 			});
+			expect(node.verification.windowMs).toBe("12000");
 			expect(node.verification.probes[0]).toMatchObject({
 				urlRef: pagesBuildProbe,
 				expectStatus: 200,
+				intervalMs: "5000",
+				minSuccessRatio: 1,
 			});
 		}
 	});

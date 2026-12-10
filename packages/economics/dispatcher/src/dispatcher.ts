@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { isJsonObject, isJsonString } from "@hobo/core/json";
+import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
 import {
 	addAvailable,
 	addUpper,
@@ -68,9 +68,11 @@ export interface CreditAccount {
 	credits?: CreditGrant[];
 }
 
+export type LedgerSequence = number | string;
+
 export interface CreditLedgerView {
 	view: "CreditLedgerView";
-	seq: number;
+	seq: LedgerSequence;
 	digest?: string;
 	balanceHash?: string;
 	asOf?: string;
@@ -83,15 +85,15 @@ export interface DispatchReservation {
 	providerId: string;
 	dimension: string;
 	units: number;
-	expectedSeq: number;
-	committedSeq: number;
+	expectedSeq: LedgerSequence;
+	committedSeq: LedgerSequence;
 	status: "pending" | "running" | "confirmed" | "released" | "expired";
 	expiresAt?: string | null;
-	confirmedSeq?: number;
-	releasedSeq?: number;
+	confirmedSeq?: LedgerSequence;
+	releasedSeq?: LedgerSequence;
 	releaseReason?: string;
 	providerUsageSeq?: number;
-	startedSeq?: number;
+	startedSeq?: LedgerSequence;
 	consumption?: ReservedConsumption;
 	reservedCost?: number;
 	actualCost?: number;
@@ -142,7 +144,7 @@ export interface DispatchDecidedData {
 	objective: DispatchObjective;
 	ledgerInput: {
 		view: "CreditLedgerView";
-		seq: number;
+		seq: LedgerSequence;
 		reservationId: string;
 		balanceHash: string;
 	};
@@ -375,7 +377,7 @@ export function createReservationLedger(initialLedgerView) {
 				"request.reservationId",
 			);
 			const units = requirePositiveNumber(request.units ?? 1, "request.units");
-			const expectedSeq = requireNonNegativeInteger(
+			const expectedSeq = requireLedgerSequence(
 				request.expectedSeq,
 				"request.expectedSeq",
 			);
@@ -1000,8 +1002,8 @@ export function decideAndReserveDispatch(request) {
 		attempt: number;
 		status: string;
 		selectedProvider: string;
-		expectedSeq: number;
-		actualSeq: number;
+		expectedSeq: LedgerSequence;
+		actualSeq: LedgerSequence;
 	}[] = [];
 
 	for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -1858,7 +1860,7 @@ export function parseCreditLedgerView(ledgerView): CreditLedgerView {
 	if (ledgerView.view !== "CreditLedgerView") {
 		throw new TypeError("ledgerView.view must be CreditLedgerView");
 	}
-	requireNonNegativeInteger(ledgerView.seq, "ledgerView.seq");
+	requireLedgerSequence(ledgerView.seq, "ledgerView.seq");
 	if (!Array.isArray(ledgerView.accounts)) {
 		throw new TypeError("ledgerView.accounts must be an array");
 	}
@@ -1910,22 +1912,17 @@ export function parseCreditLedgerView(ledgerView): CreditLedgerView {
 				"outstanding reservation has no matching provider account",
 			);
 		requirePositiveNumber(reservation.units, "reservation.units");
-		requireNonNegativeInteger(
-			reservation.expectedSeq,
-			"reservation.expectedSeq",
-		);
-		requireNonNegativeInteger(
-			reservation.committedSeq,
-			"reservation.committedSeq",
-		);
-		for (const key of [
-			"startedSeq",
-			"confirmedSeq",
-			"releasedSeq",
-			"providerUsageSeq",
-		]) {
+		requireLedgerSequence(reservation.expectedSeq, "reservation.expectedSeq");
+		requireLedgerSequence(reservation.committedSeq, "reservation.committedSeq");
+		for (const key of ["startedSeq", "confirmedSeq", "releasedSeq"]) {
 			if (reservation[key] !== undefined)
-				requireNonNegativeInteger(reservation[key], `reservation.${key}`);
+				requireLedgerSequence(reservation[key], `reservation.${key}`);
+		}
+		if (reservation.providerUsageSeq !== undefined) {
+			requireNonNegativeInteger(
+				reservation.providerUsageSeq,
+				"reservation.providerUsageSeq",
+			);
 		}
 		if (
 			!["pending", "running", "confirmed", "released", "expired"].includes(
@@ -2108,7 +2105,7 @@ function reservationFact(
 	type: string,
 	reservation: DispatchReservation,
 	overrides: {
-		ledgerSeq?: number;
+		ledgerSeq?: LedgerSequence;
 		reason?: string;
 		providerUsageSeq?: number;
 	} = {},
@@ -2290,16 +2287,36 @@ function requireNonNegativeInteger(value, fieldName: string): number {
 	return value;
 }
 
-function advanceLedgerSequence(seq: number, steps = 1): number {
-	if (
-		!Number.isSafeInteger(seq) ||
-		seq < 0 ||
-		!Number.isSafeInteger(steps) ||
-		steps < 0 ||
-		steps > Number.MAX_SAFE_INTEGER - seq
-	)
+const MAX_SAFE_LEDGER_SEQUENCE = BigInt(Number.MAX_SAFE_INTEGER);
+const MAX_LEDGER_SEQUENCE = (1n << 64n) - 1n;
+
+function requireLedgerSequence(
+	value: LedgerSequence,
+	fieldName: string,
+): LedgerSequence {
+	if (Object(value) !== value) {
+		if (isJsonNumber(value)) return requireNonNegativeInteger(value, fieldName);
+		if (isJsonString(value) && /^[1-9][0-9]{15,19}$/.test(value)) {
+			const sequence = BigInt(value);
+			if (
+				sequence > MAX_SAFE_LEDGER_SEQUENCE &&
+				sequence <= MAX_LEDGER_SEQUENCE
+			)
+				return value;
+		}
+	}
+	throw new TypeError(
+		`${fieldName} must be a non-negative integer within the safe range or a canonical unsigned 64-bit decimal sequence`,
+	);
+}
+
+function advanceLedgerSequence(seq: LedgerSequence, steps = 1): LedgerSequence {
+	const advanced = BigInt(seq) + BigInt(steps);
+	if (advanced > MAX_LEDGER_SEQUENCE)
 		throw new RangeError("ledger sequence exhausted");
-	return seq + steps;
+	return advanced <= MAX_SAFE_LEDGER_SEQUENCE
+		? Number(advanced)
+		: String(advanced);
 }
 
 function nonNegativeNumber(value, fieldName: string, fallback: number): number {

@@ -41,6 +41,7 @@ import {
 	generateReconcilerKeys,
 	reconcilerEnrollment,
 } from "@hobo/cd-core/agent";
+import { observedDrift } from "@hobo/cd-core/reconcile";
 import type { CommandResult } from "@hobo/commands";
 import { parseTenantId } from "@hobo/core";
 import { parseFleetId } from "@hobo/fleet-core";
@@ -665,6 +666,25 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 						pipeline: name,
 						node: node.name,
 					});
+					const qualified = node.placement
+						? await host.cd.fanout.qualified({
+								pipeline: name,
+								node: node.name,
+							})
+						: undefined;
+					const campIds = qualified?.decision
+						? [
+								...new Set(
+									qualified.decision.groups.flatMap((group) => group.campIds),
+								),
+							].sort()
+						: (qualified?.qualifiedCampIds ?? node.campIds);
+					const camps = await Promise.all(
+						campIds.map(async (campId) => {
+							const set = await host.cd.desired.current(asCamp(campId));
+							return { campId, freightId: set?.freightId, setId: set?.setId };
+						}),
+					);
 					nodes.push({
 						name: node.name,
 						fromSources: node.fromSources,
@@ -673,6 +693,13 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 						availability: node.availability,
 						autoPromotion: node.autoPromotion,
 						available,
+						camps,
+						placement: node.placement || undefined,
+						decisionId: qualified?.decision?.decisionId,
+						qualified: qualified && {
+							campIds: qualified.qualifiedCampIds,
+							freightId: qualified.stableFreightId,
+						},
 					});
 				}
 				return done(
@@ -1415,8 +1442,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 		},
 		"camp show": {
 			usage: "hobo deploy camp show <camp>",
-			summary:
-				"Show a Camp's conditions, claims, taints, binding and compliance",
+			summary: "Show a Camp's inventory, desired Set and observed drift",
 			run: async (host, args, _flags, format) => {
 				const campId = asCamp(
 					need(
@@ -1434,6 +1460,7 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 						campId,
 						"hobo deploy camp list",
 					);
+				const observed = await host.cd.desired.status(campId);
 				return done(
 					host,
 					"camp show",
@@ -1444,7 +1471,8 @@ export const CD_DEPLOY_SUBCOMMANDS: Readonly<Record<string, Sub>> =
 						status,
 						binding: await host.cd.campPolicy.binding(campId),
 						desired: await host.cd.desired.current(campId),
-						observed: await host.cd.desired.status(campId),
+						observed,
+						drift: observedDrift(observed),
 					},
 				);
 			},

@@ -719,6 +719,12 @@ When merging `origin/main` into an active branch, recently merged
 workspaces may require fresh `pnpm-lock.yaml` importer entries. Keep those
 lockfile updates with the merge repair and rerun the normal relevant check path
 instead of treating them as unrelated churn.
+A text merge can also leave an importer naming a snapshot the other side
+removed (for example a `vitest@…(tsx@<old>)` peer string after a tsx bump), and
+`pnpm install --lockfile-only` does not notice it; `pnpm install
+--frozen-lockfile` reports `ERR_PNPM_LOCKFILE_MISSING_DEPENDENCY`. Point the
+importer at the snapshot the workspace resolves, or run
+`pnpm install --lockfile-only --fix-lockfile`, and confirm with a frozen install.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 

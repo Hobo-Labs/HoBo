@@ -262,6 +262,7 @@ export function cloudflareNativeR2BindleMappers<Requirements>(
 		bindsEntrypoint: false,
 		limitations: [
 			"Opt-in bounded JavaScript objects and async HoBo blobstore host; the component runtime must support async imports.",
+			"The async component scope limits bodies to 20 KiB and requires explicit revocation.",
 			"Synchronous WASI blobstore, blob events, subscriptions, presigned URLs, ranges and multipart are unsupported.",
 		],
 		validate(input) {
