@@ -22,6 +22,7 @@ models=(
   packages/providers/iac/alchemy/model/check-existing-external.mts
   packages/providers/iac/alchemy/model/check-external-composition.mts
   packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
+  packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
   packages/providers/iac/alchemy/model/check-external-check-capacity.mts
   packages/providers/iac/alchemy/model/check-external-admission.mts
   scripts/checks/durable-topic-model.ts
@@ -95,6 +96,7 @@ models=(
   packages/providers/iac/alchemy/model/check-cloudflare-secret.mts
   packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
   packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
+  packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
 )
 if [ "$SHARD" -eq 0 ]; then

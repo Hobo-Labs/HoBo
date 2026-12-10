@@ -27,6 +27,10 @@ import {
 } from "../src/cloudflare-native-r2.js";
 import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";
 import { application } from "./fixtures/cloudflare-r2-queue-app.js";
+import {
+	includedBindingCoverage,
+	r2BindingNames,
+} from "./included-binding-coverage.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
@@ -125,7 +129,12 @@ it("requires pricing for the mapped R2 bucket, proxy, D1 queue, and application 
 				environmentDigest: `sha256:${"b".repeat(64)}`,
 				sourceRequirements: [source, proxy],
 				verifyEnvironment: () => true,
-				verifyPlan: ({ scope, effects, sourceClaims }) =>
+				bindingFinancialCoverage: includedBindingCoverage([
+					[proxy.resourceId, r2BindingNames],
+					["web", ["HOBO_RESOURCE_0", "HOBO_RESOURCE_1"]],
+				]),
+				verifyPlan: ({ scope, effects, sourceClaims, bindingCoverage }) =>
+					bindingCoverage.length === 4 &&
 					scope.length === 4 &&
 					effects.length === 1 &&
 					effects[0]?.kind === "expression" &&

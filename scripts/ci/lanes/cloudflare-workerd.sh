@@ -29,4 +29,6 @@ pnpm exec vitest run packages/providers/cloud/cloudflare-yard/test/cloudflare-r2
   packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-composition.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-r2-queue-financial.test.ts \
   packages/providers/cloud/cloudflare-yard/test/cloudflare-http-workerd-compat.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-container-mapper.test.ts \
+  packages/providers/cloud/cloudflare-yard/test/cloudflare-container-plan.test.ts \
   test/iac-alchemy-cloudflare-catalog.test.ts
