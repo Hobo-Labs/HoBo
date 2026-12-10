@@ -76,7 +76,7 @@
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "kube_fleet.cue:55:19"
+          "at": "kube_fleet.cue:55:25"
         }
       ]
     },

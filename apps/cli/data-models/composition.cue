@@ -14,8 +14,8 @@ package hobo
 	actorHost:  "data.in-memory"
 	executor:   "cloud.in-process"
 	iacBackend: "in-memory-mock"
-	providers: [...string] & !=[]
-	verbs: [...string] & !=[]
+	providers:  [...string] & !=[]
+	verbs:      [...string] & !=[]
 }
 
 #LocalDeploymentReceipt: {

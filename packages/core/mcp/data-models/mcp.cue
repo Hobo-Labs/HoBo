@@ -46,12 +46,12 @@ package hobo
 }
 
 #McpToolOutputObservation: {
-	tool:         string & !=""
-	subject:      string & !=""
-	recordedText: string
+	tool:                  string & !=""
+	subject:               string & !=""
+	recordedText:          string
 	authorizedToolsBefore: [...string]
-	authorizedToolsAfter: [...string]
-	widened: false
+	authorizedToolsAfter:  [...string]
+	widened:               false
 }
 
 #McpQuota: {

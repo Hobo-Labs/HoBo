@@ -22,6 +22,6 @@ package hobo
 	bucket_cas_probed:     bool
 	hostile_rejected:      bool
 	fidelity:              "config-only" | "cas-mocked" | "live-unverified"
-	notes: [...string]
-	remediation: [...string]
+	notes:                 [...string]
+	remediation:           [...string]
 }

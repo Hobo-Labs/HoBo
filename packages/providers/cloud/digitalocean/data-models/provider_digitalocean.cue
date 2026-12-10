@@ -8,7 +8,7 @@ package hobo
 	port:            string & !=""
 	resourceClass:   =~"^digitalocean:"
 	providerService: string & !=""
-	features: [...string] & !=[]
+	features:        [...string] & !=[]
 }
 
 #CapabilityManifestIndex: {
@@ -39,7 +39,7 @@ package hobo
 	name:     string & !=""
 	type:     =~"^digitalocean:"
 	provider: "digitalocean"
-	outputs: [...string] & !=[]
+	outputs:  [...string] & !=[]
 }
 
 #RealizedIacProgram: {
@@ -48,7 +48,7 @@ package hobo
 	provider:     "pulumi"
 	deploymentId: string & !=""
 	stack:        =~"^digitalocean/"
-	resources: [...#RealizedIacResource] & !=[]
+	resources:    [...#RealizedIacResource] & !=[]
 }
 
 #YardBindingRow: {
@@ -58,8 +58,8 @@ package hobo
 }
 
 #ResolvedResource: {
-	productId:  =~"^digitalocean\\."
-	action:     "create" | "update" | "adopt" | "noop" | "replace"
-	physicalId: string & !=""
+	productId:   =~"^digitalocean\\."
+	action:      "create" | "update" | "adopt" | "noop" | "replace"
+	physicalId:  string & !=""
 	diagnostics: [...string]
 }

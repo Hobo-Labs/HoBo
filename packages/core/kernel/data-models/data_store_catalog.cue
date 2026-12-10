@@ -25,9 +25,9 @@ package core
 	realization: "native" | "fallback" | "operator" | "unsupported" | "unknown"
 	stability:   "stable" | "preview" | "experimental"
 	fidelity:    "real" | "simulated" | "mocked" | "camp-only"
-	features: [...string & !=""]
-	detail?: string
-	sources: [...#DataStoreClaimSourceRecord]
+	features:    [...string & !=""]
+	detail?:     string
+	sources:     [...#DataStoreClaimSourceRecord]
 	if realization == "unknown" {
 		detail: string & !=""
 	}
@@ -37,13 +37,13 @@ package core
 }
 
 #DataStoreCatalogEntryRecord: {
-	provider:        #DataStoreProviderId
-	vendor:          string & !=""
-	product:         string & !=""
-	management:      "managed" | "self-hosted"
-	stability:       "stable" | "preview" | "experimental"
-	stability_basis: "vendor-stated" | "inferred"
+	provider:          #DataStoreProviderId
+	vendor:            string & !=""
+	product:           string & !=""
+	management:        "managed" | "self-hosted"
+	stability:         "stable" | "preview" | "experimental"
+	stability_basis:   "vendor-stated" | "inferred"
 	stability_sources: [#DataStoreClaimSourceRecord, ...#DataStoreClaimSourceRecord]
-	yard_product_id?: string & !=""
-	claims: [...#DataStoreCatalogClaimRecord]
+	yard_product_id?:  string & !=""
+	claims:            [...#DataStoreCatalogClaimRecord]
 }

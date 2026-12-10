@@ -55,7 +55,7 @@ import (
 	expires_at:            int
 	// At least one check, because evidence recording nothing tested is not
 	// evidence, and an absent check key is never read as a pass.
-	checks: {[string & !=""]: #EvidenceCheckOutcome} & struct.MinFields(1)
+	checks:                        {[string & !=""]: #EvidenceCheckOutcome} & struct.MinFields(1)
 	creator_authority_after_claim: #CreatorAuthorityAfterClaim
 	claim_action_count:            int & >=0 & <=32
 	realizations?:                 #DeclaredRealizations
@@ -80,7 +80,7 @@ import (
 	allow_sponsor:                       bool
 	allow_pack:                          bool
 	allow_bridge:                        bool
-	required_checks: [...string & !=""]
+	required_checks:                     [...string & !=""]
 }
 
 #TrustReason: {
@@ -100,8 +100,8 @@ import (
 	evidence_digest?:      #Digest
 	evidence_age_ms?:      int
 	expires_at_ms?:        int
-	reasons: [...#TrustReason]
-	verdict_digest: #Digest
+	reasons:               [...#TrustReason]
+	verdict_digest:        #Digest
 	// Selectable means every gate passed. A verdict carrying a reason is not
 	// selectable, and an unverified signature is a reason.
 	_selectableIsClean:  true & (!selectable | len(reasons) == 0)
@@ -138,9 +138,9 @@ import (
 	selectable:      bool
 	evaluated_at_ms: int
 	verifier_id:     string & !=""
-	subjects: [...#TrustBundleSubjectVerdict]
-	reasons: [...#TrustBundleReason]
-	bundle_digest: #Digest
+	subjects:        [...#TrustBundleSubjectVerdict]
+	reasons:         [...#TrustBundleReason]
+	bundle_digest:   #Digest
 	// One bad product sinks the bundle, and an empty bundle vouches for
 	// nothing rather than vacuously passing.
 	_selectableIsUnanimous: true & (!selectable | len(subjects) > 0)
@@ -155,10 +155,10 @@ import (
 	granted_at_ms: int
 	expires_at_ms: int
 	// Blanket overrides are not expressible: the codes are enumerated.
-	waived_codes: [...string & !=""] & [_, ...]
-	ticket_ref?: string & !=""
-	active:      bool
-	unwaived_codes: [...string & !=""]
+	waived_codes:      [...string & !=""] & [_, ...]
+	ticket_ref?:       string & !=""
+	active:            bool
+	unwaived_codes:    [...string & !=""]
 	record_digest:     #Digest
 	_expiryAfterGrant: true & (expires_at_ms > granted_at_ms)
 	// An override may not outlive the operator's memory of granting it: 90d.

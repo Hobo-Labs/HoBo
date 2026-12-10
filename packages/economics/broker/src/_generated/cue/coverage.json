@@ -180,7 +180,7 @@
         },
         {
           "construct": "call:list.Sum",
-          "at": "yard_placement.cue:169:16"
+          "at": "yard_placement.cue:169:26"
         },
         {
           "construct": "if-comprehension",
@@ -738,7 +738,7 @@
         },
         {
           "construct": "call:list.Sum",
-          "at": "budget.cue:102:15"
+          "at": "budget.cue:102:25"
         },
         {
           "construct": "if-comprehension",
@@ -811,7 +811,7 @@
         },
         {
           "construct": "hidden-field",
-          "at": "budget.cue:155:306",
+          "at": "budget.cue:155:307",
           "via": "#IacUnpricedScopeProof"
         }
       ]
@@ -863,7 +863,7 @@
       "unsupported": [
         {
           "construct": "hidden-field",
-          "at": "budget.cue:155:306"
+          "at": "budget.cue:155:307"
         }
       ]
     },
@@ -926,7 +926,7 @@
         },
         {
           "construct": "hidden-field",
-          "at": "budget.cue:155:306",
+          "at": "budget.cue:155:307",
           "via": "#IacUnpricedScopeProof"
         }
       ]
@@ -1038,7 +1038,7 @@
         },
         {
           "construct": "call:list.Sum",
-          "at": "budget.cue:102:15",
+          "at": "budget.cue:102:25",
           "via": "#HostingQuote"
         },
         {
@@ -1083,7 +1083,7 @@
         },
         {
           "construct": "hidden-field",
-          "at": "budget.cue:155:306",
+          "at": "budget.cue:155:307",
           "via": "#IacUnpricedScopeProof"
         }
       ]
@@ -1175,7 +1175,7 @@
         },
         {
           "construct": "call:list.Sum",
-          "at": "budget.cue:102:15",
+          "at": "budget.cue:102:25",
           "via": "#HostingQuote"
         },
         {
@@ -1220,7 +1220,7 @@
         },
         {
           "construct": "hidden-field",
-          "at": "budget.cue:155:306",
+          "at": "budget.cue:155:307",
           "via": "#IacUnpricedScopeProof"
         }
       ]

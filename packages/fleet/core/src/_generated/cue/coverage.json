@@ -1134,11 +1134,11 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "fleet.cue:677:14"
+          "at": "fleet.cue:677:17"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "fleet.cue:678:14"
+          "at": "fleet.cue:678:17"
         }
       ]
     },
@@ -1164,12 +1164,12 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "fleet.cue:677:14",
+          "at": "fleet.cue:677:17",
           "via": "#FleetCapacity"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "fleet.cue:678:14",
+          "at": "fleet.cue:678:17",
           "via": "#FleetCapacity"
         },
         {
@@ -1468,7 +1468,7 @@
       "unsupported": [
         {
           "construct": "call:list.IsSorted",
-          "at": "fleet.cue:878:71"
+          "at": "fleet.cue:878:76"
         },
         {
           "construct": "hidden-field",
@@ -1528,7 +1528,7 @@
         },
         {
           "construct": "call:list.IsSorted",
-          "at": "fleet.cue:878:71",
+          "at": "fleet.cue:878:76",
           "via": "#Assignment"
         },
         {
@@ -1787,7 +1787,7 @@
         },
         {
           "construct": "call:list.IsSorted",
-          "at": "fleet.cue:878:71",
+          "at": "fleet.cue:878:76",
           "via": "#Assignment"
         },
         {
@@ -1937,12 +1937,12 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "fleet.cue:677:14",
+          "at": "fleet.cue:677:17",
           "via": "#FleetCapacity"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "fleet.cue:678:14",
+          "at": "fleet.cue:678:17",
           "via": "#FleetCapacity"
         },
         {

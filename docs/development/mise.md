@@ -9,6 +9,10 @@ tags: [hobo, dev-env, mise]
 
 HoBo provisions **project** tool versions from the repo-root [`mise.toml`](../../mise.toml) and [`mise.lock`](../../mise.lock). Personal shell, editor, and agent preferences live in the separate **[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles)** repository. Cloud agents and devcontainers call [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh), which installs mise, applies dotfiles, and runs `mise install`.
 
+The tool doctor checks all tracked CUE files with the pinned formatter. After a
+CUE upgrade, run `git ls-files -z '*.cue' | xargs -0 cue fmt` using the pinned
+version before running `pnpm run tools:doctor`.
+
 ## Why mise
 
 mise replaces ad hoc **Corepack-only** Node/pnpm setup, **cue-lang/setup-cue**, curl/brew/cargo installers in [`scripts/agent/setup-tools.sh`](../../scripts/agent/setup-tools.sh), and any parallel version managers (asdf, nvm, volta). One manifest drives local shells, editors, CI (via [jdx/mise-action](https://github.com/jdx/mise-action)), devcontainers, and Cursor Cloud images. **pnpm** remains the JavaScript dependency manager; mise only installs the `pnpm` CLI version pinned in `packageManager`.

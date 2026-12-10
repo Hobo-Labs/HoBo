@@ -63,16 +63,16 @@ import "strings"
 	issuer?:         #Text
 	verified:        true
 	verifier:        "sigstore" | "hobo-jwt"
-	subjectDigests: [#Digest, ...#Digest]
+	subjectDigests:  [#Digest, ...#Digest]
 }
 
 // The trust policy `createProvenanceVerifier` parses (opaque JsonObject on the port).
 #ProvenanceTrustPolicy: {
-	builderIds?: [...(#Text & !="")]
+	builderIds?:       [...(#Text & !="")]
 	signerIdentities?: [...(#Text & !="")]
 	sigstore?: close({
-		trustedRoot: "public-good-seed" | {...}
-		issuers: [#Text & !="", ...(#Text & !="")]
+		trustedRoot:     "public-good-seed" | {...}
+		issuers:         [#Text & !="", ...(#Text & !="")]
 		ctlogThreshold?: int & >=1 & <=16
 		tlogThreshold?:  int & >=1 & <=16
 	})

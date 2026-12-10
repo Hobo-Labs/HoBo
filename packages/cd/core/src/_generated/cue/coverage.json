@@ -546,15 +546,15 @@
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "inventory.cue:36:12"
+          "at": "inventory.cue:36:19"
         },
         {
           "construct": "pattern-label",
-          "at": "placement.cue:31:12"
+          "at": "placement.cue:31:19"
         },
         {
           "construct": "pattern-label",
-          "at": "windows.cue:20:12"
+          "at": "windows.cue:20:19"
         }
       ]
     },
@@ -609,17 +609,17 @@
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "inventory.cue:36:12",
+          "at": "inventory.cue:36:19",
           "via": "#SelectorRecord"
         },
         {
           "construct": "pattern-label",
-          "at": "placement.cue:31:12",
+          "at": "placement.cue:31:19",
           "via": "#SelectorRecord"
         },
         {
           "construct": "pattern-label",
-          "at": "windows.cue:20:12",
+          "at": "windows.cue:20:19",
           "via": "#SelectorRecord"
         }
       ]
@@ -927,7 +927,7 @@
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "placement.cue:63:11"
+          "at": "placement.cue:63:15"
         }
       ]
     },
@@ -939,17 +939,17 @@
       "unsupported": [
         {
           "construct": "pattern-label",
-          "at": "inventory.cue:36:12",
+          "at": "inventory.cue:36:19",
           "via": "#SelectorRecord"
         },
         {
           "construct": "pattern-label",
-          "at": "placement.cue:31:12",
+          "at": "placement.cue:31:19",
           "via": "#SelectorRecord"
         },
         {
           "construct": "pattern-label",
-          "at": "windows.cue:20:12",
+          "at": "windows.cue:20:19",
           "via": "#SelectorRecord"
         }
       ]
@@ -966,17 +966,17 @@
         },
         {
           "construct": "pattern-label",
-          "at": "inventory.cue:36:12",
+          "at": "inventory.cue:36:19",
           "via": "#SelectorRecord"
         },
         {
           "construct": "pattern-label",
-          "at": "placement.cue:31:12",
+          "at": "placement.cue:31:19",
           "via": "#SelectorRecord"
         },
         {
           "construct": "pattern-label",
-          "at": "windows.cue:20:12",
+          "at": "windows.cue:20:19",
           "via": "#SelectorRecord"
         },
         {
@@ -1592,17 +1592,17 @@
         },
         {
           "construct": "pattern-label",
-          "at": "inventory.cue:36:12",
+          "at": "inventory.cue:36:19",
           "via": "#SelectorRecord"
         },
         {
           "construct": "pattern-label",
-          "at": "placement.cue:31:12",
+          "at": "placement.cue:31:19",
           "via": "#SelectorRecord"
         },
         {
           "construct": "pattern-label",
-          "at": "windows.cue:20:12",
+          "at": "windows.cue:20:19",
           "via": "#SelectorRecord"
         }
       ]
@@ -1625,17 +1625,17 @@
         },
         {
           "construct": "pattern-label",
-          "at": "inventory.cue:36:12",
+          "at": "inventory.cue:36:19",
           "via": "#SelectorRecord"
         },
         {
           "construct": "pattern-label",
-          "at": "placement.cue:31:12",
+          "at": "placement.cue:31:19",
           "via": "#SelectorRecord"
         },
         {
           "construct": "pattern-label",
-          "at": "windows.cue:20:12",
+          "at": "windows.cue:20:19",
           "via": "#SelectorRecord"
         }
       ]

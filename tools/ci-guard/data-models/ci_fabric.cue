@@ -3,7 +3,7 @@ package data_models
 import "list"
 
 #PullRequestGate: {
-	requiredChecks: ["build", "typecheck", "lint", "unit", "conformance", ...string]
+	requiredChecks:    ["build", "typecheck", "lint", "unit", "conformance", ...string]
 	blocksPullRequest: true
 }
 
@@ -33,7 +33,7 @@ import "list"
 }
 
 #E2eLane: {
-	gatedBy: [...string] & list.MinItems(1)
+	gatedBy:    [...string] & list.MinItems(1)
 	auth:       #OidcFederation
 	teardown:   #TeardownPolicy
 	quarantine: #QuarantinePolicy

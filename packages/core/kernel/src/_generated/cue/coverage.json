@@ -57,19 +57,19 @@
     {
       "name": "BudgetPolicyMeasurementRecord",
       "file": "budget_policy.cue",
-      "line": 47,
+      "line": 49,
       "supported": true
     },
     {
       "name": "BudgetPolicyEvaluationContextRecord",
       "file": "budget_policy.cue",
-      "line": 51,
+      "line": 55,
       "supported": true
     },
     {
       "name": "BudgetPolicyEvaluationRecord",
       "file": "budget_policy.cue",
-      "line": 61,
+      "line": 68,
       "supported": true
     },
     {
@@ -178,7 +178,7 @@
       "unsupported": [
         {
           "construct": "bytes",
-          "at": "job_submission.cue:6:11"
+          "at": "job_submission.cue:6:16"
         },
         {
           "construct": "hidden-field",
@@ -194,7 +194,7 @@
       "unsupported": [
         {
           "construct": "expression:<=",
-          "at": "job_submission.cue:11:27"
+          "at": "job_submission.cue:11:29"
         }
       ]
     },
@@ -218,31 +218,31 @@
       "unsupported": [
         {
           "construct": "bottom",
-          "at": "job_submission.cue:21:21"
+          "at": "job_submission.cue:21:20"
         },
         {
           "construct": "bottom",
-          "at": "job_submission.cue:21:37"
+          "at": "job_submission.cue:21:36"
         },
         {
           "construct": "bottom",
-          "at": "job_submission.cue:21:55"
+          "at": "job_submission.cue:21:54"
         },
         {
           "construct": "bottom",
-          "at": "job_submission.cue:21:84"
+          "at": "job_submission.cue:21:83"
         },
         {
           "construct": "bottom",
-          "at": "job_submission.cue:21:102"
+          "at": "job_submission.cue:21:101"
         },
         {
           "construct": "bottom",
-          "at": "job_submission.cue:21:118"
+          "at": "job_submission.cue:21:117"
         },
         {
           "construct": "expression:<=",
-          "at": "job_submission.cue:11:27",
+          "at": "job_submission.cue:11:29",
           "via": "#JobAcceptedRecord"
         }
       ]
@@ -277,7 +277,7 @@
         },
         {
           "construct": "selector",
-          "at": "jurisdiction.cue:21:28"
+          "at": "jurisdiction.cue:21:29"
         }
       ]
     },
@@ -976,11 +976,11 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "ephemeral_state.cue:29:20"
+          "at": "ephemeral_state.cue:29:23"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "ephemeral_state.cue:30:24"
+          "at": "ephemeral_state.cue:30:27"
         }
       ]
     },

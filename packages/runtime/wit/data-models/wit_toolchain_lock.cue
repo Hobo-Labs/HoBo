@@ -28,46 +28,46 @@ import "list"
 }
 
 #ToolchainLock: {
-	schema:  "hobo.wit-toolchain-lock/v1"
-	package: "hobo:sdk@0.1.0"
+	schema:              "hobo.wit-toolchain-lock/v1"
+	package:             "hobo:sdk@0.1.0"
 	canonical_generator: #GeneratorPin & {name: "@bytecodealliance/jco", version: "1.42.0"}
-	smoke_generators: [...#GeneratorPin]
-	compat_floor: #CompatFloor
-	wit_deps: [...#InterfacePin]
-	guards: [...string] & list.UniqueItems()
+	smoke_generators:    [...#GeneratorPin]
+	compat_floor:        #CompatFloor
+	wit_deps:            [...#InterfacePin]
+	guards:              [...string] & list.UniqueItems()
 }
 
 #FunctionSignature: {
-	name: string & !=""
+	name:   string & !=""
 	params: [...string]
 	result: string
 }
 
 #InterfaceSignatures: {
-	name: string & !=""
+	name:      string & !=""
 	functions: [...#FunctionSignature]
 }
 
 #ComponentSurface: {
-	package: string & !=""
-	world:   string & !=""
-	imports: [...string]
-	exports: [...string]
+	package:             string & !=""
+	world:               string & !=""
+	imports:             [...string]
+	exports:             [...string]
 	function_signatures: [...#InterfaceSignatures]
-	surface_digest: string & =~"^[0-9a-f]{64}$"
+	surface_digest:      string & =~"^[0-9a-f]{64}$"
 }
 
 #SurfaceParityReport: {
-	parity: "matched" | "drifted"
-	drifted_imports: [...string]
-	drifted_exports: [...string]
+	parity:             "matched" | "drifted"
+	drifted_imports:    [...string]
+	drifted_exports:    [...string]
 	drifted_signatures: [...string]
 }
 
 #VendorVerification: {
 	schema:   "hobo.wit.vendor-verification/v1"
 	verified: int & >=0
-	pins: [...#InterfacePin]
+	pins:     [...#InterfacePin]
 }
 
 #DigestMismatchError: {

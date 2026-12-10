@@ -15,18 +15,18 @@ import "list"
 	issuer:          string & =~"^https://"
 	manifest_digest: #Sha256Ref
 	signature:       #ManifestSignature
-	files: [...string] & list.MinItems(3)
+	files:           [...string] & list.MinItems(3)
 }
 
 #CapabilityPort: {
-	port: string & !=""
-	kinds: [...string] & list.MinItems(1)
+	port:      string & !=""
+	kinds:     [...string] & list.MinItems(1)
 	stability: #InterfaceStability
 }
 
 #CapabilitiesFile: {
-	ports: [...#CapabilityPort]
-	regions: [...string] & list.MinItems(1)
+	ports:               [...#CapabilityPort]
+	regions:             [...string] & list.MinItems(1)
 	equivalence_classes: [...string]
 }
 
@@ -39,12 +39,12 @@ import "list"
 }
 
 #AuthFile: {
-	issuer: string & =~"^https://"
-	flows: [...#AuthFlow]
-	scope_model: "least-privilege-per-resource"
+	issuer:              string & =~"^https://"
+	flows:               [...#AuthFlow]
+	scope_model:         "least-privilege-per-resource"
 	resource_indicators: [...string] & list.MinItems(1)
-	token_lifetime_sec: int & >0 & <=86400
-	audit:              #AuthAudit
+	token_lifetime_sec:  int & >0 & <=86400
+	audit:               #AuthAudit
 }
 
 #CostFile: {

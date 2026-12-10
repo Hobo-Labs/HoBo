@@ -16,10 +16,10 @@ import "list"
 	source:       #PostgresFleetBackendId
 	sourceEpoch:  int & >=1
 	snapshotAtMs: int & >=0
-	tables: [...#PostgresFleetReplicatedTable]
-	rowCount:  int & >=0
-	byteCount: int & >=0
-	digest:    #PostgresFleetDigest
+	tables:       [...#PostgresFleetReplicatedTable]
+	rowCount:     int & >=0
+	byteCount:    int & >=0
+	digest:       #PostgresFleetDigest
 
 	// The total is the sum of its parts; a watermark cannot claim more rows
 	// than its tables hold.

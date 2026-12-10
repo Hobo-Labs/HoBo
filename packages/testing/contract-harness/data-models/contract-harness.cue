@@ -7,16 +7,16 @@ package contract_harness
 }
 
 #PactRequest: {
-	method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
-	path:   =~"^/"
+	method:   "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+	path:     =~"^/"
 	headers?: {[string]: string}
-	body?: _
+	body?:    _
 }
 
 #PactResponse: {
-	status: int & >=100 & <=599
+	status:   int & >=100 & <=599
 	headers?: {[string]: string}
-	body?: _
+	body?:    _
 }
 
 #PactInteraction: {
@@ -34,10 +34,10 @@ package contract_harness
 }
 
 #PactDocument: {
-	consumer: #PactParticipant
-	provider: #PactParticipant
+	consumer:     #PactParticipant
+	provider:     #PactParticipant
 	interactions: [#PactInteraction, ...#PactInteraction]
-	metadata: #PactMetadata
+	metadata:     #PactMetadata
 }
 
 #InteractionFailure: {
@@ -48,6 +48,6 @@ package contract_harness
 #VerificationReport: {
 	providerName: #ParticipantName
 	ok:           bool
-	failures: [...#InteractionFailure]
+	failures:     [...#InteractionFailure]
 	if ok {failures: []}
 }

@@ -100,12 +100,12 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "composition.cue:17:27",
+          "at": "composition.cue:17:28",
           "via": "#ComposedRuntimeManifest"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "composition.cue:18:23",
+          "at": "composition.cue:18:28",
           "via": "#ComposedRuntimeManifest"
         }
       ]
@@ -124,11 +124,11 @@
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "composition.cue:17:27"
+          "at": "composition.cue:17:28"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "composition.cue:18:23"
+          "at": "composition.cue:18:28"
         }
       ]
     },

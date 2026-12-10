@@ -1,11 +1,11 @@
 package runners_boat
 
 #BoatGoldenSnapshotSpecRecord: {
-	id:   string & !=""
-	name: string & !=""
+	id:             string & !=""
+	name:           string & !=""
 	setup_commands: [...string]
-	cwd?:  string & !=""
-	size?: "small" | "default" | "large" | "xlarge"
+	cwd?:           string & !=""
+	size?:          "small" | "default" | "large" | "xlarge"
 }
 
 #BoatForkSandboxSpecRecord: {

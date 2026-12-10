@@ -6,7 +6,7 @@ package data_models
 	name:     string & !=""
 	type:     string & !=""
 	provider: string & !=""
-	outputs: [...string]
+	outputs:  [...string]
 }
 
 #IacProgramSpec: {
@@ -15,7 +15,7 @@ package data_models
 	provider:       "pulumi"
 	deployment_id?: string & !=""
 	stack:          string & !=""
-	resources: [#IacResourceSpec, ...#IacResourceSpec]
+	resources:      [#IacResourceSpec, ...#IacResourceSpec]
 	stack_outputs?: {[string]: string}
 }
 
@@ -30,8 +30,8 @@ package data_models
 	kind:     "diff"
 	provider: "pulumi"
 	model:    "per-resource-stack"
-	changes: [...#IacResourceChange]
-	dirty: bool
+	changes:  [...#IacResourceChange]
+	dirty:    bool
 }
 
 #IacDriftResource: {
@@ -41,10 +41,10 @@ package data_models
 }
 
 #IacDriftReport: {
-	kind:     "drift-report"
-	provider: "pulumi"
-	model:    "per-resource-stack"
-	drifted:  bool
+	kind:      "drift-report"
+	provider:  "pulumi"
+	model:     "per-resource-stack"
+	drifted:   bool
 	resources: [...#IacDriftResource]
 }
 
@@ -52,16 +52,16 @@ package data_models
 	id:        string & !=""
 	stack_key: string & !=""
 	status:    "provisioned" | "destroyed"
-	outputs: {[string]: string}
+	outputs:   {[string]: string}
 }
 
 #IacApplyOutputs: {
-	kind:     "outputs"
-	provider: "pulumi"
-	model:    "per-resource-stack"
-	resources: {[string]: #IacResourceOutput}
+	kind:          "outputs"
+	provider:      "pulumi"
+	model:         "per-resource-stack"
+	resources:     {[string]: #IacResourceOutput}
 	stack_outputs: {[string]: string}
-	bindings: {[string]: string}
+	bindings:      {[string]: string}
 }
 
 #IacStateBackendConfig: {

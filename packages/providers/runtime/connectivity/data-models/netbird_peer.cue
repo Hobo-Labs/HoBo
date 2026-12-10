@@ -17,8 +17,8 @@ package management
 	id?:          string
 	name:         string
 	description?: string
-	nameservers: [...#NetbirdNameserver]
-	domains: [...string]
-	enabled:  bool
-	primary?: bool
+	nameservers:  [...#NetbirdNameserver]
+	domains:      [...string]
+	enabled:      bool
+	primary?:     bool
 }

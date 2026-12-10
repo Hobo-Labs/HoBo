@@ -6,10 +6,10 @@ package connector_firecrawl
 }
 
 #ConnectorDefinitionRecord: {
-	kind:      "connector-definition"
-	id:        "firecrawl"
-	origin:    "https://api.firecrawl.dev"
-	audience?: string & !=""
-	auth:      #ConnectorAuthRecord
+	kind:         "connector-definition"
+	id:           "firecrawl"
+	origin:       "https://api.firecrawl.dev"
+	audience?:    string & !=""
+	auth:         #ConnectorAuthRecord
 	capabilities: [...("search" | "scrape" | "map" | "extract")]
 }

@@ -1,25 +1,25 @@
 package registry
 
 #BundleCapability: {
-	port: string & !=""
+	port:     string & !=""
 	features: [...string & !=""]
 }
 
 #BundleManifest: {
-	schema:   "hobo.registry.bundle-manifest/v1"
-	name:     string & !=""
-	version:  string & !=""
-	provider: string & !=""
+	schema:       "hobo.registry.bundle-manifest/v1"
+	name:         string & !=""
+	version:      string & !=""
+	provider:     string & !=""
 	capabilities: [...#BundleCapability]
-	description: string
+	description:  string
 }
 
 #BundleImported: {
-	schema:   "hobo.registry.bundle-manifest/v1"
-	name:     string & !=""
-	version:  string & !=""
-	provider: string & !=""
-	ports: [...string & !=""]
+	schema:          "hobo.registry.bundle-manifest/v1"
+	name:            string & !=""
+	version:         string & !=""
+	provider:        string & !=""
+	ports:           [...string & !=""]
 	manifest_digest: string & =~"^sha256:[0-9a-f]{64}$"
 }
 
@@ -35,15 +35,15 @@ package registry
 
 #ProvenanceStatement: {
 	statement_type: "https://in-toto.io/Statement/v1"
-	subject: [#ProvenanceSubject, ...#ProvenanceSubject]
+	subject:        [#ProvenanceSubject, ...#ProvenanceSubject]
 	predicate_type: "https://slsa.dev/provenance/v1"
 	predicate:      #ProvenancePredicate
 }
 
 #BundleIndexEntry: {
-	name:     string & !=""
-	version:  string & !=""
-	provider: string & !=""
-	ports: [...string & !=""]
+	name:            string & !=""
+	version:         string & !=""
+	provider:        string & !=""
+	ports:           [...string & !=""]
 	manifest_digest: string & =~"^sha256:[0-9a-f]{64}$"
 }

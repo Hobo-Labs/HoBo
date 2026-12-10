@@ -7,7 +7,7 @@ package hobo
 #ContractEdge: {
 	kind: "http" | "event" | "message" | "topic" | "resource-binding" |
 		"capability-scope" | "runtime-slo" | "semantic-function" |
-			"agent-tool" | "provider-interface" | "service" | "actor" | "workflow"
+		"agent-tool" | "provider-interface" | "service" | "actor" | "workflow"
 	producer:  string & !=""
 	consumer:  string & !=""
 	channel:   string & !=""
@@ -15,7 +15,7 @@ package hobo
 }
 
 #RequiredShape: {
-	format: string & !=""
+	format:         string & !=""
 	requiredFields: [...string]
 	providedFields: [...string]
 }
@@ -31,8 +31,8 @@ package hobo
 #EffectSpec: {
 	schemaVersion: "hobo.effect-spec/v1"
 	purity:        #PurityLevel
-	capabilities: [...#CapabilityEffect]
-	domains: [...#DomainEffect]
+	capabilities:  [...#CapabilityEffect]
+	domains:       [...#DomainEffect]
 }
 
 #ResilienceStrategy: {
@@ -43,8 +43,8 @@ package hobo
 #ResilienceProfile: {
 	schemaVersion: "hobo.resilience-profile/v1"
 	id:            string & !=""
-	strategies: [...#ResilienceStrategy]
-	neverRetry: [...("policy.Decided" | "terminal" | "cancellation")]
+	strategies:    [...#ResilienceStrategy]
+	neverRetry:    [...("policy.Decided" | "terminal" | "cancellation")]
 }
 
 #EffectManifest: {
@@ -79,7 +79,7 @@ package hobo
 	channel:     string & !=""
 	prevVersion: string & !=""
 	nextVersion: string & !=""
-	fields: [...string]
+	fields:      [...string]
 }
 
 #DeployedContractState: {
@@ -87,11 +87,11 @@ package hobo
 }
 
 #CanDeployResult: {
-	schemaVersion: "hobo.can-deploy/v1"
-	ok:            bool
-	target:        string & !=""
-	reasons: [...#CompatibilityReason]
-	summary: string & !=""
+	schemaVersion:  "hobo.can-deploy/v1"
+	ok:             bool
+	target:         string & !=""
+	reasons:        [...#CompatibilityReason]
+	summary:        string & !=""
 	suggestedFixes: [...string]
 }
 
@@ -120,8 +120,8 @@ package hobo
 #GatekeeperDecision: {
 	schemaVersion: "hobo.gatekeeper/v1"
 	decision:      #GatekeeperEffect
-	reasons: [...#MachineReadableReason]
-	obligations: [...#ObligationRecord]
-	canDeploy: #CanDeployResult
-	costQuota: #CostQuotaRecord
+	reasons:       [...#MachineReadableReason]
+	obligations:   [...#ObligationRecord]
+	canDeploy:     #CanDeployResult
+	costQuota:     #CostQuotaRecord
 }

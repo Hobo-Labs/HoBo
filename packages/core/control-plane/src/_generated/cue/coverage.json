@@ -266,15 +266,15 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_transition.cue:43:26"
+          "at": "hosting_transition.cue:43:36"
         },
         {
           "construct": "field-reference",
-          "at": "hosting_transition.cue:44:25"
+          "at": "hosting_transition.cue:44:38"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_transition.cue:44:105"
+          "at": "hosting_transition.cue:44:118"
         },
         {
           "construct": "bound-nonliteral",
@@ -282,7 +282,7 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_transition.cue:49:72"
+          "at": "hosting_transition.cue:49:77"
         },
         {
           "construct": "if-comprehension",
@@ -364,17 +364,17 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_transition.cue:43:26",
+          "at": "hosting_transition.cue:43:36",
           "via": "#HostingTransitionPlan"
         },
         {
           "construct": "field-reference",
-          "at": "hosting_transition.cue:44:25",
+          "at": "hosting_transition.cue:44:38",
           "via": "#HostingTransitionPlan"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_transition.cue:44:105",
+          "at": "hosting_transition.cue:44:118",
           "via": "#HostingTransitionPlan"
         },
         {
@@ -384,7 +384,7 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_transition.cue:49:72",
+          "at": "hosting_transition.cue:49:77",
           "via": "#HostingTransitionPlan"
         },
         {
@@ -442,17 +442,17 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_transition.cue:43:26",
+          "at": "hosting_transition.cue:43:36",
           "via": "#HostingTransitionPlan"
         },
         {
           "construct": "field-reference",
-          "at": "hosting_transition.cue:44:25",
+          "at": "hosting_transition.cue:44:38",
           "via": "#HostingTransitionPlan"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_transition.cue:44:105",
+          "at": "hosting_transition.cue:44:118",
           "via": "#HostingTransitionPlan"
         },
         {
@@ -462,7 +462,7 @@
         },
         {
           "construct": "bound-nonliteral",
-          "at": "hosting_transition.cue:49:72",
+          "at": "hosting_transition.cue:49:77",
           "via": "#HostingTransitionPlan"
         },
         {

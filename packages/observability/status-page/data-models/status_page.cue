@@ -41,8 +41,8 @@ import (
 	lastSignalAt?: string
 	attainment?:   number & >=0 & <=1
 	target?:       number & >0 & <=1
-	history: [...#DailyStatusRecord] & list.MaxItems(90)
-	delayed: bool
+	history:       [...#DailyStatusRecord] & list.MaxItems(90)
+	delayed:       bool
 }
 
 #IncidentUpdateRecord: {
@@ -53,28 +53,28 @@ import (
 }
 
 #IncidentRecord: {
-	id:     string & =~"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
-	title:  string & strings.MinRunes(1)
-	state:  #IncidentState
-	impact: #IncidentImpact
+	id:                 string & =~"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+	title:              string & strings.MinRunes(1)
+	state:              #IncidentState
+	impact:             #IncidentImpact
 	affectedComponents: [...string]
-	openedAt:    string & strings.MinRunes(1)
-	updatedAt:   string & strings.MinRunes(1)
-	resolvedAt?: string
-	updates: [...#IncidentUpdateRecord]
+	openedAt:           string & strings.MinRunes(1)
+	updatedAt:          string & strings.MinRunes(1)
+	resolvedAt?:        string
+	updates:            [...#IncidentUpdateRecord]
 	if state == "resolved" {
 		resolvedAt: string & strings.MinRunes(1)
 	}
 }
 
 #MaintenanceRecord: {
-	id:          string & =~"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
-	title:       string & strings.MinRunes(1)
-	state:       #MaintenanceState
-	windowStart: string & strings.MinRunes(1)
-	windowEnd:   string & strings.MinRunes(1)
+	id:                 string & =~"^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+	title:              string & strings.MinRunes(1)
+	state:              #MaintenanceState
+	windowStart:        string & strings.MinRunes(1)
+	windowEnd:          string & strings.MinRunes(1)
 	affectedComponents: [...string]
-	expectedImpact: string
+	expectedImpact:     string
 }
 
 #StatusPageSnapshot: {
@@ -83,20 +83,20 @@ import (
 	generatedAt:        string & strings.MinRunes(1)
 	overallIndicator:   "none" | "minor" | "major" | "critical" | "maintenance" | "unknown"
 	overallDescription: string & strings.MinRunes(1)
-	components: [...#ComponentStatusRecord]
-	activeIncidents: [...#IncidentRecord]
-	recentIncidents: [...#IncidentRecord]
-	maintenances: [...#MaintenanceRecord]
-	freshnessBudgetMs: int & >=0
-	staleComponentIds: [...string]
-	contentHash?: string & =~"^sha256:[0-9a-f]{64}$"
+	components:         [...#ComponentStatusRecord]
+	activeIncidents:    [...#IncidentRecord]
+	recentIncidents:    [...#IncidentRecord]
+	maintenances:       [...#MaintenanceRecord]
+	freshnessBudgetMs:  int & >=0
+	staleComponentIds:  [...string]
+	contentHash?:       string & =~"^sha256:[0-9a-f]{64}$"
 }
 
 #StatusPagePublished: {
 	scopeKind:   #StatusScopeKind
 	scopeId:     string & =~"^[a-z0-9][a-z0-9._-]*$"
 	contentHash: string & =~"^sha256:[0-9a-f]{64}$"
-	components: [...string] & list.MinItems(1)
+	components:  [...string] & list.MinItems(1)
 }
 
 #StatusPageUnpublished: {

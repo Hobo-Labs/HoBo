@@ -197,7 +197,7 @@ package provider_kubernetes
 	port:            string & !=""
 	resourceClass:   =~"^kubernetes:"
 	providerService: string & !=""
-	features: [...string] & !=[]
+	features:        [...string] & !=[]
 }
 
 #CapabilityManifestIndex: {
@@ -229,7 +229,7 @@ package provider_kubernetes
 	name:     string & !=""
 	type:     =~"^kubernetes:"
 	provider: "kubernetes"
-	outputs: [...string] & !=[]
+	outputs:  [...string] & !=[]
 }
 
 #RealizedIacProgram: {
@@ -238,7 +238,7 @@ package provider_kubernetes
 	provider:     "pulumi"
 	deploymentId: string & !=""
 	stack:        =~"^kubernetes/"
-	resources: [...#RealizedIacResource] & !=[]
+	resources:    [...#RealizedIacResource] & !=[]
 }
 
 #YardBindingRow: {
@@ -248,8 +248,8 @@ package provider_kubernetes
 }
 
 #ResolvedResource: {
-	productId:  =~"^kubernetes\\."
-	action:     "create" | "update" | "adopt" | "noop" | "replace"
-	physicalId: string & !=""
+	productId:   =~"^kubernetes\\."
+	action:      "create" | "update" | "adopt" | "noop" | "replace"
+	physicalId:  string & !=""
 	diagnostics: [...string]
 }

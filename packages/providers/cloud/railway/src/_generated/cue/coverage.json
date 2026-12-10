@@ -40,12 +40,12 @@
       "unsupported": [
         {
           "construct": "call-argument:list.MinItems",
-          "at": "hosting_coverage.cue:36:54",
+          "at": "hosting_coverage.cue:36:57",
           "via": "#TrafficCoverage"
         },
         {
           "construct": "call-argument:list.MaxItems",
-          "at": "hosting_coverage.cue:36:89",
+          "at": "hosting_coverage.cue:36:92",
           "via": "#TrafficCoverage"
         }
       ]
@@ -58,11 +58,11 @@
       "unsupported": [
         {
           "construct": "call-argument:list.MinItems",
-          "at": "hosting_coverage.cue:36:54"
+          "at": "hosting_coverage.cue:36:57"
         },
         {
           "construct": "call-argument:list.MaxItems",
-          "at": "hosting_coverage.cue:36:89"
+          "at": "hosting_coverage.cue:36:92"
         }
       ]
     },

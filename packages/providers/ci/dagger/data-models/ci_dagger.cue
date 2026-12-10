@@ -17,8 +17,8 @@ import "strings"
 			}
 		}
 	}
-	filters?: [...string & =~"^[^-[:space:]\\x00][^[:space:]\\x00]*$"]
-	skip?: [...string & =~"^[^-[:space:]\\x00][^[:space:]\\x00]*$"]
+	filters?:        [...string & =~"^[^-[:space:]\\x00][^[:space:]\\x00]*$"]
+	skip?:           [...string & =~"^[^-[:space:]\\x00][^[:space:]\\x00]*$"]
 	parallel?:       int & >=0 & <=256
 	failFast?:       bool
 	timeoutSeconds?: int & >=0 & <=86400
@@ -31,5 +31,5 @@ import "strings"
 	executionAvailable:  true
 	targetSdk:           "@dagger.io/dagger"
 	targetDocumentation: "https://docs.dagger.io/"
-	pendingGates: [string & =~"\\S", ...string & =~"\\S"]
+	pendingGates:        [string & =~"\\S", ...string & =~"\\S"]
 }

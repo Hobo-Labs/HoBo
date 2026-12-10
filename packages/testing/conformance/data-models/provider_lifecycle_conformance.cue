@@ -31,7 +31,7 @@ package conformance
 #ProviderLifecycleResultRecord: {
 	suite_id: "hobo.conformance.provider-lifecycle/v1"
 	passed:   int & >=0 & <=6
-	failed: [...#ProviderLifecycleFailureRecord]
+	failed:   [...#ProviderLifecycleFailureRecord]
 
 	_everyCaseAccountedFor: true & (passed+len(failed) == 6)
 }

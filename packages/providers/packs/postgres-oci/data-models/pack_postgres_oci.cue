@@ -91,9 +91,9 @@ package packs
 }
 
 #PostgresMigrationRecord: {
-	profile_ref: "migration.postgres.pg-dump/v1"
-	dump: #PostgresOperationRecord & {argv: [=~"^pg_dump$", ...string]}
-	restore: #PostgresOperationRecord & {argv: [=~"^pg_restore$", ...string]}
+	profile_ref:   "migration.postgres.pg-dump/v1"
+	dump:          #PostgresOperationRecord & {argv: [=~"^pg_dump$", ...string]}
+	restore:       #PostgresOperationRecord & {argv: [=~"^pg_restore$", ...string]}
 	artifact_path: #AbsolutePath
 	// `host:port/database` on both sides.
 	source_endpoint: string & !=""

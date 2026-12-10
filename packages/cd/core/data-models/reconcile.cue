@@ -9,15 +9,15 @@ package cd
 
 #ReconcilerMode:
 	"RECONCILER_MODE_CONDUCTOR" |
-	"RECONCILER_MODE_AGENT" |
-	"RECONCILER_MODE_PUBLISHER"
+		"RECONCILER_MODE_AGENT" |
+		"RECONCILER_MODE_PUBLISHER"
 
 #ReconcileStatus:
 	"RECONCILE_STATUS_CONVERGING" |
-	"RECONCILE_STATUS_CONVERGED" |
-	"RECONCILE_STATUS_BLOCKED" |
-	"RECONCILE_STATUS_DRIFTED" |
-	"RECONCILE_STATUS_OBSERVED"
+		"RECONCILE_STATUS_CONVERGED" |
+		"RECONCILE_STATUS_BLOCKED" |
+		"RECONCILE_STATUS_DRIFTED" |
+		"RECONCILE_STATUS_OBSERVED"
 
 #reconcileDecimal:   =~"^(0|[1-9][0-9]*)$"
 #reconcileTimestamp: =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
@@ -44,7 +44,7 @@ ReasonStructuredDetail: #reconcileReasonStructured
 #ReconcilerRecord: {
 	reconcilerId: string & !=""
 	mode:         #ReconcilerMode
-	campIds?: [...(string & !="")]
+	campIds?:     [...(string & !="")]
 	// RFC 7638 JWK thumbprint (base64url SHA-256) bound into the SVID cnf.jkt.
 	keyThumbprint?:       =~"^[A-Za-z0-9_-]{43}$"
 	enrolledBy?:          string
@@ -80,7 +80,7 @@ ReasonStructuredDetail: #reconcileReasonStructured
 	fenceToken: #reconcileDecimal
 	status:     #ReconcileStatus
 	resources?: [...#ResourceObservation]
-	reasons?: [...#reconcileReason]
+	reasons?:   [...#reconcileReason]
 	observedAt: #reconcileTimestamp
 	// Observed, never trusted to grant (I19).
 	claims?: [...{
@@ -102,12 +102,12 @@ ReasonStructuredDetail: #reconcileReasonStructured
 }
 
 #DeliveryFeedFrame: {
-	position: #reconcileDecimal
-	set: {...}
+	position:         #reconcileDecimal
+	set:              {...}
 	resolvedSetJson?: string
-	observeFields?: [...(string & !="")]
-	management?: "CAMP_MANAGEMENT_MANAGED" | "CAMP_MANAGEMENT_OBSERVE_ONLY"
-	policy?: {...}
+	observeFields?:   [...(string & !="")]
+	management?:      "CAMP_MANAGEMENT_MANAGED" | "CAMP_MANAGEMENT_OBSERVE_ONLY"
+	policy?:          {...}
 }
 
 // The body of every reconcile status event (src/reconcile/status-events.ts).
@@ -115,9 +115,9 @@ ReasonStructuredDetail: #reconcileReasonStructured
 	schema:      "hobo.cd.reconcile-status/v1"
 	observation: #ReconcileObservationRecord
 	drift?: [...{
-		resource:   string & !=""
-		driftClass: "modified" | "deleted" | "orphan" | "external" | "unknown"
-		fields: [...string]
+		resource:     string & !=""
+		driftClass:   "modified" | "deleted" | "orphan" | "external" | "unknown"
+		fields:       [...string]
 		outputsHash?: string
 	}]
 	orphans?: [...(string & !="")]

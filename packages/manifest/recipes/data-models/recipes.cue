@@ -29,7 +29,7 @@ package data_models
 		action_count: 0
 	}
 	deadline_ms_from_start?: int & >0
-	post_claim_actions: [...string]
+	post_claim_actions:      [...string]
 	// Above zero human actions, the recipe must state the window those
 	// actions have to happen in.
 	_actionsNeedDeadline: true & (action_count == 0 | deadline_ms_from_start != _|_)
@@ -57,7 +57,7 @@ package data_models
 	from_placement_id: string & !=""
 	to_placement_id:   string & !=""
 	primary:           #RecipeConnectivityChoice
-	fallbacks: [...#RecipeConnectivityChoice]
+	fallbacks:         [...#RecipeConnectivityChoice]
 	// An edge from a placement to itself is a cycle, not connectivity.
 	_noSelfEdge: true & (from_placement_id != to_placement_id)
 }
@@ -86,11 +86,11 @@ package data_models
 	id:             #RecipeId
 	display_name:   string & !=""
 	description:    string & !=""
-	yards: [...#RecipeYard] & [_, ...]
-	placements: [...#RecipePlacement] & [_, ...]
-	edges: [...#RecipeConnectivityEdge]
-	delivers:  #RecipeSemantics
-	bootstrap: #RecipeBootstrapExpectation
+	yards:          [...#RecipeYard] & [_, ...]
+	placements:     [...#RecipePlacement] & [_, ...]
+	edges:          [...#RecipeConnectivityEdge]
+	delivers:       #RecipeSemantics
+	bootstrap:      #RecipeBootstrapExpectation
 	// The delivered claim count is a fold of the placements, not a separate
 	// promise: a recipe cannot advertise one claim and then require three.
 	_claimCountMatchesPlacements: true & (delivers.claim_count ==
@@ -103,20 +103,20 @@ package data_models
 #Realization: "native" | "pack" | "bridge"
 
 #ResolvedResource: {
-	resource_ref:          string & !=""
-	placement_id:          string & !=""
-	capability_ref:        string & !=""
-	primitive:             string & !=""
-	satisfies_profile_id:  string & !=""
-	product_definition_id: string & !=""
-	realization:           #Realization
-	runtime_model?:        string & !=""
+	resource_ref:              string & !=""
+	placement_id:              string & !=""
+	capability_ref:            string & !=""
+	primitive:                 string & !=""
+	satisfies_profile_id:      string & !=""
+	product_definition_id:     string & !=""
+	realization:               #Realization
+	runtime_model?:            string & !=""
 	produces_binding_profiles: [...string]
 }
 
 #ResolvedCamp: {
-	camp_id:  string & !=""
-	camp_ref: string & !=""
+	camp_id:   string & !=""
+	camp_ref:  string & !=""
 	resources: [...#ResolvedResource]
 }
 
@@ -126,9 +126,9 @@ package data_models
 	provider_id:   string & !=""
 	resource_only: bool
 	sponsored:     bool
-	regions: [...string]
-	camps: [...#ResolvedCamp]
-	resources: [...#ResolvedResource]
+	regions:       [...string]
+	camps:         [...#ResolvedCamp]
+	resources:     [...#ResolvedResource]
 	// A resource-only Yard holds its resources directly; anything else places
 	// its workloads in Camps. Fabricating an empty Camp would add a second
 	// ownership boundary that nothing asked for.
@@ -151,8 +151,8 @@ package data_models
 	schema_version: "hobo.resolved-topology/v1"
 	recipe_id:      #RecipeId
 	junction_ref:   string & !=""
-	yards: [...#ResolvedYard] & [_, ...]
-	bindings: [...#ResolvedBinding]
+	yards:          [...#ResolvedYard] & [_, ...]
+	bindings:       [...#ResolvedBinding]
 }
 
 #OfferPlacement: {
@@ -188,10 +188,10 @@ package data_models
 }
 
 #OfferClaimSummary: {
-	action_count:   int & >=0 & <=32
-	provider_count: int & >=0
-	atomicity:      "single-resource" | "provider-bundled" | "best-effort-saga"
-	items: [...#OfferClaimItem]
+	action_count:          int & >=0 & <=32
+	provider_count:        int & >=0
+	atomicity:             "single-resource" | "provider-bundled" | "best-effort-saga"
+	items:                 [...#OfferClaimItem]
 	earliest_deadline_ms?: int & >0
 	// The summary is a fold of the items, never an independent assertion:
 	// one provider per item bounds the distinct-provider count.
@@ -212,10 +212,10 @@ package data_models
 }
 
 #OfferPortability: {
-	provider_count: int & >=1
+	provider_count:              int & >=1
 	export_supported_placements: [...string]
-	export_missing_placements: [...string]
-	migration_profiles: [...string]
+	export_missing_placements:   [...string]
+	migration_profiles:          [...string]
 }
 
 #WideningKind: "bootstrap.public-anonymous-to-sponsored" | "claim.provider-native-to-sponsor-migration" |
@@ -238,29 +238,29 @@ package data_models
 }
 
 #DeploymentOffer: {
-	schema_version:          "hobo.deployment-offer/v1"
-	offer_id:                =~"^offer/[0-9a-f]{64}$"
-	recipe_id:               #RecipeId
-	deployment_ref:          string & !=""
-	topology_digest:         #Digest
-	resolution_digest:       #Digest
-	catalog_digest:          #Digest
-	profile_registry_digest: #Digest
-	placements: [...#OfferPlacement] & [_, ...]
-	providers: [...#OfferProvider] & [_, ...]
-	claim_summary:      #OfferClaimSummary
-	source_disclosure:  "public-source" | "private-source" | "not-applicable"
-	credential_custody: "secret-ref" | "plaintext"
-	required_consents: [...string]
+	schema_version:                 "hobo.deployment-offer/v1"
+	offer_id:                       =~"^offer/[0-9a-f]{64}$"
+	recipe_id:                      #RecipeId
+	deployment_ref:                 string & !=""
+	topology_digest:                #Digest
+	resolution_digest:              #Digest
+	catalog_digest:                 #Digest
+	profile_registry_digest:        #Digest
+	placements:                     [...#OfferPlacement] & [_, ...]
+	providers:                      [...#OfferProvider] & [_, ...]
+	claim_summary:                  #OfferClaimSummary
+	source_disclosure:              "public-source" | "private-source" | "not-applicable"
+	credential_custody:             "secret-ref" | "plaintext"
+	required_consents:              [...string]
 	sponsored_cost_cap_minor_units: int & >=0
-	guest_leases: [...#OfferGuestLease]
-	trust_evidence_refs: [...string]
-	conformance_evidence_refs: [...string]
-	portability: #OfferPortability
-	degradation_notices: [...#OfferDegradationNotice]
-	issued_at_ms:  int & >0
-	expires_at_ms: int & >0
-	signature:     #OfferSignature
+	guest_leases:                   [...#OfferGuestLease]
+	trust_evidence_refs:            [...string]
+	conformance_evidence_refs:      [...string]
+	portability:                    #OfferPortability
+	degradation_notices:            [...#OfferDegradationNotice]
+	issued_at_ms:                   int & >0
+	expires_at_ms:                  int & >0
+	signature:                      #OfferSignature
 	// An offer that has already expired when it is issued can never be accepted.
 	_expiry_after_issue: true & (expires_at_ms > issued_at_ms)
 	// Sponsor exposure is only coherent when a sponsored provider is in the

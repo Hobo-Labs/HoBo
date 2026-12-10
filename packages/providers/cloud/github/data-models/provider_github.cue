@@ -36,7 +36,7 @@ package provider_github
 #StaticSiteTree: {
 	contract:             "hobo.static-site-tree/v1"
 	pagesArtifactDigest?: #Sha256Digest
-	files: [#StaticSiteFile, ...#StaticSiteFile]
+	files:                [#StaticSiteFile, ...#StaticSiteFile]
 }
 
 #GithubPagesSiteDesired: {

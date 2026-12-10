@@ -7,7 +7,7 @@ package component_host
 #LinkTransport: "in-process"
 
 #ComponentDescriptor: {
-	id: string & !=""
+	id:      string & !=""
 	imports: [...#InterfaceId]
 	leases?: [...string & !=""]
 }

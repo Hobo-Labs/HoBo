@@ -22,16 +22,16 @@ import "list"
 }
 
 #HostingCoverage: {
-	contract:   "hobo.provider-hosting-coverage/v1"
-	providerId: "oci-registry"
+	contract:           "hobo.provider-hosting-coverage/v1"
+	providerId:         "oci-registry"
 	resolvedProductIds: ["oci-registry.image/v1"]
-	unresolved: [...#UnresolvedHostingProduct]
-	traffic: #TrafficCoverage
+	unresolved:         [...#UnresolvedHostingProduct]
+	traffic:            #TrafficCoverage
 }
 
 #TrafficCoverage: {
-	kind: string & =~"\\S"
+	kind:      string & =~"\\S"
 	offerings: []
 	fallbacks: []
-	absent: [...#AbsentTrafficOffering] & list.MinItems(17) & list.MaxItems(17)
+	absent:    [...#AbsentTrafficOffering] & list.MinItems(17) & list.MaxItems(17)
 }

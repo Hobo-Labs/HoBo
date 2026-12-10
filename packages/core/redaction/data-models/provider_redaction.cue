@@ -8,8 +8,8 @@ package provider_redaction
 }
 
 #RedactionProfileDescriptor: {
-	patterns?: [...#PatternSource]
-	fallbacks?: [...#PatternSource]
+	patterns?:            [...#PatternSource]
+	fallbacks?:           [...#PatternSource]
 	keep?:                #PatternSource
 	decode_percent?:      bool
 	collapse_whitespace?: bool

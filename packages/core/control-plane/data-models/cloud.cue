@@ -8,10 +8,10 @@ package hobo
 #ResourceIntent: {
 	name:        string & !=""
 	port:        string & !=""
-	require: [...string]
-	prefer: [...string]
+	require:     [...string]
+	prefer:      [...string]
 	negotiation: "require" | "prefer"
-	deps: [...string]
+	deps:        [...string]
 	region?:     string
 	objective:   string & !=""
 	placement?:  #PlacementCriteria
@@ -21,8 +21,8 @@ package hobo
 // cited, shapes native — no Kubernetes types, ADR-0107 non-goal).
 
 #PlacementPropertySelector: {
-	key: string & !=""
-	op:  "eq" | "ne" | "in" | "not-in" | "lt" | "lte" | "gt" | "gte" | "exists"
+	key:    string & !=""
+	op:     "eq" | "ne" | "in" | "not-in" | "lt" | "lte" | "gt" | "gte" | "exists"
 	values: [...string]
 }
 
@@ -41,42 +41,42 @@ package hobo
 }
 
 #PlacementCriteria: {
-	selectors: [...#PlacementPropertySelector]
+	selectors:  [...#PlacementPropertySelector]
 	affinities: [...#PlacementAffinityRule]
-	spread?: #PlacementSpread
-	pickN?:  #PlacementPickN
+	spread?:    #PlacementSpread
+	pickN?:     #PlacementPickN
 }
 
 #ResourceDefinitionRef: {
-	id:            string & !=""
-	providerId:    string & !=""
-	port:          string & !=""
-	features: [...string]
-	regions: [...string]
-	specificity:   uint
-	priority:      uint
-	costSku:       string
-	costUnit:      string
-	marginalPrice: string
+	id:             string & !=""
+	providerId:     string & !=""
+	port:           string & !=""
+	features:       [...string]
+	regions:        [...string]
+	specificity:    uint
+	priority:       uint
+	costSku:        string
+	costUnit:       string
+	marginalPrice:  string
 	pricingStatus?: "unknown" | "estimate" | "verified-zero"
-	productId?: string & !=""
+	productId?:     string & !=""
 }
 
 #CapabilityVerdict: {
-	kind: "full" | "partial" | "none"
+	kind:    "full" | "partial" | "none"
 	missing: [...string]
 }
 
 #RankedCandidate: {
 	definitionId: string & !=""
 	providerId:   string & !=""
-	specificity:   uint
-	priority:      uint
+	specificity:  uint
+	priority:     uint
 }
 
 #RejectedCandidate: {
 	definitionId: string & !=""
-	reason:        string & !=""
+	reason:       string & !=""
 }
 
 // Anything that reads as a secret value rather than a locator. Realization
@@ -85,15 +85,15 @@ package hobo
 #CloudCredentialKeyPattern: "(?i)(secret|password|token|credential|private[_-]?key|api[_-]?key)"
 
 #MatchDecided: {
-	deploymentId: string & !=""
-	resource:     string & !=""
-	winner:       string & !=""
-	providerId:   string & !=""
-	port:         string & !=""
-	specificity:  uint
-	ranking: [...#RankedCandidate]
+	deploymentId:       string & !=""
+	resource:           string & !=""
+	winner:             string & !=""
+	providerId:         string & !=""
+	port:               string & !=""
+	specificity:        uint
+	ranking:            [...#RankedCandidate]
 	rejectedCandidates: [...#RejectedCandidate]
-	tie:          bool
+	tie:                bool
 	catalogContentHash: string & !=""
 	objective:          #CloudPlanObjective
 	region?:            string
@@ -101,20 +101,20 @@ package hobo
 	financialRouting:   #FinancialRoutingDisclosure
 	// ADR-0157 Yard binding authority. Absent means no Yard constrained the
 	// decision, never "any product will do".
-	productId?: string & !=""
-	appliedRows?: [...string & !=""]
+	productId?:             string & !=""
+	appliedRows?:           [...string & !=""]
 	realizationParameters?: {[!~#CloudCredentialKeyPattern]: string}
-	nonPortableRows?: [...string & !=""]
+	nonPortableRows?:       [...string & !=""]
 }
 
 #FinancialRoutingDisclosure: {
-	budgetEvaluation!:  "eligibility-checked" | "not-evaluated"
-	budgetReservation!: "not-created"
-	pricingSource!:     "hosting-quote" | "catalog"
-	rankingOrder!: ["specificity", "priority", "price", "definition-id"]
-	unpricedCandidates!: [...string & !=""]
+	budgetEvaluation!:      "eligibility-checked" | "not-evaluated"
+	budgetReservation!:     "not-created"
+	pricingSource!:         "hosting-quote" | "catalog"
+	rankingOrder!:          ["specificity", "priority", "price", "definition-id"]
+	unpricedCandidates!:    [...string & !=""]
 	unparseableCandidates!: [...string & !=""]
-	costOptimumClaimed!: false
+	costOptimumClaimed!:    false
 	if pricingSource == "hosting-quote" {
 		if budgetEvaluation != "eligibility-checked" {_|_}
 		if len(unpricedCandidates) != 0 {_|_}
@@ -126,10 +126,10 @@ package hobo
 }
 
 #ResourcePlan: {
-	name:         string & !=""
-	port:         string & !=""
-	provider:     string & !=""
-	deps: [...string]
+	name:          string & !=""
+	port:          string & !=""
+	provider:      string & !=""
+	deps:          [...string]
 	strategy?:     string
 	region?:       string
 	deploymentId?: string
@@ -141,14 +141,14 @@ package hobo
 	// credential-shaped key is rejected, matching the parse boundary that builds
 	// the Yard binding rows these are merged from.
 	realizationParameters?: {[!~#CloudCredentialKeyPattern]: string}
-	nonPortableRows?: [...string & !=""]
+	nonPortableRows?:       [...string & !=""]
 }
 
 #DeploymentPlan: {
-	schema: "hobo.deployment-plan/v1"
-	resources: [...#ResourcePlan]
+	schema:          "hobo.deployment-plan/v1"
+	resources:       [...#ResourcePlan]
 	dependencyOrder: [...string]
-	objective: #CloudPlanObjective
+	objective:       #CloudPlanObjective
 }
 
 #DeploymentPlanned: {
@@ -158,13 +158,13 @@ package hobo
 }
 
 #PlanRemediation: {
-	resource:     string & !=""
-	code:         string & !=""
-	requiredPort: string & !=""
-	requiredFeatures: [...string]
-	missing: [...string]
+	resource:           string & !=""
+	code:               string & !=""
+	requiredPort:       string & !=""
+	requiredFeatures:   [...string]
+	missing:            [...string]
 	suggestedProvider?: string
-	remediation:  string & !=""
+	remediation:        string & !=""
 }
 
 #DeploymentPlanRejected: {
@@ -174,15 +174,15 @@ package hobo
 }
 
 #RegistryCatalogEntry: {
-	providerId: string & !=""
-	definitions: [...#ResourceDefinitionRef]
+	providerId:          string & !=""
+	definitions:         [...#ResourceDefinitionRef]
 	manifestIndexDigest: string
 }
 
 // provider.Approved fact body: only approved providers are matchable by the
 // Planner; registration alone leaves a provider held.
 #ProviderApprovedRecord: {
-	providerId: string & !=""
+	providerId:  string & !=""
 	approvedBy?: string & !=""
 }
 
@@ -193,14 +193,14 @@ package hobo
 	"Updating" | "Failed" | "ReconciliationRequired" | "Compensating" | "Destroying" | "Destroyed"
 
 #IacProgram: {
-	programId:    string & !=""
-	deploymentId: string & !=""
-	resourceId:   string & !=""
-	provider:     string & !=""
-	driver:       string & !=""
-	action:       "preview" | "apply" | "destroy"
-	stackName:    string & !=""
-	resource?:    #ResourcePlan
+	programId:            string & !=""
+	deploymentId:         string & !=""
+	resourceId:           string & !=""
+	provider:             string & !=""
+	driver:               string & !=""
+	action:               "preview" | "apply" | "destroy"
+	stackName:            string & !=""
+	resource?:            #ResourcePlan
 	operationGeneration?: string & !=""
 }
 
@@ -226,18 +226,18 @@ package hobo
 #ExecSucceededRecord: {
 	execId:      string & !=""
 	outputsHash: string & !=""
-	outputs: {[string]: string}
+	outputs:     {[string]: string}
 }
 
 #ExecFailedRecord: {
-	execId:         string & !=""
-	classification: "retryable" | "fatal"
-	reason:         string & !=""
-	requiresReconciliation?: bool
-	reservationId?: string & !=""
+	execId:                   string & !=""
+	classification:           "retryable" | "fatal"
+	reason:                   string & !=""
+	requiresReconciliation?:  bool
+	reservationId?:           string & !=""
 	reconciliationOperation?: "preview" | "apply" | "destroy"
 	if requiresReconciliation != _|_ if requiresReconciliation {
-		classification: "fatal"
+		classification:          "fatal"
 		reconciliationOperation: "preview" | "apply" | "destroy"
 	}
 	if reservationId != _|_ {
@@ -253,40 +253,40 @@ package hobo
 	resourceId:   string & !=""
 	state:        #ResourceActorState
 	sequence:     uint
-	outputs: {[string]: string}
-	deps: [...string]
+	outputs:      {[string]: string}
+	deps:         [...string]
 }
 
 #ResourceProvisioningRecord: {
-	deploymentId: string & !=""
-	resourceId:   string & !=""
-	execId:       string & !=""
-	programHash:  string & !=""
-	specHash?:    =~"^sha256:[0-9a-f]{64}$"
-	providerId?:  string & !=""
+	deploymentId:         string & !=""
+	resourceId:           string & !=""
+	execId:               string & !=""
+	programHash:          string & !=""
+	specHash?:            =~"^sha256:[0-9a-f]{64}$"
+	providerId?:          string & !=""
 	operationGeneration?: string & !=""
 }
 
 #ResourceProvisionedRecord: {
 	deploymentId: string & !=""
 	resourceId:   string & !=""
-	outputs: {[string]: string}
+	outputs:      {[string]: string}
 	execId:       string & !=""
 	specHash?:    =~"^sha256:[0-9a-f]{64}$"
 }
 
 #ResourceFailedRecord: {
-	deploymentId:          string & !=""
-	resourceId:            string & !=""
-	reason:                string & !=""
-	classification:        "retryable" | "fatal"
-	crossedNoGoThreshold:  bool
-	requiresReconciliation?: bool
-	reservationId?: string & !=""
+	deploymentId:             string & !=""
+	resourceId:               string & !=""
+	reason:                   string & !=""
+	classification:           "retryable" | "fatal"
+	crossedNoGoThreshold:     bool
+	requiresReconciliation?:  bool
+	reservationId?:           string & !=""
 	reconciliationOperation?: "apply" | "destroy"
 	if requiresReconciliation != _|_ if requiresReconciliation {
-		classification: "fatal"
-		crossedNoGoThreshold: false
+		classification:          "fatal"
+		crossedNoGoThreshold:    false
 		reconciliationOperation: "apply" | "destroy"
 	}
 	if reservationId != _|_ {
@@ -298,57 +298,57 @@ package hobo
 }
 
 #ResourceReconciledRecord: {
-	deploymentId: string & !=""
-	resourceId: string & !=""
-	failureEventId: string & !=""
-	operation: "apply" | "destroy"
-	outcome: "applied" | "destroyed" | "no-effect"
-	evidenceRef: string & !=""
+	deploymentId:         string & !=""
+	resourceId:           string & !=""
+	failureEventId:       string & !=""
+	operation:            "apply" | "destroy"
+	outcome:              "applied" | "destroyed" | "no-effect"
+	evidenceRef:          string & !=""
 	financialEvidenceRef: string & !=""
 	financialDisposition: "none" | "held" | "settled" | "released"
-	reservationId?: string & !=""
-	claimDigest: =~"^sha256:[0-9a-f]{64}$"
-	outputs?: {[string]: string}
-	execId?: string & !=""
-	specHash?: =~"^sha256:[0-9a-f]{64}$"
-	finalStateHash?: string & !=""
-	restoredState?: "provisioned" | "destroyed" | "failed"
+	reservationId?:       string & !=""
+	claimDigest:          =~"^sha256:[0-9a-f]{64}$"
+	outputs?:             {[string]: string}
+	execId?:              string & !=""
+	specHash?:            =~"^sha256:[0-9a-f]{64}$"
+	finalStateHash?:      string & !=""
+	restoredState?:       "provisioned" | "destroyed" | "failed"
 	if outcome == "applied" {
-		operation: "apply"
+		operation:            "apply"
 		financialDisposition: "none" | "held"
-		outputs: {[string]: string}
-		execId: string & !=""
-		specHash: =~"^sha256:[0-9a-f]{64}$"
-		finalStateHash?: _|_
-		restoredState?: _|_
+		outputs:              {[string]: string}
+		execId:               string & !=""
+		specHash:             =~"^sha256:[0-9a-f]{64}$"
+		finalStateHash?:      _|_
+		restoredState?:       _|_
 	}
 	if outcome == "destroyed" {
-		operation: "destroy"
+		operation:      "destroy"
 		finalStateHash: string & !=""
-		outputs?: _|_
-		execId?: _|_
-		specHash?: _|_
+		outputs?:       _|_
+		execId?:        _|_
+		specHash?:      _|_
 		restoredState?: _|_
 	}
 	if outcome == "no-effect" {
 		financialDisposition: "none" | "settled" | "released"
-		restoredState: "provisioned" | "destroyed" | "failed"
-		outputs?: _|_
-		execId?: _|_
-		specHash?: _|_
-		finalStateHash?: _|_
+		restoredState:        "provisioned" | "destroyed" | "failed"
+		outputs?:             _|_
+		execId?:              _|_
+		specHash?:            _|_
+		finalStateHash?:      _|_
 	}
 	if financialDisposition != "none" {reservationId: string & !=""}
 	if financialDisposition == "none" {reservationId?: _|_}
 }
 
 #ResourceDestroyingRecord: {
-	deploymentId: string & !=""
-	resourceId:   string & !=""
-	reason:       string & !=""
+	deploymentId:         string & !=""
+	resourceId:           string & !=""
+	reason:               string & !=""
 	operationGeneration?: string & !=""
-	programHash?: string & !=""
-	specHash?: =~"^sha256:[0-9a-f]{64}$"
+	programHash?:         string & !=""
+	specHash?:            =~"^sha256:[0-9a-f]{64}$"
 }
 
 #ResourceDestroyedRecord: {
@@ -360,7 +360,7 @@ package hobo
 #DeploymentDeployedRecord: {
 	deploymentId: string & !=""
 	setId:        string & !=""
-	resourceIds: [...string]
+	resourceIds:  [...string]
 }
 
 #DeploymentRolledBackRecord: {
@@ -388,7 +388,7 @@ package hobo
 	deploymentId:    string & !=""
 	rollbackEventId: string & !=""
 	planHash:        =~"^sha256:[0-9a-f]{64}$"
-	resources: [...#ReopenedResource]
+	resources:       [...#ReopenedResource]
 }
 
 // ---- S3-04: CredentialAudit projection constraints (one per protobuf message) ----
@@ -420,36 +420,36 @@ package hobo
 
 #CredentialAuditRecord: {
 	correlationId: string & !=""
-	grants: {[string]: #CredentialGrantAudit}
-	identityIds: [...string]
-	sessionIds: [...string]
-	timeline: [...#CredentialAuditTimelineEntry]
-	grantCount:  uint
-	useCount:    uint
-	revokeCount: uint
+	grants:        {[string]: #CredentialGrantAudit}
+	identityIds:   [...string]
+	sessionIds:    [...string]
+	timeline:      [...#CredentialAuditTimelineEntry]
+	grantCount:    uint
+	useCount:      uint
+	revokeCount:   uint
 }
 
 // Continuous Delivery plane records
 #ResolvedDeploymentSetRecord: {
-	schema_version:          string
-	set_id:                  string
-	tenant:                  string
-	environment:             string
-	camp_id:                 string
-	plan_hash:               string
-	content_hash:            string
-	gatekeeper_decision_id:  string
-	gatekeeper_decision:     "allow" | "allow-degraded"
+	schema_version:         string
+	set_id:                 string
+	tenant:                 string
+	environment:            string
+	camp_id:                string
+	plan_hash:              string
+	content_hash:           string
+	gatekeeper_decision_id: string
+	gatekeeper_decision:    "allow" | "allow-degraded"
 }
 
 #AttestedPrincipalRecord: {
-	svid_subject:            string
-	identity_id:             string
-	tenant:                  string
-	code_digest:             string
-	component_image_digest:  string
-	attestation_state:       "attested"
-	isolation_tier:          string
+	svid_subject:           string
+	identity_id:            string
+	tenant:                 string
+	code_digest:            string
+	component_image_digest: string
+	attestation_state:      "attested"
+	isolation_tier:         string
 }
 
 #SecretFreeStatusRecord: {
@@ -460,15 +460,15 @@ package hobo
 }
 
 #SafetyEnvelopeRecord: {
-	schema_version:       string
-	blast_radius:         "none" | "resource" | "camp" | "tenant" | "unknown"
-	reversible:           bool
-	spend_cap_usd:        uint
-	estimated_spend_usd:  uint
-	self_causation:       bool
-	max_attempts:         uint
-	attempts_used:        uint
-	requires_lane:        true
+	schema_version:      string
+	blast_radius:        "none" | "resource" | "camp" | "tenant" | "unknown"
+	reversible:          bool
+	spend_cap_usd:       uint
+	estimated_spend_usd: uint
+	self_causation:      bool
+	max_attempts:        uint
+	attempts_used:       uint
+	requires_lane:       true
 }
 
 #A2HHandoffRecord: {
@@ -486,37 +486,37 @@ package hobo
 // ---- E21: TopologyView app-graph read model constraints ----
 
 #TopologyNode: {
-	id:    string & !=""
-	kind:  "bindle" | "resource" | "yard"
-	label: string & !=""
-	port?:       string
-	providerId?: string
-	region?:     string
-	lifecycle?: "provisioning" | "provisioned" | "failed" | "reconciliation-required" | "destroying" | "destroyed"
-	reconciliationEventId?: string & !=""
+	id:                           string & !=""
+	kind:                         "bindle" | "resource" | "yard"
+	label:                        string & !=""
+	port?:                        string
+	providerId?:                  string
+	region?:                      string
+	lifecycle?:                   "provisioning" | "provisioned" | "failed" | "reconciliation-required" | "destroying" | "destroyed"
+	reconciliationEventId?:       string & !=""
 	otherReconciliationEventIds?: [...string & !=""]
 }
 
 #TopologyEdge: {
-	from: string & !=""
-	to:   string & !=""
-	kind: "binding" | "placement"
+	from:    string & !=""
+	to:      string & !=""
+	kind:    "binding" | "placement"
 	region?: string
 }
 
 #TopologyViewRow: {
 	deploymentId: string & !=""
 	bindleHash?:  string
-	nodes: [...#TopologyNode]
-	edges: [...#TopologyEdge]
+	nodes:        [...#TopologyNode]
+	edges:        [...#TopologyEdge]
 }
 
 #LaneGrantRecord: {
-	lane_id:                       string
-	tenant:                        string
-	membership:                    "granted"
-	fork_on_touch:                 true
-	baseline_single_writer_lease:  false
-	baseline_mutation:             false
-	external_side_effects:         "mock" | "explicit-grant"
+	lane_id:                      string
+	tenant:                       string
+	membership:                   "granted"
+	fork_on_touch:                true
+	baseline_single_writer_lease: false
+	baseline_mutation:            false
+	external_side_effects:        "mock" | "explicit-grant"
 }

@@ -6,9 +6,9 @@ package data_models
 	env_type:             string & =~#"[^[:space:]\p{Z}\x{FEFF}]"#
 	derived_provider_id?: string & !=""
 	enclosing_yard_id?:   string & !=""
-	require?: [...string]
-	prefer?: [...string]
+	require?:             [...string]
+	prefer?:              [...string]
 	labels?: [string]: string
 	runtime_requirements?: [...string]
-	logical_id?: string & !=""
+	logical_id?:           string & !=""
 }

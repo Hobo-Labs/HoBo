@@ -21,6 +21,6 @@ package data_models
 }
 
 #CapabilityGrantRecord: {
-	subject: string & !=""
+	subject:      string & !=""
 	capabilities: [...string]
 }

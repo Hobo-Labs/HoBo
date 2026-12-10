@@ -36,7 +36,7 @@ import "list"
 	port:             #RailwayPortKind
 	resource_class:   #RailwayResourceClass
 	provider_service: string & !=""
-	features: [...#RailwayFeature] & list.MinItems(1)
+	features:         [...#RailwayFeature] & list.MinItems(1)
 
 	// The equivalence table is the whole claim this provider makes, so the
 	// three rows are pinned rather than merely well-formed. A row that maps
@@ -57,12 +57,12 @@ import "list"
 }
 
 #RailwayPortRequest: {
-	port: #RailwayPortKind
+	port:     #RailwayPortKind
 	features: [...#RailwayFeature]
 }
 
 #RailwayCapabilityMatch: {
-	kind: #RailwayMatchKind
+	kind:    #RailwayMatchKind
 	missing: [...#RailwayFeature]
 
 	// A partial match that cannot say what is missing is unusable to a
@@ -92,10 +92,10 @@ import "list"
 }
 
 #RailwayResourcePlan: {
-	name: #RailwayDnsLabel
-	port: #RailwayPortKind
+	name:    #RailwayDnsLabel
+	port:    #RailwayPortKind
 	require: [...#RailwayFeature]
-	prefer: [...#RailwayFeature]
+	prefer:  [...#RailwayFeature]
 }
 
 #RailwayDriverResource: {
@@ -149,7 +149,7 @@ import "list"
 	// Railway does expose regions; this package models none, so it claims the
 	// single placeholder rather than a region it cannot honour.
 	regions: ["global"]
-	ports: [...#RailwayPortKind] & list.MinItems(1) & list.UniqueItems()
+	ports:   [...#RailwayPortKind] & list.MinItems(1) & list.UniqueItems()
 }
 
 #RailwayTypedOptionBlock: {

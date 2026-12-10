@@ -54,12 +54,12 @@ package yardworld
 
 #FreightTimelineRecord: {
 	freight_id: string & =~"^sha256:"
-	entries: [...#FreightTimelineEntryRecord]
+	entries:    [...#FreightTimelineEntryRecord]
 }
 
 #PipelineGraphNodeRecord: {
-	id: string & !=""
-	camps: [...(string & !="")]
+	id:              string & !=""
+	camps:           [...(string & !="")]
 	last_freight_id: string
 	last_result:     #CdResult
 	last_at_ms:      int
@@ -73,8 +73,8 @@ package yardworld
 
 #PipelineGraphRecord: {
 	pipeline: string
-	nodes: [...#PipelineGraphNodeRecord]
-	edges: [...#PipelineGraphEdgeRecord]
+	nodes:    [...#PipelineGraphNodeRecord]
+	edges:    [...#PipelineGraphEdgeRecord]
 }
 
 #FleetTaintRecord: {

@@ -34,8 +34,8 @@ package data_models
 	backend:                #FleetBackendId
 	plan:                   string & =~"^[a-z0-9][a-z0-9 ._-]{0,63}$"
 	fixedMonthlyFeeMicros?: int & >=0
-	allowances: [...#FleetAllowance]
-	evidence: #FleetEvidence
+	allowances:             [...#FleetAllowance]
+	evidence:               #FleetEvidence
 }
 
 #FleetFeasibility: "feasible" | "unknown" | "infeasible"
@@ -46,7 +46,7 @@ package data_models
 	feasibility:   #FleetFeasibility
 	lagMs?:        int & >=0
 	exhaustsInMs?: int & >=0
-	reasons: [...string]
+	reasons:       [...string]
 }
 
 #FleetAction: "keep" | "hold" | "switch" | "failover"
@@ -57,9 +57,9 @@ package data_models
 	writer?:       #FleetBackendId
 	target?:       #FleetBackendId
 	lossWindowMs?: int & >=0
-	reasons: [...string]
-	candidates: [...#FleetCandidate]
-	decidedAtMs: int & >=0
+	reasons:       [...string]
+	candidates:    [...#FleetCandidate]
+	decidedAtMs:   int & >=0
 	// A move names where it goes; keep and hold do not.
 	if action == "switch" || action == "failover" {
 		target: #FleetBackendId
@@ -87,16 +87,16 @@ package data_models
 	eligible:             bool
 	projectedFraction?:   number & >=0
 	projectedCostMicros?: int & >=0
-	reasons: [...string]
+	reasons:              [...string]
 }
 
 #FleetRoute: {
-	action:  #FleetAction
-	epoch:   int & >=1
-	active?: #FleetBackendId
-	target?: #FleetBackendId
-	reasons: [...string]
-	candidates: [...#FleetRouteCandidate]
+	action:      #FleetAction
+	epoch:       int & >=1
+	active?:     #FleetBackendId
+	target?:     #FleetBackendId
+	reasons:     [...string]
+	candidates:  [...#FleetRouteCandidate]
 	decidedAtMs: int & >=0
 	if action == "switch" || action == "failover" {
 		target: #FleetBackendId

@@ -1,8 +1,8 @@
 package control_api
 
 #ControlApiError: {
-	code:    string
-	message: string
+	code:        string
+	message:     string
 	remediation: [...string]
 }
 
@@ -40,7 +40,7 @@ package control_api
 #CdReadEnvelope: {
 	ok:          bool
 	json_value?: string
-	reasons?: [...#CdReason]
+	reasons?:    [...#CdReason]
 }
 
 #CdPosition: =~"^(0|[1-9][0-9]{0,19})$"
@@ -60,15 +60,15 @@ package control_api
 }
 
 #CdPipelineNodeView: {
-	name: string & !=""
-	from_sources: [...string]
-	from_nodes: [...string]
-	placement?:   string
-	decision_id?: string
-	qualified_camp_ids?: [...string]
+	name:                  string & !=""
+	from_sources:          [...string]
+	from_nodes:            [...string]
+	placement?:            string
+	decision_id?:          string
+	qualified_camp_ids?:   [...string]
 	qualified_freight_id?: string
-	camps: [...#CdCampCurrent]
-	json_available: string
+	camps:                 [...#CdCampCurrent]
+	json_available:        string
 }
 
 #CdTimelineEntry: {

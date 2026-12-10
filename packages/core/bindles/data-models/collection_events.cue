@@ -11,7 +11,7 @@ package data_models
 	source:    string & !=""
 	bindle_id: #BindleId
 	resources: [...string]
-	binds: [...string]
+	binds:     [...string]
 }
 
 #BindleManifestProduced: {

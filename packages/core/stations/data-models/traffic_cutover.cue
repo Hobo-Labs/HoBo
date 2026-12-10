@@ -28,8 +28,8 @@ package stations
 	service:         string & !=""
 	from_backend_id: string & !=""
 	to_backend_id:   string & !=""
-	reasons: [...#CutoverReason]
-	refused_at: string & !=""
+	reasons:         [...#CutoverReason]
+	refused_at:      string & !=""
 }
 
 #TtlLoweredEventData: {
@@ -42,10 +42,10 @@ package stations
 }
 
 #CutoverStartedEventData: {
-	service:         string & !=""
-	from_backend_id: string & !=""
-	to_backend_id:   string & !=""
-	ramp_steps: [...uint32 & >0 & <=100]
+	service:                string & !=""
+	from_backend_id:        string & !=""
+	to_backend_id:          string & !=""
+	ramp_steps:             [...uint32 & >0 & <=100]
 	validation_change_id?:  string
 	effective_rto_seconds?: uint32 & >0
 	started_at:             string & !=""
@@ -66,11 +66,11 @@ package stations
 }
 
 #RolledBackEventData: {
-	service:            string & !=""
-	from_backend_id:    string & !=""
-	to_backend_id:      string & !=""
-	aborted_at_percent: uint32 & <=100
-	reasons: [...#CutoverReason]
+	service:                string & !=""
+	from_backend_id:        string & !=""
+	to_backend_id:          string & !=""
+	aborted_at_percent:     uint32 & <=100
+	reasons:                [...#CutoverReason]
 	effective_rto_seconds?: uint32 & >0
 	rolled_back_at:         string & !=""
 }

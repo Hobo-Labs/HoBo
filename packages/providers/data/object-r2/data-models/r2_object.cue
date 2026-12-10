@@ -21,6 +21,6 @@ import "strings"
 	condition: {kind: "absent"} | {kind: "match", etag: #StrongETag}
 }
 
-#ObjectRead: {key: #ObjectKey}
-#ReadObjectResult: {body: string, etag: #StrongETag}
+#ObjectRead:             {key: #ObjectKey}
+#ReadObjectResult:       {body: string, etag: #StrongETag}
 #ConditionalWriteResult: {applied: false, etag?: _|_} | {applied: true, etag?: #StrongETag}

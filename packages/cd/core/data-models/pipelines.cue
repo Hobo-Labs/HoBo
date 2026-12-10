@@ -21,8 +21,8 @@ import (
 #UInt64:    =~"^[0-9]+$"
 #Percent:   int & >=0 & <=100
 
-#Availability:   "AVAILABILITY_UNSPECIFIED" | "AVAILABILITY_ONE_OF" | "AVAILABILITY_ALL" | "AVAILABILITY_QUORUM"
-#AutoPromotion:  "AUTO_PROMOTION_UNSPECIFIED" | "AUTO_PROMOTION_DISABLED" | "AUTO_PROMOTION_NEWEST" | "AUTO_PROMOTION_MATCH_UPSTREAM" | "AUTO_PROMOTION_MATCH_NODE"
+#Availability:    "AVAILABILITY_UNSPECIFIED" | "AVAILABILITY_ONE_OF" | "AVAILABILITY_ALL" | "AVAILABILITY_QUORUM"
+#AutoPromotion:   "AUTO_PROMOTION_UNSPECIFIED" | "AUTO_PROMOTION_DISABLED" | "AUTO_PROMOTION_NEWEST" | "AUTO_PROMOTION_MATCH_UPSTREAM" | "AUTO_PROMOTION_MATCH_NODE"
 #RolloutStrategy: "ROLLOUT_STRATEGY_UNSPECIFIED" | "ROLLOUT_STRATEGY_ALL_AT_ONCE" | "ROLLOUT_STRATEGY_CANARY" | "ROLLOUT_STRATEGY_BLUE_GREEN" | "ROLLOUT_STRATEGY_EXPERIMENT"
 #PolicyMode:      "POLICY_MODE_INFORM" | "POLICY_MODE_ENFORCE"
 #FanoutStrategy:  "FANOUT_STRATEGY_UNSPECIFIED" | "FANOUT_STRATEGY_ALL" | "FANOUT_STRATEGY_PROGRESSIVE" | "FANOUT_STRATEGY_PROGRESSIVE_PER_GROUP"
@@ -39,8 +39,8 @@ import (
 }
 
 #FreightOriginSlotRecord: {
-	name:        #Slug
-	fromSources: [string & !="", ...string & !=""]
+	name:           #Slug
+	fromSources:    [string & !="", ...string & !=""]
 	autoPromotion?: #AutoPromotion
 }
 
@@ -52,8 +52,8 @@ import (
 	progressDeadlineMs?:    #UInt64
 	maxFailures?:           int & >=0
 	maxFailuresPercent?:    #Percent
-	mandatoryGroups?: [...#Slug]
-	rollbackOnHalt?: bool
+	mandatoryGroups?:       [...#Slug]
+	rollbackOnHalt?:        bool
 }
 
 #QuorumRecord: {
@@ -62,8 +62,8 @@ import (
 }
 
 #FailoverPolicyRecord: {
-	purge?:   #PurgeMode
-	graceMs?: #UInt64
+	purge?:           #PurgeMode
+	graceMs?:         #UInt64
 	handoverOutputs?: [...#Text]
 }
 
@@ -72,18 +72,18 @@ import (
 
 // Fields every node may carry.
 #NodeCommon: {
-	name: #Slug
-	fromSources?: [...string & !=""]
-	fromNodes?: [...#Slug]
+	name:            #Slug
+	fromSources?:    [...string & !=""]
+	fromNodes?:      [...#Slug]
 	availability?:   #Availability
 	requiredSoakMs?: #UInt64
 	autoPromotion?:  #AutoPromotion
 	strategy?:       #RolloutStrategy
 	// Owned by WP9 (verification.cue); structurally open here.
-	verification?: {...}
-	windows?: [...#Slug]
-	hooks?: [...#HookRecord]
-	originSlots?: [...#FreightOriginSlotRecord]
+	verification?:     {...}
+	windows?:          [...#Slug]
+	hooks?:            [...#HookRecord]
+	originSlots?:      [...#FreightOriginSlotRecord]
 	approvalRequired?: bool
 	stagePercents?:    #StagePercents
 	quorum?:           #QuorumRecord
@@ -92,7 +92,7 @@ import (
 // A node that lists its Camps: no placement, no fan-out, failover or departure.
 #ListNode: {
 	#NodeCommon...
-	campIds: [string & !="", ...string & !=""]
+	campIds:       [string & !="", ...string & !=""]
 	placement?:    ""
 	previewTtlMs?: #UInt64
 }
@@ -100,11 +100,11 @@ import (
 // A fleet node: exactly a Placement (D21), never a Camp list, never a preview.
 #PlacedNode: {
 	#NodeCommon...
-	campIds?: []
-	placement: #Slug
-	fanout?:    #FanoutRecord
-	departure?: #DepartureAction
-	failover?:  #FailoverPolicyRecord
+	campIds?:      []
+	placement:     #Slug
+	fanout?:       #FanoutRecord
+	departure?:    #DepartureAction
+	failover?:     #FailoverPolicyRecord
 	previewTtlMs?: "0"
 }
 
@@ -126,11 +126,11 @@ import (
 #PipelineRecord: {
 	#PipelineBase...
 	subject: "FREIGHT_SUBJECT_BINDLE"
-	nodes: [#BindleNode, ...#BindleNode]
+	nodes:   [#BindleNode, ...#BindleNode]
 } | {
 	#PipelineBase...
 	subject: "FREIGHT_SUBJECT_RAIL"
-	nodes: [#RailNode, ...#RailNode]
+	nodes:   [#RailNode, ...#RailNode]
 }
 
 // The recorded (parsed) form: the controller normalizes UNSPECIFIED to BINDLE,
@@ -142,6 +142,6 @@ import (
 	node:      #Slug
 	freightId: string & !=""
 	// Upstream node names, source names, or "approval".
-	via: [string & !="", ...string & !=""]
+	via:         [string & !="", ...string & !=""]
 	availableAt: #Timestamp
 }

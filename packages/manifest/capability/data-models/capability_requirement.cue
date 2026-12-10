@@ -57,7 +57,7 @@ package data_models
 #RuntimeRequirement: {
 	// Absent means unconstrained. It is deliberately not defaulted to a runtime.
 	required?: #BindleRuntimeValue
-	allowed: [...#BindleRuntimeValue]
+	allowed:   [...#BindleRuntimeValue]
 	preferred: [...#BindleRuntimeValue]
 }
 
@@ -91,21 +91,21 @@ package data_models
 }
 
 #PortabilityRequirement: {
-	require_standard_binding: bool
-	require_export_profile:   bool
+	require_standard_binding:    bool
+	require_export_profile:      bool
 	required_migration_profiles: [...string]
 }
 
 #CapabilityRequirement: {
 	// Non-empty: see note 1 above.
-	required_profiles: [#ProfileConstraint, ...#ProfileConstraint]
-	preferred_profiles: [...#WeightedPreference]
+	required_profiles:   [#ProfileConstraint, ...#ProfileConstraint]
+	preferred_profiles:  [...#WeightedPreference]
 	prohibited_profiles: [...#ProfileConstraint]
-	runtime:     #RuntimeRequirement
-	realization: #RealizationAllowance
-	features: [...#StructuredFeatureRequirement]
-	guarantees: [...#StructuredGuaranteeRequirement]
-	portability: #PortabilityRequirement
+	runtime:             #RuntimeRequirement
+	realization:         #RealizationAllowance
+	features:            [...#StructuredFeatureRequirement]
+	guarantees:          [...#StructuredGuaranteeRequirement]
+	portability:         #PortabilityRequirement
 	// Absent means "the caller's default trust policy". The empty string is a
 	// different statement and is not allowed to stand in for it.
 	trust_ref?: string & !=""

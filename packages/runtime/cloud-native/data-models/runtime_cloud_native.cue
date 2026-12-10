@@ -7,6 +7,6 @@ package runtime_cloud_native
 }
 
 #CloudNativeRegistry: {
-	provider_ids: [...string]
+	provider_ids:     [...string]
 	default_provider: string & !=""
 }

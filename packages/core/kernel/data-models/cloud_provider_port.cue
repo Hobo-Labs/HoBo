@@ -1,14 +1,14 @@
 package data_models
 
 #PortRequestRecord: {
-	port: string & !=""
-	features?: [...string]
+	port:         string & !=""
+	features?:    [...string]
 	negotiation?: "prefer" | "require"
 	region?:      string
 }
 
 #CapabilityMatchRecord: {
-	kind: "full" | "partial" | "none"
+	kind:     "full" | "partial" | "none"
 	missing?: [...string]
 }
 
@@ -32,7 +32,7 @@ package data_models
 	type:        string & !=""
 	provider:    string & !=""
 	inputs_json: string
-	outputs: [...string]
+	outputs:     [...string]
 }
 
 #IacProgramRecord: {
@@ -41,7 +41,7 @@ package data_models
 	provider:      string & !=""
 	deployment_id: string & !=""
 	stack:         string & !=""
-	resources: [...#IacResourceRecord]
+	resources:     [...#IacResourceRecord]
 	stack_outputs: {[string]: string}
 }
 
@@ -52,16 +52,16 @@ package data_models
 }
 
 #BuildSpecRecord: {
-	kind: "hobo.build-spec/v1"
+	kind:      "hobo.build-spec/v1"
 	artifacts: [...#BuildArtifactRecord]
 }
 
 #ResourcePlanRecord: {
-	name:     string & !=""
-	port:     string & !=""
-	provider: string & !=""
-	options_json?: [...string]
-	deps?: [...string]
+	name:           string & !=""
+	port:           string & !=""
+	provider:       string & !=""
+	options_json?:  [...string]
+	deps?:          [...string]
 	strategy?:      string
 	region?:        string
 	deployment_id?: string

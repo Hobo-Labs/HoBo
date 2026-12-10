@@ -106,25 +106,25 @@ import "list"
 #ArgvElement: =~"^[^\\s;&|`$><'\"\\\\\\x00-\\x1f]+$" & !~"(?i)postgres(ql)?://" & !~"(?i)password[=:]"
 
 #PrismaProvisionOperation: {
-	schema_version:         "hobo.provider-prisma-postgres.provision-operation/v1"
-	kind:                   "provision"
-	definition_id:          "prisma.claimable-postgres/v1"
-	provider_id:            "prisma"
-	compiler_ref:           "compile.prisma.claimable-postgres/v1"
-	executor_ref:           "execute.prisma.claimable-postgres/v1"
-	bootstrap_strategy_ref: "bootstrap.prisma.create-db/v1"
-	claim_strategy_ref:     "claim.prisma.database/v1"
-	resource_ref:           string & !=""
-	idempotency_key:        =~"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
-	region:                 #Region
-	argv: [...#ArgvElement] & list.MinItems(4)
-	timeout_ms:           int & >0 & <=900000
-	max_output_bytes:     int & >0 & <=1048576
-	output_mode:          "json"
-	documented_ttl_hours: 24
-	requested_ttl?:       #Ttl
+	schema_version:            "hobo.provider-prisma-postgres.provision-operation/v1"
+	kind:                      "provision"
+	definition_id:             "prisma.claimable-postgres/v1"
+	provider_id:               "prisma"
+	compiler_ref:              "compile.prisma.claimable-postgres/v1"
+	executor_ref:              "execute.prisma.claimable-postgres/v1"
+	bootstrap_strategy_ref:    "bootstrap.prisma.create-db/v1"
+	claim_strategy_ref:        "claim.prisma.database/v1"
+	resource_ref:              string & !=""
+	idempotency_key:           =~"^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$"
+	region:                    #Region
+	argv:                      [...#ArgvElement] & list.MinItems(4)
+	timeout_ms:                int & >0 & <=900000
+	max_output_bytes:          int & >0 & <=1048576
+	output_mode:               "json"
+	documented_ttl_hours:      24
+	requested_ttl?:            #Ttl
 	produces_binding_profiles: [...("binding.postgresql/v1")]
-	expected_secret_purpose: "connection-string"
+	expected_secret_purpose:   "connection-string"
 
 	// The pinned version must appear verbatim, and `latest` must not. A plan
 	// that resolves a version at run time is not a reviewable plan.
@@ -163,10 +163,10 @@ import "list"
 	adopted:              bool
 	output_mode:          #PrismaOutputMode
 	claim:                #PrismaClaimSummary
-	binding_profiles: [...("binding.postgresql/v1")] & list.MinItems(1)
+	binding_profiles:     [...("binding.postgresql/v1")] & list.MinItems(1)
 
 	// pg_dump only: logical replication is not documented for this tier.
-	migration_profiles: [...("migration.postgres.pg-dump/v1")]
+	migration_profiles:      [...("migration.postgres.pg-dump/v1")]
 	opaque_physical_id:      =~"^claimable:[a-f0-9]{64}$"
 	native_identity_ref:     #SecretRefLocator
 	endpoint_ref:            #SecretRefLocator

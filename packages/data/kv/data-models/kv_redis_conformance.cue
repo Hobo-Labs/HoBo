@@ -50,10 +50,10 @@ import "strings"
 	profileId: #CaseProfileId
 	title:     string & !=""
 	// A case without a stated reason is a case nobody can decide to delete.
-	rationale: string & strings.MinRunes(40)
-	steps: [#ConformanceStep, ...#ConformanceStep]
+	rationale:     string & strings.MinRunes(40)
+	steps:         [#ConformanceStep, ...#ConformanceStep]
 	substantiates: [...string]
-	optional?: bool
+	optional?:     bool
 }
 
 #CaseOutcome: "pass" | "fail" | "skipped"
@@ -75,7 +75,7 @@ import "strings"
 	profileId: #CaseProfileId
 	outcome:   #CaseOutcome
 	reason:    string & !=""
-	steps: [...#StepResult]
+	steps:     [...#StepResult]
 	// A failing case is the one whose steps contain the failure. A case that
 	// reports `pass` while a step failed would be the bug this rules out.
 	if outcome == "pass" {
@@ -91,13 +91,13 @@ import "strings"
 #RunOutcome: "pass" | "fail" | "incomplete"
 
 #ConformanceReport: {
-	suiteRef:  string & !=""
-	transport: "rest" | "resp" | "in-process"
-	outcome:   #RunOutcome
-	results: [...#ConformanceCaseResult]
+	suiteRef:                  string & !=""
+	transport:                 "rest" | "resp" | "in-process"
+	outcome:                   #RunOutcome
+	results:                   [...#ConformanceCaseResult]
 	substantiatedCapabilities: [...string]
-	failedCaseIds: [...string]
-	skippedCaseIds: [...string]
+	failedCaseIds:             [...string]
+	skippedCaseIds:            [...string]
 
 	// The three rules that keep a report from over-claiming.
 	if len(failedCaseIds) > 0 {

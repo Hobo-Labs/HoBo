@@ -11,8 +11,8 @@ package data_models
 }
 
 #PluginManifest: {
-	schema: "hobo.plugin/v1"
-	entry:  string & =~"^\\./.+"
+	schema:     "hobo.plugin/v1"
+	entry:      string & =~"^\\./.+"
 	extensions: [...#PluginExtensionDeclaration] & [_, ...]
 }
 

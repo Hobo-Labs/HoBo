@@ -48,8 +48,8 @@ package hobo
 }
 
 #ProjectionDeclaredData: {
-	projection: string & !=""
-	readSet: [...string] & !=[]
+	projection:      string & !=""
+	readSet:         [...string] & !=[]
 	reactivityClass: #ReactivityClass
 }
 

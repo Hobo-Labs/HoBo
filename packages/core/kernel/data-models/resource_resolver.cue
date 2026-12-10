@@ -57,10 +57,10 @@ package core
 #TransportGuardPolicyRecord: {
 	// An empty allowlist is a valid policy that reaches nothing; it is never
 	// read as "allow everything".
-	allowed_hosts: [...#TransportHost]
+	allowed_hosts:         [...#TransportHost]
 	allowed_path_prefixes: [...#TransportPathPrefix]
-	max_timeout_ms:     int & >0 & <=300000
-	max_response_bytes: int & >0 & <=67108864
+	max_timeout_ms:        int & >0 & <=300000
+	max_response_bytes:    int & >0 & <=67108864
 }
 
 #TransportRequestRecord: {
