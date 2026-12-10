@@ -34,6 +34,7 @@ import {
 	turboTestGraph,
 	vitestShardsForUnit,
 } from "../ci/dependent-tests.mts";
+import { loadWorkspaceDurations } from "../ci/workspace-test-durations.mts";
 import { gitEnvironment } from "../lib/pins-git-core.ts";
 
 describe("parallel workspace shards", () => {
@@ -79,6 +80,66 @@ describe("parallel workspace shards", () => {
 			assert.ok(!command.includes("@t/lib#build"));
 		}
 	});
+	it("runs a large Alchemy Rivet subset as four native Vitest shards over one build", () => {
+		const dir = "packages/providers/iac/alchemy-rivet";
+		const repo = readRepo();
+		const files = [...repo.files]
+			.filter(
+				(file) => file.startsWith(`${dir}/test/`) && file.endsWith(".test.ts"),
+			)
+			.map((file) => file.slice(dir.length + 1));
+		const plan: TestPlan = {
+			mode: "scoped",
+			full: [],
+			subsets: new Map([[dir, files]]),
+			skipped: [],
+		};
+		const durations = loadWorkspaceDurations();
+		const shards = Array.from({ length: 4 }, (_, index) =>
+			shardTestPlan(
+				plan,
+				repo.workspaces,
+				index,
+				4,
+				durations,
+				undefined,
+				repo,
+			),
+		);
+		const packageGraph: TestGraph = () => [
+			{
+				taskId: "@hobo/iac-alchemy-rivet#build",
+				task: "build",
+				directory: dir,
+				dependencies: [],
+			},
+			{
+				taskId: "@hobo/iac-alchemy-rivet#test",
+				task: "test",
+				directory: dir,
+				dependencies: ["@hobo/iac-alchemy-rivet#build"],
+			},
+		];
+		const commands = sharedWorkspaceCommands(
+			shards,
+			packageGraph,
+			"4",
+			durations,
+			repo,
+		);
+		assert.ok(commands);
+		assert.deepEqual(
+			commands.build.filter((arg) => arg.endsWith("#build")),
+			["@hobo/iac-alchemy-rivet#build"],
+		);
+		assert.equal(commands.tests.flat().length, 4);
+		for (const [index, command] of commands.tests.flat().entries()) {
+			assert.ok(command.args.includes(`--shard=${index + 1}/4`));
+			assert.ok(command.args.includes("--cache=local:,remote:"));
+			assert.deepEqual(command.args.slice(-files.length), files);
+		}
+	});
+
 	it("dispatches each command once and prioritizes long commands across shards", () => {
 		fc.assert(
 			fc.property(

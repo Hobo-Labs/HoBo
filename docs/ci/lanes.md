@@ -103,7 +103,7 @@ selected lanes in the validation checkout. The separate reporting job uses its
 own relay. The standalone actions lock, pricing and release workflows keep
 their push, tag, schedule or dispatch triggers as applicable.
 
-CLI, CD core and commands suites use Vitest file shards when their estimated runtime
+CLI, CD core, commands, and Alchemy Rivet suites use Vitest file shards when their estimated runtime
 warrants it. Every shard receives a distinct `--shard` index, and subsets pass the
 same selected file list to each index. CLI Vitest shards balance files using
 checked-in duration estimates with a small default for unmeasured files. The commands
