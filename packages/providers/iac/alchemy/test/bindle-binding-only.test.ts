@@ -168,7 +168,9 @@ describe("Alchemy binding-only primitive mapping", () => {
 			{ assessRequirements: () => ({ status: "supported" }) },
 		);
 		await expect(
-			Effect.runPromise(effect.pipe(Effect.provideService(StackContext, f.stack))),
+			Effect.runPromise(
+				effect.pipe(Effect.provideService(StackContext, f.stack)),
+			),
 		).rejects.toThrow("MAPPING_INCOMPLETE");
 	});
 	it("reports binding-only capability separately from native resources", () => {
