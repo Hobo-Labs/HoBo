@@ -248,7 +248,11 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 			"BINDLE_GRAPH_UNSUPPORTED",
 		);
 		expect(() =>
-			mappers.kv.build({ ...invalidInput, dependencies: {} }),
+			mappers.kv.build({
+				...invalidInput,
+				dependencies: {},
+				bindingDependencies: {},
+			}),
 		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 		let getterCalled = false;
 		const getterAllow = ["get", "set"];

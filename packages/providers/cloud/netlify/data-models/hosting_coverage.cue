@@ -22,8 +22,8 @@ import "list"
 }
 
 #HostingCoverage: {
-	contract:           "hobo.provider-hosting-coverage/v1"
-	providerId:         "netlify"
+	contract:   "hobo.provider-hosting-coverage/v1"
+	providerId: "netlify"
 	resolvedProductIds: [#CoverageProductId, ...#CoverageProductId] & list.UniqueItems()
 	unresolved: [...#UnresolvedHostingProduct]
 	traffic: #TrafficCoverage

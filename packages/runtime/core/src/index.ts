@@ -136,3 +136,11 @@ export {
 	type WorkflowRunHandle,
 	workflow,
 } from "./workflow.js";
+export {
+	type WorkflowName,
+	type WorkflowRunId,
+	type WorkflowSeed,
+	workflowName,
+	workflowRunId,
+	workflowSeed,
+} from "./workflow-identity.js";

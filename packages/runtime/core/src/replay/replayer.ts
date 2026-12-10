@@ -1,10 +1,13 @@
 import { isDeepStrictEqual } from "node:util";
-import { cloneAsJson, isJsonString, type JsonValue } from "../json.js";
+import { cloneAsJson, type JsonValue } from "../json.js";
+import type {
+	WorkflowName,
+	WorkflowRunId,
+	WorkflowSeed,
+} from "../workflow-identity.js";
 import {
 	captureWorkflowInput,
-	isNonEmptyPrimitiveString,
 	parseRunStartedFact,
-	requireWorkflowRunId,
 } from "../workflow-value.js";
 import { readReplayCommandTree } from "./command-tree.js";
 import { createDeterministicContext } from "./context.js";
@@ -21,7 +24,7 @@ import type { EventStoreReader } from "./store.js";
 import type { ReplayReport } from "./types.js";
 
 export interface WorkflowDefinition<S, A> {
-	name: string;
+	name: WorkflowName;
 	initialState(args: A): S;
 	execute(ctx: WorkflowReplayContext, state: S, args: A): Promise<S> | S;
 }
@@ -38,7 +41,7 @@ export interface WorkflowReplayContext {
 }
 
 export interface ReplayOptions {
-	seed?: string;
+	seed?: WorkflowSeed;
 }
 
 export interface ReplayResult<S> {
@@ -48,25 +51,17 @@ export interface ReplayResult<S> {
 
 export async function replayRun<S, A>(
 	store: EventStoreReader,
-	runId: string,
+	runId: WorkflowRunId,
 	workflow: WorkflowDefinition<S, A>,
 	args: A,
 	options: ReplayOptions = {},
 ): Promise<ReplayResult<S>> {
-	const id = requireWorkflowRunId(runId);
+	const id = runId;
 	const input = captureWorkflowInput(args);
 	const suppliedSeed = options.seed;
 	const workflowName = workflow.name;
 	const initialState = workflow.initialState;
 	const execute = workflow.execute;
-	if (
-		!isJsonString(workflowName) ||
-		String(workflowName) !== workflowName ||
-		!workflowName
-	)
-		throw new TypeError("workflow name must be a non-empty string");
-	if (suppliedSeed !== undefined && !isNonEmptyPrimitiveString(suppliedSeed))
-		throw new TypeError("replay seed must be a non-empty string");
 	const streamId = `run/${id}`;
 	const events = captureJournalStream(
 		await store.readStream(streamId),

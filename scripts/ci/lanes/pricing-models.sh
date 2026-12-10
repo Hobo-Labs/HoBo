@@ -2,22 +2,47 @@
 set -euo pipefail
 SHARD="${LANE_SHARD:?LANE_SHARD is required}"
 SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
-export HOBO_TLA_TOOLS="$LANE_TMP/tla2tools.jar"
-export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Djava.io.tmpdir=$LANE_TMP"
-curl --fail --location --silent --show-error --retry 3 --max-time 60 \
-  --output "$HOBO_TLA_TOOLS" \
-  https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
+if [[ ! "$SHARD" =~ ^(0|[1-9][0-9]?)$ || ! "$SHARD_TOTAL" =~ ^[1-9][0-9]?$ ]] || (( SHARD >= SHARD_TOTAL )); then
+  echo 'Invalid pricing-model shard' >&2
+  exit 2
+fi
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
+  packages/core/control-plane/model/check-catalog-routing-disclosure.mts
+  packages/economics/broker/model/check-quoted-catalog.mts
+  packages/economics/broker/model/check-yard-unpriced-quote.mts
+  packages/economics/broker/model/check-yard-quote-enumeration.mts
+  packages/economics/broker/model/check-yard-quote-search.mts
+  packages/manifest/provider/model/check-manifest-pricing-snapshot.mts
   packages/providers/iac/alchemy/model/check-aws-vite.mts
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
+  packages/providers/iac/alchemy/model/check-aws-calendar-schedule.mts
+  packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts
+  packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
+  packages/providers/iac/alchemy/model/check-existing-external.mts
+  packages/providers/iac/alchemy/model/check-external-composition.mts
+  packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
+  packages/providers/iac/alchemy/model/check-binding-ownership.mts
+  packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
+  packages/providers/iac/alchemy/model/check-external-check-capacity.mts
+  packages/providers/iac/alchemy/model/check-external-admission.mts
+  packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
   scripts/checks/durable-topic-model.ts
   packages/runtime/core/model/check-topic-policy.mts
+  packages/runtime/core/model/check-scheduler-outcome.mts
+  packages/runtime/core/model/check-job-wit-host.mts
+  packages/runtime/core/model/check-bindle-job-grants.mts
+  packages/runtime/core/model/check-bindle-schedule-grants.mts
+  packages/runtime/core/model/check-messaging-scope-startup.mts
+  packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+  packages/providers/runtime/rivet/model/check-job-reservation.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
+  packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
   packages/runtime/core/model/check-bindle-queue-host.mts
   packages/runtime/core/model/check-bindle-kv-grants.mts
   packages/runtime/core/model/check-bindle-kv-scope.mts
@@ -80,17 +105,35 @@ models=(
   packages/providers/iac/alchemy/model/check-http-ui-mapping.mts
   packages/providers/iac/alchemy/model/check-cloudflare-secret.mts
   packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts
-  packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts
   packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts
   packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts
-  packages/providers/iac/alchemy/model/check-cloudflare-container-ports.mts
+  packages/providers/iac/alchemy/model/check-container-ports.mts
   packages/providers/iac/alchemy-rivet/model/check-http-topic-bus.mts
 )
-if [ "$SHARD" -eq 0 ]; then
-  node --experimental-strip-types --test scripts/test/bounded-tlc.test.ts
-fi
+commands=()
+if [ "$SHARD" -eq 0 ]; then commands+=(scripts/test/model-check.test.ts); fi
 for i in "${!models[@]}"; do
   if (( i % SHARD_TOTAL == SHARD )); then
-    node --experimental-strip-types "${models[i]}"
+    commands+=("${models[i]}")
   fi
 done
+if (( ${#commands[@]} == 0 )); then exit 0; fi
+
+processors="$(nproc)"
+workers="${HOBO_PRICING_MODEL_WORKERS:-$(( (processors + SHARD_TOTAL - 1) / SHARD_TOTAL ))}"
+if [[ ! "$workers" =~ ^[1-9][0-9]?$ ]]; then exit 2; fi
+run_pricing_model() {
+  set -euo pipefail
+  local checker="$1"
+  temporary="$(mktemp -d "$LANE_TMP/model.XXXXXX")"
+  trap 'rm -rf -- "$temporary"' EXIT
+  export TMPDIR="$temporary"
+  if [ "$checker" = scripts/test/model-check.test.ts ]; then
+    node --experimental-strip-types --test "$checker"
+  else
+    node --experimental-strip-types "$checker"
+  fi
+}
+export LANE_TMP
+export -f run_pricing_model
+printf '%s\0' "${commands[@]}" | xargs -0 -r -n 1 -P "$workers" bash -c "run_pricing_model \"\$1\"" pricing-model

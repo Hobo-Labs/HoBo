@@ -35,7 +35,7 @@ python3 .agents/skills/verify-replay-harness/mutations/snapshot.py
 python3 .agents/skills/verify-replay-harness/mutations/safety.py
 ```
 
-The runner checks the pinned TLC 1.7.4 jar and uses Z3 4.15.4. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to existing installations for offline runs. The mutation commands check five cleanup, two vector, six snapshot and five numeric-safety broken scratch implementations with the full skill and rerun the restored code. The replay-before-callback variant removes both independent early sequence checks; removing either alone remains guarded by the other. Java 11+, Python, Node, and the repository dependencies are required.
+The runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM, and uses Z3 4.15.4. Set `BUDGET_Z3_PYTHONPATH` to an existing `z3-solver==4.15.4.0` installation for offline runs. The mutation commands check five cleanup, two vector, six snapshot and five numeric-safety broken scratch implementations with the full skill and rerun the restored code. The replay-before-callback variant removes both independent early sequence checks; removing either alone remains guarded by the other. Python, Node, and the repository dependencies are required.
 
 ## Model and evidence
 

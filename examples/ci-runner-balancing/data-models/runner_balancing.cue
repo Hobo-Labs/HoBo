@@ -1,6 +1,5 @@
 package data_models
 
-
 #ProviderKind: int & >=0 & <=4
 
 #CostTrust: int & >=0 & <=3
@@ -17,12 +16,12 @@ package data_models
 }
 
 #RunnerProviderProfile: {
-	id:            string & =~"^[a-z][a-z0-9_]*$"
-	display_name:  string & !=""
-	kind:          #ProviderKind
+	id:           string & =~"^[a-z][a-z0-9_]*$"
+	display_name: string & !=""
+	kind:         #ProviderKind
 	runs_on_labels: [...string & !=""] & [_, ...]
-	cost:          #ProviderCostFacts
-	docs_url:      string
+	cost:     #ProviderCostFacts
+	docs_url: string
 }
 
 #UsageSnapshot: {
@@ -34,9 +33,9 @@ package data_models
 }
 
 #BudgetEnvelope: {
-	provider_id:  string & !=""
-	soft_cap_usd: number & >=0
-	hard_cap_usd: number & >=0
+	provider_id:       string & !=""
+	soft_cap_usd:      number & >=0
+	hard_cap_usd:      number & >=0
 	_soft_within_hard: true & (hard_cap_usd >= soft_cap_usd)
 }
 
