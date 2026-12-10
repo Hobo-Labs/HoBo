@@ -13,7 +13,9 @@ it.each([
 	timeout: 100_000,
 }, async (kind) => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
-	const loader = createRequire(import.meta.url).resolve("tsx");
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-bindle-topic-live.mjs", import.meta.url),
 	);
@@ -23,15 +25,19 @@ it.each([
 			output: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", loader, fixture], {
-				cwd: directory,
-				env: {
-					PATH: process.env.PATH,
-					NODE_ENV: "test",
-					HOBO_TEST_APP_KIND: kind,
+			const child = spawn(
+				process.execPath,
+				["--experimental-transform-types", "--import", loader, fixture],
+				{
+					cwd: directory,
+					env: {
+						PATH: process.env.PATH,
+						NODE_ENV: "test",
+						HOBO_TEST_APP_KIND: kind,
+					},
+					detached: process.platform !== "win32",
 				},
-				detached: process.platform !== "win32",
-			});
+			);
 			let output = "";
 			let timedOut = false;
 			const stop = () => {

@@ -37,11 +37,11 @@ package core
 }
 
 #DataStoreCatalogEntryRecord: {
-	provider:   #DataStoreProviderId
-	vendor:     string & !=""
-	product:    string & !=""
-	management: "managed" | "self-hosted"
-	stability:  "stable" | "preview" | "experimental"
+	provider:        #DataStoreProviderId
+	vendor:          string & !=""
+	product:         string & !=""
+	management:      "managed" | "self-hosted"
+	stability:       "stable" | "preview" | "experimental"
 	stability_basis: "vendor-stated" | "inferred"
 	stability_sources: [#DataStoreClaimSourceRecord, ...#DataStoreClaimSourceRecord]
 	yard_product_id?: string & !=""

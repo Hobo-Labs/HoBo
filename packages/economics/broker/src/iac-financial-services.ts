@@ -40,7 +40,7 @@ export type IacFinancialPlan = Omit<TargetPricingInventoryInput, "complete">;
 
 export type IacFinancialExpectation =
 	| {
-			readonly kind?: "priced";
+			readonly kind: "priced";
 			readonly targetId: string;
 			readonly inventoryHash: string;
 			readonly modelHash: string;
@@ -179,8 +179,8 @@ function captureExpectation(
 		return Object.freeze({ kind, targetId, inventoryHash });
 	}
 	if (
-		(Object.hasOwn(copy, "kind") && kind !== "priced") ||
-		keys.length !== (kind === "priced" ? 5 : 4) ||
+		kind !== "priced" ||
+		keys.length !== 5 ||
 		keys.some(
 			(key) =>
 				![
@@ -196,16 +196,12 @@ function captureExpectation(
 	)
 		throw new TypeError("invalid financial expectation");
 	const captured: IacFinancialExpectation = {
+		kind: "priced",
 		targetId,
 		inventoryHash,
 		modelHash,
 		quoteHash,
 	};
-	if (kind === "priced")
-		Object.defineProperty(captured, "kind", {
-			value: "priced",
-			enumerable: true,
-		});
 	return Object.freeze(captured);
 }
 
@@ -503,12 +499,14 @@ export function createIacFinancialServices(
 		});
 		const model =
 			inventory.operation === "destroy"
-				? (destroyPricing?.model ?? deployPricing?.model)
+				? destroyPricing?.model
 				: deployPricing?.model;
 		const pricing =
 			model === undefined
 				? targetPricingUnavailable(
-						"no financial model was supplied for this target",
+						inventory.operation === "destroy"
+							? "no destroy financial model was supplied for this target"
+							: "no deployment financial model was supplied for this target",
 					)
 				: targetPricingModel({
 						...model,

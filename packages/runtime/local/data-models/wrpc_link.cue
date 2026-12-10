@@ -4,16 +4,16 @@ package wrpc_link
 
 #InterfaceId: string & !="" & =~#"^[a-z][a-z0-9-]*:[a-z0-9-]+/[a-z0-9-]+@[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$"#
 
-#Transport: "in-process" | "lattice"
-#BoundaryMode: "live"
-#Stability: "stable" | "preview" | "experimental"
-#RejectedCode: "version-incompatible"
+#Transport:      "in-process" | "lattice"
+#BoundaryMode:   "live"
+#Stability:      "stable" | "preview" | "experimental"
+#RejectedCode:   "version-incompatible"
 #RejectedReason: "no-shared-minor" | "shared-minor-below-floor"
 
 #InterfacePin: {
 	interface_id: #InterfaceId
 	stability:    #Stability
-	versions:     [...#Semver]
+	versions: [...#Semver]
 }
 
 #NegotiatedWire: {

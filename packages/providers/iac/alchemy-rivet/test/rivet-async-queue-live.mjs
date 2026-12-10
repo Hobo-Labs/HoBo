@@ -274,8 +274,18 @@ try {
 				},
 			],
 			verifyEnvironment: () => true,
-			verifyPlan: ({ sourceClaims }) =>
-				sourceClaims.length === 1 && sourceClaims[0]?.sourcePath === main,
+			bindingFinancialCoverage: {
+				declare: (binding) => ({ ...binding, coverage: "included" }),
+				verify: ({ ownerId, bindingId, action, coverage }) =>
+					action === "create" &&
+					coverage === "included" &&
+					((ownerId === "jobs" && bindingId === "Pool") ||
+						(ownerId === "pool" && bindingId === "jobs")),
+			},
+			verifyPlan: ({ sourceClaims, bindingCoverage }) =>
+				sourceClaims.length === 1 &&
+				sourceClaims[0]?.sourcePath === main &&
+				bindingCoverage.length === 2,
 		},
 		target: alchemyTarget({
 			targetId: "yard",

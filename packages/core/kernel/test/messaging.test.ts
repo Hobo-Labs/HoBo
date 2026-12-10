@@ -95,9 +95,9 @@ describe("@hobo/core messaging port", () => {
 		expect(again).toHaveLength(0);
 
 		const types = bus.events().map((e) => e.type);
-		expect(types).toContain("messaging.topic.created");
-		expect(types).toContain("messaging.published");
-		expect(types).toContain("messaging.acked");
+		expect(types).toContain("messaging.TopicCreated");
+		expect(types).toContain("messaging.Published");
+		expect(types).toContain("messaging.Acknowledged");
 	});
 
 	it("leaves exhausted deliveries unsettled and rejects unavailable dead-letter configuration", async () => {
@@ -135,7 +135,7 @@ describe("@hobo/core messaging port", () => {
 			throw new Error("expected exhaustion");
 		expect(error.handled).toBe(0);
 		expect(
-			bus.events().some((event) => event.type === "messaging.dead_lettered"),
+			bus.events().some((event) => event.type === "messaging.DeadLettered"),
 		).toBe(false);
 		await bus.nack(error.delivery.messageId, error.delivery.leaseId);
 		const redelivered = await bus.consume(

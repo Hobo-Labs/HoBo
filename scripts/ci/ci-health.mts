@@ -17,8 +17,13 @@ export const SIGNAL_NAMES = {
 	H11: "relay stale",
 } as const satisfies Readonly<Record<Signal, string>>;
 
-export const MAX_RUNS = 100;
-export const REQUEST_BUDGET = 350;
+const PAGE_SIZE = 100;
+const MAX_RUN_PAGES = 6;
+const MAX_JOB_PAGES = 3;
+const JOB_READ_CONCURRENCY = 4;
+export const MAX_RUNS = PAGE_SIZE * MAX_RUN_PAGES;
+export const REQUEST_BUDGET = 700;
+const WINDOW_REQUEST_BUDGET = REQUEST_BUDGET - 24;
 export const DEFAULT_WINDOW_MS = 2 * 60 * 60 * 1000;
 export const DEFAULT_STALL_MINUTES = 30;
 export const DEFAULT_PAID_MINUTES_PER_WINDOW = 150;
@@ -52,7 +57,6 @@ export const STALL_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 export const PAID_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	ROUTE_JOB,
 	"local box enrolled",
-	"PR impact gate",
 	"HoBo release PR gate (required)",
 	"CI health",
 	"Routing slip transport",
@@ -457,6 +461,12 @@ export function waitedMs(job: WorkflowJob, nowMs: number): number | undefined {
 	return end === undefined ? undefined : Math.max(0, end - created);
 }
 
+function failedLocalRunnerJob(job: WorkflowJob): boolean {
+	return (
+		job.runnerName.startsWith("hobo-local-") && job.conclusion === "failure"
+	);
+}
+
 export function signalH6(
 	runs: readonly RunPages[],
 	nowMs: number,
@@ -464,8 +474,22 @@ export function signalH6(
 ): SignalResult {
 	const limitMs = stallMinutes * 60_000;
 	const stalls: string[] = [];
+	const disconnects: string[] = [];
 	for (const pages of runs)
 		for (const job of pages.jobs) {
+			if (
+				failedLocalRunnerJob(job) &&
+				pages.annotations
+					.get(job.id)
+					?.some((annotation) =>
+						annotation.message.startsWith(
+							"The self-hosted runner lost communication with the server.",
+						),
+					)
+			)
+				disconnects.push(
+					`${job.htmlUrl || pages.run.htmlUrl}: ${job.name} lost communication on ${job.runnerName}`,
+				);
 			if (STALL_EXCLUDED_JOBS.has(job.name)) continue;
 			if (!job.labels.some((label) => RUNNER_LABELS.has(label))) continue;
 			const waited = waitedMs(job, nowMs);
@@ -474,16 +498,23 @@ export function signalH6(
 				`${job.htmlUrl || pages.run.htmlUrl}: ${job.name} waited ${Math.round(waited / 60_000)} min for ${job.labels.join(",")}`,
 			);
 		}
-	if (stalls.length === 0)
+	if (stalls.length === 0 && disconnects.length === 0)
 		return {
 			state: "clear",
 			summary: `no fleet job waited more than ${stallMinutes} min`,
 			evidence: [],
 		};
+	const summary: string[] = [];
+	if (stalls.length)
+		summary.push(
+			`${plural(stalls.length, "fleet job")} waited more than ${stallMinutes} min`,
+		);
+	if (disconnects.length)
+		summary.push(`${plural(disconnects.length, "local runner disconnect")}`);
 	return {
 		state: "breach",
-		summary: `${plural(stalls.length, "fleet job")} waited more than ${stallMinutes} min`,
-		evidence: cap(stalls),
+		summary: summary.join(", "),
+		evidence: cap([...disconnects, ...stalls]),
 	};
 }
 
@@ -600,7 +631,7 @@ export function evaluate(input: EvaluateInput): HealthReport {
 				? {
 						...h8.result,
 						state: "unknown",
-						summary: `${h8.result.summary}; this window includes unsampled runs`,
+						summary: `${h8.result.summary}; this window includes unsampled runs or jobs`,
 					}
 				: h8.result,
 		H11: signalH11(input.data.relay),
@@ -628,7 +659,7 @@ export function renderReport(report: HealthReport): string {
 	const lines = [
 		`## CI health: ${report.outcome}${report.dryRun ? " (dry run)" : ""}`,
 		"",
-		`Window ${report.windowStart} to ${report.windowEnd}: ${plural(report.runs, "run")}${report.truncated ? `, truncated at ${MAX_RUNS}` : ""}, ${plural(report.requests, "request")}.`,
+		`Window ${report.windowStart} to ${report.windowEnd}: ${plural(report.runs, "run")}${report.truncated ? ", incomplete" : ""}, ${plural(report.requests, "request")}.`,
 	];
 	if (report.failure) lines.push("", `Failed: ${report.failure}`);
 	lines.push(
@@ -858,37 +889,108 @@ export async function readPreviousReport(
 	}
 }
 
+async function readPages<Item extends Readonly<{ id: number }>>(
+	http: Http,
+	path: string,
+	collection: "workflow_runs" | "jobs",
+	parse: (document: JsonValue | undefined) => Item[],
+	maxPages: number,
+): Promise<Readonly<{ items: Item[]; truncated: boolean }>> {
+	const items = new Map<number, Item>();
+	let expected = 0;
+	for (
+		let page = 1;
+		page <= maxPages && http.requests() < WINDOW_REQUEST_BUDGET;
+		page++
+	) {
+		const document = await http.github(`${path}&page=${page}`);
+		const record = asObject(document);
+		const rows = record?.[collection];
+		if (!Array.isArray(rows))
+			throw new Error(`GitHub response has no ${collection} at ${path}`);
+		const entries = parse(document);
+		if (entries.length !== rows.length)
+			throw new Error(
+				`GitHub response has incomplete ${collection} at ${path}`,
+			);
+		const total = asNumber(record?.total_count);
+		expected = Math.max(expected, total ?? 0);
+		for (const entry of entries) items.set(entry.id, entry);
+		if (
+			entries.length < PAGE_SIZE ||
+			(total !== undefined && items.size >= expected)
+		)
+			return { items: [...items.values()], truncated: items.size < expected };
+	}
+	return { items: [...items.values()], truncated: true };
+}
+
+async function readRunJobs(http: Http, repository: string, run: WorkflowRun) {
+	const jobs = await readPages(
+		http,
+		`/repos/${repository}/actions/runs/${run.id}/jobs?per_page=${PAGE_SIZE}&filter=latest`,
+		"jobs",
+		parseJobs,
+		MAX_JOB_PAGES,
+	);
+	const annotations = new Map<number, readonly Annotation[]>();
+	const jobsWithAnnotations = new Set([
+		...routeCheckRuns(jobs.items),
+		...jobs.items.filter(failedLocalRunnerJob),
+	]);
+	for (const job of jobsWithAnnotations) {
+		if (http.requests() >= WINDOW_REQUEST_BUDGET)
+			return { pages: { run, jobs: jobs.items, annotations }, truncated: true };
+		annotations.set(
+			job.id,
+			parseAnnotations(
+				await http.github(
+					`/repos/${repository}/check-runs/${job.id}/annotations?per_page=50`,
+				),
+			),
+		);
+	}
+	return {
+		pages: { run, jobs: jobs.items, annotations },
+		truncated: jobs.truncated,
+	};
+}
+
 export async function readWindow(
 	http: Http,
 	repository: string,
 	windowStart: string,
 	windowEnd: string,
 ): Promise<Readonly<{ runs: RunPages[]; truncated: boolean }>> {
-	const page = await http.github(
-		`/repos/${repository}/actions/runs?per_page=${MAX_RUNS}&created=${encodeURIComponent(`${windowStart}..${windowEnd}`)}`,
+	const listed = await readPages(
+		http,
+		`/repos/${repository}/actions/runs?per_page=${PAGE_SIZE}&created=${encodeURIComponent(`${windowStart}..${windowEnd}`)}`,
+		"workflow_runs",
+		parseRuns,
+		MAX_RUN_PAGES,
 	);
-	const listed = parseRuns(page).slice(0, MAX_RUNS);
-	const total = asNumber(asObject(page)?.total_count) ?? listed.length;
 	const runs: RunPages[] = [];
-	for (const run of listed) {
-		const jobs = parseJobs(
-			await http.github(
-				`/repos/${repository}/actions/runs/${run.id}/jobs?per_page=100&filter=latest`,
-			),
+	let truncated = listed.truncated;
+	for (let offset = 0; offset < listed.items.length; ) {
+		const width = Math.min(
+			JOB_READ_CONCURRENCY,
+			WINDOW_REQUEST_BUDGET - http.requests(),
 		);
-		const annotations = new Map<number, readonly Annotation[]>();
-		for (const job of routeCheckRuns(jobs))
-			annotations.set(
-				job.id,
-				parseAnnotations(
-					await http.github(
-						`/repos/${repository}/check-runs/${job.id}/annotations?per_page=50`,
-					),
-				),
-			);
-		runs.push({ run, jobs, annotations });
+		if (width <= 0) return { runs, truncated: true };
+		const batch = await Promise.allSettled(
+			listed.items
+				.slice(offset, offset + width)
+				.map((run) => readRunJobs(http, repository, run)),
+		);
+		for (const result of batch) {
+			if (result.status === "rejected") throw result.reason;
+			const row = result.value;
+			runs.push(row.pages);
+			truncated ||= row.truncated;
+		}
+		offset += width;
 	}
-	return { runs, truncated: total > MAX_RUNS };
+	return { runs, truncated };
 }
 
 const COMMIT = /^[0-9a-f]{40}$/u;

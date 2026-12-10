@@ -1,12 +1,11 @@
 """Check weakened promotion models against independent invariants."""
 
-import os
 from pathlib import Path
 import subprocess
 import tempfile
 
 models = Path(__file__).resolve().parent.parent / "models"
-jar = Path(os.environ["TLA2TOOLS"]).resolve()
+checker = Path(__file__).resolve().parents[4] / "scripts/lib/model-check.mts"
 cases = [
     (
         "qualification without pass",
@@ -48,11 +47,8 @@ with tempfile.TemporaryDirectory(prefix="hobo-promotion-model-mutants-") as dire
         (scratch / f"{name}.cfg").write_text((models / f"{name}.cfg").read_text())
         result = subprocess.run(
             [
-                "java",
-                "-XX:+UseParallelGC",
-                "-cp",
-                str(jar),
-                "tlc2.TLC",
+                "node",
+                str(checker),
                 "-workers",
                 "1",
                 "-config",

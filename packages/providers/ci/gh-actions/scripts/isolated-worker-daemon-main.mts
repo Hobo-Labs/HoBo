@@ -591,8 +591,6 @@ try {
 	const jobDurations = createJobDurations();
 	const workerRunnerLabels: Parameters<typeof generalLeaseIdsFor>[2] =
 		new Map();
-	// Shared pnpm content-addressable store, bind-mounted into every job container
-	// (uid 1000 owns it). Empty string disables the mount.
 	const pnpmStore =
 		process.env.HOBO_CI_PNPM_STORE_DIR ??
 		join(homedir(), ".cache", "hobo-ci", "pnpm-store");
@@ -742,15 +740,16 @@ try {
 		return created;
 	}
 	const containerEnv: Record<string, string> = {};
+	const trustedContainerEnv: Record<string, string> = {};
 	const memoryPeaksPath = join(workRoot, "memory-peaks.json");
 	const memoryPeaksTarget = "/run/hobo-ci/memory-peaks.json";
 	if (existsSync(memoryPeaksPath)) {
 		containerEnv.HOBO_CI_MEMORY_PEAKS_PATH = memoryPeaksTarget;
 	}
 	if (pnpmStore) {
-		containerEnv.npm_config_store_dir = PNPM_STORE_TARGET;
-		containerEnv.npm_config_package_import_method = "hardlink";
-		containerEnv.HOBO_CI_PNPM_STORE_MOUNTED = "1";
+		trustedContainerEnv.npm_config_store_dir = PNPM_STORE_TARGET;
+		trustedContainerEnv.npm_config_package_import_method = "hardlink";
+		trustedContainerEnv.HOBO_CI_PNPM_STORE_MOUNTED = "1";
 	}
 	if (gitMirrorEnabled) {
 		containerEnv.HOBO_CI_GIT_MIRROR_ROOT = gitMirrorRoot;
@@ -808,6 +807,8 @@ try {
 				: []),
 		],
 		containerEnv,
+		trustedContainerEnv,
+		hostDockerAllowed: () => fleetHostDocker(),
 		workRoot,
 		workFs,
 		storageAdmission,

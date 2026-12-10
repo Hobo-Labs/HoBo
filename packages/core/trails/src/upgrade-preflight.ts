@@ -14,9 +14,6 @@
  *   rollback-ready). A dry-run is evidence, not execution.
  * - rollback-evidence-fixture — `parseRollbackEvidence`; rollback evidence is
  *   required before an upgrade path may be described as recoverable.
- * - scope-boundary-register — `UPGRADE_SCOPE_BOUNDARIES` policy fixture +
- *   `assertUpgradeScopeBoundary`, failing closed on live-execution asks that
- *   belong to owning initiatives.
  */
 import { createHash } from "node:crypto";
 import {
@@ -402,10 +399,6 @@ export function classifyUpgradeDryRunDecision(
 	return { owner: "Upgrade & Migration Engine", inScope: true };
 }
 
-/**
- * Fail-closed policy guard: refuse requested actions the M0 scope record
- * routes to owning initiatives. Dry-runs are evidence, not execution.
- */
 export function assertUpgradeScopeBoundary(requestedAction: string): void {
 	const verdict = classifyUpgradeDryRunDecision(requestedAction);
 	if (!verdict.inScope) {

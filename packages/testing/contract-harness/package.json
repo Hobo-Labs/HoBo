@@ -9,6 +9,10 @@
 		"data-models"
 	],
 	"exports": {
+		"./ts-source-loader": {
+			"types": "./dist/ts-source-loader.d.ts",
+			"default": "./dist/ts-source-loader.js"
+		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
@@ -21,10 +25,10 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"test": "vitest run"
+		"test": "vitest run --config ../../../vitest.config.ts"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",
-		"vitest": "^4.1.9"
+		"vitest": "^5.1.2"
 	}
 }

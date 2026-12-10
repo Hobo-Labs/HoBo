@@ -8,22 +8,12 @@ import tempfile
 
 repo = Path(__file__).resolve().parents[4]
 skill = '.agents/skills/verify-training-prng'
-bound_block = '''if (!Number.isSafeInteger(bound) || bound < 1) {
-\t\t\t\tthrow new RangeError("bound must be a positive safe integer");
-\t\t\t}
-\t\t\treturn Math.floor(next() * bound);'''
-consume_block = '''const draw = next();
-\t\t\tif (!Number.isSafeInteger(bound) || bound < 1) {
-\t\t\t\tthrow new RangeError("bound must be a positive safe integer");
-\t\t\t}
-\t\t\treturn Math.floor(draw * bound);'''
 cases = [
     ('seed-integer', '!Number.isInteger(seed) || ', ''),
     ('seed-min', 'seed < 0 || ', ''),
     ('seed-max', 'seed > 0xffff_ffff', 'false'),
-    ('bound-integer', '!Number.isSafeInteger(bound) || ', ''),
-    ('bound-min', 'bound < 1', 'false'),
-    ('consume-invalid', bound_block, consume_block),
+    ('bound-integer', '!Number.isSafeInteger(value) || ', ''),
+    ('bound-min', 'value < 1', 'false'),
     ('state-step', 'state = (state + 0x9e3779b9) >>> 0;', 'state = state >>> 0;'),
     ('mix', 'Math.imul(z ^ (z >>> 16), 0x21f0aaad)', 'z'),
     ('scale', '/ 0x1_0000_0000', '/ 0xffff_ffff'),

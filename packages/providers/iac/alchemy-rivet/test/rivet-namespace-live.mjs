@@ -692,7 +692,7 @@ try {
 		const admitted = await pricedProvider.applyWithAdmission(
 			pricedProgram,
 			"budget-allowed",
-			{ targetId, inventoryHash, modelHash, quoteHash },
+			{ kind: "priced", targetId, inventoryHash, modelHash, quoteHash },
 		);
 		if (
 			admitted.admission.status !== "admitted" ||
