@@ -73,8 +73,8 @@ same-repository PR validation. On merge groups it looks up that record using the
 resolver and policy from the common ancestor of the queue base and `origin/main`.
 The lookup also finds per-lane checkpoints attached to successful runs. It
 skips receipts for other checkout trees and can use an older matching receipt
-for the same PR head. The gate plans against the merge-group base and can reuse scripts, workspace,
-state-machine and release-integration lanes individually when all planned shards
+for the same PR head. The gate plans against the merge-group base and can reuse scripts, workspace and
+release-integration lanes individually when all planned shards
 passed in the PR run. Reuse requires an identical tested tree and base tree, a
 base in the merge group's history, a matching hosted runner image and Node
 version, and workflow and CI code matching the trusted base. For a whole-workspace
@@ -107,14 +107,9 @@ Fabric job. A missing list falls back to the lane's normal scope check.
 The install-free workspace planner expects a nonempty Turbo test graph for a
 repository-wide run. An empty or undiscovered graph fails planning.
 
-Fabric runs state-machine verification once per gate and dispatches individual
-skills to its worker pool. The runner starts longer skills first using
-`scripts/checks/formal-skill-seconds.tsv`, using observed durations from hosted
-runs `48107154843` and `48163395449` (attempt 4). The runner test synchronizes the first two fake skills before checking dispatch order, so process startup delays do not change the result. Skill selection, shard membership,
-and the report order remain independent of these estimates. Reusable bucket
-callers retain separate shards. Formal checks consume the lane's successful
-shared build for its explicitly listed packages. Direct invocation still runs
-Turbo, as does any check whose package is outside that list.
+State-machine verification runs on demand through the Fabric input or locally.
+Its worker pool starts longer skills first using measured duration estimates;
+unknown skills retain a deterministic order.
 Fabric runs one workspace build for the test dependencies of all selected
 shards. One graph and one partition supply every shard in a batch. After the
 shared build succeeds, the shards run concurrently with separate
@@ -129,31 +124,31 @@ as the CLI. Its full Vitest suite is eligible for file sharding, including
 when a dependent change triggers the suite, because its compiler fixtures
 exercise generated inputs. A direct package test still invokes the build hook.
 
-The release integration lane runs the `release-candidate` and
-`development-ceremony` Vitest projects on affected pull requests and merge
-groups. The release workflow checks out the exact release revision and requires
-the `release-candidate` project before publishing npm packages or OCI images.
-That project covers fleet delivery, deployment examples and the Vercel deploy
-provider. The simulated owner and provider schedules stay in development CI.
-Both jobs run Vitest directly after their Turbo build, so the package script's
-local `pretest` hook does not start a second build. When the dedicated config or
-its suite list changes, the local test selector runs that config and any other
-tests that import the changed inputs.
-The scripts-test lane covers the release-version and toolchain fixtures. The
-main train still prepares the pinned versioning toolchain and computes the
-release version of the selected revision before publication.
+The release integration lane runs the `release-candidate` Vitest project on
+affected pull requests and merge groups. The release workflow verifies the
+same product behavior against the exact production candidate revision.
+The `development-ceremony` project is available on demand. Both automatic
+jobs run Vitest directly after their Turbo build.
+
+Consolidated validation and its retry request GitHub-hosted Ubuntu through
+RelayRunner. The live release checks require disk space for their candidates.
+Changed-file Oxlint runs in sequential groups of at most eight files.
+
+PR and merge-group validation stop starting lanes after the first failed lane.
+Already running lanes finish. The failure reaches the required-check reporter.
+Manual runs collect results from every requested lane.
 
 The required-check reporter starts all five requests concurrently and waits
 for every response. A failed request fails the reporter, even if validation
 passed. Failed validation publishes failure for every required name.
 
-The live release-contract shard verifies and installs its host dependencies once
-before building its candidates. It builds and verifies the SDK candidate once for
-the CLI and MCP images it checks together. Both live contracts still run, and
-the shard removes the SDK candidate on exit.
-The worker image loader can reuse the published content-keyed image through
-the job's existing Docker login for a same-repository PR or merge group.
-The release-contract lane runs without a registry token in its environment.
+The release-contract lane selects affected images and prepares its host once.
+The SDK, CLI and MCP live checks share one candidate chain, including when
+a caller explicitly partitions the lane. Each selected image gets its own live
+contract. An MCP-only change builds its CLI prerequisite from the current checkout.
+The lane cleans up the candidates it owns on exit. The worker image loader can
+reuse the published image through the job's existing Docker login for a
+same-repository PR or merge group.
 
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs

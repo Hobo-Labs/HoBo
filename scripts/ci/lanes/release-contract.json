@@ -96,10 +96,16 @@
     "docker": true,
     "tools_all": false
   },
-  "privileged": null,
+  "privileged": {
+    "permissions": {
+      "contents": "read",
+      "packages": "read"
+    },
+    "secrets": [
+      "GITHUB_TOKEN"
+    ],
+    "reason": "The release candidate contract uses the existing read-only package and repository scope for image and source inputs"
+  },
   "timeout_minutes": 40,
-  "notes": "Uses the release workflow path filters and skips with exit 78 when verified attestation covers release-contract. Shard 0 checks changed shell files and the npm publish scope. Each affected image is built and checked live with its pinned runtime or carrier base. The SDK, CLI and MCP share a shard so dependent candidates can reuse the SDK and CLI images. The scripts-tests lane owns the static release contract tests. A change to the release workflow or lane script selects every image. The PR number comes from GITHUB_EVENT_PATH. The duration estimate uses the two hosted shards (303s and 230s on run 48210217075) before removing worker image setup and sharing the SDK candidate.",
-  "jobs": [
-    "release-contract"
-  ]
+  "notes": "Validate affected OCI candidates with live image checks and validate npm staging scope. Verified layer caches can supply builds. The release workflow verifies exact candidate layouts independently. Shard 0 also runs changed shell syntax checks. The SDK, CLI and MCP share a shard and reuse prerequisite candidates."
 }

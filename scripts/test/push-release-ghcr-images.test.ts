@@ -111,7 +111,7 @@ describe("release-hobo publish and attest, one image per job", () => {
 		);
 		expect(build).not.toContain("scripts/ci/ensure-ci-worker-image.mts");
 		const fromTrain =
-			"image_id: ${{ fromJSON(needs.release-images.outputs.images) }}";
+			"image_id: ${{ fromJSON(needs.release-main-train-gate.outputs.images) }}";
 		expect(build).toMatch(/max-parallel: 6/u);
 		expect(build).toContain(
 			"HOBO_RELEASE_CANDIDATE_SUFFIX: -${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.image_id }}",
@@ -195,7 +195,7 @@ describe("release-hobo publish and attest, one image per job", () => {
 			"build-release-oci-image.mts hobo-cli --keep-candidate",
 		);
 		expect(cli).not.toContain("build-release-oci-image.mts hobo-sdk");
-		const mcp = job("release-oci-build-mcp", "release-images");
+		const mcp = job("release-oci-build-mcp", "relay-release-publish");
 		for (const [name, block] of [
 			["base images", matrix],
 			["CLI", cli],
@@ -252,7 +252,7 @@ describe("release-hobo publish and attest, one image per job", () => {
 	});
 });
 
-describe("release-images job", () => {
+describe("release train image selection", () => {
 	it("lists exactly the images releaseImageIdsForTrain ships for each train", async () => {
 		const { readFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
@@ -269,8 +269,8 @@ describe("release-images job", () => {
 			"utf8",
 		);
 		const job = workflow.slice(
-			workflow.indexOf("\n  release-images:\n"),
-			workflow.indexOf("\n  release-publish:\n"),
+			workflow.indexOf("\n  release-main-train-gate:\n"),
+			workflow.indexOf("\n  relay-release-hobo-cli:\n"),
 		);
 		const listFor = (pattern: string) => {
 			const line = job

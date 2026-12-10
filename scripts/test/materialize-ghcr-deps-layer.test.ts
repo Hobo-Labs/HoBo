@@ -2410,7 +2410,7 @@ describe("materialize CLI and main build cache job", () => {
 			assert.equal(block.includes("$/.github/actions/deps-layer\n"), false, id);
 			assert.match(block, /packages: read/);
 		}
-		const mcp = job("release-oci-build-mcp", "release-images");
+		const mcp = job("release-oci-build-mcp", "relay-release-publish");
 		assert.match(mcp, /Download verified hobo-cli OCI layout/);
 		assert.doesNotMatch(mcp, /ci-deps-recovery|deps-layer|pins:fetch/);
 	});

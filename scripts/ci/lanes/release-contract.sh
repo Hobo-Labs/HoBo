@@ -1,9 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-if [ "${ROUTE_ATTESTED:-}" = "true" ] && [[ "${ROUTE_ATTESTED_JOBS:-}" == *'"release-contract"'* ]]; then
-  echo "the route job verified a signed local run of release-contract for this tree"
-  exit 78
-fi
 export HOBO_RELEASE_TURBO_BASE=origin/main
 SHARD="${LANE_SHARD:-0}"
 SHARD_TOTAL="${LANE_SHARDS:-1}"
@@ -32,6 +28,7 @@ fi
 
 sdk_attempted=0
 cli_attempted=0
+cli_built=0
 declare -a live_candidates=()
 cleanup_images() {
   for id in "${live_candidates[@]}"; do
@@ -71,7 +68,7 @@ build_one() {
       ok=0
     fi
   fi
-  if [ "$ok" = 1 ] && [ "$id" = "hobo-mcp" ] && ! docker image inspect "hobo-cli:candidate${HOBO_RELEASE_CANDIDATE_SUFFIX:-}" >/dev/null 2>&1; then
+  if [ "$ok" = 1 ] && [ "$id" = "hobo-mcp" ] && [ "$cli_built" = 0 ]; then
     cli_attempted=1
     HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS="${HOBO_RELEASE_OCI_AFFECTED_IMAGE_IDS} hobo-cli" \
       build hobo-cli --keep-candidate --host-prepared || ok=0
@@ -84,6 +81,7 @@ build_one() {
     esac
     if build "$id" --keep-candidate --host-prepared; then
       if [ "$id" = hobo-sdk ]; then sdk_built=1; fi
+      if [ "$id" = hobo-cli ]; then cli_built=1; fi
     else
       ok=0
     fi

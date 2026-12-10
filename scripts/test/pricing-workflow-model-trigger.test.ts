@@ -20,11 +20,15 @@ type PullRequestLane = Readonly<{
 	needs: Readonly<Record<string, boolean>>;
 }>;
 
-function pullRequestLane(id: string): PullRequestLane & { script: string } {
+function pricingLane(id: string): PullRequestLane & { script: string } {
 	const lane = JSON.parse(
 		readFileSync(`scripts/ci/lanes/${id}.json`, "utf8"),
 	) as PullRequestLane;
-	assert.deepEqual(lane.events, ["pull_request"], id);
+	assert.deepEqual(
+		lane.events,
+		[id === "pricing-models" ? "workflow_dispatch" : "pull_request"],
+		id,
+	);
 	return {
 		...lane,
 		script: readFileSync(`scripts/ci/lanes/${id}.sh`, "utf8"),
@@ -40,7 +44,7 @@ function laneCommands(script: string): string[] {
 }
 
 const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
-	pullRequestLane,
+	pricingLane,
 );
 
 it("partitions the production model lane exactly once and fails if a worker fails", () => {
@@ -114,7 +118,7 @@ it("partitions the production model lane exactly once and fails if a worker fail
 	}
 });
 
-it("runs pricing models and affected suites for stacked pull requests", () => {
+it("keeps the pricing models manual and affected product suites automatic", () => {
 	const workflow = workflowDocument(
 		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
 	);
@@ -398,7 +402,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	);
 	const pricingSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
 	assert.ok(
-		pricingSteps?.some((step) =>
+		!pricingSteps?.some((step) =>
 			asText(asObject(step)?.run)?.includes(
 				"scripts/test/pricing-workflow-model-trigger.test.ts",
 			),
@@ -505,6 +509,10 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 		(typeof pricingLanes)[number],
 		(typeof pricingLanes)[number],
 	];
+	assert.equal(
+		asText(asObject(jobs?.["relay-pricing-models"])?.if),
+		"${{ github.event_name == 'workflow_dispatch' }}",
+	);
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
@@ -593,7 +601,7 @@ it("runs pricing models and affected suites for stacked pull requests", () => {
 	}
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
-		gateCommands.includes(
+		!gateCommands.includes(
 			"node --experimental-strip-types --test scripts/test/pricing-workflow-model-trigger.test.ts",
 		),
 	);

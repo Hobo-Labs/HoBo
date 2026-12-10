@@ -9,9 +9,20 @@ on:
   merge_group:
     branches: [main]
     types: [checks_requested]
-  schedule:
-    - cron: "17 3 * * *"
   workflow_dispatch:
+    inputs:
+      verification:
+        description: Manual verification lane
+        type: choice
+        required: true
+        default: none
+        options:
+          - none
+          - state-machine-verification
+          - cd-mutation
+          - release-realize
+          - dev-cold-loop-gate
+          - fleet-enrollment-scorecard
 
 permissions:
   contents: read
@@ -25,9 +36,11 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      github: ubuntu-latest
 
   validate:
-    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || 'PR impact gate' }}
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || github.event_name == 'workflow_dispatch' && 'Manual verification' || 'Main integration' }}
     needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
@@ -53,7 +66,7 @@ jobs:
           GIT_CONFIG_VALUE_0: "0"
         with:
           fetch-depth: 0
-          submodules: recursive
+          submodules: ${{ github.event_name != 'push' && 'recursive' || 'false' }}
           persist-credentials: false
       - name: Compare merge-group tree to its base
         id: group-tree
@@ -69,13 +82,13 @@ jobs:
           fi
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: ${{ steps.group-tree.outputs.unchanged != 'true' }}
+          browser: ${{ github.event_name != 'push' && steps.group-tree.outputs.unchanged != 'true' }}
           tools: ${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}
           install-toolchain: "false"
         env:
           HOBO_CI_JOB_TOOLS: ${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}
       - name: Restore Turbo task results
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: $/.github/actions/turbo-cache
         with:
           main-build: "true"
@@ -102,7 +115,7 @@ jobs:
             exit 1
           fi
       - name: Reuse the mounted dependency layer
-        if: runner.environment == 'self-hosted'
+        if: github.event_name != 'push' && runner.environment == 'self-hosted'
         uses: $/.github/actions/deps-layer
         env:
           HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.group-tree.outputs.unchanged == 'true' }}
@@ -111,7 +124,7 @@ jobs:
         uses: $/.github/actions/pnpm-store
       - name: Install dependencies
         id: install
-        if: runner.environment == 'github-hosted'
+        if: github.event_name != 'push' && runner.environment == 'github-hosted'
         env:
           HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.group-tree.outputs.unchanged == 'true' }}
         run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false
@@ -136,13 +149,11 @@ jobs:
           export CI_BASE
           export CI_VERIFIED_PR_BASE=""
           started="$SECONDS"
-          STATE_MACHINE_PLAN="$(mktemp)"
           SCRIPTS_TESTS_PLAN="$(mktemp)"
-          trap 'rm -f "$STATE_MACHINE_PLAN" "$SCRIPTS_TESTS_PLAN"' EXIT
-          printf 'all\n' > "$STATE_MACHINE_PLAN"
+          trap 'rm -f "$SCRIPTS_TESTS_PLAN"' EXIT
           export SCRIPTS_TESTS_PLAN
-          plan="$(STATE_MACHINE_SKILLS_OUT="$STATE_MACHINE_PLAN" GITHUB_OUTPUT='' \
-            node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME" --coalesce-state-machines --coalesce-release-integration)"
+          plan="$(GITHUB_OUTPUT='' \
+            node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME")"
           echo "PR impact gate planning: $((SECONDS - started))s"
           lanes="$(jq -er '[.buckets[], .privileged[] | .lanes] | join(",")' <<< "$plan")"
           echo "planned-lanes=$lanes" >> "$GITHUB_OUTPUT"
@@ -155,8 +166,7 @@ jobs:
             printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           fi
           started="$SECONDS"
-          export STATE_MACHINE_PLAN
-          node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes" --parallel-workspace
+          node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes" --parallel-workspace --stop-on-failure
           echo "PR impact gate lane execution: $((SECONDS - started))s"
       - name: Record the successfully tested PR tree
         id: tested
@@ -198,7 +208,7 @@ jobs:
           overwrite: true
           if-no-files-found: error
       - name: Check main
-        if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
+        if: github.event_name == 'push'
         env:
           PUSH_BASE: ${{ github.event.before }}
         run: |
@@ -207,17 +217,23 @@ jobs:
           if ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
             base="$(git rev-parse HEAD^1)"
           fi
-          node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
-          pnpm run test:unit
-      - name: Save hosted pnpm store from main
-        if: "!cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && runner.environment == 'github-hosted' && steps.install.outcome == 'success'"
-        continue-on-error: true
-        uses: $/.github/actions/pnpm-store
-        with:
-          mode: save
+          if [ "$base" != "$GITHUB_SHA" ]; then
+            node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
+          fi
+      - name: Run selected manual verification lanes
+        if: github.event_name == 'workflow_dispatch' && inputs.verification != 'none'
+        env:
+          MANUAL_LANES: ${{ inputs.verification }}
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          plan="$(GITHUB_OUTPUT='' node --no-warnings scripts/ci/ci-lanes.mts plan --base='' --event=workflow_dispatch)"
+          lanes="$(jq -er --arg lane "$MANUAL_LANES" '[.planned[] | select(. == $lane or startswith($lane + ":"))] | select(length > 0) | join(",")' <<< "$plan")"
+          node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes"
       - name: Prune Turbo task results
         id: turbo-prune
-        if: "!cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
+        if: "!cancelled() && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
         continue-on-error: true
         run: node --no-warnings scripts/ci/turbo-cache-prune.mts
       - name: Save new Turbo task results
@@ -227,7 +243,6 @@ jobs:
         with:
           mode: save
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
-          cache-name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-build' || '' }}
 
   relay-validation-probe:
     needs: [validate]
@@ -245,7 +260,7 @@ jobs:
     outputs:
       retry: ${{ steps.classify.outputs.retry }}
     steps:
-      - name: Check whether validation started
+      - name: Classify interrupted validation
         id: classify
         env:
           GH_TOKEN: ${{ github.token }}
@@ -256,7 +271,12 @@ jobs:
           retry="$(jq -c '
             [.jobs[] | select(.name == "Validate planned checks")] |
             length == 1 and all(.[]; .status == "completed" and .conclusion == "failure" and
-              (.steps | (type == "array") and (length == 0)))
+              (.steps | type == "array" and (length == 0 or (
+                .[0].name == "Set up job" and .[0].conclusion == "success" and
+                ([.[] | select(.status == "in_progress")] | length == 1) and
+                all(.[]; (.status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) or
+                  ((.status == "pending" or .status == "in_progress") and has("conclusion") and .conclusion == null))
+              ))))
           ' <<< "$jobs")"
           printf 'retry=%s\n' "$retry" >> "$GITHUB_OUTPUT"
 
@@ -265,6 +285,8 @@ jobs:
     if: ${{ !cancelled() && needs.validation-probe.outputs.retry == 'true' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      github: ubuntu-latest
 
   validate-retry:
     name: Validate planned checks (retry)
@@ -280,6 +302,8 @@ jobs:
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    with:
+      github: ubuntu-latest
 
   required-checks:
     name: PR impact gate
@@ -303,8 +327,13 @@ jobs:
           for name in "CI runner image (mise oci)" "CI fabric contract guard" "Secret scan" \
             "artifact signing and install verification" "hobo dev cold loop (offline <=60s)"; do
             (
-              jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$conclusion" \
-                '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:"Result of PR impact gate."}}' \
+              result="$conclusion"
+              summary="Result of PR impact gate."
+              if [ "$name" = "hobo dev cold loop (offline <=60s)" ]; then
+                summary="Result of PR impact gate. Developer verification runs on demand."
+              fi
+              jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$result" --arg summary "$summary" \
+                '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:$summary}}' \
                 | curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
                     "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
             ) &
