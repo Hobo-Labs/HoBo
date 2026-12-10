@@ -42,6 +42,7 @@ models=(
   packages/runtime/core/model/check-messaging-operation-timer.mts
   packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
   packages/providers/runtime/rivet/model/check-rivet-calendar-schedule.mts
+  packages/providers/runtime/rivet/model/check-calendar-schedule.mts
   packages/providers/runtime/rivet/model/check-job-reservation.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
@@ -88,6 +89,7 @@ models=(
   packages/providers/iac/alchemy/model/check-aws-http-document-binding.mts
   packages/providers/iac/alchemy/model/check-aws-http-topic-binding.mts
   packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts
+  packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
   packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
   packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
   packages/core/kernel/model/check-durable-queue.mts

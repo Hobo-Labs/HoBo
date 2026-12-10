@@ -60,7 +60,7 @@ function fixture() {
 	);
 	writeFileSync(
 		join(root, "mise.toml"),
-		'[tools]\nnode = "24"\npython = "3.12"\n',
+		'[tools]\nnode = "24"\nz3 = "4.15.4"\n',
 	);
 	writeFileSync(versionPath, `${version}\n`);
 	const installer = join(root, "installer.sh");
@@ -171,6 +171,20 @@ describe("hosted mise bootstrap", () => {
 			const result = f.run(f.target, "github-hosted", "");
 			assert.equal(result.status, 0, result.stderr);
 			assert.match(readFileSync(f.used, "utf8"), /^install --locked node$/mu);
+		} finally {
+			rmSync(f.root, { recursive: true, force: true });
+		}
+	});
+
+	it("installs a scoped tool when the job requests it", () => {
+		const f = fixture();
+		try {
+			const result = f.run(f.target, "github-hosted", "z3");
+			assert.equal(result.status, 0, result.stderr);
+			assert.match(
+				readFileSync(f.used, "utf8"),
+				/^install --locked node z3$/mu,
+			);
 		} finally {
 			rmSync(f.root, { recursive: true, force: true });
 		}
