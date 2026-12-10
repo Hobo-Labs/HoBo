@@ -871,9 +871,12 @@ implementation. For a component with both key-value and bucket imports, use
 `instantiateBindleStorageQueueAsync` adds a scoped queue to the same verified
 startup and fences all three scopes if startup fails or times out.
 `instantiateBindleMessagingStorageAsync` additionally binds the async topic
-host and fences all four scopes together. `instantiateBindleQueueAsync` starts
-a queue-only component under the same
-identity, import, deadline and outstanding-operation checks.
+host and fences all four scopes together. If revocation or the startup deadline
+occurs while the component factory is running, startup returns `unknown` and a
+late result cannot publish an instance. The host must reconcile any uncertain
+provider effects before retrying with new scopes. `instantiateBindleQueueAsync`
+starts a queue-only component under the same identity, import, deadline and
+outstanding-operation checks.
 `createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
 local queue ports. It checks the remote limits and verifies the actual transport
 as well as the named grant before dispatch, and validates remote responses.
