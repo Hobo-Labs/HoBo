@@ -84,10 +84,17 @@ CLI output is bounded to 8 MiB per stream; truncated or interrupted captures are
 
 The [default dev container](../../.devcontainer/devcontainer.json) installs **mise** (pinned Node, pnpm, cue, gitleaks, turbo from [`../../mise.toml`](../../mise.toml)) on a **digest-pinned** Node 24 Bookworm base (see
 [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile)), plus GitHub CLI, Docker in Docker, native Actions runner dependencies and pinned act. Personal dotfiles install via [`../../scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) (see [`dev-env/mise.md`](mise.md)).
+
 The local CI runner controller and its `HOBO_CI_LOCAL_*` settings are gone. To
 run CI work on a development machine, enroll it as a `PERSONAL` fleet device
 and run `hobo fleet run` (the [fleet quick start](../runbooks/fleet/quick-start.md)); only HoBo's reserved JIT runners use
 `hobo`.
+
+## Cursor Cloud T3 Code bootstrap
+
+HoBo cloud agents must do implementation work through **T3 Code** (grok-build and related providers). If bot babysit bootstrap fails, stop and fix vendor/auth — do not code through another harness.
+
+[`.cursor/install.sh`](../../.cursor/install.sh) requires `/cursor/stores/bot/t3-babysit/bootstrap.sh` to be executable and runs `bootstrap.sh --install-only` after dependency checks. That path installs the pinned T3 CLI/runtime from the bot vendor cache (`vendor/t3-0.1.15.tgz` plus `~/vendor-cache/v0.1.15/t3-0.1.15-linux-arm64.tar.gz`, verified against the bot store manifest at `/cursor/stores/bot/t3-babysit/vendor/MANIFEST.json`), seeds Grok/Muse/OpenCode auth when configured, and runs `health-check.sh` (runtime layout, grok-build auth, and a trivial grok thread round-trip). Any failure exits non-zero and fails the cloud install. The babysit daemon is not started during image build. [`.cursor/Dockerfile`](../../.cursor/Dockerfile) prefetches the verified runtime tarball into the image layer because the agent store mount cannot hold the full release artifact.
 
 ## Completion review
 
