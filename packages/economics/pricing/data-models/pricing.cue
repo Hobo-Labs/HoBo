@@ -368,7 +368,7 @@ import "time"
 	baseline: [...#WorkloadDelta]
 	candidate: [...#WorkloadDelta]
 	sourceProviderAgreementIds: [...string & !=""]
-	options:            #QuoteOptions
+	options:                  #QuoteOptions
 	destroyCancelsAgreement?: bool
 	if action == "destroy" {
 		destroyCancelsAgreement: bool
