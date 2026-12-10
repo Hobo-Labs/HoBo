@@ -41,12 +41,14 @@ models=(
   packages/runtime/core/model/check-messaging-scope-startup.mts
   packages/runtime/core/model/check-messaging-operation-timer.mts
   packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
+  packages/providers/runtime/rivet/model/check-rivet-calendar-schedule.mts
   packages/providers/runtime/rivet/model/check-job-reservation.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-scheduler-mapping.mts
   packages/providers/iac/alchemy-rivet/model/check-bindle-job-mapping.mts
   packages/runtime/core/model/check-bindle-queue-host.mts
   packages/runtime/core/model/check-bindle-kv-grants.mts
   packages/runtime/core/model/check-bindle-kv-scope.mts
+  packages/runtime/core/model/check-bindle-flag-scope.mts
   packages/runtime/core/model/check-bindle-kv-startup.mts
   packages/runtime/core/model/check-bindle-storage-startup.mts
   packages/runtime/core/model/check-bindle-bucket-objects.mts

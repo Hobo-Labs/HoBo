@@ -1,0 +1,199 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import * as Credentials from "@alchemy.run/aws/Credentials";
+import * as Endpoint from "@alchemy.run/aws/Endpoint";
+import { NodeHttpClient } from "@effect/platform-node";
+import { DURABLE_MESSAGING_WIT_INTERFACE } from "@hobo/core";
+import { createAtomicTopicPort } from "@hobo/runtime-core/atomic-topic-port";
+import {
+	type DurableMessagingAsyncImports,
+	instantiateDurableMessagingAsync,
+} from "@hobo/runtime-core/durable-messaging-host";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import { bindle } from "../../../../core/bindles/src/bindle.js";
+import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import {
+	awsHttpBindings,
+	createAwsBindleApplication,
+} from "../src/aws-http-runtime.js";
+import { createAwsDynamoKvStore } from "../src/aws-kv.js";
+import { createAwsTopicAtomicStore } from "../src/aws-queue-atomic-store.js";
+import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";
+
+const endpoint = process.env.HOBO_ALCHEMY_AWS_ENDPOINT;
+const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
+const tableName = process.argv[2];
+if (!endpoint || !caPath || !tableName)
+	throw new Error("emulator settings missing");
+const emulator = new URL(endpoint);
+if (
+	emulator.protocol !== "https:" ||
+	!["localhost", "127.0.0.1", "[::1]"].includes(emulator.hostname)
+)
+	throw new Error("AWS emulator must use loopback HTTPS");
+const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+const witRoot = resolve(packageRoot, "../../../runtime/wit");
+const requireFromWit = createRequire(join(witRoot, "package.json"));
+const { componentize } = await import(
+	pathToFileURL(requireFromWit.resolve("componentize-qjs")).href
+);
+const { transpile, writeFiles } = await import(
+	pathToFileURL(requireFromWit.resolve("@bytecodealliance/jco-transpile")).href
+);
+const directory = await mkdtemp(join(tmpdir(), "hobo-aws-topic-component-"));
+try {
+	const original = await readFile(
+		join(witRoot, "wit/deps/hobo-durable-messaging/hobo-durable-messaging.wit"),
+		"utf8",
+	);
+	const witPath = join(directory, "probe.wit");
+	await writeFile(
+		witPath,
+		`${original}\nworld bridge-test { import messaging; export run: async func() -> string; }\n`,
+	);
+	const expires = Date.now() + 600_000;
+	const guest = `import { limits, publish } from '${DURABLE_MESSAGING_WIT_INTERFACE}';
+const expires = ${expires}n;
+const op = (nonce) => ({ id:'v1.${expires}.' + nonce, expiresAtMs:expires });
+export async function run() {
+ const bounds = await limits();
+ const allowed = await publish({operation:op('abcdefghijklmn01'),topic:'orders',message:{id:'component-event',subject:'created',payload:new Uint8Array([4,7]),attributes:[]}});
+ const denied = await publish({operation:op('abcdefghijklmn02'),topic:'other',message:{id:'forbidden',subject:'created',payload:new Uint8Array([9]),attributes:[]}});
+ return bounds.tag + ':' + allowed.tag + ':' + denied.tag;
+}`;
+	const built = await componentize({
+		witPath,
+		jsSource: guest,
+		world: "bridge-test",
+		stubWasi: true,
+	});
+	const binary = join(directory, "probe.wasm");
+	await writeFile(binary, built.component);
+	const compiled = await transpile(binary, {
+		name: "probe",
+		instantiation: "async",
+		asyncMode: "jspi",
+		asyncImports: ["limits", "publish"].map(
+			(name) => `${DURABLE_MESSAGING_WIT_INTERFACE}#${name}`,
+		),
+		asyncExports: ["run"],
+		wasiShim: false,
+	});
+	await writeFiles(compiled.files, { baseDir: directory });
+	const { instantiate } = await import(
+		pathToFileURL(join(directory, "probe.js")).href
+	);
+	const layer = Layer.mergeAll(
+		Endpoint.of(endpoint),
+		Credentials.fromCredentials(
+			{
+				accessKeyId: Redacted.make("local"),
+				secretAccessKey: Redacted.make("local"),
+			},
+			"us-east-1",
+		),
+		NodeHttpClient.layerUndiciOptions({
+			connect: { ca: await readFile(caPath), servername: "localhost" },
+		}),
+	);
+	const grant = {
+		tableName,
+		accountId: "000000000000",
+		partition: "aws",
+		region: "us-east-1",
+		resourceEpoch: `sha256:${"a".repeat(64)}`,
+		grantEpoch: `sha256:${"b".repeat(64)}`,
+		allow: ["get", "set", "delete"] as const,
+	};
+	const store = createAwsTopicAtomicStore({ grant, verify: () => true, layer });
+	const port = createAtomicTopicPort({
+		store,
+		scope: { tenant: "tenant", instance: "app" },
+		semanticDigest: `sha256:${"c".repeat(64)}`,
+		topic: "orders",
+		now: Date.now,
+		authorize: () => true,
+	});
+	const provision = await port.ensureTopic({
+		operation: { id: `v1.${expires}.abcdefghijklmn00`, expiresAtMs: expires },
+		topic: "orders",
+	});
+	if (provision.status !== "committed")
+		throw new Error("topic provisioning failed");
+	const before = await store.load();
+	const factory = (imports: DurableMessagingAsyncImports) =>
+		instantiate(
+			async (name: string) =>
+				WebAssembly.compile(await readFile(join(directory, name))),
+			imports,
+		);
+	const digest = `sha256:${createHash("sha256").update(built.component).digest("hex")}`;
+	const component = {
+		digest,
+		imports: [DURABLE_MESSAGING_WIT_INTERFACE],
+		instantiate: factory,
+	};
+	const definition = bindle("topic-app", (b) => {
+		const events = b.topic().allow("publish");
+		const web = b
+			.web((context) => async () => {
+				const host = awsHttpBindings(context).topicWit("events");
+				const started = await instantiateDurableMessagingAsync(host, {
+					component,
+					verify: (candidate, selected) =>
+						candidate.digest === digest &&
+						candidate.instantiate === factory &&
+						selected === host,
+				});
+				if (started.status !== "started")
+					throw new Error(`component startup: ${started.status}`);
+				return new Response(await started.value.run());
+			})
+			.with(sessionReplay({ enabled: false }))
+			.dependsOn(events);
+		return { events, web };
+	});
+	const app = createAwsBindleApplication({
+		bindle: withAwsDynamoDurableTopic(definition, { events: true }),
+		applicationName: "web",
+		stores: { events: port },
+		verifyBinding: () => true,
+	});
+	const response = await app.fetch(new Request("https://app.test/"));
+	const value = await response.text();
+	if (response.status !== 200 || value !== "available:committed:unknown")
+		throw new Error(`topic component response: ${response.status}: ${value}`);
+	const after = await store.load();
+	if (
+		before.status !== "available" ||
+		after.status !== "available" ||
+		after.revision !== before.revision + 1
+	)
+		throw new Error("denied topic publication changed the journal");
+	const replay = await port.publish({
+		operation: { id: `v1.${expires}.abcdefghijklmn01`, expiresAtMs: expires },
+		topic: "orders",
+		message: {
+			id: "component-event",
+			subject: "created",
+			payload: new Uint8Array([4, 7]),
+			attributes: [],
+		},
+	});
+	if (
+		replay.status !== "committed" ||
+		replay.value.messageId !== "component-event"
+	)
+		throw new Error("topic operation was not persisted");
+	await createAwsDynamoKvStore({ grant, verify: () => true, layer }).delete(
+		"topic-state",
+	);
+	process.stdout.write("aws-topic-component-ok\n");
+} finally {
+	await rm(directory, { recursive: true, force: true });
+}

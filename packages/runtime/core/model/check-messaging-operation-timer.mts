@@ -114,6 +114,7 @@ try {
 		"WitnessTopic",
 		"WitnessJob",
 		"WitnessSchedule",
+		"WitnessSqlite",
 	])
 		check(
 			`MessagingOperationTimer${witness}`,

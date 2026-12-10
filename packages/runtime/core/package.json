@@ -68,6 +68,14 @@
 			"types": "./dist/bindle-queue-host.d.ts",
 			"default": "./dist/bindle-queue-host.js"
 		},
+		"./bindle-flag-host": {
+			"types": "./dist/bindle-flag-host.d.ts",
+			"default": "./dist/bindle-flag-host.js"
+		},
+		"./bindle-flag-grants": {
+			"types": "./dist/bindle-flag-grants.d.ts",
+			"default": "./dist/bindle-flag-grants.js"
+		},
 		"./bindle-kv-grants": {
 			"types": "./dist/bindle-kv-grants.d.ts",
 			"default": "./dist/bindle-kv-grants.js"

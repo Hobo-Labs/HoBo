@@ -37,6 +37,7 @@ export const JCO_PATH = join(
 
 const HOBO_DEP_DIRS = [
 	"hobo-runtime",
+	"hobo-feature-flag",
 	"hobo-queue",
 	"hobo-keyvalue",
 	"hobo-blobstore",
@@ -59,6 +60,16 @@ export const GENERATION_TARGETS = [
 		witPath: "wit/deps/hobo-runtime/hobo-runtime.wit",
 		worldName: "runtime-primitives",
 		outSubdir: "runtime-primitives",
+	},
+	{
+		witPath: "wit/deps/hobo-feature-flag/hobo-feature-flag.wit",
+		worldName: "feature-flag-guest",
+		outSubdir: "feature-flag-guest",
+	},
+	{
+		witPath: "wit/deps/hobo-feature-flag/hobo-feature-flag.wit",
+		worldName: "feature-flag-provider",
+		outSubdir: "feature-flag-provider",
 	},
 	{
 		witPath: "wit/deps/hobo-queue/hobo-queue.wit",
