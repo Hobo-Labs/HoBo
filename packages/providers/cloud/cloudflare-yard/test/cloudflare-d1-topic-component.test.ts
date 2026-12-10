@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { durableMessagingOperation } from "@hobo/core";
 import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
@@ -13,11 +14,10 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
-import { bindle } from "../../../../core/bindles/src/bindle.js";
-import {
-	cloudflareD1TopicBusMapper,
-	withCloudflareD1TopicBus,
-} from "../src/cloudflare-d1-topic-bus.js";
+import { cloudflareBindleMappers } from "../src/cloudflare.js";
+import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
+import { createCloudflareD1TopicBusPort } from "../src/cloudflare-d1-topic-bus-runtime.js";
+import { application } from "./fixtures/cloudflare-d1-topic-component-app.js";
 
 it("runs a verified async topic component against D1 in workerd", async () => {
 	const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -32,13 +32,24 @@ it("runs a verified async topic component against D1 in workerd", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-d1-topic-component-"));
 	let simulator: Miniflare | undefined;
 	try {
-		const app = bindle("shop", (b) => ({
-			orders: b.topic().allow("publish"),
-			dead: b.topic().allow("publish"),
-		}));
+		const source = join(
+			root,
+			"test/fixtures/cloudflare-d1-topic-component-app.ts",
+		);
 		const mapping = mapBindleToAlchemy(
-			withCloudflareD1TopicBus(app, ["orders", "dead"]),
-			{ topic: cloudflareD1TopicBusMapper(["orders", "dead"]) },
+			application,
+			{
+				...cloudflareBindleMappers({
+					workerModules: { web: source },
+					sourceFence: {
+						sourceDigest: `sha256:${"a".repeat(64)}`,
+						environmentDigest: `sha256:${"b".repeat(64)}`,
+						proofRef: "test:topic-component",
+						verify: () => true,
+					},
+				}),
+				topic: cloudflareD1TopicBusMapper(["orders", "dead"]),
+			},
 			{ assessRequirements: () => ({ status: "supported" }) },
 		);
 		const mapped = await Effect.runPromise(
@@ -51,7 +62,14 @@ it("runs a verified async topic component against D1 in workerd", async () => {
 			}) as Effect.Effect<AlchemyBindleMapping>,
 		);
 		const databaseId = mapped.primary.dead?.FQN;
-		if (!databaseId) throw new Error("mapped D1 database missing");
+		const worker = mapped.primary.web;
+		expect(mapped.primary.orders).toBe(mapped.primary.dead);
+		expect(worker).toMatchObject({
+			Type: "Cloudflare.Worker",
+			Props: { env: { HOBO_RESOURCE_0: mapped.primary.dead } },
+		});
+		if (!databaseId || !worker?.FQN)
+			throw new Error("mapped resources missing");
 		const original = await readFile(
 			join(
 				witRoot,
@@ -148,11 +166,35 @@ export async function run() {
 				},
 				...wasm,
 			],
-			d1Databases: { DB: databaseId },
+			d1Databases: { HOBO_RESOURCE_0: databaseId },
 		});
+		const database = await simulator.getD1Database("HOBO_RESOURCE_0");
+		const provisioner = createCloudflareD1TopicBusPort({
+			database,
+			busKey: "topics",
+			scope: { tenant: "tenant", instance: "shop" },
+			semanticDigest: `sha256:${"a".repeat(64)}`,
+			topic: "orders",
+			additionalTopics: ["dead"],
+			now: () => 1000,
+			authorize: () => true,
+		}).port;
+		expect(
+			await provisioner.ensureTopic({
+				topic: "orders",
+				operation: durableMessagingOperation(10_000, "0000000000000001"),
+			}),
+		).toMatchObject({ status: "committed" });
 		const response = await simulator.dispatchFetch("http://test/");
 		expect(response.status).toBe(200);
 		expect(await response.text()).toBe("available:committed:unknown");
+		expect(
+			(
+				await database
+					.prepare("SELECT queue_key FROM hobo_atomic_queue_state")
+					.all()
+			).results,
+		).toEqual([{ queue_key: "topics" }]);
 	} finally {
 		await simulator?.dispose();
 		await rm(directory, { recursive: true, force: true });
