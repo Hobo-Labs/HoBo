@@ -242,13 +242,17 @@ export function createRivetBindleBucketMappers<Requirements>(
 				.build({
 					...appInput(input),
 					dependencies: {},
+					bindingDependencies: {},
 				})
 				.pipe(
-					Effect.map((mapped) => ({
-						primary: mapped.primary,
-						resources: mapped.resources,
-						boundDependencies: [],
-					})),
+					Effect.map((mapped) => {
+						if (mapped.binding !== undefined) return invalid();
+						return {
+							primary: mapped.primary,
+							resources: mapped.resources,
+							boundDependencies: [],
+						};
+					}),
 				);
 		},
 	});
