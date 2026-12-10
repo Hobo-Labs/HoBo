@@ -55,6 +55,10 @@ export type {
 	RivetSchedulerTransport,
 } from "@hobo/runtime-rivet";
 export {
+	createRivetDurableObjectKvPort,
+	type RivetDurableObjectKvOptions,
+} from "./rivet-durable-object-kv.js";
+export {
 	createRivetHttpJobApplication,
 	isRivetHttpJobApplication,
 	type RivetHttpJobApplication,
@@ -88,11 +92,17 @@ export {
 	type RivetSchedulerSource,
 	rivetSchedulerResource,
 } from "./rivet-scheduler-mapper.js";
+export { createRivetWebSocketBindleMapper } from "./rivet-websocket-bindle-mapper.js";
 export {
 	bindRivetWebSocketCallbacks,
 	bindRivetWebSocketComponent,
 	type RivetWebSocketComponentBindings,
 } from "./rivet-websocket-component.js";
+export {
+	createRivetWebSocketDurableHandlers,
+	type RivetWebSocketObservation,
+} from "./rivet-websocket-durable-handlers.js";
+export { createRivetWebSocketDurableObject } from "./rivet-websocket-durable-object.js";
 export {
 	bindRivetWebSocketSessions,
 	createRivetWebSocketSessions,
