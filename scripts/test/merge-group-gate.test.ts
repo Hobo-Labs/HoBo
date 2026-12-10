@@ -326,7 +326,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		});
 	});
 
-	it("runs state-machine verification for pull requests and full merge groups, never for a reused green PR run", () => {
+	it("offers state-machine verification only on demand", () => {
 		const verification = laneSpec("state-machine-verification");
 		const shell = laneShell("state-machine-verification");
 		assert.match(
@@ -368,22 +368,46 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		);
 		assert.doesNotMatch(shell, /--concurrency=1\b/u);
 		assert.ok(10 + 20 < verification.timeout_minutes);
-		assert.deepEqual([...verification.events].sort(), [
-			"merge_group",
+		assert.deepEqual(verification.events, ["workflow_dispatch"]);
+		for (const event of [
 			"pull_request",
-		]);
-		assert.deepEqual(verification.jobs ?? [], []);
-		const everyAttestableJob = lanes.flatMap((lane) => lane.jobs ?? []);
-		for (const event of ["pull_request", "merge_group"]) {
-			assert.ok(plannedLanes(event).has(verification.id), event);
-			assert.ok(
-				plannedLanes(event, everyAttestableJob).has(verification.id),
-				`${event} attested`,
-			);
+			"merge_group",
+			"merge_group_reused",
+			"push",
+			"schedule",
+		])
+			assert.equal(plannedLanes(event).has(verification.id), false, event);
+		assert.equal(plannedLanes("workflow_dispatch").has(verification.id), true);
+	});
+
+	it("selects only manual lanes for a manual workflow and keeps live security evidence in integration", () => {
+		const manual = plannedLanes("workflow_dispatch");
+		for (const id of [
+			"cd-mutation",
+			"dev-cold-loop-gate",
+			"dev-env-docker-bootstrap",
+			"dev-env-mise-bootstrap",
+			"fleet-enrollment-scorecard",
+			"pricing-models",
+			"release-realize",
+			"state-machine-verification",
+		]) {
+			assert.ok(manual.has(id), id);
+			for (const event of [
+				"pull_request",
+				"merge_group",
+				"merge_group_reused",
+				"push",
+				"schedule",
+			])
+				assert.ok(!plannedLanes(event).has(id), `${event}/${id}`);
 		}
-		assert.equal(
-			plannedLanes("merge_group_reused").has(verification.id),
-			false,
+		for (const event of ["pull_request", "merge_group"])
+			assert.ok(plannedLanes(event).has("secret-scan"), event);
+		const fabric = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+		assert.match(
+			fabric,
+			/summary="Result of PR impact gate\. Developer verification runs on demand\."/u,
 		);
 	});
 
@@ -1015,7 +1039,6 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			"pr-gate-validation",
 			"workspace-tests",
 			"scripts-tests",
-			"state-machine-verification",
 		]) {
 			assert.equal(reused.has(id), false, id);
 			assert.ok(full.has(id), id);
@@ -1549,7 +1572,7 @@ describe("merge-group S0 gate set scope", () => {
 		assert.equal(calls.includes("pnpm run lint:code"), false, calls.join("\n"));
 		assert.ok(
 			calls.some((call) =>
-				call.includes("scripts/test/ci-runner-image-contract.test.ts"),
+				call.includes("tools/ci-guard/bin/assert-ci-contract.ts"),
 			),
 			calls.join("\n"),
 		);
@@ -1752,12 +1775,106 @@ describe("DCO sign-off check", () => {
 	});
 });
 
+describe("validation runner loss", () => {
+	it("replays a disconnected runner once and refuses terminal step failures", () => {
+		const current = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+		const script = shellForStep(
+			job("validation-probe", current),
+			"Classify interrupted validation",
+		);
+		const setup = {
+			name: "Set up job",
+			status: "completed",
+			conclusion: "success",
+		};
+		const running = {
+			name: "Check pull request or merge group",
+			status: "in_progress",
+			conclusion: null,
+		};
+		const pending = {
+			name: "Post checkout",
+			status: "pending",
+			conclusion: null,
+		};
+		withDirectory("hobo-validation-loss-", (directory) => {
+			stub(directory, "curl", 'cat "$JOBS"');
+			const output = join(directory, "output");
+			const jobsFile = join(directory, "jobs");
+			const jobData = {
+				name: "Validate planned checks",
+				status: "completed",
+				conclusion: "failure",
+				steps: [setup, running, pending],
+			};
+			const probe = (jobs: unknown[], expected: boolean) => {
+				writeFileSync(output, "");
+				writeFileSync(jobsFile, JSON.stringify({ jobs }));
+				const result = spawnSync("bash", ["-c", script], {
+					encoding: "utf8",
+					env: {
+						...process.env,
+						PATH: directory + ":" + process.env.PATH,
+						JOBS: jobsFile,
+						GITHUB_OUTPUT: output,
+						GH_TOKEN: "",
+						GITHUB_API_URL: "",
+						GITHUB_REPOSITORY: "repo",
+						GITHUB_RUN_ID: "1",
+						GITHUB_RUN_ATTEMPT: "1",
+					},
+				});
+				assert.equal(result.status, 0, result.stderr);
+				assert.equal(readFileSync(output, "utf8").trim(), "retry=" + expected);
+			};
+			probe([jobData], true);
+			probe([{ ...jobData, steps: [] }], true);
+			probe([], false);
+			probe([jobData, jobData], false);
+			for (const conclusion of ["cancelled", "timed_out", "success", null])
+				probe([{ ...jobData, conclusion }], false);
+			for (const conclusion of [
+				"failure",
+				"cancelled",
+				"timed_out",
+				"action_required",
+			])
+				probe(
+					[
+						{
+							...jobData,
+							steps: [setup, { ...setup, conclusion }, running, pending],
+						},
+					],
+					false,
+				);
+			for (const steps of [
+				null,
+				[setup],
+				[setup, pending],
+				[setup, running, running],
+				[running],
+				[setup, { ...running, conclusion: "failure" }],
+			])
+				probe([{ ...jobData, steps }], false);
+			assert.match(
+				job("validate-retry", current),
+				/steps: \*validation-steps/u,
+			);
+			assert.doesNotMatch(
+				job("relay-validation-probe", current),
+				/validate-retry/u,
+			);
+		});
+	});
+});
+
 describe("release required gate", () => {
 	const release = readFileSync(".github/workflows/release-hobo.yml", "utf8");
 	const contract = laneSpec("release-contract");
-	const releaseLanes = [
-		"release-contract",
-		"release-realize",
+	const rehearsals = [
+		"release-oci-live",
+		"pricing-release",
 		"release-pages-browser-wit-smoke",
 	] as const;
 
@@ -1768,17 +1885,20 @@ describe("release required gate", () => {
 				.flat()
 				.includes(".github/workflows/release-hobo.yml#release-pr-gate"),
 		);
-		assert.deepEqual(contract.jobs, ["release-contract"]);
-		for (const id of releaseLanes.filter((id) => id !== "release-contract"))
-			assert.deepEqual(laneSpec(id).jobs ?? [], [], id);
+		assert.deepEqual(contract.jobs ?? [], []);
+		for (const id of rehearsals) {
+			assert.deepEqual(laneSpec(id).events, ["workflow_dispatch"]);
+			assert.ok(plannedLanes("workflow_dispatch").has(id), id);
+		}
 		for (const event of ["pull_request", "merge_group", "merge_group_reused"]) {
 			const planned = plannedLanes(event);
-			for (const id of releaseLanes)
-				assert.ok(planned.has(id), `${event} ${id}`);
+			assert.ok(planned.has("release-contract"), event);
+			for (const id of rehearsals)
+				assert.ok(!planned.has(id), `${event} ${id}`);
 		}
 	});
 
-	it("accepts a skipped contract only for a route job that succeeded and attested it", () => {
+	it("runs the candidate contract even if a legacy local result named it", () => {
 		const flags = ["true", "false", "TRUE", ""];
 		const lists = [
 			'["release-contract"]',
@@ -1804,9 +1924,7 @@ describe("release required gate", () => {
 							ROUTE_ATTESTED_JOBS: list,
 						},
 					});
-					const attested =
-						flag === "true" && list.includes('"release-contract"');
-					assert.equal(run.status, attested ? 78 : 3, `${flag} ${list}`);
+					assert.equal(run.status, 3, `${flag} ${list}`);
 					const handed = runRoutePlan({
 						GITHUB_EVENT_NAME: "pull_request",
 						ROUTE_ATTESTED: flag,
@@ -1816,7 +1934,7 @@ describe("release required gate", () => {
 					const jobsAttested: readonly string[] = JSON.parse(handed);
 					assert.equal(
 						plannedLanes("pull_request", jobsAttested).has("release-contract"),
-						!attested,
+						true,
 						`${flag} ${list}`,
 					);
 				}
@@ -1863,6 +1981,7 @@ case "$2" in
     if [[ "$3 $4" == 'hobo-cli --keep-candidate' ]]; then touch "$COMMAND_LOG.cli"; fi
     if [[ "$3 $4" == 'hobo-cli --cleanup-only' ]]; then rm -f "$COMMAND_LOG.cli"; fi
     ;;
+  *) echo "unexpected release prerequisite: $2" >&2; exit 77 ;;
 esac`,
 			);
 			stub(
@@ -1873,7 +1992,7 @@ esac`,
 			for (const scenario of ["success", "sdk-fails", "prepare-fails"]) {
 				const failFirst = scenario === "sdk-fails";
 				writeFileSync(log, "");
-				const result = spawnSync("bash", [laneFile("release-contract.sh")], {
+				const result = spawnSync("bash", [laneFile("release-oci-live.sh")], {
 					encoding: "utf8",
 					env: {
 						...process.env,

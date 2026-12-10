@@ -49,7 +49,7 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.check.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts && tsc --noEmit -p tsconfig.iac-tests.json && tsc --noEmit -p tsconfig.iac-recovery-tests.json",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts && tsrs --noEmit -p tsconfig.iac-tests.json && tsrs --noEmit -p tsconfig.iac-recovery-tests.json",
 		"test": "vitest run --config ../../../vitest.config.ts",
 		"test:contract:consumer": "vitest run --config ../../../vitest.config.ts contracts/consumer",
 		"test:oracles": "node --experimental-strip-types ../../../scripts/ci/check-oracles.mts --package . --source src/quoted-dispatch.ts,src/quote-evidence.ts --pool forks --contexts 2 --config vitest.oracle.config.ts"

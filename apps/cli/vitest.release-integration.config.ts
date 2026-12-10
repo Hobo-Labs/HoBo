@@ -6,8 +6,13 @@ import {
 	RELEASE_CANDIDATE_TEST_FILES,
 } from "./test/support/release-integration-test-files.js";
 
+const { globalSetup, ...rootTest } = rootConfig.test ?? {};
+const homeSetup = globalSetup?.filter((path) =>
+	path.endsWith("hobo-test-homes.ts"),
+);
+
 export default mergeConfig(
-	rootConfig,
+	{ ...rootConfig, test: { ...rootTest, globalSetup: homeSetup } },
 	defineConfig({
 		test: {
 			pool: "forks",
@@ -21,17 +26,27 @@ export default mergeConfig(
 					],
 				},
 			},
-			projects: Object.entries({
-				"release-candidate": RELEASE_CANDIDATE_TEST_FILES,
-				"development-ceremony": DEVELOPMENT_CEREMONY_TEST_FILES,
-			}).map(([name, files]) => ({
-				extends: true,
-				test: {
-					name,
-					isolate: true,
-					include: [...files],
+			projects: [
+				{
+					extends: true,
+					test: {
+						name: "release-candidate",
+						isolate: true,
+						include: [...RELEASE_CANDIDATE_TEST_FILES],
+					},
 				},
-			})),
+				{
+					extends: true,
+					test: {
+						name: "development-ceremony",
+						isolate: true,
+						include: [...DEVELOPMENT_CEREMONY_TEST_FILES],
+						globalSetup: globalSetup?.filter(
+							(path) => !homeSetup?.includes(path),
+						),
+					},
+				},
+			],
 		},
 	}),
 );

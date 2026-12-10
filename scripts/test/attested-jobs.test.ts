@@ -193,10 +193,6 @@ describe("the description of the covered jobs", () => {
 			...bucketSkips("artifact-trust"),
 			...bucketSkips("ci-guard"),
 			...bucketSkips("secret-scan"),
-			"release-contract: Ensure worker toolchain image",
-			"release-contract: Build affected images + live OCI config contract",
-			"release-contract: Clean up OCI build artifacts",
-			"release-contract: Prune Turbo cache",
 		]);
 	});
 
@@ -281,7 +277,7 @@ describe("the description of the covered jobs", () => {
 		assert.match(script, /turbo run build\b/u);
 		assert.match(
 			script,
-			/pnpm run test:scripts --shard="\$SHARD\/\$SHARD_TOTAL"/u,
+			/pnpm run test:scripts --promotion --shard="\$SHARD\/\$SHARD_TOTAL"/u,
 		);
 		assert.doesNotMatch(script, /build outputs/u);
 	});
@@ -299,29 +295,6 @@ describe("the description of the covered jobs", () => {
 			/pnpm run check:all/u,
 		])
 			assert.match(script, check);
-	});
-
-	it("does not cover the release contract once a release image is affected", () => {
-		const release = plan.find((job) => job.id === "release-contract");
-		assert.deepEqual(release?.uncoveredWhen, {
-			step: "affected",
-			output: "image_ids",
-			reason:
-				"a release image is affected, and building it needs the CI image pipeline",
-		});
-		// Every step left out for that reason is one the workflow itself only
-		// runs when an image is affected.
-		for (const step of release?.steps ?? [])
-			if (step.reason?.includes("release image"))
-				assert.match(
-					step.if ?? "",
-					/steps\.affected\.outputs\.image_ids != ''/,
-				);
-		assert.ok(
-			release?.steps.some(
-				(step) => step.id === "affected" && step.local === "run",
-			),
-		);
 	});
 
 	it("rejects a description that is not the shape the runner expects", () => {
@@ -487,8 +460,8 @@ describe("skipping a covered job in the workflows", () => {
 		);
 		assert.deepEqual(
 			skippable.map(([id]) => id),
-			["relay-release-contract"],
-			"only release-contract is attestation-skippable; release-main-train-gate, release-realize and release-hobo-integration gate on needs.route.result but resolve a version or prove things in CI that no local attestation can stand in for",
+			[],
+			"release candidates require their own workflow evidence",
 		);
 		const normalize = (condition: string) =>
 			condition.replaceAll(/\s+/gu, " ").trim();
@@ -552,7 +525,6 @@ describe("expressions in the description", () => {
 			"pr_gate_validation",
 			"workspace_tests",
 			"scripts-tests",
-			"release-contract",
 		]) {
 			assert.equal(runsOn(id, "pull_request"), true, id);
 			assert.equal(runsOn(id, "merge_group"), true, id);
@@ -562,11 +534,14 @@ describe("expressions in the description", () => {
 			"pr-offpath",
 			"artifact-trust",
 			"ci-guard",
-			"secret-scan",
 		]) {
 			assert.equal(runsOn(id, "pull_request"), true, id);
 			assert.equal(runsOn(id, "merge_group"), false, id);
 		}
+		assert.deepEqual(lanes.find((lane) => lane.id === "secret-scan")?.events, [
+			"pull_request",
+			"merge_group",
+		]);
 	});
 
 	it("gives a covered job's bucket the lanes it runs", () => {

@@ -490,6 +490,10 @@ the expected table storage, reads and writes; individual queue calls do not run
 budget admission or enforce the estimate. This is a DynamoDB queue, with no SQS
 integration or automatic dead-lettering. An AWS HTTP application can declare the queue as
 a dependency and access it with `awsHttpBindings(context).queue("jobs")`.
+For an asynchronous component, `awsHttpBindings(context).queueWit("jobs")`
+provides the request-scoped host for `instantiateBindleQueueAsync` from
+`@hobo/runtime-core/bindle-queue-component`. The host uses the same declared
+permissions and is revoked when the request ends.
 Compose `awsHttpBindleMappers` with `awsDynamoDurableQueueMappers` and configure
 `defineAwsHttpSource` to resolve the mapped table ARN to a queue constructed
 with `createAwsQueueAtomicStore` and `createAtomicDurableQueue`. The source
@@ -586,3 +590,17 @@ Request-scoped S3 bucket hosts can start verified asynchronous components and re
 
 The official AWS simulator test also starts one verified component with both
 the scoped DynamoDB key-value host and S3 bucket host, then checks each resource.
+
+`withAwsRolloutStrategies` and `awsRolloutStrategyMappers` from
+`@hobo/yard-aws/rollout-strategy` map selected rollout declarations to Alchemy
+`AWS.AppConfig.DeploymentStrategy` resources. The mapper supports a bounded
+linear strategy; the host owns the AppConfig application, configuration,
+environment, alarms and deployment. Start, step, promote and rollback operations
+are unsupported and declarations granting them are rejected. The capability
+report marks this mapping partial. Include the strategy and host-managed
+resources in the supplied pricing model; an absent model requires an explicit
+unpriced policy. Emulator tests cover strategy reconciliation and budget
+admission, while the bounded model checks selection and accounting under its
+stated assumptions.
+The pricing-model lane runs that model and its mutation and witness checks
+through the shared bounded model checker.

@@ -195,7 +195,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(!("scripts-tests-build" in (jobs ?? {})));
 		assert.ok(
 			laneScript.includes(
-				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"',
+				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --promotion --shard="$SHARD/$SHARD_TOTAL"',
 			),
 		);
 		assert.ok(
@@ -539,12 +539,12 @@ describe("the scripts lane is a pull-request gate", () => {
 		);
 		assert.ok(
 			laneScript.includes(
-				'scripts/ci/scripts-test-imports.mts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
+				'scripts/ci/scripts-test-imports.mts --promotion --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
 			),
 		);
 		assert.ok(
 			laneScript.includes(
-				'pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
+				'pnpm run test:scripts --promotion --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
 			),
 		);
 		assert.match(scopeScript, /diff --name-only --no-renames "\$BASE" HEAD/u);
@@ -578,9 +578,11 @@ describe("the scripts lane is a pull-request gate", () => {
 				fc.property(
 					fc.boolean(),
 					fc.boolean(),
+					fc.boolean(),
 					fc.constantFrom(0, 1, 42),
-					(covering, custom, exit) => {
+					(covering, custom, runner, exit) => {
 						const cache = custom ? join(root, "custom cache") : "";
+						const runnerTemp = runner ? join(root, "runner") : "";
 						const result = spawnSync("bash", [LANE_SCRIPT], {
 							cwd: root,
 							encoding: "utf8",
@@ -589,6 +591,7 @@ describe("the scripts lane is a pull-request gate", () => {
 								...process.env,
 								PATH: `${bin}:${process.env.PATH ?? ""}`,
 								LANE_TMP: scratch,
+								RUNNER_TEMP: runnerTemp,
 								LANE_SHARD: "0",
 								LANE_SHARDS: "1",
 								SCRIPTS_TESTS_PLAN: selected,
@@ -601,12 +604,55 @@ describe("the scripts lane is a pull-request gate", () => {
 						assert.equal(result.status, exit, result.stderr);
 						assert.equal(
 							result.stdout.split("\n").at(-2),
-							cache || (covering ? "" : join(scratch, "node-compile-cache")),
+							cache ||
+								(covering
+									? ""
+									: join(runnerTemp || scratch, "hobo-script-bytecode")),
 						);
 					},
 				),
 				{ numRuns: 24, seed: 3794 },
 			);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("discovers workspace builds for an untracked selected script test", () => {
+		const { root } = repository([]);
+		try {
+			mkdirSync(join(root, "scripts/test"), { recursive: true });
+			mkdirSync(join(root, "apps/example"), { recursive: true });
+			writeFileSync(
+				join(root, "apps/example/package.json"),
+				'{"name":"@test/example"}',
+			);
+			writeFileSync(
+				join(root, "scripts/fixture.mts"),
+				'export const entry = "apps/example/src/index.ts";',
+			);
+			writeFileSync(
+				join(root, "scripts/test/new.test.ts"),
+				'import "../fixture.mts";',
+			);
+			const moduleUrl = new URL(
+				"../ci/scripts-test-imports.mts",
+				import.meta.url,
+			).href;
+			const source = `import { packagesScriptsTestsImport } from ${JSON.stringify(moduleUrl)}; console.log(JSON.stringify(packagesScriptsTestsImport(undefined, new Set(["scripts/test/new.test.ts"]))));`;
+			const run = spawnSync(
+				process.execPath,
+				[
+					"--import",
+					import.meta.resolve("tsx"),
+					"--input-type=module",
+					"-e",
+					source,
+				],
+				{ cwd: root, encoding: "utf8" },
+			);
+			assert.equal(run.status, 0, run.stderr);
+			assert.deepEqual(JSON.parse(run.stdout), ["@test/example"]);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}
