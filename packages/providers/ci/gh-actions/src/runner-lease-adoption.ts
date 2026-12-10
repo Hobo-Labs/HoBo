@@ -33,7 +33,10 @@ function reservedJobWithdraw(lease: Lease) {
 }
 
 export async function adoptRunnerAssignment(
-	store: Pick<HostedRelayStore, "get" | "transition" | "withdrawQueuedJob">,
+	store: Pick<
+		HostedRelayStore,
+		"get" | "transition" | "repinRun" | "withdrawQueuedJob"
+	>,
 	github: GithubTransport,
 	lease: Lease,
 	at: string,
@@ -71,23 +74,21 @@ export async function adoptRunnerAssignment(
 	const servedJobId = assignment.jobId;
 	const needsJobPin = lease.actualJobId !== servedJobId;
 	const needsRunPin =
-		assignment.runId > 0 && lease.originalRunId !== assignment.runId;
-	if (!needsJobPin && !needsRunPin) return { lease, assignment, holdsActive };
-	let updated: Lease | undefined;
-	try {
-		updated = await store.transition(
-			lease.id,
-			[...ACTIVE_STATES],
-			(entry) => {
-				entry.actualJobId = servedJobId;
-				if (assignment.runId > 0) entry.originalRunId = assignment.runId;
-			},
-			"ci.JobObserved",
-			at,
-		);
-	} catch {
-		return { lease, assignment, holdsActive };
-	}
+		servedJobId === reservedJobId &&
+		assignment.runId > 0 &&
+		lease.originalRunId !== assignment.runId;
+	if (needsRunPin)
+		lease = await store.repinRun(lease.id, reservedRunId, assignment.runId, at);
+	if (!needsJobPin) return { lease, assignment, holdsActive };
+	const updated = await store.transition(
+		lease.id,
+		[...ACTIVE_STATES],
+		(entry) => {
+			entry.actualJobId = servedJobId;
+		},
+		"ci.JobObserved",
+		at,
+	);
 	if (updated) {
 		log?.("hobo_ci_jit_runner_custody_transferred", {
 			leaseId: lease.id,

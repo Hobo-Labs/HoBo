@@ -363,7 +363,7 @@ stateDiagram-v2
   s1 --> s4: start execution
 ```
 
-`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. New definitions and engine seeds require nonempty primitive strings. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../.agents/skills/verify-workflow-replay/SKILL.md).
+`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. Workflow and agent names, run IDs and engine or replay seeds are `WorkflowName`, `WorkflowRunId` and `WorkflowSeed` brands; `workflowName`, `workflowRunId` and `workflowSeed` refuse an empty string, and `test/workflow-identity.type-tests.ts` checks that an unparsed one does not compile. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../.agents/skills/verify-workflow-replay/SKILL.md).
 
 `replayRun` requires the recorded input, workflow name and seed and checks
 them. An explicitly supplied seed must match the recorded seed. Replay captures input, options, and callback references
@@ -408,7 +408,7 @@ replay refuses an unsafe journal sequence before calling workflow callbacks.
 Replay report parsing also rejects unsafe positions. The values remain trusted
 as observations of the underlying event store.
 
-Stream IDs, report run IDs and seeds must be nonempty primitive strings;
+Stream IDs must be nonempty primitive strings, and report run IDs and seeds are branded;
 parsed evidence also requires primitive strings in its other string fields.
 Resume, replay and journal reads refuse records returned for a different
 run's stream before using them. This checks the reader's returned identities;
@@ -1048,3 +1048,12 @@ callback must verify the intended remote endpoint and caller scope.
 The bounded queue grant model also checks that declared verbs are unique and
 match the actor's permissions, and that lease settlement requires dequeue
 permission. It covers both permission subsets and all supported queue actions.
+
+## Actor placement requirements
+
+Call `resolveActorPlacement` with parsed `actorRequirements` and the
+capability evidence for the injected hosts. Placement selects the configured
+family first and verifies that family's evidence before returning the host.
+A missing or incompatible descriptor produces a refusal. Experimental
+capabilities require explicit opt-in. A host still has to be supplied for
+each selectable backend.

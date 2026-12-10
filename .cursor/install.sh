@@ -16,3 +16,9 @@ command -v grok >/dev/null 2>&1 && grok --version || printf '%s\n' "grok: not on
 if ! pnpm run install:check; then
 	printf '%s\n' "dependency install failed; rerun inside the agent"
 fi
+
+if [[ -x /cursor/stores/bot/t3-babysit/bootstrap.sh ]]; then
+	if ! bash /cursor/stores/bot/t3-babysit/bootstrap.sh --install-only; then
+		printf '%s\n' "bot t3-babysit bootstrap: install-only failed (non-fatal for cloud image)"
+	fi
+fi

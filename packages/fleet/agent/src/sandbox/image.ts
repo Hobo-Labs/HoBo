@@ -147,6 +147,12 @@ async function opaqueDirectories(archive: string): Promise<readonly string[]> {
 		.map((line) => line.slice(0, -".wh..wh..opq".length));
 }
 
+const RATE_LIMITED = 429;
+
+export const RATE_LIMIT_MIRRORS = {
+	"registry-1.docker.io": "mirror.gcr.io",
+} as const satisfies Readonly<Record<string, string>>;
+
 export function createRegistryImageStore(
 	options: Readonly<{
 		cacheDir: string;
@@ -154,8 +160,11 @@ export function createRegistryImageStore(
 		architecture?: string;
 		idShift?: number;
 		extract?: (archive: string, dir: string) => Promise<void>;
+		mirrors?: Readonly<Record<string, string>>;
 	}>,
 ): ImageStore {
+	const mirrors: Readonly<Record<string, string>> =
+		options.mirrors ?? RATE_LIMIT_MIRRORS;
 	const architecture = options.architecture ?? hostArchitecture();
 	const extract = options.extract ?? untar;
 	const idShift = options.idShift ?? 0;
@@ -166,42 +175,59 @@ export function createRegistryImageStore(
 	const pending = new Map<string, Promise<string>>();
 	const tokens = new Map<string, string>();
 
-	async function get(
-		reference: ImageReference,
+	async function fetchFrom(
+		registry: string,
+		repository: string,
 		path: string,
 		accept: string,
-	): Promise<Uint8Array> {
-		const url = `https://${reference.registry}/v2/${reference.repository}/${path}`;
+	): Promise<Response> {
+		const url = `https://${registry}/v2/${repository}/${path}`;
+		const tokenKey = `${registry}/${repository}`;
 		const headers = (): Record<string, string> => {
-			const token = tokens.get(reference.repository);
+			const token = tokens.get(tokenKey);
 			return token === undefined
 				? { accept }
 				: { accept, authorization: `Bearer ${token}` };
 		};
-		let answer = await options.fetch(url, { headers: headers() });
-		if (answer.status === 401) {
-			const challenge = answer.headers.get("www-authenticate") ?? "";
-			const realm = /realm="([^"]+)"/u.exec(challenge)?.[1];
-			if (realm === undefined)
-				throw new Error(`${reference.registry} asked for credentials`);
-			const service = /service="([^"]+)"/u.exec(challenge)?.[1];
-			const query = new URLSearchParams({
-				scope: `repository:${reference.repository}:pull`,
-			});
-			if (service !== undefined) query.set("service", service);
-			const tokenAnswer = await options.fetch(`${realm}?${query}`);
-			if (!tokenAnswer.ok)
-				throw new Error(
-					`${reference.registry} refused an anonymous token (${tokenAnswer.status})`,
-				);
-			const body: Readonly<{ token?: string; access_token?: string }> =
-				JSON.parse(await tokenAnswer.text());
-			const token = body.token ?? body.access_token;
-			if (token === undefined)
-				throw new Error(`${reference.registry} answered no token`);
-			tokens.set(reference.repository, token);
-			answer = await options.fetch(url, { headers: headers() });
-		}
+		const answer = await options.fetch(url, { headers: headers() });
+		if (answer.status !== 401) return answer;
+		const challenge = answer.headers.get("www-authenticate") ?? "";
+		const realm = /realm="([^"]+)"/u.exec(challenge)?.[1];
+		if (realm === undefined)
+			throw new Error(`${registry} asked for credentials`);
+		const service = /service="([^"]+)"/u.exec(challenge)?.[1];
+		const query = new URLSearchParams({
+			scope: `repository:${repository}:pull`,
+		});
+		if (service !== undefined) query.set("service", service);
+		const tokenAnswer = await options.fetch(`${realm}?${query}`);
+		if (!tokenAnswer.ok)
+			throw new Error(
+				`${registry} refused an anonymous token (${tokenAnswer.status})`,
+			);
+		const body: Readonly<{ token?: string; access_token?: string }> =
+			JSON.parse(await tokenAnswer.text());
+		const token = body.token ?? body.access_token;
+		if (token === undefined) throw new Error(`${registry} answered no token`);
+		tokens.set(tokenKey, token);
+		return options.fetch(url, { headers: headers() });
+	}
+
+	async function get(
+		reference: ImageReference,
+		path: string,
+		accept: string,
+		digestChecked: boolean,
+	): Promise<Uint8Array> {
+		let answer = await fetchFrom(
+			reference.registry,
+			reference.repository,
+			path,
+			accept,
+		);
+		const mirror = mirrors[reference.registry];
+		if (answer.status === RATE_LIMITED && digestChecked && mirror !== undefined)
+			answer = await fetchFrom(mirror, reference.repository, path, accept);
 		if (!answer.ok)
 			throw new Error(
 				`${reference.registry}/${reference.repository} ${path}: ${answer.status}`,
@@ -214,7 +240,12 @@ export function createRegistryImageStore(
 		ref: string,
 		expected: string | undefined,
 	): Promise<Readonly<{ digest: string; document: ManifestDocument }>> {
-		const bytes = await get(reference, `manifests/${ref}`, MANIFEST_TYPES);
+		const bytes = await get(
+			reference,
+			`manifests/${ref}`,
+			MANIFEST_TYPES,
+			expected !== undefined,
+		);
 		const digest = sha256(bytes);
 		if (expected !== undefined && digest !== expected)
 			throw new Error(
@@ -255,7 +286,12 @@ export function createRegistryImageStore(
 		mkdirSync(unpacked, { recursive: true });
 		try {
 			for (const [index, layer] of layers.entries()) {
-				const bytes = await get(reference, `blobs/${layer.digest}`, "*/*");
+				const bytes = await get(
+					reference,
+					`blobs/${layer.digest}`,
+					"*/*",
+					true,
+				);
 				if (sha256(bytes) !== layer.digest)
 					throw new Error(`layer ${layer.digest} failed its digest check`);
 				const archive = join(work, `layer-${index}`);

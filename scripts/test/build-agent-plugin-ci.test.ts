@@ -84,6 +84,13 @@ describe("build-agent-plugin CI posture", { timeout: 300_000 }, () => {
 		).toBeUndefined();
 		expect(
 			agentPluginBuildAttestationIssue(
+				{ ...trustedMain, GITHUB_JOB: "main-gate" },
+				"b".repeat(40),
+				true,
+			),
+		).toMatch(/does not match the checked-out commit/u);
+		expect(
+			agentPluginBuildAttestationIssue(
 				{ ...trustedMain, GITHUB_JOB: "agent-plugin-provenance" },
 				head,
 			),
@@ -139,6 +146,12 @@ describe("build-agent-plugin CI posture", { timeout: 300_000 }, () => {
 			expect(agentPluginBuildAttestationIssue(build, "b".repeat(40))).toMatch(
 				/does not match the checked-out commit/u,
 			);
+			expect(
+				agentPluginBuildAttestationIssue(build, "b".repeat(40), true),
+			).toBeUndefined();
+			expect(
+				agentPluginBuildAttestationIssue(build, "b".repeat(40), false),
+			).toMatch(/does not match the checked-out commit/u);
 			for (const changes of [
 				{ GITHUB_REPOSITORY: "attacker/fork" },
 				{ GITHUB_SERVER_URL: "https://github.com.evil" },
