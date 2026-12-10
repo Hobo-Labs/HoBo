@@ -35,6 +35,10 @@ import {
 	createBindleKvScopeFromWit,
 } from "@hobo/runtime-core/bindle-kv-host";
 import { createBindleQueueWitHost } from "@hobo/runtime-core/bindle-queue-host";
+import {
+	createDurableMessagingLifecycle,
+	type DurableMessagingWitHost,
+} from "@hobo/runtime-core/durable-messaging-host";
 import type { DurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import {
 	type AwsBatchJobGrant,
@@ -83,6 +87,7 @@ import {
 	type AwsSecretStore,
 	inspectAwsSecretStore,
 } from "./aws-secret.js";
+import { createAwsTopicWitScope } from "./aws-topic-wit.js";
 
 export const AWS_HTTP_MAX_IN_FLIGHT = 32;
 export const AWS_HTTP_MAX_RESPONSE_BYTES = 1_048_576;
@@ -191,6 +196,8 @@ export interface AwsHttpBindings {
 	queue(name: string): DurableQueue;
 	queueWit(name: string): DurableQueueWitHost;
 	topic(name: string): AwsTopicBinding;
+	topicWit(name: string): DurableMessagingWitHost;
+	topicsWit(): DurableMessagingWitHost;
 	notify(name: string): NotificationPort;
 	crypto(name: string): CryptographyPort;
 }
@@ -710,6 +717,22 @@ export function createAwsBindleApplication<Requirements>(
 		apply(mapSet, physicalIdentities, [identity, claim]);
 		apply(arrayPush, entries, [{ name, claim, store: field.value }]);
 	}
+	for (let left = 0; left < entries.length; left++) {
+		const first = entries[left]?.claim;
+		if (first?.kind !== "topic" || first.busTopics.length === 0) continue;
+		for (let right = left + 1; right < entries.length; right++) {
+			const second = entries[right]?.claim;
+			if (
+				second?.kind === "topic" &&
+				samePermissions(first.busTopics, second.busTopics) &&
+				(first.grant.tableName !== second.grant.tableName ||
+					first.grant.partition !== second.grant.partition ||
+					first.grant.accountId !== second.grant.accountId ||
+					first.grant.region !== second.grant.region)
+			)
+				throw new Error("AWS topic bus tables must match");
+		}
+	}
 
 	const verified = (claim: AwsHttpBindingClaim) => {
 		try {
@@ -727,6 +750,9 @@ export function createAwsBindleApplication<Requirements>(
 	};
 	if (!verifiedAll()) throw new Error("AWS binding is not authorized");
 	let inFlight = 0;
+	const topicLifecycle = createDurableMessagingLifecycle({
+		maxInFlight: AWS_HTTP_MAX_IN_FLIGHT,
+	});
 	return Object.freeze({
 		async fetch(request: Request): Promise<Response> {
 			if (
@@ -751,6 +777,12 @@ export function createAwsBindleApplication<Requirements>(
 				ReturnType<typeof createBindleQueueWitHost>
 			>();
 			const queueScopeList: ReturnType<typeof createBindleQueueWitHost>[] = [];
+			const topicScopes = new Map<
+				string,
+				ReturnType<typeof createAwsTopicWitScope>
+			>();
+			const topicScopeList: ReturnType<typeof createAwsTopicWitScope>[] = [];
+			let allTopicsScope: ReturnType<typeof createAwsTopicWitScope> | undefined;
 			const revokeScopes = () => {
 				active = false;
 				for (let index = 0; index < kvScopeList.length; index++)
@@ -759,8 +791,53 @@ export function createAwsBindleApplication<Requirements>(
 					bucketScopeList[index]?.revoke();
 				for (let index = 0; index < queueScopeList.length; index++)
 					queueScopeList[index]?.revoke();
+				for (let index = 0; index < topicScopeList.length; index++)
+					topicScopeList[index]?.revoke();
 			};
 			const live = (claim: AwsHttpBindingClaim) => active && verified(claim);
+			const createTopicScope = (selected?: (typeof entries)[number]) => {
+				const members: Parameters<
+					typeof createAwsTopicWitScope
+				>[0]["members"][number][] = [];
+				const memberNames: string[] = [];
+				for (let index = 0; index < entries.length; index++) {
+					const entry = entries[index];
+					if (entry?.claim.kind !== "topic") continue;
+					if (selected?.claim.kind === "topic") {
+						const group = selected.claim.busTopics;
+						if (
+							group.length === 0
+								? entry !== selected
+								: !samePermissions(group, entry.claim.busTopics)
+						)
+							continue;
+					}
+					const claim = entry.claim;
+					apply(arrayPush, members, [
+						{
+							port: entry.store as DurableMessaging,
+							topic: claim.topic,
+							allow: claim.allow,
+							current: (request?: AwsTopicSubscriptionRequest) =>
+								active &&
+								verifiedAll() &&
+								(request === undefined
+									? verified(claim)
+									: verified(freeze({ ...claim, request }))) &&
+								active,
+						},
+					]);
+					apply(arrayPush, memberNames, [entry.name]);
+				}
+				if (members.length === 0)
+					throw new Error("topic binding is unavailable");
+				const scope = createAwsTopicWitScope({
+					members,
+					lifecycle: topicLifecycle,
+				});
+				apply(arrayPush, topicScopeList, [scope]);
+				return { scope, memberNames };
+			};
 			const scoped = new Map<
 				string,
 				{
@@ -1254,6 +1331,30 @@ export function createAwsBindleApplication<Requirements>(
 					if (!active || item?.kind !== "topic")
 						throw new Error("topic binding is unavailable");
 					return item.store;
+				},
+				topicWit(name: string) {
+					if (!active) throw new Error("topic binding is unavailable");
+					const existing:
+						| ReturnType<typeof createAwsTopicWitScope>
+						| undefined = apply(mapGet, topicScopes, [name]);
+					if (existing) return existing.host;
+					let selected: (typeof entries)[number] | undefined;
+					for (let index = 0; index < entries.length; index++) {
+						const entry = entries[index];
+						if (entry?.name === name && entry.claim.kind === "topic")
+							selected = entry;
+					}
+					if (selected?.claim.kind !== "topic")
+						throw new Error("topic binding is unavailable");
+					const { scope, memberNames } = createTopicScope(selected);
+					for (let index = 0; index < memberNames.length; index++)
+						apply(mapSet, topicScopes, [memberNames[index], scope]);
+					return scope.host;
+				},
+				topicsWit() {
+					if (!active) throw new Error("topic binding is unavailable");
+					allTopicsScope ??= createTopicScope().scope;
+					return allTopicsScope.host;
 				},
 				notify(name: string) {
 					const item:

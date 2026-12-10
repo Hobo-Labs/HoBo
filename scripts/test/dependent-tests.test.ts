@@ -24,6 +24,7 @@ import {
 	planHasWorkspaceWork,
 	planShardCount,
 	planShardCountBalanced,
+	queueWorkspaceTests,
 	type Repo,
 	readRepo,
 	shardTestPlan,
@@ -70,12 +71,52 @@ describe("parallel workspace shards", () => {
 			"--concurrency=4",
 		]);
 		for (const [index, file] of ["a.test.ts", "b.test.ts"].entries()) {
-			const command: readonly string[] = commands?.tests[index]?.[0] ?? [];
+			const command: readonly string[] =
+				commands?.tests[index]?.[0]?.args ?? [];
 			assert.ok(command.includes("--only"));
 			assert.ok(command.includes("--cache=local:,remote:"));
 			assert.equal(command.at(-1), file);
 			assert.ok(!command.includes("@t/lib#build"));
 		}
+	});
+	it("dispatches each command once and prioritizes long commands across shards", () => {
+		fc.assert(
+			fc.property(
+				fc.array(fc.array(fc.integer({ min: 1, max: 500 })), {
+					minLength: 2,
+					maxLength: 8,
+				}),
+				(weights) => {
+					const shards = weights.map((_, index) => index * 2);
+					const commands = weights.map((entries, shard) =>
+						entries.map((seconds, position) => ({
+							args: [`${shard}:${position}`],
+							seconds,
+						})),
+					);
+					const queue = queueWorkspaceTests(commands, shards);
+					assert.deepEqual(
+						queue.map(({ seconds }) => seconds),
+						weights.flat().sort((a, b) => b - a),
+					);
+					const identity = (item: {
+						shard: number | undefined;
+						position: number;
+						args: readonly string[];
+					}) => `${item.shard}/${item.position}/${item.args[0]}`;
+					assert.deepEqual(
+						queue.map(identity).sort(),
+						commands
+							.flatMap((group, index) =>
+								group.map(({ args }, position) =>
+									identity({ shard: shards[index], position, args }),
+								),
+							)
+							.sort(),
+					);
+				},
+			),
+		);
 	});
 
 	it("builds once for a serial plan that only runs test subsets", () => {
@@ -96,6 +137,53 @@ describe("parallel workspace shards", () => {
 				[plan("a.test.ts")],
 				() => [build, { ...test, dependencies: ["@t/extra#test"] }],
 				"4",
+			),
+			undefined,
+		);
+	});
+	it("keeps each whole suite in a separately dispatchable command", () => {
+		const current: TestPlan = {
+			mode: "scoped",
+			full: ["apps/a", "apps/b"],
+			subsets: new Map(),
+			skipped: [],
+		};
+		const tasks = current.full.map((directory) => ({
+			taskId: `${directory}#test`,
+			task: "test",
+			directory,
+			dependencies: [],
+		}));
+		const durations = {
+			defaultSeconds: 6,
+			seconds: new Map([
+				["apps/a", 10],
+				["apps/b", 90],
+			]),
+		};
+		const shared = sharedWorkspaceCommands(
+			[current],
+			() => tasks,
+			"4",
+			durations,
+		);
+		assert.ok(shared);
+		assert.deepEqual(
+			queueWorkspaceTests(shared.tests, [0]).map(({ args, seconds }) => [
+				args.find((arg) => arg.startsWith("--filter=")),
+				seconds,
+			]),
+			[
+				["--filter=./apps/b", 90],
+				["--filter=./apps/a", 10],
+			],
+		);
+		assert.equal(
+			sharedWorkspaceCommands(
+				[current],
+				() => tasks.map((task) => ({ ...task, directory: "apps/a" })),
+				"4",
+				durations,
 			),
 			undefined,
 		);
@@ -314,7 +402,7 @@ if (process.env.FIXTURE_MODE === "parallel") {
 		assert.equal(readFileSync(graphCalls, "utf8"), "whole graph\n");
 		assert.ok(
 			shards.stdout.includes(
-				`Running 2 workspace shards with ${workers} concurrent workers`,
+				`Running 2 commands from 2 workspace shards with ${workers} concurrent workers`,
 			),
 		);
 		assert.equal(

@@ -76,7 +76,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   directory. The worker pool passes checker paths as arguments and suppresses
   empty batches. A failing checker fails the shard after the pool finishes.
 - **Run** (`ci-lanes.mts run --lanes=a,b:0`): a bucket job checks out, runs preflight (tools are
-  the union the lanes ask for), restores the Turbo cache and installs once, then runs its lanes:
+  the union the lanes ask for), restores the Turbo cache and installs once. Hosted bootstrap
+  installs scoped tools such as Z3 only when requested. It then runs its lanes:
   non-Turbo lanes concurrently, starting with the longest estimates, and `turbo: true` lanes one at
   a time in plan order. Fabric builds release integration dependencies once and lets Vitest schedule
   both integration projects within the runner's worker budget. Each lane gets private `LANE_TMP`
@@ -108,6 +109,11 @@ same selected file list to each index. CLI Vitest shards balance files using
 checked-in duration estimates with a small default for unmeasured files. The commands
 suite retains full coverage for workspace dependency changes. Package tests with
 custom commands remain unsplit.
+After a successful shared workspace build, available workers take the longest
+estimated test commands first across the planned shards. Each command has its
+own scratch directory and retains its shard's identity in the logs.
+The CLI topology integration tests reuse Node bytecode across subprocesses
+while giving each test its own project and home directory.
 
 The PR release contract checks each selected OCI image against its live contract
 using the pinned runtime or carrier base. The SDK, CLI and MCP use a dedicated
@@ -115,6 +121,7 @@ shard so the build can reuse their prerequisite candidates. The runner-image
 lane controls when the CI worker image itself needs verification.
 The assembler tries the archive format that matches Docker's image store first
 and verifies the loaded image identity.
+SDK artifact staging owns the shared SDK build before packing and verification.
 
 The pricing lane runs the composed Rivet test separately. The remaining Rivet
 tests share the Turbo prerequisites and type checks before running in up to

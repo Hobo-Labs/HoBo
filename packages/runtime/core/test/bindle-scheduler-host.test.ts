@@ -122,3 +122,49 @@ it("quarantines asynchronous authority before contacting any provider", async ()
 	expect(f.first.every).not.toHaveBeenCalled();
 	expect(f.second.every).not.toHaveBeenCalled();
 });
+
+it("routes identified cron requests through their grant and revocation", async () => {
+	const f = fixture();
+	const cron = vi.fn(
+		async (
+			id: Parameters<SchedulerPort["every"]>[0],
+			spec: { expression: string },
+		) => ({
+			tag: "ok" as const,
+			val: {
+				scheduleId: id,
+				expression: spec.expression,
+				nextFireAt: parseIsoInstant("2026-06-26T03:00:00.000Z"),
+				deduped: false,
+			},
+		}),
+	);
+	const port = { ...f.first, cron };
+	const host = createBindleSchedulerWitHost(
+		graph,
+		[{ ...f.bindings[0], port }, f.bindings[1]],
+		{ verify: f.verify },
+	);
+	const request = { scheduleId: "daily", expr: "0 3 * * *" };
+	expect(await host.scheduler("first").cron(request)).toMatchObject({
+		tag: "ok",
+		val: { scheduleId: "daily", expr: request.expr },
+	});
+	expect(f.verify).toHaveBeenCalledWith(
+		expect.objectContaining({
+			grant: { resourceName: "first", allow: [] },
+			port,
+			scheduleId: "daily",
+		}),
+	);
+	expect(await host.scheduler("second").cron(request)).toEqual({
+		tag: "denied",
+		val: "unsupported",
+	});
+	host.revoke();
+	expect(await host.scheduler("first").cron(request)).toEqual({
+		tag: "denied",
+		val: "unavailable",
+	});
+	expect(cron).toHaveBeenCalledOnce();
+});

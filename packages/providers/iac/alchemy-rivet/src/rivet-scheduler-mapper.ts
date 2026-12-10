@@ -71,7 +71,12 @@ export function createRivetSchedulerMapper<Entrypoint, Requirements>(
 		bindsEntrypoint: false,
 		limitations: Object.freeze([
 			"The standalone actor requires a host-bound scheduler client; application dependency bindings and static schedule annotations are unsupported.",
-			"Recurring intervals must be at least five seconds; explicit start times, jitter and cron expressions are unsupported. Reconcile uncertain registrations before retrying.",
+			"Recurring intervals must be at least five seconds; explicit start times and jitter are unsupported.",
+			"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields.",
+			"Day-of-month 1–31 or weekday 0–6 may use numeric or wildcard-step values, but not both; impossible dates are denied.",
+			"Weekdays also accept SUN, MON, TUE, WED, THU, FRI and SAT.",
+			"Weekday numeric or uppercase named ranges must ascend; mixed endpoints are unsupported.",
+			"Reconcile uncertain registrations before retrying.",
 			"The supplied pricing model must cover actor execution and storage; individual scheduling calls do not perform budget admission.",
 		]),
 		validate,

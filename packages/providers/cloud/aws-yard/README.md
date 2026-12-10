@@ -302,7 +302,41 @@ The application must declare both topics and its permitted operations. The host
 verifies each subscription request, including its consumer group and dead-letter
 destination. All bus members use one table, and the HTTP source refuses members whose
 environment names different tables; pricing covers that table once.
-The bounded subscription model assumes the host's verification faithfully
+For an asynchronous Wasm component, use
+`awsHttpBindings(context).topicWit("events")` as its messaging host. Each host
+is scoped to the request and the application's declared members of the selected
+bus; calls for undeclared topics are denied. It checks the same publish and
+subscription grants as `topic(...)`, including subscription details before
+dispatch and disclosure. Provisioning and instance-wide administration remain
+host responsibilities. The host is revoked when the HTTP request finishes.
+Use `awsHttpBindings(context).topicsWit()` when a single component needs topics
+from multiple buses. It routes each declared topic to its own bus and applies
+that topic's grants; it does not permit subscriptions to use a dead-letter
+topic from a different bus. The combined host shares the application's topic
+lifecycle and is revoked at the end of the request.
+The bounded `AwsTopicComponentRouting` model checks two topics on distinct
+tables, including grant withdrawal, request closure, unknown outcomes, and a
+wrong-table mutation. It abstracts the table mapping and does not prove the
+provider implementation.
+Looking up an unbound name or looking up a host after the request throws. A
+retained host reports limits as unavailable; valid mutation requests return
+unknown, and valid event reads are rejected with `unavailable` after revocation.
+A priced infrastructure apply uses budget admission; an explicitly authorized
+unpriced apply bypasses the budget and records unbounded exposure. Individual
+topic calls are neither routed nor admitted against the budget; the supplied
+pricing scenario must include the expected table and request usage.
+An `unknown` operation outcome can include a committed journal mutation;
+reconcile it with the same operation ID and request before issuing a new ID.
+If an attempted component startup becomes unresolved, the application's shared
+topic lifecycle is fenced. Resolve any possibly running component before
+restarting the application to create a new lifecycle. An `unknown` result from
+an already-revoked scope alone does not fence other scopes.
+The bounded component-routing model checks topic selection, per-topic grants,
+member revalidation, and request closure; it abstracts the implementation and
+the provider's journal.
+The bounded subscription model covers captured consumer groups, subscription
+dead-letter destinations, all four subscriber operations, and authorization at
+dispatch and disclosure. It assumes the host's verification faithfully
 represents its policy; it does not prove provider or application code. The
 bounded shared bus binding model checks that a publisher binds only when its
 table, semantics, grant epochs, bus members and topic set all match. A complete supplied
@@ -398,10 +432,14 @@ reconciliation. It does not demonstrate a running container or network route.
 
 The opt-in static schedule mapper creates an Alchemy `AWS.Scheduler.Schedule`
 for a schedule that depends on exactly one SQS queue. Its cadence is UTC and
-supports wildcard day and weekday fields, and numeric, wildcard or step minute,
-hour and month fields. It rejects other cron
-forms before registering resources. Supply a nonempty, valid Unicode SQS message
-body and an existing Scheduler execution role for each declared schedule.
+supports numeric, wildcard or step minute, hour and month fields. The day of
+month accepts a number, wildcard or wildcard step; the weekday accepts 0–6
+(Sunday–Saturday), SUN–SAT, ascending ranges, wildcard steps or a wildcard.
+Weekday steps start on Sunday. At most one day field may be restricted.
+Impossible dates and other cron forms are rejected before registering resources.
+February 29 is accepted because it occurs in leap years. Supply a nonempty,
+valid Unicode SQS message body and an existing Scheduler execution role for
+each declared schedule.
 Message bodies containing Scheduler's `<aws.scheduler.` substitution prefix are
 rejected so a configured body remains literal.
 The mapper composes with an AWS mapper set whose entries are own data properties
@@ -597,6 +635,8 @@ The official AWS simulator test also starts one verified component with both
 the scoped DynamoDB key-value host and S3 bucket host, then checks each resource.
 The Vercel Labs bucket component test uses the contract harness TypeScript source
 loader in its subprocess, as do the official simulator component tests.
+
+The bounded `AwsCalendarSchedule` model checks date admission and weekday translation, including ranges and steps, with mutation witnesses. It abstracts the mapper and does not establish the behavior of AWS Scheduler.
 
 `withAwsRolloutStrategies` and `awsRolloutStrategyMappers` from
 `@hobo/yard-aws/rollout-strategy` map selected rollout declarations to Alchemy

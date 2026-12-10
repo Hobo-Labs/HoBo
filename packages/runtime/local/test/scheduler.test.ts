@@ -150,6 +150,12 @@ describe("runtime-local hobo:scheduler port", () => {
 
 		await expect(
 			table.callWithHandle(handle, "cron", { expr: "*/5 * * * *" }),
+		).resolves.toEqual({ tag: "denied", val: "invalid-argument" });
+		await expect(
+			table.callWithHandle(handle, "cron", {
+				scheduleId: "nightly",
+				expr: "*/5 * * * *",
+			}),
 		).resolves.toEqual({ tag: "denied", val: "unsupported" });
 	});
 });

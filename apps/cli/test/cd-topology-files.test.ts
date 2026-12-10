@@ -8,7 +8,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CampManagement } from "@hobo/cd-core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
 	loadTopologyFiles,
 	mergeTopologyReaders,
@@ -29,6 +29,7 @@ const RUNNER_FLEET = join(
 );
 
 const homes: string[] = [];
+let processCache: string;
 afterEach(async () => {
 	for (const home of homes.splice(0))
 		await rm(home, { recursive: true, force: true });
@@ -53,19 +54,20 @@ function deploy(
 	argv: readonly string[],
 	env: Readonly<Record<string, string>> = {},
 ): Promise<Envelope> {
+	const childEnv: NodeJS.ProcessEnv = {
+		PATH: process.env.PATH ?? "",
+		HOME: home,
+		HOBO_HOME: home,
+		NODE_NO_WARNINGS: "1",
+	};
+	if (!process.env.NODE_V8_COVERAGE) childEnv.NODE_COMPILE_CACHE = processCache;
 	return new Promise((resolve, reject) => {
 		const child = spawn(
 			process.execPath,
 			[BIN, "deploy", ...argv, "--cwd", home, "--json"],
 			{
 				cwd: REPO,
-				env: {
-					PATH: process.env.PATH ?? "",
-					HOME: home,
-					HOBO_HOME: home,
-					NODE_NO_WARNINGS: "1",
-					...env,
-				},
+				env: { ...childEnv, ...env },
 				stdio: ["ignore", "pipe", "pipe"],
 			},
 		);
@@ -345,6 +347,11 @@ describe.skipIf(!existsSync(BIN))(
 	"hobo deploy resolves repo-declared Camps (built binary)",
 	{ timeout: 120_000 },
 	() => {
+		beforeAll(async () => {
+			processCache = await mkdtemp(join(tmpdir(), "cd-topology-compile-"));
+		});
+		afterAll(async () => rm(processCache, { recursive: true, force: true }));
+
 		it("camp list preserves both release Camp identities across the CLI boundary", async () => {
 			const home = await freshHome();
 			const listed = await deploy(home, [

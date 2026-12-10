@@ -26,6 +26,17 @@ it("maps a web application and its scheduler dependency to the same Alchemy reso
 		onFire: () => {},
 	});
 	const transport = {
+		async cron(input: { scheduleId: string; expression: string }) {
+			return {
+				tag: "ok" as const,
+				val: {
+					scheduleId: parseScheduleId(input.scheduleId),
+					expression: input.expression,
+					nextFireAt: parseIsoInstant("2026-06-26T03:00:00.000Z"),
+					deduped: false,
+				},
+			};
+		},
 		async every(input: { scheduleId: string; everyMs: number }) {
 			return {
 				tag: "ok" as const,
@@ -134,6 +145,18 @@ it("maps a web application and its scheduler dependency to the same Alchemy reso
 			await application.http.entrypoint()(new Request("https://example.test"))
 		).text(),
 	).toBe("ok");
+	expect(
+		await application.wit.cron({ scheduleId: "daily", expr: "0 3 * * *" }),
+	).toMatchObject({
+		tag: "ok",
+		val: { scheduleId: "daily", expr: "0 3 * * *" },
+	});
+	const originalCron = transport.cron;
+	transport.cron = async (input) => originalCron(input);
+	expect(
+		await application.wit.cron({ scheduleId: "daily", expr: "0 3 * * *" }),
+	).toEqual({ tag: "denied", val: "unavailable" });
+	transport.cron = originalCron;
 	const original = transport.every;
 	transport.every = async (input) => original(input);
 	expect(
