@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { clone } from "@bufbuild/protobuf";
+import { isUnavailablePricingUnit } from "@hobo/core";
 import {
 	cloneAsJson,
 	isJsonNumber,
@@ -643,6 +644,12 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 				);
 			}
 
+			if (!pricing && deps.trustCallerEstimates === true) {
+				const preflight = selectPlacements(request, effective);
+				if (preflight.reasons.length)
+					return reject(request, preflight.reasons, events);
+			}
+
 			let candidateIndex = 0;
 			for (;;) {
 				if (pricingChanged()) return rejectPricing();
@@ -1209,7 +1216,7 @@ function placeRequirement(
 	const ids = new Set<string>();
 	const priced: Array<{
 		definition: BrokerCatalogDefinition;
-		price: Decimal;
+		price: Decimal | undefined;
 		id: string;
 		providerId: string;
 		sku: string;
@@ -1247,7 +1254,8 @@ function placeRequirement(
 			!isJsonString(providerId) ||
 			providerId.trim().length === 0 ||
 			!isJsonString(sku) ||
-			sku.trim().length === 0
+			!isJsonString(unit) ||
+			!isJsonString(priceText)
 		) {
 			return {
 				reason: {
@@ -1268,8 +1276,11 @@ function placeRequirement(
 			};
 		}
 		ids.add(id);
-		const priceResult = assessCatalogPrice(pricingStatus, priceText, unit);
-		if (!priceResult.ok)
+		const priceResult = assessCatalogPrice(pricingStatus, priceText, unit, sku);
+		if (
+			!priceResult.ok &&
+			(!quoteAll || priceResult.code !== "catalog-price-unavailable")
+		)
 			return {
 				reason: {
 					plane: "placement",
@@ -1277,7 +1288,7 @@ function placeRequirement(
 					message: `catalog ${id}: ${priceResult.message}`,
 				},
 			};
-		const price = priceResult.price;
+		const price = priceResult.ok ? priceResult.price : undefined;
 		if (!quoteAll && comparisonUnit !== undefined && unit !== comparisonUnit) {
 			return {
 				reason: {
@@ -1299,12 +1310,15 @@ function placeRequirement(
 			pricingStatus,
 		});
 	}
-	priced.sort(
-		(a, b) =>
-			compareDecimal(a.price, b.price) ||
-			compareIdentity(a.providerId, b.providerId) ||
-			compareIdentity(a.id, b.id),
-	);
+	priced.sort((a, b) => {
+		if (!quoteAll && a.price && b.price) {
+			const comparison = compareDecimal(a.price, b.price);
+			if (comparison !== 0) return comparison;
+		}
+		return (
+			compareIdentity(a.providerId, b.providerId) || compareIdentity(a.id, b.id)
+		);
+	});
 	if (priced.length === 0) {
 		return {
 			reason: {
@@ -1372,8 +1386,16 @@ function placeRequirement(
 				definitionId: selected.id,
 				region,
 				sku: selected.sku,
-				unit: selected.unit,
-				marginalPrice: selected.priceText,
+				unit:
+					selected.price || !isUnavailablePricingUnit(selected.unit)
+						? selected.unit
+						: "unknown",
+				marginalPrice: selected.price ? selected.priceText : "",
+				pricingStatus: selected.price
+					? selected.pricingStatus === "verified-zero"
+						? "verified-zero"
+						: "estimate"
+					: "unknown",
 			});
 		}
 	}

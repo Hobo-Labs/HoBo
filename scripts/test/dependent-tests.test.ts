@@ -10,9 +10,8 @@ import {
 } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
-import { describe, it } from "node:test";
+import { describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { gitEnvironment } from "../lib/pins-git-core.ts";
 import {
 	BUILD_RESERVE_MB,
 	BUILD_TASK_MB,
@@ -32,6 +31,7 @@ import {
 	type TestPlan,
 	turboTestGraph,
 } from "../ci/dependent-tests.mts";
+import { gitEnvironment } from "../lib/pins-git-core.ts";
 
 describe("parallel workspace shards", () => {
 	const plan = (file: string): TestPlan => ({
@@ -75,6 +75,17 @@ describe("parallel workspace shards", () => {
 			assert.ok(!command.includes("@t/lib#build"));
 		}
 	});
+
+	it("builds once for a serial plan that only runs test subsets", () => {
+		const commands = planCommands(plan("a.test.ts"), [], "1", graph, "1");
+		assert.equal(commands.length, 2);
+		assert.equal(
+			commands.filter((args) => args.includes("@t/lib#build")).length,
+			1,
+		);
+		assert.ok(commands[1]?.includes("--only"));
+		assert.equal(commands[1]?.at(-1), "a.test.ts");
+	});
 	it("keeps the normal scheduler when a test requires another test task", () => {
 		const [build, test] = graph([]);
 		assert.ok(build && test);
@@ -87,10 +98,7 @@ describe("parallel workspace shards", () => {
 			undefined,
 		);
 	});
-	it("runs both native Turbo shards after one build, with independent scratch and no stale result replay", {
-		skip: availableParallelism() < 2,
-		timeout: 60_000,
-	}, (context) => {
+	const runNativeShards = (workers: number, context: TestContext) => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-native-shards-"));
 		context.after(() => rmSync(directory, { recursive: true, force: true }));
 		const cwd = join(directory, "workspace");
@@ -113,12 +121,16 @@ describe("parallel workspace shards", () => {
 			PATH: `${toolPath}${delimiter}${process.env.PATH}`,
 			HOBO_TURBO_INVOKER: "pnpm",
 			HOBO_TURBO_USE_AFFECTED: "0",
-			HOBO_TEST_MAX_WORKERS: "2",
+			HOBO_TEST_MAX_WORKERS: String(workers),
 			LANE_TMP: scratch,
 			TMPDIR: scratch,
 			npm_config_store_dir: join(directory, "store"),
 		};
-		const run = (command: string, args: string[], fixtureMode = "test") =>
+		const run = (
+			command: string,
+			args: string[],
+			fixtureMode = workers === 1 ? "serial" : "parallel",
+		) =>
 			spawnSync(command, args, {
 				cwd,
 				env: { ...env, FIXTURE_MODE: fixtureMode },
@@ -233,8 +245,10 @@ assert.equal(process.env.XDG_CONFIG_HOME, join(scratch, "config"));
 for (let dir = scratch; dir !== dirname(dir); dir = dirname(dir)) assert.ok(!existsSync(join(dir, ".git")), dir);
 assert.equal(spawnSync("git", ["-C", scratch, "rev-parse", "--git-dir"]).status, 128);
 appendFileSync("../../${app}.fixture-log", scratch + "\\n");
-for (let i = 0; i < 200 && !existsSync("../../${other}.fixture-log"); i++) await setTimeout(25);
-assert.notEqual(readFileSync("../../${other}.fixture-log", "utf8").trim(), scratch);
+if (process.env.FIXTURE_MODE === "parallel") {
+  for (let i = 0; i < 200 && !existsSync("../../${other}.fixture-log"); i++) await setTimeout(25);
+  assert.notEqual(readFileSync("../../${other}.fixture-log", "utf8").trim(), scratch);
+}
 `,
 			);
 		}
@@ -296,9 +310,10 @@ assert.notEqual(readFileSync("../../${other}.fixture-log", "utf8").trim(), scrat
 		const shards = run(process.execPath, command);
 		succeeded(shards);
 		assert.equal(readFileSync(graphCalls, "utf8"), "whole graph\n");
-		assert.match(
-			shards.stdout,
-			/Running 2 workspace shards with 2 concurrent workers/u,
+		assert.ok(
+			shards.stdout.includes(
+				`Running 2 workspace shards with ${workers} concurrent workers`,
+			),
 		);
 		assert.equal(
 			readFileSync(join(cwd, "build.fixture-log"), "utf8"),
@@ -318,7 +333,16 @@ assert.notEqual(readFileSync("../../${other}.fixture-log", "utf8").trim(), scrat
 		);
 		assert.equal(readFileSync(join(cwd, "a.fixture-log"), "utf8"), `${a}\n`);
 		assert.equal(readFileSync(join(cwd, "b.fixture-log"), "utf8"), `${b}\n`);
-	});
+	};
+	for (const workers of [1, 2])
+		it(
+			`runs both native Turbo shards from one build with ${workers} worker(s) and isolated scratch`,
+			{
+				skip: availableParallelism() < workers,
+				timeout: 60_000,
+			},
+			(context) => runNativeShards(workers, context),
+		);
 });
 
 const manifest = (name: string, test: string, extra = {}) =>
@@ -412,6 +436,102 @@ const repo: Repo = {
 	],
 	laneGlobs: ["packages/*"],
 };
+
+describe("workspace inputs excluded from exported builds", () => {
+	const aws = "packages/providers/cloud/aws-yard";
+	const pricing = "packages/economics/pricing";
+	const awsTest = `${aws}/test/aws-budget-emulator.test.ts`;
+	const pricingReadme = `${pricing}/README.md`;
+	const fixture: Repo = {
+		...repo,
+		laneGlobs: [
+			"packages/providers/cloud/*",
+			"packages/economics/*",
+			"packages/*",
+		],
+		workspaces: [
+			{ dir: aws, name: "@t/aws", dependencies: [] },
+			{ dir: pricing, name: "@t/pricing", dependencies: [] },
+			{
+				dir: "packages/consumer",
+				name: "@t/consumer",
+				dependencies: ["@t/aws", "@t/pricing"],
+			},
+		],
+	};
+	const sample = (consumer: string, config = "export default {};") =>
+		extend(fixture, {
+			[`${aws}/package.json`]: manifest("@t/aws", "vitest run"),
+			[`${aws}/src/runtime.ts`]: "export const runtime = true;",
+			[awsTest]: 'import "./helper.js";',
+			[`${aws}/test/helper.ts`]: "export {};",
+			[`${aws}/test/unrelated.test.ts`]: "export {};",
+			[`${pricing}/package.json`]: manifest("@t/pricing", "vitest run"),
+			[pricingReadme]: "# Pricing",
+			[`${pricing}/test/guide.test.ts`]: 'const readme = "../README.md";',
+			[`${pricing}/test/unrelated.test.ts`]: "export {};",
+			"packages/consumer/package.json": manifest(
+				"@t/consumer",
+				"pnpm run prepare && vitest run",
+			),
+			"packages/consumer/test/consumer.test.ts": consumer,
+			"packages/consumer/vitest.config.ts": config,
+		});
+
+	it("runs the changed AWS test and the pricing documentation reader", () => {
+		const selected = scoped(
+			planDependentTests([awsTest, pricingReadme], sample("export {};")),
+		);
+		assert.deepEqual(selected.full, []);
+		assert.deepEqual(selected.subsets, {
+			[aws]: ["test/aws-budget-emulator.test.ts"],
+			[pricing]: ["test/guide.test.ts"],
+		});
+	});
+
+	it("keeps external test and config readers even with a nonstandard test command", () => {
+		const consumer = "packages/consumer";
+		for (const testRepo of [
+			sample(`const input = "${awsTest}";`),
+			sample("export {};", `const input = "${pricingReadme}";`),
+		]) {
+			assert.ok(
+				scoped(
+					planDependentTests([awsTest, pricingReadme], testRepo),
+				).full.includes(consumer),
+			);
+		}
+	});
+
+	it("keeps conservative downstream selection for source, support, and deleted files", () => {
+		const tree = sample("await import(name);");
+		for (const path of [`${aws}/src/runtime.ts`, `${aws}/test/helper.ts`]) {
+			assert.ok(
+				scoped(planDependentTests([path], tree)).full.includes(
+					"packages/consumer",
+				),
+			);
+		}
+		const withoutAwsTest = {
+			...tree,
+			files: new Set([...tree.files].filter((path) => path !== awsTest)),
+		};
+		assert.ok(
+			scoped(planDependentTests([awsTest], withoutAwsTest)).full.includes(
+				"packages/consumer",
+			),
+		);
+		const unreadableAwsTest = {
+			...tree,
+			read: (path: string) => (path === awsTest ? undefined : tree.read(path)),
+		};
+		assert.ok(
+			scoped(planDependentTests([awsTest], unreadableAwsTest)).full.includes(
+				"packages/consumer",
+			),
+		);
+	});
+});
 
 describe("planHasWorkspaceWork", () => {
 	it("is false for an empty scoped plan and true for all or non-empty scoped", () => {
@@ -672,7 +792,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 		const custom = extend(heavy, {
 			"apps/cli/package.json": manifest(
 				"@t/hobo",
-				"pnpm run build && vitest run",
+				"pnpm run precheck && vitest run",
 			),
 		});
 		const part = shardTestPlan(
@@ -1042,7 +1162,7 @@ const rootConfigRepo: Repo = {
 		"test/setup/homes.ts": "export default () => {};\n",
 		"packages/heavy/package.json": manifest(
 			"@t/heavy",
-			"pnpm run build && vitest run",
+			"pnpm run precheck && vitest run",
 		),
 		"packages/heavy/vitest.config.ts":
 			'import root from "../../vitest.config.js";\nexport default root;\n',
@@ -1506,7 +1626,7 @@ describe("planDependentTests", () => {
 		});
 	});
 
-	it("runs a changed package whole even when only a test or a doc changed", () => {
+	it("runs a changed package whole when its test or documentation changes", () => {
 		for (const changed of [
 			"packages/app/test/pure.test.ts",
 			"packages/conf/README.md",
@@ -1514,6 +1634,29 @@ describe("planDependentTests", () => {
 			assert.deepEqual(scoped(planDependentTests([changed], repo)).full, [
 				changed.split("/").slice(0, 2).join("/"),
 			]);
+	});
+
+	it("checks the readers of formal drivers", () => {
+		for (const relative of [
+			"model/check-limit.mts",
+			"model/Limit.tla",
+			"model/Limit.cfg",
+		]) {
+			const file = `packages/lib/${relative}`;
+			const tree = extend(repo, {
+				[file]: "",
+				"packages/lib/test/reads.test.ts": `new URL("../${relative}", import.meta.url)`,
+				"packages/app/test/reads.test.ts": `new URL("../../lib/${relative}", import.meta.url)`,
+			});
+			const plan = scoped(planDependentTests([file], tree));
+			assert.deepEqual(plan.subsets["packages/lib"], ["test/reads.test.ts"]);
+			assert.deepEqual(plan.subsets["packages/app"], ["test/reads.test.ts"]);
+			assert.ok(
+				scoped(
+					planDependentTests([file, "packages/lib/src/worker.ts"], tree),
+				).full.includes("packages/lib"),
+			);
+		}
 	});
 
 	it("runs the whole workspace for a workspace-wide input or an empty diff", () => {

@@ -694,11 +694,7 @@ describe("a local run", () => {
 				["ci-guard", 1],
 			],
 		);
-		assert.deepEqual(Object.keys(notAttested), ["release-contract"]);
-		assert.match(
-			notAttested["release-contract"] ?? "",
-			/an image is affected.*hobo-cli/u,
-		);
+		assert.deepEqual(Object.keys(notAttested), []);
 		// The file on disk is the signed envelope, and it verifies against the
 		// keys trusted at the base commit.
 		assert.equal(file, join(run.repo, OUTPUT_DIRECTORY, `${target.tree}.json`));
@@ -730,7 +726,7 @@ describe("a local run", () => {
 	});
 
 	it("covers only the events it was asked for, and such a record covers that event's jobs", async () => {
-		const run = await runIn(passingPlan, ["merge_group"], ["release-contract"]);
+		const run = await runIn(passingPlan, ["merge_group"]);
 		const { envelope, file, notAttested } = await run.outcome;
 		assert.deepEqual(envelope.statement.events, ["merge_group"]);
 		// ci-guard runs on pull requests only, so it did not run and is not listed.
@@ -742,10 +738,7 @@ describe("a local run", () => {
 			envelope.statement.results.map((result) => result.events),
 			[["merge_group"], ["merge_group"]],
 		);
-		assert.deepEqual(Object.keys(notAttested).sort(), [
-			"ci-guard",
-			"release-contract",
-		]);
+		assert.deepEqual(Object.keys(notAttested), ["ci-guard"]);
 		assert.match(notAttested["ci-guard"] ?? "", /does not run on the events/u);
 		const verify = (event: string) =>
 			verifyLocally({
@@ -806,11 +799,7 @@ describe("a local run", () => {
 	});
 
 	it("signs nothing when no covered job is left to run", async () => {
-		const run = await runIn(
-			passingPlan,
-			["merge_group"],
-			["workspace_tests", "release-contract"],
-		);
+		const run = await runIn(passingPlan, ["merge_group"], ["workspace_tests"]);
 		await assert.rejects(run.outcome, /no covered job ran/u);
 		assert.equal(git(run.repo, ["rev-parse", "HEAD"]), run.head);
 	});
@@ -888,9 +877,9 @@ describe("a local run", () => {
 		const command = 'echo "image_ids=hobo-cli" >> "$GITHUB_OUTPUT"';
 		const run = await runIn(
 			planOf([
-				{ id: "ci-guard", steps: [{ run: command, local: "run" }] },
+				{ id: "artifact-trust", steps: [{ run: command, local: "run" }] },
 				{
-					id: "release-contract",
+					id: "ci-guard",
 					uncoveredWhen: {
 						step: "affected",
 						output: "image_ids",
@@ -902,8 +891,8 @@ describe("a local run", () => {
 			["pull_request"],
 		);
 		const { envelope, notAttested } = await run.outcome;
-		assert.deepEqual(envelope.statement.jobs, ["ci-guard"]);
-		assert.match(notAttested["release-contract"] ?? "", /image_ids: hobo-cli/u);
+		assert.deepEqual(envelope.statement.jobs, ["artifact-trust"]);
+		assert.match(notAttested["ci-guard"] ?? "", /image_ids: hobo-cli/u);
 	});
 
 	it("runs identical stateful commands separately and signs nothing if the second fails", async () => {
