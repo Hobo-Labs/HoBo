@@ -634,6 +634,8 @@ try {
 		first.queueTag !== "committed" ||
 		first.jobTag !== "accepted" ||
 		first.scheduleTag !== "ok" ||
+		first.cronTag !== "ok" ||
+		first.steppedTag !== "ok" ||
 		first.messageId !== "order-1" ||
 		JSON.stringify(second) !== JSON.stringify(first)
 	)

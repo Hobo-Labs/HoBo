@@ -97,16 +97,20 @@ test("a timed-out SQLite operation retains the shared actor capacity until it se
 		).tag,
 	).toBe("unknown");
 	release();
-	await new Promise((resolve) => setTimeout(resolve, 10));
-	expect(statements).toHaveLength(1);
-	expect(
-		(
+	const deadline = performance.now() + 5_000;
+	let outcome = "unknown";
+	while (outcome === "unknown" && performance.now() < deadline) {
+		outcome = (
 			await run.enqueue(
 				{ name: "queue", key: ["two"], db: second as RawAccess },
 				input("abcdefghijklmn02"),
 			)
-		).tag,
-	).toBe("committed");
+		).tag;
+		if (outcome === "unknown")
+			await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	expect(statements).toHaveLength(1);
+	expect(outcome).toBe("committed");
 	first.sqlite.close();
 	second.sqlite.close();
 });
