@@ -41,6 +41,31 @@ report distinguishes infrastructure provisioning from implemented runtime
 operations. Resource dependencies, consistency and identity must be validated
 against the exact mapping and independently attested host environment.
 
+A `notify` primitive can opt into Cloudflare email with
+`withCloudflareEmailNotification` from `@hobo/yard-cloudflare/notification-mapper`.
+Give it the selected notification names and a host-issued grant containing the
+sender, recipient, default subject, grant epoch and resource epoch. The
+standard mapper creates Alchemy `Email.SendEmail` and attaches it through
+`Email.SendBinding` to each dependent Worker; it does not create a separate
+Cloudflare resource. The Worker module must provide `verifyNotification` to
+`bindleCloudflareWorker`, authenticating the grant and native binding against
+independent host evidence. Application logic can call
+`cloudflareBindings(context).notification(name).send(...)`, or use the async
+`notificationWit(name)` interface for a component. A rejected call is known not
+to have been dispatched. A failed, timed-out or revoked call after dispatch is
+`unknown`; reconcile it before retrying. There is no automatic retry or
+per-send budget admission.
+
+The host must also declare whether the Worker's financial scope covers email
+or supply a separate scope and developer pricing model covering it. An unknown
+or incomplete price remains explicit and does not produce a bounded quote.
+The workerd test sends through the actual local `send_email` simulator and
+exercises the HoBo async binding; it does not claim delivery to a real mailbox.
+`model/NotificationDispatch.tla` checks bounded dispatch outcomes assuming the
+host provides the modeled authorization decisions and the native call begins
+only at the modeled dispatch point. It does not prove the implementation or
+the email service's behavior.
+
 For an infrastructure-only `secret` declaration, pass `secrets` to
 `cloudflareBindleMappers` with the Bindle and resource names, the existing
 Cloudflare account and store IDs, the secret name, and an Effect `Redacted`

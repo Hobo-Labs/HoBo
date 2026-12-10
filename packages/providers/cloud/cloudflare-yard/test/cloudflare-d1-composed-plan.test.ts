@@ -149,7 +149,9 @@ it("requires pricing for every physical resource in a composed Worker", async ()
 						coverage === "included" &&
 						action === "create" &&
 						ownerId === "web" &&
-						["HOBO_RESOURCE_0", "HOBO_RESOURCE_1", "HOBO_RESOURCE_3"].includes(bindingId),
+						["HOBO_RESOURCE_0", "HOBO_RESOURCE_1", "HOBO_RESOURCE_3"].includes(
+							bindingId,
+						),
 				},
 				verifyPlan: ({ scope, effects, sourceClaims, bindingCoverage }) =>
 					scope.length === 4 &&

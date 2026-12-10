@@ -17,6 +17,7 @@ models=(
   packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts
   packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
   packages/providers/iac/alchemy/model/check-binding-ownership.mts
+  packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts
   packages/providers/iac/alchemy/model/check-external-check-capacity.mts
   packages/providers/iac/alchemy/model/check-external-admission.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts

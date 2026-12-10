@@ -39,6 +39,15 @@
 		"test/fixtures/cloudflare-r2-app.ts",
 		"test/fixtures/cloudflare-r2-component-app.ts",
 		"test/cloudflare-secret.test.ts",
-		"test/cloudflare-native-cancel-timer.test.ts"
+		"test/cloudflare-native-cancel-timer.test.ts",
+		"test/cloudflare-notification.test.ts",
+		"test/cloudflare-notification-mapper.test.ts",
+		"test/cloudflare-notification-financial.test.ts",
+		"test/cloudflare-email-simulator.test.ts",
+		"test/cloudflare-notification-workerd.test.ts",
+		"test/cloudflare-notification-component-workerd.test.ts",
+		"test/fixtures/cloudflare-notification-app.ts",
+		"test/fixtures/cloudflare-notification-workerd-app.ts",
+		"test/fixtures/cloudflare-notification-component-app.ts"
 	]
 }

@@ -10,8 +10,8 @@ import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
-	type ObservedFinancialBinding,
 	mapBindleToAlchemy,
+	type ObservedFinancialBinding,
 } from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";

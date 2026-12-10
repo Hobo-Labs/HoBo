@@ -122,7 +122,9 @@ it("includes both scheduled and target Workers in financial admission", async ()
 						["HOBO_SCHEDULE_TARGET"].includes(bindingId),
 				},
 				verifyPlan: ({ scope, sourceClaims, bindingCoverage }) =>
-					scope.length === 2 && sourceClaims.length === 2 && bindingCoverage.length === 1,
+					scope.length === 2 &&
+					sourceClaims.length === 2 &&
+					bindingCoverage.length === 1,
 			},
 			financial: {
 				assess: (inventory) => {

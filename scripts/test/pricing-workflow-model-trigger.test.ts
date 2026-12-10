@@ -244,6 +244,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/BindingOwnership.tla",
 			"packages/providers/iac/alchemy/model/BindingOwnership.cfg",
 			"packages/providers/iac/alchemy/model/check-binding-ownership.mts",
+			"packages/providers/cloud/cloudflare-yard/model/NotificationDispatch.tla",
+			"packages/providers/cloud/cloudflare-yard/model/NotificationDispatch.cfg",
+			"packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.tla",
 			"packages/providers/iac/alchemy/model/ExternalCheckCapacity.cfg",
 			"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
@@ -652,6 +655,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
 		"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
 		"packages/providers/iac/alchemy/model/check-binding-ownership.mts",
+		"packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts",
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
@@ -771,6 +775,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-binding-financial-coverage.mts",
 		"packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts",
 		"packages/providers/iac/alchemy/model/check-binding-ownership.mts",
+		"packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts",
 	]) {
 		assert.ok(gate.script.includes(checker), checker);
 		assert.ok(

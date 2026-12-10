@@ -29,6 +29,7 @@ import {
 	captureCloudflareFlagshipFlags,
 	cloudflareFlagshipResourceIds,
 } from "./cloudflare-flagship.js";
+import { cloudflareEmailNotificationMapper } from "./cloudflare-notification-mapper.js";
 import {
 	type CloudflareBindleEntrypoint,
 	cloudflareDependencyBindings,
@@ -90,6 +91,7 @@ export type CloudflareBindleMappers<Requirements> = Readonly<
 		| "data"
 		| "flag"
 		| "kv"
+		| "notify"
 		| "queue"
 		| "secret"
 		| "service"
@@ -131,7 +133,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		crypto:
 			"Workers.SecretKey imports WebCrypto keys, but HoBo cryptographic key lifecycle and policy are not bound.",
 		notify:
-			"Email.Send is available for email, but the HoBo notification delivery port is not bound.",
+			"Email.SendEmail binds one verified sender and recipient to a Worker; sends have no automatic retry or per-send budget admission.",
 		guardrail: "No HoBo guardrail evaluation binding is implemented.",
 		ui: "HTTP Worker requires an exported bindle module and disabled session replay; UI render and drive operations are not implemented.",
 		experiment:
@@ -427,6 +429,15 @@ export function cloudflareBindleMappers<Requirements>(
 					);
 				const bindings: Record<string, Worker | Database> = Object.create(null);
 				for (const binding of description.bindings) {
+					if (binding.kind === "notification") {
+						const dependency = input.bindingDependencies[binding.name];
+						if (dependency?.type !== "Cloudflare.Email.SendEmail")
+							throw new AlchemyIacError(
+								"BINDLE_GRAPH_UNSUPPORTED",
+								`invalid email binding for ${binding.name}`,
+							);
+						continue;
+					}
 					const dependency = input.dependencies[binding.name];
 					if (
 						dependency === undefined ||
@@ -643,6 +654,7 @@ export function cloudflareBindleMappers<Requirements>(
 					return { primary, resources: [primary], boundDependencies: [] };
 				}),
 		},
+		notify: cloudflareEmailNotificationMapper(),
 		web,
 		api: http,
 		service: http,
