@@ -131,7 +131,7 @@ Preflight: `node --no-warnings scripts/ci/runner-preflight.mts` (Node 24 native 
 
 ## Cursor Cloud bot babysit bootstrap
 
-When the environment mount exposes `/cursor/stores/bot/t3-babysit/bootstrap.sh`, [`.cursor/install.sh`](../../.cursor/install.sh) runs it with `--install-only` after `pnpm run install:check`. That restores Grok/Muse/OpenCode auth, T3 babysit scripts, and (when present) `~/.cursor/sdk/auth.json` for the **grok-build** provider without starting the babysit daemon in the image build.
+When `/cursor/stores/bot/t3-babysit` is a directory, [`.cursor/install.sh`](../../.cursor/install.sh) requires `bootstrap.sh` to be executable and runs it with `--install-only` after `pnpm run install:check`. That restores Grok/Muse/OpenCode auth, T3 babysit scripts, and (when present) `~/.cursor/sdk/auth.json` for the **grok-build** provider without starting the babysit daemon. During image install, when that directory is not mounted, the script skips babysit bootstrap and seeds the T3 0.1.15 runtime from the prefetched `~/vendor-cache` tarball. See [agent tooling](agent-tooling.md#cursor-cloud-t3-code-bootstrap).
 
 ## Tasks vs package.json scripts
 
