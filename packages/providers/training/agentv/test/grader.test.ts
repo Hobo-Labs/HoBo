@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { TrainingEngineParseError } from "@hobo/core";
-import { test } from "vitest";
+import { expect, test } from "vitest";
+import pact from "../contracts/pacts/live_eval_grade.pact.json" with {
+	type: "json",
+};
 
 import { createAgentVLiveEvalGrader } from "../src/index.js";
 import { trajectory } from "./helpers.js";
@@ -45,6 +48,12 @@ test("grades a stored trajectory into per-metric scores and a live-eval reward",
 	assert.equal(reward.score, 1);
 	assert.equal(reward.observedAt, NOW);
 	assert.ok(Object.isFrozen(reward));
+});
+
+test.each(pact.interactions)("$description", async ({ request, response }) => {
+	const input = trajectory(request.body.id, "site is down", "outage", 0.97);
+	expect(input).toMatchObject(request.body);
+	expect(await grader().grade(input)).toMatchObject(response.body);
 });
 
 test("a wrong category fails its metric and drops the overall score", async () => {

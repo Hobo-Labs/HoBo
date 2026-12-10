@@ -83,7 +83,7 @@ describe("a handler that succeeds", () => {
 			async () => undefined,
 		);
 		expect(bus.events().map((event) => event.type)).toContain(
-			"messaging.acked",
+			"messaging.Acknowledged",
 		);
 	});
 });
@@ -165,10 +165,10 @@ describe("exhausted deliveries", () => {
 		if (!(error instanceof MessagingDeliveryExhaustedError))
 			throw new Error("expected exhaustion");
 		expect(bus.events().map((event) => event.type)).toContain(
-			"messaging.delivery.exhausted",
+			"messaging.DeliveryExhausted",
 		);
 		expect(bus.events().map((event) => event.type)).not.toContain(
-			"messaging.dead_lettered",
+			"messaging.DeadLettered",
 		);
 		await bus.nack(error.delivery.messageId, error.delivery.leaseId);
 		const replay = await bus.consume(

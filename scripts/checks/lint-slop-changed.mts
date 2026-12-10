@@ -79,13 +79,17 @@ if (files.length === 0) {
 }
 
 const root = process.cwd();
-const run = await runEngine(slopEngine(root, oxlintBinary()), {
-	root,
-	candidates: files,
-	contentIds: await workingTreeContentIds(root),
-	cacheDir: path.join(root, "node_modules", ".cache", "hobo-lint"),
-	prune: false,
-});
+const engine = slopEngine(root, oxlintBinary());
+const run = await runEngine(
+	{ ...engine, shards: 1, batchSize: 8 },
+	{
+		root,
+		candidates: files,
+		contentIds: await workingTreeContentIds(root),
+		cacheDir: path.join(root, "node_modules", ".cache", "hobo-lint"),
+		prune: false,
+	},
+);
 if (run.unexplained) cannotLint(run.unexplained.trim());
 if (run.output) process.stderr.write(run.output.slice(run.unexplained.length));
 if (run.failed) {

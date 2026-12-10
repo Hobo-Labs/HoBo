@@ -1,3 +1,4 @@
+import { isUnavailablePricingUnit, MAX_PRICING_UNIT_LENGTH } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json";
 import { type Decimal, parseDecimal } from "@hobo/economics-pricing";
 import type { BrokerCatalogDefinition } from "./types.js";
@@ -14,7 +15,21 @@ export function assessCatalogPrice(
 	status: BrokerCatalogDefinition["cost"]["pricingStatus"],
 	priceText: string,
 	unit: string,
+	sku: string,
 ): CatalogPriceResult {
+	if (!isJsonString(unit) || unit.length > MAX_PRICING_UNIT_LENGTH)
+		return {
+			ok: false,
+			code: "catalog-price-invalid",
+			message: "price unit must be a string of at most 128 UTF-16 code units",
+		};
+	if (!isJsonString(priceText) || priceText.length > 128 || !isJsonString(sku))
+		return {
+			ok: false,
+			code: "catalog-price-invalid",
+			message:
+				"price and SKU must be strings, and price must be at most 128 characters",
+		};
 	if (status === "unknown")
 		return {
 			ok: false,
@@ -31,6 +46,12 @@ export function assessCatalogPrice(
 			code: "catalog-price-invalid",
 			message: "pricing status is invalid",
 		};
+	if (!sku.trim() || isUnavailablePricingUnit(unit) || !priceText.trim())
+		return {
+			ok: false,
+			code: "catalog-price-unavailable",
+			message: "catalog price terms are incomplete",
+		};
 	let price: Decimal | undefined;
 	try {
 		price =
@@ -43,9 +64,7 @@ export function assessCatalogPrice(
 	if (
 		!price ||
 		price.coefficient < 0n ||
-		(status === "verified-zero" && price.coefficient !== 0n) ||
-		!isJsonString(unit) ||
-		unit.trim().length === 0
+		(status === "verified-zero" && price.coefficient !== 0n)
 	)
 		return {
 			ok: false,
@@ -57,12 +76,6 @@ export function assessCatalogPrice(
 			ok: false,
 			code: "catalog-price-unavailable",
 			message: "zero price is not verified",
-		};
-	if (unit === "unknown")
-		return {
-			ok: false,
-			code: "catalog-price-unavailable",
-			message: "price unit is unknown",
 		};
 	return { ok: true, price };
 }

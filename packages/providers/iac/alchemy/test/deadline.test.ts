@@ -612,6 +612,7 @@ describe("bounded Alchemy execution deadlines", () => {
 			const f = fixture(dir, 5_000);
 			await f.provider.preview(program);
 			const expected = {
+				kind: "priced" as const,
 				targetId: "t",
 				inventoryHash: `sha256:${"c".repeat(64)}`,
 				modelHash: `sha256:${"d".repeat(64)}`,
@@ -822,6 +823,7 @@ describe("bounded Alchemy execution deadlines", () => {
 			await preview;
 			const applyInput = { ...program };
 			const expected = {
+				kind: "priced" as const,
 				targetId: "t",
 				inventoryHash: `sha256:${"c".repeat(64)}`,
 				modelHash: `sha256:${"d".repeat(64)}`,

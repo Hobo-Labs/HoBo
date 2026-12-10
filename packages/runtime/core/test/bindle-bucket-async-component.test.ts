@@ -8,6 +8,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
+
 const execute = promisify(execFile);
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const witRoot = join(root, "..", "wit");
@@ -69,6 +73,7 @@ await writeFiles(result.files, { baseDir: ${JSON.stringify(output)} });`,
 import { createHash } from 'node:crypto';
 import { createBindleBucketScope, instantiateBindleBucketAsync } from ${JSON.stringify(host)};
 import { instantiate } from ${JSON.stringify(module)};
+
 const values = new Map(); let deletes = 0;
 const port = {
  async get(key) { await new Promise((r) => setTimeout(r, 5)); return { status: 'ok', value: values.get(key) }; },
@@ -89,7 +94,13 @@ console.log('async-bucket-component-ok');`,
 		);
 		const { stdout } = await execute(
 			process.execPath,
-			["--experimental-wasm-stack-switching", "--import", "tsx", driver],
+			[
+				"--experimental-wasm-stack-switching",
+				"--experimental-transform-types",
+				"--import",
+				TS_SOURCE_LOADER,
+				driver,
+			],
 			{ cwd: root, timeout: 60_000, maxBuffer: 2_000_000 },
 		);
 		expect(stdout).toContain("async-bucket-component-ok");

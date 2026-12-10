@@ -7,28 +7,28 @@ package data_models
 }
 
 #Agent37FakeInstance: {
-	id:                   string & !=""
-	name?:                string | null
-	template:             string & !=""
-	type:                 "default" | "vm" | "performance"
-	region:               "us" | "eu" | "ap-south"
-	resources:            #Agent37FakeResources
-	status:               "provisioning" | "running" | "stopping" | "stopped" | "starting" | "restarting" | "updating" | "sleeping" | "waking" | "failed" | "deleting"
-	metadata?:            {[string]: string}
+	id:        string & !=""
+	name?:     string | null
+	template:  string & !=""
+	type:      "default" | "vm" | "performance"
+	region:    "us" | "eu" | "ap-south"
+	resources: #Agent37FakeResources
+	status:    "provisioning" | "running" | "stopping" | "stopped" | "starting" | "restarting" | "updating" | "sleeping" | "waking" | "failed" | "deleting"
+	metadata?: {[string]: string}
 	auto_sleep:           bool
 	idle_timeout_seconds: uint32 & >=300 & <=86400
-	public_ports:         [...uint32 & >=1 & <=65535]
-	network:              "allow-all" | "deny-all" | {allow: [...string]}
-	mount_path?:          string | null
-	created_at:           string & !=""
-	updated_at:           string & !=""
+	public_ports: [...uint32 & >=1 & <=65535]
+	network: "allow-all" | "deny-all" | {allow: [...string]}
+	mount_path?: string | null
+	created_at:  string & !=""
+	updated_at:  string & !=""
 }
 
 #Agent37FakeExecRequest: {
-	command:     string & !=""
-	user:        "root"
-	background:  bool
-	name?:       string & !=""
+	command:    string & !=""
+	user:       "root"
+	background: bool
+	name?:      string & !=""
 }
 
 #Agent37FakeExecResult: {

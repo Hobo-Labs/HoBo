@@ -123,6 +123,17 @@ describe("release OCI app staging", () => {
 		});
 	});
 
+	it("bundles every wrapper entrypoint", () => {
+		for (const [imageId, spec] of Object.entries(RELEASE_OCI_STAGE_SPECS)) {
+			if (!("bundle" in spec) || !spec.bundle || !("wrappers" in spec))
+				continue;
+			for (const wrapper of spec.wrappers ?? [])
+				expect(spec.bundle.entries, `${imageId} ${wrapper.name}`).toContain(
+					wrapper.entrypoint,
+				);
+		}
+	});
+
 	it.each([
 		["hobo-codegen", ["dist/cli.js"], ["@bufbuild/protoc-gen-es"]],
 		["hobo-ci-serve", ["dist/main.js"], undefined],
@@ -716,6 +727,13 @@ describe("release OCI app staging", () => {
 			"@hobo/cd-source-adapters",
 			"@hobo/runtime-componentize",
 			"@hobo/patterns",
+			"@hobo/camps",
+			"@hobo/yards",
+			"@hobo/data-object-r2",
+			"@hobo/cloud-aws",
+			"@hobo/cloud-cloudflare",
+			"@hobo/yard-aws",
+			"@hobo/yard-cloudflare",
 			"@hobo/commands",
 		]);
 	});
@@ -810,9 +828,14 @@ describe("bundled app compile cache", () => {
 	});
 
 	it("is enabled in every image that ships a bundled app", () => {
+		expect(
+			readFileSync(
+				join(root, "deploy", "release", "images", "hobo-mcp", "Dockerfile"),
+				"utf8",
+			),
+		).toMatch(/^FROM \$\{HOBO_CLI_CANDIDATE\}$/m);
 		for (const image of [
 			"hobo-cli",
-			"hobo-mcp",
 			"hobo-codegen",
 			"hobo-ci-serve",
 			"hobo-fleet-authority",
