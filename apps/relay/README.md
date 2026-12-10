@@ -235,6 +235,9 @@ reports the deployment READY.
 
 The relay is realized with `--build prebuilt`: HoBo
 is the only builder, and the Vercel project is never connected to Git.
+The deployment command resolves the pinned CLI from `tools/vercel-cli` in a full
+workspace install. `HOBO_VERCEL_CLI` can select an executable explicitly. Outside
+the workspace, the command can use `vercel` on `PATH`.
 
 - **Preview stages.** The preview node builds this checkout once, at the
   Freight's commit and nowhere else, with production's settings (`vercel

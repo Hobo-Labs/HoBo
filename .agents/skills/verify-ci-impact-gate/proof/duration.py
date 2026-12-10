@@ -1,3 +1,4 @@
+from pathlib import Path
 from z3 import And, Bools, If, Int, Ints, Not, Or, Solver, Sum, sat, unsat
 
 
@@ -76,6 +77,44 @@ check("Four workers cannot complete the recorded formal skill workload within 16
 check("The recorded formal skill workload admits a 161-second four-worker schedule",
       assigned + [load <= 161 for load in loads], sat)
 
+formal_attempt_5 = {
+    "verify-bindles-runtime-inference": 43,
+    "verify-broker-budget-authority": 140,
+    "verify-broker-quote-admission": 18,
+    "verify-broker-request-estimate": 36,
+    "verify-build-epoch": 23,
+    "verify-cd-fanout": 33,
+    "verify-ci-impact-gate": 92,
+    "verify-ci-pool-routing": 256,
+    "verify-hobo-budget-fallback": 68,
+    "verify-hobo-embedded-camp-binding": 23,
+    "verify-hobo-local-work-binding": 122,
+    "verify-hosting-evidence-time": 40,
+    "verify-promotion-verification": 104,
+    "verify-workflow-replay": 118,
+    "verify-yard-local-hosting": 185,
+}
+repo = Path(__file__).resolve().parents[4]
+priority_file = repo / "scripts/checks/formal-skill-seconds.tsv"
+priority = {name: int(seconds) for name, seconds in
+            (row.split() for row in priority_file.read_text().splitlines())}
+replay_loads = [0] * len(workers)
+for name in sorted(formal_attempt_5, key=lambda name: (-priority.get(name, 0), name)):
+    first_free = replay_loads.index(min(replay_loads))
+    replay_loads[first_free] += formal_attempt_5[name]
+if max(replay_loads) > 331:
+    raise AssertionError(f"Recorded four-worker dispatch exceeded 331 seconds: {replay_loads}")
+
+formal_jobs = sorted(formal_attempt_5.values(), reverse=True)
+formal_assignment = [Int(f"broad_formal_{i}") for i in range(len(formal_jobs))]
+formal_loads = [Sum([If(choice == worker, duration, 0)
+                     for choice, duration in zip(formal_assignment, formal_jobs)]) for worker in workers]
+formal_valid = [And(choice >= 0, choice < len(workers)) for choice in formal_assignment]
+check("No assignment can fit the recorded broad formal workload into 325 seconds on four workers",
+      formal_valid + [load <= 325 for load in formal_loads], unsat)
+check("The recorded broad formal workload admits a 326-second four-worker schedule",
+      formal_valid + [load <= 326 for load in formal_loads], sat)
+
 shards_from_run_48122026310 = [542, 504, 483, 823, 699, 727, 542, 453]
 placements = [Int(f"workspace_worker_{i}") for i in range(len(shards_from_run_48122026310))]
 placed = [And(0 <= worker, worker < len(workers)) for worker in placements]
@@ -85,6 +124,35 @@ check("Four workers cannot finish the recorded workspace shards in 1275 seconds"
       placed + [load <= 1275 for load in workspace_loads], unsat)
 check("The recorded workspace shards admit a 1276-second four-worker schedule",
       placed + [load <= 1276 for load in workspace_loads], sat)
+
+setup_seconds_run_48163395449_attempt_4 = 76
+serial_lane_seconds_run_48163395449_attempt_4 = [450, 445, 137, 293, 221]
+serial_completion = Int("recorded_serial_completion")
+check("Packing the observed broad PR work into buckets on paper cannot shorten its serial runner",
+      [serial_completion >= setup_seconds_run_48163395449_attempt_4 + Sum(serial_lane_seconds_run_48163395449_attempt_4),
+       serial_completion <= 300], unsat)
+check("With observed setup the longest workspace shard exceeds five minutes even on its own runner",
+      [serial_completion >= setup_seconds_run_48163395449_attempt_4 + 399,
+       serial_completion <= 300], unsat)
+
+retained, setup_removed, new_lookup, new_load, pull = Ints(
+    "retained setup_removed new_lookup new_load pull"
+)
+worker_inputs = [seconds >= 0 for seconds in (retained, setup_removed, new_lookup, new_load, pull)]
+native = retained + setup_removed
+published = retained + new_lookup + new_load + pull
+check("Published worker reuse saves time exactly when its lookup, transfer and load cost less than the native build",
+      worker_inputs + [(published < native) != (new_lookup + new_load + pull < setup_removed)], unsat)
+
+archive_bytes, range_bytes, offset = Ints("archive_bytes range_bytes archive_offset")
+range_partition = [archive_bytes > 0, 8 * (range_bytes - 1) < archive_bytes,
+                   archive_bytes <= 8 * range_bytes, 0 <= offset, offset < archive_bytes]
+range_membership = [If(And(i * range_bytes <= offset, offset < (i + 1) * range_bytes), 1, 0)
+                    for i in range(8)]
+check("Every pinned package byte belongs to exactly one bounded request",
+      range_partition + [Sum(range_membership) != 1], unsat)
+check("Omitting the last nonempty request loses bytes from the pinned AWS package",
+      range_partition + [archive_bytes == 220565636, Sum(range_membership[:7]) == 0], sat)
 
 shards_from_run_48349349963 = [294, 333, 290, 488, 477, 479, 345, 298]
 latest_placements = [Int(f"latest_workspace_worker_{i}")
@@ -147,6 +215,20 @@ release_after = host_setup + image_work
 check("A single release-shard setup saves exactly the repeated host setup work",
       release_inputs + [release_before - release_after != (image_count - 1) * host_setup], unsat)
 
+sdk_shard, cli_shard, mcp_shard, oci_shards = Ints("sdk_shard cli_shard mcp_shard oci_shards")
+assignment_bounds = [oci_shards >= 1] + [And(0 <= shard, shard < oci_shards)
+                    for shard in (sdk_shard, cli_shard, mcp_shard)]
+sdk_builds = 1 + If(cli_shard == sdk_shard, 0, 1) + If(
+    Or(mcp_shard == sdk_shard, mcp_shard == cli_shard), 0, 1)
+cli_builds = 1 + If(mcp_shard == cli_shard, 0, 1)
+check("The release candidate chain needs at least one SDK and one CLI build",
+      assignment_bounds + [sdk_builds + cli_builds < 2], unsat)
+check("Sharing the release shard attains the minimum number of candidate builds",
+      assignment_bounds + [sdk_shard == cli_shard, cli_shard == mcp_shard,
+                           sdk_builds + cli_builds != 2], unsat)
+check("Splitting the SDK from its CLI consumer causes a redundant SDK build",
+      assignment_bounds + [sdk_shard != cli_shard, sdk_builds > 1], sat)
+
 report_durations = Ints("report_a report_b report_c report_d report_e")
 request_bounds = [duration >= 0 for duration in report_durations]
 report_wall = Int("report_wall")
@@ -158,6 +240,79 @@ check("No schedule finishes the required reports before its longest request",
       critical_path + [report_wall < simultaneous_wall], unsat)
 check("Starting all five reports together cannot exceed serial time without added contention",
       request_bounds + [simultaneous_wall > Sum(report_durations)], unsat)
+
+identity, verify, route_report, report = Ints("identity verify route_report report")
+inputs = [identity >= 0, verify >= 0, route_report >= 0, report >= 0]
+finish = Int("finish")
+fork_join = identity + verify
+earliest = If(fork_join > route_report, fork_join, route_report) + report
+schedule = inputs + [finish >= fork_join + report, finish >= route_report + report]
+check("No legal schedule publishes before both validation and reporter routing finish",
+      schedule + [finish < earliest], unsat)
+check("Starting validation and reporter routing together attains the critical-path bound",
+      inputs + [Not(And(earliest >= fork_join + report, earliest >= route_report + report))], unsat)
+check("Serial reporter routing loses exactly the overlap available with validation",
+      inputs + [fork_join + route_report + report - earliest !=
+                If(fork_join < route_report, fork_join, route_report)], unsat)
+
+runner_setup, unchanged_validation = Ints("runner_setup unchanged_validation")
+fast_path = [runner_setup >= 69, unchanged_validation >= 0,
+             identity == runner_setup, verify == unchanged_validation, finish <= 60]
+check("The measured hosted setup alone makes a one-minute workflow infeasible",
+      schedule + fast_path, unsat)
+
+same_tree, local_archive, remote_reader = Ints("same_tree local_archive remote_reader")
+branch_inputs = [And(0 <= flag, flag <= 1)
+                 for flag in (same_tree, local_archive, remote_reader)]
+scoped_install = same_tree == 1
+single_compiler = And(scoped_install, local_archive == 0, remote_reader == 0)
+check("A changed or unresolved tree cannot use scoped dependency installation",
+      branch_inputs + [same_tree == 0, scoped_install], unsat)
+check("The cold plugin build cannot bypass either available Turbo cache tier",
+      branch_inputs + [single_compiler, local_archive + remote_reader > 0], unsat)
+check("An identical tree with neither cache tier can compile the plugin directly",
+      branch_inputs + [same_tree == 1, local_archive == 0, remote_reader == 0,
+                       Not(single_compiler)], unsat)
+
+cold_install, runner_and_fabric, plugin_compile, generated_check, bundle, toolchain, plugin_check, action_lock = Ints(
+    "cold_install runner_and_fabric plugin_compile generated_check bundle toolchain plugin_check action_lock"
+)
+cold_inputs = [duration >= 0 for duration in (cold_install, runner_and_fabric,
+               plugin_compile, generated_check, bundle, toolchain, plugin_check, action_lock, report)]
+plugin_build = plugin_compile + generated_check + bundle
+plugin_ready = If(plugin_build > toolchain, plugin_build, toolchain)
+cold_plugin = plugin_ready + plugin_check
+cold_validation = If(runner_and_fabric > cold_plugin, runner_and_fabric, cold_plugin)
+cold_finish = cold_install + If(cold_validation >= action_lock,
+                                cold_validation, action_lock) + report
+check("The longest required lane bounds the cold path following dependency installation",
+      cold_inputs + [finish >= cold_install + cold_validation + report,
+                     finish >= cold_install + action_lock + report,
+                     finish < cold_finish], unsat)
+check("Parallel version-tool preparation saves the overlap with plugin build",
+      cold_inputs + [plugin_build + toolchain - plugin_ready !=
+                     If(plugin_build < toolchain, plugin_build, toolchain)], unsat)
+check("Cold validation waits for both the contract and plugin branches",
+      cold_inputs + [Or(cold_validation < runner_and_fabric,
+                        cold_validation < cold_plugin)], unsat)
+bundle_start, bundle_end = Ints("bundle_start bundle_end")
+check("The bundle cannot complete before checked-in outputs are verified",
+      cold_inputs + [bundle_start >= plugin_compile + generated_check,
+                     bundle_end >= bundle_start + bundle,
+                     bundle_end < plugin_build], unsat)
+
+image_build = Int("image_build")
+check("A cold production path with the measured 168-second SDK build cannot meet 60 seconds",
+      [image_build >= 168, finish >= image_build, finish <= 60], unsat)
+
+fleet = Ints("authority_image witness_image relay_image")
+fleet_longest = If(fleet[0] > fleet[1], fleet[0], fleet[1])
+fleet_longest = If(fleet_longest > fleet[2], fleet_longest, fleet[2])
+fleet_bounds = [seconds >= 0 for seconds in fleet]
+check("With three independent runners the Fleet stage attains its longest-image bound",
+      fleet_bounds + [Not(And(*[fleet_longest >= seconds for seconds in fleet]))], unsat)
+check("The Fleet stage cannot finish sooner without shortening an image build",
+      fleet_bounds + [finish >= seconds for seconds in fleet] + [finish < fleet_longest], unsat)
 
 pages_rollout = Ints("candidate_rollout stable_rollout")
 pages_qualification = Ints("candidate_qualification stable_qualification")
