@@ -1,20 +1,20 @@
 /* oxlint-disable anti-slop/no-unknown-returns */
 import { randomUUID } from "node:crypto";
 import type { DurableObjectStorage } from "@alchemy.run/rivet";
-import { bindStartedWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
 import {
-	compileBindleKvGrants,
 	type BindleResourceGraph,
+	compileBindleKvGrants,
 } from "@hobo/runtime-core/bindle-kv-grants";
 import {
-	createBindleKvScope,
 	type AsyncKvWitHost,
 	type BindleKvClaim,
+	createBindleKvScope,
 } from "@hobo/runtime-core/bindle-kv-host";
 import {
-	instantiateBindleAsync,
 	type BindleAsyncImports,
+	instantiateBindleAsync,
 } from "@hobo/runtime-core/bindle-storage-component";
+import { bindStartedWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
 import { compileBindleWebSocketGrant } from "@hobo/runtime-core/bindle-websocket-grants";
 import {
 	assertWebSocketCallbackLimits,

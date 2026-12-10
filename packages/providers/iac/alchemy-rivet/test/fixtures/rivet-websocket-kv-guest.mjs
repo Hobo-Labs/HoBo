@@ -1,5 +1,5 @@
-import { broadcast, send, subscribe } from "hobo:websocket/sockets@0.1.0";
 import { get, set } from "hobo:keyvalue/store@0.1.0";
+import { broadcast, send, subscribe } from "hobo:websocket/sockets@0.1.0";
 
 export const handler = {
 	async onOpen(peer) {

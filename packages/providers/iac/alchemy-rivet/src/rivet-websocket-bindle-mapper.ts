@@ -5,14 +5,14 @@ import { types } from "node:util";
 import type { DurableObject } from "@alchemy.run/rivet";
 import {
 	AlchemyIacError,
-	captureAlchemySourceFence,
-	registerAlchemySource,
-	verifyAlchemySourceFence,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	type BindleForAlchemy,
+	captureAlchemySourceFence,
+	registerAlchemySource,
+	verifyAlchemySourceFence,
 } from "@hobo/iac-alchemy";
 import { isResource, type ResourceLike } from "alchemy/Resource";
 import type { Stack } from "alchemy/Stack";

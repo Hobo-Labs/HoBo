@@ -1,4 +1,5 @@
 import {
+	chmodSync,
 	cpSync,
 	existsSync,
 	lstatSync,
@@ -660,7 +661,23 @@ export function stagePluginClosure(
 		packageRoots.set(name, installed);
 	}
 	rmSync(pluginDir, { recursive: true, force: true });
-	return copyDependencyClosure(packageRoots, pluginDir);
+	const count = copyDependencyClosure(packageRoots, pluginDir);
+	makePluginReadable(pluginDir);
+	return count;
+}
+
+export function makePluginReadable(path: string): void {
+	const entry = lstatSync(path);
+	if (entry.isSymbolicLink()) return;
+	if (entry.isDirectory()) {
+		chmodSync(path, (entry.mode & 0o777) | 0o055);
+		for (const name of readdirSync(path)) makePluginReadable(join(path, name));
+	} else if (entry.isFile()) {
+		chmodSync(
+			path,
+			(entry.mode & 0o777) | 0o044 | (entry.mode & 0o111 ? 0o011 : 0),
+		);
+	}
 }
 
 interface ParsedBundleArgs {

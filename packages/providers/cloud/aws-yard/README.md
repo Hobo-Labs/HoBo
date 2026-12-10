@@ -1,5 +1,7 @@
 # @hobo/yard-aws
 
+The SDK release stages this package as `@hobo-labs/yard-aws`. Examples use workspace imports; external consumers use the public name after a release is published.
+
 Configure AWS as a HoBo deployment target. Import `Yard`, supply its HTTP entrypoint and source verification settings, and register the returned object in your Station. The Yard holds the provider's Alchemy Layer and resource mappings. Its `Catalog` export projects the adapter’s inventory for coverage reports.
 
 [Configured AWS Yard](../../../../examples/try-site/checkout/aws-yard.ts)
@@ -300,7 +302,41 @@ The application must declare both topics and its permitted operations. The host
 verifies each subscription request, including its consumer group and dead-letter
 destination. All bus members use one table, and the HTTP source refuses members whose
 environment names different tables; pricing covers that table once.
-The bounded subscription model assumes the host's verification faithfully
+For an asynchronous Wasm component, use
+`awsHttpBindings(context).topicWit("events")` as its messaging host. Each host
+is scoped to the request and the application's declared members of the selected
+bus; calls for undeclared topics are denied. It checks the same publish and
+subscription grants as `topic(...)`, including subscription details before
+dispatch and disclosure. Provisioning and instance-wide administration remain
+host responsibilities. The host is revoked when the HTTP request finishes.
+Use `awsHttpBindings(context).topicsWit()` when a single component needs topics
+from multiple buses. It routes each declared topic to its own bus and applies
+that topic's grants; it does not permit subscriptions to use a dead-letter
+topic from a different bus. The combined host shares the application's topic
+lifecycle and is revoked at the end of the request.
+The bounded `AwsTopicComponentRouting` model checks two topics on distinct
+tables, including grant withdrawal, request closure, unknown outcomes, and a
+wrong-table mutation. It abstracts the table mapping and does not prove the
+provider implementation.
+Looking up an unbound name or looking up a host after the request throws. A
+retained host reports limits as unavailable; valid mutation requests return
+unknown, and valid event reads are rejected with `unavailable` after revocation.
+A priced infrastructure apply uses budget admission; an explicitly authorized
+unpriced apply bypasses the budget and records unbounded exposure. Individual
+topic calls are neither routed nor admitted against the budget; the supplied
+pricing scenario must include the expected table and request usage.
+An `unknown` operation outcome can include a committed journal mutation;
+reconcile it with the same operation ID and request before issuing a new ID.
+If an attempted component startup becomes unresolved, the application's shared
+topic lifecycle is fenced. Resolve any possibly running component before
+restarting the application to create a new lifecycle. An `unknown` result from
+an already-revoked scope alone does not fence other scopes.
+The bounded component-routing model checks topic selection, per-topic grants,
+member revalidation, and request closure; it abstracts the implementation and
+the provider's journal.
+The bounded subscription model covers captured consumer groups, subscription
+dead-letter destinations, all four subscriber operations, and authorization at
+dispatch and disclosure. It assumes the host's verification faithfully
 represents its policy; it does not prove provider or application code. The
 bounded shared bus binding model checks that a publisher binds only when its
 table, semantics, grant epochs, bus members and topic set all match. A complete supplied
@@ -351,9 +387,14 @@ configuration are correct.
 
 ### AWS Fargate containers
 
+The bounded `ContainerPorts` model checks the shared abstract acceptance and
+preservation rules for two names and two port numbers. It does not prove the
+mapper implementation or AWS behavior.
+
 The opt-in container mapper creates an Alchemy ECS cluster, task definition,
-and service for a digest-pinned container with one internal TCP endpoint. It
-uses an existing VPC, subnet, security group, and execution role supplied by
+and service for a digest-pinned container with one to sixteen named internal
+TCP endpoints with distinct ports. It uses an existing VPC, subnet, security
+group, and execution role supplied by
 the host. The service has one Fargate task and no public IP.
 
 ```ts
@@ -375,9 +416,9 @@ const mappers = awsFargateContainerMappers({
 });
 ```
 
-Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, multiple
-ports, service discovery, and application bindings are rejected or unsupported;
-the port declaration does not create a reachable endpoint. The host must
+Pass the app and mappers to `mapBindleToAlchemy`. Public endpoints, service
+discovery, and application bindings are rejected or unsupported; the port
+declaration does not create a reachable endpoint. The host must
 provide network access for image pulls and authenticate the existing network
 resources and role. A supplied pricing model must cover all three mapped
 resources and external Fargate, networking, and image retrieval charges.
@@ -391,10 +432,14 @@ reconciliation. It does not demonstrate a running container or network route.
 
 The opt-in static schedule mapper creates an Alchemy `AWS.Scheduler.Schedule`
 for a schedule that depends on exactly one SQS queue. Its cadence is UTC and
-supports wildcard day and weekday fields, and numeric, wildcard or step minute,
-hour and month fields. It rejects other cron
-forms before registering resources. Supply a nonempty, valid Unicode SQS message
-body and an existing Scheduler execution role for each declared schedule.
+supports numeric, wildcard or step minute, hour and month fields. The day of
+month accepts a number, wildcard or wildcard step; the weekday accepts 0–6
+(Sunday–Saturday), SUN–SAT, ascending ranges, wildcard steps or a wildcard.
+Weekday steps start on Sunday. At most one day field may be restricted.
+Impossible dates and other cron forms are rejected before registering resources.
+February 29 is accepted because it occurs in leap years. Supply a nonempty,
+valid Unicode SQS message body and an existing Scheduler execution role for
+each declared schedule.
 Message bodies containing Scheduler's `<aws.scheduler.` substitution prefix are
 rejected so a configured body remains literal.
 The mapper composes with an AWS mapper set whose entries are own data properties
@@ -488,6 +533,10 @@ the expected table storage, reads and writes; individual queue calls do not run
 budget admission or enforce the estimate. This is a DynamoDB queue, with no SQS
 integration or automatic dead-lettering. An AWS HTTP application can declare the queue as
 a dependency and access it with `awsHttpBindings(context).queue("jobs")`.
+For an asynchronous component, `awsHttpBindings(context).queueWit("jobs")`
+provides the request-scoped host for `instantiateBindleQueueAsync` from
+`@hobo/runtime-core/bindle-queue-component`. The host uses the same declared
+permissions and is revoked when the request ends.
 Compose `awsHttpBindleMappers` with `awsDynamoDurableQueueMappers` and configure
 `defineAwsHttpSource` to resolve the mapped table ARN to a queue constructed
 with `createAwsQueueAtomicStore` and `createAtomicDurableQueue`. The source
@@ -584,3 +633,19 @@ Request-scoped S3 bucket hosts can start verified asynchronous components and re
 
 The official AWS simulator test also starts one verified component with both
 the scoped DynamoDB key-value host and S3 bucket host, then checks each resource.
+
+The bounded `AwsCalendarSchedule` model checks date admission and weekday translation, including ranges and steps, with mutation witnesses. It abstracts the mapper and does not establish the behavior of AWS Scheduler.
+
+`withAwsRolloutStrategies` and `awsRolloutStrategyMappers` from
+`@hobo/yard-aws/rollout-strategy` map selected rollout declarations to Alchemy
+`AWS.AppConfig.DeploymentStrategy` resources. The mapper supports a bounded
+linear strategy; the host owns the AppConfig application, configuration,
+environment, alarms and deployment. Start, step, promote and rollback operations
+are unsupported and declarations granting them are rejected. The capability
+report marks this mapping partial. Include the strategy and host-managed
+resources in the supplied pricing model; an absent model requires an explicit
+unpriced policy. Emulator tests cover strategy reconciliation and budget
+admission, while the bounded model checks selection and accounting under its
+stated assumptions.
+The pricing-model lane runs that model and its mutation and witness checks
+through the shared bounded model checker.

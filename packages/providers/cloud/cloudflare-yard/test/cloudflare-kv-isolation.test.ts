@@ -23,6 +23,10 @@ import {
 } from "../src/cloudflare-native-kv.js";
 import { withCloudflareEventualKv } from "../src/cloudflare-runtime.js";
 import {
+	includedBindingCoverage,
+	kvBindingNames,
+} from "./included-binding-coverage.js";
+import {
 	routeFixture,
 	testOperation,
 	testStateOwnership,
@@ -173,6 +177,11 @@ it("keeps same-named KV resources in different Bindles isolated in one real Alch
 				environmentDigest: sourceFence.environmentDigest,
 				sourceRequirements: proxyClaims,
 				verifyEnvironment: () => true,
+				bindingFinancialCoverage: includedBindingCoverage(
+					proxyClaims.map(
+						({ resourceId }) => [resourceId, kvBindingNames] as const,
+					),
+				),
 				verifyPlan: () => true,
 			},
 			financial: {

@@ -1,6 +1,5 @@
 package data_models
 
-
 #HexDigest: =~"^[0-9a-f]{64}$"
 
 #SqliteEngineOptions: {
@@ -8,13 +7,13 @@ package data_models
 }
 
 #SqliteJournalRow: {
-	seq:       int & >=1
-	dataset:   =~"^[a-z][a-z0-9_]{0,62}$"
-	tenant_id: string
-	key:       string & !=""
-	op:        "upsert" | "delete"
+	seq:          int & >=1
+	dataset:      =~"^[a-z][a-z0-9_]{0,62}$"
+	tenant_id:    string
+	key:          string & !=""
+	op:           "upsert" | "delete"
 	record_json?: string
-	tx?: int & >=0 & <seq
+	tx?:          int & >=0 & <seq
 	if op == "upsert" {
 		record_json!: string & !=""
 	}
@@ -42,7 +41,7 @@ package data_models
 	tenant_id?:     string
 	start_position: int & >=0
 	ack_position:   int & >=0
-	ack_position: >=start_position
+	ack_position:   >=start_position
 }
 
 #SqliteDualSideEvidence: {

@@ -1,6 +1,5 @@
 package hobo
 
-
 #DaprDeployMode: "self-hosted" | "kubernetes"
 
 #DaprRuntimeConfig: {
@@ -19,11 +18,11 @@ package hobo
 }
 
 #DaprComponentSpec: {
-	name:     string & !=""
-	type:     string & !=""
-	version:  string & !=""
+	name:    string & !=""
+	type:    string & !=""
+	version: string & !=""
 	metadata: {[string]: string}
-	scopes:   [...string]
+	scopes: [...string]
 }
 
 #DaprComponentYaml: {
@@ -38,6 +37,6 @@ package hobo
 	dapr_cli_available: bool
 	runtime_reachable:  bool
 	fidelity:           "simulated" | "live"
-	notes:              [...string]
-	remediation:        [...string]
+	notes: [...string]
+	remediation: [...string]
 }

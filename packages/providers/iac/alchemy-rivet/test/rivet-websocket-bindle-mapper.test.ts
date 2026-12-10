@@ -14,9 +14,9 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it, vi } from "vitest";
+import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 import { createRivetWebSocketBindleMapper } from "../src/rivet-websocket-bindle-mapper.js";
 import { createRivetWebSocketDurableObject } from "../src/rivet-websocket-durable-object.js";
-import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 
 function objectProviders() {
 	return Layer.effect(
@@ -200,6 +200,7 @@ it("rechecks the binding before an already-created mapping effect runs", async (
 		entrypoint,
 		dependencyDeclarations: {},
 		dependencies: {},
+		bindingDependencies: {},
 	});
 	verifyBinding.mockReturnValue(false);
 	await expect(

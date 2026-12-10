@@ -449,12 +449,12 @@ describe("keeping the sweep inside the shared GITHUB_TOKEN budget", () => {
 	const inWindow = (seconds: number) =>
 		new Date(windowStart + seconds * 1000).toISOString();
 
-	it("lets only the earliest uncancelled run of a window sweep", () => {
+	it("skips a sweep after an earlier run succeeded in the same window", () => {
 		const page = {
 			workflow_runs: [
 				{ id: 30, created_at: inWindow(200), conclusion: null },
 				{ id: 20, created_at: inWindow(100), conclusion: "cancelled" },
-				{ id: 10, created_at: inWindow(10), conclusion: null },
+				{ id: 10, created_at: inWindow(10), conclusion: "success" },
 			],
 		};
 		assert.equal(sweepsThisWindow(page, 10), true);
@@ -464,6 +464,18 @@ describe("keeping the sweep inside the shared GITHUB_TOKEN budget", () => {
 			workflow_runs: page.workflow_runs.filter((run) => run.id !== 10),
 		};
 		assert.equal(sweepsThisWindow(withoutFirst, 30), true);
+	});
+
+	it("sweeps when earlier runs in the window have not succeeded", () => {
+		const page = {
+			workflow_runs: [
+				{ id: 40, created_at: inWindow(200), conclusion: null },
+				{ id: 30, created_at: inWindow(100), conclusion: "failure" },
+				{ id: 20, created_at: inWindow(50), conclusion: "timed_out" },
+				{ id: 10, created_at: inWindow(10), conclusion: null },
+			],
+		};
+		assert.equal(sweepsThisWindow(page, 40), true);
 	});
 
 	it("allows the first eligible run to sweep after an earlier skipped Fabric request", () => {
@@ -586,7 +598,7 @@ describe("keeping the sweep inside the shared GITHUB_TOKEN budget", () => {
 		assert.deepEqual(paths, [
 			"/actions/workflows/merge-queue-reaper.yml/runs?event=workflow_run&per_page=30",
 		]);
-		assert.ok(lines.some((line) => line.includes("already sweeps")));
+		assert.ok(lines.some((line) => line.includes("successful run covered")));
 	});
 
 	it("always sweeps a scheduled or dispatched run, without reading a jobs page for young runs", async () => {

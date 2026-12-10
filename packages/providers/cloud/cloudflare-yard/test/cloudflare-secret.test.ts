@@ -135,6 +135,7 @@ describe("Cloudflare Secrets Store infrastructure mapping", () => {
 			entrypoint: undefined,
 			dependencyDeclarations: {},
 			dependencies: {},
+			bindingDependencies: {},
 		};
 		const previousSome = Array.prototype.some;
 		const previousFind = Array.prototype.find;
