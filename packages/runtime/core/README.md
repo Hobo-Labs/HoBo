@@ -244,6 +244,15 @@ old starts, calls, or executor credentials were fenced. Before replacement the
 host must independently fence and drain old executors and reconcile unresolved
 work, using authenticated noncommit evidence where noncommit is asserted.
 
+`composeDurableMessagingWitHosts` combines explicit topic-to-host routes for
+one component. Each source host must be branded and share the same lifecycle;
+duplicate routes, revoked hosts, and mixed lifecycles are rejected. Requests
+still pass through the selected host's authorization. Revocation of any source
+withholds in-flight results and disables the combined host. Limits are available
+only when all sources report the same bounds. Instance-wide event reads and
+administration are unavailable. The caller supplies the mapping and must bind
+each topic to its verified source.
+
 For JCO components, `instantiateDurableMessagingAsync` links the native
 `hobo:durable-messaging/messaging@0.1.0` asynchronous ABI using JSPI
 suspension. It refuses a runtime lacking `WebAssembly.Suspending` and
