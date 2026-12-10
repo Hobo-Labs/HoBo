@@ -788,9 +788,11 @@ validates the expression's semantics. A provider without cron support returns
 `unsupported`. A timeout or an unverified response after dispatch returns
 `unknown` with the schedule identity, and occupied capacity remains held until
 the provider operation settles. The finite `SchedulerOutcome` model covers
-interval and expression outcomes, including grant withdrawal between the first
-check and dispatch. It assumes the operation timer is available; timer setup and
-timeout failures are covered separately by `MessagingOperationTimer`.
+interval, expression and job outcomes, including grant withdrawal between the first
+check and dispatch and throwing, non-finite, or backwards clock readings before
+or after dispatch. The model abstracts
+the clock, timer, authority and provider; it does not prove their implementations.
+Timer setup and timeout failures are covered separately by `MessagingOperationTimer`.
 
 `createBindleQueueWitHost` in `@hobo/runtime-core/bindle-queue-host` binds the
 named queues used by one application in a captured Bindle graph. Each queue
