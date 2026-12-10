@@ -10,7 +10,11 @@ contains no independent actor implementation or persistent service.
 `createRivetSchedulerMapper` maps a standalone schedule declaration to an
 attested Rivet durable actor. The host binds the scheduler client and reconciles
 uncertain registrations before retrying. Recurring intervals must be at least
-five seconds; explicit start times, jitter and cron are unsupported. Include
+five seconds. Cron expressions use UTC and accept numeric, wildcard, or
+wildcard-step minute, hour, and month fields. A numeric day-of-month (`1`–`31`)
+or weekday (`0`–`6`, Sunday through Saturday) can be used when the other day
+field is `*`; impossible dates are denied. Explicit
+start times, jitter, and other cron expressions are unsupported. Include
 actor execution and storage in the pricing model: individual scheduling calls
 do not perform budget admission.
 
@@ -215,6 +219,11 @@ const topicLog = rivetDurableTopicResource({
   verifySource: (claim) => host.verifyTopicSourceAndExclusivePool(claim),
 });
 ```
+
+Pass the binding returned by the topic factory directly to the resource. TypeScript
+rejects object spreads for both retained logs and buses. At runtime the host checks
+the original registered object and the source fence. The claim sent to Alchemy
+is checked against the generated protobuf fields, and CUE vets its data fixtures.
 
 The actor's captured `semanticDigest` must equal the source fence's
 `environmentDigest`, which appears in the authorized Alchemy plan. Equality

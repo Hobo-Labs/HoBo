@@ -1,6 +1,5 @@
 package hobo
 
-
 #GeminiLaunchRecord: {
 	command: "gemini"
 	args: ["--experimental-acp"]

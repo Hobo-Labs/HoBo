@@ -17,7 +17,7 @@ inputs:
     default: "true"
   tools:
     description: >-
-      The job-scoped mise tools this job runs (betterleaks, python, syft),
+      The job-scoped mise tools this job runs (betterleaks, syft, z3),
       space-separated, or `all`. The core tools are always installed and
       checked; a job-scoped tool the job does not name is neither downloaded
       nor checked, so a fleet image that lags a new pin costs only the jobs

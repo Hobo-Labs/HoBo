@@ -5,8 +5,10 @@ import root from "../../../../vitest.config.ts";
 
 export default mergeConfig(root, {
 	test: {
-		maxWorkers: capVitestWorkers(1),
-		globalSetup: [
+		maxWorkers: capVitestWorkers(
+			process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? 4 : 1,
+		),
+		setupFiles: [
 			fileURLToPath(new URL("./test/alchemy-home.setup.ts", import.meta.url)),
 		],
 		server: { deps: { inline: [/@alchemy\.run\//, /\/alchemy\//] } },

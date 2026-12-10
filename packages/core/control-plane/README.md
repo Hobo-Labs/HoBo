@@ -116,6 +116,19 @@ Cost selectors require a valid, available price. Without hosting budget evidence
 unpriced candidates are not ranked as free and the decision states that its cost
 optimum is unclaimed; this planning result does not reserve a budget. Catalog
 prices use canonical decimal strings of at most 128 characters and compare exactly.
+After eligibility filtering, the planner orders candidates by specificity, then
+priority, then price. With hosting budget evidence it uses expected incremental
+cost after shared entitlements; without it, it uses available catalog prices and
+states that budget was not evaluated. The decision rationale reports this order.
+Budget eligibility during planning does not itself create a reservation.
+Each `match.Decided` event exposes `financialRouting` with the pricing source,
+the ordered ranking criteria, and the IDs of unpriced or unparseable catalog
+candidates. `budgetEvaluation` is `eligibility-checked` for hosting quotes and
+`not-evaluated` for catalog-only routing; `budgetReservation` is `not-created`
+at this stage. `costOptimumClaimed` is false because specificity and priority
+precede price. Admission and durable reservation are separate deployment steps.
+`CatalogRoutingDisclosure` checks a bounded abstraction of that ordering and
+disclosure; it does not prove the TypeScript implementation.
 
 Effectful `deploy()` accepts `config.budgetId` and requires an injected
 `SharedHostingBudgetAuthority` with `persistence: "durable-cas"`. The authority resolves
@@ -286,7 +299,13 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   cache, never a source of truth. Emits `projection.*`.
 - **Registry** (`src/registry/`) — a catalog **projection** over provider
   `capabilityManifest()` publications (Decision D2), plus the `PlannerRegistry`
-  the Planner consults.
+  the Planner consults. Manifest installs append `resource.DefinitionRegistered`
+  and `resource.DefinitionUpdated` beside the provider snapshot in one journal
+  write. An update names the prior definition hash. A change to the
+  port, or removal of an advertised feature or region, requires a new definition
+  alongside the old one. Historical provider registrations replay as before.
+  Provider approval still gates matching, and `match.Decided` records the
+  catalog hash after applying compatible revisions.
 - **Planner** (`src/planner/`) — the pure function
   `plan(bindle, config, registry) → DeploymentPlan` (6 steps): lower manifest IR →
   `ResourceIntent`; collect bind-edge DAG; resolve a Resource Definition per

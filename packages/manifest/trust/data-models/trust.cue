@@ -104,17 +104,17 @@ import (
 	verdict_digest: #Digest
 	// Selectable means every gate passed. A verdict carrying a reason is not
 	// selectable, and an unverified signature is a reason.
-	_selectableIsClean: true & (!selectable | len(reasons) == 0)
+	_selectableIsClean:  true & (!selectable | len(reasons) == 0)
 	_selectableIsSigned: true & (!selectable | signature_outcome == "valid")
 }
 
 #EvidenceFreshness: {
-	state:           #EvidenceFreshnessState
-	fresh:           bool
-	detail:          string & !=""
-	age_ms?:         int
-	expires_at_ms?:  int
-	remaining_ms?:   int & >=0
+	state:          #EvidenceFreshnessState
+	fresh:          bool
+	detail:         string & !=""
+	age_ms?:        int
+	expires_at_ms?: int
+	remaining_ms?:  int & >=0
 	// `fresh` is a projection of the state, not a second opinion about it.
 	_freshIsState: true & (fresh == (state == "fresh"))
 	// Only an absent record has nothing to say about its own age.
@@ -159,7 +159,7 @@ import (
 	ticket_ref?: string & !=""
 	active:      bool
 	unwaived_codes: [...string & !=""]
-	record_digest: #Digest
+	record_digest:     #Digest
 	_expiryAfterGrant: true & (expires_at_ms > granted_at_ms)
 	// An override may not outlive the operator's memory of granting it: 90d.
 	_boundedWindow: true & (expires_at_ms-granted_at_ms <= 7776000000)
@@ -170,8 +170,8 @@ import (
 	// Manual authorization requires an active override that covers every
 	// recorded reason code; it never makes the verdict automatically
 	// selectable.
-	manually_authorized: bool
-	override:            #OperatorOverrideRecord
-	_authorizedIsActive: true & (!manually_authorized | override.active)
+	manually_authorized:  bool
+	override:             #OperatorOverrideRecord
+	_authorizedIsActive:  true & (!manually_authorized | override.active)
 	_authorizedCoversAll: true & (!manually_authorized | len(override.unwaived_codes) == 0)
 }

@@ -26,7 +26,7 @@ export default bindle((b) => {
 });
 ```
 
-Ship **runs `wasp` in `root`** (build / deploy railway / wrangler). Optional SaaS
+Ship **runs `wasp` in `root`** (build / deploy railway / cf). Optional SaaS
 keys (Stripe, S3, SendGrid, …) map to `b.external` / camp connectors —
 `discoverWaspEnv(root)` reads `.env.server.example` per
 [Deploying](https://docs.opensaas.sh/guides/deploying/).
@@ -44,7 +44,7 @@ with **no Authorization** — 72h TTL, claim later). Zero project API keys.
 |---|---|
 | `db` | Neon Claimable (`POST neon.new/api/v1/database`) |
 | Wasp server | **Host chain:** OpenPouch HTTP Instant Lane (one-shot) → **Clawdship** Docker competitor (one-shot) → Cloudflare Temporary Worker + Neon HTTP shim (`/health`, `/db/ping`) |
-| Web client | Cloudflare Temporary Pages (`wrangler deploy --temporary`) |
+| Web client | Cloudflare Temporary Worker static assets (`cf deploy .wasp/out/web-app/build --temporary-account`) |
 
 | Env | Notes |
 |---|---|

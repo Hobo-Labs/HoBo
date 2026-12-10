@@ -237,8 +237,6 @@ export interface CiRelayDeployInput {
 	// The Vercel transport; injected in tests, the global `fetch` otherwise.
 	readonly fetch?: VercelFetch;
 	readonly credentialFetch?: typeof fetch;
-	// The Vercel CLI `--provision` runs; injected in tests. Otherwise the
-	// executable `HOBO_VERCEL_CLI` names, or `vercel` on the PATH.
 	readonly runVercelCli?: VercelCliRunner;
 	readonly runVercelBuild?: VercelBuildRunner;
 	readonly checkoutHead?: (repoRoot: string) => Promise<string>;
@@ -459,13 +457,26 @@ function programFor(
 	};
 }
 
+export function relayVercelExecutable(
+	env: NodeJS.ProcessEnv,
+	root = repositoryRoot(import.meta.dirname),
+): string {
+	if (env.HOBO_VERCEL_CLI) return env.HOBO_VERCEL_CLI;
+	if (root === undefined) return "vercel";
+	const executable = path.join(
+		root,
+		"tools/vercel-cli/node_modules/.bin/vercel",
+	);
+	return existsSync(executable) ? executable : "vercel";
+}
+
 // The Vercel CLI as `--provision` runs it: no shell, the token and the
 // project's coordinates in its environment, its output read, never printed.
 function vercelCliFrom(
+	executable: string,
 	env: NodeJS.ProcessEnv,
 	coordinates: Readonly<Record<string, string>>,
 ): VercelCliRunner {
-	const executable = env.HOBO_VERCEL_CLI || "vercel";
 	return (args) =>
 		new Promise((resolve) => {
 			execFile(
@@ -1112,7 +1123,7 @@ export async function runCiRelayDeploy(
 		const run =
 			input.runVercelBuild ??
 			vercelBuildRunnerFrom(
-				env.HOBO_VERCEL_CLI || "vercel",
+				relayVercelExecutable(env),
 				vercelBuildEnvironment(env, {
 					VERCEL_TOKEN: token,
 					VERCEL_PROJECT_ID: read.id,
@@ -1179,7 +1190,7 @@ export async function runCiRelayDeploy(
 									target: buildTarget,
 									run:
 										input.runVercelCli ??
-										vercelCliFrom(env, {
+										vercelCliFrom(relayVercelExecutable(env), env, {
 											VERCEL_TOKEN: token,
 											VERCEL_ORG_ID: team,
 											VERCEL_PROJECT_ID: project,

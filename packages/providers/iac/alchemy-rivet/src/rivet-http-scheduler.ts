@@ -150,8 +150,13 @@ export function createRivetHttpSchedulerApplication(
 			"a distinct scheduler actor and application are required",
 		);
 	const send = Object.getOwnPropertyDescriptor(transport, "every");
+	const sendCron = Object.getOwnPropertyDescriptor(transport, "cron");
 	if (
 		!send ||
+		!sendCron ||
+		!Object.hasOwn(sendCron, "value") ||
+		typeof sendCron.value !== "function" ||
+		types.isProxy(sendCron.value) ||
 		!Object.hasOwn(send, "value") ||
 		typeof send.value !== "function" ||
 		types.isProxy(send.value)
@@ -162,7 +167,11 @@ export function createRivetHttpSchedulerApplication(
 		);
 	const matchesTransport = () => {
 		const current = Object.getOwnPropertyDescriptor(transport, "every");
+		const currentCron = Object.getOwnPropertyDescriptor(transport, "cron");
 		return (
+			currentCron !== undefined &&
+			Object.hasOwn(currentCron, "value") &&
+			currentCron.value === sendCron.value &&
 			current !== undefined &&
 			Object.hasOwn(current, "value") &&
 			current.value === send.value

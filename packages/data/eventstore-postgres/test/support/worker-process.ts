@@ -1,9 +1,14 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { isJsonObject, isJsonString, parseJsonText } from "../../src/json.js";
 import { POSTGRES_URL } from "./live.js";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageDir = join(here, "..", "..");
@@ -30,7 +35,15 @@ export function startStoreProcess(
 ): StoreProcess {
 	const child: ChildProcessWithoutNullStreams = spawn(
 		process.execPath,
-		["--import", "tsx", workerPath, POSTGRES_URL, schema, startIso],
+		[
+			"--experimental-transform-types",
+			"--import",
+			TS_SOURCE_LOADER,
+			workerPath,
+			POSTGRES_URL,
+			schema,
+			startIso,
+		],
 		{ cwd: packageDir, stdio: ["pipe", "pipe", "pipe"] },
 	);
 	let nextId = 0;
