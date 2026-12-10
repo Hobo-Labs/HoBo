@@ -30,6 +30,7 @@ models=(
   packages/providers/iac/alchemy/model/check-binding-financial-recheck.mts
   packages/providers/iac/alchemy/model/check-external-check-capacity.mts
   packages/providers/iac/alchemy/model/check-external-admission.mts
+  packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts
   scripts/checks/durable-topic-model.ts
   packages/runtime/core/model/check-topic-policy.mts
   packages/runtime/core/model/check-scheduler-outcome.mts
