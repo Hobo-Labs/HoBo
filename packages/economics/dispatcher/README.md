@@ -329,13 +329,12 @@ ledger's conservative rounding. These checks reject impossible restoration
 amounts; callers must still trust or reconstruct the history proving that the
 recorded quantities were actually deducted.
 
-Ledger sequence values must be nonnegative safe integers. A mutation that would
-exceed `Number.MAX_SAFE_INTEGER` throws before changing the ledger; expiry
-checks space for its time advance and every release before changing either.
-Existing idempotent replays and no-op expiry remain available. Exhaustion also
-stops settlement, so operators must migrate and reconcile the ledger to a wider
-sequence format before continuing; resetting the counter would invalidate its
-fencing guarantee.
+Ledger revisions are unsigned 64-bit integers. Snapshots and events use JSON
+numbers through `Number.MAX_SAFE_INTEGER` and canonical decimal strings above
+it, so existing snapshots and decision hashes retain their representation.
+Mutations that would exceed `18446744073709551615` throw before changing the
+ledger. Expiry checks space for its time advance and all releases together.
+Idempotent replays and no-op expiry still work at exhaustion.
 
 `freeHeadroom`, when present, is the aggregate cap; `credits` are its grant
 breakdown, not additional copies of the allowance. Without an aggregate the

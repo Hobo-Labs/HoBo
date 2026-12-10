@@ -347,6 +347,7 @@ export {
 	type ResourceDefinition,
 	registerProviderFact,
 	registryCatalogProjection,
+	resourceDefinitionRevisionFacts,
 } from "./registry/catalog.js";
 export {
 	profileCatalogHash,

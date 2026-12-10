@@ -2,7 +2,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { createGitWorkspace } from "../../src/git-workspace.js";
+import {
+	createGitWorkspace,
+	gitRepositoryEnvironment,
+} from "../../src/git-workspace.js";
 
 const IDENTITY = {
 	GIT_AUTHOR_NAME: "test",
@@ -23,7 +26,7 @@ export function createRepositories() {
 	const git = (cwd: string, ...args: string[]) =>
 		execFileSync("git", args, {
 			cwd,
-			env: { ...process.env, ...IDENTITY },
+			env: { ...gitRepositoryEnvironment(), ...IDENTITY },
 			encoding: "utf8",
 		}).trim();
 	const remote = join(root, "remote.git");

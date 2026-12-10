@@ -9,8 +9,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asList, asObject, asText } from "../ci/attestation.mts";
+import fc from "fast-check";
 import { relayRunsOn } from "../checks/lint-actions.ts";
+import { asList, asObject, asText } from "../ci/attestation.mts";
 import { type Lane, loadLanes, plan } from "../ci/ci-lanes.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
@@ -119,6 +120,7 @@ function scope(
 
 function scopeOutput(cwd: string, base: string) {
 	const list = join(cwd, ".selected");
+	writeFileSync(list, "stale.test.ts\n");
 	const run = spawnSync("bash", [SCOPE_SCRIPT], {
 		cwd,
 		encoding: "utf8",
@@ -126,7 +128,8 @@ function scopeOutput(cwd: string, base: string) {
 			...process.env,
 			EVENT_NAME: "pull_request",
 			CI_BASE: base,
-			SCRIPTS_TESTS_LIST: list,
+			SCRIPTS_TESTS_LIST: "",
+			SCRIPTS_TESTS_PLAN: list,
 		},
 	});
 	let selected: string[] | undefined;
@@ -186,13 +189,14 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.equal(lane.turbo, true);
 		assert.equal(lane.timeout_minutes, 40);
 		assert.equal(lane.needs.install, true);
-		assert.equal(lane.needs.python, true);
+		assert.equal("python" in lane.needs, false);
+		assert.doesNotMatch(laneScript, /python/u);
 		assert.deepEqual(lane.jobs, ["scripts-tests"]);
 		assert.ok(!("scripts-tests" in (jobs ?? {})));
 		assert.ok(!("scripts-tests-build" in (jobs ?? {})));
 		assert.ok(
 			laneScript.includes(
-				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL"',
+				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --promotion --shard="$SHARD/$SHARD_TOTAL"',
 			),
 		);
 		assert.ok(
@@ -209,7 +213,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		);
 	});
 
-	it("gives the lane's bucket the pinned Python and the routed runner", () => {
+	it("gives the lane's bucket the routed runner and no Python", () => {
 		const result = plan({
 			lanes: [lane],
 			event: "pull_request",
@@ -222,8 +226,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		});
 		assert.ok(result.buckets.length > 0);
 		for (const bucket of result.buckets) {
-			assert.equal(bucket.python, true);
-			assert.match(bucket.tools, /\bpython\b/u);
+			assert.doesNotMatch(bucket.tools, /\bpython\b/u);
 			assert.equal(bucket.install, true);
 			assert.deepEqual(bucket.relay, { os: "linux" });
 		}
@@ -245,45 +248,6 @@ describe("the scripts lane is a pull-request gate", () => {
 			names.indexOf("Test from a detached HEAD, as the merge queue does") <
 				names.indexOf("Run lanes"),
 		);
-	});
-
-	it("adds the selected Python binary to the scripts test PATH", () => {
-		const python = laneScript.slice(laneScript.indexOf("if command -v mise"));
-		const dir = mkdtempSync(join(tmpdir(), "hobo-scripts-python-"));
-		const tools = join(dir, "tools");
-		const pythonDir = join(dir, "python");
-		try {
-			mkdirSync(tools);
-			mkdirSync(pythonDir);
-			writeFileSync(join(pythonDir, "python3"), "#!/bin/sh\nexit 0\n", {
-				mode: 0o755,
-			});
-			writeFileSync(
-				join(tools, "mise"),
-				'#!/bin/sh\nprintf "%s\\n" "$TEST_PYTHON"\n',
-				{ mode: 0o755 },
-			);
-			writeFileSync(join(tools, "pnpm"), "#!/bin/sh\ncommand -v python3\n", {
-				mode: 0o755,
-			});
-			const run = (pythonPath: string) =>
-				spawnSync("bash", ["-e", "-c", python], {
-					encoding: "utf8",
-					env: {
-						...process.env,
-						PATH: `${tools}:${process.env.PATH}`,
-						TEST_PYTHON: pythonPath,
-						SHARD: "0",
-						SHARD_TOTAL: "4",
-					},
-				});
-			const result = run(join(pythonDir, "python3"));
-			assert.equal(result.status, 0, result.stderr);
-			assert.equal(result.stdout.trim(), join(pythonDir, "python3"));
-			assert.notEqual(run(join(pythonDir, "missing")).status, 0);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
 	});
 
 	it("runs all scripts test files once across the required shards", () => {
@@ -527,6 +491,8 @@ describe("the scripts lane is a pull-request gate", () => {
 	});
 
 	it("hands the selected list to the build filters and the test run", () => {
+		assert.match(laneScript, /if \[ -s "\$SELECTED_LIST" \]; then/u);
+		assert.match(laneScript, /SELECTED_LIST="\$\{SCRIPTS_TESTS_PLAN:-\}"/u);
 		assert.ok(
 			laneScript.includes(
 				'SCRIPTS_TESTS_LIST="$SELECTED_LIST" bash "$(dirname "${BASH_SOURCE[0]}")/scripts-tests.scope.sh"',
@@ -534,15 +500,123 @@ describe("the scripts lane is a pull-request gate", () => {
 		);
 		assert.ok(
 			laneScript.includes(
-				'scripts/ci/scripts-test-imports.mts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
+				'scripts/ci/scripts-test-imports.mts --promotion --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
 			),
 		);
 		assert.ok(
 			laneScript.includes(
-				'pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
+				'pnpm run test:scripts --promotion --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"',
 			),
 		);
 		assert.match(scopeScript, /diff --name-only --no-renames "\$BASE" HEAD/u);
+		assert.match(
+			scopeScript,
+			/SCRIPTS_TESTS_LIST:-\$\{SCRIPTS_TESTS_PLAN:-\}/u,
+		);
+	});
+
+	it("keeps the bytecode cache local to a shard and honors coverage and cache settings", () => {
+		const { root } = repository([]);
+		try {
+			const bin = join(root, "bin");
+			const scratch = join(root, "scratch");
+			const selected = join(root, "selected.txt");
+			mkdirSync(bin);
+			mkdirSync(scratch);
+			writeFileSync(selected, "scripts/test/fixture.test.ts\n");
+			writeFileSync(join(bin, "node"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+			writeFileSync(
+				join(bin, "mise"),
+				'#!/bin/sh\nprintf "%s/node\\n" "${0%/*}"\n',
+				{ mode: 0o755 },
+			);
+			writeFileSync(
+				join(bin, "pnpm"),
+				'#!/bin/sh\nprintf "%s\\n" "${NODE_COMPILE_CACHE:-}"\nexit "${TEST_EXIT:-0}"\n',
+				{ mode: 0o755 },
+			);
+			fc.assert(
+				fc.property(
+					fc.boolean(),
+					fc.boolean(),
+					fc.boolean(),
+					fc.constantFrom(0, 1, 42),
+					(covering, custom, runner, exit) => {
+						const cache = custom ? join(root, "custom cache") : "";
+						const runnerTemp = runner ? join(root, "runner") : "";
+						const result = spawnSync("bash", [LANE_SCRIPT], {
+							cwd: root,
+							encoding: "utf8",
+							timeout: 3_000,
+							env: {
+								...process.env,
+								PATH: `${bin}:${process.env.PATH ?? ""}`,
+								LANE_TMP: scratch,
+								RUNNER_TEMP: runnerTemp,
+								LANE_SHARD: "0",
+								LANE_SHARDS: "1",
+								SCRIPTS_TESTS_PLAN: selected,
+								NODE_V8_COVERAGE: covering ? join(root, "coverage") : "",
+								NODE_COMPILE_CACHE: cache,
+								TEST_EXIT: String(exit),
+							},
+						});
+						assert.ifError(result.error);
+						assert.equal(result.status, exit, result.stderr);
+						assert.equal(
+							result.stdout.split("\n").at(-2),
+							cache ||
+								(covering
+									? ""
+									: join(runnerTemp || scratch, "hobo-script-bytecode")),
+						);
+					},
+				),
+				{ numRuns: 24, seed: 3794 },
+			);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	it("discovers workspace builds for an untracked selected script test", () => {
+		const { root } = repository([]);
+		try {
+			mkdirSync(join(root, "scripts/test"), { recursive: true });
+			mkdirSync(join(root, "apps/example"), { recursive: true });
+			writeFileSync(
+				join(root, "apps/example/package.json"),
+				'{"name":"@test/example"}',
+			);
+			writeFileSync(
+				join(root, "scripts/fixture.mts"),
+				'export const entry = "apps/example/src/index.ts";',
+			);
+			writeFileSync(
+				join(root, "scripts/test/new.test.ts"),
+				'import "../fixture.mts";',
+			);
+			const moduleUrl = new URL(
+				"../ci/scripts-test-imports.mts",
+				import.meta.url,
+			).href;
+			const source = `import { packagesScriptsTestsImport } from ${JSON.stringify(moduleUrl)}; console.log(JSON.stringify(packagesScriptsTestsImport(undefined, new Set(["scripts/test/new.test.ts"]))));`;
+			const run = spawnSync(
+				process.execPath,
+				[
+					"--import",
+					import.meta.resolve("tsx"),
+					"--input-type=module",
+					"-e",
+					source,
+				],
+				{ cwd: root, encoding: "utf8" },
+			);
+			assert.equal(run.status, 0, run.stderr);
+			assert.deepEqual(JSON.parse(run.stdout), ["@test/example"]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
 	});
 
 	it("re-verifies a fetched merge-group base in the scripts scope", () => {

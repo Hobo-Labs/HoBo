@@ -6,6 +6,7 @@ import { basename, dirname, join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { readWorkspaces } from "../ci/job-scope.mts";
+import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
 import { commandForPlatform, sanitizeNodeOptions } from "../lib/env.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { gitEnvironment } from "../lib/pins-git-core.ts";
@@ -102,14 +103,24 @@ function selectionWorkspaces(): SelectionWorkspace[] {
 		} catch {
 			scripts = {};
 		}
+		const dedicatedConfigs = ownConfigs(workspace.dir);
 		const selected: SelectionWorkspace = {
 			dir: workspace.dir,
 			name: workspace.name,
 			testScript: scripts.test,
 			hasDist: existsSync(join(workspace.dir, "dist")),
-			ownConfigs: ownConfigs(workspace.dir),
+			ownConfigs: dedicatedConfigs,
 			configInputs: configInputs(workspace.dir),
+			ownedConfigInputs: dedicatedConfigs.has(RELEASE_INTEGRATION_CONFIG)
+				? RELEASE_INTEGRATION_CONFIG_INPUTS
+				: undefined,
 		};
+		if (
+			scripts.pretest &&
+			scopedPrerequisites(scripts.pretest) &&
+			scripts.posttest === undefined
+		)
+			return { ...selected, runPretest: true };
 		const lifecycle = lifecycleOf(scripts);
 		if (lifecycle === undefined) return selected;
 		return { ...selected, lifecycle };
@@ -118,6 +129,20 @@ function selectionWorkspaces(): SelectionWorkspace[] {
 
 const ENSURE_BUILT =
 	/^node --experimental-strip-types (?:\.\.\/)+scripts\/dev\/ensure-built\.mts$/u;
+
+export function scopedPrerequisites(pretest: string): boolean {
+	const [first, ...steps] = pretest.split(" && ");
+	return (
+		ENSURE_BUILT.test(first ?? "") &&
+		steps.length > 0 &&
+		steps.every(
+			(step) =>
+				step ===
+					"node --experimental-strip-types test/ensure-integration-built.mts" ||
+				/^(?:tsc|tsrs) --noEmit -p tsconfig\.[\w-]+\.json$/u.test(step),
+		)
+	);
+}
 
 export function lifecycleOf(
 	scripts: Readonly<Record<string, string>>,
@@ -155,8 +180,15 @@ function configInputs(dir: string): string[] {
 
 const RELEASE_INTEGRATION_CONFIG = "vitest.release-integration.config.ts";
 
+const RELEASE_INTEGRATION_TEST_LIST =
+	"test/support/release-integration-test-files.ts";
+const RELEASE_INTEGRATION_CONFIG_INPUTS = new Map([
+	[RELEASE_INTEGRATION_CONFIG, [RELEASE_INTEGRATION_CONFIG]],
+	[RELEASE_INTEGRATION_TEST_LIST, [RELEASE_INTEGRATION_CONFIG]],
+]);
+
 function ownConfigs(dir: string): ReadonlyMap<string, readonly string[]> {
-	const list = join(dir, "test/support/release-integration-test-files.ts");
+	const list = join(dir, RELEASE_INTEGRATION_TEST_LIST);
 	if (!existsSync(join(dir, RELEASE_INTEGRATION_CONFIG)) || !existsSync(list))
 		return new Map();
 	return new Map([
@@ -289,13 +321,39 @@ function mentioning(tests: readonly string[]) {
 	};
 }
 
+export function withScriptTestBuilds(
+	plan: SelectionPlan,
+	workspaces: readonly SelectionWorkspace[],
+	imports: (files: ReadonlySet<string>) => readonly string[],
+): SelectionPlan {
+	if (plan.mode !== "selected") return plan;
+	const files = new Set(
+		plan.units
+			.filter((unit) => unit.workspace === ".")
+			.flatMap((unit) => unit.files)
+			.filter((file) => /^scripts\/test\/[^/]+\.test\.ts$/u.test(file)),
+	);
+	if (files.size === 0) return plan;
+	const byName = new Map(
+		workspaces.map((workspace) => [workspace.name, workspace.dir]),
+	);
+	const builds = new Set(plan.build);
+	for (const name of imports(files)) {
+		const dir = byName.get(name);
+		if (dir === undefined)
+			throw new Error(`script test requires unknown workspace ${name}`);
+		builds.add(dir);
+	}
+	return { ...plan, build: [...builds].sort() };
+}
+
 export function selectTests(changes: readonly Change[]): SelectionPlan {
 	const affected = sovraAffected();
 	if (affected === undefined)
 		return { mode: "all", reason: "the sovra import graph is unavailable" };
 	const tests = testFiles();
 	const workspaces = selectionWorkspaces();
-	return planTestSelection({
+	const plan = planTestSelection({
 		changes,
 		workspaces,
 		testFiles: tests,
@@ -309,6 +367,9 @@ export function selectTests(changes: readonly Change[]): SelectionPlan {
 			workspaces,
 		),
 	});
+	return withScriptTestBuilds(plan, workspaces, (files) =>
+		packagesScriptsTestsImport(undefined, files),
+	);
 }
 
 type Step = Readonly<{
@@ -364,13 +425,17 @@ export function unitSteps(
 				"--output-logs=new-only",
 			]),
 		];
-	const script = workspaces.find(
-		(workspace) => workspace.dir === unit.workspace,
-	)?.testScript;
-	const command = parseVitestScript(script);
+	const workspace = workspaces.find(
+		(candidate) => candidate.dir === unit.workspace,
+	);
+	const setup = workspace?.runPretest
+		? [pnpm(["--dir", unit.workspace, "run", "pretest"])]
+		: [];
+	const command = parseVitestScript(workspace?.testScript);
 	if (command === undefined) return [];
 	if (unit.config !== undefined)
 		return [
+			...setup,
 			pnpm([
 				"--dir",
 				unit.workspace,
@@ -383,6 +448,7 @@ export function unitSteps(
 			]),
 		];
 	return [
+		...setup,
 		...command.prelude.map((segment) =>
 			pnpm(["--dir", unit.workspace, "exec", "sh", "-c", segment]),
 		),
@@ -421,8 +487,14 @@ export function watchSteps(
 				...unit.files,
 			]),
 		];
+	const workspace = workspaces.find(
+		(candidate) => candidate.dir === unit.workspace,
+	);
 	if (unit.config !== undefined)
 		return [
+			...(workspace?.runPretest
+				? [pnpm(["--dir", unit.workspace, "run", "pretest"])]
+				: []),
 			pnpm([
 				"--dir",
 				unit.workspace,
@@ -433,13 +505,10 @@ export function watchSteps(
 				unit.config,
 			]),
 		];
-	const workspace = workspaces.find(
-		(candidate) => candidate.dir === unit.workspace,
-	);
 	const command = parseVitestScript(workspace?.testScript);
 	if (command === undefined) return undefined;
 	return [
-		...(workspace?.lifecycle === undefined
+		...(workspace?.lifecycle === undefined && !workspace?.runPretest
 			? []
 			: [pnpm(["--dir", unit.workspace, "run", "--if-present", "pretest"])]),
 		...command.prelude.map((segment) =>

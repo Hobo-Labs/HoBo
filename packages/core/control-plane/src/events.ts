@@ -31,6 +31,8 @@ export const CLOUD_EVENTS = Object.freeze({
 	DeploymentPlanRejected: "deployment.PlanRejected",
 	ProviderRegistered: "provider.Registered",
 	ProviderApproved: "provider.Approved",
+	ResourceDefinitionRegistered: "resource.DefinitionRegistered",
+	ResourceDefinitionUpdated: "resource.DefinitionUpdated",
 	ResourcePlanning: "resource.Planning",
 	ResourceProvisioning: "resource.Provisioning",
 	ResourceProvisioned: "resource.Provisioned",

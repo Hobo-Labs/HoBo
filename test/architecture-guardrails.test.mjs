@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import fc from "fast-check";
 import { test } from "vitest";
 
 import {
@@ -76,6 +77,81 @@ async function withFixture(callback) {
 		await rm(root, { recursive: true, force: true });
 	}
 }
+
+test("only private tool manifests without implementation skip architecture checks", async () => {
+	await withFixture(async (root) => {
+		const manifest = "tools/demo/package.json";
+		const source = "tools/demo/src/entry.ts";
+		const tool = {
+			name: "@hobo/demo",
+			license: "MIT",
+			private: true,
+			devDependencies: { demo: "1.0.0" },
+		};
+		await write(root, manifest, JSON.stringify(tool));
+		assert.deepEqual(
+			(await checkArchitectureGuardrails({ root, files: [manifest] })).problems,
+			[],
+		);
+		await write(
+			root,
+			manifest,
+			JSON.stringify({ ...tool, scripts: { build: "node entry.mjs" } }),
+		);
+		assert.ok(
+			(
+				await checkArchitectureGuardrails({ root, files: [manifest] })
+			).problems.some((problem) => problem.code === "missing-pact-contract"),
+		);
+		await write(root, manifest, JSON.stringify(tool));
+		await write(root, source, rawInputWithEventStoreSource);
+		assert.ok(
+			(
+				await checkArchitectureGuardrails({ root, files: [manifest, source] })
+			).problems.some((problem) => problem.code === "missing-pact-contract"),
+		);
+	});
+});
+
+test("architecture follow-up cannot be avoided by adding runtime behavior to a tool manifest", async () => {
+	await fc.assert(
+		fc.asyncProperty(
+			fc.constantFrom(
+				{ scripts: { build: "node entry.mjs" } },
+				{ exports: "./dist/index.js" },
+				{ bin: "./dist/index.js" },
+				{ dependencies: { runtime: "1.0.0" } },
+				{ private: false },
+			),
+			async (mutation) => {
+				await withFixture(async (root) => {
+					const manifest = "tools/demo/package.json";
+					await write(
+						root,
+						manifest,
+						JSON.stringify({
+							name: "@hobo/demo",
+							license: "MIT",
+							private: true,
+							devDependencies: { demo: "1.0.0" },
+							...mutation,
+						}),
+					);
+					const result = await checkArchitectureGuardrails({
+						root,
+						files: [manifest],
+					});
+					assert.ok(
+						result.problems.some(
+							(problem) => problem.code === "missing-pact-contract",
+						),
+					);
+				});
+			},
+		),
+		{ numRuns: 15, seed: 3794 },
+	);
+});
 
 test("architecture guard rejects implementation packages without contract and state proofs", async () => {
 	await withFixture(async (root) => {

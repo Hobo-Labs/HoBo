@@ -185,7 +185,7 @@ export function createKafkaMessaging(
 			});
 			await transport.ensureTopic(scoped.name, { partitions: 3 });
 			partitionMap.set(scoped.name, 3);
-			emitLocal({ type: "messaging.topic.created", topic: scoped.name });
+			emitLocal({ type: "messaging.TopicCreated", topic: scoped.name });
 			return scoped;
 		},
 
@@ -204,7 +204,7 @@ export function createKafkaMessaging(
 			});
 			subscriptions.set(`${scoped.name}::${topic}::${group}`, scoped);
 			emitLocal({
-				type: "messaging.subscription.created",
+				type: "messaging.SubscriptionCreated",
 				topic,
 				consumerGroup: group,
 			});
@@ -241,8 +241,8 @@ export function createKafkaMessaging(
 			});
 			emitLocal({
 				type: produced.deduped
-					? "messaging.published.deduped"
-					: "messaging.published",
+					? "messaging.PublishDeduplicated"
+					: "messaging.Published",
 				topic: physical,
 				messageId: produced.messageId,
 			});
@@ -335,7 +335,7 @@ export function createKafkaMessaging(
 			pendingCommits.register(claims);
 			for (const m of mapped) {
 				emitLocal({
-					type: "messaging.consumed",
+					type: "messaging.Consumed",
 					topic: physical,
 					messageId: m.messageId,
 					consumerGroup: group,
@@ -368,7 +368,7 @@ export function createKafkaMessaging(
 			for (const [index, message] of batch.entries()) {
 				const exhausted = (): never => {
 					emitLocal({
-						type: "messaging.delivery.exhausted",
+						type: "messaging.DeliveryExhausted",
 						topic: physical,
 						messageId: message.messageId,
 						consumerGroup: group,
@@ -411,7 +411,7 @@ export function createKafkaMessaging(
 			);
 			try {
 				emitLocal({
-					type: "messaging.acked",
+					type: "messaging.Acknowledged",
 					topic: context.topic,
 					messageId: id,
 				});
@@ -433,7 +433,7 @@ export function createKafkaMessaging(
 			);
 			try {
 				emitLocal({
-					type: "messaging.nacked",
+					type: "messaging.NegativelyAcknowledged",
 					topic: context.topic,
 					messageId: id,
 					reason: reason ?? "nack",

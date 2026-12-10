@@ -6,9 +6,11 @@ import {
 	lifecycleOf,
 	nestedPackages,
 	opaqueFiles,
+	scopedPrerequisites,
 	testStepEnvironment,
 	unitSteps,
 	watchSteps,
+	withScriptTestBuilds,
 } from "../dev/run-changed-tests.mts";
 import {
 	type Change,
@@ -78,16 +80,39 @@ function input(
 const modified = (path: string): Change => ({ path, kind: "modified" });
 
 describe("test selection", () => {
-	it("preserves Node proxy activation through selected Turbo tasks", () => {
+	it("builds the workspace dependencies of selected script tests", () => {
+		const plan = planTestSelection(
+			input([modified("scripts/test/tool.test.ts")]),
+		);
+		let observed: readonly string[] = [];
+		const result = withScriptTestBuilds(
+			plan,
+			[lib, app, rootWorkspace],
+			(files) => {
+				observed = [...files];
+				return ["@t/app", "@t/lib", "@t/app"];
+			},
+		);
+		assert.deepEqual(observed, ["scripts/test/tool.test.ts"]);
+		assert.equal(result.mode, "selected");
+		if (result.mode !== "selected") return;
+		assert.deepEqual(result.build, ["apps/app", "packages/core/lib"]);
+		assert.throws(
+			() => withScriptTestBuilds(plan, [rootWorkspace], () => ["@t/missing"]),
+			/unknown workspace @t\/missing/u,
+		);
+	});
+
+	it("preserves the Node proxy opt-in through test selection and Turbo", () => {
 		const env = testStepEnvironment({
-			NODE_OPTIONS: "--use-env-proxy",
+			NODE_OPTIONS: "--require bad-loader",
 			NODE_USE_ENV_PROXY: "1",
 		});
-		assert.equal(env.NODE_OPTIONS, "");
-		assert.equal(env.NODE_USE_ENV_PROXY, "1");
 		const turbo = JSON.parse(
 			readFileSync(new URL("../../turbo.json", import.meta.url), "utf8"),
 		) as { globalPassThroughEnv: string[] };
+		assert.equal(env.NODE_OPTIONS, "");
+		assert.equal(env.NODE_USE_ENV_PROXY, "1");
 		assert.ok(turbo.globalPassThroughEnv.includes("NODE_USE_ENV_PROXY"));
 	});
 	it("runs selected tests without the invoking Git hook's repository and index", () => {
@@ -138,6 +163,37 @@ describe("test selection", () => {
 		assert.equal(plan.mode, "selected");
 		if (plan.mode !== "selected") return;
 		assert.deepEqual(plan.units[0]?.files, ["test/uses-lib.test.ts"]);
+	});
+
+	it("runs the dedicated config once and retains tests that import its shared suite list", () => {
+		const config = "vitest.release-integration.config.ts";
+		const list = "test/support/releases.ts";
+		const dedicated = "test/slow.integration.test.ts";
+		const ordinary = "test/uses-lib.test.ts";
+		const workspace = {
+			...app,
+			ownConfigs: new Map([[config, [dedicated]]]),
+			ownedConfigInputs: new Map([
+				[config, [config]],
+				[list, [config]],
+			]),
+		};
+		const plan = planTestSelection(
+			input(
+				[modified(`apps/app/${config}`), modified(`apps/app/${list}`)],
+				{ [`apps/app/${list}`]: [`apps/app/${ordinary}`] },
+				{ workspaces: [workspace, rootWorkspace] },
+			),
+		);
+		assert.equal(plan.mode, "selected");
+		if (plan.mode !== "selected") return;
+		assert.deepEqual(
+			plan.units.map(({ files, whole, config }) => ({ files, whole, config })),
+			[
+				{ files: [ordinary], whole: false, config: undefined },
+				{ files: [dedicated], whole: false, config },
+			],
+		);
 	});
 
 	it("runs a whole suite when a non-code input of the workspace changes", () => {
@@ -469,6 +525,49 @@ describe("selected unit commands", () => {
 });
 
 describe("selection inputs from the repository", () => {
+	it("runs every declared build and typecheck prerequisite before a selected suite", () => {
+		const first =
+			"node --experimental-strip-types ../../scripts/dev/ensure-built.mts";
+		for (const compiler of ["tsc", "tsrs"]) {
+			assert.equal(
+				scopedPrerequisites(
+					first + ` && ${compiler} --noEmit -p tsconfig.http-tests.json`,
+				),
+				true,
+			);
+		}
+		assert.equal(
+			scopedPrerequisites(first + " && tsrs -p tsconfig.json"),
+			false,
+		);
+		assert.equal(scopedPrerequisites(first + " && node release.mjs"), false);
+		const unit = {
+			workspace: "apps/app",
+			runner: "vitest",
+			files: ["test/a.test.ts"],
+			whole: false,
+			reasons: [],
+		} as const;
+		const workspace = {
+			dir: "apps/app",
+			name: "app",
+			testScript: "vitest run",
+			hasDist: true,
+			runPretest: true,
+		};
+		for (const selected of [
+			unit,
+			{ ...unit, config: "vitest.unit.config.ts" },
+		]) {
+			const steps = unitSteps(selected, [workspace]);
+			assert.equal(steps[0]?.label, "pnpm --dir apps/app run pretest");
+			assert.ok(steps[1]?.args.includes("test/a.test.ts"));
+			assert.match(
+				watchSteps(selected, [workspace])?.[0]?.label ?? "",
+				/pretest$/u,
+			);
+		}
+	});
 	it("keeps the ensure-built pretest narrow and widens any other lifecycle script", () => {
 		assert.equal(
 			lifecycleOf({

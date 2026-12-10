@@ -3,7 +3,10 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ComponentizeToolchainError } from "@hobo/runtime-componentize";
+import {
+	ComponentizeToolchainError,
+	parseSourceDateEpoch,
+} from "@hobo/runtime-componentize";
 import { afterAll, describe, expect, it } from "vitest";
 import {
 	buildResolverComponent,
@@ -101,7 +104,7 @@ describe("componentize build recipe", () => {
 			componentizeResolverReal(
 				{
 					sourceRoot,
-					sourceDateEpoch: "2026-01-01T00:00:00Z",
+					sourceDateEpoch: parseSourceDateEpoch("2026-01-01T00:00:00Z"),
 					witSource: wit,
 				},
 				{

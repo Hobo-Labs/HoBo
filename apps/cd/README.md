@@ -57,6 +57,12 @@ IaC provider is the Vercel deploy provider built from that credential. The
 token is held in memory for the run and is never written to a file, an
 environment file, a log or a result.
 
+The CD API and tick run from the prebuilt Vercel project in
+`packages/providers/cd/vercel`. Its platform configuration maps the HTTP
+handlers and schedules a tick every five minutes. The CLI smoke test drives
+`cd up` through the owner ceremony with simulated providers, then checks
+that the prebuilt artifact for the current Git commit is promoted.
+
 ### Where the journal and config are placed
 
 Neither the journal nor the config is a provider this machine registers:

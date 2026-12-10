@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -18,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import { listPackageDirs } from "../lib/workspace-packages.mts";
+import { makePluginReadable } from "../release/bundle-workspace-app.mts";
 import {
 	COMPILE_CACHE_DIR,
 	compileCacheEnv,
@@ -212,6 +214,37 @@ describe("release OCI app staging", () => {
 		]);
 	});
 
+	it.skipIf(process.platform === "win32")(
+		"preserves executable plugin files and makes private staging readable by the image user",
+		() => {
+			const scratch = mkdtempSync(join(tmpdir(), "hobo-plugin-readability-"));
+			try {
+				const plugin = join(scratch, "plugin");
+				const data = join(plugin, "package.json");
+				const binary = join(plugin, "runner");
+				const external = join(scratch, "external");
+				mkdirSync(plugin, { mode: 0o700 });
+				for (const [path, mode] of [
+					[data, 0o600],
+					[binary, 0o700],
+					[external, 0o600],
+				] as const) {
+					writeFileSync(path, "");
+					chmodSync(path, mode);
+				}
+				symlinkSync(external, join(plugin, "link"));
+				makePluginReadable(plugin);
+				expect(
+					[plugin, data, binary, external].map(
+						(path) => statSync(path).mode & 0o777,
+					),
+				).toEqual([0o755, 0o644, 0o755, 0o600]);
+			} finally {
+				rmSync(scratch, { recursive: true, force: true });
+			}
+		},
+	);
+
 	it("hands the bundler the SDK overlay when the image has one", () => {
 		expect(
 			releaseOciBundleArgs(
@@ -301,6 +334,13 @@ describe("release OCI app staging", () => {
 		const storeDir = releasePnpmStore(root);
 		const target = mkdtempSync(join(tmpdir(), "hobo-release-store-"));
 		try {
+			const { packageManager } = JSON.parse(
+				readFileSync(join(root, "package.json"), "utf8"),
+			);
+			writeFileSync(
+				join(target, "package.json"),
+				JSON.stringify({ packageManager }),
+			);
 			const result = spawnSync("pnpm", ["store", "path", "--silent"], {
 				cwd: target,
 				encoding: "utf8",
@@ -439,6 +479,53 @@ describe("release OCI app staging", () => {
 			).toThrow(/site build output missing: .*site\/dist/);
 		} finally {
 			rmSync(fixtureRoot, { recursive: true, force: true });
+		}
+	});
+
+	it("delegates one SDK prerequisites build and forwards explicit build reuse", () => {
+		const fixture = mkdtempSync(join(tmpdir(), "hobo-release-sdk-stage-"));
+		try {
+			const checkout = join(fixture, "checkout");
+			const release = join(checkout, "scripts/release");
+			mkdirSync(release, { recursive: true });
+			writeFileSync(
+				join(release, "stage-sdk-artifacts.mts"),
+				`import { writeFileSync } from "node:fs";
+writeFileSync(process.argv[2] + ".args", JSON.stringify(process.argv.slice(3)));`,
+			);
+			const bin = join(fixture, "bin");
+			mkdirSync(bin);
+			writeFileSync(join(bin, "pnpm"), "#!/bin/sh\nexit 7\n", { mode: 0o755 });
+			const stagingModule = new URL(
+				"../release/stage-release-oci-app.mts",
+				import.meta.url,
+			).href;
+			for (const skipBuild of [false, true]) {
+				const output = join(fixture, String(skipBuild));
+				const result = spawnSync(
+					process.execPath,
+					[
+						"--no-warnings",
+						"--input-type=module",
+						"-e",
+						`import { stageReleaseOciApp } from ${JSON.stringify(stagingModule)};
+stageReleaseOciApp("hobo-sdk", process.argv[1], { root: process.argv[2], skipBuild: process.argv[3] === "true" });`,
+						output,
+						checkout,
+						String(skipBuild),
+					],
+					{
+						encoding: "utf8",
+						env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+					},
+				);
+				expect(result.status, result.stderr).toBe(0);
+				expect(
+					JSON.parse(readFileSync(join(output, "artifacts.args"), "utf8")),
+				).toEqual(skipBuild ? ["--skip-build"] : []);
+			}
+		} finally {
+			rmSync(fixture, { recursive: true, force: true });
 		}
 	});
 
@@ -828,9 +915,14 @@ describe("bundled app compile cache", () => {
 	});
 
 	it("is enabled in every image that ships a bundled app", () => {
+		expect(
+			readFileSync(
+				join(root, "deploy", "release", "images", "hobo-mcp", "Dockerfile"),
+				"utf8",
+			),
+		).toMatch(/^FROM \$\{HOBO_CLI_CANDIDATE\}$/m);
 		for (const image of [
 			"hobo-cli",
-			"hobo-mcp",
 			"hobo-codegen",
 			"hobo-ci-serve",
 			"hobo-fleet-authority",

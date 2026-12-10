@@ -119,6 +119,25 @@ over conflicting repository workflow guidance.
   `pnpm run test:all`, `pnpm run check:all`, `pnpm run verify:full`, `pnpm run validate:final`,
   unfiltered `turbo run test`, or unfiltered root `vitest run` unless the user explicitly
   requests a full-repo sweep (pass `HOBO_ALLOW_BROAD_TESTS=1` only when explicitly authorized).
+- Before adding, changing or deleting a test, proof, model, mutant, property
+  test or static rule, follow `.agents/skills/test-economy/SKILL.md`. In
+  short: a check exists only when nothing cheaper proves the same thing. Make
+  invalid values unrepresentable with a branded type and one constructor, put
+  data rules in CUE and generate the TypeScript from it, and enforce code-shape
+  rules with a static rule. In each case delete the tests that only re-proved
+  the rule, without asking. Never write tests that compare hand-written code
+  with CUE. Run code in process, share fixtures and use fake clocks. Run
+  TypeScript with Node type stripping, never `tsx`. Type-check with `tsrs`,
+  and add no Python or other new runtime for one tool. Swap a tool only with
+  measured CPU and equivalence evidence.
+- Before changing workflows, CI lanes, runner relays, caches or CI images,
+  before diagnosing a slow or red run, and before landing a pull request,
+  follow `.agents/skills/ci-change/SKILL.md`. In short: a new check is a lane
+  of at most 480 s, sharded rather than trimmed, never a new workflow job.
+  Update the tests that pin a workflow before editing it. A relay asks for
+  `os: linux` with a `github: ubuntu-latest` fallback and never names a
+  provider. Never delete the routing engine or disable a provider. Fix CI
+  failures in the repository, not by handing the owner dashboard work.
 - When writing or modifying EffectTS or Alchemy v2 code, use the `@effect/tsgo`
   language service (`tsconfig.base.json` enables `@effect/language-service`; run
   impact-scoped `pnpm run typecheck:effect -- --staged` or `--packages=<pkg>`),
@@ -414,6 +433,44 @@ the bindles regex parser) were concealing real invariant gaps, not documenting
 them.
 
 ## Building before a repo-wide test run
+
+### CI performance and release gates
+
+- Every CI path has one end-to-end target of **under ten minutes**. Measure
+  wall time from the triggering run's creation through the last required
+  result, including runner queues, setup, retries, handoffs and any required
+  downstream workflows. Count overlapping jobs once. Each scheduled promotion
+  starts its own clock when triggered. Job timeouts are failure safeguards.
+- Optimize cold single-worker runs to finish in under five minutes and
+  workspace tests in under three. The 30x goal for the 19m 42s merge-group
+  baseline is 39.4s. An overrun calls for reducing the critical path while
+  preserving all required checks.
+- Classify checks by the artifact and environment they protect. Integration
+  gates affected product behavior, builds, types, contracts and security.
+  Harness tests, workflow models, proofs and mutation sweeps run locally or on
+  demand. Production qualification retains every check needed for the actual
+  release, including checks moved off the PR path. Aggregate routine production
+  releases on a schedule while retaining an authorized manual release path.
+- Reuse compatible successful builds and verified checkpoints across lanes,
+  shards and promotion stages. Bind evidence to the relevant inputs, tested
+  tree, base, trust and runtime. Missing, incomplete or mismatched evidence
+  fails closed to fresh work. A shared-build failure prevents all dependent
+  tests from starting. Test that subset runs cannot reuse a whole-suite result.
+- Before adding impact analysis or a dependency, check the current official
+  documentation for built-in selection and caching. Preserve direct readers,
+  configuration dependencies and conservative fallback for unknown inputs.
+  Split packages only when usage, release cadence and enforced boundaries
+  justify the split. Prefer fake clocks in deterministic timing tests.
+- Reproduce recorded regressions locally with each attempt bounded to five
+  minutes. Measure cold and warm cases, including checkout, setup and install,
+  on equivalent inputs. Include before-and-after tables with revisions, worker
+  counts, cache state, sample counts, P0, P50 and P95 when available, and the
+  end-to-end critical path. Label censored and unmeasured values. Do not use
+  GitHub workflow runs for benchmarking.
+- Model scheduling, scope, stage eligibility, cache reuse and failure paths.
+  Verify the model against production entry points and add each observed
+  failure as a deterministic regression. State the model's assumptions and
+  limits. Claim optimality only for the specified model and measured inputs.
 
 `pnpm run build` covers `./packages/**`, `./apps/*` and `./tools/*` — every
 `packages/<family>/<member>` library, every deployable app and every internal

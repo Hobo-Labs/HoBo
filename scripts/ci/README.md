@@ -36,7 +36,8 @@ The Alchemy Rivet queue and bindle messaging live fixtures register their
 `@hobo/runtime-core` and `@hobo/runtime-rivet` reaches there.
 `rivet-http-wit-queue-live.test.ts` builds its queue component with the WIT
 sources and tools under `packages/runtime/wit`, so it registers
-`@hobo/runtime-wit#build`.
+`@hobo/runtime-wit#build`. The gate refuses a test file the registry declares
+more than once, so each file has a single entry.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
 `workspace:` dependency of the package or a `<package>#build` entry in the
@@ -67,6 +68,82 @@ Contract tests: `scripts/test/draft-pull-request-workflows.test.ts`,
 
 ## Merge-group fast path (Dec 2026)
 
+The PR impact gate publishes the tested merge commit and tree after a successful
+same-repository PR validation. On merge groups it looks up that record using the
+resolver and policy from the common ancestor of the queue base and `origin/main`.
+The lookup also finds per-lane checkpoints attached to successful runs. It
+skips receipts for other checkout trees and can use an older matching receipt
+for the same PR head. The gate plans against the merge-group base and can reuse scripts, workspace and
+release-integration lanes individually when all planned shards
+passed in the PR run. Reuse requires an identical tested tree and base tree, a
+base in the merge group's history, a matching hosted runner image and Node
+version, and workflow and CI code matching the trusted base. For a whole-workspace
+merge group, the verifier replays the PR's test selection and requires
+whole-workspace coverage. Native Turbo affected mode keeps workspace tests in the
+plan because its SCM base may vary. Missing or mismatched records leave the
+merge-group plan in place. Older checkpoints cover the original three lanes.
+The merge-group validation lane and the live release image contracts run when
+selected, regardless of checkpoint availability.
+
+State-machine verification resolves generated workspace imports to their
+checked-in source before builds. A cold runner can therefore select the same
+verification skills as a warm runner. An unresolved input still selects the
+full suite. The gate passes one planned skill list to every shard.
+The [impact-gate verification skill](../../.agents/skills/verify-ci-impact-gate/SKILL.md)
+checks proof reuse, coverage, sharding, and the conditions for elapsed-time
+savings.
+
+The gate uses a mounted pnpm store and a verified dependency layer on
+self-hosted runners. A hosted validation job installs from the registry. It
+avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
+restoring it and 19 seconds installing. All lane processes share the Turbo
+task cache, and trusted jobs can restore archives keyed by OS, architecture,
+toolchain lock, and dependency lock. Main seeds those task archives.
+The lane report records outcomes after execution. Only complete passing lanes
+from successful same-repository PR runs receive durable checkpoints. An
+interrupted run can still reuse successful native Turbo task results.
+Selected scripts tests use the same file list for planning and execution in a
+Fabric job. A missing list falls back to the lane's normal scope check.
+The install-free workspace planner expects a nonempty Turbo test graph for a
+repository-wide run. An empty or undiscovered graph fails planning.
+
+State-machine verification runs on demand through the Fabric input or locally.
+Fabric runs one workspace build for the test dependencies of all selected
+shards. One graph and one partition supply every shard in a batch. After the
+shared build succeeds, the shards run concurrently with separate
+scratch directories under one runner worker budget. Other Turbo lanes wait for
+the batch, and graphs that require non-build predecessor tasks retain the
+serial execution path.
+The shared build uses the normal Turbo task cache. The parallel test commands
+use `--only` to consume that build directly. They obtain reuse through
+verified lane checkpoints because Turbo's `--only` test hashes omit build inputs.
+
+The release integration lane runs the `release-candidate` Vitest project on
+affected pull requests and merge groups. The release workflow verifies the
+same product behavior against the exact production candidate revision.
+The `development-ceremony` project is available on demand. Both automatic
+jobs run Vitest directly after their Turbo build.
+
+Consolidated validation and its retry request GitHub-hosted Ubuntu through
+RelayRunner. The live release checks require disk space for their candidates.
+Changed-file Oxlint runs in sequential groups of at most eight files.
+
+PR and merge-group validation stop starting lanes after the first failed lane.
+Already running lanes finish. The failure reaches the required-check reporter.
+Manual runs collect results from every requested lane.
+
+The required-check reporter starts all five requests concurrently and waits
+for every response. A failed request fails the reporter, even if validation
+passed. Failed validation publishes failure for every required name.
+
+Integration runs changed shell lint and scoped npm staging in `release-contract`.
+The scripts lane checks the OCI manifest, Dockerfiles and image defaults. During
+promotion the release matrix, CLI and MCP jobs inspect the actual image at the
+release revision before exporting its layout. Publication requires all three
+producers to succeed. Manual lane `release-oci-live` exercises the whole image
+chain locally on a runner. The pricing train builds, packs and consumer-installs
+the tarball before publication. Select `pricing-release` for a packaging rehearsal.
+
 `merge-group-classifier.mts` decides, with no network and no clock, whether a
 merge group whose tree differs from the tree its pull request run proved needs
 the full fabric or only the **Merge group smoke** job (`turbo run build
@@ -90,10 +167,10 @@ the archive against the SHA-256 pinned per platform, caches the binary under
 `${XDG_CACHE_HOME:-~/.cache}/hobo-actionlint/<sha256>/`, and runs it with
 `-oneline -shellcheck= -pyflakes=` over `.github/workflows`. The
 **CI fabric contract guard** job runs it on pull requests. `.github/actionlint.yaml`
-declares the fleet's self-hosted labels and ignores two findings: the
-repository's `$/.github/actions/...` local-action syntax, which actionlint does
-not know, and the `paths` filter `release-hobo.yml` sets on its `merge_group`
-trigger, which GitHub ignores for that event. Run it locally with
+declares the fleet's self-hosted labels. It recognizes the repository's
+`$/.github/actions/...` local-action syntax, exempts the legacy `paths` filter
+in `release-hobo.yml`, and accepts GitHub's `queue: max` setting in the reaper.
+Run it locally with
 `node --experimental-strip-types --no-warnings scripts/ci/actionlint.mts`.
 Tests: `scripts/test/actionlint.test.ts`.
 
@@ -260,6 +337,11 @@ batch ran (15), not the jobs this one will run.
 
 ## Merge queue reaper
 
+The merge queue allows 45 minutes for required checks. HoBo CI Fabric's
+merge-group validation job is limited to 40 minutes, leaving five minutes for
+reporting before that deadline; pull-request validation retains its separate
+90-minute limit. Keep the job limit and queue configuration aligned.
+
 When an entry leaves the merge queue (a check timeout, a conflict), GitHub
 deletes its `gh-readonly-queue/...` branch but leaves that entry's
 `merge_group` runs queued. Their jobs keep their place in the fleet's queue,
@@ -326,11 +408,7 @@ and structured GitHub Pages refusal detail on `::error::` lines instead of
 `blocked (none)`. The `Record and promote the Pages candidate` step of `release-hobo.yml`,
 and the stable job's `Promote the Pages stable channel` step, pass
 `GITHUB_TOKEN: ${{ github.token }}` so Pages realize uses the job-scoped
-token with `contents: write`, not `secrets.GITHUB_TOKEN`. The `release-contract` job builds those workspace
-packages (`RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS` in
-`scripts/lib/release-contract-script-build.mts`) before its vitest list so sparse
-checkouts can load release diagnostics from the compiled `@hobo/cd-release` package
-and compare the broker and core delivery policies using the built broker package.
+token with `contents: write`, not `secrets.GITHUB_TOKEN`.
 The
 main-gate **Verify agent plugin attestation** step passes the job
 `GITHUB_TOKEN` (`github.token`) into `agent-plugin:check --verify-attestation`.
@@ -375,8 +453,8 @@ and passes `station.wit` inline as `witWorld` to `componentize-js` before compon
 logs `componentize-js` / `preview2-shim` resolution, `TMPDIR`, `/tmp` mount metadata, runner identity,
 and container hints on the release path. Host `readFile` on sandbox `station.wit` passing while
 componentize fails indicates a **host vs WASI/preview2-shim view mismatch** (not only sparse checkout:
-#2995–#2997 still materialize and byte-compare before componentize). PR job
-`release-pages-browser-wit-smoke` on the **`hobo`** runner runs
+#2995–#2997 still materialize and byte-compare before componentize). Manual lane
+`release-pages-browser-wit-smoke` runs
 [`build-release-browser-wit-on-runner.mts`](../release/build-release-browser-wit-on-runner.mts) — the same
 `examples:runtime` script Pages publish runs (the site's `astro build` runs it from an
 `astro:build:start` hook, sharing the examples catalog with page generation), without pushing gh-pages.
@@ -484,6 +562,10 @@ The GitHub Pages provider reads the actual build state while the release
 verification probe independently requires an authenticated, completed build
 of the current Pages branch head. Queued or building releases remain pending
 without requesting another build, and missing credentials fail verification.
+After convergence, each Pages channel uses a 12-second verification window.
+It requires at least two successful authenticated observations, polled at
+five-second intervals, and fails qualification if a sampled probe fails.
+The 14-minute progress deadline still covers slow GitHub build convergence.
 
 If GitHub temporarily reports an older completed build after a new build is
 requested, the provider can request another build on each reconciliation until
@@ -532,8 +614,13 @@ normal lifecycle-enabled npm installation.
 
 The OCI image input key includes SDK bundling helpers for the SDK image. The CLI
 image key also depends on the SDK image key because CLI staging installs its npm
-artifacts; the MCP image depends on the CLI image. This prevents an unchanged image
-key from hiding a changed SDK artifact while leaving unrelated image keys independent.
+artifacts. The MCP release job requires the verified CLI layout for the current
+revision and version. Its image inherits the CLI filesystem layers and changes
+the OCI metadata and entrypoint. It runs the same live image configuration and
+version checks before handing off the layout for publication. The SDK artifact
+and workspace dependencies are needed when building the CLI image. A cached
+Docker candidate is reusable when its identity is present in the verified
+handoff. The loader checks the identity of newly loaded images before retagging.
 
 SDK artifact staging rewrites mapped `@hobo/*` module specifiers in staged
 JavaScript, declarations and `runtimeModule` defaults to their public npm
@@ -558,6 +645,8 @@ field walk parses `yaml` AST nodes in `scripts/checks/lint-actions.ts` via
 
 Routing tests that model a fleet must supply an explicit runner list (`{ total_count: 0, runners: [] }`) for `/actions/runners`; an unreadable page is treated as one unknown slot per non-down pool, matching production where the route token cannot read it.
 
-`scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`.
+`scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`. `scripts/test/job-matcher.property.test.ts` checks `starvedWithCapacity` on all 252 combinations of free slots -2 to 4, eligible jobs 0 to 5 and ticks 0 to 5.
 
 `scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. `fleet-probe.yml` sends Blacksmith and Depot a no-op job every six hours so a dead provider leaves evidence without spending the included minutes every five minutes.
+
+Selected tests clear `NODE_OPTIONS` before starting child processes. When Node must use the environment proxy, set `NODE_USE_ENV_PROXY=1`; Turbo passes this opt-in and the proxy variables through to test tasks.

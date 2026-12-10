@@ -24,7 +24,7 @@ description: Check per-workload charge selection, product and meter binding, tie
 bash scripts/checks/state-machine.sh .agents/skills/verify-pricing-selectors
 ```
 
-The runner checks real TypeScript with Vitest and fast-check, bounded TLC 1.7.4 models, expected historical counterexamples, and a Z3 4.15.4 grouping obligation. Java 11+, Python, Node, and installed workspace dependencies are required. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to pinned local installations for offline use. Use `/statechart` on each model to inspect counterexamples and regenerate projections. Set `PRICING_SELECTOR_VERIFY_PACKAGE_ROOT` to an isolated package copy for a scratch mutation.
+The runner checks real TypeScript with Vitest and fast-check, bounded models checked by the pinned TLA+ checker, expected historical counterexamples, and a Z3 4.15.4 grouping obligation. Node, and installed workspace dependencies are required. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs. Use `/statechart` on each model to inspect counterexamples and regenerate projections. Set `PRICING_SELECTOR_VERIFY_PACKAGE_ROOT` to an isolated package copy for a scratch mutation.
 
 ## Scope and evidence
 
