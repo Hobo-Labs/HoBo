@@ -34,16 +34,6 @@ import {
 	rivetStandaloneResource,
 } from "./rivet-standalone.js";
 
-export {
-	bindRivetWebSocketSessions,
-	createRivetWebSocketSessions,
-} from "./rivet-websocket-sessions.js";
-export {
-	type RivetWebSocketComponentBindings,
-	bindRivetWebSocketCallbacks,
-	bindRivetWebSocketComponent,
-} from "./rivet-websocket-component.js";
-
 export type {
 	RivetDurableQueueBinding,
 	RivetDurableQueueContext,
@@ -98,6 +88,15 @@ export {
 	type RivetSchedulerSource,
 	rivetSchedulerResource,
 } from "./rivet-scheduler-mapper.js";
+export {
+	bindRivetWebSocketCallbacks,
+	bindRivetWebSocketComponent,
+	type RivetWebSocketComponentBindings,
+} from "./rivet-websocket-component.js";
+export {
+	bindRivetWebSocketSessions,
+	createRivetWebSocketSessions,
+} from "./rivet-websocket-sessions.js";
 export {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,

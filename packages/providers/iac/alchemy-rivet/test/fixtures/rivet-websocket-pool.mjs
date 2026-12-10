@@ -1,13 +1,13 @@
-import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DurableObject } from "@alchemy.run/rivet";
 import { bindle, sessionReplay } from "@hobo/bindles";
-import * as Effect from "effect/Effect";
-import { createBindleWebSocketWitHostForDefinition } from "@hobo/runtime-core/websocket-wit-host";
 import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
+import { createBindleWebSocketWitHostForDefinition } from "@hobo/runtime-core/websocket-wit-host";
+import * as Effect from "effect/Effect";
 import { bindRivetWebSocketCallbacks } from "../../src/rivet-websocket-component.js";
 
 const require = createRequire(import.meta.url);
