@@ -204,39 +204,40 @@ describe("static AWS queue schedules", () => {
 		}
 	});
 
-	it.each(
-		Array.from({ length: 31 }, (_, index) => index + 1),
-	)("maps a day-of-month step of %i", async (step) => {
-		const app = bindle("shop", (b) => {
-			const queue = b.queue();
-			return {
-				queue,
-				tick: b
-					.schedule()
-					.dependsOn(queue)
-					.with(cadence(`0 0 */${step} * *`)),
-			};
-		});
-		const mapping = await Effect.runPromise(
-			mapBindleToAlchemy(
-				app,
-				awsStaticScheduleMappers(awsBindleMappers(), {
-					tick: { roleArn, input: "tick" },
-				}),
-				requirements,
-			).pipe(
-				Effect.provideService(StackContext, {
-					...stack,
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
-			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
-		);
-		expect(mapping.primary.tick?.Props).toMatchObject({
-			scheduleExpression: `cron(0 0 */${step} * ? *)`,
-		});
-	});
+	it.each(Array.from({ length: 31 }, (_, index) => index + 1))(
+		"maps a day-of-month step of %i",
+		async (step) => {
+			const app = bindle("shop", (b) => {
+				const queue = b.queue();
+				return {
+					queue,
+					tick: b
+						.schedule()
+						.dependsOn(queue)
+						.with(cadence(`0 0 */${step} * *`)),
+				};
+			});
+			const mapping = await Effect.runPromise(
+				mapBindleToAlchemy(
+					app,
+					awsStaticScheduleMappers(awsBindleMappers(), {
+						tick: { roleArn, input: "tick" },
+					}),
+					requirements,
+				).pipe(
+					Effect.provideService(StackContext, {
+						...stack,
+						resources: {},
+						bindings: {},
+						actions: {},
+					}),
+				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
+			);
+			expect(mapping.primary.tick?.Props).toMatchObject({
+				scheduleExpression: `cron(0 0 */${step} * ? *)`,
+			});
+		},
+	);
 
 	it.each([
 		"* * 1 * MON",
@@ -258,24 +259,27 @@ describe("static AWS queue schedules", () => {
 		"* * * * MONDAY",
 		"60 * * * *",
 		"*/0 * * * *",
-	])("rejects an unsupported cadence before registering resources: %s", (expression) => {
-		const app = bindle("shop", (b) => {
-			const queue = b.queue();
-			return {
-				queue,
-				tick: b.schedule().dependsOn(queue).with(cadence(expression)),
-			};
-		});
-		expect(() =>
-			mapBindleToAlchemy(
-				app,
-				awsStaticScheduleMappers(awsBindleMappers(), {
-					tick: { roleArn, input: "tick" },
-				}),
-				requirements,
-			),
-		).toThrow("PRIMITIVE_UNSUPPORTED");
-	});
+	])(
+		"rejects an unsupported cadence before registering resources: %s",
+		(expression) => {
+			const app = bindle("shop", (b) => {
+				const queue = b.queue();
+				return {
+					queue,
+					tick: b.schedule().dependsOn(queue).with(cadence(expression)),
+				};
+			});
+			expect(() =>
+				mapBindleToAlchemy(
+					app,
+					awsStaticScheduleMappers(awsBindleMappers(), {
+						tick: { roleArn, input: "tick" },
+					}),
+					requirements,
+				),
+			).toThrow("PRIMITIVE_UNSUPPORTED");
+		},
+	);
 
 	it("rejects missing schedule options and invalid role identifiers", () => {
 		const app = bindle("shop", (b) => {
@@ -363,20 +367,16 @@ describe("static AWS queue schedules", () => {
 		).not.toThrow();
 	});
 
-	it.each([
-		"\t\n\r",
-		" ~\u007f",
-		" �",
-		"𐀀",
-		"􏿿",
-		"tick 😀",
-	])("accepts well-formed queue message bodies", (input) => {
-		expect(() =>
-			awsStaticScheduleMappers(awsBindleMappers(), {
-				tick: { roleArn, input },
-			}),
-		).not.toThrow();
-	});
+	it.each(["\t\n\r", " ~\u007f", " �", "𐀀", "􏿿", "tick 😀"])(
+		"accepts well-formed queue message bodies",
+		(input) => {
+			expect(() =>
+				awsStaticScheduleMappers(awsBindleMappers(), {
+					tick: { roleArn, input },
+				}),
+			).not.toThrow();
+		},
+	);
 
 	it("rejects accessor-backed configuration without invoking it", () => {
 		let reads = 0;

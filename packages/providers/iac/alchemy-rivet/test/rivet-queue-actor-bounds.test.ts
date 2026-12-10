@@ -864,25 +864,25 @@ describe("bounded queue actor authority", () => {
 		expect(queries).toBe(0);
 	});
 
-	it.each([
-		true,
-		false,
-	])("checks monotonic elapsed time after a blocking policy result %s", async (decision) => {
-		const advanceClock = installBlockedMonotonicClock();
-		const { createRivetQueueActor } = await import(
-			"../src/rivet-queue-runtime.js"
-		);
-		const f = fixture();
-		const binding = createRivetQueueActor({
-			actorName: "jobs",
-			now: () => 1000,
-			authorize() {
-				advanceClock(10_050);
-				return decision;
-			},
-		});
-		expect((await binding.handle(f.context, f.request())).status).toBe(503);
-		expect(f.commits()).toBe(0);
-		expect(f.queries()).toBe(0);
-	});
+	it.each([true, false])(
+		"checks monotonic elapsed time after a blocking policy result %s",
+		async (decision) => {
+			const advanceClock = installBlockedMonotonicClock();
+			const { createRivetQueueActor } = await import(
+				"../src/rivet-queue-runtime.js"
+			);
+			const f = fixture();
+			const binding = createRivetQueueActor({
+				actorName: "jobs",
+				now: () => 1000,
+				authorize() {
+					advanceClock(10_050);
+					return decision;
+				},
+			});
+			expect((await binding.handle(f.context, f.request())).status).toBe(503);
+			expect(f.commits()).toBe(0);
+			expect(f.queries()).toBe(0);
+		},
+	);
 });

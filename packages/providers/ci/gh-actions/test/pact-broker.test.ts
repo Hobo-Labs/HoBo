@@ -9,58 +9,61 @@ import { pactBrokerClient } from "../scripts/pact-broker.js";
 
 const execute = promisify(execFile);
 
-it.each([
-	true,
-	false,
-])("gates deployment on the verified local relay contract (verified=%s)", async (verified) => {
-	const selected: string[][] = [];
-	const server = createServer((request, response) => {
-		const url = new URL(request.url ?? "", "http://localhost");
-		if (request.method !== "GET" || url.pathname !== "/matrix") {
-			response.writeHead(404).end();
-			return;
+it.each([true, false])(
+	"gates deployment on the verified local relay contract (verified=%s)",
+	async (verified) => {
+		const selected: string[][] = [];
+		const server = createServer((request, response) => {
+			const url = new URL(request.url ?? "", "http://localhost");
+			if (request.method !== "GET" || url.pathname !== "/matrix") {
+				response.writeHead(404).end();
+				return;
+			}
+			const versions = url.searchParams.getAll("q[][version]");
+			selected.push(versions);
+			response.setHeader("Content-Type", "application/json");
+			response.end(
+				JSON.stringify({
+					summary: {
+						deployable: verified,
+						success: verified ? 1 : 0,
+						failed: 0,
+						unknown: verified ? 0 : 1,
+					},
+				}),
+			);
+		});
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		try {
+			const { port } = z.object({ port: z.number() }).parse(server.address());
+			const args = [
+				"--import",
+				"tsx",
+				fileURLToPath(new URL("../scripts/pact-broker.ts", import.meta.url)),
+				"--gate",
+				"--broker-url",
+				`http://127.0.0.1:${port}`,
+				"--version",
+				"hobo-build",
+			];
+			const env: NodeJS.ProcessEnv = {
+				...process.env,
+				PACT_BROKER_TOKEN: "",
+				NO_PROXY: `127.0.0.1,localhost,${process.env.NO_PROXY ?? ""}`,
+			};
+			const operation = execute(process.execPath, args, {
+				env,
+				timeout: 15000,
+			});
+			if (verified) await expect(operation).resolves.toHaveProperty("stdout");
+			else await expect(operation).rejects.toThrow(/Pact deployment blocked/);
+			expect(selected).toEqual([["hobo-build", "hobo-build"]]);
+		} finally {
+			await new Promise<void>((done) => server.close(() => done()));
 		}
-		const versions = url.searchParams.getAll("q[][version]");
-		selected.push(versions);
-		response.setHeader("Content-Type", "application/json");
-		response.end(
-			JSON.stringify({
-				summary: {
-					deployable: verified,
-					success: verified ? 1 : 0,
-					failed: 0,
-					unknown: verified ? 0 : 1,
-				},
-			}),
-		);
-	});
-	server.listen(0, "127.0.0.1");
-	await once(server, "listening");
-	try {
-		const { port } = z.object({ port: z.number() }).parse(server.address());
-		const args = [
-			"--import",
-			"tsx",
-			fileURLToPath(new URL("../scripts/pact-broker.ts", import.meta.url)),
-			"--gate",
-			"--broker-url",
-			`http://127.0.0.1:${port}`,
-			"--version",
-			"hobo-build",
-		];
-		const env: NodeJS.ProcessEnv = {
-			...process.env,
-			PACT_BROKER_TOKEN: "",
-			NO_PROXY: `127.0.0.1,localhost,${process.env.NO_PROXY ?? ""}`,
-		};
-		const operation = execute(process.execPath, args, { env, timeout: 15000 });
-		if (verified) await expect(operation).resolves.toHaveProperty("stdout");
-		else await expect(operation).rejects.toThrow(/Pact deployment blocked/);
-		expect(selected).toEqual([["hobo-build", "hobo-build"]]);
-	} finally {
-		await new Promise<void>((done) => server.close(() => done()));
-	}
-});
+	},
+);
 
 it.each([
 	"http://broker.example",

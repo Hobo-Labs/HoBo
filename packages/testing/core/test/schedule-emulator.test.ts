@@ -114,51 +114,50 @@ describe("in-process schedules", () => {
 		}
 	});
 
-	it.each([
-		"driver",
-		"port",
-		"clock",
-	] as const)("keeps the original %s schedule while replacing its handler", async (source) => {
-		const emulator = createScheduleEmulator();
-		const { driver, clock } = emulator;
-		if (!driver || !clock) throw new Error("Schedule driver unavailable.");
-		const id = parseScheduleId("repair");
-		const start = clock.nowMs();
-		const originalSpec = { everyMs: 1000, startAtMs: start + 1000 };
-		const handled: string[] = [];
-		const oldHandler = () => {
-			handled.push("old");
-		};
-		const registered =
-			source === "driver"
-				? driver.registerJob(id, originalSpec, oldHandler)
-				: source === "port"
-					? await emulator.port.every(id, originalSpec).then((outcome) => {
-							if (outcome.tag !== "ok")
-								throw new Error("Schedule was not registered");
-							return outcome.val;
-						})
-					: clock.cron(id, originalSpec);
-		expect(registered.deduped).toBe(false);
-		if (source !== "driver")
-			expect(driver.registerJob(id, originalSpec, oldHandler).deduped).toBe(
-				true,
-			);
-		const replacement = driver.registerJob(id, originalSpec, () => {
-			handled.push("new");
-		});
-		expect(replacement).toMatchObject({
-			scheduleId: id,
-			deduped: true,
-			everyMs: 1000,
-			nextFireAt: registered.nextFireAt,
-		});
-		expect((await driver.advance(1000)).map((fire) => fire.occurrence)).toEqual(
-			[1],
-		);
-		expect(handled).toEqual(["new"]);
-		await emulator.close?.();
-	});
+	it.each(["driver", "port", "clock"] as const)(
+		"keeps the original %s schedule while replacing its handler",
+		async (source) => {
+			const emulator = createScheduleEmulator();
+			const { driver, clock } = emulator;
+			if (!driver || !clock) throw new Error("Schedule driver unavailable.");
+			const id = parseScheduleId("repair");
+			const start = clock.nowMs();
+			const originalSpec = { everyMs: 1000, startAtMs: start + 1000 };
+			const handled: string[] = [];
+			const oldHandler = () => {
+				handled.push("old");
+			};
+			const registered =
+				source === "driver"
+					? driver.registerJob(id, originalSpec, oldHandler)
+					: source === "port"
+						? await emulator.port.every(id, originalSpec).then((outcome) => {
+								if (outcome.tag !== "ok")
+									throw new Error("Schedule was not registered");
+								return outcome.val;
+							})
+						: clock.cron(id, originalSpec);
+			expect(registered.deduped).toBe(false);
+			if (source !== "driver")
+				expect(driver.registerJob(id, originalSpec, oldHandler).deduped).toBe(
+					true,
+				);
+			const replacement = driver.registerJob(id, originalSpec, () => {
+				handled.push("new");
+			});
+			expect(replacement).toMatchObject({
+				scheduleId: id,
+				deduped: true,
+				everyMs: 1000,
+				nextFireAt: registered.nextFireAt,
+			});
+			expect(
+				(await driver.advance(1000)).map((fire) => fire.occurrence),
+			).toEqual([1]);
+			expect(handled).toEqual(["new"]);
+			await emulator.close?.();
+		},
+	);
 
 	it("retains the collected batch's handler after re-registration", async () => {
 		const emulator = createScheduleEmulator();

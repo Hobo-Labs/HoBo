@@ -260,7 +260,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 						.split("\n");
 					assert.match(build ?? "", /^exec turbo run build /u);
 					if (status === 0) {
-						assert.ok(ready && ready.startsWith("ready "));
+						assert.ok(ready?.startsWith("ready "));
 						const built = (build ?? "")
 							.split(" ")
 							.filter((arg) => arg.startsWith("--filter="))

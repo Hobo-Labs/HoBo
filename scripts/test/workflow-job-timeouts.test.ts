@@ -237,7 +237,7 @@ function jobBlocks(text: string): { id: string; block: string }[] {
 function jobTimeoutLine(block: string): string | undefined {
 	const stepsIndex = block.indexOf("\n    steps:");
 	const head = stepsIndex === -1 ? block : block.slice(0, stepsIndex);
-	const match = head.match(/^    timeout-minutes:\s*(.*)$/m);
+	const match = head.match(/^ {4}timeout-minutes:\s*(.*)$/m);
 	return match?.[1]?.trim().replace(/^&[A-Za-z0-9_-]+ /u, "");
 }
 

@@ -17,25 +17,29 @@ it("rejects non-finite, zero, and excessive bounds before scheduling work", () =
 	expect(createTimedOperationBoundary(1, 1).occupied()).toBe(false);
 });
 
-it.each([
-	"throws",
-	"non-finite",
-] as const)("returns unknown without dispatch when the clock %s", async (failure) => {
-	const clock = vi.spyOn(performance, "now").mockImplementationOnce(() => {
-		if (failure === "throws") throw new Error("clock unavailable");
-		return Number.NaN;
-	});
-	try {
-		const boundary = createTimedOperationBoundary(1, 5000);
-		const dispatch = vi.fn(async () => "success");
-		expect(await boundary.run("capacity", "unknown", dispatch)).toBe("unknown");
-		expect(dispatch).not.toHaveBeenCalled();
-		expect(boundary.occupied()).toBe(false);
-		expect(await boundary.run("capacity", "unknown", dispatch)).toBe("success");
-	} finally {
-		clock.mockRestore();
-	}
-});
+it.each(["throws", "non-finite"] as const)(
+	"returns unknown without dispatch when the clock %s",
+	async (failure) => {
+		const clock = vi.spyOn(performance, "now").mockImplementationOnce(() => {
+			if (failure === "throws") throw new Error("clock unavailable");
+			return Number.NaN;
+		});
+		try {
+			const boundary = createTimedOperationBoundary(1, 5000);
+			const dispatch = vi.fn(async () => "success");
+			expect(await boundary.run("capacity", "unknown", dispatch)).toBe(
+				"unknown",
+			);
+			expect(dispatch).not.toHaveBeenCalled();
+			expect(boundary.occupied()).toBe(false);
+			expect(await boundary.run("capacity", "unknown", dispatch)).toBe(
+				"success",
+			);
+		} finally {
+			clock.mockRestore();
+		}
+	},
+);
 
 it("reports unknown and releases capacity when the clock fails after dispatch", async () => {
 	let fail = false;
@@ -69,46 +73,52 @@ it("reports unknown and releases capacity when the clock fails after dispatch", 
 	}
 });
 
-it.each([
-	2, 3,
-] as const)("does not dispatch when the clock fails at pre-dispatch read %i", async (failureRead) => {
-	let reads = 0;
-	const realNow = performance.now.bind(performance);
-	const clock = vi.spyOn(performance, "now").mockImplementation(() => {
-		reads++;
-		if (reads === failureRead) throw new Error("clock unavailable");
-		return realNow();
-	});
-	try {
-		const boundary = createTimedOperationBoundary(1, 5000);
-		const dispatch = vi.fn(async () => "success");
-		expect(await boundary.run("capacity", "unknown", dispatch)).toBe("unknown");
-		expect(dispatch).not.toHaveBeenCalled();
-		expect(boundary.occupied()).toBe(false);
-	} finally {
-		clock.mockRestore();
-	}
-});
+it.each([2, 3] as const)(
+	"does not dispatch when the clock fails at pre-dispatch read %i",
+	async (failureRead) => {
+		let reads = 0;
+		const realNow = performance.now.bind(performance);
+		const clock = vi.spyOn(performance, "now").mockImplementation(() => {
+			reads++;
+			if (reads === failureRead) throw new Error("clock unavailable");
+			return realNow();
+		});
+		try {
+			const boundary = createTimedOperationBoundary(1, 5000);
+			const dispatch = vi.fn(async () => "success");
+			expect(await boundary.run("capacity", "unknown", dispatch)).toBe(
+				"unknown",
+			);
+			expect(dispatch).not.toHaveBeenCalled();
+			expect(boundary.occupied()).toBe(false);
+		} finally {
+			clock.mockRestore();
+		}
+	},
+);
 
-it.each([
-	2, 3,
-] as const)("does not dispatch when the clock moves backwards at read %i", async (failureRead) => {
-	let reads = 0;
-	const start = performance.now();
-	const clock = vi.spyOn(performance, "now").mockImplementation(() => {
-		reads++;
-		return reads === failureRead ? start - 1 : start;
-	});
-	try {
-		const boundary = createTimedOperationBoundary(1, 5000);
-		const dispatch = vi.fn(async () => "success");
-		expect(await boundary.run("capacity", "unknown", dispatch)).toBe("unknown");
-		expect(dispatch).not.toHaveBeenCalled();
-		expect(boundary.occupied()).toBe(false);
-	} finally {
-		clock.mockRestore();
-	}
-});
+it.each([2, 3] as const)(
+	"does not dispatch when the clock moves backwards at read %i",
+	async (failureRead) => {
+		let reads = 0;
+		const start = performance.now();
+		const clock = vi.spyOn(performance, "now").mockImplementation(() => {
+			reads++;
+			return reads === failureRead ? start - 1 : start;
+		});
+		try {
+			const boundary = createTimedOperationBoundary(1, 5000);
+			const dispatch = vi.fn(async () => "success");
+			expect(await boundary.run("capacity", "unknown", dispatch)).toBe(
+				"unknown",
+			);
+			expect(dispatch).not.toHaveBeenCalled();
+			expect(boundary.occupied()).toBe(false);
+		} finally {
+			clock.mockRestore();
+		}
+	},
+);
 
 it("reports unknown when the clock moves backwards after dispatch", async () => {
 	const start = performance.now();

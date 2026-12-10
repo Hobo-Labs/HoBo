@@ -457,20 +457,19 @@ describe("pricing input descriptor inspection", () => {
 		expect(after).toEqual(before);
 	});
 
-	it.each([
-		"--disable-proto=delete",
-		"--frozen-intrinsics",
-	])("supports the hardened Node realm %s", (flag) => {
-		const result = spawnSync(
-			process.execPath,
-			[
-				flag,
-				"--experimental-transform-types",
-				"--import",
-				TS_SOURCE_LOADER,
-				"--input-type=module",
-				"-e",
-				`import { isSupportedPricingRealm } from "./src/json.ts";
+	it.each(["--disable-proto=delete", "--frozen-intrinsics"])(
+		"supports the hardened Node realm %s",
+		(flag) => {
+			const result = spawnSync(
+				process.execPath,
+				[
+					flag,
+					"--experimental-transform-types",
+					"--import",
+					TS_SOURCE_LOADER,
+					"--input-type=module",
+					"-e",
+					`import { isSupportedPricingRealm } from "./src/json.ts";
 import { createTargetPricingInventory, targetPricingUnavailable, quoteTargetPricing } from "./src/target-pricing.ts";
 
 const target = createTargetPricingInventory({ targetId: "target", tenantId: "tenant", planDigest: "sha256:" + "a".repeat(64), complete: true, evidenceRef: "evidence", resources: [{ resourceId: "resource", providerId: "provider", providerAccountRef: "account", productId: "product" }] });
