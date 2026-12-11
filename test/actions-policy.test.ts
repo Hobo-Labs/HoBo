@@ -420,7 +420,11 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				} else if (file === "hobo-ci.yml") {
 					assert.match(
 						block,
-						withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)),
+						withBlock(
+							LINUX_RELAY_INPUTS.map(
+								([provider, label]) => `${provider}: ${label}`,
+							),
+						),
 						at,
 					);
 				} else if (file === "provider-ledger.yml") {
@@ -428,7 +432,11 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				} else {
 					assert.match(
 						block,
-						withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)),
+						withBlock(
+							LINUX_RELAY_INPUTS.map(
+								([provider, label]) => `${provider}: ${label}`,
+							),
+						),
 						at,
 					);
 				}
