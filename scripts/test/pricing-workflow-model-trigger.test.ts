@@ -484,6 +484,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/AwsSourceRevalidation.tla",
 			"packages/providers/iac/alchemy/model/AwsSourceRevalidation.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
+			"packages/providers/iac/alchemy/model/RuntimeEffectFence.tla",
+			"packages/providers/iac/alchemy/model/RuntimeEffectFence.cfg",
+			"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
 			"packages/providers/iac/alchemy/model/IacGrant.tla",
 			"packages/providers/iac/alchemy/model/SharedMapping.tla",
 			"packages/providers/iac/alchemy/model/SharedMapping.cfg",
@@ -822,6 +825,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",
 		"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
+		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
 		"packages/providers/iac/alchemy/model/check-aws-graph-capture.mts",
 		"packages/providers/iac/alchemy/model/check-rivet-queue.mts",
 		"packages/providers/iac/alchemy/model/check-rivet-kv.mts",
@@ -966,6 +970,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		1,
 	);
 	for (const model of [
+		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
 		"packages/runtime/core/model/check-websocket-sessions.mts",
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",
@@ -1171,8 +1176,8 @@ it("runs mapped Cloudflare containers in the Docker-backed workerd lane", () => 
 	);
 	const jobs = asObject(workflow.jobs);
 	assert.equal(
-		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with)?.github,
-		"ubuntu-latest",
+		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with)?.os,
+		"linux",
 	);
 	const job = asObject(jobs?.["cloudflare-container"]);
 	assert.ok(

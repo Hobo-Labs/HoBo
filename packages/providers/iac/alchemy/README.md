@@ -718,8 +718,9 @@ The host must independently classify every provider resource and verify that
 the source requirements are complete, including for raw Alchemy resources;
 absence of a registered source claim is not evidence that a resource has no
 source. Both callbacks must remain valid through provider completion; the
-adapter rechecks them after admission and after provider apply, and before and
-after refresh scans. A failed or unavailable check stops execution. If a
+adapter rechecks them after ownership verification and financial assessment,
+after admission and after provider apply, and before and after refresh scans.
+A failed or unavailable check stops execution. If a
 provider already completed, its reservation remains held and the result
 explicitly requires reconciliation. The adapter performs a final asynchronous
 state scan followed by a synchronous reinspection of the identical plan before
