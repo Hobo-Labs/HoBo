@@ -34,6 +34,7 @@ const acceptance = await readFile(
 	new URL(`../.github/workflows/${enabled}`, import.meta.url),
 	"utf8",
 );
+const actionPinReleaseLabel = / # v\d+\.\d+\.\d+(?=\n|$)/gu;
 
 async function fixture(
 	workflows: Record<string, string> = {},
@@ -214,8 +215,8 @@ test("workflow conditions never read the secrets context", async () => {
 
 test("only the reviewed manual HoBo acceptance recipe is enabled", async () => {
 	assert.equal(
-		acceptance.replace(/ # v\d+\.\d+\.\d+$/gmu, ""),
-		template.replace(/ # v\d+\.\d+\.\d+$/gmu, ""),
+		acceptance.replace(actionPinReleaseLabel, ""),
+		template.replace(actionPinReleaseLabel, ""),
 		"the installable smoke template matches HoBo's actual acceptance job",
 	);
 	const result = await lint(await fixture({ [enabled]: acceptance }));
@@ -343,11 +344,12 @@ jobs:
 });
 
 function withBlock(lines: readonly string[]): RegExp {
+	const comment = " {6}#[^\\n]*\\n";
 	const escaped = lines.map(
 		(line) => ` {6}${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
 	);
 	return new RegExp(
-		`^ {4}with:\\n(?: {6}#[^\\n]*\\n)*${escaped.join("\\n")}\\n?$`,
+		`^ {4}with:\\n(?:${comment})*${escaped.join(`\\n(?:${comment})*`)}\\n?$`,
 		"m",
 	);
 }
@@ -392,7 +394,7 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				assert.ok(blocks.has(id.slice("relay-".length)), `${at} routes no job`);
 				assert.match(
 					block,
-					/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v[0-9]+\.[0-9]+\.[0-9]+)?$/m,
+					/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/m,
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
@@ -418,6 +420,8 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 						"cloudflare-workerd.yml",
 					].includes(file)
 				) {
+					assert.doesNotMatch(block, /^ {4}with:/m, at);
+				} else if (at === "hobo-ci.yml:relay-validation-probe") {
 					assert.doesNotMatch(block, /^ {4}with:/m, at);
 				} else if (file === "hobo-ci.yml") {
 					if (/^ {4}with:/m.test(block))
