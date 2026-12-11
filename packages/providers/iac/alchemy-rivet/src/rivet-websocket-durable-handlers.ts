@@ -35,7 +35,7 @@ export function createRivetWebSocketDurableHandlers(
 		};
 		readonly observe: (observation: RivetWebSocketObservation) => void;
 	},
-): RivetDurableLifecycle {
+) {
 	const sockets = bindRivetWebSocketCallbacks(host, callbacks);
 	const { nextConnection, observe: report } = options;
 	const observe = (observation: RivetWebSocketObservation) =>
@@ -96,5 +96,5 @@ export function createRivetWebSocketDurableHandlers(
 				});
 				yield* observe({ event: "close", outcome });
 			}),
-	};
+	} satisfies RivetDurableLifecycle;
 }

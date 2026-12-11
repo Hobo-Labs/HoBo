@@ -547,6 +547,8 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketLifecycle.cfg",
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketMapping.tla",
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketKvMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketKvMapping.cfg",
 			"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
 			"packages/runtime/core/model/check-websocket-callback-outcome.mts",
 			"packages/runtime/core/src/websocket-sessions.ts",
