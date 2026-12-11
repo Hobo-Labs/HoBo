@@ -308,6 +308,8 @@ retry it with the same operation ID to recover a committed receipt.
 The `maxInFlight` limit is shared by all instances of one actor definition in a
 worker process. A timed-out database call keeps its slot until the call settles;
 no additional database call starts for that action after it has returned. The
+SQLite actor tests cover that retained capacity and retrying a lost write, with
+separate operation deadlines for the blocked call and the replay. The
 authorization callback must return a boolean synchronously. Unexpected promises
 keep their slot until they settle; other non-boolean results quarantine the
 slot. The host must provide trusted ingress, exclusive actor ownership and epoch fencing,

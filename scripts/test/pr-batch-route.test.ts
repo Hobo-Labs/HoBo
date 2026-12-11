@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -1311,31 +1317,24 @@ describe("PR batch routing", () => {
 	});
 
 	it("uses the complete merge-group plan when checkpoint verification expires", () => {
-		const workflow = readFileSync(
-			join(root, ".github/workflows/hobo-ci.yml"),
-			"utf8",
-		);
-		const check =
-			workflow
-				.split("      - name: Check pull request or merge group\n")[1]
-				?.split("      - name: Record")[0] ?? "";
-		const shell = check.split("        run: |\n")[1]?.replace(/^ {10}/gmu, "");
-		assert.ok(shell);
 		const directory = mkdtempSync(
 			join(tmpdir(), "hobo-verify-checkpoint-timeout-"),
 		);
 		try {
 			const plan = "pr-gate-validation,scripts-tests:0/1";
+			mkdirSync(join(directory, "scripts/ci"), { recursive: true });
 			writeFileSync(
-				join(directory, "node"),
-				`#!/usr/bin/env bash
-case "$3" in
-  plan) test -n "$SCRIPTS_TESTS_PLAN" || exit 3; printf 'scripts/test/example.test.ts\\n' > "$SCRIPTS_TESTS_PLAN"; printf '%s\\n' '{"buckets":[{"lanes":"pr-gate-validation,scripts-tests:0/1"}],"privileged":[]}' ;;
-  run) grep -qx 'scripts/test/example.test.ts' "$SCRIPTS_TESTS_PLAN" || exit 3; printf '%s\\n' "$4" ;;
-  *) exit 2 ;;
-esac
+				join(directory, "scripts/ci/ci-lanes.mts"),
+				`import { readFileSync, writeFileSync } from "node:fs";
+const selection = process.env.SCRIPTS_TESTS_PLAN;
+if (process.argv[2] === "plan") {
+	writeFileSync(selection, "scripts/test/example.test.ts\\n");
+	console.log(JSON.stringify({ buckets: [{ lanes: ${JSON.stringify(plan)} }], privileged: [] }));
+} else {
+	if (readFileSync(selection, "utf8").trim() !== "scripts/test/example.test.ts") process.exit(3);
+	console.log(process.argv[3]);
+}
 `,
-				{ mode: 0o755 },
 			);
 			writeFileSync(
 				join(directory, "timeout"),
@@ -1348,9 +1347,10 @@ exit "$VERIFY_STATUS"
 			);
 			for (const status of [0, 124]) {
 				const result: SpawnSyncReturns<string> = spawnSync(
-					"bash",
-					["-c", shell],
+					process.execPath,
+					["--no-warnings", join(root, "scripts/ci/workflow.mts"), "verify"],
 					{
+						cwd: directory,
 						encoding: "utf8",
 						env: {
 							PATH: `${directory}:${process.env.PATH ?? ""}`,
