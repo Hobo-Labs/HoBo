@@ -107,8 +107,7 @@ for real ones. Known pins:
 - Never delete the routing engine: `route-runner.mts`, `pool-routing.mts`,
   `runner-routing.mts`, `reroute-stranded.mts`, `provider-ledger.mts`,
   `routing-slip-probe.mts`, `routing-replay.mts`, the `verify-ci-pool-routing`
-  skill, `fleet-probe.yml`, `provider-ledger.yml`, the reaper's `reroute` job
-  and ci-health's `routing-slip-probe` job. Relay work changes only `runs-on`,
+  skill, and `provider-ledger.yml`. Relay work changes only `runs-on`,
   `needs` and `if`, even when no workflow calls the engine.
 - Measure routing changes with `scripts/ci/routing-replay.mts` against
   recorded history; do not assert them.

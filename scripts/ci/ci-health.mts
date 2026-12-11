@@ -41,19 +41,7 @@ export const RELAY_INPUTS_FILE = "relay-inputs.json";
 
 export const ROUTE_JOB = "Route runners";
 export const PLAN_JOB = "Main workspace plan";
-const RUNNER_PROBE_JOBS: ReadonlySet<string> = new Set([
-	"hobo picks a job up",
-	"hobo-trunk picks a job up",
-	"hobo-arc picks a job up",
-	"hobo-agent37 picks a job up",
-	"blacksmith-2vcpu-ubuntu-2404 picks a job up",
-	"depot-ubuntu-24.04 picks a job up",
-	"hobo-local-host picks a job up",
-]);
-export const STALL_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
-	"Main full gate",
-	...RUNNER_PROBE_JOBS,
-]);
+export const STALL_EXCLUDED_JOBS: ReadonlySet<string> = new Set(["Main full gate"]);
 export const PAID_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	ROUTE_JOB,
 	"local box enrolled",
