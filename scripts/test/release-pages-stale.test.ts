@@ -874,11 +874,19 @@ describe("scheduled Pages release", () => {
 		expect(job("freshness")).toContain(
 			"scripts/release/check-release-pages-stale.mts",
 		);
-		expect(job("candidate")).toContain("needs: freshness");
-		expect(job("candidate")).toContain(
+		expect(job("relay-candidate")).toContain("needs: freshness");
+		expect(job("relay-candidate")).toContain(
 			"if: needs.freshness.outputs.deploy == 'true'",
 		);
-		expect(job("publish")).toContain("needs: candidate");
+		expect(job("candidate")).toContain("needs: [relay-candidate, freshness]");
+		expect(job("candidate")).toContain(
+			"if: ${{ !cancelled() && needs.relay-candidate.result == 'success' && needs.freshness.outputs.deploy == 'true' }}",
+		);
+		expect(job("relay-publish")).toContain("needs: candidate");
+		expect(job("publish")).toContain("needs: [relay-publish, candidate]");
+		expect(job("publish")).toContain(
+			"if: ${{ !cancelled() && needs.relay-publish.result == 'success' }}",
+		);
 		const train = readFileSync(
 			join(root, ".github/workflows/release-hobo.yml"),
 			"utf8",
@@ -947,7 +955,7 @@ describe("scheduled Pages release", () => {
 		expect(triggers).toContain("schedule:");
 		expect(triggers).toContain("workflow_dispatch:");
 		expect(triggers).not.toMatch(/pull_request|merge_group|push:/u);
-		expect(job("freshness")).toContain("github.ref == 'refs/heads/main'");
+		expect(job("relay-freshness")).toContain("github.ref == 'refs/heads/main'");
 	});
 
 	it("checks the source and deployed revision before promoting the same Freight home", () => {
