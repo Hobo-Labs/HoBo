@@ -9,6 +9,7 @@ fi
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
+  packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
   packages/core/control-plane/model/check-catalog-routing-disclosure.mts
   packages/economics/broker/model/check-quoted-catalog.mts
   packages/economics/broker/model/check-yard-unpriced-quote.mts
