@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -120,6 +126,151 @@ describe("stagedChangedFileRecords", () => {
 
 		git(repo, ["checkout", "--quiet", "feature"]);
 		git(repo, ["merge", "--no-commit", "--no-ff", "main"]);
+
+		const records = stagedChangedFileRecords(repo);
+		assert.deepEqual(records, []);
+	});
+
+	it("keeps a feature-side deletion that differs from both merge parents", () => {
+		const repo = mkdtempSync(join(tmpdir(), "hobo-staged-delete-"));
+		scratch.push(repo);
+		git(repo, ["init", "--quiet", "--initial-branch=main"]);
+		writeRepoFile(repo, "packages/shared/drop.ts", "export const drop = 0;\n");
+		writeRepoFile(
+			repo,
+			"packages/shared/upstream.ts",
+			"export const up = 0;\n",
+		);
+		git(repo, ["add", "."]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "base"]);
+
+		git(repo, ["checkout", "--quiet", "-b", "feature"]);
+		writeRepoFile(
+			repo,
+			"packages/feature/extra.ts",
+			"export const extra = 1;\n",
+		);
+		git(repo, ["add", "."]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "feature"]);
+
+		git(repo, ["checkout", "--quiet", "main"]);
+		writeRepoFile(
+			repo,
+			"packages/shared/upstream.ts",
+			"export const up = 1;\n",
+		);
+		git(repo, ["add", "."]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "upstream"]);
+
+		git(repo, ["checkout", "--quiet", "feature"]);
+		git(repo, ["merge", "--no-commit", "--no-ff", "main"]);
+		git(repo, ["rm", "--quiet", "packages/shared/drop.ts"]);
+
+		const records = stagedChangedFileRecords(repo);
+		assert.deepEqual(records, [
+			{ status: "D", path: "packages/shared/drop.ts" },
+		]);
+	});
+
+	it("keeps a feature-side type change that differs from both merge parents", () => {
+		const repo = mkdtempSync(join(tmpdir(), "hobo-staged-type-"));
+		scratch.push(repo);
+		git(repo, ["init", "--quiet", "--initial-branch=main"]);
+		writeRepoFile(
+			repo,
+			"packages/shared/typed.ts",
+			"export const typed = 0;\n",
+		);
+		writeRepoFile(
+			repo,
+			"packages/shared/upstream.ts",
+			"export const up = 0;\n",
+		);
+		git(repo, ["add", "."]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "base"]);
+
+		git(repo, ["checkout", "--quiet", "-b", "feature"]);
+		writeRepoFile(
+			repo,
+			"packages/feature/extra.ts",
+			"export const extra = 1;\n",
+		);
+		git(repo, ["add", "."]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "feature"]);
+
+		git(repo, ["checkout", "--quiet", "main"]);
+		writeRepoFile(
+			repo,
+			"packages/shared/upstream.ts",
+			"export const up = 1;\n",
+		);
+		git(repo, ["add", "."]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "upstream"]);
+
+		git(repo, ["checkout", "--quiet", "feature"]);
+		git(repo, ["merge", "--no-commit", "--no-ff", "main"]);
+		const typed = join(repo, "packages/shared/typed.ts");
+		rmSync(typed);
+		symlinkSync("upstream.ts", typed);
+		git(repo, ["add", "--", "packages/shared/typed.ts"]);
+
+		const records = stagedChangedFileRecords(repo);
+		assert.deepEqual(records, [
+			{ status: "T", path: "packages/shared/typed.ts" },
+		]);
+	});
+
+	it("excludes upstream-only deletions and type changes", () => {
+		const repo = mkdtempSync(join(tmpdir(), "hobo-staged-upstream-dt-"));
+		scratch.push(repo);
+		git(repo, ["init", "--quiet", "--initial-branch=main"]);
+		writeRepoFile(repo, "packages/shared/keep.ts", "export const keep = 0;\n");
+		writeRepoFile(
+			repo,
+			"packages/shared/typed.ts",
+			"export const typed = 0;\n",
+		);
+		writeRepoFile(
+			repo,
+			"packages/shared/upstream.ts",
+			"export const up = 0;\n",
+		);
+		git(repo, ["add", "."]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "base"]);
+
+		git(repo, ["checkout", "--quiet", "-b", "feature"]);
+		writeRepoFile(
+			repo,
+			"packages/feature/extra.ts",
+			"export const extra = 1;\n",
+		);
+		git(repo, ["add", "."]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "feature"]);
+
+		git(repo, ["checkout", "--quiet", "main"]);
+		git(repo, ["rm", "--quiet", "packages/shared/keep.ts"]);
+		const typed = join(repo, "packages/shared/typed.ts");
+		rmSync(typed);
+		symlinkSync("upstream.ts", typed);
+		writeRepoFile(
+			repo,
+			"packages/shared/upstream.ts",
+			"export const up = 1;\n",
+		);
+		git(repo, ["add", "-A"]);
+		git(repo, ["commit", "--quiet", "--no-verify", "-m", "upstream"]);
+
+		git(repo, ["checkout", "--quiet", "feature"]);
+		git(repo, ["merge", "--no-commit", "--no-ff", "main"]);
+		const stagedVsHead = git(repo, [
+			"diff",
+			"--cached",
+			"--name-status",
+			"--find-renames=100%",
+			"--diff-filter=ACDMRT",
+		]);
+		assert.match(stagedVsHead, /^D\tpackages\/shared\/keep\.ts$/m);
+		assert.match(stagedVsHead, /^T\tpackages\/shared\/typed\.ts$/m);
 
 		const records = stagedChangedFileRecords(repo);
 		assert.deepEqual(records, []);

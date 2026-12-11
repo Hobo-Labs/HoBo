@@ -63,6 +63,8 @@ export function readMergeHeads(
 	return commits;
 }
 
+const stagedMergeDiffFilter = "ACDMRT";
+
 export function stagedChangedFileRecords(
 	cwd: string,
 	runGit: GitListingRunner = defaultGitRunner(cwd),
@@ -72,7 +74,7 @@ export function stagedChangedFileRecords(
 		"--cached",
 		"--name-status",
 		"--find-renames=100%",
-		"--diff-filter=ACMR",
+		`--diff-filter=${stagedMergeDiffFilter}`,
 	]);
 	if (againstHeadRaw === undefined) return undefined;
 	const againstHead = parseChangedFileRecords(againstHeadRaw);
@@ -86,7 +88,7 @@ export function stagedChangedFileRecords(
 			"--cached",
 			"--name-status",
 			"--find-renames=100%",
-			"--diff-filter=ACMR",
+			`--diff-filter=${stagedMergeDiffFilter}`,
 			parent,
 		]);
 		if (parentDiffRaw === undefined) return undefined;

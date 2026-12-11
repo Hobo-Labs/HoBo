@@ -203,7 +203,8 @@ wired the same way in Claude Code, Codex, Cursor, Gemini and Copilot, also appli
   `HOBO_ALLOW_BROAD_TESTS=1` opts in when the user explicitly requests a full
   sweep. During an in-progress merge (`MERGE_HEAD`), `scripts/dev/run-relevant-checks.ts --staged`
   also intersects staged diffs across merge parents (`scripts/lib/staged-merge-files.mts`)
-  so merging `origin/main` checks only conflict-resolved or merge-introduced files
+  so merging `origin/main` checks only conflict-resolved or merge-introduced files,
+  including deletions and type changes that differ from every parent,
   instead of unrelated upstream commits.
 - It refuses running the toolchains HoBo replaced: TypeScript through `tsx`
   (`tsx <file>`, `npx`/`pnpm exec`/`pnpm dlx`/`mise exec` `tsx`, and `node`
