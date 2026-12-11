@@ -265,7 +265,7 @@ describe("forward/reverse surface parity", () => {
 		}
 	});
 
-	it("checks SDK import parity and detects a missing feature-flag interface", async () => {
+	it("checks SDK import parity and detects missing interfaces", async () => {
 		const { readFile } = await import("node:fs/promises");
 		const wit = await readFile(WIT_PATH, "utf8");
 		const declared = extractWitContract(wit);
@@ -279,6 +279,7 @@ describe("forward/reverse surface parity", () => {
 				"hobo:runtime/command@0.1.0",
 				"hobo:runtime/subscribe@0.1.0",
 				"hobo:feature-flag/evaluation@0.1.0",
+				"hobo:notification/notification@0.1.0",
 				"hobo:websocket/sockets@0.1.0",
 				"hobo:job/job@0.1.0",
 				"hobo:queue/queue@0.1.0",
@@ -295,13 +296,16 @@ describe("forward/reverse surface parity", () => {
 		const report = compareForwardReverse(declared, manifest);
 		expect(report.ok).toBe(true);
 		expect(report.report.parity).toBe("matched");
-		const withoutFlag = buildComponentManifest(declared, {
-			...surface,
-			imports: surface.imports.filter(
-				(name) => name !== "hobo:feature-flag/evaluation@0.1.0",
-			),
-		});
-		expect(compareForwardReverse(declared, withoutFlag).ok).toBe(false);
+		for (const missing of [
+			"hobo:feature-flag/evaluation@0.1.0",
+			"hobo:notification/notification@0.1.0",
+		]) {
+			const incomplete = buildComponentManifest(declared, {
+				...surface,
+				imports: surface.imports.filter((name) => name !== missing),
+			});
+			expect(compareForwardReverse(declared, incomplete).ok).toBe(false);
+		}
 	});
 
 	it("generates an asynchronous WebSocket contract with explicit outcomes", async () => {
