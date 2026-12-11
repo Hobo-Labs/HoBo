@@ -41,15 +41,15 @@ const offline = {
 	...process.env,
 	HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY: "1",
 };
-const hostedRequest = "os: linux\ngithub: ubuntu-latest";
+const osLinuxRequest = "os: linux";
 const relayUses =
-	"relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52";
+	"relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf";
 
 function relayed({
 	id = "build",
 	needs = [],
 	condition,
-	request = hostedRequest,
+	request = osLinuxRequest,
 	permissions = "    permissions: {}\n",
 	uses = relayUses,
 	body = "",
@@ -124,7 +124,8 @@ const routeJob = relayed({ id: "route", steps: routeSteps });
 describe("Actions runner policy", () => {
 	it("accepts a job routed through its pinned relay", async () => {
 		assert.equal(await lintJobs(relayed()), 0);
-		assert.equal(
+		assert.equal(await lintJobs(relayed({ request: "" })), 0);
+		assert.notEqual(
 			await lintJobs(relayed({ request: "github: ubuntu-latest" })),
 			0,
 		);
@@ -134,8 +135,7 @@ describe("Actions runner policy", () => {
 				`name: fixture\non: workflow_call\njobs:\n${relayed({ id: "lane", request })}`,
 			);
 		assert.equal(await bucket(""), 0);
-		assert.notEqual(await bucket("os: linux"), 0);
-		assert.notEqual(await bucket(hostedRequest), 0);
+		assert.equal(await bucket("os: linux"), 0);
 		assert.equal(
 			await lintJobs(
 				`${routeJob}${relayed({
@@ -276,11 +276,11 @@ describe("Actions runner policy", () => {
 	it("routes the Fabric reporter early but requires validation before publication", async () => {
 		const validation = relayed({
 			id: "validate",
-			request: "github: ubuntu-latest",
+			request: osLinuxRequest,
 		});
 		const report = relayed({
 			id: "required-checks",
-			request: "github: ubuntu-latest",
+			request: osLinuxRequest,
 			condition: "${{ always() }}",
 			needs: ["validate"],
 		});
@@ -307,8 +307,7 @@ describe("Actions runner policy", () => {
 
 	it("rejects a relay that asks for more than one runner choice", async () => {
 		for (const request of [
-			"os: linux",
-			`${hostedRequest}\ncelesto: celesto-standard`,
+			`${osLinuxRequest}\ncelesto: celesto-standard`,
 			"blacksmith: blacksmith-2vcpu-ubuntu-2404\ngithub: ubuntu-latest",
 			"os: linux\nlabels: hobo",
 			"os: windows",
@@ -319,30 +318,27 @@ describe("Actions runner policy", () => {
 			assert.notEqual(await lintJobs(relayed({ request })), 0, request);
 	});
 
-	it("requires GitHub-hosted runners for the image and required-check reporting relays", async () => {
+	it("requires os: linux on Fabric relays and GitHub-hosted only on the OIDC allowlist", async () => {
 		const lintCi = (jobs: string) =>
 			lintFile("hobo-ci.yml", `name: fixture\non:\n  push:\njobs:\n${jobs}`);
-		for (const id of ["ci-runner-image", "required-checks"]) {
-			const fixture = (request: string) =>
-				id === "required-checks"
-					? relayed({
-							id,
-							request,
-							condition: "${{ always() }}",
-							needs: ["validate"],
-						}).replace("    needs: [validate]\n", "")
-					: relayed({ id, request });
-			assert.equal(await lintCi(fixture("github: ubuntu-latest")), 0);
-			for (const request of [
-				"",
-				hostedRequest,
-				"warpbuild: warp-ubuntu-latest-x64-2x",
-			])
-				assert.notEqual(await lintCi(fixture(request)), 0, request);
-		}
-		assert.equal(await lintCi(relayed({ id: "build", request: "" })), 0);
+		assert.equal(await lintCi(relayed({ id: "validate", request: "" })), 0);
+		assert.equal(
+			await lintCi(relayed({ id: "validate", request: osLinuxRequest })),
+			0,
+		);
 		assert.notEqual(
-			await lintCi(relayed({ id: "build", request: "github: ubuntu-latest" })),
+			await lintCi(relayed({ id: "validate", request: "github: ubuntu-latest" })),
+			0,
+		);
+		const oidc = relayed({
+			id: "candidate",
+			request: "github: ubuntu-latest",
+		});
+		assert.equal(
+			await lintFile(
+				"cd-site.yml",
+				`name: fixture\non:\n  push:\njobs:\n${oidc}`,
+			),
 			0,
 		);
 	});
@@ -351,9 +347,9 @@ describe("Actions runner policy", () => {
 		for (const uses of [
 			"relayrunner/actions/.github/workflows/relay.yml@main",
 			"relayrunner/actions/.github/workflows/relay.yml@v1",
-			"relayrunner/actions/.github/workflows/relay.yml@705d718b",
-			"someone/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52",
-			"relayrunner/actions/.github/workflows/other.yml@705d718b517db4734bc71c91dfde2d52f55d6a52",
+			"relayrunner/actions/.github/workflows/relay.yml@75ca5b9b",
+			"someone/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf",
+			"relayrunner/actions/.github/workflows/other.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf",
 			"./.github/workflows/relay.yml",
 		])
 			assert.notEqual(await lintJobs(relayed({ uses })), 0, uses);

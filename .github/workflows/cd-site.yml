@@ -49,10 +49,18 @@ env:
     examples/browser-runtime/wit
 
 jobs:
+  relay-freshness:
+    if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main'
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      os: linux
+
   freshness:
     name: Pages freshness gate
-    if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    needs: [relay-freshness]
+    if: ${{ !cancelled() && needs.relay-freshness.result == 'success' }}
+    runs-on: ${{ needs.relay-freshness.outputs.runner }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -94,11 +102,20 @@ jobs:
             --head "$HOBO_RELEASE_CHECKOUT_REF" "${force[@]}" \
             --github-output "$GITHUB_OUTPUT"
 
-  candidate:
-    name: Build and verify the Pages candidate
+  relay-candidate:
     needs: freshness
     if: needs.freshness.outputs.deploy == 'true'
-    runs-on: ubuntu-24.04
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      # GitHub-hosted: OIDC for build attestations.
+      github: ubuntu-latest
+
+  candidate:
+    name: Build and verify the Pages candidate
+    needs: [relay-candidate, freshness]
+    if: ${{ !cancelled() && needs.relay-candidate.result == 'success' && needs.freshness.outputs.deploy == 'true' }}
+    runs-on: ${{ needs.relay-candidate.outputs.runner }}
     timeout-minutes: 40
     permissions:
       contents: read
@@ -163,10 +180,19 @@ jobs:
           mode: save
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
 
+  relay-publish:
+    needs: candidate
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      # GitHub-hosted: OIDC for GitHub Pages deployment.
+      github: ubuntu-latest
+
   publish:
     name: Promote Pages candidate and stable
-    needs: candidate
-    runs-on: ubuntu-24.04
+    needs: [relay-publish, candidate]
+    if: ${{ !cancelled() && needs.relay-publish.result == 'success' }}
+    runs-on: ${{ needs.relay-publish.outputs.runner }}
     timeout-minutes: 45
     environment: github-pages
     permissions:
