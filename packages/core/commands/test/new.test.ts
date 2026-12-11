@@ -177,7 +177,6 @@ describe("hobo new scaffold", () => {
 				}
 			});
 		},
-		30_000,
 	);
 
 	it("prints exact next steps for human output", async () => {
