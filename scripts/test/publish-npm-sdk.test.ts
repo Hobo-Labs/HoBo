@@ -32,7 +32,7 @@ describe("release-hobo release-npm hosted runner contract", () => {
 		expect(relayStart).toBeGreaterThanOrEqual(0);
 		const relay = workflow.slice(relayStart, start);
 		expect(relay).toMatch(
-			/\n {4}with:\n(?: {6}#.*\n)* {6}github: ubuntu-latest\n/u,
+			/\n {4}with:\n(?: {6}#[^\n]*\n)* {6}github: ubuntu-latest\n/u,
 		);
 		expect(relay).not.toMatch(/os: linux/u);
 		expect(block).toMatch(/environment:\s*release/u);

@@ -11,6 +11,10 @@ import {
 import { compareCodeUnits } from "./code-unit-order.js";
 import { AlchemyIacError } from "./errors.js";
 import {
+	alchemyRuntimeEffectsFor,
+	type CapturedAlchemyRuntimeEffect,
+} from "./runtime-effect-fence.js";
+import {
 	type AlchemyPriorStateSecrets,
 	type AlchemySecretFingerprint,
 	type CapturedAlchemySecrets,
@@ -39,6 +43,7 @@ const isPlanProxy = utilTypes.isProxy;
 const NativePlanMap = Map;
 const planMapGet = NativePlanMap.prototype.get;
 const planMapSet = NativePlanMap.prototype.set;
+const planMapHas = NativePlanMap.prototype.has;
 const createNull = Object.create;
 const defineProperty = Object.defineProperty;
 const freezeCaptured = Object.freeze;
@@ -118,6 +123,16 @@ type JsonValue =
 	| string
 	| JsonValue[]
 	| { [key: string]: JsonValue };
+
+type PlanReference = {
+	readonly resourceId: string;
+	readonly resourceType: string;
+	readonly runtimeEffect?: {
+		readonly row: number;
+		readonly path: readonly string[];
+		readonly fingerprint: string;
+	};
+};
 
 export interface AlchemyCompositeGuard {
 	readonly proofRef: string;
@@ -317,10 +332,7 @@ function encode(
 	ancestors: Set<object>,
 	budget: { remaining: number; characters: number },
 	depth: number,
-	references?: ReadonlyMap<
-		object,
-		{ resourceId: string; resourceType: string }
-	>,
+	references?: ReadonlyMap<object, PlanReference>,
 	effects?: AlchemyCompositeEffect[],
 	secrets?: CapturedAlchemySecrets,
 	path: readonly string[] = [],
@@ -354,7 +366,52 @@ function encode(
 		references !== undefined &&
 		(typeof value === "object" || typeof value === "function")
 	) {
-		const reference = references.get(value);
+		const reference: PlanReference | undefined = reflectApply(
+			planMapGet,
+			references,
+			[value],
+		);
+		if (reference?.runtimeEffect !== undefined) {
+			const runtime = reference.runtimeEffect;
+			let pathMatches = true;
+			for (let index = 0; index < runtime.path.length; index++)
+				if (path[index + 3] !== `p:${runtime.path[index]}`) pathMatches = false;
+			if (
+				effects === undefined ||
+				effects.length >= MAX_EFFECTS ||
+				path.length !== runtime.path.length + 3 ||
+				path[0] !== "p:resources" ||
+				path[1] !== `i:${runtime.row}` ||
+				(path[2] !== "p:props" && path[2] !== "p:resourceProps") ||
+				!pathMatches
+			)
+				throw inspectionFailure(
+					"PLAN_UNINSPECTABLE",
+					"an attested runtime effect appeared outside its resource path",
+				);
+			appendOwnData(effects, {
+				kind: "expression",
+				type: "host-attested-runtime-effect",
+				fingerprint: runtime.fingerprint,
+			});
+			const capturedPath: string[] = [];
+			for (let index = 0; index < runtime.path.length; index++) {
+				const part = runtime.path[index];
+				if (part === undefined)
+					throw inspectionFailure(
+						"PLAN_UNINSPECTABLE",
+						"an attested runtime effect path is unavailable",
+					);
+				appendOwnData(capturedPath, part);
+			}
+			return [
+				"host-attested-runtime-effect",
+				reference.resourceId,
+				reference.resourceType,
+				capturedPath,
+				runtime.fingerprint,
+			];
+		}
 		if (reference !== undefined)
 			return ["alchemy-resource", reference.resourceId, reference.resourceType];
 	}
@@ -701,10 +758,7 @@ export function hashAlchemyPriorState(
 
 function digest(
 	value: unknown,
-	references?: ReadonlyMap<
-		object,
-		{ resourceId: string; resourceType: string }
-	>,
+	references?: ReadonlyMap<object, PlanReference>,
 	effects?: AlchemyCompositeEffect[],
 	secrets?: CapturedAlchemySecrets,
 ): string {
@@ -901,14 +955,12 @@ function inspectUnverified(
 			"TARGET_INVENTORY_INCOMPLETE",
 			"target contains duplicate resource scopes",
 		);
-	const references = new Map<
-		object,
-		{ resourceId: string; resourceType: string }
-	>();
+	const references = new Map<object, PlanReference>();
 	const scopeByName = new Map(scopes.map((scope) => [scope.resourceId, scope]));
 	const effects: AlchemyCompositeEffect[] = [];
 	const sourceClaims: AlchemySourceClaim[] = [];
 	const sourceBindings: AlchemySourceBinding[] = [];
+	const runtimeEffects: CapturedAlchemyRuntimeEffect[] = [];
 	const historicalResources: AlchemyHistoricalResource[] = [];
 	const priorStateChecks: Array<() => boolean> = [];
 	const historicalStates: {
@@ -971,7 +1023,7 @@ function inspectUnverified(
 			runner: fingerprint,
 		};
 	});
-	const resources = rows.map((row) => {
+	const resources = rows.map((row, rowIndex) => {
 		const scope = scopeByName.get(row.fqn);
 		if (
 			scope === undefined ||
@@ -1326,10 +1378,55 @@ function inspectUnverified(
 				state,
 			});
 		}
-		references.set(node.resource, {
-			resourceId: scope.resourceId,
-			resourceType: scope.resourceType,
-		});
+		if (reflectApply(planMapHas, references, [node.resource]))
+			throw inspectionFailure(
+				"PLAN_UNINSPECTABLE",
+				"a resource conflicts with an attested runtime effect",
+			);
+		reflectApply(planMapSet, references, [
+			node.resource,
+			{
+				resourceId: scope.resourceId,
+				resourceType: scope.resourceType,
+			},
+		]);
+		const registeredEffects = alchemyRuntimeEffectsFor(node.resource);
+		for (
+			let effectIndex = 0;
+			effectIndex < registeredEffects.length;
+			effectIndex++
+		) {
+			const runtimeEffect = registeredEffects[effectIndex];
+			if (runtimeEffect === undefined)
+				throw inspectionFailure(
+					"SOURCE_FENCE_UNVERIFIED",
+					"an attested runtime effect is unavailable",
+				);
+			if (
+				!source ||
+				runtimeEffect.claim.source !== source.claim ||
+				guard === undefined ||
+				reflectApply(planMapHas, references, [runtimeEffect.claim.effect]) ||
+				(verifySourceCallbacks && !runtimeEffect.verify())
+			)
+				throw inspectionFailure(
+					"SOURCE_FENCE_UNVERIFIED",
+					"an attested runtime effect is missing, duplicated or unavailable",
+				);
+			reflectApply(planMapSet, references, [
+				runtimeEffect.claim.effect,
+				{
+					resourceId: row.fqn,
+					resourceType: row.resourceType,
+					runtimeEffect: {
+						row: rowIndex,
+						path: runtimeEffect.claim.path,
+						fingerprint: runtimeEffect.claim.fingerprint,
+					},
+				},
+			]);
+			appendOwnData(runtimeEffects, runtimeEffect);
+		}
 		if (node.resource.Type.startsWith("Command.")) {
 			if (!allowEffects)
 				throw inspectionFailure(
@@ -1548,6 +1645,11 @@ function inspectUnverified(
 					return false;
 				}
 			}
+			for (let index = 0; index < runtimeEffects.length; index++) {
+				const runtimeEffect = runtimeEffects[index];
+				if (runtimeEffect === undefined || !runtimeEffect.verify())
+					return false;
+			}
 			return true;
 		},
 	};
@@ -1727,7 +1829,8 @@ function inspectAlchemyPlanInternal(
 			try {
 				return (
 					inspection.revalidateSources() &&
-					acceptSynchronousTrue(guard.verifyPlan(observation))
+					acceptSynchronousTrue(guard.verifyPlan(observation)) &&
+					inspection.revalidateSources()
 				);
 			} catch {
 				return false;

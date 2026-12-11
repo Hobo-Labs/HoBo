@@ -102,6 +102,10 @@ function setup(
 	const mapperOptions = {
 		object,
 		definition,
+		runtimeProgram: {
+			fingerprint: `sha256:${"d".repeat(64)}`,
+			verify: () => true,
+		},
 		sourceFence: {
 			sourceDigest: `sha256:${"b".repeat(64)}`,
 			environmentDigest: `sha256:${"c".repeat(64)}`,

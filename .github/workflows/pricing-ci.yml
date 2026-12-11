@@ -255,6 +255,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-host-composition.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
           node --experimental-strip-types packages/core/kernel/model/check-durable-queue.mts
           node --experimental-strip-types packages/core/kernel/model/check-atomic-queue-cas.mts
