@@ -35,6 +35,7 @@
 		"test/rivet-http-job-live.test.ts",
 		"test/rivet-http-job.test.ts",
 		"test/rivet-http-queue-alchemy-live.test.ts",
+		"test/rivet-http-scheduler-live.mts",
 		"test/rivet-http-scheduler-live.test.ts",
 		"test/rivet-http-scheduler.test.ts",
 		"test/rivet-http-topic-bus.test.ts",

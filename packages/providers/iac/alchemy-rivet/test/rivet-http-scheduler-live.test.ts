@@ -22,16 +22,20 @@ it("maps a web application and schedules through a real Rivet engine", {
 			output: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", loader, fixture], {
-				cwd: directory,
-				detached: process.platform !== "win32",
-				env: {
-					PATH: process.env.PATH,
-					NODE_ENV: "test",
-					TOKIO_WORKER_THREADS: "2",
-					UV_THREADPOOL_SIZE: "1",
+			const child = spawn(
+				process.execPath,
+				["--experimental-wasm-stack-switching", "--import", loader, fixture],
+				{
+					cwd: directory,
+					detached: process.platform !== "win32",
+					env: {
+						PATH: process.env.PATH,
+						NODE_ENV: "test",
+						TOKIO_WORKER_THREADS: "2",
+						UV_THREADPOOL_SIZE: "1",
+					},
 				},
-			});
+			);
 			let output = "";
 			let timedOut = false;
 			const stop = () => {

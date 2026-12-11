@@ -1,6 +1,6 @@
 -------------------------- MODULE BindleStorageStartup --------------------------
 EXTENDS Naturals, FiniteSets
-Scopes == {"kv", "bucket", "queue", "topic"}
+CONSTANT Scopes
 VARIABLES selected, requested, start, active, occupied, published, lateDispatch, lateDisclosure
 vars == <<selected, requested, start, active, occupied, published, lateDispatch, lateDisclosure>>
 Init == /\ selected \in (SUBSET Scopes) \ {{}}

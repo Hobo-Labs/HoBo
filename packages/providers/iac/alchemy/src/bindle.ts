@@ -4,14 +4,14 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import {
-	type PrimitiveDeclaration,
-	type BindleForAlchemy,
-	type AlchemyPrimitiveMapper,
-	type AlchemyPrimitiveGraph,
-	type AlchemyBindingValue,
 	type AlchemyBindingPrimitive,
+	type AlchemyBindingValue,
 	type AlchemyBindleMapping,
 	type AlchemyBindleOptions,
+	type AlchemyPrimitiveGraph,
+	type AlchemyPrimitiveMapper,
+	type BindleForAlchemy,
+	type PrimitiveDeclaration,
 	snapshotData,
 	supportCallable,
 	validName,

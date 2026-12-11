@@ -5,8 +5,8 @@ import type { Stack } from "alchemy/Stack";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { type AlchemyPrimitiveMapper } from "../src/bindle-contract.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
+import type { AlchemyPrimitiveMapper } from "../src/bindle-contract.js";
 
 type SharedResource = Resource<"Spec.Shared", object, { id: string }>;
 const SharedResource = Resource<SharedResource>("Spec.Shared");

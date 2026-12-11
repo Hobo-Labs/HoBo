@@ -4,8 +4,8 @@ import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { type AlchemyPrimitiveInput } from "../src/bindle-contract.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
+import type { AlchemyPrimitiveInput } from "../src/bindle-contract.js";
 
 type Spec = Resource<"Spec.Resource", { tag: string }, { id: string }>;
 const Spec = Resource<Spec>("Spec.Resource");

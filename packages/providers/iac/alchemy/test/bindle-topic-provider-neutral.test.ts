@@ -16,8 +16,8 @@ import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
 } from "../../../../runtime/core/src/durable-messaging-host.js";
-import { type AlchemyPrimitiveMapper } from "../src/bindle-contract.js";
 import { mapBindleToAlchemy } from "../src/bindle.js";
+import type { AlchemyPrimitiveMapper } from "../src/bindle-contract.js";
 
 function portFixture(): DurableMessaging {
 	const unused = async () => {

@@ -105,9 +105,9 @@ export type CloudflareBindleMappers<Requirements> = Readonly<
 const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 	{
 		api: "HTTP Worker requires an exported bindle module and disabled session replay.",
-		kv: "KV.Namespace infrastructure only: the HoBo WASI store runtime and its consistency are not bound.",
+		kv: "KV.Namespace infrastructure only by default. The opt-in @hobo-labs/yard-cloudflare/kv mapper (workspace: @hobo/yard-cloudflare/kv) binds scoped async operations with eventual consistency.",
 		bucket:
-			"R2.Bucket infrastructure only: blob object metadata, blob events and presigned URLs are not bound.",
+			"R2.Bucket infrastructure only by default. The opt-in @hobo-labs/yard-cloudflare/r2 mapper (workspace: @hobo/yard-cloudflare/r2) binds bounded objects; blob events and presigned URLs are unsupported.",
 		queue:
 			"No queue operations are bound by default. Opt in: @hobo-labs/yard-cloudflare/d1-queue-mapper (workspace: @hobo/yard-cloudflare/d1-queue-mapper); host authorization and reconciliation are required.",
 		topic:
@@ -130,7 +130,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 			"Opt in: @hobo-labs/yard-cloudflare/container-mapper (workspace: @hobo/yard-cloudflare/container-mapper) provisions an image and private ports; the host manages execution and ingress is unsupported.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",
 		flag: "Flagship boolean evaluation requires explicit settings and a verified Worker host; mutation and full local flag-store semantics are unsupported.",
-		auth: "Auth.OAuthClient and AuthProvider are available, but HoBo identity verification and sessions are not bound.",
+		auth: "Alchemy's Cloudflare OAuth client and auth provider authenticate deployment access; they do not implement application identity verification or sessions. HoBo auth operations are not bound.",
 		crypto:
 			"Workers.SecretKey imports WebCrypto keys, but HoBo cryptographic key lifecycle and policy are not bound.",
 		notify:
