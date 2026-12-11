@@ -21,7 +21,9 @@ jobs:
   relay-validate:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      os: linux
 
   validate:
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || 'Main integration' }}
@@ -193,7 +195,7 @@ jobs:
     needs: [validate]
     if: ${{ !cancelled() && needs.validate.result == 'failure' && (github.event_name == 'merge_group' || github.event_name == 'pull_request') }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
 
   validation-probe:
     needs: [relay-validation-probe, validate]
@@ -229,7 +231,9 @@ jobs:
     needs: [validation-probe]
     if: ${{ !cancelled() && needs.validation-probe.outputs.retry == 'true' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      os: linux
 
   validate-retry:
     name: Validate planned checks (retry)
@@ -244,7 +248,9 @@ jobs:
   relay-required-checks:
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      os: linux
 
   required-checks:
     name: PR impact gate

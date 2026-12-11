@@ -1210,7 +1210,7 @@ describe("PR batch routing", () => {
 			workflow
 				.split("\n  relay-required-checks:\n")[1]
 				?.split("\n  required-checks:\n")[0] ?? "";
-		assert.doesNotMatch(relay, /^ {4}with:/mu);
+		assert.match(relay, /^ {4}with:\n {6}os: linux\n*$/mu);
 		const report = workflow.split("\n  required-checks:\n")[1] ?? "";
 		assert.doesNotMatch(relay, /^ {4}needs:/mu);
 		assert.match(

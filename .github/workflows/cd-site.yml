@@ -52,7 +52,9 @@ jobs:
   relay-freshness:
     if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      os: linux
 
   freshness:
     name: Pages freshness gate
@@ -101,15 +103,18 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
 
   relay-candidate:
-    needs: [freshness]
+    needs: freshness
     if: needs.freshness.outputs.deploy == 'true'
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      # GitHub-hosted: OIDC for build attestations.
+      github: ubuntu-latest
 
   candidate:
     name: Build and verify the Pages candidate
     needs: [relay-candidate, freshness]
-    if: ${{ !cancelled() && needs.relay-candidate.result == 'success' }}
+    if: ${{ !cancelled() && needs.relay-candidate.result == 'success' && needs.freshness.outputs.deploy == 'true' }}
     runs-on: ${{ needs.relay-candidate.outputs.runner }}
     timeout-minutes: 40
     permissions:
@@ -177,9 +182,12 @@ jobs:
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
 
   relay-publish:
-    needs: [candidate]
+    needs: candidate
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+    with:
+      # GitHub-hosted: OIDC for GitHub Pages deployment.
+      github: ubuntu-latest
 
   publish:
     name: Promote Pages candidate and stable
