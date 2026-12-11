@@ -361,7 +361,10 @@ function validateHoboCiWorkflow(
 	const runner =
 		/^[ \t]*(?:-[ \t]*)?run:[ \t]*node(?:[ \t]+--[\w-]+(?:=[^\s]+)?)*[ \t]+scripts\/ci\/ci-lanes\.mts[ \t]+run\b/mu;
 	const gate = workflowJob(workflow, "validate") ?? "";
+	const miseGate =
+		/^ {8}run: mise run(?: --[\w-]+(?: [\w-]+)?)* ci:verify[ \t]*$/mu;
 	const inline =
+		miseGate.test(gate) ||
 		runner.test(laneJob) ||
 		(gate.includes("scripts/ci/ci-lanes.mts plan") &&
 			gate.includes("scripts/ci/ci-lanes.mts run"));

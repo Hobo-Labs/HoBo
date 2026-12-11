@@ -268,7 +268,7 @@ describe("the relay deploy workflow", () => {
 		assert.doesNotMatch(workflow, /route-runner/u);
 		assert.match(
 			workflow,
-			/^ {2}relay-app-credentials:\n(?: {4}.*\n)*? {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}\n/mu,
+			/^ {2}relay-app-credentials:\n(?: {4}.*\n)*? {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?\n/mu,
 		);
 		assert.match(workflow, / {4}needs: \[relay-app-credentials\]\n/u);
 		assert.ok(

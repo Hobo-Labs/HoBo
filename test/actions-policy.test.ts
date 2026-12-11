@@ -34,6 +34,7 @@ const acceptance = await readFile(
 	new URL(`../.github/workflows/${enabled}`, import.meta.url),
 	"utf8",
 );
+const actionPinReleaseLabel = / # v\d+\.\d+\.\d+(?=\n|$)/gu;
 
 async function fixture(
 	workflows: Record<string, string> = {},
@@ -75,7 +76,15 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
 	);
-	assert.match(workflow, /scripts\/ci\/ci-lanes\.mts run/u);
+	assert.match(
+		workflow,
+		/run: mise run --skip-tools --output interleave ci:verify/u,
+	);
+	const tasks = await readFile(
+		new URL("../.mise/tasks/fabric.toml", import.meta.url),
+		"utf8",
+	);
+	assert.match(tasks, /node --no-warnings scripts\/ci\/workflow\.mts verify/u);
 	assert.doesNotMatch(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
@@ -207,8 +216,8 @@ test("workflow conditions never read the secrets context", async () => {
 
 test("only the reviewed manual HoBo acceptance recipe is enabled", async () => {
 	assert.equal(
-		acceptance,
-		template,
+		acceptance.replace(actionPinReleaseLabel, ""),
+		template.replace(actionPinReleaseLabel, ""),
 		"the installable smoke template matches HoBo's actual acceptance job",
 	);
 	const result = await lint(await fixture({ [enabled]: acceptance }));
@@ -219,7 +228,7 @@ const pullRequestTrigger = `  pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
 `;
 const relayUses =
-	"relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52";
+	"relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf";
 function relayed(
 	id: string,
 	condition: string,
@@ -336,10 +345,14 @@ jobs:
 });
 
 function withBlock(lines: readonly string[]): RegExp {
+	const comment = " {6}#[^\\n]*\\n";
 	const escaped = lines.map(
 		(line) => ` {6}${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
 	);
-	return new RegExp(`^ {4}with:\\n${escaped.join("\\n")}\\n?$`, "m");
+	return new RegExp(
+		`^ {4}with:\\n(?:${comment})*${escaped.join(`\\n(?:${comment})*`)}\\n?$`,
+		"m",
+	);
 }
 
 test("every CI and release job runs on the runner its own pinned relay chose", async () => {
@@ -382,22 +395,24 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				assert.ok(blocks.has(id.slice("relay-".length)), `${at} routes no job`);
 				assert.match(
 					block,
-					/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/m,
+					/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/m,
 					at,
 				);
 				assert.match(block, /^ {4}permissions: \{\}$/m, at);
 				if (
 					[
-						"hobo-ci.yml:relay-ci-runner-image",
-						"hobo-ci.yml:relay-required-checks",
-						"hobo-ci.yml:relay-validate",
-						"hobo-ci.yml:relay-validate-retry",
+						"cd-site.yml:relay-candidate",
+						"cd-site.yml:relay-publish",
+						"release-hobo.yml:relay-release-publish",
+						"release-hobo.yml:relay-release-attest",
+						"release-hobo.yml:relay-release-service-images",
+						"release-hobo.yml:relay-release-npm",
+						"release-hobo.yml:relay-release-tag",
 					].includes(at)
 				) {
 					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
 				} else if (
 					[
-						"hobo-ci.yml",
 						"lane-bucket.yml",
 						"examples-e2e.yml",
 						"dev-env-smoke.yml",
@@ -407,12 +422,27 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					].includes(file)
 				) {
 					assert.doesNotMatch(block, /^ {4}with:/m, at);
+				} else if (at === "hobo-ci.yml:relay-validation-probe") {
+					assert.doesNotMatch(block, /^ {4}with:/m, at);
+				} else if (file === "hobo-ci.yml") {
+					assert.match(
+						block,
+						withBlock(
+							LINUX_RELAY_INPUTS.map(
+								([provider, label]) => `${provider}: ${label}`,
+							),
+						),
+						at,
+					);
+				} else if (file === "provider-ledger.yml") {
+					assert.doesNotMatch(block, /^ {4}with:/m, at);
 				} else {
 					assert.match(
 						block,
-						new RegExp(
-							`${withBlock(LINUX_RELAY_INPUTS.map(([provider, label]) => `${provider}: ${label}`)).source}|${withBlock(["github: ubuntu-latest"]).source}`,
-							"m",
+						withBlock(
+							LINUX_RELAY_INPUTS.map(
+								([provider, label]) => `${provider}: ${label}`,
+							),
 						),
 						at,
 					);

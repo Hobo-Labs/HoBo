@@ -144,7 +144,7 @@ describe("main full gate workspace tests", () => {
 			);
 			assert.match(
 				job(`relay-${name}`),
-				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/mu,
+				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/mu,
 				name,
 			);
 		}

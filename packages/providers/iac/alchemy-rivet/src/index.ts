@@ -92,7 +92,10 @@ export {
 	type RivetSchedulerSource,
 	rivetSchedulerResource,
 } from "./rivet-scheduler-mapper.js";
-export { createRivetWebSocketBindleMapper } from "./rivet-websocket-bindle-mapper.js";
+export {
+	createRivetWebSocketBindleMapper,
+	type RivetWebSocketMapperOptions,
+} from "./rivet-websocket-bindle-mapper.js";
 export {
 	bindRivetWebSocketCallbacks,
 	bindRivetWebSocketComponent,
@@ -102,7 +105,16 @@ export {
 	createRivetWebSocketDurableHandlers,
 	type RivetWebSocketObservation,
 } from "./rivet-websocket-durable-handlers.js";
-export { createRivetWebSocketDurableObject } from "./rivet-websocket-durable-object.js";
+export {
+	createRivetWebSocketDurableObject,
+	createRivetWebSocketKvDurableObject,
+	type RivetWebSocketKvBinding,
+} from "./rivet-websocket-durable-object.js";
+export {
+	type RivetWebSocketKvActivation,
+	startRivetWebSocketKvActivation,
+} from "./rivet-websocket-kv-activation.js";
+export { createRivetWebSocketKvBindleMappers } from "./rivet-websocket-kv-bindle-mapper.js";
 export {
 	bindRivetWebSocketSessions,
 	createRivetWebSocketSessions,

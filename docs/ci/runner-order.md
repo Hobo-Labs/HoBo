@@ -142,36 +142,26 @@ aws-emulator:
 
 - The relay carries the job's own `needs` and `if`; the job runs once its
   relay succeeds, on the label the relay answered.
-- HoBo CI Fabric, its lane buckets, and merge-queue recovery call the relay
-  without inputs. RelayRunner uses the workspace or repository's runner order
-  and the job size configured on its Router page. The runner image build and
-  Fabric's required-check reporter ask for `github: ubuntu-latest`. The image
-  build needs Docker and the reporter needs to remain available during
-  third-party runner pickup failures (`GITHUB_HOSTED_RELAYS` in `scripts/checks/lint-actions.ts`).
-  Validate planned checks and its retry also require `github: ubuntu-latest`;
-  the provider is pinned rather than a fallback because the validation preflight
-  requires 12 GiB of free disk for Docker.
-- Workflows outside Fabric and recovery can declare a job's platform needs
-  or an exact label when a job requires a specific provider.
-- The Router order must start with a runner type that can take the job:
+- HoBo CI Fabric, its lane buckets, merge-queue recovery and most other workflows
+  ask the relay for `os: linux`. RelayRunner picks the runner from the
+  **runner order on the RelayRunner dashboard** for this repository (ADR-0183);
+  `.hobo/ci.json` remains the in-repo contract for the routing engine and
+  replay tests, not the live order source.
+- Jobs that need GitHub-hosted runners for OIDC or trusted publishing pin
+  `github: ubuntu-latest` on their relay with a one-line comment; the allowlist
+  is `GITHUB_HOSTED_RELAYS` in `scripts/checks/lint-actions.ts`.
+- The dashboard runner order must start with a runner type that can take the job:
   on 2026-12-05 an order that led with a provider with no credit left
   refused every Linux relay job before it started.
 - A relay holds no token (`permissions: {}`).
 - One relay answers one job, so the lane buckets (`docs/ci/lanes.md`) run
   in the reusable `.github/workflows/lane-bucket.yml`: its `relay-lane`
   and `lane` are one pair, and `hobo-ci.yml` calls it once per planned bucket.
-- The pool probes in `fleet-probe.yml` and the probe job in
-  `provider-ledger.yml` are the exception: each asks for the pool label it
-  probes, because the job exists only to show that pool picks jobs up. Their
-  other jobs, the ledger, the local-box gate and `routing-slip-probe` in
-  `ci-health.yml`, use the dashboard's runner order, so the provider ledger
-  reads their runs, `actions-lock.yml` and `pricing-ci.yml` included.
-- The provider ledger scans workflows with default or provider-selecting
-  relays for usage on metered labels. A GitHub-only relay does not trigger a
-  scan unless the workflow also names a metered label or uses legacy routing.
-- The orphan cleanup and stranded-run sweep in `merge-queue-reaper.yml` request
-  only GitHub-hosted `ubuntu-latest` through their relays. This lets them
-  cancel or reroute jobs when a third-party runner pool stops taking jobs.
+- The provider ledger runs on a relay with no inputs and scans workflows whose
+  relays ask for `os: linux` or bare relays for usage on metered labels.
+  A GitHub-only relay does not trigger a scan.
+- Merge-queue recovery relays also use the dashboard order so orphaned runs can
+  be cancelled or rerouted when a pool stops taking jobs.
 - The `Route runners` job no longer picks a runner; it reports what a run
   may reuse. It loads the route action from the event's base commit
   (`.ci-trusted`), so its sparse checkout still lists every file the base's

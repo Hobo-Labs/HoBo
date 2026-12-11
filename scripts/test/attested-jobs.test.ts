@@ -275,9 +275,19 @@ describe("the description of the covered jobs", () => {
 		const script = laneScript("scripts-tests");
 		assert.match(script, /scripts\/ci\/scripts-test-imports\.mts/u);
 		assert.match(script, /turbo run build\b/u);
+		assert.match(script, /SHARD=\(\)/u);
+		assert.match(script, /\$\{SCRIPTS_SHARD_BATCH:-\}.*!= "true"/u);
 		assert.match(
 			script,
-			/pnpm run test:scripts --promotion --shard="\$SHARD\/\$SHARD_TOTAL"/u,
+			/SHARD=\(--shard="\$\{LANE_SHARD:[^}]+\}\/\$\{LANE_SHARDS:[^}]+\}"\)/u,
+		);
+		assert.match(
+			script,
+			/scripts-test-imports\.mts --promotion "\$\{SHARD\[@\]\}"/u,
+		);
+		assert.match(
+			script,
+			/pnpm run test:scripts --promotion "\$\{SHARD\[@\]\}"/u,
 		);
 		assert.doesNotMatch(script, /build outputs/u);
 	});

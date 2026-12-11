@@ -544,6 +544,8 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketLifecycle.cfg",
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketMapping.tla",
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketKvMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketKvMapping.cfg",
 			"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
 			"packages/runtime/core/model/check-websocket-callback-outcome.mts",
 			"packages/runtime/core/src/websocket-sessions.ts",
@@ -1157,9 +1159,9 @@ it("runs mapped Cloudflare containers in the Docker-backed workerd lane", () => 
 		),
 	);
 	const jobs = asObject(workflow.jobs);
-	assert.equal(
-		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with)?.github,
-		"ubuntu-latest",
+	assert.deepEqual(
+		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with),
+		{ os: "linux" },
 	);
 	const job = asObject(jobs?.["cloudflare-container"]);
 	assert.ok(
