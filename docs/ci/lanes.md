@@ -69,7 +69,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   estimate. A sharded lane's `seconds` is one shard's. A lane whose work alone passes the
   budget is split rather than trimmed: `state-machine-verification` runs three shards of the sorted
   skills, `pricing-gate` three (`test/rivet-composed-live.test.ts`, the rest of the
-  `@hobo/iac-alchemy-rivet` suite, whose WIT queue live test needs `@hobo/runtime-wit` built (one entry in `scripts/checks/test-deps-runtime-reaches.json`), and the rest of the cone),
+  `@hobo/iac-alchemy-rivet` suite, whose WIT queue live test needs `@hobo/runtime-wit` built (declared in `scripts/checks/test-deps-runtime-reaches.json`), and the rest of the cone),
   and `pricing-models` two halves of its model list. Each pricing-model shard runs
   its assigned checkers concurrently, divides its worker budget by the number of
   shards, uses the pinned model checker, and gives each checker its own scratch
