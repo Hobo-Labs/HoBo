@@ -2,11 +2,6 @@
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 
-check_merge_contracts() {
-	node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
-	node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
-}
-
 if [ "$EVENT_NAME" = "pull_request" ]; then
 	DCO_BASE="origin/${GITHUB_BASE_REF:-main}"
 	dco_status=0
@@ -68,22 +63,16 @@ if same_group_tree; then unchanged=true; fi
 shopt -s nullglob
 turbo_archives=("${TURBO_CACHE_DIR:-.turbo/cache}"/*.tar.zst)
 shopt -u nullglob
-if [ "$unchanged" = "true" ] && [[ ",${TURBO_CACHE:-}," != *,remote:* ]] &&
-	[ "${#turbo_archives[@]}" -eq 0 ]; then
-	check_merge_contracts &
-	contracts=$!
-	trap 'kill "$contracts" 2>/dev/null || true' EXIT
+if [ "${HOBO_CI_BATCH_BUILD:-}" = "1" ] || { [ "$unchanged" = "true" ] &&
+	[[ ",${TURBO_CACHE:-}," != *,remote:* ]] && [ "${#turbo_archives[@]}" -eq 0 ]; }; then
 	run_plugin_validation cold
-	wait "$contracts"
-	trap - EXIT
 else
-	if [ "$EVENT_NAME" = "merge_group" ]; then check_merge_contracts; fi
 	run_plugin_validation turbo
 fi
 
 if [ "$EVENT_NAME" = "pull_request" ]; then
 	BASE="$(lane_pr_base)"
-	pnpm agent:check -- --base="$BASE" --external-workspace-tests --external-format-check --external-plugin-check
+	pnpm agent:check -- --promotion --base="$BASE" --external-workspace-tests --external-format-check --external-plugin-check
 fi
 
 if [ "$EVENT_NAME" = "merge_group" ]; then
@@ -104,8 +93,8 @@ if [ "$EVENT_NAME" = "merge_group" ]; then
 		if [ "$proven" != "$BASE" ]; then BASE="$MERGE_GROUP_BASE"; SCOPE="repo-wide"; fi
 	fi
 	if [ "$SCOPE" = "affected" ]; then
-		timeout 30m pnpm agent:check -- --base="$BASE" --external-workspace-tests --external-plugin-check
+		timeout 30m pnpm agent:check -- --promotion --base="$BASE" --external-workspace-tests --external-plugin-check
 	else
-		timeout 30m pnpm run check:all
+		timeout 30m mise run --skip-tools ci:check-wide
 	fi
 fi

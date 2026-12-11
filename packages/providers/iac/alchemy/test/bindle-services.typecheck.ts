@@ -2,8 +2,8 @@ import type * as Effect from "effect/Effect";
 import {
 	type AlchemyPrimitiveMapper,
 	type BindleForAlchemy,
-	mapBindleToAlchemy,
-} from "../src/bindle.js";
+} from "../src/bindle-contract.js";
+import { mapBindleToAlchemy } from "../src/bindle.js";
 
 interface FirstService {
 	readonly first: unique symbol;

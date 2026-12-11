@@ -1210,7 +1210,7 @@ describe("PR batch routing", () => {
 			workflow
 				.split("\n  relay-required-checks:\n")[1]
 				?.split("\n  required-checks:\n")[0] ?? "";
-		assert.match(relay, /^ {4}with:\n {6}github: ubuntu-latest\n*$/mu);
+		assert.doesNotMatch(relay, /^ {4}with:/mu);
 		const report = workflow.split("\n  required-checks:\n")[1] ?? "";
 		assert.doesNotMatch(relay, /^ {4}needs:/mu);
 		assert.match(
@@ -1321,17 +1321,13 @@ describe("PR batch routing", () => {
 			join(tmpdir(), "hobo-verify-checkpoint-timeout-"),
 		);
 		try {
-			const plan = "pr-gate-validation,scripts-tests:0/1";
+			const plan = "pr-gate-validation,workspace-tests:0/1";
 			mkdirSync(join(directory, "scripts/ci"), { recursive: true });
 			writeFileSync(
 				join(directory, "scripts/ci/ci-lanes.mts"),
-				`import { readFileSync, writeFileSync } from "node:fs";
-const selection = process.env.SCRIPTS_TESTS_PLAN;
-if (process.argv[2] === "plan") {
-	writeFileSync(selection, "scripts/test/example.test.ts\\n");
+				`if (process.argv[2] === "plan") {
 	console.log(JSON.stringify({ buckets: [{ lanes: ${JSON.stringify(plan)} }], privileged: [] }));
 } else {
-	if (readFileSync(selection, "utf8").trim() !== "scripts/test/example.test.ts") process.exit(3);
 	console.log(process.argv[3]);
 }
 `,

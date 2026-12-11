@@ -10,6 +10,7 @@ import { OwnerWriteGuardUnavailableError } from "../src/owner-write-guard.js";
 
 const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH;
 const installedChromium = [
+	process.env.PLAYWRIGHT_CHROMIUM_PATH ?? "",
 	chromium.executablePath(),
 	...(browsersPath ? [join(browsersPath, "chromium")] : []),
 	"/usr/bin/chromium",
@@ -19,7 +20,7 @@ const skipVisualTest =
 
 async function launchChromium(): Promise<Browser> {
 	const options = { headless: true, args: ["--no-sandbox"] };
-	if (browsersPath === undefined)
+	if (process.env.PLAYWRIGHT_CHROMIUM_PATH || browsersPath === undefined)
 		return chromium.launch({ ...options, executablePath: installedChromium });
 	try {
 		return await chromium.launch(options);

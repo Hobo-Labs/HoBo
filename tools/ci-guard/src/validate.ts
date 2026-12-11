@@ -393,14 +393,18 @@ function validateHoboCiWorkflow(
 		});
 	}
 	if (
-		!pullRequestLane(lanes, "ci-guard")?.includes(
+		!laneEvents(lanes, "ci-guard").includes("workflow_dispatch") ||
+		laneEvents(lanes, "ci-guard").some(
+			(event) => event !== "workflow_dispatch",
+		) ||
+		!laneFile(lanes, "ci-guard.sh")?.includes(
 			"tools/ci-guard/bin/assert-ci-contract.ts",
 		)
 	) {
 		violations.push({
 			code: "workflow.ci-guard.missing",
 			message:
-				"scripts/ci/lanes must define a pull request ci-guard lane that asserts the CI fabric contract",
+				"scripts/ci/lanes must define a dispatch-only ci-guard lane that asserts the CI fabric contract",
 		});
 	}
 	if (

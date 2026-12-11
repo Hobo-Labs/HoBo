@@ -8,6 +8,8 @@ import process from "node:process";
 import type { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
+import { verificationInstallDirs } from "./verification-install-scope.mts";
+import { planVerification, verificationContext } from "./workflow.mts";
 
 const DEFAULT_TIMEOUT_SECONDS = 180;
 const KILL_GRACE_MS = 2_000;
@@ -257,7 +259,10 @@ export async function runPnpmInstall(
 		runOptions.env ?? process.env,
 		runOptions.storeWritable,
 	);
-	const scoped = storeEnv.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY === "true";
+	const pluginOnly = storeEnv.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY === "true";
+	const scoped =
+		pluginOnly ||
+		(storeEnv.HOBO_CI_SCOPE_INSTALL === "true" && args.includes("--filter"));
 	const workers = Math.max(
 		2,
 		Math.min(8, 2 * (runOptions.parallelism ?? availableParallelism())),
@@ -268,8 +273,12 @@ export async function runPnpmInstall(
 	const installArgs = scoped
 		? [
 				...args,
-				"--config.ignore-dep-scripts=true",
-				"--config.prefer-symlinked-executables=true",
+				...(pluginOnly
+					? [
+							"--config.ignore-dep-scripts=true",
+							"--config.prefer-symlinked-executables=true",
+						]
+					: []),
 				`--network-concurrency=${workers * 4}`,
 				`--child-concurrency=${workers}`,
 			]
@@ -330,6 +339,22 @@ if (
 			);
 			args.push("--filter", ".");
 			for (const pkg of packages) args.push("--filter", `./${pkg.dir}`);
+		} else if (process.env.HOBO_CI_SCOPE_INSTALL === "true") {
+			try {
+				const { event, base } = verificationContext();
+				const selected = planVerification(event, base);
+				const dirs = verificationInstallDirs(selected, base, event);
+				if (dirs) {
+					console.log(
+						`Installing dependencies for ${dirs.length} workspace projects`,
+					);
+					for (const dir of dirs) args.push("--filter", dir);
+				} else {
+					console.log("The selected checks need a full workspace install");
+				}
+			} catch (error) {
+				console.warn(`Full workspace install: ${String(error)}`);
+			}
 		}
 		process.exitCode = await runPnpmInstall(args);
 	} catch (error) {

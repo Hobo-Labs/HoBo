@@ -1,13 +1,13 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
-	AlchemyIacError,
 	type AlchemyPrimitiveGraph,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
 	type PrimitiveDeclaration,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/bindle-contract";
 import * as Effect from "effect/Effect";
 import { bindRivetHttpSource } from "./rivet.js";
 import {

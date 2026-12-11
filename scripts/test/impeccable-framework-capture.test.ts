@@ -15,7 +15,10 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-import { browserAvailable } from "./support/playwright-browser.mts";
+import {
+	browserAvailable,
+	headlessChromiumOptions,
+} from "./support/playwright-browser.mts";
 
 interface CaptureCall {
 	method: string;
@@ -281,7 +284,7 @@ for (const scenario of [
 			await once(app, "listening");
 			const address = app.address();
 			assert(address instanceof Object);
-			browser = await chromium.launch({ headless: true });
+			browser = await chromium.launch(headlessChromiumOptions());
 			const page = await browser.newPage();
 			const vendor = readFileSync(
 				resolve(scriptRoot, "modern-screenshot.umd.js"),

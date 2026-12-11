@@ -98,6 +98,14 @@ describe("job-scope", () => {
 		assert.equal(scope.run, false, scope.reason);
 	});
 
+	it("uses product inputs for live data changes while keeping shared runner inputs", () => {
+		const scope = (path: string) =>
+			jobScope([path], entry, tree, { productOnly: true });
+		assert.equal(scope(".github/workflows/verification.yml").run, false);
+		assert.equal(scope(".github/actions/ci-trace/action.yml").run, true);
+		assert.equal(scope("packages/core/kernel/src/index.ts").run, true);
+	});
+
 	it("runs for workspace-wide, CI, pin and submodule inputs", () => {
 		for (const path of [
 			"pnpm-lock.yaml",
@@ -167,7 +175,7 @@ describe("job-scope", () => {
 		const scopeEntries = (lane: string) => {
 			const script = readFileSync(`scripts/ci/lanes/${lane}.scope.sh`, "utf8");
 			const match = script.match(
-				/\| node --experimental-strip-types --no-warnings scripts\/ci\/job-scope\.mts \\\n((?:\s+\S+ \\\n)*\s+[^\s)]+)\)"/u,
+				/\| node --experimental-strip-types --no-warnings scripts\/ci\/job-scope\.mts[^\n]* \\\n((?:\s+\S+ \\\n)*\s+[^\s)]+)\)"/u,
 			);
 			return (match?.[1] ?? "")
 				.split("\\")

@@ -1,6 +1,7 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
-import { AlchemyIacError, type BindleForAlchemy } from "@hobo/iac-alchemy";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
+import { type BindleForAlchemy } from "@hobo/iac-alchemy/bindle-contract";
 import {
 	type BindleKvGrant,
 	type BindleResourceGraph,

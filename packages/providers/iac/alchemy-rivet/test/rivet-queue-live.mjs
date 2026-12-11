@@ -11,8 +11,8 @@ import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createRemoteDurableQueueWitHost } from "@hobo/runtime-core/remote-durable-queue-host";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";

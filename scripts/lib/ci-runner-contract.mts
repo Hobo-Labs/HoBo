@@ -5,8 +5,7 @@ import { delimiter, dirname, isAbsolute, join } from "node:path";
 
 export const CI_RUNNER_BASE_DOCKERFILE =
 	"packages/providers/ci/gh-actions/deploy/ci-runner/base/Dockerfile";
-export const CI_RUNNER_PLAYWRIGHT_INSTALL_SCRIPT =
-	"packages/providers/ci/gh-actions/deploy/ci-runner/base/install-playwright-headless-shell.sh";
+export const CI_RUNNER_CONTRACT = "scripts/lib/ci-runner-contract.mts";
 export const CI_RUNNER_BUILD_SCRIPT =
 	"packages/providers/ci/gh-actions/deploy/ci-runner/build.sh";
 export const CI_RUNNER_SYSTEM_PACKAGES =
@@ -52,7 +51,7 @@ export const CI_RUNNER_IMAGE_VERSION_INPUTS = [
 	MISE_TOML,
 	CI_RUNNER_SYSTEM_PACKAGES,
 	CI_RUNNER_BASE_DOCKERFILE,
-	CI_RUNNER_PLAYWRIGHT_INSTALL_SCRIPT,
+	CI_RUNNER_CONTRACT,
 	CI_RUNNER_BUILD_SCRIPT,
 ] as const;
 
@@ -62,33 +61,21 @@ export const CI_RUNNER_DEBIAN_BOOKWORM_SLIM =
 
 export const CI_RUNNER_TURBO_AUBE_LOCK_DIR = ".mise/locks/turbo/2.11.10";
 
-/**
- * Chromium headless shell baked into the base image. Revision and version must
- * match playwright-core's browsers.json, or Playwright looks for a directory the
- * image does not have; the digests are the release zips base/Dockerfile verifies.
- */
-export const CI_RUNNER_PLAYWRIGHT_CHROMIUM = {
-	browsersPath: "/opt/pw-browsers",
-	revision: "1234",
-	browserVersion: "151.0.7922.34",
-	sha256: {
-		amd64: "3cfc2bd00d1bafcf8a68dc74c9c92bb7150ddc8d26ade948a776316e1cec4f14",
-		arm64: "b03443e1e1a60d06e07b6cdfe650b8c2bfcbb3db497d2b652f73dc6912f4ae15",
-	},
-} as const;
+const PLAYWRIGHT_BROWSERS_PATH = "/opt/pw-browsers";
 
-/** Executable inside the revision directory, per Playwright's linux-x64 / linux-arm64 layouts. */
-export function playwrightHeadlessShellExecutables(
-	browsersPath: string = CI_RUNNER_PLAYWRIGHT_CHROMIUM.browsersPath,
-): readonly string[] {
-	const dir = join(
-		browsersPath,
-		`chromium_headless_shell-${CI_RUNNER_PLAYWRIGHT_CHROMIUM.revision}`,
-	);
-	return [
-		join(dir, "chrome-headless-shell-linux64", "chrome-headless-shell"),
-		join(dir, "chrome-linux", "headless_shell"),
-	];
+export function ciRunnerPlaywrightVersion(root: string): string {
+	const manifest = JSON.parse(
+		readFileSync(join(root, "package.json"), "utf8"),
+	) as {
+		devDependencies?: { playwright?: string };
+	};
+	const version = manifest.devDependencies?.playwright;
+	if (!version || !/^\d+\.\d+\.\d+$/u.test(version)) {
+		throw new Error(
+			"The runner image requires an exact Playwright version in package.json",
+		);
+	}
+	return version;
 }
 
 const HEADLESS_SHELL_PROBE = "hobo-headless-shell-ok";
@@ -107,6 +94,7 @@ export function ciRunnerImageVersion(root: string): string {
 	);
 	const digest = createHash("sha256")
 		.update(Buffer.concat(parts))
+		.update(ciRunnerPlaywrightVersion(root))
 		.digest("hex");
 	return `v${digest.slice(0, 12)}`;
 }
@@ -553,20 +541,18 @@ export const IMAGE_CONTRACT_COMMANDS = ["skopeo", "tmux"] as const;
  * baked in are not refused; the browser test names the missing path instead.
  */
 function checkHeadlessShell(run: CommandRunner): ContractCheck {
-	const candidates = playwrightHeadlessShellExecutables()
-		.map((path) => `'${path}'`)
-		.join(" ");
+	const shellRoot = `${PLAYWRIGHT_BROWSERS_PATH}/chromium_headless_shell-*`;
 	const probe = run("sh", [
 		"-c",
-		`for exe in ${candidates}; do if [ -x "$exe" ]; then exec "$exe" --no-sandbox --disable-gpu --dump-dom 'data:text/html,<p>${HEADLESS_SHELL_PROBE}</p>'; fi; done; echo "no headless shell under ${CI_RUNNER_PLAYWRIGHT_CHROMIUM.browsersPath}" >&2; exit 1`,
+		`for exe in ${shellRoot}/chrome-headless-shell-linux64/chrome-headless-shell ${shellRoot}/chrome-linux/headless_shell; do if [ -x "$exe" ]; then exec "$exe" --no-sandbox --disable-gpu --dump-dom 'data:text/html,<p>${HEADLESS_SHELL_PROBE}</p>'; fi; done; echo "no headless shell under ${PLAYWRIGHT_BROWSERS_PATH}" >&2; exit 1`,
 	]);
 	const ok = probe.ok && probe.out.includes(HEADLESS_SHELL_PROBE);
 	return {
 		ok,
 		name: "playwright:chromium-headless-shell",
 		detail: ok
-			? `revision ${CI_RUNNER_PLAYWRIGHT_CHROMIUM.revision} renders`
-			: `headless shell ${CI_RUNNER_PLAYWRIGHT_CHROMIUM.revision} did not render (install it via ${CI_RUNNER_BASE_DOCKERFILE}, libraries via ${CI_RUNNER_SYSTEM_PACKAGES}): ${probe.out.split("\n").slice(-3).join(" | ")}`,
+			? "headless shell renders"
+			: `headless shell did not render (install it via ${CI_RUNNER_BASE_DOCKERFILE}, libraries via ${CI_RUNNER_SYSTEM_PACKAGES}): ${probe.out.split("\n").slice(-3).join(" | ")}`,
 	};
 }
 

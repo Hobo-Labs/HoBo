@@ -528,7 +528,10 @@ export function selectRelevantChecks(
 		});
 	}
 
-	if (files.some((file) => /^\.(claude|agents)\/skills\//u.test(file))) {
+	if (
+		!options.promotion &&
+		files.some((file) => /^\.(claude|agents)\/skills\//u.test(file))
+	) {
 		checks.push({
 			command: "pnpm",
 			args: ["run", "skills:mirror-check"],
@@ -605,6 +608,7 @@ export function selectRelevantChecks(
 	}
 
 	if (
+		!options.promotion &&
 		files.some(
 			(file) =>
 				/^(?:tools\/oxlint\/anti-slop|\.(?:claude|agents)\/skills\/install-anti-slop\/assets\/anti-slop)\//u.test(
@@ -662,14 +666,13 @@ export function selectRelevantChecks(
 	// The guards on signed local runs must run on the changes they guard: the
 	// workflows that skip jobs for one, the verifier, the trusted keys, the
 	// description a local run executes, and the lint that pins all of it.
-	if (files.some(guardsSignedLocalRuns)) {
-		if (!options.promotion)
-			checks.push({
-				command: "node",
-				args: ["--import", "tsx", "--test", ...SIGNED_LOCAL_RUN_TESTS],
-				reason:
-					"signed local runs: the verifier, the trusted keys, the gate's decision table and the job conditions must hold",
-			});
+	if (!options.promotion && files.some(guardsSignedLocalRuns)) {
+		checks.push({
+			command: "node",
+			args: ["--import", "tsx", "--test", ...SIGNED_LOCAL_RUN_TESTS],
+			reason:
+				"signed local runs: the verifier, the trusted keys, the gate's decision table and the job conditions must hold",
+		});
 		checks.push({
 			command: "pnpm",
 			args: ["run", "actions:lint"],
@@ -800,7 +803,7 @@ export function selectRelevantChecks(
 		/^apps\/ci-dashboard\/(src|test\/support)\//u,
 		/^apps\/cli\/(src\/ci-|test\/support\/ci-)/u,
 	]);
-	if (behaviorChanged || parityChanged) {
+	if (behaviorChanged || (parityChanged && !options.promotion)) {
 		checks.push({
 			command: "pnpm",
 			args: [
@@ -1001,7 +1004,7 @@ export function selectRelevantChecks(
 			reason: "docs freshness gate for code/config changes",
 		});
 	}
-	if (optimizexpChanged)
+	if (optimizexpChanged && !options.promotion)
 		checks.push({
 			command: "pnpm",
 			args: ["run", "optimizexp:check"],

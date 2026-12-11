@@ -463,7 +463,7 @@ function requiredExactReleaseTrainPin(
 
 export function releaseTrainPinOutcome(
 	version: string,
-	versionFromReleaseTrain: string,
+	versionFromReleaseTrain: string | undefined,
 	scope: PluginVersionScope = EXACT_PLUGIN_VERSION_SCOPE,
 ): AgentPluginReport {
 	if (!/^0\.0\.0-alpha\.(?:0|[1-9]\d*)$/u.test(version)) {
@@ -475,6 +475,16 @@ export function releaseTrainPinOutcome(
 				},
 			],
 			notes: [],
+		};
+	}
+	if (versionFromReleaseTrain === undefined) {
+		if (scope.kind !== "inherited")
+			throw new Error("Expected a computed release-train version");
+		return {
+			issues: [],
+			notes: [
+				`agent-plugin:check: version ${version} is inherited from ${scope.base}`,
+			],
 		};
 	}
 	const matchesTrain =
@@ -1267,14 +1277,17 @@ export async function checkAgentPlugin(input: {
 	issues.push(...githubHeadShaMismatchIssues(repoRoot));
 	issues.push(...pluginManifestStagedGitIssues(repoRoot));
 
-	if (input.versionFromReleaseTrain === undefined && agentPluginCiActive()) {
+	const hasVersionEvidence =
+		input.versionFromReleaseTrain !== undefined ||
+		input.versionScope?.kind === "inherited";
+	if (!hasVersionEvidence && agentPluginCiActive()) {
 		issues.push({
 			file: "plugin.json",
 			message:
 				"release-train version could not be computed in CI; fix version.json/nbgv or unset HOBO_AGENT_PLUGIN_SKIP_RELEASE_TRAIN",
 		});
 	}
-	if (input.versionFromReleaseTrain === undefined && !agentPluginCiActive()) {
+	if (!hasVersionEvidence && !agentPluginCiActive()) {
 		notes.push(
 			"agent-plugin:check: skipped release-train comparison outside CI (set CI plus GitHub/Azure flags or unset HOBO_AGENT_PLUGIN_SKIP_RELEASE_TRAIN to measure the train locally)",
 		);
@@ -1285,7 +1298,7 @@ export async function checkAgentPlugin(input: {
 		issues.push(...manifest.issues);
 		if (manifest.value !== undefined) {
 			issues.push(...manifestSemanticIssues(manifest.value));
-			if (input.versionFromReleaseTrain !== undefined) {
+			if (hasVersionEvidence) {
 				const pin = releaseTrainPinOutcome(
 					manifest.value.version,
 					input.versionFromReleaseTrain,
@@ -2036,11 +2049,7 @@ export function pluginVersionScope(repoRoot: string): PluginVersionScope {
 		: { kind: "exact", parentVersion };
 }
 
-export function releaseTrainSemverForPluginCheck(
-	repoRoot: string,
-	nbgv: NbgvRunner = defaultNbgvRunner(repoRoot),
-): string {
-	const config = loadVersionJsonHeightConfig(repoRoot);
+function pluginReleaseTrainCommit(repoRoot: string): string {
 	const shallow = spawnSync("git", ["rev-parse", "--is-shallow-repository"], {
 		cwd: repoRoot,
 		encoding: "utf8",
@@ -2061,12 +2070,22 @@ export function releaseTrainSemverForPluginCheck(
 			`cannot inspect staged plugin.json for release-train bump at ${commitIsh}`,
 		);
 	}
-	const height = versionHeightAt(nbgv, commitIsh);
+	return commitIsh;
+}
+
+export function releaseTrainSemverForPluginCheck(
+	repoRoot: string,
+	nbgv?: NbgvRunner,
+): string {
+	const config = loadVersionJsonHeightConfig(repoRoot);
+	const commitIsh = pluginReleaseTrainCommit(repoRoot);
+	const run = nbgv ?? defaultNbgvRunner(repoRoot);
+	const height = versionHeightAt(run, commitIsh);
 	if (commitIsh === "HEAD" && !agentPluginCiActive()) {
 		const mergeHead = gitResolvedCommit(repoRoot, "MERGE_HEAD");
 		if (mergeHead !== undefined) {
 			return fixedTrainAlphaSemver(
-				Math.max(height, versionHeightAt(nbgv, mergeHead)) + 1,
+				Math.max(height, versionHeightAt(run, mergeHead)) + 1,
 				config,
 			);
 		}
@@ -2089,7 +2108,8 @@ function versionHeightAt(nbgv: NbgvRunner, commitIsh: string): number {
 
 export function releaseTrainVersionForPluginGate(
 	repoRoot: string,
-	nbgv: NbgvRunner = defaultNbgvRunner(repoRoot),
+	nbgv?: NbgvRunner,
+	scope: PluginVersionScope = EXACT_PLUGIN_VERSION_SCOPE,
 ): string | undefined {
 	if (
 		agentPluginCiActive() &&
@@ -2098,6 +2118,11 @@ export function releaseTrainVersionForPluginGate(
 		throw new Error(
 			"HOBO_AGENT_PLUGIN_SKIP_RELEASE_TRAIN is not allowed in CI",
 		);
+	}
+	if (scope.kind === "inherited") {
+		loadVersionJsonHeightConfig(repoRoot);
+		pluginReleaseTrainCommit(repoRoot);
+		return undefined;
 	}
 	try {
 		return releaseTrainSemverForPluginCheck(repoRoot, nbgv);
@@ -2138,8 +2163,17 @@ function agentPluginCheckPreflight(): void {
 async function main(): Promise<void> {
 	const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 	agentPluginCheckPreflight();
-	const versionFromReleaseTrain = releaseTrainVersionForPluginGate(repoRoot);
-	if (versionFromReleaseTrain === undefined) {
+	const versionScope = pluginVersionScope(repoRoot);
+	const event = process.env.GITHUB_EVENT_NAME?.trim();
+	const reuseInherited =
+		versionScope.kind === "inherited" &&
+		(event === "pull_request" || event === "merge_group");
+	const versionFromReleaseTrain = releaseTrainVersionForPluginGate(
+		repoRoot,
+		undefined,
+		reuseInherited ? versionScope : EXACT_PLUGIN_VERSION_SCOPE,
+	);
+	if (versionFromReleaseTrain === undefined && !reuseInherited) {
 		if (agentPluginCiActive()) {
 			console.error(
 				"agent-plugin:check: release-train version is required in CI; unset HOBO_AGENT_PLUGIN_SKIP_RELEASE_TRAIN",
@@ -2154,6 +2188,10 @@ async function main(): Promise<void> {
 		pluginRoot: path.join(repoRoot, "apps/agent-plugin"),
 		repoRoot,
 		versionFromReleaseTrain,
+		versionScope:
+			versionFromReleaseTrain !== undefined || reuseInherited
+				? versionScope
+				: undefined,
 		verifyAttestation: verifyAgentPluginAttestation,
 	});
 	const conformance = await checkHoboRepoSkillsConformance(repoRoot);

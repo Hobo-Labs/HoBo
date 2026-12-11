@@ -4,8 +4,8 @@ import { Namespace, type Providers } from "@alchemy.run/rivet";
 import type {
 	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import { isAlchemyRedacted } from "@hobo/iac-alchemy/adapter-support";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";

@@ -1029,19 +1029,12 @@ function relayOnly(file: string): boolean {
 	);
 }
 
-const GITHUB_HOSTED_RELAYS = new Set([
-	"hobo-ci.yml:relay-ci-runner-image",
-	"hobo-ci.yml:relay-required-checks",
-	"hobo-ci.yml:relay-validate",
-	"hobo-ci.yml:relay-validate-retry",
-]);
-
 function allowedRelayRequest(
 	file: string,
 	id: string,
 	request: string,
 ): boolean {
-	if (GITHUB_HOSTED_RELAYS.has(`${file}:${id}`))
+	if (file === "hobo-ci.yml" && id === "relay-ci-runner-image")
 		return request === "github: ubuntu-latest";
 	if (relayOnly(file)) return request === "";
 	return (
@@ -1061,13 +1054,6 @@ function isPoolProbe(
 		(file === providerLedgerFile && runsOn === PROVIDER_PROBE_RUNS_ON)
 	);
 }
-
-const GITHUB_HOSTED_JOBS = new Set([
-	"cd-site.yml:freshness",
-	"cd-site.yml:candidate",
-	"cd-site.yml:publish",
-	"verification.yml:verify",
-]);
 
 function isFabricReporter(file: string, job: string): boolean {
 	return file === "hobo-ci.yml" && job === "required-checks";
@@ -1099,13 +1085,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				);
 			continue;
 		}
-		if (
-			job.uses !== undefined ||
-			isPoolProbe(file, job) ||
-			(GITHUB_HOSTED_JOBS.has(`${file}:${id}`) &&
-				job["runs-on"] === "ubuntu-24.04")
-		)
-			continue;
+		if (job.uses !== undefined || isPoolProbe(file, job)) continue;
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
 		const reporter = isFabricReporter(file, id);

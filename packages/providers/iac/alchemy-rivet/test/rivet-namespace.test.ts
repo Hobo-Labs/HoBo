@@ -6,8 +6,8 @@ import { Namespace, Providers } from "@alchemy.run/rivet";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { inspectAlchemyPlan } from "@hobo/iac-alchemy/adapter-support";
 import { Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";

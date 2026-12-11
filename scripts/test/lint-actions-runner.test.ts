@@ -274,13 +274,10 @@ describe("Actions runner policy", () => {
 	});
 
 	it("routes the Fabric reporter early but requires validation before publication", async () => {
-		const validation = relayed({
-			id: "validate",
-			request: "github: ubuntu-latest",
-		});
+		const validation = relayed({ id: "validate", request: "" });
 		const report = relayed({
 			id: "required-checks",
-			request: "github: ubuntu-latest",
+			request: "",
 			condition: "${{ always() }}",
 			needs: ["validate"],
 		});
@@ -305,6 +302,23 @@ describe("Actions runner policy", () => {
 		);
 	});
 
+	it("lets RelayRunner choose the provider for validation and its retry", async () => {
+		const header = "name: Fabric\non: push\njobs:\n";
+		for (const id of ["validate", "validate-retry"]) {
+			assert.equal(
+				await lintFile("hobo-ci.yml", header + relayed({ id, request: "" })),
+				0,
+			);
+			assert.notEqual(
+				await lintFile(
+					"hobo-ci.yml",
+					header + relayed({ id, request: "github: ubuntu-latest" }),
+				),
+				0,
+			);
+		}
+	});
+
 	it("rejects a relay that asks for more than one runner choice", async () => {
 		for (const request of [
 			"os: linux",
@@ -319,27 +333,18 @@ describe("Actions runner policy", () => {
 			assert.notEqual(await lintJobs(relayed({ request })), 0, request);
 	});
 
-	it("requires GitHub-hosted runners for the image and required-check reporting relays", async () => {
+	it("requires a GitHub-hosted runner for the runner image build relay", async () => {
 		const lintCi = (jobs: string) =>
 			lintFile("hobo-ci.yml", `name: fixture\non:\n  push:\njobs:\n${jobs}`);
-		for (const id of ["ci-runner-image", "required-checks"]) {
-			const fixture = (request: string) =>
-				id === "required-checks"
-					? relayed({
-							id,
-							request,
-							condition: "${{ always() }}",
-							needs: ["validate"],
-						}).replace("    needs: [validate]\n", "")
-					: relayed({ id, request });
-			assert.equal(await lintCi(fixture("github: ubuntu-latest")), 0);
-			for (const request of [
-				"",
-				hostedRequest,
-				"warpbuild: warp-ubuntu-latest-x64-2x",
-			])
-				assert.notEqual(await lintCi(fixture(request)), 0, request);
-		}
+		const fixture = (request: string) =>
+			relayed({ id: "ci-runner-image", request });
+		assert.equal(await lintCi(fixture("github: ubuntu-latest")), 0);
+		for (const request of [
+			"",
+			hostedRequest,
+			"warpbuild: warp-ubuntu-latest-x64-2x",
+		])
+			assert.notEqual(await lintCi(fixture(request)), 0, request);
 		assert.equal(await lintCi(relayed({ id: "build", request: "" })), 0);
 		assert.notEqual(
 			await lintCi(relayed({ id: "build", request: "github: ubuntu-latest" })),

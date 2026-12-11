@@ -6,7 +6,7 @@ import {
 	parseIsoInstant,
 	parseScheduleId,
 } from "@hobo/core";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,

@@ -3,16 +3,18 @@ import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { types } from "node:util";
 import type { DurableObject } from "@alchemy.run/rivet";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
-	AlchemyIacError,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
+} from "@hobo/iac-alchemy/bindle-contract";
+import {
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	captureAlchemySourceFence,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/source-fence";
 import { isResource, type ResourceLike } from "alchemy/Resource";
 import type { Stack } from "alchemy/Stack";
 import { StackContext } from "alchemy/StackContext";

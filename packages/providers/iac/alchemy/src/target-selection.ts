@@ -1,5 +1,8 @@
 import { types } from "node:util";
-import type { BindleForAlchemy, PrimitiveDeclaration } from "./bindle.js";
+import type {
+	BindleForAlchemy,
+	PrimitiveDeclaration,
+} from "./bindle-contract.js";
 import { AlchemyIacError } from "./plan.js";
 
 export function withAlchemyTargetSelection<Entrypoint, Requirements>(

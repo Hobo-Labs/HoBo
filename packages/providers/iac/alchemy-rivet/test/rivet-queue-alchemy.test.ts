@@ -6,10 +6,10 @@ import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	describeAlchemyPrimitiveSupport,
 	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
+import { describeAlchemyPrimitiveSupport } from "@hobo/iac-alchemy/bindle-contract";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";

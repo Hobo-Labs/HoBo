@@ -95,7 +95,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The reporting job runs on its relay, uses no repository code, and mirrors
   the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
   `Secret scan`, `artifact signing and install verification` and the legacy
-  developer cold-loop context. Its `!cancelled()` guard releases the
+  developer cold-loop context. The legacy fabric contract and cold-loop
+  contexts mirror the application integration result. Their own verification
+  runs on demand. Its `!cancelled()` guard releases the
   concurrency group when a newer push cancels the run.
 
 Fabric flattens the planned buckets for PRs and merge groups and executes the
@@ -105,7 +107,7 @@ their push, tag, schedule or dispatch triggers as applicable.
 
 CLI, CD core, commands, and Alchemy Rivet suites use Vitest file shards when their estimated runtime
 warrants it. Every shard receives a distinct `--shard` index, and subsets pass the
-same selected file list to each index. CLI Vitest shards balance files using
+same selected file list to each index. CLI and Alchemy Rivet shards balance files using
 checked-in duration estimates with a small default for unmeasured files. The commands
 suite retains full coverage for workspace dependency changes. Package tests with
 custom commands remain unsplit.
@@ -131,34 +133,17 @@ and its own temporary state directory.
 A lane script must not repeat checkout, preflight, Turbo cache, pnpm store or install, must not
 touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope check.
 
-The scripts lane runs only the `scripts/test/*.test.ts` files a change reaches.
-`scripts-tests.scope.sh` feeds the diff to `scripts/ci/scripts-test-selection.mts`,
-which selects a changed test file, every test that imports a changed file directly or
-transitively (through the dependent-tests import walker, workspace packages included),
-and every test that names a changed file or one of its directories by path, in its
-own source, in a module it imports, in a script it runs or as a workspace package
-name. A named directory that holds workspace packages (such as `packages`) counts
-only its own files and the `package.json` files below it. A change to the shared test infrastructure (`package.json`, `pnpm-lock.yaml`,
-`pnpm-workspace.yaml`, root `tsconfig*.json`, `turbo.json`, `mise.toml`, `mise.lock`,
-the root Vitest config and its setup files, `scripts/test/support/`, the scripts lane
-files, `scripts/dev/run-tests.ts` and the selection's own imports) runs every test,
-and so does a change under `scripts/test/` or `.github/` that no test traces. The
-scope prints one shard per quarter of the suite selected (`shards=[0]` up to
-`[0, 1, 2, 3]`) and exits 78 when no test is selected. Merge groups select the same
-way against the merge-group base; with no base, or when the selection fails, all
-four shards run every test. The lane recomputes the list and
-passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
-`--files-from`. Subprocess-heavy scripts tests reuse Node's compiled bytecode
-within the shard. An individual lane passes its `LANE_SHARD` and `LANE_SHARDS`
-as the same shard argument to import discovery and the test runner. When the
-runner batches scripts shards, it sets `SCRIPTS_SHARD_BATCH` and runs the
-selected list without an additional shard argument. Coverage runs retain the
-caller's cache settings. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
-in the affected scripts lane. The integration release contract also checks changed
-shell syntax and the scoped npm manifest. Docker runs when the release train
-builds the layouts it will publish. Each candidate must pass inspection before
-handoff. `release-oci-live` gives developers the same inspection for a local
-candidate build. The 12 GiB disk guard applies on self-hosted workers.
+Use the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
+to run repository script tests, developer-environment tests, and skill mirror
+checks. The suite builds the workspace dependencies those tests import and
+shares Node's compiled bytecode across subprocesses. The local test selector
+remains available for a focused check of changed script inputs.
+
+Integration checks changed shell syntax and the scoped npm manifest. The
+release train builds and inspects the actual OCI layouts before handoff and
+verifies the installable CLI candidate. The site validates the assembled
+distribution before publishing it. The `ci-guard` and `release-oci-live` manual
+suites inspect the workflow definitions and a local OCI release candidate.
 
 The changed-file Oxlint check batches up to 2,000 misses per process. For the
 34 changed sources in that run it starts one single-threaded Oxlint process
@@ -186,8 +171,8 @@ workspace inputs select both. Each provider workflow calls its PR lane script.
 
 | Environment or decision | Automatic work | Separate cadence or manual work |
 | --- | --- | --- |
-| Integration on a ready PR or merge group | Fabric plans affected workspace, script, CLI behavior, dependency, consumer, trust, action and secret checks. The aggregate reporter preserves the required contexts. A failed validation can trigger the recovery probe. | Developer bootstraps, CI parity, formal models, mutation sweeps and forced cold Pages builds run on request. |
-| Integrated main | Fabric checks the push, Actions lock verifies changed action pins, pricing and fleet integration check their affected paths. The dependency-image publisher and store prewarm maintain CI inputs. | Pricing and provider emulator jobs ignore edits confined to proof models, checker drivers or the scorecard. Product source, CUE contracts and mixed diffs retain product validation. |
+| Integration on a ready PR or merge group | Fabric plans affected workspace, CLI behavior, dependency, consumer, action pin, trust and secret checks. The aggregate reporter preserves the required contexts. A failed validation can trigger the recovery probe. | Developer bootstraps, CI parity, formal models, mutation sweeps and forced cold Pages builds run on request. |
+| Integrated main | Fabric checks the push, Actions lock verifies changed action pins, pricing and fleet integration check their affected paths. The dependency-image publisher and store prewarm maintain CI inputs. | Pricing and provider emulator jobs ignore edits confined to proof models, checker drivers or the scorecard. Product source, CUE contracts and mixed diffs retain product validation. The live data tests follow the database test inputs, their dependency graph, and shared runner tools. |
 | Release candidate and stable | The HoBo train qualifies the daily revision or authorized release, inspects image layouts, publishes digests, attests and promotes. Pages checks WIT inputs and the site at rollout. Pricing packs, installs and verifies its tagged tarball. The ts-autocode release checks its npm contents. | Integrating a pinned ts-autocode dependency checks the consumer surface. Pricing packaging, live OCI and the full CLI pnpm-deploy rehearsal are available on demand. The release CLI bundles its SDK overlay. Integration exercises the tarball overlay and verifies a consumer import. |
 | Operations and evidence | CI health and fleet probes, queue recovery, PR supersession, the provider ledger, scheduled examples and nightly fuzzing follow their own triggers. | App credentials, hosting and Vercel evidence, fleet scorecards and runner acceptance have manual entries. Reusable lane and relay workflows run on their caller's event. |
 
@@ -215,31 +200,29 @@ compiler as the workspace builds. They retain their project files, file lists,
 and no-emit settings, with the compiler's compatibility mode defaults.
 
 Pull requests and merge groups gate integration on affected product behavior,
-builds, types, consumer contracts, action policy, and secret scanning.
+builds, types, consumer contracts, pinned action integrity, and secret scanning.
 Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, simulations, formal
 models, and mutation sweeps run on demand. The legacy cold-loop check reports
 the integration gate's conclusion because the merge queue still requires all
 six check names. Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
-and dependency requirements before setup. Site, CLI, and Relay typechecks are
+and dependency requirements before setup. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
 also available there, or locally as `mise run site:typecheck`,
 `mise run cli:typecheck`, and `mise run relay:typecheck`. The project task
 files under `.mise/tasks/` delegate to Turbo and the package scripts. Mise
 discovers these files automatically. Adding an orchestration task leaves the
-root toolchain inputs intact, so workspace and scripts test selection can stay
-impact-scoped. The site uses Astro, the CLI
+root toolchain inputs intact, so workspace test selection stays impact-scoped. The site uses Astro, the CLI
 uses TSRS for its build and TypeScript for its type checks and declarations,
 and Relay generates its assets before its TSRS build and Vitest tests, and uses TypeScript for its typecheck.
 
 Fabric invokes `mise run ci:verify` for the PR and merge-group events. The same
 planner selects impact-scoped tests and the same executor batches workspace
-shards around one prerequisite build. When all scripts-test shards remain, the
-executor also builds their combined prerequisite graph once and gives the full
-selected list to the existing Vitest and Node test workers. Partial checkpoints
-retain the original shard boundaries. The production package gate reuses the
+shards around one prerequisite build. The production package gate reuses the
 affected Turbo build graph on package-scoped PRs. Changes to sibling pins or
-workspace-wide inputs still run the full production build.
+workspace-wide inputs still run the full production build. Merge groups with
+workspace-wide inputs qualify product checks through `mise run ci:check-wide`. The PR impact gate
+owns the ts-autocode consumer checks whenever pins or consumer inputs change.
 
 Other local verification commands include the following.
 

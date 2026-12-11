@@ -2,7 +2,7 @@ import {
 	type AlchemyPrimitiveMapper,
 	type AlchemyPrimitiveSupport,
 	describeAlchemyPrimitiveSupport,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/bindle-contract";
 
 const reportHasOwn = Object.hasOwn;
 const reportCreate = Object.create;

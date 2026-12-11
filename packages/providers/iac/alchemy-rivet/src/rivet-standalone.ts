@@ -4,14 +4,14 @@ import { types } from "node:util";
 import { DurableObject } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
 import type { Message } from "@bufbuild/protobuf";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
-	AlchemyIacError,
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	captureAlchemySourceFence,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/source-fence";
 import * as Effect from "effect/Effect";
 import type { AnyActorDefinition } from "rivetkit";
 import type { TopicSourceClaim } from "./_generated/topic_source_claim_pb.js";

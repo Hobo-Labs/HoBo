@@ -24,10 +24,16 @@ permissions:
   contents: read
 
 jobs:
+  relay-verify:
+    if: github.ref == 'refs/heads/main'
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+
   verify:
     name: Verify ${{ inputs.verification }}
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    needs: [relay-verify]
+    if: ${{ !cancelled() && needs.relay-verify.result == 'success' }}
+    runs-on: ${{ needs.relay-verify.outputs.runner }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -46,7 +52,6 @@ jobs:
         run: bash scripts/ci/verification-profile.sh
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: ${{ steps.profile.outputs.browser }}
           tools: ${{ steps.profile.outputs.tools }}
           install-toolchain: "false"
       - if: steps.profile.outputs.java == 'true'

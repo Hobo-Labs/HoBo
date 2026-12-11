@@ -22,6 +22,26 @@
 			"types": "./dist/yard.d.ts",
 			"default": "./dist/yard.js"
 		},
+		"./provider": {
+			"types": "./dist/provider.d.ts",
+			"default": "./dist/provider.js"
+		},
+		"./bindle": {
+			"types": "./dist/bindle.d.ts",
+			"default": "./dist/bindle.js"
+		},
+		"./bindle-contract": {
+			"types": "./dist/bindle-contract.d.ts",
+			"default": "./dist/bindle-contract.js"
+		},
+		"./errors": {
+			"types": "./dist/errors.d.ts",
+			"default": "./dist/errors.js"
+		},
+		"./source-fence": {
+			"types": "./dist/source-fence.d.ts",
+			"default": "./dist/source-fence.js"
+		},
 		"./adapter-support": {
 			"types": "./dist/adapter-support.d.ts",
 			"default": "./dist/adapter-support.js"

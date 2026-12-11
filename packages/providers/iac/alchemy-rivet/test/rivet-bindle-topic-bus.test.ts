@@ -4,8 +4,8 @@ import { durableMessagingOperation } from "@hobo/core";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
