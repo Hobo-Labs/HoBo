@@ -252,37 +252,9 @@ jobs:
     if: ${{ !cancelled() && needs.relay-required-checks.result != 'skipped' }}
     runs-on: ${{ needs.relay-required-checks.outputs.runner || 'ubuntu-latest' }}
     timeout-minutes: 5
-    permissions:
-      checks: write
+    permissions: {}
     steps:
-      - name: Report the gate under the required check names
+      - name: Require successful validation
         env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           GATE: ${{ needs.validate.result == 'success' || needs.validate-retry.result == 'success' }}
-        run: |
-          set -euo pipefail
-          conclusion=failure
-          [ "$GATE" = true ] && conclusion=success
-          pids=()
-          for name in "CI runner image (mise oci)" "CI fabric contract guard" "Secret scan" \
-            "artifact signing and install verification" "hobo dev cold loop (offline <=60s)"; do
-            (
-              result="$conclusion"
-              summary="Result of PR impact gate."
-              if [ "$name" = "hobo dev cold loop (offline <=60s)" ]; then
-                summary="Result of PR impact gate. Developer verification runs on demand."
-              fi
-              jq -n --arg name "$name" --arg sha "$HEAD_SHA" --arg result "$result" --arg summary "$summary" \
-                '{name:$name,head_sha:$sha,status:"completed",conclusion:$result,output:{title:$name,summary:$summary}}' \
-                | curl -fsS --max-time 15 -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/json" \
-                    "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/check-runs" -d @- >/dev/null
-            ) &
-            pids+=("$!")
-          done
-          reported=true
-          for pid in "${pids[@]}"; do
-            wait "$pid" || reported=false
-          done
-          [ "$reported" = true ]
-          [ "$conclusion" = success ]
+        run: test "$GATE" = true

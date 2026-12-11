@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { loadLanes } from "../ci/ci-lanes.mts";
 import {
 	jobScope,
 	reach,
@@ -259,5 +260,27 @@ describe("job-scope", () => {
 			},
 		);
 		assert.equal(output, "run=false\n");
+	});
+
+	it("runs the signed-artifact contract on a merge group when its base is unavailable", () => {
+		const lane = loadLanes("scripts/ci/lanes").find(
+			(entry) => entry.id === "artifact-trust",
+		);
+		assert.ok(lane);
+		assert.ok(lane.events.includes("merge_group"));
+		const output = execFileSync(
+			"bash",
+			["scripts/ci/lanes/artifact-trust.scope.sh"],
+			{
+				encoding: "utf8",
+				env: {
+					...process.env,
+					EVENT_NAME: "merge_group",
+					CI_BASE: "",
+					ROUTE_ATTESTED: "",
+				},
+			},
+		);
+		assert.match(output, /no diff base; running the check/u);
 	});
 });

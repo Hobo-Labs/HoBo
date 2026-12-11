@@ -511,11 +511,15 @@ describe("expressions in the description", () => {
 			const job = plan.find((entry) => entry.id === id);
 			return conditionHolds(job?.if, context(event, {}, job));
 		};
-		for (const id of ["pr_gate_validation", "workspace_tests"]) {
+		for (const id of [
+			"pr_gate_validation",
+			"workspace_tests",
+			"artifact-trust",
+		]) {
 			assert.equal(runsOn(id, "pull_request"), true, id);
 			assert.equal(runsOn(id, "merge_group"), true, id);
 		}
-		for (const id of ["pr_affected", "pr-offpath", "artifact-trust"]) {
+		for (const id of ["pr_affected", "pr-offpath"]) {
 			assert.equal(runsOn(id, "pull_request"), true, id);
 			assert.equal(runsOn(id, "merge_group"), false, id);
 		}

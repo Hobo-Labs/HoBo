@@ -10,6 +10,8 @@ on:
         options:
           - scripts-tests
           - ci-guard
+          - ci-runner-image
+          - ci-deps-image
           - site-typecheck
           - cli-typecheck
           - relay-typecheck

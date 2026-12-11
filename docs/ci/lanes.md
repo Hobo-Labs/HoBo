@@ -45,12 +45,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The architecture guard classifies private manifests under `tools/` that declare
   only development dependencies as tooling when the workspace contains no code.
   The pinned version toolchain is prepared alongside that build and must pass before
-  bundle validation. The runner and Fabric contracts run alongside the cold plugin
-  validation. The gate waits for both branches.
+  bundle validation. Runner and Fabric contract verification runs on demand.
   Same-repository hosted runs can restore main's pnpm store before installing dependencies.
-  An unreadable base keeps the full fallback. The scripts-test lane checks the current Fabric workflow alongside the
-  standalone workflows. A second job publishes the required check names from validation.
-  Its relay requests GitHub-hosted `ubuntu-latest` so reporting can run during third-party pickup failures.
+  An unreadable base keeps the full fallback. The manual scripts-test lane checks
+  the current Fabric workflow alongside the standalone workflows. A second job
+  reports the result as `PR impact gate` on its relay.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge-group validation has a 40-minute job timeout within the `main` ruleset's 45-minute status
   check timeout, leaving time to publish the required checks. The queue deadline bounds each merge
@@ -88,16 +87,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
-- **Gate** (the required `PR impact gate`) reports the validation result under the
-  required check names. If the original validation job failed before any step
+- **Gate** (the required `PR impact gate`) reports the validation result. If the original validation job failed before any step
   started, Fabric probes the failed job and can route one retry before
   reporting. Both attempts and the intervening wait share the original clock.
-  The reporting job runs on its relay, uses no repository code, and mirrors
-  the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
-  `Secret scan`, `artifact signing and install verification` and the legacy
-  developer cold-loop context. The legacy fabric contract and cold-loop
-  contexts mirror the application integration result. Their own verification
-  runs on demand. Its `!cancelled()` guard releases the
+  The reporting job runs on its relay, uses no repository code, and does not
+  manufacture separate check results. Its `!cancelled()` guard releases the
   concurrency group when a newer push cancels the run.
 
 Fabric flattens the planned buckets for PRs and merge groups and executes the
@@ -201,11 +195,14 @@ and no-emit settings, with the compiler's compatibility mode defaults.
 
 Pull requests and merge groups gate integration on affected product behavior,
 builds, types, consumer contracts, pinned action integrity, and secret scanning.
+The signed-artifact contract also runs for affected pull requests and merge
+groups; the OCI release workflow creates provenance and SBOM attestations.
 Verified evidence can satisfy a repeated check when its inputs still match.
-The cold developer loop, CI and release harness tests, simulations, formal
-models, and mutation sweeps run on demand. The legacy cold-loop check reports
-the integration gate's conclusion because the merge queue still requires all
-six check names. Use [HoBo manual verification](../../.github/workflows/verification.yml)
+The cold developer loop, CI and release harness tests, runner-image and
+dependency-image verification, simulations, formal models, and mutation sweeps
+run on demand. The `main` ruleset requires the
+`PR impact gate` result instead of aliases for checks that did not run.
+Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
 and dependency requirements before setup. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
 also available there, or locally as `mise run site:typecheck`,

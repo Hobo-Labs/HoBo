@@ -20,6 +20,10 @@ bash packages/providers/ci/gh-actions/deploy/ci-runner/build.sh"; then
   exit 1
 fi
 
+if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
+  exit 0
+fi
+
 head_repo="${PR_HEAD_REPO_FULL_NAME:-}"
 same_repo=false
 if [ -n "$head_repo" ]; then

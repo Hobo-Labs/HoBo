@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [ "${EVENT_NAME:-}" = "workflow_dispatch" ]; then
+  exit 0
+fi
 if [ "${EVENT_NAME:-}" != "pull_request" ]; then
   echo "pull requests only; Main workspace plan runs the deps image check on trunk"
   exit 78
