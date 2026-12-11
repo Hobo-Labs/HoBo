@@ -8,6 +8,8 @@ on:
         type: choice
         required: true
         options:
+          - scripts-tests
+          - ci-guard
           - site-typecheck
           - cli-typecheck
           - relay-typecheck

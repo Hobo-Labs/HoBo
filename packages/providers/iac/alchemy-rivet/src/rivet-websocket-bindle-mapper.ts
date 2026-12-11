@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/require-safety-comment-for-type-assertion */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply, anti-slop/require-safety-comment-for-type-assertion */
 import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { types } from "node:util";
@@ -7,6 +7,7 @@ import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
+	type BindleForAlchemy,
 } from "@hobo/iac-alchemy/bindle-contract";
 import {
 	type AlchemySourceClaim,
@@ -19,8 +20,14 @@ import { isResource, type ResourceLike } from "alchemy/Resource";
 import type { Stack } from "alchemy/Stack";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import { isRivetSynchronousTrue } from "./rivet-synchronous-authority.js";
-import { inspectRivetWebSocketDurableObject } from "./rivet-websocket-durable-object.js";
+import {
+	isRivetAsyncResult,
+	isRivetSynchronousTrue,
+} from "./rivet-synchronous-authority.js";
+import {
+	inspectRivetWebSocketDurableObject,
+	type RivetWebSocketKvBinding,
+} from "./rivet-websocket-durable-object.js";
 
 function captureResourceTypes(input: readonly string[]): readonly string[] {
 	if (
@@ -103,28 +110,46 @@ function disabledReplay(value: unknown): boolean {
 	);
 }
 
-export function createRivetWebSocketBindleMapper<
+export interface RivetWebSocketMapperOptions<
 	Entrypoint,
 	Requirements,
 	Services,
->(options: {
+> {
 	readonly object: Effect.Effect<unknown, never, Services>;
-	readonly entrypoint: Entrypoint;
+	readonly definition: BindleForAlchemy<Entrypoint, Requirements>;
 	readonly sourceFence: AlchemySourceFence;
 	readonly resourceTypes: readonly string[];
 	readonly verifyBinding: (input: {
 		readonly claim: AlchemySourceClaim;
+		readonly handler: string;
 		readonly entrypoint: Entrypoint;
 		readonly componentDigest: string;
 		readonly instantiate: object;
 		readonly pool: object;
 		readonly object: object;
+		readonly kv: RivetWebSocketKvBinding | undefined;
 	}) => boolean;
-}): AlchemyPrimitiveMapper<Entrypoint, Requirements, Services | Stack> {
+}
+
+export function createRivetWebSocketBindleMapper<
+	Entrypoint,
+	Requirements,
+	Services,
+>(
+	options: RivetWebSocketMapperOptions<Entrypoint, Requirements, Services>,
+): AlchemyPrimitiveMapper<Entrypoint, Requirements, Services | Stack> {
+	return createNativeWebSocketMapper(options, "websocket");
+}
+
+export function createNativeWebSocketMapper<Entrypoint, Requirements, Services>(
+	options: RivetWebSocketMapperOptions<Entrypoint, Requirements, Services>,
+	kind: "websocket" | "websocket-kv",
+): AlchemyPrimitiveMapper<Entrypoint, Requirements, Services | Stack> {
 	const object = options.object;
 	const identity = inspectRivetWebSocketDurableObject(object);
 	if (
 		!identity ||
+		identity.kind !== kind ||
 		identity.id !== identity.applicationName ||
 		!Effect.isEffect(identity.declaration)
 	)
@@ -155,7 +180,48 @@ export function createRivetWebSocketBindleMapper<
 			"the class source must be an absolute path",
 		);
 	const resourceTypes = captureResourceTypes(options.resourceTypes);
-	const { entrypoint, verifyBinding } = options;
+	const { definition, verifyBinding } = options;
+	if (definition !== identity.definition)
+		throw new AlchemyIacError(
+			"RIVET_SOURCE_MISMATCH",
+			"the native class belongs to a different Bindle definition",
+		);
+	const entrypointField = Object.getOwnPropertyDescriptor(
+		definition,
+		"entrypoint",
+	);
+	if (
+		!entrypointField ||
+		!Object.hasOwn(entrypointField, "value") ||
+		typeof entrypointField.value !== "function" ||
+		types.isProxy(entrypointField.value)
+	)
+		throw new AlchemyIacError(
+			"RIVET_SOURCE_INVALID",
+			"the Bindle entrypoint resolver is required",
+		);
+	const entrypoint = Reflect.apply(entrypointField.value, definition, [
+		identity.applicationName,
+	]) as Entrypoint | undefined;
+	if (isRivetAsyncResult(entrypoint))
+		throw new AlchemyIacError(
+			"RIVET_SOURCE_INVALID",
+			"the Bindle entrypoint resolver must be synchronous",
+		);
+	const resolver = entrypointField.value;
+	const currentEntrypoint = () => {
+		const current = Object.getOwnPropertyDescriptor(definition, "entrypoint");
+		if (
+			current === undefined ||
+			!Object.hasOwn(current, "value") ||
+			current.value !== resolver
+		)
+			return false;
+		const resolved = Reflect.apply(resolver, definition, [
+			identity.applicationName,
+		]);
+		return !isRivetAsyncResult(resolved) && resolved === entrypoint;
+	};
 	if (
 		typeof entrypoint !== "function" ||
 		types.isProxy(entrypoint) ||
@@ -182,6 +248,7 @@ export function createRivetWebSocketBindleMapper<
 			return (
 				!types.isProxy(candidate) &&
 				inspectRivetWebSocketDurableObject(object) === identity &&
+				currentEntrypoint() &&
 				(Object.keys(claim) as (keyof AlchemySourceClaim)[]).every((key) => {
 					const field = Object.getOwnPropertyDescriptor(candidate, key);
 					return (
@@ -194,14 +261,17 @@ export function createRivetWebSocketBindleMapper<
 				isRivetSynchronousTrue(
 					verifyBinding({
 						claim: candidate,
+						handler: identity.handler,
 						entrypoint,
 						componentDigest: identity.digest,
 						instantiate: identity.instantiate,
 						pool: identity.pool,
+						kv: identity.kv,
 						object,
 					}),
 				) &&
-				inspectRivetWebSocketDurableObject(object) === identity
+				inspectRivetWebSocketDurableObject(object) === identity &&
+				currentEntrypoint()
 			);
 		} catch {
 			return false;
