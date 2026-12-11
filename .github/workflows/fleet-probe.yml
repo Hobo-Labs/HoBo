@@ -1,7 +1,5 @@
 name: Fleet probe
 
-
-
 on:
   schedule:
     - cron: "*/5 * * * *"
@@ -14,9 +12,6 @@ jobs:
   pr-fleet:
     name: hobo picks a job up
     runs-on: hobo
-    concurrency:
-      group: fleet-probe-hobo
-      cancel-in-progress: false
     timeout-minutes: 2
     steps:
       - run: "true"
@@ -24,29 +19,66 @@ jobs:
   trunk-fleet:
     name: hobo-trunk picks a job up
     runs-on: hobo-trunk
-    concurrency:
-      group: fleet-probe-hobo-trunk
-      cancel-in-progress: false
     timeout-minutes: 2
     steps:
       - run: "true"
 
+  relay-pool-policy:
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+
+  pool-policy:
+    name: read external pool policy
+    needs: [relay-pool-policy]
+    if: ${{ !cancelled() && needs.relay-pool-policy.result == 'success' }}
+    runs-on: ${{ needs.relay-pool-policy.outputs.runner }}
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    outputs:
+      arc_enrolled: ${{ steps.policy.outputs.arc_enrolled }}
+      agent37_enrolled: ${{ steps.policy.outputs.agent37_enrolled }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            .hobo/ci.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - id: policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module -e "
+          import { readFileSync } from 'node:fs';
+          const doc = JSON.parse(readFileSync('.hobo/ci.json', 'utf8'));
+          const providers = doc.environments?.ci?.policy?.providers ?? [];
+          const arc = providers.find((p) => p.id === 'hostinger-arc');
+          const agent37 = providers.find((p) => p.id === 'agent37-runners');
+          const arcEnrolled = arc?.enabled === true && Boolean(arc?.scaleSet?.name);
+          const agent37Enrolled = agent37?.enabled === true;
+          process.stdout.write(\`arc_enrolled=\${arcEnrolled}\nagent37_enrolled=\${agent37Enrolled}\n\`);
+          " >> "$GITHUB_OUTPUT"
+
   arc-fleet:
     name: hobo-arc picks a job up
+    needs: [pool-policy]
+    if: needs.pool-policy.outputs.arc_enrolled == 'true'
     runs-on: hobo-arc
-    concurrency:
-      group: fleet-probe-hobo-arc
-      cancel-in-progress: false
     timeout-minutes: 2
     steps:
       - run: "true"
 
   agent37-fleet:
     name: hobo-agent37 picks a job up
+    needs: [pool-policy]
+    if: needs.pool-policy.outputs.agent37_enrolled == 'true'
     runs-on: hobo-agent37
-    concurrency:
-      group: fleet-probe-hobo-agent37
-      cancel-in-progress: false
     timeout-minutes: 2
     steps:
       - run: "true"
@@ -55,9 +87,6 @@ jobs:
     name: blacksmith-2vcpu-ubuntu-2404 picks a job up
     runs-on: blacksmith-2vcpu-ubuntu-2404
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '7 */6 * * *'
-    concurrency:
-      group: fleet-probe-blacksmith-2vcpu-ubuntu-2404
-      cancel-in-progress: false
     timeout-minutes: 2
     steps:
       - run: "true"
@@ -66,9 +95,6 @@ jobs:
     name: depot-ubuntu-24.04 picks a job up
     runs-on: depot-ubuntu-24.04
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '7 */6 * * *'
-    concurrency:
-      group: fleet-probe-depot-ubuntu-24.04
-      cancel-in-progress: false
     timeout-minutes: 2
     steps:
       - run: "true"
@@ -108,9 +134,6 @@ jobs:
     needs: local-box-enrolled
     if: needs.local-box-enrolled.outputs.enrolled == 'true'
     runs-on: hobo-local-host
-    concurrency:
-      group: fleet-probe-hobo-local-host
-      cancel-in-progress: false
     timeout-minutes: 2
     steps:
       - run: "true"

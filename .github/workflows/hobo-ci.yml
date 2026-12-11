@@ -18,18 +18,45 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
 
 jobs:
-  relay-validate:
+  route-validate:
+    name: Route Validate runner
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      runner: ${{ steps.route.outputs.runner }}
+      tier: ${{ steps.route.outputs.tier }}
+      needs_relay: ${{ steps.route.outputs.needs_relay }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - id: route
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --no-warnings scripts/ci/route-runner.mts
+
+  relay-validate:
+    needs: [route-validate]
+    if: ${{ !cancelled() && needs.route-validate.result == 'success' && needs.route-validate.outputs.needs_relay == 'true' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
+      os: linux
       github: ubuntu-latest
 
   validate:
     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || 'Main integration' }}
-    needs: [relay-validate]
-    if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
-    runs-on: ${{ needs.relay-validate.outputs.runner }}
+    needs: [route-validate, relay-validate]
+    if: ${{ !cancelled() && needs.route-validate.result == 'success' && (needs.route-validate.outputs.needs_relay != 'true' || needs.relay-validate.result == 'success') }}
+    runs-on: ${{ needs.route-validate.outputs.needs_relay == 'true' && needs.relay-validate.outputs.runner || needs.route-validate.outputs.runner }}
     timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
     permissions: &validation-permissions
       actions: read
@@ -228,19 +255,46 @@ jobs:
           ' <<< "$jobs")"
           printf 'retry=%s\n' "$retry" >> "$GITHUB_OUTPUT"
 
-  relay-validate-retry:
+  route-validate-retry:
+    name: Route Validate runner (retry)
     needs: [validation-probe]
     if: ${{ !cancelled() && needs.validation-probe.outputs.retry == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      runner: ${{ steps.route.outputs.runner }}
+      tier: ${{ steps.route.outputs.tier }}
+      needs_relay: ${{ steps.route.outputs.needs_relay }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24"
+      - id: route
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --no-warnings scripts/ci/route-runner.mts
+
+  relay-validate-retry:
+    needs: [route-validate-retry, validation-probe]
+    if: ${{ !cancelled() && needs.route-validate-retry.result == 'success' && needs.route-validate-retry.outputs.needs_relay == 'true' }}
     permissions: {}
     uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
     with:
+      os: linux
       github: ubuntu-latest
 
   validate-retry:
     name: Validate planned checks (retry)
-    needs: [relay-validate-retry, validation-probe]
-    if: ${{ !cancelled() && needs.relay-validate-retry.result == 'success' }}
-    runs-on: ${{ needs.relay-validate-retry.outputs.runner }}
+    needs: [route-validate-retry, relay-validate-retry, validation-probe]
+    if: ${{ !cancelled() && needs.route-validate-retry.result == 'success' && (needs.route-validate-retry.outputs.needs_relay != 'true' || needs.relay-validate-retry.result == 'success') }}
+    runs-on: ${{ needs.route-validate-retry.outputs.needs_relay == 'true' && needs.relay-validate-retry.outputs.runner || needs.route-validate-retry.outputs.runner }}
     timeout-minutes: *validation-timeout
     permissions: *validation-permissions
     env: *validation-env

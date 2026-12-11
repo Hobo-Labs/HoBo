@@ -1204,8 +1204,18 @@ describe("PR batch routing", () => {
 				?.split("\n  relay-required-checks:\n")[0] ?? "";
 		assert.match(
 			validate,
-			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.relay-validate\.result == 'success' \}\}$/mu,
+			/^ {4}needs: \[route-validate, relay-validate\]$/mu,
 		);
+		assert.match(
+			validate,
+			/needs\.route-validate\.outputs\.needs_relay == 'true' && needs\.relay-validate\.outputs\.runner \|\| needs\.route-validate\.outputs\.runner/u,
+		);
+		const relayValidate =
+			workflow.split("\n  relay-validate:\n")[1]?.split("\n  validate:\n")[0] ??
+			"";
+		assert.match(relayValidate, /^ {4}needs: \[route-validate\]$/mu);
+		assert.match(relayValidate, /^ {6}os: linux$/mu);
+		assert.match(relayValidate, /^ {6}github: ubuntu-latest$/mu);
 		const relay =
 			workflow
 				.split("\n  relay-required-checks:\n")[1]

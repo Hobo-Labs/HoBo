@@ -17,6 +17,7 @@ import {
 	readRunnerOverflowPolicy,
 } from "../ci/fleet-signoff.mts";
 import {
+	activeRunnersByPrefix,
 	type Agent37PoolObserver,
 	fleetLabelFor,
 	main,
@@ -46,6 +47,33 @@ const pool = (overrides: Partial<RunnerTierState> = {}): RunnerTierState => ({
 });
 
 describe("agent37 pool capacity, pure", () => {
+	it("counts online runners by committed name prefix on the runner page", () => {
+		const page = {
+			total_count: 3,
+			runners: [
+				{
+					name: "a37-1",
+					status: "online",
+					busy: true,
+					labels: [{ name: "hobo-agent37" }],
+				},
+				{
+					name: "a37-2",
+					status: "online",
+					busy: false,
+					labels: [{ name: "hobo-agent37" }],
+				},
+				{
+					name: "hobo-trunk-runner-1",
+					status: "online",
+					busy: false,
+					labels: [{ name: "hobo-trunk" }],
+				},
+			],
+		};
+		assert.equal(activeRunnersByPrefix(page, "a37-"), 2);
+	});
+
 	it("subtracts what an observation says the pool holds from the committed ceiling", () => {
 		assert.deepEqual(
 			agent37Capacity(
@@ -131,8 +159,8 @@ describe("agent37 pool capacity, pure", () => {
 		assert.ok(committedPool);
 		assert.deepEqual(committedPool, {
 			labels: ["hobo-agent37"],
-			runnerNamePrefix: "hobo-a37-",
-			maxRunners: 8,
+			runnerNamePrefix: "a37-",
+			maxRunners: 5,
 		});
 		const project = JSON.parse(committedText);
 		const provider = project.environments.ci.policy.providers.find(
@@ -142,8 +170,8 @@ describe("agent37 pool capacity, pure", () => {
 		assert.equal(provider.pool.maxBoxes, committedPool.maxRunners);
 		assert.deepEqual(agent37Capacity(committedPool, { activeRunners: 2 }), {
 			runsOn: "hobo-agent37",
-			runnerNamePrefix: "hobo-a37-",
-			freeRunners: 6,
+			runnerNamePrefix: "a37-",
+			freeRunners: 3,
 		});
 	});
 });

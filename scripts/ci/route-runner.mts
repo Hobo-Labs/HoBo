@@ -1027,6 +1027,61 @@ export function fleetPoolRunners(
 	return { online, busy };
 }
 
+export function activeRunnersByPrefix(
+	runnersPage: JsonValue,
+	prefix: string,
+): number | undefined {
+	if (!prefix) return undefined;
+	const entries = asObject(runnersPage)?.runners;
+	if (!Array.isArray(entries)) return undefined;
+	let active = 0;
+	for (const entry of entries) {
+		const runner = asObject(entry);
+		const name = asText(runner?.name);
+		const status = asText(runner?.status);
+		if (!name?.startsWith(prefix) || status !== "online") continue;
+		active += 1;
+	}
+	return active;
+}
+
+export function createAgent37PoolObserver(
+	read: QueueReader,
+	repository: string,
+): Agent37PoolObserver {
+	return async (pool) => {
+		const runnersPage = await read(
+			`/repos/${repository}/actions/runners?per_page=100`,
+		).catch(() => null);
+		const activeRunners = activeRunnersByPrefix(
+			runnersPage,
+			pool.runnerNamePrefix,
+		);
+		if (activeRunners === undefined)
+			throw new Error("repository runner list unreadable");
+		return { activeRunners };
+	};
+}
+
+export function mergePoolObservationsByLabel(
+	...groups: readonly (readonly PoolObservation<RouteTier>[])[]
+): PoolObservation<RouteTier>[] {
+	const byLabel = new Map<string, PoolObservation<RouteTier>>();
+	for (const group of groups) {
+		for (const observation of group) {
+			const prior = byLabel.get(observation.label);
+			if (
+				!prior ||
+				observation.tier === "agent37" ||
+				(prior.tier !== "agent37" &&
+					observation.freeSlots > prior.freeSlots)
+			)
+				byLabel.set(observation.label, observation);
+		}
+	}
+	return [...byLabel.values()];
+}
+
 export function parseNodeCpuPercent(
 	value: string | undefined,
 ): number | undefined {
@@ -1611,6 +1666,87 @@ export async function selfHostedLadder(
 			input.authorizePrepaid,
 		),
 		input.runId ?? String(input.ownRunId),
+	);
+}
+
+export async function routeSameRepoPrSelfHosted(input: {
+	read: QueueReader;
+	repository: string;
+	ownRunId: number;
+	now: () => number;
+	fleetLabel: string;
+	labels: RouteSettings["labels"];
+	localEnrolled: boolean;
+	limits: RouteLimits;
+	candidates: readonly ExternalCandidate[];
+	agent37Pools: readonly RunnerRoutingPool[];
+	agent37Trusted: boolean;
+	observeAgent37Pool?: Agent37PoolObserver | undefined;
+	authorizePrepaid: (runner: string) => Promise<boolean>;
+	observePrepaid?: PrepaidObserver | undefined;
+	runId: string;
+	refuseAgent37?: (
+		pool: RunnerRoutingPool,
+		reason: "observer-missing" | "observer-failed",
+	) => void;
+	batchJobs?: number | undefined;
+}): Promise<RouteDecision | undefined> {
+	const funded: PoolObservation<RouteTier>[] = [];
+	if (input.agent37Trusted) {
+		for (const pool of input.agent37Pools) {
+			if (!input.observeAgent37Pool) {
+				input.refuseAgent37?.(pool, "observer-missing");
+				continue;
+			}
+			let observation: Agent37PoolObservation;
+			try {
+				observation = await input.observeAgent37Pool(pool);
+			} catch {
+				input.refuseAgent37?.(pool, "observer-failed");
+				continue;
+			}
+			const capacity = agent37Capacity(pool, observation);
+			if (!capacity || !(await input.authorizePrepaid(capacity.runsOn))) continue;
+			funded.push({
+				id: `agent37:${capacity.runsOn}`,
+				label: capacity.runsOn,
+				tier: "agent37",
+				priceClass: "prepaid",
+				health: "healthy",
+				freeSlots: capacity.freeRunners,
+				reason: "independently verified capacity and Broker claim",
+			});
+		}
+	}
+	const ladderLimits = { ...input.limits, maxQueued: Number.MAX_SAFE_INTEGER };
+	const ladderObs = await observeSelfHostedPools({
+		read: input.read,
+		repository: input.repository,
+		ownRunId: input.ownRunId,
+		now: input.now,
+		fleetLabel: input.fleetLabel,
+		localLabel: input.localEnrolled ? input.labels.local : undefined,
+		peerPools:
+			input.labels.fleet !== input.labels.trunk
+				? [{ label: input.labels.trunk, tier: "fleet" }]
+				: [],
+		candidates: input.candidates,
+		limits: ladderLimits,
+		publicRepository: true,
+		observePrepaid: input.observePrepaid,
+		authorizePrepaid: input.authorizePrepaid,
+		runId: input.runId,
+		batch:
+			input.batchJobs === undefined
+				? undefined
+				: { jobs: input.batchJobs, idleAlternative: false },
+	});
+	return decideAmongPools(
+		await authorizeObservedPools(
+			mergePoolObservationsByLabel(funded, ladderObs),
+			input.authorizePrepaid,
+		),
+		input.runId,
 	);
 }
 
@@ -2819,44 +2955,22 @@ export async function main(
 		!args.includeOwnRun &&
 		mode === "auto"
 	) {
-		const startedAt = now();
-		const scope = prBatchScope(
-			env,
-			fleetLabel,
-			settings.boxRunner,
-			startedAt + limits.maxWaitSeconds * 1_000,
-			limits.maxWaitSeconds,
-			workflowFile(env),
-		);
-		let capacityHeld = false;
-		if (scope && io.verifyPrBatchCapacity) {
-			try {
-				capacityHeld = await io.verifyPrBatchCapacity(scope);
-			} catch {
-				// An unavailable or stale authority cannot admit the fleet.
-			}
-		}
-		const checkedAt = now();
-		if (
-			capacityHeld &&
-			scope &&
-			Number.isSafeInteger(startedAt) &&
-			startedAt > 0 &&
-			Number.isSafeInteger(checkedAt) &&
-			checkedAt >= startedAt &&
-			checkedAt < scope.decisionDeadlineMs
-		)
-			return publish(
-				{
-					tier: "fleet",
-					runner: fleetLabel,
-					reason:
-						"the exact PR batch has an independently verified capacity and Broker claim",
-					refusedBy: "none",
-					slip: { kind: "unasked", why: "batch" },
-				},
-				env,
-			);
+		const token = env.GITHUB_TOKEN ?? "";
+		const repository = env.GITHUB_REPOSITORY ?? "";
+		const ownRunId = Number(env.GITHUB_RUN_ID);
+		const queueRead =
+			token && repository && Number.isFinite(ownRunId)
+				? githubReader(
+						env.GITHUB_API_URL ?? "https://api.github.com",
+						token,
+						io.fetch,
+					)
+				: undefined;
+		const observeAgent37Pool =
+			io.observeAgent37Pool ??
+			(queueRead
+				? createAgent37PoolObserver(queueRead, repository)
+				: undefined);
 		const eventPayload =
 			"eventPayload" in io ? io.eventPayload : readEventPayload(env);
 		const pullRequest = asObject(asObject(eventPayload)?.pull_request);
@@ -2889,64 +3003,47 @@ export async function main(
 				)}`,
 			);
 		};
-		const fundedAgent37: PoolObservation<RouteTier>[] = [];
-		for (const pool of agent37Trusted
-			? settings.externalPools.filter(
+		if (agent37Trusted && queueRead) {
+			const batchJobs = await readBatchDemand({
+				read: queueRead,
+				repository,
+				workflow: workflowFile(env),
+				event: "pull_request",
+				ownRunId,
+			}).catch(() => undefined);
+			const selfHosted = await routeSameRepoPrSelfHosted({
+				read: queueRead,
+				repository,
+				ownRunId,
+				now,
+				fleetLabel,
+				labels,
+				localEnrolled,
+				limits,
+				candidates,
+				agent37Pools: settings.externalPools.filter(
 					(entry) => externalPoolProvider(config, entry) === "agent37",
-				)
-			: []) {
-			if (!io.observeAgent37Pool) {
-				refuseAgent37(pool, "observer-missing");
-				continue;
-			}
-			let observation: Agent37PoolObservation;
-			try {
-				observation = await io.observeAgent37Pool(pool);
-			} catch {
-				refuseAgent37(pool, "observer-failed");
-				continue;
-			}
-			const capacity = agent37Capacity(pool, observation);
-			if (!capacity || !(await authorizePrepaid(capacity.runsOn))) continue;
-			fundedAgent37.push({
-				id: `agent37:${capacity.runsOn}`,
-				label: capacity.runsOn,
-				tier: "agent37",
-				priceClass: "prepaid",
-				health: "healthy",
-				freeSlots: capacity.freeRunners,
-				reason: "independently verified capacity and Broker claim",
+				),
+				agent37Trusted,
+				observeAgent37Pool,
+				authorizePrepaid,
+				observePrepaid: io.observePrepaid,
+				runId: env.GITHUB_RUN_ID ?? "",
+				refuseAgent37,
+				batchJobs,
 			});
-		}
-		const agent37Choice = choosePool(
-			fundedAgent37,
-			drawFor(env.GITHUB_RUN_ID ?? ""),
-		);
-		if (agent37Choice.kind === "pool") {
-			const selected = agent37Choice.pool;
-			return publish(
-				{
-					tier: "agent37",
-					runner: selected.label,
-					reason: `agent37 pool ${selected.label} has ${selected.freeSlots} free runner(s) and an independently verified Broker claim`,
-					refusedBy: "none",
-					slip: { kind: "unasked", why: "batch" },
-				},
-				env,
-			);
+			if (selfHosted)
+				return publish(
+					{
+						...selfHosted,
+						slip: { kind: "unasked", why: "batch" },
+					},
+					env,
+				);
 		}
 		let hostedFallbackReason: string | undefined;
 		if (routeClass(event, eventPayload) !== "fork") {
-			const token = env.GITHUB_TOKEN ?? "";
-			const probeRead = token
-				? githubReader(
-						env.GITHUB_API_URL ?? "https://api.github.com",
-						token,
-						io.fetch,
-					)
-				: undefined;
-			const repository = env.GITHUB_REPOSITORY ?? "";
-			const ownRunId = Number(env.GITHUB_RUN_ID);
+			const probeRead = queueRead;
 			const probeAtMs = now();
 			try {
 				if (!probeRead)
@@ -3378,12 +3475,14 @@ function report(
 	console.log(routeAnnotation(decision, workflowFile(env)));
 	const runsOn = mergeGroupRunsOn(decision.runner, env.GITHUB_EVENT_NAME);
 	// The shards follow the run's class: trunk on trunk events, else the run's own.
+	const needsRelay = decision.tier === "github" ? "true" : "false";
 	if (env.GITHUB_OUTPUT)
 		appendFileSync(
 			env.GITHUB_OUTPUT,
 			`box_runner=${boxLabel}
 runner=${runsOn}
 tier=${decision.tier}
+needs_relay=${needsRelay}
 shard_runner=${runsOn}
 docker_runner=${dockerRunner(runsOn)}
 `,
@@ -3417,7 +3516,21 @@ export function ledgerObserverFromEnv(
 
 const entry = process.argv[1];
 if (entry && import.meta.url === pathToFileURL(entry).href) {
-	await main(process.argv.slice(2), process.env, {
-		observePrepaid: ledgerObserverFromEnv(process.env),
+	const env = process.env;
+	const token = env.GITHUB_TOKEN ?? "";
+	const repository = env.GITHUB_REPOSITORY ?? "";
+	const queueRead =
+		token && repository
+			? githubReader(
+					env.GITHUB_API_URL ?? "https://api.github.com",
+					token,
+					globalThis.fetch,
+				)
+			: undefined;
+	await main(process.argv.slice(2), env, {
+		observePrepaid: ledgerObserverFromEnv(env),
+		observeAgent37Pool: queueRead
+			? createAgent37PoolObserver(queueRead, repository)
+			: undefined,
 	});
 }

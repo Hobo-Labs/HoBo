@@ -4115,13 +4115,15 @@ describe("the workflows that route", () => {
 			"scripts/ci/runner-routing.mts",
 		]);
 		assert.deepEqual([...routed].sort(), [
+			".github/workflows/hobo-ci.yml",
 			".github/workflows/release-hobo.yml",
 		]);
 		const fabric = read(".github/workflows/hobo-ci.yml");
-		assert.doesNotMatch(fabric, /scripts\/ci\/route-runner\.mts/u);
+		assert.match(fabric, /route-validate:\n {4}name: Route Validate runner/u);
+		assert.match(fabric, /scripts\/ci\/route-runner\.mts/u);
 		assert.match(
 			fabric,
-			/runs-on: \$\{\{ needs\.relay-validate\.outputs\.runner \}\}/u,
+			/needs\.route-validate\.outputs\.needs_relay == 'true' && needs\.relay-validate\.outputs\.runner \|\| needs\.route-validate\.outputs\.runner/u,
 		);
 		for (const path of routed) {
 			const lines = new Set(

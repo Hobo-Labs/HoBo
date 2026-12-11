@@ -321,6 +321,13 @@ export const JOB_MATCHERS = {
 		excludeNames: [],
 		minAgeSeconds: 120,
 	},
+	agent37: {
+		labelsAny: ["hobo-agent37", "agent37"],
+		excludeLabels: ["hobo-trunk"],
+		singleLabelOnly: false,
+		excludeNames: [],
+		minAgeSeconds: 120,
+	},
 } as const satisfies Record<string, JobMatcher>;
 
 export const LOCAL_POOL_LABELS: readonly string[] =

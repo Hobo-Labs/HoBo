@@ -309,6 +309,70 @@ describe("local pool and Docker-dependent jobs", () => {
 		assert.equal(commented?.mintsToken, true);
 	});
 
+	it("matches agent37-only jobs and rejects trunk-labeled agent37 work", () => {
+		const now = Date.now();
+		assert.equal(
+			jobEligible(
+				{
+					id: 1,
+					name: "impact gate",
+					labels: ["hobo-agent37"],
+					createdAtMs: now - 180_000,
+				},
+				JOB_MATCHERS.agent37,
+				now,
+			),
+			true,
+		);
+		assert.equal(
+			jobEligible(
+				{
+					id: 2,
+					name: "impact gate",
+					labels: ["hobo-agent37", "hobo-trunk"],
+					createdAtMs: now - 180_000,
+				},
+				JOB_MATCHERS.agent37,
+				now,
+			),
+			false,
+		);
+	});
+
+	it("mutation: dropping agent37 excludeLabels would admit trunk-tagged agent37 jobs", () => {
+		const mutated = {
+			...JOB_MATCHERS.agent37,
+			excludeLabels: [] as string[],
+		};
+		const now = Date.now();
+		assert.equal(
+			jobEligible(
+				{
+					id: 3,
+					name: "impact gate",
+					labels: ["hobo-agent37", "hobo-trunk"],
+					createdAtMs: now - 180_000,
+				},
+				JOB_MATCHERS.agent37,
+				now,
+			),
+			false,
+		);
+		assert.equal(
+			jobEligible(
+				{
+					id: 3,
+					name: "impact gate",
+					labels: ["hobo-agent37", "hobo-trunk"],
+					createdAtMs: now - 180_000,
+				},
+				mutated,
+				now,
+			),
+			true,
+		);
+	});
+
 	it("leaves ordinary single-label hosted jobs to the local pool", () => {
 		assert.equal(
 			jobEligible(
