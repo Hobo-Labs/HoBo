@@ -92,7 +92,6 @@ const allowedEnabled = new Set([
 	"runner-cache-prewarm.yml",
 ]);
 
-
 const PROVIDER_LEDGER_RUN =
 	"run: node --no-warnings scripts/ci/provider-ledger.mts";
 function lintProviderLedgerWorkflow(errors: string[], text: string): void {
@@ -140,7 +139,6 @@ function lintProviderLedgerWorkflow(errors: string[], text: string): void {
 				errors.push(
 					`${providerLedgerFile}:${start + 1}: the ledger job runs only scripts/ci/provider-ledger.mts on its RelayRunner relay with actions: read and contents: write`,
 				);
-			continue;
 		}
 	}
 }

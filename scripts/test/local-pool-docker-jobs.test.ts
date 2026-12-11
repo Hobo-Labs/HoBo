@@ -206,7 +206,7 @@ describe("local pool and Docker-dependent jobs", () => {
 		}
 	});
 
-	it("routes Docker-dependent jobs through dashboard defaults or a GitHub-hosted relay", () => {
+	it("routes Docker-dependent jobs through dashboard defaults, Fabric linux, or a GitHub-hosted relay", () => {
 		const guarded = allJobs.filter(
 			(job) =>
 				!/^ {4}uses: /mu.test(job.body) &&
@@ -249,14 +249,15 @@ describe("local pool and Docker-dependent jobs", () => {
 					);
 					if (
 						request === undefined ||
-						!/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/mu.test(
+						!/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/mu.test(
 							request.body,
 						)
 					)
 						return true;
 					if (!/^ {4}with:/mu.test(request.body)) return false;
 					const image = hostedRelayImage(request);
-					return image === undefined || boxLabels.has(image);
+					if (image !== undefined) return boxLabels.has(image);
+					return !/^ {6}os: linux$/mu.test(request.body);
 				})
 				.map((job) => `${job.workflow}#${job.id}: ${job.runsOn}`),
 			[],
