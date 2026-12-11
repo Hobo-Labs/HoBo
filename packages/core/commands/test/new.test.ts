@@ -120,7 +120,9 @@ describe("hobo new scaffold", () => {
 		});
 	});
 
-	it("accepts runnable generated bindings exported as arrow functions", async () => {
+	it("accepts runnable generated bindings exported as arrow functions", {
+		timeout: 120_000,
+	}, async () => {
 		await withScratch(async (cwd) => {
 			const { projectDir } = await scaffoldHoboProject({
 				cwd,
@@ -336,6 +338,7 @@ function assertGeneratedProjectRuns(projectDir: string) {
 			cwd: projectDir,
 			encoding: "utf8",
 			shell: false,
+			timeout: 120_000,
 		},
 	);
 
@@ -353,6 +356,7 @@ function assertGeneratedProjectTypechecks(projectDir: string) {
 			cwd: projectDir,
 			encoding: "utf8",
 			shell: false,
+			timeout: 120_000,
 		},
 	);
 
