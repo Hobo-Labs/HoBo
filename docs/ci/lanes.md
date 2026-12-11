@@ -200,7 +200,9 @@ groups; the OCI release workflow creates provenance and SBOM attestations.
 Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps
-run on demand. The `main` ruleset requires the
+run on demand. The `ci-deps-image` lane accepts only `workflow_dispatch`; pull
+requests and merge groups leave it unplanned, and `main-gate-plan` still checks
+the trunk image. The `main` ruleset requires the
 `PR impact gate` result instead of aliases for checks that did not run.
 Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
