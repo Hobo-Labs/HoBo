@@ -80,7 +80,10 @@ test("a timed-out SQLite operation retains the shared actor capacity until it se
 			return first.execute(query, ...args);
 		},
 	};
-	const binding = createRivetDurableQueueActor({ ...options(), timeoutMs: 100 });
+	const binding = createRivetDurableQueueActor({
+		...options(),
+		timeoutMs: 100,
+	});
 	const run = actions(binding);
 	const request = run.enqueue(
 		{ name: "queue", key: ["one"], db: blocked as RawAccess },

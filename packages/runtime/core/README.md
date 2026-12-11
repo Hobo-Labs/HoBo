@@ -1146,6 +1146,9 @@ only from the current verified start for that host. A stale start, a start for
 another host, or a retired host cannot install callbacks.
 
 
+The topic and WebSocket integration test starts one component with both
+verified hosts and checks that an import without its selected host is rejected.
+
 The bounded WebSocket models cover admission, startup, callback outcomes,
 session reuse and the shared dispatcher limit. They abstract transport and
 guest behavior; they do not prove a network delivery or provider implementation.

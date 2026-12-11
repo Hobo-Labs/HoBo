@@ -137,6 +137,7 @@ export const VITEST_SHARDABLE_PACKAGES: ReadonlySet<string> = new Set([
 	"apps/cli",
 	"packages/cd/core",
 	"packages/core/commands",
+	"packages/providers/iac/alchemy-rivet",
 ]);
 
 const FULL_DEPENDENT_TEST_PACKAGES: ReadonlySet<string> = new Set([

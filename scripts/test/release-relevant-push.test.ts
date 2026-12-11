@@ -310,7 +310,7 @@ describe("as the release workflow runs it", () => {
 	it("keeps publishing jobs out of a merge_group run the queue can cancel", () => {
 		const publishAllowances = {
 			"release-hobo-cli":
-				/needs\.release-main-train-gate\.outputs\.run == 'true'|needs\.release-pages-gate\.outputs\.deploy == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
+				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
 			"release-oci-build-tag":
 				/needs\.release-main-train-gate\.outputs\.run == 'true'|startsWith\(github\.ref, 'refs\/tags\/(?:sdk|cli)-v'\)|github\.event_name == 'workflow_dispatch'/u,
 			"release-oci-build-cli":
@@ -416,26 +416,10 @@ describe("as the release workflow runs it", () => {
 		}
 	});
 
-	it("gates the publish train on a route that failed, but never the Pages publish", () => {
-		for (const id of ["release-main-train-gate"]) {
-			expect(
-				jobIf(id),
-				`${id}: a failed route still relays these gates to a runner, and the GHCR/npm publish train behind them must still run`,
-			).toContain(
-				"(needs.route.result == 'success' || needs.route.result == 'failure')",
-			);
-		}
-		const pages = jobIf("release-pages");
-		expect(pages).toContain("needs.route.result == 'success'");
-		expect(
-			pages,
-			"Pages writes a public surface, so a run whose route never decided must not publish it",
-		).not.toContain("needs.route.result == 'failure'");
-		const stable = jobIf("release-pages-stable");
-		expect(stable).toContain("needs.route.result == 'success'");
-		expect(stable).toContain("needs.release-pages.outputs.promoted == 'true'");
-		expect(stable).not.toContain("needs.route.result == 'failure'");
-		expect(stable).not.toMatch(/github\.event_name == 'pull_request'/u);
+	it("still evaluates main-train relevance when runner routing fails", () => {
+		expect(jobIf("release-main-train-gate")).toContain(
+			"(needs.route.result == 'success' || needs.route.result == 'failure')",
+		);
 	});
 
 	it("writes run= for the gate under plain node", () => {

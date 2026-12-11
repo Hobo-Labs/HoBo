@@ -12,7 +12,7 @@ const worker = spawn(
 	[
 		"--experimental-wasm-stack-switching",
 		"--import",
-		require.resolve("tsx"),
+		process.env.HOBO_TEST_TSX_LOADER ?? require.resolve("tsx"),
 		fileURLToPath(
 			new URL("./fixtures/rivet-websocket-pool.mjs", import.meta.url),
 		),

@@ -9,23 +9,6 @@ on:
   merge_group:
     branches: [main]
     types: [checks_requested]
-  workflow_dispatch:
-    inputs:
-      verification:
-        description: Manual verification lane
-        type: choice
-        required: true
-        default: none
-        options:
-          - none
-          - state-machine-verification
-          - cd-mutation
-          - release-realize
-          - release-oci-live
-          - release-pages-browser-wit-smoke
-          - pricing-release
-          - dev-cold-loop-gate
-          - fleet-enrollment-scorecard
 
 permissions:
   contents: read
@@ -38,12 +21,12 @@ jobs:
   relay-validate:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      github: ubuntu-latest
+      os: linux
 
   validate:
-    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || github.event_name == 'workflow_dispatch' && 'Manual verification' || 'Main integration' }}
+    name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || 'Main integration' }}
     needs: [relay-validate]
     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
     runs-on: ${{ needs.relay-validate.outputs.runner }}
@@ -143,35 +126,7 @@ jobs:
           PROVEN_PR_BASE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-base || '' }}
           PROVEN_PR_TREE: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-tree || '' }}
           PROVEN_LANE_CHECKPOINT: ${{ steps.pr-tree.outcome == 'success' && steps.pr-tree.outputs.proven-lanes || '' }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" = "pull_request" ]; then
-            CI_BASE="$(git rev-parse HEAD^1)"
-          else
-            CI_BASE="$MERGE_GROUP_BASE_SHA"
-          fi
-          export CI_BASE
-          export CI_VERIFIED_PR_BASE=""
-          started="$SECONDS"
-          SCRIPTS_TESTS_PLAN="$(mktemp)"
-          trap 'rm -f "$SCRIPTS_TESTS_PLAN"' EXIT
-          export SCRIPTS_TESTS_PLAN
-          plan="$(GITHUB_OUTPUT='' \
-            node --no-warnings scripts/ci/ci-lanes.mts plan --base="$CI_BASE" --event="$EVENT_NAME")"
-          echo "PR impact gate planning: $((SECONDS - started))s"
-          lanes="$(sjq -er --no-od '[.buckets[], .privileged[] | .lanes] | join(",")' <<< "$plan")"
-          echo "planned-lanes=$lanes" >> "$GITHUB_OUTPUT"
-          if [ "$EVENT_NAME" = "merge_group" ] && [ -n "$PROVEN_LANE_CHECKPOINT" ]; then
-            if remaining="$(timeout 10s node --no-warnings scripts/ci/lane-checkpoints.mts verify "$lanes")"; then
-              lanes="$remaining"
-            fi
-          fi
-          if sjq -e --no-od 'any(.buckets[], .privileged[]; .docker)' <<< "$plan" >/dev/null; then
-            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          fi
-          started="$SECONDS"
-          node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes" --parallel-workspace --stop-on-failure
-          echo "PR impact gate lane execution: $((SECONDS - started))s"
+        run: mise run --skip-tools --output interleave ci:verify
       - name: Record the successfully tested PR tree
         id: tested
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.check.outcome == 'success'
@@ -224,20 +179,6 @@ jobs:
           if [ "$base" != "$GITHUB_SHA" ]; then
             node --no-warnings scripts/ci/betterleaks-main-scan.mts --range "$base..$GITHUB_SHA"
           fi
-      - name: Run selected manual verification lanes
-        if: github.event_name == 'workflow_dispatch' && inputs.verification != 'none'
-        env:
-          MANUAL_LANES: ${{ inputs.verification }}
-          RUNNER_ENVIRONMENT: ${{ runner.environment }}
-          GHCR_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          plan="$(GITHUB_OUTPUT='' node --no-warnings scripts/ci/ci-lanes.mts plan --base='' --event=workflow_dispatch)"
-          lanes="$(sjq -er --no-od --arg lane "$MANUAL_LANES" '[.planned[] | select(. == $lane or startswith($lane + ":"))] | select(length > 0) | join(",")' <<< "$plan")"
-          if [[ "$MANUAL_LANES" == release-oci-live ]]; then
-            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          fi
-          node --no-warnings scripts/ci/ci-lanes.mts run --lanes="$lanes"
       - name: Prune Turbo task results
         id: turbo-prune
         if: "!cancelled() && github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)"
@@ -255,7 +196,7 @@ jobs:
     needs: [validate]
     if: ${{ !cancelled() && needs.validate.result == 'failure' && (github.event_name == 'merge_group' || github.event_name == 'pull_request') }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
 
   validation-probe:
     needs: [relay-validation-probe, validate]
@@ -291,9 +232,9 @@ jobs:
     needs: [validation-probe]
     if: ${{ !cancelled() && needs.validation-probe.outputs.retry == 'true' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      github: ubuntu-latest
+      os: linux
 
   validate-retry:
     name: Validate planned checks (retry)
@@ -308,9 +249,9 @@ jobs:
   relay-required-checks:
     if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      github: ubuntu-latest
+      os: linux
 
   required-checks:
     name: PR impact gate
