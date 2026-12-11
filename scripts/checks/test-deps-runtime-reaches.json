@@ -385,6 +385,13 @@
 			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
 		},
 		{
+			"from": "packages/providers/cloud/aws-yard/test/aws-notification-component-live.mts",
+			"needs": [
+				"@hobo/runtime-wit#build"
+			],
+			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+		},
+		{
 			"from": "packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts",
 			"needs": [
 				"@hobo/iac-alchemy#build",
