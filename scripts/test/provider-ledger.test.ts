@@ -1081,7 +1081,7 @@ describe("which runs the provider ledger reads", () => {
 		])
 			assert.equal(unrouted.has(path), false, path);
 		assert.equal(unrouted.has(".github/workflows/app-credentials.yml"), true);
-		assert.equal(unrouted.has(".github/workflows/hosting-evidence.yml"), true);
+		assert.equal(unrouted.has(".github/workflows/hosting-evidence.yml"), false);
 		assert.ok(unrouted.size > 0);
 	});
 
@@ -1093,16 +1093,13 @@ describe("which runs the provider ledger reads", () => {
 			"    with:\n      github: ubuntu-latest\n",
 		);
 		const bare = relay("relay-default");
-		const linux = relay(
-			"relay-linux",
-			"    with:\n      os: linux\n      github: ubuntu-latest\n",
-		);
+		const linux = relay("relay-linux", "    with:\n      os: linux\n");
 		assert.deepEqual(
 			unroutedWorkflows(
 				[
 					{ path: "github-only", text: `jobs:\n${github}` },
 					{ path: "bare-and-github", text: `jobs:\n${bare}${github}` },
-					{ path: "linux-and-github", text: `jobs:\n${github}${linux}` },
+					{ path: "linux-relay", text: `jobs:\n${linux}` },
 				],
 				[],
 			),

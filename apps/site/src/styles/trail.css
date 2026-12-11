@@ -1274,6 +1274,141 @@ html:has(.trail-page:not(.is-staged)) {
 	top: 4.6rem;
 }
 
+.tst-board .container {
+	padding: 0;
+}
+
+.tst-board h1,
+.tst-board h2,
+.tst-board h3 {
+	margin: 0;
+	font-family: var(--font-display);
+	font-weight: 400;
+	line-height: 1.08;
+	letter-spacing: 0.005em;
+	text-wrap: balance;
+}
+
+.tst-board h1 em,
+.tst-board h2 em {
+	font-style: normal;
+	color: var(--spark);
+}
+
+.tst-board .stop-head h1 {
+	font-size: 2.1em;
+}
+
+.tst-board .stop-head h2 {
+	margin: 0.2em 0 0;
+	font-size: 2.15em;
+}
+
+.tst-board .stop-head p,
+.tst-board .hero-sub {
+	margin: 0.6em 0 0;
+	font-size: 1em;
+}
+
+.tst-board .hero-ctas {
+	margin: 1em 0 0;
+}
+
+.tst-board .card,
+.tst-board .terminal-wrap {
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+	text-align: left;
+}
+
+.tst-board .terminal {
+	border: 0;
+	box-shadow: none;
+	background: transparent;
+}
+
+.tst-board h3 {
+	font-size: 1.55em;
+}
+
+.tst-board .stamps {
+	justify-content: flex-start;
+}
+
+.tst-board .astro-code,
+.tst-board pre {
+	white-space: pre-wrap;
+	overflow: visible;
+}
+
+.tst-world .astro-code,
+.tst-world pre {
+	touch-action: pan-x;
+}
+
+.tst-board .table-wrap {
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	touch-action: pan-x;
+	scrollbar-width: thin;
+}
+
+.tst-board .table-wrap[data-more~="right"] {
+	-webkit-mask-image: linear-gradient(to right, var(--ink) calc(100% - 2.5rem), transparent);
+	mask-image: linear-gradient(to right, var(--ink) calc(100% - 2.5rem), transparent);
+}
+
+.tst-board table.compare tr > :first-child {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+	background: var(--bg-raised);
+	box-shadow: inset -1px 0 0 var(--border);
+}
+
+.tst-board table.compare thead tr > :first-child {
+	background: var(--bg-inset);
+}
+
+.tst-board table.compare tr.hobo-row > :first-child {
+	background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-raised);
+}
+
+.tst-board table.compare {
+	width: max-content;
+	min-width: 100%;
+	font-size: 0.88em;
+}
+
+.tst-board table.compare th,
+.tst-board table.compare td {
+	padding: 0.34em 0.6em;
+	white-space: nowrap;
+}
+
+.tst-board .stop-foot {
+	margin: 0.55em 0 0;
+	font-size: 0.92em;
+}
+
+@media (max-width: 1100px) {
+	.is-staged[data-mode="desk"] .tst-route {
+		left: auto;
+		right: 1rem;
+		width: min(840px, calc(100% - 13rem));
+		transform: none;
+	}
+}
+
 @media (max-width: 700px) {
 	.tst-route li span {
 		display: none;

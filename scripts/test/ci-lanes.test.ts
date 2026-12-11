@@ -584,6 +584,49 @@ describe("ci-lanes runner", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
+	it("batches scripts tests only when every shard still needs to run", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-scripts-batch-"));
+		try {
+			writeFileSync(
+				join(dir, "scripts-tests.json"),
+				JSON.stringify({
+					id: "scripts-tests",
+					events: ["pull_request"],
+					turbo: true,
+				}),
+			);
+			writeFileSync(
+				join(dir, "scripts-tests.sh"),
+				`printf '%s:%s\\n' "$LANE_SHARD" "$SCRIPTS_SHARD_BATCH" >> "${dir}/calls"\n`,
+			);
+			const all = [
+				"scripts-tests:0/3",
+				"scripts-tests:1/3",
+				"scripts-tests:2/3",
+			];
+			for (const [list, calls] of [
+				[all, "0:true\n"],
+				[all.slice(1), "1:\n2:\n"],
+			] as const) {
+				writeFileSync(join(dir, "calls"), "");
+				const results = await runLanes(
+					list,
+					dir,
+					join(dir, "out"),
+					4,
+					() => true,
+					true,
+				);
+				assert.deepEqual(
+					results.map(({ id, status }) => [id, status]),
+					list.map((id) => [id, "passed"]),
+				);
+				assert.equal(readFileSync(join(dir, "calls"), "utf8"), calls);
+			}
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
 	it("runs lanes concurrently, keeps turbo lanes serial, and reports exit 78 as not needed", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-lanes-"));
 		try {
