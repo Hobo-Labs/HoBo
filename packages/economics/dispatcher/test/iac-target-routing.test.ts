@@ -309,6 +309,23 @@ describe("whole-target price ranking", () => {
 		});
 	});
 
+	it("ranks a verified zero quote while excluding unknown pricing", () => {
+		const zero = candidate("zero", "0");
+		const paid = candidate("paid", "1");
+		const unknown = candidate("unknown", "1");
+		unknown.pricing = targetPricingUnavailable("no model");
+		const result = rankIacTargets(request([paid, unknown, zero]));
+		expect(result).toMatchObject({
+			coverage: "partial",
+			budget: { evaluation: "not-evaluated", reservation: "not-created" },
+			ranking: [
+				{ targetId: "zero", incrementalBilled: { decimal: "0" } },
+				{ targetId: "paid" },
+			],
+			rejected: [{ targetId: "unknown", code: "PRICING_MODEL_UNAVAILABLE" }],
+		});
+	});
+
 	it("excludes a target whose resource matches no charge for its selector values", () => {
 		const ambiguous = candidate("ambiguous", "0.25");
 		if (ambiguous.pricing.state.case !== "model")
@@ -560,6 +577,7 @@ describe("budget-aware target execution", () => {
 					targetId: "expensive",
 					run: async (id, expected) => {
 						calls.push(`${id}/expensive`);
+						expect(expected).toMatchObject({ kind: "priced" });
 						return {
 							outputs: {},
 							admission: { ...decision("expensive", "admitted"), ...expected },

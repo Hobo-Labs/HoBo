@@ -1,10 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
+	closeSync,
 	copyFileSync,
 	createReadStream,
 	existsSync,
 	mkdtempSync,
+	openSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -15,12 +17,14 @@ import { fileURLToPath } from "node:url";
 import {
 	awsEmulatorRunArgs,
 	motoEmulatorEnvironment,
-	prepareAwsEmulatorImage,
+	stageAwsEmulatorArgs,
 } from "./aws-emulator-container.mts";
+import { downloadAwsEmulatorPackage } from "./aws-emulator-download.mts";
 
 const version = "1.0.611";
 const digest =
 	"c64018e81ed049e87ff393f90f8878c64e32d43710968686fce78f77111ea8c0";
+const packageSize = 220_565_636;
 const image =
 	"debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e";
 const motoImage =
@@ -48,49 +52,55 @@ const vitest = join(
 const command = (file: string, args: string[], timeout = 120_000) =>
 	execFileSync(file, args, { encoding: "utf8", timeout }).trim();
 let attempted = false;
-let imageAttempted = false;
+let volumeCreated = false;
+let staging = false;
 let motoAttempted = false;
 try {
 	const cached = process.env.HOBO_AWS_EMULATOR_PACKAGE;
-	const archive = join(scratch, "aws-emulator.deb");
-	if (cached) copyFileSync(resolve(cached), archive);
-	else
-		command("curl", [
-			"--fail",
-			"--location",
-			"--silent",
-			"--show-error",
-			"--retry",
-			"3",
-			"--max-time",
-			"120",
-			"--output",
-			archive,
+	const archive =
+		cached && !sharedFilesystem
+			? resolve(cached)
+			: join(scratch, "aws-emulator.deb");
+	if (cached && sharedFilesystem) copyFileSync(resolve(cached), archive);
+	if (!cached)
+		await downloadAwsEmulatorPackage(
 			`https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/aws-emulator_${version}-1_amd64.deb`,
-		]);
+			archive,
+			packageSize,
+		);
 	const hash = createHash("sha256");
 	for await (const chunk of createReadStream(archive)) hash.update(chunk);
 	if (hash.digest("hex") !== digest)
 		throw new Error("AWS emulator package digest mismatch");
-	const unpacked = join(scratch, "package");
-	command("dpkg-deb", ["--extract", archive, unpacked]);
-	rmSync(archive);
-	const executable = join(unpacked, "opt/aws-emulator/bin/aws-emulator");
-	if (!existsSync(executable))
-		throw new Error("AWS emulator executable is missing");
-	if (!sharedFilesystem) {
-		const context = prepareAwsEmulatorImage(scratch, executable, image);
-		imageAttempted = true;
-		command("docker", ["build", "--tag", name, context], 600_000);
+	let runArgs: string[];
+	if (sharedFilesystem) {
+		const unpacked = join(scratch, "package");
+		command("dpkg-deb", ["--extract", archive, unpacked]);
+		const executable = join(unpacked, "opt/aws-emulator/bin/aws-emulator");
+		if (!existsSync(executable))
+			throw new Error("AWS emulator executable is missing");
+		runArgs = awsEmulatorRunArgs(name, image, {
+			kind: "mount",
+			path: executable,
+		});
+	} else {
+		command("docker", ["volume", "create", name]);
+		volumeCreated = true;
+		const fd = openSync(archive, "r");
+		try {
+			staging = true;
+			execFileSync("docker", stageAwsEmulatorArgs(name, image, digest), {
+				stdio: [fd, "pipe", "inherit"],
+				timeout: 120_000,
+			});
+			staging = false;
+		} finally {
+			closeSync(fd);
+		}
+		runArgs = awsEmulatorRunArgs(name, image, { kind: "volume", name });
 	}
 	attempted = true;
-	command(
-		"docker",
-		awsEmulatorRunArgs(
-			name,
-			sharedFilesystem ? { executable, image } : undefined,
-		),
-	);
+	command("docker", runArgs);
 	const endpoint = command("docker", ["port", name, "9297/tcp"]);
 	const port = /^127\.0\.0\.1:(\d+)$/u.exec(endpoint)?.[1];
 	if (!port)
@@ -175,6 +185,8 @@ try {
 			"test/aws-batch-job-plan.test.ts",
 			"test/aws-batch-job-mapper.test.ts",
 			"test/aws-batch-job.test.ts",
+			"test/aws-rollout-strategy.test.ts",
+			"test/aws-rollout-strategy-plan.test.ts",
 			"test/aws-scoped-job.test.ts",
 			"test/aws-batch-job-binding.test.ts",
 			"test/aws-batch-job-http-mapper.test.ts",
@@ -197,6 +209,7 @@ try {
 			"test/aws-http-mapper.test.ts",
 			"test/aws-http-plan.test.ts",
 			"test/aws-emulator.test.ts",
+			"test/aws-external-emulator.test.ts",
 			"test/aws-schedule.test.ts",
 			"test/aws-schedule-plan.test.ts",
 			"test/aws-schedule-emulator.test.ts",
@@ -231,9 +244,14 @@ try {
 			command("docker", ["rm", "-f", name]);
 		} catch {}
 	}
-	if (imageAttempted) {
+	if (staging) {
 		try {
-			command("docker", ["image", "rm", name]);
+			command("docker", ["rm", "-f", `${name}-stage`]);
+		} catch {}
+	}
+	if (volumeCreated) {
+		try {
+			command("docker", ["volume", "rm", name]);
 		} catch {}
 	}
 	rmSync(scratch, { recursive: true, force: true });

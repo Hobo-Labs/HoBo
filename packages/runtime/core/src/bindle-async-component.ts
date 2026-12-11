@@ -50,11 +50,13 @@ const schedule = setTimeout;
 const cancel = clearTimeout;
 const startsWith = String.prototype.startsWith;
 const knownAliases = Object.freeze([
+	"hobo:feature-flag/evaluation",
 	"hobo:keyvalue/store",
 	"hobo:blobstore/store",
 	"hobo:queue/queue",
 	"hobo:durable-messaging/messaging",
 	"hobo:websocket/sockets",
+	"hobo:notification/notification",
 ]);
 function own(value: unknown, key: string): unknown {
 	if (typeof value !== "object" || value === null || types.isProxy(value))

@@ -127,6 +127,7 @@ message PlacementDecision {
   string sku = 5;
   string unit = 6;
   string marginal_price = 7;
+  string pricing_status = 8;
 }
 
 // The receipt for an accepted resolution: content-addressed against the

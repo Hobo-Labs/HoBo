@@ -5,11 +5,11 @@ import { DurableObject, DurableObjectState } from "@alchemy.run/rivet";
 import { PlatformDeclaration } from "@alchemy.run/rivet/DurableObject";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import type { BindleKvClaim } from "@hobo/runtime-core/bindle-kv-host";
-import type { BindleWebSocketAsyncComponent } from "@hobo/runtime-core/bindle-websocket-component";
 import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
+import type { BindleWebSocketAsyncComponent } from "@hobo/runtime-core/bindle-websocket-component";
 import {
-	compileBindleWebSocketDefinitionGrant,
 	type BindleWebSocketDefinition,
+	compileBindleWebSocketDefinitionGrant,
 } from "@hobo/runtime-core/bindle-websocket-grants";
 import {
 	assertWebSocketCallbackLimits,
@@ -23,13 +23,13 @@ import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import type { RivetDurableObjectKvOptions } from "./rivet-durable-object-kv.js";
 import {
-	captureRivetWebSocketKvGraph,
-	startRivetWebSocketKvActivation,
-} from "./rivet-websocket-kv-activation.js";
-import {
 	createRivetWebSocketDurableHandlers,
 	type RivetWebSocketObservation,
 } from "./rivet-websocket-durable-handlers.js";
+import {
+	captureRivetWebSocketKvGraph,
+	startRivetWebSocketKvActivation,
+} from "./rivet-websocket-kv-activation.js";
 
 type Host = ReturnType<typeof createWebSocketWitHost>;
 export interface RivetWebSocketKvBinding {

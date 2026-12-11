@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-
+import { parseCfTemporaryOutput } from "../src/cf-temporary.js";
 import {
 	assertStationWorkerHasNoAppCode,
 	ENVIRONMENT_STATION_WORKER_MODULE,
@@ -13,7 +13,6 @@ import {
 	provisionTemporaryEnvironmentStation,
 	type TemporaryAccountTransport,
 } from "../src/temporary-station.js";
-import { parseWranglerTemporaryOutput } from "../src/wrangler-temporary.js";
 
 function sha256(input: Buffer): Buffer {
 	return createHash("sha256").update(input).digest();
@@ -121,9 +120,9 @@ describe("provisionTemporaryEnvironmentStation", () => {
 	});
 });
 
-describe("parseWranglerTemporaryOutput", () => {
+describe("parseCfTemporaryOutput", () => {
 	it("extracts workers.dev and claim URLs", () => {
-		const parsed = parseWranglerTemporaryOutput(
+		const parsed = parseCfTemporaryOutput(
 			[
 				"Deployed hobo-env-station-demo",
 				"https://hobo-env-station-demo.preview.workers.dev",

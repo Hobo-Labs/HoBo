@@ -5,9 +5,7 @@
     ".github/workflows/release-hobo.yml#release-pages-browser-wit-smoke"
   ],
   "events": [
-    "pull_request",
-    "merge_group",
-    "merge_group_reused"
+    "workflow_dispatch"
   ],
   "paths": [
     "version.json",
@@ -90,20 +88,10 @@
     "install": true,
     "browser": false,
     "java": false,
-    "python": false,
     "docker": false,
     "tools_all": false
   },
-  "privileged": {
-    "permissions": {
-      "contents": "read",
-      "packages": "read"
-    },
-    "secrets": [
-      "GITHUB_TOKEN"
-    ],
-    "reason": "the old job had packages: read and passed the token to ci-deps-recovery to pull the published GHCR deps layer; the lane drops that install step, so this grant is likely removable"
-  },
+  "privileged": null,
   "timeout_minutes": 45,
-  "notes": "Same paths/merge_group caveat as release-contract. Old job ran on the route runner (named hobo runner), checkout sparse RELEASE_PAGES_SPARSE_PATHS with materialize-paths examples/browser-runtime/wit, which the full checkout covers. Dropped setup: pins:fetch, ci-deps-recovery, deps-layer link, zstd install for cache decompression, filtered pnpm install (@hobo/site..., hobo-design, ts-autocode-training..., @hobo/example-try-site..., @hobo/runtime-wasm...; the bucket's full install is a superset), turbo main-build restore. The script purges cold componentize state in the checkout before building, so it must not share outputs with another browser-wit lane. seconds is the old job's time less setup at p75 over 38 successful runs (median 146 s, p90 287 s; p75 run 47747615109, job 146397725138)."
+  "notes": "Manual cold componentize exercise. The Pages prebuild verifies WIT at the release revision and deployment checks the built runtime manifest."
 }

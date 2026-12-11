@@ -25,7 +25,7 @@ description: Check financial-state completeness, informational quotes, and the q
 bash scripts/checks/state-machine.sh .agents/skills/verify-pricing-eligibility
 ```
 
-The runner checks the real TypeScript with Vitest and fast-check, bounded TLC 1.7.4, an expected historical counterexample, and a Z3 4.15.4 boolean obligation. Java 11+, Python, Node, and installed workspace dependencies are required. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to pinned local installations for offline use. The dispatcher check aliases pricing imports to current source rather than a potentially stale build. Use `/statechart` to inspect counterexamples and regenerate the model projection. For isolated mutations, set `PRICING_ELIGIBILITY_PRICING_ROOT` and `PRICING_ELIGIBILITY_DISPATCHER_ROOT` to package copies.
+The runner checks the real TypeScript with Vitest and fast-check, bounded models with the pinned TLA+ checker, an expected historical counterexample, and a Z3 4.15.4 boolean obligation. Node, and installed workspace dependencies are required. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs. The dispatcher check aliases pricing imports to current source rather than a potentially stale build. Use `/statechart` to inspect counterexamples and regenerate the model projection. For isolated mutations, set `PRICING_ELIGIBILITY_PRICING_ROOT` and `PRICING_ELIGIBILITY_DISPATCHER_ROOT` to package copies.
 
 ## Scope and evidence
 

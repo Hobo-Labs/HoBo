@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { create, type JsonValue, toJson } from "@bufbuild/protobuf";
+import { create, equals, type JsonValue, toJson } from "@bufbuild/protobuf";
 import type { EventPosition, ReadAllOptions } from "@hobo/core";
 import { parseTrafficRoutingOfferingId } from "@hobo/core";
 import {
@@ -44,6 +44,7 @@ import type {
 	TelemetrySink,
 	TopologyReader,
 	TrafficShifter,
+	VerificationDeployment,
 	VerificationEngine,
 } from "../ports.js";
 import type { CanaryCapacity } from "./capacity.js";
@@ -898,6 +899,7 @@ export function createRolloutOrchestrator(
 		};
 		const deadline = progressDeadlineMs(state.plan.verification);
 		const spec = state.plan.verification ?? emptySpec();
+		let deployment: VerificationDeployment | undefined;
 
 		const capacityRequired =
 			d.capacity !== undefined ||
@@ -996,6 +998,11 @@ export function createRolloutOrchestrator(
 					];
 				return [state, "waiting"];
 			}
+			if (strategy === RolloutStrategy.ALL_AT_ONCE && percent === 100)
+				deployment = {
+					rolloutId: state.rolloutId,
+					setId: current.setId as SetId,
+				};
 		}
 
 		if (
@@ -1181,6 +1188,7 @@ export function createRolloutOrchestrator(
 					freightId: state.freightId,
 					campId,
 					cohortAware: cohortAware(strategy, percent),
+					...(deployment && { deployment }),
 				},
 				ctx,
 			);
@@ -1476,6 +1484,62 @@ export function createRolloutOrchestrator(
 		async get(rolloutId) {
 			const state = await load(rolloutId);
 			return state ? snapshotOf(state) : undefined;
+		},
+
+		async passingVerificationFor(input, ctx) {
+			if (!input.setId) return undefined;
+			const state = await load(input.rolloutId);
+			if (
+				!state ||
+				state.rollback ||
+				state.finished?.status !== "promoted" ||
+				state.plan.strategy !== RolloutStrategy.ALL_AT_ONCE ||
+				state.plan.promotionId !== input.promotionId ||
+				state.freightId !== input.freightId ||
+				state.plan.targetCampIds.length !== 1 ||
+				state.plan.targetCampIds[0] !== input.campId ||
+				state.plan.stagePercents.length !== 1 ||
+				state.plan.stagePercents[0] !== 100 ||
+				!state.plan.verification ||
+				!equals(
+					VerificationSpecRecordSchema,
+					state.plan.verification,
+					input.spec,
+				)
+			)
+				return undefined;
+			const stage = state.stages.get(stageKey(input.campId, 0));
+			if (
+				!stage?.advanced ||
+				stage.verdict !== VerificationVerdict.PASS ||
+				!stage.verificationId
+			)
+				return undefined;
+			const result = await d.verification.getForDeployment?.(
+				asVerification(stage.verificationId),
+				{ rolloutId: input.rolloutId, setId: input.setId },
+			);
+			if (
+				result?.verdict !== VerificationVerdict.PASS ||
+				result.verificationId !== stage.verificationId ||
+				result.freightId !== input.freightId ||
+				result.campId !== input.campId
+			)
+				return undefined;
+			const observed = await d.desired.status(input.campId);
+			const current = await d.desired.current(input.campId);
+			const ageMs = ctx.now() - Date.parse(result.finishedAt);
+			if (
+				observed?.status !== ReconcileStatus.CONVERGED ||
+				observed.setId !== input.setId ||
+				current?.setId !== input.setId ||
+				current.freightId !== input.freightId ||
+				!Number.isFinite(ageMs) ||
+				ageMs < 0 ||
+				ageMs > Number(input.spec.windowMs)
+			)
+				return undefined;
+			return result;
 		},
 
 		async tick(ctx) {

@@ -24,12 +24,12 @@ import {
 	WEBSOCKET_WIT_ALIAS,
 	WEBSOCKET_WIT_INTERFACE,
 } from "./bindle-websocket-component.js";
-import type { WebSocketWitHost } from "./websocket-wit-host.js";
 import type {
 	DurableMessagingAsyncImports,
 	DurableMessagingWitHost,
 } from "./durable-messaging-host.js";
 import type { DurableQueueWitHost } from "./durable-queue-host.js";
+import type { WebSocketWitHost } from "./websocket-wit-host.js";
 
 export type BindleStorageAsyncImports = BindleKvAsyncImports &
 	BindleBucketAsyncImports;

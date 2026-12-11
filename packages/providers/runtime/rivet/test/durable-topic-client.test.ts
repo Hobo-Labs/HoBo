@@ -786,13 +786,23 @@ describe("Rivet durable topic HTTP client", () => {
 	});
 
 	it("cancels a stalled response when its monotonic deadline expires", async () => {
-		vi.useFakeTimers();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
 		let cancellations = 0;
-		const stream = new ReadableStream<Uint8Array>({
-			cancel() {
-				cancellations++;
-			},
+		let markReading = () => {};
+		const reading = new Promise<void>((resolve) => {
+			markReading = resolve;
 		});
+		const stream = new ReadableStream<Uint8Array>(
+			{
+				pull() {
+					markReading();
+				},
+				cancel() {
+					cancellations++;
+				},
+			},
+			{ highWaterMark: 0 },
+		);
 		const client = createRivetDurableTopicClient({
 			binding,
 			metadataGrant: createRivetDurableTopicMetadataGrant(),
@@ -805,6 +815,7 @@ describe("Rivet durable topic HTTP client", () => {
 		});
 		try {
 			const pending = client.ensureTopic({ operation, topic: "orders" });
+			await reading;
 			await vi.advanceTimersByTimeAsync(10);
 			expect(await pending).toEqual({ status: "unknown", operation });
 			await vi.runAllTimersAsync();

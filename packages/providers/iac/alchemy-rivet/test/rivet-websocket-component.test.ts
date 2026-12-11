@@ -2,8 +2,8 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { WebSocket } from "@alchemy.run/rivet";
-import { createWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
 import { createWebSocketComponentCallbacks } from "@hobo/runtime-core/websocket-component-callbacks";
+import { createWebSocketWitHost } from "@hobo/runtime-core/websocket-wit-host";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
 import {

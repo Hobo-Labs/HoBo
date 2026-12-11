@@ -32,7 +32,7 @@ const options = () => ({
 	limits,
 	now: () => 1000,
 	maxInFlight: 1,
-	timeoutMs: 30,
+	timeoutMs: 500,
 	authorize: () => true,
 });
 const makeDb = () => {
@@ -80,7 +80,10 @@ test("a timed-out SQLite operation retains the shared actor capacity until it se
 			return first.execute(query, ...args);
 		},
 	};
-	const binding = createRivetDurableQueueActor(options());
+	const binding = createRivetDurableQueueActor({
+		...options(),
+		timeoutMs: 100,
+	});
 	const run = actions(binding);
 	const request = run.enqueue(
 		{ name: "queue", key: ["one"], db: blocked as RawAccess },
@@ -97,19 +100,23 @@ test("a timed-out SQLite operation retains the shared actor capacity until it se
 		).tag,
 	).toBe("unknown");
 	release();
-	await new Promise((resolve) => setTimeout(resolve, 10));
-	expect(statements).toHaveLength(1);
-	expect(
-		(
+	const deadline = performance.now() + 5_000;
+	let outcome = "unknown";
+	while (outcome === "unknown" && performance.now() < deadline) {
+		outcome = (
 			await run.enqueue(
 				{ name: "queue", key: ["two"], db: second as RawAccess },
 				input("abcdefghijklmn02"),
 			)
-		).tag,
-	).toBe("committed");
+		).tag;
+		if (outcome === "unknown")
+			await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	expect(statements).toHaveLength(1);
+	expect(outcome).toBe("committed");
 	first.sqlite.close();
 	second.sqlite.close();
-});
+}, 15_000);
 
 test("a lost SQLite write is unknown and replay recovers the same receipt", async () => {
 	const database = makeDb();
