@@ -2204,6 +2204,14 @@ export function createAlchemyIacProvider<
 								"state ownership changed during planning",
 							),
 						};
+					verifyCompositeEnvironment(
+						composite,
+						target,
+						"plan",
+						stableProgram.action === "destroy" ? "destroy" : "deploy",
+					);
+					if (deadlineExpired(deadline))
+						return { ok: false as const, error: deadlineError(deadline) };
 					if (inspectSafely(plan).digest !== inspected.digest)
 						return {
 							ok: false as const,
@@ -2269,6 +2277,13 @@ export function createAlchemyIacProvider<
 				"the financial assessment could not be completed",
 			);
 		}
+		if (deadlineExpired(deadline)) throw deadlineError(deadline);
+		verifyCompositeEnvironment(
+			composite,
+			target,
+			"plan",
+			stableProgram.action === "destroy" ? "destroy" : "deploy",
+		);
 		if (deadlineExpired(deadline)) throw deadlineError(deadline);
 		const sourceAuthorized = result.inspected.revalidateSources();
 		if (deadlineExpired(deadline)) throw deadlineError(deadline);
@@ -2845,6 +2860,14 @@ export function createAlchemyIacProvider<
 						};
 					}
 					try {
+						verifyCompositeEnvironment(
+							composite,
+							target,
+							"apply",
+							program.action === "destroy" ? "destroy" : "deploy",
+						);
+						if (deadlineExpired(deadline))
+							return { error: deadlineError(deadline) };
 						if (inspectSafely(plan).digest !== inspected.digest) {
 							yield* Effect.promise(() => markUncertain(claimedReservationId));
 							return {
