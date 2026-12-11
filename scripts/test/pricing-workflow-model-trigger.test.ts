@@ -727,6 +727,14 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		asText(asObject(jobs?.["relay-pricing-models"])?.if),
 		"${{ github.event_name == 'workflow_dispatch' }}",
 	);
+	const listedModels = [
+		...models.script.matchAll(/^  ((?:packages|scripts)\/\S+\.(?:mts|ts))$/gmu),
+	].map((match) => match[1]);
+	assert.equal(
+		new Set(listedModels).size,
+		listedModels.length,
+		"pricing models must run once",
+	);
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
@@ -834,8 +842,14 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-rivet-namespace.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
-		"packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
+		"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
+		"packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts",
 		"packages/providers/iac/alchemy/model/check-container-ports.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
 		"packages/providers/iac/alchemy/model/check-external-composition.mts",
@@ -969,6 +983,14 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		).length - 1,
 		1,
 	);
+	for (const model of [
+		"packages/runtime/core/model/check-bindle-storage-startup.mts",
+		"packages/runtime/core/model/check-websocket-sessions.mts",
+		"packages/runtime/core/model/check-websocket-admission.mts",
+		"packages/runtime/core/model/check-websocket-component-startup.mts",
+		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+	])
+		assert.equal(models.script.split(model).length - 1, 1, model);
 	for (const model of [
 		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
 		"packages/runtime/core/model/check-websocket-sessions.mts",
