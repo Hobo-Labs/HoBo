@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createNotificationWitHost } from "../src/notification-wit-host.js";
+import {
+	createNotificationWitHost,
+	instantiateNotificationAsync,
+	NOTIFICATION_WIT_INTERFACE,
+} from "../src/notification-wit-host.js";
 
 const request = () => ({
 	attemptId: "attempt_1234567890123456",
@@ -144,6 +148,67 @@ describe("notification component host", () => {
 		expect(send).not.toHaveBeenCalled();
 	});
 
+	it("denies a revocation re-entered from the verifier", async () => {
+		const send = vi.fn(async (input: ReturnType<typeof request>) =>
+			accepted(input.attemptId),
+		);
+		let host!: ReturnType<typeof createNotificationWitHost>;
+		host = createNotificationWitHost(
+			{ send },
+			{
+				...options,
+				verify: () => {
+					host.revoke();
+					return true;
+				},
+			},
+		);
+		expect(await host.send(request())).toEqual({
+			tag: "rejected",
+			val: "unauthorized",
+		});
+		expect(send).not.toHaveBeenCalled();
+	});
+	it("denies a verifier that returns after the startup deadline", async () => {
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		let clock = performance.now();
+		const monotonic = vi
+			.spyOn(performance, "now")
+			.mockImplementation(() => clock);
+		try {
+			const send = vi.fn(async (input: ReturnType<typeof request>) =>
+				accepted(input.attemptId),
+			);
+			const host = createNotificationWitHost(
+				{ send },
+				{
+					...options,
+					verify: () => {
+						clock = Number.MAX_SAFE_INTEGER;
+						return true;
+					},
+				},
+			);
+			const start = instantiateNotificationAsync(host, {
+				component: {
+					digest: `sha256:${"a".repeat(64)}`,
+					imports: [NOTIFICATION_WIT_INTERFACE],
+					instantiate: () => new Promise<string>(() => {}),
+				},
+				verify: () => true,
+				timeoutMs: 30,
+			});
+			expect(await host.send(request())).toEqual({
+				tag: "rejected",
+				val: "unauthorized",
+			});
+			expect(send).not.toHaveBeenCalled();
+			expect(await start).toEqual({ status: "unknown" });
+		} finally {
+			monotonic.mockRestore();
+			vi.unstubAllGlobals();
+		}
+	});
 	it("does not treat an attempt ID as a provider deduplication key", async () => {
 		let deliveries = 0;
 		const host = createNotificationWitHost(

@@ -24,7 +24,7 @@ After installing workspace dependencies, run from the repository root:
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-metered-billing
 ```
 
-The shared runner uses checksum-pinned TLC 1.7.4. Set `TLA2TOOLS` to that jar or let the runner download it. Set `BUDGET_Z3_PYTHONPATH` to an installation of `z3-solver==4.15.4.0`, or let the proof install it temporarily. Java 11+, Python with pip, Node with the repo's `tsx`, Vitest, fast-check, and built workspace dependencies are required. Use `/statechart` to read the TLA+ result and its view.
+The shared runner uses the pinned TLA+ checker. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Node with the repo's `tsx`, Vitest, fast-check, and built workspace dependencies are required. Use `/statechart` to read the TLA+ result and its view.
 
 ## Scope and evidence
 

@@ -14,6 +14,8 @@ description: Check the promotion saga's fail-closed verification and qualificati
 ## Covered code
 
 - `packages/cd/core/src/promotion/service.ts`
+- `packages/cd/core/src/rollout/orchestrator.ts` and `packages/cd/core/src/verification/engine.ts`
+- `packages/cd/core/data-models/verification.cue`
 - `packages/cd/core/src/promotion/state.ts` and `packages/cd/core/src/promotion/journal.ts`
 - `packages/cd/core/data-models/promotion.cue`
 - `packages/cd/core/test/promotion/promotion.test.ts`
@@ -27,10 +29,10 @@ From the repository root:
 
 ```sh
 bash scripts/checks/state-machine.sh .agents/skills/verify-promotion-verification
-python3 .agents/skills/verify-promotion-verification/mutations/full.py
+node .agents/skills/verify-promotion-verification/mutations/full.mts
 ```
 
-The first command runs focused real-code Vitest scenarios, fast-check generated cases, TLC 1.7.4, two Z3 4.15.4 abstractions, and weakened-model checks. The second checks eight broken scratch implementations through the full skill and then reruns the restored code. Set `TLA2TOOLS` to its jar or let the command download and check it. It needs Java 11+, Python, Node with the repo's `tsx`, Vitest and fast-check, `curl`, and `sha256sum`. Set `BUDGET_Z3_PYTHONPATH` to the pinned solver or allow a temporary installation.
+The first command runs focused real-code Vitest scenarios, fast-check generated cases, the pinned TLA+ checker, two Z3 4.15.4 abstractions, and weakened-model checks. The second checks eight broken scratch implementations through the full skill and then reruns the restored code. It needs Node with the repo's `tsx`, Vitest and fast-check, `curl`, and `sha256sum`. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`.
 
 With `PSTACK_DIR` set to the pstack checkout, regenerate the rollback execution projection with `/statechart`:
 
@@ -51,6 +53,17 @@ Actual-code properties use seeds 614453 and 614454 for 100 generated sequential 
 `RollbackExecutionFence` checks 74 states and 184 steps for two attempts on one rollback key, an unfinished legacy claim, lost or forged responses and a durable current-protocol token. It checks that at most one modeled attempt starts an effect, that an effect has the matching stored and returned token, and that unfinished legacy claims do not authorize effects. The six-state projection has four arrows and hides 158 same-label steps, including competing and forged responses. Mutations of the atomic unique-claim assumption and the stored-token, returned-token and legacy guards each yield a counterexample. `RollbackRequestSnapshot` checks five states for a caller changing input after authorization; disabling the snapshot yields a counterexample. These are finite models, not proofs that the TypeScript implementation refines them.
 
 The execution-owner Z3 proof checks abstract token equality for arbitrary strings: distinct attempt tokens, one immutable stored token, and matching response and protocol guards imply that two attempts cannot both start. Dropping each required assumption or guard yields a counterexample. It assumes the journal's atomic uniqueness and truthful stored observations; it does not prove the journal, providers, cross-key coordination, result recovery or liveness. Real tests cover overlapping Rail attempts, two SQLite connections, reopening after result loss, forged or changed returned claims, legacy claims, and generated pre-commit or lost-acknowledgement failures using seed 614603 and 30 cases. A successful observation can become stale if the trusted store violates its append-only claim contract. All workers must honor the new protocol. A claim may remain unresolved even when no effect occurred, so operators must reconcile before new work. Concurrent promotion attempts, different rollback keys and changes to the same Camp still require separate coordination.
+
+`PromotionVerificationReuse` checks reuse for a completed all-at-once
+rollout. The rollout, promotion, Camp, Freight, applied Set and policy must
+match. The Set must still be current and observed as converged, the result
+must be a fresh PASS, and the promotion must have no AFTER_CONVERGED hooks.
+Ineligible evidence takes the fresh verification path. TLC checks six
+mutations that weaken these requirements. The model treats the observation
+as a snapshot and does not model provider changes between observation and
+qualification. The real-code regressions cover restart, old journal records,
+deployment and policy changes, hooks, and expiry. The offline Pages release
+checks that each channel qualifies with its own successful verification.
 
 ## Keep in sync
 

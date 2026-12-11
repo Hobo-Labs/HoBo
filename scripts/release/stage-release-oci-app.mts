@@ -32,7 +32,6 @@ import {
 	orderedSdkTarballPaths,
 	type SdkArtifactManifest,
 } from "./sdk-artifact-manifest.mts";
-import { SDK_PACKAGES } from "./sdk-package-list.mts";
 
 const defaultRoot = join(import.meta.dirname, "..", "..");
 
@@ -778,11 +777,11 @@ function stageSdk(
 	spec: SdkStage,
 	skipBuild: boolean,
 ): void {
-	if (!skipBuild) turboBuild(root, SDK_PACKAGES);
 	run(root, "node", [
 		"--no-warnings",
 		join(root, "scripts/release/stage-sdk-artifacts.mts"),
 		join(stagingRoot, spec.artifactsPath),
+		...(skipBuild ? ["--skip-build"] : []),
 	]);
 }
 

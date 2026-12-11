@@ -12,7 +12,7 @@ const worker = spawn(
 	[
 		"--experimental-wasm-stack-switching",
 		"--import",
-		require.resolve("tsx"),
+		process.env.HOBO_TEST_TSX_LOADER ?? require.resolve("tsx"),
 		fileURLToPath(
 			new URL("./fixtures/rivet-websocket-pool.mjs", import.meta.url),
 		),
@@ -26,6 +26,7 @@ const worker = spawn(
 			RIVET_ENDPOINT: engine.endpoint,
 			RIVET_TOKEN: engine.token,
 			HOBO_TEST_WEBSOCKET_COMPONENT: process.env.HOBO_TEST_WEBSOCKET_COMPONENT,
+			HOBO_TEST_WEBSOCKET_COMPOSED: process.env.HOBO_TEST_WEBSOCKET_COMPOSED,
 			ALCHEMY_STACK_NAME: "hobo-websocket-test",
 			ALCHEMY_STAGE: "test",
 		},
@@ -149,6 +150,11 @@ try {
 		);
 	if (!workerLog.includes("Rivet node bootstrap starting"))
 		throw new Error("Alchemy's Rivet node bootstrap did not start");
+	if (
+		process.env.HOBO_TEST_WEBSOCKET_COMPOSED !== "yes" &&
+		!workerLog.includes("native-websocket-pool-built")
+	)
+		throw new Error("the native WebSocket pool layer did not run");
 } catch (error) {
 	failure = error;
 } finally {

@@ -20,6 +20,7 @@ import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { cloudflareStaticScheduleMapper } from "../src/cloudflare-static-schedule.js";
 import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";
 import { application } from "./fixtures/cloudflare-scheduled-app.js";
+import { includedBindingCoverage } from "./included-binding-coverage.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 it("includes both scheduled and target Workers in financial admission", async () => {
@@ -113,8 +114,16 @@ it("includes both scheduled and target Workers in financial admission", async ()
 				environmentDigest: fence.environmentDigest,
 				sourceRequirements,
 				verifyEnvironment: () => true,
-				verifyPlan: ({ scope, sourceClaims }) =>
-					scope.length === 2 && sourceClaims.length === 2,
+				bindingFinancialCoverage: includedBindingCoverage([
+					["tick", ["HOBO_SCHEDULE_TARGET"]],
+				]),
+				verifyPlan: ({ scope, sourceClaims, bindingCoverage }) =>
+					scope.length === 2 &&
+					sourceClaims.length === 2 &&
+					bindingCoverage.length === 1 &&
+					bindingCoverage[0]?.ownerId === "tick" &&
+					bindingCoverage[0]?.bindingId === "HOBO_SCHEDULE_TARGET" &&
+					bindingCoverage[0]?.coverage === "included",
 			},
 			financial: {
 				assess: (inventory) => {

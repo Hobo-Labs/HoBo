@@ -1,14 +1,16 @@
-import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { DurableObject } from "@alchemy.run/rivet";
+import { PoolHost } from "@alchemy.run/rivet/Host";
 import { bindle, sessionReplay } from "@hobo/bindles";
 import * as Effect from "effect/Effect";
-import { createBindleWebSocketWitHostForDefinition } from "@hobo/runtime-core/websocket-wit-host";
-import { instantiateBindleWebSocketApplication } from "@hobo/runtime-core/bindle-websocket-application";
-import { bindRivetWebSocketCallbacks } from "../../src/rivet-websocket-component.js";
+import * as Layer from "effect/Layer";
+import {
+	createRivetWebSocketDurableObject,
+	createRivetWebSocketKvDurableObject,
+} from "../../src/rivet-websocket-durable-object.js";
 
 const require = createRequire(import.meta.url);
 const root = dirname(require.resolve("@alchemy.run/rivet/package.json"));
@@ -21,18 +23,82 @@ if (!componentDirectory) throw new Error("WebSocket component is required");
 const { instantiate } = await import(
 	pathToFileURL(join(componentDirectory, "guest.js")).href
 );
-const instance = Effect.promise(async () => {
-	const definition = bindle("chat", (b) => ({
-		websocket: b
-			.websocket()
-			.allow("accept", "send", "subscribe", "broadcast")
-			.with(sessionReplay({ enabled: false })),
-	}));
-	const host = createBindleWebSocketWitHostForDefinition(
-		definition,
-		"websocket",
-		{
-			scope: "local-activation",
+globalThis.__ALCHEMY_RUNTIME__ = true;
+const composed = process.env.HOBO_TEST_WEBSOCKET_COMPOSED === "yes";
+const definition = bindle("chat", (b) => {
+	const websocket = b
+		.websocket()
+		.allow("accept", "send", "subscribe", "broadcast")
+		.with(sessionReplay({ enabled: false }));
+	if (!composed) return { websocket };
+	const store = b.kv().allow("get", "set");
+	return { websocket: websocket.dependsOn(store), store };
+});
+const factory = (imports) =>
+	instantiate(
+		async (name) =>
+			WebAssembly.compile(await readFile(join(componentDirectory, name))),
+		imports,
+	);
+const digest = `sha256:${createHash("sha256")
+	.update(await readFile(join(dirname(componentDirectory), "guest.wasm")))
+	.digest("hex")}`;
+const WebSocketObject = composed
+	? createRivetWebSocketKvDurableObject({
+			id: "websocket",
+			main: import.meta.url,
+			definition,
+			applicationName: "websocket",
+			resourceName: "store",
+			pool: Layer.succeed(PoolHost, {
+				deployExternal: () => Effect.void,
+				deployCrate: () => Effect.void,
+			}),
+			storageOptions: {
+				namespace: "chat:store",
+				maxInFlight: 4,
+				timeoutMs: 5000,
+			},
+			scopeLimits: { maxInFlight: 4, timeoutMs: 5000, verify: () => true },
+			socketLimits: {
+				connections: 4,
+				topicsPerConnection: 2,
+				frameBytes: 100,
+				inFlight: 4,
+				sendTimeoutMs: 2000,
+			},
+			callbackLimits: { inFlight: 4, timeoutMs: 5000 },
+			component: {
+				digest,
+				imports: ["hobo:websocket/sockets@0.1.0", "hobo:keyvalue/store@0.1.0"],
+				instantiate: factory,
+			},
+			verify: (candidate) =>
+				candidate.digest === digest && candidate.instantiate === factory,
+			nextConnection: () => ({
+				id: `connection-${++next}`,
+				metadata: { path: "/" },
+			}),
+			observe: ({ event, outcome }) => {
+				if (event !== "admission" && outcome.tag !== "handled")
+					throw new Error(`component ${event}: ${outcome.tag}`);
+			},
+		})
+	: createRivetWebSocketDurableObject({
+			id: "websocket",
+			main: import.meta.url,
+			pool: Layer.effect(
+				PoolHost,
+				Effect.sync(() => {
+					process.stdout.write("native-websocket-pool-built\n");
+					return {
+						deployExternal: () => Effect.void,
+						deployCrate: () => Effect.void,
+					};
+				}),
+			),
+			definition,
+			applicationName: "websocket",
 			limits: {
 				connections: 4,
 				topicsPerConnection: 2,
@@ -40,61 +106,21 @@ const instance = Effect.promise(async () => {
 				inFlight: 4,
 				sendTimeoutMs: 2000,
 			},
-		},
-	);
-	const factory = (imports) =>
-		instantiate(
-			async (name) =>
-				WebAssembly.compile(await readFile(join(componentDirectory, name))),
-			imports,
-		);
-	const digest = `sha256:${createHash("sha256")
-		.update(await readFile(join(dirname(componentDirectory), "guest.wasm")))
-		.digest("hex")}`;
-	const started = await instantiateBindleWebSocketApplication(host, {
-		component: {
-			digest,
-			imports: ["hobo:websocket/sockets@0.1.0"],
-			instantiate: factory,
-		},
-		verify: (candidate, selected) =>
-			candidate.digest === digest &&
-			candidate.instantiate === factory &&
-			selected === host.wit,
-		callbacks: { inFlight: 4, timeoutMs: 2000 },
-	});
-	if (started.status !== "started")
-		throw new Error(`WebSocket component startup: ${started.status}`);
-	const sockets = bindRivetWebSocketCallbacks(host, started.callbacks);
-	return {
-		fetch: Effect.gen(function* () {
-			const accepted = yield* sockets.accept(`connection-${++next}`, {
-				path: "/",
-			});
-			if (accepted.admission.result.kind === "attached") {
-				if (accepted.callback?.tag !== "handled")
-					throw new Error("component rejected socket");
-			}
-			return accepted.admission.response;
-		}),
-		webSocketMessage: (socket, message) =>
-			Effect.gen(function* () {
-				const outcome = yield* sockets.message(socket, message);
-				if (outcome.tag !== "handled")
-					throw new Error("component rejected message");
+			callbackLimits: { inFlight: 4, timeoutMs: 2000 },
+			component: {
+				digest,
+				imports: ["hobo:websocket/sockets@0.1.0"],
+				instantiate: factory,
+			},
+			verify: (candidate) =>
+				candidate.digest === digest && candidate.instantiate === factory,
+			nextConnection: () => ({
+				id: `connection-${++next}`,
+				metadata: { path: "/" },
 			}),
-		webSocketClose: (socket, code, reason, clean) =>
-			sockets.close(socket, { code, reason, clean }).pipe(Effect.asVoid),
-		webSocketError: (socket) =>
-			sockets
-				.close(socket, { code: 1006, reason: "", clean: false })
-				.pipe(Effect.asVoid),
-	};
-});
-globalThis.__ALCHEMY_RUNTIME__ = true;
-const WebSocketObject = DurableObject()(
-	"websocket",
-	{ main: import.meta.url },
-	Effect.succeed(instance),
-);
+			observe: ({ event, outcome }) => {
+				if (event !== "admission" && outcome.tag !== "handled")
+					throw new Error(`component ${event}: ${outcome.tag}`);
+			},
+		});
 await bootstrap([WebSocketObject]);
