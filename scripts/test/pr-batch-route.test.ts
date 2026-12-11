@@ -1225,7 +1225,11 @@ describe("PR batch routing", () => {
 			report,
 			/GATE: \$\{\{ needs\.validate\.result == 'success' \|\| needs\.validate-retry\.result == 'success' \}\}/u,
 		);
-		assert.match(report, /run: test "\$GATE" = true/u);
+		assert.match(
+			report,
+			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
+		);
+		assert.match(report, /\[ "\$conclusion" = success \]/u);
 		const record =
 			validate.split(
 				"      - name: Record the successfully tested PR tree\n",
@@ -1236,30 +1240,79 @@ describe("PR batch routing", () => {
 		);
 	});
 
-	it("requires a successful validation without manufacturing other checks", () => {
+	it("reports the actual gate conclusion under all legacy names for queue admission", () => {
 		const workflow = readFileSync(
 			join(root, ".github/workflows/hobo-ci.yml"),
 			"utf8",
 		);
-		const report = workflow.split("  required-checks:\n")[1] ?? "";
-		assert.match(report, /^    permissions: \{\}$/mu);
-		assert.doesNotMatch(report, /checks: write|check-runs|curl /u);
-		const shell = report.match(/^        run: (test .*?)$/mu)?.[1];
+		const report =
+			workflow.split(
+				"      - name: Report the gate under the required check names\n",
+			)[1] ?? "";
+		const shell = report.split("        run: |\n")[1]?.replace(/^ {10}/gmu, "");
 		assert.ok(shell);
-		for (const [gate, expected] of [
-			["true", 0],
-			["false", 1],
-			["failure", 1],
-		] as const) {
-			const result: SpawnSyncReturns<string> = spawnSync(
-				"bash",
-				["-c", shell],
-				{
-					encoding: "utf8",
-					env: { ...process.env, GATE: gate },
-				},
+		const directory = mkdtempSync(
+			join(tmpdir(), "hobo-report-required-checks-"),
+		);
+		try {
+			const log = join(directory, "checks.jsonl");
+			writeFileSync(
+				join(directory, "curl"),
+				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
+				{ mode: 0o755 },
 			);
-			assert.equal(result.status, expected, result.stderr);
+			for (const [gate, failedReport] of [
+				["true", ""],
+				["false", ""],
+				["failure", ""],
+				["true", "Secret scan"],
+			]) {
+				writeFileSync(log, "");
+				const result: SpawnSyncReturns<string> = spawnSync(
+					"bash",
+					["-c", shell],
+					{
+						encoding: "utf8",
+						env: {
+							PATH: `${directory}:${process.env.PATH ?? ""}`,
+							GATE: gate,
+							HEAD_SHA: "a".repeat(40),
+							GH_TOKEN: "fixture",
+							GITHUB_API_URL: "http://localhost",
+							GITHUB_REPOSITORY: "local/fabric",
+							CHECK_LOG: log,
+							FAIL_CHECK: failedReport,
+						},
+					},
+				);
+				assert.equal(
+					result.status,
+					gate === "true" && !failedReport ? 0 : 1,
+					result.stderr,
+				);
+				const checks = readFileSync(log, "utf8")
+					.trim()
+					.split("\n")
+					.map((line) => JSON.parse(line));
+				assert.deepEqual(checks.map((check) => check.name).sort(), [
+					"CI fabric contract guard",
+					"CI runner image (mise oci)",
+					"Secret scan",
+					"artifact signing and install verification",
+					"hobo dev cold loop (offline <=60s)",
+				]);
+				for (const check of checks) {
+					assert.equal(check.head_sha, "a".repeat(40));
+					assert.equal(
+						check.conclusion,
+						gate === "true" ? "success" : "failure",
+					);
+					if (check.name === "hobo dev cold loop (offline <=60s)")
+						assert.match(check.output.summary, /runs on demand/u);
+				}
+			}
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
 		}
 	});
 

@@ -49,7 +49,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   Same-repository hosted runs can restore main's pnpm store before installing dependencies.
   An unreadable base keeps the full fallback. The manual scripts-test lane checks
   the current Fabric workflow alongside the standalone workflows. A second job
-  reports the result as `PR impact gate` on its relay.
+  publishes the required check names from validation. The job itself is
+  `PR impact gate`; it also posts the five alias contexts the `main` ruleset
+  still requires.
   Pull-request validation has a 90-minute limit so broad changes can finish all selected lanes;
   merge-group validation has a 40-minute job timeout within the `main` ruleset's 45-minute status
   check timeout, leaving time to publish the required checks. The queue deadline bounds each merge
@@ -87,11 +89,14 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   pipes a 20,000-line failing lane through the runner and checks its last line and error annotation.
   The AWS emulator runner sends both KMS and Batch scenarios to its Moto instance; official-only
   mode skips those Moto-backed scenarios.
-- **Gate** (the required `PR impact gate`) reports the validation result. If the original validation job failed before any step
+- **Gate** (the required `PR impact gate`) reports the validation result under the
+  required check names. If the original validation job failed before any step
   started, Fabric probes the failed job and can route one retry before
   reporting. Both attempts and the intervening wait share the original clock.
-  The reporting job runs on its relay, uses no repository code, and does not
-  manufacture separate check results. Its `!cancelled()` guard releases the
+  The reporting job runs on its relay, uses no repository code, and mirrors
+  the gate under `CI runner image (mise oci)`, `CI fabric contract guard`,
+  `Secret scan`, `artifact signing and install verification` and the legacy
+  developer cold-loop context. Its `!cancelled()` guard releases the
   concurrency group when a newer push cancels the run.
 
 Fabric flattens the planned buckets for PRs and merge groups and executes the
@@ -202,8 +207,10 @@ The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps
 run on demand. The `ci-deps-image` lane accepts only `workflow_dispatch`; pull
 requests and merge groups leave it unplanned, and `main-gate-plan` still checks
-the trunk image. The `main` ruleset requires the
-`PR impact gate` result instead of aliases for checks that did not run.
+the trunk image. The `main` ruleset still requires all six check names.
+The reporting job posts the five alias contexts with the same conclusion as
+`PR impact gate`, including the legacy cold-loop name, because those checks
+no longer run as their own jobs.
 Use [HoBo manual verification](../../.github/workflows/verification.yml)
 on `main` to dispatch an individual suite. The workflow reads the lane's tool
 and dependency requirements before setup. The CI fabric contract and its private workspace tests run on demand. Site, CLI, and Relay typechecks are
