@@ -17,44 +17,15 @@ env:
   HOBO_TURBO_CONCURRENCY: "1"
 
 jobs:
-  relay-pricing-release-contract:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
-    permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
-
-  pricing-release-contract:
-    name: Pricing release contract (static)
-    needs: [relay-pricing-release-contract]
-    if: ${{ !cancelled() && needs.relay-pricing-release-contract.result == 'success' }}
-    runs-on: ${{ needs.relay-pricing-release-contract.outputs.runner }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          submodules: recursive
-          clean: false
-      - uses: $/.github/actions/ci-runner-preflight
-      - name: Fetch pinned ts-autocode
-        run: pnpm run pins:fetch ts-autocode
-      - uses: $/.github/actions/pnpm-store
-      - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
-      - name: npm scope map contract
-        run: pnpm exec vitest run scripts/test/npm-publish-scope.test.ts
-
   relay-pricing-release-build:
-    needs: [pricing-release-contract]
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
       os: linux
-      github: ubuntu-latest
 
   pricing-release-build:
     name: Build and test @hobo/economics-pricing (release cone)
-    needs: [relay-pricing-release-build, pricing-release-contract]
+    needs: [relay-pricing-release-build]
     if: ${{ !cancelled() && needs.relay-pricing-release-build.result == 'success' }}
     runs-on: ${{ needs.relay-pricing-release-build.outputs.runner }}
     timeout-minutes: 20
@@ -84,10 +55,9 @@ jobs:
   relay-pricing-release-pack:
     needs: [pricing-release-build]
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
       os: linux
-      github: ubuntu-latest
 
   pricing-release-pack:
     name: Pack and verify @hobo-labs/economics-pricing
@@ -108,8 +78,6 @@ jobs:
       - uses: $/.github/actions/pnpm-store
       - run: pnpm install --frozen-lockfile --config.confirmModulesPurge=false
       - run: pnpm exec turbo run build --filter=@hobo/economics-pricing --concurrency=1
-      - name: Test Pricing release boundary
-        run: pnpm exec vitest run scripts/test/pricing-release.test.ts
       - name: Pack scoped Pricing package
         id: pack
         env:
@@ -148,9 +116,9 @@ jobs:
     needs: [pricing-release-pack]
     if: ${{ !cancelled() && needs.pricing-release-pack.result == 'success' && startsWith(github.ref, 'refs/tags/pricing-v') }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
     with:
-      github: ubuntu-latest
+      os: linux
 
   pricing-release-publish:
     name: npm publish @hobo-labs/economics-pricing (tag only)

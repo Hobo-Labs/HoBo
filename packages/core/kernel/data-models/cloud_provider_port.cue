@@ -4,7 +4,7 @@ package data_models
 	port: string & !=""
 	features?: [...string]
 	negotiation?: "prefer" | "require"
-	region?: string
+	region?:      string
 }
 
 #CapabilityMatchRecord: {
@@ -19,11 +19,11 @@ package data_models
 }
 
 #CostSignalRecord: {
-	currency:       string & !=""
-	sku:            string & !=""
-	unit:           string & !=""
-	marginal_price: string & !=""
-	free_tier:      #FreeTierRecord
+	currency:        string & !=""
+	sku:             string & !=""
+	unit:            string & !=""
+	marginal_price:  string & !=""
+	free_tier:       #FreeTierRecord
 	pricing_status?: "unknown" | "estimate" | "verified-zero"
 }
 

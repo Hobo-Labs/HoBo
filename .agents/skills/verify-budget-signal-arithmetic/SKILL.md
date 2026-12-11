@@ -23,7 +23,7 @@ From the repository root after installing workspace dependencies and initializin
 bash scripts/checks/state-machine.sh .agents/skills/verify-budget-signal-arithmetic
 ```
 
-The real-code check builds the CI workspace dependencies first. The runner checks checksum-pinned TLC 1.7.4; set `TLA2TOOLS` to that jar or let it download the jar. Set `BUDGET_Z3_PYTHONPATH` to `z3-solver==4.15.4.0`, or let the proof install it temporarily. Java 11+, Python with pip, Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` to read both models and their views.
+The real-code check builds the CI workspace dependencies first. The runner runs the TLA+ models with the pinned checker. Set `HOBO_Z3` to a Z3 4.15.4 binary, or let the proof install it temporarily. Node, Vitest, fast-check and workspace dependencies are required. Use `/statechart` to read both models and their views.
 
 ## Scope and evidence
 

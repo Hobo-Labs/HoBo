@@ -174,6 +174,7 @@ describe("Rivet namespace project mapping", () => {
 			requirements: {},
 			dependencyDeclarations: {},
 			dependencies: {},
+			bindingDependencies: {},
 		};
 		const effect = mapper.build(input);
 		input.bindleName = "different";
@@ -189,6 +190,7 @@ describe("Rivet namespace project mapping", () => {
 				}),
 			),
 		);
+		if (result.binding !== undefined) throw new Error("expected a resource");
 		expect(result.primary.FQN).toBe(
 			rivetNamespaceResourceId("shop", "project"),
 		);

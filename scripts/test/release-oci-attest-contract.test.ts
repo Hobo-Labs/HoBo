@@ -114,12 +114,9 @@ const RELEASE_PUBLISH_CHAIN_JOBS = [
 	"release-oci-build-tag",
 	"release-oci-build-cli",
 	"release-oci-build-mcp",
-	"release-images",
 	"release-publish",
 	"release-attest",
 	"release-npm",
-	"release-pages",
-	"release-pages-stable",
 ] as const;
 
 function jobIfBlock(block: string): string {

@@ -311,7 +311,7 @@ function payloadToYardInstance(
 		layout: Object.freeze({
 			providerId,
 			regions: Object.freeze(
-				Array.isArray(p.regions) ? p.regions.map(String) : ["local"],
+				Array.isArray(p.regions) ? p.regions.map(String) : [],
 			),
 			require: Object.freeze([]),
 			prefer: Object.freeze([]),

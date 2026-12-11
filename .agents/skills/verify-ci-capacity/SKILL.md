@@ -23,7 +23,7 @@ description: Verify fleet capacity revisions, stale admissions, and counter exha
 bash scripts/checks/state-machine.sh .agents/skills/verify-ci-capacity
 ```
 
-The command runs the shared store conformance suite, SQLite generated properties, TLC 1.7.4, and Z3 4.15.4. The PostgreSQL cases run when `TESTCONTAINERS=1`, `HOBO_FLEET_ENROLLMENT_CI=1`, or `HOBO_CI_TEST_POSTGRES` supplies a test database. The container route requires Docker and the pinned PostgreSQL image in the test. Set `TLA2TOOLS` and `BUDGET_Z3_PYTHONPATH` to the pinned installations for an offline run. Java 11+, Python, Node, Vitest, fast-check, and workspace dependencies are required. Use `/statechart` with `models/view.mts` for the reservation projection.
+The command runs tla-next (through `scripts/lib/model-check.mts`, with no JVM) and Z3 4.15.4. The shared store conformance suite and the SQLite generated properties are package tests, and workspace-tests runs them. Their PostgreSQL cases run when `TESTCONTAINERS=1`, `HOBO_FLEET_ENROLLMENT_CI=1`, or `HOBO_CI_TEST_POSTGRES` supplies a test database. The container route requires Docker and the pinned PostgreSQL image in the test. Set `HOBO_Z3` to a pinned Z3 4.15.4 binary for offline runs. Node, Vitest, fast-check, and workspace dependencies are required. Use `/statechart` with `models/view.mts` for the reservation projection.
 
 ## Scope and evidence
 
