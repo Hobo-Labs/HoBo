@@ -322,13 +322,13 @@ describe("the PR batch spill to agent37", () => {
 		assert.equal(decision.slip?.kind, "unasked");
 		assert.match(
 			decision.reason,
-			/agent37 pool hobo-agent37 has 7 free runner\(s\) and an independently verified Broker claim/u,
+			/agent37 pool hobo-agent37 has 4 free runner\(s\) and an independently verified Broker claim/u,
 		);
 		assert.deepEqual(observed, [
 			{
 				labels: ["hobo-agent37"],
-				runnerNamePrefix: "hobo-a37-",
-				maxRunners: 8,
+				runnerNamePrefix: "a37-",
+				maxRunners: 5,
 			},
 		]);
 	});
@@ -351,7 +351,7 @@ describe("the PR batch spill to agent37", () => {
 			assert.equal(decision.runner, "ubuntu-24.04");
 			assert.equal(
 				readFileSync(output, "utf8"),
-				"box_runner=\nrunner=ubuntu-24.04\ntier=github\nshard_runner=ubuntu-24.04\ndocker_runner=ubuntu-26.04\n",
+				"box_runner=\nrunner=ubuntu-24.04\ntier=github\nneeds_relay=true\nshard_runner=ubuntu-24.04\ndocker_runner=ubuntu-26.04\n",
 			);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });

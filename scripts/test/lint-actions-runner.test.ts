@@ -120,6 +120,24 @@ function lintAction(text: string): Promise<number> {
 const routeSteps =
 	"      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n        with:\n          persist-credentials: false\n      - id: route\n        uses: ./.github/actions/route-runner\n";
 const routeJob = relayed({ id: "route", steps: routeSteps });
+const preRelayValidateJobs = `  route-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+  relay-validate:
+    needs: [route-validate]
+    permissions: {}
+    uses: ${relayUses}
+    with:
+      os: linux
+      github: ubuntu-latest
+  validate:
+    needs: [route-validate, relay-validate]
+    if: \${{ !cancelled() && needs.route-validate.result == 'success' && (needs.route-validate.outputs.needs_relay != 'true' || needs.relay-validate.result == 'success') }}
+    runs-on: \${{ needs.route-validate.outputs.needs_relay == 'true' && needs.relay-validate.outputs.runner || needs.route-validate.outputs.runner }}
+    steps:
+      - run: echo ok
+`;
 
 describe("Actions runner policy", () => {
 	it("accepts a job routed through its pinned relay", async () => {
@@ -274,10 +292,6 @@ describe("Actions runner policy", () => {
 	});
 
 	it("routes the Fabric reporter early but requires validation before publication", async () => {
-		const validation = relayed({
-			id: "validate",
-			request: "github: ubuntu-latest",
-		});
 		const report = relayed({
 			id: "required-checks",
 			request: "github: ubuntu-latest",
@@ -286,16 +300,19 @@ describe("Actions runner policy", () => {
 		});
 		const header = "name: Fabric\non: push\njobs:\n";
 		const early = report.replace("    needs: [validate]\n", "");
-		assert.equal(await lintFile("hobo-ci.yml", header + validation + early), 0);
+		assert.equal(
+			await lintFile("hobo-ci.yml", header + preRelayValidateJobs + early),
+			0,
+		);
 		assert.notEqual(
-			await lintFile("hobo-ci.yml", header + validation + report),
+			await lintFile("hobo-ci.yml", header + preRelayValidateJobs + report),
 			0,
 		);
 		assert.notEqual(
 			await lintFile(
 				"hobo-ci.yml",
 				header +
-					validation +
+					preRelayValidateJobs +
 					early.replace(
 						"relay-required-checks, validate",
 						"relay-required-checks",

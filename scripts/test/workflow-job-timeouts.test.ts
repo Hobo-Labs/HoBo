@@ -50,10 +50,24 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"release-hobo.yml:release-pages",
+		"cd-site.yml:candidate",
 		{
-			minutes: 30,
-			why: "Pages setup precedes a separately bounded 19-minute promotion step, so the whole job needs setup and cleanup time outside that budget",
+			minutes: 40,
+			why: "The Pages candidate builds the site artifact and verifies it before promotion; it needs more than the default twenty minutes on a cold ubuntu-24.04 runner",
+		},
+	],
+	[
+		"cd-site.yml:publish",
+		{
+			minutes: 45,
+			why: "Pages setup precedes a separately bounded promotion step, so the whole job needs setup and cleanup time outside that step budget",
+		},
+	],
+	[
+		"verification.yml:verify",
+		{
+			minutes: 60,
+			why: "The verification matrix runs scheduled release proof lanes that each carry their own bounded steps but share one job on a cold runner",
 		},
 	],
 	[
@@ -429,8 +443,8 @@ describe("GitHub Actions job timeouts", () => {
 	});
 
 	it("leaves setup time outside the bounded Pages promotion step", () => {
-		const release = readFileSync(join(workflowDir, "release-hobo.yml"), "utf8");
-		const job = jobBlocks(release).find(({ id }) => id === "release-pages");
+		const workflow = readFileSync(join(workflowDir, "cd-site.yml"), "utf8");
+		const job = jobBlocks(workflow).find(({ id }) => id === "publish");
 		assert.ok(job, "missing Pages publication job");
 		const step = job.block.match(/\n {8}timeout-minutes: (\d+)\n/u);
 		assert.ok(step, "missing Pages promotion step timeout");
@@ -438,10 +452,8 @@ describe("GitHub Actions job timeouts", () => {
 			Number(jobTimeoutLine(job.block)) >= Number(step[1]) + 5,
 			"Pages setup must not consume the promotion budget",
 		);
-		assert.doesNotThrow(() =>
-			assertJobTimeout("release-hobo.yml", job.id, "30"),
-		);
-		assert.throws(() => assertJobTimeout("release-hobo.yml", job.id, "31"));
+		assert.doesNotThrow(() => assertJobTimeout("cd-site.yml", job.id, "45"));
+		assert.throws(() => assertJobTimeout("cd-site.yml", job.id, "46"));
 	});
 
 	it("keeps the Pages release proof lane bounded to its documented budget", () => {

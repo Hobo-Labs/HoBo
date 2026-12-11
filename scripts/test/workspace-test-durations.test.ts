@@ -14,7 +14,10 @@ import {
 	type TestPlan,
 	testWorkspaceUnits,
 } from "../ci/dependent-tests.mts";
-import { loadWorkspaceDurations } from "../ci/workspace-test-durations.mts";
+import {
+	loadWorkspaceDurations,
+	workspaceTestSeconds,
+} from "../ci/workspace-test-durations.mts";
 
 describe("workspace test duration balancing", () => {
 	it("weights subset packages by selected test files", () => {
@@ -99,12 +102,15 @@ describe("workspace test duration balancing", () => {
 		const repo = readRepo();
 		const plan = planDependentTests([], repo);
 		const units = testWorkspaceUnits(plan, repo.workspaces);
-		const parts = partitionUnitsByWeight(units, durations, 4);
-		const heavy = [
-			"packages/core/commands",
-			"apps/cli",
-			"packages/providers/ci/gh-actions",
-		];
+		const shardCount = 4;
+		const parts = partitionUnitsByWeight(units, durations, shardCount);
+		const heavy = [...units]
+			.sort(
+				(a, b) =>
+					workspaceTestSeconds(b, durations) -
+					workspaceTestSeconds(a, durations),
+			)
+			.slice(0, shardCount);
 		for (const dir of heavy) {
 			const shard = parts.findIndex((part) => part.includes(dir));
 			assert.ok(shard >= 0, `${dir} missing from repo-wide partition`);

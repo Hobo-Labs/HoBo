@@ -209,7 +209,7 @@ describe("draft pull request CI policy", () => {
 		const gated = draftGatedBlocks("hobo-ci.yml", text);
 		assert.ok(gated.length > 0);
 		for (const [jobId, block] of gated) {
-			assert.match(jobId, /^relay-/u);
+			assert.match(jobId, /^(relay-|route-validate)/u);
 			assert.equal(
 				jobLevelIfHasRequiredDraftGate("hobo-ci.yml", jobId, block),
 				true,

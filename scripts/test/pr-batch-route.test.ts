@@ -855,7 +855,7 @@ describe("PR batch routing", () => {
 		);
 		assert.match(
 			decision.reason,
-			/capacity chose hobo-agent37.*hobo-agent37 has 8 idle runner\(s\)/u,
+			/capacity chose hobo-agent37.*hobo-agent37 has 5 idle runner\(s\)/u,
 		);
 		assert.match(decision.reason, /prepaid capacity/u);
 		assert.ok(
@@ -929,7 +929,8 @@ describe("PR batch routing", () => {
 			[decision.tier, decision.runner],
 			["agent37", "hobo-agent37"],
 		);
-		assert.match(decision.reason, /hobo-agent37 has 5 idle runner\(s\)/u);
+		assert.match(decision.reason, /\(2 of 2 free slot/u);
+		assert.match(decision.reason, /hobo-agent37 has 2 idle runner\(s\)/u);
 	});
 
 	it("keeps a saturated PR batch hosted when the on-demand pool is refusing jobs or full", async () => {
@@ -1202,10 +1203,7 @@ describe("PR batch routing", () => {
 			workflow
 				.split("\n  validate:\n")[1]
 				?.split("\n  relay-required-checks:\n")[0] ?? "";
-		assert.match(
-			validate,
-			/^ {4}needs: \[route-validate, relay-validate\]$/mu,
-		);
+		assert.match(validate, /^ {4}needs: \[route-validate, relay-validate\]$/mu);
 		assert.match(
 			validate,
 			/needs\.route-validate\.outputs\.needs_relay == 'true' && needs\.relay-validate\.outputs\.runner \|\| needs\.route-validate\.outputs\.runner/u,
@@ -1269,6 +1267,30 @@ describe("PR batch routing", () => {
 			writeFileSync(
 				join(directory, "curl"),
 				'#!/usr/bin/env bash\nbody="$(sjq -c --no-od .)" || exit 2\nprintf \'%s\\n\' "$body" >> "$CHECK_LOG"\nif [[ "$body" == *"$FAIL_CHECK"* && -n "$FAIL_CHECK" ]]; then exit 22; fi\n',
+				{ mode: 0o755 },
+			);
+			writeFileSync(
+				join(directory, "jq"),
+				`#!/usr/bin/env node
+const args = process.argv.slice(2);
+const vars = {};
+for (let i = 0; i < args.length; i += 1) {
+	if (args[i] === "-n") continue;
+	if (args[i] === "--arg") {
+		vars[args[i + 1] ?? ""] = args[i + 2] ?? "";
+		i += 2;
+	}
+}
+process.stdout.write(
+	JSON.stringify({
+		name: vars.name,
+		head_sha: vars.sha,
+		status: "completed",
+		conclusion: vars.result,
+		output: { title: vars.name, summary: vars.summary },
+	}),
+);
+`,
 				{ mode: 0o755 },
 			);
 			for (const [gate, failedReport] of [

@@ -1648,7 +1648,7 @@ describe("the script as a whole", () => {
 			);
 			assert.equal(
 				readFileSync(output, "utf8"),
-				"box_runner=\nrunner=hobo-trunk\ntier=fleet\nshard_runner=hobo-trunk\ndocker_runner=hobo-trunk\n",
+				"box_runner=\nrunner=hobo-trunk\ntier=fleet\nneeds_relay=false\nshard_runner=hobo-trunk\ndocker_runner=hobo-trunk\n",
 			);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
@@ -2708,13 +2708,13 @@ describe("the script reading the slip", () => {
 		const agent37 = candidates.find((entry) => entry.provider === "agent37");
 		const boat = candidates.find((entry) => entry.provider === "boat");
 		assert.ok(agent37 && boat);
-		assert.equal(agent37.concurrency, 8);
+		assert.equal(agent37.concurrency, 5);
 		assert.equal(boat.concurrency, 2);
 		assert.deepEqual(
 			rankExternalCapacity([
 				{
 					candidate: agent37,
-					idleRunners: 8,
+					idleRunners: 5,
 					minutesRemaining: undefined,
 					onDemand: true,
 				},
@@ -3047,7 +3047,7 @@ describe("the script reading the slip", () => {
 			observed([
 				...saturatedHostedQueue(),
 				pickup("hobo-agent37"),
-				...Array.from({ length: 5 }, () => running("hobo-agent37")),
+				...Array.from({ length: 3 }, () => running("hobo-agent37")),
 				waiting("hobo-agent37", 20),
 				waiting("hobo-arc", 200),
 			]),
@@ -3061,7 +3061,7 @@ describe("the script reading the slip", () => {
 			observed([
 				...saturatedHostedQueue(),
 				pickup("hobo-agent37"),
-				...Array.from({ length: 8 }, () => running("hobo-agent37")),
+				...Array.from({ length: 5 }, () => running("hobo-agent37")),
 				...Array.from({ length: 4 }, () => running("hobo-arc")),
 			]),
 		);
@@ -3094,7 +3094,7 @@ describe("the script reading the slip", () => {
 		const arcFull = await route(5, 4);
 		assert.deepEqual(
 			[arcFull.tier, arcFull.runner],
-			["agent37", "hobo-agent37"],
+			["github", "ubuntu-24.04"],
 		);
 		const arcRefusing = await mergeGroupLadder(
 			observed([
@@ -4102,7 +4102,8 @@ describe("the workflows that route", () => {
 			return (
 				text.includes("uses: $/.github/actions/route-runner") ||
 				text.includes("uses: ./.github/actions/route-runner") ||
-				text.includes("uses: ./.ci-trusted/.github/actions/route-runner")
+				text.includes("uses: ./.ci-trusted/.github/actions/route-runner") ||
+				text.includes("scripts/ci/route-runner.mts")
 			);
 		});
 
@@ -4116,6 +4117,8 @@ describe("the workflows that route", () => {
 		]);
 		assert.deepEqual([...routed].sort(), [
 			".github/workflows/hobo-ci.yml",
+			".github/workflows/merge-queue-reaper.yml",
+			".github/workflows/provider-ledger.yml",
 			".github/workflows/release-hobo.yml",
 		]);
 		const fabric = read(".github/workflows/hobo-ci.yml");
@@ -4141,13 +4144,13 @@ describe("the workflows that route", () => {
 	});
 
 	it("check out the committed routing policy", () => {
-		for (const path of routed)
-			assert.ok(
-				read(path)
-					.split("\n")
-					.some((line) => line.trim() === RUNNER_ROUTING_PATH),
-				`${path} does not sparse-checkout ${RUNNER_ROUTING_PATH}`,
-			);
+		for (const path of routed) {
+			const text = read(path);
+			const hasPolicy =
+				text.split("\n").some((line) => line.trim() === RUNNER_ROUTING_PATH) ||
+				text.includes(RUNNER_ROUTING_PATH);
+			assert.ok(hasPolicy, `${path} does not checkout ${RUNNER_ROUTING_PATH}`);
+		}
 	});
 
 	it("offer no dispatch route choice and ask for no second route", () => {

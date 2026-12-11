@@ -236,9 +236,11 @@ describe("local pool and Docker-dependent jobs", () => {
 		])
 			assert.ok(minting.includes(expected), `${expected} not detected`);
 		const boxLabels = new Set<string>(JOB_MATCHERS.local.labelsAny);
+		const githubHosted = new Set(["ubuntu-24.04", "ubuntu-latest"]);
 		assert.deepEqual(
 			guarded
 				.filter((job) => {
+					if (githubHosted.has(job.runsOn)) return false;
 					if (job.relayImage !== undefined)
 						return boxLabels.has(job.relayImage);
 					const relay = relayOf(job);

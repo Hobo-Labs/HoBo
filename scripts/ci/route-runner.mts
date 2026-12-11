@@ -1073,8 +1073,7 @@ export function mergePoolObservationsByLabel(
 			if (
 				!prior ||
 				observation.tier === "agent37" ||
-				(prior.tier !== "agent37" &&
-					observation.freeSlots > prior.freeSlots)
+				(prior.tier !== "agent37" && observation.freeSlots > prior.freeSlots)
 			)
 				byLabel.set(observation.label, observation);
 		}
@@ -1690,6 +1689,7 @@ export async function routeSameRepoPrSelfHosted(input: {
 		reason: "observer-missing" | "observer-failed",
 	) => void;
 	batchJobs?: number | undefined;
+	trunkLend: boolean;
 }): Promise<RouteDecision | undefined> {
 	const funded: PoolObservation<RouteTier>[] = [];
 	if (input.agent37Trusted) {
@@ -1706,7 +1706,8 @@ export async function routeSameRepoPrSelfHosted(input: {
 				continue;
 			}
 			const capacity = agent37Capacity(pool, observation);
-			if (!capacity || !(await input.authorizePrepaid(capacity.runsOn))) continue;
+			if (!capacity || !(await input.authorizePrepaid(capacity.runsOn)))
+				continue;
 			funded.push({
 				id: `agent37:${capacity.runsOn}`,
 				label: capacity.runsOn,
@@ -1727,7 +1728,7 @@ export async function routeSameRepoPrSelfHosted(input: {
 		fleetLabel: input.fleetLabel,
 		localLabel: input.localEnrolled ? input.labels.local : undefined,
 		peerPools:
-			input.labels.fleet !== input.labels.trunk
+			input.trunkLend && input.labels.fleet !== input.labels.trunk
 				? [{ label: input.labels.trunk, tier: "fleet" }]
 				: [],
 		candidates: input.candidates,
@@ -2955,6 +2956,30 @@ export async function main(
 		!args.includeOwnRun &&
 		mode === "auto"
 	) {
+		const workflowName = workflowFile(env);
+		if (
+			io.verifyPrBatchCapacity &&
+			(await hasVerifiedBatchCapacity(
+				env,
+				fleetLabel,
+				settings.boxRunner,
+				limits.maxWaitSeconds,
+				now,
+				workflowName,
+				io.verifyPrBatchCapacity,
+			))
+		)
+			return publish(
+				{
+					tier: "fleet",
+					runner: fleetLabel,
+					reason:
+						"the full PR batch has a verified fleet capacity and Broker claim",
+					refusedBy: "none",
+					slip: { kind: "unasked", why: "batch" },
+				},
+				env,
+			);
 		const token = env.GITHUB_TOKEN ?? "";
 		const repository = env.GITHUB_REPOSITORY ?? "";
 		const ownRunId = Number(env.GITHUB_RUN_ID);
@@ -3003,43 +3028,51 @@ export async function main(
 				)}`,
 			);
 		};
-		if (agent37Trusted && queueRead) {
-			const batchJobs = await readBatchDemand({
-				read: queueRead,
-				repository,
-				workflow: workflowFile(env),
-				event: "pull_request",
-				ownRunId,
-			}).catch(() => undefined);
-			const selfHosted = await routeSameRepoPrSelfHosted({
-				read: queueRead,
-				repository,
-				ownRunId,
-				now,
-				fleetLabel,
-				labels,
-				localEnrolled,
-				limits,
-				candidates,
-				agent37Pools: settings.externalPools.filter(
+		const fundedAgent37: PoolObservation<RouteTier>[] = [];
+		for (const pool of agent37Trusted
+			? settings.externalPools.filter(
 					(entry) => externalPoolProvider(config, entry) === "agent37",
-				),
-				agent37Trusted,
-				observeAgent37Pool,
-				authorizePrepaid,
-				observePrepaid: io.observePrepaid,
-				runId: env.GITHUB_RUN_ID ?? "",
-				refuseAgent37,
-				batchJobs,
+				)
+			: []) {
+			if (!io.observeAgent37Pool) {
+				refuseAgent37(pool, "observer-missing");
+				continue;
+			}
+			let observation: Agent37PoolObservation;
+			try {
+				observation = await io.observeAgent37Pool(pool);
+			} catch {
+				refuseAgent37(pool, "observer-failed");
+				continue;
+			}
+			const capacity = agent37Capacity(pool, observation);
+			if (!capacity || !(await authorizePrepaid(capacity.runsOn))) continue;
+			fundedAgent37.push({
+				id: `agent37:${capacity.runsOn}`,
+				label: capacity.runsOn,
+				tier: "agent37",
+				priceClass: "prepaid",
+				health: "healthy",
+				freeSlots: capacity.freeRunners,
+				reason: "independently verified capacity and Broker claim",
 			});
-			if (selfHosted)
-				return publish(
-					{
-						...selfHosted,
-						slip: { kind: "unasked", why: "batch" },
-					},
-					env,
-				);
+		}
+		const agent37Choice = choosePool(
+			fundedAgent37,
+			drawFor(env.GITHUB_RUN_ID ?? ""),
+		);
+		if (agent37Choice.kind === "pool") {
+			const selected = agent37Choice.pool;
+			return publish(
+				{
+					tier: "agent37",
+					runner: selected.label,
+					reason: `agent37 pool ${selected.label} has ${selected.freeSlots} free runner(s) and an independently verified Broker claim`,
+					refusedBy: "none",
+					slip: { kind: "unasked", why: "batch" },
+				},
+				env,
+			);
 		}
 		let hostedFallbackReason: string | undefined;
 		if (routeClass(event, eventPayload) !== "fork") {
@@ -3062,6 +3095,36 @@ export async function main(
 				const hostedLoad = labelLoad(view.jobs, labels.github, probeAtMs);
 				const hostedIdle = prBatchHostedHasIdleCapacity(hostedLoad);
 				const hostedSummary = describeLoad("GitHub-hosted", hostedLoad);
+				if (agent37Trusted && hostedIdle) {
+					const selfHosted = await routeSameRepoPrSelfHosted({
+						read: probeRead,
+						repository,
+						ownRunId,
+						now,
+						fleetLabel,
+						labels,
+						localEnrolled,
+						limits,
+						candidates: [],
+						agent37Pools: settings.externalPools.filter(
+							(entry) => externalPoolProvider(config, entry) === "agent37",
+						),
+						agent37Trusted,
+						observeAgent37Pool,
+						authorizePrepaid,
+						runId: env.GITHUB_RUN_ID ?? "",
+						refuseAgent37,
+						trunkLend: false,
+					});
+					if (selfHosted)
+						return publish(
+							{
+								...selfHosted,
+								slip: { kind: "unasked", why: "batch" },
+							},
+							env,
+						);
+				}
 				if (!hostedIdle) {
 					const hostedSaturation = `GitHub-hosted runners have no idle capacity${hostedSummary ? ` (${hostedSummary})` : ""}`;
 					const batchJobs = await readBatchDemand({
@@ -3527,10 +3590,17 @@ if (entry && import.meta.url === pathToFileURL(entry).href) {
 					globalThis.fetch,
 				)
 			: undefined;
-	await main(process.argv.slice(2), env, {
-		observePrepaid: ledgerObserverFromEnv(env),
-		observeAgent37Pool: queueRead
-			? createAgent37PoolObserver(queueRead, repository)
-			: undefined,
-	});
+	const prepaidObserver = ledgerObserverFromEnv(env);
+	const agent37Observer =
+		queueRead === undefined
+			? undefined
+			: createAgent37PoolObserver(queueRead, repository);
+	type RouteRunnerCliIo = {
+		observePrepaid?: PrepaidObserver | undefined;
+		observeAgent37Pool?: Agent37PoolObserver;
+	};
+	const cliIo: RouteRunnerCliIo = {};
+	if (prepaidObserver !== undefined) cliIo.observePrepaid = prepaidObserver;
+	if (agent37Observer !== undefined) cliIo.observeAgent37Pool = agent37Observer;
+	await main(process.argv.slice(2), env, cliIo);
 }

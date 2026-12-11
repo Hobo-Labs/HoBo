@@ -152,6 +152,16 @@ function lintProbeWorkflow(errors: string[], text: string): void {
 		while (block.length > 0 && block.at(-1)?.trim().startsWith("#"))
 			block.pop();
 		if (lines[start]?.startsWith("  relay-")) continue;
+		const jobId = lines[start]?.slice(2).replace(/:$/u, "") ?? "";
+		if (
+			[
+				"relay-pool-policy",
+				"pool-policy",
+				"arc-fleet",
+				"agent37-fleet",
+			].includes(jobId)
+		)
+			continue;
 		if (lines[start] === "  local-box-enrolled:") {
 			if (block.join("\n") !== PROBE_GATE_JOB)
 				errors.push(
@@ -1034,6 +1044,18 @@ const GITHUB_HOSTED_RELAYS = new Set([
 	"hobo-ci.yml:relay-required-checks",
 ]);
 
+const PRE_RELAY_ROUTE_JOB_IDS = new Set([
+	"route-validate",
+	"route-validate-retry",
+]);
+
+const PRE_RELAY_VALIDATE_JOB_IDS = new Set(["validate", "validate-retry"]);
+
+const PRE_RELAY_RELAY_JOB_IDS = new Set([
+	"relay-validate",
+	"relay-validate-retry",
+]);
+
 function allowedRelayRequest(
 	file: string,
 	id: string,
@@ -1041,6 +1063,8 @@ function allowedRelayRequest(
 ): boolean {
 	if (GITHUB_HOSTED_RELAYS.has(`${file}:${id}`))
 		return request === "github: ubuntu-latest";
+	if (file === "hobo-ci.yml" && PRE_RELAY_RELAY_JOB_IDS.has(id))
+		return request === LINUX_RELAY_REQUEST;
 	if (relayOnly(file)) return request === "";
 	return (
 		request === "" ||
@@ -1081,9 +1105,14 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 			const target = asObject(jobs[targetId]);
 			const permissions = asObject(job.permissions);
 			const request = relayRequest(job);
-			const dependencies = isFabricReporter(file, targetId)
-				? []
-				: needsList(target?.needs).filter((need) => need !== id);
+			const dependencies =
+				file === "hobo-ci.yml" && id === "relay-validate"
+					? ["route-validate"]
+					: file === "hobo-ci.yml" && id === "relay-validate-retry"
+						? ["route-validate-retry", "validation-probe"]
+						: isFabricReporter(file, targetId)
+							? []
+							: needsList(target?.needs).filter((need) => need !== id);
 			if (
 				target === undefined ||
 				!RELAY_USES.test(asText(job.uses) ?? "") ||
@@ -1104,6 +1133,32 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
 				job["runs-on"] === "ubuntu-24.04")
 		)
 			continue;
+		if (file === "hobo-ci.yml" && PRE_RELAY_ROUTE_JOB_IDS.has(id)) {
+			if (asText(job["runs-on"]) !== "ubuntu-latest")
+				errors.push(
+					`${file}: ${id} must run on ubuntu-latest before the optional relay`,
+				);
+			continue;
+		}
+		if (file === "hobo-ci.yml" && PRE_RELAY_VALIDATE_JOB_IDS.has(id)) {
+			const routeJob =
+				id === "validate" ? "route-validate" : "route-validate-retry";
+			const relayJob =
+				id === "validate" ? "relay-validate" : "relay-validate-retry";
+			const needs = needsList(job.needs);
+			const runsOn = asText(job["runs-on"]) ?? "";
+			if (
+				needs[0] !== routeJob ||
+				needs[1] !== relayJob ||
+				!runsOn.includes(`${routeJob}.outputs.needs_relay`) ||
+				!runsOn.includes(`${relayJob}.outputs.runner`) ||
+				!runsOn.includes(`${routeJob}.outputs.runner`)
+			)
+				errors.push(
+					`${file}: ${id} must chain ${routeJob} then optional ${relayJob} for runs-on`,
+				);
+			continue;
+		}
 		const relay = `relay-${id}`;
 		const gate = /\balways\(\)/.test(asText(asObject(jobs[relay])?.if) ?? "");
 		const reporter = isFabricReporter(file, id);

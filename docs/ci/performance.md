@@ -384,8 +384,13 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   The visibility observation does not prove future capacity, total job cost, or budget admission.
   The routed workspace shards still check the sibling pins after checkout and before installing;
   `scripts/test/pins-wiring.test.ts` verifies that order and the shard's runner fallback.
-- **Pull-request batch routing.** Auto-routed PRs in `hobo-ci.yml` and `release-hobo.yml` choose before any
-  dependent jobs are queued. A trusted host may select the fleet only after it verifies a
+- **Pull-request batch routing.** HoBo CI Fabric's **Validate** path runs `scripts/ci/route-runner.mts`
+  in `route-validate` on `ubuntu-latest`, then optionally `relay-validate` when the route step sets
+  `needs_relay`; execution uses the chosen self-hosted runner or the relay answer. Same-repo pull
+  requests and merge groups treat Agent37 (`a37-*`), Hostinger ARC, and the local box as equal pool
+  candidates with unhealthy pools at zero capacity; forks never use those pools and fall through to
+  RelayRunner (`os: linux`, `github: ubuntu-latest`, Blacksmith-capable). Auto-routed PRs in
+  `hobo-ci.yml` and `release-hobo.yml` choose before any dependent jobs are queued. A trusted host may select the fleet only after it verifies a
   durable, exact-run capacity claim and Broker admission for the complete reviewed fan-out,
   including the eight-shard maximum and any separately selected box. The standalone action
   currently has no installed batch-claim authority, so it uses `ubuntu-24.04` after a fresh

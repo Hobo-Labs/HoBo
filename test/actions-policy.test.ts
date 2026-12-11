@@ -8,7 +8,7 @@ import {
 	rm,
 	writeFile,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { onTestFinished, test } from "vitest";
 import {
@@ -128,7 +128,7 @@ test("Fabric prepares the browser for pull requests and changed merge groups", a
 	);
 	assert.match(
 		workflow,
-		/runs-on: \$\{\{ needs\.relay-validate\.outputs\.runner \}\}/u,
+		/runs-on: \$\{\{ needs\.route-validate\.outputs\.needs_relay == 'true' && needs\.relay-validate\.outputs\.runner \|\| needs\.route-validate\.outputs\.runner \}\}/u,
 	);
 	assert.match(
 		workflow,
@@ -168,6 +168,10 @@ test("Fabric retries only a failed validation that ran no steps", async () => {
 		const result: SpawnSyncReturns<string> = spawnSync("jq", ["-c", filter], {
 			input: JSON.stringify({ jobs }),
 			encoding: "utf8",
+			env: {
+				...process.env,
+				PATH: `${join(homedir(), ".local", "bin")}:${process.env.PATH ?? ""}`,
+			},
 		});
 		assert.equal(result.status, 0, result.stderr);
 		assert.equal(result.stdout.trim(), String(retry));
@@ -383,8 +387,18 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 			]),
 		);
 		assert.ok(blocks.size > 0, file);
+		const preRelayFabricJobs = new Set([
+			"hobo-ci.yml:route-validate",
+			"hobo-ci.yml:route-validate-retry",
+			"hobo-ci.yml:validate",
+			"hobo-ci.yml:validate-retry",
+		]);
 		for (const [id, block] of blocks) {
 			const at = `${file}:${id}`;
+			if (preRelayFabricJobs.has(at)) {
+				assert.doesNotMatch(block, /^ {4}uses: relayrunner/m, at);
+				continue;
+			}
 			if (id.startsWith("relay-")) {
 				assert.ok(blocks.has(id.slice("relay-".length)), `${at} routes no job`);
 				assert.match(
@@ -397,11 +411,24 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 					[
 						"hobo-ci.yml:relay-ci-runner-image",
 						"hobo-ci.yml:relay-required-checks",
+					].includes(at)
+				) {
+					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
+				} else if (
+					[
 						"hobo-ci.yml:relay-validate",
 						"hobo-ci.yml:relay-validate-retry",
 					].includes(at)
 				) {
-					assert.match(block, withBlock(["github: ubuntu-latest"]), at);
+					assert.match(
+						block,
+						withBlock(
+							LINUX_RELAY_INPUTS.map(
+								([provider, label]) => `${provider}: ${label}`,
+							),
+						),
+						at,
+					);
 				} else if (
 					[
 						"hobo-ci.yml",

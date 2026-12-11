@@ -313,8 +313,8 @@ describe("committed runnerRouting across the box, relay and runner workflow", ()
 		assert.deepEqual(committed.externalPools, [
 			{
 				labels: ["hobo-agent37"],
-				runnerNamePrefix: "hobo-a37-",
-				maxRunners: 8,
+				runnerNamePrefix: "a37-",
+				maxRunners: 5,
 			},
 			{
 				labels: ["hobo-arc"],

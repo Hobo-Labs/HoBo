@@ -38,7 +38,7 @@
         "hobo-agent37"
       ],
       "runnerNamePrefix": "a37-",
-      "maxRunners": 8
+      "maxRunners": 5
     },
     {
       "labels": [
