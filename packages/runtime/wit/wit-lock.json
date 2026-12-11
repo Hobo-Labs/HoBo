@@ -169,7 +169,7 @@
       "version": "0.1.0",
       "stability": "experimental",
       "path": "wit/hobo-sdk.wit",
-      "sha256": "sha256:e3cda4d000f933f04937a9c9089368e0db4e6f13fa620fe537737125eaf5f880"
+      "sha256": "sha256:00775469721f2c9b64e343101d80b4f3e895ce1b43ac6a5cd981deae4617a869"
     },
     {
       "id": "hobo:runtime/workflow@0.1.0@experimental",
@@ -360,6 +360,16 @@
       "stability": "experimental",
       "path": "wit/deps/hobo-job/hobo-job.wit",
       "sha256": "sha256:cbeaaa98e3d8be230fee8042c63847776c5fcc416a546d052d8b602a3c6ed5d1"
+    },
+    {
+      "id": "hobo:notification/notification@0.1.0@experimental",
+      "namespace": "hobo",
+      "package_name": "notification",
+      "interface_name": "notification",
+      "version": "0.1.0",
+      "stability": "experimental",
+      "path": "wit/deps/hobo-notification/hobo-notification.wit",
+      "sha256": "sha256:0ed9dac37562b586fca85a6dc55ab3325f4e60a8248fa09d76332b934981c4c8"
     },
     {
       "id": "hobo:websocket/sockets@0.1.0@experimental",
