@@ -2,12 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
 } from "@hobo/iac-alchemy/provider";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createRivetDocumentActor } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";

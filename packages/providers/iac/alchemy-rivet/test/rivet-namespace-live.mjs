@@ -11,11 +11,11 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { Namespace, NamespaceProvider, Providers } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 } from "@hobo/iac-alchemy/provider";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";

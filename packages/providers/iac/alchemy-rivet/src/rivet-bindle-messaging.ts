@@ -1,8 +1,8 @@
 /* oxlint-disable anti-slop/no-object-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */
 import { types } from "node:util";
 import { compileBindleDocumentGrants } from "@hobo/data-core";
+import type { BindleForAlchemy } from "@hobo/iac-alchemy/bindle-contract";
 import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
-import { type BindleForAlchemy } from "@hobo/iac-alchemy/bindle-contract";
 import { compileBindleBucketGrants } from "@hobo/runtime-core/bindle-bucket-grants";
 import { compileBindleJobGrants } from "@hobo/runtime-core/bindle-job-grants";
 import {

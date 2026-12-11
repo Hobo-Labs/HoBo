@@ -1,6 +1,6 @@
 import type { PoolHost } from "@alchemy.run/rivet/Host";
-import { describeAlchemyPrimitiveSupport } from "@hobo/iac-alchemy/bindle-contract";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
+import { describeAlchemyPrimitiveSupport } from "@hobo/iac-alchemy/bindle-contract";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { describe, expect, it } from "vitest";

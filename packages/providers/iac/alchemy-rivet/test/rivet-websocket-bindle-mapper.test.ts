@@ -5,8 +5,8 @@ import {
 } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
 import { bindle, sessionReplay } from "@hobo/bindles";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { alchemySourceFor } from "@hobo/iac-alchemy/adapter-support";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import * as Provider from "alchemy/Provider";
 import { Self } from "alchemy/Self";
 import { StackContext } from "alchemy/StackContext";

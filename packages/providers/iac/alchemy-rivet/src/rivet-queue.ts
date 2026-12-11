@@ -7,17 +7,17 @@ import { DurableObject } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
 import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
+	createBoundaryDeferred,
+	observeBoundary,
+	raceBoundary,
+} from "@hobo/iac-alchemy/node-runtime-boundary";
+import {
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	captureAlchemySourceFence,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
 } from "@hobo/iac-alchemy/source-fence";
-import {
-	createBoundaryDeferred,
-	observeBoundary,
-	raceBoundary,
-} from "@hobo/iac-alchemy/node-runtime-boundary";
 import * as Effect from "effect/Effect";
 import type { AnyActorDefinition } from "rivetkit";
 import {

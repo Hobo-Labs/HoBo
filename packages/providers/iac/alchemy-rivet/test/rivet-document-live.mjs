@@ -15,11 +15,11 @@ import {
 	parseDatasetSchema,
 	upsertMutation,
 } from "@hobo/data-core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 } from "@hobo/iac-alchemy/provider";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createRivetDocumentClient } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";

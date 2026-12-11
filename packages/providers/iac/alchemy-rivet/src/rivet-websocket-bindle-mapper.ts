@@ -3,12 +3,12 @@ import { isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { types } from "node:util";
 import type { DurableObject } from "@alchemy.run/rivet";
-import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
-import {
-	type AlchemyPrimitiveInput,
-	type AlchemyPrimitiveMapper,
-	type BindleForAlchemy,
+import type {
+	AlchemyPrimitiveInput,
+	AlchemyPrimitiveMapper,
+	BindleForAlchemy,
 } from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
 	type AlchemyRuntimeEffectProof,
 	registerAlchemyRuntimeEffect,
