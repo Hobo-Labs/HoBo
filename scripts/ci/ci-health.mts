@@ -41,7 +41,9 @@ export const RELAY_INPUTS_FILE = "relay-inputs.json";
 
 export const ROUTE_JOB = "Route runners";
 export const PLAN_JOB = "Main workspace plan";
-export const STALL_EXCLUDED_JOBS: ReadonlySet<string> = new Set(["Main full gate"]);
+export const STALL_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
+	"Main full gate",
+]);
 export const PAID_EXCLUDED_JOBS: ReadonlySet<string> = new Set([
 	ROUTE_JOB,
 	"local box enrolled",

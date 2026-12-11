@@ -940,8 +940,7 @@ function allowedRelayRequest(
 ): boolean {
 	if (GITHUB_HOSTED_RELAYS.has(`${file}:${id}`))
 		return request === GITHUB_HOSTED_RELAY_REQUEST;
-	if (relayOnly(file))
-		return request === "" || request === LINUX_RELAY_REQUEST;
+	if (relayOnly(file)) return request === "" || request === LINUX_RELAY_REQUEST;
 	return request === "" || request === LINUX_RELAY_REQUEST;
 }
 

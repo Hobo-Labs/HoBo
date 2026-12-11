@@ -327,7 +327,9 @@ describe("Actions runner policy", () => {
 			0,
 		);
 		assert.notEqual(
-			await lintCi(relayed({ id: "validate", request: "github: ubuntu-latest" })),
+			await lintCi(
+				relayed({ id: "validate", request: "github: ubuntu-latest" }),
+			),
 			0,
 		);
 		const oidc = relayed({
