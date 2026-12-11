@@ -192,6 +192,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-scheduler-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-job-wit-host.mts
+          node --experimental-strip-types packages/runtime/core/model/check-notification-wit-host.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-job-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-schedule-grants.mts
           node --experimental-strip-types packages/providers/runtime/rivet/model/check-scheduler-reservation.mts

@@ -45,6 +45,9 @@
 		"./job": {
 			"types": "./src/generated/job-guest/interfaces/hobo-job-job.d.ts"
 		},
+		"./notification": {
+			"types": "./src/generated/notification-guest/interfaces/hobo-notification-notification.d.ts"
+		},
 		"./websocket": {
 			"types": "./src/generated/websocket-guest/interfaces/hobo-websocket-sockets.d.ts"
 		},

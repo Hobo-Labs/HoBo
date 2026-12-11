@@ -956,6 +956,7 @@ describe("scheduled Pages release", () => {
 		expect(triggers).toContain("workflow_dispatch:");
 		expect(triggers).not.toMatch(/pull_request|merge_group|push:/u);
 		expect(job("relay-freshness")).toContain("github.ref == 'refs/heads/main'");
+		expect(job("freshness")).toContain("needs: [relay-freshness]");
 	});
 
 	it("checks the source and deployed revision before promoting the same Freight home", () => {
