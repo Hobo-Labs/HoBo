@@ -645,6 +645,24 @@ it.each([
 				operationGeneration: "generation-1",
 			};
 			const assessment = await provider.assessPricing(program);
+			const ranking = rankIacTargets({
+				tenantId: "tenant-a",
+				workloadRef: "workload:1",
+				action: scenario.action,
+				at: scenario.at,
+				horizon: scenario.horizon,
+				candidates: [
+					{
+						workloadRef: "workload:1",
+						inventory: assessment.inventory,
+						pricing: assessment.pricing,
+					},
+				],
+			});
+			expect(ranking.budget).toMatchObject({
+				evaluation: "not-evaluated",
+				reservation: "not-created",
+			});
 			if (mode === "missing" || mode === "incomplete") {
 				const code =
 					mode === "missing"
@@ -653,6 +671,10 @@ it.each([
 				expect(assessment).toMatchObject({
 					quote: { ok: false, code },
 					admissionPath: { kind: "unavailable" },
+				});
+				expect(ranking).toMatchObject({
+					ranking: [],
+					rejected: [{ targetId: "yard", code }],
 				});
 				await expect(provider.apply(program)).rejects.toMatchObject({
 					code,
@@ -671,6 +693,10 @@ it.each([
 						budget: "bypassed-if-authorized",
 					},
 				});
+				expect(ranking).toMatchObject({
+					ranking: [],
+					rejected: [{ targetId: "yard", code: "PRICING_MODEL_UNAVAILABLE" }],
+				});
 				const result = await provider.applyWithAdmission(program, "request-1");
 				expect(result.admission).toMatchObject({
 					status: "admitted",
@@ -685,21 +711,8 @@ it.each([
 					quote: { ok: true },
 					admissionPath: { kind: "bounded-budget" },
 				});
+				expect(ranking.ranking).toMatchObject([{ targetId: "yard" }]);
 				if (mode === "zero") {
-					const ranking = rankIacTargets({
-						tenantId: "tenant-a",
-						workloadRef: "workload:1",
-						action: scenario.action,
-						at: scenario.at,
-						horizon: scenario.horizon,
-						candidates: [
-							{
-								workloadRef: "workload:1",
-								inventory: assessment.inventory,
-								pricing: assessment.pricing,
-							},
-						],
-					});
 					expect(ranking.ranking).toMatchObject([
 						{ targetId: "yard", incrementalBilled: { decimal: "0" } },
 					]);
@@ -717,6 +730,7 @@ it.each([
 					quote: { ok: true },
 					admissionPath: { kind: "bounded-budget" },
 				});
+				expect(ranking.ranking).toMatchObject([{ targetId: "yard" }]);
 				await expect(
 					provider.applyWithAdmission(program, "request-1"),
 				).rejects.toMatchObject({
