@@ -147,37 +147,34 @@ describe("hobo new scaffold", () => {
 		});
 	});
 
-	it(
-		"creates all four templates as runnable SDK project stubs",
-		{ timeout: 120_000 },
-		async () => {
-			await withScratch(async (cwd) => {
-				expect(VALID_TEMPLATES).toEqual([
-					"starter.cli.todo",
-					"starter.cli.api",
-					"starter.cli.agent",
-					"starter.cli.fullstack",
-				]);
+	it("creates all four templates as runnable SDK project stubs", {
+		timeout: 120_000,
+	}, async () => {
+		await withScratch(async (cwd) => {
+			expect(VALID_TEMPLATES).toEqual([
+				"starter.cli.todo",
+				"starter.cli.api",
+				"starter.cli.agent",
+				"starter.cli.fullstack",
+			]);
 
-				for (const template of VALID_TEMPLATES) {
-					const { projectDir, createdFiles } = await scaffoldHoboProject({
-						cwd,
-						// SAFETY: `name: `sample-${template}` as never,` is required at this I/O or test boundary.
-						name: parseProjectName(`sample-${template}`),
-						template,
-					});
+			for (const template of VALID_TEMPLATES) {
+				const { projectDir, createdFiles } = await scaffoldHoboProject({
+					cwd,
+					name: parseProjectName(`sample-${template}`),
+					template,
+				});
 
-					expect(createdFiles).toEqual(expectedCreatedFiles);
+				expect(createdFiles).toEqual(expectedCreatedFiles);
 
-					const report = await validateScaffoldProject(projectDir);
-					expect(report.ok).toBe(true);
-					expect(report.template).toBe(template);
-					assertGeneratedProjectRuns(projectDir);
-					assertGeneratedProjectTypechecks(projectDir);
-				}
-			});
-		},
-	);
+				const report = await validateScaffoldProject(projectDir);
+				expect(report.ok).toBe(true);
+				expect(report.template).toBe(template);
+				assertGeneratedProjectRuns(projectDir);
+				assertGeneratedProjectTypechecks(projectDir);
+			}
+		});
+	});
 
 	it("prints exact next steps for human output", async () => {
 		await withScratch(async (cwd) => {
