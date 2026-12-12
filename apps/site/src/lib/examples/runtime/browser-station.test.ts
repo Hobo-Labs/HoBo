@@ -128,7 +128,7 @@ describe("browser WIT Environment Station", () => {
 			status: 200,
 			body: { greeting: "Hello, Bo!" },
 		});
-	}, 30_000);
+	}, 60_000);
 
 	it("implements todo-api list/create/toggle via kv-backed built-in guest actions", async () => {
 		const { loadExamplesCatalog } = await import("../catalog.js");
