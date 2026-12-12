@@ -379,7 +379,7 @@ export function selectRelevantChecks(
 	const domainModelChanged = touchedAny([
 		/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/src\/domain\//u,
 		/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|providers\/ci\/gh-actions|economics\/dispatcher|core\/stations)\/test\/.*-domain\.test\.ts$/u,
-		/^scripts\/checks\/domain-boundaries\.mts$/u,
+		/^scripts\/(?:checks\/domain-boundaries|lib\/domain-boundaries-scan)\.mts$/u,
 	]);
 	if (domainModelChanged) {
 		checks.push({

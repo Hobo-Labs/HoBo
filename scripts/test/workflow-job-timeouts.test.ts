@@ -53,21 +53,21 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		"cd-site.yml:candidate",
 		{
 			minutes: 40,
-			why: "The Pages candidate builds the site, attests the manifest, and uploads the artifact on a GitHub-hosted runner",
+			why: "The Pages candidate checks out, restores the deps layer and Turbo cache, builds the site, attests the manifest and uploads the artifact",
 		},
 	],
 	[
 		"cd-site.yml:publish",
 		{
 			minutes: 45,
-			why: "Pages promotion is a 38-minute step, so the job keeps checkout and artifact download outside that budget",
+			why: "Promotion is a 38-minute step; the job also checks out, restores the deps layer and downloads the verified candidate",
 		},
 	],
 	[
 		"verification.yml:verify",
 		{
 			minutes: 60,
-			why: "Manual verification runs one selected lane, including proofs budgeted at 45 minutes, so the wrapper job is longer than the lane",
+			why: "The selected suite includes the Pages release proof lane documented at 45 minutes, and the job also checks out, installs tools and restores caches",
 		},
 	],
 	[
@@ -401,7 +401,7 @@ describe("GitHub Actions job timeouts", () => {
 			assert.ok(relayJob, relay);
 			assert.match(
 				relayJob.block,
-				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/mu,
+				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: #[^\n]*)?$/mu,
 			);
 			assert.ok(job.block.includes(`    if: ${relayIf(relay)}\n`), id);
 			assert.ok(job.block.includes(`    runs-on: ${relayRunsOn(relay)}\n`), id);

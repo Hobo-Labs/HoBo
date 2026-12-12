@@ -2,7 +2,7 @@
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Rendered, replayOrRun } from "../lib/check-verdict.mts";
+import { replayLane, testDepsVerdict } from "../lib/lane-verdicts.mts";
 import { defaultLintCacheDir } from "../lib/lint-cache.mts";
 
 const args = process.argv.slice(2);
@@ -11,12 +11,9 @@ const rootValue = rootArg >= 0 ? args[rootArg + 1] : undefined;
 const root = rootValue
 	? resolve(rootValue)
 	: join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const rendered = await replayOrRun(
+const rendered = await replayLane(
 	root,
-	"test-deps",
-	["node_modules/typescript/package.json"],
-	[...args, process.env.CI ?? ""],
-	Rendered,
+	testDepsVerdict(args, process.env.CI),
 	async () => {
 		const [{ renderTestWorkspaceDeps }, { moduleFactsCache }] =
 			await Promise.all([

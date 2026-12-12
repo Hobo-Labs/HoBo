@@ -18,8 +18,8 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc -p tsconfig.type-tests.json && tsc --noEmit -p tsconfig.receipt-types.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
+		"typecheck": "tsc -p tsconfig.type-tests.json && tsc --noEmit -p tsconfig.receipt-types.json",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts && tsrs --noEmit -p tsconfig.iac-tests.json && tsrs --noEmit -p tsconfig.receipt-types.json",
 		"test": "vitest run --config ../../../vitest.config.ts",
 		"test:oracles": "node --experimental-strip-types ../../../scripts/ci/check-oracles.mts --package . --source src/budget-signal-admission.ts --config vitest.oracle.config.ts --pool forks --contexts 2",

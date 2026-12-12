@@ -154,7 +154,10 @@ as the same shard argument to import discovery and the test runner. When the
 runner batches scripts shards, it sets `SCRIPTS_SHARD_BATCH` and runs the
 selected list without an additional shard argument. Coverage runs retain the
 caller's cache settings. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
-in the affected scripts lane. The integration release contract also checks changed
+in the affected scripts lane. The lane's job carries `GITHUB_TOKEN`, so a scripts test that asserts which
+authorization a helper sends passes the token explicitly (as
+`relay-deploy-workflow.test.ts` passes `""` to `verifyEnvironmentProtection`)
+instead of letting it default to the environment. The integration release contract also checks changed
 shell syntax and the scoped npm manifest. Docker runs when the release train
 builds the layouts it will publish. Each candidate must pass inspection before
 handoff. `release-oci-live` gives developers the same inspection for a local
