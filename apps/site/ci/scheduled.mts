@@ -11,12 +11,12 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import { loadReleasePagesPathFilters } from "../../../scripts/lib/release-path-filters.mts";
 import {
 	decidePagesDeploy,
 	githubPagesSource,
 	requirePagesDeployedHead,
 } from "../../../scripts/lib/release-pages-stale.mts";
+import { loadReleasePagesPathFilters } from "../../../scripts/lib/release-path-filters.mts";
 
 const root = resolve(import.meta.dirname, "../../..");
 

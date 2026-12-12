@@ -39,15 +39,18 @@ describe("manual scripts verification", () => {
 				assert.equal(planned.includes(suite), event === "workflow_dispatch");
 		}
 		const workflow = readFileSync(".github/workflows/verification.yml", "utf8");
-		assert.match(workflow, /^  workflow_dispatch:/mu);
+		const atIndent = (spaces: number, pattern: string) =>
+			new RegExp(`^${" ".repeat(spaces)}${pattern}`, "mu");
+		assert.match(workflow, atIndent(2, "workflow_dispatch:"));
 		assert.doesNotMatch(
 			workflow,
-			/^  (?:pull_request|merge_group|push|schedule):/mu,
+			atIndent(2, "(?:pull_request|merge_group|push|schedule):"),
 		);
-		assert.match(workflow, /^          - scripts-tests$/mu);
-		assert.match(workflow, /^          - ci-guard$/mu);
-		assert.match(workflow, /^          - ci-runner-image$/mu);
-		assert.match(workflow, /^          - ci-deps-image$/mu);
+		const workflowOption = (suite: string) => atIndent(10, `- ${suite}$`);
+		assert.match(workflow, workflowOption("scripts-tests"));
+		assert.match(workflow, workflowOption("ci-guard"));
+		assert.match(workflow, workflowOption("ci-runner-image"));
+		assert.match(workflow, workflowOption("ci-deps-image"));
 	});
 
 	it("builds imported packages before it runs the script and root harness tests", () => {

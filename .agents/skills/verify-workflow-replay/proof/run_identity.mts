@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	Bool,
 	Concat,
@@ -14,14 +15,14 @@ import {
 
 export default async function proof(): Promise<void> {
 	let expected, solver;
-	const [first, retry] = [String("first"), String("retry")];
+	const [first, retry] = [String("first"), String("retry")] as [SmtTerm, SmtTerm];
 	solver = new Solver();
 	solver.add(eq(Concat("run/", first), Concat("run/", retry)), ne(first, retry));
 	if ((await solver.check()) !== unsat) {
 		throw new Error("equal prefixed string streams must have equal keys");
 	}
 	print("Proved: a shared stream prefix preserves string identity");
-	const [valid, same_key, same_stream] = [Bool("valid"), Bool("same_key"), Bool("same_stream")];
+	const [valid, same_key, same_stream] = [Bool("valid"), Bool("same_key"), Bool("same_stream")] as [SmtTerm, SmtTerm, SmtTerm];
 	for (const omit of [false, true]) {
 		solver = new Solver();
 		solver.add(Implies(valid, eq(same_key, same_stream)));

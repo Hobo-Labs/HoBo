@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -30,7 +31,7 @@ import {
 export default async function proof(): Promise<void> {
 	let metered, prepaid_weight, prob_weight;
 	const MUTATION = (env("POOL_PROOF_MUTATION") ?? "none");
-	async function prove(name, assumptions, conclusion) {
+	async function prove(name: string, assumptions: SmtValue[], conclusion: SmtValue) {
 		const witness = new Solver();
 		witness.add(...assumptions);
 		if ((await witness.check()) !== sat) {
@@ -50,9 +51,9 @@ export default async function proof(): Promise<void> {
 		return true;
 	}
 	const healthy = Bool("healthy");
-	const [free, k, j, t, n, total] = Ints("free k j t n total");
-	const [p_prev, p_k, p_j, p_n, w_k] = Ints("p_prev p_k p_j p_n w_k");
-	function standing(h, idle, share, sample) {
+	const [free, k, j, t, n, total] = Ints("free k j t n total") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	const [p_prev, p_k, p_j, p_n, w_k] = Ints("p_prev p_k p_j p_n w_k") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	function standing(h: SmtValue, idle: SmtValue, share: SmtValue, sample: SmtValue) {
 		let proven;
 		const admitted = And(gt(share, 0), ge(sample, 0), lt(sample, share));
 		proven = Or(eq(h, 3), And(eq(h, 1), gt(idle, 0)));
@@ -67,10 +68,10 @@ export default async function proof(): Promise<void> {
 		}
 		return If(eq(h, 0), If(proven, 2, 0), If(proven, 2, If(And(eq(h, 2), admitted), 1, 0)));
 	}
-	function weight(is_healthy, slots) {
+	function weight(is_healthy: SmtValue, slots: SmtValue) {
 		return If(And(is_healthy, gt(slots, 0)), slots, 0);
 	}
-	function holds(ticket, prefix) {
+	function holds(ticket: SmtValue, prefix: SmtValue) {
 		return (MUTATION === "off-by-one") ? le(ticket, prefix) : lt(ticket, prefix);
 	}
 	const checks = [];
@@ -83,14 +84,14 @@ export default async function proof(): Promise<void> {
 	checks.push(await prove("least holder lies in its interval", [eq(p_k, add(p_prev, w_k)), ge(w_k, 0), least], owner_interval));
 	checks.push(await prove("no earlier pool holds a ticket in pool k's interval", [le(p_j, p_prev), owner_interval], Not(holds(t, p_j))));
 	checks.push(await prove("owner is healthy with a free slot", [eq(p_k, add(p_prev, weight(healthy, free))), ge(p_prev, 0), least], And(healthy, ge(free, 1))));
-	const [h, idle] = Ints("h idle");
-	const [share, sample] = [Real("share"), Real("sample")];
+	const [h, idle] = Ints("h idle") as [SmtTerm, SmtTerm];
+	const [share, sample] = [Real("share"), Real("sample")] as [SmtTerm, SmtTerm];
 	const st = standing(h, idle, share, sample);
 	checks.push(await prove("a down pool is excluded", [eq(h, 0)], eq(st, 0)));
 	checks.push(await prove("a quiet pool with an idle runner is proven", [eq(h, 1), ge(idle, 1)], eq(st, 2)));
 	checks.push(await prove("a sampled-in degraded pool is probational, a sampled-out one excluded", [eq(h, 2), gt(share, 0), le(share, 1), ge(sample, 0), lt(sample, 1)], eq(st, If(lt(sample, share), 1, 0))));
 	checks.push(await prove("a quiet pool with no runner listed has no evidence and is excluded", [eq(h, 1), le(idle, 0), ge(share, 0), le(share, 1), ge(sample, 0), lt(sample, 1)], eq(st, 0)));
-	const [proven_slots, prob_free] = Ints("proven_slots prob_free");
+	const [proven_slots, prob_free] = Ints("proven_slots prob_free") as [SmtTerm, SmtTerm];
 	const tier_proven = gt(proven_slots, 0);
 	prob_weight = If(tier_proven, 0, If(gt(prob_free, 0), prob_free, 0));
 	if (MUTATION === "probational-equal") {
@@ -104,26 +105,26 @@ export default async function proof(): Promise<void> {
 	const raw = ToInt(mul(u, total));
 	const ticket = If(lt(raw, sub(total, 1)), raw, sub(total, 1));
 	checks.push(await prove("a draw buys a ticket inside the total", [ge(u, 0), lt(u, 1), ge(total, 1)], And(ge(ticket, 0), lt(ticket, total))));
-	const [running, cap, slots] = Ints("running cap slots");
+	const [running, cap, slots] = Ints("running cap slots") as [SmtTerm, SmtTerm, SmtTerm];
 	const inv = And(ge(free, 0), ge(running, 0), le(add(free, running), cap));
 	const pick_free = (MUTATION === "no-decrement") ? free : sub(free, 1);
 	checks.push(await prove("capacity: pick", [inv, ge(free, 1)], And(ge(pick_free, 0), ge(add(running, 1), 0), le(add(add(pick_free, running), 1), cap))));
 	checks.push(await prove("capacity: finish", [inv, ge(running, 1)], And(ge(add(free, 1), 0), ge(sub(running, 1), 0), le(sub(add(add(free, 1), running), 1), cap))));
 	checks.push(await prove("capacity: observed change", [inv, ge(slots, 0), le(slots, sub(cap, running))], And(ge(slots, 0), le(add(slots, running), cap))));
-	const [h1, h2] = [Bool("h1"), Bool("h2")];
-	const [f1, f2] = Ints("f1 f2");
+	const [h1, h2] = [Bool("h1"), Bool("h2")] as [SmtTerm, SmtTerm];
+	const [f1, f2] = Ints("f1 f2") as [SmtTerm, SmtTerm];
 	const merged_h = (MUTATION !== "merge-best") ? And(h1, h2) : Or(h1, h2);
 	const merged_f = (MUTATION !== "merge-best") ? If(lt(f1, f2), f1, f2) : If(gt(f1, f2), f1, f2);
 	checks.push(await prove("a merged label is no healthier and no larger than either observation", [], And(Implies(merged_h, And(h1, h2)), le(merged_f, f1), le(merged_f, f2))));
-	const [free_slots, prepaid_free] = Ints("free_slots prepaid_free");
+	const [free_slots, prepaid_free] = Ints("free_slots prepaid_free") as [SmtTerm, SmtTerm];
 	prepaid_weight = If(gt(free_slots, 0), 0, If(gt(prepaid_free, 0), prepaid_free, 0));
 	if (MUTATION === "cross-class") {
 		prepaid_weight = If(gt(prepaid_free, 0), prepaid_free, 0);
 	}
 	checks.push(await prove("no ticket reaches a prepaid pool while a free pool has an admitted slot", [ge(free_slots, 1), ge(prepaid_free, 0)], eq(prepaid_weight, 0)));
-	const [readable, stale_ledger, abandoned_since] = [Bool("readable"), Bool("stale_ledger"), Bool("abandoned_since")];
-	const [timely, slow, abandoned, stuck, refused] = Ints("timely slow abandoned stuck refused");
-	function classify(readable, stale, refused, stuck, abandoned_since, timely, slow, abandoned) {
+	const [readable, stale_ledger, abandoned_since] = [Bool("readable"), Bool("stale_ledger"), Bool("abandoned_since")] as [SmtTerm, SmtTerm, SmtTerm];
+	const [timely, slow, abandoned, stuck, refused] = Ints("timely slow abandoned stuck refused") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	function classify(readable: SmtValue, stale: SmtValue, refused: SmtValue, stuck: SmtValue, abandoned_since: SmtValue, timely: SmtValue, slow: SmtValue, abandoned: SmtValue) {
 		let blocked;
 		const outcomes = add(add(timely, slow), abandoned);
 		const by_ratio = If(eq(outcomes, 0), 1, If(ge(mul(10, timely), mul(9, outcomes)), 3, If(eq(timely, 0), 0, 2)));
@@ -146,16 +147,16 @@ export default async function proof(): Promise<void> {
 	const more_refused = classify(readable, stale_ledger, add(refused, 1), stuck, abandoned_since, timely, slow, abandoned);
 	checks.push(await prove("worse evidence never improves the state (one more slow pickup, stuck job or refusal)", add(counts, [ge(state, 2)]), And(le(more_slow, state), le(more_stuck, state), le(more_refused, state))));
 	checks.push(await prove("no state reaches healthy without a new timely pickup", add(counts, [ne(state, 3)]), And(ne(more_slow, 3), ne(more_stuck, 3), ne(more_refused, 3))));
-	const [ledger_minutes, max_conc, running_m] = [Bool("ledger_minutes"), Int("max_conc"), Int("running_m")];
+	const [ledger_minutes, max_conc, running_m] = [Bool("ledger_minutes"), Int("max_conc"), Int("running_m")] as [SmtTerm, SmtTerm, SmtTerm];
 	metered = If(And(ledger_minutes, gt(sub(max_conc, running_m), 0)), sub(max_conc, running_m), 0);
 	if (MUTATION === "ignore-ledger") {
 		metered = If(gt(sub(max_conc, running_m), 0), sub(max_conc, running_m), 0);
 	}
 	checks.push(await prove("a metered pool has no capacity without included minutes, and never more than maxConcurrency", [ge(max_conc, 1), ge(running_m, 0)], And(Implies(Not(ledger_minutes), eq(metered, 0)), le(metered, max_conc), ge(metered, 0))));
-	const [pickup, cold, run_s, depth, slots_c, idle_c] = Ints("pickup cold run_s depth slots_c idle_c");
+	const [pickup, cold, run_s, depth, slots_c, idle_c] = Ints("pickup cold run_s depth slots_c idle_c") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const rounds = div(depth, If(gt(slots_c, 1), slots_c, 1));
 	const start_s = add(add(pickup, If(gt(idle_c, 0), 0, cold)), mul(rounds, run_s));
-	function estimate(run) {
+	function estimate(run: SmtValue) {
 		if (MUTATION === "ignore-run") {
 			return add(add(pickup, If(gt(idle_c, 0), 0, cold)), mul(rounds, run));
 		}

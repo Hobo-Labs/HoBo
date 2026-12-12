@@ -1,6 +1,6 @@
 import * as z from "zod";
 
-export const fileUploadEnvSchema = z.object({
+export const fileUploadEnvFields = {
   AWS_S3_REGION: z.string({
     error: "AWS_S3_REGION is required for file uploads",
   }),
@@ -13,4 +13,4 @@ export const fileUploadEnvSchema = z.object({
   AWS_S3_FILES_BUCKET: z.string({
     error: "AWS_S3_FILES_BUCKET is required for file uploads",
   }),
-});
+};

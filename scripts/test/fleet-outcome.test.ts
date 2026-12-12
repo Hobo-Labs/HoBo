@@ -182,8 +182,6 @@ describe("fleet:contracts command", () => {
 		const result = spawnSync(
 			process.execPath,
 			[
-				"--import",
-				"tsx",
 				join(repoRoot, "scripts/checks/fleet-contracts.mts"),
 				`--root=${dir}`,
 				"--no-build",
@@ -456,12 +454,7 @@ describe("fleet:outcome command", () => {
 	function cli(...args: string[]) {
 		return spawnSync(
 			process.execPath,
-			[
-				"--import",
-				"tsx",
-				join(repoRoot, "scripts/ops/fleet-outcome.mts"),
-				...args,
-			],
+			[join(repoRoot, "scripts/ops/fleet-outcome.mts"), ...args],
 			{ cwd: repoRoot, encoding: "utf8" },
 		);
 	}

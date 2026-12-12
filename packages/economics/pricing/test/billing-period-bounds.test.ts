@@ -28,42 +28,51 @@ describe("billing-period bounds", () => {
 		["weekly", "2026-01-07T23:59:59Z"],
 		["monthly", "2026-01-31T23:59:59Z"],
 		["yearly", "2026-12-31T23:59:59Z"],
-	] as const)("rates a horizon contained within one %s period", (interval, horizon) => {
-		expect(quoteScenario(scenario(interval, horizon))).toMatchObject({
-			$typeName: "hobo.pricing.QuoteVector",
-			incremental: { billed: { decimal: "4", currency: "USD" } },
-		});
-	});
+	] as const)(
+		"rates a horizon contained within one %s period",
+		(interval, horizon) => {
+			expect(quoteScenario(scenario(interval, horizon))).toMatchObject({
+				$typeName: "hobo.pricing.QuoteVector",
+				incremental: { billed: { decimal: "4", currency: "USD" } },
+			});
+		},
+	);
 
 	it.each([
 		["daily", "2026-01-02T00:00:00.001Z"],
 		["weekly", "2026-01-08T00:00:00.001Z"],
 		["monthly", "2026-02-01T00:00:00.001Z"],
 		["yearly", "2026-06-01T00:00:00.001Z"],
-	] as const)("rejects a horizon crossing into the next %s period", (interval, horizon) => {
-		const input = scenario(interval, horizon);
-		if (interval === "yearly") {
-			const period = input.state?.agreements[0]?.billingPeriod;
-			if (!period) throw new Error("missing billing period fixture");
-			period.anchor = "2025-06-01T00:00:00Z";
-			rehashScenario(input);
-		}
-		expect(quoteScenario(input)).toMatchObject({
-			code: "PRICING_MODEL_UNSUPPORTED",
-		});
-	});
+	] as const)(
+		"rejects a horizon crossing into the next %s period",
+		(interval, horizon) => {
+			const input = scenario(interval, horizon);
+			if (interval === "yearly") {
+				const period = input.state?.agreements[0]?.billingPeriod;
+				if (!period) throw new Error("missing billing period fixture");
+				period.anchor = "2025-06-01T00:00:00Z";
+				rehashScenario(input);
+			}
+			expect(quoteScenario(input)).toMatchObject({
+				code: "PRICING_MODEL_UNSUPPORTED",
+			});
+		},
+	);
 
 	it.each([
 		["monthly", "2025-12-31T00:00:00Z"],
 		["yearly", "2024-02-29T00:00:00Z"],
-	] as const)("rates a month-end or leap-day %s calendar anchor", (interval, anchor) => {
-		const input = scenario(interval, "2026-01-03T00:00:00Z");
-		const period = input.state?.agreements[0]?.billingPeriod;
-		if (!period) throw new Error("missing billing period fixture");
-		period.anchor = anchor;
-		rehashScenario(input);
-		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
-	});
+	] as const)(
+		"rates a month-end or leap-day %s calendar anchor",
+		(interval, anchor) => {
+			const input = scenario(interval, "2026-01-03T00:00:00Z");
+			const period = input.state?.agreements[0]?.billingPeriod;
+			if (!period) throw new Error("missing billing period fixture");
+			period.anchor = anchor;
+			rehashScenario(input);
+			expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
+		},
+	);
 
 	it("rejects a horizon before the billing anchor", () => {
 		const input = scenario("monthly", "2026-01-03T00:00:00Z");
@@ -119,47 +128,45 @@ describe("billing-period bounds", () => {
 		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
 	});
 
-	it.each([
-		"daily",
-		"weekly",
-		"yearly",
-		"unknown",
-	])("rejects %s fixed cadence on a monthly agreement", (cadence) => {
-		const input = makeScenario({
-			charges: [
-				perUnitCharge("runtime", "minute", "1"),
-				fixedCharge("subscription", "10"),
-			],
-			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-		});
-		const fixed = input.catalog?.rateCards[0]?.charges[1];
-		if (fixed?.variant.case !== "fixed")
-			throw new Error("missing fixed charge fixture");
-		fixed.variant.value.cadence = cadence;
-		rehashScenario(input);
-		expect(quoteScenario(input)).toMatchObject({
-			code: "PRICING_MODEL_UNSUPPORTED",
-		});
-	});
+	it.each(["daily", "weekly", "yearly", "unknown"])(
+		"rejects %s fixed cadence on a monthly agreement",
+		(cadence) => {
+			const input = makeScenario({
+				charges: [
+					perUnitCharge("runtime", "minute", "1"),
+					fixedCharge("subscription", "10"),
+				],
+				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+			});
+			const fixed = input.catalog?.rateCards[0]?.charges[1];
+			if (fixed?.variant.case !== "fixed")
+				throw new Error("missing fixed charge fixture");
+			fixed.variant.value.cadence = cadence;
+			rehashScenario(input);
+			expect(quoteScenario(input)).toMatchObject({
+				code: "PRICING_MODEL_UNSUPPORTED",
+			});
+		},
+	);
 
-	it.each([
-		"monthly",
-		"once",
-	])("accepts %s fixed cadence on a monthly agreement", (cadence) => {
-		const input = makeScenario({
-			charges: [
-				perUnitCharge("runtime", "minute", "1"),
-				fixedCharge("subscription", "10"),
-			],
-			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-		});
-		const fixed = input.catalog?.rateCards[0]?.charges[1];
-		if (fixed?.variant.case !== "fixed")
-			throw new Error("missing fixed charge fixture");
-		fixed.variant.value.cadence = cadence;
-		rehashScenario(input);
-		expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
-	});
+	it.each(["monthly", "once"])(
+		"accepts %s fixed cadence on a monthly agreement",
+		(cadence) => {
+			const input = makeScenario({
+				charges: [
+					perUnitCharge("runtime", "minute", "1"),
+					fixedCharge("subscription", "10"),
+				],
+				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+			});
+			const fixed = input.catalog?.rateCards[0]?.charges[1];
+			if (fixed?.variant.case !== "fixed")
+				throw new Error("missing fixed charge fixture");
+			fixed.variant.value.cadence = cadence;
+			rehashScenario(input);
+			expect(quoteScenario(input).$typeName).toBe("hobo.pricing.QuoteVector");
+		},
+	);
 
 	it("ignores an inactive agreement that is not part of the rated workloads", () => {
 		const input = scenario("monthly", "2026-01-03T00:00:00Z");

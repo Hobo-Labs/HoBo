@@ -563,53 +563,55 @@ it("shares startup and fencing across topic, queue and both storage scopes", asy
 	}
 });
 
-it.each([
-	"throws",
-	"fires synchronously",
-	"fires then throws",
-] as const)("fences every selected scope when the shared startup timer %s", async (mode) => {
-	vi.resetModules();
-	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
-	const timer = vi.spyOn(globalThis, "setTimeout");
-	timer.mockImplementationOnce((callback) => {
-		if (mode === "throws") throw new Error("timer unavailable");
-		callback();
-		if (mode === "fires then throws") throw new Error("timer unavailable");
-		return 0 as never;
-	});
-	try {
-		const kvModule = await import("../src/bindle-kv-host.js");
-		const bucketModule = await import("../src/bindle-bucket-host.js");
-		const storageModule = await import("../src/bindle-storage-component.js");
-		const port: AsyncKvPort = {
-			get: async () => ({ status: "ok", value: undefined }),
-			set: async () => ({ status: "ok", value: undefined }),
-			delete: async () => ({ status: "ok", value: undefined }),
-		};
-		const options = { maxInFlight: 2, timeoutMs: 1000, verify: () => true };
-		const kv = kvModule.createBindleKvScope(graph, "sessions", port, options);
-		const bucket = bucketModule.createBindleBucketScope(
-			graph,
-			"assets",
-			port,
-			options,
-		);
-		const instantiate = vi.fn(() => "ready");
-		expect(
-			await storageModule.instantiateBindleStorageAsync(kv.wit, bucket.wit, {
-				component: { ...component, instantiate },
-				verify: () => true,
-			}),
-		).toEqual({ status: "unknown" });
-		expect(instantiate).not.toHaveBeenCalled();
-		expect(await kv.wit.get("x")).toEqual({ tag: "denied", val: "forbidden" });
-		expect(await bucket.wit.read("x")).toEqual({
-			tag: "denied",
-			val: "forbidden",
-		});
-	} finally {
-		timer.mockRestore();
-		vi.unstubAllGlobals();
+it.each(["throws", "fires synchronously", "fires then throws"] as const)(
+	"fences every selected scope when the shared startup timer %s",
+	async (mode) => {
 		vi.resetModules();
-	}
-});
+		vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+		const timer = vi.spyOn(globalThis, "setTimeout");
+		timer.mockImplementationOnce((callback) => {
+			if (mode === "throws") throw new Error("timer unavailable");
+			callback();
+			if (mode === "fires then throws") throw new Error("timer unavailable");
+			return 0 as never;
+		});
+		try {
+			const kvModule = await import("../src/bindle-kv-host.js");
+			const bucketModule = await import("../src/bindle-bucket-host.js");
+			const storageModule = await import("../src/bindle-storage-component.js");
+			const port: AsyncKvPort = {
+				get: async () => ({ status: "ok", value: undefined }),
+				set: async () => ({ status: "ok", value: undefined }),
+				delete: async () => ({ status: "ok", value: undefined }),
+			};
+			const options = { maxInFlight: 2, timeoutMs: 1000, verify: () => true };
+			const kv = kvModule.createBindleKvScope(graph, "sessions", port, options);
+			const bucket = bucketModule.createBindleBucketScope(
+				graph,
+				"assets",
+				port,
+				options,
+			);
+			const instantiate = vi.fn(() => "ready");
+			expect(
+				await storageModule.instantiateBindleStorageAsync(kv.wit, bucket.wit, {
+					component: { ...component, instantiate },
+					verify: () => true,
+				}),
+			).toEqual({ status: "unknown" });
+			expect(instantiate).not.toHaveBeenCalled();
+			expect(await kv.wit.get("x")).toEqual({
+				tag: "denied",
+				val: "forbidden",
+			});
+			expect(await bucket.wit.read("x")).toEqual({
+				tag: "denied",
+				val: "forbidden",
+			});
+		} finally {
+			timer.mockRestore();
+			vi.unstubAllGlobals();
+			vi.resetModules();
+		}
+	},
+);

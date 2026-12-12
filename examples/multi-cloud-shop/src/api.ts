@@ -31,13 +31,7 @@ const catalog = create(ProductListSchema, {
  * `TypeError`.
  */
 type JsonObject = { readonly [key: string]: JsonValue };
-type JsonValue =
-	| string
-	| number
-	| boolean
-	| null
-	| JsonValue[]
-	| JsonObject;
+type JsonValue = string | number | boolean | null | JsonValue[] | JsonObject;
 
 function isJsonObject(value: JsonValue): value is JsonObject {
 	return (

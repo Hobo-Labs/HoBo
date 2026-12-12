@@ -127,18 +127,15 @@ describe("tenancy and readiness", () => {
 		);
 	});
 
-	it.each([
-		"registering",
-		"attesting",
-		"degraded",
-		"draining",
-		"offline",
-	])("rejects a yard whose status is %s", (status) => {
-		// SAFETY: assertion required at this I/O or test boundary.
-		expect(failuresFor(request(), yard({ status: status as never }))).toContain(
-			`status-${status}`,
-		);
-	});
+	it.each(["registering", "attesting", "degraded", "draining", "offline"])(
+		"rejects a yard whose status is %s",
+		(status) => {
+			// SAFETY: assertion required at this I/O or test boundary.
+			expect(
+				failuresFor(request(), yard({ status: status as never })),
+			).toContain(`status-${status}`);
+		},
+	);
 
 	it("reports no compatible yard when everything is unready", () => {
 		const decision = match(request(), [yard({ status: "draining" })]);
@@ -347,21 +344,21 @@ describe("bindle runtimes are soft for an undeclared yard", () => {
 		).toContain("bindle-runtime-missing:wasmtime");
 	});
 
-	it.each([
-		"runtime:wasmtime",
-		"wasmtime",
-	])("accepts the runtime declared as the capability %s", (capability) => {
-		expect(
-			failuresFor(
-				request(),
-				yard({
-					layout: layout({ componentHosts: ["jvm"] }),
-					capabilities: [capability],
-				}),
-				{ bindleRuntimes: ["wasmtime"] },
-			),
-		).toEqual([]);
-	});
+	it.each(["runtime:wasmtime", "wasmtime"])(
+		"accepts the runtime declared as the capability %s",
+		(capability) => {
+			expect(
+				failuresFor(
+					request(),
+					yard({
+						layout: layout({ componentHosts: ["jvm"] }),
+						capabilities: [capability],
+					}),
+					{ bindleRuntimes: ["wasmtime"] },
+				),
+			).toEqual([]);
+		},
+	);
 });
 
 describe("property matching", () => {
@@ -490,16 +487,15 @@ describe("generation", () => {
 });
 
 describe("determinism", () => {
-	it.each([
-		"",
-		"  ",
-		"x".repeat(129),
-	])("rejects malformed objective without echoing it", (objective) => {
-		const decision = match(request(), [yard()], { objective });
-		expect(decision.outcome).toBe("rejected");
-		expect(decision.rationale).toBe("invalid Yard objective");
-		expect(decision.winnerYardId).toBeUndefined();
-	});
+	it.each(["", "  ", "x".repeat(129)])(
+		"rejects malformed objective without echoing it",
+		(objective) => {
+			const decision = match(request(), [yard()], { objective });
+			expect(decision.outcome).toBe("rejected");
+			expect(decision.rationale).toBe("invalid Yard objective");
+			expect(decision.winnerYardId).toBeUndefined();
+		},
+	);
 	it("rejects unsupported objectives instead of silently ranking by specificity", () => {
 		const decision = match(request(), [yard()], { objective: "min-latency" });
 		expect(decision.outcome).toBe("rejected");

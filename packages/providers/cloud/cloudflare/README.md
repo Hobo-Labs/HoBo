@@ -220,7 +220,7 @@ external CORS relay URL, no permanent tokens.
 Temporary Accounts CORS relay from:
 
 ```bash
-pnpm exec tsx scripts/ops/bootstrap-cf-cors-relay.mts
+node --import ./scripts/lib/ts-loader.mts scripts/ops/bootstrap-cf-cors-relay.mts
 # → relayUrl + claimUrl  (open claimUrl to keep past ~60m)
 ```
 

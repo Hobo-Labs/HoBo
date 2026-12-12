@@ -45,30 +45,31 @@ function waitingForStore(): ConnectFlow {
 }
 
 describe("connect page provider verification", () => {
-	it.each(
-		pact.interactions.map((i) => [i.description, i] as const),
-	)("%s", async (_name, interaction) => {
-		const page = await startConnectPage({
-			flow: waitingForStore(),
-			assetsDir: "dist/client",
-		});
-		try {
-			const response = await fetch(
-				`${page.url}${interaction.request.path.replace(/^\//, "")}`,
-				{
-					method: interaction.request.method,
-					...(interaction.request.body !== undefined
-						? {
-								headers: { "content-type": "application/json" },
-								body: JSON.stringify(interaction.request.body),
-							}
-						: undefined),
-				},
-			);
-			expect(response.status).toBe(interaction.response.status);
-			expect(await response.json()).toMatchObject(interaction.response.body);
-		} finally {
-			await page.close();
-		}
-	});
+	it.each(pact.interactions.map((i) => [i.description, i] as const))(
+		"%s",
+		async (_name, interaction) => {
+			const page = await startConnectPage({
+				flow: waitingForStore(),
+				assetsDir: "dist/client",
+			});
+			try {
+				const response = await fetch(
+					`${page.url}${interaction.request.path.replace(/^\//, "")}`,
+					{
+						method: interaction.request.method,
+						...(interaction.request.body !== undefined
+							? {
+									headers: { "content-type": "application/json" },
+									body: JSON.stringify(interaction.request.body),
+								}
+							: undefined),
+					},
+				);
+				expect(response.status).toBe(interaction.response.status);
+				expect(await response.json()).toMatchObject(interaction.response.body);
+			} finally {
+				await page.close();
+			}
+		},
+	);
 });

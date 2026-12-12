@@ -138,7 +138,8 @@ describe("ci-runner mise tool sync", () => {
 			run: (cmd, args) => {
 				calls.push({ cmd, args });
 				if (cmd === "mise" && args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
 				return {
@@ -274,7 +275,8 @@ describe("ci-runner mise tool sync", () => {
 					installCalls.push(args);
 				}
 				if (cmd === "mise" && args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
 				return { ok: true, out: "" };
@@ -325,7 +327,8 @@ describe("ci-runner mise tool sync", () => {
 					};
 				}
 				if (cmd === "mise" && args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					whichCalls.push(tool);
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
@@ -375,7 +378,8 @@ describe("ci-runner mise tool sync", () => {
 			run: (_cmd, args) => {
 				calls.push(args);
 				if (args.includes("which")) {
-					const tool = args.at(-1)!;
+					const tool = args.at(-1);
+					if (tool === undefined) throw new Error("mise which needs a tool");
 					return { ok: true, out: miseWhichExecutable(tool) };
 				}
 				return { ok: true, out: "" };
@@ -607,7 +611,9 @@ describe("ci-runner image contract (repo manifests)", () => {
 		);
 		expect(resolveCalls.map((call) => call.args[3])).toEqual(tools);
 		for (const call of resolveCalls) {
-			expect(call.args).toEqual(["--cd", root, "which", call.args[3]!]);
+			const tool = call.args[3];
+			expect(tool).toBeDefined();
+			expect(call.args).toEqual(["--cd", root, "which", tool]);
 		}
 		expect(
 			calls.filter((call) => call.cmd === "mise" && call.args[0] === "exec"),
@@ -797,7 +803,7 @@ describe("ci-runner image contract (host smoke)", () => {
 		).toBeGreaterThan(install);
 	});
 
-	it("preflight composite action does not depend on tsx", () => {
+	it("preflight composite action runs scripts on bare node", () => {
 		const action = readFileSync(
 			join(root, ".github/actions/ci-runner-preflight/action.yml"),
 			"utf8",
@@ -811,10 +817,29 @@ describe("ci-runner image contract (host smoke)", () => {
 		expect(action).toContain(
 			"node --experimental-strip-types scripts/ci/memory-env.mts",
 		);
-		expect(action).not.toContain("tsx");
+		expect(action).not.toContain("--import");
 	});
 
-	it("preflight runs with Node native TS only (no node_modules / tsx)", () => {
+	it("installs pinned sjq on every runner before the image contract check", () => {
+		const action = readFileSync(
+			join(root, ".github/actions/ci-runner-preflight/action.yml"),
+			"utf8",
+		);
+		const sjq = action.indexOf("Pinned sjq when the runner image lacks it");
+		const contract = action.indexOf(
+			"node --no-warnings scripts/ci/runner-preflight.mts",
+		);
+		expect(sjq).toBeGreaterThan(-1);
+		expect(contract).toBeGreaterThan(sjq);
+		const step = action.slice(sjq, action.indexOf("\n    - ", sjq + 1));
+		expect(step).toContain("install-pinned-sjq.sh");
+		expect(step).toContain('echo "$dest" >> "$GITHUB_PATH"');
+		expect(step).not.toMatch(/\bif:/u);
+		expect(action).not.toContain("Pinned sjq for a GitHub-hosted machine");
+		expect(action).not.toMatch(/if: runner\.environment == 'github-hosted'/u);
+	});
+
+	it("preflight runs with Node native TS only (no node_modules)", () => {
 		const result = spawnSync(process.execPath, CI_RUNNER_PREFLIGHT_NODE_ARGS, {
 			cwd: root,
 			env: {
@@ -837,11 +862,10 @@ describe("ci-runner image contract (host smoke)", () => {
 			encoding: "utf8",
 		});
 		const combined = `${result.stdout}\n${result.stderr}`;
-		expect(combined).not.toMatch(/ERR_MODULE_NOT_FOUND.*['"]tsx['"]/);
-		expect(combined).not.toContain("--import tsx");
+		expect(combined).not.toContain("ERR_MODULE_NOT_FOUND");
 	});
 
-	it("image version script runs without tsx", () => {
+	it("image version script runs on bare node", () => {
 		const result = spawnSync(
 			process.execPath,
 			["--no-warnings", "scripts/ci/runner-image-version.mts"],
@@ -858,7 +882,7 @@ describe("ci-runner image contract (host smoke)", () => {
 		);
 		expect(result.status).toBe(0);
 		expect(result.stdout.trim()).toMatch(/^v[0-9a-f]{12}$/);
-		expect(`${result.stdout}${result.stderr}`).not.toContain("tsx");
+		expect(result.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
 	});
 });
 

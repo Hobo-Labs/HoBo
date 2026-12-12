@@ -233,16 +233,14 @@ describe("the poll budget", () => {
 		expect(() => gcpResolverRegistry(options())).not.toThrow();
 	});
 
-	it.each([
-		-1,
-		101,
-		1.5,
-		Number.NaN,
-	])("refuses an operationPoll.attempts of %s", (attempts) => {
-		expect(() =>
-			gcpResolverRegistry(options({ operationPoll: { attempts } })),
-		).toThrow(/bounded operationPoll/u);
-	});
+	it.each([-1, 101, 1.5, Number.NaN])(
+		"refuses an operationPoll.attempts of %s",
+		(attempts) => {
+			expect(() =>
+				gcpResolverRegistry(options({ operationPoll: { attempts } })),
+			).toThrow(/bounded operationPoll/u);
+		},
+	);
 
 	it("accepts zero attempts, meaning do not poll at all", () => {
 		// A caller that wants to fire and check later is making a legitimate

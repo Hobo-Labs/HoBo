@@ -84,24 +84,21 @@ describe("scheduler component host", () => {
 		});
 		expect(cron).toHaveBeenCalledWith(id, { expression: "*/5 * * * *" });
 	});
-	it.each([
-		"",
-		"* * * *",
-		"*\n* * * *",
-		"*  * * * *",
-		"1".repeat(129),
-	])("denies malformed or unbounded cron expressions before dispatch", async (expr) => {
-		const cron = vi.fn(async () => ({
-			tag: "denied" as const,
-			val: "unsupported" as const,
-		}));
-		const host = createSchedulerWitHost({ ...accepted(), cron }, options);
-		expect(await host.cron({ scheduleId: id, expr })).toEqual({
-			tag: "denied",
-			val: "invalid-argument",
-		});
-		expect(cron).not.toHaveBeenCalled();
-	});
+	it.each(["", "* * * *", "*\n* * * *", "*  * * * *", "1".repeat(129)])(
+		"denies malformed or unbounded cron expressions before dispatch",
+		async (expr) => {
+			const cron = vi.fn(async () => ({
+				tag: "denied" as const,
+				val: "unsupported" as const,
+			}));
+			const host = createSchedulerWitHost({ ...accepted(), cron }, options);
+			expect(await host.cron({ scheduleId: id, expr })).toEqual({
+				tag: "denied",
+				val: "invalid-argument",
+			});
+			expect(cron).not.toHaveBeenCalled();
+		},
+	);
 	it("does not disclose a different cron schedule as success", async () => {
 		const host = createSchedulerWitHost(
 			{

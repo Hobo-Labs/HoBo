@@ -74,16 +74,14 @@ describe("parseInterfacePin", () => {
 		expect(Object.isFrozen(parseInterfacePin(PIN))).toBe(true);
 	});
 
-	it.each([
-		"stable",
-		"preview",
-		"experimental",
-		"deprecated",
-	])("accepts the stability tier %s", (tier) => {
-		expect(
-			parseInterfacePin(`wasi:http/incoming-handler@0.2.0@${tier}`).stability,
-		).toBe(tier);
-	});
+	it.each(["stable", "preview", "experimental", "deprecated"])(
+		"accepts the stability tier %s",
+		(tier) => {
+			expect(
+				parseInterfacePin(`wasi:http/incoming-handler@0.2.0@${tier}`).stability,
+			).toBe(tier);
+		},
+	);
 
 	it.each(["", null, undefined, 7])("rejects the non-string pin %s", (raw) => {
 		expect(() => parseInterfacePin(raw as string)).toThrow(
@@ -112,16 +110,14 @@ describe("parseInterfacePin", () => {
 		).toThrow(/wit\.pin\.invalid/u);
 	});
 
-	it.each([
-		"0.2",
-		"0.2.0.1",
-		"v0.2.0",
-		"latest",
-	])("rejects the inexact version %s", (version) => {
-		expect(() =>
-			parseInterfacePin(`wasi:http/incoming-handler@${version}@stable`),
-		).toThrow(/wit\.pin\.invalid/u);
-	});
+	it.each(["0.2", "0.2.0.1", "v0.2.0", "latest"])(
+		"rejects the inexact version %s",
+		(version) => {
+			expect(() =>
+				parseInterfacePin(`wasi:http/incoming-handler@${version}@stable`),
+			).toThrow(/wit\.pin\.invalid/u);
+		},
+	);
 
 	it("rejects a pin with no namespace", () => {
 		expect(() =>
@@ -135,14 +131,14 @@ describe("parseInterfacePin", () => {
 		);
 	});
 
-	it.each([
-		"WASI:http/h@0.2.0@stable",
-		"wasi:HTTP/h@0.2.0@stable",
-	])("rejects the uppercase pin %s", (raw) => {
-		// One canonical spelling, so two lockfiles cannot pin the same
-		// interface under two names.
-		expect(() => parseInterfacePin(raw)).toThrow(/wit\.pin\.invalid/u);
-	});
+	it.each(["WASI:http/h@0.2.0@stable", "wasi:HTTP/h@0.2.0@stable"])(
+		"rejects the uppercase pin %s",
+		(raw) => {
+			// One canonical spelling, so two lockfiles cannot pin the same
+			// interface under two names.
+			expect(() => parseInterfacePin(raw)).toThrow(/wit\.pin\.invalid/u);
+		},
+	);
 
 	it("names the offending pin in the error", () => {
 		expect(() => parseInterfacePin("nonsense")).toThrow(/nonsense/u);

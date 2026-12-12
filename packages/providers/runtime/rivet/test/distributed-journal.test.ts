@@ -267,37 +267,44 @@ describe("Rivet journal client boundary", () => {
 				throw new Error("unreadable");
 			},
 		},
-	])("reports an ambiguous grant when a receipt is malformed", async (receipt) => {
-		const namespace = {
-			getOrCreate: () => ({
-				// SAFETY: malformed receipts exercise the external Rivet boundary.
-				acquire: async () => receipt as never,
-				check: async () => ({ status: "valid" as const }),
-				release: async () => ({ status: "released" as const }),
-				append: async () => ({
-					status: "appended" as const,
-					revision: 1,
-					duplicate: false,
+	])(
+		"reports an ambiguous grant when a receipt is malformed",
+		async (receipt) => {
+			const namespace = {
+				getOrCreate: () => ({
+					// SAFETY: malformed receipts exercise the external Rivet boundary.
+					acquire: async () => receipt as never,
+					check: async () => ({ status: "valid" as const }),
+					release: async () => ({ status: "released" as const }),
+					append: async () => ({
+						status: "appended" as const,
+						revision: 1,
+						duplicate: false,
+					}),
+					read: async () => ({
+						status: "ok" as const,
+						revision: 0,
+						events: [],
+					}),
 				}),
-				read: async () => ({ status: "ok" as const, revision: 0, events: [] }),
-			}),
-		};
-		const journal = createRivetDistributedJournal(namespace, {
-			tenantId: "tenant",
-			campId: "camp",
-			issueCapability: testCapability,
-		});
-		await expect(
-			journal.acquireWithRequest("orders", {
-				holderId: "writer",
+			};
+			const journal = createRivetDistributedJournal(namespace, {
+				tenantId: "tenant",
+				campId: "camp",
+				issueCapability: testCapability,
+			});
+			await expect(
+				journal.acquireWithRequest("orders", {
+					holderId: "writer",
+					requestId: "request",
+				}),
+			).rejects.toMatchObject({
+				code: "OUTCOME_UNKNOWN",
+				requiresReconciliation: true,
 				requestId: "request",
-			}),
-		).rejects.toMatchObject({
-			code: "OUTCOME_UNKNOWN",
-			requiresReconciliation: true,
-			requestId: "request",
-		});
-	});
+			});
+		},
+	);
 
 	it("returns an independent copy of a verified journal read", async () => {
 		const source = {

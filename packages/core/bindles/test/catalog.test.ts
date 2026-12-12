@@ -74,7 +74,7 @@ const expectedCatalog = [
 	{
 		factory: "websocket",
 		portRef: ["wasi:websocket", "hobo:websocket"],
-		verbs: ["accept", "connect", "send", "broadcast", "subscribe"],
+		verbs: ["accept", "connect", "send", "broadcast", "subscribe", "close"],
 	},
 	{ factory: "job", portRef: ["hobo:job"], verbs: ["submit"] },
 	{ factory: "web", portRef: ["wasi:http"], verbs: [] },

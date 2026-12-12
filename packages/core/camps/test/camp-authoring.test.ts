@@ -52,22 +52,19 @@ describe("a Camp may not select a provider", () => {
 		).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
 	});
 
-	it.each([
-		"provider",
-		"providerId",
-		"resolverId",
-		"PROVIDER",
-		"ProviderId",
-	])("refuses the label %s in any case", (key) => {
-		expect(
-			codeOf(() =>
-				camp("prod", {
-					envType: "production",
-					labels: { [key]: "aws" },
-				} as never),
-			),
-		).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
-	});
+	it.each(["provider", "providerId", "resolverId", "PROVIDER", "ProviderId"])(
+		"refuses the label %s in any case",
+		(key) => {
+			expect(
+				codeOf(() =>
+					camp("prod", {
+						envType: "production",
+						labels: { [key]: "aws" },
+					} as never),
+				),
+			).toBe(CAMP_PROVIDER_SELECTION_FORBIDDEN);
+		},
+	);
 
 	it("allows an unrelated label", () => {
 		expect(
@@ -79,17 +76,14 @@ describe("a Camp may not select a provider", () => {
 });
 
 describe("tier is never inferred", () => {
-	it.each([
-		"edge",
-		"app",
-		"data",
-		"untrusted",
-		"ops",
-	])("accepts the named tier %s", (tier) => {
-		expect(camp("prod", { envType: "production", tier } as never).tier).toBe(
-			tier,
-		);
-	});
+	it.each(["edge", "app", "data", "untrusted", "ops"])(
+		"accepts the named tier %s",
+		(tier) => {
+			expect(camp("prod", { envType: "production", tier } as never).tier).toBe(
+				tier,
+			);
+		},
+	);
 
 	it("does not infer a tier from the Camp's name", () => {
 		expect(

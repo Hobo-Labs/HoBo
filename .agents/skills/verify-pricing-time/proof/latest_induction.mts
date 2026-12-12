@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	env,
 	eq,
@@ -16,8 +17,8 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [ta, tb] = [Int("time_a"), Int("time_b")];
-	const [a, b] = [Real("value_a"), Real("value_b")];
+	const [ta, tb] = [Int("time_a"), Int("time_b")] as [SmtTerm, SmtTerm];
+	const [a, b] = [Real("value_a"), Real("value_b")] as [SmtTerm, SmtTerm];
 	const mutated = env("PRICING_LATEST_PROOF_MUTATION") === "allow-conflict";
 	const assumptions = mutated ? [] : [Or(ne(ta, tb), eq(a, b))];
 	const first_ab = If(ge(ta, tb), a, b);

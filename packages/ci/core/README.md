@@ -835,7 +835,7 @@ If CI runs stay **`queued`** with no runner name, see **[RUNNER-QUEUE.md](./RUNN
 Probe the production relay (default `https://hobo-ci.vercel.app`):
 
 ```sh
-node --import tsx scripts/ci/verify-relay-dispatch.mts
+node scripts/ci/verify-relay-dispatch.mts
 ```
 
 Manual runner acceptance: [`.github/workflows/hobo-ci-acceptance.yml`](../../../.github/workflows/hobo-ci-acceptance.yml) (optional `dagger_acceptance` input).

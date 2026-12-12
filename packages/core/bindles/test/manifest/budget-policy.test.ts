@@ -86,15 +86,14 @@ describe("canonical manifest shared BudgetPolicy", () => {
 			ManifestParseError,
 		);
 	});
-	it.each([
-		null,
-		[],
-		"skip-budget",
-	])("rejects a non-object shared policy %j", (budgetPolicy) => {
-		expect(() =>
-			parseManifest({ ...manifest(policy()), policy: { budgetPolicy } }),
-		).toThrow(ManifestParseError);
-	});
+	it.each([null, [], "skip-budget"])(
+		"rejects a non-object shared policy %j",
+		(budgetPolicy) => {
+			expect(() =>
+				parseManifest({ ...manifest(policy()), policy: { budgetPolicy } }),
+			).toThrow(ManifestParseError);
+		},
+	);
 
 	it("rejects shared control in a per-resource location rather than assigning ambiguous scope", () => {
 		const raw = manifest(policy());

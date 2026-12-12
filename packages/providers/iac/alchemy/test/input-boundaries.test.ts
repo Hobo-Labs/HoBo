@@ -397,52 +397,51 @@ describe("Alchemy target input boundary", () => {
 		}
 	});
 
-	it.each([
-		"assess",
-		"admit",
-		"uncertain",
-	] as const)("rejects a proxied or accessor-backed %s callback before traps", (key) => {
-		for (const mode of ["container", "callback", "accessor"] as const) {
-			let traps = 0;
-			const options = providerOptions();
-			const financial = { ...options.financial };
-			if (mode === "callback")
-				Object.defineProperty(financial, key, {
-					enumerable: true,
-					value: new Proxy(() => true, {
-						apply() {
+	it.each(["assess", "admit", "uncertain"] as const)(
+		"rejects a proxied or accessor-backed %s callback before traps",
+		(key) => {
+			for (const mode of ["container", "callback", "accessor"] as const) {
+				let traps = 0;
+				const options = providerOptions();
+				const financial = { ...options.financial };
+				if (mode === "callback")
+					Object.defineProperty(financial, key, {
+						enumerable: true,
+						value: new Proxy(() => true, {
+							apply() {
+								traps++;
+								throw new Error("trap");
+							},
+						}),
+					});
+				if (mode === "accessor")
+					Object.defineProperty(financial, key, {
+						enumerable: true,
+						get() {
 							traps++;
 							throw new Error("trap");
 						},
-					}),
-				});
-			if (mode === "accessor")
-				Object.defineProperty(financial, key, {
-					enumerable: true,
-					get() {
-						traps++;
-						throw new Error("trap");
-					},
-				});
-			const candidate =
-				mode === "container"
-					? new Proxy(financial, {
-							get() {
-								traps++;
-								throw new Error("trap");
-							},
-							getOwnPropertyDescriptor() {
-								traps++;
-								throw new Error("trap");
-							},
-						})
-					: financial;
-			expect(() =>
-				createAlchemyIacProvider({ ...options, financial: candidate }),
-			).toThrow("FINANCIAL_AUTHORITY_UNAVAILABLE");
-			expect(traps).toBe(0);
-		}
-	});
+					});
+				const candidate =
+					mode === "container"
+						? new Proxy(financial, {
+								get() {
+									traps++;
+									throw new Error("trap");
+								},
+								getOwnPropertyDescriptor() {
+									traps++;
+									throw new Error("trap");
+								},
+							})
+						: financial;
+				expect(() =>
+					createAlchemyIacProvider({ ...options, financial: candidate }),
+				).toThrow("FINANCIAL_AUTHORITY_UNAVAILABLE");
+				expect(traps).toBe(0);
+			}
+		},
+	);
 
 	it("copies complete raw and generated data without retaining mutable callers", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-iac-input-"));

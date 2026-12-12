@@ -633,8 +633,7 @@ export function verifyAttestation(input: {
 	);
 	const scripts = results.get("scripts-tests");
 	if (
-		!scripts ||
-		scripts.executionMode !== "each-step-v1" ||
+		scripts?.executionMode !== "each-step-v1" ||
 		(event === "merge_group" && statement.testedCommit !== input.head) ||
 		(scripts.eventChecks?.[event] ?? 0) < 4 ||
 		scripts.commands <

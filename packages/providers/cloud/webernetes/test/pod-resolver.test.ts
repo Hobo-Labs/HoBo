@@ -382,18 +382,18 @@ describe("Webernetes pod resolver (local station host)", () => {
 });
 
 describe("Webernetes station-host PACT messages satisfy the CUE wire contract", () => {
-	it.each([
-		"describe a running station",
-		"describe a released station",
-	])("%s is a #WebernetesStationRecord", (description) => {
-		expect(() =>
-			cueVet(
-				"pod_resolver.cue",
-				"#WebernetesStationRecord",
-				JSON.stringify(pactBody(description)),
-			),
-		).not.toThrow();
-	});
+	it.each(["describe a running station", "describe a released station"])(
+		"%s is a #WebernetesStationRecord",
+		(description) => {
+			expect(() =>
+				cueVet(
+					"pod_resolver.cue",
+					"#WebernetesStationRecord",
+					JSON.stringify(pactBody(description)),
+				),
+			).not.toThrow();
+		},
+	);
 	it("CUE rejects a running record without a station URL", () => {
 		expect(() =>
 			cueVet(

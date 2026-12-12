@@ -2070,7 +2070,7 @@ route table.
 - [`schema/read-api.openapi.json`](schema/read-api.openapi.json) is the
   OpenAPI 3.1 description, generated from the route table: protobuf records
   from their descriptors, reports from the zod schemas the client parses
-  with. `node --import tsx scripts/read-api-openapi.ts` writes it and
+  with. `node --import ../../../../scripts/lib/ts-loader.mts scripts/read-api-openapi.ts` writes it and
   `--check` fails when it is stale; `test/read-api.test.ts` calls every path
   and checks each answer against the file.
 - [`contracts/read-api.pact.json`](contracts/read-api.pact.json) holds one

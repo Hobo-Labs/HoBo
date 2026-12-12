@@ -1,3 +1,4 @@
+import type { Value as SmtValue, CheckResult as SmtCheckResult, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	div,
@@ -15,7 +16,7 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	async function check(name, assumptions, expected) {
+	async function check(name: string, assumptions: SmtValue[], expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions);
 		const actual = await solver.check();
@@ -24,7 +25,7 @@ export default async function proof(): Promise<void> {
 		}
 		print(`${(expected === unsat) ? "Proved" : "Expected counterexample"}: ${name}`);
 	}
-	const [seconds, fraction] = Ints("seconds fraction");
+	const [seconds, fraction] = Ints("seconds fraction") as [SmtTerm, SmtTerm];
 	const limit = 8640000000000;
 	const max_safe = 9007199254740991;
 	await check("accepted numeric seconds convert to an exactly representable integer millisecond", [ge(seconds, 0), le(seconds, limit), gt(mul(seconds, 1000), max_safe)], unsat);

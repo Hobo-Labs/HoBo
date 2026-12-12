@@ -4,6 +4,10 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 it("denies rejected native Promise trust results without an unhandled rejection", () => {
 	const code = `
 import { captureIacUnpricedScopeTrust, captureIacPricedSettlementTrust } from './packages/economics/broker/src/budget-authority.ts';
@@ -20,7 +24,7 @@ process.stdout.write('handled');
 		[
 			"--unhandled-rejections=strict",
 			"--import",
-			"tsx",
+			TYPESCRIPT_LOADER,
 			"--input-type=module",
 			"-e",
 			code,
@@ -187,71 +191,74 @@ it("refuses uninspectable thenables and exotic promises without invoking their h
 	expect(traps).toBe(0);
 });
 
-it.each([
-	"species",
-	"constructor",
-] as const)("rejects a modified Promise %s without inherited descriptor accessors", async (mode) => {
-	const { captureIacUnpricedScopeTrust } = await import(
-		"../src/budget-authority.js"
-	);
-	const species = Object.getOwnPropertyDescriptor(Promise, Symbol.species);
-	const constructorField = Object.getOwnPropertyDescriptor(
-		Promise.prototype,
-		"constructor",
-	);
-	const originalGet = Object.getOwnPropertyDescriptor(Object.prototype, "get");
-	const originalValue = Object.getOwnPropertyDescriptor(
-		Object.prototype,
-		"value",
-	);
-	if (!species || !constructorField)
-		throw new Error("missing native Promise descriptors");
-	let traps = 0;
-	const promise = Promise.resolve(true);
-	const trust = captureIacUnpricedScopeTrust({
-		verify: () => promise,
-		isCurrent: () => false,
-		settlement: () => false,
-	} as never);
-	try {
-		if (mode === "species")
-			Object.defineProperty(Promise, Symbol.species, {
-				value: Promise,
+it.each(["species", "constructor"] as const)(
+	"rejects a modified Promise %s without inherited descriptor accessors",
+	async (mode) => {
+		const { captureIacUnpricedScopeTrust } = await import(
+			"../src/budget-authority.js"
+		);
+		const species = Object.getOwnPropertyDescriptor(Promise, Symbol.species);
+		const constructorField = Object.getOwnPropertyDescriptor(
+			Promise.prototype,
+			"constructor",
+		);
+		const originalGet = Object.getOwnPropertyDescriptor(
+			Object.prototype,
+			"get",
+		);
+		const originalValue = Object.getOwnPropertyDescriptor(
+			Object.prototype,
+			"value",
+		);
+		if (!species || !constructorField)
+			throw new Error("missing native Promise descriptors");
+		let traps = 0;
+		const promise = Promise.resolve(true);
+		const trust = captureIacUnpricedScopeTrust({
+			verify: () => promise,
+			isCurrent: () => false,
+			settlement: () => false,
+		} as never);
+		try {
+			if (mode === "species")
+				Object.defineProperty(Promise, Symbol.species, {
+					value: Promise,
+					configurable: true,
+				});
+			else
+				Object.defineProperty(Promise.prototype, "constructor", {
+					get() {
+						traps++;
+						throw new Error("constructor trap");
+					},
+					configurable: true,
+				});
+			Object.defineProperty(Object.prototype, "get", {
 				configurable: true,
-			});
-		else
-			Object.defineProperty(Promise.prototype, "constructor", {
 				get() {
 					traps++;
-					throw new Error("constructor trap");
+					throw new Error("descriptor get trap");
 				},
-				configurable: true,
 			});
-		Object.defineProperty(Object.prototype, "get", {
-			configurable: true,
-			get() {
-				traps++;
-				throw new Error("descriptor get trap");
-			},
-		});
-		Object.defineProperty(Object.prototype, "value", {
-			configurable: true,
-			get() {
-				traps++;
-				throw new Error("descriptor value trap");
-			},
-		});
-		const result = trust?.verify({} as never);
-		if (result !== false) throw new Error("nonboolean trust result accepted");
-	} finally {
-		Reflect.deleteProperty(Object.prototype, "get");
-		Reflect.deleteProperty(Object.prototype, "value");
-		if (originalGet)
-			Object.defineProperty(Object.prototype, "get", originalGet);
-		if (originalValue)
-			Object.defineProperty(Object.prototype, "value", originalValue);
-		Object.defineProperty(Promise, Symbol.species, species);
-		Object.defineProperty(Promise.prototype, "constructor", constructorField);
-	}
-	expect(traps).toBe(0);
-});
+			Object.defineProperty(Object.prototype, "value", {
+				configurable: true,
+				get() {
+					traps++;
+					throw new Error("descriptor value trap");
+				},
+			});
+			const result = trust?.verify({} as never);
+			if (result !== false) throw new Error("nonboolean trust result accepted");
+		} finally {
+			Reflect.deleteProperty(Object.prototype, "get");
+			Reflect.deleteProperty(Object.prototype, "value");
+			if (originalGet)
+				Object.defineProperty(Object.prototype, "get", originalGet);
+			if (originalValue)
+				Object.defineProperty(Object.prototype, "value", originalValue);
+			Object.defineProperty(Promise, Symbol.species, species);
+			Object.defineProperty(Promise.prototype, "constructor", constructorField);
+		}
+		expect(traps).toBe(0);
+	},
+);

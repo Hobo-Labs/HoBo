@@ -25,13 +25,12 @@ export type OpenSaasTemporaryShipResult = {
 	readonly serverMocked: boolean;
 };
 
-function sameOriginCfTempBase(pageUrl?: string | URL, basePath = "/HoBo/"): string {
+function sameOriginCfTempBase(
+	pageUrl?: string | URL,
+	basePath = "/HoBo/",
+): string {
 	const href = currentLocationHref();
-	const page = pageUrl
-		? asPageUrl(pageUrl)
-		: href
-			? new URL(href)
-			: null;
+	const page = pageUrl ? asPageUrl(pageUrl) : href ? new URL(href) : null;
 	if (!page) {
 		throw new Error(
 			"OpenSaaS Cloudflare Temporary Accounts ship needs a page URL (astro dev).",
@@ -79,7 +78,10 @@ export async function shipOpenSaasViaTemporaryAccounts(input: {
 				`OpenSaaS Temporary Accounts HTTP ${response.status}`,
 		);
 	}
-	if (!isJsonString(body.clientUrl) || !body.clientUrl.includes(".workers.dev")) {
+	if (
+		!isJsonString(body.clientUrl) ||
+		!body.clientUrl.includes(".workers.dev")
+	) {
 		throw new Error(
 			`OpenSaaS ship returned non-workers.dev clientUrl (${isJsonString(body.clientUrl) ? body.clientUrl : ""})`,
 		);
@@ -89,9 +91,14 @@ export async function shipOpenSaasViaTemporaryAccounts(input: {
 		!isJsonString(body.serverUrl) ||
 		!isJsonString(body.expiresAt)
 	) {
-		throw new Error("OpenSaaS Temporary Accounts response missing claimUrl/serverUrl");
+		throw new Error(
+			"OpenSaaS Temporary Accounts response missing claimUrl/serverUrl",
+		);
 	}
-	if (body.databaseMode !== "neon-claimable" || !isJsonString(body.databaseClaimUrl)) {
+	if (
+		body.databaseMode !== "neon-claimable" ||
+		!isJsonString(body.databaseClaimUrl)
+	) {
 		throw new Error(
 			"OpenSaaS Temporary Accounts response missing Neon claimable db fields",
 		);

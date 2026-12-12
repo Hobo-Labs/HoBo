@@ -87,10 +87,11 @@ function* sourceFiles(directory: string): Generator<string> {
 	}
 }
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+const escapeRegExp = (text: string) =>
+	text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 const NAME = `(?:${[
-	...ROUTING_NAMES.map((name) => `${escape(name)}(?![A-Z0-9_])`),
-	...ROUTING_NAME_PREFIXES.map((prefix) => `${escape(prefix)}[A-Z0-9_]+`),
+	...ROUTING_NAMES.map((name) => `${escapeRegExp(name)}(?![A-Z0-9_])`),
+	...ROUTING_NAME_PREFIXES.map((prefix) => `${escapeRegExp(prefix)}[A-Z0-9_]+`),
 ].join("|")})`;
 
 export function routingReads(

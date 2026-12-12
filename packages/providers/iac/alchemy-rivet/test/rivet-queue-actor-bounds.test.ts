@@ -39,37 +39,37 @@ function fixture() {
 }
 
 describe("bounded queue actor authority", () => {
-	it.each([
-		"outer",
-		"decision",
-	] as const)("does not start authorization when the %s timer fires immediately", async (stage) => {
-		const f = fixture();
-		let calls = 0;
-		const original = globalThis.setTimeout;
-		const timer = vi.spyOn(globalThis, "setTimeout");
-		if (stage === "decision") timer.mockImplementationOnce(original);
-		timer.mockImplementationOnce((callback) => {
-			callback();
-			return 0 as never;
-		});
-		const binding = createRivetQueueActor({
-			actorName: "jobs",
-			now: () => 1000,
-			authorize: () => {
-				calls++;
-				return true;
-			},
-		});
-		let result: Response;
-		try {
-			result = await binding.handle(f.context, f.request());
-		} finally {
-			timer.mockRestore();
-		}
-		expect(result.status).toBe(503);
-		expect(calls).toBe(0);
-		expect(f.queries()).toBe(0);
-	});
+	it.each(["outer", "decision"] as const)(
+		"does not start authorization when the %s timer fires immediately",
+		async (stage) => {
+			const f = fixture();
+			let calls = 0;
+			const original = globalThis.setTimeout;
+			const timer = vi.spyOn(globalThis, "setTimeout");
+			if (stage === "decision") timer.mockImplementationOnce(original);
+			timer.mockImplementationOnce((callback) => {
+				callback();
+				return 0 as never;
+			});
+			const binding = createRivetQueueActor({
+				actorName: "jobs",
+				now: () => 1000,
+				authorize: () => {
+					calls++;
+					return true;
+				},
+			});
+			let result: Response;
+			try {
+				result = await binding.handle(f.context, f.request());
+			} finally {
+				timer.mockRestore();
+			}
+			expect(result.status).toBe(503);
+			expect(calls).toBe(0);
+			expect(f.queries()).toBe(0);
+		},
+	);
 
 	it("cancels an unread stream without starting ingress when its timer fires immediately", async () => {
 		let cancellations = 0;
@@ -864,25 +864,25 @@ describe("bounded queue actor authority", () => {
 		expect(queries).toBe(0);
 	});
 
-	it.each([
-		true,
-		false,
-	])("checks monotonic elapsed time after a blocking policy result %s", async (decision) => {
-		const advanceClock = installBlockedMonotonicClock();
-		const { createRivetQueueActor } = await import(
-			"../src/rivet-queue-runtime.js"
-		);
-		const f = fixture();
-		const binding = createRivetQueueActor({
-			actorName: "jobs",
-			now: () => 1000,
-			authorize() {
-				advanceClock(10_050);
-				return decision;
-			},
-		});
-		expect((await binding.handle(f.context, f.request())).status).toBe(503);
-		expect(f.commits()).toBe(0);
-		expect(f.queries()).toBe(0);
-	});
+	it.each([true, false])(
+		"checks monotonic elapsed time after a blocking policy result %s",
+		async (decision) => {
+			const advanceClock = installBlockedMonotonicClock();
+			const { createRivetQueueActor } = await import(
+				"../src/rivet-queue-runtime.js"
+			);
+			const f = fixture();
+			const binding = createRivetQueueActor({
+				actorName: "jobs",
+				now: () => 1000,
+				authorize() {
+					advanceClock(10_050);
+					return decision;
+				},
+			});
+			expect((await binding.handle(f.context, f.request())).status).toBe(503);
+			expect(f.commits()).toBe(0);
+			expect(f.queries()).toBe(0);
+		},
+	);
 });

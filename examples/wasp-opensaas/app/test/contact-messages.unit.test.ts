@@ -30,8 +30,9 @@ function mockMessages(rows: MessageRow[]) {
         select: unknown;
       }) => rows.slice(skip, skip + take),
     ),
-    count: vi.fn(async ({ where }: { where: { isRead: boolean } }) =>
-      rows.filter((row) => row.isRead === where.isRead).length,
+    count: vi.fn(
+      async ({ where }: { where: { isRead: boolean } }) =>
+        rows.filter((row) => row.isRead === where.isRead).length,
     ),
     updateMany: vi.fn(
       async ({

@@ -74,59 +74,61 @@ it.each([
 	}
 });
 
-it.each([
-	"job",
-	"schedule",
-] as const)("does not dispatch %s when the deadline expires while arming", async (kind) => {
-	vi.resetModules();
-	let now = 0;
-	const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
-	const timer = vi
-		.spyOn(globalThis, "setTimeout")
-		.mockImplementationOnce(() => {
-			now = 1000;
+it.each(["job", "schedule"] as const)(
+	"does not dispatch %s when the deadline expires while arming",
+	async (kind) => {
+		vi.resetModules();
+		let now = 0;
+		const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+		const timer = vi
+			.spyOn(globalThis, "setTimeout")
+			.mockImplementationOnce(() => {
+				now = 1000;
+				return 0 as never;
+			});
+		try {
+			const test = await fixture(kind);
+			expect(await test.call()).toEqual(test.unknown);
+			expect(test.dispatch).not.toHaveBeenCalled();
+			expect(await test.call()).toEqual(test.success);
+		} finally {
+			timer.mockRestore();
+			clock.mockRestore();
+			vi.resetModules();
+		}
+	},
+);
+
+it.each(["job", "schedule"] as const)(
+	"keeps a completed %s result when timer cancellation fails",
+	async (kind) => {
+		vi.resetModules();
+		let fire: () => void = () => {
+			throw new Error("timer missing");
+		};
+		const timer = vi.spyOn(globalThis, "setTimeout");
+		timer.mockImplementationOnce((callback) => {
+			fire = callback;
 			return 0 as never;
 		});
-	try {
-		const test = await fixture(kind);
-		expect(await test.call()).toEqual(test.unknown);
-		expect(test.dispatch).not.toHaveBeenCalled();
-		expect(await test.call()).toEqual(test.success);
-	} finally {
-		timer.mockRestore();
-		clock.mockRestore();
-		vi.resetModules();
-	}
-});
-
-it.each([
-	"job",
-	"schedule",
-] as const)("keeps a completed %s result when timer cancellation fails", async (kind) => {
-	vi.resetModules();
-	let fire: () => void = () => {
-		throw new Error("timer missing");
-	};
-	const timer = vi.spyOn(globalThis, "setTimeout");
-	timer.mockImplementationOnce((callback) => {
-		fire = callback;
-		return 0 as never;
-	});
-	const cancel = vi.spyOn(globalThis, "clearTimeout").mockImplementation(() => {
-		throw new Error("timer cancellation unavailable");
-	});
-	try {
-		const test = await fixture(kind);
-		const pending = test.call();
-		await new Promise((resolve) => setImmediate(resolve));
-		fire();
-		expect(await pending).toEqual(test.success);
-		cancel.mockRestore();
-		timer.mockRestore();
-		expect(await test.call()).toEqual(test.success);
-	} finally {
-		cancel.mockRestore();
-		timer.mockRestore();
-		vi.resetModules();
-	}
-});
+		const cancel = vi
+			.spyOn(globalThis, "clearTimeout")
+			.mockImplementation(() => {
+				throw new Error("timer cancellation unavailable");
+			});
+		try {
+			const test = await fixture(kind);
+			const pending = test.call();
+			await new Promise((resolve) => setImmediate(resolve));
+			fire();
+			expect(await pending).toEqual(test.success);
+			cancel.mockRestore();
+			timer.mockRestore();
+			expect(await test.call()).toEqual(test.success);
+		} finally {
+			cancel.mockRestore();
+			timer.mockRestore();
+			vi.resetModules();
+		}
+	},
+);

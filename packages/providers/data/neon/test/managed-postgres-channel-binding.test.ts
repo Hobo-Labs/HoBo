@@ -7,6 +7,10 @@ import { createSecureContext, TLSSocket } from "node:tls";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 type Authentication = "plain-scram" | "md5" | "plus" | "trust";
 
 function int32(value: number): Buffer {
@@ -136,7 +140,13 @@ catch { process.exitCode=0; }`;
 		try {
 			const child = spawn(
 				process.execPath,
-				["--import", "tsx", "--input-type=module", "--eval", script],
+				[
+					"--import",
+					TYPESCRIPT_LOADER,
+					"--input-type=module",
+					"--eval",
+					script,
+				],
 				{
 					env: { ...process.env, NODE_EXTRA_CA_CERTS: certificate },
 					stdio: "ignore",
@@ -161,16 +171,16 @@ catch { process.exitCode=0; }`;
 		}
 	}
 
-	it.each([
-		"plain-scram",
-		"md5",
-		"trust",
-	] as const)("refuses %s without sending a password or a query", async (authentication) => {
-		const sent = await runServer(authentication);
-		expect(
-			sent.length === 0 || sent.equals(Buffer.from([88, 0, 0, 0, 4])),
-		).toBe(true);
-	}, 30_000);
+	it.each(["plain-scram", "md5", "trust"] as const)(
+		"refuses %s without sending a password or a query",
+		async (authentication) => {
+			const sent = await runServer(authentication);
+			expect(
+				sent.length === 0 || sent.equals(Buffer.from([88, 0, 0, 0, 4])),
+			).toBe(true);
+		},
+		30_000,
+	);
 
 	it("selects SCRAM-PLUS even when ordinary SCRAM is offered first", async () => {
 		const sent = await runServer("plus");

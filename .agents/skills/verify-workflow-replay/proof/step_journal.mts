@@ -1,3 +1,4 @@
+import type { Term as SmtTerm, Value as SmtValue, CheckResult as SmtCheckResult } from "../../../../scripts/checks/smt.mts";
 import {
 	Bool,
 	eq,
@@ -15,9 +16,9 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [max_index, consumed, failure_index] = [Int("max_index"), Int("consumed"), Int("failure_index")];
-	const [terminal, completed, caught] = [Bool("terminal"), Bool("completed"), Bool("caught")];
-	async function check(label, guards, claim, expected) {
+	const [max_index, consumed, failure_index] = [Int("max_index"), Int("consumed"), Int("failure_index")] as [SmtTerm, SmtTerm, SmtTerm];
+	const [terminal, completed, caught] = [Bool("terminal"), Bool("completed"), Bool("caught")] as [SmtTerm, SmtTerm, SmtTerm];
+	async function check(label: string, guards: SmtValue[], claim: SmtValue, expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...guards, Not(claim));
 		const result = await solver.check();

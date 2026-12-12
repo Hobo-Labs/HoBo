@@ -1,3 +1,4 @@
+import type { Value as SmtValue, CheckResult as SmtCheckResult } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	Bool,
@@ -21,7 +22,7 @@ export default async function proof(): Promise<void> {
 	const seed_changed = Bool("seed_changed");
 	const input_after = replacement;
 	const reported = If(vector_changed, replacement, If(entry_changed, replacement, If(detached, original, input_after)));
-	async function check(name, assumptions, claim, expected) {
+	async function check(name: string, assumptions: SmtValue[], claim: SmtValue, expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions, Not(claim));
 		const actual = await solver.check();

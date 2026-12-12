@@ -45,7 +45,7 @@ describe("local gh-signoff", () => {
 				process.execPath,
 				[
 					"--import",
-					"tsx",
+					fileURLToPath(new URL("../lib/ts-loader.mts", import.meta.url)),
 					"--test",
 					"--test-name-pattern=preserves Git config whitespace for the extension to validate",
 					fileURLToPath(import.meta.url),

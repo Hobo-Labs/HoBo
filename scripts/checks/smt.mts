@@ -229,6 +229,7 @@ const many =
 export const Bool = (name: string): Term => Const(name, BoolSort());
 export const Int = (name: string): Term => Const(name, IntSort());
 export const Real = (name: string): Term => Const(name, RealSort());
+// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB sort constructor
 export const String = (name: string): Term => Const(name, StringSort());
 export const BitVec = (name: string, width: number): Term =>
 	Const(name, BitVecSort(width));
@@ -240,11 +241,13 @@ export const BitVecs = (names: string, width: number): Term[] =>
 	many((name) => BitVec(name, width))(names);
 export const Consts = (names: string, sort: Sort): Term[] =>
 	many((name) => Const(name, sort))(names);
+// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB sort constructor
 export const Array = (name: string, domain: Sort, range: Sort): Term =>
 	Const(name, ArraySort(domain, range));
 
 export type FuncDecl = ((...args: Value[]) => Term) & { readonly smt: string };
 
+// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB sort constructor
 export function Function(name: string, ...sorts: Sort[]): FuncDecl {
 	const id = symbol(name);
 	const range = sorts.at(-1);
@@ -521,6 +524,7 @@ function arithmetic(op: "+" | "-" | "*", left: Value, right: Value): Term {
 }
 
 export function add<T>(left: readonly T[], right: readonly T[]): T[];
+export function add(left: string, right: string): string;
 export function add(left: Value, right: Value): Value;
 export function add<T>(
 	left: Value | readonly T[],
@@ -594,6 +598,8 @@ export function neg(value: Value): Value {
 	return apply(term.sort.kind === "BitVec" ? "bvneg" : "-", [term], term.sort);
 }
 
+export function bxor(left: Term, right: Value): Term;
+export function bxor(left: Value, right: Value): Value;
 export function bxor(left: Value, right: Value): Value {
 	const pair = numbers(left, right);
 	if (pair) return exact(BigInt(pair[0].value) ^ BigInt(pair[1].value));

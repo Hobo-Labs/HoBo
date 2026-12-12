@@ -43,7 +43,7 @@ jobs:
 	lane("ci-guard.json", '{"id":"ci-guard","events":["workflow_dispatch"]}'),
 	lane(
 		"ci-guard.sh",
-		"node --import tsx tools/ci-guard/bin/assert-ci-contract.ts\n",
+		"node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts\n",
 	),
 	...pullRequestLane(
 		"secret-scan",

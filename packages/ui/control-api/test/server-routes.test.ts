@@ -219,30 +219,30 @@ describe("station routes", () => {
 		expect(body.ok).toBe(true);
 	});
 
-	it.each([
-		"up",
-		"down",
-	])("takes the station id for /%s from the body", async (verb) => {
-		const server = await withStation();
-		const { body } = await post(server.url, `/v1/station/${verb}`, {
-			stationId: "station:local",
-		});
-		expect(body.ok).toBe(true);
-	});
+	it.each(["up", "down"])(
+		"takes the station id for /%s from the body",
+		async (verb) => {
+			const server = await withStation();
+			const { body } = await post(server.url, `/v1/station/${verb}`, {
+				stationId: "station:local",
+			});
+			expect(body.ok).toBe(true);
+		},
+	);
 
-	it.each([
-		"up",
-		"down",
-	])("falls back to the query string for /%s", async (verb) => {
-		// The CLI posts a body; a curl or browser caller passes a query. A
-		// route honouring only one works for exactly one of them.
-		const server = await withStation();
-		const { body } = await post(
-			server.url,
-			`/v1/station/${verb}?stationId=station:local`,
-		);
-		expect(body.ok).toBe(true);
-	});
+	it.each(["up", "down"])(
+		"falls back to the query string for /%s",
+		async (verb) => {
+			// The CLI posts a body; a curl or browser caller passes a query. A
+			// route honouring only one works for exactly one of them.
+			const server = await withStation();
+			const { body } = await post(
+				server.url,
+				`/v1/station/${verb}?stationId=station:local`,
+			);
+			expect(body.ok).toBe(true);
+		},
+	);
 
 	it("lists rails", async () => {
 		const server = await withStation();
@@ -253,20 +253,19 @@ describe("station routes", () => {
 		expect(status).toBeLessThan(500);
 	});
 
-	it.each([
-		"publish",
-		"approve",
-		"activate",
-	])("routes rails %s rather than 404ing it", async (verb) => {
-		// These may refuse on their own merits; what is pinned here is that the
-		// dispatcher reaches them at all.
-		const server = await withStation();
-		const { status } = await post(server.url, `/v1/station/rails/${verb}`, {
-			stationId: "station:local",
-			hashOrId: "sha256:none",
-		});
-		expect(status).not.toBe(404);
-	});
+	it.each(["publish", "approve", "activate"])(
+		"routes rails %s rather than 404ing it",
+		async (verb) => {
+			// These may refuse on their own merits; what is pinned here is that the
+			// dispatcher reaches them at all.
+			const server = await withStation();
+			const { status } = await post(server.url, `/v1/station/rails/${verb}`, {
+				stationId: "station:local",
+				hashOrId: "sha256:none",
+			});
+			expect(status).not.toBe(404);
+		},
+	);
 });
 
 describe("connection routes", () => {
@@ -356,17 +355,17 @@ describe("connection routes", () => {
 		expect(status).not.toBe(404);
 	});
 
-	it.each([
-		"revoke",
-		"rotate",
-	])("falls back to the query tenant for %s", async (verb) => {
-		const server = await withStation();
-		const { status } = await post(
-			server.url,
-			`/v1/connection/conn%3Amissing/${verb}?tenant=local`,
-		);
-		expect(status).not.toBe(404);
-	});
+	it.each(["revoke", "rotate"])(
+		"falls back to the query tenant for %s",
+		async (verb) => {
+			const server = await withStation();
+			const { status } = await post(
+				server.url,
+				`/v1/connection/conn%3Amissing/${verb}?tenant=local`,
+			);
+			expect(status).not.toBe(404);
+		},
+	);
 });
 
 describe("projection routes", () => {

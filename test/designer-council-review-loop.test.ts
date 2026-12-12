@@ -14,7 +14,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, test } from "vitest";
 
-import { type JsonValue } from "../scripts/lib/inspectable.ts";
+import type { JsonValue } from "../scripts/lib/inspectable.ts";
 
 function isJsonRecord(
 	value: JsonValue,

@@ -344,14 +344,19 @@ describe("host-authorized Alchemy composite effects", () => {
 			{ guardThrowsDuringDrift: true },
 			"COMPOSITE_ENVIRONMENT_UNVERIFIED",
 		],
-	] as const)("fails closed when %s verification changes during the drift scan", async (_kind, options, code) => {
-		const f = fixture(options);
-		await f.provider.assessPricing(f.program);
-		await f.provider.applyWithAdmission(f.program, "attempt");
-		f.beginRefresh();
-		await expect(f.provider.refresh(f.program)).rejects.toMatchObject({ code });
-		expect(f.driftReads()).toBeGreaterThan(0);
-	});
+	] as const)(
+		"fails closed when %s verification changes during the drift scan",
+		async (_kind, options, code) => {
+			const f = fixture(options);
+			await f.provider.assessPricing(f.program);
+			await f.provider.applyWithAdmission(f.program, "attempt");
+			f.beginRefresh();
+			await expect(f.provider.refresh(f.program)).rejects.toMatchObject({
+				code,
+			});
+			expect(f.driftReads()).toBeGreaterThan(0);
+		},
+	);
 	it("retains a completed-but-uncertain hold if a no-source host authorization is revoked during apply", async () => {
 		const f = fixture({ guardRevokesAtApply: true });
 		await f.provider.assessPricing(f.program);

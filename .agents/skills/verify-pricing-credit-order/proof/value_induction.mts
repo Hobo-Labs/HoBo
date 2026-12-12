@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -23,8 +24,8 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [balance, capacity, charge] = [Real("balance"), Real("capacity"), Real("charge")];
-	const [basis, requested] = [Real("basis"), Real("requested")];
+	const [balance, capacity, charge] = [Real("balance"), Real("capacity"), Real("charge")] as [SmtTerm, SmtTerm, SmtTerm];
+	const [basis, requested] = [Real("basis"), Real("requested")] as [SmtTerm, SmtTerm];
 	const derived = Bool("derived");
 	const debit = If(lt(balance, charge), balance, charge);
 	const allocated = If(eq(debit, 0), 0, requested);

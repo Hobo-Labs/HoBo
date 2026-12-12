@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import type { Dirent } from "node:fs";
 import {
 	cp,
 	mkdir,
@@ -238,7 +239,7 @@ async function indexInstalledPackages(
 	for (const entry of await readdir(store, { withFileTypes: true })) {
 		if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
 		const modules = join(store, entry.name, "node_modules");
-		let children;
+		let children: Dirent[];
 		try {
 			children = await readdir(modules, { withFileTypes: true });
 		} catch {
@@ -253,7 +254,7 @@ async function indexInstalledPackages(
 						.map((item) => join(scope, item.name))
 				: [scope];
 			for (const root of roots) {
-				let manifest;
+				let manifest: Package;
 				try {
 					manifest = packageSchema.parse(
 						JSON.parse(await readFile(join(root, "package.json"), "utf8")),

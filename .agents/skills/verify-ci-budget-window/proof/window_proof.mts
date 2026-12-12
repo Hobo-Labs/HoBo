@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	env,
@@ -15,7 +16,7 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [start, delay, duration, end] = Ints("start delay duration end");
+	const [start, delay, duration, end] = Ints("start delay duration end") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const returned = add(start, delay);
 	const assumptions = [ge(start, 0), ge(delay, 0), gt(duration, 0), le(add(start, duration), end), lt(returned, end)];
 	if (env("CI_BUDGET_WINDOW_MUTATION") !== "omit-return-check") {

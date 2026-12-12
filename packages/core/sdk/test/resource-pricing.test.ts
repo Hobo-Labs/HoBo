@@ -27,31 +27,30 @@ it("accepts an explicit unknown pricing declaration without invented cost terms"
 	});
 });
 
-it.each([
-	"unknown",
-	" UNKNOWN ",
-	"\tUnKnOwN\n",
-])("treats the unavailable unit %j as unpriced", (unit) => {
-	for (const cost of [
-		{ sku: "rate", unit, marginalPrice: "1" },
-		{
-			sku: "rate",
-			unit,
-			marginalPrice: "0",
-			pricingStatus: "verified-zero" as const,
-		},
-	]) {
-		const resource = defineResource({
-			type: "kv",
-			with: { providerId: "example", cost },
-		});
-		expect(resource.cost).toMatchObject({
-			unit: "unknown",
-			marginalPrice: "",
-			pricingStatus: "unknown",
-		});
-	}
-});
+it.each(["unknown", " UNKNOWN ", "\tUnKnOwN\n"])(
+	"treats the unavailable unit %j as unpriced",
+	(unit) => {
+		for (const cost of [
+			{ sku: "rate", unit, marginalPrice: "1" },
+			{
+				sku: "rate",
+				unit,
+				marginalPrice: "0",
+				pricingStatus: "verified-zero" as const,
+			},
+		]) {
+			const resource = defineResource({
+				type: "kv",
+				with: { providerId: "example", cost },
+			});
+			expect(resource.cost).toMatchObject({
+				unit: "unknown",
+				marginalPrice: "",
+				pricingStatus: "unknown",
+			});
+		}
+	},
+);
 
 it("accepts a custom unit at the 128-code-unit limit", () => {
 	const resource = defineResource({
@@ -147,22 +146,26 @@ it("reports incomplete terms as unknown even when marked verified zero", () => {
 	expect(missingSku.cost.pricingStatus).toBe("unknown");
 });
 
-it.each([
-	"unknown",
-	" UNKNOWN ",
-	"\tUnKnOwN\n",
-])("reports unavailable pricing unit %j as unknown", (unit) => {
-	for (const marginalPrice of ["0", "1"]) {
-		const resource = defineResource({
-			type: "kv",
-			with: {
-				providerId: "example",
-				cost: { sku: "s", unit, marginalPrice, pricingStatus: "verified-zero" },
-			},
-		});
-		expect(resource.cost.pricingStatus).toBe("unknown");
-	}
-});
+it.each(["unknown", " UNKNOWN ", "\tUnKnOwN\n"])(
+	"reports unavailable pricing unit %j as unknown",
+	(unit) => {
+		for (const marginalPrice of ["0", "1"]) {
+			const resource = defineResource({
+				type: "kv",
+				with: {
+					providerId: "example",
+					cost: {
+						sku: "s",
+						unit,
+						marginalPrice,
+						pricingStatus: "verified-zero",
+					},
+				},
+			});
+			expect(resource.cost.pricingStatus).toBe("unknown");
+		}
+	},
+);
 
 it("rejects oversized units even for unknown prices", () => {
 	expect(() =>
@@ -255,24 +258,23 @@ it("rejects an unrecognized pricing status even when its terms are incomplete", 
 	).toThrow(/with\.cost\.pricingStatus/);
 });
 
-it.each([
-	"sku",
-	"unit",
-	"marginalPrice",
-] as const)("normalizes missing %s to an explicit unknown price", (field) => {
-	const cost = { sku: "rate", unit: "hour", marginalPrice: "1" };
-	Reflect.deleteProperty(cost, field);
-	const resource = defineResource({
-		type: "kv",
-		with: { providerId: "example", cost },
-	});
-	expect(resource.cost).toEqual({
-		sku: field === "sku" ? "" : "rate",
-		unit: field === "unit" ? "unknown" : "hour",
-		marginalPrice: "",
-		pricingStatus: "unknown",
-	});
-});
+it.each(["sku", "unit", "marginalPrice"] as const)(
+	"normalizes missing %s to an explicit unknown price",
+	(field) => {
+		const cost = { sku: "rate", unit: "hour", marginalPrice: "1" };
+		Reflect.deleteProperty(cost, field);
+		const resource = defineResource({
+			type: "kv",
+			with: { providerId: "example", cost },
+		});
+		expect(resource.cost).toEqual({
+			sku: field === "sku" ? "" : "rate",
+			unit: field === "unit" ? "unknown" : "hour",
+			marginalPrice: "",
+			pricingStatus: "unknown",
+		});
+	},
+);
 
 it("bounds price text even when the declared status is unknown", () => {
 	const cost = { sku: "", unit: "unknown", marginalPrice: "1".repeat(129) };

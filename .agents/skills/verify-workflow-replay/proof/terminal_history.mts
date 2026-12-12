@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	Bool,
 	ge,
@@ -12,7 +13,7 @@ import {
 
 export default async function proof(): Promise<void> {
 	let solver;
-	const [facts, returned] = [Int("facts"), Bool("returned")];
+	const [facts, returned] = [Int("facts"), Bool("returned")] as [SmtTerm, SmtTerm];
 	const claim = Implies(gt(facts, 1), Not(returned));
 	solver = new Solver();
 	solver.add(ge(facts, 0), gt(facts, 1), returned);

@@ -1,7 +1,7 @@
-import { api } from "../convex/_generated/api";
-import { useQuery } from "convex/react";
-import { CartItem } from "./CartItem";
 import { useAuth } from "@workos-inc/authkit-react";
+import { useQuery } from "convex/react";
+import { api } from "../convex/_generated/api";
+import { CartItem } from "./CartItem";
 
 export function Cart() {
   const { user } = useAuth();

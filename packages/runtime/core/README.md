@@ -1135,12 +1135,17 @@ binding.
 interface. Its caller supplies an activation scope that is unique across host
 restarts and an explicit set of allowed operations. Each admission consumes a
 fresh generation, including an admission that is later abandoned. Stale and
-foreign references are rejected. The current host explicitly reports outbound
-connect and close as unsupported when granted. `instantiateBindleWebSocketAsync`
+foreign references are rejected. Outbound connect requires a supplied driver,
+endpoint verification, and installed listeners; otherwise it is rejected. A
+granted close is dispatched only when the selected transport supplies a close
+operation; otherwise it is unsupported. The host rejects invalid close codes
+and reasons before dispatch. A dispatched close prevents further sends and
+membership changes on the connection, and an uncertain result does not claim
+the peer closed. The connection remains occupied until its lifecycle adapter
+delivers the close callback and detaches it. `instantiateBindleWebSocketAsync`
 starts a verified component against this host, and `instantiateBindleAsync`
 can compose it with selected storage, messaging, job, notification and scheduler
-hosts. Startup refuses
-occupied hosts, blocks new admissions while starting and retires the host if
+hosts. Startup refuses occupied hosts, blocks new admissions while starting and retires the host if
 startup times out or fails. The provider invokes the guest callbacks when socket
 events arrive.
 For a composed component, `bindStartedWebSocketApplication` accepts callbacks
@@ -1151,6 +1156,10 @@ Each composed job, notification or scheduler interface addresses one host of
 that kind. Select its named Bindle resource before starting the component;
 the component interface does not select between multiple resources of one kind.
 
+`model/WebSocketClose.tla` checks a bounded local-close abstraction, including
+unknown outcomes, late completion and callback ordering. It assumes the
+adapter reports native events and successful local effects accurately; it does
+not prove the transport or the implementation.
 The topic and WebSocket integration test starts one component with both
 verified hosts and checks that an import without its selected host is rejected.
 

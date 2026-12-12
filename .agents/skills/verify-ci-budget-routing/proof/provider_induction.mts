@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -15,7 +16,7 @@ import {
 
 export default async function proof(): Promise<void> {
 	let exposure;
-	const [observed, held, cost, cap] = ["observed", "held", "cost", "cap"].map((name) => Real(name));
+	const [observed, held, cost, cap] = ["observed", "held", "cost", "cap"].map((name) => Real(name)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	exposure = add(observed, held);
 	if (env("CI_PROVIDER_PROOF_MUTATION") === "ignore-observed") {
 		exposure = held;
@@ -23,7 +24,7 @@ export default async function proof(): Promise<void> {
 	if (env("CI_PROVIDER_PROOF_MUTATION") === "ignore-held") {
 		exposure = observed;
 	}
-	async function prove(name, assumptions, conclusion) {
+	async function prove(name: string, assumptions: SmtValue[], conclusion: SmtValue) {
 		const witness = new Solver();
 		witness.add(...assumptions);
 		if ((await witness.check()) !== sat) {

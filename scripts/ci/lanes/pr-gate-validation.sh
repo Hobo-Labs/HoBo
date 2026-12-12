@@ -28,7 +28,7 @@ if [ "$EVENT_NAME" = "pull_request" ]; then
 		echo "::warning::DCO sign-off check failed (advisory, exit ${dco_status})"
 	fi
 
-	pnpm run lint:code
+	pnpm run lint:all
 fi
 
 same_group_tree() {
@@ -48,10 +48,10 @@ run_plugin_validation() (
 		toolchain=$!
 		trap 'kill "$toolchain" 2>/dev/null || true' EXIT
 		node --no-warnings scripts/dev/build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --verify-generated
-		HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import tsx scripts/agent/build-plugin.mts
+		HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/build-plugin.mts
 		wait "$toolchain"
 		trap - EXIT
-		HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import tsx scripts/agent/check-plugin.ts
+		HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/check-plugin.ts
 	else
 		pnpm run agent-plugin:build
 		pnpm run agent-plugin:check

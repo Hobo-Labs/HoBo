@@ -88,7 +88,8 @@ test("keeps workflow fixtures out of trunk promotion gates", async () => {
 	assert.doesNotMatch(workflow, /pnpm run test:unit/u);
 	const lane = (name: string) =>
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
-	const contract = "node --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
+	const contract =
+		"node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts";
 	const validation = await lane("pr-gate-validation.sh");
 	assert.doesNotMatch(
 		validation,

@@ -15,7 +15,7 @@ is wired to a root `package.json` command and each has a test under
 
 ## `fleet:vocabulary`
 
-`node --import tsx scripts/checks/fleet-vocabulary.mts [--root=<dir>] [--json]`
+`node scripts/checks/fleet-vocabulary.mts [--root=<dir>] [--json]`
 exits 1 when any rule finds something and prints one line per finding
 (`rule <n>: <path>:<line>: <detail>`); `--json` also writes
 `{ "findings": [...] }` to stdout. In the pathspecs below, `<pkg>` is each
@@ -40,7 +40,7 @@ guard's test lists every entry, so a new entry is added there too.
 
 ## `fleet:docs`
 
-`node --import tsx scripts/checks/fleet-docs.mts [--root=<dir>]` exits 1 and
+`node scripts/checks/fleet-docs.mts [--root=<dir>]` exits 1 and
 prints one line per gap when:
 
 - an event type in `packages/fleet/core/src/events.ts` is missing from the
@@ -55,7 +55,7 @@ prints one line per gap when:
 
 ## `fleet:contracts`
 
-`node --import tsx scripts/checks/fleet-contracts.mts [--root=<dir>] [--no-build]`
+`node scripts/checks/fleet-contracts.mts [--root=<dir>] [--no-build]`
 first builds the contract packages with turbo (the emitter reads workspace
 dependencies through their built declarations), then runs
 `scripts/dev/emit-fleet-contracts.mts --check`, then
@@ -64,7 +64,7 @@ Both must pass. Its tests are in `scripts/test/fleet-outcome.test.ts`.
 
 ## `fleet:outcome <id>`
 
-`node --import tsx scripts/ops/fleet-outcome.mts <id> [--root=<dir>]` holds the
+`node scripts/ops/fleet-outcome.mts <id> [--root=<dir>]` holds the
 outcome table (Check commands, Threshold, fallback threshold and the
 assumptions it names) as data. It fails an outcome whose named file is missing
 without running anything, runs the commands in order through `bash -c` (each
@@ -84,7 +84,7 @@ counted.
 
 ## `fleet:verify`
 
-`node --import tsx scripts/ops/fleet-verify.mts [--root=<dir>] [--ids=O1,O2] [--include-deferred] [--out=<file>]`
+`node scripts/ops/fleet-verify.mts [--root=<dir>] [--ids=O1,O2] [--include-deferred] [--out=<file>]`
 runs each outcome in its own `fleet-outcome.mts` process and writes the
 objects, in table order, to `fleet-verification.json` at the root (or
 `--out`). O21 and O23 are left out unless `--include-deferred` is given. It
@@ -93,7 +93,7 @@ is recorded as failed.
 
 ## `fleet:moved-tests <outcome>`
 
-`node --import tsx scripts/checks/fleet-moved-tests.mts <outcome> [--lane <id>] [--root=<dir>] [--base=<ref>]`
+`node scripts/checks/fleet-moved-tests.mts <outcome> [--lane <id>] [--root=<dir>] [--base=<ref>]`
 compares each moved test of the outcome (O15, O16, O17; the table is
 `MOVED_TESTS` in the script) with its base file at tag `fleet-wave-0`. Both
 sides are parsed with the TypeScript compiler API and reduced to tokens, so

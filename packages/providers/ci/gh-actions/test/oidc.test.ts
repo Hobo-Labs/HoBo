@@ -132,17 +132,16 @@ describe("GitHub OIDC cryptographic verification", () => {
 		expect(v.requests).toHaveLength(1);
 	});
 
-	it.each([
-		"none",
-		"HS256",
-		"RS512",
-	])("rejects token algorithm %s before fetching keys", async (alg) => {
-		const v = verifier();
-		await expect(
-			v.identity.verify(token(undefined, JSON.stringify({ alg, kid: KID }))),
-		).rejects.toMatchObject({ name: "ZodError" });
-		expect(v.requests).toHaveLength(0);
-	});
+	it.each(["none", "HS256", "RS512"])(
+		"rejects token algorithm %s before fetching keys",
+		async (alg) => {
+			const v = verifier();
+			await expect(
+				v.identity.verify(token(undefined, JSON.stringify({ alg, kid: KID }))),
+			).rejects.toMatchObject({ name: "ZodError" });
+			expect(v.requests).toHaveLength(0);
+		},
+	);
 
 	it("rejects an unknown key identifier", async () => {
 		const v = verifier();
@@ -225,17 +224,14 @@ describe("GitHub OIDC cryptographic verification", () => {
 		expect(requests).toBe(1);
 	});
 
-	it.each([
-		"",
-		"a.b",
-		"a.b.c.d",
-		"a..c",
-		"x".repeat(16001),
-	])("rejects malformed or oversized token before key discovery (%#)", async (invalid) => {
-		const v = verifier();
-		await expect(v.identity.verify(invalid)).rejects.toThrow(
-			"invalid identity",
-		);
-		expect(v.requests).toHaveLength(0);
-	});
+	it.each(["", "a.b", "a.b.c.d", "a..c", "x".repeat(16001)])(
+		"rejects malformed or oversized token before key discovery (%#)",
+		async (invalid) => {
+			const v = verifier();
+			await expect(v.identity.verify(invalid)).rejects.toThrow(
+				"invalid identity",
+			);
+			expect(v.requests).toHaveLength(0);
+		},
+	);
 });

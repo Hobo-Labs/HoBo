@@ -23,11 +23,11 @@ const ZERO_MICROS = NonNegativeMicros.make(0);
 const ZERO_COUNT = NonNegativeCount.make(0);
 
 function toNonNegativeMicros(value: number): NonNegativeMicros {
-	return NonNegativeMicros.make(value <= 0 ? 0 : value);
+	return NonNegativeMicros.make(Math.max(0, value));
 }
 
 function toNonNegativeCount(value: number): NonNegativeCount {
-	return NonNegativeCount.make(value <= 0 ? 0 : value);
+	return NonNegativeCount.make(Math.max(0, value));
 }
 
 const PoolCapacitySnapshot = Schema.Struct({

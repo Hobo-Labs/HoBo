@@ -5,7 +5,6 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
-	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -399,11 +398,6 @@ describe("scorecard execution", () => {
 					cases,
 					caseRows(cases, scenarios, scenarioResults(report, cases)),
 				),
-			);
-			symlinkSync(
-				join(ROOT, "node_modules/tsx"),
-				join(root, "node_modules/tsx"),
-				"dir",
 			);
 			writeFileSync(
 				join(root, "node_modules/@cucumber/cucumber/bin/cucumber.js"),

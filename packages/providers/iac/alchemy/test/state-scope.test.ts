@@ -411,6 +411,7 @@ describe("compiled Alchemy state scope", () => {
 			}),
 			stateOwnership: testStateOwnership,
 			composite: {
+				mutableResourceTypes: ["Spec.Widget"],
 				proofRef: "host",
 				environmentDigest: `sha256:${"b".repeat(64)}`,
 				sourceRequirements: [],

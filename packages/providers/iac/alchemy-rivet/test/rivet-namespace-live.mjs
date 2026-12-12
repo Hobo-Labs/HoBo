@@ -321,7 +321,7 @@ try {
 			operationGeneration: "destroy-1",
 		});
 	} catch (error) {
-		if (error?.code !== "RIVET_NAMESPACE_LIFECYCLE_UNSUPPORTED") throw error;
+		if (error?.code !== "RESOURCE_LIFECYCLE_UNSUPPORTED") throw error;
 		denied = true;
 	}
 	if (

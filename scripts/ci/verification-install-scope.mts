@@ -66,7 +66,12 @@ export function verificationInstallDirs(
 	const readRoot = cliRootFileReader(base);
 	const tasks: Record<string, { dependsOn?: string[] }> =
 		JSON.parse(readFileSync("turbo.json", "utf8")).tasks ?? {};
-	for (const id of new Set(plan.planned.map((lane) => lane.split(":")[0]!))) {
+	const laneIds = new Set<string>();
+	for (const lane of plan.planned) {
+		const id = lane.split(":")[0];
+		if (id !== undefined) laneIds.add(id);
+	}
+	for (const id of laneIds) {
 		const lane = inventory.get(id);
 		if (!lane) return undefined;
 		if (!lane.needs.install) continue;

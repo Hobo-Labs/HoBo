@@ -135,14 +135,21 @@ touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope c
 Use the `scripts-tests` suite in [HoBo manual verification](../../.github/workflows/verification.yml)
 to run repository script tests, developer-environment tests, and skill mirror
 checks. The suite builds the workspace dependencies those tests import and
-shares Node's compiled bytecode across subprocesses. The local test selector
-remains available for a focused check of changed script inputs.
+shares Node's compiled bytecode across subprocesses. `scripts/ci/scripts-test-selection.mts`
+still selects the script tests a local change reaches: a changed test, every test
+that imports a changed file directly or transitively, and every test that names a
+changed file. Shared test infrastructure, `scripts/test/`, and an untraced
+`.github/` path select the whole suite. The static release contract tests
+(`RELEASE_CONTRACT_TESTS`) stay with that selection.
 
 Integration checks changed shell syntax and the scoped npm manifest. The
 release train builds and inspects the actual OCI layouts before handoff and
-verifies the installable CLI candidate. The site validates the assembled
-distribution before publishing it. The `ci-guard` and `release-oci-live` manual
-suites inspect the workflow definitions and a local OCI release candidate.
+verifies the installable CLI candidate. Docker runs when the release train
+builds the layouts it will publish. Each candidate must pass inspection before
+handoff. The site validates the assembled distribution before publishing it.
+The `ci-guard` and `release-oci-live` manual suites inspect the workflow
+definitions and a local OCI release candidate. The 12 GiB disk guard applies
+on self-hosted workers.
 
 The changed-file Oxlint check batches up to 2,000 misses per process. For the
 34 changed sources in that run it starts one single-threaded Oxlint process
@@ -161,6 +168,10 @@ workers with a separate Alchemy profile per file. The runner's memory cap can lo
 The pricing and dispatcher package suites collect their Pact consumer cases.
 Cloudflare has a separate workerd lane and main workflow. They typecheck the
 storage bindings and exercise the Cloudflare catalog, R2, KV and D1 without starting either AWS emulator.
+The D1 initialization timeout test holds a real workerd request until it is
+released, then reuses its completed result when checking that initialization
+can resume. The broker's generated quote-approval test runs 100 cases with a
+60-second limit to allow for loaded CI workers.
 The AWS and Cloudflare suites both select changes to SigV4, which signs AWS and R2 requests.
 The R2 adapter selects Cloudflare. The CD S3 artifact-store package runs its own workspace tests.
 Provider-owned changes select their own suite. Shared pricing, runtime and
@@ -199,9 +210,12 @@ compiler as the workspace builds. They retain their project files, file lists,
 and no-emit settings, with the compiler's compatibility mode defaults.
 
 Pull requests and merge groups gate integration on affected product behavior,
-builds, types, consumer contracts, pinned action integrity, and secret scanning.
+builds, types, consumer contracts, pinned action integrity, action policy, and secret scanning.
 The signed-artifact contract also runs for affected pull requests and merge
 groups; the OCI release workflow creates provenance and SBOM attestations.
+`test/actions-policy.test.ts` checks that pull-request and merge-group validation
+leave the CI fabric contract to the manual `ci-guard` lane, which asserts it
+through the repository TypeScript loader.
 Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, runner-image and
 dependency-image verification, simulations, formal models, and mutation sweeps

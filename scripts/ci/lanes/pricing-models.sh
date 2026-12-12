@@ -10,6 +10,7 @@ models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
   packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
+  packages/providers/iac/alchemy/model/check-resource-lifecycle.mts
   packages/core/control-plane/model/check-catalog-routing-disclosure.mts
   packages/economics/broker/model/check-quoted-catalog.mts
   packages/economics/broker/model/check-yard-unpriced-quote.mts
@@ -40,6 +41,9 @@ models=(
   packages/runtime/core/model/check-websocket-admission.mts
   packages/runtime/core/model/check-websocket-component-startup.mts
   packages/runtime/core/model/check-websocket-callback-outcome.mts
+  packages/runtime/core/model/check-websocket-close.mts
+  packages/runtime/core/model/check-websocket-connect.mts
+  packages/runtime/core/model/check-websocket-outbound-events.mts
   packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts
   packages/runtime/core/model/check-job-wit-host.mts
   packages/runtime/core/model/check-bindle-job-grants.mts

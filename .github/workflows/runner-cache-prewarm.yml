@@ -34,5 +34,7 @@ jobs:
             pnpm-lock.yaml
             scripts/ci/pnpm-install.mts
             scripts/ci/prewarm-runner-store.mts
+            scripts/dev/build-workspace.mts
+            scripts/lib/workspace-packages.mts
       - name: Fetch the lockfile into the shared store
         run: node --experimental-strip-types --no-warnings scripts/ci/prewarm-runner-store.mts

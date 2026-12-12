@@ -163,6 +163,7 @@ it("pins actual decoded Alchemy state through labeled create, reload, update and
 				uncertain: () => {},
 			},
 			composite: {
+				mutableResourceTypes: ["Spec.Widget"],
 				proofRef: "host",
 				environmentDigest: `sha256:${"b".repeat(64)}`,
 				sourceRequirements: [sourceRequirement],

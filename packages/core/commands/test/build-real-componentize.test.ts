@@ -145,7 +145,8 @@ describe("HOBO_COMPONENTIZE_REAL wiring in runBuild", () => {
 				process.execPath,
 				[
 					"--import",
-					"tsx",
+					new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url)
+						.href,
 					"--import",
 					new URL(
 						"../../../../test/setup/install-sqlite-provider.ts",

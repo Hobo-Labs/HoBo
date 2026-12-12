@@ -71,7 +71,7 @@ describe("doctor agent-tooling (AX)", () => {
 			JSON.parse(readFileSync(path.join(root, ".mcp.json"), "utf8")),
 		);
 		const claudeLaunch =
-			'root=$(git rev-parse --show-toplevel) || exit 1; cd "$root" || exit 1; exec node --import tsx apps/cli/src/bin/hobo-mcp.ts';
+			'root=$(git rev-parse --show-toplevel) || exit 1; cd "$root" || exit 1; exec node --import ./scripts/lib/ts-loader.mts apps/cli/src/bin/hobo-mcp.ts';
 		expect(claude.mcpServers.hobo).toEqual({
 			command: "bash",
 			args: ["-c", claudeLaunch],
@@ -131,7 +131,7 @@ describe("doctor agent-tooling (AX)", () => {
 			expect(launched.stdout.trim().split("\n")).toEqual([
 				directory,
 				"--import",
-				"tsx",
+				"./scripts/lib/ts-loader.mts",
 				"apps/cli/src/bin/hobo-mcp.ts",
 			]);
 			const inner = path.join(nested, "independent");
