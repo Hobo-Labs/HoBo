@@ -4,11 +4,11 @@ import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
 import { DURABLE_QUEUE_MAX_LIMITS, type DurableQueue } from "@hobo/core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import { createRivetDurableQueueActor } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";

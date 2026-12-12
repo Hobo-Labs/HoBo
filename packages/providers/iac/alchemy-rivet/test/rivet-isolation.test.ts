@@ -1,7 +1,7 @@
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, globSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Plan } from "./ci-lanes.mts";
 
 function plan(event: string, base: string): Plan {
@@ -74,7 +74,7 @@ function remainingLanes(lanes: string): string {
 	}
 }
 
-function verify(): void {
+export function verificationContext() {
 	const event = process.env.EVENT_NAME;
 	if (event !== "pull_request" && event !== "merge_group") {
 		throw new Error("ci:verify requires a pull request or merge group");
@@ -86,34 +86,65 @@ function verify(): void {
 				}).trim()
 			: (process.env.MERGE_GROUP_BASE_SHA ?? "");
 
-	const scratch = mkdtempSync(join(tmpdir(), "hobo-scripts-test-plan-"));
-	try {
-		process.env.CI_BASE = base;
-		process.env.CI_VERIFIED_PR_BASE = "";
-		process.env.SCRIPTS_TESTS_PLAN = join(scratch, "selection");
-		writeFileSync(process.env.SCRIPTS_TESTS_PLAN, "");
-		const start = performance.now();
-		const selected = plan(event, base);
-		console.log(
-			`PR impact gate planning: ${Math.round((performance.now() - start) / 1000)}s`,
-		);
-		const buckets = [...selected.buckets, ...selected.privileged];
-		const planned = buckets.map((bucket) => bucket.lanes).join(",");
-		const output = process.env.GITHUB_OUTPUT;
-		if (output) appendFileSync(output, `planned-lanes=${planned}\n`);
-		const lanes =
-			event === "merge_group" && process.env.PROVEN_LANE_CHECKPOINT
-				? remainingLanes(planned)
-				: planned;
-		if (buckets.some((bucket) => bucket.docker)) dockerLogin();
-		const execution = performance.now();
-		runLanes(lanes, ["--parallel-workspace", "--stop-on-failure"]);
-		console.log(
-			`PR impact gate lane execution: ${Math.round((performance.now() - execution) / 1000)}s`,
-		);
-	} finally {
-		rmSync(scratch, { recursive: true, force: true });
+	return { event, base };
+}
+
+export function planVerification(
+	event: "pull_request" | "merge_group",
+	base: string,
+): Plan {
+	const file = process.env.RUNNER_TEMP
+		? join(process.env.RUNNER_TEMP, "hobo-verification-plan.json")
+		: undefined;
+	const head = file
+		? execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()
+		: "";
+	const key = JSON.stringify([event, base, head]);
+	if (file) {
+		try {
+			const saved = JSON.parse(readFileSync(file, "utf8")) as {
+				key: string;
+				plan: Plan;
+			};
+			if (saved.key === key) return saved.plan;
+		} catch {}
 	}
+	const start = performance.now();
+	const selected = plan(event, base);
+	console.log(
+		`PR impact gate planning: ${Math.round((performance.now() - start) / 1000)}s`,
+	);
+	if (file) writeFileSync(file, JSON.stringify({ key, plan: selected }));
+	return selected;
+}
+
+function verify(): void {
+	const { event, base } = verificationContext();
+	process.env.CI_BASE = base;
+	process.env.CI_VERIFIED_PR_BASE = "";
+	const selected = planVerification(event, base);
+	const buckets = [...selected.buckets, ...selected.privileged];
+	const planned = buckets.map((bucket) => bucket.lanes).join(",");
+	const output = process.env.GITHUB_OUTPUT;
+	if (output) appendFileSync(output, `planned-lanes=${planned}\n`);
+	const lanes =
+		event === "merge_group" && process.env.PROVEN_LANE_CHECKPOINT
+			? remainingLanes(planned)
+			: planned;
+	if (buckets.some((bucket) => bucket.docker)) dockerLogin();
+	const localCache = process.env.TURBO_CACHE_DIR || ".turbo/cache";
+	if (
+		!(process.env.TURBO_CACHE ?? "")
+			.split(",")
+			.some((item) => item.startsWith("remote:")) &&
+		globSync("*.tar.zst", { cwd: localCache }).length === 0
+	)
+		process.env.HOBO_CI_BATCH_BUILD = "1";
+	const execution = performance.now();
+	runLanes(lanes, ["--parallel-workspace", "--stop-on-failure"]);
+	console.log(
+		`PR impact gate lane execution: ${Math.round((performance.now() - execution) / 1000)}s`,
+	);
 }
 
 function verifyManual(): void {
@@ -143,13 +174,18 @@ function verifyManual(): void {
 	runLanes(lanes.join(","));
 }
 
-switch (process.argv[2]) {
-	case "verify":
-		verify();
-		break;
-	case "verify-manual":
-		verifyManual();
-		break;
-	default:
-		throw new Error("Expected verify or verify-manual");
+if (
+	process.argv[1] &&
+	import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+	switch (process.argv[2]) {
+		case "verify":
+			verify();
+			break;
+		case "verify-manual":
+			verifyManual();
+			break;
+		default:
+			throw new Error("Expected verify or verify-manual");
+	}
 }

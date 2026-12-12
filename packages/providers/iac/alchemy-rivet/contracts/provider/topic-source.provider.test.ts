@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import * as Effect from "effect/Effect";
 import { setup } from "rivetkit";
 import { describe, expect, it } from "vitest";

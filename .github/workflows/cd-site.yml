@@ -142,9 +142,7 @@ jobs:
           materialize-paths: ${{ env.RELEASE_PAGES_MATERIALIZE_PATHS }}
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: "true"
           install-toolchain: "false"
-          save-playwright-cache: "true"
       - run: mise run --skip-tools release:fetch-pins
       - uses: $/.github/actions/deps-layer
         with:
@@ -154,7 +152,10 @@ jobs:
           main-build: "true"
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
       - name: Build and verify the site and media
-        run: mise run --skip-tools --output interleave --jobs 2 pages:candidate
+        run: |
+          chromium="$(bash scripts/ci/chromium.sh)"
+          export PLAYWRIGHT_CHROMIUM_PATH="$chromium"
+          mise run --skip-tools --output interleave --jobs 2 pages:candidate
       - name: Attest the Pages manifest
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:

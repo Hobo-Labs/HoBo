@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { capVitestWorkers } from "../../../../scripts/ci/vitest-max-workers.mts";
 
 const ISOLATED = [
 	"contracts/backend-swap.consumer.test.ts",
@@ -22,6 +23,7 @@ const common = {
 			),
 		),
 	],
+	maxWorkers: capVitestWorkers(undefined),
 	testTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
 	hookTimeout: Number(process.env.HOBO_TEST_TIMEOUT ?? 10_000),
 	restoreMocks: true,

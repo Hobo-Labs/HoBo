@@ -26,8 +26,9 @@ if [[ ! "$cap" =~ ^[0-9]+([.][0-9]+)?[KMGT]B$ ]]; then
   exit 1
 fi
 staged_mise="${runner_ctx}/base/mise"
+staged_browsers="${runner_ctx}/base/playwright-browsers"
 cleanup() {
-  rm -rf "${oci_dir}" "${staged_mise}"
+  rm -rf "${oci_dir}" "${staged_mise}" "${staged_browsers}"
   if [[ -n "${archive_dir}" ]]; then rm -rf "${archive_dir}"; fi
   if [[ "${registry_started}" = 1 ]]; then
     docker rm -f "${registry_container}" >/dev/null 2>&1 || true
@@ -117,13 +118,11 @@ case "$(uname -m)" in
 esac
 echo "Building base image (native ${target_arch}), tag ${base_image}:local"
 export TARGETARCH="${target_arch}"
-if [[ "${HOBO_CI_SKIP_PLAYWRIGHT_STAGING:-}" != "1" ]]; then
-  node --no-warnings scripts/ci/prepare-playwright-runner-cache.mts || {
-    echo "playwright archive staging failed; set HOBO_CI_SKIP_PLAYWRIGHT_STAGING=1 only when cache is pre-staged" >&2
-    exit 1
-  }
-fi
-mkdir -p "${runner_ctx}/base/playwright-cache"
+playwright_version="$(node --input-type=module -e 'import { ciRunnerPlaywrightVersion } from "./scripts/lib/ci-runner-contract.mts"; console.log(ciRunnerPlaywrightVersion(process.cwd()))')"
+rm -rf "${staged_browsers}"
+PLAYWRIGHT_BROWSERS_PATH="${staged_browsers}" mise exec -- pnpm dlx \
+  "playwright@${playwright_version}" install --only-shell chromium
+rm -rf "${staged_browsers}/.links"
 install -m 0755 "$(readlink -f "$(command -v mise)")" "${staged_mise}"
 # The legacy builder (Debian's docker.io CLI) does not set TARGETARCH.
 cache_args=()

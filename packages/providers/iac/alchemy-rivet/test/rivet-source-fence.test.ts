@@ -14,7 +14,7 @@ import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	hashAlchemyPriorState,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";

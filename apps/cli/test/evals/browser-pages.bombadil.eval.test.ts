@@ -42,6 +42,7 @@ const bombadilCli = path.join(
 /** Playwright's Chromium, or the build its browsers directory holds. */
 const browser =
 	[
+		process.env.PLAYWRIGHT_CHROMIUM_PATH ?? "",
 		chromium.executablePath(),
 		...(() => {
 			const root = process.env.PLAYWRIGHT_BROWSERS_PATH;

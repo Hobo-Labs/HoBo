@@ -35,20 +35,8 @@ RUN case "${TARGETARCH:-amd64}" in \
   && chown -R runner:runner /opt/actions-runner \
   && usermod -aG docker runner
 
-# Playwright's pinned headless shell (playwright-core browsers.json), so browser
-# tests do not download one per job. The pins are checked against
-# CI_RUNNER_PLAYWRIGHT_CHROMIUM in scripts/lib/ci-runner-contract.mts.
-ARG PLAYWRIGHT_CHROMIUM_REVISION=1234
-ARG PLAYWRIGHT_CHROMIUM_VERSION=151.0.7922.34
-ARG PLAYWRIGHT_HEADLESS_SHELL_SHA256_X64=3cfc2bd00d1bafcf8a68dc74c9c92bb7150ddc8d26ade948a776316e1cec4f14
-ARG PLAYWRIGHT_HEADLESS_SHELL_SHA256_ARM64=b03443e1e1a60d06e07b6cdfe650b8c2bfcbb3db497d2b652f73dc6912f4ae15
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers
-
-COPY base/install-playwright-headless-shell.sh /tmp/install-playwright-headless-shell.sh
-COPY base/playwright-cache /tmp/playwright-cache
-RUN chmod +x /tmp/install-playwright-headless-shell.sh \
-  && PLAYWRIGHT_CACHE_DIR=/tmp/playwright-cache /tmp/install-playwright-headless-shell.sh \
-  && rm -f /tmp/install-playwright-headless-shell.sh
+COPY --chown=runner:runner base/playwright-browsers/ /opt/pw-browsers/
 
 COPY base/mise /usr/local/bin/mise
 
