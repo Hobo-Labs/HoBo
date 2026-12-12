@@ -7,6 +7,7 @@
   "test/rivet-bindle-kv-live.test.ts": 7.34,
   "test/rivet-bindle-messaging-live.test.ts": 13.01,
   "test/rivet-bindle-topic-live.test.ts": 11.72,
+  "test/rivet-composed-live.test.ts": 104,
   "test/rivet-document-live.test.ts": 4.03,
   "test/rivet-http-document-alchemy-live.test.ts": 5.38,
   "test/rivet-http-kv-live.test.ts": 18.31,

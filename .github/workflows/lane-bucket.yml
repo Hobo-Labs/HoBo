@@ -12,9 +12,6 @@ on:
       install:
         type: boolean
         required: true
-      browser:
-        type: boolean
-        required: true
       java:
         type: boolean
         required: true
@@ -28,10 +25,6 @@ on:
         type: number
         required: true
       privileged:
-        type: boolean
-        required: false
-        default: false
-      save-playwright-cache:
         type: boolean
         required: false
         default: false
@@ -99,9 +92,7 @@ jobs:
           fetch-depth: 0
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: ${{ inputs.browser && 'true' || 'false' }}
           tools: ${{ inputs.tools }}
-          save-playwright-cache: ${{ inputs.save-playwright-cache && 'true' || 'false' }}
       - name: Turbo cache
         uses: $/.github/actions/turbo-cache
         with:

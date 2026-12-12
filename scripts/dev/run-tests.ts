@@ -84,7 +84,8 @@ const nodeTestFiles = new Set<string>();
 const only = readFilesFrom(process.argv.slice(2));
 const manualOnly = process.argv.includes("--manual");
 const promotion =
-	process.argv.includes("--promotion") || process.env.GITHUB_ACTIONS === "true";
+	process.argv.includes("--promotion") ||
+	(process.env.GITHUB_ACTIONS === "true" && !args.has("--include-manual"));
 const listedFiles = gitLsFiles(patterns).filter(
 	(file) =>
 		(only === undefined || only.has(file)) &&

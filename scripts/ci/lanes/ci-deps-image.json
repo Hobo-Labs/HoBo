@@ -1,9 +1,9 @@
 {
   "id": "ci-deps-image",
   "name": "CI deps layer (pnpm)",
-  "from": ".github/workflows/hobo-ci.yml#ci-deps-image",
+  "from": ".github/workflows/verification.yml#verify",
   "events": [
-    "pull_request"
+    "workflow_dispatch"
   ],
   "paths": [
     "packages/providers/ci/gh-actions/deploy/ci-runner/deps/**",
@@ -37,5 +37,5 @@
     "reason": "logs into GHCR to pull the content-keyed deps image read-only"
   },
   "timeout_minutes": 20,
-  "notes": "Never promotes. The workflow logs in to GHCR before the lanes run. Needs GITHUB_ACTOR. The old hosted-toolchain step is covered by the bucket preflight. wait-deps-build-window.mts waits for other isolated jobs, which now includes sibling lanes."
+  "notes": "Manually validates the dependency layer, pulling an existing image or building a candidate without promotion."
 }

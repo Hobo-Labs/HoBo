@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
+import { describeAlchemyPrimitiveSupport } from "@hobo/iac-alchemy/bindle-contract";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	describeAlchemyPrimitiveSupport,
 	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";

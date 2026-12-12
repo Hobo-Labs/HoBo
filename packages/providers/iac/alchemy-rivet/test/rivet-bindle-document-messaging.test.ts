@@ -14,12 +14,12 @@ import {
 	parseDatasetSchema,
 	upsertMutation,
 } from "@hobo/data-core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,

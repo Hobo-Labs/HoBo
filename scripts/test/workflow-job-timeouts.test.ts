@@ -53,21 +53,21 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		"cd-site.yml:candidate",
 		{
 			minutes: 40,
-			why: "The Pages candidate checks out, restores the deps layer and Turbo cache, builds the site, attests the manifest and uploads the artifact",
+			why: "The Pages candidate checks out, restores the deps layer and Turbo cache, builds and attests the site, then uploads the artifact. It does not run on merge groups",
 		},
 	],
 	[
 		"cd-site.yml:publish",
 		{
 			minutes: 45,
-			why: "Promotion is a 38-minute step; the job also checks out, restores the deps layer and downloads the verified candidate",
+			why: "Pages promotion keeps a 38-minute Freight step. The job also checks out, fetches pins, restores the deps layer, and downloads the verified candidate",
 		},
 	],
 	[
 		"verification.yml:verify",
 		{
 			minutes: 60,
-			why: "The selected suite includes the Pages release proof lane documented at 45 minutes, and the job also checks out, installs tools and restores caches",
+			why: "Manual verification on main runs one selected suite, including cold image and release checks, and does not run on pull requests. The job also checks out, installs tools and restores caches. The selected suite includes the Pages release proof lane documented at 45 minutes",
 		},
 	],
 	[
@@ -401,7 +401,7 @@ describe("GitHub Actions job timeouts", () => {
 			assert.ok(relayJob, relay);
 			assert.match(
 				relayJob.block,
-				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: #[^\n]*)?$/mu,
+				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/mu,
 			);
 			assert.ok(job.block.includes(`    if: ${relayIf(relay)}\n`), id);
 			assert.ok(job.block.includes(`    runs-on: ${relayRunsOn(relay)}\n`), id);
