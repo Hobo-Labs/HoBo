@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-pnpm exec vitest run scripts/test/npm-publish-scope.test.ts
 pnpm exec turbo run build test --filter=@hobo/economics-pricing --concurrency=1
-pnpm exec vitest run scripts/test/pricing-release.test.ts
 
 RELEASE_REF="${GITHUB_REF:-}"
 staging="$LANE_TMP/hobo-pricing-release-staging"

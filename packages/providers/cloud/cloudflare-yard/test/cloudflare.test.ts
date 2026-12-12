@@ -35,6 +35,7 @@ import {
 import { application } from "./fixtures/cloudflare-app.js";
 import { uiApplication } from "./fixtures/cloudflare-ui.js";
 import worker from "./fixtures/cloudflare-worker.js";
+import { includedBindingCoverage } from "./included-binding-coverage.js";
 import {
 	routeFixture,
 	testOperation,
@@ -778,6 +779,9 @@ describe("real Alchemy Cloudflare mappings", () => {
 						},
 					],
 					verifyEnvironment: () => true,
+					bindingFinancialCoverage: includedBindingCoverage([
+						["web", ["HOBO_RESOURCE_0"]],
+					]),
 					verifyPlan: ({ sourceClaims }) => {
 						expect(sourceClaims).toMatchObject([
 							{

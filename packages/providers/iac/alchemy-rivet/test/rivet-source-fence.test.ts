@@ -88,6 +88,7 @@ function fixture(directory: string) {
 		bindleName: "app",
 		dependencyDeclarations: {},
 		dependencies: {},
+		bindingDependencies: {},
 	};
 	return {
 		source,

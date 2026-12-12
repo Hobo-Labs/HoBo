@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
 	cp,
 	mkdir,
@@ -19,23 +20,31 @@ const execFileAsync = promisify(execFile);
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const WIT_ROOT = join(PACKAGE_ROOT, "wit");
 export const GENERATED_ROOT = join(PACKAGE_ROOT, "src", "generated");
-const JCO_PATH = join(
+const JCO_PACKAGE = join(
 	PACKAGE_ROOT,
 	"node_modules",
 	"@bytecodealliance",
 	"jco",
-	"src",
-	"jco.js",
+);
+export const JCO_PATH = join(
+	JCO_PACKAGE,
+	(
+		JSON.parse(readFileSync(join(JCO_PACKAGE, "package.json"), "utf8")) as {
+			bin: { jco: string };
+		}
+	).bin.jco,
 );
 
 const HOBO_DEP_DIRS = [
 	"hobo-runtime",
+	"hobo-feature-flag",
 	"hobo-queue",
 	"hobo-keyvalue",
 	"hobo-blobstore",
 	"hobo-durable-messaging",
 	"hobo-scheduler",
 	"hobo-job",
+	"hobo-notification",
 	"hobo-websocket",
 	"hobo-blob-events",
 	"hobo-evidence",
@@ -53,6 +62,16 @@ export const GENERATION_TARGETS = [
 		witPath: "wit/deps/hobo-runtime/hobo-runtime.wit",
 		worldName: "runtime-primitives",
 		outSubdir: "runtime-primitives",
+	},
+	{
+		witPath: "wit/deps/hobo-feature-flag/hobo-feature-flag.wit",
+		worldName: "feature-flag-guest",
+		outSubdir: "feature-flag-guest",
+	},
+	{
+		witPath: "wit/deps/hobo-feature-flag/hobo-feature-flag.wit",
+		worldName: "feature-flag-provider",
+		outSubdir: "feature-flag-provider",
 	},
 	{
 		witPath: "wit/deps/hobo-queue/hobo-queue.wit",
@@ -113,6 +132,16 @@ export const GENERATION_TARGETS = [
 		witPath: "wit/deps/hobo-job/hobo-job.wit",
 		worldName: "job-provider",
 		outSubdir: "job-provider",
+	},
+	{
+		witPath: "wit/deps/hobo-notification/hobo-notification.wit",
+		worldName: "notification-guest",
+		outSubdir: "notification-guest",
+	},
+	{
+		witPath: "wit/deps/hobo-notification/hobo-notification.wit",
+		worldName: "notification-provider",
+		outSubdir: "notification-provider",
 	},
 	{
 		witPath: "wit/deps/hobo-websocket/hobo-websocket.wit",

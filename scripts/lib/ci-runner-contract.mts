@@ -13,13 +13,11 @@ export const CI_RUNNER_SYSTEM_PACKAGES =
 	"packages/providers/ci/gh-actions/deploy/ci-runner/system-packages.txt";
 export const MISE_TOML = "mise.toml";
 export const MISE_LOCK = "mise.lock";
-export const MISE_PYTHON_TOOL = "python";
-export const MISE_PYTHON_VERSION = "3.12";
 export const JOB_TOOLS_ENV = "HOBO_CI_JOB_TOOLS";
 export const JOB_SCOPED_MISE_TOOLS: readonly string[] = [
 	"betterleaks",
-	MISE_PYTHON_TOOL,
 	"syft",
+	"z3",
 ];
 
 export function requestedJobTools(
@@ -534,8 +532,17 @@ const SYSTEM_COMMANDS = {
 	tmux: "tmux",
 } as const satisfies Record<string, string>;
 
+const PINNED_BINARY_COMMANDS = new Set<string>(["sjq"]);
+
 /** Minimum invocations the repo relies on beyond mise.toml (wasmtime tar extract, etc.). */
-export const REQUIRED_COMMANDS = ["xz", "git", "curl", "ps", "docker"] as const;
+export const REQUIRED_COMMANDS = [
+	"xz",
+	"git",
+	"curl",
+	"ps",
+	"docker",
+	"sjq",
+] as const;
 
 export const IMAGE_CONTRACT_COMMANDS = ["skopeo", "tmux"] as const;
 
@@ -594,54 +601,10 @@ export function evaluateCiRunnerContract(
 	}
 
 	const miseToml = readFileSync(join(root, MISE_TOML), "utf8");
-	const miseLock = readFileSync(join(root, MISE_LOCK), "utf8");
 	const configuredTools = parseMiseToolNames(miseToml);
 	const jobTools = jobMiseTools(configuredTools, options.env ?? process.env);
 	for (const tool of jobTools) {
 		checks.push(probeMiseTool(tool, run, root));
-	}
-
-	if (!configuredTools.includes(MISE_PYTHON_TOOL)) {
-		checks.push({
-			ok: false,
-			name: `mise:${MISE_PYTHON_TOOL}`,
-			detail: `${MISE_TOML} must pin ${MISE_PYTHON_TOOL} ${MISE_PYTHON_VERSION}`,
-		});
-	}
-	const lockedPython = lockedMiseToolVersion(miseLock, MISE_PYTHON_TOOL);
-	if (!lockedPython?.startsWith(`${MISE_PYTHON_VERSION}.`)) {
-		checks.push({
-			ok: false,
-			name: `mise.lock:${MISE_PYTHON_TOOL}`,
-			detail: `${MISE_LOCK} must lock ${MISE_PYTHON_TOOL} ${MISE_PYTHON_VERSION}, got ${lockedPython ?? "(missing)"}`,
-		});
-	}
-	const python = jobTools.includes(MISE_PYTHON_TOOL)
-		? runMiseToolVersion(run, root, MISE_PYTHON_TOOL)
-		: undefined;
-	if (python === undefined) {
-		checks.push({
-			ok: true,
-			name: "python-version",
-			detail: `not requested by this job (${JOB_TOOLS_ENV})`,
-		});
-	} else if (python.ok && python.out.includes(`${MISE_PYTHON_VERSION}.`)) {
-		checks.push({
-			ok: true,
-			name: "python-version",
-			detail: python.out.split("\n")[0]!,
-		});
-	} else {
-		checks.push({
-			ok: false,
-			name: "python-version",
-			detail: python.ok
-				? `expected ${MISE_PYTHON_TOOL} ${MISE_PYTHON_VERSION}, got: ${python.out}`
-				: commandFailure(
-						python,
-						commandLine("mise", ["exec", "--", MISE_PYTHON_TOOL, "--version"]),
-					),
-		});
 	}
 
 	const commands = live
@@ -649,13 +612,18 @@ export function evaluateCiRunnerContract(
 		: REQUIRED_COMMANDS;
 	for (const cmd of commands) {
 		const which = run("sh", ["-c", `command -v ${cmd}`]);
-		const packageName = SYSTEM_COMMANDS[cmd];
+		const packageName =
+			cmd in SYSTEM_COMMANDS
+				? SYSTEM_COMMANDS[cmd as keyof typeof SYSTEM_COMMANDS]
+				: undefined;
 		checks.push({
 			ok: which.ok,
 			name: `system:${cmd}`,
 			detail: which.ok
 				? which.out
-				: `missing ${cmd} (install ${packageName} via ${CI_RUNNER_SYSTEM_PACKAGES})`,
+				: PINNED_BINARY_COMMANDS.has(cmd)
+					? `missing ${cmd} (install via .github/actions/install-sjq or rebuild the runner base image)`
+					: `missing ${cmd} (install ${packageName} via ${CI_RUNNER_SYSTEM_PACKAGES})`,
 		});
 	}
 

@@ -7,8 +7,8 @@ import {
 import {
 	type BindleResourceGraph,
 	type BindleWebSocketDefinition,
-	compileBindleWebSocketGrant,
 	compileBindleWebSocketDefinitionGrant,
+	compileBindleWebSocketGrant,
 } from "./bindle-websocket-grants.js";
 import {
 	createWebSocketSessions,

@@ -25,16 +25,16 @@ package adapter_better_auth
 // Absolute, lowercase, traversal-free mount path with no trailing slash.
 #BasePath: =~"^(/[a-z0-9][a-z0-9._~-]*)+$"
 
-#PortId:            =~"^hobo:[a-z0-9-]+(/[a-z0-9-]+)*$"
-#RoleSlug:          =~"^[a-z][a-z0-9._:-]{0,63}$"
-#SocialProviderId:  =~"^[a-z][a-z0-9-]*$"
+#PortId:               =~"^hobo:[a-z0-9-]+(/[a-z0-9-]+)*$"
+#RoleSlug:             =~"^[a-z][a-z0-9._:-]{0,63}$"
+#SocialProviderId:     =~"^[a-z][a-z0-9-]*$"
 #ClaimsMappingVersion: =~"^better-auth-claims/v[1-9][0-9]*$"
 
 #AuthAdapterDescriptorRecord: {
-	contract:               "hobo.auth-adapter/v1"
-	id:                     "better-auth"
-	display_name:           string & !=""
-	hosting:                #AuthAdapterHostingKind
+	contract:     "hobo.auth-adapter/v1"
+	id:           "better-auth"
+	display_name: string & !=""
+	hosting:      #AuthAdapterHostingKind
 	// Exactly the three composed ports, sorted. The bundle owns no private
 	// infrastructure, and a Camp that cannot satisfy one of them must refuse
 	// the adapter at plan time rather than fail at first login — so the set is
@@ -55,16 +55,16 @@ package adapter_better_auth
 	signing_secret_ref:         #SigningSecretRef
 	database_profile:           #DataProfileId
 	email_and_password_enabled: bool
-	social_providers:           [...#SocialProviderId]
-	organizations_enabled:      bool
+	social_providers: [...#SocialProviderId]
+	organizations_enabled: bool
 }
 
 #MappedPrincipalRecord: {
-	subject:                string & !=""
-	issuer:                 =~"^https?://[^@\\s/]+(/[^\\s]*)?$"
-	email?:                 =~"^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$"
-	organization_id?:       string & !=""
-	roles:                  [...#RoleSlug]
+	subject:          string & !=""
+	issuer:           =~"^https?://[^@\\s/]+(/[^\\s]*)?$"
+	email?:           =~"^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$"
+	organization_id?: string & !=""
+	roles: [...#RoleSlug]
 	claims_mapping_version: #ClaimsMappingVersion
 }
 

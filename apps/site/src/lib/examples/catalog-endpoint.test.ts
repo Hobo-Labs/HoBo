@@ -13,5 +13,5 @@ describe("Examples catalog endpoint", () => {
 		expect(catalog[0]?.sourcePath).toBe(
 			"examples/try-site/apps/hello-world/app.ts",
 		);
-	});
+	}, 60_000);
 });

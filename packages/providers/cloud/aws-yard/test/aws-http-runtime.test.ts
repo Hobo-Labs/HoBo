@@ -475,6 +475,20 @@ describe("AWS HTTP source", () => {
 });
 
 describe("AWS Bindle HTTP resource bindings", () => {
+	it("rejects an application-wide topic host when no topics are bound or the request has ended", async () => {
+		let retained: ReturnType<typeof awsHttpBindings> | undefined;
+		const f = fixture((context) => () => {
+			retained = awsHttpBindings(context);
+			expect(() => retained?.topicsWit()).toThrow(
+				"topic binding is unavailable",
+			);
+			return new Response("ok");
+		});
+		expect((await f.app.fetch(new Request("https://app.test"))).status).toBe(
+			200,
+		);
+		expect(() => retained?.topicsWit()).toThrow("topic binding is unavailable");
+	});
 	it("keeps denied responses at 503 when array prototypes change", async () => {
 		let authorized = true;
 		let calls = 0;

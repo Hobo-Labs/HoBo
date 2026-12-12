@@ -427,6 +427,7 @@ test.each([
 			expect(selected.targetId).toBe("yard");
 			const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 			const applied = await provider.applyWithAdmission(program, "request-1", {
+				kind: "priced",
 				targetId,
 				inventoryHash,
 				modelHash,
@@ -573,6 +574,7 @@ test("direct mapper calls cannot bypass queue and application dependency validat
 		mappers.queue?.build({
 			...queue,
 			dependencies: { unexpected: Object.create(null) },
+			bindingDependencies: {},
 		}),
 	).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 	const web = f.definition.resources.web;

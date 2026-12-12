@@ -20,6 +20,14 @@ runtimes and the Rivet CD, CI and identity hosts live in
 [`@hobo/iac-alchemy-rivet`](../alchemy-rivet/README.md), which owns the
 `@alchemy.run/rivet` and `rivetkit` dependencies.
 Install the peers for the targets your application uses.
+
+With Alchemy beta.87's AWS or Cloudflare packages, TypeScript consumers using
+`moduleResolution: "NodeNext"` need `skipLibCheck: true`: those packages'
+published declarations reference unavailable source files or cloud ambient
+types. This skips checking declaration files from dependencies; your own source
+is still typechecked. The staged SDK acceptance test checks a consumer under
+this configuration.
+
 Provider packages share three helper entry points. `@hobo/iac-alchemy/adapter-support`
 serves deploy-time mappers. `@hobo/iac-alchemy/node-runtime-boundary` serves code that
 runs in a Node runtime, such as AWS Lambda handlers, and imports only `node:util`.
@@ -47,8 +55,8 @@ abstraction covers one resource, two
 permission choices and two ownership incarnations. It checks three grant
 epochs with one request for A→B→A and, separately, two epochs with two
 concurrent requests for draining; it makes no liveness claim. From the
-repository root, run the pinned model runner with `HOBO_TLA_TOOLS` set to the
-path of the `tla2tools-1.7.4.jar` file:
+repository root, run the model runner, which checks the models with tla-next
+through `scripts/lib/model-check.mts` and needs no JVM:
 
 ```sh
 node --experimental-strip-types scripts/checks/iac-models.ts
@@ -117,6 +125,22 @@ resources and the original entrypoint to the mapper, and rejects missing
 mappings, unbound dependencies, unsupported permissions or annotations, and
 cycles. The dependency kinds recorded on each declaration must agree with the
 graph, including dependencies omitted from the returned bindle.
+A provider may map a primitive to an Alchemy binding descriptor rather than a
+standalone resource. Such a mapper declares its `bindingTypes`, returns the
+descriptor and an attachment function, and names its bound dependencies. The
+adapter supplies binding descriptors only to declared dependents and requires
+each descriptor to attach exactly once to each chosen owner without creating
+unreported resources or bindings. An unattached descriptor fails mapping.
+`describeAlchemyPrimitiveSupport` reports binding types separately from resource
+types. The host must still verify the native binding's financial coverage before
+pricing or admission; a mapped descriptor is not a price.
+The bounded `BindingOwnership` model covers two descriptors and two owners,
+including missing, extra, shared and wrong-owner attachments under host-fenced
+callback assumptions. It does not prove the implementation or callback behavior.
+The attachment checks compare the identity and order of existing binding entries;
+they do not detect mutation inside an existing entry or descriptor. Hosts must
+trust and fence mapper callbacks and prevent concurrent mutation while mapping.
+
 Mapping runs inside an Alchemy stack and rejects resource or action FQNs owned
 outside the current Bindle with `BINDLE_IDENTITY_COLLISION`. Existing names stay
 unchanged. Distinct Alchemy namespaces can separate supported mappings, but
@@ -148,6 +172,66 @@ application logic and bindings. The provider's requirement assessment and
 mapping declarations are not a conformance proof.
 Alchemy components that generate stack actions or executable plan values remain
 subject to the plan-inspection restrictions below.
+
+An existing external service can be declared with `b.external(...)` and
+represented by an Alchemy resource through `existingExternalConnection` from
+`@hobo/iac-alchemy/existing-connection`:
+
+```ts
+const connection = existingExternalConnection("Partner.Connection", {
+  check: host.checkConnection,
+  timeoutMs: 5000,
+  verify: (claim) => host.verifyExternalConnection(claim),
+});
+const mapped = mapBindleToAlchemy(app, { external: connection.mapping }, {
+  assessRequirements: host.assessRequirements,
+});
+// Add connection.providers() to the Alchemy provider layer for the stack.
+```
+
+For multiple external declarations, use distinct Alchemy resource types and
+compose their mappings by declaration name. Merge each provider layer into the
+stack; an unlisted declaration or duplicate name or resource type is rejected.
+The `ExternalComposition` model checks two mapper slots, three declaration
+names, and two resource types. It covers duplicate names and types, mapping
+provenance, missing declarations, and per-connection verification. Host
+verification is abstracted as a Boolean; the model does not prove provider
+behavior or the TypeScript implementation.
+
+```ts
+const external = composeExternalConnections([
+  { name: "customers", mapping: customerConnection.mapping },
+  { name: "payments", mapping: paymentConnection.mapping },
+]);
+const mapped = mapBindleToAlchemy(app, { external }, {
+  assessRequirements: host.assessRequirements,
+});
+const providers = Layer.merge(customerConnection.providers(), paymentConnection.providers());
+```
+
+Create one mapper for each external declaration. The synchronous verifier
+receives the exact Bindle name, resource name, Alchemy type and frozen connection
+metadata; it must bind those values to the actual connection and be safe to call
+before and after the bounded check. A rejected, asynchronous or throwing
+verification and a failed or timed-out check report an unavailable connection.
+Alchemy planning and refresh read cached state without probing the service. A
+`reachable` output records the last successful reconciliation check; it does not
+guarantee current availability. The resource persists only reachability, not connection metadata. The host
+remains responsible for the connection, its runtime binding and a complete
+pricing model; an absent pricing model requires explicit unpriced routing. A
+synchronous verifier cannot be preempted while it blocks the event loop, and a
+timeout requests interruption but cannot guarantee cancellation of external work.
+Only one check
+per mapper may run at a time; retries fail until an outstanding check finishes.
+A check that never finishes therefore keeps that mapper unavailable.
+
+The bounded `ExistingExternal` model checks two configurations and the mapping,
+dispatch, disclosure and check decisions. It abstracts the host verifier and
+provider behavior and does not prove the TypeScript implementation. The
+`ExternalCheckCapacity` model separately checks the single outstanding check
+slot across dispatch, timeout and completion; it abstracts the effect runtime.
+`ExternalAdmission` checks a bounded budget or explicitly authorized unpriced
+decision before a check, assuming the host and admission authority act as modeled.
 
 Create a target with `alchemyTarget({ targetId, tenantId, stackName, stage,
 programResourceId, sourceDigest, inventoryEvidenceRef, resources })`. Each
@@ -212,6 +296,21 @@ properties, attributes and other nonidentity values may still be shared by
 reference. The host must fence those values, the plan and its capabilities
 against concurrent mutation throughout the operation.
 
+`assessBindingFinancialInventory` checks that each observed binding has one
+verified financial-coverage declaration. A binding can be covered by its owner
+or represented by a separate pricing subject. `coverage-complete` means only
+that the declarations match; it does not mean the subjects are priced or that a
+budget was evaluated. Provider plan inspection uses this check for every native
+binding and adds verified separate subjects to the financial plan. Hosts must not
+treat coverage as financial admission.
+The `BindingFinancialCoverage` model uses two binding identities and abstracts
+host verification and quote availability; it does not prove the TypeScript or
+the host's pricing claims. `BindingFinancialRecheck` separately models bounded
+admission and explicit unpriced admission, revocation before the final state
+scan, changed plan and subject identities, and a retained hold after an uncertain
+completion. It assumes the host fences authority and state between verification
+and provider start; it does not prove the implementation or host evidence.
+
 For example, a host can supply its own pricing terms for a Rivet resource.
 The `host` values below are application-supplied configuration and verified
 authorities, not services created by the adapter:
@@ -274,6 +373,14 @@ The host must independently verify the scope and liability of its estimate.
 The host persists the request ID and reuses it for retries of the same
 operation. Reconcile an uncertain route and any issued admission before
 attempting another provider effect.
+When passing a reviewed selection to `applyWithAdmission`, set `kind: "priced"`
+alongside its target, inventory, model, and quote hashes. An explicitly
+unpriced selection uses `kind: "unpriced"` with its target and inventory hash.
+An expectation without a kind is rejected before admission.
+The bounded `IacFinancialExpectation` model checks the mode, reviewed identity,
+and authorization invariants when the supplied selection or current pricing
+changes. Its identity abstracts the target and digest fields together; it does
+not prove the implementation or validate external policy evidence.
 Destroy has its own price scenario; an apply quote is not assumed to cover it.
 To use an unpriced target, omit the pricing models and configure the broker's
 explicit unpriced policy and exposure authority. Admission otherwise refuses
@@ -293,6 +400,14 @@ A zero estimate alone does not establish a zero maximum liability.
 `mapBindleToAlchemy` accepts provider-owned primitive mappers and assesses the
 Bindle's requirements, operations, annotations, dependencies and entrypoints.
 It refuses missing mappings and unbound dependencies.
+During each mapper build, the adapter rejects changes to existing stack
+resources or actions and registrations that bypass its ownership accounting.
+It also rejects concurrent changes by another stack writer during that build;
+hosts must serialize stack mutation. These checks observe completed builds, so
+the host must prevent deferred or transient out-of-band mutations as well.
+The bounded `StackInventory` model checks rejected unreported registrations
+and removal of existing resources, assuming completed changes remain visible;
+it does not prove the mapper or host implementation.
 When two declarations share one Alchemy resource, a mapper can set
 `sharedDependency` to a declared dependency's name and return that dependency's
 exact primary resource. It must return no additional resources, actions or
@@ -533,6 +648,47 @@ action must have its own target scope, using its Alchemy FQN as `resourceId`
 and `alchemy:action:<action type>` as `resourceType`; its provider account and
 product must cover the action's financial liability. The broker sees those
 scopes alongside resources when assessing and admitting the target.
+
+Every native binding also needs an explicit `bindingFinancialCoverage` host
+authority. Its synchronous `declare` callback receives the owning resource FQN,
+binding ID, planned action and fingerprint of the exact native binding. Return
+`coverage: "included"` only when independently verified pricing for the owner
+covers the binding. Otherwise return `coverage: "separate"` and a subject with
+its own resource ID, provider, account and product. The target must contain
+one exactly matching scope with `resourceType: "alchemy:binding"`. The host's
+`verify` callback independently authenticates the declaration and remains valid
+through provider completion. Unknown, duplicate, mismatched, denied and
+unavailable coverage fail before provider execution with a
+`BINDING_FINANCIAL_*` code. A separate subject without a complete developer
+pricing model remains explicitly unpriced; a coverage declaration is not a
+price or a budget decision.
+Reinspection compares the plan against the previously verified declarations
+without calling the host declaration or verification callbacks again. A changed
+binding invalidates the inspected plan.
+
+For example, the binding part of a trusted composite guard can declare a mail
+binding separately, using host-owned evidence:
+
+```ts
+bindingFinancialCoverage: {
+  declare(binding) {
+    if (binding.ownerId !== "worker" || binding.bindingId !== "mail") {
+      throw new Error("unrecognized binding");
+    }
+    return { ...binding, coverage: "separate", subject: mailSubject };
+  },
+  verify(coverage) {
+    return host.verifyBindingCoverage(coverage);
+  },
+},
+```
+
+Here `mailSubject` is the exact `{ resourceId, providerId, providerAccountRef,
+productId }` also supplied in the target scope. Supply a developer pricing
+model covering that subject as well as every other target scope to use bounded
+budget routing. The host must authenticate the fingerprint and coverage against
+independent provider and accounting evidence; simply echoing the observed
+fingerprint does not establish that a price covers it.
 
 Resource types are retained by default. A retained type permits a fresh create
 and an unchanged plan; destroy, updates, adoption, replacement, removal,

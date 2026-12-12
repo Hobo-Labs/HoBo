@@ -10,9 +10,9 @@ package secret_store_claim
 #Id: string & =~"^[A-Za-z0-9_-]{1,64}$"
 
 #SecretStoreOffer: {
-	kind:       #Kind
-	preference: int & >=1 & <=16
-	claimMechanism: "auth-md-claim" | "provider-claim-url" | "hobo-sealed-claim" | "owner-sign-in"
+	kind:                #Kind
+	preference:          int & >=1 & <=16
+	claimMechanism:      "auth-md-claim" | "provider-claim-url" | "hobo-sealed-claim" | "owner-sign-in"
 	claimWindowMinutes?: int & >=0 & <=10080
 	runtimeBinding:      "built" | "designed"
 	cost:                string & =~"^.{1,400}$"

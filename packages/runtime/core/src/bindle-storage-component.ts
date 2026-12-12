@@ -24,12 +24,30 @@ import {
 	WEBSOCKET_WIT_ALIAS,
 	WEBSOCKET_WIT_INTERFACE,
 } from "./bindle-websocket-component.js";
-import type { WebSocketWitHost } from "./websocket-wit-host.js";
 import type {
 	DurableMessagingAsyncImports,
 	DurableMessagingWitHost,
 } from "./durable-messaging-host.js";
 import type { DurableQueueWitHost } from "./durable-queue-host.js";
+import {
+	JOB_WIT_ALIAS,
+	JOB_WIT_INTERFACE,
+	type JobAsyncImports,
+	type JobWitHost,
+} from "./job-wit-host.js";
+import {
+	NOTIFICATION_WIT_ALIAS,
+	NOTIFICATION_WIT_INTERFACE,
+	type NotificationAsyncImports,
+	type NotificationWitHost,
+} from "./notification-wit-host.js";
+import {
+	SCHEDULER_WIT_ALIAS,
+	SCHEDULER_WIT_INTERFACE,
+	type SchedulerAsyncImports,
+	type SchedulerWitHost,
+} from "./scheduler-wit-host.js";
+import type { WebSocketWitHost } from "./websocket-wit-host.js";
 
 export type BindleStorageAsyncImports = BindleKvAsyncImports &
 	BindleBucketAsyncImports;
@@ -188,6 +206,9 @@ export interface BindleAsyncHosts {
 	readonly queue?: DurableQueueWitHost;
 	readonly topics?: DurableMessagingWitHost;
 	readonly websocket?: WebSocketWitHost;
+	readonly job?: JobWitHost;
+	readonly notification?: NotificationWitHost;
+	readonly scheduler?: SchedulerWitHost;
 }
 
 export type BindleAsyncImports<H extends BindleAsyncHosts> = (H extends {
@@ -206,6 +227,13 @@ export type BindleAsyncImports<H extends BindleAsyncHosts> = (H extends {
 		: unknown) &
 	(H extends { readonly websocket: WebSocketWitHost }
 		? BindleWebSocketAsyncImports
+		: unknown) &
+	(H extends { readonly job: JobWitHost } ? JobAsyncImports : unknown) &
+	(H extends { readonly notification: NotificationWitHost }
+		? NotificationAsyncImports
+		: unknown) &
+	(H extends { readonly scheduler: SchedulerWitHost }
+		? SchedulerAsyncImports
 		: unknown);
 
 export function instantiateBindleAsync<T, H extends BindleAsyncHosts>(
@@ -279,6 +307,17 @@ async function instantiateBindleAsyncSelection<T, H extends BindleAsyncHosts>(
 			key: "websocket",
 			interfaceName: WEBSOCKET_WIT_INTERFACE,
 			alias: WEBSOCKET_WIT_ALIAS,
+		},
+		{ key: "job", interfaceName: JOB_WIT_INTERFACE, alias: JOB_WIT_ALIAS },
+		{
+			key: "notification",
+			interfaceName: NOTIFICATION_WIT_INTERFACE,
+			alias: NOTIFICATION_WIT_ALIAS,
+		},
+		{
+			key: "scheduler",
+			interfaceName: SCHEDULER_WIT_INTERFACE,
+			alias: SCHEDULER_WIT_ALIAS,
 		},
 	] as const;
 	if (typeof hosts !== "object" || hosts === null || types.isProxy(hosts))

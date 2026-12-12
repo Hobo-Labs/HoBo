@@ -36,34 +36,31 @@ const localYard = embeddedExecutionYard("local", "local");
 
 describe("declared runtime requirements", () => {
 	it("infers actual resource runtimes without inventing a host for handlers", () => {
-		fc.assert(
-			fc.property(
-				fc.boolean(),
-				fc.boolean(),
-				fc.boolean(),
-				fc.boolean(),
-				(http, container, wasm, explicitLocal) => {
-					const build = (b: BindleBuilder) => {
-						const resources: Record<string, BindleResource> = {};
-						if (http) resources.api = b.api();
-						if (container) resources.db = b.container({ image: "redis:7" });
-						if (wasm)
-							resources.plugin = b.wasmComponent({ source: "./plugin.wasm" });
-						return resources;
-					};
-					const definition = explicitLocal
-						? bindle("inference-property", { runtimes: ["local"] }, build)
-						: bindle("inference-property", build);
-					const expected = [
-						...(explicitLocal ? ["local"] : []),
-						...(container ? ["oci"] : []),
-						...(wasm ? ["wasm"] : []),
-					].sort();
-					expect(definition.requirements.runtimes).toEqual(expected);
-				},
-			),
-			{ seed: 614531, numRuns: 100 },
-		);
+		for (const http of [false, true]) {
+			for (const container of [false, true]) {
+				for (const wasm of [false, true]) {
+					for (const explicitLocal of [false, true]) {
+						const build = (b: BindleBuilder) => {
+							const resources: Record<string, BindleResource> = {};
+							if (http) resources.api = b.api();
+							if (container) resources.db = b.container({ image: "redis:7" });
+							if (wasm)
+								resources.plugin = b.wasmComponent({ source: "./plugin.wasm" });
+							return resources;
+						};
+						const definition = explicitLocal
+							? bindle("inference-property", { runtimes: ["local"] }, build)
+							: bindle("inference-property", build);
+						const expected = [
+							...(explicitLocal ? ["local"] : []),
+							...(container ? ["oci"] : []),
+							...(wasm ? ["wasm"] : []),
+						].sort();
+						expect(definition.requirements.runtimes).toEqual(expected);
+					}
+				}
+			}
+		}
 	});
 	it("checks installation of a declared OCI runtime before readiness", async () => {
 		const hoboHome = await mkdtemp(join(tmpdir(), "hobo-declared-missing-"));

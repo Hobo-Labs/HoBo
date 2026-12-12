@@ -49,7 +49,7 @@ or extend the operation window. Retry the same operation only within its window;
 after expiry, reconciliation must not assume the operation had no effect. The host
 retains capacity for dispatched work until it actually settles, including after a
 timeout. A `delivery-exhausted` rejection means at least one message reached its delivery-attempt limit and requires reconciliation; it must not be reported as an empty queue. Queue limits can report unavailable without inventing a capability profile. This interface
-does not itself implement a queue or bind an Alchemy resource.
+does not itself implement a queue or provision a provider resource.
 
 Native async components can be built with `componentize-qjs@0.5.0` and
 transpiled with `@bytecodealliance/jco-transpile@0.24.0`. JSPI supplies the
@@ -89,7 +89,7 @@ pnpm --filter @hobo/runtime-wit test
 1. Vendored WIT lives under `wit/deps/` and the aggregate under `wit/hobo-sdk.wit`.
 2. `wit-lock.json` records each pin as `namespace:package/interface@semver@stability` plus `sha256:` digest.
 3. `verifyVendoredWit` fails closed on digest mismatch before any pin can be used.
-4. jco `@bytecodealliance/jco@1.24.3` is the canonical TS binding generator; `wit-bindgen-cli@0.58.0` is compatibility-smoke only.
+4. jco `@bytecodealliance/jco@1.42.0` is the canonical TS binding generator; `wit-bindgen-cli@0.58.0` is compatibility-smoke only.
 
 ## Parse, don't validate
 
@@ -131,7 +131,7 @@ its host activation scope, ID and generation. A host must choose a distinct scop
 for each activation and never reuse a generation for an ID within that scope, so
 references from a closed connection or previous activation are rejected. The
 `websocket-guest` world also exports asynchronous open, message and close
-callbacks. A host reports unsupported outbound connections explicitly, and a
+callbacks. A host without an outbound driver reports connect as unsupported, and a
 send or close can return `unknown` when completion cannot be established.
 Broadcast returns an outcome for each selected recipient. `accepted` means a
 transport confirmed acceptance; it does not mean a peer received the frame.
@@ -139,3 +139,18 @@ transport confirmed acceptance; it does not mean a peer received the frame.
 The WIT contract and generated bindings define the component surface. A provider
 must supply and verify the host and guest callback wiring before advertising the
 corresponding operations as supported.
+
+## Notification component contract
+
+The asynchronous `hobo:notification/notification` interface sends a bounded
+message with an attempt ID and optional subject. `accepted` includes the same
+attempt ID and the provider's receipt; it confirms provider acceptance, not
+subscriber delivery. A `rejected` outcome is a definite denial before any
+provider effect. `unknown` retains the attempt ID when the send may have taken
+effect. The ID is correlation data and does not itself prevent duplicates.
+
+The host must authenticate the selected resource and application grant, fence
+in-flight calls across revocation, and retain capacity until an uncertain call
+settles. The bounded `NotificationWitHost` model assumes the provider reports
+its outcomes truthfully; it includes a scenario in which retrying an unknown
+attempt produces a second effect.

@@ -331,22 +331,43 @@ function validateHoboCiWorkflow(
 	lanes: readonly WorkflowFile[],
 	violations: ContractViolation[],
 ): void {
-	if (!/pr-gate:/u.test(workflow)) {
+	if (!/pr-gate:|validate:/u.test(workflow)) {
 		violations.push({
 			code: "workflow.pr-gate.missing",
 			message: "hobo-ci.yml must define pr-gate job",
 		});
 	}
-	if (!/main-gate:/u.test(workflow)) {
+	const releaseWorkflow =
+		findWorkflow(workflows, "release-hobo.yml")?.content ?? "";
+	const qualification =
+		workflowJob(releaseWorkflow, "release-main-train-gate") ?? "";
+	const verifiesScheduledMain =
+		/^ {2}schedule:\s*$/mu.test(workflowSection(releaseWorkflow, "on") ?? "") &&
+		qualification.includes("ref: ${{ github.sha }}") &&
+		qualification.includes('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"') &&
+		qualification.includes("scripts/ci/betterleaks-main-scan.mts --range") &&
+		qualification.includes("run: pnpm run test:unit");
+	if (
+		!verifiesScheduledMain &&
+		!/main-gate:|pnpm run (?:verify:full|test:unit)/u.test(workflow)
+	) {
 		violations.push({
 			code: "workflow.main-gate.missing",
-			message: "hobo-ci.yml must define main-gate job",
+			message:
+				"require main validation in Fabric or the scheduled production qualification",
 		});
 	}
 	const laneJob = workflowJob(workflow, "lanes") ?? "";
 	const runner =
 		/^[ \t]*(?:-[ \t]*)?run:[ \t]*node(?:[ \t]+--[\w-]+(?:=[^\s]+)?)*[ \t]+scripts\/ci\/ci-lanes\.mts[ \t]+run\b/mu;
-	const inline = runner.test(laneJob);
+	const gate = workflowJob(workflow, "validate") ?? "";
+	const miseGate =
+		/^ {8}run: mise run(?: --[\w-]+(?: [\w-]+)?)* ci:verify[ \t]*$/mu;
+	const inline =
+		miseGate.test(gate) ||
+		runner.test(laneJob) ||
+		(gate.includes("scripts/ci/ci-lanes.mts plan") &&
+			gate.includes("scripts/ci/ci-lanes.mts run"));
 	const calledName =
 		/^ {4}uses:[ \t]*\.\/\.github\/workflows\/([\w.-]+\.ya?ml)[ \t]*$/mu.exec(
 			laneJob,

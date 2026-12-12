@@ -298,7 +298,13 @@ Control-plane policy and setup operations use the generated `ConfigurationState`
 `ControlRecord`, `AccountState`, `RepositorySetupRequest`, `ReconcileRequest` and
 credential-binding messages. The SQLite actor commits configuration CAS and audit
 events together, and rebuilding projects all three record families. Active
-leases fence identity changes. Usage snapshots are inclusive and count physical
+leases fence identity changes. `transition` callbacks receive a `LeaseProgress`
+whose payer, reservation, price, allowance and posted-charge fields are
+read-only, so a progress update that rewrites them does not compile; the run-time
+identity check still guards settled and stored leases. `repinRun(id, fromRunId,
+toRunId, at)` is the only way to move `originalRunId`: it changes that field
+alone, records `ci.RunRepinned`, and refuses a settled, inactive, pipeline or
+shared-budget lease and a `fromRunId` that is not the lease's run. Usage snapshots are inclusive and count physical
 completion, not delayed reconciliation. Budget routing persists account
 signal-cycle and crossed-state maps in the same policy transaction, so a
 configuration change cannot discard or regress a cycle. Station owns the Broker
@@ -698,6 +704,10 @@ The Node-only `@hobo/ci-core/workspace-backend` entrypoint owns shared POSIX pro
 path, cancellation and bounded-file artifact handling for Actions and ADO. It
 inherits only host plumbing and explicit step environments. The Worker-safe
 `@hobo/ci-core/execution` entrypoint remains free of Node process/filesystem imports.
+Before reporting a command complete, the workspace backend kills its process
+group and waits for runnable members to exit. It refuses to confirm shutdown if
+that cannot be established within the deadline; on Linux, unreaped zombies do
+not count as runnable processes.
 
 ## Runner routing
 
@@ -809,7 +819,8 @@ lockfile with each Actions bump. The state-machine verification job in
 Java 21 with `actions/setup-java` v6.3.0
 (`d1374f8ac74474200d16ef8ecee22c7ae7a51880`), pinned in both workflows,
 `actions.lock` and `scripts/checks/action-pin-allowlist.json`. Secrets are scanned with Betterleaks (pinned
-in `mise.toml`, config `.betterleaks.toml`): staged changes in the pre-commit
+in `mise.toml`, config `.betterleaks.toml`, which extends Betterleaks' default
+rules and allowlists test fixtures, contract pacts and reviewed historical placeholders): staged changes in the pre-commit
 hook (`pnpm run secrets:staged`), history in the main gate, which starts from the
 last scanned `main` commit recorded in `.github/betterleaks-main-baseline.sha`.
 

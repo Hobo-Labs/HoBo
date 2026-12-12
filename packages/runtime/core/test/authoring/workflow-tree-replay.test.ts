@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { EventInput } from "@hobo/core";
-import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createRuntimeLocalEventStore } from "../../../local/dist/eventstore/eventstore.js";
 import { FatalError } from "../../src/errors.js";
@@ -75,49 +74,44 @@ describe("nested workflow replay", () => {
 	});
 
 	it("reuses completed nested steps without confusing later root steps", async () => {
-		await fc.assert(
-			fc.asyncProperty(
-				fc.integer({ min: 0, max: 4 }),
-				fc.integer({ min: 0, max: 4 }),
-				async (leftDelay, rightDelay) => {
-					const engine = createWorkflowEngine();
-					let effects = 0;
-					const wf = defineWorkflow({
-						name: "nested-replay",
-						async run(ctx) {
-							const parent = (name: string, delay: number) =>
-								ctx.step(name, async () => {
-									for (let i = 0; i < delay; i++) await Promise.resolve();
-									return ctx.step(`${name}-child`, () => {
-										effects++;
-										return name;
-									});
+		for (const leftDelay of [0, 1, 2, 3, 4]) {
+			for (const rightDelay of [0, 1, 2, 3, 4]) {
+				const engine = createWorkflowEngine();
+				let effects = 0;
+				const wf = defineWorkflow({
+					name: "nested-replay",
+					async run(ctx) {
+						const parent = (name: string, delay: number) =>
+							ctx.step(name, async () => {
+								for (let i = 0; i < delay; i++) await Promise.resolve();
+								return ctx.step(`${name}-child`, () => {
+									effects++;
+									return name;
 								});
-							const values = await Promise.all([
-								parent("left", leftDelay),
-								parent("right", rightDelay),
-							]);
-							const last = await ctx.step("after", () => {
-								effects++;
-								return "after";
 							});
-							return [...values, last];
-						},
-					});
-					const live = await engine.start(wf, null);
-					expect(effects).toBe(3);
-					const replay = await replayRun(
-						engine.store,
-						live.runId,
-						engine.toReplayDefinition(wf),
-						null,
-					);
-					expect(replay.state).toEqual(live.result);
-					expect(effects).toBe(3);
-				},
-			),
-			{ seed: 614462, numRuns: 100 },
-		);
+						const values = await Promise.all([
+							parent("left", leftDelay),
+							parent("right", rightDelay),
+						]);
+						const last = await ctx.step("after", () => {
+							effects++;
+							return "after";
+						});
+						return [...values, last];
+					},
+				});
+				const live = await engine.start(wf, null);
+				expect(effects).toBe(3);
+				const replay = await replayRun(
+					engine.store,
+					live.runId,
+					engine.toReplayDefinition(wf),
+					null,
+				);
+				expect(replay.state).toEqual(live.result);
+				expect(effects).toBe(3);
+			}
+		}
 	});
 
 	it("refuses a parent completion whose child lacks a terminal fact", async () => {

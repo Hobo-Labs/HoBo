@@ -2,7 +2,7 @@ package data_models
 
 import "list"
 
-#D1JournalName: string & =~"^[A-Za-z0-9][A-Za-z0-9:._/-]{0,255}$"
+#D1JournalName:   string & =~"^[A-Za-z0-9][A-Za-z0-9:._/-]{0,255}$"
 #D1JournalDigest: string & =~"^[a-f0-9]{64}$"
 
 #D1JournalMember: {
@@ -14,14 +14,14 @@ import "list"
 }
 
 #D1JournalAssignment: {
-	epoch:       int & >=1 & <=10001
-	active?:     _|_
-	sealed:      false
-	target?:     _|_
-	reason:      string & =~"^j:[a-f0-9]{64}:[a-f0-9]{64}$"
+	epoch:         int & >=1 & <=10001
+	active?:       _|_
+	sealed:        false
+	target?:       _|_
+	reason:        string & =~"^j:[a-f0-9]{64}:[a-f0-9]{64}$"
 	lossWindowMs?: _|_
-	decidedAtMs: 0
-	decidedBy:   "journal"
+	decidedAtMs:   0
+	decidedBy:     "journal"
 }
 
 #D1JournalSeal: {

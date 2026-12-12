@@ -140,8 +140,7 @@ export function sweepsThisWindow(
 		(run) =>
 			run.id < ownRunId &&
 			windowOf(run.createdAtMs) === windowOf(own.createdAtMs) &&
-			run.conclusion !== "cancelled" &&
-			run.conclusion !== "skipped",
+			run.conclusion === "success",
 	);
 }
 
@@ -349,7 +348,7 @@ export async function main(
 		).catch(() => null);
 		if (!sweepsThisWindow(own, ownRunId)) {
 			io.log(
-				`reroute-stranded: an earlier run already sweeps this ${SWEEP_WINDOW_SECONDS / 60}-minute window`,
+				`reroute-stranded: an earlier successful run covered this ${SWEEP_WINDOW_SECONDS / 60}-minute window`,
 			);
 			return 0;
 		}
@@ -370,22 +369,7 @@ export async function main(
 					await get(`/actions/runs/${run.id}/jobs?filter=latest&per_page=100`),
 				),
 			);
-	const probeWorkflow = `/actions/workflows/${PROBE_WORKFLOW_PATH.split("/").at(-1)}`;
-	const probeRunsPage = await get(`${probeWorkflow}/runs?per_page=3`).catch(
-		() => null,
-	);
 	const defaultBranch = env.REROUTE_STRANDED_PROBE_REF ?? "";
-	if (probeIsStale(probeRunsPage, io.now()) && defaultBranch !== "") {
-		if (dryRun) io.log("reroute-stranded: the fleet probe is stale (dry run)");
-		else {
-			const dispatched = await post(`${probeWorkflow}/dispatches`, {
-				ref: defaultBranch,
-			});
-			io.log(
-				`reroute-stranded: the newest fleet probe is older than ${PROBE_REFRESH_SECONDS / 60} minutes; dispatching one answered ${dispatched.status}`,
-			);
-		}
-	}
 	const ledgerWorkflow = `/actions/workflows/${LEDGER_WORKFLOW}`;
 	const ledgerRunsPage = await get(`${ledgerWorkflow}/runs?per_page=20`).catch(
 		() => undefined,
@@ -403,25 +387,10 @@ export async function main(
 			);
 		}
 	}
-	const probeJobs: SeenJob[] = [];
-	const probeRuns = asObject(probeRunsPage)?.workflow_runs;
-	for (const entry of anyOldEnough && Array.isArray(probeRuns)
-		? probeRuns
-		: []) {
-		const id = asNumber(asObject(entry)?.id);
-		if (id !== undefined)
-			probeJobs.push(
-				...seenJobs(
-					await get(
-						`/actions/runs/${id}/jobs?filter=latest&per_page=100`,
-					).catch(() => null),
-				),
-			);
-	}
 	const stranded = strandedRuns({
 		runs: [...runs.values()],
 		jobsByRun,
-		probeJobs,
+		probeJobs: [],
 		labels,
 		nowMs: io.now(),
 	});
