@@ -4,8 +4,8 @@ import type { Providers } from "@alchemy.run/rivet";
 import type {
 	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import { bindRivetHttpSource } from "./rivet.js";
 import { RIVET_HTTP_AUTHORIZATION_TIMEOUT_MS } from "./rivet-http-authorization.js";
 import {

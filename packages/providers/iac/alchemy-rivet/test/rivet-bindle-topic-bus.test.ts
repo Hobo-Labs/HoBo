@@ -1,11 +1,11 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: the test injects an adversarial array callback at the boundary. */
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { durableMessagingOperation } from "@hobo/core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,

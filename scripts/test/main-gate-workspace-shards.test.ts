@@ -165,8 +165,21 @@ describe("main full gate workspace tests", () => {
 		const deps = JSON.parse(
 			readFileSync(join(root, "scripts/ci/lanes/ci-deps-image.json"), "utf8"),
 		);
-		assert.deepEqual(deps.events, ["pull_request"]);
-		for (const event of ["push", "schedule", "workflow_dispatch"]) {
+		assert.deepEqual(deps.events, ["workflow_dispatch"]);
+		const manual = spawnSync(
+			"bash",
+			["scripts/ci/lanes/ci-deps-image.scope.sh"],
+			{
+				cwd: root,
+				env: {
+					...process.env,
+					EVENT_NAME: "workflow_dispatch",
+					CI_BASE: "",
+				},
+			},
+		);
+		assert.equal(manual.status, 0);
+		for (const event of ["push", "schedule"]) {
 			const scope = spawnSync(
 				"bash",
 				["scripts/ci/lanes/ci-deps-image.scope.sh"],

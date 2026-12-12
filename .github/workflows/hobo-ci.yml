@@ -69,11 +69,8 @@ jobs:
       - uses: $/.github/actions/install-sjq
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: ${{ github.event_name != 'push' && steps.group-tree.outputs.unchanged != 'true' }}
-          tools: ${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}
+          tools: ${{ github.event_name == 'pull_request' && 'all' || 'betterleaks' }}
           install-toolchain: "false"
-        env:
-          HOBO_CI_JOB_TOOLS: ${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}
       - name: Restore Turbo task results
         if: github.event_name != 'push' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: $/.github/actions/turbo-cache
@@ -105,14 +102,16 @@ jobs:
         if: github.event_name != 'push' && runner.environment == 'self-hosted'
         uses: $/.github/actions/deps-layer
         env:
+          HOBO_CI_SCOPE_INSTALL: "true"
           HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.group-tree.outputs.unchanged == 'true' }}
       - name: Restore hosted pnpm store
-        if: runner.environment == 'github-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name != 'push' && runner.environment == 'github-hosted' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: $/.github/actions/pnpm-store
       - name: Install dependencies
         id: install
         if: github.event_name != 'push' && runner.environment == 'github-hosted'
         env:
+          HOBO_CI_SCOPE_INSTALL: "true"
           HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: ${{ steps.group-tree.outputs.unchanged == 'true' }}
         run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false
       - name: Check pull request or merge group

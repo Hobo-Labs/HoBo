@@ -9,7 +9,7 @@ import {
 	type AlchemyMappedPrimitive,
 	type AlchemyPrimitiveInput,
 	snapshotData,
-} from "./bindle.js";
+} from "./bindle-contract.js";
 import { AlchemyIacError } from "./plan.js";
 import { acceptSynchronousTrue } from "./synchronous-result.js";
 

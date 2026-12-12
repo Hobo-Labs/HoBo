@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Namespace, Providers } from "@alchemy.run/rivet";
+import { inspectAlchemyPlan } from "@hobo/iac-alchemy/adapter-support";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
-import { inspectAlchemyPlan } from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy/provider";
 import { Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";

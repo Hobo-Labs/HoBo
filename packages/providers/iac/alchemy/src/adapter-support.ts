@@ -1,4 +1,4 @@
-export { snapshotData } from "./bindle.js";
+export { snapshotData } from "./bindle-contract.js";
 export * from "./node-runtime-boundary.js";
 export { inspectAlchemyPlan } from "./plan.js";
 export { isAlchemyRedacted } from "./secret-fingerprint.js";

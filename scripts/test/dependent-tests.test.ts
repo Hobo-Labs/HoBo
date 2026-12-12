@@ -33,9 +33,45 @@ import {
 	type TestPlan,
 	turboTestGraph,
 	vitestShardsForUnit,
+	workspaceTestsNeedChromium,
 } from "../ci/dependent-tests.mts";
 import { loadWorkspaceDurations } from "../ci/workspace-test-durations.mts";
+import { isManualVerificationWorkspace } from "../lib/manual-verification-tests.mts";
 import { gitEnvironment } from "../lib/pins-git-core.ts";
+
+it("installs Chromium for selected browser tests and whole browser suites", () => {
+	const plan: TestPlan = {
+		mode: "scoped",
+		full: ["packages/runtime/core"],
+		subsets: new Map(),
+		skipped: [],
+	};
+	assert.equal(workspaceTestsNeedChromium(plan), false);
+	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
+			subsets: new Map([["apps/cli", ["test/cd-topology-files.test.ts"]]]),
+		}),
+		false,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({
+			...plan,
+			subsets: new Map([
+				["apps/cli", ["test/mcp-store-choice-visual.test.ts"]],
+			]),
+		}),
+		true,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({ ...plan, full: ["apps/ci-dashboard"] }),
+		true,
+	);
+	assert.equal(
+		workspaceTestsNeedChromium({ mode: "all", reason: "unresolved scope" }),
+		true,
+	);
+});
 
 describe("parallel workspace shards", () => {
 	const plan = (file: string): TestPlan => ({
@@ -79,6 +115,27 @@ describe("parallel workspace shards", () => {
 			assert.equal(command.at(-1), file);
 			assert.ok(!command.includes("@t/lib#build"));
 		}
+	});
+	it("queues a measured slow file first without adding workspace test commands", () => {
+		const commands = sharedWorkspaceCommands(
+			[plan("a.test.ts"), plan("slow.test.ts")],
+			graph,
+			"4",
+			{
+				defaultSeconds: 6,
+				seconds: new Map(),
+				queueMinimums: new Map([["packages/lib/slow.test.ts", 100]]),
+			},
+		);
+		assert.ok(commands);
+		const queue = queueWorkspaceTests(commands.tests, [0, 1]);
+		assert.deepEqual(
+			queue.map((item) => [item.shard, item.args.at(-1)]),
+			[
+				[1, "slow.test.ts"],
+				[0, "a.test.ts"],
+			],
+		);
 	});
 	it("runs a large Alchemy Rivet subset as four native Vitest shards over one build", () => {
 		const dir = "packages/providers/iac/alchemy-rivet";
@@ -682,6 +739,46 @@ describe("workspace inputs excluded from exported builds", () => {
 			),
 		);
 	});
+
+	it("selects CLI test files and their readers without testing every CLI consumer", () => {
+		const cli = "apps/cli";
+		const changedSpec = `${cli}/test/subdir/changed.test.ts`;
+		const tree = extend(
+			{
+				...fixture,
+				workspaces: [
+					{ name: "@t/cli", dir: cli, dependencies: [] },
+					{
+						name: "@t/consumer",
+						dir: "packages/consumer",
+						dependencies: ["@t/cli"],
+					},
+				],
+			},
+			{
+				[`${cli}/package.json`]: manifest("@t/cli", "vitest run"),
+				[changedSpec]: "export {};",
+				[`${cli}/test/unrelated.test.ts`]: "export {};",
+				"packages/consumer/package.json": manifest(
+					"@t/consumer",
+					"pnpm run prepare && vitest run",
+				),
+				"packages/consumer/test/unrelated.test.ts": 'import "@t/cli";',
+			},
+		);
+		const selected = scoped(planDependentTests([changedSpec], tree));
+		assert.deepEqual(selected.full, []);
+		assert.deepEqual(selected.subsets, {
+			[cli]: ["test/subdir/changed.test.ts"],
+		});
+		const withReader = extend(tree, {
+			"packages/consumer/test/reader.test.ts": `const input = "${changedSpec}";`,
+		});
+		assert.deepEqual(
+			scoped(planDependentTests([changedSpec], withReader)).full,
+			["packages/consumer"],
+		);
+	});
 });
 
 describe("planHasWorkspaceWork", () => {
@@ -820,12 +917,16 @@ describe("workspace test shards on this repository", () => {
 						`${selected} also matches ${candidate}`,
 					);
 	});
-	it("carries every workspace turbo would test in exactly one shard", () => {
+	it("carries every automatic workspace suite in exactly one shard", () => {
 		const tasks = turboTestGraph([]);
 		const tested = [
 			...new Set(
 				tasks
-					.filter((task) => task.task === "test")
+					.filter(
+						(task) =>
+							task.task === "test" &&
+							!isManualVerificationWorkspace(task.directory),
+					)
 					.map((task) => task.directory),
 			),
 		].sort();
@@ -1411,6 +1512,7 @@ function scoped(plan: TestPlan) {
 function extend(base: Repo, more: Readonly<Record<string, string>>): Repo {
 	const added = new Map(Object.entries(more));
 	return {
+		readBase: (path) => base.readBase?.(path),
 		files: new Set([...base.files, ...added.keys()]),
 		read: (path) => added.get(path) ?? base.read(path),
 		workspaces: base.workspaces,
@@ -1645,6 +1747,75 @@ describe("a package's manifest and build config", () => {
 		},
 		skipped: [],
 	};
+
+	it("preserves readers without treating a test-only typecheck as an exported build input", () => {
+		const config = "packages/lib/tsconfig.capability-tests.json";
+		const tree = extend(built, {
+			"packages/lib/package.json": manifest("@t/lib", "vitest run", {
+				scripts: {
+					build: "tsc -p tsconfig.build.json",
+					pretest: "tsrs --noEmit -p tsconfig.capability-tests.json",
+					test: "vitest run",
+				},
+				exports: {
+					".": "./dist/index.js",
+					"./client": "./dist/client.js",
+					"./feat/a": "./dist/feat/a.js",
+				},
+			}),
+			[config]: "{}",
+			"packages/app/test/config.test.ts": `const path = "${config}";`,
+		});
+		const selected = scoped(planDependentTests([config], tree));
+		assert.ok(selected.full.includes("packages/lib"));
+		assert.deepEqual(selected.subsets["packages/app"], [
+			"test/computed.test.ts",
+			"test/config.test.ts",
+		]);
+	});
+
+	it("keeps unaffected entry points scoped when a manifest adds an explicit export", () => {
+		const path = "packages/lib/package.json";
+		const previous = manifest("@t/lib", "vitest run", {
+			exports: {
+				".": "./dist/index.js",
+				"./client": "./dist/client.js",
+				"./feat/a": "./dist/feat/a.js",
+			},
+		});
+		const newEntry = "packages/lib/src/new-entry.ts";
+		const tree = extend(
+			{ ...built, readBase: (file) => (file === path ? previous : undefined) },
+			{
+				[path]: manifest("@t/lib", "vitest run", {
+					exports: {
+						".": "./dist/index.js",
+						"./client": "./dist/client.js",
+						"./feat/a": "./dist/feat/a.js",
+						"./new-entry": "./dist/new-entry.js",
+					},
+				}),
+				[newEntry]: "export {};",
+				"packages/app/test/new-entry.test.ts": 'import "@t/lib/new-entry";',
+				"packages/app/test/manifest.test.ts": `const path = "${path}";`,
+			},
+		);
+		assert.deepEqual(
+			scoped(planDependentTests([path, newEntry], tree)).subsets[
+				"packages/app"
+			],
+			[
+				"test/computed.test.ts",
+				"test/manifest.test.ts",
+				"test/new-entry.test.ts",
+			],
+		);
+		assert.ok(
+			scoped(
+				planDependentTests([path], { ...tree, readBase: () => undefined }),
+			).subsets["packages/app"]?.includes("test/cli.test.ts"),
+		);
+	});
 
 	for (const path of [
 		"packages/lib/package.json",

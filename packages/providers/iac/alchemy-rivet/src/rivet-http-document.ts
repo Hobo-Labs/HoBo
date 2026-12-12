@@ -6,7 +6,7 @@ import {
 	createAtomicDocumentEngine,
 	createBindleDocumentRecordScope,
 } from "@hobo/data-core";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
 	createRivetDocumentClient,
 	isRivetDocumentBinding,

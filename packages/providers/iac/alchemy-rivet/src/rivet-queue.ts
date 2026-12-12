@@ -5,19 +5,19 @@ import { performance } from "node:perf_hooks";
 import { types } from "node:util";
 import { DurableObject } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import {
-	AlchemyIacError,
-	type AlchemySourceClaim,
-	type AlchemySourceFence,
-	captureAlchemySourceFence,
-	registerAlchemySource,
-	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
 	createBoundaryDeferred,
 	observeBoundary,
 	raceBoundary,
 } from "@hobo/iac-alchemy/node-runtime-boundary";
+import {
+	type AlchemySourceClaim,
+	type AlchemySourceFence,
+	captureAlchemySourceFence,
+	registerAlchemySource,
+	verifyAlchemySourceFence,
+} from "@hobo/iac-alchemy/source-fence";
 import * as Effect from "effect/Effect";
 import type { AnyActorDefinition } from "rivetkit";
 import {

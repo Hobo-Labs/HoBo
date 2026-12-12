@@ -71,7 +71,7 @@ async function lint(root: string) {
 	}
 }
 
-test("trunk gates run the CI fabric contract while the standalone guard is PR-only", async () => {
+test("keeps workflow fixtures out of trunk promotion gates", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -90,39 +90,27 @@ test("trunk gates run the CI fabric contract while the standalone guard is PR-on
 		readFile(new URL(`../scripts/ci/lanes/${name}`, import.meta.url), "utf8");
 	const contract = "node --import tsx tools/ci-guard/bin/assert-ci-contract.ts";
 	const validation = await lane("pr-gate-validation.sh");
-	const mergeContracts = /check_merge_contracts\(\) \{([\s\S]*?)\n\}/u.exec(
+	assert.doesNotMatch(
 		validation,
-	)?.[1];
-	assert.ok(mergeContracts?.includes(contract));
-	assert.ok(
-		mergeContracts?.includes("scripts/test/ci-runner-image-contract.test.ts"),
+		/assert-ci-contract|ci-runner-image-contract\.test/u,
 	);
-	assert.match(validation, /\bcheck_merge_contracts &\n/u);
-	assert.match(
-		validation,
-		/if \[ "\$EVENT_NAME" = "merge_group" \]; then check_merge_contracts; fi/u,
-	);
+	assert.match(validation, /agent:check -- --promotion --base/u);
+	assert.match(validation, /mise run --skip-tools ci:check-wide/u);
+	assert.ok((await lane("ci-guard.sh")).includes(contract));
 	assert.deepEqual(JSON.parse(await lane("pr-gate-validation.json")).events, [
 		"pull_request",
 		"merge_group",
 	]);
 	const guard = JSON.parse(await lane("ci-guard.json"));
-	assert.deepEqual(guard.events, ["pull_request"]);
+	assert.deepEqual(guard.events, ["workflow_dispatch"]);
 	assert.deepEqual(guard.jobs, ["ci-guard"]);
-	const guardScript = await lane("ci-guard.sh");
-	const scope = guardScript.indexOf("ci-guard.scope.sh");
-	assert.ok(scope >= 0, "ci-guard asks its scope first");
-	assert.ok(
-		guardScript.indexOf("tools/ci-guard/bin/assert-ci-contract.ts") > scope,
-		"ci-guard checks candidate configuration on pull requests",
-	);
 	assert.match(
-		await lane("ci-guard.scope.sh"),
-		/if \[ "\$\{EVENT_NAME:-\}" != "pull_request" \]; then\n[^\n]*\n {2}exit 78/u,
+		await lane("ci-guard.sh"),
+		/pnpm --filter @hobo\/ci-guard run test/u,
 	);
 });
 
-test("Fabric prepares the browser for pull requests and changed merge groups", async () => {
+test("Fabric prepares Chromium only for selected browser tests", async () => {
 	const workflow = await readFile(
 		new URL("../.github/workflows/hobo-ci.yml", import.meta.url),
 		"utf8",
@@ -131,10 +119,16 @@ test("Fabric prepares the browser for pull requests and changed merge groups", a
 		workflow,
 		/runs-on: \$\{\{ needs\.relay-validate\.outputs\.runner \}\}/u,
 	);
-	assert.match(
-		workflow,
-		/uses: \$\/\.github\/actions\/ci-runner-preflight\n {8}with:\n {10}browser: \$\{\{ github\.event_name != 'push' && steps\.group-tree\.outputs\.unchanged != 'true' \}\}/u,
+	assert.doesNotMatch(workflow, /browser: \$\{\{/u);
+	const dependentTests = await readFile(
+		new URL("../scripts/ci/dependent-tests.mts", import.meta.url),
+		"utf8",
 	);
+	assert.match(
+		dependentTests,
+		/if \(!plans\.some\(\(plan\) => workspaceTestsNeedChromium\(plan\)\)\) return 0/u,
+	);
+	assert.match(dependentTests, /\["scripts\/ci\/chromium\.sh"/u);
 	assert.doesNotMatch(
 		workflow,
 		/^ {2}(?:route|lanes|main_workspace_tests):$/mu,

@@ -8,6 +8,10 @@ on:
         type: choice
         required: true
         options:
+          - scripts-tests
+          - ci-guard
+          - ci-runner-image
+          - ci-deps-image
           - site-typecheck
           - cli-typecheck
           - relay-typecheck
@@ -54,7 +58,6 @@ jobs:
         run: bash scripts/ci/verification-profile.sh
       - uses: $/.github/actions/ci-runner-preflight
         with:
-          browser: ${{ steps.profile.outputs.browser }}
           tools: ${{ steps.profile.outputs.tools }}
           install-toolchain: "false"
       - if: steps.profile.outputs.java == 'true'

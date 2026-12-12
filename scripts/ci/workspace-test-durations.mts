@@ -6,6 +6,7 @@ import { isObject, type Json } from "../lib/pins-json.ts";
 export type WorkspaceDurationTable = Readonly<{
 	defaultSeconds: number;
 	seconds: ReadonlyMap<string, number>;
+	queueMinimums?: ReadonlyMap<string, number>;
 }>;
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -30,6 +31,12 @@ function parseDurationTable(text: string): WorkspaceDurationTable {
 		? parsed.defaultSeconds
 		: 30;
 	const seconds = new Map<string, number>();
+	const queueMinimums = new Map<string, number>();
+	if (isObject(parsed.queueMinimums)) {
+		for (const [key, value] of Object.entries(parsed.queueMinimums)) {
+			if (isPositiveSeconds(value)) queueMinimums.set(key, value);
+		}
+	}
 	for (const [key, value] of Object.entries(parsed)) {
 		if (key.startsWith("_") || key === "defaultSeconds" || key === "measuredAt")
 			continue;
@@ -37,7 +44,7 @@ function parseDurationTable(text: string): WorkspaceDurationTable {
 		if (!isPositiveSeconds(value)) continue;
 		seconds.set(key, value);
 	}
-	return { defaultSeconds, seconds };
+	return { defaultSeconds, seconds, queueMinimums };
 }
 
 export function loadWorkspaceDurations(

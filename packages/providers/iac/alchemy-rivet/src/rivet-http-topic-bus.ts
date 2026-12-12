@@ -1,14 +1,14 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type -- Host capabilities cross a provider boundary. */
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
-import {
-	AlchemyIacError,
-	type AlchemyPrimitiveGraph,
-	type AlchemyPrimitiveInput,
-	type AlchemyPrimitiveMapper,
-	type BindleForAlchemy,
-	type PrimitiveDeclaration,
-} from "@hobo/iac-alchemy";
+import type {
+	AlchemyPrimitiveGraph,
+	AlchemyPrimitiveInput,
+	AlchemyPrimitiveMapper,
+	BindleForAlchemy,
+	PrimitiveDeclaration,
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
 	type BindleTopicProvisionOperation,
 	compileBindleTopicGrants,

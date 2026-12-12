@@ -2350,6 +2350,27 @@ describe("release-train version pin commit selection", () => {
 		);
 	});
 
+	it("keeps the inherited pin check without downloading NBGV", async () => {
+		const { repoRoot, prHead } = await scratchMergeRepo();
+		stubCiEnvironment("pull_request", prHead);
+		const scope = pluginVersionScope(repoRoot);
+		expect(scope.kind).toBe("inherited");
+		const nbgv = recordingNbgv("5");
+		const train = releaseTrainVersionForPluginGate(repoRoot, nbgv.nbgv, scope);
+		expect(train).toBeUndefined();
+		expect(nbgv.calls).toEqual([]);
+		expect(
+			releaseTrainPinOutcome("0.0.0-alpha.3", train, scope).issues,
+		).toEqual([]);
+		expect(releaseTrainPinOutcome("1.0.0", train, scope).issues).toHaveLength(
+			1,
+		);
+		await writeFile(path.join(repoRoot, ".git/shallow"), "");
+		expect(() =>
+			releaseTrainVersionForPluginGate(repoRoot, nbgv.nbgv, scope),
+		).toThrow(/shallow checkout refused/u);
+	});
+
 	it("validates the staged plugin.json blob, not a differing working-tree file", async () => {
 		const root = await mkdtemp(path.join(tmpdir(), "hobo-plugin-staged-"));
 		scratches.push(root);

@@ -42,7 +42,10 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		steps[install]?.if,
 		"github.event_name != 'push' && runner.environment == 'github-hosted'",
 	);
-	assert.match(asText(steps[install]?.run) ?? "", /--frozen-lockfile/u);
+	assert.match(
+		asText(steps[install]?.run) ?? "",
+		/pnpm-install\.mts --frozen-lockfile/u,
+	);
 	const sameTree = "${{ steps.group-tree.outputs.unchanged == 'true' }}";
 	assert.equal(
 		asObject(steps[install]?.env)?.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY,
@@ -56,6 +59,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		(step) => step?.name === "Restore hosted pnpm store",
 	);
 	assert.equal(store?.uses, "$/.github/actions/pnpm-store");
+	assert.match(asText(store?.if) ?? "", /github\.event_name != 'push'/u);
 	assert.match(
 		asText(store?.if) ?? "",
 		/runner\.environment == 'github-hosted'/u,
@@ -84,13 +88,18 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		(step) => step?.uses === "$/.github/actions/ci-runner-preflight",
 	);
 	assert.ok(steps.indexOf(compare) < steps.indexOf(preflight));
-	assert.equal(
-		asObject(preflight?.with)?.browser,
-		"${{ github.event_name != 'push' && steps.group-tree.outputs.unchanged != 'true' }}",
+	const tools =
+		"${{ github.event_name == 'pull_request' && 'all' || 'betterleaks' }}";
+	assert.equal(asObject(preflight?.with)?.tools, tools);
+	const preflightAction = workflowDocument(
+		readFileSync(".github/actions/ci-runner-preflight/action.yml", "utf8"),
 	);
+	const toolchain = asList(asObject(preflightAction.runs)?.steps)
+		?.map(asObject)
+		.find((step) => step?.name === "Toolchain for a GitHub-hosted machine");
 	assert.equal(
-		asObject(preflight?.with)?.tools,
-		"${{ steps.group-tree.outputs.unchanged != 'true' && 'all' || '' }}",
+		asObject(toolchain?.env)?.HOBO_CI_JOB_TOOLS,
+		"${{ inputs.tools }}",
 	);
 	const compareShell = asText(compare?.run);
 	assert.ok(compareShell);

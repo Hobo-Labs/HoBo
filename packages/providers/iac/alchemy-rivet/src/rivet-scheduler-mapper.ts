@@ -1,9 +1,9 @@
 import type { Providers } from "@alchemy.run/rivet";
-import {
-	AlchemyIacError,
-	type AlchemyPrimitiveInput,
-	type AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
+import type {
+	AlchemyPrimitiveInput,
+	AlchemyPrimitiveMapper,
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
 	isRivetSchedulerBinding,
 	type RivetSchedulerBinding,

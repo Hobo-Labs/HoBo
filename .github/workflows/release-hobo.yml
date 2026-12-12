@@ -154,7 +154,6 @@ jobs:
       - uses: $/.github/actions/ci-runner-preflight
         if: github.event_name == 'schedule'
         with:
-          browser: "true"
           tools: betterleaks
       # Measured from the last release tag, not from head^: a commit whose own CI
       # run was cancelled by the next push, or that landed behind another in one

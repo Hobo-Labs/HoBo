@@ -9,7 +9,10 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import * as z from "zod";
-import { browserAvailable } from "./support/playwright-browser.mts";
+import {
+	browserAvailable,
+	headlessChromiumOptions,
+} from "./support/playwright-browser.mts";
 
 const harnesses = [".agents", ".claude", ".cursor", ".github"];
 
@@ -164,7 +167,7 @@ for (const withWrapper of [true, false]) {
 			app.listen(0, "127.0.0.1");
 			await once(app, "listening");
 			const address = z.object({ port: z.number() }).parse(app.address());
-			browser = await chromium.launch({ headless: true });
+			browser = await chromium.launch(headlessChromiumOptions());
 			const page = await browser.newPage();
 			await page.goto(`http://127.0.0.1:${address.port}/`);
 			const recovered = await waitFor(() => {

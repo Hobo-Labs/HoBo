@@ -61,19 +61,19 @@ if [ -f mise.toml ] && [ -f scripts/lib/mise-path.sh ] && [ -f "${mise_version_f
 			requested_tools="$("${candidate}" --no-warnings scripts/ci/runner-preflight.mts --print-job-tools)"
 			if [ -n "${requested_tools}" ]; then
 				mapfile -t tools <<<"${requested_tools}"
-				tool_args=(--locked "${tools[@]}")
+				tool_args=("${tools[@]}")
 			fi
 			break
 		done
 	fi
-	mise_install_tools_with_retry "${tool_args[@]}"
+	mise_install_tools_with_retry --locked "${tool_args[@]}"
 	if [[ -n "${MISE_INSTALL_PATH:-}" ]]; then
 		mise_bin_dir="${MISE_INSTALL_PATH%/*}"
 		echo "${mise_bin_dir:-/}" >>"${GITHUB_PATH}"
 	else
 		echo "${HOME}/.local/bin" >>"${GITHUB_PATH}"
 	fi
-	hobo_mise bin-paths "${tool_args[@]:1}" >>"${GITHUB_PATH}"
+	hobo_mise bin-paths "${tool_args[@]}" >>"${GITHUB_PATH}"
 	echo "hosted toolchain: $(hobo_mise --version), tools from mise.lock"
 	exit 0
 fi

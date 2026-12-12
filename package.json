@@ -161,7 +161,7 @@
 		"nerdbank-gitversioning": "3.10.94",
 		"oxlint": "1.79.0",
 		"pixelmatch": "^7.2.0",
-		"playwright": "^1.62.1",
+		"playwright": "1.62.1",
 		"pngjs": "^7.0.0",
 		"protobufjs": "^7.6.4",
 		"tla": "0.0.12",

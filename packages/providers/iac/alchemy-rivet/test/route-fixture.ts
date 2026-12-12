@@ -1,4 +1,4 @@
-import type { IacRoutePort } from "@hobo/iac-alchemy";
+import type { IacRoutePort } from "@hobo/iac-alchemy/provider";
 
 export const testStateOwnership = {
 	backendRef: "test:state",

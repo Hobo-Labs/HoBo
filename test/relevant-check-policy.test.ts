@@ -743,7 +743,7 @@ test("promotion runs product behavior checks and leaves manual harness checks ou
 		);
 	assert.ok(local.some(isHarness));
 	assert.ok(!promotion.some(isHarness));
-	assert.ok(promotion.some((check) => check.args.includes("actions:lint")));
+	assert.ok(!promotion.some((check) => check.args.includes("actions:lint")));
 	assert.ok(promotion.some((check) => check.args.includes("test:behavior")));
 });
 

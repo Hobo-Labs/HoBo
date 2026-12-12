@@ -567,9 +567,10 @@ describe("CI deps workflow contract", () => {
 		assert.ok(runLanes > login);
 	});
 
-	it("runs as its own lane on pull requests only, and never promotes there", () => {
-		assert.deepEqual(laneDefinition.events, ["pull_request"]);
-		for (const event of ["merge_group", "push", "workflow_dispatch"])
+	it("runs from manual verification and never promotes", () => {
+		assert.deepEqual(laneDefinition.events, ["workflow_dispatch"]);
+		assert.equal(scopeRun({ EVENT_NAME: "workflow_dispatch" }).status, 0);
+		for (const event of ["merge_group", "push"])
 			assert.equal(scopeRun({ EVENT_NAME: event }).status, 78, event);
 		assert.equal(scopeRun({ EVENT_NAME: "pull_request" }).status, 0);
 		assert.equal(laneDefinition.turbo, false);

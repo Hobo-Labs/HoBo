@@ -40,8 +40,9 @@ jobs:
 		"pr-gate-validation",
 		"pnpm agent:check -- --base=origin/main\npnpm exec turbo run build typecheck lint test:unit test:schema test:contract:consumer --affected\n",
 	),
-	...pullRequestLane(
-		"ci-guard",
+	lane("ci-guard.json", '{"id":"ci-guard","events":["workflow_dispatch"]}'),
+	lane(
+		"ci-guard.sh",
 		"node --import tsx tools/ci-guard/bin/assert-ci-contract.ts\n",
 	),
 	...pullRequestLane(

@@ -1,3 +1,7 @@
+import { createSecretKey } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	DurableObjectResource,
 	Namespace,
@@ -631,8 +635,3 @@ it("maps the SDK declaration to an actual native Alchemy DurableObject", async (
 		false,
 	);
 });
-
-import { createSecretKey } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
