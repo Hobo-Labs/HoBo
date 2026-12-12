@@ -121,9 +121,18 @@ export function createNotificationWitHost(
 			if (
 				(typeof decision === "object" && decision !== null) ||
 				typeof decision === "function"
-			)
+			) {
 				quarantined = true;
-			return decision === true && port.send === send;
+				return false;
+			}
+			if (
+				revoked ||
+				quarantined ||
+				(lifecycle.starting && performance.now() >= lifecycle.deadline) ||
+				port.send !== send
+			)
+				return false;
+			return decision === true;
 		} catch {
 			return false;
 		}

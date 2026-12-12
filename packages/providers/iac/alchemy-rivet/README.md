@@ -10,9 +10,14 @@ contains no independent actor implementation or persistent service.
 `createRivetSchedulerMapper` maps a standalone schedule declaration to an
 attested Rivet durable actor. The host binds the scheduler client and reconciles
 uncertain registrations before retrying. Recurring intervals must be at least
-five seconds. Cron accepts numeric, wildcard, or wildcard-step minute, hour,
-and month fields, with both day fields set to `*`. Explicit start times, jitter,
-and other cron expressions are unsupported. Include
+five seconds. Cron expressions use UTC and accept numeric, wildcard, or
+wildcard-step minute, hour, and month fields. A day-of-month (`1`–`31`) or
+weekday (`0`–`6`, Sunday through Saturday) can be numeric or use `*/N` when
+the other day field is `*`. Weekdays also accept uppercase `SUN`, `MON`,
+`TUE`, `WED`, `THU`, `FRI`, and `SAT`, plus ascending numeric or named ranges such as `1-5` or `MON-FRI`. Mixed and reversed ranges are denied. Steps range from 1 to 31 for the day-of-month
+and 1 to 7 for the weekday, starting at 1 and 0 respectively; impossible
+dates are denied. Explicit
+start times, jitter, and other cron expressions are unsupported. Include
 actor execution and storage in the pricing model: individual scheduling calls
 do not perform budget admission.
 
@@ -217,6 +222,11 @@ const topicLog = rivetDurableTopicResource({
   verifySource: (claim) => host.verifyTopicSourceAndExclusivePool(claim),
 });
 ```
+
+Pass the binding returned by the topic factory directly to the resource. TypeScript
+rejects object spreads for both retained logs and buses. At runtime the host checks
+the original registered object and the source fence. The claim sent to Alchemy
+is checked against the generated protobuf fields, and CUE vets its data fixtures.
 
 The actor's captured `semanticDigest` must equal the source fence's
 `environmentDigest`, which appears in the authorized Alchemy plan. Equality

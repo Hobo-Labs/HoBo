@@ -18,7 +18,7 @@ type Interaction = Readonly<{
 }>;
 
 // public-contract: the hobo-deploy-cd PACT (consumer: hobo-mcp/agents; provider: hobo deploy).
-export const HOBO_DEPLOY_CD_PACT = Object.freeze({
+const HOBO_DEPLOY_CD_PACT = Object.freeze({
 	consumer: { name: "hobo-mcp" },
 	provider: { name: "hobo-deploy-cd" },
 	metadata: { pactSpecification: { version: "3.0.0" } },

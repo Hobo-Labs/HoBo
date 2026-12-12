@@ -43,6 +43,11 @@ import worker, {
 	neutralApplication,
 } from "./fixtures/cloudflare-r2-app.js";
 import {
+	includedBindingCoverage,
+	kvBindingNames,
+	r2BindingNames,
+} from "./included-binding-coverage.js";
+import {
 	routeFixture,
 	testOperation,
 	testStateOwnership,
@@ -559,6 +564,12 @@ describe("Cloudflare R2 Bindle mapping", () => {
 					environmentDigest: `sha256:${"b".repeat(64)}`,
 					sourceRequirements: allSources,
 					verifyEnvironment: () => true,
+					bindingFinancialCoverage: includedBindingCoverage([
+						[proxySource.resourceId, r2BindingNames],
+						[otherProxy.resourceId, r2BindingNames],
+						[kvProxy.resourceId, kvBindingNames],
+						["web", ["HOBO_RESOURCE_0"]],
+					]),
 					verifyPlan: ({
 						sourceClaims,
 						historicalSources,

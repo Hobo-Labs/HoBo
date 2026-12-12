@@ -288,6 +288,7 @@ it("rechecks the binding before an already-created mapping effect runs", async (
 		entrypoint,
 		dependencyDeclarations: {},
 		dependencies: {},
+		bindingDependencies: {},
 	});
 	verifyBinding.mockReturnValue(false);
 	await expect(

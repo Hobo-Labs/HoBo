@@ -1800,6 +1800,7 @@ describe("Alchemy IaC provider against the real library", () => {
 			if (!assessment.quote.ok) throw new Error("pricing missing");
 			await expect(
 				fixture.provider.applyWithAdmission(program, "stale-route", {
+					kind: "priced",
 					targetId: "yard-a",
 					inventoryHash: assessment.quote.inventoryHash,
 					modelHash: `sha256:${"b".repeat(64)}`,
@@ -1830,6 +1831,7 @@ describe("Alchemy IaC provider against the real library", () => {
 			expect(first.quote.inventoryHash).not.toBe(second.quote.inventoryHash);
 			await expect(
 				fixture.provider.applyWithAdmission(next, "stale-generation", {
+					kind: "priced",
 					targetId: "yard-a",
 					inventoryHash: first.quote.inventoryHash,
 					modelHash: first.quote.modelHash,

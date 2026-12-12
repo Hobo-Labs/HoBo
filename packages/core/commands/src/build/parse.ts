@@ -1,5 +1,9 @@
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { isJsonObject } from "@hobo/core/json";
+import {
+	parseSourceDateEpoch,
+	type SourceDateEpoch,
+} from "@hobo/runtime-componentize";
 import type { CliFlags } from "../shell/parse.js";
 import type { CliContext } from "../types/envelope.js";
 import { BuildError } from "./errors.js";
@@ -46,7 +50,7 @@ export type BuildRequest = {
 	readonly json: boolean;
 	readonly projectRoot: string;
 	readonly targetRuntime: TargetRuntime;
-	readonly sourceDateEpoch: string;
+	readonly sourceDateEpoch: SourceDateEpoch;
 };
 
 export type BuildResult = {
@@ -65,8 +69,21 @@ export function parseBuildRequestFromInvocation(
 		json: flags.json,
 		projectRoot: context.projectDir ?? context.cwd,
 		targetRuntime: normalizeTargetRuntime(runtime),
-		sourceDateEpoch: env.SOURCE_DATE_EPOCH ?? DEFAULT_SOURCE_DATE_EPOCH,
+		sourceDateEpoch: parseBuildSourceDateEpoch(
+			env.SOURCE_DATE_EPOCH ?? DEFAULT_SOURCE_DATE_EPOCH,
+		),
 	};
+}
+
+export function parseBuildSourceDateEpoch(raw: string): SourceDateEpoch {
+	try {
+		return parseSourceDateEpoch(raw);
+	} catch {
+		throw new BuildError(
+			"HOBO_BUILD_USAGE",
+			"SOURCE_DATE_EPOCH must name supported nonnegative epoch seconds or an unambiguous ISO timestamp",
+		);
+	}
 }
 
 export function parseServiceDeclaration(raw: JsonValue): ServiceDeclaration {

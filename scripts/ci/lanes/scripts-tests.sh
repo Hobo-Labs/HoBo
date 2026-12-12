@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SELECTED_LIST="${LANE_TMP:?LANE_TMP is required}/scripts-tests-selected"
-SCRIPTS_TESTS_LIST="$SELECTED_LIST" bash "$(dirname "${BASH_SOURCE[0]}")/scripts-tests.scope.sh"
+SELECTED_LIST="${SCRIPTS_TESTS_PLAN:-}"
+if [ ! -s "$SELECTED_LIST" ]; then
+	SELECTED_LIST="${LANE_TMP:?LANE_TMP is required}/scripts-tests-selected"
+	SCRIPTS_TESTS_LIST="$SELECTED_LIST" bash "$(dirname "${BASH_SOURCE[0]}")/scripts-tests.scope.sh"
+fi
 SELECTED=()
-if [ -f "$SELECTED_LIST" ]; then SELECTED=(--files-from="$SELECTED_LIST"); fi
+if [ -s "$SELECTED_LIST" ]; then SELECTED=(--files-from="$SELECTED_LIST"); fi
 
-SHARD="${LANE_SHARD:?LANE_SHARD is required}"
-SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
+SHARD=()
+if [ "${SCRIPTS_SHARD_BATCH:-}" != "true" ]; then
+	SHARD=(--shard="${LANE_SHARD:?LANE_SHARD is required}/${LANE_SHARDS:?LANE_SHARDS is required}")
+fi
 
 BASE="$(git rev-parse --verify HEAD^1 2>/dev/null || true)"
 if [ -z "$BASE" ]; then
 	echo "Scripts-test build base is empty" >&2
 	exit 1
 fi
-node --import tsx scripts/ci/scripts-test-imports.mts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}" \
+node --import tsx scripts/ci/scripts-test-imports.mts --promotion "${SHARD[@]}" "${SELECTED[@]}" \
 	> "$LANE_TMP/scripts-tests-import-filters"
 mapfile -t IMPORTED < "$LANE_TMP/scripts-tests-import-filters"
 git diff --name-only "$BASE" HEAD \
@@ -30,10 +35,7 @@ else
 		--output-logs=new-only --concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"
 fi
 
-if command -v mise >/dev/null 2>&1; then
-	python_bin="$(mise which python3)"
-	test -x "$python_bin"
-	PATH="$(dirname "$python_bin"):$PATH"
-	export PATH
+if [ -z "${NODE_V8_COVERAGE:-}" ]; then
+	export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-${RUNNER_TEMP:-$LANE_TMP}/hobo-script-bytecode}"
 fi
-timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --shard="$SHARD/$SHARD_TOTAL" "${SELECTED[@]}"
+timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --promotion "${SHARD[@]}" "${SELECTED[@]}"

@@ -1825,26 +1825,41 @@ export function composeDurableMessagingWitHosts(
 	const host = Object.freeze<DurableMessagingWitHost>({
 		limits: () => {
 			const unavailable: Wit.LimitsOutcome = { tag: "unavailable" };
-			const deadline = performance.now() + 30_000;
+			let deadline: number;
+			let last: number;
+			try {
+				const start = performance.now();
+				last = start;
+				deadline = start + 30_000;
+				if (!Number.isFinite(start) || !Number.isFinite(deadline))
+					return Promise.resolve(unavailable);
+			} catch {
+				return Promise.resolve(unavailable);
+			}
+			const expired = () => {
+				try {
+					const now = performance.now();
+					if (!Number.isFinite(now) || now < last) return true;
+					last = now;
+					return now >= deadline;
+				} catch {
+					return true;
+				}
+			};
 			return limitsBoundary.run(unavailable, unavailable, async () => {
-				if (!current()) return unavailable;
+				if (!current() || expired()) return unavailable;
 				const source = sources[0];
 				if (!source) return unavailable;
 				const first = await source.limits();
-				if (
-					!current() ||
-					performance.now() >= deadline ||
-					first.tag !== "available"
-				)
+				if (!current() || expired() || first.tag !== "available")
 					return unavailable;
 				for (let index = 1; index < sources.length; index++) {
 					const next = sources[index];
-					if (!next || !current() || performance.now() >= deadline)
-						return unavailable;
+					if (!next || !current() || expired()) return unavailable;
 					const outcome = await next.limits();
 					if (
 						!current() ||
-						performance.now() >= deadline ||
+						expired() ||
 						outcome.tag !== "available" ||
 						Object.entries(first.val).some(
 							([key, value]) =>

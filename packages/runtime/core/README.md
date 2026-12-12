@@ -252,14 +252,14 @@ revocation of every source remains visible. Requests
 still pass through the selected host's authorization. Revocation of any source
 withholds in-flight results and disables the combined host. Limits are available
 only when all sources report the same bounds within the 30-second combined
-deadline. Timed-out checks retain their capacity until in-flight source work
-settles. Instance-wide event reads and
+deadline. A failed, non-finite, or backwards clock read makes limits unavailable. Timed-out
+checks retain their capacity until in-flight source work settles. Instance-wide event reads and
 administration are unavailable. The caller supplies the mapping and must bind
 each topic to its verified source.
 The bounded `TopicHostComposition` model covers two sources, construction
 checks, revocation, in-flight disclosure, and one sequential limits check with
-a timeout. It
-abstracts source implementations and is not a proof of the TypeScript code.
+a timeout or clock failure. It abstracts source implementations and is not a
+proof of the TypeScript code.
 
 For JCO components, `instantiateDurableMessagingAsync` links the native
 `hobo:durable-messaging/messaging@0.1.0` asynchronous ABI using JSPI
@@ -380,7 +380,7 @@ stateDiagram-v2
   s1 --> s4: start execution
 ```
 
-`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. New definitions and engine seeds require nonempty primitive strings. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../.agents/skills/verify-workflow-replay/SKILL.md).
+`resume` requires an existing `run.Started` and the original JSON-normalized input. Every `run.Started` must contain the input and a nonempty workflow name and seed; a record missing any of them, or carrying an unknown field, is refused. Workflow and agent names, run IDs and engine or replay seeds are `WorkflowName`, `WorkflowRunId` and `WorkflowSeed` brands; `workflowName`, `workflowRunId` and `workflowSeed` refuse an empty string, and `test/workflow-identity.type-tests.ts` checks that an unparsed one does not compile. Start, resume and replay adapters capture the definition's name, callback, tool bindings and capabilities before waiting, although the application callback and its external state remain trusted. Completed journaled steps are reused; a recorded `run.StepFailed` replays as failure without re-running the step. An external effect can repeat if the host crashes after the effect and before recording its completion. See the [workflow replay verification skill](../../../.agents/skills/verify-workflow-replay/SKILL.md).
 
 `replayRun` requires the recorded input, workflow name and seed and checks
 them. An explicitly supplied seed must match the recorded seed. Replay captures input, options, and callback references
@@ -425,7 +425,7 @@ replay refuses an unsafe journal sequence before calling workflow callbacks.
 Replay report parsing also rejects unsafe positions. The values remain trusted
 as observations of the underlying event store.
 
-Stream IDs, report run IDs and seeds must be nonempty primitive strings;
+Stream IDs must be nonempty primitive strings, and report run IDs and seeds are branded;
 parsed evidence also requires primitive strings in its other string fields.
 Resume, replay and journal reads refuse records returned for a different
 run's stream before using them. This checks the reader's returned identities;
@@ -805,9 +805,11 @@ validates the expression's semantics. A provider without cron support returns
 `unsupported`. A timeout or an unverified response after dispatch returns
 `unknown` with the schedule identity, and occupied capacity remains held until
 the provider operation settles. The finite `SchedulerOutcome` model covers
-interval and expression outcomes, including grant withdrawal between the first
-check and dispatch. It assumes the operation timer is available; timer setup and
-timeout failures are covered separately by `MessagingOperationTimer`.
+interval, expression and job outcomes, including grant withdrawal between the first
+check and dispatch and throwing, non-finite, or backwards clock readings before
+or after dispatch. The model abstracts
+the clock, timer, authority and provider; it does not prove their implementations.
+Timer setup and timeout failures are covered separately by `MessagingOperationTimer`.
 
 `createBindleQueueWitHost` in `@hobo/runtime-core/bindle-queue-host` binds the
 named queues used by one application in a captured Bindle graph. Each queue
@@ -904,9 +906,12 @@ implementation. For a component with both key-value and bucket imports, use
 `instantiateBindleStorageQueueAsync` adds a scoped queue to the same verified
 startup and fences all three scopes if startup fails or times out.
 `instantiateBindleMessagingStorageAsync` additionally binds the async topic
-host and fences all four scopes together. `instantiateBindleQueueAsync` starts
-a queue-only component under the same
-identity, import, deadline and outstanding-operation checks.
+host and fences all four scopes together. If revocation or the startup deadline
+occurs while the component factory is running, startup returns `unknown` and a
+late result cannot publish an instance. The host must reconcile any uncertain
+provider effects before retrying with new scopes. `instantiateBindleQueueAsync`
+starts a queue-only component under the same identity, import, deadline and
+outstanding-operation checks.
 `createBindleRemoteQueueWitHost` accepts asynchronous WIT transports instead of
 local queue ports. It checks the remote limits and verifies the actual transport
 as well as the named grant before dispatch, and validates remote responses.
@@ -1082,6 +1087,31 @@ The bounded queue grant model also checks that declared verbs are unique and
 match the actor's permissions, and that lease settlement requires dequeue
 permission. It covers both permission subsets and all supported queue actions.
 
+`createBindleExternalScope` captures the declared external HTTPS endpoints for
+an application's dependency edges. The host keeps the returned scope and gives
+only its `access` capability to application code; captured claims remain on the
+host scope. `access.external(name)` returns `unknown-resource` for an
+undeclared name and `unavailable` when the host verifier denies access, the
+scope is revoked, or authorization cannot be confirmed. Authorization is
+checked on each access; a reentrant check cannot disclose a nested binding.
+The captured endpoint configuration contains no credentials, query strings or
+fragments. The verifier must bind each claim to the intended external service
+and the host's financial inventory. The scope neither checks reachability nor
+admits requests against a budget.
+
+The `verify-bindle-external-scope` model checks host-claim separation and bounded
+authorization, revocation and reentrancy scenarios. It assumes the host verifier's decisions accurately
+represent the intended service and does not prove an external service's state.
+
+## Actor placement requirements
+
+Call `resolveActorPlacement` with parsed `actorRequirements` and the
+capability evidence for the injected hosts. Placement selects the configured
+family first and verifies that family's evidence before returning the host.
+A missing or incompatible descriptor produces a refusal. Experimental
+capabilities require explicit opt-in. A host still has to be supplied for
+each selectable backend.
+
 ### WebSocket session lifecycle
 
 `createWebSocketSessions` manages bounded, process-local connection handles and
@@ -1130,3 +1160,9 @@ the component interface does not select between multiple resources of one kind.
 unknown outcomes, late completion and callback ordering. It assumes the
 adapter reports native events and successful local effects accurately; it does
 not prove the transport or the implementation.
+The topic and WebSocket integration test starts one component with both
+verified hosts and checks that an import without its selected host is rejected.
+
+The bounded WebSocket models cover admission, startup, callback outcomes,
+session reuse and the shared dispatcher limit. They abstract transport and
+guest behavior; they do not prove a network delivery or provider implementation.

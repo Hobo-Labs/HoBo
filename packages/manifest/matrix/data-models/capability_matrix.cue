@@ -52,14 +52,14 @@ _cellKeys: [for p in _primitives for r in _runtimes {"\(p)/\(r)"}]
 }
 
 #CapabilityMatrixCandidateRecord: {
-	primitive:     #BindlePrimitive
-	runtime:       #BindleRuntime
-	definition_id: string & !=""
-	provider_id:   string & !=""
-	profile_id:    string & !=""
-	realization:   #RealizationKind
-	bucket:        #CandidateBucket
-	available:     bool
+	primitive:      #BindlePrimitive
+	runtime:        #BindleRuntime
+	definition_id:  string & !=""
+	provider_id:    string & !=""
+	profile_id:     string & !=""
+	realization:    #RealizationKind
+	bucket:         #CandidateBucket
+	available:      bool
 	evidence_state: #EvidenceFreshnessState
 	// Zero stands for "no evidence record at all"; a real expiry is positive.
 	evidence_expires_at_ms: int & >=0

@@ -23,6 +23,8 @@ import {
 	registerAlchemySource,
 	verifyAlchemySourceFence,
 } from "@hobo/iac-alchemy";
+import { existingExternalReachability } from "@hobo/iac-alchemy/existing-connection";
+import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import {
 	type CloudflareFlagshipBoolean,
@@ -55,6 +57,7 @@ export interface CloudflareBindleMappingOptions {
 
 export {
 	type CloudflareFlagshipBoolean,
+	type CloudflareFlagshipBooleanRule,
 	cloudflareFlagshipResourceIds,
 } from "./cloudflare-flagship.js";
 export {
@@ -106,14 +109,14 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		bucket:
 			"R2.Bucket infrastructure only by default. The opt-in @hobo-labs/yard-cloudflare/r2 mapper (workspace: @hobo/yard-cloudflare/r2) binds bounded objects; blob events and presigned URLs are unsupported.",
 		queue:
-			"Queues.Queue infrastructure is available; idempotent enqueue and leased dequeue are not implemented.",
+			"No queue operations are bound by default. Opt in: @hobo-labs/yard-cloudflare/d1-queue-mapper (workspace: @hobo/yard-cloudflare/d1-queue-mapper); host authorization and reconciliation are required.",
 		topic:
-			"Cloudflare Queue delivery is not a multi-subscriber messaging topic.",
+			"Cloudflare Queue is not a multi-subscriber topic. Opt in: @hobo-labs/yard-cloudflare/d1-topic-bus (workspace: @hobo/yard-cloudflare/d1-topic-bus); host authorization and reconciliation are required.",
 		secret:
 			"SecretsStore.Secret requires an explicit existing store and redacted value; HoBo put/access runtime operations are not bound.",
-		data: "D1.Database infrastructure only: the HoBo data runtime for read, write, query and administration is not bound.",
+		data: "No data runtime operations are bound by default. Opt in: @hobo-labs/yard-cloudflare/d1-document-mapper (workspace: @hobo/yard-cloudflare/d1-document-mapper); query and administration are unsupported.",
 		schedule:
-			"Workers CronEventSource and ScheduledEvents are available, but HoBo dynamic interval registration and its fail-closed cron handling are not bound.",
+			"Opt in: @hobo-labs/yard-cloudflare/static-schedule (workspace: @hobo/yard-cloudflare/static-schedule) invokes an attested Worker on a static UTC cadence; dynamic scheduling is unsupported.",
 		project: "No equivalent HoBo project isolation binding is implemented.",
 		websocket:
 			"Workers WebSocket.upgrade is available, but HoBo websocket lifecycle, broadcast and subscription are not bound.",
@@ -122,11 +125,11 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		service:
 			"HTTP Worker requires an exported bindle module and disabled session replay.",
 		external:
-			"External dependency authority and connection metadata are not mapped.",
+			"No external mapper is selected by default. @hobo-labs/iac-alchemy/existing-connection (workspace: @hobo/iac-alchemy/existing-connection) verifies an existing connection; Worker application binding supports declared HTTPS endpoints with host verification and explicit pricing or unpriced policy.",
 		container:
-			"Containers.ContainerApplication is available, but HoBo container configuration, endpoint and lifecycle are not bound.",
+			"Opt in: @hobo-labs/yard-cloudflare/container-mapper (workspace: @hobo/yard-cloudflare/container-mapper) provisions an image and private ports; the host manages execution and ingress is unsupported.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",
-		flag: "Flagship.App and Flag infrastructure requires explicit boolean settings; HoBo flag evaluation and mutation runtime are not bound.",
+		flag: "Flagship boolean evaluation requires explicit settings and a verified Worker host; mutation and full local flag-store semantics are unsupported.",
 		auth: "Alchemy's Cloudflare OAuth client and auth provider authenticate deployment access; they do not implement application identity verification or sessions. HoBo auth operations are not bound.",
 		crypto:
 			"Workers.SecretKey imports WebCrypto keys, but HoBo cryptographic key lifecycle and policy are not bound.",
@@ -425,9 +428,62 @@ export function cloudflareBindleMappers<Requirements>(
 						"ENTRYPOINT_UNSUPPORTED",
 						"worker module does not bind this entrypoint and its declared dependencies",
 					);
-				const bindings: Record<string, Worker | Database> = Object.create(null);
+				const bindings: Record<
+					string,
+					| Worker
+					| Database
+					| FlagshipApp
+					| Output.Output<readonly [boolean, string]>
+				> = Object.create(null);
 				for (const binding of description.bindings) {
 					const dependency = input.dependencies[binding.name];
+					if (binding.kind === "flagship") {
+						const ids = cloudflareFlagshipResourceIds(
+							input.bindleName,
+							binding.name,
+						);
+						const group = input.dependencyResources?.[binding.name] ?? [];
+						const app = group.filter(
+							(resource): resource is FlagshipApp =>
+								resource.Type === "Cloudflare.Flagship.App" &&
+								resource.FQN === ids.app,
+						);
+						const appResource = app[0];
+						if (
+							appResource === undefined ||
+							dependency?.Type !== "Cloudflare.Flagship.Flag" ||
+							dependency.FQN !== ids.flag ||
+							!group.includes(dependency) ||
+							app.length !== 1 ||
+							group.length !== 2
+						)
+							throw new AlchemyIacError(
+								"BINDLE_GRAPH_UNSUPPORTED",
+								`invalid Flagship binding for ${binding.name}`,
+							);
+						bindings[binding.env] = appResource;
+						continue;
+					}
+					if (binding.kind === "external") {
+						const declaration = input.dependencyDeclarations[binding.name];
+						if (!dependency || !declaration)
+							throw new AlchemyIacError(
+								"BINDLE_GRAPH_UNSUPPORTED",
+								`missing external binding for ${binding.name}`,
+							);
+						const reachable = existingExternalReachability(dependency, {
+							bindleName: input.bindleName,
+							declaration,
+							requirements: input.requirements,
+							entrypoint: undefined,
+							dependencyDeclarations: {},
+						});
+						bindings[binding.env] = Output.all(
+							reachable,
+							Output.literal(JSON.stringify(binding.endpoints)),
+						);
+						continue;
+					}
 					if (
 						dependency === undefined ||
 						dependency.Type !==
@@ -448,7 +504,8 @@ export function cloudflareBindleMappers<Requirements>(
 					(binding) =>
 						binding.kind === "d1-queue" ||
 						binding.kind === "d1-topic" ||
-						binding.kind === "d1-document",
+						binding.kind === "d1-document" ||
+						binding.kind === "flagship",
 				)
 					? {
 							main: sourcePath,
@@ -551,7 +608,7 @@ export function cloudflareBindleMappers<Requirements>(
 		flag: {
 			...empty,
 			resourceTypes: ["Cloudflare.Flagship.App", "Cloudflare.Flagship.Flag"],
-			operations: [],
+			operations: ["eval"],
 			limitations: [CLOUD_FLARE_LIMITATIONS.flag ?? "Flag support is limited."],
 			validate(input) {
 				noDependencies(input);
@@ -590,6 +647,17 @@ export function cloudflareBindleMappers<Requirements>(
 						enabled: definition.enabled,
 						defaultVariation: definition.defaultValue ? "enabled" : "disabled",
 						variations: { disabled: false, enabled: true },
+						rules: (definition.rules ?? []).map((rule) => ({
+							priority: rule.priority,
+							conditions: [
+								{
+									attribute: rule.attribute,
+									operator: "equals",
+									value: rule.equals,
+								},
+							],
+							serveVariation: rule.value ? "enabled" : "disabled",
+						})),
 					});
 					return { primary, resources: [app, primary], boundDependencies: [] };
 				});

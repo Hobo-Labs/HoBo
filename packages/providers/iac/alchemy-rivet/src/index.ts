@@ -110,7 +110,10 @@ export {
 	createRivetWebSocketKvDurableObject,
 	type RivetWebSocketKvBinding,
 } from "./rivet-websocket-durable-object.js";
-export { startRivetWebSocketKvActivation, type RivetWebSocketKvActivation } from "./rivet-websocket-kv-activation.js";
+export {
+	type RivetWebSocketKvActivation,
+	startRivetWebSocketKvActivation,
+} from "./rivet-websocket-kv-activation.js";
 export { createRivetWebSocketKvBindleMappers } from "./rivet-websocket-kv-bindle-mapper.js";
 export type { RivetWebSocketOutboundOptions } from "./rivet-websocket-outbound.js";
 export {
