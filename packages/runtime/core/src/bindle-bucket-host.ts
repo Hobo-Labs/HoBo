@@ -529,7 +529,7 @@ export function createBindleBucketScope(
 			return mutation(await store.delete(name));
 		},
 	});
-	aliasAsyncComponentHost(scoped.wit, wit);
+	aliasAsyncComponentHost(scoped.wit, wit, "bucket");
 	return Object.freeze({
 		grant: capturedGrant,
 		store,

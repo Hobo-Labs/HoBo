@@ -18,6 +18,7 @@ import {
 	createBindleKvScope,
 	instantiateBindleKvAsync,
 } from "../src/bindle-kv-host.js";
+import { instantiateNamedBindleAsync } from "../src/bindle-named-component.js";
 import {
 	type BindleAsyncImports,
 	type BindleStorageAsyncImports,
@@ -100,6 +101,31 @@ const component = {
 	imports: [BINDLE_KV_WIT_INTERFACE, BINDLE_BUCKET_WIT_INTERFACE],
 	instantiate: () => "ready",
 };
+
+it("recognizes distinct key-value and bucket host kinds in named bindings", async () => {
+	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
+	try {
+		const { kv, bucket } = fixture();
+		const started = await instantiateNamedBindleAsync(
+			{
+				data: { kind: "kv", host: kv.wit },
+				assets: { kind: "bucket", host: bucket.wit },
+			},
+			{
+				component: {
+					digest: component.digest,
+					imports: ["data", "assets"],
+					instantiate: () => "ready",
+				},
+				verify: (_candidate, hosts) =>
+					hosts.data.host === kv.wit && hosts.assets.host === bucket.wit,
+			},
+		);
+		expect(started).toEqual({ status: "started", value: "ready" });
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
 
 it("requires both exact imports and verifies both registered scopes", async () => {
 	vi.stubGlobal("WebAssembly", { Suspending: () => {}, promising: () => {} });
