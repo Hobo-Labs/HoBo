@@ -527,6 +527,10 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
 
 const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
 	[
+		"hobo-ci.yml:lint-cache-seed",
+		"github.event_name == 'push' && github.ref == 'refs/heads/main'",
+	],
+	[
 		"examples-e2e.yml:hello-bindle-fixture-quarantine",
 		"github.event_name == 'pull_request' && (github.event.pull_request.draft == false) && contains(github.event.pull_request.labels.*.name, 'hobo/e2e-quarantine')",
 	],

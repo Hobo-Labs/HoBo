@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
     permissions: &validation-permissions
       actions: read
-      contents: write
+      contents: read
       packages: read
       pull-requests: read
     env: &validation-env
@@ -192,9 +192,41 @@ jobs:
           mode: save
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
           cache-name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-build' || '' }}
+
+  relay-lint-cache-seed:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    permissions: {}
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+
+  lint-cache-seed:
+    name: Main build cache
+    needs: [relay-lint-cache-seed]
+    if: ${{ !cancelled() && needs.relay-lint-cache-seed.result == 'success' }}
+    runs-on: ${{ needs.relay-lint-cache-seed.outputs.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: $/.github/actions/ci-runner-preflight
+        with:
+          browser: "false"
+          tools: all
+          install-toolchain: "false"
+      - name: Reuse the mounted dependency layer
+        if: runner.environment == 'self-hosted'
+        uses: $/.github/actions/deps-layer
+      - name: Restore hosted pnpm store
+        if: runner.environment == 'github-hosted'
+        uses: $/.github/actions/pnpm-store
+      - name: Install dependencies
+        if: runner.environment == 'github-hosted'
+        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false
       - name: Lint cache (Biome and anti-slop)
         id: lint-cache
-        if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
         continue-on-error: true
         timeout-minutes: 5
         run: pnpm run lint:all

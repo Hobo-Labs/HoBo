@@ -180,6 +180,10 @@ workers with a separate Alchemy profile per file. The runner's memory cap can lo
 The pricing and dispatcher package suites collect their Pact consumer cases.
 Cloudflare has a separate workerd lane and main workflow. They typecheck the
 storage bindings and exercise the Cloudflare catalog, R2, KV and D1 without starting either AWS emulator.
+The D1 initialization timeout test holds a real workerd request until it is
+released, then reuses its completed result when checking that initialization
+can resume. The broker's generated quote-approval test runs 100 cases with a
+60-second limit to allow for loaded CI workers.
 The AWS and Cloudflare suites both select changes to SigV4, which signs AWS and R2 requests.
 The R2 adapter selects Cloudflare. The CD S3 artifact-store package runs its own workspace tests.
 Provider-owned changes select their own suite. Shared pricing, runtime and
