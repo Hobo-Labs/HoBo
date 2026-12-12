@@ -25,6 +25,7 @@ import {
 	captureAlchemyTarget,
 	captureAlchemyTargetOption,
 } from "./input-boundary.js";
+import { captureMutableResourceTypes } from "./lifecycle-capabilities.js";
 import {
 	type AlchemyCompositeEnvironment,
 	type AlchemyCompositeGuard,
@@ -578,6 +579,15 @@ function captureCompositeGuard(
 					applyHostCallback(verify, bindingAuthority, [coverage]),
 			});
 		}
+		const mutableField = getOwnDescriptor(input, "mutableResourceTypes");
+		if (
+			mutableField !== undefined &&
+			(!hasOwnDescriptor(mutableField, "value") || !mutableField.enumerable)
+		)
+			throw new Error("invalid lifecycle capabilities");
+		const mutableResourceTypes = captureMutableResourceTypes(
+			mutableField?.value,
+		);
 		const proofRef = hostField(input, "proofRef");
 		const environmentDigest = hostField(input, "environmentDigest");
 		const verifyEnvironment = hostField(input, "verifyEnvironment");
@@ -596,7 +606,8 @@ function captureCompositeGuard(
 			isProxy(verifyEnvironment) ||
 			typeof verifyPlan !== "function" ||
 			isProxy(verifyPlan) ||
-			capturedRequirements === undefined
+			capturedRequirements === undefined ||
+			mutableResourceTypes === undefined
 		)
 			throw new Error("invalid host guard");
 		const base = {
@@ -610,6 +621,7 @@ function captureCompositeGuard(
 		return Object.freeze({
 			...base,
 			sourceRequirements: capturedRequirements,
+			mutableResourceTypes,
 			...(bindingFinancialCoverage === undefined
 				? undefined
 				: { bindingFinancialCoverage }),

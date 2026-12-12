@@ -598,6 +598,10 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/core/kernel/model/check-messaging-exhaustion.mts",
 			"packages/providers/iac/alchemy/model/RivetNamespace.cfg",
 			"packages/providers/iac/alchemy/model/check-rivet-namespace.mts",
+			"packages/providers/iac/alchemy/model/ResourceLifecycle.tla",
+			"packages/providers/iac/alchemy/model/ResourceLifecycle.cfg",
+			"packages/providers/iac/alchemy/model/check-resource-lifecycle.mts",
+			"packages/providers/iac/alchemy/src/lifecycle-capabilities.ts",
 			"packages/providers/iac/alchemy/model/CloudflareGrant.tla",
 			"packages/providers/iac/alchemy/model/CloudflareGrant.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
@@ -840,6 +844,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-rivet-http-kv.mts",
 		"packages/providers/iac/alchemy/model/check-rivet-http-queue.mts",
 		"packages/providers/iac/alchemy/model/check-rivet-namespace.mts",
+		"packages/providers/iac/alchemy/model/check-resource-lifecycle.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
@@ -993,6 +998,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		assert.equal(models.script.split(model).length - 1, 1, model);
 	for (const model of [
 		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
+		"packages/providers/iac/alchemy/model/check-resource-lifecycle.mts",
 		"packages/runtime/core/model/check-websocket-sessions.mts",
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",
