@@ -1,20 +1,24 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
 // Emit the live Crossroads.astro from the approved, traced signpost layers.
-const { size, layers } = JSON.parse(readFileSync("signpost-layers.json", "utf8"));
+const { size, layers } = JSON.parse(
+	readFileSync("signpost-layers.json", "utf8"),
+);
 const base = layers.find((l) => l.name === "base");
 const arms = layers.filter((l) => l.name !== "base");
 const behind = arms.filter((a) => a.behind);
 const front = arms.filter((a) => !a.behind);
 
-const g = (l, cls) => `<g class="${cls}"><path class="xr-ink" d="${l.silhouette}"></path><path class="xr-lit" d="${l.light}"></path></g>`;
+const g = (l, cls) =>
+	`<g class="${cls}"><path class="xr-ink" d="${l.silhouette}"></path><path class="xr-lit" d="${l.light}"></path></g>`;
 
-const armCss = arms.map((a) => {
-	const k = Number(a.name.slice(3));
-	const amp = (1.1 + ((k - 1) % 3) * 0.4).toFixed(1);
-	const dur = (5.2 + (k - 1) * 1.3).toFixed(1);
-	const delay = (-(k - 1) * 1.7).toFixed(1);
-	return `	.xr-${a.name} {
+const armCss = arms
+	.map((a) => {
+		const k = Number(a.name.slice(3));
+		const amp = (1.1 + ((k - 1) % 3) * 0.4).toFixed(1);
+		const dur = (5.2 + (k - 1) * 1.3).toFixed(1);
+		const delay = (-(k - 1) * 1.7).toFixed(1);
+		return `	.xr-${a.name} {
 		transform-box: view-box;
 		transform-origin: ${a.pivot.x}px ${a.pivot.y}px;
 		animation: xr-wobble${k} ${dur}s ease-in-out ${delay}s infinite;
@@ -23,7 +27,8 @@ const armCss = arms.map((a) => {
 		0%, 100% { transform: rotate(-${amp}deg); }
 		50% { transform: rotate(${amp}deg); }
 	}`;
-}).join("\n");
+	})
+	.join("\n");
 
 const astro = `---
 // "crossroads" scene — the approved signpost prop (media/public/reference/
@@ -168,6 +173,7 @@ ${armCss}
 </style>
 `;
 
-const OUT = "/home/codex/.herdr/worktrees/hobo/worktree-silver-river-5c07/site/src/components/scenes/Crossroads.astro";
+const OUT =
+	"/home/codex/.herdr/worktrees/hobo/worktree-silver-river-5c07/site/src/components/scenes/Crossroads.astro";
 writeFileSync(OUT, astro);
-console.log("wrote", OUT, (astro.length / 1024).toFixed(1) + "KB");
+console.log("wrote", OUT, `${(astro.length / 1024).toFixed(1)}KB`);

@@ -255,6 +255,7 @@ describe("local pool and Docker-dependent jobs", () => {
 					)
 						return true;
 					if (!/^ {4}with:/mu.test(request.body)) return false;
+					if (/^ {6}os: linux$/mu.test(request.body)) return false;
 					const image = hostedRelayImage(request);
 					if (image !== undefined) return boxLabels.has(image);
 					return !/^ {6}os: linux$/mu.test(request.body);

@@ -96,7 +96,9 @@
 				"$TURBO_ROOT$/biome.json",
 				"$TURBO_ROOT$/scripts/checks/lint.mts",
 				"$TURBO_ROOT$/scripts/lib/lint-cache.mts",
-				"$TURBO_ROOT$/scripts/lib/lint-engines.mts"
+				"$TURBO_ROOT$/scripts/lib/lint-engines.mts",
+				"$TURBO_ROOT$/scripts/lib/lint-run.mts",
+				"$TURBO_ROOT$/scripts/lib/lint-scope.mts"
 			],
 			"outputs": []
 		},

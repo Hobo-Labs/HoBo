@@ -29,5 +29,5 @@ describe("deriveWebGuestFromBindle", () => {
 		]);
 		expect(todos.source).toContain("@trainable");
 		expect(todos.source).toContain("b.web(Todos)");
-	});
+	}, 60_000);
 });

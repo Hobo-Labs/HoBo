@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
     permissions: &validation-permissions
       actions: read
-      contents: read
+      contents: write
       packages: read
       pull-requests: read
     env: &validation-env
@@ -191,6 +191,19 @@ jobs:
         with:
           mode: save
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
+      - name: Lint cache (Biome and anti-slop)
+        id: lint-cache
+        if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: pnpm run lint:all
+      - name: Publish lint cache seed
+        if: always() && steps.lint-cache.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node --experimental-strip-types --no-warnings scripts/ci/lint-cache-seed.mts
 
   relay-lint-cache-seed:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}

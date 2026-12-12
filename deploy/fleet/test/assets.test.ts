@@ -30,7 +30,6 @@ const yaml: {
 const parseYaml = (source: string): Tree =>
 	fromPlain(yaml.parse(source, { merge: true }));
 
-
 const NATS_TEMPLATES = ["nats/standalone.conf", "nats/ha.conf"] as const;
 const CONTROL_LINE_FLOOR = 8 * 1024;
 
@@ -120,7 +119,6 @@ describe("NATS server templates", () => {
 		expect(text(ha, "server_name")).toBeTruthy();
 	});
 });
-
 
 const COMPOSE_FILES = ["compose.standalone.yml", "compose.ha.yml"] as const;
 const HOBO_IMAGES = [
@@ -236,7 +234,6 @@ describe("Compose files", () => {
 		});
 	}
 });
-
 
 const WORKLOAD_KINDS = new Set([
 	"Deployment",
@@ -387,7 +384,6 @@ describe("Kubernetes manifests", () => {
 	});
 });
 
-
 function jsonFieldNames(message: string): Set<string> {
 	const proto = readFileSync(
 		join(repo, "packages/fleet/authority/data-models/fleet_authority.proto"),
@@ -458,7 +454,6 @@ describe("service configuration", () => {
 	});
 });
 
-
 const ARGUMENT = /"([^"]*)"|(\S+)/gu;
 const splitArguments = (line: string) =>
 	[...line.matchAll(ARGUMENT)].map((match) => match[1] ?? match[2] ?? "");
@@ -517,7 +512,6 @@ describe("service definitions", () => {
 		expect(task).toContain("<RunLevel>LeastPrivilege</RunLevel>");
 	});
 });
-
 
 const dockerfile = (image: string) =>
 	readFileSync(

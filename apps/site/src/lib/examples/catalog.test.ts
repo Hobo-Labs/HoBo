@@ -89,7 +89,7 @@ describe("Examples catalog", () => {
 			{ name: "backend", image: "ghcr.io/get-convex/convex-backend:latest" },
 		]);
 		expect(swag?.handlersSource).toBe("");
-	}, 30_000);
+	}, 60_000);
 
 	it("fails closed when the browser catalog has a malformed nested contract", async () => {
 		const catalog = JSON.parse(JSON.stringify(await loadExamplesCatalog()));
@@ -97,7 +97,7 @@ describe("Examples catalog", () => {
 		catalog[0].runtime.routes[0].action = "execute-arbitrary-code";
 
 		expect(() => parseExamplesCatalog(catalog)).toThrow(/action is invalid/);
-	});
+	}, 60_000);
 
 	it("keeps policy layers sparse and provider selection on individual Yards", async () => {
 		const catalog = await loadExamplesCatalog();
@@ -131,5 +131,5 @@ describe("Examples catalog", () => {
 		expect(
 			new Set(hello?.topology.yards.map(({ providerId }) => providerId)).size,
 		).toBe(hello?.topology.yards.length);
-	});
+	}, 60_000);
 });

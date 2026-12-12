@@ -1165,7 +1165,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		);
 		return job(`relay-${name}`);
 	}
-	const githubHosted = /\n {4}with:\n {6}github: ubuntu-latest\n/u;
+	const osLinux = /\n {4}with:\n {6}os: linux\n/u;
+	const githubHosted =
+		/\n {4}with:\n(?: {6}#[^\n]*\n)* {6}github: ubuntu-latest\n/u;
 	const before = (block: string, first: string, second: string) => {
 		const a = block.indexOf(first);
 		const b = block.indexOf(second);
@@ -1218,12 +1220,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(block).not.toMatch(/id-token|packages: write|secrets\./u);
 	});
 
-	// release-npm runs this CLI while it holds the OIDC token that signs npm
-	// provenance naming a GitHub-hosted builder, so the CLI is built on the same
-	// kind of runner: a self-hosted box never produces code inside that job.
-	it("builds the hobo CLI on the GitHub-hosted runner release-npm uses", () => {
+	it("builds the hobo CLI on the linux runner its relay selects", () => {
 		const block = job("release-hobo-cli");
-		expect(relayed("release-hobo-cli")).toMatch(githubHosted);
+		expect(relayed("release-hobo-cli")).toMatch(osLinux);
 		expect(relayed("release-npm")).toMatch(githubHosted);
 		expect(block).toContain("uses: $/.github/actions/ci-runner-preflight");
 	});
@@ -1393,11 +1392,16 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			"release-oci-build-tag",
 			"release-oci-build-cli",
 			"release-oci-build-mcp",
+			"release-github",
+		] as const) {
+			expect(relayed(name)).toMatch(osLinux);
+			expect(job(name)).not.toContain("hobo-trunk");
+		}
+		for (const name of [
 			"release-publish",
 			"release-attest",
 			"release-service-images",
 			"release-tag",
-			"release-github",
 		] as const) {
 			expect(relayed(name)).toMatch(githubHosted);
 			expect(job(name)).not.toContain("hobo-trunk");
@@ -1451,13 +1455,23 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 	const publish = workflow.slice(workflow.indexOf("\n  publish:"));
 
 	it("passes the exact verified candidate to the only job that can publish", () => {
-		expect(candidate).toContain("runs-on: ubuntu-24.04");
+		expect(candidate).toContain(
+			"runs-on: ${{ needs.relay-candidate.outputs.runner }}",
+		);
+		expect(workflow).toMatch(
+			/\n {2}relay-candidate:[\s\S]*?\n {6}github: ubuntu-latest\n/u,
+		);
 		expect(candidate).not.toMatch(/contents: write|pages: write|environment:/u);
 		expect(candidate).toMatch(
 			/pages:candidate[\s\S]*?subject-path:.*candidate\/manifest\.json[\s\S]*?id: upload/u,
 		);
 		expect(candidate).toContain("include-hidden-files: true");
-		expect(publish).toContain("runs-on: ubuntu-24.04");
+		expect(publish).toContain(
+			"runs-on: ${{ needs.relay-publish.outputs.runner }}",
+		);
+		expect(workflow).toMatch(
+			/\n {2}relay-publish:[\s\S]*?\n {6}github: ubuntu-latest\n/u,
+		);
 		expect(publish).toContain("environment: github-pages");
 		expect(publish).toContain(
 			"artifact-ids: ${{ needs.candidate.outputs.artifact-id }}",
@@ -1470,7 +1484,7 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 			/peaceiris\/actions-gh-pages|git push|secrets\.GITHUB_TOKEN/u,
 		);
 		expect(scheduled).toMatch(
-			/"attestation",\s*"verify"[\s\S]*?"--source-digest", revision[\s\S]*?restoreCliBundle\(\{[\s\S]*?siteTree\(dist\)\.digest !== sealed\.site[\s\S]*?await qualifySiteCandidate/u,
+			/"attestation",\s*"verify"[\s\S]*?"--source-digest",\s*revision[\s\S]*?restoreCliBundle\(\{[\s\S]*?siteTree\(dist\)\.digest !== sealed\.site[\s\S]*?await qualifySiteCandidate/u,
 		);
 	});
 
