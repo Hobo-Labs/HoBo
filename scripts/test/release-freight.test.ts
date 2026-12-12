@@ -1165,9 +1165,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		);
 		return job(`relay-${name}`);
 	}
-	const osLinux = /\n {4}with:\n {6}os: linux\n/u;
 	const githubHosted =
-		/\n {4}with:\n(?: {6}#[^\n]*\n)* {6}github: ubuntu-latest\n/u;
+		/\n {4}with:\n(?: {6}#[^\n]*\n)? {6}github: ubuntu-latest\n/u;
+	const dashboardLinux = /\n {4}with:\n {6}os: linux\n/u;
 	const before = (block: string, first: string, second: string) => {
 		const a = block.indexOf(first);
 		const b = block.indexOf(second);
@@ -1220,9 +1220,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(block).not.toMatch(/id-token|packages: write|secrets\./u);
 	});
 
-	it("builds the hobo CLI on the linux runner its relay selects", () => {
+	it("builds the hobo CLI on the dashboard linux relay and publishes npm on GitHub-hosted OIDC", () => {
 		const block = job("release-hobo-cli");
-		expect(relayed("release-hobo-cli")).toMatch(osLinux);
+		expect(relayed("release-hobo-cli")).toMatch(dashboardLinux);
 		expect(relayed("release-npm")).toMatch(githubHosted);
 		expect(block).toContain("uses: $/.github/actions/ci-runner-preflight");
 	});
@@ -1394,7 +1394,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			"release-oci-build-mcp",
 			"release-github",
 		] as const) {
-			expect(relayed(name)).toMatch(osLinux);
+			expect(relayed(name)).toMatch(dashboardLinux);
 			expect(job(name)).not.toContain("hobo-trunk");
 		}
 		for (const name of [
@@ -1458,9 +1458,12 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 		expect(candidate).toContain(
 			"runs-on: ${{ needs.relay-candidate.outputs.runner }}",
 		);
-		expect(workflow).toMatch(
-			/\n {2}relay-candidate:[\s\S]*?\n {6}github: ubuntu-latest\n/u,
-		);
+		expect(
+			workflow.slice(
+				workflow.indexOf("\n  relay-candidate:"),
+				workflow.indexOf("\n  candidate:"),
+			),
+		).toContain("github: ubuntu-latest");
 		expect(candidate).not.toMatch(/contents: write|pages: write|environment:/u);
 		expect(candidate).toMatch(
 			/pages:candidate[\s\S]*?subject-path:.*candidate\/manifest\.json[\s\S]*?id: upload/u,
@@ -1469,9 +1472,12 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 		expect(publish).toContain(
 			"runs-on: ${{ needs.relay-publish.outputs.runner }}",
 		);
-		expect(workflow).toMatch(
-			/\n {2}relay-publish:[\s\S]*?\n {6}github: ubuntu-latest\n/u,
-		);
+		expect(
+			workflow.slice(
+				workflow.indexOf("\n  relay-publish:"),
+				workflow.indexOf("\n  publish:"),
+			),
+		).toContain("github: ubuntu-latest");
 		expect(publish).toContain("environment: github-pages");
 		expect(publish).toContain(
 			"artifact-ids: ${{ needs.candidate.outputs.artifact-id }}",

@@ -191,6 +191,7 @@ jobs:
         with:
           mode: save
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
+          cache-name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main-build' || '' }}
 
   relay-lint-cache-seed:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}

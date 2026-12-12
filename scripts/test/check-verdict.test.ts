@@ -7,7 +7,11 @@ import { after, describe, it } from "node:test";
 
 import { z } from "zod";
 
-import { replayOrRun } from "../lib/check-verdict.mts";
+import {
+	replayOrRun,
+	storedVerdict,
+	treeDigest,
+} from "../lib/check-verdict.mts";
 import { moduleFactsCache } from "../lib/module-facts-cache.mts";
 import { readModule } from "../lib/test-import-specifiers.mts";
 
@@ -70,6 +74,24 @@ describe("check verdict replay", () => {
 		assert.equal(check.runs, 4);
 	});
 
+	it("looks up the verdict replay stored for the same tree", async () => {
+		const root = repository();
+		const lookup = async () =>
+			storedVerdict(
+				root,
+				"fixture",
+				["tool.json"],
+				[],
+				z.number(),
+				await treeDigest(root),
+			);
+		assert.equal(await lookup(), undefined);
+		await counter(root).replay();
+		assert.equal(await lookup(), 1);
+		writeFileSync(join(root, "a.ts"), "export const a = 2;\n");
+		assert.equal(await lookup(), undefined);
+	});
+
 	it("replays an earlier tree after an edit is reverted", async () => {
 		const root = repository();
 		const check = counter(root);
@@ -79,6 +101,29 @@ describe("check verdict replay", () => {
 		writeFileSync(join(root, "a.ts"), "export const a = 1;\n");
 		assert.equal(await check.replay(), 1);
 		assert.equal(check.runs, 2);
+	});
+
+	it("reads submodule state inside a git hook that sets GIT_INDEX_FILE", async () => {
+		const inner = repository();
+		const root = repository();
+		git(root, [
+			"-c",
+			"protocol.file.allow=always",
+			"submodule",
+			"add",
+			"-q",
+			inner,
+			"inner",
+		]);
+		git(root, ["commit", "-qm", "submodule"]);
+		const previous = process.env.GIT_INDEX_FILE;
+		process.env.GIT_INDEX_FILE = ".git/index";
+		try {
+			assert.equal(await counter(root).replay(), 1);
+		} finally {
+			if (previous === undefined) delete process.env.GIT_INDEX_FILE;
+			else process.env.GIT_INDEX_FILE = previous;
+		}
 	});
 
 	it("keys each verdict by its arguments", async () => {

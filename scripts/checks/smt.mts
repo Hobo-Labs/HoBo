@@ -229,7 +229,7 @@ const many =
 export const Bool = (name: string): Term => Const(name, BoolSort());
 export const Int = (name: string): Term => Const(name, IntSort());
 export const Real = (name: string): Term => Const(name, RealSort());
-// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB constructor name
+// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB sort constructor
 export const String = (name: string): Term => Const(name, StringSort());
 export const BitVec = (name: string, width: number): Term =>
 	Const(name, BitVecSort(width));
@@ -241,13 +241,13 @@ export const BitVecs = (names: string, width: number): Term[] =>
 	many((name) => BitVec(name, width))(names);
 export const Consts = (names: string, sort: Sort): Term[] =>
 	many((name) => Const(name, sort))(names);
-// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB constructor name
+// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB sort constructor
 export const Array = (name: string, domain: Sort, range: Sort): Term =>
 	Const(name, ArraySort(domain, range));
 
 export type FuncDecl = ((...args: Value[]) => Term) & { readonly smt: string };
 
-// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB constructor name
+// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB sort constructor
 export function Function(name: string, ...sorts: Sort[]): FuncDecl {
 	const id = symbol(name);
 	const range = sorts.at(-1);
