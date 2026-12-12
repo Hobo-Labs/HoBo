@@ -93,10 +93,11 @@ describe("WebSocket Bindle grants", () => {
 		).toThrow("bindle_websocket.invalid_binding");
 		expect(invoked).toBe(false);
 	});
-	it("preserves every subset of the five SDK operations", () => {
+	it("preserves every subset of the six SDK operations", () => {
 		const operations = [
 			"accept",
 			"connect",
+			"close",
 			"send",
 			"broadcast",
 			"subscribe",
@@ -119,7 +120,7 @@ describe("WebSocket Bindle grants", () => {
 	});
 	it("refuses invalid, duplicate, sparse and excessive operation declarations", () => {
 		for (const operations of [
-			["close"],
+			["unknown"],
 			["accept", "accept"],
 			Array(1),
 			Array(257).fill("send"),

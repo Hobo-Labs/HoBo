@@ -506,12 +506,17 @@ function setup(
 		composite: {
 			proofRef: "host:fixture-attestation",
 			environmentDigest: `sha256:${"e".repeat(64)}`,
-			mutableResourceTypes: ["Demo.Widget", "RivetCloud.RunnerPool"],
+			mutableResourceTypes: [
+				options.rivet ? "RivetCloud.RunnerPool" : "Demo.Widget",
+			],
 			sourceRequirements: [],
 			verifyEnvironment: (input: AlchemyCompositeEnvironment) =>
 				input.tenantId === "tenant-a" &&
 				input.targetId === (options.targetId ?? "yard-a") &&
 				input.sourceDigest === `sha256:${"a".repeat(64)}` &&
+				input.mutableResourceTypes.length === 1 &&
+				input.mutableResourceTypes[0] ===
+					(options.rivet ? "RivetCloud.RunnerPool" : "Demo.Widget") &&
 				recognizesScope(input.scope),
 			verifyPlan: (input: AlchemyCompositeObservation) =>
 				recognizesScope(input.scope) &&

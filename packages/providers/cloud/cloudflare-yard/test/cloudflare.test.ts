@@ -508,6 +508,7 @@ describe("real Alchemy Cloudflare mappings", () => {
 				}),
 				composite: {
 					proofRef: "test:isolated-runtime",
+					mutableResourceTypes: ["Cloudflare.Worker"],
 					environmentDigest: `sha256:${"b".repeat(64)}`,
 					sourceRequirements: [
 						{
