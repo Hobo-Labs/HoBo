@@ -89,7 +89,7 @@ const actionsLockJob = (jobIf: string) =>
 
 function jobIdsFromText(text: string): string[] {
 	const lines = text.split(/\r?\n/);
-	const jobsIndex = lines.indexOf("jobs:");
+	const jobsIndex = lines.findIndex((line) => line === "jobs:");
 	assert.notEqual(jobsIndex, -1);
 	return lines
 		.slice(jobsIndex + 1)
@@ -123,7 +123,7 @@ function workflowsWithPullRequest(): string[] {
 
 function jobBlockFromText(text: string, jobId: string): string[] {
 	const lines = text.split(/\r?\n/);
-	const jobsIndex = lines.indexOf("jobs:");
+	const jobsIndex = lines.findIndex((line) => line === "jobs:");
 	assert.notEqual(jobsIndex, -1);
 	const start = lines.findIndex(
 		(line, index) => index > jobsIndex && line === `  ${jobId}:`,

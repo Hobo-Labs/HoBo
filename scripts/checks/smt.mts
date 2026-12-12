@@ -229,27 +229,26 @@ const many =
 export const Bool = (name: string): Term => Const(name, BoolSort());
 export const Int = (name: string): Term => Const(name, IntSort());
 export const Real = (name: string): Term => Const(name, RealSort());
-const smtString = (name: string): Term => Const(name, StringSort());
-
-export { smtString as String };
+// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB constructor name
+export const String = (name: string): Term => Const(name, StringSort());
 export const BitVec = (name: string, width: number): Term =>
 	Const(name, BitVecSort(width));
 export const Bools = many(Bool);
 export const Ints = many(Int);
 export const Reals = many(Real);
-export const Strings = many(smtString);
+export const Strings = many(String);
 export const BitVecs = (names: string, width: number): Term[] =>
 	many((name) => BitVec(name, width))(names);
 export const Consts = (names: string, sort: Sort): Term[] =>
 	many((name) => Const(name, sort))(names);
-const smtArray = (name: string, domain: Sort, range: Sort): Term =>
+// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB constructor name
+export const Array = (name: string, domain: Sort, range: Sort): Term =>
 	Const(name, ArraySort(domain, range));
-
-export { smtArray as Array };
 
 export type FuncDecl = ((...args: Value[]) => Term) & { readonly smt: string };
 
-function smtFunction(name: string, ...sorts: Sort[]): FuncDecl {
+// biome-ignore lint/suspicious/noShadowRestrictedNames: SMT-LIB constructor name
+export function Function(name: string, ...sorts: Sort[]): FuncDecl {
 	const id = symbol(name);
 	const range = sorts.at(-1);
 	if (!range) throw new Error(`${name} needs a range sort`);
@@ -265,8 +264,6 @@ function smtFunction(name: string, ...sorts: Sort[]): FuncDecl {
 		);
 	return Object.assign(apply, { smt: id });
 }
-
-export { smtFunction as Function };
 
 function integer(value: number | bigint): string {
 	const text = BigInt(value).toString();

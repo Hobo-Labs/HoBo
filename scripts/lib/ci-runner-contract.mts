@@ -132,12 +132,13 @@ export function parseDockerHubDigestRef(imageRef: string): DockerHubDigestRef {
 	const match = imageRef.match(
 		/^([a-z0-9]+(?:[._-][a-z0-9]+)*(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)?)(?::[\w][\w.-]*)?@(sha256:[a-f0-9]{64})$/,
 	);
-	if (!match?.[1] || !match[2])
+	const name = match?.[1];
+	const digest = match?.[2];
+	if (name === undefined || digest === undefined)
 		throw new Error(`not a digest-pinned Docker Hub ref: ${imageRef}`);
-	const name = match[1];
 	return {
 		repository: name.includes("/") ? name : `library/${name}`,
-		digest: match[2],
+		digest,
 	};
 }
 
@@ -342,8 +343,8 @@ export function parseMiseToolNames(miseToml: string): string[] {
 			continue;
 		}
 		if (!inTools || trimmed.startsWith("#")) continue;
-		const m = trimmed.match(/^([a-zA-Z0-9_-]+)\s*=/);
-		if (m?.[1]) names.push(m[1]);
+		const name = trimmed.match(/^([a-zA-Z0-9_-]+)\s*=/)?.[1];
+		if (name !== undefined) names.push(name);
 	}
 	return names;
 }

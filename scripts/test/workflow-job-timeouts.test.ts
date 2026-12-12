@@ -53,21 +53,21 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		"cd-site.yml:candidate",
 		{
 			minutes: 40,
-			why: "The Pages candidate job checks out the site, builds it and uploads the artifact the publish job promotes",
+			why: "The Pages candidate builds the site, attests the manifest, and uploads the artifact on a GitHub-hosted runner",
 		},
 	],
 	[
 		"cd-site.yml:publish",
 		{
 			minutes: 45,
-			why: "Pages setup precedes a separately bounded 38-minute promotion step, so the publish job needs setup and cleanup time outside that budget",
+			why: "Pages promotion is a 38-minute step, so the job keeps checkout and artifact download outside that budget",
 		},
 	],
 	[
 		"verification.yml:verify",
 		{
 			minutes: 60,
-			why: "The manual verification job runs one selected suite, from site typecheck through release image checks and the fleet scorecard",
+			why: "Manual verification runs one selected lane, including proofs budgeted at 45 minutes, so the wrapper job is longer than the lane",
 		},
 	],
 	[

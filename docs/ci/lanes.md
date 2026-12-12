@@ -160,7 +160,9 @@ builds the layouts it will publish. Each candidate must pass inspection before
 handoff. `release-oci-live` gives developers the same inspection for a local
 candidate build. The 12 GiB disk guard applies on self-hosted workers.
 
-The changed-file Oxlint check uses one shard and batches up to eight misses per Oxlint process. The full-repository lint keeps its parallel
+The changed-file Oxlint check batches up to 2,000 misses per process. For the
+34 changed sources in that run it starts one single-threaded Oxlint process
+and loads the JS plugins once. The full-repository lint keeps its parallel
 shards and both entry points enforce the same anti-slop rules.
 
 ## Pricing and provider integration
