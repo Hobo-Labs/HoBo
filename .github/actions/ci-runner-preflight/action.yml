@@ -84,8 +84,7 @@ runs:
         RUNNER_ENVIRONMENT: ${{ runner.environment }}
         MISE_GITHUB_TOKEN: ${{ github.token }}
       run: bash "${GITHUB_ACTION_PATH}/hosted-toolchain.sh"
-    - name: Pinned sjq for a GitHub-hosted machine
-      if: runner.environment == 'github-hosted'
+    - name: Pinned sjq when the runner image lacks it
       shell: bash
       run: |
         set -euo pipefail

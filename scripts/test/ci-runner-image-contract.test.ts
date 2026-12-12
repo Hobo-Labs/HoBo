@@ -847,6 +847,25 @@ describe("ci-runner image contract (host smoke)", () => {
 		expect(action).not.toContain("--import");
 	});
 
+	it("installs pinned sjq on every runner before the image contract check", () => {
+		const action = readFileSync(
+			join(root, ".github/actions/ci-runner-preflight/action.yml"),
+			"utf8",
+		);
+		const sjq = action.indexOf("Pinned sjq when the runner image lacks it");
+		const contract = action.indexOf(
+			"node --no-warnings scripts/ci/runner-preflight.mts",
+		);
+		expect(sjq).toBeGreaterThan(-1);
+		expect(contract).toBeGreaterThan(sjq);
+		const step = action.slice(sjq, action.indexOf("\n    - ", sjq + 1));
+		expect(step).toContain("install-pinned-sjq.sh");
+		expect(step).toContain('echo "$dest" >> "$GITHUB_PATH"');
+		expect(step).not.toMatch(/\bif:/u);
+		expect(action).not.toContain("Pinned sjq for a GitHub-hosted machine");
+		expect(action).not.toMatch(/if: runner\.environment == 'github-hosted'/u);
+	});
+
 	it("preflight runs with Node native TS only (no node_modules)", () => {
 		const result = spawnSync(process.execPath, CI_RUNNER_PREFLIGHT_NODE_ARGS, {
 			cwd: root,
