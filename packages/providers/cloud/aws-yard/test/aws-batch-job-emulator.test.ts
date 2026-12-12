@@ -426,10 +426,7 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 				"--experimental-wasm-stack-switching",
 				"--import",
 				fileURLToPath(
-					new URL(
-						"../../../../../scripts/lib/ts-loader.mts",
-						import.meta.url,
-					),
+					new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
 				),
 				fileURLToPath(new URL("./aws-job-component-live.mts", import.meta.url)),
 				queueName,
