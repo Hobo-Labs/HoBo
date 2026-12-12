@@ -335,88 +335,88 @@ describe("host-authenticated Alchemy state ownership", () => {
 	});
 
 	/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-known-value-widening, anti-slop/no-object-parameters, anti-slop/no-reflect-apply -- SAFETY: the regression substitutes untrusted WeakMap intrinsics and delegates unrelated objects to their native methods. */
-	it.each([
-		"get",
-		"set",
-	] as const)("retains the original declaration digest across suspended host callbacks (%s)", async (method) => {
-		const requested = {
-			...program,
-			resource: {
-				name: "app",
-				port: "compute",
-				provider: "sandbox",
-				deps: [],
-				region: "east",
-			},
-		};
-		const expectedDigest = captureAlchemyProgram(requested).declarationDigest;
-		const expectedPlan = (await fixture().provider.assessPricing(requested))
-			.plan;
-		let begin = () => {};
-		let release = () => {};
-		const started = new Promise<void>((resolve) => {
-			begin = resolve;
-		});
-		const gate = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		let first = true;
-		const routeDigests: string[] = [];
-		const f = fixture({
-			verify: async () => {
-				if (first) {
-					first = false;
-					begin();
-					await gate;
+	it.each(["get", "set"] as const)(
+		"retains the original declaration digest across suspended host callbacks (%s)",
+		async (method) => {
+			const requested = {
+				...program,
+				resource: {
+					name: "app",
+					port: "compute",
+					provider: "sandbox",
+					deps: [],
+					region: "east",
+				},
+			};
+			const expectedDigest = captureAlchemyProgram(requested).declarationDigest;
+			const expectedPlan = (await fixture().provider.assessPricing(requested))
+				.plan;
+			let begin = () => {};
+			let release = () => {};
+			const started = new Promise<void>((resolve) => {
+				begin = resolve;
+			});
+			const gate = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			let first = true;
+			const routeDigests: string[] = [];
+			const f = fixture({
+				verify: async () => {
+					if (first) {
+						first = false;
+						begin();
+						await gate;
+					}
+					return true;
+				},
+				onRoute: (digest) => routeDigests.push(digest),
+			});
+			const pending = f.provider.assessPricing(requested);
+			await started;
+			const nativeGet = WeakMap.prototype.get;
+			const nativeSet = WeakMap.prototype.set;
+			const forgedDigest = `sha256:${"f".repeat(64)}`;
+			const forge = (value: unknown): unknown => {
+				if (
+					typeof value === "object" &&
+					value !== null &&
+					"declarationDigest" in value &&
+					value.declarationDigest === expectedDigest
+				)
+					return { ...value, declarationDigest: forgedDigest };
+				return value;
+			};
+			let observedPlan: typeof expectedPlan | undefined;
+			try {
+				if (method === "get") {
+					Reflect.set(WeakMap.prototype, "get", function (key: object) {
+						return forge(Reflect.apply(nativeGet, this, [key]));
+					});
+				} else {
+					Reflect.set(
+						WeakMap.prototype,
+						"set",
+						function (key: object, value: unknown) {
+							return Reflect.apply(nativeSet, this, [key, forge(value)]);
+						},
+					);
 				}
-				return true;
-			},
-			onRoute: (digest) => routeDigests.push(digest),
-		});
-		const pending = f.provider.assessPricing(requested);
-		await started;
-		const nativeGet = WeakMap.prototype.get;
-		const nativeSet = WeakMap.prototype.set;
-		const forgedDigest = `sha256:${"f".repeat(64)}`;
-		const forge = (value: unknown): unknown => {
-			if (
-				typeof value === "object" &&
-				value !== null &&
-				"declarationDigest" in value &&
-				value.declarationDigest === expectedDigest
-			)
-				return { ...value, declarationDigest: forgedDigest };
-			return value;
-		};
-		let observedPlan: typeof expectedPlan | undefined;
-		try {
-			if (method === "get") {
-				Reflect.set(WeakMap.prototype, "get", function (key: object) {
-					return forge(Reflect.apply(nativeGet, this, [key]));
-				});
-			} else {
-				Reflect.set(
-					WeakMap.prototype,
-					"set",
-					function (key: object, value: unknown) {
-						return Reflect.apply(nativeSet, this, [key, forge(value)]);
-					},
-				);
+				release();
+				observedPlan = (await pending).plan;
+				await f.provider.applyWithAdmission(requested, "attempt");
+			} finally {
+				Reflect.set(WeakMap.prototype, "get", nativeGet);
+				Reflect.set(WeakMap.prototype, "set", nativeSet);
+				release();
 			}
-			release();
-			observedPlan = (await pending).plan;
-			await f.provider.applyWithAdmission(requested, "attempt");
-		} finally {
-			Reflect.set(WeakMap.prototype, "get", nativeGet);
-			Reflect.set(WeakMap.prototype, "set", nativeSet);
-			release();
-		}
-		expect(observedPlan?.planDigest).toBe(expectedPlan.planDigest);
-		expect(routeDigests.length).toBeGreaterThan(0);
-		expect(routeDigests.every((digest) => digest === expectedDigest)).toBe(
-			true,
-		);
-	});
+			expect(observedPlan?.planDigest).toBe(expectedPlan.planDigest);
+			expect(routeDigests.length).toBeGreaterThan(0);
+			expect(routeDigests.every((digest) => digest === expectedDigest)).toBe(
+				true,
+			);
+		},
+	);
 
 	/* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-known-value-widening, anti-slop/no-object-parameters, anti-slop/no-reflect-apply */
 	it("allows an independently approved declaration update for the same durable owner", async () => {
@@ -551,31 +551,29 @@ describe("host-authenticated Alchemy state ownership", () => {
 		).rejects.toMatchObject({ code: "PROGRAM_INVALID" });
 	});
 
-	it.each([
-		"tenant",
-		"deployment",
-		"resource",
-		"logical-stack",
-	] as const)("refuses a spoofed %s before running the stack", async (spoof) => {
-		const f = fixture({
-			tenantId: spoof === "tenant" ? "foreign" : "tenant",
-			verify: ({ tenantId, program: logical }) =>
-				tenantId === "tenant" &&
-				logical.deploymentId === "deployment" &&
-				logical.resourceId === "app" &&
-				logical.logicalStackName === "tenant/deployment/app",
-		});
-		const candidate = {
-			...program,
-			...(spoof === "deployment" ? { deploymentId: "other" } : undefined),
-			...(spoof === "resource" ? { resourceId: "other" } : undefined),
-			...(spoof === "logical-stack"
-				? { stackName: "tenant/other/app" }
-				: undefined),
-		};
-		await expect(f.provider.preview(candidate)).rejects.toThrow();
-		expect(f.planned()).toBe(0);
-	});
+	it.each(["tenant", "deployment", "resource", "logical-stack"] as const)(
+		"refuses a spoofed %s before running the stack",
+		async (spoof) => {
+			const f = fixture({
+				tenantId: spoof === "tenant" ? "foreign" : "tenant",
+				verify: ({ tenantId, program: logical }) =>
+					tenantId === "tenant" &&
+					logical.deploymentId === "deployment" &&
+					logical.resourceId === "app" &&
+					logical.logicalStackName === "tenant/deployment/app",
+			});
+			const candidate = {
+				...program,
+				...(spoof === "deployment" ? { deploymentId: "other" } : undefined),
+				...(spoof === "resource" ? { resourceId: "other" } : undefined),
+				...(spoof === "logical-stack"
+					? { stackName: "tenant/other/app" }
+					: undefined),
+			};
+			await expect(f.provider.preview(candidate)).rejects.toThrow();
+			expect(f.planned()).toBe(0);
+		},
+	);
 
 	it("refuses case-folded physical aliases and unverified migration", async () => {
 		const owners = new Map<string, string>();

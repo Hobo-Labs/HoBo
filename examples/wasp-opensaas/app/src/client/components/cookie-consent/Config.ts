@@ -1,12 +1,6 @@
 import type { CookieConsentConfig } from "vanilla-cookieconsent";
 import { legalLinks } from "./legalLinks";
 
-declare global {
-  interface Window {
-    dataLayer: unknown[];
-  }
-}
-
 export const getConfig = () => {
   const config: CookieConsentConfig = {
     root: "body",
@@ -60,14 +54,14 @@ export const getConfig = () => {
                 if (!GA_ANALYTICS_ID.length) {
                   throw new Error("Google Analytics ID is missing");
                 }
-                window.dataLayer = window.dataLayer || [];
-                // eslint-disable-next-line @typescript-eslint/no-unused-vars
-                function gtag(..._args: unknown[]) {
-                  // eslint-disable-next-line prefer-rest-params
-                  window.dataLayer.push(arguments);
-                }
-                gtag("js", new Date());
-                gtag("config", GA_ANALYTICS_ID);
+                const googleStandardGtagSnippet = document.createElement("script");
+                googleStandardGtagSnippet.textContent = [
+                  "window.dataLayer = window.dataLayer || [];",
+                  "function gtag(){dataLayer.push(arguments);}",
+                  "gtag('js', new Date());",
+                  `gtag('config', ${JSON.stringify(GA_ANALYTICS_ID)});`,
+                ].join("\n");
+                document.head.appendChild(googleStandardGtagSnippet);
 
                 const script = document.createElement("script");
                 script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ANALYTICS_ID}`;

@@ -79,22 +79,21 @@ describe("local provider bridge contract", () => {
 		await h.relay.dispatchPending();
 		expect(h.api.dispatches).toBe(1);
 	});
-	it.each([
-		"public",
-		"fork",
-		"pull-request",
-	])("preserves trusted-private repository admission for %s demand", async (condition) => {
-		const h = local();
-		if (condition === "public") h.api.original.repository.private = false;
-		if (condition === "fork") h.api.original.head_repository.id = 999;
-		if (condition === "pull-request") h.api.original.event = "pull_request";
-		const request = signed(queued());
-		expect(
-			await h.relay.webhook(request.body, request.signature, "workflow_job"),
-		).toBe("ignored");
-		expect(h.store.all()).toHaveLength(0);
-		expect(h.api.registrations).toBe(0);
-	});
+	it.each(["public", "fork", "pull-request"])(
+		"preserves trusted-private repository admission for %s demand",
+		async (condition) => {
+			const h = local();
+			if (condition === "public") h.api.original.repository.private = false;
+			if (condition === "fork") h.api.original.head_repository.id = 999;
+			if (condition === "pull-request") h.api.original.event = "pull_request";
+			const request = signed(queued());
+			expect(
+				await h.relay.webhook(request.body, request.signature, "workflow_job"),
+			).toBe("ignored");
+			expect(h.store.all()).toHaveLength(0);
+			expect(h.api.registrations).toBe(0);
+		},
+	);
 	it("does not issue JIT credentials to a host with the wrong label", async () => {
 		const h = local();
 		const lease = await reserve(h);

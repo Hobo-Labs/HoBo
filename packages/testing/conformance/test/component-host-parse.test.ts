@@ -39,15 +39,12 @@ describe("parseComponentHostManifest", () => {
 		expect(parsed.extra).toEqual({ note: "kept" });
 	});
 
-	it.each([
-		null,
-		undefined,
-		7,
-		"manifest",
-		true,
-	])("refuses the non-object manifest %s", (raw) => {
-		expect(() => parseComponentHostManifest(raw)).toThrow(TypeError);
-	});
+	it.each([null, undefined, 7, "manifest", true])(
+		"refuses the non-object manifest %s",
+		(raw) => {
+			expect(() => parseComponentHostManifest(raw)).toThrow(TypeError);
+		},
+	);
 
 	it("refuses an array, which is an object but not a manifest", () => {
 		expect(() => parseComponentHostManifest([])).toThrow(
@@ -61,16 +58,14 @@ describe("parseComponentHostManifest", () => {
 		);
 	});
 
-	it.each([
-		null,
-		7,
-		"hosts",
-		[],
-	])("refuses the non-object componentHost %s", (componentHost) => {
-		expect(() => parseComponentHostManifest({ componentHost })).toThrow(
-			/componentHost is required/u,
-		);
-	});
+	it.each([null, 7, "hosts", []])(
+		"refuses the non-object componentHost %s",
+		(componentHost) => {
+			expect(() => parseComponentHostManifest({ componentHost })).toThrow(
+				/componentHost is required/u,
+			);
+		},
+	);
 
 	it("refuses a missing certifiedHosts list", () => {
 		expect(() => parseComponentHostManifest({ componentHost: {} })).toThrow(

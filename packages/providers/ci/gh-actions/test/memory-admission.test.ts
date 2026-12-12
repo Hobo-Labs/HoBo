@@ -287,39 +287,36 @@ describe("worker memory admission", () => {
 		).toBe(false);
 	});
 
-	it.each([
-		0,
-		-1,
-		511,
-		512.5,
-		Number.NaN,
-	])("defers jobs and prewarming when a live lease has an invalid %s MiB reservation", (invalid) => {
-		const admission = createWorkerMemoryAdmission(config(14_336));
-		const current = lease("held", invalid);
-		const request = {
-			jobId: 1,
-			memoryClass: "standard" as const,
-			memoryMb: 4_096,
-			rank: 1,
-			activeLeases: [current],
-			generalLeaseIds: new Set(["held"]),
-			trunkLeaseIds: new Set<string>(),
-		};
-		expect(admission.admit(request)).toMatchObject({
-			admitted: false,
-			reason: "memory-budget",
-		});
-		expect(
-			admission.reserveWarm([current], 4_096, request.generalLeaseIds),
-		).toBe(false);
-		const completed = { ...current, state: "completed" };
-		expect(
-			admission.admit({ ...request, activeLeases: [completed] }).admitted,
-		).toBe(true);
-		expect(
-			admission.reserveWarm([completed], 4_096, request.generalLeaseIds),
-		).toBe(true);
-	});
+	it.each([0, -1, 511, 512.5, Number.NaN])(
+		"defers jobs and prewarming when a live lease has an invalid %s MiB reservation",
+		(invalid) => {
+			const admission = createWorkerMemoryAdmission(config(14_336));
+			const current = lease("held", invalid);
+			const request = {
+				jobId: 1,
+				memoryClass: "standard" as const,
+				memoryMb: 4_096,
+				rank: 1,
+				activeLeases: [current],
+				generalLeaseIds: new Set(["held"]),
+				trunkLeaseIds: new Set<string>(),
+			};
+			expect(admission.admit(request)).toMatchObject({
+				admitted: false,
+				reason: "memory-budget",
+			});
+			expect(
+				admission.reserveWarm([current], 4_096, request.generalLeaseIds),
+			).toBe(false);
+			const completed = { ...current, state: "completed" };
+			expect(
+				admission.admit({ ...request, activeLeases: [completed] }).admitted,
+			).toBe(true);
+			expect(
+				admission.reserveWarm([completed], 4_096, request.generalLeaseIds),
+			).toBe(true);
+		},
+	);
 
 	it("rejects invalid requests before they can mint memory headroom", () => {
 		const admission = createWorkerMemoryAdmission(config(14_336));

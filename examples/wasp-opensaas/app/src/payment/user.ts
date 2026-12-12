@@ -1,6 +1,6 @@
-import { User } from "wasp/entities";
-import { PrismaClient } from "wasp/server";
-import { PaymentPlanId, SubscriptionStatus } from "./plans";
+import type { User } from "wasp/entities";
+import type { PrismaClient } from "wasp/server";
+import type { PaymentPlanId, SubscriptionStatus } from "./plans";
 
 export async function fetchUserPaymentProcessorUserId(
   userId: User["id"],

@@ -560,31 +560,36 @@ describe("repository CI environment configuration", () => {
 		expect(send).toHaveBeenCalledTimes(2);
 	});
 
-	it.each([
-		"budget",
-		"provider",
-	])("refuses a repository-tampered %s before requesting a token", async (field) => {
-		const reviewed = defineCiProjectConfig(input());
-		const expectedPolicySha256 = await ciEnvironmentPolicySha256(
-			reviewed,
-			"integration",
-		);
-		const tampered = input();
-		if (field === "budget")
-			tampered.environments.integration.policy.budget.limitMicros = 999999;
-		else
-			tampered.environments.integration.policy.providers[0].runsOn = "attacker";
-		const token = vi.fn(() => "TEST_ONLY");
-		const send = vi.fn(async () => Response.json({}));
-		await expect(
-			applyCiEnvironmentPolicy(defineCiProjectConfig(tampered), "integration", {
-				trustedTargets: targets,
-				accountToken: token,
-				fetch: send,
-				expectedPolicySha256,
-			}),
-		).rejects.toThrow("does not match trusted digest");
-		expect(token).not.toHaveBeenCalled();
-		expect(send).not.toHaveBeenCalled();
-	});
+	it.each(["budget", "provider"])(
+		"refuses a repository-tampered %s before requesting a token",
+		async (field) => {
+			const reviewed = defineCiProjectConfig(input());
+			const expectedPolicySha256 = await ciEnvironmentPolicySha256(
+				reviewed,
+				"integration",
+			);
+			const tampered = input();
+			if (field === "budget")
+				tampered.environments.integration.policy.budget.limitMicros = 999999;
+			else
+				tampered.environments.integration.policy.providers[0].runsOn =
+					"attacker";
+			const token = vi.fn(() => "TEST_ONLY");
+			const send = vi.fn(async () => Response.json({}));
+			await expect(
+				applyCiEnvironmentPolicy(
+					defineCiProjectConfig(tampered),
+					"integration",
+					{
+						trustedTargets: targets,
+						accountToken: token,
+						fetch: send,
+						expectedPolicySha256,
+					},
+				),
+			).rejects.toThrow("does not match trusted digest");
+			expect(token).not.toHaveBeenCalled();
+			expect(send).not.toHaveBeenCalled();
+		},
+	);
 });

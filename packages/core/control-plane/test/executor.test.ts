@@ -67,25 +67,25 @@ function cred(resourceId = "api") {
 }
 
 describe("Executor: sandboxed preview+apply against an injected IacProvider", () => {
-	it.each([
-		"apply",
-		"destroy",
-	] as const)("requires reconciliation for an unclassified %s error after dispatch", async (action) => {
-		const iac = mockIac();
-		iac[action] = async () => {
-			throw new Error("response lost after provider effect");
-		};
-		const result = await createInProcessExecutor({ iac }).run(
-			program({ action }),
-			cred(),
-		);
-		expect(result).toMatchObject({
-			status: "failed",
-			classification: "fatal",
-			requiresReconciliation: true,
-			reconciliationOperation: action,
-		});
-	});
+	it.each(["apply", "destroy"] as const)(
+		"requires reconciliation for an unclassified %s error after dispatch",
+		async (action) => {
+			const iac = mockIac();
+			iac[action] = async () => {
+				throw new Error("response lost after provider effect");
+			};
+			const result = await createInProcessExecutor({ iac }).run(
+				program({ action }),
+				cred(),
+			);
+			expect(result).toMatchObject({
+				status: "failed",
+				classification: "fatal",
+				requiresReconciliation: true,
+				reconciliationOperation: action,
+			});
+		},
+	);
 
 	it("does not infer a provider effect from a preview failure", async () => {
 		const iac = mockIac();

@@ -2325,8 +2325,11 @@ describe("buildTaskConcurrency", () => {
 
 describe("the repository's own plans", { concurrency: true }, () => {
 	let tree: Repo | undefined;
-	const plan = (path: string) =>
-		scoped(planDependentTests([path], (tree ??= readRepo())));
+	const repoTree = (): Repo => {
+		tree ??= readRepo();
+		return tree;
+	};
+	const plan = (path: string) => scoped(planDependentTests([path], repoTree()));
 
 	const tiered = [
 		"packages/identity/auth-md",
@@ -2387,12 +2390,11 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		"packages/core/policy",
 	])
 		it(`runs the dependents of ${dir} when its manifest or tsconfig changes`, () => {
-			const manifestOf = JSON.parse(
-				(tree ??= readRepo()).read(`${dir}/package.json`) ?? "{}",
-			);
+			const repo = repoTree();
+			const manifestOf = JSON.parse(repo.read(`${dir}/package.json`) ?? "{}");
 			const entry = exportTarget(manifestOf, ".") ?? "";
 			const source = `${dir}/${entry.replace(/^\.\/dist\//u, "src/").replace(/\.js$/u, ".ts")}`;
-			assert.ok(tree.files.has(source), source);
+			assert.ok(repo.files.has(source), source);
 			const byEntry = plan(source);
 			assert.ok(byEntry.full.length + Object.keys(byEntry.subsets).length > 1);
 			for (const input of [`${dir}/package.json`, `${dir}/tsconfig.json`]) {
@@ -2411,7 +2413,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 
 	it("plans a generated @hobo/core leaf by what imports it, not by core's `./`", () => {
 		const leaf = "packages/core/kernel/src/_generated/actor_host_port_pb.ts";
-		const repo = (tree ??= readRepo());
+		const repo = repoTree();
 		assert.ok(
 			repo.files.has(leaf),
 			`${leaf} is gone: use another generated file of @hobo/core that none of its modules imports`,

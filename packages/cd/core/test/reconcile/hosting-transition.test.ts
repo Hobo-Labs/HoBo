@@ -208,32 +208,32 @@ describe("createHostingTransitionRealizer", () => {
 		expect(settledBack.status).toBe(ReconcileStatus.BLOCKED);
 	});
 
-	it.each([
-		"observe",
-		"converge",
-	] as const)("redacts a thrown coordinator %s failure", async (phase) => {
-		const script = scripted([state({})]);
-		const base = script.factory({ context: { fenceToken: 7n } });
-		const failing = {
-			...script,
-			factory: () => ({
-				...base,
-				load: async () => {
-					throw new Error("synthetic-private-provider.invalid");
-				},
-				propose: async () => {
-					throw new Error("synthetic-private-provider.invalid");
-				},
-			}),
-		};
-		const h = harness(() => PLAN, failing);
-		const obs = await h.realizer[phase](h.input, h.ctx);
-		expect(obs.status).toBe(ReconcileStatus.BLOCKED);
-		expect(obs.reasons[0]?.code).toBe("realize-failed");
-		expect(JSON.stringify(obs)).not.toContain(
-			"synthetic-private-provider.invalid",
-		);
-	});
+	it.each(["observe", "converge"] as const)(
+		"redacts a thrown coordinator %s failure",
+		async (phase) => {
+			const script = scripted([state({})]);
+			const base = script.factory({ context: { fenceToken: 7n } });
+			const failing = {
+				...script,
+				factory: () => ({
+					...base,
+					load: async () => {
+						throw new Error("synthetic-private-provider.invalid");
+					},
+					propose: async () => {
+						throw new Error("synthetic-private-provider.invalid");
+					},
+				}),
+			};
+			const h = harness(() => PLAN, failing);
+			const obs = await h.realizer[phase](h.input, h.ctx);
+			expect(obs.status).toBe(ReconcileStatus.BLOCKED);
+			expect(obs.reasons[0]?.code).toBe("realize-failed");
+			expect(JSON.stringify(obs)).not.toContain(
+				"synthetic-private-provider.invalid",
+			);
+		},
+	);
 
 	it("redacts a provider-supplied blocked transition reason", () => {
 		const verdict = transitionStatus(

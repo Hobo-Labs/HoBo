@@ -59,31 +59,28 @@ it("discovers and settles an uncertain host when its completion webhook was lost
 		hostRunId: 22,
 	});
 });
-it.each([
-	"github",
-	"blacksmith",
-	"depot",
-	"warpbuild",
-	"kubernetes",
-])("dispatches a %s provider offer through its configured host label", async (provider) => {
-	const h = setup();
-	const account = h.configuration.accounts[0];
-	if (!account) throw new Error("missing account");
-	const offer = account.offers[0];
-	if (!offer) throw new Error("missing offer");
-	offer.provider = provider;
-	// A stored policy names the bridge backend for a Kubernetes host.
-	if (provider === "kubernetes") offer.backend = "gh-actions";
-	offer.runsOn = `${provider}-host`;
-	h.api.hostLabel = offer.runsOn;
-	const lease = await reserve(h);
-	await h.relay.dispatchPending();
-	expect(h.store.get(lease.id)).toMatchObject({
-		provider,
-		state: "dispatched",
-	});
-	expect(h.api.dispatches).toBe(1);
-});
+it.each(["github", "blacksmith", "depot", "warpbuild", "kubernetes"])(
+	"dispatches a %s provider offer through its configured host label",
+	async (provider) => {
+		const h = setup();
+		const account = h.configuration.accounts[0];
+		if (!account) throw new Error("missing account");
+		const offer = account.offers[0];
+		if (!offer) throw new Error("missing offer");
+		offer.provider = provider;
+		// A stored policy names the bridge backend for a Kubernetes host.
+		if (provider === "kubernetes") offer.backend = "gh-actions";
+		offer.runsOn = `${provider}-host`;
+		h.api.hostLabel = offer.runsOn;
+		const lease = await reserve(h);
+		await h.relay.dispatchPending();
+		expect(h.store.get(lease.id)).toMatchObject({
+			provider,
+			state: "dispatched",
+		});
+		expect(h.api.dispatches).toBe(1);
+	},
+);
 
 it("requeues displaced original demand after a host executed a different queued job", async () => {
 	const h = setup();
@@ -450,29 +447,25 @@ describe("single-use identity-bound JIT runner leases", () => {
 		expect(h.api.registrations).toBe(1);
 		expect(JSON.stringify(h.store.events())).not.toContain("c2VjcmV0");
 	});
-	it.each([
-		"repository",
-		"sha",
-		"run",
-		"attempt",
-		"workflow",
-		"token",
-	])("rejects wrong %s identity", async (condition) => {
-		const h = setup();
-		const lease = await reserve(h);
-		await h.relay.dispatchPending();
-		if (condition === "repository") h.identityClaims.repository_id = "202";
-		if (condition === "sha") h.identityClaims.workflow_sha = "b".repeat(40);
-		if (condition === "run") h.api.host.display_title = "HoBo lease other";
-		if (condition === "attempt") h.identityClaims.run_attempt = "2";
-		if (condition === "workflow")
-			h.identityClaims.workflow_ref =
-				"org/repo/.github/workflows/untrusted.yml@main";
-		await expect(
-			h.relay.claim(lease.id, condition === "token" ? "invalid" : "valid"),
-		).rejects.toThrow();
-		expect(h.api.registrations).toBe(0);
-	});
+	it.each(["repository", "sha", "run", "attempt", "workflow", "token"])(
+		"rejects wrong %s identity",
+		async (condition) => {
+			const h = setup();
+			const lease = await reserve(h);
+			await h.relay.dispatchPending();
+			if (condition === "repository") h.identityClaims.repository_id = "202";
+			if (condition === "sha") h.identityClaims.workflow_sha = "b".repeat(40);
+			if (condition === "run") h.api.host.display_title = "HoBo lease other";
+			if (condition === "attempt") h.identityClaims.run_attempt = "2";
+			if (condition === "workflow")
+				h.identityClaims.workflow_ref =
+					"org/repo/.github/workflows/untrusted.yml@main";
+			await expect(
+				h.relay.claim(lease.id, condition === "token" ? "invalid" : "valid"),
+			).rejects.toThrow();
+			expect(h.api.registrations).toBe(0);
+		},
+	);
 	it("makes concurrent claims single-use", async () => {
 		const h = setup();
 		const lease = await reserve(h);

@@ -129,30 +129,31 @@ describe("stored stream heads", () => {
 	});
 
 	for (const column of ["revision", "owner_epoch"] as const) {
-		it.each([
-			"invalid",
-			-1,
-			7.5,
-		])(`refuses a malformed ${column} before a write (%s)`, (value) => {
-			const { journal, raw } = journalOnDisk();
-			journal.head("stream-1");
-			raw
-				.prepare(`UPDATE hobo_actor_head SET ${column} = ? WHERE stream_id = ?`)
-				.run(value, "stream-1");
-			expect(() => journal.head("stream-1")).toThrow(RivetJournalError);
-			expect(() => journal.append("stream-1", 0, [fact()])).toThrow(
-				RivetJournalError,
-			);
-			expect(() =>
-				journal.commitCommand({
-					streamId: "stream-1",
-					commandId: "c",
-					expectedRevision: 0,
-					facts: [fact()],
-				}),
-			).toThrow(RivetJournalError);
-			expect(journal.readFacts("stream-1")).toEqual([]);
-		});
+		it.each(["invalid", -1, 7.5])(
+			`refuses a malformed ${column} before a write (%s)`,
+			(value) => {
+				const { journal, raw } = journalOnDisk();
+				journal.head("stream-1");
+				raw
+					.prepare(
+						`UPDATE hobo_actor_head SET ${column} = ? WHERE stream_id = ?`,
+					)
+					.run(value, "stream-1");
+				expect(() => journal.head("stream-1")).toThrow(RivetJournalError);
+				expect(() => journal.append("stream-1", 0, [fact()])).toThrow(
+					RivetJournalError,
+				);
+				expect(() =>
+					journal.commitCommand({
+						streamId: "stream-1",
+						commandId: "c",
+						expectedRevision: 0,
+						facts: [fact()],
+					}),
+				).toThrow(RivetJournalError);
+				expect(journal.readFacts("stream-1")).toEqual([]);
+			},
+		);
 	}
 });
 

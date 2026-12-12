@@ -9,6 +9,7 @@ import {
 	writeHostCooldown,
 } from "./anon-container-hosts/cooldown.mts";
 import { provisionAnonOpenSaasServer } from "./anon-server-host-chain.mts";
+
 type HostProvisioners = NonNullable<
 	Parameters<typeof provisionAnonOpenSaasServer>[1]
 >;
@@ -38,17 +39,23 @@ afterEach(async () => {
 });
 
 it("provisions simulated anonymous hosts without an outbound request", async () => {
-	const request = vi.fn().mockRejectedValue(new Error("unexpected network request"));
+	const request = vi
+		.fn()
+		.mockRejectedValue(new Error("unexpected network request"));
 	vi.stubGlobal("fetch", request);
-	expect(await provisionAnonOpenSaasServer({ ...input, mock: true })).toMatchObject({
+	expect(
+		await provisionAnonOpenSaasServer({ ...input, mock: true }),
+	).toMatchObject({
 		mode: "openpouch-anon",
 		mocked: true,
 	});
-	expect(await runAnonHostChain({
-		workDir: dir,
-		chainKind: "node-dynamic",
-		mock: true,
-	})).toMatchObject({ host: "openpouch-http", mocked: true });
+	expect(
+		await runAnonHostChain({
+			workDir: dir,
+			chainKind: "node-dynamic",
+			mock: true,
+		}),
+	).toMatchObject({ host: "openpouch-http", mocked: true });
 	expect(request).not.toHaveBeenCalled();
 });
 

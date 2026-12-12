@@ -1,50 +1,161 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.5.2/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
 	"files": {
 		"includes": [
-			"packages/**",
-			"apps/**",
-			"tools/**",
-			"!tools/oxlint/**",
-			"scripts/**",
-			"test/**",
-			"!test/output/**",
-			"!test/features/**",
-			"!apps/site/**",
-			"!**/dist/**",
-			"!**/node_modules/**",
-			"!**/generated/**",
-			"!**/_generated/**",
-			"!**/.hobo/**",
+			"**",
+			"!.agent",
+			"!.agents",
+			"!.claude",
+			"!.codex",
+			"!.continue",
+			"!.cursor",
+			"!.gemini",
+			"!.github/skills",
+			"!.opencode",
+			"!.pi",
+			"!.roo",
+			"!.windsurf",
+			"!.impeccable",
+			"!.optimizexp",
+			"!.serena",
+			"!.tools",
+			"!.worktrees",
+			"!test/output",
+			"!external",
+			"!examples/convex-swaghaus",
+			"!tools/oxlint/anti-slop",
+			"!examples/wasp-opensaas/app/src/admin/dashboards/analytics",
+			"!examples/wasp-opensaas/app/src/admin/dashboards/users",
+			"!examples/wasp-opensaas/app/src/admin/elements/calendar",
+			"!examples/wasp-opensaas/app/src/admin/elements/ui-elements",
+			"!examples/wasp-opensaas/app/src/auth",
+			"!examples/wasp-opensaas/app/src/client/components/NavBar",
+			"!examples/wasp-opensaas/app/src/demo-ai-app",
+			"!examples/wasp-opensaas/app/src/file-upload",
+			"!examples/wasp-opensaas/app/src/landing-page",
+			"!examples/wasp-opensaas/app/src/payment/lemonSqueezy",
+			"!examples/wasp-opensaas/app/src/shared",
+			"!scripts/test/fixtures/fleet-vocabulary",
+			"!**/.astro",
+			"!**/.hobo",
+			"!**/.wasp",
+			"!**/dist",
+			"!**/node_modules",
+			"!**/_generated",
+			"!**/generated",
 			"!**/*.snap",
 			"!**/contracts/api.snapshot.d.ts",
+			"!**/examples/wasp-opensaas/app/src/admin/layout/Breadcrumb.tsx",
+			"!**/examples/wasp-opensaas/app/src/admin/layout/DefaultLayout.tsx",
+			"!**/examples/wasp-opensaas/app/src/admin/layout/Header.tsx",
+			"!**/examples/wasp-opensaas/app/src/admin/layout/LoadingSpinner.tsx",
+			"!**/examples/wasp-opensaas/app/src/admin/layout/SidebarLinkGroup.tsx",
+			"!**/examples/wasp-opensaas/app/src/analytics/analytics.wasp.ts",
+			"!**/examples/wasp-opensaas/app/src/analytics/env.ts",
+			"!**/examples/wasp-opensaas/app/src/analytics/operations.ts",
+			"!**/examples/wasp-opensaas/app/src/analytics/providers/googleAnalyticsUtils.ts",
+			"!**/examples/wasp-opensaas/app/src/client/Main.css",
+			"!**/examples/wasp-opensaas/app/src/client/components/NotFoundPage.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/accordion.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/alert.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/avatar.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/button.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/card.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/checkbox.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/dialog.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/dropdown-menu.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/label.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/progress.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/select.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/separator.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/sheet.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/switch.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/textarea.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/toast.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/components/ui/toaster.tsx",
+			"!**/examples/wasp-opensaas/app/src/client/hooks/use-toast.ts",
+			"!**/examples/wasp-opensaas/app/src/client/hooks/useDebounce.ts",
+			"!**/examples/wasp-opensaas/app/src/client/hooks/useIsLandingPage.ts",
+			"!**/examples/wasp-opensaas/app/src/client/utils.ts",
+			"!**/examples/wasp-opensaas/app/src/env.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/CheckoutResultPage.tsx",
+			"!**/examples/wasp-opensaas/app/src/payment/PricingPage.tsx",
+			"!**/examples/wasp-opensaas/app/src/payment/env.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/errors.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/operations.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/paths.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/payment.wasp.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/paymentProcessor.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/paymentProcessorPlans.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/polar/checkoutUtils.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/polar/env.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/polar/paymentProcessor.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/polar/polarClient.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/stripe/checkoutUtils.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/stripe/env.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/stripe/paymentProcessor.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/stripe/stripeClient.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/user.ts",
+			"!**/examples/wasp-opensaas/app/src/payment/webhook.ts",
+			"!**/examples/wasp-opensaas/app/src/server/emailSender.wasp.ts",
+			"!**/examples/wasp-opensaas/app/src/server/validation.ts",
+			"!**/examples/wasp-opensaas/app/src/user/AccountPage.tsx",
+			"!**/examples/wasp-opensaas/app/src/user/UserMenuItems.tsx",
+			"!**/examples/wasp-opensaas/app/src/user/constants.ts",
+			"!**/examples/wasp-opensaas/app/src/user/operations.ts",
+			"!**/examples/wasp-opensaas/app/src/user/user.wasp.ts",
+			"!**/examples/wasp-opensaas/app/src/vite-env.d.ts",
+			"!**/examples/wasp-opensaas/app/vite.config.ts",
+			"!**/apps/ci/src/eff-long-wordlist.ts",
 			"!**/*.json"
 		]
 	},
 	"formatter": {
 		"enabled": true
 	},
+	"markdown": {
+		"formatter": {
+			"enabled": false
+		}
+	},
+	"yaml": {
+		"formatter": {
+			"enabled": false
+		}
+	},
+	"html": {
+		"experimentalFullSupportEnabled": true
+	},
 	"linter": {
-		"enabled": false
+		"enabled": true,
+		"rules": {
+			"suspicious": {
+				"noTemplateCurlyInString": "off"
+			}
+		}
+	},
+	"css": {
+		"parser": {
+			"tailwindDirectives": true
+		}
 	},
 	"overrides": [
 		{
-			"includes": [
-				"packages/**",
-				"!packages/**/dist/**",
-				"apps/**",
-				"!apps/**/dist/**",
-				"tools/**",
-				"!tools/**/dist/**",
-				"!tools/oxlint/**"
-			],
-			"linter": {
-				"enabled": true,
-				"rules": {
-					"suspicious": {
-						"noTemplateCurlyInString": "off"
-					}
-				}
+			"includes": ["examples/wasp-opensaas/**"],
+			"formatter": {
+				"enabled": false
+			}
+		},
+		{
+			"includes": ["vitest.config.ts"],
+			"formatter": {
+				"indentStyle": "space",
+				"indentWidth": 2
 			}
 		}
 	]

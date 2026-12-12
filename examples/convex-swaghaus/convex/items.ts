@@ -3,7 +3,7 @@
 // The functions in this file run on the Convex database and execute as
 // transactions with ACID guarantees.
 
-import { query, mutation } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
 
 // Returns all items with remaining stock.
 export const list = query({
@@ -31,7 +31,9 @@ export const reset = mutation({
     if (!identity) {
       throw new Error("reset called without user auth");
     }
-    console.log(`${identity.name ?? identity.subject} resetting application state`);
+    console.log(
+      `${identity.name ?? identity.subject} resetting application state`,
+    );
 
     // Fetch items from each cart, perform an application-level join to get the
     // details for each item, and then reset the stock.
@@ -46,7 +48,7 @@ export const reset = mutation({
           remaining: item.remaining + cartItem.count,
         });
         await db.delete(cartItem._id);
-      })
+      }),
     );
   },
 });

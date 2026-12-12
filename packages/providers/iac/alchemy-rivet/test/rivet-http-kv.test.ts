@@ -286,33 +286,31 @@ describe("Rivet HTTP application and async key-value actor", () => {
 			execution: "possibly-completed",
 			calls: 1,
 		},
-	])("reports $name explicitly", async ({
-		decisions,
-		status,
-		execution,
-		calls,
-	}) => {
-		const f = fixture();
-		let index = 0;
-		const application = createRivetHttpKvApplication({
-			...f.options,
-			authorize: () => {
-				const decision = decisions[index++];
-				if (decision === "unavailable") throw new Error("unavailable");
-				return decision === "allow";
-			},
-		});
-		const response = await application.http.handle(
-			{ name: "web", key: ["tenant-a"], vars: {} },
-			new Request("https://app.test/", {
-				headers: { authorization: "tenant-a-token" },
-			}),
-		);
-		expect(response.status).toBe(status);
-		if (execution !== undefined)
-			expect(await response.json()).toMatchObject({ execution });
-		expect(f.requests()).toBe(calls);
-	});
+	])(
+		"reports $name explicitly",
+		async ({ decisions, status, execution, calls }) => {
+			const f = fixture();
+			let index = 0;
+			const application = createRivetHttpKvApplication({
+				...f.options,
+				authorize: () => {
+					const decision = decisions[index++];
+					if (decision === "unavailable") throw new Error("unavailable");
+					return decision === "allow";
+				},
+			});
+			const response = await application.http.handle(
+				{ name: "web", key: ["tenant-a"], vars: {} },
+				new Request("https://app.test/", {
+					headers: { authorization: "tenant-a-token" },
+				}),
+			);
+			expect(response.status).toBe(status);
+			if (execution !== undefined)
+				expect(await response.json()).toMatchObject({ execution });
+			expect(f.requests()).toBe(calls);
+		},
+	);
 
 	it("rejects an unobservable authorization thenable without reading it", async () => {
 		const f = fixture();
@@ -1194,56 +1192,59 @@ describe("Rivet HTTP application and async key-value actor", () => {
 		expect(reads).toBe(0);
 	});
 
-	it.each([
-		"string",
-		"setter",
-		"integer",
-	] as const)("preserves the complete transport actor key when %s is replaced", (method) => {
-		const f = fixture();
-		const NativeString = globalThis.String;
-		const nativeInteger = Number.isSafeInteger;
-		const previous = Object.getOwnPropertyDescriptor(Array.prototype, "0");
-		let setterCalls = 0;
-		let captured: readonly string[] | undefined;
-		const restore = () => {
-			Reflect.set(globalThis, "String", NativeString);
-			Reflect.set(Number, "isSafeInteger", nativeInteger);
-			if (previous) Object.defineProperty(Array.prototype, "0", previous);
-			else Reflect.deleteProperty(Array.prototype, "0");
-		};
-		const options = {
-			...f.options,
-			verifyScope: ({ scope }: { scope: { actorKey: readonly string[] } }) => {
-				captured = scope.actorKey;
+	it.each(["string", "setter", "integer"] as const)(
+		"preserves the complete transport actor key when %s is replaced",
+		(method) => {
+			const f = fixture();
+			const NativeString = globalThis.String;
+			const nativeInteger = Number.isSafeInteger;
+			const previous = Object.getOwnPropertyDescriptor(Array.prototype, "0");
+			let setterCalls = 0;
+			let captured: readonly string[] | undefined;
+			const restore = () => {
+				Reflect.set(globalThis, "String", NativeString);
+				Reflect.set(Number, "isSafeInteger", nativeInteger);
+				if (previous) Object.defineProperty(Array.prototype, "0", previous);
+				else Reflect.deleteProperty(Array.prototype, "0");
+			};
+			const options = {
+				...f.options,
+				verifyScope: ({
+					scope,
+				}: {
+					scope: { actorKey: readonly string[] };
+				}) => {
+					captured = scope.actorKey;
+					restore();
+					return true;
+				},
+			};
+			try {
+				if (method === "string")
+					Reflect.set(globalThis, "String", (value: number) =>
+						value === 1 ? "0" : NativeString(value),
+					);
+				else if (method === "integer")
+					Reflect.set(Number, "isSafeInteger", () => false);
+				else
+					Object.defineProperty(Array.prototype, "0", {
+						configurable: true,
+						set() {
+							setterCalls++;
+						},
+					});
+				createRivetHttpKvApplication(options);
+			} finally {
 				restore();
-				return true;
-			},
-		};
-		try {
-			if (method === "string")
-				Reflect.set(globalThis, "String", (value: number) =>
-					value === 1 ? "0" : NativeString(value),
-				);
-			else if (method === "integer")
-				Reflect.set(Number, "isSafeInteger", () => false);
-			else
-				Object.defineProperty(Array.prototype, "0", {
-					configurable: true,
-					set() {
-						setterCalls++;
-					},
-				});
-			createRivetHttpKvApplication(options);
-		} finally {
-			restore();
-		}
-		expect(captured).toEqual(["tenant-a", "settings"]);
-		expect(setterCalls).toBe(0);
-		expect(Object.getOwnPropertyDescriptor(captured, "0")).toMatchObject({
-			value: "tenant-a",
-			enumerable: true,
-		});
-	});
+			}
+			expect(captured).toEqual(["tenant-a", "settings"]);
+			expect(setterCalls).toBe(0);
+			expect(Object.getOwnPropertyDescriptor(captured, "0")).toMatchObject({
+				value: "tenant-a",
+				enumerable: true,
+			});
+		},
+	);
 
 	it("rejects a decorated actor key when reflection is substituted", () => {
 		const f = fixture();
@@ -1329,21 +1330,19 @@ describe("Rivet HTTP application and async key-value actor", () => {
 		expect(frozen.every(Boolean)).toBe(true);
 	});
 
-	it.each([
-		0,
-		60_001,
-		1.5,
-		Number.NaN,
-	])("rejects the invalid authorization timeout %s before starting work", (timeout) => {
-		const f = fixture();
-		expect(() =>
-			createRivetHttpKvApplication({
-				...f.options,
-				authorizationTimeoutMs: timeout,
-			}),
-		).toThrow();
-		expect(f.requests()).toBe(0);
-	});
+	it.each([0, 60_001, 1.5, Number.NaN])(
+		"rejects the invalid authorization timeout %s before starting work",
+		(timeout) => {
+			const f = fixture();
+			expect(() =>
+				createRivetHttpKvApplication({
+					...f.options,
+					authorizationTimeoutMs: timeout,
+				}),
+			).toThrow();
+			expect(f.requests()).toBe(0);
+		},
+	);
 
 	it("rejects async scope attestations without treating their result as proof", async () => {
 		const f = fixture();

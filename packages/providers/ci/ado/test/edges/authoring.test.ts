@@ -36,10 +36,13 @@ describe("project authoring limits", () => {
 			`${"a".repeat(250)}/${"b".repeat(249)}`,
 			`${"a".repeat(250)}/${"b".repeat(250)}`,
 		],
-	] as const)("accepts the %s limit and rejects one beyond it", (field, accepted, rejected) => {
-		expect(() => project({ [field]: accepted })).not.toThrow();
-		expect(() => project({ [field]: rejected })).toThrow();
-	});
+	] as const)(
+		"accepts the %s limit and rejects one beyond it",
+		(field, accepted, rejected) => {
+			expect(() => project({ [field]: accepted })).not.toThrow();
+			expect(() => project({ [field]: rejected })).toThrow();
+		},
+	);
 	it("bounds counts of demands, bindings and command arguments", () => {
 		const demands = Array.from({ length: 16 }, (_, i) => `capability${i}`);
 		expect(() => project({ demands })).not.toThrow();
@@ -166,14 +169,14 @@ describe("environment binding edges", () => {
 			resolveEnvironment(refs, pipeline(), { SOURCE: "secret" }),
 		).toThrow();
 	});
-	it.each([
-		"bad\0secret",
-		"x".repeat(65537),
-	])("rejects invalid secret content %#", (value) => {
-		expect(() =>
-			resolveEnvironment({ TOKEN: "SOURCE" }, pipeline(), { SOURCE: value }),
-		).toThrow(/environment reference/);
-	});
+	it.each(["bad\0secret", "x".repeat(65537)])(
+		"rejects invalid secret content %#",
+		(value) => {
+			expect(() =>
+				resolveEnvironment({ TOKEN: "SOURCE" }, pipeline(), { SOURCE: value }),
+			).toThrow(/environment reference/);
+		},
+	);
 	it("accepts the explicit 65536-character boundary", () => {
 		const value = "x".repeat(65536);
 		expect(

@@ -1,5 +1,7 @@
 import { execFile } from "node:child_process";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
 	VercelApiError,
@@ -10,6 +12,7 @@ import {
 	VercelTransportError,
 } from "@hobo/cloud-vercel/deployment-client";
 import { isJsonNumber } from "./json.js";
+import { withLocalStateLockQueued } from "./local-state-lock.js";
 
 export const VERCEL_PREBUILT_META = Object.freeze({
 	freight: "hoboFreight",
@@ -170,6 +173,25 @@ export async function stageVercelBuild(
 			code: VERCEL_PREBUILT_REFUSAL.stageFailed,
 			message: `Freight id ${input.freightId} cannot be carried as Vercel deployment meta.`,
 		};
+	return withLocalStateLockQueued(
+		stageLockPath(input.cwd),
+		() => stageLocked(input, sha),
+		{ timeoutMs: PULL_TIMEOUT_MS + BUILD_TIMEOUT_MS + DEPLOY_TIMEOUT_MS },
+	);
+}
+
+function stageLockPath(cwd: string): string {
+	const checkout = createHash("sha256")
+		.update(existsSync(cwd) ? realpathSync(cwd) : path.resolve(cwd))
+		.digest("hex")
+		.slice(0, 16);
+	return path.join(tmpdir(), `hobo-vercel-stage-${checkout}.sqlite`);
+}
+
+async function stageLocked(
+	input: StageInput,
+	sha: string,
+): Promise<StagedBuild | VercelPrebuiltFailure> {
 	const output = path.join(input.cwd, VERCEL_OUTPUT_DIRECTORY);
 	const removeOutput = input.removeOutput ?? removeDirectory;
 	removeOutput(output);

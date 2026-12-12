@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
 import { temporaryStationMiddleware } from "../../../scripts/vite-temporary-station-api.mts";
+
 const keys = [
 	"CLOUDFLARE_API_TOKEN",
 	"CLOUDFLARE_API_KEY",
@@ -79,9 +80,9 @@ describe("temporary API request isolation", () => {
 	it("does not serve a Vercel temporary station route", async () => {
 		process.env.VERCEL_TOKEN = "sentinel-account-token";
 		await withApi(async (base) => {
-			const health = await fetch(base + "/api/vercel-temp");
+			const health = await fetch(`${base}/api/vercel-temp`);
 			expect(health.status).toBe(404);
-			const response = await fetch(base + "/api/vercel-temp/station", {
+			const response = await fetch(`${base}/api/vercel-temp/station`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: "{}",
@@ -101,7 +102,7 @@ describe("temporary API request isolation", () => {
 				}),
 			]) {
 				const response = await fetch(
-					base + "/api/provider-temp/netlify/station",
+					`${base}/api/provider-temp/netlify/station`,
 					{
 						method: "POST",
 						headers: { "content-type": "application/json" },

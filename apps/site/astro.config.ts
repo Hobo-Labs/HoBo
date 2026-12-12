@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import type { AstroIntegration } from "astro";
 import { unified } from "@astrojs/markdown-remark";
+import type { AstroIntegration } from "astro";
 import { defineConfig } from "astro/config";
 import rehypeAutolinkHeadings from "rehype-autolink-headings";
 import rehypeSlug from "rehype-slug";
@@ -51,7 +51,11 @@ export default defineConfig({
 					rehypeAutolinkHeadings,
 					{
 						behavior: "append",
-						properties: { class: "heading-anchor", ariaHidden: "true", tabIndex: -1 },
+						properties: {
+							class: "heading-anchor",
+							ariaHidden: "true",
+							tabIndex: -1,
+						},
 						content: { type: "text", value: "#" },
 					},
 				],

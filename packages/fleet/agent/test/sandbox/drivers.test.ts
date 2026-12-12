@@ -572,20 +572,23 @@ describe("S3 microVM drivers", () => {
 	it.each([
 		["[A11] Kata", KATA_RUNTIME],
 		["[A12] Apple container", APPLE_CONTAINER_RUNTIME],
-	])("%s fails its self-test closed and creates nothing", async (_name, runtime) => {
-		const made = createMicroVmSandboxDriver(runtime, log);
-		expect(made.tier).toBe(SandboxTier.S3_MICROVM);
-		const answer = await made.available();
-		expect(answer.ok).toBe(false);
-		expect(answer.ok ? "" : answer.error.message).toContain(
-			`${runtime.assumption} not tested; fallback taken`,
-		);
-		await expect(
-			made.create(
-				createInput("order-vm", "http://127.0.0.1:9", async () => true),
-			),
-		).rejects.toThrow();
-	});
+	])(
+		"%s fails its self-test closed and creates nothing",
+		async (_name, runtime) => {
+			const made = createMicroVmSandboxDriver(runtime, log);
+			expect(made.tier).toBe(SandboxTier.S3_MICROVM);
+			const answer = await made.available();
+			expect(answer.ok).toBe(false);
+			expect(answer.ok ? "" : answer.error.message).toContain(
+				`${runtime.assumption} not tested; fallback taken`,
+			);
+			await expect(
+				made.create(
+					createInput("order-vm", "http://127.0.0.1:9", async () => true),
+				),
+			).rejects.toThrow();
+		},
+	);
 });
 
 describe("selectSandboxDrivers", () => {

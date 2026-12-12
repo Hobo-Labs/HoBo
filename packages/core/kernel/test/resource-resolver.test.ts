@@ -103,16 +103,17 @@ describe("resolver vocabularies", () => {
 });
 
 describe("ResolverError", () => {
-	it.each([
-		...RESOLVER_ERROR_CODES,
-	])("carries %s and its product so remediation names the resolver to fix", (code) => {
-		const error = new ResolverError(code, "refused", "vercel.postgres");
+	it.each([...RESOLVER_ERROR_CODES])(
+		"carries %s and its product so remediation names the resolver to fix",
+		(code) => {
+			const error = new ResolverError(code, "refused", "vercel.postgres");
 
-		expect(error).toBeInstanceOf(Error);
-		expect(error.name).toBe("ResolverError");
-		expect(error.code).toBe(code);
-		expect(error.productId).toBe("vercel.postgres");
-	});
+			expect(error).toBeInstanceOf(Error);
+			expect(error.name).toBe("ResolverError");
+			expect(error.code).toBe(code);
+			expect(error.productId).toBe("vercel.postgres");
+		},
+	);
 
 	it("omits productId when the refusal came before the product was known", () => {
 		expect(

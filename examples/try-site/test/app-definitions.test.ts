@@ -29,7 +29,10 @@ describe("try-site app definitions", () => {
 		expect(hello.resources.web?.kind).toBe("web");
 		expect(hello.requirements.require).toEqual(["http"]);
 		expect(hello.requirements.runtimes).toEqual([]);
-		expect(runtime.routes.map(({ action }) => action)).toEqual(["health", "greet"]);
+		expect(runtime.routes.map(({ action }) => action)).toEqual([
+			"health",
+			"greet",
+		]);
 	});
 
 	it("binds todo-api trainable Todos to b.web with kv", async () => {
@@ -81,11 +84,8 @@ describe("try-site app definitions", () => {
 		const { bindleContainerImages } = await import(
 			"../apps/opensaas/bindle-containers.js"
 		);
-		const {
-			discoverWaspEnv,
-			isWaspWebAppAnnotation,
-			waspRootFromAnnotations,
-		} = await import("@hobo/bindles-wasp");
+		const { discoverWaspEnv, isWaspWebAppAnnotation, waspRootFromAnnotations } =
+			await import("@hobo/bindles-wasp");
 		expect(opensaasMeta.deployKind).toBe("local-bridge");
 		expect(opensaas.requirements.require).toEqual(["container", "http"]);
 		expect(opensaas.requirements.runtimes).toEqual(["oci"]);

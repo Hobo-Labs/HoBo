@@ -1,6 +1,6 @@
-import { Subscription } from "@polar-sh/sdk/models/components/subscription.js";
-import { WebhookOrderPaidPayload } from "@polar-sh/sdk/models/components/webhookorderpaidpayload.js";
-import { WebhookSubscriptionUpdatedPayload } from "@polar-sh/sdk/models/components/webhooksubscriptionupdatedpayload.js";
+import type { Subscription } from "@polar-sh/sdk/models/components/subscription.js";
+import type { WebhookOrderPaidPayload } from "@polar-sh/sdk/models/components/webhookorderpaidpayload.js";
+import type { WebhookSubscriptionUpdatedPayload } from "@polar-sh/sdk/models/components/webhooksubscriptionupdatedpayload.js";
 import { validateEvent } from "@polar-sh/sdk/webhooks";
 import express from "express";
 import { env, type MiddlewareConfigFn, type PrismaClient } from "wasp/server";

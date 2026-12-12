@@ -265,32 +265,34 @@ describe("release topology names", () => {
 		expect(seen[5]?.headers.authorization).toBeUndefined();
 	});
 
-	it.each([
-		"queued",
-		"building",
-		"errored",
-	])("rejects a %s Pages build as unhealthy in the probe transport", async (status) => {
-		const seen: TransportRequest[] = [];
-		const inner = async (request: TransportRequest) => {
-			seen.push(request);
-			return {
-				status: 200,
-				headers: {},
-				body: JSON.stringify({ status, commit: COMMIT }),
+	it.each(["queued", "building", "errored"])(
+		"rejects a %s Pages build as unhealthy in the probe transport",
+		async (status) => {
+			const seen: TransportRequest[] = [];
+			const inner = async (request: TransportRequest) => {
+				seen.push(request);
+				return {
+					status: 200,
+					headers: {},
+					body: JSON.stringify({ status, commit: COMMIT }),
+				};
 			};
-		};
-		const request: TransportRequest = {
-			method: "GET",
-			url: "https://api.github.com/repos/Hobo-Labs/HoBo/pages/builds/latest",
-			headers: { "user-agent": "hobo-cd-probe" },
-			timeoutMs: 5_000,
-			maxResponseBytes: 1_048_576,
-		};
-		const result = await githubApiProbeTransport("probe-token", inner)(request);
-		expect(result.status).toBe(404);
-		expect(seen).toHaveLength(1);
-		expect(seen[0]?.headers.authorization).toBe("Bearer probe-token");
-	});
+			const request: TransportRequest = {
+				method: "GET",
+				url: "https://api.github.com/repos/Hobo-Labs/HoBo/pages/builds/latest",
+				headers: { "user-agent": "hobo-cd-probe" },
+				timeoutMs: 5_000,
+				maxResponseBytes: 1_048_576,
+			};
+			const result = await githubApiProbeTransport(
+				"probe-token",
+				inner,
+			)(request);
+			expect(result.status).toBe(404);
+			expect(seen).toHaveLength(1);
+			expect(seen[0]?.headers.authorization).toBe("Bearer probe-token");
+		},
+	);
 
 	it("passes other GitHub requests through without changing them", async () => {
 		const seen: TransportRequest[] = [];
@@ -367,7 +369,8 @@ describe("releaseCampRealizeScope", () => {
 			(camp) => camp.logicalId === "hobo-release/pages-candidate",
 		);
 		expect(pages).toBeDefined();
-		expect(releaseCampRealizeScope(pages ?? camps[0]!)).toBe(
+		if (!pages) throw new Error("release catalog lacks the Pages camp");
+		expect(releaseCampRealizeScope(pages)).toBe(
 			"cd-realize:hobo-release/pages-candidate",
 		);
 	});
@@ -561,12 +564,13 @@ describe("release credential scope during catalog realizes", () => {
 			(camp) => camp.logicalId === "hobo-release/pages-candidate",
 		);
 		expect(pages).toBeDefined();
+		if (!pages) throw new Error("release catalog lacks the Pages camp");
 		const credentials = releaseWorkflowCredentials({
 			GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
 			GITHUB_TOKEN: "synthetic-job-token",
 		});
-		const catalogScope = `cd-realize:${pages!.logicalId}`;
-		const physicalScope = `cd-realize:${pages!.campId}`;
+		const catalogScope = `cd-realize:${pages.logicalId}`;
+		const physicalScope = `cd-realize:${pages.campId}`;
 		await expect(
 			credentials.resolve(`github-app://${"Hobo-Labs/HoBo"}`, catalogScope),
 		).resolves.toEqual({ token: "synthetic-job-token" });
@@ -1161,9 +1165,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		);
 		return job(`relay-${name}`);
 	}
+	const osLinux = /\n {4}with:\n {6}os: linux\n/u;
 	const githubHosted =
 		/\n {4}with:\n(?: {6}#[^\n]*\n)* {6}github: ubuntu-latest\n/u;
-	const linuxHosted = /\n {4}with:\n {6}os: linux\n/u;
 	const before = (block: string, first: string, second: string) => {
 		const a = block.indexOf(first);
 		const b = block.indexOf(second);
@@ -1216,10 +1220,9 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		expect(block).not.toMatch(/id-token|packages: write|secrets\./u);
 	});
 
-	it("builds the hobo CLI on a hosted relay and publishes npm on the GitHub-hosted runner", () => {
+	it("builds the hobo CLI on the linux runner its relay selects", () => {
 		const block = job("release-hobo-cli");
-		expect(relayed("release-hobo-cli")).toMatch(linuxHosted);
-		expect(relayed("release-hobo-cli")).not.toContain("hobo-trunk");
+		expect(relayed("release-hobo-cli")).toMatch(osLinux);
 		expect(relayed("release-npm")).toMatch(githubHosted);
 		expect(block).toContain("uses: $/.github/actions/ci-runner-preflight");
 	});
@@ -1391,7 +1394,7 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 			"release-oci-build-mcp",
 			"release-github",
 		] as const) {
-			expect(relayed(name)).toMatch(linuxHosted);
+			expect(relayed(name)).toMatch(osLinux);
 			expect(job(name)).not.toContain("hobo-trunk");
 		}
 		for (const name of [
@@ -1455,6 +1458,9 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 		expect(candidate).toContain(
 			"runs-on: ${{ needs.relay-candidate.outputs.runner }}",
 		);
+		expect(workflow).toMatch(
+			/\n {2}relay-candidate:[\s\S]*?\n {6}github: ubuntu-latest\n/u,
+		);
 		expect(candidate).not.toMatch(/contents: write|pages: write|environment:/u);
 		expect(candidate).toMatch(
 			/pages:candidate[\s\S]*?subject-path:.*candidate\/manifest\.json[\s\S]*?id: upload/u,
@@ -1462,6 +1468,9 @@ describe("cd-site promotes an attested Pages candidate through Freight", () => {
 		expect(candidate).toContain("include-hidden-files: true");
 		expect(publish).toContain(
 			"runs-on: ${{ needs.relay-publish.outputs.runner }}",
+		);
+		expect(workflow).toMatch(
+			/\n {2}relay-publish:[\s\S]*?\n {6}github: ubuntu-latest\n/u,
 		);
 		expect(publish).toContain("environment: github-pages");
 		expect(publish).toContain(

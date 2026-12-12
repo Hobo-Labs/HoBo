@@ -77,94 +77,93 @@ async function bound(kind: PipelineBackend["kind"]) {
 	return { workspace, backend };
 }
 
-describe.each([
-	"gh-actions",
-	"dagger",
-	"cf",
-] as const)("same portable pipeline through %s", (kind) => {
-	for (const row of cases)
-		it(row.name, async () => {
+describe.each(["gh-actions", "dagger", "cf"] as const)(
+	"same portable pipeline through %s",
+	(kind) => {
+		for (const row of cases)
+			it(row.name, async () => {
+				const { workspace, backend } = await bound(kind);
+				const pipeline = parsePipeline(
+					JSON.stringify({
+						id: row.name,
+						accountId: "tenant",
+						steps: row.steps,
+						artifactPaths: row.artifactPaths,
+						timeoutSeconds: 10,
+					}),
+				);
+				const result = await executePipeline(backend, pipeline);
+				expect(result.backend).toBe(kind);
+				expect(result.status).toBe(row.expectedStatus);
+				expect(result.steps.map((step) => step.exitCode)).toEqual(
+					row.expectedExitCodes,
+				);
+				expect(result.steps.map((step) => step.stdout)).toEqual(
+					row.expectedStdout,
+				);
+				expect(result.steps.map((step) => step.stderr)).toEqual(
+					row.expectedStderr,
+				);
+				if (row.artifactPaths.length) {
+					expect(result.artifacts).toHaveLength(1);
+					expect(new TextDecoder().decode(result.artifacts[0]?.data)).toBe(
+						row.expectedArtifact,
+					);
+					expect(result.artifacts[0]?.sha256).toBe(
+						createHash("sha256").update(row.expectedArtifact).digest("hex"),
+					);
+				}
+				await expect(readFile(join(workspace, "forbidden"))).rejects.toThrow();
+			});
+		it("acknowledges cancellation before the bound process can produce later side effects", async () => {
 			const { workspace, backend } = await bound(kind);
+			const stepWorkspace =
+				kind === "cf"
+					? join(workspace, ".hobo-ci-workspaces", "cancel")
+					: workspace;
+			const controller = new AbortController();
 			const pipeline = parsePipeline(
 				JSON.stringify({
-					id: row.name,
+					id: "cancel",
 					accountId: "tenant",
-					steps: row.steps,
-					artifactPaths: row.artifactPaths,
+					steps: [
+						{
+							id: "wait",
+							argv: [
+								"sh",
+								"-c",
+								"printf ready > ready; while [ ! -e release ]; do sleep 0.02; done; printf leaked > forbidden",
+							],
+							cwd: ".",
+							env: {},
+						},
+					],
 					timeoutSeconds: 10,
 				}),
 			);
-			const result = await executePipeline(backend, pipeline);
-			expect(result.backend).toBe(kind);
-			expect(result.status).toBe(row.expectedStatus);
-			expect(result.steps.map((step) => step.exitCode)).toEqual(
-				row.expectedExitCodes,
-			);
-			expect(result.steps.map((step) => step.stdout)).toEqual(
-				row.expectedStdout,
-			);
-			expect(result.steps.map((step) => step.stderr)).toEqual(
-				row.expectedStderr,
-			);
-			if (row.artifactPaths.length) {
-				expect(result.artifacts).toHaveLength(1);
-				expect(new TextDecoder().decode(result.artifacts[0]?.data)).toBe(
-					row.expectedArtifact,
-				);
-				expect(result.artifacts[0]?.sha256).toBe(
-					createHash("sha256").update(row.expectedArtifact).digest("hex"),
-				);
-			}
-			await expect(readFile(join(workspace, "forbidden"))).rejects.toThrow();
-		});
-	it("acknowledges cancellation before the bound process can produce later side effects", async () => {
-		const { workspace, backend } = await bound(kind);
-		const stepWorkspace =
-			kind === "cf"
-				? join(workspace, ".hobo-ci-workspaces", "cancel")
-				: workspace;
-		const controller = new AbortController();
-		const pipeline = parsePipeline(
-			JSON.stringify({
-				id: "cancel",
-				accountId: "tenant",
-				steps: [
-					{
-						id: "wait",
-						argv: [
-							"sh",
-							"-c",
-							"printf ready > ready; while [ ! -e release ]; do sleep 0.02; done; printf leaked > forbidden",
-						],
-						cwd: ".",
-						env: {},
+			const running = executePipeline(backend, pipeline, {
+				signal: controller.signal,
+			});
+			try {
+				await vi.waitFor(
+					async () => {
+						expect(await readFile(join(stepWorkspace, "ready"), "utf8")).toBe(
+							"ready",
+						);
 					},
-				],
-				timeoutSeconds: 10,
-			}),
-		);
-		const running = executePipeline(backend, pipeline, {
-			signal: controller.signal,
-		});
-		try {
-			await vi.waitFor(
-				async () => {
-					expect(await readFile(join(stepWorkspace, "ready"), "utf8")).toBe(
-						"ready",
-					);
-				},
-				{ timeout: 5_000 },
-			);
-			controller.abort();
-			expect((await running).status).toBe("cancelled");
-			await writeFile(join(stepWorkspace, "release"), "");
-			await new Promise<void>((resolve) => setTimeout(resolve, 1100));
-			await expect(
-				readFile(join(stepWorkspace, "forbidden")),
-			).rejects.toThrow();
-		} finally {
-			controller.abort();
-			await running.catch(() => undefined);
-		}
-	}, 20_000);
-});
+					{ timeout: 5_000 },
+				);
+				controller.abort();
+				expect((await running).status).toBe("cancelled");
+				await writeFile(join(stepWorkspace, "release"), "");
+				await new Promise<void>((resolve) => setTimeout(resolve, 1100));
+				await expect(
+					readFile(join(stepWorkspace, "forbidden")),
+				).rejects.toThrow();
+			} finally {
+				controller.abort();
+				await running.catch(() => undefined);
+			}
+		}, 20_000);
+	},
+);

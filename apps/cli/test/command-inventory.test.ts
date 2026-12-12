@@ -17,18 +17,17 @@ describe("composed CLI command inventory", () => {
 	});
 
 	if (pending.length > 0)
-		it.each(
-			pending,
-		)("lists pending $name with offline help that says it is not wired", async ({
-			name,
-		}) => {
-			const result = await cli.run([name, "--help"], { cwd: "/tmp" });
-			expect(result.exitCode).toBe(0);
-			expect(result.stdout).toContain("Usage:");
-			expect(result.stdout).toContain(
-				"Status: not yet implemented in this composition",
-			);
-		});
+		it.each(pending)(
+			"lists pending $name with offline help that says it is not wired",
+			async ({ name }) => {
+				const result = await cli.run([name, "--help"], { cwd: "/tmp" });
+				expect(result.exitCode).toBe(0);
+				expect(result.stdout).toContain("Usage:");
+				expect(result.stdout).toContain(
+					"Status: not yet implemented in this composition",
+				);
+			},
+		);
 
 	it("wires fleet", () => {
 		expect(pending.map(({ name }) => name)).not.toContain("fleet");

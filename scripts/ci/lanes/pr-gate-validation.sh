@@ -33,7 +33,7 @@ if [ "$EVENT_NAME" = "pull_request" ]; then
 		echo "::warning::DCO sign-off check failed (advisory, exit ${dco_status})"
 	fi
 
-	pnpm run lint:code
+	pnpm run lint:all
 fi
 
 same_group_tree() {

@@ -19,19 +19,18 @@ describe("runbook effect argument wire boundary", () => {
 		expect(Object.isFrozen(authored.fix[0]?.args.nested)).toBe(true);
 		expect(Object.isFrozen(nested)).toBe(false);
 	});
-	it.each([
-		Number.NaN,
-		Number.POSITIVE_INFINITY,
-		Number.NEGATIVE_INFINITY,
-	])("rejects a non-JSON numeric argument %s", (amount) => {
-		expect(() =>
-			runbook("scale", {
-				on: { alert: "load" },
-				diagnose: ["inspect"],
-				fix: [{ when: "overload", do: "scale", amount }],
-			}),
-		).toThrow(/JSON values/);
-	});
+	it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
+		"rejects a non-JSON numeric argument %s",
+		(amount) => {
+			expect(() =>
+				runbook("scale", {
+					on: { alert: "load" },
+					diagnose: ["inspect"],
+					fix: [{ when: "overload", do: "scale", amount }],
+				}),
+			).toThrow(/JSON values/);
+		},
+	);
 	it("rejects cyclic arguments before freezing or executing them", () => {
 		const cycle: Record<string, JsonValue> = {};
 		cycle.self = cycle;

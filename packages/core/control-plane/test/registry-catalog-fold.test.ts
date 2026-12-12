@@ -81,24 +81,22 @@ function provider(
 }
 
 describe("definitionsFor", () => {
-	test.each([
-		"unknown",
-		" UNKNOWN ",
-		"\tUnKnOwN\n",
-		"x".repeat(129),
-	])("records unavailable unit %j as unknown", (unit) => {
-		for (const price of [
-			{ marginalPrice: "1" },
-			{ marginalPrice: "0", pricingStatus: "verified-zero" },
-		]) {
-			const cost = definitionsFor(
-				provider({
-					costFacts: [{ port: "database", sku: "db", unit, ...price }],
-				}),
-			)[0]?.cost;
-			expect(cost?.pricingStatus).toBe("unknown");
-		}
-	});
+	test.each(["unknown", " UNKNOWN ", "\tUnKnOwN\n", "x".repeat(129)])(
+		"records unavailable unit %j as unknown",
+		(unit) => {
+			for (const price of [
+				{ marginalPrice: "1" },
+				{ marginalPrice: "0", pricingStatus: "verified-zero" },
+			]) {
+				const cost = definitionsFor(
+					provider({
+						costFacts: [{ port: "database", sku: "db", unit, ...price }],
+					}),
+				)[0]?.cost;
+				expect(cost?.pricingStatus).toBe("unknown");
+			}
+		},
+	);
 	test("it produces one definition per capability, id-scoped to the provider", () => {
 		const defs = definitionsFor(provider({ ports: ["database", "queue"] }));
 		expect(defs.map((d) => d.id)).toEqual(["acme:database", "acme:queue"]);

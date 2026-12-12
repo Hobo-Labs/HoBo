@@ -1,7 +1,7 @@
 ---
-import Base from "./Base.astro";
-import { nav, groupsOf, sectionFor } from "../nav";
 import { href } from "../lib/url";
+import { groupsOf, nav, sectionFor } from "../nav";
+import Base from "./Base.astro";
 
 interface Props {
 	frontmatter: {
@@ -33,6 +33,7 @@ const pageMarkdown = rawContent
 		{sectionGroups.length > 0 && (
 		<div>
 			<button
+				type="button"
 				class="docs-sidebar-toggle"
 				aria-expanded="false"
 				aria-controls="docs-sidebar"

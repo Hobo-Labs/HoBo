@@ -187,32 +187,32 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 		expect(f.fetch).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"decorated key",
-		"extra scope field",
-	] as const)("refuses a %s before verifying the queue scope", (kind) => {
-		const f = fixture();
-		const actorKey = [...f.transport.scope.actorKey];
-		const scope = { ...f.transport.scope, actorKey };
-		if (kind === "decorated key")
-			Object.defineProperty(actorKey, "extra", { value: "hidden" });
-		else Object.defineProperty(scope, "extra", { value: "hidden" });
-		let verified = 0;
-		expect(() =>
-			createRivetHttpQueueApplication({
-				actorName: "web",
-				queue: f.queue,
-				transport: { ...f.transport, scope },
-				verifyScope: () => {
-					verified++;
-					return true;
-				},
-				authorize: () => true,
-				application: () => () => new Response(),
-			}),
-		).toThrow();
-		expect(verified).toBe(0);
-	});
+	it.each(["decorated key", "extra scope field"] as const)(
+		"refuses a %s before verifying the queue scope",
+		(kind) => {
+			const f = fixture();
+			const actorKey = [...f.transport.scope.actorKey];
+			const scope = { ...f.transport.scope, actorKey };
+			if (kind === "decorated key")
+				Object.defineProperty(actorKey, "extra", { value: "hidden" });
+			else Object.defineProperty(scope, "extra", { value: "hidden" });
+			let verified = 0;
+			expect(() =>
+				createRivetHttpQueueApplication({
+					actorName: "web",
+					queue: f.queue,
+					transport: { ...f.transport, scope },
+					verifyScope: () => {
+						verified++;
+						return true;
+					},
+					authorize: () => true,
+					application: () => () => new Response(),
+				}),
+			).toThrow();
+			expect(verified).toBe(0);
+		},
+	);
 
 	it("refuses an unobservable authorizer without reading its thenable properties", async () => {
 		const f = fixture();

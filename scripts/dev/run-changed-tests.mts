@@ -31,13 +31,13 @@ import {
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(name);
-const valueOf = (name: string) =>
+const optionValue = (name: string) =>
 	args.find((arg) => arg.startsWith(`${name}=`))?.slice(name.length + 1);
 const staged = flag("--staged");
 const explain = flag("--explain");
 const json = flag("--json");
 const watch = flag("--watch");
-const base = valueOf("--base") ?? process.env.HOBO_CHECK_BASE;
+const base = optionValue("--base") ?? process.env.HOBO_CHECK_BASE;
 const root = process.cwd();
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const SKIPPED = /^(?:external|node_modules)\/|\/node_modules\//u;

@@ -10,41 +10,41 @@ import { emitMetrics } from "../../src/telemetry/advisory.js";
 import { emitCounter as emitWindows } from "../../src/windows/journal.js";
 
 describe("advisory CD metrics", () => {
-	it.each([
-		"throw",
-		"reject",
-	] as const)("does not turn a %s exporter into a command failure", async (mode) => {
-		const marker = "synthetic-private-exporter.invalid";
-		const sink: TelemetrySink = {
-			spans: async () => undefined,
-			metrics:
-				mode === "throw"
-					? () => {
-							throw new Error(marker);
-						}
-					: async () => {
-							throw new Error(marker);
-						},
-		};
-		const point = {
-			name: "fixture",
-			kind: "counter" as const,
-			value: 1,
-			unit: "1",
-			atMs: 1,
-			attributes: {},
-		};
-		for (const send of [
-			() => emitMetrics(sink, [point]),
-			() => emitArtifact(sink, point.name, point.atMs, point.attributes),
-			() => emitFanout(sink, [point]),
-			() => emitFreight(sink, point),
-			() => emitInventory(sink, [point]),
-			() => emitPosture(sink, [point]),
-			() => emitPromotion(sink, point),
-			() => emitWindows(sink, point),
-		]) {
-			await expect(send()).resolves.toBeUndefined();
-		}
-	});
+	it.each(["throw", "reject"] as const)(
+		"does not turn a %s exporter into a command failure",
+		async (mode) => {
+			const marker = "synthetic-private-exporter.invalid";
+			const sink: TelemetrySink = {
+				spans: async () => undefined,
+				metrics:
+					mode === "throw"
+						? () => {
+								throw new Error(marker);
+							}
+						: async () => {
+								throw new Error(marker);
+							},
+			};
+			const point = {
+				name: "fixture",
+				kind: "counter" as const,
+				value: 1,
+				unit: "1",
+				atMs: 1,
+				attributes: {},
+			};
+			for (const send of [
+				() => emitMetrics(sink, [point]),
+				() => emitArtifact(sink, point.name, point.atMs, point.attributes),
+				() => emitFanout(sink, [point]),
+				() => emitFreight(sink, point),
+				() => emitInventory(sink, [point]),
+				() => emitPosture(sink, [point]),
+				() => emitPromotion(sink, point),
+				() => emitWindows(sink, point),
+			]) {
+				await expect(send()).resolves.toBeUndefined();
+			}
+		},
+	);
 });

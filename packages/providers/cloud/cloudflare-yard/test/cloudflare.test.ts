@@ -113,178 +113,180 @@ describe("real Alchemy Cloudflare mappings", () => {
 		}
 	});
 
-	it.each([
-		"app",
-		"dependency",
-		"revoked",
-	] as const)("refuses a %s change between source admission and plan reconstruction", async (changed) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-cf-source-"));
-		try {
-			const root = join(directory, "site");
-			mkdirSync(root);
-			const entry = join(root, "index.html");
-			const dependency = join(root, "dependency.js");
-			writeFileSync(entry, "<script src=dependency.js></script>");
-			writeFileSync(dependency, "export const version = 1;");
-			const digest = () =>
-				`sha256:${createHash("sha256").update(readFileSync(entry)).update(readFileSync(dependency)).digest("hex")}`;
-			const expected = digest();
-			let allowed = true;
-			let checks = 0;
-			let providerCalls = 0;
-			const fence = {
-				sourceDigest: expected,
-				environmentDigest: sourceFence.environmentDigest,
-				proofRef: sourceFence.proofRef,
-				verify: (claim) => {
-					checks++;
-					return (
-						allowed &&
-						claim.sourceKind === "vite" &&
-						claim.sourcePath === root &&
-						claim.sourceDigest === digest()
-					);
-				},
-			};
-			const marker = cloudflareViteApp("site");
-			const app = {
-				name: "site",
-				resources: {
-					web: {
-						kind: "web",
-						name: "web",
-						stableId: "web:web",
-						declaredAllow: [],
-						dependsOn: [],
-						annotations: [
-							{
-								provider: "hobo",
-								option: "webapp",
-								config: { framework: "vite", root: "site" },
-							},
-							{
-								provider: "hobo",
-								option: "session-replay",
-								config: { enabled: false },
-							},
-						],
+	it.each(["app", "dependency", "revoked"] as const)(
+		"refuses a %s change between source admission and plan reconstruction",
+		async (changed) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-cf-source-"));
+			try {
+				const root = join(directory, "site");
+				mkdirSync(root);
+				const entry = join(root, "index.html");
+				const dependency = join(root, "dependency.js");
+				writeFileSync(entry, "<script src=dependency.js></script>");
+				writeFileSync(dependency, "export const version = 1;");
+				const digest = () =>
+					`sha256:${createHash("sha256").update(readFileSync(entry)).update(readFileSync(dependency)).digest("hex")}`;
+				const expected = digest();
+				let allowed = true;
+				let checks = 0;
+				let providerCalls = 0;
+				const fence = {
+					sourceDigest: expected,
+					environmentDigest: sourceFence.environmentDigest,
+					proofRef: sourceFence.proofRef,
+					verify: (claim) => {
+						checks++;
+						return (
+							allowed &&
+							claim.sourceKind === "vite" &&
+							claim.sourcePath === root &&
+							claim.sourceDigest === digest()
+						);
 					},
-				},
-				edges: [],
-				requirements: {},
-				entrypoint: () => marker,
-			};
-			const mapped = mapBindleToAlchemy(
-				app,
-				cloudflareBindleMappers({
-					workerModules: {},
-					projectRoot: directory,
-					sourceFence: fence,
-				}),
-				{
-					assessRequirements: () => ({ status: "supported" }),
-				},
-			);
-			if (changed === "app") writeFileSync(entry, "changed");
-			if (changed === "dependency")
-				writeFileSync(dependency, "export const version = 2;");
-			if (changed === "revoked") allowed = false;
-			const stub = Provider.succeed(Worker, {
-				reconcile: () =>
-					Effect.sync(() => {
-						providerCalls++;
-						return { id: "unexpected" };
+				};
+				const marker = cloudflareViteApp("site");
+				const app = {
+					name: "site",
+					resources: {
+						web: {
+							kind: "web",
+							name: "web",
+							stableId: "web:web",
+							declaredAllow: [],
+							dependsOn: [],
+							annotations: [
+								{
+									provider: "hobo",
+									option: "webapp",
+									config: { framework: "vite", root: "site" },
+								},
+								{
+									provider: "hobo",
+									option: "session-replay",
+									config: { enabled: false },
+								},
+							],
+						},
+					},
+					edges: [],
+					requirements: {},
+					entrypoint: () => marker,
+				};
+				const mapped = mapBindleToAlchemy(
+					app,
+					cloudflareBindleMappers({
+						workerModules: {},
+						projectRoot: directory,
+						sourceFence: fence,
 					}),
-				delete: () => Effect.void,
-			});
-			const providers = Layer.effect(
-				Providers,
-				Provider.collection([Worker]),
-			).pipe(Layer.provide(stub));
-			await expect(
-				Effect.runPromise(
-					Effect.provide(mapped, providers).pipe(
-						Effect.provideService(StackContext, {
-							name: "Test",
-							stage: "test",
-							resources: {},
-							bindings: {},
-							actions: {},
+					{
+						assessRequirements: () => ({ status: "supported" }),
+					},
+				);
+				if (changed === "app") writeFileSync(entry, "changed");
+				if (changed === "dependency")
+					writeFileSync(dependency, "export const version = 2;");
+				if (changed === "revoked") allowed = false;
+				const stub = Provider.succeed(Worker, {
+					reconcile: () =>
+						Effect.sync(() => {
+							providerCalls++;
+							return { id: "unexpected" };
 						}),
+					delete: () => Effect.void,
+				});
+				const providers = Layer.effect(
+					Providers,
+					Provider.collection([Worker]),
+				).pipe(Layer.provide(stub));
+				await expect(
+					Effect.runPromise(
+						Effect.provide(mapped, providers).pipe(
+							Effect.provideService(StackContext, {
+								name: "Test",
+								stage: "test",
+								resources: {},
+								bindings: {},
+								actions: {},
+							}),
+						),
 					),
-				),
-			).rejects.toThrow("SOURCE_FENCE_UNVERIFIED");
-			expect(checks).toBeGreaterThanOrEqual(2);
-			expect(providerCalls).toBe(0);
-		} finally {
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+				).rejects.toThrow("SOURCE_FENCE_UNVERIFIED");
+				expect(checks).toBeGreaterThanOrEqual(2);
+				expect(providerCalls).toBe(0);
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it.each([
 		[undefined, "worker module could not be imported"],
 		[moduleWithoutWorker, "worker module has no bindle worker default export"],
 		[main, "worker module does not bind this entrypoint"],
-	])("rejects an HTTP module that is missing or does not bind the declared app", async (path, reason) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-cf-module-"));
-		try {
-			const app = {
-				name: "other",
-				resources: {
-					web: {
-						kind: "web",
-						name: "web",
-						stableId: "web:web",
-						declaredAllow: [],
-						dependsOn: [],
-						annotations: [
-							{
-								provider: "hobo",
-								option: "session-replay",
-								config: { enabled: false },
-							},
-						],
+	])(
+		"rejects an HTTP module that is missing or does not bind the declared app",
+		async (path, reason) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-cf-module-"));
+			try {
+				const app = {
+					name: "other",
+					resources: {
+						web: {
+							kind: "web",
+							name: "web",
+							stableId: "web:web",
+							declaredAllow: [],
+							dependsOn: [],
+							annotations: [
+								{
+									provider: "hobo",
+									option: "session-replay",
+									config: { enabled: false },
+								},
+							],
+						},
 					},
-				},
-				edges: [],
-				requirements: {},
-				entrypoint: () => () => () => new Response("other"),
-			};
-			const mapped = mapBindleToAlchemy(
-				app,
-				cloudflareBindleMappers({
-					workerModules: { web: path ?? join(directory, "absent.ts") },
-					sourceFence,
-				}),
-				{
-					assessRequirements: () => ({ status: "supported" }),
-				},
-			);
-			const stub = Provider.succeed(Worker, {
-				reconcile: () => Effect.succeed({ id: "unexpected" }),
-				delete: () => Effect.void,
-			});
-			const providers = Layer.effect(
-				Providers,
-				Provider.collection([Worker]),
-			).pipe(Layer.provide(stub));
-			await expect(
-				Effect.runPromise(
-					Effect.provide(mapped, providers).pipe(
-						Effect.provideService(StackContext, {
-							name: "Test",
-							stage: "test",
-							resources: {},
-							bindings: {},
-							actions: {},
-						}),
+					edges: [],
+					requirements: {},
+					entrypoint: () => () => () => new Response("other"),
+				};
+				const mapped = mapBindleToAlchemy(
+					app,
+					cloudflareBindleMappers({
+						workerModules: { web: path ?? join(directory, "absent.ts") },
+						sourceFence,
+					}),
+					{
+						assessRequirements: () => ({ status: "supported" }),
+					},
+				);
+				const stub = Provider.succeed(Worker, {
+					reconcile: () => Effect.succeed({ id: "unexpected" }),
+					delete: () => Effect.void,
+				});
+				const providers = Layer.effect(
+					Providers,
+					Provider.collection([Worker]),
+				).pipe(Layer.provide(stub));
+				await expect(
+					Effect.runPromise(
+						Effect.provide(mapped, providers).pipe(
+							Effect.provideService(StackContext, {
+								name: "Test",
+								stage: "test",
+								resources: {},
+								bindings: {},
+								actions: {},
+							}),
+						),
 					),
-				),
-			).rejects.toThrow(reason);
-		} finally {
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+				).rejects.toThrow(reason);
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("fails closed when a Vite root or entrypoint is forged, escapes the tree, or has runtime dependencies", () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-cf-vite-"));
@@ -403,126 +405,114 @@ describe("real Alchemy Cloudflare mappings", () => {
 		}
 	});
 
-	it.each([
-		"stable",
-		"revoked",
-	] as const)("plans, deploys and destroys the native Vite component with a %s host fence", async (mode) => {
-		const directory = mkdtempSync(join(tmpdir(), "hobo-cf-vite-"));
-		const before = process.env.ALCHEMY_HOME;
-		process.env.ALCHEMY_HOME = join(directory, "home");
-		try {
-			mkdirSync(join(directory, "site"));
-			const marker = cloudflareViteApp("site");
-			const app = {
-				name: "site",
-				resources: {
-					web: {
-						kind: "web",
-						name: "web",
-						stableId: "web:web",
-						declaredAllow: [],
-						dependsOn: [],
-						annotations: [
+	it.each(["stable", "revoked"] as const)(
+		"plans, deploys and destroys the native Vite component with a %s host fence",
+		async (mode) => {
+			const directory = mkdtempSync(join(tmpdir(), "hobo-cf-vite-"));
+			const before = process.env.ALCHEMY_HOME;
+			process.env.ALCHEMY_HOME = join(directory, "home");
+			try {
+				mkdirSync(join(directory, "site"));
+				const marker = cloudflareViteApp("site");
+				const app = {
+					name: "site",
+					resources: {
+						web: {
+							kind: "web",
+							name: "web",
+							stableId: "web:web",
+							declaredAllow: [],
+							dependsOn: [],
+							annotations: [
+								{
+									provider: "hobo",
+									option: "webapp",
+									config: { framework: "vite", root: "site" },
+								},
+								{
+									provider: "hobo",
+									option: "session-replay",
+									config: { enabled: false },
+								},
+							],
+						},
+					},
+					edges: [],
+					requirements: {},
+					entrypoint: () => marker,
+				};
+				const seen: object[] = [];
+				let deleted = 0;
+				let fenceActive = true;
+				const activeFence = { ...sourceFence, verify: () => fenceActive };
+				const uncertain: string[] = [];
+				const historicalDigests: string[] = [];
+				const workerProvider = Provider.succeed(Worker, {
+					reconcile: ({ news }) =>
+						Effect.sync(() => {
+							seen.push(news);
+							return { ...news, id: "web" };
+						}),
+					delete: () =>
+						Effect.sync(() => {
+							deleted++;
+							if (mode === "revoked") fenceActive = false;
+						}),
+				});
+				const providers = Layer.effect(
+					Providers,
+					Provider.collection([Worker]),
+				).pipe(Layer.provide(workerProvider));
+				const mapped = mapBindleToAlchemy(
+					app,
+					cloudflareBindleMappers({
+						workerModules: {},
+						projectRoot: directory,
+						sourceFence: activeFence,
+					}),
+					{
+						assessRequirements: () => ({ status: "supported" }),
+					},
+				);
+				const stack = Stack(
+					"App",
+					{ providers, state: inMemoryState() },
+					mapped.pipe(Effect.map(() => ({}))),
+				);
+				const provider = createAlchemyIacProvider({
+					stateOwnership: testStateOwnership,
+					route: routeFixture({ inventoryHash: `sha256:${"d".repeat(64)}` })
+						.port,
+					resolveRoute: async ({ requestId }) => ({
+						requestId: requestId ?? "request",
+						operation: testOperation,
+					}),
+					stack,
+					runtimeLayer: Alchemist.layer(),
+					runtimeDirectory: join(directory, "runtime"),
+					target: alchemyTarget({
+						targetId: "yard",
+						tenantId: "tenant",
+						stackName: "App",
+						stage: "test",
+						programResourceId: "app",
+						sourceDigest: `sha256:${"a".repeat(64)}`,
+						inventoryEvidenceRef: "inventory:1",
+						resources: [
 							{
-								provider: "hobo",
-								option: "webapp",
-								config: { framework: "vite", root: "site" },
-							},
-							{
-								provider: "hobo",
-								option: "session-replay",
-								config: { enabled: false },
+								resourceId: "web",
+								resourceType: "Cloudflare.Worker",
+								providerId: "cloudflare",
+								providerAccountRef: "account",
+								productId: "worker",
 							},
 						],
-					},
-				},
-				edges: [],
-				requirements: {},
-				entrypoint: () => marker,
-			};
-			const seen: object[] = [];
-			let deleted = 0;
-			let fenceActive = true;
-			const activeFence = { ...sourceFence, verify: () => fenceActive };
-			const uncertain: string[] = [];
-			const historicalDigests: string[] = [];
-			const workerProvider = Provider.succeed(Worker, {
-				reconcile: ({ news }) =>
-					Effect.sync(() => {
-						seen.push(news);
-						return { ...news, id: "web" };
 					}),
-				delete: () =>
-					Effect.sync(() => {
-						deleted++;
-						if (mode === "revoked") fenceActive = false;
-					}),
-			});
-			const providers = Layer.effect(
-				Providers,
-				Provider.collection([Worker]),
-			).pipe(Layer.provide(workerProvider));
-			const mapped = mapBindleToAlchemy(
-				app,
-				cloudflareBindleMappers({
-					workerModules: {},
-					projectRoot: directory,
-					sourceFence: activeFence,
-				}),
-				{
-					assessRequirements: () => ({ status: "supported" }),
-				},
-			);
-			const stack = Stack(
-				"App",
-				{ providers, state: inMemoryState() },
-				mapped.pipe(Effect.map(() => ({}))),
-			);
-			const provider = createAlchemyIacProvider({
-				stateOwnership: testStateOwnership,
-				route: routeFixture({ inventoryHash: `sha256:${"d".repeat(64)}` }).port,
-				resolveRoute: async ({ requestId }) => ({
-					requestId: requestId ?? "request",
-					operation: testOperation,
-				}),
-				stack,
-				runtimeLayer: Alchemist.layer(),
-				runtimeDirectory: join(directory, "runtime"),
-				target: alchemyTarget({
-					targetId: "yard",
-					tenantId: "tenant",
-					stackName: "App",
-					stage: "test",
-					programResourceId: "app",
-					sourceDigest: `sha256:${"a".repeat(64)}`,
-					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "web",
-							resourceType: "Cloudflare.Worker",
-							providerId: "cloudflare",
-							providerAccountRef: "account",
-							productId: "worker",
-						},
-					],
-				}),
-				composite: {
-					proofRef: "test:isolated-runtime",
-					mutableResourceTypes: ["Cloudflare.Worker"],
-					environmentDigest: `sha256:${"b".repeat(64)}`,
-					sourceRequirements: [
-						{
-							resourceId: "web",
-							resourceType: "Cloudflare.Worker",
-							bindleName: "site",
-							applicationName: "web",
-							sourceKind: "vite",
-							sourcePath: join(directory, "site"),
-						},
-					],
-					verifyEnvironment: () => fenceActive,
-					verifyPlan: ({ sourceClaims, historicalSources, operation }) => {
-						expect(sourceClaims).toMatchObject([
+					composite: {
+						proofRef: "test:isolated-runtime",
+						mutableResourceTypes: ["Cloudflare.Worker"],
+						environmentDigest: `sha256:${"b".repeat(64)}`,
+						sourceRequirements: [
 							{
 								resourceId: "web",
 								resourceType: "Cloudflare.Worker",
@@ -530,91 +520,104 @@ describe("real Alchemy Cloudflare mappings", () => {
 								applicationName: "web",
 								sourceKind: "vite",
 								sourcePath: join(directory, "site"),
-								sourceDigest: sourceFence.sourceDigest,
 							},
-						]);
-						if (operation === "destroy") {
-							expect(historicalSources).toMatchObject([
+						],
+						verifyEnvironment: () => fenceActive,
+						verifyPlan: ({ sourceClaims, historicalSources, operation }) => {
+							expect(sourceClaims).toMatchObject([
 								{
 									resourceId: "web",
 									resourceType: "Cloudflare.Worker",
-									priorStateDigest: expect.stringMatching(
-										/^sha256:[a-f0-9]{64}$/u,
-									),
+									bindleName: "site",
+									applicationName: "web",
+									sourceKind: "vite",
+									sourcePath: join(directory, "site"),
+									sourceDigest: sourceFence.sourceDigest,
 								},
 							]);
-							historicalDigests.push(
-								historicalSources[0]?.priorStateDigest ?? "",
-							);
-						}
-						return fenceActive;
-					},
-				},
-				financial: {
-					assess: (inventory) => ({ inventory }),
-					admit: async (requestId) => ({
-						requestId,
-						targetId: "yard",
-						status: "admitted",
-						code: "",
-						message: "",
-						budget: { evaluation: "allowed", reservation: "held" },
-						reservation: {
-							reservationId: `iac:${requestId}`,
-							executionDigest: `sha256:${"4".repeat(64)}`,
+							if (operation === "destroy") {
+								expect(historicalSources).toMatchObject([
+									{
+										resourceId: "web",
+										resourceType: "Cloudflare.Worker",
+										priorStateDigest: expect.stringMatching(
+											/^sha256:[a-f0-9]{64}$/u,
+										),
+									},
+								]);
+								historicalDigests.push(
+									historicalSources[0]?.priorStateDigest ?? "",
+								);
+							}
+							return fenceActive;
 						},
-						requestDigest: `sha256:${"c".repeat(64)}`,
-						inventoryHash: `sha256:${"d".repeat(64)}`,
-						modelHash: `sha256:${"e".repeat(64)}`,
-						quoteHash: `sha256:${"f".repeat(64)}`,
-					}),
-					revalidate: () => true,
-					uncertain: (reservationId) => {
-						uncertain.push(reservationId);
 					},
-				},
-			});
-			const program = {
-				programId: "p",
-				deploymentId: "d",
-				resourceId: "app",
-				provider: "cloudflare",
-				driver: "external",
-				action: "apply" as const,
-				stackName: "App",
-				operationGeneration: "generation-1",
-			};
-			expect((await provider.preview(program)).changes).toBe(1);
-			await provider.applyWithAdmission(program, "request");
-			expect(seen).toMatchObject([
-				{ vite: { rootDir: join(directory, "site") } },
-			]);
-			const destroy = {
-				...program,
-				action: "destroy" as const,
-				operationGeneration: "generation-2",
-			};
-			expect((await provider.preview(destroy)).changes).toBe(1);
-			if (mode === "revoked")
-				await expect(
-					provider.destroyWithAdmission(destroy, "destroy-request"),
-				).rejects.toMatchObject({
-					code: "SOURCE_FENCE_UNCERTAIN",
-					requiresReconciliation: true,
-					executionOutcome: "completed",
+					financial: {
+						assess: (inventory) => ({ inventory }),
+						admit: async (requestId) => ({
+							requestId,
+							targetId: "yard",
+							status: "admitted",
+							code: "",
+							message: "",
+							budget: { evaluation: "allowed", reservation: "held" },
+							reservation: {
+								reservationId: `iac:${requestId}`,
+								executionDigest: `sha256:${"4".repeat(64)}`,
+							},
+							requestDigest: `sha256:${"c".repeat(64)}`,
+							inventoryHash: `sha256:${"d".repeat(64)}`,
+							modelHash: `sha256:${"e".repeat(64)}`,
+							quoteHash: `sha256:${"f".repeat(64)}`,
+						}),
+						revalidate: () => true,
+						uncertain: (reservationId) => {
+							uncertain.push(reservationId);
+						},
+					},
 				});
-			else await provider.destroyWithAdmission(destroy, "destroy-request");
-			expect(deleted).toBe(1);
-			expect(uncertain).toEqual(
-				mode === "revoked" ? ["iac:destroy-request"] : [],
-			);
-			expect(new Set(historicalDigests).size).toBe(1);
-		} finally {
-			if (before === undefined) delete process.env.ALCHEMY_HOME;
-			else process.env.ALCHEMY_HOME = before;
-			rmSync(directory, { recursive: true, force: true });
-		}
-	});
+				const program = {
+					programId: "p",
+					deploymentId: "d",
+					resourceId: "app",
+					provider: "cloudflare",
+					driver: "external",
+					action: "apply" as const,
+					stackName: "App",
+					operationGeneration: "generation-1",
+				};
+				expect((await provider.preview(program)).changes).toBe(1);
+				await provider.applyWithAdmission(program, "request");
+				expect(seen).toMatchObject([
+					{ vite: { rootDir: join(directory, "site") } },
+				]);
+				const destroy = {
+					...program,
+					action: "destroy" as const,
+					operationGeneration: "generation-2",
+				};
+				expect((await provider.preview(destroy)).changes).toBe(1);
+				if (mode === "revoked")
+					await expect(
+						provider.destroyWithAdmission(destroy, "destroy-request"),
+					).rejects.toMatchObject({
+						code: "SOURCE_FENCE_UNCERTAIN",
+						requiresReconciliation: true,
+						executionOutcome: "completed",
+					});
+				else await provider.destroyWithAdmission(destroy, "destroy-request");
+				expect(deleted).toBe(1);
+				expect(uncertain).toEqual(
+					mode === "revoked" ? ["iac:destroy-request"] : [],
+				);
+				expect(new Set(historicalDigests).size).toBe(1);
+			} finally {
+				if (before === undefined) delete process.env.ALCHEMY_HOME;
+				else process.env.ALCHEMY_HOME = before;
+				rmSync(directory, { recursive: true, force: true });
+			}
+		},
+	);
 	it("reports queue consumer and topic support accurately", () => {
 		const support = describeAlchemyPrimitiveSupport(
 			[

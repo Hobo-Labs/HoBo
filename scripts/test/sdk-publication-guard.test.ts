@@ -69,7 +69,7 @@ test("the SDK publication gate runs for every train that would publish npm", () 
 
 function needsOf(text: string): string[] {
 	return (
-		/\n    needs: \[([^\]]*)\]/u
+		/\n {4}needs: \[([^\]]*)\]/u
 			.exec(text)?.[1]
 			?.split(",")
 			.map((need) => need.trim()) ?? []
@@ -78,7 +78,7 @@ function needsOf(text: string): string[] {
 
 test("the gate mirrors every clause of release-npm's condition except the switch", () => {
 	const npm = job("relay-release-npm");
-	const condition = /\n    if: >-\n((?:      .*\n)+)/u
+	const condition = /\n {4}if: >-\n((?: {6}.*\n)+)/u
 		.exec(npm)?.[1]
 		?.replace(/\s+/gu, " ")
 		.trim();
@@ -108,7 +108,7 @@ test("the gate mirrors every clause of release-npm's condition except the switch
 		needsOf(job("release-npm")),
 		[...needsOf(npm), "relay-release-npm"].sort(),
 	);
-	const prerequisites = /PREREQUISITES: >-\n((?:            .*\n)+)/u
+	const prerequisites = /PREREQUISITES: >-\n((?: {12}.*\n)+)/u
 		.exec(guard)?.[1]
 		?.trim()
 		.split(/\s*\n\s*/u);

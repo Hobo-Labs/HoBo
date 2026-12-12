@@ -215,7 +215,7 @@ This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub
 | **RTK** (`rtk-ai/rtk`) | CLI proxy/hooks | Rust Token Killer compresses noisy shell-command output before agents see it. Local, no keys. | installed by `scripts/agent/setup-tools.sh`; `rtk <cmd>`, `rtk gain` |
 | **gbrain** (`garrytan/gbrain`) | MCP server | Knowledge-graph **memory**: capture notes, hybrid search + synthesis. Fail-closed launcher `scripts/agent/mcp-gbrain.sh` (AUTH.md remediation when binary/key missing). | MCP tools after `gbrain init` + embedding key; CLI `gbrain capture/search/query` |
 | **SkillOpt** (`microsoft/SkillOpt`) | optimizer / research harness | Trains reusable markdown skills from scored rollouts and exports `best_skill.md` artifacts for multiple harnesses. Optional, not runtime config. | `skillopt-train`; `scripts/agent/skillopt-sleep.sh status|dry-run|run|adopt`; installed from microsoft/SkillOpt |
-| **anti-slop** (`dmmulroy/anti-slop`) | vendored Oxlint plugin + skill | Opinionated lint rules rejecting low-evidence/low-signal TS patterns (chained assertions, `unknown` contracts, ad hoc `typeof`, module mocking, unjustified casts). Vendored at `tools/oxlint/anti-slop/`, configured in `oxlint.config.ts`. Local, no keys. Pre-commit / `agent:check` run `lint:slop:changed` on touched TS/JS (`--deny-warnings`); full-repo `lint:slop` is opt-in because of a pre-existing backlog. Both run through the per-file lint cache (`pnpm run lint:all`; docs/development/agent-tooling.md, "Cached linting"). Each copy (tools + both skill assets) carries `MANIFEST.sha256`; `scripts/test/anti-slop-vendor.test.ts` is the drift gate (ADR-0173). | `pnpm run lint:slop:changed`; `pnpm run lint:slop`; reinstall/refresh via the `install-anti-slop` skill (all agents) |
+| **anti-slop** (`dmmulroy/anti-slop`) | vendored Oxlint plugin + skill | Opinionated lint rules rejecting low-evidence/low-signal TS patterns (chained assertions, `unknown` contracts, ad hoc `typeof`, module mocking, unjustified casts). Vendored at `tools/oxlint/anti-slop/`, configured in `oxlint.config.ts`. Local, no keys. Pre-commit / `agent:check` run one `lint:all -- --staged` (Biome and anti-slop) on touched files (warnings denied); the PR lint gate runs full-repo `lint:all` (Biome and anti-slop) with no backlog. Both run through the per-file lint cache (`pnpm run lint:all`; docs/development/agent-tooling.md, "Cached linting"). Each copy (tools + both skill assets) carries `MANIFEST.sha256`; `scripts/test/anti-slop-vendor.test.ts` is the drift gate (ADR-0173). | `pnpm run lint:slop:changed`; `pnpm run lint:slop`; reinstall/refresh via the `install-anti-slop` skill (all agents) |
 
 How they fit together: **Serena** gives agents semantic code tools, **superpowers** and the checked-in engineering skills supply workflow and review techniques, **ponytail** keeps code minimal, **impeccable** and `pnpm run design:lint` support visual quality, **headroom**, **RTK**, and **caveman** reduce token use, **gbrain** supplies memory, and **SkillOpt** supports offline improvement of reusable skills. All remain subject to the repository rules above.
 
@@ -410,28 +410,17 @@ capture tests cover their rendered tokens and accessibility behavior.
 
 Do not create design documents or use plugin commands that generate them.
 
-## Lint budget (ratchet)
+## Lint: no budget, no baseline
 
-The repo carries a standing biome backlog — the kind that accumulates when the
-lint gate is package-scoped and nobody looks at the whole tree. It is bounded by
-a ratchet rather than cleared in one sweep, because a sweep of that size buries
-every reviewable diff and several findings need reading one at a time.
-
-```bash
-pnpm run lint:budget            # fails when findings rise above the recorded budget
-pnpm run lint:budget -- --update # lowers the budget after you fix some
-```
-
-`scripts/checks/biome-budget.json` holds the counts. `--update` **lowers** the budget
-and refuses to raise it — a ratchet you can loosen with a flag is not a ratchet.
-So new code cannot add findings, and the backlog is paid down opportunistically
-by whoever is already in the file.
+`biome check` covers `packages/`, `apps/`, `tools/`, `scripts/`, `test/` and
+`examples/` with warnings failing, and the backlog is cleared: fix every
+finding. `pnpm run lint:all` runs it and the anti-slop Oxlint pass through a
+per-file cache (see `docs/development/agent-tooling.md`, "Cached linting").
 
 Do not mass-apply `--unsafe` fixes for `lint/style/noNonNullAssertion`. Biome
 rewrites `x!.y` to `x?.y`, which turns a throw into an `undefined` — a silent
-behaviour change. Read each one: two found that way (in DPoP's `htu` check and
-the bindles regex parser) were concealing real invariant gaps, not documenting
-them.
+behaviour change. Narrow the value instead, and throw a descriptive error where
+the invariant can fail.
 
 ## Building before a repo-wide test run
 

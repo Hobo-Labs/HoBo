@@ -208,7 +208,7 @@ export type GhAccountStatusState = typeof GhAccountStatusState.Type;
 const ZERO = NonNegativeCount.make(0);
 
 function clampCount(value: number): NonNegativeCount {
-	return NonNegativeCount.make(value <= 0 ? 0 : value);
+	return NonNegativeCount.make(Math.max(0, value));
 }
 
 export class GhAccountStatusView extends Domain.View(

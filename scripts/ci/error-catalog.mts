@@ -261,9 +261,8 @@ function helpers(file: ts.SourceFile): ReadonlyMap<string, readonly string[]> {
 			const fn = functionInitializer(node.initializer);
 			if (fn !== undefined) found.set(node.name.text, names(fn.parameters));
 		} else if (ts.isClassDeclaration(node) && node.name !== undefined) {
-			const constructor = node.members.find(ts.isConstructorDeclaration);
-			if (constructor !== undefined)
-				found.set(node.name.text, names(constructor.parameters));
+			const ctor = node.members.find(ts.isConstructorDeclaration);
+			if (ctor !== undefined) found.set(node.name.text, names(ctor.parameters));
 		}
 		ts.forEachChild(node, visit);
 	};

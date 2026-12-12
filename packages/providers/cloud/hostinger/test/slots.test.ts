@@ -57,20 +57,22 @@ const NO_ARG_FACTORIES = [
 ] as const;
 
 describe("Hostinger slot factories emit the documented triple", () => {
-	it.each(
-		NO_ARG_FACTORIES,
-	)("%s binds slot/profile/product without arguments", (_name, call, slot, profile, productId) => {
-		const binding = call();
-		expect(binding.slot).toBe(slot);
-		expect(binding.profile).toBe(profile);
-		expect(binding.productId).toBe(productId);
-	});
+	it.each(NO_ARG_FACTORIES)(
+		"%s binds slot/profile/product without arguments",
+		(_name, call, slot, profile, productId) => {
+			const binding = call();
+			expect(binding.slot).toBe(slot);
+			expect(binding.profile).toBe(profile);
+			expect(binding.productId).toBe(productId);
+		},
+	);
 
-	it.each(
-		NO_ARG_FACTORIES,
-	)("%s yields empty properties when called with no options", (_name, call) => {
-		expect(call().properties).toEqual({});
-	});
+	it.each(NO_ARG_FACTORIES)(
+		"%s yields empty properties when called with no options",
+		(_name, call) => {
+			expect(call().properties).toEqual({});
+		},
+	);
 
 	it("reaches the same VPS product through two profiles", () => {
 		expect(vps().productId).toBe(vpsWorker().productId);

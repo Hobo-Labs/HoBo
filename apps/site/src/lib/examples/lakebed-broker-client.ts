@@ -3,8 +3,8 @@ import {
 	currentLocationHref,
 	isJsonObject,
 	isJsonString,
-	parseJsonTree,
 	type JsonValue,
+	parseJsonTree,
 } from "../json-inspect.js";
 
 /**
@@ -101,9 +101,7 @@ export async function provisionLakebedStationViaBroker(input: {
 	try {
 		body = parseJsonTree(text);
 	} catch {
-		throw new Error(
-			`${REMEDIATION} (invalid JSON HTTP ${response.status})`,
-		);
+		throw new Error(`${REMEDIATION} (invalid JSON HTTP ${response.status})`);
 	}
 	if (!response.ok || !isJsonObject(body) || body.ok !== true) {
 		const fail = isJsonObject(body) ? body : {};

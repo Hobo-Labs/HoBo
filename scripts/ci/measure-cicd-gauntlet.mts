@@ -216,8 +216,7 @@ function anonymousOciAvailable(
 						return false;
 					const evidence = manifests.get(child.digest);
 					if (
-						!evidence ||
-						evidence.status !== 200 ||
+						evidence?.status !== 200 ||
 						evidence.anonymous !== true ||
 						!visit(
 							evidence.manifest,
@@ -237,8 +236,7 @@ function anonymousOciAvailable(
 				for (const descriptor of [image.data.config, ...image.data.layers]) {
 					const evidence = blobs.get(descriptor.digest);
 					if (
-						!evidence ||
-						evidence.status !== 200 ||
+						evidence?.status !== 200 ||
 						evidence.anonymous !== true ||
 						evidence.actualDigest !== descriptor.digest ||
 						evidence.actualSize !== descriptor.size
@@ -288,7 +286,7 @@ export function measureGauntlet(input: GauntletInput) {
 	for (const [index, entry] of runs.entries()) {
 		const label = index === 0 ? "CI" : `CD ${index}`;
 		const run = entry.run;
-		if (!run || run.status !== "completed" || run.conclusion !== "success") {
+		if (run?.status !== "completed" || run.conclusion !== "success") {
 			errors.push(`${label} workflow is not completed successfully`);
 		}
 		if (!run || run.head_sha !== ci.run.head_sha)

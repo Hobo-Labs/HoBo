@@ -222,30 +222,29 @@ describe("generated tree safety", () => {
 			).toEqual([]);
 		});
 	});
-	it.each([
-		"before",
-		"after",
-	] as const)("recovers after SIGKILL %s a filesystem swap and releases the writer lock", async (phase) => {
-		await fixture(async (root) => {
-			await mkdir(join(root, "other"));
-			await writeFile(join(root, "other/keep.ts"), "other old\n");
-			const child = spawnSync(
-				process.execPath,
-				[
-					"--import",
-					fileURLToPath(
-						new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
-					),
-					"--import",
-					fileURLToPath(
-						new URL(
-							"../../../../test/setup/install-sqlite-provider.ts",
-							import.meta.url,
+	it.each(["before", "after"] as const)(
+		"recovers after SIGKILL %s a filesystem swap and releases the writer lock",
+		async (phase) => {
+			await fixture(async (root) => {
+				await mkdir(join(root, "other"));
+				await writeFile(join(root, "other/keep.ts"), "other old\n");
+				const child = spawnSync(
+					process.execPath,
+					[
+						"--import",
+						fileURLToPath(
+							new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
 						),
-					),
-					"--input-type=module",
-					"-e",
-					`
+						"--import",
+						fileURLToPath(
+							new URL(
+								"../../../../test/setup/install-sqlite-provider.ts",
+								import.meta.url,
+							),
+						),
+						"--input-type=module",
+						"-e",
+						`
 import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { writeGeneratedTree } from ${JSON.stringify(new URL("../src/codegen/tree.ts", import.meta.url).href)};
@@ -260,43 +259,46 @@ await writeGeneratedTree(root, [
   if (${JSON.stringify(phase)} === "after" && to === join(root,"brand-new")) process.kill(process.pid,"SIGKILL");
 }});
 `,
-				],
-				{ encoding: "utf8", timeout: 15_000 },
-			);
-			expect(child.error).toBeUndefined();
-			expect(child.signal, child.stderr).toBe("SIGKILL");
-			const originals = [
-				artifact("generated/keep.ts", "old output"),
-				artifact("other/keep.ts", "other old"),
-			];
-			await expect(
-				runCodegen(
-					{ projectRoot: root, check: true },
-					{
-						engine: {
-							layout: {
-								...defaultCodegenLayout(),
-								generatedRoots: ["generated", "brand-new", "other"],
-							},
-							async generate() {
-								expect(
-									await readFile(join(root, "generated/keep.ts"), "utf8"),
-								).toBe("old output\n");
-								return originals;
+					],
+					{ encoding: "utf8", timeout: 15_000 },
+				);
+				expect(child.error).toBeUndefined();
+				expect(child.signal, child.stderr).toBe("SIGKILL");
+				const originals = [
+					artifact("generated/keep.ts", "old output"),
+					artifact("other/keep.ts", "other old"),
+				];
+				await expect(
+					runCodegen(
+						{ projectRoot: root, check: true },
+						{
+							engine: {
+								layout: {
+									...defaultCodegenLayout(),
+									generatedRoots: ["generated", "brand-new", "other"],
+								},
+								async generate() {
+									expect(
+										await readFile(join(root, "generated/keep.ts"), "utf8"),
+									).toBe("old output\n");
+									return originals;
+								},
 							},
 						},
-					},
-				),
-			).resolves.toMatchObject({ mode: "check" });
-			expect(await projectEntries(root)).toEqual(["generated", "other"]);
-			await writeGeneratedTree(
-				root,
-				[artifact("generated/restarted.ts")],
-				["generated"],
-			);
-			expect(await readdir(join(root, "generated"))).toEqual(["restarted.ts"]);
-		});
-	});
+					),
+				).resolves.toMatchObject({ mode: "check" });
+				expect(await projectEntries(root)).toEqual(["generated", "other"]);
+				await writeGeneratedTree(
+					root,
+					[artifact("generated/restarted.ts")],
+					["generated"],
+				);
+				expect(await readdir(join(root, "generated"))).toEqual([
+					"restarted.ts",
+				]);
+			});
+		},
+	);
 	it("rewrites exact owned files while preserving neighboring authored and generated files", async () => {
 		await fixture(async (root) => {
 			await writeFile(join(root, "generated/index.ts"), "old seed\n");
@@ -511,25 +513,32 @@ await writeGeneratedTree(root, [
 		".hobo-codegen-stage",
 		".hobo-codegen-stage/result.ts",
 		".HOBO-CODEGEN.LOCK",
-	])("reserves top-level codegen control path %s for every ownership mode", async (path) => {
-		await fixture(async (root) => {
-			await expect(writeGeneratedTree(root, [], [path])).rejects.toMatchObject({
-				code: "HOBO_CODEGEN_UNSAFE_PATH",
+	])(
+		"reserves top-level codegen control path %s for every ownership mode",
+		async (path) => {
+			await fixture(async (root) => {
+				await expect(
+					writeGeneratedTree(root, [], [path]),
+				).rejects.toMatchObject({
+					code: "HOBO_CODEGEN_UNSAFE_PATH",
+				});
+				await expect(
+					writeGeneratedTree(root, [artifact(path)], [], {
+						ownedFiles: [path],
+					}),
+				).rejects.toMatchObject({ code: "HOBO_CODEGEN_UNSAFE_PATH" });
+				await expect(
+					compareGeneratedTree(root, [artifact(path)], [], {
+						ownedFiles: [path],
+					}),
+				).rejects.toMatchObject({ code: "HOBO_CODEGEN_UNSAFE_PATH" });
+				expect(await readFile(join(root, "generated/keep.ts"), "utf8")).toBe(
+					"old output\n",
+				);
+				expect(await readdir(root)).toEqual(["generated"]);
 			});
-			await expect(
-				writeGeneratedTree(root, [artifact(path)], [], { ownedFiles: [path] }),
-			).rejects.toMatchObject({ code: "HOBO_CODEGEN_UNSAFE_PATH" });
-			await expect(
-				compareGeneratedTree(root, [artifact(path)], [], {
-					ownedFiles: [path],
-				}),
-			).rejects.toMatchObject({ code: "HOBO_CODEGEN_UNSAFE_PATH" });
-			expect(await readFile(join(root, "generated/keep.ts"), "utf8")).toBe(
-				"old output\n",
-			);
-			expect(await readdir(root)).toEqual(["generated"]);
-		});
-	});
+		},
+	);
 	it("allows similar names below an ordinary owned root", async () => {
 		await fixture(async (root) => {
 			const artifacts = [

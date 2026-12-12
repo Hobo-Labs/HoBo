@@ -139,23 +139,26 @@ describe("chaos: the resolver plane under fault", () => {
 		["server-error"],
 		["rate-limited"],
 		["malformed-body"],
-	] as const)("a %s during create never reports success, and the retry still converges", async (fault) => {
-		const r2 = resolver();
-		expect(r2).toBeDefined();
-		if (r2 === undefined) return;
+	] as const)(
+		"a %s during create never reports success, and the retry still converges",
+		async (fault) => {
+			const r2 = resolver();
+			expect(r2).toBeDefined();
+			if (r2 === undefined) return;
 
-		// Call 0 is the existence GET; call 1 is the create POST.
-		const chaos = chaosTransport(real.transport, [{ at: 1, fault }]);
-		await expect(r2.reconcile(request(), chaos.transport)).rejects.toThrow(
-			REFUSAL[fault],
-		);
-		expect(chaos.fired).toHaveLength(1);
+			// Call 0 is the existence GET; call 1 is the create POST.
+			const chaos = chaosTransport(real.transport, [{ at: 1, fault }]);
+			await expect(r2.reconcile(request(), chaos.transport)).rejects.toThrow(
+				REFUSAL[fault],
+			);
+			expect(chaos.fired).toHaveLength(1);
 
-		// The retry runs against a clean transport, as a real re-run would.
-		const retry = await r2.reconcile(request(), real.transport);
-		expect(real.buckets.size).toBe(1);
-		expect(retry.physicalId).toBe("assets");
-	});
+			// The retry runs against a clean transport, as a real re-run would.
+			const retry = await r2.reconcile(request(), real.transport);
+			expect(real.buckets.size).toBe(1);
+			expect(retry.physicalId).toBe("assets");
+		},
+	);
 
 	it("a fault AFTER the provider applied the write does not duplicate on retry", async () => {
 		// This is the case cooperative tests cannot reach: the POST succeeded

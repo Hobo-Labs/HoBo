@@ -208,9 +208,12 @@ describe("policy JSON boundary", () => {
 		'{"limitMicros":1,"limitMicros":100}',
 		'{"budgetPolicy":{"limitMicros":1,"limit\\u004dicros":100}}',
 		'{"providers":[{"enabled":false,"enabled":true}]}',
-	])("rejects duplicate and escaped control keys before protobuf normalization", (text) => {
-		expect(() => parseBudgetPolicyDocumentJson(text)).toThrow("duplicate");
-	});
+	])(
+		"rejects duplicate and escaped control keys before protobuf normalization",
+		(text) => {
+			expect(() => parseBudgetPolicyDocumentJson(text)).toThrow("duplicate");
+		},
+	);
 	it("accepts escaped strings, arrays and equivalent JSON object key spellings", () => {
 		const value = { 'quoted"key': ["\\", { line: "\n" }, 1, true, null] };
 		expect(parseBudgetPolicyDocumentJson(JSON.stringify(value))).toEqual(value);
@@ -255,19 +258,17 @@ describe("pure financial feasibility and required domain metrics", () => {
 			).ok,
 		).toBe(false);
 	});
-	it.each([
-		"tenantId",
-		"budgetId",
-		"periodId",
-		"policyRevision",
-	] as const)("refuses foreign %s", (field) => {
-		expect(
-			evaluateBudgetPolicy(
-				parseBudgetPolicy(authored()),
-				context({ [field]: "foreign" }),
-			).code,
-		).toBe("budget.policy.scope");
-	});
+	it.each(["tenantId", "budgetId", "periodId", "policyRevision"] as const)(
+		"refuses foreign %s",
+		(field) => {
+			expect(
+				evaluateBudgetPolicy(
+					parseBudgetPolicy(authored()),
+					context({ [field]: "foreign" }),
+				).code,
+			).toBe("budget.policy.scope");
+		},
+	);
 	it("does not confuse pure planning with native financial admission", () => {
 		const strict = parseBudgetPolicy({ ...authored(), enforcement: "strict" });
 		expect(

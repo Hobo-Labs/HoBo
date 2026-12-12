@@ -67,7 +67,7 @@
 		"build:verify-generated": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts --check && node --import ../../scripts/lib/ts-loader.mts scripts/generate-proxy-bundle.mts --check && node --import ../../scripts/lib/ts-loader.mts scripts/generate-offers.mts --check",
 		"ci:local": "node dist/turbo-ci-cli.js",
 		"typecheck": "tsc --noEmit -p tsconfig.check.json",
-		"lint": "biome check .",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "pnpm run build:verify-generated && vitest run",
 		"deploy:alchemy": "alchemy deploy --stage preview",
 		"deploy:alchemy:production": "alchemy deploy --stage production"

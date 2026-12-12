@@ -283,21 +283,18 @@ describe("validateRenderedPattern", () => {
 		expect(report.issues.join()).toContain("missing Bindle authoring surface");
 	});
 
-	it.each([
-		"bindle(",
-		"b.api",
-		"b.web",
-		"b.kv",
-		"b.queue",
-	])("accepts %s as the authoring surface", (surface) => {
-		const report = validateRenderedPattern({
-			pattern: pattern(),
-			rendered: receipt({
-				files: [file("src/app.ts", `export const a = ${surface}x);`)],
-			}),
-		});
-		expect(report.issues.join()).not.toContain("missing Bindle");
-	});
+	it.each(["bindle(", "b.api", "b.web", "b.kv", "b.queue"])(
+		"accepts %s as the authoring surface",
+		(surface) => {
+			const report = validateRenderedPattern({
+				pattern: pattern(),
+				rendered: receipt({
+					files: [file("src/app.ts", `export const a = ${surface}x);`)],
+				}),
+			});
+			expect(report.issues.join()).not.toContain("missing Bindle");
+		},
+	);
 
 	it("exempts a guidance pattern from the authoring-surface rule", () => {
 		// Guidance documents describe; they do not declare.

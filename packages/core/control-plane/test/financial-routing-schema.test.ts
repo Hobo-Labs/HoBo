@@ -127,52 +127,52 @@ it("requires the disclosure on a match decision", () => {
 	}
 });
 
-it.each([
-	undefined,
-	"product/v1",
-])("serializes a protobuf match event with product %s", (productId) => {
-	const wire = create(MatchDecidedSchema, {
-		deploymentId: "deployment",
-		resource: "app",
-		winner: "provider.compute",
-		providerId: "provider",
-		port: "compute",
-		specificity: 1,
-		ranking: [
-			{
-				definitionId: "definition",
-				providerId: "provider",
-				specificity: 1,
-				priority: 0,
-			},
-		],
-		rejectedCandidates: [],
-		tie: false,
-		catalogContentHash: "sha256:catalog",
-		objective: "min-cost",
-		rationale: "catalog ordering",
-		financialRouting: catalog,
-		productId,
-	});
-	const event = matchDecided(wire);
-	if (productId === undefined)
-		expect(event.data).not.toHaveProperty("productId");
-	else expect(event.data).toHaveProperty("productId", productId);
-	const dir = mkdtempSync(join(tmpdir(), "hobo-match-wire-"));
-	try {
-		const path = join(dir, "record.json");
-		writeFileSync(path, JSON.stringify(event.data));
-		const result = spawnSync(
-			cue,
-			["vet", "-c", "-d", "#MatchDecided", schema, path],
-			{ encoding: "utf8" },
-		);
-		if (result.error) throw result.error;
-		expect(result.status, result.stderr).toBe(0);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
-});
+it.each([undefined, "product/v1"])(
+	"serializes a protobuf match event with product %s",
+	(productId) => {
+		const wire = create(MatchDecidedSchema, {
+			deploymentId: "deployment",
+			resource: "app",
+			winner: "provider.compute",
+			providerId: "provider",
+			port: "compute",
+			specificity: 1,
+			ranking: [
+				{
+					definitionId: "definition",
+					providerId: "provider",
+					specificity: 1,
+					priority: 0,
+				},
+			],
+			rejectedCandidates: [],
+			tie: false,
+			catalogContentHash: "sha256:catalog",
+			objective: "min-cost",
+			rationale: "catalog ordering",
+			financialRouting: catalog,
+			productId,
+		});
+		const event = matchDecided(wire);
+		if (productId === undefined)
+			expect(event.data).not.toHaveProperty("productId");
+		else expect(event.data).toHaveProperty("productId", productId);
+		const dir = mkdtempSync(join(tmpdir(), "hobo-match-wire-"));
+		try {
+			const path = join(dir, "record.json");
+			writeFileSync(path, JSON.stringify(event.data));
+			const result = spawnSync(
+				cue,
+				["vet", "-c", "-d", "#MatchDecided", schema, path],
+				{ encoding: "utf8" },
+			);
+			if (result.error) throw result.error;
+			expect(result.status, result.stderr).toBe(0);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	},
+);
 
 it("rejects an explicitly empty product ID at the event boundary", () => {
 	const wire = create(MatchDecidedSchema, {

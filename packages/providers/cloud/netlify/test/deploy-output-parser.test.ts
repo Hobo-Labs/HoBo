@@ -16,36 +16,33 @@ describe("observed Netlify anonymous identity", () => {
 			claimUrl: base.claim_url,
 		});
 	});
-	it.each([
-		"site_url",
-		"url",
-		"deploy_url",
-		"deployUrl",
-		"ssl_url",
-	])("accepts the reported %s URL", (key) => {
-		const { site_url, ...rest } = base;
-		expect(parse(JSON.stringify({ ...rest, [key]: site_url })).stationUrl).toBe(
-			site_url,
-		);
-	});
-	it.each([
-		"deploy_id",
-		"deployId",
-	])("accepts the reported %s identity", (key) => {
-		const { deploy_id, ...rest } = base;
-		expect(parse(JSON.stringify({ ...rest, [key]: deploy_id })).deployId).toBe(
-			deploy_id,
-		);
-	});
-	it.each([
-		"site_id",
-		"id",
-	])("never substitutes %s for a deployment identity", (key) => {
-		const { deploy_id, ...rest } = base;
-		expect(() => parse(JSON.stringify({ ...rest, [key]: deploy_id }))).toThrow(
-			/identity/,
-		);
-	});
+	it.each(["site_url", "url", "deploy_url", "deployUrl", "ssl_url"])(
+		"accepts the reported %s URL",
+		(key) => {
+			const { site_url, ...rest } = base;
+			expect(
+				parse(JSON.stringify({ ...rest, [key]: site_url })).stationUrl,
+			).toBe(site_url);
+		},
+	);
+	it.each(["deploy_id", "deployId"])(
+		"accepts the reported %s identity",
+		(key) => {
+			const { deploy_id, ...rest } = base;
+			expect(
+				parse(JSON.stringify({ ...rest, [key]: deploy_id })).deployId,
+			).toBe(deploy_id);
+		},
+	);
+	it.each(["site_id", "id"])(
+		"never substitutes %s for a deployment identity",
+		(key) => {
+			const { deploy_id, ...rest } = base;
+			expect(() =>
+				parse(JSON.stringify({ ...rest, [key]: deploy_id })),
+			).toThrow(/identity/);
+		},
+	);
 	it("refuses a hostname-only success without native deployment and claim identity", () => {
 		expect(() => parse("Website URL: https://owned.netlify.app\nDone")).toThrow(
 			/claim/,

@@ -92,11 +92,12 @@ async function checkRefusal(kind: Kind, value: string) {
 }
 
 describe("Camp constraint admission", () => {
-	it.each(
-		kinds,
-	)("refuses unverified %s before quote or authorization", async (kind) => {
-		await checkRefusal(kind, "special");
-	});
+	it.each(kinds)(
+		"refuses unverified %s before quote or authorization",
+		async (kind) => {
+			await checkRefusal(kind, "special");
+		},
+	);
 
 	it("retains placement when no unsupported Camp requirements are present", async () => {
 		const result = await resolveBindleDeployment(request(), {
@@ -107,12 +108,10 @@ describe("Camp constraint admission", () => {
 		expect(result.outcome).toBe("resolved");
 	});
 
-	it.each([
-		"__proto__",
-		"constructor",
-		"toString",
-	])("refuses the special Camp label key %s", async (key) =>
-		checkRefusal("labels", key));
+	it.each(["__proto__", "constructor", "toString"])(
+		"refuses the special Camp label key %s",
+		async (key) => checkRefusal("labels", key),
+	);
 
 	it("refuses generated hard Camp constraints", async () => {
 		await fc.assert(

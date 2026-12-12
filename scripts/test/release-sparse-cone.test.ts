@@ -33,7 +33,7 @@ function parseWorkflowEnvMultiline(
 	}
 	return match[1]
 		.split("\n")
-		.map((line) => line.replace(/^    /, "").trimEnd())
+		.map((line) => line.replace(/^ {4}/, "").trimEnd())
 		.filter((line) => line.length > 0);
 }
 
@@ -97,7 +97,7 @@ function parseReleaseJobBlock(workflowText: string, jobId: string): string {
 	}
 	const start = match.index;
 	const rest = workflowText.slice(start + 1);
-	const nextJob = rest.search(/^  [a-z][a-z0-9-]+:/m);
+	const nextJob = rest.search(/^ {2}[a-z][a-z0-9-]+:/m);
 	return nextJob === -1
 		? workflowText.slice(start)
 		: workflowText.slice(start, start + 1 + nextJob);

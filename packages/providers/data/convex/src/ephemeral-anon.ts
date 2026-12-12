@@ -196,7 +196,8 @@ export function formatAnonConvexBackendUnavailableMessage(): string {
 		`${lines.join("\n")}\n` +
 		"Use HOBO_CONVEX_SWAGHAUS_MOCK=1 for Examples mock, " +
 		"HOBO_CONVEX_OCI_HOST=cloudflare (often 403), " +
-		"or HOBO_CONVEX_ALLOW_CLOUD=1 (Convex Cloud deploy key — not anon).\n" +
+		"or HOBO_CONVEX_ALLOW_CLOUD=1 with the owner store entry " +
+		"owner://CONVEX_DEPLOY_KEY (Convex Cloud deploy key — not anon).\n" +
 		"Supported hosting forms (none of them anonymous-and-durable):\n" +
 		`${alternatives.join("\n")}`
 	);

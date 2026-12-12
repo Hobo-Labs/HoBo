@@ -24,6 +24,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { CollectionContext } from "@hobo/bindles";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	BINDLE_SOURCE_CANDIDATES,
@@ -35,7 +36,8 @@ import {
 } from "../src/cloud/loader.js";
 import { BindleImportError } from "../src/shell/errors.js";
 
-type BoundHandle = { readonly handle: string };
+type ServiceOptions = NonNullable<Parameters<CollectionContext["service"]>[1]>;
+type ServiceBind = NonNullable<ServiceOptions["bind"]>;
 
 const dirs: string[] = [];
 
@@ -311,13 +313,10 @@ describe("targetFromBindleDefinition", () => {
 	});
 
 	it("binds a component to the backing resources it depends on", () => {
-		const binds: Array<Record<string, BoundHandle>> = [];
+		const binds: ServiceBind[] = [];
 		targetFromBindleDefinition(DEFINITION).define({
 			data: (name: string) => ({ handle: name }) as never,
-			service: (
-				_name: string,
-				options: { bind?: Record<string, BoundHandle> },
-			) => {
+			service: (_name: string, options: ServiceOptions) => {
 				binds.push(options.bind ?? {});
 				return {} as never;
 			},
@@ -329,17 +328,14 @@ describe("targetFromBindleDefinition", () => {
 		// `Object.keys(bind).length > 0 ? { bind } : {}`. An empty bind map is
 		// not the same as no bind map to the collector, and passing one would
 		// declare a component that binds to nothing rather than one that binds.
-		const options: Array<{ bind?: Record<string, BoundHandle> }> = [];
+		const options: ServiceOptions[] = [];
 		targetFromBindleDefinition({
 			name: "shop",
 			resources: { api: { kind: "api", annotations: [] } },
 			edges: [],
 		} as never).define({
 			data: () => ({}) as never,
-			service: (
-				_name: string,
-				opts: { bind?: Record<string, BoundHandle> },
-			) => {
+			service: (_name: string, opts: ServiceOptions) => {
 				options.push(opts);
 				return {} as never;
 			},
@@ -351,7 +347,7 @@ describe("targetFromBindleDefinition", () => {
 		// The deliberate exclusion. `web dependsOn api` is an app-level ordering
 		// fact, not a manifest bind — treating it as one would ask the wiring
 		// layer to provision a data resource named `api`.
-		const binds: Array<Record<string, BoundHandle>> = [];
+		const binds: ServiceBind[] = [];
 		targetFromBindleDefinition({
 			name: "shop",
 			resources: {
@@ -361,10 +357,7 @@ describe("targetFromBindleDefinition", () => {
 			edges: [{ from: "web", to: "api" }],
 		} as never).define({
 			data: () => ({}) as never,
-			service: (
-				_name: string,
-				opts: { bind?: Record<string, BoundHandle> },
-			) => {
+			service: (_name: string, opts: ServiceOptions) => {
 				binds.push(opts.bind ?? {});
 				return {} as never;
 			},
@@ -375,17 +368,14 @@ describe("targetFromBindleDefinition", () => {
 	it("ignores an edge pointing at a resource that does not exist", () => {
 		// `if (handle)`. A dangling edge would otherwise bind `undefined` into
 		// the map under a real-looking alias.
-		const binds: Array<Record<string, BoundHandle>> = [];
+		const binds: ServiceBind[] = [];
 		targetFromBindleDefinition({
 			name: "shop",
 			resources: { api: { kind: "api", annotations: [] } },
 			edges: [{ from: "api", to: "ghost" }],
 		} as never).define({
 			data: () => ({}) as never,
-			service: (
-				_name: string,
-				opts: { bind?: Record<string, BoundHandle> },
-			) => {
+			service: (_name: string, opts: ServiceOptions) => {
 				binds.push(opts.bind ?? {});
 				return {} as never;
 			},
@@ -405,7 +395,7 @@ describe("targetFromBindleDefinition", () => {
 			edges: [{ from: "api", to: "db" }],
 		} as never).define({
 			data: (name: string) => ({ handle: name }) as never,
-			service: (name: string, opts: { bind?: Record<string, BoundHandle> }) => {
+			service: (name: string, opts: ServiceOptions) => {
 				binds[name] = Object.keys(opts.bind ?? {});
 				return {} as never;
 			},

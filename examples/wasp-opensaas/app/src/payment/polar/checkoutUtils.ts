@@ -1,5 +1,5 @@
-import { Checkout } from "@polar-sh/sdk/models/components/checkout.js";
-import { Customer } from "@polar-sh/sdk/models/components/customer.js";
+import type { Checkout } from "@polar-sh/sdk/models/components/checkout.js";
+import type { Customer } from "@polar-sh/sdk/models/components/customer.js";
 import { CHECKOUT_SUCCESS_URL } from "../paths";
 import { polarClient } from "./polarClient";
 

@@ -23,31 +23,30 @@ describe("bounded operation boundary", () => {
 		{ mode: "already-latched", throws: true, notifications: 0 },
 		{ mode: "signal-latched", throws: false, notifications: 1 },
 		{ mode: "signal-latched", throws: true, notifications: 1 },
-	] as const)("settles an $mode deadline exactly once when error construction throws=$throws", async ({
-		mode,
-		throws,
-		notifications,
-	}) => {
-		const limit: BoundedDeadline = deadline();
-		if (mode === "already-latched") limit.expired = true;
-		const failure = new Error("deadline result");
-		const onTimeout = vi.fn();
-		const start = vi.fn(() => Promise.resolve(42));
-		const error = vi.fn(() => {
-			if (throws) throw failure;
-			return failure;
-		});
-		const expired = () => {
-			if (mode === "signal-latched") limit.signalTimeout?.();
-			return limit.expired;
-		};
-		await expect(
-			boundedOperation(limit, start, onTimeout, expired, error),
-		).rejects.toBe(failure);
-		expect(start).not.toHaveBeenCalled();
-		expect(onTimeout).toHaveBeenCalledTimes(notifications);
-		expect(error).toHaveBeenCalledOnce();
-	});
+	] as const)(
+		"settles an $mode deadline exactly once when error construction throws=$throws",
+		async ({ mode, throws, notifications }) => {
+			const limit: BoundedDeadline = deadline();
+			if (mode === "already-latched") limit.expired = true;
+			const failure = new Error("deadline result");
+			const onTimeout = vi.fn();
+			const start = vi.fn(() => Promise.resolve(42));
+			const error = vi.fn(() => {
+				if (throws) throw failure;
+				return failure;
+			});
+			const expired = () => {
+				if (mode === "signal-latched") limit.signalTimeout?.();
+				return limit.expired;
+			};
+			await expect(
+				boundedOperation(limit, start, onTimeout, expired, error),
+			).rejects.toBe(failure);
+			expect(start).not.toHaveBeenCalled();
+			expect(onTimeout).toHaveBeenCalledTimes(notifications);
+			expect(error).toHaveBeenCalledOnce();
+		},
+	);
 	it("restores an existing work promise constructor immediately after observing it", async () => {
 		let finish: (value: number) => void = () => {};
 		const work = new Promise<number>((resolve) => {

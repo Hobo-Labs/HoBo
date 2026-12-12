@@ -56,7 +56,7 @@ export function readPackets(bytes: Uint8Array): readonly Packet[] {
 				kind: "data",
 				bytes: bytes.subarray(offset + 4, offset + length),
 			});
-		offset += length < 4 ? 4 : length;
+		offset += Math.max(4, length);
 	}
 	return packets;
 }

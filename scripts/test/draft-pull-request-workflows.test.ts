@@ -15,8 +15,8 @@ import {
 	draftGateEntryJobs,
 	gateRelayIf,
 	gateRelayRunsOn,
-	LINUX_RELAY_INPUTS,
 	jobLevelIfHasRequiredDraftGate,
+	LINUX_RELAY_INPUTS,
 	type LintActionsResult,
 	lintActionsRepository,
 	normalizeDraftIfExpression,
@@ -93,7 +93,7 @@ function jobIdsFromText(text: string): string[] {
 	assert.notEqual(jobsIndex, -1);
 	return lines
 		.slice(jobsIndex + 1)
-		.filter((line) => /^  [A-Za-z0-9_-]+:$/.test(line))
+		.filter((line) => /^ {2}[A-Za-z0-9_-]+:$/.test(line))
 		.map((line) => line.slice(2, -1));
 }
 
@@ -130,7 +130,7 @@ function jobBlockFromText(text: string, jobId: string): string[] {
 	);
 	assert.notEqual(start, -1);
 	const nextJob = lines.findIndex(
-		(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/.test(line),
+		(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 	);
 	return lines.slice(start, nextJob === -1 ? lines.length : nextJob);
 }

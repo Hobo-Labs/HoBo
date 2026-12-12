@@ -50,16 +50,16 @@ describe("scheduler provider outcomes", () => {
 		});
 		expect(scheduler.advance(10_000)).toEqual([]);
 	});
-	it.each([
-		{ jitterMs: 50 },
-		{ jitter_ms: 50 },
-	])("reports unsupported jitter", async (jitter) => {
-		const { port, scheduler } = fixture();
-		expect(
-			await port.every({ scheduleId: "a", everyMs: 1000, ...jitter }),
-		).toEqual({ tag: "denied", val: "unsupported" });
-		expect(scheduler.advance(10_000)).toEqual([]);
-	});
+	it.each([{ jitterMs: 50 }, { jitter_ms: 50 }])(
+		"reports unsupported jitter",
+		async (jitter) => {
+			const { port, scheduler } = fixture();
+			expect(
+				await port.every({ scheduleId: "a", everyMs: 1000, ...jitter }),
+			).toEqual({ tag: "denied", val: "unsupported" });
+			expect(scheduler.advance(10_000)).toEqual([]);
+		},
+	);
 	it("reports conflicting reuse without changing the original schedule", async () => {
 		const { port, scheduler } = fixture();
 		expect(await port.every({ scheduleId: "a", everyMs: 1000 })).toMatchObject({

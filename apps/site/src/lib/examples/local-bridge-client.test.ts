@@ -32,7 +32,9 @@ describe("local bridge client", () => {
 		vi.stubGlobal("fetch", fetchMock);
 		const health = await probeLocalBridge("http://127.0.0.1:9");
 		expect(health.ok).toBe(false);
-		expect(health.remediation).toMatch(/static site alone|Stations do not need/i);
+		expect(health.remediation).toMatch(
+			/static site alone|Stations do not need/i,
+		);
 		expect(health.remediation).not.toMatch(/Docker required/i);
 		vi.unstubAllGlobals();
 	});

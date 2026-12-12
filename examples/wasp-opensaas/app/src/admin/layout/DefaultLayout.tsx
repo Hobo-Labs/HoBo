@@ -1,5 +1,5 @@
-import { ReactNode, useState } from "react";
-import { type AuthUser } from "wasp/auth";
+import { type ReactNode, useState } from "react";
+import type { AuthUser } from "wasp/auth";
 import { Link, routes } from "wasp/client/router";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";

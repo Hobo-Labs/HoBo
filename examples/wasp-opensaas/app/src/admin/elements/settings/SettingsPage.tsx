@@ -1,5 +1,5 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { type AuthUser } from "wasp/auth";
+import { type ChangeEvent, type FormEvent, useRef, useState } from "react";
+import type { AuthUser } from "wasp/auth";
 import { useAuth } from "wasp/client/auth";
 import { saveAdminProfile } from "wasp/client/operations";
 import * as z from "zod";
@@ -208,7 +208,10 @@ export function SettingsPage({ user }: { user: AuthUser }) {
                   variant="outline"
                   disabled={saving || readingPhoto}
                   onClick={() => {
-                    invalidatePhotoRead(photoReadControl.current, photoCallbacks);
+                    invalidatePhotoRead(
+                      photoReadControl.current,
+                      photoCallbacks,
+                    );
                     clearPhotoFileInput(photoInputRef.current);
                     setDraft((current) => ({ ...current, profilePhoto: null }));
                   }}

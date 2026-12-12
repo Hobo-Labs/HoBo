@@ -33,7 +33,7 @@ export const list = query({
           cartItem,
           item,
         };
-      })
+      }),
     );
     return cartItems;
   },
@@ -49,7 +49,9 @@ export const add = mutation({
       throw new Error("cart.add called without user auth");
     }
     const userToken = identity.tokenIdentifier;
-    console.log(`${identity.name ?? identity.subject} adding item ${itemId} to cart`);
+    console.log(
+      `${identity.name ?? identity.subject} adding item ${itemId} to cart`,
+    );
 
     // Check the item exists and has sufficient stock.
     const item = await db.get(itemId);
@@ -64,7 +66,7 @@ export const add = mutation({
     const cartItem = await db
       .query("carts")
       .withIndex("user_item", (q) =>
-        q.eq("userToken", userToken).eq("itemId", itemId)
+        q.eq("userToken", userToken).eq("itemId", itemId),
       )
       .first();
     if (cartItem === null) {
@@ -92,16 +94,18 @@ export const remove = mutation({
       throw new Error("removeCart called without user auth");
     }
     const userToken = identity.tokenIdentifier;
-    console.log(`${identity.name ?? identity.subject} removing cartItem ${cartItemId} from cart`);
+    console.log(
+      `${identity.name ?? identity.subject} removing cartItem ${cartItemId} from cart`,
+    );
 
     // Check the cart item exists and belongs to the user.
     const cartItem = await db.get(cartItemId);
     if (cartItem === null) {
       throw new Error(`No cart item with id ${cartItemId}`);
     }
-    if (cartItem.userToken != userToken) {
+    if (cartItem.userToken !== userToken) {
       throw new Error(
-        `Cart item ${cartItemId} has user ${cartItem.userToken} instead of ${userToken}`
+        `Cart item ${cartItemId} has user ${cartItem.userToken} instead of ${userToken}`,
       );
     }
     const item = await db.get(cartItem.itemId);

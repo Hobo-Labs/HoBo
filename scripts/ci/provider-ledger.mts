@@ -294,8 +294,7 @@ export async function scanProviderLedger(input: {
 		}
 	};
 	const reopened = new Set(start.openRunIds);
-	let reconciled = false;
-	reconcile: {
+	const reconcile = async (): Promise<boolean> => {
 		for (const [index, id] of start.openRunIds.entries()) {
 			const done = await attempt(async () => {
 				const run = asObject(
@@ -305,7 +304,7 @@ export async function scanProviderLedger(input: {
 			});
 			if (!done.ok) {
 				for (const rest of start.openRunIds.slice(index)) openRunIds.push(rest);
-				break reconcile;
+				return false;
 			}
 			reads += 1;
 		}
@@ -315,7 +314,7 @@ export async function scanProviderLedger(input: {
 					`/repos/${input.repository}/actions/runs?status=${status}&per_page=100`,
 				),
 			);
-			if (!listed.ok) break reconcile;
+			if (!listed.ok) return false;
 			for (const entry of list(asObject(listed.value)?.workflow_runs)) {
 				const run = asObject(entry);
 				const id = whole(run?.id);
@@ -331,14 +330,15 @@ export async function scanProviderLedger(input: {
 				reopened.add(id);
 				if (!(await attempt(() => settle({ id, completed: false }))).ok) {
 					openRunIds.push(id);
-					break reconcile;
+					return false;
 				}
 				reads += 1;
 			}
 		}
-		reconciled = true;
-	}
-	scan: for (
+		return true;
+	};
+	const reconciled = await reconcile();
+	scanWindows: for (
 		let fromMs = start.cursorCreatedAtMs - (start.cursorCreatedAtMs % 1000);
 		fromMs <= input.nowMs && complete;
 		fromMs += SCAN_WINDOW_MS
@@ -372,7 +372,7 @@ export async function scanProviderLedger(input: {
 			if (next >= fresh.length) break;
 			if (reads >= budget || outOfTime()) {
 				complete = false;
-				break scan;
+				break scanWindows;
 			}
 			const batch: ListedRun[] = [];
 			let toRead = 0;
@@ -394,7 +394,7 @@ export async function scanProviderLedger(input: {
 			for (const [index, run] of batch.entries()) {
 				const result = results[index];
 				if (result !== undefined) {
-					if (!result.ok) break scan;
+					if (!result.ok) break scanWindows;
 					apply(run, result.value);
 					reads += 1;
 				}

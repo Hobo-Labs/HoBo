@@ -208,13 +208,16 @@ describe("Lambda container-image hosting resolver", () => {
 	it.each([
 		["Code", { Code: "malformed" }],
 		["Concurrency", { Concurrency: "malformed" }],
-	])("refuses a malformed native %s object without writing", async (_field, changes) => {
-		const fake = api({ initial: record(changes) });
-		await expect(
-			resolver().reconcile(request(), fake.transport),
-		).rejects.toThrow(/not an object/);
-		expect(fake.calls.map((call) => call.method)).toEqual(["GET"]);
-	});
+	])(
+		"refuses a malformed native %s object without writing",
+		async (_field, changes) => {
+			const fake = api({ initial: record(changes) });
+			await expect(
+				resolver().reconcile(request(), fake.transport),
+			).rejects.toThrow(/not an object/);
+			expect(fake.calls.map((call) => call.method)).toEqual(["GET"]);
+		},
+	);
 	it("rejects a foreign account or ownership before adopting or retiring", async () => {
 		const fake = api({
 			initial: record({ Tags: { "hobo:owner": "another-owner" } }),

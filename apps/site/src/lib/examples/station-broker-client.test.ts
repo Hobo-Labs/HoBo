@@ -39,7 +39,9 @@ describe("station-broker-client", () => {
 		expect(
 			isWorkersDevStationUrl("https://hobo-env-station-x.preview.workers.dev"),
 		).toBe(true);
-		expect(isWorkersDevStationUrl("blob:http://127.0.0.1:4321/abc")).toBe(false);
+		expect(isWorkersDevStationUrl("blob:http://127.0.0.1:4321/abc")).toBe(
+			false,
+		);
 	});
 
 	it("provisions via broker POST /station", async () => {

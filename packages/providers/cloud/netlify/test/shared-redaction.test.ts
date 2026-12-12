@@ -103,9 +103,12 @@ describe("against the redactor it replaced", () => {
 	it.each([
 		["Bearer abcd\u0007SECRCTL3 ok", "SECRCTL3"],
 		["token=abcd\u0000SECRCTL2tail", "SECRCTL2"],
-	])("reads a credential on through a control character: %j", (text, marker) => {
-		expect(redactProviderText(text, LONG)).not.toContain(marker);
-	});
+	])(
+		"reads a credential on through a control character: %j",
+		(text, marker) => {
+			expect(redactProviderText(text, LONG)).not.toContain(marker);
+		},
+	);
 });
 
 // The receipt scanner against the one it replaced (vendored under
@@ -117,14 +120,17 @@ describe("scanForCredentialMaterial against the scanner it replaced", () => {
 		["claim and drop urls", URL_PIECES],
 		["jwts", JWT_PIECES],
 		["private keys", PEM_PIECES],
-	] as const)("on 20k texts, flags every text the old scanner flagged, on %s", (_case, pieces) => {
-		expect(
-			assertFindsNoLess(
-				(text) => baseScan(text).length > 0,
-				(text) => scanForCredentialMaterial(text).length > 0,
-				pieces,
-				20_000,
-			),
-		).toBeGreaterThan(100);
-	});
+	] as const)(
+		"on 20k texts, flags every text the old scanner flagged, on %s",
+		(_case, pieces) => {
+			expect(
+				assertFindsNoLess(
+					(text) => baseScan(text).length > 0,
+					(text) => scanForCredentialMaterial(text).length > 0,
+					pieces,
+					20_000,
+				),
+			).toBeGreaterThan(100);
+		},
+	);
 });

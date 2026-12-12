@@ -324,20 +324,21 @@ describe("banked edges retired into the contract-kind exemption", () => {
 		expect(RETIRED_BANKED_EDGES).toHaveLength(17);
 	});
 
-	it.each(
-		RETIRED_BANKED_EDGES,
-	)("%s -> %s is permitted because the target is contract vocabulary", (from, to) => {
-		// The load-bearing half. If this flips, the edge is still "permitted"
-		// only until someone notices — say why it is permitted, here.
-		expect(
-			`${to} classified as ${classifyPackage(to).kind}`,
-			`${to} left CONTRACT_PACKAGE_PATHS. ${from} imports it, and that import was banked as acceptable pre-existing debt until the contract-kind exemption superseded the allowlist entry. Restore the classification, or restore "${from}->${to}" to ACCEPTED_ADAPTER_PACKAGE_EDGES with a written reason.`,
-		).toBe(`${to} classified as contract`);
+	it.each(RETIRED_BANKED_EDGES)(
+		"%s -> %s is permitted because the target is contract vocabulary",
+		(from, to) => {
+			// The load-bearing half. If this flips, the edge is still "permitted"
+			// only until someone notices — say why it is permitted, here.
+			expect(
+				`${to} classified as ${classifyPackage(to).kind}`,
+				`${to} left CONTRACT_PACKAGE_PATHS. ${from} imports it, and that import was banked as acceptable pre-existing debt until the contract-kind exemption superseded the allowlist entry. Restore the classification, or restore "${from}->${to}" to ACCEPTED_ADAPTER_PACKAGE_EDGES with a written reason.`,
+			).toBe(`${to} classified as contract`);
 
-		expect(
-			validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors,
-		).toEqual([]);
-	});
+			expect(
+				validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors,
+			).toEqual([]);
+		},
+	);
 });
 
 /**
@@ -457,14 +458,17 @@ describe("dev-only marker survives only a genuinely dev-only edge", () => {
 	it.each([
 		["declared-then-source", [declared, imported]],
 		["source-then-declared", [imported, declared]],
-	] as const)("withdraws the marker when src/ imports it too (%s)", (_order, edges) => {
-		expect(mergeWorkspaceEdges(edges)).toEqual([{ from, to }]);
-		expect(
-			validateBoundaryImports(mergeWorkspaceEdges(edges)).errors,
-		).toContain(
-			"adapters may import only core ports: packages/runtime/oci -> packages/testing/contract-harness",
-		);
-	});
+	] as const)(
+		"withdraws the marker when src/ imports it too (%s)",
+		(_order, edges) => {
+			expect(mergeWorkspaceEdges(edges)).toEqual([{ from, to }]);
+			expect(
+				validateBoundaryImports(mergeWorkspaceEdges(edges)).errors,
+			).toContain(
+				"adapters may import only core ports: packages/runtime/oci -> packages/testing/contract-harness",
+			);
+		},
+	);
 });
 
 /**
@@ -486,32 +490,34 @@ describe("manifest packages are pre-registered as contract vocabulary", () => {
 		expect(classifyPackage(path)).toEqual({ kind: "contract", layer: 1 });
 	});
 
-	it.each(
-		MANIFEST_PACKAGES,
-	)("%s is importable by the package that re-exports it and by adapters", (path) => {
-		expect(
-			validateBoundaryImports([
-				parseWorkspaceEdge({ from: "packages/manifest/profiles", to: path }),
-				parseWorkspaceEdge({ from: "packages/core/control-plane", to: path }),
-				parseWorkspaceEdge({
-					from: "packages/providers/cloud/vercel",
-					to: path,
-				}),
-			]).errors,
-		).toEqual([]);
-	});
+	it.each(MANIFEST_PACKAGES)(
+		"%s is importable by the package that re-exports it and by adapters",
+		(path) => {
+			expect(
+				validateBoundaryImports([
+					parseWorkspaceEdge({ from: "packages/manifest/profiles", to: path }),
+					parseWorkspaceEdge({ from: "packages/core/control-plane", to: path }),
+					parseWorkspaceEdge({
+						from: "packages/providers/cloud/vercel",
+						to: path,
+					}),
+				]).errors,
+			).toEqual([]);
+		},
+	);
 
-	it.each(
-		MANIFEST_PACKAGES,
-	)("%s still fails closed if it grows a dependency past core", (path) => {
-		expect(
-			validateBoundaryImports([
-				parseWorkspaceEdge({ from: path, to: "packages/core/control-plane" }),
-			]).errors,
-		).toEqual([
-			`dependency points outward: ${path} -> packages/core/control-plane`,
-		]);
-	});
+	it.each(MANIFEST_PACKAGES)(
+		"%s still fails closed if it grows a dependency past core",
+		(path) => {
+			expect(
+				validateBoundaryImports([
+					parseWorkspaceEdge({ from: path, to: "packages/core/control-plane" }),
+				]).errors,
+			).toEqual([
+				`dependency points outward: ${path} -> packages/core/control-plane`,
+			]);
+		},
+	);
 });
 
 /**
@@ -637,25 +643,31 @@ describe("data engine packages and the engine-neutral orchestrator rule", () => 
 	it.each([
 		["declared first", 0],
 		["source first", 1],
-	] as const)("a src/ sighting of a devDependency engine is a runtime edge (%s)", (_name, rotate) => {
-		const sightings = [
-			parseWorkspaceEdge({
-				from: "packages/core/trails",
-				to: "packages/data/sqlite",
-				dev: true,
-			}),
-			parseWorkspaceEdge({
-				from: "packages/core/trails",
-				to: "packages/data/sqlite",
-			}),
-		];
-		const ordered = [...sightings.slice(rotate), ...sightings.slice(0, rotate)];
-		expect(
-			validateBoundaryImports(mergeWorkspaceEdges(ordered)).errors,
-		).toEqual([
-			"orchestrators must not import a data engine at runtime: packages/core/trails -> packages/data/sqlite",
-		]);
-	});
+	] as const)(
+		"a src/ sighting of a devDependency engine is a runtime edge (%s)",
+		(_name, rotate) => {
+			const sightings = [
+				parseWorkspaceEdge({
+					from: "packages/core/trails",
+					to: "packages/data/sqlite",
+					dev: true,
+				}),
+				parseWorkspaceEdge({
+					from: "packages/core/trails",
+					to: "packages/data/sqlite",
+				}),
+			];
+			const ordered = [
+				...sightings.slice(rotate),
+				...sightings.slice(0, rotate),
+			];
+			expect(
+				validateBoundaryImports(mergeWorkspaceEdges(ordered)).errors,
+			).toEqual([
+				"orchestrators must not import a data engine at runtime: packages/core/trails -> packages/data/sqlite",
+			]);
+		},
+	);
 });
 
 /**
@@ -673,27 +685,29 @@ describe("orchestrators import no database driver and no engine-specific storage
 		"packages/data/eventstore-sqlite",
 	] as const;
 
-	it.each(
-		FORBIDDEN,
-	)("packages/core/trails -> %s is refused at runtime", (to) => {
-		expect(
-			validateBoundaryImports([
-				parseWorkspaceEdge({ from: "packages/core/trails", to }),
-			]).errors,
-		).toEqual([
-			`orchestrators must not import a database driver or engine-specific storage at runtime: packages/core/trails -> ${to}`,
-		]);
-	});
+	it.each(FORBIDDEN)(
+		"packages/core/trails -> %s is refused at runtime",
+		(to) => {
+			expect(
+				validateBoundaryImports([
+					parseWorkspaceEdge({ from: "packages/core/trails", to }),
+				]).errors,
+			).toEqual([
+				`orchestrators must not import a database driver or engine-specific storage at runtime: packages/core/trails -> ${to}`,
+			]);
+		},
+	);
 
-	it.each(
-		FORBIDDEN,
-	)("packages/core/trails -> %s is allowed from tests only", (to) => {
-		expect(
-			validateBoundaryImports([
-				parseWorkspaceEdge({ from: "packages/core/trails", to, dev: true }),
-			]).errors,
-		).toEqual([]);
-	});
+	it.each(FORBIDDEN)(
+		"packages/core/trails -> %s is allowed from tests only",
+		(to) => {
+			expect(
+				validateBoundaryImports([
+					parseWorkspaceEdge({ from: "packages/core/trails", to, dev: true }),
+				]).errors,
+			).toEqual([]);
+		},
+	);
 
 	it("a src/ sighting of a devDependency driver is a runtime edge", () => {
 		expect(

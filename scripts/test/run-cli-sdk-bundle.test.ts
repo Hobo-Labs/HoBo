@@ -5,12 +5,12 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "vitest";
+import { packageDirForName } from "../lib/workspace-packages.mts";
 import {
 	resetCliSdkDist,
 	rewriteCliSdkOutputs,
 	runCliSdkBundle,
 } from "../release/run-cli-sdk-bundle.mts";
-import { packageDirForName } from "../lib/workspace-packages.mts";
 
 const root = join(import.meta.dirname, "../..");
 
@@ -53,7 +53,8 @@ it("refuses an unreviewed declaration package license before producing a bundle"
 			join(temp, "pnpm-workspace.yaml"),
 		);
 		for (const name of ["commands", "patterns", "economics-backend-routing"]) {
-			const dir = packageDirForName(`@hobo/${name}`, root)!;
+			const dir = packageDirForName(`@hobo/${name}`, root);
+			assert.ok(dir, `no workspace package for @hobo/${name}`);
 			await mkdir(join(temp, dir), { recursive: true });
 			await cp(
 				join(root, dir, "package.json"),

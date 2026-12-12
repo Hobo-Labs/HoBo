@@ -1,5 +1,10 @@
 import { After, Before, setDefaultTimeout } from "@cucumber/cucumber";
-import { createFleetWorld, type Enrolled, type FleetWorld, type Signer } from "../../../../packages/fleet/authority/acceptance/index.js";
+import {
+	createFleetWorld,
+	type Enrolled,
+	type FleetWorld,
+	type Signer,
+} from "../../../../packages/fleet/authority/acceptance/index.js";
 
 setDefaultTimeout(60_000);
 
@@ -22,12 +27,16 @@ export const fleet: FleetScenario = {
 };
 
 export function world(): FleetWorld {
-	if (fleet.world === undefined) throw new Error("no fleet world: the scenario needs 'a fleet authority on the in-memory bus'");
+	if (fleet.world === undefined)
+		throw new Error(
+			"no fleet world: the scenario needs 'a fleet authority on the in-memory bus'",
+		);
 	return fleet.world;
 }
 
 export function device(): Enrolled {
-	if (fleet.device === undefined) throw new Error("no device has enrolled in this scenario");
+	if (fleet.device === undefined)
+		throw new Error("no device has enrolled in this scenario");
 	return fleet.device;
 }
 

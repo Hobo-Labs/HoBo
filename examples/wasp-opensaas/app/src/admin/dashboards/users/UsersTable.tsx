@@ -6,7 +6,7 @@ import {
   updateIsUserAdminById,
   useQuery,
 } from "wasp/client/operations";
-import { type User } from "wasp/entities";
+import type { User } from "wasp/entities";
 import { Button } from "../../../client/components/ui/button";
 import { Checkbox } from "../../../client/components/ui/checkbox";
 import { Input } from "../../../client/components/ui/input";
@@ -130,6 +130,7 @@ export function UsersTable() {
                         </span>
                         {subscriptionStatusFilter.length > 0 && (
                           <button
+                            type="button"
                             onClick={clearAllStatusFilters}
                             className="text-muted-foreground hover:text-foreground text-xs"
                           >
@@ -225,7 +226,7 @@ export function UsersTable() {
                   defaultValue={currentPage}
                   max={data?.totalPages}
                   onChange={(e) => {
-                    const value = parseInt(e.currentTarget.value);
+                    const value = parseInt(e.currentTarget.value, 10);
                     if (
                       data?.totalPages &&
                       value <= data?.totalPages &&

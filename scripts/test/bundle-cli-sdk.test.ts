@@ -110,7 +110,8 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			"patterns",
 			"runtime-componentize",
 		]) {
-			const dir = packageDirForName(`@hobo/${name}`, root)!;
+			const dir = packageDirForName(`@hobo/${name}`, root);
+			assert.ok(dir, `no workspace package for @hobo/${name}`);
 			const from = join(root, dir);
 			const to = join(source, dir);
 			await mkdir(to, { recursive: true });

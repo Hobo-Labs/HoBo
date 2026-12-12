@@ -304,14 +304,15 @@ describe("the .proto files describe the wire the encoder emits", () => {
 		);
 	});
 
-	it.each([
-		...MAXIMAL_FIELDS.keys(),
-	])("message %s names exactly the fields the encoder writes", (message) => {
-		const declared = (PROTO.get(message) ?? [])
-			.map((field) => field.name)
-			.sort();
-		expect(declared).toEqual(MAXIMAL_FIELDS.get(message));
-	});
+	it.each([...MAXIMAL_FIELDS.keys()])(
+		"message %s names exactly the fields the encoder writes",
+		(message) => {
+			const declared = (PROTO.get(message) ?? [])
+				.map((field) => field.name)
+				.sort();
+			expect(declared).toEqual(MAXIMAL_FIELDS.get(message));
+		},
+	);
 
 	it("declares every RequirementValue arm the encoder can produce", () => {
 		const declared = (PROTO.get("RequirementValue") ?? [])
@@ -357,27 +358,31 @@ describe("the .cue files describe the same wire, with optionality", () => {
 		}
 	});
 
-	it.each([
-		...MAXIMAL_FIELDS.keys(),
-	])("#%s names exactly the fields the encoder writes", (message) => {
-		const declared = (CUE.get(message) ?? []).map((field) => field.name).sort();
-		expect(declared).toEqual(MAXIMAL_FIELDS.get(message));
-	});
+	it.each([...MAXIMAL_FIELDS.keys()])(
+		"#%s names exactly the fields the encoder writes",
+		(message) => {
+			const declared = (CUE.get(message) ?? [])
+				.map((field) => field.name)
+				.sort();
+			expect(declared).toEqual(MAXIMAL_FIELDS.get(message));
+		},
+	);
 
-	it.each([
-		...MAXIMAL_FIELDS.keys(),
-	])("#%s marks optional exactly the fields a minimal encoding omits", (message) => {
-		const optionalInCue = (CUE.get(message) ?? [])
-			.filter((field) => field.optional)
-			.map((field) => field.name)
-			.sort();
-		const maximal = new Set(MAXIMAL_FIELDS.get(message));
-		const minimal = new Set(MINIMAL_FIELDS.get(message));
-		const omittedWhenMinimal = [...maximal]
-			.filter((key) => !minimal.has(key))
-			.sort();
-		expect(optionalInCue).toEqual(omittedWhenMinimal);
-	});
+	it.each([...MAXIMAL_FIELDS.keys()])(
+		"#%s marks optional exactly the fields a minimal encoding omits",
+		(message) => {
+			const optionalInCue = (CUE.get(message) ?? [])
+				.filter((field) => field.optional)
+				.map((field) => field.name)
+				.sort();
+			const maximal = new Set(MAXIMAL_FIELDS.get(message));
+			const minimal = new Set(MINIMAL_FIELDS.get(message));
+			const omittedWhenMinimal = [...maximal]
+				.filter((key) => !minimal.has(key))
+				.sort();
+			expect(optionalInCue).toEqual(omittedWhenMinimal);
+		},
+	);
 });
 
 describe("every optional field is given explicit presence in proto3", () => {
@@ -387,26 +392,27 @@ describe("every optional field is given explicit presence in proto3", () => {
 	 * `repeated` here would decode absent as empty, which is a different value
 	 * and a different digest.
 	 */
-	it.each([
-		...MAXIMAL_FIELDS.keys(),
-	])("message %s gives presence to every optional field", (message) => {
-		const fields = PROTO.get(message) ?? [];
-		const optionalNames = new Set(
-			(CUE.get(message) ?? [])
-				.filter((field) => field.optional)
-				.map((field) => field.name),
-		);
-		const withoutPresence = fields
-			.filter((field) => optionalNames.has(field.name))
-			.filter(
-				(field) => field.label !== "optional" && field.type !== "StringList",
-			)
-			.map((field) => `${field.label} ${field.type} ${field.name}`);
-		expect(
-			withoutPresence,
-			"these fields can be absent but proto3 cannot tell absent from the zero value for them",
-		).toEqual([]);
-	});
+	it.each([...MAXIMAL_FIELDS.keys()])(
+		"message %s gives presence to every optional field",
+		(message) => {
+			const fields = PROTO.get(message) ?? [];
+			const optionalNames = new Set(
+				(CUE.get(message) ?? [])
+					.filter((field) => field.optional)
+					.map((field) => field.name),
+			);
+			const withoutPresence = fields
+				.filter((field) => optionalNames.has(field.name))
+				.filter(
+					(field) => field.label !== "optional" && field.type !== "StringList",
+				)
+				.map((field) => `${field.label} ${field.type} ${field.name}`);
+			expect(
+				withoutPresence,
+				"these fields can be absent but proto3 cannot tell absent from the zero value for them",
+			).toEqual([]);
+		},
+	);
 
 	it("uses StringList for every repeated field that can be absent", () => {
 		const wrapped = [...PROTO.entries()].flatMap(([message, fields]) =>

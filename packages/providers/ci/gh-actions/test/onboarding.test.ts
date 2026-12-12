@@ -146,25 +146,24 @@ function changedResponse(
 }
 
 describe("repository onboarding authorization and failure boundaries", () => {
-	it.each([
-		"prepare",
-		"apply",
-		"connect",
-	])("refuses another account installation before %s makes a network request", async (method) => {
-		const subject = port([]);
-		const foreign = { accountId: "foreign", installationIds: [] };
-		const operation =
-			method === "prepare"
-				? prepareOnboarding(subject.github, {
-						...fixtures.options,
-						principal: foreign,
-					})
-				: method === "apply"
-					? applyOnboarding(subject.github, foreign, plan())
-					: connectRepository(subject.github, foreign, plan());
-		await expect(operation).rejects.toThrow("not authorized");
-		subject.complete();
-	});
+	it.each(["prepare", "apply", "connect"])(
+		"refuses another account installation before %s makes a network request",
+		async (method) => {
+			const subject = port([]);
+			const foreign = { accountId: "foreign", installationIds: [] };
+			const operation =
+				method === "prepare"
+					? prepareOnboarding(subject.github, {
+							...fixtures.options,
+							principal: foreign,
+						})
+					: method === "apply"
+						? applyOnboarding(subject.github, foreign, plan())
+						: connectRepository(subject.github, foreign, plan());
+			await expect(operation).rejects.toThrow("not authorized");
+			subject.complete();
+		},
+	);
 	it.each([
 		"http://ci.test",
 		"https://user:secret@ci.test",
@@ -207,21 +206,21 @@ describe("repository onboarding authorization and failure boundaries", () => {
 			}),
 		).toThrow("public HTTPS tunnel");
 	});
-	it.each([
-		"manifestCallbackUrl",
-		"installationCallbackUrl",
-	] as const)("accepts a browser-local GitHub App %s", (field) => {
-		const manifest = createGithubAppManifest({
-			name: "HoBo",
-			relayUrl: "https://ci.test",
-			manifestCallbackUrl: "https://ci.test/manifest",
-			installationCallbackUrl: "https://ci.test/installed",
-			[field]: "https://localhost/callback",
-		});
-		expect(manifest.hookAttributes?.url).toBe(
-			"https://ci.test/ci/github/webhooks",
-		);
-	});
+	it.each(["manifestCallbackUrl", "installationCallbackUrl"] as const)(
+		"accepts a browser-local GitHub App %s",
+		(field) => {
+			const manifest = createGithubAppManifest({
+				name: "HoBo",
+				relayUrl: "https://ci.test",
+				manifestCallbackUrl: "https://ci.test/manifest",
+				installationCallbackUrl: "https://ci.test/installed",
+				[field]: "https://localhost/callback",
+			});
+			expect(manifest.hookAttributes?.url).toBe(
+				"https://ci.test/ci/github/webhooks",
+			);
+		},
+	);
 	it("refuses repository-wide runner trust without acknowledgment before network", async () => {
 		const subject = port([]);
 		await expect(
@@ -415,28 +414,31 @@ describe("repository onboarding authorization and failure boundaries", () => {
 		[false, false],
 		[true, false],
 		[false, true],
-	])("rejects public onboarding without acknowledgment %s and an isolated host %s", async (acknowledged, isolatedHostAvailable) => {
-		const repo = {
-			id: 42,
-			full_name: "widget/repo",
-			private: false,
-			default_branch: "main",
-		};
-		const subject = port(
-			identity.slice(0, 4),
-			new Map([[3, changedResponse(identity[3] ?? "", repo)]]),
-		);
-		await expect(
-			prepareOnboarding(subject.github, {
-				...fixtures.options,
-				publicRepoAcknowledged: acknowledged,
-				isolatedHostAvailable,
-			}),
-		).rejects.toThrow(
-			"public repositories require acknowledgment and an isolated runner provider",
-		);
-		subject.complete();
-	});
+	])(
+		"rejects public onboarding without acknowledgment %s and an isolated host %s",
+		async (acknowledged, isolatedHostAvailable) => {
+			const repo = {
+				id: 42,
+				full_name: "widget/repo",
+				private: false,
+				default_branch: "main",
+			};
+			const subject = port(
+				identity.slice(0, 4),
+				new Map([[3, changedResponse(identity[3] ?? "", repo)]]),
+			);
+			await expect(
+				prepareOnboarding(subject.github, {
+					...fixtures.options,
+					publicRepoAcknowledged: acknowledged,
+					isolatedHostAvailable,
+				}),
+			).rejects.toThrow(
+				"public repositories require acknowledgment and an isolated runner provider",
+			);
+			subject.complete();
+		},
+	);
 	it("requires the isolated host again when applying or connecting a public setup", async () => {
 		const repo = {
 			id: 42,

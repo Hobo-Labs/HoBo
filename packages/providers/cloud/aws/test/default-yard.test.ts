@@ -49,11 +49,14 @@ describe("the AWS Yard is an allocatable catalog", () => {
 		["kv", "kv.key-value/v1", "aws.dynamodb/v1"],
 		["bucket", "bucket.s3-compatible/v1", "aws.s3/v1"],
 		["queue", "queue.at-least-once/v1", "aws.sqs/v1"],
-	] as const)("declares %s from the landed factories", (slot, profile, productId) => {
-		const entries = slotEntries(slot);
-		expect(entries.map((entry) => entry.profile)).toContain(profile);
-		expect(entries.map((entry) => entry.productId)).toContain(productId);
-	});
+	] as const)(
+		"declares %s from the landed factories",
+		(slot, profile, productId) => {
+			const entries = slotEntries(slot);
+			expect(entries.map((entry) => entry.profile)).toContain(profile);
+			expect(entries.map((entry) => entry.productId)).toContain(productId);
+		},
+	);
 
 	it("holds a non-empty list per slot", () => {
 		for (const entries of Object.values(AWS_DEFAULT_BINDINGS)) {

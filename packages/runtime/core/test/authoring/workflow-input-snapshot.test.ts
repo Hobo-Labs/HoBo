@@ -15,52 +15,52 @@ interface CyclicInput {
 	self?: CyclicInput;
 }
 
-it.each([
-	"start",
-	"resume",
-] as const)("isolates %s input from later caller edits", async (mode) => {
-	const entered = deferred();
-	const release = deferred();
-	let stop = mode === "resume";
-	const wf = defineWorkflow({
-		name: "input-snapshot",
-		async run(ctx, args: { target: { name: string }; labels: string[] }) {
-			if (stop) {
-				stop = false;
-				throw new Error("host stopped");
-			}
-			return ctx.step("apply", async () => {
-				entered.resolve();
-				await release.promise;
-				return { name: args.target.name, labels: args.labels };
-			});
-		},
-	});
-	const engine = createWorkflowEngine();
-	const input = { target: { name: "original" }, labels: ["first"] };
-	if (mode === "resume")
-		await expect(
-			engine.start(wf, input, { runId: "snapshot" }),
-		).rejects.toThrow("host stopped");
-	const running =
-		mode === "start"
-			? engine.start(wf, input, { runId: "snapshot" })
-			: engine.resume(wf, "snapshot", input);
-	await entered.promise;
-	input.target.name = "changed";
-	input.labels.push("changed");
-	release.resolve();
-	expect((await running).result).toEqual({
-		name: "original",
-		labels: ["first"],
-	});
-	const started = (await engine.journal("snapshot")).find(
-		(event) => event.type === "run.Started",
-	);
-	expect(started?.data).toMatchObject({
-		args: { target: { name: "original" }, labels: ["first"] },
-	});
-});
+it.each(["start", "resume"] as const)(
+	"isolates %s input from later caller edits",
+	async (mode) => {
+		const entered = deferred();
+		const release = deferred();
+		let stop = mode === "resume";
+		const wf = defineWorkflow({
+			name: "input-snapshot",
+			async run(ctx, args: { target: { name: string }; labels: string[] }) {
+				if (stop) {
+					stop = false;
+					throw new Error("host stopped");
+				}
+				return ctx.step("apply", async () => {
+					entered.resolve();
+					await release.promise;
+					return { name: args.target.name, labels: args.labels };
+				});
+			},
+		});
+		const engine = createWorkflowEngine();
+		const input = { target: { name: "original" }, labels: ["first"] };
+		if (mode === "resume")
+			await expect(
+				engine.start(wf, input, { runId: "snapshot" }),
+			).rejects.toThrow("host stopped");
+		const running =
+			mode === "start"
+				? engine.start(wf, input, { runId: "snapshot" })
+				: engine.resume(wf, "snapshot", input);
+		await entered.promise;
+		input.target.name = "changed";
+		input.labels.push("changed");
+		release.resolve();
+		expect((await running).result).toEqual({
+			name: "original",
+			labels: ["first"],
+		});
+		const started = (await engine.journal("snapshot")).find(
+			(event) => event.type === "run.Started",
+		);
+		expect(started?.data).toMatchObject({
+			args: { target: { name: "original" }, labels: ["first"] },
+		});
+	},
+);
 
 it("captures input before the initial journal append can wait", async () => {
 	const base = createInMemoryEventStore();

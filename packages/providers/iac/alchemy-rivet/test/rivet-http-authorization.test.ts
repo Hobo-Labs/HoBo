@@ -9,37 +9,40 @@ import {
 	rivetHttpAuthorizationCurrent,
 } from "../src/rivet-http-authorization.js";
 
-it.each([
-	"setup-failure",
-	"early-fire",
-] as const)("does not invoke a queued authorizer after timer %s", async (mode) => {
-	const decide = vi.fn(() => true);
-	const original = globalThis.setTimeout;
-	let pending: ReturnType<ReturnType<typeof createRivetHttpAuthorizationGate>>;
-	try {
-		globalThis.setTimeout = new Proxy(original, {
-			apply(target, receiver, args) {
-				if (mode === "setup-failure") throw new Error("timer unavailable");
-				const timer = Reflect.apply(target, receiver, args);
-				const callback = args[0];
-				if (typeof callback !== "function") throw new Error("missing callback");
-				Reflect.apply(callback, undefined, []);
-				return timer;
-			},
-		});
-		const gate = createRivetHttpAuthorizationGate(1_000);
-		pending = gate(decide);
-	} finally {
-		globalThis.setTimeout = original;
-	}
-	const result = (await pending).value;
-	for (let index = 0; index < 5; index++) await Promise.resolve();
-	expect(result.status).toBe("unavailable");
-	expect(decide).not.toHaveBeenCalled();
-	expect(rivetHttpAuthorizationCurrent(result)).toBe(false);
-	const healthy = createRivetHttpAuthorizationGate(1_000);
-	expect((await healthy(() => true)).value.status).toBe("allow");
-});
+it.each(["setup-failure", "early-fire"] as const)(
+	"does not invoke a queued authorizer after timer %s",
+	async (mode) => {
+		const decide = vi.fn(() => true);
+		const original = globalThis.setTimeout;
+		let pending: ReturnType<
+			ReturnType<typeof createRivetHttpAuthorizationGate>
+		>;
+		try {
+			globalThis.setTimeout = new Proxy(original, {
+				apply(target, receiver, args) {
+					if (mode === "setup-failure") throw new Error("timer unavailable");
+					const timer = Reflect.apply(target, receiver, args);
+					const callback = args[0];
+					if (typeof callback !== "function")
+						throw new Error("missing callback");
+					Reflect.apply(callback, undefined, []);
+					return timer;
+				},
+			});
+			const gate = createRivetHttpAuthorizationGate(1_000);
+			pending = gate(decide);
+		} finally {
+			globalThis.setTimeout = original;
+		}
+		const result = (await pending).value;
+		for (let index = 0; index < 5; index++) await Promise.resolve();
+		expect(result.status).toBe("unavailable");
+		expect(decide).not.toHaveBeenCalled();
+		expect(rivetHttpAuthorizationCurrent(result)).toBe(false);
+		const healthy = createRivetHttpAuthorizationGate(1_000);
+		expect((await healthy(() => true)).value.status).toBe("allow");
+	},
+);
 
 it("uses captured timer cleanup after an authorizer replaces the global function", async () => {
 	const gate = createRivetHttpAuthorizationGate(1_000);

@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useState } from "react";
+import { Download, Trash } from "lucide-react";
+import { type FormEvent, useEffect, useState } from "react";
 import {
   addFileToDb,
   createFileUploadUrl,
@@ -8,8 +9,6 @@ import {
   useQuery,
 } from "wasp/client/operations";
 import type { File } from "wasp/entities";
-
-import { Download, Trash } from "lucide-react";
 import { Alert, AlertDescription } from "../client/components/ui/alert";
 import { Button } from "../client/components/ui/button";
 import { Card, CardContent, CardTitle } from "../client/components/ui/card";
@@ -230,7 +229,7 @@ export function FileUploadPage() {
                     </AlertDescription>
                   </Alert>
                 )}
-                {!!allUserFiles.data &&
+                {allUserFiles.data &&
                 allUserFiles.data.length > 0 &&
                 !allUserFiles.isLoading ? (
                   <div className="space-y-3">

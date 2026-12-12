@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	copyFileSync,
 	mkdtempSync,
@@ -675,7 +675,8 @@ describe("ci-lanes runner", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
-	it("delivers a failing lane's whole log through a pipe before exiting", () => {
+
+	it("writes a failed lane's whole log and its error line before exiting", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-lanes-"));
 		try {
 			writeFileSync(
@@ -684,9 +685,9 @@ describe("ci-lanes runner", () => {
 			);
 			writeFileSync(
 				join(dir, "loud.sh"),
-				'set -euo pipefail\nfor i in $(seq 1 20000); do echo "line $i of a long lane log"; done\necho LAST-LANE-LINE\nexit 1\n',
+				'for i in $(seq 1 4000); do printf "line %05d %0100d\\n" "$i" 0; done\necho last-lane-line\nexit 1\n',
 			);
-			const run = spawnSync(
+			const child = spawn(
 				process.execPath,
 				[
 					"--experimental-strip-types",
@@ -697,11 +698,21 @@ describe("ci-lanes runner", () => {
 					`--dir=${dir}`,
 					`--out=${join(dir, "out")}`,
 				],
-				{ encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+				{
+					stdio: ["ignore", "pipe", "inherit"],
+					env: { ...process.env, GITHUB_STEP_SUMMARY: join(dir, "summary") },
+				},
 			);
-			assert.equal(run.status, 1);
-			assert.match(run.stdout, /LAST-LANE-LINE/u);
-			assert.match(run.stdout, /::error title=lane loud failed::/u);
+			const chunks: Buffer[] = [];
+			for await (const chunk of child.stdout) chunks.push(chunk as Buffer);
+			const code = await new Promise<number | null>((resolve) =>
+				child.once("close", resolve),
+			);
+			const output = Buffer.concat(chunks).toString("utf8");
+			assert.equal(code, 1);
+			assert.match(output, /last-lane-line\n/u);
+			assert.match(output, /::endgroup::\n/u);
+			assert.match(output, /::error title=lane loud failed::/u);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

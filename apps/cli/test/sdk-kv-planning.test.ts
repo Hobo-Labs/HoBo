@@ -11,24 +11,27 @@ describe("SDK key-value planning", () => {
 		["AWS", createAwsProvider(), "@hobo/cloud-aws"],
 		["Cloudflare", createCloudflareProvider(), "@hobo/cloud-cloudflare"],
 		["GCP", createGcpProvider(), "@hobo/cloud-gcp"],
-	] as const)("plans an unconstrained key-value declaration using %s", (_name, provider, providerId) => {
-		const app = bindle("kv-test", (b) => ({
-			cache: b.kv().allow("get", "set"),
-		}));
-		const manifest = collectBindleManifest(
-			targetFromBindleDefinition(app),
-		).manifest;
-		const result = plan(
-			manifest,
-			{ deploymentId: "kv-test" },
-			createRegistryFromProviders([provider]),
-		);
-		expect(result.ok).toBe(true);
-		if (!result.ok) throw new Error(result.reason);
-		expect(result.plan.resources[0]).toMatchObject({
-			name: "cache",
-			port: "kv",
-			provider: providerId,
-		});
-	});
+	] as const)(
+		"plans an unconstrained key-value declaration using %s",
+		(_name, provider, providerId) => {
+			const app = bindle("kv-test", (b) => ({
+				cache: b.kv().allow("get", "set"),
+			}));
+			const manifest = collectBindleManifest(
+				targetFromBindleDefinition(app),
+			).manifest;
+			const result = plan(
+				manifest,
+				{ deploymentId: "kv-test" },
+				createRegistryFromProviders([provider]),
+			);
+			expect(result.ok).toBe(true);
+			if (!result.ok) throw new Error(result.reason);
+			expect(result.plan.resources[0]).toMatchObject({
+				name: "cache",
+				port: "kv",
+				provider: providerId,
+			});
+		},
+	);
 });

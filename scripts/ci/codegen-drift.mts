@@ -58,12 +58,12 @@ function resolvedVersion(lockfile: string, dependency: string): string {
 		throw new Error("tools/schema-tools importer missing from pnpm-lock.yaml");
 	for (let index = importer + 1; index < lines.length; index += 1) {
 		const line = lines[index] ?? "";
-		if (/^  \S/u.test(line)) break;
+		if (/^ {2}\S/u.test(line)) break;
 		if (line !== `      '${dependency}':`) continue;
 		for (let field = index + 1; field < lines.length; field += 1) {
 			const candidate = lines[field] ?? "";
-			if (/^      \S/u.test(candidate)) break;
-			const version = /^        version: (.+)$/u.exec(candidate)?.[1];
+			if (/^ {6}\S/u.test(candidate)) break;
+			const version = /^ {8}version: (.+)$/u.exec(candidate)?.[1];
 			if (version) return version;
 		}
 	}

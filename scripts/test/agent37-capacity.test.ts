@@ -482,8 +482,9 @@ describe("the PR batch spill to agent37", () => {
 				[decision.tier, decision.runner, decision.refusedBy],
 				["github", "ubuntu-24.04", "slip"],
 			);
+			assert.ok(committedRouting);
 			assert.equal(
-				fleetLabelFor("push", committedRouting!.labels),
+				fleetLabelFor("push", committedRouting.labels),
 				"hobo-trunk",
 			);
 		} finally {

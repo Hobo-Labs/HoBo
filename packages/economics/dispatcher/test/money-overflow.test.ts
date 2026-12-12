@@ -11,41 +11,41 @@ it("keeps overflowing available amounts finite without understating liabilities"
 	expect(addUpper(largest, largest)).toBe(Number.POSITIVE_INFINITY);
 });
 
-it.each([
-	"reservedCost",
-	"reservedUnits",
-] as const)("refuses a reservation that would overflow %s without mutating the ledger", (field) => {
-	const ledger = createReservationLedger({
-		view: "CreditLedgerView",
-		seq: 0,
-		asOf: "2026-07-01T00:00:00.000Z",
-		accounts: [
-			{
-				providerId: "p",
-				dimension: "runner.minutes",
-				currency: "USD",
-				listUnitCost: 1,
-				freeHeadroom: 0,
-				[field]: Number.MAX_VALUE,
-			},
-		],
-	});
-	const before = ledger.snapshot();
-	const result = ledger.reserve({
-		providerId: "p",
-		dimension: "runner.minutes",
-		reservationId: "overflow",
-		units: 1,
-		expectedSeq: 0,
-	});
-	expect(result).toMatchObject({
-		ok: false,
-		status: "ineligible",
-		reason: "reservation-overflow",
-	});
-	expect(ledger.snapshot()).toEqual(before);
-	expect(ledger.events()).toEqual([]);
-});
+it.each(["reservedCost", "reservedUnits"] as const)(
+	"refuses a reservation that would overflow %s without mutating the ledger",
+	(field) => {
+		const ledger = createReservationLedger({
+			view: "CreditLedgerView",
+			seq: 0,
+			asOf: "2026-07-01T00:00:00.000Z",
+			accounts: [
+				{
+					providerId: "p",
+					dimension: "runner.minutes",
+					currency: "USD",
+					listUnitCost: 1,
+					freeHeadroom: 0,
+					[field]: Number.MAX_VALUE,
+				},
+			],
+		});
+		const before = ledger.snapshot();
+		const result = ledger.reserve({
+			providerId: "p",
+			dimension: "runner.minutes",
+			reservationId: "overflow",
+			units: 1,
+			expectedSeq: 0,
+		});
+		expect(result).toMatchObject({
+			ok: false,
+			status: "ineligible",
+			reason: "reservation-overflow",
+		});
+		expect(ledger.snapshot()).toEqual(before);
+		expect(ledger.events()).toEqual([]);
+	},
+);
 
 it("rejects an unrepresentable quoted cost before changing an uncapped ledger", () => {
 	const ledger = createReservationLedger({

@@ -289,17 +289,17 @@ describe("rails", () => {
 		expect(String(result.message)).toContain("rail-doc.json");
 	});
 
-	it.each([
-		"approve",
-		"activate",
-	])("refuses to %s without a rail id", async (verb) => {
-		// Approving "whatever is latest" is exactly the kind of implicit
-		// selection an approval step exists to prevent.
-		const { dir } = await initialised();
-		const { result } = await run(["rails", verb], { hoboHome: dir });
-		expect(result.ok).toBe(false);
-		expect(String(result.message)).toContain(verb);
-	});
+	it.each(["approve", "activate"])(
+		"refuses to %s without a rail id",
+		async (verb) => {
+			// Approving "whatever is latest" is exactly the kind of implicit
+			// selection an approval step exists to prevent.
+			const { dir } = await initialised();
+			const { result } = await run(["rails", verb], { hoboHome: dir });
+			expect(result.ok).toBe(false);
+			expect(String(result.message)).toContain(verb);
+		},
+	);
 
 	it("says a rail id or hash is acceptable", async () => {
 		const { dir } = await initialised();

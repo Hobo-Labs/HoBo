@@ -34,61 +34,58 @@ function deferred() {
 	return { promise, resolve };
 }
 
-it.each([
-	"installation",
-	"removed",
-	"branch",
-	"event",
-	"public",
-])("rechecks %s authority after REST awaits before reserving or persisting demand", async (change) => {
-	const h = setup();
-	if (change === "public") connection(h).publicRepositoryAcknowledged = true;
-	h.store.configure(h.configuration, 0, NOW);
-	const entered = deferred();
-	const gate = deferred();
-	const send = h.api.request.bind(h.api);
-	h.api.request = async (installation, path, method = "GET", body) => {
-		if (path === "/repos/org/repo/actions/runs/11") {
-			entered.resolve();
-			await gate.promise;
+it.each(["installation", "removed", "branch", "event", "public"])(
+	"rechecks %s authority after REST awaits before reserving or persisting demand",
+	async (change) => {
+		const h = setup();
+		if (change === "public") connection(h).publicRepositoryAcknowledged = true;
+		h.store.configure(h.configuration, 0, NOW);
+		const entered = deferred();
+		const gate = deferred();
+		const send = h.api.request.bind(h.api);
+		h.api.request = async (installation, path, method = "GET", body) => {
+			if (path === "/repos/org/repo/actions/runs/11") {
+				entered.resolve();
+				await gate.promise;
+			}
+			return send(installation, path, method, body);
+		};
+		const payload = signed(queued());
+		const pending = h.relay.webhook(
+			payload.body,
+			payload.signature,
+			"workflow_job",
+		);
+		await entered.promise;
+		try {
+			const next = clone(ConfigurationSchema, h.configuration);
+			const updated = next.connections[0];
+			if (!updated) throw new Error("test connection missing");
+			if (change === "installation") {
+				updated.installationId = 11;
+				updated.bridgeSha = "b".repeat(40);
+			}
+			if (change === "removed") next.connections = [];
+			if (change === "branch") updated.allowedRefs = ["refs/heads/new-trusted"];
+			if (change === "event") updated.allowedEvents = ["workflow_dispatch"];
+			if (change === "public") h.api.original.repository.private = false;
+			const state = h.store.configure(next, 1, NOW);
+			if (!state.configuration) throw new Error("committed policy missing");
+			h.relay.options.config = state.configuration;
+		} finally {
+			gate.resolve();
 		}
-		return send(installation, path, method, body);
-	};
-	const payload = signed(queued());
-	const pending = h.relay.webhook(
-		payload.body,
-		payload.signature,
-		"workflow_job",
-	);
-	await entered.promise;
-	try {
-		const next = clone(ConfigurationSchema, h.configuration);
-		const updated = next.connections[0];
-		if (!updated) throw new Error("test connection missing");
-		if (change === "installation") {
-			updated.installationId = 11;
-			updated.bridgeSha = "b".repeat(40);
-		}
-		if (change === "removed") next.connections = [];
-		if (change === "branch") updated.allowedRefs = ["refs/heads/new-trusted"];
-		if (change === "event") updated.allowedEvents = ["workflow_dispatch"];
-		if (change === "public") h.api.original.repository.private = false;
-		const state = h.store.configure(next, 1, NOW);
-		if (!state.configuration) throw new Error("committed policy missing");
-		h.relay.options.config = state.configuration;
-	} finally {
-		gate.resolve();
-	}
-	expect(await pending).toBe("ignored");
-	expect(h.store.all()).toEqual([]);
-	expect(h.store.pendingJobs()).toEqual([]);
-	expect(
-		h.store.events().some((event) => event.type === "ci.LeaseReserved"),
-	).toBe(false);
-	await h.relay.dispatchPending();
-	expect(h.api.dispatches).toBe(0);
-	expect(h.store.configure(h.configuration, 2, NOW).revision).toBe(3);
-});
+		expect(await pending).toBe("ignored");
+		expect(h.store.all()).toEqual([]);
+		expect(h.store.pendingJobs()).toEqual([]);
+		expect(
+			h.store.events().some((event) => event.type === "ci.LeaseReserved"),
+		).toBe(false);
+		await h.relay.dispatchPending();
+		expect(h.api.dispatches).toBe(0);
+		expect(h.store.configure(h.configuration, 2, NOW).revision).toBe(3);
+	},
+);
 
 it("refuses an acknowledged public repository even for a trusted push", async () => {
 	const h = setup();
@@ -127,26 +124,24 @@ it("refuses JIT if an opted-in repository becomes public after host dispatch", a
 	expect(h.api.registrations).toBe(0);
 });
 
-it.each([
-	"opt-out",
-	"fork",
-	"event",
-	"ref",
-])("public repository intake refuses %s without bypassing original trust controls", async (condition) => {
-	const h = setup();
-	connection(h).publicRepositoryAcknowledged = condition !== "opt-out";
-	h.api.original.repository.private = false;
-	if (condition === "fork") h.api.original.head_repository.id = 999;
-	if (condition === "event") h.api.original.event = "pull_request";
-	if (condition === "ref") h.api.original.head_branch = "untrusted";
-	const payload = signed(queued());
-	expect(
-		await h.relay.webhook(payload.body, payload.signature, "workflow_job"),
-	).toBe("ignored");
-	expect(h.store.all()).toEqual([]);
-	expect(h.store.pendingJobs()).toEqual([]);
-	expect(h.api.dispatches).toBe(0);
-});
+it.each(["opt-out", "fork", "event", "ref"])(
+	"public repository intake refuses %s without bypassing original trust controls",
+	async (condition) => {
+		const h = setup();
+		connection(h).publicRepositoryAcknowledged = condition !== "opt-out";
+		h.api.original.repository.private = false;
+		if (condition === "fork") h.api.original.head_repository.id = 999;
+		if (condition === "event") h.api.original.event = "pull_request";
+		if (condition === "ref") h.api.original.head_branch = "untrusted";
+		const payload = signed(queued());
+		expect(
+			await h.relay.webhook(payload.body, payload.signature, "workflow_job"),
+		).toBe("ignored");
+		expect(h.store.all()).toEqual([]);
+		expect(h.store.pendingJobs()).toEqual([]);
+		expect(h.api.dispatches).toBe(0);
+	},
+);
 
 it("refuses a public host without opt-in even when its original run was private", async () => {
 	const h = setup();
@@ -283,80 +278,80 @@ it("bounds discovery at ten full pages and retains the reservation for operator 
 	).toBe(false);
 });
 
-it.each([
-	"branch",
-	"event",
-])("does not dispatch after %s authority is revoked during GitHub reads", async (change) => {
-	const h = setup();
-	connection(h).allowedRefs.push("refs/heads/other");
-	connection(h).allowedEvents.push("workflow_dispatch");
-	h.store.configure(h.configuration, 0, NOW);
-	const lease = await reserve(h);
-	const entered = deferred();
-	const gate = deferred();
-	const send = h.api.request.bind(h.api);
-	h.api.request = async (installation, path, method = "GET", body) => {
-		if (path === "/repos/org/repo/actions/runs/11") {
-			entered.resolve();
-			await gate.promise;
+it.each(["branch", "event"])(
+	"does not dispatch after %s authority is revoked during GitHub reads",
+	async (change) => {
+		const h = setup();
+		connection(h).allowedRefs.push("refs/heads/other");
+		connection(h).allowedEvents.push("workflow_dispatch");
+		h.store.configure(h.configuration, 0, NOW);
+		const lease = await reserve(h);
+		const entered = deferred();
+		const gate = deferred();
+		const send = h.api.request.bind(h.api);
+		h.api.request = async (installation, path, method = "GET", body) => {
+			if (path === "/repos/org/repo/actions/runs/11") {
+				entered.resolve();
+				await gate.promise;
+			}
+			return send(installation, path, method, body);
+		};
+		const dispatch = h.relay.dispatchPending();
+		await entered.promise;
+		try {
+			const next = clone(ConfigurationSchema, h.configuration);
+			const updated = next.connections[0];
+			if (!updated) throw new Error("fixture connection");
+			if (change === "branch") updated.allowedRefs = ["refs/heads/other"];
+			if (change === "event") updated.allowedEvents = ["workflow_dispatch"];
+			const state = h.store.configure(next, 1, NOW);
+			if (!state.configuration) throw new Error("fixture configuration");
+			h.relay.options.config = state.configuration;
+		} finally {
+			gate.resolve();
 		}
-		return send(installation, path, method, body);
-	};
-	const dispatch = h.relay.dispatchPending();
-	await entered.promise;
-	try {
-		const next = clone(ConfigurationSchema, h.configuration);
-		const updated = next.connections[0];
-		if (!updated) throw new Error("fixture connection");
-		if (change === "branch") updated.allowedRefs = ["refs/heads/other"];
-		if (change === "event") updated.allowedEvents = ["workflow_dispatch"];
-		const state = h.store.configure(next, 1, NOW);
-		if (!state.configuration) throw new Error("fixture configuration");
-		h.relay.options.config = state.configuration;
-	} finally {
-		gate.resolve();
-	}
-	await dispatch;
-	expect(h.api.dispatches).toBe(0);
-	expect(h.store.get(lease.id)?.state).toBe("cancelled");
-});
+		await dispatch;
+		expect(h.api.dispatches).toBe(0);
+		expect(h.store.get(lease.id)?.state).toBe("cancelled");
+	},
+);
 
-it.each([
-	"branch",
-	"event",
-])("does not issue JIT after %s authority is revoked during host checks", async (change) => {
-	const h = setup();
-	connection(h).allowedRefs.push("refs/heads/other");
-	connection(h).allowedEvents.push("workflow_dispatch");
-	h.store.configure(h.configuration, 0, NOW);
-	const lease = await reserve(h);
-	await h.relay.dispatchPending();
-	const entered = deferred();
-	const gate = deferred();
-	const send = h.api.request.bind(h.api);
-	h.api.request = async (installation, path, method = "GET", body) => {
-		if (path === "/repos/org/repo/actions/runs/22/jobs") {
-			entered.resolve();
-			await gate.promise;
+it.each(["branch", "event"])(
+	"does not issue JIT after %s authority is revoked during host checks",
+	async (change) => {
+		const h = setup();
+		connection(h).allowedRefs.push("refs/heads/other");
+		connection(h).allowedEvents.push("workflow_dispatch");
+		h.store.configure(h.configuration, 0, NOW);
+		const lease = await reserve(h);
+		await h.relay.dispatchPending();
+		const entered = deferred();
+		const gate = deferred();
+		const send = h.api.request.bind(h.api);
+		h.api.request = async (installation, path, method = "GET", body) => {
+			if (path === "/repos/org/repo/actions/runs/22/jobs") {
+				entered.resolve();
+				await gate.promise;
+			}
+			return send(installation, path, method, body);
+		};
+		const claim = h.relay.claim(lease.id, "valid");
+		const rejected = expect(claim).rejects.toThrow(/authority revoked/);
+		await entered.promise;
+		try {
+			const next = clone(ConfigurationSchema, h.configuration);
+			const updated = next.connections[0];
+			if (!updated) throw new Error("fixture connection");
+			if (change === "branch") updated.allowedRefs = ["refs/heads/other"];
+			if (change === "event") updated.allowedEvents = ["workflow_dispatch"];
+			const state = h.store.configure(next, 1, NOW);
+			if (!state.configuration) throw new Error("fixture configuration");
+			h.relay.options.config = state.configuration;
+		} finally {
+			gate.resolve();
 		}
-		return send(installation, path, method, body);
-	};
-	const claim = h.relay.claim(lease.id, "valid");
-	const rejected = expect(claim).rejects.toThrow(/authority revoked/);
-	await entered.promise;
-	try {
-		const next = clone(ConfigurationSchema, h.configuration);
-		const updated = next.connections[0];
-		if (!updated) throw new Error("fixture connection");
-		if (change === "branch") updated.allowedRefs = ["refs/heads/other"];
-		if (change === "event") updated.allowedEvents = ["workflow_dispatch"];
-		const state = h.store.configure(next, 1, NOW);
-		if (!state.configuration) throw new Error("fixture configuration");
-		h.relay.options.config = state.configuration;
-	} finally {
-		gate.resolve();
-	}
-	await rejected;
-	expect(h.api.registrations).toBe(0);
-	expect(h.store.get(lease.id)?.state).toBe("dispatched");
-});
+		await rejected;
+		expect(h.api.registrations).toBe(0);
+		expect(h.store.get(lease.id)?.state).toBe("dispatched");
+	},
+);

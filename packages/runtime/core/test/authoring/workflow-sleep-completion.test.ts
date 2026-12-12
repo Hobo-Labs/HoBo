@@ -123,56 +123,59 @@ describe("workflow sleep completion facts", () => {
 		).rejects.toThrow(/duplicate workflow sleep completion/i);
 	});
 
-	it.each([
-		false,
-		true,
-	])("recovers a lost completion response without duplicating the fact (committed: %s)", async (committed) => {
-		const store = createInMemoryEventStore();
-		let fail = true;
-		const unreliable = {
-			...store,
-			async append(
-				event: Parameters<typeof store.append>[0],
-				expectedSeq?: number,
-			) {
-				if (event.type === "run.SleepCompleted" && fail) {
-					fail = false;
-					if (committed) await store.append(event, expectedSeq);
-					throw new Error("completion response lost");
-				}
-				return store.append(event, expectedSeq);
-			},
-		};
-		let now = 1_000;
-		let effects = 0;
-		const clock = { now: () => new Date(now).toISOString(), nowMs: () => now };
-		const wait = async (delay: number) => {
-			now += delay;
-		};
-		const wf = defineWorkflow({
-			name: "lost-completion",
-			async run(ctx) {
-				await ctx.sleep(5);
-				return ctx.step("after", () => {
-					effects++;
-					return "done";
-				});
-			},
-		});
-		const first = createWorkflowEngine({ store: unreliable, clock, wait });
-		await expect(first.start(wf, null, { runId: "sleep" })).rejects.toThrow(
-			"completion response lost",
-		);
-		expect(effects).toBe(0);
-		const resumed = createWorkflowEngine({ store, clock, wait });
-		expect((await resumed.resume(wf, "sleep", null)).result).toBe("done");
-		expect(effects).toBe(1);
-		const events = await resumed.journal("sleep");
-		expect(
-			events.filter((event) => event.type === "run.SleepScheduled"),
-		).toHaveLength(1);
-		expect(
-			events.filter((event) => event.type === "run.SleepCompleted"),
-		).toHaveLength(1);
-	});
+	it.each([false, true])(
+		"recovers a lost completion response without duplicating the fact (committed: %s)",
+		async (committed) => {
+			const store = createInMemoryEventStore();
+			let fail = true;
+			const unreliable = {
+				...store,
+				async append(
+					event: Parameters<typeof store.append>[0],
+					expectedSeq?: number,
+				) {
+					if (event.type === "run.SleepCompleted" && fail) {
+						fail = false;
+						if (committed) await store.append(event, expectedSeq);
+						throw new Error("completion response lost");
+					}
+					return store.append(event, expectedSeq);
+				},
+			};
+			let now = 1_000;
+			let effects = 0;
+			const clock = {
+				now: () => new Date(now).toISOString(),
+				nowMs: () => now,
+			};
+			const wait = async (delay: number) => {
+				now += delay;
+			};
+			const wf = defineWorkflow({
+				name: "lost-completion",
+				async run(ctx) {
+					await ctx.sleep(5);
+					return ctx.step("after", () => {
+						effects++;
+						return "done";
+					});
+				},
+			});
+			const first = createWorkflowEngine({ store: unreliable, clock, wait });
+			await expect(first.start(wf, null, { runId: "sleep" })).rejects.toThrow(
+				"completion response lost",
+			);
+			expect(effects).toBe(0);
+			const resumed = createWorkflowEngine({ store, clock, wait });
+			expect((await resumed.resume(wf, "sleep", null)).result).toBe("done");
+			expect(effects).toBe(1);
+			const events = await resumed.journal("sleep");
+			expect(
+				events.filter((event) => event.type === "run.SleepScheduled"),
+			).toHaveLength(1);
+			expect(
+				events.filter((event) => event.type === "run.SleepCompleted"),
+			).toHaveLength(1);
+		},
+	);
 });

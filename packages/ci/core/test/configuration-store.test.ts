@@ -125,57 +125,57 @@ function historicalSandbox(paidMicros = 0) {
 }
 
 describe("durable account policy and usage snapshots", () => {
-	it.each([
-		"account",
-		"provider",
-	] as const)("rejects a future sub-millisecond %s observation", async (kind) => {
-		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
-		});
-		try {
-			const config = await configuration();
-			const account = config.accounts[0];
-			const offer = account?.offers[0];
-			if (!account || !offer) throw new Error("fixture");
-			if (kind === "account")
-				account.usageObservedAt = "2026-10-27T12:00:00.0000009Z";
-			else offer.observedAt = "2026-10-27T12:00:00.0000009Z";
-			expect(() => store.configure(config, 0, NOW)).toThrow(/future/iu);
-			expect(store.configuration()).toBeUndefined();
-		} finally {
-			store.close();
-		}
-	});
-
-	it.each([
-		"account",
-		"provider",
-	] as const)("rejects a changed %s observation at the same instant with a different offset", async (kind) => {
-		const store = new LeaseStore(":memory:", undefined, {
-			providers: githubCiProviders,
-		});
-		try {
-			const config = await configuration();
-			const account = config.accounts[0];
-			const offer = account?.offers[0];
-			if (!account || !offer) throw new Error("fixture");
-			account.usageObservedAt = offer.observedAt;
-			store.configure(config, 0, NOW);
-			if (kind === "account") {
-				account.usageObservedAt = "2026-10-27T07:00:00-04:00";
-				account.spentMicros += 1;
-			} else {
-				offer.observedAt = "2026-10-27T07:00:00-04:00";
-				offer.freeMinutes += 1;
+	it.each(["account", "provider"] as const)(
+		"rejects a future sub-millisecond %s observation",
+		async (kind) => {
+			const store = new LeaseStore(":memory:", undefined, {
+				providers: githubCiProviders,
+			});
+			try {
+				const config = await configuration();
+				const account = config.accounts[0];
+				const offer = account?.offers[0];
+				if (!account || !offer) throw new Error("fixture");
+				if (kind === "account")
+					account.usageObservedAt = "2026-10-27T12:00:00.0000009Z";
+				else offer.observedAt = "2026-10-27T12:00:00.0000009Z";
+				expect(() => store.configure(config, 0, NOW)).toThrow(/future/iu);
+				expect(store.configuration()).toBeUndefined();
+			} finally {
+				store.close();
 			}
-			expect(() => store.configure(config, 1, NOW)).toThrow(
-				/newer observation/iu,
-			);
-			expect(store.configuration()?.revision).toBe(1);
-		} finally {
-			store.close();
-		}
-	});
+		},
+	);
+
+	it.each(["account", "provider"] as const)(
+		"rejects a changed %s observation at the same instant with a different offset",
+		async (kind) => {
+			const store = new LeaseStore(":memory:", undefined, {
+				providers: githubCiProviders,
+			});
+			try {
+				const config = await configuration();
+				const account = config.accounts[0];
+				const offer = account?.offers[0];
+				if (!account || !offer) throw new Error("fixture");
+				account.usageObservedAt = offer.observedAt;
+				store.configure(config, 0, NOW);
+				if (kind === "account") {
+					account.usageObservedAt = "2026-10-27T07:00:00-04:00";
+					account.spentMicros += 1;
+				} else {
+					offer.observedAt = "2026-10-27T07:00:00-04:00";
+					offer.freeMinutes += 1;
+				}
+				expect(() => store.configure(config, 1, NOW)).toThrow(
+					/newer observation/iu,
+				);
+				expect(store.configuration()?.revision).toBe(1);
+			} finally {
+				store.close();
+			}
+		},
+	);
 
 	it("checks generated sub-millisecond account history without rewriting failed revisions", async () => {
 		await fc.assert(
@@ -252,16 +252,16 @@ describe("durable account policy and usage snapshots", () => {
 		}
 	});
 
-	it.each([
-		"2026-09-31T00:00:00Z",
-		"2026-10-27T11:00:00",
-	])("rejects invalid or ambiguous financial timestamp %s", async (timestamp) => {
-		const config = await configuration();
-		const offer = config.accounts[0]?.offers[0];
-		if (!offer) throw new Error("fixture");
-		offer.observedAt = timestamp;
-		expect(() => clone(config)).toThrow(/evidence|timestamp/iu);
-	});
+	it.each(["2026-09-31T00:00:00Z", "2026-10-27T11:00:00"])(
+		"rejects invalid or ambiguous financial timestamp %s",
+		async (timestamp) => {
+			const config = await configuration();
+			const offer = config.accounts[0]?.offers[0];
+			if (!offer) throw new Error("fixture");
+			offer.observedAt = timestamp;
+			expect(() => clone(config)).toThrow(/evidence|timestamp/iu);
+		},
+	);
 	it("does not use free minutes after their precise expiration", async () => {
 		const store = new LeaseStore(":memory:", undefined, {
 			providers: githubCiProviders,

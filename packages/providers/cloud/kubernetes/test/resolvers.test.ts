@@ -757,28 +757,31 @@ describe("immutable specs are reported, never converged", () => {
 	it.each([
 		[KUBERNETES_JOB_PRODUCT_ID, "service", JOBS],
 		[KUBERNETES_PVC_PRODUCT_ID, "bucket", PVCS],
-	] as const)("reports drift on %s rather than patching it", async (productId, slot, path) => {
-		const fake = fakeTransport(
-			collection(path, {
-				metadata: { name: "api", namespace: "shop" },
-				spec: { parallelism: 1 },
-			}),
-		);
-		const outcome = checked(
-			await resolverFor(productId).reconcile(
-				request({
-					slot,
-					productId,
-					logicalId: "api",
-					desired: { namespace: "shop", spec: { parallelism: 4 } },
+	] as const)(
+		"reports drift on %s rather than patching it",
+		async (productId, slot, path) => {
+			const fake = fakeTransport(
+				collection(path, {
+					metadata: { name: "api", namespace: "shop" },
+					spec: { parallelism: 1 },
 				}),
-				fake.transport,
-			),
-		);
-		expect(outcome.action).toBe("adopt");
-		expect(fake.countOf("PATCH")).toBe(0);
-		expect(outcome.diagnostics.join(" ")).toContain("fixed at creation");
-	});
+			);
+			const outcome = checked(
+				await resolverFor(productId).reconcile(
+					request({
+						slot,
+						productId,
+						logicalId: "api",
+						desired: { namespace: "shop", spec: { parallelism: 4 } },
+					}),
+					fake.transport,
+				),
+			);
+			expect(outcome.action).toBe("adopt");
+			expect(fake.countOf("PATCH")).toBe(0);
+			expect(outcome.diagnostics.join(" ")).toContain("fixed at creation");
+		},
+	);
 });
 
 describe("the namespace is never defaulted", () => {

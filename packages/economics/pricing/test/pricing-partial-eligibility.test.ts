@@ -22,14 +22,14 @@ function example(completeness: string, allowPartial: boolean) {
 	return rehashScenario(scenario);
 }
 
-it.each([
-	false,
-	true,
-])("keeps a complete quote eligible when allowPartial is %s", (allowPartial) => {
-	const result = quoteScenario(example("complete", allowPartial));
-	if (!isQuoteVector(result)) throw new Error("complete quote rejected");
-	expect(result.eligibility?.eligible).toBe(true);
-});
+it.each([false, true])(
+	"keeps a complete quote eligible when allowPartial is %s",
+	(allowPartial) => {
+		const result = quoteScenario(example("complete", allowPartial));
+		if (!isQuoteVector(result)) throw new Error("complete quote rejected");
+		expect(result.eligibility?.eligible).toBe(true);
+	},
+);
 
 it("allows partial showback but marks it ineligible for automatic selection", () => {
 	const scenario = example("partial", true);

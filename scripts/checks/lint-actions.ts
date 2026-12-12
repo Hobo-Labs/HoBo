@@ -139,7 +139,6 @@ function lintProviderLedgerWorkflow(errors: string[], text: string): void {
 				errors.push(
 					`${providerLedgerFile}:${start + 1}: the ledger job runs only scripts/ci/provider-ledger.mts on its RelayRunner relay with actions: read and contents: write`,
 				);
-			continue;
 		}
 	}
 }
@@ -611,7 +610,7 @@ function extractJobLevelIf(block: readonly string[]): string | undefined {
 	if (/^\s*if:\s*>-/.test(first)) {
 		for (let index = ifAt + 1; index < header.length; index += 1) {
 			const line = header[index] ?? "";
-			if (/^    [A-Za-z0-9_-]+:/.test(line)) break;
+			if (/^ {4}[A-Za-z0-9_-]+:/.test(line)) break;
 			if (line.startsWith("      ")) lines.push(line);
 		}
 	}
@@ -701,14 +700,14 @@ function lintPullRequestDraftPolicy(
 	if (jobsIndex === -1) return;
 	const jobIds = lines
 		.slice(jobsIndex + 1)
-		.filter((line) => /^  [A-Za-z0-9_-]+:$/.test(line))
+		.filter((line) => /^ {2}[A-Za-z0-9_-]+:$/.test(line))
 		.map((line) => line.slice(2, -1));
 	const jobBlock = (jobId: string): readonly string[] => {
 		const start = lines.findIndex(
 			(line, index) => index > jobsIndex && line === `  ${jobId}:`,
 		);
 		const nextJob = lines.findIndex(
-			(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/.test(line),
+			(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 		);
 		return lines.slice(start, nextJob === -1 ? lines.length : nextJob);
 	};
@@ -727,7 +726,7 @@ function lintPullRequestDraftPolicy(
 		);
 		if (start === -1) continue;
 		const nextJob = lines.findIndex(
-			(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/.test(line),
+			(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 		);
 		const block = lines.slice(start, nextJob === -1 ? lines.length : nextJob);
 		if (!jobLevelIfHasRequiredDraftGate(file, gateJob, block)) {
@@ -742,11 +741,11 @@ function lintPullRequestDraftPolicy(
 			(line, index) => index > jobsIndex && line === `  ${jobId}:`,
 		);
 		const nextJob = lines.findIndex(
-			(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/.test(line),
+			(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 		);
 		const block = lines.slice(start, nextJob === -1 ? lines.length : nextJob);
 		const condition = extractJobLevelIf(block);
-		const hasNeeds = block.some((line) => /^    needs:\s*/.test(line));
+		const hasNeeds = block.some((line) => /^ {4}needs:\s*/.test(line));
 		if (
 			hasNeeds &&
 			!(

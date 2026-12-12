@@ -177,20 +177,20 @@ describe("declared pricing availability", () => {
 		});
 	});
 
-	it.each([
-		"12",
-		"0",
-	])("quotes a fixed-only contract with an explicit price of %s", (price) => {
-		const fixed = fixedScenario(price);
-		expect(
-			quoteAvailablePricing("sandbox", developerPricing(scope, fixed)),
-		).toMatchObject({
-			ok: true,
-			quote: {
-				incremental: { billed: { decimal: price, currency: "USD" } },
-			},
-		});
-	});
+	it.each(["12", "0"])(
+		"quotes a fixed-only contract with an explicit price of %s",
+		(price) => {
+			const fixed = fixedScenario(price);
+			expect(
+				quoteAvailablePricing("sandbox", developerPricing(scope, fixed)),
+			).toMatchObject({
+				ok: true,
+				quote: {
+					incremental: { billed: { decimal: price, currency: "USD" } },
+				},
+			});
+		},
+	);
 
 	it("rejects a missing fixed quantity on another active account", () => {
 		const incomplete = scenario();
@@ -256,22 +256,22 @@ describe("declared pricing availability", () => {
 		});
 	});
 
-	it.each([
-		"candidate",
-		"agreement",
-	] as const)("rejects a fixed price without an explicit %s quantity", (missing) => {
-		const fixed = fixedScenario("12");
-		const quantities =
-			missing === "candidate"
-				? fixed.candidate[0]?.quantities
-				: fixed.state?.agreements[0]?.quantities;
-		if (quantities === undefined) throw new Error("fixture missing");
-		delete quantities.instance;
-		rehashScenario(fixed);
-		expect(
-			quoteAvailablePricing("sandbox", developerPricing(scope, fixed)),
-		).toMatchObject({ ok: false, code: "PRICING_MODEL_INCOMPLETE" });
-	});
+	it.each(["candidate", "agreement"] as const)(
+		"rejects a fixed price without an explicit %s quantity",
+		(missing) => {
+			const fixed = fixedScenario("12");
+			const quantities =
+				missing === "candidate"
+					? fixed.candidate[0]?.quantities
+					: fixed.state?.agreements[0]?.quantities;
+			if (quantities === undefined) throw new Error("fixture missing");
+			delete quantities.instance;
+			rehashScenario(fixed);
+			expect(
+				quoteAvailablePricing("sandbox", developerPricing(scope, fixed)),
+			).toMatchObject({ ok: false, code: "PRICING_MODEL_INCOMPLETE" });
+		},
+	);
 
 	it("rejects a fixed-only model whose charge does not match the workload", () => {
 		const fixed = fixedScenario("12");

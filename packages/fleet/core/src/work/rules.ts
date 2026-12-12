@@ -92,7 +92,7 @@ export function neededTier(
 	const tier = sandboxFor(trust, self.deviceClass, policy, offer.repository);
 	const floor = offer.needs?.minSandbox ?? SandboxTier.UNSPECIFIED;
 	const needed: SandboxTier | "never" =
-		tier === "never" ? tier : floor > tier ? floor : tier;
+		tier === "never" ? tier : Math.max(floor, tier);
 	return { trust, tier: needed };
 }
 

@@ -8,7 +8,6 @@ import {
 } from "./app-recipe-terms.js";
 import type { RecipeTerm } from "./recipe-terms.js";
 
-
 function exampleWith(
 	resources: Readonly<Record<string, "kv" | "queue">>,
 	routeCount: number,

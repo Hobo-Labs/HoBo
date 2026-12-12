@@ -165,70 +165,70 @@ describe("Rivet actor inbox lifecycle", () => {
 		}
 	});
 
-	it.each([
-		false,
-		true,
-	])("finishes a committed command after reopen (legacy receipt: %s)", (legacyReceipt) => {
-		const path = journalPath();
-		const first = createActorLocalJournal(path);
-		const actor = createRivetActorHost({ journal: first });
-		actor.accept(command("a", 2, 0));
-		first.claimNext(streamId);
-		const commit = {
-			streamId,
-			commandId: "a",
-			expectedRevision: 0,
-			facts: [
-				{
-					type: "add",
-					eventId: "a",
-					payload: new TextEncoder().encode("2"),
-					metadataJson: "{}",
-					tenant: "acme",
-				},
-			],
-			effects: [{ effectId: "effect-a", digest: "one", payloadJson: "{}" }],
-		};
-		first.commitCommand(commit);
-		expect(first.loadCommand(streamId, "a")).toMatchObject({
-			status: "committed",
-			resultJson: '{"revision":1}',
-		});
-		expect(() => first.commitCommand(commit)).toThrow(/not pending/);
-		first.close();
-		if (legacyReceipt) {
-			const raw = new DatabaseSync(path);
-			raw
-				.prepare(
-					"UPDATE hobo_inbox SET result_json = NULL WHERE command_id = ?",
-				)
-				.run("a");
-			raw.close();
-		}
-
-		const reopened = createActorLocalJournal(path);
-		try {
-			const next = createRivetActorHost({ journal: reopened });
-			expect(
-				next.processNext(
-					identity,
-					() => {
-						throw new Error("must not run again");
+	it.each([false, true])(
+		"finishes a committed command after reopen (legacy receipt: %s)",
+		(legacyReceipt) => {
+			const path = journalPath();
+			const first = createActorLocalJournal(path);
+			const actor = createRivetActorHost({ journal: first });
+			actor.accept(command("a", 2, 0));
+			first.claimNext(streamId);
+			const commit = {
+				streamId,
+				commandId: "a",
+				expectedRevision: 0,
+				facts: [
+					{
+						type: "add",
+						eventId: "a",
+						payload: new TextEncoder().encode("2"),
+						metadataJson: "{}",
+						tenant: "acme",
 					},
-					0,
-				),
-			).toEqual({ revision: 1, commandId: "a" });
-			expect(reopened.loadCommand(streamId, "a")).toMatchObject({
-				status: "completed",
+				],
+				effects: [{ effectId: "effect-a", digest: "one", payloadJson: "{}" }],
+			};
+			first.commitCommand(commit);
+			expect(first.loadCommand(streamId, "a")).toMatchObject({
+				status: "committed",
 				resultJson: '{"revision":1}',
 			});
-			expect(reopened.readFacts(streamId)).toHaveLength(1);
-			expect(reopened.pendingOutbox(streamId)).toHaveLength(1);
-			expect(next.processNext(identity, add, 0)).toBeUndefined();
-		} finally {
-			reopened.close();
-		}
-	});
+			expect(() => first.commitCommand(commit)).toThrow(/not pending/);
+			first.close();
+			if (legacyReceipt) {
+				const raw = new DatabaseSync(path);
+				raw
+					.prepare(
+						"UPDATE hobo_inbox SET result_json = NULL WHERE command_id = ?",
+					)
+					.run("a");
+				raw.close();
+			}
+
+			const reopened = createActorLocalJournal(path);
+			try {
+				const next = createRivetActorHost({ journal: reopened });
+				expect(
+					next.processNext(
+						identity,
+						() => {
+							throw new Error("must not run again");
+						},
+						0,
+					),
+				).toEqual({ revision: 1, commandId: "a" });
+				expect(reopened.loadCommand(streamId, "a")).toMatchObject({
+					status: "completed",
+					resultJson: '{"revision":1}',
+				});
+				expect(reopened.readFacts(streamId)).toHaveLength(1);
+				expect(reopened.pendingOutbox(streamId)).toHaveLength(1);
+				expect(next.processNext(identity, add, 0)).toBeUndefined();
+			} finally {
+				reopened.close();
+			}
+		},
+	);
 	it("does not invent a receipt for a committed command without a matching event", () => {
 		const journal = createActorLocalJournal();
 		try {

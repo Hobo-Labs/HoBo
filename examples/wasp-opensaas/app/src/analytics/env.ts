@@ -1,6 +1,6 @@
 import * as z from "zod";
 
-export const plausibleEnvSchema = z.object({
+export const plausibleEnvFields = {
   PLAUSIBLE_API_KEY: z.string({
     error: "PLAUSIBLE_API_KEY is required for Plausible analytics",
   }),
@@ -10,9 +10,9 @@ export const plausibleEnvSchema = z.object({
   PLAUSIBLE_BASE_URL: z.string({
     error: "PLAUSIBLE_BASE_URL is required for Plausible analytics",
   }),
-});
+};
 
-export const googleAnalyticsEnvSchema = z.object({
+export const googleAnalyticsEnvFields = {
   GOOGLE_ANALYTICS_CLIENT_EMAIL: z.string({
     error: "GOOGLE_ANALYTICS_CLIENT_EMAIL is required for Google Analytics",
   }),
@@ -22,4 +22,4 @@ export const googleAnalyticsEnvSchema = z.object({
   GOOGLE_ANALYTICS_PROPERTY_ID: z.string({
     error: "GOOGLE_ANALYTICS_PROPERTY_ID is required for Google Analytics",
   }),
-});
+};

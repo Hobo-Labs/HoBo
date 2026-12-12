@@ -674,107 +674,113 @@ describe("financial admission modes", () => {
 		["fenceSettlementGuard", "partial-placement", "replay"],
 		["settlementEvidence", "empty", "replay"],
 		["settlementEvidence", "complete", "uncertain"],
-	] as const)("treats %s %s on %s as unsupported and uncertain", async (field, content, status) => {
-		const route = routeFixture();
-		const f = fixture(
-			(id) => {
-				const decision = generatedAdmission(id, "priced");
-				const reservation = decision.reservation;
-				if (reservation === undefined)
-					throw new Error("fixture reservation missing");
-				decision.status = status;
-				decision.code = status === "admitted" ? "" : "ALREADY_CLAIMED";
-				const placement = {
-					yardId: "yard",
-					campId: "camp",
-					providerId: "provider",
-					providerAccountId: "account",
-					resourceId: "resource",
-					deploymentId: "deployment",
-					incarnationId: "incarnation",
-					manifestHash: `sha256:${"1".repeat(64)}`,
-					planHash: `sha256:${"2".repeat(64)}`,
-				};
-				const fullFence = create(BudgetFenceSettlementGuardSchema, {
-					contract: "hobo.budget-fence-guard/v1",
-					dataset: "dataset",
-					scopeTenant: "",
-					operationId: "operation",
-					fenceTokenDigest: `sha256:${"3".repeat(64)}`,
-					receiverKeyId: "receiver",
-					receiverPublicKey: "receiver-key",
-					financeKeyId: "finance",
-					financePublicKey: "finance-key",
-					logicalCampId: "camp",
-					source: placement,
-					destination: placement,
-					decision: "to-target",
-					executionDigest: `sha256:${"4".repeat(64)}`,
-					routeDigest: `sha256:${"5".repeat(64)}`,
-					expectedRouteGeneration: "1",
-					currentSetId: "current",
-					desiredSetId: "desired",
-					migrationId: "migration",
-					decisionHead: "1",
-				});
-				const fullSettlement = create(BudgetSettlementEvidenceSchema, {
-					usageEvidenceRef: "usage",
-					sourceStoppedEvidenceRef: "stopped",
-					providerAccounts: [
-						{ providerAccountId: "account", liabilityMicros: 10 },
-					],
-					entitlementClaims: [],
-					fenceOperationReceiptJson: "receipt",
-					financeSignature: "signature",
-				});
-				const value =
-					content === "empty"
-						? {}
-						: content === "partial-placement"
-							? { ...fullFence, source: {} }
-							: field === "fenceSettlementGuard"
-								? fullFence
-								: fullSettlement;
-				Object.defineProperty(reservation, field, { value, enumerable: true });
-				return decision;
-			},
-			() => true,
-			"target",
-			"attempt",
-			route.port,
-		);
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_UNSUPPORTED_EVIDENCE",
-			executionOutcome: "not-started",
-			requiresReconciliation: true,
-			reservationId: "iac:attempt",
-		});
-		expect(f.uncertain).toContain("iac:attempt");
-		expect(route.calls.denied).toBe(0);
-		expect(f.applies()).toBe(0);
-	});
+	] as const)(
+		"treats %s %s on %s as unsupported and uncertain",
+		async (field, content, status) => {
+			const route = routeFixture();
+			const f = fixture(
+				(id) => {
+					const decision = generatedAdmission(id, "priced");
+					const reservation = decision.reservation;
+					if (reservation === undefined)
+						throw new Error("fixture reservation missing");
+					decision.status = status;
+					decision.code = status === "admitted" ? "" : "ALREADY_CLAIMED";
+					const placement = {
+						yardId: "yard",
+						campId: "camp",
+						providerId: "provider",
+						providerAccountId: "account",
+						resourceId: "resource",
+						deploymentId: "deployment",
+						incarnationId: "incarnation",
+						manifestHash: `sha256:${"1".repeat(64)}`,
+						planHash: `sha256:${"2".repeat(64)}`,
+					};
+					const fullFence = create(BudgetFenceSettlementGuardSchema, {
+						contract: "hobo.budget-fence-guard/v1",
+						dataset: "dataset",
+						scopeTenant: "",
+						operationId: "operation",
+						fenceTokenDigest: `sha256:${"3".repeat(64)}`,
+						receiverKeyId: "receiver",
+						receiverPublicKey: "receiver-key",
+						financeKeyId: "finance",
+						financePublicKey: "finance-key",
+						logicalCampId: "camp",
+						source: placement,
+						destination: placement,
+						decision: "to-target",
+						executionDigest: `sha256:${"4".repeat(64)}`,
+						routeDigest: `sha256:${"5".repeat(64)}`,
+						expectedRouteGeneration: "1",
+						currentSetId: "current",
+						desiredSetId: "desired",
+						migrationId: "migration",
+						decisionHead: "1",
+					});
+					const fullSettlement = create(BudgetSettlementEvidenceSchema, {
+						usageEvidenceRef: "usage",
+						sourceStoppedEvidenceRef: "stopped",
+						providerAccounts: [
+							{ providerAccountId: "account", liabilityMicros: 10 },
+						],
+						entitlementClaims: [],
+						fenceOperationReceiptJson: "receipt",
+						financeSignature: "signature",
+					});
+					const value =
+						content === "empty"
+							? {}
+							: content === "partial-placement"
+								? { ...fullFence, source: {} }
+								: field === "fenceSettlementGuard"
+									? fullFence
+									: fullSettlement;
+					Object.defineProperty(reservation, field, {
+						value,
+						enumerable: true,
+					});
+					return decision;
+				},
+				() => true,
+				"target",
+				"attempt",
+				route.port,
+			);
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_UNSUPPORTED_EVIDENCE",
+				executionOutcome: "not-started",
+				requiresReconciliation: true,
+				reservationId: "iac:attempt",
+			});
+			expect(f.uncertain).toContain("iac:attempt");
+			expect(route.calls.denied).toBe(0);
+			expect(f.applies()).toBe(0);
+		},
+	);
 
-	it.each([
-		"priced",
-		"unpriced",
-	] as const)("accepts generated %s receipts with explicitly absent fence and settlement metadata", async (mode) => {
-		const f = fixture((id) => {
-			const decision = generatedAdmission(id, mode);
-			if (decision.reservation === undefined)
-				throw new Error("fixture reservation missing");
-			decision.reservation.fenceSettlementGuard = undefined;
-			decision.reservation.settlementEvidence = undefined;
-			return decision;
-		});
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).resolves.toBeDefined();
-		expect(f.applies()).toBe(1);
-	});
+	it.each(["priced", "unpriced"] as const)(
+		"accepts generated %s receipts with explicitly absent fence and settlement metadata",
+		async (mode) => {
+			const f = fixture((id) => {
+				const decision = generatedAdmission(id, mode);
+				if (decision.reservation === undefined)
+					throw new Error("fixture reservation missing");
+				decision.reservation.fenceSettlementGuard = undefined;
+				decision.reservation.settlementEvidence = undefined;
+				return decision;
+			});
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).resolves.toBeDefined();
+			expect(f.applies()).toBe(1);
+		},
+	);
 	it("retains a generated unpriced uncertain hold whose nested digest is omitted", async () => {
 		const route = routeFixture();
 		const f = fixture(
@@ -882,75 +888,74 @@ describe("financial admission modes", () => {
 			Object.getOwnPropertyDescriptors = original;
 		}
 	});
-	it.each([
-		"priced",
-		"unpriced",
-	] as const)("accepts a generated broker %s admission", async (mode) => {
-		const f = fixture((id) => generatedAdmission(id, mode));
-		await f.provider.preview(f.program);
-		const result = await f.provider.applyWithAdmission(f.program, "attempt");
-		expect(result.admission.budget.evaluation).toBe(
-			mode === "priced" ? "allowed" : "bypassed",
-		);
-		expect(f.applies()).toBe(1);
-	});
+	it.each(["priced", "unpriced"] as const)(
+		"accepts a generated broker %s admission",
+		async (mode) => {
+			const f = fixture((id) => generatedAdmission(id, mode));
+			await f.provider.preview(f.program);
+			const result = await f.provider.applyWithAdmission(f.program, "attempt");
+			expect(result.admission.budget.evaluation).toBe(
+				mode === "priced" ? "allowed" : "bypassed",
+			);
+			expect(f.applies()).toBe(1);
+		},
+	);
 
-	it.each([
-		"denied",
-		"replay",
-		"uncertain",
-	] as const)("accepts the generated broker %s failure shape without starting the provider", async (status) => {
-		const route = routeFixture();
-		const f = fixture(
-			(id) => {
-				const decision = create(IacTargetAdmissionDecisionSchema, {
-					requestId: id,
-					targetId: "target",
-					status,
-					code:
-						status === "denied"
-							? "BUDGET_DENIED"
-							: status === "replay"
-								? "EXECUTION_ALREADY_CLAIMED"
-								: "ADMISSION_OUTCOME_UNKNOWN",
-					message: "",
-					budget: {
-						evaluation: status === "replay" ? "allowed" : "unavailable",
-						reservation:
+	it.each(["denied", "replay", "uncertain"] as const)(
+		"accepts the generated broker %s failure shape without starting the provider",
+		async (status) => {
+			const route = routeFixture();
+			const f = fixture(
+				(id) => {
+					const decision = create(IacTargetAdmissionDecisionSchema, {
+						requestId: id,
+						targetId: "target",
+						status,
+						code:
 							status === "denied"
-								? "not-created"
+								? "BUDGET_DENIED"
 								: status === "replay"
-									? "held"
-									: "unknown",
-					},
-				});
-				if (status === "replay")
-					decision.reservation = create(BudgetReservationSchema, {
-						reservationId: `iac:${id}`,
-						status: "held",
+									? "EXECUTION_ALREADY_CLAIMED"
+									: "ADMISSION_OUTCOME_UNKNOWN",
+						message: "",
+						budget: {
+							evaluation: status === "replay" ? "allowed" : "unavailable",
+							reservation:
+								status === "denied"
+									? "not-created"
+									: status === "replay"
+										? "held"
+										: "unknown",
+						},
 					});
-				return decision;
-			},
-			() => true,
-			"target",
-			"attempt",
-			route.port,
-		);
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code:
-				status === "denied"
-					? "BUDGET_DENIED"
-					: status === "replay"
-						? "EXECUTION_ALREADY_CLAIMED"
-						: "ADMISSION_OUTCOME_UNKNOWN",
-			requiresReconciliation: status !== "denied",
-		});
-		expect(f.applies()).toBe(0);
-		expect(route.calls.denied).toBe(status === "denied" ? 1 : 0);
-	});
+					if (status === "replay")
+						decision.reservation = create(BudgetReservationSchema, {
+							reservationId: `iac:${id}`,
+							status: "held",
+						});
+					return decision;
+				},
+				() => true,
+				"target",
+				"attempt",
+				route.port,
+			);
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code:
+					status === "denied"
+						? "BUDGET_DENIED"
+						: status === "replay"
+							? "EXECUTION_ALREADY_CLAIMED"
+							: "ADMISSION_OUTCOME_UNKNOWN",
+				requiresReconciliation: status !== "denied",
+			});
+			expect(f.applies()).toBe(0);
+			expect(route.calls.denied).toBe(status === "denied" ? 1 : 0);
+		},
+	);
 
 	it("normalizes explicit undefined optional proof fields to absence", async () => {
 		const f = fixture((id) => {
@@ -1061,164 +1066,174 @@ describe("financial admission modes", () => {
 		"empty-policy-quote-digest",
 		"quote-work-digest",
 		"kindless-claims",
-	] as const)("rejects malformed or conflicting %s evidence instead of discarding it", async (kind) => {
-		const route = routeFixture();
-		const f = fixture(
-			(id) => {
-				const decision =
-					kind.startsWith("policy-") ||
-					kind.startsWith("nested-") ||
-					kind.startsWith("scope-")
-						? generatedAdmission(id, "unpriced")
-						: generatedAdmission(id, "priced");
-				const reservation = decision.reservation;
-				if (reservation === undefined)
-					throw new Error("fixture reservation missing");
-				const policy = decision.unpricedPolicyProof;
-				const scope = reservation.unpricedScopeProof;
-				if (kind === "policy-null")
-					Object.defineProperty(decision, "unpricedPolicyProof", {
-						value: null,
-						enumerable: true,
-					});
-				if (kind === "policy-empty")
-					Object.defineProperty(decision, "unpricedPolicyProof", {
-						value: {},
-						enumerable: true,
-					});
-				if (kind === "policy-unknown" && policy)
-					Object.defineProperty(policy, "future", {
-						value: undefined,
-						enumerable: true,
-					});
-				if (kind === "policy-wire-unknown" && policy)
-					Object.defineProperty(policy, "$unknown", {
-						value: [],
-						enumerable: true,
-					});
-				if (kind === "nested-policy")
-					Object.defineProperty(reservation, "unpricedPolicyProof", {
-						value: {},
-						enumerable: true,
-					});
-				if (kind === "nested-policy-mismatch" && policy)
-					Object.defineProperty(reservation, "unpricedPolicyProof", {
-						value: { ...policy, evidenceRef: "different" },
-						enumerable: true,
-					});
-				if (kind === "scope-unknown" && scope)
-					Object.defineProperty(scope, "future", {
-						value: true,
-						enumerable: true,
-					});
-				if (kind === "scope-accounts-undefined" && scope)
-					Object.defineProperty(scope, "providerAccountIds", {
-						value: undefined,
-						enumerable: true,
-					});
-				if (kind === "priced-policy-number")
-					Object.defineProperty(decision, "policyProof", {
-						value: 42,
-						enumerable: true,
-					});
-				if (kind === "priced-policy-empty")
-					Object.defineProperty(decision, "policyProof", {
-						value: {},
-						enumerable: true,
-					});
-				if (kind === "quote-empty")
-					Object.defineProperty(decision, "quote", {
-						value: {},
-						enumerable: true,
-					});
-				if (kind === "reservation-number")
-					Object.defineProperty(reservation, "reservedMicros", {
-						value: "bad",
-						enumerable: true,
-					});
-				if (kind === "reservation-status") reservation.status = "released";
-				if (kind === "reservation-liability") reservation.reservedMicros = 5;
-				if (kind === "reservation-accounts") {
-					const account = reservation.providerAccounts[0];
-					if (account === undefined) throw new Error("fixture account missing");
-					account.liabilityMicros = 5;
-				}
-				if (kind === "reservation-entitlements")
-					reservation.entitlementClaims.push(
-						create(EntitlementClaimSchema, {
-							bucketId: "quota",
-							unit: "item",
-							units: 1,
-						}),
-					);
-				if (kind === "duplicate-entitlement-kind-alias" && decision.quote) {
-					const claim = decision.quote.entitlementClaims[0];
-					if (claim === undefined) throw new Error("fixture claim missing");
-					const kindlessClaim = {
-						bucketId: claim.bucketId,
-						unit: claim.unit,
-						units: claim.units,
-					};
-					decision.quote.entitlementClaims.push(
-						create(EntitlementClaimSchema, kindlessClaim),
-					);
-					reservation.entitlementClaims.push(
-						create(EntitlementClaimSchema, kindlessClaim),
-					);
-				}
-				if (kind === "quote-liability" && decision.quote)
-					decision.quote.liabilityBoundMicros = 5;
-				if (kind === "quote-components" && decision.quote) {
-					const component = decision.quote.components[0];
-					if (component === undefined)
-						throw new Error("fixture component missing");
-					component.costMicros = 5;
-				}
-				if (kind === "quote-currency" && decision.quote)
-					decision.quote.currency = "EUR";
-				if (kind === "pin-expiry" && reservation.iacPricingPin)
-					reservation.iacPricingPin.validUntil = "2028-01-01T00:00:00Z";
-				if (kind === "missing-quote") decision.quote = undefined;
-				if (kind === "missing-priced-policy") decision.policyProof = undefined;
-				if (kind === "unknown-receipt")
-					Object.defineProperty(decision, "future", {
-						value: undefined,
-						enumerable: true,
-					});
-				if (kind === "unknown-reservation")
-					Object.defineProperty(reservation, "future", {
-						value: true,
-						enumerable: true,
-					});
-				if (kind === "fractional-reservation") reservation.reservedMicros = 5.5;
-				if (kind === "foreign-priced-policy" && decision.policyProof?.identity)
-					decision.policyProof.identity.tenantId = "other";
-				if (kind === "empty-policy-quote-digest" && decision.policyProof)
-					decision.policyProof.quoteDigest = "";
-				if (kind === "kindless-claims" && decision.quote) {
-					for (const claim of decision.quote.entitlementClaims) claim.kind = "";
-					for (const claim of reservation.entitlementClaims) claim.kind = "";
-				}
-				if (kind === "quote-work-digest" && decision.quote)
-					decision.quote.workDigest = `sha256:${"9".repeat(64)}`;
-				return decision;
-			},
-			() => true,
-			"target",
-			"attempt",
-			route.port,
-		);
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_RECEIPT_INVALID",
-			requiresReconciliation: true,
-		});
-		expect(route.calls.denied).toBe(0);
-		expect(f.applies()).toBe(0);
-		expect(f.uncertain).toContain("iac:attempt");
-	});
+	] as const)(
+		"rejects malformed or conflicting %s evidence instead of discarding it",
+		async (kind) => {
+			const route = routeFixture();
+			const f = fixture(
+				(id) => {
+					const decision =
+						kind.startsWith("policy-") ||
+						kind.startsWith("nested-") ||
+						kind.startsWith("scope-")
+							? generatedAdmission(id, "unpriced")
+							: generatedAdmission(id, "priced");
+					const reservation = decision.reservation;
+					if (reservation === undefined)
+						throw new Error("fixture reservation missing");
+					const policy = decision.unpricedPolicyProof;
+					const scope = reservation.unpricedScopeProof;
+					if (kind === "policy-null")
+						Object.defineProperty(decision, "unpricedPolicyProof", {
+							value: null,
+							enumerable: true,
+						});
+					if (kind === "policy-empty")
+						Object.defineProperty(decision, "unpricedPolicyProof", {
+							value: {},
+							enumerable: true,
+						});
+					if (kind === "policy-unknown" && policy)
+						Object.defineProperty(policy, "future", {
+							value: undefined,
+							enumerable: true,
+						});
+					if (kind === "policy-wire-unknown" && policy)
+						Object.defineProperty(policy, "$unknown", {
+							value: [],
+							enumerable: true,
+						});
+					if (kind === "nested-policy")
+						Object.defineProperty(reservation, "unpricedPolicyProof", {
+							value: {},
+							enumerable: true,
+						});
+					if (kind === "nested-policy-mismatch" && policy)
+						Object.defineProperty(reservation, "unpricedPolicyProof", {
+							value: { ...policy, evidenceRef: "different" },
+							enumerable: true,
+						});
+					if (kind === "scope-unknown" && scope)
+						Object.defineProperty(scope, "future", {
+							value: true,
+							enumerable: true,
+						});
+					if (kind === "scope-accounts-undefined" && scope)
+						Object.defineProperty(scope, "providerAccountIds", {
+							value: undefined,
+							enumerable: true,
+						});
+					if (kind === "priced-policy-number")
+						Object.defineProperty(decision, "policyProof", {
+							value: 42,
+							enumerable: true,
+						});
+					if (kind === "priced-policy-empty")
+						Object.defineProperty(decision, "policyProof", {
+							value: {},
+							enumerable: true,
+						});
+					if (kind === "quote-empty")
+						Object.defineProperty(decision, "quote", {
+							value: {},
+							enumerable: true,
+						});
+					if (kind === "reservation-number")
+						Object.defineProperty(reservation, "reservedMicros", {
+							value: "bad",
+							enumerable: true,
+						});
+					if (kind === "reservation-status") reservation.status = "released";
+					if (kind === "reservation-liability") reservation.reservedMicros = 5;
+					if (kind === "reservation-accounts") {
+						const account = reservation.providerAccounts[0];
+						if (account === undefined)
+							throw new Error("fixture account missing");
+						account.liabilityMicros = 5;
+					}
+					if (kind === "reservation-entitlements")
+						reservation.entitlementClaims.push(
+							create(EntitlementClaimSchema, {
+								bucketId: "quota",
+								unit: "item",
+								units: 1,
+							}),
+						);
+					if (kind === "duplicate-entitlement-kind-alias" && decision.quote) {
+						const claim = decision.quote.entitlementClaims[0];
+						if (claim === undefined) throw new Error("fixture claim missing");
+						const kindlessClaim = {
+							bucketId: claim.bucketId,
+							unit: claim.unit,
+							units: claim.units,
+						};
+						decision.quote.entitlementClaims.push(
+							create(EntitlementClaimSchema, kindlessClaim),
+						);
+						reservation.entitlementClaims.push(
+							create(EntitlementClaimSchema, kindlessClaim),
+						);
+					}
+					if (kind === "quote-liability" && decision.quote)
+						decision.quote.liabilityBoundMicros = 5;
+					if (kind === "quote-components" && decision.quote) {
+						const component = decision.quote.components[0];
+						if (component === undefined)
+							throw new Error("fixture component missing");
+						component.costMicros = 5;
+					}
+					if (kind === "quote-currency" && decision.quote)
+						decision.quote.currency = "EUR";
+					if (kind === "pin-expiry" && reservation.iacPricingPin)
+						reservation.iacPricingPin.validUntil = "2028-01-01T00:00:00Z";
+					if (kind === "missing-quote") decision.quote = undefined;
+					if (kind === "missing-priced-policy")
+						decision.policyProof = undefined;
+					if (kind === "unknown-receipt")
+						Object.defineProperty(decision, "future", {
+							value: undefined,
+							enumerable: true,
+						});
+					if (kind === "unknown-reservation")
+						Object.defineProperty(reservation, "future", {
+							value: true,
+							enumerable: true,
+						});
+					if (kind === "fractional-reservation")
+						reservation.reservedMicros = 5.5;
+					if (
+						kind === "foreign-priced-policy" &&
+						decision.policyProof?.identity
+					)
+						decision.policyProof.identity.tenantId = "other";
+					if (kind === "empty-policy-quote-digest" && decision.policyProof)
+						decision.policyProof.quoteDigest = "";
+					if (kind === "kindless-claims" && decision.quote) {
+						for (const claim of decision.quote.entitlementClaims)
+							claim.kind = "";
+						for (const claim of reservation.entitlementClaims) claim.kind = "";
+					}
+					if (kind === "quote-work-digest" && decision.quote)
+						decision.quote.workDigest = `sha256:${"9".repeat(64)}`;
+					return decision;
+				},
+				() => true,
+				"target",
+				"attempt",
+				route.port,
+			);
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_RECEIPT_INVALID",
+				requiresReconciliation: true,
+			});
+			expect(route.calls.denied).toBe(0);
+			expect(f.applies()).toBe(0);
+			expect(f.uncertain).toContain("iac:attempt");
+		},
+	);
 
 	it.each([
 		"reservation",
@@ -1227,61 +1242,64 @@ describe("financial admission modes", () => {
 		"invalid-policy",
 		"positive-policy",
 		"quote",
-	] as const)("does not treat a denial carrying %s as a definitive no-effect denial", async (kind) => {
-		const route = routeFixture();
-		const f = fixture(
-			(id) => {
-				const decision = create(IacTargetAdmissionDecisionSchema, {
-					requestId: id,
-					targetId: "target",
-					status: "denied",
-					code: "BUDGET_DENIED",
-					budget: { evaluation: "denied", reservation: "not-created" },
-				});
-				if (kind === "reservation")
-					decision.reservation = create(IacTargetAdmissionDecisionSchema, {
-						reservation: { reservationId: `iac:${id}`, status: "held" },
-					}).reservation;
-				if (kind === "unknown-field")
-					Object.defineProperty(decision, "future", {
-						value: undefined,
-						enumerable: true,
+	] as const)(
+		"does not treat a denial carrying %s as a definitive no-effect denial",
+		async (kind) => {
+			const route = routeFixture();
+			const f = fixture(
+				(id) => {
+					const decision = create(IacTargetAdmissionDecisionSchema, {
+						requestId: id,
+						targetId: "target",
+						status: "denied",
+						code: "BUDGET_DENIED",
+						budget: { evaluation: "denied", reservation: "not-created" },
 					});
-				if (kind === "unknown-wire")
-					Object.defineProperty(decision, "$unknown", {
-						value: [],
-						enumerable: true,
-					});
-				if (kind === "invalid-policy")
-					Object.defineProperty(decision, "unpricedPolicyProof", {
-						value: {},
-						enumerable: true,
-					});
-				if (kind === "positive-policy")
-					decision.unpricedPolicyProof = generatedAdmission(
-						id,
-						"unpriced",
-					).unpricedPolicyProof;
-				if (kind === "quote")
-					decision.quote = generatedAdmission(id, "priced").quote;
-				return decision;
-			},
-			() => true,
-			"target",
-			"attempt",
-			route.port,
-		);
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_RECEIPT_INVALID",
-			requiresReconciliation: true,
-		});
-		expect(route.calls.denied).toBe(0);
-		expect(f.applies()).toBe(0);
-		if (kind === "reservation") expect(f.uncertain).toEqual(["iac:attempt"]);
-	});
+					if (kind === "reservation")
+						decision.reservation = create(IacTargetAdmissionDecisionSchema, {
+							reservation: { reservationId: `iac:${id}`, status: "held" },
+						}).reservation;
+					if (kind === "unknown-field")
+						Object.defineProperty(decision, "future", {
+							value: undefined,
+							enumerable: true,
+						});
+					if (kind === "unknown-wire")
+						Object.defineProperty(decision, "$unknown", {
+							value: [],
+							enumerable: true,
+						});
+					if (kind === "invalid-policy")
+						Object.defineProperty(decision, "unpricedPolicyProof", {
+							value: {},
+							enumerable: true,
+						});
+					if (kind === "positive-policy")
+						decision.unpricedPolicyProof = generatedAdmission(
+							id,
+							"unpriced",
+						).unpricedPolicyProof;
+					if (kind === "quote")
+						decision.quote = generatedAdmission(id, "priced").quote;
+					return decision;
+				},
+				() => true,
+				"target",
+				"attempt",
+				route.port,
+			);
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_RECEIPT_INVALID",
+				requiresReconciliation: true,
+			});
+			expect(route.calls.denied).toBe(0);
+			expect(f.applies()).toBe(0);
+			if (kind === "reservation") expect(f.uncertain).toEqual(["iac:attempt"]);
+		},
+	);
 
 	it("does not mark a foreign-target reservation uncertain", async () => {
 		const f = fixture((id) => ({
@@ -1299,49 +1317,47 @@ describe("financial admission modes", () => {
 		expect(f.applies()).toBe(0);
 	});
 
-	it.each([
-		"admitted",
-		"replay",
-		"uncertain",
-		"denied",
-	] as const)("never exposes or marks a foreign reservation on a %s receipt", async (status) => {
-		const route = routeFixture();
-		const f = fixture(
-			(id) => {
-				const decision = admitted(id, "allowed", false);
-				decision.status = status;
-				decision.code = status === "admitted" ? "" : "RECEIPT_FAILED";
-				if (status === "denied")
-					decision.budget = {
-						evaluation: "denied",
-						reservation: "not-created",
-					};
-				if (status === "uncertain")
-					decision.budget = {
-						evaluation: "unavailable",
-						reservation: "uncertain",
-					};
-				decision.reservation.reservationId = "iac:foreign";
-				return decision;
-			},
-			() => true,
-			"target",
-			"attempt",
-			route.port,
-		);
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_RECEIPT_INVALID",
-			requiresReconciliation: true,
-			reservationId: undefined,
-			admission: undefined,
-		});
-		expect(f.uncertain).toEqual([]);
-		expect(route.calls.denied).toBe(0);
-		expect(f.applies()).toBe(0);
-	});
+	it.each(["admitted", "replay", "uncertain", "denied"] as const)(
+		"never exposes or marks a foreign reservation on a %s receipt",
+		async (status) => {
+			const route = routeFixture();
+			const f = fixture(
+				(id) => {
+					const decision = admitted(id, "allowed", false);
+					decision.status = status;
+					decision.code = status === "admitted" ? "" : "RECEIPT_FAILED";
+					if (status === "denied")
+						decision.budget = {
+							evaluation: "denied",
+							reservation: "not-created",
+						};
+					if (status === "uncertain")
+						decision.budget = {
+							evaluation: "unavailable",
+							reservation: "uncertain",
+						};
+					decision.reservation.reservationId = "iac:foreign";
+					return decision;
+				},
+				() => true,
+				"target",
+				"attempt",
+				route.port,
+			);
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_RECEIPT_INVALID",
+				requiresReconciliation: true,
+				reservationId: undefined,
+				admission: undefined,
+			});
+			expect(f.uncertain).toEqual([]);
+			expect(route.calls.denied).toBe(0);
+			expect(f.applies()).toBe(0);
+		},
+	);
 
 	it.each([
 		"foreign-request",
@@ -1349,46 +1365,50 @@ describe("financial admission modes", () => {
 		"foreign-tenant",
 		"foreign-digest",
 		"uninspectable-identity",
-	] as const)("does not disclose a reservation with %s evidence", async (kind) => {
-		const route = routeFixture();
-		const f = fixture(
-			(id) => {
-				const decision = generatedAdmission(id, "priced");
-				const reservation = decision.reservation;
-				if (reservation === undefined || reservation.identity === undefined)
-					throw new Error("fixture identity missing");
-				if (kind === "foreign-request") decision.requestId = "other";
-				if (kind === "foreign-target") decision.targetId = "other";
-				if (kind === "foreign-tenant") reservation.identity.tenantId = "other";
-				if (kind === "foreign-digest")
-					reservation.requestDigest = `sha256:${"f".repeat(64)}`;
-				if (kind === "uninspectable-identity")
-					Object.defineProperty(reservation, "identity", {
-						get() {
-							throw new Error("identity getter");
-						},
-						enumerable: true,
-					});
-				return decision;
-			},
-			() => true,
-			"target",
-			"attempt",
-			route.port,
-		);
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_RECEIPT_INVALID",
-			requiresReconciliation: true,
-			reservationId: undefined,
-			admission: undefined,
-		});
-		expect(f.uncertain).toEqual([]);
-		expect(route.calls.denied).toBe(0);
-		expect(f.applies()).toBe(0);
-	});
+	] as const)(
+		"does not disclose a reservation with %s evidence",
+		async (kind) => {
+			const route = routeFixture();
+			const f = fixture(
+				(id) => {
+					const decision = generatedAdmission(id, "priced");
+					const reservation = decision.reservation;
+					if (reservation === undefined || reservation.identity === undefined)
+						throw new Error("fixture identity missing");
+					if (kind === "foreign-request") decision.requestId = "other";
+					if (kind === "foreign-target") decision.targetId = "other";
+					if (kind === "foreign-tenant")
+						reservation.identity.tenantId = "other";
+					if (kind === "foreign-digest")
+						reservation.requestDigest = `sha256:${"f".repeat(64)}`;
+					if (kind === "uninspectable-identity")
+						Object.defineProperty(reservation, "identity", {
+							get() {
+								throw new Error("identity getter");
+							},
+							enumerable: true,
+						});
+					return decision;
+				},
+				() => true,
+				"target",
+				"attempt",
+				route.port,
+			);
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_RECEIPT_INVALID",
+				requiresReconciliation: true,
+				reservationId: undefined,
+				admission: undefined,
+			});
+			expect(f.uncertain).toEqual([]);
+			expect(route.calls.denied).toBe(0);
+			expect(f.applies()).toBe(0);
+		},
+	);
 
 	it("never marks or discloses a foreign reservation returned after the admission deadline", async () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -1435,91 +1455,90 @@ describe("financial admission modes", () => {
 		expect(route.calls.denied).toBe(0);
 		expect(f.applies()).toBe(0);
 	});
-	it.each([
-		"resolution",
-		"operation",
-	] as const)("rejects a proxied %s without reflection or route admission", async (part) => {
-		for (const revoked of [false, true]) {
-			const observed = { traps: 0 };
-			const route = routeFixture();
-			const f = fixture(
-				(id) => admitted(id, "allowed", false),
-				() => true,
-				"target",
-				"attempt",
-				route.port,
-				testOperation,
-				() => {
-					const operation =
-						part === "operation"
-							? hostileProxy(testOperation, observed, revoked)
-							: testOperation;
-					const resolution = { requestId: "attempt", operation };
-					return part === "resolution"
-						? hostileProxy(resolution, observed, revoked)
-						: resolution;
-				},
-			);
-			await f.provider.preview(f.program);
-			await expect(
-				f.provider.applyWithAdmission(f.program, "attempt"),
-			).rejects.toMatchObject({
-				code: "ROUTE_OPERATION_UNVERIFIED",
-			});
-			expect(observed.traps).toBe(0);
-			expect(route.calls.direct).toBe(0);
-			expect(f.admissions()).toBe(0);
-			expect(f.applies()).toBe(0);
-		}
-	});
+	it.each(["resolution", "operation"] as const)(
+		"rejects a proxied %s without reflection or route admission",
+		async (part) => {
+			for (const revoked of [false, true]) {
+				const observed = { traps: 0 };
+				const route = routeFixture();
+				const f = fixture(
+					(id) => admitted(id, "allowed", false),
+					() => true,
+					"target",
+					"attempt",
+					route.port,
+					testOperation,
+					() => {
+						const operation =
+							part === "operation"
+								? hostileProxy(testOperation, observed, revoked)
+								: testOperation;
+						const resolution = { requestId: "attempt", operation };
+						return part === "resolution"
+							? hostileProxy(resolution, observed, revoked)
+							: resolution;
+					},
+				);
+				await f.provider.preview(f.program);
+				await expect(
+					f.provider.applyWithAdmission(f.program, "attempt"),
+				).rejects.toMatchObject({
+					code: "ROUTE_OPERATION_UNVERIFIED",
+				});
+				expect(observed.traps).toBe(0);
+				expect(route.calls.direct).toBe(0);
+				expect(f.admissions()).toBe(0);
+				expect(f.applies()).toBe(0);
+			}
+		},
+	);
 
-	it.each([
-		"attempt",
-		"permit",
-		"deny",
-	] as const)("treats a proxied route %s as uncertain without admission or fallback", async (part) => {
-		for (const revoked of [false, true]) {
-			const observed = { traps: 0 };
-			const base = routeFixture();
-			const route: IacRoutePort = {
-				...base.port,
-				async runDirect(input, run) {
-					return base.port.runDirect(input, (attempt) => {
-						if (part === "attempt")
-							return run(hostileProxy(attempt, observed, revoked));
-						return run({
-							permit:
-								part === "permit"
-									? hostileProxy(attempt.permit, observed, revoked)
-									: attempt.permit,
-							deny:
-								part === "deny"
-									? hostileProxy(attempt.deny, observed, revoked)
-									: attempt.deny,
+	it.each(["attempt", "permit", "deny"] as const)(
+		"treats a proxied route %s as uncertain without admission or fallback",
+		async (part) => {
+			for (const revoked of [false, true]) {
+				const observed = { traps: 0 };
+				const base = routeFixture();
+				const route: IacRoutePort = {
+					...base.port,
+					async runDirect(input, run) {
+						return base.port.runDirect(input, (attempt) => {
+							if (part === "attempt")
+								return run(hostileProxy(attempt, observed, revoked));
+							return run({
+								permit:
+									part === "permit"
+										? hostileProxy(attempt.permit, observed, revoked)
+										: attempt.permit,
+								deny:
+									part === "deny"
+										? hostileProxy(attempt.deny, observed, revoked)
+										: attempt.deny,
+							});
 						});
-					});
-				},
-			};
-			const f = fixture(
-				(id) => admitted(id, "allowed", false),
-				() => true,
-				"target",
-				"attempt",
-				route,
-			);
-			await f.provider.preview(f.program);
-			await expect(
-				f.provider.applyWithAdmission(f.program, "attempt"),
-			).rejects.toMatchObject({
-				code: "ROUTE_OUTCOME_UNKNOWN",
-				requiresReconciliation: true,
-			});
-			expect(observed.traps).toBe(0);
-			expect(base.calls.denied).toBe(0);
-			expect(f.admissions()).toBe(0);
-			expect(f.applies()).toBe(0);
-		}
-	});
+					},
+				};
+				const f = fixture(
+					(id) => admitted(id, "allowed", false),
+					() => true,
+					"target",
+					"attempt",
+					route,
+				);
+				await f.provider.preview(f.program);
+				await expect(
+					f.provider.applyWithAdmission(f.program, "attempt"),
+				).rejects.toMatchObject({
+					code: "ROUTE_OUTCOME_UNKNOWN",
+					requiresReconciliation: true,
+				});
+				expect(observed.traps).toBe(0);
+				expect(base.calls.denied).toBe(0);
+				expect(f.admissions()).toBe(0);
+				expect(f.applies()).toBe(0);
+			}
+		},
+	);
 
 	it("invokes a captured denial without reading its own call accessor", async () => {
 		let calls = 0;
@@ -1611,159 +1630,181 @@ describe("financial admission modes", () => {
 		"entitlement-claims",
 		"entitlement-claim",
 		"quote-claims",
-	] as const)("rejects a proxied or revoked %s in a receipt without reflection traps or fallback", async (part) => {
-		for (const revoked of [false, true]) {
-			const observed = { traps: 0 };
-			const route = routeFixture();
-			const f = fixture(
-				(id) => {
-					const decision = admitted(id, "bypassed", true);
-					const policy = decision.unpricedPolicyProof;
-					const scope = decision.reservation.unpricedScopeProof;
-					if (policy === undefined || scope === undefined)
-						throw new Error("missing fixture proof");
-					if (part === "receipt")
-						return hostileProxy(decision, observed, revoked);
-					if (part === "budget")
-						decision.budget = hostileProxy(decision.budget, observed, revoked);
-					if (part === "reservation")
-						decision.reservation = hostileProxy(
-							decision.reservation,
-							observed,
-							revoked,
-						);
-					if (part === "policy")
-						decision.unpricedPolicyProof = hostileProxy(
-							policy,
-							observed,
-							revoked,
-						);
-					if (part === "policy-identity")
-						policy.identity = hostileProxy(policy.identity, observed, revoked);
-					if (part === "scope")
-						decision.reservation.unpricedScopeProof = hostileProxy(
-							scope,
-							observed,
-							revoked,
-						);
-					if (part === "scope-identity")
-						Object.defineProperty(scope, "identity", {
-							value: hostileProxy(scope.identity, observed, revoked),
-							enumerable: true,
-						});
-					if (part === "scope-accounts")
-						Object.defineProperty(scope, "providerAccountIds", {
-							value: hostileProxy(scope.providerAccountIds, observed, revoked),
-							enumerable: true,
-						});
-					if (part === "nested-policy" || part === "nested-policy-identity") {
-						const nested = { ...policy, identity: { ...policy.identity } };
-						if (part === "nested-policy-identity")
-							nested.identity = hostileProxy(
-								nested.identity,
+	] as const)(
+		"rejects a proxied or revoked %s in a receipt without reflection traps or fallback",
+		async (part) => {
+			for (const revoked of [false, true]) {
+				const observed = { traps: 0 };
+				const route = routeFixture();
+				const f = fixture(
+					(id) => {
+						const decision = admitted(id, "bypassed", true);
+						const policy = decision.unpricedPolicyProof;
+						const scope = decision.reservation.unpricedScopeProof;
+						if (policy === undefined || scope === undefined)
+							throw new Error("missing fixture proof");
+						if (part === "receipt")
+							return hostileProxy(decision, observed, revoked);
+						if (part === "budget")
+							decision.budget = hostileProxy(
+								decision.budget,
 								observed,
 								revoked,
 							);
-						Object.defineProperty(decision.reservation, "unpricedPolicyProof", {
-							value:
-								part === "nested-policy"
-									? hostileProxy(nested, observed, revoked)
-									: nested,
-							enumerable: true,
-						});
-					}
-					if (part === "account-claims" || part === "account-claim") {
-						const claim = { providerAccountId: "account", liabilityMicros: 1 };
-						const claims = [
-							part === "account-claim"
-								? hostileProxy(claim, observed, revoked)
-								: claim,
-						];
-						Object.defineProperty(decision.reservation, "providerAccounts", {
-							value:
-								part === "account-claims"
-									? hostileProxy(claims, observed, revoked)
-									: claims,
-							enumerable: true,
-						});
-					}
-					if (part === "entitlement-claims" || part === "entitlement-claim") {
-						const claim = { bucketId: "quota", unit: "items", units: 1 };
-						const claims = [
-							part === "entitlement-claim"
-								? hostileProxy(claim, observed, revoked)
-								: claim,
-						];
-						Object.defineProperty(decision.reservation, "entitlementClaims", {
-							value:
-								part === "entitlement-claims"
-									? hostileProxy(claims, observed, revoked)
-									: claims,
-							enumerable: true,
-						});
-					}
-					if (part === "quote-claims")
-						Object.defineProperty(decision, "quote", {
-							value: {
-								entitlementClaims: [
-									hostileProxy({ bucketId: "quota" }, observed, revoked),
-								],
-							},
-							enumerable: true,
-						});
-					return decision;
-				},
-				() => true,
-				"target",
-				"attempt",
-				route.port,
-			);
+						if (part === "reservation")
+							decision.reservation = hostileProxy(
+								decision.reservation,
+								observed,
+								revoked,
+							);
+						if (part === "policy")
+							decision.unpricedPolicyProof = hostileProxy(
+								policy,
+								observed,
+								revoked,
+							);
+						if (part === "policy-identity")
+							policy.identity = hostileProxy(
+								policy.identity,
+								observed,
+								revoked,
+							);
+						if (part === "scope")
+							decision.reservation.unpricedScopeProof = hostileProxy(
+								scope,
+								observed,
+								revoked,
+							);
+						if (part === "scope-identity")
+							Object.defineProperty(scope, "identity", {
+								value: hostileProxy(scope.identity, observed, revoked),
+								enumerable: true,
+							});
+						if (part === "scope-accounts")
+							Object.defineProperty(scope, "providerAccountIds", {
+								value: hostileProxy(
+									scope.providerAccountIds,
+									observed,
+									revoked,
+								),
+								enumerable: true,
+							});
+						if (part === "nested-policy" || part === "nested-policy-identity") {
+							const nested = { ...policy, identity: { ...policy.identity } };
+							if (part === "nested-policy-identity")
+								nested.identity = hostileProxy(
+									nested.identity,
+									observed,
+									revoked,
+								);
+							Object.defineProperty(
+								decision.reservation,
+								"unpricedPolicyProof",
+								{
+									value:
+										part === "nested-policy"
+											? hostileProxy(nested, observed, revoked)
+											: nested,
+									enumerable: true,
+								},
+							);
+						}
+						if (part === "account-claims" || part === "account-claim") {
+							const claim = {
+								providerAccountId: "account",
+								liabilityMicros: 1,
+							};
+							const claims = [
+								part === "account-claim"
+									? hostileProxy(claim, observed, revoked)
+									: claim,
+							];
+							Object.defineProperty(decision.reservation, "providerAccounts", {
+								value:
+									part === "account-claims"
+										? hostileProxy(claims, observed, revoked)
+										: claims,
+								enumerable: true,
+							});
+						}
+						if (part === "entitlement-claims" || part === "entitlement-claim") {
+							const claim = { bucketId: "quota", unit: "items", units: 1 };
+							const claims = [
+								part === "entitlement-claim"
+									? hostileProxy(claim, observed, revoked)
+									: claim,
+							];
+							Object.defineProperty(decision.reservation, "entitlementClaims", {
+								value:
+									part === "entitlement-claims"
+										? hostileProxy(claims, observed, revoked)
+										: claims,
+								enumerable: true,
+							});
+						}
+						if (part === "quote-claims")
+							Object.defineProperty(decision, "quote", {
+								value: {
+									entitlementClaims: [
+										hostileProxy({ bucketId: "quota" }, observed, revoked),
+									],
+								},
+								enumerable: true,
+							});
+						return decision;
+					},
+					() => true,
+					"target",
+					"attempt",
+					route.port,
+				);
+				await f.provider.preview(f.program);
+				await expect(
+					f.provider.applyWithAdmission(f.program, "attempt"),
+				).rejects.toMatchObject({
+					code:
+						part === "receipt" && revoked
+							? "ADMISSION_OUTCOME_UNKNOWN"
+							: "ADMISSION_RECEIPT_INVALID",
+					requiresReconciliation: true,
+				});
+				expect(observed.traps).toBe(0);
+				expect(route.calls.denied).toBe(0);
+				expect(f.applies()).toBe(0);
+				expect(f.admissions()).toBe(1);
+				await expect(
+					f.provider.applyWithAdmission(f.program, "attempt"),
+				).rejects.toMatchObject({ requiresReconciliation: true });
+			}
+		},
+	);
+	it.each(["apply", "destroy"] as const)(
+		"checks host authorization before %s replanning or admission",
+		async (action) => {
+			const f = fixture((id) => admitted(id, "allowed", false));
 			await f.provider.preview(f.program);
+			if (action === "destroy")
+				await f.provider.applyWithAdmission(f.program, "initial");
+			const program = {
+				...f.program,
+				action,
+				operationGeneration:
+					action === "destroy" ? "generation-2" : "generation-1",
+			};
+			if (action === "destroy") await f.provider.preview(program);
+			const previousDeclarations = f.declarations();
+			const previousAdmissions = f.admissions();
+			f.revokeEnvironment();
 			await expect(
-				f.provider.applyWithAdmission(f.program, "attempt"),
-			).rejects.toMatchObject({
-				code:
-					part === "receipt" && revoked
-						? "ADMISSION_OUTCOME_UNKNOWN"
-						: "ADMISSION_RECEIPT_INVALID",
-				requiresReconciliation: true,
-			});
-			expect(observed.traps).toBe(0);
-			expect(route.calls.denied).toBe(0);
-			expect(f.applies()).toBe(0);
-			expect(f.admissions()).toBe(1);
-			await expect(
-				f.provider.applyWithAdmission(f.program, "attempt"),
-			).rejects.toMatchObject({ requiresReconciliation: true });
-		}
-	});
-	it.each([
-		"apply",
-		"destroy",
-	] as const)("checks host authorization before %s replanning or admission", async (action) => {
-		const f = fixture((id) => admitted(id, "allowed", false));
-		await f.provider.preview(f.program);
-		if (action === "destroy")
-			await f.provider.applyWithAdmission(f.program, "initial");
-		const program = {
-			...f.program,
-			action,
-			operationGeneration:
-				action === "destroy" ? "generation-2" : "generation-1",
-		};
-		if (action === "destroy") await f.provider.preview(program);
-		const previousDeclarations = f.declarations();
-		const previousAdmissions = f.admissions();
-		f.revokeEnvironment();
-		await expect(
-			action === "destroy"
-				? f.provider.destroyWithAdmission(program, "second")
-				: f.provider.applyWithAdmission(program, "second"),
-		).rejects.toMatchObject({ code: "COMPOSITE_ENVIRONMENT_UNVERIFIED" });
-		expect(f.declarations()).toBe(previousDeclarations);
-		expect(f.admissions()).toBe(previousAdmissions);
-		expect(f.deletions()).toBe(0);
-	});
+				action === "destroy"
+					? f.provider.destroyWithAdmission(program, "second")
+					: f.provider.applyWithAdmission(program, "second"),
+			).rejects.toMatchObject({ code: "COMPOSITE_ENVIRONMENT_UNVERIFIED" });
+			expect(f.declarations()).toBe(previousDeclarations);
+			expect(f.admissions()).toBe(previousAdmissions);
+			expect(f.deletions()).toBe(0);
+		},
+	);
 	it("snapshots the requested operation before asynchronous planning", async () => {
 		const f = fixture((id) => admitted(id, "allowed", false));
 		const program = { ...f.program };
@@ -1950,46 +1991,48 @@ describe("financial admission modes", () => {
 		expect(seen).toEqual([expected, expected]);
 	});
 
-	it.each([
-		"revoked",
-		"request changed",
-		"operation changed",
-	] as const)("retains the hold when operation revalidation reports %s", async (mode) => {
-		let calls = 0;
-		const f = fixture(
-			(id) => admitted(id, "allowed", false),
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			undefined,
-			({ requestId }) => {
-				if (++calls === 2) {
-					if (mode === "revoked") throw new Error("authorization revoked");
-					if (mode === "request changed")
-						return { requestId: "different", operation: testOperation };
+	it.each(["revoked", "request changed", "operation changed"] as const)(
+		"retains the hold when operation revalidation reports %s",
+		async (mode) => {
+			let calls = 0;
+			const f = fixture(
+				(id) => admitted(id, "allowed", false),
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				undefined,
+				({ requestId }) => {
+					if (++calls === 2) {
+						if (mode === "revoked") throw new Error("authorization revoked");
+						if (mode === "request changed")
+							return { requestId: "different", operation: testOperation };
+						return {
+							requestId: requestId ?? "resolved",
+							operation: {
+								...testOperation,
+								operationId: `sha256:${"a".repeat(64)}`,
+							},
+						};
+					}
 					return {
 						requestId: requestId ?? "resolved",
-						operation: {
-							...testOperation,
-							operationId: `sha256:${"a".repeat(64)}`,
-						},
+						operation: testOperation,
 					};
-				}
-				return { requestId: requestId ?? "resolved", operation: testOperation };
-			},
-		);
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ROUTE_OPERATION_REVALIDATION_FAILED",
-			reservationId: "iac:attempt",
-			requiresReconciliation: true,
-		});
-		expect(f.applies()).toBe(0);
-		expect(f.uncertain).toEqual(["iac:attempt"]);
-	});
+				},
+			);
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ROUTE_OPERATION_REVALIDATION_FAILED",
+				reservationId: "iac:attempt",
+				requiresReconciliation: true,
+			});
+			expect(f.applies()).toBe(0);
+			expect(f.uncertain).toEqual(["iac:attempt"]);
+		},
+	);
 
 	it("rejects a resolver that substitutes the caller's request ID", async () => {
 		const f = fixture(
@@ -2102,35 +2145,35 @@ describe("financial admission modes", () => {
 		expect(f.admissions()).toBe(0);
 	});
 
-	it.each([
-		"reused",
-		"lost acknowledgment",
-	] as const)("does not admit a route permit with %s consumption", async (failure) => {
-		const route = routeFixture({
-			consume: () => {
-				if (failure === "lost acknowledgment") throw new Error("lost");
-				return false;
-			},
-		});
-		const f = fixture(
-			(id) => admitted(id, "allowed", false),
-			undefined,
-			undefined,
-			undefined,
-			route.port,
-		);
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ROUTE_PERMIT_UNVERIFIED",
-			requiresReconciliation: true,
-		});
-		expect(route.calls.consumed).toBe(1);
-		expect(route.calls.denied).toBe(0);
-		expect(f.admissions()).toBe(0);
-		expect(f.applies()).toBe(0);
-	});
+	it.each(["reused", "lost acknowledgment"] as const)(
+		"does not admit a route permit with %s consumption",
+		async (failure) => {
+			const route = routeFixture({
+				consume: () => {
+					if (failure === "lost acknowledgment") throw new Error("lost");
+					return false;
+				},
+			});
+			const f = fixture(
+				(id) => admitted(id, "allowed", false),
+				undefined,
+				undefined,
+				undefined,
+				route.port,
+			);
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ROUTE_PERMIT_UNVERIFIED",
+				requiresReconciliation: true,
+			});
+			expect(route.calls.consumed).toBe(1);
+			expect(route.calls.denied).toBe(0);
+			expect(f.admissions()).toBe(0);
+			expect(f.applies()).toBe(0);
+		},
+	);
 
 	it("retains the hold if the route is no longer active before provider start", async () => {
 		let verifications = 0;
@@ -2329,46 +2372,52 @@ describe("financial admission modes", () => {
 		["bypassed", undefined],
 		["bypassed", false],
 		["allowed", true],
-	] as const)("refuses a mismatched %s admission marker", async (evaluation, unboundedExposure) => {
-		const f = fixture((id) => admitted(id, evaluation, unboundedExposure));
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_RECEIPT_INVALID",
-			requiresReconciliation: true,
-		});
-		expect(f.applies()).toBe(0);
-		expect(f.uncertain).toEqual(["iac:attempt"]);
-	});
+	] as const)(
+		"refuses a mismatched %s admission marker",
+		async (evaluation, unboundedExposure) => {
+			const f = fixture((id) => admitted(id, evaluation, unboundedExposure));
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_RECEIPT_INVALID",
+				requiresReconciliation: true,
+			});
+			expect(f.applies()).toBe(0);
+			expect(f.uncertain).toEqual(["iac:attempt"]);
+		},
+	);
 
-	it.each([
-		"policy",
-		"scope",
-	] as const)("refuses a priced receipt carrying unpriced %s evidence", async (kind) => {
-		const f = fixture((id) => {
-			const priced = admitted(id, "allowed", false);
-			const bypassed = admitted(id, "bypassed", true);
-			if (kind === "policy")
-				return { ...priced, unpricedPolicyProof: bypassed.unpricedPolicyProof };
-			return {
-				...priced,
-				reservation: {
-					...priced.reservation,
-					unpricedScopeProof: bypassed.reservation.unpricedScopeProof,
-				},
-			};
-		});
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_RECEIPT_INVALID",
-			requiresReconciliation: true,
-		});
-		expect(f.applies()).toBe(0);
-		expect(f.uncertain).toEqual(["iac:attempt"]);
-	});
+	it.each(["policy", "scope"] as const)(
+		"refuses a priced receipt carrying unpriced %s evidence",
+		async (kind) => {
+			const f = fixture((id) => {
+				const priced = admitted(id, "allowed", false);
+				const bypassed = admitted(id, "bypassed", true);
+				if (kind === "policy")
+					return {
+						...priced,
+						unpricedPolicyProof: bypassed.unpricedPolicyProof,
+					};
+				return {
+					...priced,
+					reservation: {
+						...priced.reservation,
+						unpricedScopeProof: bypassed.reservation.unpricedScopeProof,
+					},
+				};
+			});
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_RECEIPT_INVALID",
+				requiresReconciliation: true,
+			});
+			expect(f.applies()).toBe(0);
+			expect(f.uncertain).toEqual(["iac:attempt"]);
+		},
+	);
 
 	it("passes the reviewed priced mode and quote to the financial authority", async () => {
 		const expected = {
@@ -2465,19 +2514,22 @@ describe("financial admission modes", () => {
 			inventoryHash: `sha256:${"c".repeat(64)}`,
 			quoteHash: `sha256:${"a".repeat(64)}`,
 		},
-	])("rejects a malformed routing expectation before admission", async (expected) => {
-		const f = fixture((id) => admitted(id, "bypassed", true));
-		await f.provider.preview(f.program);
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: malformed expectations exercise the public runtime boundary.
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt", expected as never),
-		).rejects.toMatchObject({
-			code: "EXPECTATION_INVALID",
-			requiresReconciliation: false,
-		});
-		expect(f.admissions()).toBe(0);
-		expect(f.applies()).toBe(0);
-	});
+	])(
+		"rejects a malformed routing expectation before admission",
+		async (expected) => {
+			const f = fixture((id) => admitted(id, "bypassed", true));
+			await f.provider.preview(f.program);
+			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: malformed expectations exercise the public runtime boundary.
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt", expected as never),
+			).rejects.toMatchObject({
+				code: "EXPECTATION_INVALID",
+				requiresReconciliation: false,
+			});
+			expect(f.admissions()).toBe(0);
+			expect(f.applies()).toBe(0);
+		},
+	);
 
 	it("accepts an explicitly selected unpriced target only with its reviewed inventory", async () => {
 		const f = fixture((id) => admitted(id, "bypassed", true));
@@ -2491,65 +2543,68 @@ describe("financial admission modes", () => {
 		expect(f.applies()).toBe(1);
 	});
 
-	it.each([
-		"changed-inventory",
-		"changed-mode",
-	] as const)("refuses an unpriced expectation with %s", async (reason) => {
-		const f = fixture(
-			(id) =>
-				admitted(
-					id,
-					reason === "changed-mode" ? "allowed" : "bypassed",
-					reason !== "changed-mode",
-				),
-			undefined,
-			undefined,
-			undefined,
-			routeFixture({
-				inventoryHash: `sha256:${(reason === "changed-inventory" ? "d" : "c").repeat(64)}`,
-			}).port,
-		);
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt", {
-				kind: "unpriced",
-				targetId: "target",
-				inventoryHash: `sha256:${(reason === "changed-inventory" ? "d" : "c").repeat(64)}`,
-			}),
-		).rejects.toMatchObject({
-			code:
-				reason === "changed-inventory"
-					? "ROUTE_INVENTORY_MISMATCH"
-					: "ADMISSION_QUOTE_MISMATCH",
-			requiresReconciliation: true,
-		});
-		expect(f.applies()).toBe(0);
-		expect(f.uncertain).toEqual(["iac:attempt"]);
-	});
+	it.each(["changed-inventory", "changed-mode"] as const)(
+		"refuses an unpriced expectation with %s",
+		async (reason) => {
+			const f = fixture(
+				(id) =>
+					admitted(
+						id,
+						reason === "changed-mode" ? "allowed" : "bypassed",
+						reason !== "changed-mode",
+					),
+				undefined,
+				undefined,
+				undefined,
+				routeFixture({
+					inventoryHash: `sha256:${(reason === "changed-inventory" ? "d" : "c").repeat(64)}`,
+				}).port,
+			);
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt", {
+					kind: "unpriced",
+					targetId: "target",
+					inventoryHash: `sha256:${(reason === "changed-inventory" ? "d" : "c").repeat(64)}`,
+				}),
+			).rejects.toMatchObject({
+				code:
+					reason === "changed-inventory"
+						? "ROUTE_INVENTORY_MISMATCH"
+						: "ADMISSION_QUOTE_MISMATCH",
+				requiresReconciliation: true,
+			});
+			expect(f.applies()).toBe(0);
+			expect(f.uncertain).toEqual(["iac:attempt"]);
+		},
+	);
 
 	it.each([
 		"requestDigest",
 		"inventoryHash",
 		"modelHash",
 		"quoteHash",
-	] as const)("refuses a bypass receipt with invalid %s evidence", async (field) => {
-		const f = fixture((id) => ({
-			...admitted(id, "bypassed", true),
-			[field]:
-				field.endsWith("Digest") || field === "inventoryHash"
-					? "invalid"
-					: `sha256:${"d".repeat(64)}`,
-		}));
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_RECEIPT_INVALID",
-			requiresReconciliation: true,
-		});
-		expect(f.applies()).toBe(0);
-		expect(f.uncertain).toEqual(["iac:attempt"]);
-	});
+	] as const)(
+		"refuses a bypass receipt with invalid %s evidence",
+		async (field) => {
+			const f = fixture((id) => ({
+				...admitted(id, "bypassed", true),
+				[field]:
+					field.endsWith("Digest") || field === "inventoryHash"
+						? "invalid"
+						: `sha256:${"d".repeat(64)}`,
+			}));
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_RECEIPT_INVALID",
+				requiresReconciliation: true,
+			});
+			expect(f.applies()).toBe(0);
+			expect(f.uncertain).toEqual(["iac:attempt"]);
+		},
+	);
 
 	it("refuses an unbounded admission whose policy proof is for another tenant", async () => {
 		const f = fixture((id) => {
@@ -2570,53 +2625,52 @@ describe("financial admission modes", () => {
 		expect(f.uncertain).toEqual(["iac:attempt"]);
 	});
 
-	it.each([
-		"foreign-account",
-		"foreign-policy",
-		"duplicate-account",
-	] as const)("refuses unbounded scope proof with %s", async (reason) => {
-		const f = fixture((id) => {
-			const decision = admitted(id, "bypassed", true);
-			const scope = decision.reservation.unpricedScopeProof;
-			if (scope === undefined) throw new Error("scope fixture missing");
-			if (reason === "foreign-account")
-				Object.assign(scope, { providerAccountIds: ["other"] });
-			if (reason === "duplicate-account")
-				Object.assign(scope, { providerAccountIds: ["account", "account"] });
-			if (reason === "foreign-policy")
-				Object.assign(scope.identity, { policyRevision: "foreign" });
-			return decision;
-		});
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_RECEIPT_INVALID",
-			requiresReconciliation: true,
-		});
-		expect(f.applies()).toBe(0);
-		expect(f.uncertain).toEqual(["iac:attempt"]);
-	});
+	it.each(["foreign-account", "foreign-policy", "duplicate-account"] as const)(
+		"refuses unbounded scope proof with %s",
+		async (reason) => {
+			const f = fixture((id) => {
+				const decision = admitted(id, "bypassed", true);
+				const scope = decision.reservation.unpricedScopeProof;
+				if (scope === undefined) throw new Error("scope fixture missing");
+				if (reason === "foreign-account")
+					Object.assign(scope, { providerAccountIds: ["other"] });
+				if (reason === "duplicate-account")
+					Object.assign(scope, { providerAccountIds: ["account", "account"] });
+				if (reason === "foreign-policy")
+					Object.assign(scope.identity, { policyRevision: "foreign" });
+				return decision;
+			});
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_RECEIPT_INVALID",
+				requiresReconciliation: true,
+			});
+			expect(f.applies()).toBe(0);
+			expect(f.uncertain).toEqual(["iac:attempt"]);
+		},
+	);
 
-	it.each([
-		"allowed",
-		"bypassed",
-	] as const)("retains the %s hold when authority revalidation fails", async (mode) => {
-		const f = fixture(
-			(id) => admitted(id, mode, mode === "bypassed"),
-			() => false,
-		);
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_REVALIDATION_FAILED",
-			requiresReconciliation: true,
-			reservationId: "iac:attempt",
-		});
-		expect(f.applies()).toBe(0);
-		expect(f.uncertain).toEqual(["iac:attempt"]);
-	});
+	it.each(["allowed", "bypassed"] as const)(
+		"retains the %s hold when authority revalidation fails",
+		async (mode) => {
+			const f = fixture(
+				(id) => admitted(id, mode, mode === "bypassed"),
+				() => false,
+			);
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_REVALIDATION_FAILED",
+				requiresReconciliation: true,
+				reservationId: "iac:attempt",
+			});
+			expect(f.applies()).toBe(0);
+			expect(f.uncertain).toEqual(["iac:attempt"]);
+		},
+	);
 
 	it("does not expose mutable admission data to the authority verifier", async () => {
 		const f = fixture(
@@ -2658,71 +2712,74 @@ describe("financial admission modes", () => {
 		expect(f.uncertain).toEqual(["iac:attempt"]);
 	});
 
-	it.each([
-		"priced",
-		"unpriced",
-	] as const)("preserves a %s execution claim through revalidation", async (mode) => {
-		let executionDigest: string | undefined;
-		const f = fixture(
-			(id) => generatedAdmission(id, mode),
-			(admission) => {
-				executionDigest = admission.reservation?.executionDigest;
-				return true;
-			},
-		);
-		await f.provider.preview(f.program);
-		await f.provider.applyWithAdmission(f.program, "attempt");
-		expect(executionDigest).toBe(`sha256:${"4".repeat(64)}`);
-		expect(f.applies()).toBe(1);
-	});
-
-	it.each([
-		"allowed",
-		"bypassed",
-	] as const)("refuses a %s direct apply without a valid execution claim", async (evaluation) => {
-		for (const kind of ["missing", "empty", "malformed"] as const) {
-			const f = fixture((id) => {
-				const decision = admitted(id, evaluation, evaluation === "bypassed");
-				if (kind === "missing") delete decision.reservation.executionDigest;
-				else
-					decision.reservation.executionDigest =
-						kind === "empty" ? "" : "sha256:not-a-digest";
-				return decision;
-			});
+	it.each(["priced", "unpriced"] as const)(
+		"preserves a %s execution claim through revalidation",
+		async (mode) => {
+			let executionDigest: string | undefined;
+			const f = fixture(
+				(id) => generatedAdmission(id, mode),
+				(admission) => {
+					executionDigest = admission.reservation?.executionDigest;
+					return true;
+				},
+			);
 			await f.provider.preview(f.program);
-			const attempt = f.provider.applyWithAdmission(f.program, "attempt");
-			await expect(attempt).rejects.toMatchObject({
-				code: "ADMISSION_RECEIPT_INVALID",
-				requiresReconciliation: true,
-			});
-			if (kind !== "missing")
-				await expect(attempt).rejects.toMatchObject({
-					message:
-						"ADMISSION_RECEIPT_INVALID: admission receipt could not be safely inspected",
+			await f.provider.applyWithAdmission(f.program, "attempt");
+			expect(executionDigest).toBe(`sha256:${"4".repeat(64)}`);
+			expect(f.applies()).toBe(1);
+		},
+	);
+
+	it.each(["allowed", "bypassed"] as const)(
+		"refuses a %s direct apply without a valid execution claim",
+		async (evaluation) => {
+			for (const kind of ["missing", "empty", "malformed"] as const) {
+				const f = fixture((id) => {
+					const decision = admitted(id, evaluation, evaluation === "bypassed");
+					if (kind === "missing") delete decision.reservation.executionDigest;
+					else
+						decision.reservation.executionDigest =
+							kind === "empty" ? "" : "sha256:not-a-digest";
+					return decision;
 				});
-			expect(f.applies()).toBe(0);
-			expect(f.uncertain).toEqual(["iac:attempt"]);
-		}
-	});
+				await f.provider.preview(f.program);
+				const attempt = f.provider.applyWithAdmission(f.program, "attempt");
+				await expect(attempt).rejects.toMatchObject({
+					code: "ADMISSION_RECEIPT_INVALID",
+					requiresReconciliation: true,
+				});
+				if (kind !== "missing")
+					await expect(attempt).rejects.toMatchObject({
+						message:
+							"ADMISSION_RECEIPT_INVALID: admission receipt could not be safely inspected",
+					});
+				expect(f.applies()).toBe(0);
+				expect(f.uncertain).toEqual(["iac:attempt"]);
+			}
+		},
+	);
 
 	it.each([
 		"requestDigest",
 		"inventoryHash",
 		"modelHash",
 		"quoteHash",
-	] as const)("refuses a priced direct apply without valid %s", async (field) => {
-		const f = fixture((id) => ({
-			...admitted(id, "allowed", false),
-			[field]: "",
-		}));
-		await f.provider.preview(f.program);
-		await expect(
-			f.provider.applyWithAdmission(f.program, "attempt"),
-		).rejects.toMatchObject({
-			code: "ADMISSION_RECEIPT_INVALID",
-			requiresReconciliation: true,
-		});
-		expect(f.applies()).toBe(0);
-		expect(f.uncertain).toEqual(["iac:attempt"]);
-	});
+	] as const)(
+		"refuses a priced direct apply without valid %s",
+		async (field) => {
+			const f = fixture((id) => ({
+				...admitted(id, "allowed", false),
+				[field]: "",
+			}));
+			await f.provider.preview(f.program);
+			await expect(
+				f.provider.applyWithAdmission(f.program, "attempt"),
+			).rejects.toMatchObject({
+				code: "ADMISSION_RECEIPT_INVALID",
+				requiresReconciliation: true,
+			});
+			expect(f.applies()).toBe(0);
+			expect(f.uncertain).toEqual(["iac:attempt"]);
+		},
+	);
 });

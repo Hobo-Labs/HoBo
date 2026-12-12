@@ -12,16 +12,14 @@ const message = parseMessagingMessageId("message");
 const lease = parseMessagingLeaseId("lease");
 
 describe("messaging settlement", () => {
-	it.each([
-		0,
-		-1,
-		1.5,
-		30_001,
-		Number.NaN,
-		Number.POSITIVE_INFINITY,
-	])("rejects an invalid timeout %s", (timeout) => {
-		expect(() => createMessagingSettlementTracker(timeout)).toThrow(RangeError);
-	});
+	it.each([0, -1, 1.5, 30_001, Number.NaN, Number.POSITIVE_INFINITY])(
+		"rejects an invalid timeout %s",
+		(timeout) => {
+			expect(() => createMessagingSettlementTracker(timeout)).toThrow(
+				RangeError,
+			);
+		},
+	);
 
 	it("rejects overlapping settlements and releases capacity after success", async () => {
 		const tracker = createMessagingSettlementTracker();

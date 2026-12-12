@@ -28,7 +28,9 @@ describe("visitorCountFromProvider", () => {
       Number.POSITIVE_INFINITY,
       Number.NaN,
     ]) {
-      expect(() => visitorCountFromProvider(value)).toThrow("Invalid visitor count");
+      expect(() => visitorCountFromProvider(value)).toThrow(
+        "Invalid visitor count",
+      );
     }
   });
 });
