@@ -120,6 +120,7 @@ function fixture(
 		operationTimeoutMs: timeout,
 		stateOwnership: testStateOwnership,
 		composite: {
+			mutableResourceTypes: ["Spec.Widget"],
 			proofRef: "test:no-source",
 			environmentDigest: `sha256:${"e".repeat(64)}`,
 			sourceRequirements: [],

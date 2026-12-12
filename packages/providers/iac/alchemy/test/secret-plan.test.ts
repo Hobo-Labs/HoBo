@@ -91,6 +91,7 @@ function fixture(token = TOKEN) {
 		],
 	});
 	const guard: AlchemyCompositeGuard = {
+		mutableResourceTypes: ["Spec.Store"],
 		proofRef: "host:proof",
 		environmentDigest: `sha256:${"b".repeat(64)}`,
 		sourceRequirements: [],

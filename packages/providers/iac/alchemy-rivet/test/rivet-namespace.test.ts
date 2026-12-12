@@ -380,7 +380,7 @@ describe("retained Rivet namespace lifecycle", () => {
 			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this fixture supplies a minimal native plan to the boundary inspector.
 			expect(() =>
 				inspectAlchemyPlan(f.plan as never, f.target, f.guard),
-			).toThrow("RIVET_NAMESPACE_LIFECYCLE_UNSUPPORTED");
+			).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
 		},
 	);
 
@@ -389,7 +389,7 @@ describe("retained Rivet namespace lifecycle", () => {
 		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this fixture supplies a minimal native plan to the boundary inspector.
 		expect(() =>
 			inspectAlchemyPlan(f.plan as never, f.target, f.guard),
-		).toThrow("RIVET_NAMESPACE_LIFECYCLE_UNSUPPORTED");
+		).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
 	});
 
 	it("denies a rename even when the provider calls it a noop", () => {
@@ -398,7 +398,7 @@ describe("retained Rivet namespace lifecycle", () => {
 		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this fixture supplies a minimal native plan to the boundary inspector.
 		expect(() =>
 			inspectAlchemyPlan(f.plan as never, f.target, f.guard),
-		).toThrow("RIVET_NAMESPACE_LIFECYCLE_UNSUPPORTED");
+		).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
 	});
 
 	it("denies a destroy operation even if the namespace is marked noop", () => {
@@ -407,7 +407,7 @@ describe("retained Rivet namespace lifecycle", () => {
 		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this fixture supplies a minimal native plan to the boundary inspector.
 		expect(() =>
 			inspectAlchemyPlan(f.plan as never, f.target, f.guard),
-		).toThrow("RIVET_NAMESPACE_LIFECYCLE_UNSUPPORTED");
+		).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
 	});
 
 	it("denies retrying a creation with prior state and an unknown outcome", () => {
@@ -428,7 +428,7 @@ describe("retained Rivet namespace lifecycle", () => {
 		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this fixture supplies a minimal native plan to the boundary inspector.
 		expect(() =>
 			inspectAlchemyPlan(f.plan as never, f.target, f.guard),
-		).toThrow("RIVET_NAMESPACE_LIFECYCLE_UNSUPPORTED");
+		).toThrow("RESOURCE_LIFECYCLE_UNSUPPORTED");
 	});
 
 	it("rejects a real destroy plan before admission or provider deletion", async () => {
@@ -560,7 +560,7 @@ describe("retained Rivet namespace lifecycle", () => {
 				operationGeneration: "destroy-1",
 			};
 			await expect(provider.preview(destroy)).rejects.toMatchObject({
-				code: "RIVET_NAMESPACE_LIFECYCLE_UNSUPPORTED",
+				code: "RESOURCE_LIFECYCLE_UNSUPPORTED",
 				executionOutcome: "not-started",
 			});
 			await expect(

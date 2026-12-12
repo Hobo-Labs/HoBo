@@ -214,6 +214,7 @@ function fixture(directory: string, withKey = true) {
 			},
 		},
 		composite: {
+			mutableResourceTypes: ["Spec.Widget"],
 			proofRef: "host",
 			environmentDigest: `sha256:${"b".repeat(64)}`,
 			sourceRequirements: [],
