@@ -173,27 +173,28 @@ describe("bounded WebSocket connection attempts", () => {
 		expect(host.occupied()).toBe(false);
 	});
 
-	it.each([
-		3, 4,
-	])("cleans up a connection if authorization is revoked at fence %i", async (fence) => {
-		let calls = 0;
-		let closed: ((metadata: WebSocketConnectClose) => void) | undefined;
-		const native = transport();
-		const { connector, host } = boundary({
-			verify: () => ++calls < fence,
-			open: async (_endpoint, context) => {
-				closed = context.closed;
-				return { kind: "connected", transport: native, bind: () => true };
-			},
-		});
-		expect(await connector.connect("wss://example.test")).toEqual({
-			tag: "unknown",
-		});
-		expect(native.close).toHaveBeenCalledOnce();
-		expect(host.occupied()).toBe(true);
-		closed?.({ code: 1006, reason: "", clean: false });
-		expect(host.occupied()).toBe(false);
-	});
+	it.each([3, 4])(
+		"cleans up a connection if authorization is revoked at fence %i",
+		async (fence) => {
+			let calls = 0;
+			let closed: ((metadata: WebSocketConnectClose) => void) | undefined;
+			const native = transport();
+			const { connector, host } = boundary({
+				verify: () => ++calls < fence,
+				open: async (_endpoint, context) => {
+					closed = context.closed;
+					return { kind: "connected", transport: native, bind: () => true };
+				},
+			});
+			expect(await connector.connect("wss://example.test")).toEqual({
+				tag: "unknown",
+			});
+			expect(native.close).toHaveBeenCalledOnce();
+			expect(host.occupied()).toBe(true);
+			closed?.({ code: 1006, reason: "", clean: false });
+			expect(host.occupied()).toBe(false);
+		},
+	);
 
 	it("fences a driver that delivers a message before its peer is bound", async () => {
 		type DriverOutcome = Awaited<ReturnType<WebSocketConnectDriver["open"]>>;

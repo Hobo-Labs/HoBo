@@ -1,9 +1,10 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-const build=spawnSync('pnpm',['exec','turbo','run','build','--filter=@hobo/cli','--concurrency=2'],{stdio:'inherit'});
-if(build.error) throw build.error;
-if(build.status !== 0) process.exit(build.status ?? 1);
+import {leavePackageSuiteToWorkspaceTests} from '../../../../scripts/lib/package-suite.mts';
+import { ensureFormalBuild } from "../../../../scripts/lib/ensure-formal-build.mts";
+leavePackageSuiteToWorkspaceTests('HOBO_LOCAL_WORK_VERIFY_PACKAGE_ROOT');
+ensureFormalBuild("@hobo/cli");
 const scratchRoot=process.env.HOBO_LOCAL_WORK_VERIFY_PACKAGE_ROOT;
 const root=scratchRoot ?? path.resolve('apps/cli');
 const config=fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url));

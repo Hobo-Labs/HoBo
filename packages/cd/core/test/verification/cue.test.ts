@@ -158,6 +158,10 @@ describe.skipIf(cue === undefined)(
 					freightId: fid("sha256:f1"),
 					campId: camp("camp-a"),
 					cohortAware: true,
+					deployment: {
+						rolloutId: "rollout-a" as import("../../src/ports.js").RolloutId,
+						setId: "set-a" as import("../../src/ports.js").SetId,
+					},
 				},
 				ctx,
 			);

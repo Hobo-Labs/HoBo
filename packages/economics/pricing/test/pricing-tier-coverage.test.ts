@@ -41,24 +41,24 @@ function rejected(
 	expect(result.code).toBe(code);
 }
 
-it.each([
-	"graduated",
-	"volume",
-] as const)("rejects %s tier gaps and overlaps", (kind) => {
-	for (const [end, start] of [
-		["5", "10"],
-		["10", "5"],
-	]) {
-		const input = scenario(
-			kind,
-			[tier("0", end, "1"), tier(start, undefined, "1")],
-			8,
-		);
-		rejected(quoteScenario(input));
-		if (kind === "graduated") {
+it.each(["graduated", "volume"] as const)(
+	"rejects %s tier gaps and overlaps",
+	(kind) => {
+		for (const [end, start] of [
+			["5", "10"],
+			["10", "5"],
+		]) {
+			const input = scenario(
+				kind,
+				[tier("0", end, "1"), tier(start, undefined, "1")],
+				8,
+			);
+			rejected(quoteScenario(input));
+			if (kind === "graduated") {
+			}
 		}
-	}
-});
+	},
+);
 
 it.each([
 	["starts above zero", [tier("1", undefined, "1")]],

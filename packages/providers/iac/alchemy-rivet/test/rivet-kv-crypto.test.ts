@@ -4,40 +4,40 @@ import { describe, expect, it, vi } from "vitest";
 import { createRivetAsyncKvClient } from "../src/rivet-kv.js";
 
 describe("Rivet KV local request failures", () => {
-	it.each([
-		"randomUUID",
-		"createHash",
-	] as const)("reports pre-dispatch unavailability when %s fails", async (primitive) => {
-		let calls = 0;
-		const client = createRivetAsyncKvClient({
-			actorName: "store",
-			actorId: "actor-1",
-			actorKey: ["tenant", "app"],
-			semanticDigest: `sha256:${"a".repeat(64)}`,
-			verifyTransport: () => {
-				calls++;
-				return true;
-			},
-			fetch: async () => {
-				calls++;
-				return new Response();
-			},
-		});
-		const spy = vi.spyOn(crypto, primitive).mockImplementation(() => {
-			throw new Error("crypto unavailable");
-		});
-		syncBuiltinESMExports();
-		try {
-			expect(await client.set("k", Uint8Array.of(1))).toEqual({
-				status: "denied",
-				code: "unavailable",
+	it.each(["randomUUID", "createHash"] as const)(
+		"reports pre-dispatch unavailability when %s fails",
+		async (primitive) => {
+			let calls = 0;
+			const client = createRivetAsyncKvClient({
+				actorName: "store",
+				actorId: "actor-1",
+				actorKey: ["tenant", "app"],
+				semanticDigest: `sha256:${"a".repeat(64)}`,
+				verifyTransport: () => {
+					calls++;
+					return true;
+				},
+				fetch: async () => {
+					calls++;
+					return new Response();
+				},
 			});
-			expect(calls).toBe(0);
-		} finally {
-			spy.mockRestore();
+			const spy = vi.spyOn(crypto, primitive).mockImplementation(() => {
+				throw new Error("crypto unavailable");
+			});
 			syncBuiltinESMExports();
-		}
-	});
+			try {
+				expect(await client.set("k", Uint8Array.of(1))).toEqual({
+					status: "denied",
+					code: "unavailable",
+				});
+				expect(calls).toBe(0);
+			} finally {
+				spy.mockRestore();
+				syncBuiltinESMExports();
+			}
+		},
+	);
 	it("returns unknown without disclosure if hashing the received bytes fails", async () => {
 		let hashes = 0;
 		let fetches = 0;

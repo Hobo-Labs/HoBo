@@ -346,26 +346,24 @@ describe("isolated chaos execution", () => {
 			rightTenant: "acme",
 			rightId: "team:run",
 		},
-	])("isolates durable executions for $leftTenant/$leftId and $rightTenant/$rightId", async ({
-		leftTenant,
-		leftId,
-		rightTenant,
-		rightId,
-	}) => {
-		const options = await chaosOptions();
-		const left = { ...options, tenant: leftTenant, executionId: leftId };
-		const right = { ...options, tenant: rightTenant, executionId: rightId };
-		expect(
-			await executeChaosExperiment(experiment("unavailable"), left),
-		).toMatchObject({ status: "aborted" });
-		expect(
-			await executeChaosExperiment(experiment("latency:1"), right),
-		).toMatchObject({ status: "completed" });
-		expect((await replayChaosExecution(left, leftId)).status).toBe("aborted");
-		expect((await replayChaosExecution(right, rightId)).status).toBe(
-			"completed",
-		);
-	});
+	])(
+		"isolates durable executions for $leftTenant/$leftId and $rightTenant/$rightId",
+		async ({ leftTenant, leftId, rightTenant, rightId }) => {
+			const options = await chaosOptions();
+			const left = { ...options, tenant: leftTenant, executionId: leftId };
+			const right = { ...options, tenant: rightTenant, executionId: rightId };
+			expect(
+				await executeChaosExperiment(experiment("unavailable"), left),
+			).toMatchObject({ status: "aborted" });
+			expect(
+				await executeChaosExperiment(experiment("latency:1"), right),
+			).toMatchObject({ status: "completed" });
+			expect((await replayChaosExecution(left, leftId)).status).toBe("aborted");
+			expect((await replayChaosExecution(right, rightId)).status).toBe(
+				"completed",
+			);
+		},
+	);
 
 	it("injects an observed fault, aborts a breached invariant and restores the actual handler", async () => {
 		const options = await chaosOptions();

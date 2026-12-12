@@ -1,3 +1,5 @@
+import { createExtensionRegistry } from "@hobo/core";
+
 import type {
 	AdapterRegistry,
 	ConformanceAdapter,
@@ -27,7 +29,11 @@ export function createAdapterRegistry(): AdapterRegistry {
 export function createConformanceSuiteRegistry(
 	descriptors: readonly ConformanceSuiteDescriptor[] = [],
 ): ConformanceSuiteRegistry {
-	const suites = new Map<string, ConformanceSuiteDescriptor>();
+	const suites = createExtensionRegistry<ConformanceSuiteDescriptor>(
+		"hobo.conformance-suite/v1",
+		[],
+		{ duplicates: "throw" },
+	);
 
 	const registry: ConformanceSuiteRegistry = {
 		register(descriptor: ConformanceSuiteDescriptor): void {
@@ -44,21 +50,20 @@ export function createConformanceSuiteRegistry(
 					`conformance suite already registered: ${descriptor.suiteId}`,
 				);
 			}
-			suites.set(descriptor.suiteId, Object.freeze({ ...descriptor }));
+			suites.register(descriptor.suiteId, Object.freeze({ ...descriptor }));
 		},
 		get(suiteId: string): ConformanceSuiteDescriptor | undefined {
 			return suites.get(suiteId);
 		},
 		list(): readonly ConformanceSuiteDescriptor[] {
-			return [...suites.values()].sort((a, b) =>
-				a.suiteId.localeCompare(b.suiteId),
-			);
+			return suites
+				.list()
+				.map(({ extension }) => extension)
+				.sort((a, b) => a.suiteId.localeCompare(b.suiteId));
 		},
 		checks(): readonly string[] {
 			return [
-				...new Set(
-					[...suites.values()].flatMap((descriptor) => descriptor.checks),
-				),
+				...new Set(suites.list().flatMap(({ extension }) => extension.checks)),
 			].sort();
 		},
 	};

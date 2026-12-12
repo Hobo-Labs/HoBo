@@ -1,6 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leavePackageSuiteToWorkspaceTests } from '../../../../scripts/lib/package-suite.mts';
+
+leavePackageSuiteToWorkspaceTests('BROKER_RESIDENCY_VERIFY_PACKAGE_ROOT');
 
 const build = spawnSync('pnpm', ['--filter', '@hobo/core', 'run', 'build'], { stdio: 'inherit' });
 if (build.error) throw build.error;

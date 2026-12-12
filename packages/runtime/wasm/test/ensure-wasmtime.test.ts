@@ -91,13 +91,13 @@ describe("download staging", () => {
 				"tar",
 				failure === "extract"
 					? "exit 1"
-					: `archive=\${2##*/}; name=\${archive%.tar.xz}; /bin/mkdir -p "$4/$name"; printf '#!/bin/sh\\necho wasmtime ${PINNED_WASMTIME_VERSION}\\n' > "$4/$name/wasmtime"`,
+					: `archive=\${2##*/}; name=\${archive%.tar.xz}; mkdir -p "$4/$name"; printf '#!/bin/sh\\necho wasmtime ${PINNED_WASMTIME_VERSION}\\n' > "$4/$name/wasmtime"`,
 			);
 			const home = join(root, "home");
 			if (failure === "install") writeFileSync(home, "file");
 			const oldPath = process.env.PATH;
 			const oldTmp = process.env.TMPDIR;
-			process.env.PATH = commands;
+			process.env.PATH = `${commands}:${oldPath ?? ""}`;
 			process.env.TMPDIR = staging;
 			try {
 				const result = ensureWasmtimeBinary({

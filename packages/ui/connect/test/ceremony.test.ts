@@ -89,18 +89,16 @@ describe("saved settings", () => {
 		}
 	});
 
-	it.each([
-		"",
-		"null",
-		"[]",
-		'{"HOBO_SECRET_STORE":1}',
-	])("refuses malformed settings content %j instead of dropping fields", async (content) => {
-		const settings = cellSettingsStore({
-			read: async () => content,
-			write: async () => {},
-		});
-		await expect(settings.read()).rejects.toThrow();
-	});
+	it.each(["", "null", "[]", '{"HOBO_SECRET_STORE":1}'])(
+		"refuses malformed settings content %j instead of dropping fields",
+		async (content) => {
+			const settings = cellSettingsStore({
+				read: async () => content,
+				write: async () => {},
+			});
+			await expect(settings.read()).rejects.toThrow();
+		},
+	);
 });
 
 describe("configureThen", () => {

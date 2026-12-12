@@ -19,7 +19,7 @@ export interface Accepted {
  *
  * ## `"unavailable"`
  */
-export type Rejection = 'invalid-argument' | 'unauthorized' | 'capacity' | 'unavailable';
+export type Rejection = "invalid-argument" | "unauthorized" | "capacity" | "unavailable";
 export type SubmitOutcome = SubmitOutcomeAccepted | SubmitOutcomeRejected | SubmitOutcomeUnknown;
 export interface SubmitOutcomeAccepted {
   tag: 'accepted',

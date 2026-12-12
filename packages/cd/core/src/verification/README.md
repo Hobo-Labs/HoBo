@@ -44,12 +44,13 @@ function of that record, so replay reproduces it exactly.
 
 | Event | Body | When |
 |---|---|---|
-| `verification.Started` | identity, `cohortAware`, `startedAt`, the parsed spec | `start` |
+| `verification.Started` | identity, optional rollout and Set binding, `cohortAware`, `startedAt`, the parsed spec | `start` |
 | `rollout.EvidenceObserved` | `EvidenceObservationRecord`, one per sample | probes and suites as they happen; health-source samples together with the verdict |
 | `verification.Completed` | `VerificationResultRecord` with per-check outcomes | completion |
 
 Ids are `ver-` + 32 hex of a SHA-256 over tenant, Freight, Camp, cohort
-awareness, the spec and the start instant. `start` is idempotent while a
+awareness, the spec, the start instant, and the rollout and Set when supplied.
+`start` is idempotent while a
 verification for the same inputs is running. The engine's memory is a cache:
 the first tick after a restart rediscovers every Started stream without a
 Completed event. Concurrent ticks are serialized by the stream's expected-seq

@@ -6,12 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -245,7 +245,11 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 			"BINDLE_GRAPH_UNSUPPORTED",
 		);
 		expect(() =>
-			mappers.bucket.build({ ...invalidInput, dependencies: {} }),
+			mappers.bucket.build({
+				...invalidInput,
+				dependencies: {},
+				bindingDependencies: {},
+			}),
 		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 		let getterCalled = false;
 		const getterAllow = ["read", "write"];

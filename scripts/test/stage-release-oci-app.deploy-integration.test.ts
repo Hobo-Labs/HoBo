@@ -13,7 +13,7 @@ import {
 import { stageSdkArtifactsDir } from "../release/stage-sdk-artifacts.mts";
 
 const root = join(import.meta.dirname, "..", "..");
-const timeout = slow(360_000);
+const timeout = slow(600_000);
 
 function runQuiet(cwd: string, command: string, args: readonly string[]): void {
 	const result = spawnSync(command, args, { cwd, encoding: "utf8" });

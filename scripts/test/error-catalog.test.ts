@@ -229,7 +229,7 @@ describe("S07 error catalog: the page", () => {
 		assert.equal(
 			committed,
 			fresh,
-			"docs/ci/errors.md is stale: run node --import tsx scripts/ci/error-catalog.mts",
+			"docs/ci/errors.md is stale: run node scripts/ci/error-catalog.mts",
 		);
 	});
 

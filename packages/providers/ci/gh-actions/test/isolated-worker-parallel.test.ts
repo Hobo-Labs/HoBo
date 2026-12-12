@@ -79,7 +79,7 @@ function controller(
 	slots: number,
 	container: Readonly<{
 		volumes?: readonly Readonly<{ source: string; target: string }>[];
-		containerEnv?: Readonly<Record<string, string>>;
+		trustedContainerEnv?: Readonly<Record<string, string>>;
 		gitMirror?: {
 			pathFor(repository: string): string | undefined;
 		};
@@ -163,23 +163,19 @@ describe("isolated worker parallel slots", () => {
 		expect(docker.calls.at(-1)).toMatch(/^remove hobo-warm-/);
 	});
 
-	it("mounts the shared store and selects hardlink imports", async () => {
+	it("prewarms without shared writable volumes or Docker access", async () => {
 		const docker = fakeDocker();
 		const { ctl } = controller(docker, [], 2, {
 			volumes: [{ source: "/srv/pnpm-store", target: "/pnpm-store" }],
-			containerEnv: {
-				npm_config_store_dir: "/pnpm-store",
-				npm_config_package_import_method: "hardlink",
-			},
+			trustedContainerEnv: { npm_config_store_dir: "/pnpm-store" },
 		});
 		await ctl.prewarm();
 		expect(docker.create).toHaveBeenCalledWith(
+			expect.objectContaining({ allowHostDocker: false, volumes: [] }),
+		);
+		expect(docker.create).not.toHaveBeenCalledWith(
 			expect.objectContaining({
-				volumes: [{ source: "/srv/pnpm-store", target: "/pnpm-store" }],
-				env: expect.objectContaining({
-					npm_config_store_dir: "/pnpm-store",
-					npm_config_package_import_method: "hardlink",
-				}),
+				env: expect.objectContaining({ npm_config_store_dir: "/pnpm-store" }),
 			}),
 		);
 		await ctl.discardWarm();
@@ -503,7 +499,7 @@ describe("cli docker driver parallel helpers", () => {
 		const bin = join(dir, "docker");
 		writeFileSync(
 			bin,
-			`#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/argv"\ncat > "${dir}/stdin"\n`,
+			`#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/argv"\nIFS= read -r content || [ -n "$content" ]\nprintf '%s' "$content" > "${dir}/stdin"\n`,
 		);
 		chmodSync(bin, 0o755);
 		const driver = createCliDockerDriver({ binary: bin, env: {} });
@@ -555,7 +551,7 @@ describe("cli docker driver parallel helpers", () => {
 			// Fake docker: `exec <id> test -e <path>`; container "gone" fails like docker (125).
 			writeFileSync(
 				bin,
-				`#!/bin/sh\n[ "$2" = gone ] && exit 125\nshift 2\nexec "$@"\n`,
+				`#!/bin/sh\n[ "$2" = gone ] && exit 125\nshift 2\n[ "$1" = test ] && [ "$2" = -e ] && [ "$#" -eq 3 ] || exit 2\n[ -e "$3" ]\n`,
 			);
 			chmodSync(bin, 0o755);
 			const driver = createCliDockerDriver({ binary: bin, env: {} });

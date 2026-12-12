@@ -30,6 +30,10 @@ const modes = [
 	"broker",
 	"yard",
 	"matching",
+	"unknown",
+	"unknown-no-quote",
+	"unknown-stale-work",
+	"unknown-over-budget",
 ] as const;
 type Mode = (typeof modes)[number];
 
@@ -66,7 +70,25 @@ async function evaluate(mode: Mode) {
 			ownerTenantId: "tenant",
 			providerId: LOCAL_HOST_PROVIDER_ID,
 		});
-		const catalog = createLocalHostCatalog("test-machine");
+		const nativeCatalog = createLocalHostCatalog("test-machine");
+		const catalog = mode.startsWith("unknown")
+			? {
+					catalogHash: nativeCatalog.catalogHash,
+					definitions: () =>
+						nativeCatalog
+							.definitions()
+							.filter((definition) => definition.port !== "*")
+							.map((definition) => ({
+								...definition,
+								cost: {
+									sku: "",
+									unit: "unknown",
+									marginalPrice: "",
+									pricingStatus: "unknown" as const,
+								},
+							})),
+				}
+			: nativeCatalog;
 		const previousCatalog = {
 			catalogHash:
 				mode === "catalog" ? "sha256:older-catalog" : catalog.catalogHash,
@@ -103,10 +125,13 @@ async function evaluate(mode: Mode) {
 			ownerTenantId: "tenant",
 			currency: "USD",
 			totalMicros: 10,
-			liabilityBoundMicros: 60,
+			liabilityBoundMicros: mode === "unknown-over-budget" ? 101 : 60,
 			components: [{ name: "execution", costMicros: 10 }],
 			requestDigest: contentHashOf(request),
-			workDigest: mode === "missing" ? "" : plan.workDigest,
+			workDigest:
+				mode === "missing" || mode === "unknown-stale-work"
+					? ""
+					: plan.workDigest,
 			observedAt: "2026-10-29T00:00:00Z",
 			validUntil: "2026-11-01T00:00:00Z",
 		});
@@ -120,7 +145,11 @@ async function evaluate(mode: Mode) {
 				yardEvent(YARD_EVENTS.Registered, { yard }),
 				yardEvent(YARD_EVENTS.Ready, { yardId: yard.yardId }),
 			],
-			hostingBudget: { authority, quotes: [quote], now: () => now },
+			hostingBudget: {
+				authority,
+				quotes: mode === "unknown-no-quote" ? [] : [quote],
+				now: () => now,
+			},
 			authorizeHosting(input) {
 				presentedWork = input.workDigest;
 				expect(input.placements).toEqual(plan.placements);
@@ -154,10 +183,15 @@ async function evaluate(mode: Mode) {
 
 it.each(modes)("binds a Yard quote to selected work: %s", async (mode) => {
 	const { result, expected, presentedWork, reserved } = await evaluate(mode);
-	if (mode === "matching") {
+	if (mode === "matching" || mode === "unknown") {
 		expect(result.outcome).toBe("resolved");
 		expect(presentedWork).toBe(expected);
 		expect(result.receipt?.hostingQuote?.workDigest).toBe(expected);
+		if (mode === "unknown")
+			expect(result.placements[0]).toMatchObject({
+				pricingStatus: "unknown",
+				marginalPrice: "",
+			});
 		expect(reserved).toBe(60);
 	} else {
 		expect(result.outcome).toBe("rejected");
@@ -171,9 +205,9 @@ it("refuses stale work bindings across generated quote inputs", async () => {
 		fc.asyncProperty(fc.constantFrom(...modes), async (mode) => {
 			const { result, reserved } = await evaluate(mode);
 			expect(result.outcome).toBe(
-				mode === "matching" ? "resolved" : "rejected",
+				mode === "matching" || mode === "unknown" ? "resolved" : "rejected",
 			);
-			expect(reserved).toBe(mode === "matching" ? 60 : 0);
+			expect(reserved).toBe(mode === "matching" || mode === "unknown" ? 60 : 0);
 		}),
 		{ seed: 614527, numRuns: 80 },
 	);

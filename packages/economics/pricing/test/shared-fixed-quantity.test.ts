@@ -93,27 +93,30 @@ describe("fixed quantities on other billable agreements", () => {
 		["active", true],
 		["past-due", false],
 		["past-due", true],
-	] as const)("rejects a missing quantity for a %s agreement with target quantity present: %s", (status, targetHasQuantity) => {
-		const scenario = scenarioWithOtherAgreement(undefined, status);
-		if (targetHasQuantity) {
-			const candidate = scenario.candidate[0];
-			if (!candidate) throw new Error("missing candidate");
-			candidate.quantities.seat = "3";
-			rehashScenario(scenario);
-		}
-		expect(quoteScenario(scenario)).toMatchObject({
-			code: "PRICING_FIXED_QUANTITY_UNAVAILABLE",
-		});
-		expect(
-			quoteAvailablePricing("sandbox", developerPricing(scope, scenario)),
-		).toMatchObject({ ok: false, code: "PRICING_MODEL_INCOMPLETE" });
-		expect(assessment(scenario)).toMatchObject({
-			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
-			providerCoverage: {
-				providers: [{ providerId: "sandbox", status: "unverified" }],
-			},
-		});
-	});
+	] as const)(
+		"rejects a missing quantity for a %s agreement with target quantity present: %s",
+		(status, targetHasQuantity) => {
+			const scenario = scenarioWithOtherAgreement(undefined, status);
+			if (targetHasQuantity) {
+				const candidate = scenario.candidate[0];
+				if (!candidate) throw new Error("missing candidate");
+				candidate.quantities.seat = "3";
+				rehashScenario(scenario);
+			}
+			expect(quoteScenario(scenario)).toMatchObject({
+				code: "PRICING_FIXED_QUANTITY_UNAVAILABLE",
+			});
+			expect(
+				quoteAvailablePricing("sandbox", developerPricing(scope, scenario)),
+			).toMatchObject({ ok: false, code: "PRICING_MODEL_INCOMPLETE" });
+			expect(assessment(scenario)).toMatchObject({
+				quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
+				providerCoverage: {
+					providers: [{ providerId: "sandbox", status: "unverified" }],
+				},
+			});
+		},
+	);
 
 	it("accepts an explicit zero and rates a positive quantity against shared credits", () => {
 		const zero = quoteScenario(scenarioWithOtherAgreement("0"));

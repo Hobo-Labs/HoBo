@@ -40,7 +40,10 @@ Use git as the source of truth for state, ownership, and history.
    never by converting it back to draft (see the pull request rules at the start of `AGENTS.md`).
 7. Request squash merge (`gh pr merge <n> --squash --auto`, or the merge queue configured for
    squash) only when mergeability and required checks are clean. Never rebase-merge. Stacked work
-   lands as one unit through the top PR — see the `sdlc` skill stack closeout.
+   lands as one unit through the top PR — see the `sdlc` skill stack closeout. Where only REST
+   works, enable it with `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/ccr/auto_merge -f
+   merge_method=squash`. While the merge queue or the runners are broken, and for any fix to CI
+   or the queue, land through the Repository-admin bypass instead (`ci-change` skill, section 6).
 8. Resolve requested changes and actionable comments — leave no open actionable threads.
 9. Re-run the narrow relevant gate after repairs, then repeat PR-base validation only when the repair changes branch-level risk.
 10. Clean the worktree and archive the thread only when supported by the active client tooling.

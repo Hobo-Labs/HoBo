@@ -17,43 +17,42 @@ const layer = Layer.mergeAll(
 	FetchHttpClient.layer,
 );
 
-it.each([
-	"throws",
-	"fires synchronously",
-	"fires then throws",
-] as const)("does not dispatch when timer setup %s", async (mode) => {
-	vi.resetModules();
-	const timer = vi.spyOn(globalThis, "setTimeout");
-	timer.mockImplementationOnce((callback) => {
-		if (mode === "throws") throw new Error("timer unavailable");
-		callback();
-		if (mode === "fires then throws") throw new Error("timer unavailable");
-		return 0 as never;
-	});
-	try {
-		const { createAwsRuntimeBoundary } = await import(
-			"../src/aws-runtime-boundary.js"
-		);
-		const boundary = createAwsRuntimeBoundary({
-			layer,
-			authorize: () => true,
-			denied: () => new Error("denied"),
-			capacity: () => new Error("capacity"),
-			unavailable: () => new Error("unknown"),
-		});
-		const dispatch = vi.fn(() => "done");
-		await expect(
-			boundary.run("write", "key", Effect.sync(dispatch)),
-		).rejects.toThrow("unknown");
-		expect(dispatch).not.toHaveBeenCalled();
-		expect(
-			(await boundary.run("write", "key", Effect.sync(dispatch))).value,
-		).toBe("done");
-	} finally {
-		timer.mockRestore();
+it.each(["throws", "fires synchronously", "fires then throws"] as const)(
+	"does not dispatch when timer setup %s",
+	async (mode) => {
 		vi.resetModules();
-	}
-});
+		const timer = vi.spyOn(globalThis, "setTimeout");
+		timer.mockImplementationOnce((callback) => {
+			if (mode === "throws") throw new Error("timer unavailable");
+			callback();
+			if (mode === "fires then throws") throw new Error("timer unavailable");
+			return 0 as never;
+		});
+		try {
+			const { createAwsRuntimeBoundary } = await import(
+				"../src/aws-runtime-boundary.js"
+			);
+			const boundary = createAwsRuntimeBoundary({
+				layer,
+				authorize: () => true,
+				denied: () => new Error("denied"),
+				capacity: () => new Error("capacity"),
+				unavailable: () => new Error("unknown"),
+			});
+			const dispatch = vi.fn(() => "done");
+			await expect(
+				boundary.run("write", "key", Effect.sync(dispatch)),
+			).rejects.toThrow("unknown");
+			expect(dispatch).not.toHaveBeenCalled();
+			expect(
+				(await boundary.run("write", "key", Effect.sync(dispatch))).value,
+			).toBe("done");
+		} finally {
+			timer.mockRestore();
+			vi.resetModules();
+		}
+	},
+);
 
 it("preserves a completed result when timer cancellation throws", async () => {
 	vi.resetModules();

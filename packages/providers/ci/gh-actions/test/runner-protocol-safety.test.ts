@@ -40,15 +40,16 @@ describe("runner protocol safety (X03)", () => {
 		);
 	});
 
-	it.each(SOURCES)("$name imports only modules that start no process", ({
-		text,
-	}) => {
-		for (const specifier of imports(text))
-			expect(
-				specifier.startsWith("./") || ALLOWED.has(specifier),
-				`imports ${specifier}`,
-			).toBe(true);
-	});
+	it.each(SOURCES)(
+		"$name imports only modules that start no process",
+		({ text }) => {
+			for (const specifier of imports(text))
+				expect(
+					specifier.startsWith("./") || ALLOWED.has(specifier),
+					`imports ${specifier}`,
+				).toBe(true);
+		},
+	);
 
 	it.each(SOURCES)("$name names nothing that runs a program", ({ text }) => {
 		for (const pattern of [

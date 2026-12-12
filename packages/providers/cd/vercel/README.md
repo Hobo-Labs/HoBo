@@ -80,7 +80,9 @@ checkout of the current commit once (`vercel pull`, `vercel build --prod`,
 names), with the store's coordinates written from the owner's store session to
 `deploy/secret-store.binding.json` just before the build and removed once it is
 staged, and promotes that exact build (`createCdPrebuiltProvider`, the relay's
-prebuilt path). The coordinates are never Vercel variables, never committed and
+prebuilt path). Deliveries from one checkout stage one at a time, so a second
+`hobo up` waits rather than removing the first one's binding or `.vercel`
+output mid-build. The coordinates are never Vercel variables, never committed and
 never printed. Without the owner's store session `hobo cd up` stops with
 `HOBO_CD_UP_STORE_SESSION_REQUIRED`; outside a git checkout, with
 `HOBO_CD_UP_NO_CHECKOUT`; from a project with no `packages/providers/cd/vercel` beside
@@ -130,3 +132,12 @@ connection strings the owner's store holds.
   projections (its materialized views, the read store), and the fleet's
   copies and backups are its snapshots. A function instance only composes
   these and forwards to them.
+
+## Deployment topology
+
+Operator-enabled mounts serve a read-only topology at
+`/v1/cd/dashboard?pipeline=<name>`. It reads the same CD projection as
+`/v1/cd/pipelines/<name>` and shows upstream sources and stages, current
+Freight, and current Sets by Camp. The public Vercel entry denies operator
+reads by default. Enable operator reads only on a host with its own
+operator authentication.

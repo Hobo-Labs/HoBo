@@ -152,6 +152,17 @@ function stringIds(value: JsonValue | undefined): string[] {
 	return ids;
 }
 
+function parseCedarVerdict(body: JsonValue) {
+	const document = isJsonObject(body) ? body : {};
+	const diagnostics = isJsonObject(document.diagnostics)
+		? document.diagnostics
+		: undefined;
+	return {
+		allow: document.decision === "Allow",
+		policyIds: stringIds(diagnostics?.reason),
+	};
+}
+
 function policySubject(subject: PolicyDecisionRequest["subject"]): JsonObject {
 	return {
 		kind: subject.kind,
@@ -214,13 +225,7 @@ export function createCedarGatePlane(
 			}
 			// Parse-don't-validate over the untrusted verdict: only an explicit
 			// "Allow" allows; anything else fails closed to deny.
-			const body = await response.json();
-			const document = isJsonObject(body) ? body : {};
-			const allow = document.decision === "Allow";
-			const diagnostics = isJsonObject(document.diagnostics)
-				? document.diagnostics
-				: undefined;
-			const policyIds = stringIds(diagnostics?.reason);
+			const { allow, policyIds } = parseCedarVerdict(await response.json());
 			const effect: PolicyEngineDecision["effect"] = allow ? "allow" : "deny";
 			return {
 				effect,

@@ -3,8 +3,8 @@ import {
 	currentLocationHref,
 	isJsonObject,
 	isJsonString,
-	parseJsonTree,
 	type JsonValue,
+	parseJsonTree,
 } from "../json-inspect.js";
 
 export type ProviderTempProvision = {
@@ -166,7 +166,9 @@ export async function provisionProviderTempStation(input: {
 		!isJsonString(body.stationId) ||
 		!isJsonString(body.expiresAt)
 	) {
-		throw new Error(`${input.providerId} temp broker missing stationUrl/claimUrl`);
+		throw new Error(
+			`${input.providerId} temp broker missing stationUrl/claimUrl`,
+		);
 	}
 	const provisioned: ProviderTempProvision = {
 		ok: true,

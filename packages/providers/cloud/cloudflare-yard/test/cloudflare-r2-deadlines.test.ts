@@ -17,117 +17,119 @@ function failNextTimer(mode: TimerFailure) {
 	return timer;
 }
 
-it.each([
-	"setup-failure",
-	"early-fire",
-] as const)("does not dispatch native R2 work when its timer has %s", async (mode) => {
-	const get = vi.fn(async () => null);
-	const native = {
-		get,
-		put: vi.fn(async () => null),
-		delete: vi.fn(async () => {}),
-	};
-	const request = new Request("https://hobo-r2.internal/read", {
-		method: "POST",
-		headers: { "x-hobo-r2-key": "key" },
-	});
-	vi.resetModules();
-	const timer = failNextTimer(mode);
-	let response: Response;
-	try {
-		const { cloudflareR2Proxy } = await import("../src/cloudflare-r2-proxy.js");
-		response = await cloudflareR2Proxy.fetch(request, {
-			HOBO_R2_ALLOW: "read",
-			HOBO_R2_BUCKET: native,
+it.each(["setup-failure", "early-fire"] as const)(
+	"does not dispatch native R2 work when its timer has %s",
+	async (mode) => {
+		const get = vi.fn(async () => null);
+		const native = {
+			get,
+			put: vi.fn(async () => null),
+			delete: vi.fn(async () => {}),
+		};
+		const request = new Request("https://hobo-r2.internal/read", {
+			method: "POST",
+			headers: { "x-hobo-r2-key": "key" },
 		});
-	} finally {
-		timer.mockRestore();
-	}
-	expect(response.status).toBe(502);
-	expect(get).not.toHaveBeenCalled();
-});
+		vi.resetModules();
+		const timer = failNextTimer(mode);
+		let response: Response;
+		try {
+			const { cloudflareR2Proxy } = await import(
+				"../src/cloudflare-r2-proxy.js"
+			);
+			response = await cloudflareR2Proxy.fetch(request, {
+				HOBO_R2_ALLOW: "read",
+				HOBO_R2_BUCKET: native,
+			});
+		} finally {
+			timer.mockRestore();
+		}
+		expect(response.status).toBe(502);
+		expect(get).not.toHaveBeenCalled();
+	},
+);
 
-it.each([
-	"setup-failure",
-	"early-fire",
-] as const)("does not pull an R2 byte stream when its timer has %s", async (mode) => {
-	let pulls = 0;
-	let cancellations = 0;
-	const stream = new ReadableStream<Uint8Array>({
-		type: "bytes",
-		pull(controller) {
-			pulls++;
-			controller.close();
-		},
-		cancel() {
-			cancellations++;
-		},
-	});
-	vi.resetModules();
-	const timer = failNextTimer(mode);
-	try {
-		const { readCloudflareR2Bytes } = await import(
-			"../src/cloudflare-r2-protocol.js"
-		);
-		await expect(readCloudflareR2Bytes(stream)).rejects.toThrow();
-	} finally {
-		timer.mockRestore();
-	}
-	expect(pulls).toBe(0);
-	expect(cancellations).toBe(1);
-});
-
-it.each([
-	"setup-failure",
-	"early-fire",
-] as const)("does not dispatch an R2 service mutation when its timer has %s", async (mode) => {
-	const fetch = vi.fn(
-		async () =>
-			new Response(null, {
-				status: 204,
-				headers: { "x-hobo-r2-key": "key" },
-			}),
-	);
-	vi.resetModules();
-	const timer = failNextTimer(mode);
-	try {
-		const { createCloudflareR2Store } = await import(
-			"../src/cloudflare-r2-client.js"
-		);
-		const store = createCloudflareR2Store({ fetch }, ["delete"]);
-		await expect(store.delete("key")).rejects.toMatchObject({
-			code: "R2_MUTATION_OUTCOME_UNKNOWN",
+it.each(["setup-failure", "early-fire"] as const)(
+	"does not pull an R2 byte stream when its timer has %s",
+	async (mode) => {
+		let pulls = 0;
+		let cancellations = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			type: "bytes",
+			pull(controller) {
+				pulls++;
+				controller.close();
+			},
+			cancel() {
+				cancellations++;
+			},
 		});
-	} finally {
-		timer.mockRestore();
-	}
-	expect(fetch).not.toHaveBeenCalled();
-});
+		vi.resetModules();
+		const timer = failNextTimer(mode);
+		try {
+			const { readCloudflareR2Bytes } = await import(
+				"../src/cloudflare-r2-protocol.js"
+			);
+			await expect(readCloudflareR2Bytes(stream)).rejects.toThrow();
+		} finally {
+			timer.mockRestore();
+		}
+		expect(pulls).toBe(0);
+		expect(cancellations).toBe(1);
+	},
+);
 
-it.each([
-	"setup-failure",
-	"early-fire",
-] as const)("does not start an R2 digest when its timer has %s", async (mode) => {
-	const digest = vi
-		.spyOn(crypto.subtle, "digest")
-		.mockResolvedValue(new ArrayBuffer(32));
-	vi.resetModules();
-	const timer = failNextTimer(mode);
-	let calls = 0;
-	try {
-		const { cloudflareR2Digest } = await import(
-			"../src/cloudflare-r2-protocol.js"
+it.each(["setup-failure", "early-fire"] as const)(
+	"does not dispatch an R2 service mutation when its timer has %s",
+	async (mode) => {
+		const fetch = vi.fn(
+			async () =>
+				new Response(null, {
+					status: 204,
+					headers: { "x-hobo-r2-key": "key" },
+				}),
 		);
-		await expect(
-			cloudflareR2Digest(new Uint8Array([1]).buffer),
-		).rejects.toMatchObject({ code: "R2_DIGEST_UNAVAILABLE" });
-	} finally {
-		calls = digest.mock.calls.length;
-		timer.mockRestore();
-		digest.mockRestore();
-	}
-	expect(calls).toBe(0);
-});
+		vi.resetModules();
+		const timer = failNextTimer(mode);
+		try {
+			const { createCloudflareR2Store } = await import(
+				"../src/cloudflare-r2-client.js"
+			);
+			const store = createCloudflareR2Store({ fetch }, ["delete"]);
+			await expect(store.delete("key")).rejects.toMatchObject({
+				code: "R2_MUTATION_OUTCOME_UNKNOWN",
+			});
+		} finally {
+			timer.mockRestore();
+		}
+		expect(fetch).not.toHaveBeenCalled();
+	},
+);
+
+it.each(["setup-failure", "early-fire"] as const)(
+	"does not start an R2 digest when its timer has %s",
+	async (mode) => {
+		const digest = vi
+			.spyOn(crypto.subtle, "digest")
+			.mockResolvedValue(new ArrayBuffer(32));
+		vi.resetModules();
+		const timer = failNextTimer(mode);
+		let calls = 0;
+		try {
+			const { cloudflareR2Digest } = await import(
+				"../src/cloudflare-r2-protocol.js"
+			);
+			await expect(
+				cloudflareR2Digest(new Uint8Array([1]).buffer),
+			).rejects.toMatchObject({ code: "R2_DIGEST_UNAVAILABLE" });
+		} finally {
+			calls = digest.mock.calls.length;
+			timer.mockRestore();
+			digest.mockRestore();
+		}
+		expect(calls).toBe(0);
+	},
+);
 
 it("observes a deadline fired by a native callback that then throws", async () => {
 	let expire = () => {};

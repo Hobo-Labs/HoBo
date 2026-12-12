@@ -1,6 +1,5 @@
 export {
 	attachCampToYard,
-	CAMP_BINDLE_OWNERSHIP_FORBIDDEN,
 	CAMP_PROVIDER_SELECTION_FORBIDDEN,
 	camp,
 	campToContract,
@@ -20,6 +19,7 @@ export {
 	type JsonValue,
 	type PrimitiveResolverConfig,
 	type ResolverPin,
+	type ResourceMappingInput,
 	type ResourceMappingRule,
 	type ResourceSelector,
 	TOPOLOGY_CONTRACT_VERSION,

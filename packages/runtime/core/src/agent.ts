@@ -5,6 +5,7 @@ import {
 	type WorkflowContext,
 	type WorkflowDefinition,
 } from "./workflow.js";
+import type { WorkflowName } from "./workflow-identity.js";
 
 export interface AgentTool<I = JsonValue, O = JsonValue> {
 	name: string;
@@ -12,7 +13,7 @@ export interface AgentTool<I = JsonValue, O = JsonValue> {
 }
 
 export interface DefineAgentInput<A, R> {
-	name: string;
+	name: WorkflowName;
 	tools?: AgentTool[];
 	capabilities?: Iterable<Capability>;
 	run(ctx: WorkflowContext, input: A): Promise<R> | R;
@@ -21,9 +22,6 @@ export interface DefineAgentInput<A, R> {
 export function agent<A, R>(
 	input: DefineAgentInput<A, R>,
 ): WorkflowDefinition<A, R> {
-	if (!input.name) {
-		throw new TypeError("agent name must be a non-empty string");
-	}
 	const tools = input.tools ?? [];
 	const toolRegistry: {
 		[name: string]: (value: JsonValue) => JsonValue | Promise<JsonValue>;

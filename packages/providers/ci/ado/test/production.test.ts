@@ -223,25 +223,24 @@ describe("production execution boundaries", () => {
 		// The second command fails because its source directory already exists, but logs stay redacted.
 		expect(direct.steps[0]?.stdout).not.toContain(secret);
 	});
-	it.each([
-		undefined,
-		"",
-		"$(ADO_TEST_TOKEN)",
-	])("rejects missing/unresolved required environment value %s", async (value) => {
-		const f = await fixture(
-			'require("node:fs").writeFileSync("side-effect","bad")',
-			{ TOKEN: "ADO_TEST_TOKEN" },
-		);
-		const host: NodeJS.ProcessEnv = {};
-		if (value !== undefined) host.ADO_TEST_TOKEN = value;
-		await expect(
-			runAdoPipeline(f.root, f.pipeline, {
-				project: f.project,
-				hostEnvironment: host,
-			}),
-		).rejects.toThrow(/environment reference/);
-		await expect(readFile(join(f.root, "side-effect"))).rejects.toThrow();
-	});
+	it.each([undefined, "", "$(ADO_TEST_TOKEN)"])(
+		"rejects missing/unresolved required environment value %s",
+		async (value) => {
+			const f = await fixture(
+				'require("node:fs").writeFileSync("side-effect","bad")',
+				{ TOKEN: "ADO_TEST_TOKEN" },
+			);
+			const host: NodeJS.ProcessEnv = {};
+			if (value !== undefined) host.ADO_TEST_TOKEN = value;
+			await expect(
+				runAdoPipeline(f.root, f.pipeline, {
+					project: f.project,
+					hostEnvironment: host,
+				}),
+			).rejects.toThrow(/environment reference/);
+			await expect(readFile(join(f.root, "side-effect"))).rejects.toThrow();
+		},
+	);
 	it("retains failure evidence without publishing partial artifacts or reporting success", async () => {
 		const f = await fixture('console.error("a check failed");process.exit(9)');
 		const bundle = join(f.root, "bundle");

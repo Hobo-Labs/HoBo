@@ -70,7 +70,7 @@ const fail = (line: string) => {
 };
 for (const row of REGRESSIONS) {
   if (!NAME.test(row.name)) fail(`FAIL ${row.name}: a regression is named in lower-case kebab-case`);
-  if (!properties.includes(row.name)) fail(`FAIL ${row.name}: no scripts/test/${propertyFile(row.name)}`);
+  if (!properties.includes(row.name)) fail(`FAIL ${row.name}: no ${path.join(testsDir, propertyFile(row.name))}`);
   if (!row.fix || !row.bug || !Array.isArray(row.edits) || row.edits.length === 0)
     fail(`FAIL ${row.name}: needs fix, bug and at least one edit`);
 }

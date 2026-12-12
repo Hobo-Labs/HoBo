@@ -1,3 +1,4 @@
+import { instantMicros } from "../canonical.js";
 import { requiredCustodyRoles } from "../custody.js";
 import { DataCoreError, isSupersededError } from "../errors.js";
 import {
@@ -216,6 +217,7 @@ export const PHASE_OUTCOME_UNKNOWN = "PHASE_OUTCOME_UNKNOWN";
 export const PHASE_REAPPLY_FAILED = "PHASE_REAPPLY_FAILED";
 
 const IN_PLACE_PATTERN = "in-place-evolve";
+const COMPAT_EVIDENCE_MAX_AGE_MICROS = 5n * 60n * 1_000_000n;
 
 export async function runInPlaceEvolve(
 	options: InPlaceEvolveOptions,
@@ -386,6 +388,30 @@ export async function runInPlaceEvolve(
 		});
 	};
 
+	const verifyPhase = async (
+		snapshot: SchemaSnapshotRef,
+		query: string,
+		failed: string,
+	): Promise<InPlaceEvolveResult | undefined> => {
+		let violations: readonly JsonObject[];
+		try {
+			violations = await port.verify(query);
+		} catch (error) {
+			if (error instanceof Error && isSupersededError(error)) throw error;
+			return rollback(snapshot, `${failed}: ${failureReason(error)}`);
+		}
+		return violations.length === 0
+			? undefined
+			: rollback(snapshot, failed, violations);
+	};
+
+	const contractBlocked = (reason: string): InPlaceEvolveResult =>
+		finish({
+			status: "contract-blocked",
+			dualWindowOpen: true,
+			blockedReasons: [reason],
+		});
+
 	const intend = (
 		phase: SchemaPhase,
 		statements: readonly string[],
@@ -551,10 +577,12 @@ export async function runInPlaceEvolve(
 
 	if (!applied.has("contract")) {
 		if (!verified.has("after-backfill")) {
-			const violations = await port.verify(plan.verify.afterBackfill);
-			if (violations.length > 0) {
-				return rollback(snapshot, "backfill verification failed", violations);
-			}
+			const stopped = await verifyPhase(
+				snapshot,
+				plan.verify.afterBackfill,
+				"backfill verification failed",
+			);
+			if (stopped !== undefined) return stopped;
 			await proceed();
 			verified.add("after-backfill");
 			await emit(MIGRATION_EVENTS.Verified, {
@@ -564,19 +592,35 @@ export async function runInPlaceEvolve(
 			});
 		}
 
-		const gate = await options.compatGate();
+		let gate: CompatGateEvidence;
+		try {
+			gate = await options.compatGate();
+		} catch (error) {
+			if (error instanceof Error && isSupersededError(error)) throw error;
+			return contractBlocked(
+				`compat gate unavailable: ${failureReason(error)}`,
+			);
+		}
 		if (gate.consumersOnSourceSchema.length > 0) {
-			return finish({
-				status: "contract-blocked",
-				dualWindowOpen: true,
-				blockedReasons: [
-					`compat gate ${gate.gateId}: ${gate.consumersOnSourceSchema.join(", ")} still read the old shape`,
-				],
-			});
+			return contractBlocked(
+				`compat gate ${gate.gateId}: ${gate.consumersOnSourceSchema.join(", ")} still read the old shape`,
+			);
 		}
 
+		const observed = instantMicros(gate.verifiedAt);
 		const beforeContract = await denied("contract");
 		if (beforeContract !== undefined) return hold([beforeContract]);
+		const now = instantMicros(clock());
+		if (
+			now === undefined ||
+			observed === undefined ||
+			observed > now ||
+			now - observed > COMPAT_EVIDENCE_MAX_AGE_MICROS
+		) {
+			return contractBlocked(
+				`compat gate ${gate.gateId}: evidence must be from the last five minutes`,
+			);
+		}
 		const stopped = await applyPhase(
 			snapshot,
 			"contract",
@@ -587,10 +631,12 @@ export async function runInPlaceEvolve(
 	}
 
 	if (plan.verify.afterContract && !verified.has("after-contract")) {
-		const violations = await port.verify(plan.verify.afterContract);
-		if (violations.length > 0) {
-			return rollback(snapshot, "contract verification failed", violations);
-		}
+		const stopped = await verifyPhase(
+			snapshot,
+			plan.verify.afterContract,
+			"contract verification failed",
+		);
+		if (stopped !== undefined) return stopped;
 		await proceed();
 		await emit(MIGRATION_EVENTS.Verified, {
 			migrationId: plan.migrationId,

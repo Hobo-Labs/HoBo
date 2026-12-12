@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { fromJsonString } from "@bufbuild/protobuf";
 import { PipelineResultSchema } from "@hobo/ci-core/execution";
 import { LocalRunReceiptSchema } from "../src/_generated/readiness_pb.js";
@@ -16,6 +17,10 @@ import {
 } from "../src/local-preparation.js";
 import { freeLocalPort, ownedContainers } from "../src/local-runtime.js";
 import { proveLocalSafety } from "./proof.js";
+
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 // Opt-in Linux/local Docker acceptance. Every pipeline uses the actual pinned
 // SDK, workerd, Workflows journal, Sandbox containers, and local R2 snapshots.
@@ -147,7 +152,7 @@ function launch(
 		process.execPath,
 		[
 			"--import",
-			"tsx",
+			TYPESCRIPT_LOADER,
 			join(CI_CF_ROOT, "scripts/local.ts"),
 			"run",
 			"--directory",

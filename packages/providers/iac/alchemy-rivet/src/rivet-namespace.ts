@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { types } from "node:util";
 import { Namespace, type Providers } from "@alchemy.run/rivet";
+import { isAlchemyRedacted } from "@hobo/iac-alchemy/adapter-support";
 import type {
 	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
-import { isAlchemyRedacted } from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 

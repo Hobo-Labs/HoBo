@@ -2,12 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { createRivetDocumentActor } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -120,9 +120,9 @@ it("reports exactly the document operations supported by the selected mapper", (
 			declaration: { ...declaration, declaredAllow },
 		};
 		expect(() => validate(invalid)).toThrow("PRIMITIVE_UNSUPPORTED");
-		expect(() => mapper.build({ ...invalid, dependencies: {} })).toThrow(
-			"PRIMITIVE_UNSUPPORTED",
-		);
+		expect(() =>
+			mapper.build({ ...invalid, dependencies: {}, bindingDependencies: {} }),
+		).toThrow("PRIMITIVE_UNSUPPORTED");
 	}
 	const disguisedAllow = ["query"];
 	Object.defineProperty(disguisedAllow, "some", { value: () => false });
@@ -131,9 +131,9 @@ it("reports exactly the document operations supported by the selected mapper", (
 		declaration: { ...declaration, declaredAllow: disguisedAllow },
 	};
 	expect(() => validate(disguised)).toThrow("PRIMITIVE_UNSUPPORTED");
-	expect(() => mapper.build({ ...disguised, dependencies: {} })).toThrow(
-		"PRIMITIVE_UNSUPPORTED",
-	);
+	expect(() =>
+		mapper.build({ ...disguised, dependencies: {}, bindingDependencies: {} }),
+	).toThrow("PRIMITIVE_UNSUPPORTED");
 	expect(() =>
 		validate({
 			...input,

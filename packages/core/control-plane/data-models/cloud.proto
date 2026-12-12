@@ -99,6 +99,16 @@ message RejectedCandidate {
   string reason = 2;
 }
 
+message FinancialRoutingDisclosure {
+  string budget_evaluation = 1;
+  string budget_reservation = 2;
+  string pricing_source = 3;
+  repeated string ranking_order = 4;
+  repeated string unpriced_candidates = 5;
+  repeated string unparseable_candidates = 6;
+  optional bool cost_optimum_claimed = 7;
+}
+
 message MatchDecided {
   string deployment_id = 1;
   string resource = 2;
@@ -114,7 +124,7 @@ message MatchDecided {
   bool tie = 14;
   string catalog_content_hash = 15;
 
-  string product_id = 16;
+  optional string product_id = 16;
   repeated string applied_rows = 17;
   // Provider-native realization parameters merged from the applied rows.
   // Non-string JSON values are carried as canonical JSON text in this wire
@@ -122,6 +132,7 @@ message MatchDecided {
   // map never carries material.
   map<string, string> realization_parameters = 18;
   repeated string non_portable_rows = 19;
+  FinancialRoutingDisclosure financial_routing = 20;
 }
 
 // A resolved node of the DeploymentPlan DAG (control-plane.md step 6).

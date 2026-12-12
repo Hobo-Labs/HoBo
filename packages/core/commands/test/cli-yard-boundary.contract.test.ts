@@ -136,17 +136,15 @@ describe("CLI <-> Yard boundary pact", () => {
 		expect(pact.provider.name).toBe("@hobo/control-plane");
 	});
 
-	it.each([
-		undefined,
-		{},
-		{ kind: "unconfigured" },
-		{ kind: "cd" },
-	])("rejects an unconfigured deployment authority before a Yard can execute", (deployment) => {
-		const runtime = makeRuntime();
-		expect(() => {
-			createYardClient({ ...runtime, deployment });
-		}).toThrow(/deployment (authority|requires)/);
-	});
+	it.each([undefined, {}, { kind: "unconfigured" }, { kind: "cd" }])(
+		"rejects an unconfigured deployment authority before a Yard can execute",
+		(deployment) => {
+			const runtime = makeRuntime();
+			expect(() => {
+				createYardClient({ ...runtime, deployment });
+			}).toThrow(/deployment (authority|requires)/);
+		},
+	);
 
 	it("hobo plan previews the DeploymentPlan without side-effect events", async () => {
 		const runtime = makeRuntime();

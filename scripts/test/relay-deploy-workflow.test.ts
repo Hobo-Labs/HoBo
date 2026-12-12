@@ -185,6 +185,7 @@ describe("relay GitHub environment protection", () => {
 			const result = await verifyEnvironmentProtection(
 				"hobo-ci-app-credentials",
 				fake.send,
+				"",
 			);
 			assert.equal(result.ok, false, result.detail);
 		}
@@ -193,10 +194,11 @@ describe("relay GitHub environment protection", () => {
 			async () => {
 				throw new Error("offline");
 			},
+			"",
 		);
 		assert.equal(unavailable.ok, false);
 		assert.equal(
-			(await verifyEnvironmentProtection("other", github(null).send)).ok,
+			(await verifyEnvironmentProtection("other", github(null).send, "")).ok,
 			false,
 		);
 	});
@@ -268,7 +270,7 @@ describe("the relay deploy workflow", () => {
 		assert.doesNotMatch(workflow, /route-runner/u);
 		assert.match(
 			workflow,
-			/^ {2}relay-app-credentials:\n(?: {4}.*\n)*? {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}\n/mu,
+			/^ {2}relay-app-credentials:\n(?: {4}.*\n)*? {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?\n/mu,
 		);
 		assert.match(workflow, / {4}needs: \[relay-app-credentials\]\n/u);
 		assert.ok(
@@ -284,7 +286,7 @@ describe("the relay deploy workflow", () => {
 	it("verifies actual protection and the writer's identity scope before the deposit", () => {
 		assert.match(
 			workflow,
-			/\n  app-credentials:\n(?:.*\n)*?    environment: hobo-ci-app-credentials\n/u,
+			/\n {2}app-credentials:\n(?:.*\n)*? {4}environment: hobo-ci-app-credentials\n/u,
 		);
 		const writerEnvironment = step("Verify the protected writer environment");
 		assert.match(writerEnvironment, /relay-deploy-environment\.mts/u);

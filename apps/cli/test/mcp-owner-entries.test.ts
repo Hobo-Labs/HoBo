@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +15,10 @@ import {
 	STORE_CHOICE_TOOL_NAMES,
 } from "../src/mcp-store-choice.js";
 import type { OwnerStoreSessions } from "../src/owner-store-session.js";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 
 const HOSTINGER = "hostinger-fixture-token-0123456789";
 const KUBECONFIG = "apiVersion: v1\nkind: Config\nclusters: []\n";
@@ -185,7 +190,12 @@ describe("a reconnecting host", () => {
 		const home = mkdtempSync(path.join(tmpdir(), "hobo-mcp-list-changed-"));
 		const child = spawn(
 			process.execPath,
-			["--import", "tsx", path.join(here, "../src/bin/hobo-mcp.ts")],
+			[
+				"--experimental-transform-types",
+				"--import",
+				TS_SOURCE_LOADER,
+				path.join(here, "../src/bin/hobo-mcp.ts"),
+			],
 			{
 				cwd: path.join(here, ".."),
 				env: {

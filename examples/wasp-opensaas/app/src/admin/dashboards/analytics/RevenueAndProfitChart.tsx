@@ -1,7 +1,7 @@
-import { ApexOptions } from "apexcharts";
+import type { ApexOptions } from "apexcharts";
 import { useEffect, useMemo, useState } from "react";
 import ReactApexChart from "react-apexcharts";
-import { type DailyStatsProps } from "../../../analytics/stats";
+import type { DailyStatsProps } from "../../../analytics/stats";
 
 const options: ApexOptions = {
   legend: {
@@ -107,7 +107,7 @@ interface ChartOneState {
 
 export function RevenueAndProfitChart({ weeklyStats }: DailyStatsProps) {
   const dailyRevenueArray = useMemo(() => {
-    if (!!weeklyStats && weeklyStats?.length > 0) {
+    if (weeklyStats && weeklyStats?.length > 0) {
       const sortedWeeks = weeklyStats?.sort((a, b) => {
         return new Date(a.date).getTime() - new Date(b.date).getTime();
       });
@@ -116,7 +116,7 @@ export function RevenueAndProfitChart({ weeklyStats }: DailyStatsProps) {
   }, [weeklyStats]);
 
   const daysOfWeekArr = useMemo(() => {
-    if (!!weeklyStats && weeklyStats?.length > 0) {
+    if (weeklyStats && weeklyStats?.length > 0) {
       const datesArr = weeklyStats?.map((stat) => {
         const dateArr = stat.date.toString().split(" ");
         return dateArr.slice(0, 3).join(" ");
@@ -171,9 +171,9 @@ export function RevenueAndProfitChart({ weeklyStats }: DailyStatsProps) {
 
   useEffect(() => {
     if (
-      !!daysOfWeekArr &&
+      daysOfWeekArr &&
       daysOfWeekArr?.length > 0 &&
-      !!dailyRevenueArray &&
+      dailyRevenueArray &&
       dailyRevenueArray?.length > 0
     ) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -221,13 +221,22 @@ export function RevenueAndProfitChart({ weeklyStats }: DailyStatsProps) {
         </div>
         <div className="max-w-45 flex w-full justify-end">
           <div className="bg-muted inline-flex items-center rounded-md p-1.5">
-            <button className="bg-background text-foreground shadow-card hover:bg-background hover:shadow-card rounded px-3 py-1 text-xs font-medium">
+            <button
+              type="button"
+              className="bg-background text-foreground shadow-card hover:bg-background hover:shadow-card rounded px-3 py-1 text-xs font-medium"
+            >
               Day
             </button>
-            <button className="text-muted-foreground hover:bg-background hover:shadow-card rounded px-3 py-1 text-xs font-medium">
+            <button
+              type="button"
+              className="text-muted-foreground hover:bg-background hover:shadow-card rounded px-3 py-1 text-xs font-medium"
+            >
               Week
             </button>
-            <button className="text-muted-foreground hover:bg-background hover:shadow-card rounded px-3 py-1 text-xs font-medium">
+            <button
+              type="button"
+              className="text-muted-foreground hover:bg-background hover:shadow-card rounded px-3 py-1 text-xs font-medium"
+            >
               Month
             </button>
           </div>

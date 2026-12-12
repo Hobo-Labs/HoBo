@@ -1,6 +1,9 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { leavePackageSuiteToWorkspaceTests } from "../../../../scripts/lib/package-suite.mts";
+
+leavePackageSuiteToWorkspaceTests("BUDGET_ROUTER_VERIFY_PACKAGE_ROOT");
 
 const root =
 	process.env.BUDGET_ROUTER_VERIFY_PACKAGE_ROOT ??

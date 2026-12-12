@@ -39,7 +39,9 @@ export {
 export {
 	type DefineResourceSpec,
 	defineResource,
+	type ResourcePricingDeclaration,
 	type ResourceRealization,
+	type SdkResourceCost,
 	type SdkResourceDefinition,
 } from "./resource.js";
 export {

@@ -7,7 +7,6 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
-const tsx = import.meta.resolve("tsx");
 
 const NODE_DEFAULT_MAX_BUFFER = 1024 * 1024;
 const ENTRIES = 13_000;
@@ -71,21 +70,17 @@ function runScript(
 	args: string[],
 	env: NodeJS.ProcessEnv = {},
 ) {
-	return spawnSync(
-		process.execPath,
-		["--import", tsx, join(root, "scripts", script), ...args],
-		{
-			cwd,
-			encoding: "utf8",
-			env: {
-				...process.env,
-				NODE_OPTIONS: "",
-				HOBO_LINT_BASE: "",
-				HOBO_DOCS_BASE: "",
-				...env,
-			},
+	return spawnSync(process.execPath, [join(root, "scripts", script), ...args], {
+		cwd,
+		encoding: "utf8",
+		env: {
+			...process.env,
+			NODE_OPTIONS: "",
+			HOBO_LINT_BASE: "",
+			HOBO_DOCS_BASE: "",
+			...env,
 		},
-	);
+	});
 }
 
 describe("gates that capture a git file list", () => {

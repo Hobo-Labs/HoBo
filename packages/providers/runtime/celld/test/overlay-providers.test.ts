@@ -24,20 +24,19 @@ describe("celld supported overlay transports", () => {
 		);
 	});
 
-	it.each([
-		"zerotier",
-		"",
-		"Tailscale",
-	])("refuses %j with OVERLAY_REQUIRED", (overlay) => {
-		expect(() => parseCelldRuntimeConfig({ ...valid, overlay })).toThrow(
-			CelldConfigError,
-		);
-		try {
-			parseCelldRuntimeConfig({ ...valid, overlay });
-		} catch (error) {
-			expect(error).toMatchObject({ code: "OVERLAY_REQUIRED" });
-		}
-	});
+	it.each(["zerotier", "", "Tailscale"])(
+		"refuses %j with OVERLAY_REQUIRED",
+		(overlay) => {
+			expect(() => parseCelldRuntimeConfig({ ...valid, overlay })).toThrow(
+				CelldConfigError,
+			);
+			try {
+				parseCelldRuntimeConfig({ ...valid, overlay });
+			} catch (error) {
+				expect(error).toMatchObject({ code: "OVERLAY_REQUIRED" });
+			}
+		},
+	);
 
 	it("refuses a missing overlay and names the providers", () => {
 		const { overlay: _omitted, ...rest } = valid;

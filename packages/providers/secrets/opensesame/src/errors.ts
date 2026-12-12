@@ -5,6 +5,7 @@
  * so no message here interpolates what it rejected.
  */
 export const ADAPTER_ERROR_CODES = [
+	"aws_sts_unavailable",
 	/** A binding record or the bindings document does not parse. */
 	"binding_invalid",
 	/** The command to run is empty, or the launch cannot be built. */

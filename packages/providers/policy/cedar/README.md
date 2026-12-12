@@ -37,3 +37,7 @@ is the broker's — its actors append the facts this plane returns to the
 event store, and the broker's materialized views / projections (with
 snapshots feeding read stores) expose decision history; this package only
 lowers the engine verdict onto that flow.
+
+The adapter parses the authorization response at its HTTP boundary. Only
+Cedar's explicit `Allow` decision grants access. Policy IDs come from string
+entries in the diagnostics reason list.

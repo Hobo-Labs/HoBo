@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
+import { describeAlchemyPrimitiveSupport } from "@hobo/iac-alchemy/bindle-contract";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	describeAlchemyPrimitiveSupport,
 	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -93,22 +93,21 @@ test.each([
 		supported: ["enqueue", "dequeue"],
 		unsupported: [],
 	},
-] as const)("reports only the queue actor's granted operations: $allow", ({
-	allow,
-	supported,
-	unsupported,
-}) => {
-	const f = fixture(allow);
-	const mapper = createRivetDurableQueueMapper(f.source);
-	const [queue] = describeAlchemyPrimitiveSupport(
-		[{ factory: "queue", allowVerbs: ["enqueue", "dequeue"] }],
-		{ queue: mapper },
-	);
-	expect(queue).toMatchObject({
-		supportedOperations: supported,
-		unsupportedOperations: unsupported,
-	});
-});
+] as const)(
+	"reports only the queue actor's granted operations: $allow",
+	({ allow, supported, unsupported }) => {
+		const f = fixture(allow);
+		const mapper = createRivetDurableQueueMapper(f.source);
+		const [queue] = describeAlchemyPrimitiveSupport(
+			[{ factory: "queue", allowVerbs: ["enqueue", "dequeue"] }],
+			{ queue: mapper },
+		);
+		expect(queue).toMatchObject({
+			supportedOperations: supported,
+			unsupportedOperations: unsupported,
+		});
+	},
+);
 
 test("queue source binds the exact actor, registry and semantic environment", () => {
 	const f = fixture();
@@ -458,6 +457,7 @@ test("the queue mapper refuses unsupported verbs and unbound dependencies", () =
 				declaredAllow: ["enqueue", "dequeue"],
 			},
 			dependencies: { other: Object.create(null) },
+			bindingDependencies: {},
 		}),
 	).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 });

@@ -1,5 +1,5 @@
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createRivetJobActor } from "@hobo/runtime-rivet";
 import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";

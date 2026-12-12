@@ -1,11 +1,11 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type, anti-slop/no-object-parameters, anti-slop/no-conditional-empty-object-spread -- SAFETY: transport, authority and provider responses cross checked boundaries and absent optional fields are intentionally omitted. */
 import { createHash, Hash, randomUUID } from "node:crypto";
 import { types as utilTypes } from "node:util";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
-	AlchemyIacError,
 	type AlchemySourceFence,
 	captureAlchemySourceFence,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/source-fence";
 import {
 	boundedRivetKvDecision,
 	RIVET_KV_NONTHENABLE,

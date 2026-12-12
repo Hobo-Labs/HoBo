@@ -1,13 +1,13 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
-import {
-	AlchemyIacError,
-	type AlchemyPrimitiveGraph,
-	type AlchemyPrimitiveInput,
-	type AlchemyPrimitiveMapper,
-	type PrimitiveDeclaration,
-} from "@hobo/iac-alchemy";
+import type {
+	AlchemyPrimitiveGraph,
+	AlchemyPrimitiveInput,
+	AlchemyPrimitiveMapper,
+	PrimitiveDeclaration,
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import * as Effect from "effect/Effect";
 import { bindRivetHttpSource } from "./rivet.js";
 import { everyBounded, includesBounded } from "./rivet-bounded-array.js";
@@ -309,7 +309,10 @@ export function createRivetHttpSchedulerMappers<Requirements>(
 		limitations: Object.freeze([
 			"The schedule shares the application's verified pool; host fencing, storage bounds and pricing coverage are required.",
 			"Intervals below five seconds, explicit start times and jitter are unsupported.",
-			"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields and wildcard day fields.",
+			"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields.",
+			"Day-of-month 1–31 or weekday 0–6 may use numeric or wildcard-step values, but not both; impossible dates are denied.",
+			"Weekdays also accept SUN, MON, TUE, WED, THU, FRI and SAT.",
+			"Weekday numeric or uppercase named ranges must ascend; mixed endpoints are unsupported.",
 			"Individual scheduling calls do not perform budget admission.",
 		]),
 		validateGraph,

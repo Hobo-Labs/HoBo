@@ -3,354 +3,25 @@ import { isResource, type ResourceLike } from "alchemy/Resource";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AlchemyIacError } from "./plan.js";
+import {
+	type AlchemyBindingPrimitive,
+	type AlchemyBindingValue,
+	type AlchemyBindleMapping,
+	type AlchemyBindleOptions,
+	type AlchemyPrimitiveGraph,
+	type AlchemyPrimitiveMapper,
+	type BindleForAlchemy,
+	type PrimitiveDeclaration,
+	snapshotData,
+	supportCallable,
+	validName,
+} from "./bindle-contract.js";
+import { AlchemyIacError } from "./errors.js";
 import { observeUnexpectedSynchronousResult } from "./synchronous-result.js";
 
-const supportIsProxy = types.isProxy;
-const supportIsArray = Array.isArray;
-const supportDescriptor = Object.getOwnPropertyDescriptor;
-const supportGetPrototype = Object.getPrototypeOf;
-const supportObjectPrototype = Object.prototype;
-const supportHasOwn = Object.hasOwn;
-const supportOwnKeys = Reflect.ownKeys;
-const supportApply = Reflect.apply;
-const supportFreeze = Object.freeze;
-const supportCreate = Object.create;
-const supportDefine = Object.defineProperty;
-const supportString = String;
-const supportTrim = String.prototype.trim;
-const supportRegexExec = RegExp.prototype.exec;
-const SupportSet = Set;
-const supportSetHas = SupportSet.prototype.has;
-const supportSetAdd = SupportSet.prototype.add;
-const supportSetDelete = SupportSet.prototype.delete;
-const supportArrayPrototype = Array.prototype;
-const supportArrayPush = Array.prototype.push;
-const supportArraySome = Array.prototype.some;
-const supportKeys = Object.keys;
-const supportDescriptors = Object.getOwnPropertyDescriptors;
-const supportSymbols = Object.getOwnPropertySymbols;
-const supportFinite = Number.isFinite;
-const supportNumber = Number;
-const supportControlPattern = /[\p{Cc}]/u;
-const supportIndexPattern = /^(0|[1-9][0-9]*)$/u;
 const applyEntrypoint = Reflect.apply;
 const hasOwnDescriptor = Object.hasOwn;
 const isProxy = types.isProxy;
-
-export interface PrimitiveDeclaration {
-	readonly kind: string;
-	readonly name: string;
-	readonly stableId: string;
-	readonly declaredAllow: readonly string[];
-	readonly dependsOn: readonly string[];
-	readonly annotations: readonly {
-		readonly provider: string;
-		readonly option: string;
-		readonly config: object;
-	}[];
-}
-
-export interface BindleForAlchemy<Entrypoint, Requirements> {
-	readonly name: string;
-	readonly resources: Readonly<Record<string, PrimitiveDeclaration>>;
-	readonly connectors?: Readonly<
-		Record<string, { readonly kind: "connector" }>
-	>;
-	readonly edges: readonly { readonly from: string; readonly to: string }[];
-	readonly requirements: Requirements;
-	entrypoint(name: string): Entrypoint | undefined;
-}
-
-export interface AlchemyPrimitiveMapper<Entrypoint, Requirements, Services> {
-	readonly resourceTypes: readonly string[];
-	readonly operations: readonly string[];
-	readonly annotations: readonly string[];
-	readonly bindsEntrypoint: boolean;
-
-	readonly limitations?: readonly string[];
-	readonly validateGraph?: (graph: AlchemyPrimitiveGraph<Requirements>) => void;
-	readonly validate?: (
-		input: AlchemyPrimitiveInput<Entrypoint, Requirements>,
-	) => void;
-	readonly build: (
-		input: AlchemyPrimitiveInput<Entrypoint, Requirements> & {
-			readonly dependencies: Readonly<Record<string, ResourceLike>>;
-			readonly dependencyResources?: Readonly<
-				Record<string, readonly ResourceLike[]>
-			>;
-			readonly priorPrimitives?: Readonly<Record<string, ResourceLike>>;
-		},
-	) => Effect.Effect<AlchemyMappedPrimitive<Entrypoint>, never, Services>;
-}
-
-export interface AlchemyPrimitiveGraph<Requirements> {
-	readonly bindleName: string;
-	readonly requirements: Requirements;
-	readonly nodes: Readonly<
-		Record<
-			string,
-			Readonly<{
-				readonly declaration: PrimitiveDeclaration;
-				readonly dependencies: readonly string[];
-			}>
-		>
-	>;
-}
-
-export interface AlchemyPrimitiveInput<Entrypoint, Requirements> {
-	readonly bindleName: string;
-	readonly declaration: PrimitiveDeclaration;
-	readonly requirements: Requirements;
-	readonly entrypoint: Entrypoint | undefined;
-	readonly dependencyDeclarations: Readonly<
-		Record<string, PrimitiveDeclaration>
-	>;
-}
-
-export interface AlchemyMappedPrimitive<Entrypoint> {
-	readonly primary: ResourceLike;
-	readonly resources: readonly ResourceLike[];
-	readonly sharedDependency?: string;
-	readonly sharedPrimitive?: string;
-	readonly boundDependencies: readonly string[];
-	readonly boundEntrypoint?: Entrypoint;
-}
-
-export interface AlchemyBindleMapping {
-	readonly primary: Readonly<Record<string, ResourceLike>>;
-	readonly resources: readonly ResourceLike[];
-}
-
-export type AlchemyRequirementsDecision =
-	| { readonly status: "supported" }
-	| { readonly status: "unsupported"; readonly reason: string };
-
-export interface AlchemyBindleOptions<Requirements> {
-	readonly assessRequirements: (
-		requirements: Requirements,
-	) => AlchemyRequirementsDecision;
-}
-
-export interface AlchemyPrimitiveSupport {
-	readonly kind: string;
-	readonly status: "supported" | "partial" | "unsupported";
-	readonly resourceTypes: readonly string[];
-	readonly supportedOperations: readonly string[];
-	readonly unsupportedOperations: readonly string[];
-	readonly supportedAnnotations: readonly string[];
-	readonly bindsEntrypoint: boolean;
-	readonly limitations: readonly string[];
-}
-
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: support declarations are caller-owned data and captured intrinsics avoid invoking their accessors. */
-function supportRecord(input: unknown): input is object {
-	if (typeof input !== "object" || input === null || supportIsProxy(input))
-		return false;
-	const prototype = supportGetPrototype(input);
-	return prototype === null || prototype === supportObjectPrototype;
-}
-
-function supportOwn(input: unknown, key: string): unknown {
-	if (!supportRecord(input)) return undefined;
-	const field = supportDescriptor(input, key);
-	return field !== undefined &&
-		supportHasOwn(field, "value") &&
-		field.enumerable
-		? field.value
-		: undefined;
-}
-
-function appendSupportValue<Value>(items: Value[], value: Value): void {
-	const field: PropertyDescriptor = supportCreate(null);
-	field.value = value;
-	field.enumerable = true;
-	field.configurable = true;
-	field.writable = true;
-	supportDefine(items, supportString(items.length), supportFreeze(field));
-}
-
-function supportArray(input: unknown): readonly unknown[] | undefined {
-	if (supportIsProxy(input) || !supportIsArray(input)) return undefined;
-	const length = input.length;
-	if (length > 256 || supportOwnKeys(input).length !== length + 1)
-		return undefined;
-	const values: unknown[] = [];
-	for (let index = 0; index < length; index++) {
-		const field = supportDescriptor(input, supportString(index));
-		if (
-			field === undefined ||
-			!supportHasOwn(field, "value") ||
-			!field.enumerable
-		)
-			return undefined;
-		appendSupportValue(values, field.value);
-	}
-	return supportFreeze(values);
-}
-
-function supportName(value: unknown): value is string {
-	return (
-		typeof value === "string" &&
-		value.length > 0 &&
-		value.length <= 200 &&
-		supportApply(supportTrim, value, []) === value &&
-		supportApply(supportRegexExec, /[\p{Cc}]/u, [value]) === null
-	);
-}
-
-function supportNames(
-	input: unknown,
-	unique = false,
-): readonly string[] | undefined {
-	const values = supportArray(input);
-	if (values === undefined) return undefined;
-	const names: string[] = [];
-	const seen = new SupportSet<string>();
-	for (let index = 0; index < values.length; index++) {
-		const value = values[index];
-		if (
-			!supportName(value) ||
-			(unique && supportApply(supportSetHas, seen, [value]))
-		)
-			return undefined;
-		supportApply(supportSetAdd, seen, [value]);
-		appendSupportValue(names, value);
-	}
-	return supportFreeze(names);
-}
-
-interface CapturedSupportMapper {
-	readonly resourceTypes: readonly string[];
-	readonly operations: readonly string[];
-	readonly annotations: readonly string[];
-	readonly bindsEntrypoint: boolean;
-	readonly limitations: readonly string[];
-}
-
-function supportOptionalNames(
-	input: unknown,
-	key: string,
-): readonly string[] | undefined {
-	if (!supportRecord(input)) return undefined;
-	const field = supportDescriptor(input, key);
-	if (field === undefined) return supportFreeze<string[]>([]);
-	if (!supportHasOwn(field, "value") || !field.enumerable) return undefined;
-	return field.value === undefined
-		? supportFreeze<string[]>([])
-		: supportNames(field.value);
-}
-
-function supportMapper(input: unknown): CapturedSupportMapper | undefined {
-	const resourceTypes = supportNames(supportOwn(input, "resourceTypes"));
-	const operations = supportNames(supportOwn(input, "operations"));
-	const annotations = supportNames(supportOwn(input, "annotations"));
-	const bindsEntrypoint = supportOwn(input, "bindsEntrypoint");
-	const build = supportOwn(input, "build");
-	const limitations = supportOptionalNames(input, "limitations");
-	if (
-		resourceTypes === undefined ||
-		resourceTypes.length === 0 ||
-		operations === undefined ||
-		annotations === undefined ||
-		limitations === undefined ||
-		typeof bindsEntrypoint !== "boolean" ||
-		typeof build !== "function" ||
-		supportIsProxy(build)
-	)
-		return undefined;
-	return supportFreeze({
-		resourceTypes,
-		operations,
-		annotations,
-		bindsEntrypoint,
-		limitations,
-	});
-}
-/* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply */
-
-export function describeAlchemyPrimitiveSupport<
-	Entrypoint,
-	Requirements,
-	Services,
->(
-	catalog: readonly {
-		readonly factory: string;
-		readonly allowVerbs: readonly string[];
-	}[],
-	mappers: Readonly<
-		Record<string, AlchemyPrimitiveMapper<Entrypoint, Requirements, Services>>
-	>,
-): AlchemyPrimitiveSupport[] {
-	const entries = supportArray(catalog);
-	if (entries === undefined || !supportRecord(mappers))
-		throw new AlchemyIacError(
-			"BINDLE_INVALID",
-			"primitive catalog must be bounded and unique",
-		);
-	const report: AlchemyPrimitiveSupport[] = [];
-	const kinds = new SupportSet<string>();
-	for (let index = 0; index < entries.length; index++) {
-		const entry = entries[index];
-		const kind = supportOwn(entry, "factory");
-		const verbs = supportNames(supportOwn(entry, "allowVerbs"), true);
-		if (
-			!supportName(kind) ||
-			verbs === undefined ||
-			supportApply(supportSetHas, kinds, [kind])
-		)
-			throw new AlchemyIacError(
-				"BINDLE_INVALID",
-				"primitive catalog must be bounded and unique",
-			);
-		supportApply(supportSetAdd, kinds, [kind]);
-		const mapper = supportMapper(supportOwn(mappers, kind));
-		const operations = new SupportSet<string>();
-		if (mapper !== undefined)
-			for (let position = 0; position < mapper.operations.length; position++) {
-				const operation = mapper.operations[position];
-				if (operation !== undefined)
-					supportApply(supportSetAdd, operations, [operation]);
-			}
-		const supportedOperations: string[] = [];
-		const unsupportedOperations: string[] = [];
-		for (let position = 0; position < verbs.length; position++) {
-			const verb = verbs[position];
-			if (verb === undefined)
-				throw new AlchemyIacError(
-					"BINDLE_INVALID",
-					"primitive verb is unavailable",
-				);
-			appendSupportValue(
-				supportApply(supportSetHas, operations, [verb])
-					? supportedOperations
-					: unsupportedOperations,
-				verb,
-			);
-		}
-		appendSupportValue(
-			report,
-			supportFreeze({
-				kind,
-				status:
-					mapper === undefined
-						? "unsupported"
-						: unsupportedOperations.length === 0 &&
-								mapper.limitations.length === 0
-							? "supported"
-							: "partial",
-				resourceTypes: mapper?.resourceTypes ?? supportFreeze<string[]>([]),
-				supportedOperations: supportFreeze(supportedOperations),
-				unsupportedOperations: supportFreeze(unsupportedOperations),
-				supportedAnnotations:
-					mapper?.annotations ?? supportFreeze<string[]>([]),
-				bindsEntrypoint: mapper?.bindsEntrypoint ?? false,
-				limitations: mapper?.limitations ?? supportFreeze<string[]>([]),
-			}),
-		);
-	}
-	return report;
-}
 
 interface OrderedPrimitive<Entrypoint, Requirements, Services> {
 	declaration: PrimitiveDeclaration;
@@ -360,16 +31,6 @@ interface OrderedPrimitive<Entrypoint, Requirements, Services> {
 }
 
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type -- SAFETY: declarations are checked before their fields are read. */
-function validName(value: unknown): value is string {
-	return (
-		typeof value === "string" &&
-		value.length > 0 &&
-		value.length <= 200 &&
-		supportApply(supportTrim, value, []) === value &&
-		supportApply(supportRegexExec, supportControlPattern, [value]) === null
-	);
-}
-
 function dataRecord(value: unknown): value is Record<string, unknown> {
 	return (
 		typeof value === "object" &&
@@ -379,108 +40,6 @@ function dataRecord(value: unknown): value is Record<string, unknown> {
 	);
 }
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
-
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type -- SAFETY: bindle declarations are external data and are checked before they are copied. */
-export function snapshotData<T>(input: T): T {
-	const ancestors = new SupportSet<object>();
-	let remaining = 16_384;
-	let characters = 0;
-	function copy(value: unknown, depth: number): unknown {
-		if (--remaining < 0 || depth > 32) throw new Error("data exceeds limits");
-		if (value === null || typeof value === "boolean") return value;
-		if (typeof value === "number") {
-			if (!supportFinite(value)) throw new Error("invalid number");
-			return value;
-		}
-		if (typeof value === "string") {
-			characters += value.length;
-			if (value.length > 65_536 || characters > 1_048_576)
-				throw new Error("data exceeds string limits");
-			return value;
-		}
-		if (
-			typeof value !== "object" ||
-			isProxy(value) ||
-			supportApply(supportSetHas, ancestors, [value])
-		)
-			throw new Error("data is not an acyclic data value");
-		const proto = supportGetPrototype(value);
-		if (
-			(!supportIsArray(value) &&
-				proto !== supportObjectPrototype &&
-				proto !== null) ||
-			(supportIsArray(value) && proto !== supportArrayPrototype) ||
-			supportSymbols(value).length !== 0
-		)
-			throw new Error("data has unsupported properties");
-		supportApply(supportSetAdd, ancestors, [value]);
-		try {
-			const properties = supportDescriptors(value);
-			if (supportIsArray(value)) {
-				if (
-					value.length > 1024 ||
-					supportApply(supportArraySome, supportKeys(properties), [
-						(key: string) =>
-							key !== "length" &&
-							(supportApply(supportRegexExec, supportIndexPattern, [key]) ===
-								null ||
-								supportNumber(key) >= value.length),
-					])
-				)
-					throw new Error("array is not bounded data");
-				const result: unknown[] = [];
-				for (let index = 0; index < value.length; index++) {
-					const key = supportString(index);
-					const item = hasOwnDescriptor(properties, key)
-						? properties[key]
-						: undefined;
-					if (
-						item === undefined ||
-						!hasOwnDescriptor(item, "value") ||
-						!item.enumerable
-					)
-						throw new Error("array contains a hole or accessor");
-					supportApply(supportArrayPush, result, [copy(item.value, depth + 1)]);
-				}
-				return supportFreeze(result);
-			}
-			const keys = supportKeys(properties);
-			if (keys.length > 256) throw new Error("object exceeds limits");
-			const result: Record<string, unknown> = supportCreate(proto);
-			for (let index = 0; index < keys.length; index++) {
-				const key = keys[index];
-				if (key === undefined) throw new Error("invalid key");
-				const item = properties[key];
-				if (
-					!validName(key) ||
-					item === undefined ||
-					!hasOwnDescriptor(item, "value") ||
-					!item.enumerable
-				)
-					throw new Error("object contains an accessor or invalid key");
-				supportDefine(result, key, {
-					value: copy(item.value, depth + 1),
-					enumerable: true,
-					configurable: true,
-					writable: true,
-				});
-			}
-			return supportFreeze(result);
-		} finally {
-			supportApply(supportSetDelete, ancestors, [value]);
-		}
-	}
-	try {
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the returned data has the same recursively copied data shape as input.
-		return copy(input, 0) as T;
-	} catch {
-		throw new AlchemyIacError(
-			"BINDLE_INVALID",
-			"bindle data must be bounded immutable data",
-		);
-	}
-}
-/* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
 
 type MapperServices<Mapper> = Mapper extends {
 	readonly build: (
@@ -719,6 +278,8 @@ export function mapBindleToAlchemy<
 			build: candidate.build as MutableMapper["build"],
 		};
 		/* oxlint-enable anti-slop/require-safety-comment-for-type-assertion */
+		if (candidate.bindingTypes !== undefined)
+			mapper.bindingTypes = Object.freeze([...candidate.bindingTypes]);
 		if (candidate.limitations !== undefined)
 			mapper.limitations = Object.freeze([...candidate.limitations]);
 		if (candidate.validate !== undefined) mapper.validate = candidate.validate;
@@ -726,8 +287,11 @@ export function mapBindleToAlchemy<
 			mapper.validateGraph = candidate.validateGraph;
 		Object.freeze(mapper);
 		if (
-			mapper.resourceTypes.length === 0 ||
+			(mapper.resourceTypes.length === 0 &&
+				(mapper.bindingTypes?.length ?? 0) === 0) ||
 			mapper.resourceTypes.length > 256 ||
+			(mapper.bindingTypes?.length ?? 0) > 256 ||
+			(mapper.bindingTypes?.some((type) => !validName(type)) ?? false) ||
 			mapper.operations.length > 256 ||
 			mapper.annotations.length > 256 ||
 			(mapper.limitations !== undefined &&
@@ -968,6 +532,11 @@ export function mapBindleToAlchemy<
 			actions: guardRegistry(stack.actions, ownedActions, "action"),
 		};
 		const primary: Record<string, ResourceLike> = Object.create(null);
+		const bindings: Record<
+			string,
+			AlchemyBindingPrimitive<Services>
+		> = Object.create(null);
+		const attachedBindings = new Set<string>();
 		const groups: Record<string, readonly ResourceLike[]> = Object.create(null);
 		const resources: ResourceLike[] = [];
 		const fqns = new Set<string>();
@@ -1007,24 +576,38 @@ export function mapBindleToAlchemy<
 				);
 			};
 			const dependencies: Record<string, ResourceLike> = Object.create(null);
+			const bindingDependencies: Record<string, AlchemyBindingValue> =
+				Object.create(null);
 			const dependencyDeclarations: Record<string, PrimitiveDeclaration> =
 				Object.create(null);
 			const dependencyResources: Record<string, readonly ResourceLike[]> =
 				Object.create(null);
 			for (const name of row.dependencies) {
 				const resource = primary[name];
+				const binding = bindings[name];
 				const dependency = rows.get(name);
 				if (
-					resource === undefined ||
 					dependency === undefined ||
-					groups[name] === undefined
+					(resource === undefined && binding === undefined)
 				)
 					throw new AlchemyIacError(
 						"BINDLE_GRAPH_UNSUPPORTED",
-						"dependency has no Alchemy resource",
+						"dependency has no Alchemy mapping",
 					);
-				dependencies[name] = resource;
-				dependencyResources[name] = groups[name];
+				if (binding !== undefined)
+					bindingDependencies[name] = Object.freeze({
+						type: binding.type,
+						bindingId: binding.bindingId,
+						descriptor: binding.descriptor,
+					});
+				else if (resource !== undefined && groups[name] !== undefined) {
+					dependencies[name] = resource;
+					dependencyResources[name] = groups[name];
+				} else
+					throw new AlchemyIacError(
+						"BINDLE_GRAPH_UNSUPPORTED",
+						"dependency resource group is unavailable",
+					);
 				dependencyDeclarations[name] = dependency.declaration;
 			}
 			const mapped = yield* row.mapper
@@ -1034,6 +617,7 @@ export function mapBindleToAlchemy<
 					requirements,
 					entrypoint: row.entrypoint,
 					dependencies: Object.freeze(dependencies),
+					bindingDependencies: Object.freeze(bindingDependencies),
 					dependencyResources: Object.freeze(dependencyResources),
 					priorPrimitives: Object.freeze(
 						Object.assign(Object.create(null), primary),
@@ -1059,6 +643,33 @@ export function mapBindleToAlchemy<
 					"MAPPING_INCOMPLETE",
 					`mapping for ${row.declaration.name} changed the stack outside its reported resources`,
 				);
+			if (mapped.binding !== undefined) {
+				if (
+					mapped.primary !== undefined ||
+					mapped.resources.length !== 0 ||
+					mapped.boundEntrypoint !== undefined ||
+					mapped.boundDependencies.length !== row.dependencies.length ||
+					new Set(mapped.boundDependencies).size !== row.dependencies.length ||
+					!resources.every(stillRegistered) ||
+					row.dependencies.some(
+						(name) => !mapped.boundDependencies.includes(name),
+					) ||
+					resourceWrites !== previousResourceWrites ||
+					actionWrites !== previousActionWrites ||
+					!bindingsUnchanged() ||
+					!dataRecord(mapped.binding.descriptor) ||
+					!validName(mapped.binding.type) ||
+					!validName(mapped.binding.bindingId) ||
+					!row.mapper.bindingTypes?.includes(mapped.binding.type) ||
+					!supportCallable(mapped.binding.attach)
+				)
+					throw new AlchemyIacError(
+						"MAPPING_INCOMPLETE",
+						`binding mapping for ${row.declaration.name} is invalid`,
+					);
+				bindings[row.declaration.name] = Object.freeze({ ...mapped.binding });
+				continue;
+			}
 			const shared = mapped.sharedDependency ?? mapped.sharedPrimitive;
 			if (
 				resources.length + mapped.resources.length > 256 ||
@@ -1123,11 +734,78 @@ export function mapBindleToAlchemy<
 					"MAPPING_INCOMPLETE",
 					`mapping for ${row.declaration.name} registered an unreported Alchemy resource`,
 				);
+			if (Object.keys(bindingDependencies).length > 0 && !bindingsUnchanged())
+				throw new AlchemyIacError(
+					"MAPPING_INCOMPLETE",
+					"binding owner changed native bindings before attachment",
+				);
+			for (const name of Object.keys(bindingDependencies)) {
+				const binding = bindings[name];
+				if (binding === undefined)
+					throw new AlchemyIacError(
+						"MAPPING_INCOMPLETE",
+						"binding definition is unavailable",
+					);
+				const before = new Map(
+					Object.entries(stack.bindings).map(([key, value]) => [
+						key,
+						[...value],
+					]),
+				);
+				const beforeResourceWrites = resourceWrites;
+				const beforeActionWrites = actionWrites;
+				yield* binding
+					.attach(mapped.primary)
+					.pipe(Effect.provideService(StackContext, guardedStack));
+				const after = Object.entries(stack.bindings);
+				const owner = stack.bindings[mapped.primary.FQN];
+				const prior = before.get(mapped.primary.FQN) ?? [];
+				if (
+					resourceWrites !== beforeResourceWrites ||
+					actionWrites !== beforeActionWrites ||
+					owner === undefined ||
+					owner.length !== prior.length + 1 ||
+					!prior.every((value, index) => owner[index] === value) ||
+					owner[prior.length] === undefined ||
+					owner[prior.length]?.sid !== binding.bindingId ||
+					prior.some((value) => value.sid === owner[prior.length]?.sid) ||
+					[...before].some(
+						([key]) =>
+							key !== mapped.primary.FQN && !Object.hasOwn(stack.bindings, key),
+					) ||
+					after.some(
+						([key, value]) =>
+							key !== mapped.primary.FQN &&
+							(before.get(key)?.length !== value.length ||
+								!before
+									.get(key)
+									?.every((item, index) => item === value[index])),
+					)
+				)
+					throw new AlchemyIacError(
+						"MAPPING_INCOMPLETE",
+						`binding ${name} was not attached exactly to its owner`,
+					);
+				attachedBindings.add(name);
+			}
 			primary[row.declaration.name] = mapped.primary;
 			groups[row.declaration.name] = Object.freeze(
 				shared === undefined ? group : [mapped.primary],
 			);
 		}
-		return { primary, resources };
+		if (Object.keys(bindings).some((name) => !attachedBindings.has(name)))
+			throw new AlchemyIacError(
+				"MAPPING_INCOMPLETE",
+				"a binding-only primitive has no owner",
+			);
+		const bindingValues: Record<string, AlchemyBindingValue> =
+			Object.create(null);
+		for (const [name, binding] of Object.entries(bindings))
+			bindingValues[name] = Object.freeze({
+				type: binding.type,
+				bindingId: binding.bindingId,
+				descriptor: binding.descriptor,
+			});
+		return { primary, bindings: Object.freeze(bindingValues), resources };
 	});
 }

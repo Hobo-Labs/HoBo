@@ -66,33 +66,36 @@ describe("credit basis and currency", () => {
 		"remaining-basis",
 		"used-basis",
 		"acquisition",
-	] as const)("rejects a different currency for %s even when the grant is not selected", (field) => {
-		const scenario = scenarioWithCredit();
-		const credit = scenario.state?.credits[0];
-		if (!credit?.grant?.scope || !credit.grant.economicBasis)
-			throw new Error("missing credit fixture");
-		credit.grant.scope.dimensions = ["other"];
-		const remaining = credit.remaining?.value;
-		const used = credit.used?.value;
-		const amount =
-			field === "remaining"
-				? remaining?.case === "money"
-					? remaining.value
-					: undefined
-				: field === "used"
-					? used?.case === "money"
-						? used.value
+	] as const)(
+		"rejects a different currency for %s even when the grant is not selected",
+		(field) => {
+			const scenario = scenarioWithCredit();
+			const credit = scenario.state?.credits[0];
+			if (!credit?.grant?.scope || !credit.grant.economicBasis)
+				throw new Error("missing credit fixture");
+			credit.grant.scope.dimensions = ["other"];
+			const remaining = credit.remaining?.value;
+			const used = credit.used?.value;
+			const amount =
+				field === "remaining"
+					? remaining?.case === "money"
+						? remaining.value
 						: undefined
-					: field === "remaining-basis"
-						? credit.remainingBasis
-						: field === "used-basis"
-							? credit.usedBasis
-							: credit.grant.economicBasis.acquisitionAmount;
-		if (!amount) throw new Error("missing amount fixture");
-		amount.currency = "EUR";
-		rehashScenario(scenario);
-		expect(quoteScenario(scenario)).toMatchObject({ code: "CROSS_CURRENCY" });
-	});
+					: field === "used"
+						? used?.case === "money"
+							? used.value
+							: undefined
+						: field === "remaining-basis"
+							? credit.remainingBasis
+							: field === "used-basis"
+								? credit.usedBasis
+								: credit.grant.economicBasis.acquisitionAmount;
+			if (!amount) throw new Error("missing amount fixture");
+			amount.currency = "EUR";
+			rehashScenario(scenario);
+			expect(quoteScenario(scenario)).toMatchObject({ code: "CROSS_CURRENCY" });
+		},
+	);
 
 	it("rejects a derived credit with nonzero acquisition basis", () => {
 		const scenario = scenarioWithCredit();
@@ -120,32 +123,31 @@ describe("credit basis and currency", () => {
 		});
 	});
 
-	it.each([
-		"0",
-		"1",
-		"3.59",
-	])("rejects a consumption requiring $3.60 of basis when only $%s remains", (remainingBasis) => {
-		const scenario = scenarioWithCredit();
-		const basis = scenario.state?.credits[0]?.remainingBasis;
-		if (!basis) throw new Error("missing basis fixture");
-		basis.decimal = remainingBasis;
-		rehashScenario(scenario);
-		expect(quoteScenario(scenario)).toMatchObject({
-			code: "INVALID_PRICING_INPUT",
-		});
-	});
+	it.each(["0", "1", "3.59"])(
+		"rejects a consumption requiring $3.60 of basis when only $%s remains",
+		(remainingBasis) => {
+			const scenario = scenarioWithCredit();
+			const basis = scenario.state?.credits[0]?.remainingBasis;
+			if (!basis) throw new Error("missing basis fixture");
+			basis.decimal = remainingBasis;
+			rehashScenario(scenario);
+			expect(quoteScenario(scenario)).toMatchObject({
+				code: "INVALID_PRICING_INPUT",
+			});
+		},
+	);
 
-	it.each([
-		"3.6",
-		"9",
-	])("rates a supported allocation with $%s remaining basis", (remainingBasis) => {
-		const scenario = scenarioWithCredit();
-		const basis = scenario.state?.credits[0]?.remainingBasis;
-		if (!basis) throw new Error("missing basis fixture");
-		basis.decimal = remainingBasis;
-		rehashScenario(scenario);
-		expect(quoteScenario(scenario)).toMatchObject({
-			incremental: { effective: { decimal: "3.6", currency: "USD" } },
-		});
-	});
+	it.each(["3.6", "9"])(
+		"rates a supported allocation with $%s remaining basis",
+		(remainingBasis) => {
+			const scenario = scenarioWithCredit();
+			const basis = scenario.state?.credits[0]?.remainingBasis;
+			if (!basis) throw new Error("missing basis fixture");
+			basis.decimal = remainingBasis;
+			rehashScenario(scenario);
+			expect(quoteScenario(scenario)).toMatchObject({
+				incremental: { effective: { decimal: "3.6", currency: "USD" } },
+			});
+		},
+	);
 });

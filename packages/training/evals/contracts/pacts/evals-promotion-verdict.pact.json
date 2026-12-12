@@ -28,6 +28,10 @@
 						{
 							"code": "evals.criterion.required-failed",
 							"message": "required criterion \"pii-safe\" failed (score 0)"
+						},
+						{
+							"code": "evals.rubric.total-below-threshold",
+							"message": "weighted total 0.5 is below the rubric pass threshold 0.9"
 						}
 					]
 				}

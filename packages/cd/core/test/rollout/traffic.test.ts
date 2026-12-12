@@ -360,35 +360,41 @@ describe("createCutoverTrafficShifter", () => {
 		"provider",
 		"unmet-not-array",
 		"capabilities-not-array",
-	] as const)("keeps %s provider acknowledgement details out of results and facts", async (mode) => {
-		const { port, shifter, factDetails, cdctx } = await setup();
-		const marker = "synthetic-private-provider.invalid";
-		const original = port.apply.bind(port);
-		port.apply = async (plan) => {
-			if (mode === "thrown") throw new Error(marker);
-			const result = await original(plan);
-			if (mode === "notes")
-				return { ...result, notes: [marker], unmet: [marker] };
-			if (mode === "realized")
-				return { ...result, realized: JSON.parse(JSON.stringify(marker)) };
-			if (mode === "plan-id")
-				return { ...result, planId: JSON.parse(JSON.stringify(marker)) };
-			if (mode === "unmet-not-array")
-				return { ...result, unmet: JSON.parse(JSON.stringify(marker)) };
-			if (mode === "capabilities-not-array")
-				return { ...result, capabilities: JSON.parse(JSON.stringify(marker)) };
-			return { ...result, provider: JSON.parse(JSON.stringify(marker)) };
-		};
-		const result = await shifter.shift(
-			{ campId: camp("prod-a"), plan: stage(5), signal },
-			cdctx,
-		);
-		if (mode === "unmet-not-array" || mode === "capabilities-not-array")
-			expect(result.realized).toBe("partial");
-		expect(JSON.stringify({ result, factDetails })).not.toContain(marker);
-		if (mode !== "notes") expect(result.realized).not.toBe("full");
-		if (mode === "thrown") expect(port.applied).toHaveLength(0);
-	});
+	] as const)(
+		"keeps %s provider acknowledgement details out of results and facts",
+		async (mode) => {
+			const { port, shifter, factDetails, cdctx } = await setup();
+			const marker = "synthetic-private-provider.invalid";
+			const original = port.apply.bind(port);
+			port.apply = async (plan) => {
+				if (mode === "thrown") throw new Error(marker);
+				const result = await original(plan);
+				if (mode === "notes")
+					return { ...result, notes: [marker], unmet: [marker] };
+				if (mode === "realized")
+					return { ...result, realized: JSON.parse(JSON.stringify(marker)) };
+				if (mode === "plan-id")
+					return { ...result, planId: JSON.parse(JSON.stringify(marker)) };
+				if (mode === "unmet-not-array")
+					return { ...result, unmet: JSON.parse(JSON.stringify(marker)) };
+				if (mode === "capabilities-not-array")
+					return {
+						...result,
+						capabilities: JSON.parse(JSON.stringify(marker)),
+					};
+				return { ...result, provider: JSON.parse(JSON.stringify(marker)) };
+			};
+			const result = await shifter.shift(
+				{ campId: camp("prod-a"), plan: stage(5), signal },
+				cdctx,
+			);
+			if (mode === "unmet-not-array" || mode === "capabilities-not-array")
+				expect(result.realized).toBe("partial");
+			expect(JSON.stringify({ result, factDetails })).not.toContain(marker);
+			if (mode !== "notes") expect(result.realized).not.toBe("full");
+			if (mode === "thrown") expect(port.applied).toHaveLength(0);
+		},
+	);
 
 	it("strips provider status details and rejects malformed or failing observations", async () => {
 		const { port, shifter, cdctx } = await setup();

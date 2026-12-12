@@ -1,3 +1,5 @@
+import type { ProviderTerms } from "@hobo/core";
+
 // public-contract: the runner execution-host category token.
 export const RUNNER_CATEGORY = "runner";
 // public-contract: the build-machine execution-host category token.
@@ -83,6 +85,7 @@ export interface ExecutionHostCostFact {
 
 export interface ExecutionHostManifest {
 	readonly schema: string;
+	readonly terms?: ProviderTerms;
 	readonly provider: {
 		readonly id: string;
 		readonly category: ExecutionHostCategory;

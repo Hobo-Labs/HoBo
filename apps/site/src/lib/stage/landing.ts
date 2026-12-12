@@ -1,8 +1,16 @@
 import contract from "../../../public/cast/cast.json";
-import { isPaused, isStill, onMotionChange, prefersStill, restoreMotion, setPaused } from "./motion";
+import {
+	isPaused,
+	isStill,
+	onMotionChange,
+	prefersStill,
+	restoreMotion,
+	setPaused,
+} from "./motion";
 import {
 	canScroll,
 	clampStop,
+	fits,
 	hashForStop,
 	inStageZone,
 	type KeyPlace,
@@ -14,10 +22,15 @@ import {
 	startsGesture,
 	stopFromHash,
 	trailTakes,
-	fits,
 } from "./trail-logic";
 
-type PropArt = { key: string; src: string; aspect: number; units: number; say: string };
+type PropArt = {
+	key: string;
+	src: string;
+	aspect: number;
+	units: number;
+	say: string;
+};
 
 type Item = {
 	card: HTMLElement | null;
@@ -32,7 +45,13 @@ type Item = {
 	on: boolean;
 };
 
-type Pop = { node: HTMLElement; x: number; w: number; want: number; on: boolean };
+type Pop = {
+	node: HTMLElement;
+	x: number;
+	w: number;
+	want: number;
+	on: boolean;
+};
 
 type ExtraKind = "hint" | "tuck" | "cog";
 
@@ -87,15 +106,28 @@ function pose(n: HTMLElement, name: string): void {
 function readProps(stage: HTMLElement): Map<string, PropArt> {
 	const found = new Map<string, PropArt>();
 	for (const li of stage.querySelectorAll<HTMLElement>("[data-props] li")) {
-		const { key = "", src = "", aspect = "1", units = "100", say = "" } = li.dataset;
-		found.set(key, { key, src, aspect: Number(aspect), units: Number(units), say });
+		const {
+			key = "",
+			src = "",
+			aspect = "1",
+			units = "100",
+			say = "",
+		} = li.dataset;
+		found.set(key, {
+			key,
+			src,
+			aspect: Number(aspect),
+			units: Number(units),
+			say,
+		});
 	}
 	return found;
 }
 
 function readCast(stage: HTMLElement): Map<string, string> {
 	const found = new Map<string, string>();
-	for (const li of stage.querySelectorAll<HTMLElement>("[data-cast] li")) found.set(li.dataset.key ?? "", li.dataset.src ?? "");
+	for (const li of stage.querySelectorAll<HTMLElement>("[data-cast] li"))
+		found.set(li.dataset.key ?? "", li.dataset.src ?? "");
 	return found;
 }
 
@@ -105,7 +137,8 @@ function extraOf(value: string | undefined): ExtraKind | null {
 
 function keyPlace(target: EventTarget | null): KeyPlace {
 	if (!(target instanceof Element)) return "page";
-	if (target.closest("input, textarea, select, [contenteditable], .site-nav")) return "editable";
+	if (target.closest("input, textarea, select, [contenteditable], .site-nav"))
+		return "editable";
 	if (target.closest(".table-wrap, pre")) return "sideways";
 	return "page";
 }
@@ -162,10 +195,42 @@ function bandOf(stage: HTMLElement): Band | null {
 	const help = get("[data-stage-help]");
 	const said = get("[data-stage-said]");
 	const toast = stage.ownerDocument.querySelector<HTMLElement>("[data-toast]");
-	if (!scene || !world || !sets || !bo || !boWalk || !boLeft || !iris || !route || !routeList || !prevBtn || !nextBtn || !pauseBtn || !help || !said || !toast) {
+	if (
+		!scene ||
+		!world ||
+		!sets ||
+		!bo ||
+		!boWalk ||
+		!boLeft ||
+		!iris ||
+		!route ||
+		!routeList ||
+		!prevBtn ||
+		!nextBtn ||
+		!pauseBtn ||
+		!help ||
+		!said ||
+		!toast
+	) {
 		return null;
 	}
-	return { scene, world, sets, bo, boWalk, boLeft, iris, route, routeList, prevBtn, nextBtn, pauseBtn, help, said, toast };
+	return {
+		scene,
+		world,
+		sets,
+		bo,
+		boWalk,
+		boLeft,
+		iris,
+		route,
+		routeList,
+		prevBtn,
+		nextBtn,
+		pauseBtn,
+		help,
+		said,
+		toast,
+	};
 }
 
 function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
@@ -174,7 +239,23 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 	const CAST = readCast(stage);
 	const band = bandOf(stage);
 	if (!band) return () => {};
-	const { scene, world, sets, bo, boWalk, boLeft, iris, route, routeList, prevBtn, nextBtn, pauseBtn, help, said, toast } = band;
+	const {
+		scene,
+		world,
+		sets,
+		bo,
+		boWalk,
+		boLeft,
+		iris,
+		route,
+		routeList,
+		prevBtn,
+		nextBtn,
+		pauseBtn,
+		help,
+		said,
+		toast,
+	} = band;
 
 	let alive = true;
 	const timers = new Set<number>();
@@ -201,7 +282,8 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		made.push(n);
 		return n;
 	};
-	const moved: Array<{ node: Element; parent: Element; next: Node | null }> = [];
+	const moved: Array<{ node: Element; parent: Element; next: Node | null }> =
+		[];
 	const move = (node: Element, host: Element) => {
 		if (!node.parentElement) return;
 		moved.push({ node, parent: node.parentElement, next: node.nextSibling });
@@ -211,7 +293,7 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 	let rm = prefersStill();
 	const vw = () => page.clientWidth;
 	const vh = () => page.clientHeight;
-	let desk = innerWidth >= 900 && innerHeight >= 560;
+	const desk = innerWidth >= 900 && innerHeight >= 560;
 	page.classList.add("is-staged");
 	page.dataset.mode = desk ? "desk" : "phone";
 	route.hidden = false;
@@ -275,7 +357,9 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 	};
 
 	const pops: Pop[] = [];
-	const STOPS: Stop[] = [...page.querySelectorAll<HTMLElement>("[data-trail-stop]")].map((sec, index) => {
+	const STOPS: Stop[] = [
+		...page.querySelectorAll<HTMLElement>("[data-trail-stop]"),
+	].map((sec, index) => {
 		const head = sec.querySelector<HTMLElement>(".stop-head");
 		const badge = head?.querySelector(".badge")?.textContent?.trim() ?? "";
 		const name = sec.dataset.stopName ?? badge;
@@ -285,7 +369,22 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		for (const card of cards) {
 			const art = ART.get(card.dataset.prop ?? "") ?? null;
 			const bare = card.hasAttribute("data-prop-bare");
-			items.push({ card: bare ? null : card, art, wide: card.classList.contains("stop-card-wide"), board: null, pnode: null, dprop: null, x: 0, w: 0, want: card.classList.contains("stop-card-wide") ? 520 : card.classList.contains("terminal-wrap") ? 430 : 310, on: false });
+			items.push({
+				card: bare ? null : card,
+				art,
+				wide: card.classList.contains("stop-card-wide"),
+				board: null,
+				pnode: null,
+				dprop: null,
+				x: 0,
+				w: 0,
+				want: card.classList.contains("stop-card-wide")
+					? 520
+					: card.classList.contains("terminal-wrap")
+						? 430
+						: 310,
+				on: false,
+			});
 		}
 		const set = make("div", "tst-set");
 		set.setAttribute("aria-hidden", "true");
@@ -300,8 +399,29 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 			it.dprop.style.setProperty("--n", String(n++));
 		}
 		const parts = [...(head ? [head] : []), ...cards];
-		const title = sec.querySelector("h1, h2")?.textContent?.replace(/\s+/g, " ").trim() ?? "";
-		return { key: sec.dataset.trailStop ?? "", name, title, sign, sec, head, items, extra: extraOf(sec.dataset.stopExtra), set, signNode, folds: n, parts, cards: items.flatMap((it) => (it.card ? [it.card] : [])), bb: null, pos: 0, anchor: 0, gone: 0, cue: 0 };
+		const title =
+			sec.querySelector("h1, h2")?.textContent?.replace(/\s+/g, " ").trim() ??
+			"";
+		return {
+			key: sec.dataset.trailStop ?? "",
+			name,
+			title,
+			sign,
+			sec,
+			head,
+			items,
+			extra: extraOf(sec.dataset.stopExtra),
+			set,
+			signNode,
+			folds: n,
+			parts,
+			cards: items.flatMap((it) => (it.card ? [it.card] : [])),
+			bb: null,
+			pos: 0,
+			anchor: 0,
+			gone: 0,
+			cue: 0,
+		};
 	});
 
 	if (!desk) {
@@ -310,7 +430,13 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 			if (lead) {
 				const { node, inner } = board("tst-billboard", world);
 				move(lead, inner);
-				s.bb = { node, x: 0, w: 0, want: s.sec.classList.contains("stop-hero") ? 540 : 460, on: false };
+				s.bb = {
+					node,
+					x: 0,
+					w: 0,
+					want: s.sec.classList.contains("stop-hero") ? 540 : 460,
+					on: false,
+				};
 				pops.push(s.bb);
 			}
 			for (const it of s.items) {
@@ -325,7 +451,15 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		}
 	}
 
-	type RoadExtra = { stop: Stop; kind: ExtraKind; at: number; node: HTMLElement; w: number; x: number; cart: Cart | null };
+	type RoadExtra = {
+		stop: Stop;
+		kind: ExtraKind;
+		at: number;
+		node: HTMLElement;
+		w: number;
+		x: number;
+		cart: Cart | null;
+	};
 	const road: RoadExtra[] = [];
 	const stagedTuck: { node: HTMLElement; stop: Stop; fits: boolean }[] = [];
 	const stagedCog: { cart: Cart; stop: Stop; fits: boolean }[] = [];
@@ -345,15 +479,32 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 	for (const s of STOPS) {
 		if (s.extra === "hint" && !desk) {
 			const { node, inner } = board("tst-placard tst-hint is-up", world);
-			inner.innerHTML = "<b>This way →</b><span>swipe, or use the arrows</span>";
+			inner.innerHTML =
+				"<b>This way →</b><span>swipe, or use the arrows</span>";
 			node.setAttribute("aria-hidden", "true");
-			road.push({ stop: s, kind: "hint", at: 0.42, node, w: 230, x: 0, cart: null });
+			road.push({
+				stop: s,
+				kind: "hint",
+				at: 0.42,
+				node,
+				w: 230,
+				x: 0,
+				cart: null,
+			});
 		} else if (s.extra === "tuck") {
 			if (!desk) {
 				const node = hobit("tuck", "doze");
 				world.appendChild(node);
 				node.addEventListener("click", () => wake(node, true));
-				road.push({ stop: s, kind: "tuck", at: 0.5, node, w: 0, x: 0, cart: null });
+				road.push({
+					stop: s,
+					kind: "tuck",
+					at: 0.5,
+					node,
+					w: 0,
+					x: 0,
+					cart: null,
+				});
 			} else {
 				const node = hobit("tuck", "doze", "tst-fold");
 				node.style.setProperty("--n", String(s.folds));
@@ -364,12 +515,22 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		} else if (s.extra === "cog") {
 			const cart = cartOf(desk ? s.set : world, STOPS.indexOf(s));
 			if (cart) {
-				if (!desk) road.push({ stop: s, kind: "cog", at: 0.4, node: cart.node, w: 0, x: 0, cart });
+				if (!desk)
+					road.push({
+						stop: s,
+						kind: "cog",
+						at: 0.4,
+						node: cart.node,
+						w: 0,
+						x: 0,
+						cart,
+					});
 				else {
-					for (const n of cart.node.children) if (n instanceof HTMLElement) {
-						n.classList.add("tst-fold");
-						n.style.setProperty("--n", String(s.folds));
-					}
+					for (const n of cart.node.children)
+						if (n instanceof HTMLElement) {
+							n.classList.add("tst-fold");
+							n.style.setProperty("--n", String(s.folds));
+						}
 					stagedCog.push({ cart, stop: s, fits: false });
 				}
 			}
@@ -383,7 +544,9 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 	function meet(who: string): void {
 		if (found.has(who)) return;
 		found.add(who);
-		for (const st of page.querySelectorAll<HTMLElement>(`[data-stamps] [data-who="${who}"]`)) {
+		for (const st of page.querySelectorAll<HTMLElement>(
+			`[data-stamps] [data-who="${who}"]`,
+		)) {
 			st.classList.add("is-got");
 			st.setAttribute("aria-label", `Met ${who}`);
 		}
@@ -392,14 +555,27 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		const face = el("i");
 		face.style.backgroundImage = `url("${CAST.get(who) ?? ""}")`;
 		badge.appendChild(face);
-		const words = el("span", "", `<b>Stamp collected</b>${HOBITS.get(who) ?? ""} ${found.size} of ${HOBITS.size}.`);
+		const words = el(
+			"span",
+			"",
+			`<b>Stamp collected</b>${HOBITS.get(who) ?? ""} ${found.size} of ${HOBITS.size}.`,
+		);
 		toast.append(badge, words);
 		toast.classList.add("is-shown");
 		cancel(toastTimer);
 		toastTimer = later(4200, () => toast.classList.remove("is-shown"));
 	}
 
-	const cam = { x: 0, v: 0, a: 0, c: [0, 0, 0, 0, 0, 0], moving: false, t0: 0, T: 0, to: 0 };
+	const cam = {
+		x: 0,
+		v: 0,
+		a: 0,
+		c: [0, 0, 0, 0, 0, 0],
+		moving: false,
+		t0: 0,
+		T: 0,
+		to: 0,
+	};
 	function glide(to: number, T: number): void {
 		const d = to - cam.x;
 		const { v, a } = cam;
@@ -421,7 +597,8 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		const t = Math.min((n - cam.t0) / 1000, cam.T);
 		const c = cam.c;
 		cam.x = c[0] + t * (c[1] + t * (c[2] + t * (c[3] + t * (c[4] + t * c[5]))));
-		cam.v = c[1] + t * (2 * c[2] + t * (3 * c[3] + t * (4 * c[4] + t * 5 * c[5])));
+		cam.v =
+			c[1] + t * (2 * c[2] + t * (3 * c[3] + t * (4 * c[4] + t * 5 * c[5])));
 		cam.a = 2 * c[2] + t * (6 * c[3] + t * (12 * c[4] + t * 20 * c[5]));
 		if (t >= cam.T) {
 			cam.x = cam.to;
@@ -446,7 +623,14 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 	let beats = [0];
 	let maxPos = 0;
 	let active = 0;
-	const plates = [...stage.querySelectorAll<HTMLElement>("[data-plate]")].map((node) => ({ node, speed: Number(node.dataset.speed ?? "1"), aspect: Number(node.dataset.aspect ?? "4"), tile: 0 }));
+	const plates = [...stage.querySelectorAll<HTMLElement>("[data-plate]")].map(
+		(node) => ({
+			node,
+			speed: Number(node.dataset.speed ?? "1"),
+			aspect: Number(node.dataset.aspect ?? "4"),
+			tile: 0,
+		}),
+	);
 	const size = (art: PropArt, u: number): [number, number] => {
 		const ph = art.units * u * PS;
 		return [ph * art.aspect, ph];
@@ -467,8 +651,12 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 	function deskLayout(u: number): void {
 		const w = vw();
 		const left = page.getBoundingClientRect().left;
-		const wrap = STOPS[0].sec.querySelector(".container")?.getBoundingClientRect();
-		const wrapLeft = wrap ? wrap.left - left + 24 : Math.max(24, (w - 1120) / 2 + 24);
+		const wrap = STOPS[0].sec
+			.querySelector(".container")
+			?.getBoundingClientRect();
+		const wrapLeft = wrap
+			? wrap.left - left + 24
+			: Math.max(24, (w - 1120) / 2 + 24);
 		boX = Math.round(clamp(wrapLeft - 20, 110, 220));
 		D = Math.round(clamp(w * 0.4, 480, 640));
 		for (const s of STOPS) {
@@ -477,7 +665,9 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 			const reach = u * 128 * (554 / 542) * 0.42;
 			s.signNode.classList.toggle("is-beside", beside);
 			s.signNode.style.left = `${beside ? boX + reach : boX - sw / 2}px`;
-			let floor = beside ? boX + reach + sw + 30 : boX + Math.max(sw / 2, 60) + 34;
+			let floor = beside
+				? boX + reach + sw + 30
+				: boX + Math.max(sw / 2, 60) + 34;
 			s.items.forEach((it, n) => {
 				if (!it.art || !it.dprop) return;
 				const [pw] = size(it.art, u);
@@ -492,18 +682,20 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 			});
 			const need = 150 * u + 24;
 			const room = w - floor - 16;
-			for (const g of stagedTuck) if (g.stop === s) {
-				g.fits = room > need;
-				g.node.style.display = g.fits ? "" : "none";
-				g.node.style.left = `${w - need}px`;
-			}
-			for (const g of stagedCog) if (g.stop === s) {
-				g.fits = room > need;
-				g.cart.node.style.display = g.fits ? "" : "none";
-				g.cart.node.style.left = `${w - need}px`;
-				g.cart.rider.style.left = `${4 * u}px`;
-				g.cart.rider.style.bottom = `calc(var(--base) + ${48 * u * PS}px)`;
-			}
+			for (const g of stagedTuck)
+				if (g.stop === s) {
+					g.fits = room > need;
+					g.node.style.display = g.fits ? "" : "none";
+					g.node.style.left = `${w - need}px`;
+				}
+			for (const g of stagedCog)
+				if (g.stop === s) {
+					g.fits = room > need;
+					g.cart.node.style.display = g.fits ? "" : "none";
+					g.cart.node.style.left = `${w - need}px`;
+					g.cart.rider.style.left = `${4 * u}px`;
+					g.cart.rider.style.bottom = `calc(var(--base) + ${48 * u * PS}px)`;
+				}
 		}
 	}
 	function phoneLayout(u: number, base: number): void {
@@ -552,38 +744,56 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 			}
 			const end = x - gap;
 			s.pos = Math.round(raw[first] ?? x);
-			for (const g of road) if (g.stop === s) {
-				g.x = end + gapStop * g.at;
-				g.node.style.left = `${g.x}px`;
-				if (g.kind === "hint") g.node.style.width = `${g.w}px`;
-				if (g.cart) {
-					g.cart.rider.style.left = `${4 * u}px`;
-					g.cart.rider.style.bottom = `calc(var(--base) + ${48 * u * PS}px)`;
+			for (const g of road)
+				if (g.stop === s) {
+					g.x = end + gapStop * g.at;
+					g.node.style.left = `${g.x}px`;
+					if (g.kind === "hint") g.node.style.width = `${g.w}px`;
+					if (g.cart) {
+						g.cart.rider.style.left = `${4 * u}px`;
+						g.cart.rider.style.bottom = `calc(var(--base) + ${48 * u * PS}px)`;
+					}
 				}
-			}
 			x = end + gapStop;
 		}
-		beats = raw.map(Math.round).filter((b, i, a) => i === 0 || b - a[i - 1] > 140);
+		beats = raw
+			.map(Math.round)
+			.filter((b, i, a) => i === 0 || b - a[i - 1] > 140);
 		maxPos = beats[beats.length - 1] ?? 0;
 		markTallSigns();
 	}
 
-	const clouds = [...stage.querySelectorAll<HTMLElement>("[data-cloud]")].map((node, i) => {
-		const squash = () => {
-			node.classList.remove("is-squashed");
-			void node.offsetWidth;
-			node.classList.add("is-squashed");
-		};
-		node.addEventListener("click", squash, { signal });
-		return { node, w: 0, seed: i * 0.143 + 0.05, row: [0.08, 0.3, 0.16, 0.42, 0.24, 0.04, 0.36][i] ?? 0.2, size: [1, 0.7, 0.8, 1.15, 0.6, 0.9, 0.75][i] ?? 1, speed: 0.1 + (i % 3) * 0.05, drift: 5 + (i % 4) * 3 };
-	});
+	const clouds = [...stage.querySelectorAll<HTMLElement>("[data-cloud]")].map(
+		(node, i) => {
+			const squash = () => {
+				node.classList.remove("is-squashed");
+				void node.offsetWidth;
+				node.classList.add("is-squashed");
+			};
+			node.addEventListener("click", squash, { signal });
+			return {
+				node,
+				w: 0,
+				seed: i * 0.143 + 0.05,
+				row: [0.08, 0.3, 0.16, 0.42, 0.24, 0.04, 0.36][i] ?? 0.2,
+				size: [1, 0.7, 0.8, 1.15, 0.6, 0.9, 0.75][i] ?? 1,
+				speed: 0.1 + (i % 3) * 0.05,
+				drift: 5 + (i % 4) * 3,
+			};
+		},
+	);
 	function cloudLayout(): void {
 		const top = 120;
 		const sky = Math.max(80, vh() - H * 0.7 - top);
 		for (const c of clouds) {
-			c.w = Math.round((desk ? clamp(H * 0.34, 64, 110) : clamp(vw() * 0.28, 110, 180)) * c.size);
+			c.w = Math.round(
+				(desk ? clamp(H * 0.34, 64, 110) : clamp(vw() * 0.28, 110, 180)) *
+					c.size,
+			);
 			c.node.style.width = `${c.w}px`;
-			c.node.style.top = desk ? `${64 + H * 0.2 * c.row}px` : `${top + sky * c.row}px`;
+			c.node.style.top = desk
+				? `${64 + H * 0.2 * c.row}px`
+				: `${top + sky * c.row}px`;
 			c.node.style.bottom = "";
 		}
 	}
@@ -602,20 +812,28 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 			return;
 		}
 		pageBusy = true;
-		A.parts.forEach((n, i) =>
+		for (const [i, n] of A.parts.entries()) {
 			n.animate(
 				[
 					{ transform: "translate3d(0,0,0)", opacity: 1, filter: "blur(0px)" },
-					{ transform: `translate3d(${-dir * (9 + i * 1.5)}vw,0,0)`, opacity: 0, filter: "blur(7px)" },
+					{
+						transform: `translate3d(${-dir * (9 + i * 1.5)}vw,0,0)`,
+						opacity: 0,
+						filter: "blur(7px)",
+					},
 				],
 				{ duration: 420, delay: i * 28, easing: OUT, fill: "forwards" },
-			),
-		);
+			);
+		}
 		let last: Animation | null = null;
 		for (const [i, n] of B.parts.entries()) {
 			last = n.animate(
 				[
-					{ transform: `translate3d(${dir * (13 + i * 2.5)}vw,0,0)`, opacity: 0, filter: "blur(7px)" },
+					{
+						transform: `translate3d(${dir * (13 + i * 2.5)}vw,0,0)`,
+						opacity: 0,
+						filter: "blur(7px)",
+					},
 					{ transform: "translate3d(0,0,0)", opacity: 1, filter: "blur(0px)" },
 				],
 				{ duration: 760, delay: 170 + i * 60, easing: IN, fill: "backwards" },
@@ -640,7 +858,8 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		s.signNode.classList.remove("is-up");
 		cancel(s.gone);
 		s.gone = later(700, () => {
-			if (!s.set.classList.contains("is-live")) s.set.classList.remove("is-alive");
+			if (!s.set.classList.contains("is-live"))
+				s.set.classList.remove("is-alive");
 		});
 		cancel(s.cue);
 	}
@@ -657,28 +876,40 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		});
 		s.cue = later(wait + 1500, () => {
 			if (STOPS[active] !== s) return;
-			for (const g of stagedTuck) if (g.stop === s && g.fits) wake(g.node, false);
+			for (const g of stagedTuck)
+				if (g.stop === s && g.fits) wake(g.node, false);
 			for (const g of stagedCog) if (g.stop === s && g.fits) rideOff(g.cart);
 		});
 	}
 	function announce(i: number, aloud = true): void {
 		const s = STOPS[i];
-		if (aloud) said.textContent = `${i + 1} of ${STOPS.length}, ${s.name}: ${s.title}`;
+		if (aloud)
+			said.textContent = `${i + 1} of ${STOPS.length}, ${s.name}: ${s.title}`;
 		const url = `${location.pathname}${location.search}${hashForStop(i, s.sec.id)}`;
-		if (url !== `${location.pathname}${location.search}${location.hash}`) history.replaceState(history.state, "", url);
+		if (url !== `${location.pathname}${location.search}${location.hash}`)
+			history.replaceState(history.state, "", url);
 	}
 	function measureFit(s: Stop): void {
 		const inner = s.sec.querySelector<HTMLElement>(":scope > .container");
-		const tall = desk && inner !== null && !fits(inner.scrollHeight, s.sec.clientHeight);
+		const tall =
+			desk && inner !== null && !fits(inner.scrollHeight, s.sec.clientHeight);
 		s.sec.classList.toggle("is-tall", tall);
-		s.sec.classList.toggle("has-more", tall && canScroll(1, s.sec.scrollTop, s.sec.scrollHeight, s.sec.clientHeight));
+		s.sec.classList.toggle(
+			"has-more",
+			tall &&
+				canScroll(1, s.sec.scrollTop, s.sec.scrollHeight, s.sec.clientHeight),
+		);
 	}
 	function markTallSigns(): void {
 		for (const inner of world.querySelectorAll<HTMLElement>(".tst-inner")) {
 			inner.classList.remove("is-tall");
-			inner.classList.toggle("is-tall", inner.scrollHeight > inner.clientHeight + 1);
+			inner.classList.toggle(
+				"is-tall",
+				inner.scrollHeight > inner.clientHeight + 1,
+			);
 		}
-		for (const wrap of world.querySelectorAll<HTMLElement>(".table-wrap")) markMoreSides(wrap);
+		for (const wrap of world.querySelectorAll<HTMLElement>(".table-wrap"))
+			markMoreSides(wrap);
 	}
 	function markMoreSides(wrap: HTMLElement): void {
 		const more = moreSides(wrap.scrollLeft, wrap.scrollWidth, wrap.clientWidth);
@@ -731,13 +962,18 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		if (dir > 0 && ++steps % 3 === 2) race();
 	}
 
-	let trip: { to: number; t0: number; R: number; swapped: boolean } | null = null;
+	let trip: { to: number; t0: number; R: number; swapped: boolean } | null =
+		null;
 	const stopAt = (p: number) => {
 		let i = 0;
 		while (i < STOPS.length - 1 && p >= STOPS[i + 1].pos - 1) i++;
 		return i;
 	};
-	const nearest = (p: number) => beats.reduce((a, b) => (Math.abs(b - p) < Math.abs(a - p) ? b : a), beats[0]);
+	const nearest = (p: number) =>
+		beats.reduce(
+			(a, b) => (Math.abs(b - p) < Math.abs(a - p) ? b : a),
+			beats[0],
+		);
 	function walkTo(want: number): void {
 		const p = clamp(want, 0, maxPos);
 		const dist = Math.abs(p - cam.x);
@@ -760,7 +996,8 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 	const settle = () => {
 		if (scrollY > 0) scrollTo({ top: 0, behavior: "auto" });
 	};
-	const atEnd = () => (desk ? (pending ?? active) >= STOPS.length - 1 : heading() >= maxPos - 1);
+	const atEnd = () =>
+		desk ? (pending ?? active) >= STOPS.length - 1 : heading() >= maxPos - 1;
 	const atStart = () => (desk ? (pending ?? active) <= 0 : heading() <= 1);
 	function step(dir: number, carry = false): void {
 		settle();
@@ -769,94 +1006,168 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 			return;
 		}
 		const from = heading();
-		const next = dir > 0 ? beats.find((b) => b > from + 4) : [...beats].reverse().find((b) => b < from - 4);
-		if (next !== undefined && !(cam.moving && Math.abs(cam.to - cam.x) > vw())) {
+		const next =
+			dir > 0
+				? beats.find((b) => b > from + 4)
+				: [...beats].reverse().find((b) => b < from - 4);
+		if (
+			next !== undefined &&
+			!(cam.moving && Math.abs(cam.to - cam.x) > vw())
+		) {
 			trip = null;
 			walkTo(next);
 		}
 	}
 	const goSection = (i: number) => (desk ? goStop(i) : walkTo(STOPS[i].pos));
 	const toFooter = () => {
-		document.querySelector(".site-footer, footer")?.scrollIntoView({ behavior: rm ? "auto" : "smooth", block: "start" });
+		document
+			.querySelector(".site-footer, footer")
+			?.scrollIntoView({ behavior: rm ? "auto" : "smooth", block: "start" });
 	};
 	const takes = (dir: number) => trailTakes(atTop(), dir, atStart(), atEnd());
 
 	let lastWheel = Number.NEGATIVE_INFINITY;
-	let gesture = { acc: 0, fired: false, stepped: false, fromPage: false, peak: 0, last: 0 };
-	const wheelDelta = (e: WheelEvent) => (Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 32 : 1);
-	addEventListener("wheel", (e) => {
-		const d = Math.abs(wheelDelta(e));
-		const n = now();
-		if (startsGesture(n - lastWheel, d, gesture.last, gesture.peak)) {
-			gesture = { acc: 0, fired: false, stepped: false, fromPage: !atTop(), peak: 0, last: 0 };
-		}
-		lastWheel = n;
-		gesture.peak = Math.max(gesture.peak, d);
-		gesture.last = d;
-	}, { capture: true, passive: true, signal });
-	page.addEventListener("wheel", (e) => {
-		const d = wheelDelta(e);
-		const dir = Math.sign(d);
-		if (gesture.fromPage) {
-			e.preventDefault();
-			if (scrollY > 0) scrollBy({ top: d, behavior: "instant" });
-			return;
-		}
-		if (gesture.stepped) {
-			e.preventDefault();
-			return;
-		}
-		const sign = e.target instanceof Element ? e.target.closest(".tst-world .tst-inner") : null;
-		if (sign && canScroll(dir, sign.scrollTop, sign.scrollHeight, sign.clientHeight)) return;
-		const box = reading();
-		if (atTop() && !pageBusy && box && canScroll(dir, box.scrollTop, box.scrollHeight, box.clientHeight)) {
-			e.preventDefault();
-			box.scrollTop += d;
-			gesture.fired = true;
-			return;
-		}
-		if (!takes(dir)) return;
-		e.preventDefault();
-		if (gesture.fired) return;
-		gesture.acc += d;
-		if (Math.abs(gesture.acc) > 20) {
-			gesture.fired = true;
-			gesture.stepped = true;
-			step(Math.sign(gesture.acc));
-		}
-	}, { passive: false, signal });
-
-	addEventListener("keydown", (e) => {
-		const k = e.key;
-		if (e.altKey || e.ctrlKey || e.metaKey || pageKeepsKey(keyPlace(e.target), k)) return;
-		const free = e.target === document.body || e.target === page;
-		const dir = keyDirection(k, e.shiftKey, free);
-		if (dir !== 0) {
-			if (!atTop()) return;
-			const box = reading();
-			if (readsDown(k) && box && canScroll(dir, box.scrollTop, box.scrollHeight, box.clientHeight)) {
-				box.scrollBy({ top: dir * scrollAmount(k, box.clientHeight), behavior: rm ? "auto" : "smooth" });
+	let gesture = {
+		acc: 0,
+		fired: false,
+		stepped: false,
+		fromPage: false,
+		peak: 0,
+		last: 0,
+	};
+	const wheelDelta = (e: WheelEvent) =>
+		(Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX) *
+		(e.deltaMode === 1 ? 32 : 1);
+	addEventListener(
+		"wheel",
+		(e) => {
+			const d = Math.abs(wheelDelta(e));
+			const n = now();
+			if (startsGesture(n - lastWheel, d, gesture.last, gesture.peak)) {
+				gesture = {
+					acc: 0,
+					fired: false,
+					stepped: false,
+					fromPage: !atTop(),
+					peak: 0,
+					last: 0,
+				};
+			}
+			lastWheel = n;
+			gesture.peak = Math.max(gesture.peak, d);
+			gesture.last = d;
+		},
+		{ capture: true, passive: true, signal },
+	);
+	page.addEventListener(
+		"wheel",
+		(e) => {
+			const d = wheelDelta(e);
+			const dir = Math.sign(d);
+			if (gesture.fromPage) {
+				e.preventDefault();
+				if (scrollY > 0) scrollBy({ top: d, behavior: "instant" });
+				return;
+			}
+			if (gesture.stepped) {
 				e.preventDefault();
 				return;
 			}
+			const sign =
+				e.target instanceof Element
+					? e.target.closest(".tst-world .tst-inner")
+					: null;
+			if (
+				sign &&
+				canScroll(dir, sign.scrollTop, sign.scrollHeight, sign.clientHeight)
+			)
+				return;
+			const box = reading();
+			if (
+				atTop() &&
+				!pageBusy &&
+				box &&
+				canScroll(dir, box.scrollTop, box.scrollHeight, box.clientHeight)
+			) {
+				e.preventDefault();
+				box.scrollTop += d;
+				gesture.fired = true;
+				return;
+			}
 			if (!takes(dir)) return;
-			step(dir, true);
 			e.preventDefault();
-		} else if ((k === "Home" || k === "End") && atTop()) {
-			goSection(k === "Home" ? 0 : STOPS.length - 1);
-			e.preventDefault();
-		}
-	}, { signal });
+			if (gesture.fired) return;
+			gesture.acc += d;
+			if (Math.abs(gesture.acc) > 20) {
+				gesture.fired = true;
+				gesture.stepped = true;
+				step(Math.sign(gesture.acc));
+			}
+		},
+		{ passive: false, signal },
+	);
+
+	addEventListener(
+		"keydown",
+		(e) => {
+			const k = e.key;
+			if (
+				e.altKey ||
+				e.ctrlKey ||
+				e.metaKey ||
+				pageKeepsKey(keyPlace(e.target), k)
+			)
+				return;
+			const free = e.target === document.body || e.target === page;
+			const dir = keyDirection(k, e.shiftKey, free);
+			if (dir !== 0) {
+				if (!atTop()) return;
+				const box = reading();
+				if (
+					readsDown(k) &&
+					box &&
+					canScroll(dir, box.scrollTop, box.scrollHeight, box.clientHeight)
+				) {
+					box.scrollBy({
+						top: dir * scrollAmount(k, box.clientHeight),
+						behavior: rm ? "auto" : "smooth",
+					});
+					e.preventDefault();
+					return;
+				}
+				if (!takes(dir)) return;
+				step(dir, true);
+				e.preventDefault();
+			} else if ((k === "Home" || k === "End") && atTop()) {
+				goSection(k === "Home" ? 0 : STOPS.length - 1);
+				e.preventDefault();
+			}
+		},
+		{ signal },
+	);
 
 	let down: { x: number; y: number; id: number; moved: boolean } | null = null;
 	let suppressClick = false;
-	page.addEventListener("pointerdown", (e) => {
-		if (e.button || desk) return;
-		down = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
-	}, { signal });
-	page.addEventListener("pointermove", (e) => {
-		if (down && e.pointerId === down.id && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) down.moved = true;
-	}, { signal });
+	page.addEventListener(
+		"pointerdown",
+		(e) => {
+			if (e.button || desk) return;
+			down = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false };
+		},
+		{ signal },
+	);
+	page.addEventListener(
+		"pointermove",
+		(e) => {
+			if (
+				down &&
+				e.pointerId === down.id &&
+				Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8
+			)
+				down.moved = true;
+		},
+		{ signal },
+	);
 	const lift = (e: PointerEvent) => {
 		if (!down || e.pointerId !== down.id) return;
 		const dx = e.clientX - down.x;
@@ -876,19 +1187,27 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 	};
 	page.addEventListener("pointerup", lift, { signal });
 	page.addEventListener("pointercancel", lift, { signal });
-	page.addEventListener("click", (e) => {
-		if (suppressClick) {
-			e.preventDefault();
-			e.stopPropagation();
-		}
-	}, { capture: true, signal });
+	page.addEventListener(
+		"click",
+		(e) => {
+			if (suppressClick) {
+				e.preventDefault();
+				e.stopPropagation();
+			}
+		},
+		{ capture: true, signal },
+	);
 
-	world.addEventListener("focusin", (e) => {
-		if (desk || !(e.target instanceof Element)) return;
-		const b = e.target.closest(".tst-board");
-		const o = pops.find((q) => q.node === b);
-		if (o) walkTo(nearest(o.x + boX - (vw() - o.w) / 2));
-	}, { signal });
+	world.addEventListener(
+		"focusin",
+		(e) => {
+			if (desk || !(e.target instanceof Element)) return;
+			const b = e.target.closest(".tst-board");
+			const o = pops.find((q) => q.node === b);
+			if (o) walkTo(nearest(o.x + boX - (vw() - o.w) / 2));
+		},
+		{ signal },
+	);
 
 	const hop = () => {
 		bo.classList.remove("is-hopping", "is-landing");
@@ -945,7 +1264,8 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 			want = i + clamp((cam.x - a) / (b - a || 1), 0, 1);
 			at = stopAt(trip ? trip.to : heading());
 		}
-		youAt = desk && !rm ? youAt + (want - youAt) * (1 - Math.exp(-dt * 4.2)) : want;
+		youAt =
+			desk && !rm ? youAt + (want - youAt) * (1 - Math.exp(-dt * 4.2)) : want;
 		you.style.left = `calc(8px + (100% - 16px) * ${(youAt / Math.max(1, STOPS.length - 1)).toFixed(4)})`;
 		if (prevBtn) prevBtn.disabled = at <= 0 && (desk || heading() <= 0);
 		if (at === routeAt) return;
@@ -998,8 +1318,13 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 			const c = n.offsetHeight;
 			const ok = s.cards.filter((card) => {
 				const grid = card.parentElement;
-				const prevBlock = grid?.classList.contains("grid") ? grid.previousElementSibling : null;
-				const clear = prevBlock instanceof HTMLElement && grid ? grid.offsetTop - (prevBlock.offsetTop + prevBlock.offsetHeight) : card.offsetTop;
+				const prevBlock = grid?.classList.contains("grid")
+					? grid.previousElementSibling
+					: null;
+				const clear =
+					prevBlock instanceof HTMLElement && grid
+						? grid.offsetTop - (prevBlock.offsetTop + prevBlock.offsetHeight)
+						: card.offsetTop;
 				return card.offsetHeight >= c && clear >= c * 0.62;
 			});
 			if (!ok.length) {
@@ -1018,7 +1343,10 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 			const ok = pops
 				.filter((q) => q.node.classList.contains("is-up"))
 				.map((q) => ({ q, r: q.node.getBoundingClientRect() }))
-				.filter(({ r }) => r.left > 12 && r.right < vw() - 12 && r.top > top && r.height > c);
+				.filter(
+					({ r }) =>
+						r.left > 12 && r.right < vw() - 12 && r.top > top && r.height > c,
+				);
 			if (!ok.length) {
 				n.remove();
 				return;
@@ -1033,7 +1361,9 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		peeker = { n, ids };
 		peeks++;
 		nextPeek = 9000 + Math.random() * 6000;
-		requestAnimationFrame(() => requestAnimationFrame(() => n.classList.add("is-out")));
+		requestAnimationFrame(() =>
+			requestAnimationFrame(() => n.classList.add("is-out")),
+		);
 		const at = (ms: number, fn: () => void) => ids.push(later(ms, fn));
 		at(450, () => meet("mags"));
 		at(700, () => pose(n, "lookLeft"));
@@ -1127,9 +1457,13 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		if (trip) irisFrame(n);
 		else camStep(n);
 		const x = cam.x;
-		for (const q of plates) if (q.tile > 0) q.node.style.transform = `translate3d(${-((((x * q.speed) % q.tile) + q.tile) % q.tile)}px,0,0)`;
+		for (const q of plates)
+			if (q.tile > 0)
+				q.node.style.transform = `translate3d(${-((((x * q.speed) % q.tile) + q.tile) % q.tile)}px,0,0)`;
 		if (desk) {
-			for (const s of STOPS) if (s.set.classList.contains("is-alive")) s.set.style.transform = `translate3d(${s.anchor - x}px,0,0)`;
+			for (const s of STOPS)
+				if (s.set.classList.contains("is-alive"))
+					s.set.style.transform = `translate3d(${s.anchor - x}px,0,0)`;
 		} else {
 			world.style.transform = `translate3d(${boX - x}px,0,0)`;
 			const upAt = vw() * 0.92;
@@ -1153,7 +1487,8 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		lastX = x;
 		const f = Math.floor(strideAt) % 36;
 		const sheet = facing > 0 ? boWalk : boLeft;
-		if (sheet) sheet.style.backgroundPosition = `${(f % 6) * 20}% ${Math.floor(f / 6) * 20}%`;
+		if (sheet)
+			sheet.style.backgroundPosition = `${(f % 6) * 20}% ${Math.floor(f / 6) * 20}%`;
 		if (moving && !walking) {
 			walking = true;
 			bo?.classList.remove("is-idle", "is-landing");
@@ -1168,11 +1503,25 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 				void bo.offsetWidth;
 				bo.classList.add("is-landing");
 			}
-		} else if (!walking && !trip && !pageBusy && n - stillAt > nextPeek && atTop()) tryPeek();
+		} else if (
+			!walking &&
+			!trip &&
+			!pageBusy &&
+			n - stillAt > nextPeek &&
+			atTop()
+		)
+			tryPeek();
 		const drifting = !isStill();
 		for (const c of clouds) {
 			const span = vw() + c.w + 160;
-			const cx = ((((c.seed * span - x * c.speed - (drifting ? (t / 1000) * c.drift : 0)) % span) + span) % span) - c.w;
+			const cx =
+				((((c.seed * span -
+					x * c.speed -
+					(drifting ? (t / 1000) * c.drift : 0)) %
+					span) +
+					span) %
+					span) -
+				c.w;
 			c.node.style.transform = `translate3d(${cx}px,0,0)`;
 		}
 		routeDraw(dt);
@@ -1181,7 +1530,10 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		const end = atEnd();
 		if (end !== wasEnd) {
 			wasEnd = end;
-			nextBtn.setAttribute("aria-label", end ? "To the page footer" : "Next section");
+			nextBtn.setAttribute(
+				"aria-label",
+				end ? "To the page footer" : "Next section",
+			);
 		}
 		raf = requestAnimationFrame(frame);
 	}
@@ -1210,39 +1562,57 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		} else camSet(STOPS[i].pos);
 		lastX = cam.x;
 	}
-	for (const s of STOPS) s.sec.addEventListener("scroll", () => measureFit(s), { passive: true, signal });
+	for (const s of STOPS)
+		s.sec.addEventListener("scroll", () => measureFit(s), {
+			passive: true,
+			signal,
+		});
 	world.addEventListener(
 		"scroll",
 		(e) => {
-			if (e.target instanceof HTMLElement && e.target.matches(".table-wrap")) markMoreSides(e.target);
+			if (e.target instanceof HTMLElement && e.target.matches(".table-wrap"))
+				markMoreSides(e.target);
 		},
 		{ capture: true, passive: true, signal },
 	);
 	let resizeTimer = 0;
-	addEventListener("resize", () => {
-		cancel(resizeTimer);
-		resizeTimer = later(80, () => reset(desk ? active : stopAt(cam.x)));
-	}, { signal });
+	addEventListener(
+		"resize",
+		() => {
+			cancel(resizeTimer);
+			resizeTimer = later(80, () => reset(desk ? active : stopAt(cam.x)));
+		},
+		{ signal },
+	);
 
-	const named = STOPS.map((s) => ({ id: s.sec.id, inner: [...s.sec.querySelectorAll("[id]")].map((n) => n.id) }));
+	const named = STOPS.map((s) => ({
+		id: s.sec.id,
+		inner: [...s.sec.querySelectorAll("[id]")].map((n) => n.id),
+	}));
 	const hashed = stopFromHash(location.hash, named);
-	addEventListener("hashchange", () => {
-		const i = stopFromHash(location.hash, named);
-		if (i < 0) return;
-		settle();
-		goSection(i);
-	}, { signal });
+	addEventListener(
+		"hashchange",
+		() => {
+			const i = stopFromHash(location.hash, named);
+			if (i < 0) return;
+			settle();
+			goSection(i);
+		},
+		{ signal },
+	);
 	reset(Math.max(0, hashed));
 	settle();
 	const idle = () => {
 		for (const i of waiting.keys()) fetchStop(i);
 	};
-	if ("requestIdleCallback" in window) requestIdleCallback(idle, { timeout: 4000 });
+	if ("requestIdleCallback" in window)
+		requestIdleCallback(idle, { timeout: 4000 });
 	else later(2500, idle);
 	bo.classList.add("is-idle");
 	stillAt = now();
 	document.fonts?.ready.then(() => {
-		if (alive && !cam.moving && !trip && !pageBusy) reset(desk ? active : stopAt(cam.x));
+		if (alive && !cam.moving && !trip && !pageBusy)
+			reset(desk ? active : stopAt(cam.x));
 	});
 	raf = requestAnimationFrame(frame);
 
@@ -1267,8 +1637,10 @@ function stageOn(page: HTMLElement, stage: HTMLElement): () => void {
 		for (const id of intervals) clearInterval(id);
 		intervals.clear();
 		for (const fn of undo) fn();
-		for (const s of STOPS) for (const p of s.parts) for (const a of p.getAnimations()) a.cancel();
-		for (const { node, parent, next } of moved.reverse()) parent.insertBefore(node, next);
+		for (const s of STOPS)
+			for (const p of s.parts) for (const a of p.getAnimations()) a.cancel();
+		for (const { node, parent, next } of moved.reverse())
+			parent.insertBefore(node, next);
 		for (const n of made) n.remove();
 		for (const n of [...world.children, ...sets.children]) n.remove();
 		for (const s of STOPS) {

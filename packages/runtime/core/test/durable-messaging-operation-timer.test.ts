@@ -23,44 +23,43 @@ function port(ensureTopic: DurableMessaging["ensureTopic"]): DurableMessaging {
 	};
 }
 
-it.each([
-	"throws",
-	"fires synchronously",
-	"fires then throws",
-] as const)("does not dispatch or retain capacity when topic timer setup %s", async (mode) => {
-	vi.resetModules();
-	const timer = vi.spyOn(globalThis, "setTimeout");
-	timer.mockImplementationOnce((callback) => {
-		if (mode === "throws") throw new Error("timer unavailable");
-		callback();
-		if (mode === "fires then throws") throw new Error("timer unavailable");
-		return 0 as never;
-	});
-	try {
-		const api = await import("../src/durable-messaging-host.js");
-		const ensureTopic = vi.fn<DurableMessaging["ensureTopic"]>(
-			async ({ topic }) => ({ status: "committed", value: { topic } }),
-		);
-		const host = api.createDurableMessagingWitHost(port(ensureTopic), {
-			lifecycle: api.createDurableMessagingLifecycle({ maxInFlight: 1 }),
-			limitsGrant: api.createDurableMessagingLimitsGrant(),
-			authorize: () => true,
-		});
-		expect(await host.ensureTopic({ operation, topic: "orders" })).toEqual({
-			tag: "unknown",
-			val: operation,
-		});
-		expect(ensureTopic).not.toHaveBeenCalled();
-		expect(await host.ensureTopic({ operation, topic: "orders" })).toEqual({
-			tag: "committed",
-			val: { topic: "orders" },
-		});
-		expect(ensureTopic).toHaveBeenCalledTimes(1);
-	} finally {
-		timer.mockRestore();
+it.each(["throws", "fires synchronously", "fires then throws"] as const)(
+	"does not dispatch or retain capacity when topic timer setup %s",
+	async (mode) => {
 		vi.resetModules();
-	}
-});
+		const timer = vi.spyOn(globalThis, "setTimeout");
+		timer.mockImplementationOnce((callback) => {
+			if (mode === "throws") throw new Error("timer unavailable");
+			callback();
+			if (mode === "fires then throws") throw new Error("timer unavailable");
+			return 0 as never;
+		});
+		try {
+			const api = await import("../src/durable-messaging-host.js");
+			const ensureTopic = vi.fn<DurableMessaging["ensureTopic"]>(
+				async ({ topic }) => ({ status: "committed", value: { topic } }),
+			);
+			const host = api.createDurableMessagingWitHost(port(ensureTopic), {
+				lifecycle: api.createDurableMessagingLifecycle({ maxInFlight: 1 }),
+				limitsGrant: api.createDurableMessagingLimitsGrant(),
+				authorize: () => true,
+			});
+			expect(await host.ensureTopic({ operation, topic: "orders" })).toEqual({
+				tag: "unknown",
+				val: operation,
+			});
+			expect(ensureTopic).not.toHaveBeenCalled();
+			expect(await host.ensureTopic({ operation, topic: "orders" })).toEqual({
+				tag: "committed",
+				val: { topic: "orders" },
+			});
+			expect(ensureTopic).toHaveBeenCalledTimes(1);
+		} finally {
+			timer.mockRestore();
+			vi.resetModules();
+		}
+	},
+);
 
 it("does not dispatch if the topic deadline expires while arming its timer", async () => {
 	vi.resetModules();

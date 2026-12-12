@@ -136,6 +136,32 @@ test("rejects the ten minute boundary and slower runs", () => {
 	assert.equal(measureGauntlet(success(1600)).passed, false);
 });
 
+test("two successful six-minute jobs on a serial delivery path miss the end-to-end target", () => {
+	const input = success(720);
+	const cd = atIndex(input.cd);
+	input.ci.run.updated_at = at(360);
+	atIndex(input.ci.jobs.jobs).started_at = at(0);
+	atIndex(input.ci.jobs.jobs).completed_at = at(360);
+	cd.event = { action: "completed", workflow_run: { ...input.ci.run } };
+	cd.run.created_at = at(360);
+	atIndex(cd.jobs.jobs).started_at = at(360);
+	const result = measureGauntlet(input);
+	assert.equal(result.durationSeconds, 720);
+	assert.deepEqual(result.errors, ["CI and CD took at least 600 seconds"]);
+	assert.equal(result.passed, false);
+});
+
+test("parallel delivery jobs share elapsed time", () => {
+	const input = success(599);
+	const jobs = atIndex(input.cd).jobs;
+	jobs.jobs.push({ ...atIndex(jobs.jobs), name: "publish site" });
+	jobs.total_count = jobs.jobs.length;
+	atIndex(input.requirements).jobs.push({ stage: "cd", name: "publish site" });
+	const result = measureGauntlet(input);
+	assert.equal(result.durationSeconds, 599);
+	assert.equal(result.passed, true);
+});
+
 test("rejects skipped, failed, or absent required delivery jobs", () => {
 	for (const conclusion of ["skipped", "failure"]) {
 		const input = success(300);
@@ -166,7 +192,9 @@ test("rejects different commits, incomplete job pages, and absent trigger eviden
 	delete atIndex(unlinked.cd).event;
 	assert.equal(measureGauntlet(unlinked).passed, false);
 	const oldAttempt = success(300);
-	atIndex(oldAttempt.cd).event!.workflow_run!.run_attempt = 2;
+	const workflowRun = atIndex(oldAttempt.cd).event?.workflow_run;
+	assert.ok(workflowRun, "success fixture carries a workflow_run trigger");
+	workflowRun.run_attempt = 2;
 	assert.equal(measureGauntlet(oldAttempt).passed, false);
 });
 

@@ -522,48 +522,49 @@ describe("durable budgeted hosting transitions", () => {
 		artifactDigest: `sha256:${"b".repeat(64)}`,
 		maximumMicros: 3,
 	};
-	it.each([
-		0, 1,
-	])("derives the source proof requirement from its immutable catalog with %i source resources", async (sourceCount) => {
-		const sourceInventories = new Map([
-			[
-				"source",
-				Object.freeze(
-					Array.from(
-						{ length: sourceCount },
-						(_, index) => `source-resource:${index}`,
+	it.each([0, 1])(
+		"derives the source proof requirement from its immutable catalog with %i source resources",
+		async (sourceCount) => {
+			const sourceInventories = new Map([
+				[
+					"source",
+					Object.freeze(
+						Array.from(
+							{ length: sourceCount },
+							(_, index) => `source-resource:${index}`,
+						),
 					),
-				),
-			],
-		]);
-		const f = setup({
-			requiresSourceLiabilityProofFor: (plan) => {
-				const inventory = sourceInventories.get(plan.sourcePlanId);
-				if (!inventory) throw new Error("unknown source artifact");
-				return inventory.length > 0;
-			},
-		});
-		if (sourceCount) {
+				],
+			]);
+			const f = setup({
+				requiresSourceLiabilityProofFor: (plan) => {
+					const inventory = sourceInventories.get(plan.sourcePlanId);
+					if (!inventory) throw new Error("unknown source artifact");
+					return inventory.length > 0;
+				},
+			});
+			if (sourceCount) {
+				await expect(f.start()).rejects.toThrow(
+					"provider-enforced source liability proof",
+				);
+				expect(f.reservationCalls()).toBe(0);
+			} else {
+				expect((await f.start()).phase).toBe(Phase.PREPARING);
+			}
+			expect(f.mutations).toHaveLength(0);
+		},
+	);
+	it.each(["move", "decommission"])(
+		"refuses a production %s with unbounded existing source before reservation or effects",
+		async (intent) => {
+			const f = setup({ intent, requiresSourceLiabilityProof: true });
 			await expect(f.start()).rejects.toThrow(
 				"provider-enforced source liability proof",
 			);
 			expect(f.reservationCalls()).toBe(0);
-		} else {
-			expect((await f.start()).phase).toBe(Phase.PREPARING);
-		}
-		expect(f.mutations).toHaveLength(0);
-	});
-	it.each([
-		"move",
-		"decommission",
-	])("refuses a production %s with unbounded existing source before reservation or effects", async (intent) => {
-		const f = setup({ intent, requiresSourceLiabilityProof: true });
-		await expect(f.start()).rejects.toThrow(
-			"provider-enforced source liability proof",
-		);
-		expect(f.reservationCalls()).toBe(0);
-		expect(f.mutations).toHaveLength(0);
-	});
+			expect(f.mutations).toHaveLength(0);
+		},
+	);
 	it("approves source and target maxima together and binds the source account to immutable approval", () => {
 		const f = setup({
 			sourceLiabilities: [sourceLiability],
@@ -635,16 +636,17 @@ describe("durable budgeted hosting transitions", () => {
 				{ ...sourceLiability, evidenceRef: finiteLiability.evidenceRef },
 			],
 		},
-	])("refuses unfunded, duplicated or reused source liability %j", ({
-		sourceLiabilities,
-	}) => {
-		expect(() =>
-			setup({
-				sourceLiabilities,
-				destinationLiabilities: [{ ...finiteLiability, maximumMicros: 2 }],
-			}),
-		).toThrow();
-	});
+	])(
+		"refuses unfunded, duplicated or reused source liability %j",
+		({ sourceLiabilities }) => {
+			expect(() =>
+				setup({
+					sourceLiabilities,
+					destinationLiabilities: [{ ...finiteLiability, maximumMicros: 2 }],
+				}),
+			).toThrow();
+		},
+	);
 	it("can decommission an explicitly bounded source without declaring a surviving destination", async () => {
 		const f = setup({
 			intent: "decommission",
@@ -694,9 +696,12 @@ describe("durable budgeted hosting transitions", () => {
 		{ ...finiteLiability, providerId: "other-provider" },
 		{ ...finiteLiability, artifactDigest: "mutable:latest" },
 		{ ...finiteLiability, mode: "provider-funded-zero", maximumMicros: 1 },
-	])("rejects a destination liability that cannot bound its funded resource: %j", (liability) => {
-		expect(() => setup({ destinationLiabilities: [liability] })).toThrow();
-	});
+	])(
+		"rejects a destination liability that cannot bound its funded resource: %j",
+		(liability) => {
+			expect(() => setup({ destinationLiabilities: [liability] })).toThrow();
+		},
+	);
 	it("blocks first provider mutation when its native term cannot cover the operation deadline", async () => {
 		const f = setup({
 			destinationLiabilities: [{ ...finiteLiability, expiresAtMs: 1050 }],
@@ -751,53 +756,53 @@ describe("durable budgeted hosting transitions", () => {
 		expect((await f.coordinator.observe("move")).phase).toBe(Phase.SETTLED);
 		expect(f.held.get(pending.reservationId)?.status).toBe("settled");
 	});
-	it.each([
-		"native-finite-term",
-		"provider-funded-zero",
-	])("settles an expired %s target only after positive absence and final liability evidence without invented health", async (mode) => {
-		let expired = false;
-		const f = setup({
-			destinationLiabilities: [
-				{
-					...finiteLiability,
-					mode,
-					maximumMicros: mode === "provider-funded-zero" ? 0 : 5,
+	it.each(["native-finite-term", "provider-funded-zero"])(
+		"settles an expired %s target only after positive absence and final liability evidence without invented health",
+		async (mode) => {
+			let expired = false;
+			const f = setup({
+				destinationLiabilities: [
+					{
+						...finiteLiability,
+						mode,
+						maximumMicros: mode === "provider-funded-zero" ? 0 : 5,
+					},
+				],
+				observe: async (request) => {
+					const observation = {
+						...f.proof(request),
+						destinationLiabilityFinalized: expired,
+					};
+					if (expired) {
+						observation.ready = false;
+						observation.healthyBackends = 0;
+						observation.jurisdiction = "";
+						observation.capabilityDigest = "";
+						observation.targetRetired = true;
+					}
+					return observation;
 				},
-			],
-			observe: async (request) => {
-				const observation = {
-					...f.proof(request),
-					destinationLiabilityFinalized: expired,
-				};
-				if (expired) {
-					observation.ready = false;
-					observation.healthyBackends = 0;
-					observation.jurisdiction = "";
-					observation.capabilityDigest = "";
-					observation.targetRetired = true;
-				}
-				return observation;
-			},
-		});
-		await f.start();
-		await f.coordinator.dispatch("move");
-		await f.coordinator.observe("move");
-		await f.coordinator.dispatch("move");
-		await f.coordinator.observe("move");
-		await f.coordinator.observe("move");
-		await f.coordinator.dispatch("move");
-		await f.coordinator.observe("move");
-		expired = true;
-		f.advance(49_001);
-		const settled = await f.coordinator.observe("move");
-		expect(settled.phase).toBe(Phase.SETTLED);
-		expect(settled.lastObservation).toMatchObject({
-			ready: false,
-			healthyBackends: 0,
-			targetRetired: true,
-		});
-		expect(f.held.get(settled.reservationId)?.status).toBe("settled");
-	});
+			});
+			await f.start();
+			await f.coordinator.dispatch("move");
+			await f.coordinator.observe("move");
+			await f.coordinator.dispatch("move");
+			await f.coordinator.observe("move");
+			await f.coordinator.observe("move");
+			await f.coordinator.dispatch("move");
+			await f.coordinator.observe("move");
+			expired = true;
+			f.advance(49_001);
+			const settled = await f.coordinator.observe("move");
+			expect(settled.phase).toBe(Phase.SETTLED);
+			expect(settled.lastObservation).toMatchObject({
+				ready: false,
+				healthyBackends: 0,
+				targetRetired: true,
+			});
+			expect(f.held.get(settled.reservationId)?.status).toBe("settled");
+		},
+	);
 	it("decommissions through a separately funded retirement and final settlement without preparing or shifting", async () => {
 		const f = setup({
 			intent: "decommission",
@@ -1340,23 +1345,22 @@ describe("durable budgeted hosting transitions", () => {
 		expect(f.observations).toHaveLength(2);
 		expect([...f.held.values()][0]?.status).toBe("held");
 	});
-	it.each([
-		"policy.Decided",
-		"terminal",
-		"cancellation",
-	])("never retries %s observation failures", async (failureClass) => {
-		const f = setup({
-			observe: async () => {
-				throw { failureClass, message: "stop" };
-			},
-		});
-		await f.start();
-		await f.coordinator.dispatch("move");
-		expect((await f.coordinator.observe("move")).phase).toBe(Phase.BLOCKED);
-		f.advance();
-		await f.coordinator.observe("move");
-		expect(f.observations).toHaveLength(1);
-	});
+	it.each(["policy.Decided", "terminal", "cancellation"])(
+		"never retries %s observation failures",
+		async (failureClass) => {
+			const f = setup({
+				observe: async () => {
+					throw { failureClass, message: "stop" };
+				},
+			});
+			await f.start();
+			await f.coordinator.dispatch("move");
+			expect((await f.coordinator.observe("move")).phase).toBe(Phase.BLOCKED);
+			f.advance();
+			await f.coordinator.observe("move");
+			expect(f.observations).toHaveLength(1);
+		},
+	);
 	it("rejects foreign, stale and wrong-operation evidence without advancing", async () => {
 		let fixture: ReturnType<typeof setup>;
 		fixture = setup({
@@ -1499,30 +1503,30 @@ describe("durable budgeted hosting transitions", () => {
 			}),
 		).toThrow(/one attempt/);
 	});
-	it.each([
-		"stateless",
-		"single-writer",
-	])("refuses %s restoration while a shifted write may still be pending", async (movementClass) => {
-		const f = setup({
-			movementClass,
-			noRollbackWorkload: movementClass === "single-writer",
-			execute: async (request) => {
-				if (request.operation.action === Action.SHIFT)
-					throw { failureClass: "transient", message: "shift response lost" };
-			},
-		});
-		await f.start();
-		await f.coordinator.dispatch("move");
-		await f.coordinator.observe("move");
-		expect((await f.coordinator.dispatch("move")).phase).toBe(
-			Phase.RECONCILING,
-		);
-		await expect(f.coordinator.restore("move")).rejects.toThrow(
-			/terminal authoritative/,
-		);
-		expect(f.mutations).toHaveLength(2);
-		expect([...f.held.values()][0]?.status).toBe("uncertain");
-	});
+	it.each(["stateless", "single-writer"])(
+		"refuses %s restoration while a shifted write may still be pending",
+		async (movementClass) => {
+			const f = setup({
+				movementClass,
+				noRollbackWorkload: movementClass === "single-writer",
+				execute: async (request) => {
+					if (request.operation.action === Action.SHIFT)
+						throw { failureClass: "transient", message: "shift response lost" };
+				},
+			});
+			await f.start();
+			await f.coordinator.dispatch("move");
+			await f.coordinator.observe("move");
+			expect((await f.coordinator.dispatch("move")).phase).toBe(
+				Phase.RECONCILING,
+			);
+			await expect(f.coordinator.restore("move")).rejects.toThrow(
+				/terminal authoritative/,
+			);
+			expect(f.mutations).toHaveLength(2);
+			expect([...f.held.values()][0]?.status).toBe("uncertain");
+		},
+	);
 	it("rejects a stale owner after a higher writer fence commits", async () => {
 		const f = setup();
 		await f.start();

@@ -7,7 +7,7 @@ import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	instantiateSchedulerAsync,
 	SCHEDULER_WIT_INTERFACE,
@@ -28,6 +28,7 @@ import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpSchedulerApplication } from "../src/rivet-http-scheduler.js";
 import { createRivetHttpSchedulerMappers } from "../src/rivet-http-scheduler-mapper.js";
+import { waitForHttpReady } from "./wait-for-http-ready.mjs";
 
 const require = createRequire(import.meta.url);
 const witRoot = fileURLToPath(
@@ -266,6 +267,7 @@ for (let attempt = 1; ; attempt++) {
 	});
 	let failure: unknown;
 	try {
+		await waitForHttpReady(publicUrl, engine.child);
 		const sourceDigest = `sha256:${"a".repeat(64)}`;
 		const source = {
 			main: "/src/app-main.ts",

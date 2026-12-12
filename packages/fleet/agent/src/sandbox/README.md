@@ -51,7 +51,7 @@ none).
   limit is not enforced in sentry mode**. `RLIMIT_NPROC` applies in both
   modes; the host cgroup's pids limit is a backstop above it, since gVisor
   backs each sandbox process with a host stub process.
-- **CLI**: `node --import tsx packages/fleet/agent/src/cli/sandbox-provision.ts
+- **CLI**: `node --import ./scripts/lib/ts-loader.mts packages/fleet/agent/src/cli/sandbox-provision.ts
   [--cache <dir>] [--probe]` provisions and probes with this same code and
   prints `{runtime, version, arch, digest, mode, cgroups, reason?}`; exit 0
   when a mode is available, 3 when not. CI runs exactly this

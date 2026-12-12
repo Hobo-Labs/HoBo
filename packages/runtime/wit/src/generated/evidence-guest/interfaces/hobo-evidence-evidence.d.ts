@@ -1,5 +1,11 @@
 /** @module Interface hobo:evidence/evidence@0.1.0 **/
+/**
+ * @throws {string} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+ */
 export function submit(item: EvidenceRecord): string;
+/**
+ * @throws {string} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+ */
 export function beginArtifact(metadata: ArtifactMetadata): ArtifactWriter;
 /**
  * # Variants
@@ -24,7 +30,7 @@ export function beginArtifact(metadata: ArtifactMetadata): ArtifactWriter;
  *
  * ## `"note"`
  */
-export type Kind = 'status' | 'test' | 'feature' | 'decision' | 'diagram' | 'screenshot' | 'recording' | 'replay' | 'annotation' | 'note';
+export type Kind = "status" | "test" | "feature" | "decision" | "diagram" | "screenshot" | "recording" | "replay" | "annotation" | "note";
 export interface ArtifactMetadata {
   title: string,
   mediaType: string,
@@ -49,6 +55,12 @@ export class ArtifactWriter {
    * This type does not have a public constructor.
    */
   private constructor();
+  /**
+  * @throws {string} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   write(chunk: Uint8Array): void;
+  /**
+  * @throws {string} To return the error of the result, throw it, or an `Error` that has it as its `payload`.
+  */
   finish(): ArtifactRef;
 }

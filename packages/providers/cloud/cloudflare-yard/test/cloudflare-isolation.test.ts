@@ -63,36 +63,34 @@ function execute<A, E, R>(effect: Effect.Effect<A, E, R>, target = stack()) {
 }
 
 describe("Cloudflare Bindle identity isolation", () => {
-	it.each([
-		"kv",
-		"bucket",
-		"queue",
-		"data",
-	] as const)("rejects same-named %s infrastructure in sequential and concurrent Bindles", async (kind) => {
-		for (const mode of ["sequential", "concurrent"] as const) {
-			const mappers = cloudflareBindleMappers({ workerModules: {} });
-			const first = mapBindleToAlchemy(
-				definition("first", kind),
-				mappers,
-				options,
-			);
-			const second = mapBindleToAlchemy(
-				definition("second", kind),
-				mappers,
-				options,
-			);
-			const program =
-				mode === "sequential"
-					? Effect.gen(function* () {
-							yield* first;
-							yield* second;
-						})
-					: Effect.all([first, second], { concurrency: "unbounded" });
-			await expect(execute(program)).rejects.toThrow(
-				"BINDLE_IDENTITY_COLLISION",
-			);
-		}
-	});
+	it.each(["kv", "bucket", "queue", "data"] as const)(
+		"rejects same-named %s infrastructure in sequential and concurrent Bindles",
+		async (kind) => {
+			for (const mode of ["sequential", "concurrent"] as const) {
+				const mappers = cloudflareBindleMappers({ workerModules: {} });
+				const first = mapBindleToAlchemy(
+					definition("first", kind),
+					mappers,
+					options,
+				);
+				const second = mapBindleToAlchemy(
+					definition("second", kind),
+					mappers,
+					options,
+				);
+				const program =
+					mode === "sequential"
+						? Effect.gen(function* () {
+								yield* first;
+								yield* second;
+							})
+						: Effect.all([first, second], { concurrency: "unbounded" });
+				await expect(execute(program)).rejects.toThrow(
+					"BINDLE_IDENTITY_COLLISION",
+				);
+			}
+		},
+	);
 
 	it("rejects a native namespace declared before the Bindle", async () => {
 		const program = Effect.gen(function* () {
@@ -106,76 +104,73 @@ describe("Cloudflare Bindle identity isolation", () => {
 		await expect(execute(program)).rejects.toThrow("BINDLE_IDENTITY_COLLISION");
 	});
 
-	it.each([
-		"kv",
-		"bucket",
-		"queue",
-		"data",
-	] as const)("allows separately namespaced %s declarations in one stack", async (kind) => {
-		const mappers = cloudflareBindleMappers({ workerModules: {} });
-		const first = mapBindleToAlchemy(
-			definition("first", kind),
-			mappers,
-			options,
-		);
-		const second = mapBindleToAlchemy(
-			definition("second", kind),
-			mappers,
-			options,
-		);
-		const result = await execute(
-			Effect.all([
-				Namespace.push("first", first),
-				Namespace.push("second", second),
-			]),
-		);
-		expect(result.map((item) => item.primary.store?.FQN)).toEqual([
-			"first/store",
-			"second/store",
-		]);
-	});
+	it.each(["kv", "bucket", "queue", "data"] as const)(
+		"allows separately namespaced %s declarations in one stack",
+		async (kind) => {
+			const mappers = cloudflareBindleMappers({ workerModules: {} });
+			const first = mapBindleToAlchemy(
+				definition("first", kind),
+				mappers,
+				options,
+			);
+			const second = mapBindleToAlchemy(
+				definition("second", kind),
+				mappers,
+				options,
+			);
+			const result = await execute(
+				Effect.all([
+					Namespace.push("first", first),
+					Namespace.push("second", second),
+				]),
+			);
+			expect(result.map((item) => item.primary.store?.FQN)).toEqual([
+				"first/store",
+				"second/store",
+			]);
+		},
+	);
 
-	it.each([
-		"web",
-		"api",
-		"service",
-	] as const)("rejects two %s entrypoints that would share a real Worker", async (kind) => {
-		const directory = dirname(fileURLToPath(import.meta.url));
-		const app = (value: typeof firstApplication) => ({
-			...value,
-			resources: {
-				web: { ...value.resources.web, kind, stableId: `${kind}:web` },
-			},
-		});
-		const first = mapBindleToAlchemy(
-			app(firstApplication),
-			cloudflareBindleMappers({
-				workerModules: {
-					web: join(directory, "fixtures/cloudflare-isolation-first.ts"),
+	it.each(["web", "api", "service"] as const)(
+		"rejects two %s entrypoints that would share a real Worker",
+		async (kind) => {
+			const directory = dirname(fileURLToPath(import.meta.url));
+			const app = (value: typeof firstApplication) => ({
+				...value,
+				resources: {
+					web: { ...value.resources.web, kind, stableId: `${kind}:web` },
 				},
-				sourceFence,
-			}),
-			options,
-		);
-		const second = mapBindleToAlchemy(
-			app(secondApplication),
-			cloudflareBindleMappers({
-				workerModules: {
-					web: join(directory, "fixtures/cloudflare-isolation-second.ts"),
-				},
-				sourceFence,
-			}),
-			options,
-		);
-		await expect(
-			execute(
-				Effect.gen(function* () {
-					yield* first;
-					yield* second;
+			});
+			const first = mapBindleToAlchemy(
+				app(firstApplication),
+				cloudflareBindleMappers({
+					workerModules: {
+						web: join(directory, "fixtures/cloudflare-isolation-first.ts"),
+					},
+					sourceFence,
 				}),
-			),
-		).rejects.toThrow("BINDLE_IDENTITY_COLLISION");
-	});
+				options,
+			);
+			const second = mapBindleToAlchemy(
+				app(secondApplication),
+				cloudflareBindleMappers({
+					workerModules: {
+						web: join(directory, "fixtures/cloudflare-isolation-second.ts"),
+					},
+					sourceFence,
+				}),
+				options,
+			);
+			await expect(
+				execute(
+					Effect.gen(function* () {
+						yield* first;
+						yield* second;
+					}),
+				),
+			).rejects.toThrow("BINDLE_IDENTITY_COLLISION");
+		},
+	);
 
 	it("rejects two Vite websites that would share a real Worker", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-cf-isolation-"));

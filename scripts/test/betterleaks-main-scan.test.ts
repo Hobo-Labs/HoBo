@@ -613,7 +613,7 @@ describe("pull request secret scan wiring", () => {
 	it("prefetches the PR range before betterleaks so a reused partial clone cannot scan zero bytes", () => {
 		assert.match(
 			pullRequestSecretScan,
-			/scripts\/ci\/betterleaks-main-scan\.mts[\s\\]+--range "\$\{PR_BASE_SHA:-\}\.\.\$\(git rev-parse HEAD\)"/u,
+			/scripts\/ci\/betterleaks-main-scan\.mts[\s\\]+--range "\$\{PR_BASE_SHA:-\$\{MERGE_GROUP_BASE_SHA:\?missing scan base\}\}\.\.\$\(git rev-parse HEAD\)"/u,
 		);
 		assert.equal(pullRequestSecretScan.includes("betterleaks git"), false);
 		assert.ok(
@@ -625,7 +625,7 @@ describe("pull request secret scan wiring", () => {
 			/^ {6}PR_BASE_SHA: \$\{\{ github\.event\.pull_request\.base\.sha \}\}$/mu,
 		);
 		const lane = JSON.parse(laneFile("secret-scan.json"));
-		assert.deepEqual(lane.events, ["pull_request"]);
+		assert.deepEqual(lane.events, ["pull_request", "merge_group"]);
 		assert.deepEqual(lane.needs.tools, ["betterleaks"]);
 		assert.deepEqual(lane.jobs, ["secret-scan"]);
 	});

@@ -1,4 +1,5 @@
-import { Link as WaspRouterLink, routes } from "wasp/client/router";
+import { routes, Link as WaspRouterLink } from "wasp/client/router";
+
 interface BreadcrumbProps {
   pageName: string;
 }

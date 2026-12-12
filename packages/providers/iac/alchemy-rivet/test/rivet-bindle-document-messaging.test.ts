@@ -14,12 +14,12 @@ import {
 	parseDatasetSchema,
 	upsertMutation,
 } from "@hobo/data-core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
@@ -871,6 +871,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 				requirements: definition.requirements,
 				dependencyDeclarations: { jobs: jobsDeclaration },
 				dependencies: {},
+				bindingDependencies: {},
 			}),
 		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 		const mapped = await Effect.runPromise(

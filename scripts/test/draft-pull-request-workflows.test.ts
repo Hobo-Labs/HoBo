@@ -15,8 +15,8 @@ import {
 	draftGateEntryJobs,
 	gateRelayIf,
 	gateRelayRunsOn,
-	LINUX_RELAY_INPUTS,
 	jobLevelIfHasRequiredDraftGate,
+	LINUX_RELAY_INPUTS,
 	type LintActionsResult,
 	lintActionsRepository,
 	normalizeDraftIfExpression,
@@ -37,7 +37,7 @@ const pullRequestOn =
 	"on:\n  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]\n  push:\n    branches: [main]\n";
 
 const relayUses =
-	"relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52";
+	"relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf";
 
 function relayedJob({
 	id,
@@ -89,11 +89,11 @@ const actionsLockJob = (jobIf: string) =>
 
 function jobIdsFromText(text: string): string[] {
 	const lines = text.split(/\r?\n/);
-	const jobsIndex = lines.findIndex((line) => line === "jobs:");
+	const jobsIndex = lines.indexOf("jobs:");
 	assert.notEqual(jobsIndex, -1);
 	return lines
 		.slice(jobsIndex + 1)
-		.filter((line) => /^  [A-Za-z0-9_-]+:$/.test(line))
+		.filter((line) => /^ {2}[A-Za-z0-9_-]+:$/.test(line))
 		.map((line) => line.slice(2, -1));
 }
 
@@ -123,14 +123,14 @@ function workflowsWithPullRequest(): string[] {
 
 function jobBlockFromText(text: string, jobId: string): string[] {
 	const lines = text.split(/\r?\n/);
-	const jobsIndex = lines.findIndex((line) => line === "jobs:");
+	const jobsIndex = lines.indexOf("jobs:");
 	assert.notEqual(jobsIndex, -1);
 	const start = lines.findIndex(
 		(line, index) => index > jobsIndex && line === `  ${jobId}:`,
 	);
 	assert.notEqual(start, -1);
 	const nextJob = lines.findIndex(
-		(line, index) => index > start && /^  [A-Za-z0-9_-]+:$/.test(line),
+		(line, index) => index > start && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 	);
 	return lines.slice(start, nextJob === -1 ? lines.length : nextJob);
 }

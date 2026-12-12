@@ -83,20 +83,18 @@ describe("Cloudflare data infrastructure mapping", () => {
 		expect(support?.reason).toContain("runtime");
 	});
 
-	it.each([
-		"read",
-		"write",
-		"query",
-		"admin",
-	])("rejects a declared %s operation before building infrastructure", (operation) => {
-		expect(() =>
-			mapBindleToAlchemy(
-				bindle([operation]),
-				cloudflareBindleMappers({ workerModules: {} }),
-				options,
-			),
-		).toThrow(`operation ${operation}`);
-	});
+	it.each(["read", "write", "query", "admin"])(
+		"rejects a declared %s operation before building infrastructure",
+		(operation) => {
+			expect(() =>
+				mapBindleToAlchemy(
+					bindle([operation]),
+					cloudflareBindleMappers({ workerModules: {} }),
+					options,
+				),
+			).toThrow(`operation ${operation}`);
+		},
+	);
 
 	it("constructs the actual Alchemy D1 resource for an infrastructure-only declaration", async () => {
 		const mapped = mapBindleToAlchemy(

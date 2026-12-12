@@ -7,7 +7,7 @@ import {
 	VerificationVerdict,
 } from "../../src/_generated/cd_pb.js";
 import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
-import type { HealthSource } from "../../src/ports.js";
+import type { HealthSource, RolloutId, SetId } from "../../src/ports.js";
 import {
 	createVerificationEngine,
 	qualifies,
@@ -98,6 +98,46 @@ async function expectReplayMatches(store: MemoryEventStore) {
 			expect(replay, streamId).toMatchObject({ matches: true, mismatches: [] });
 	}
 }
+
+it("isolates deployment-bound results across Sets and rollouts, including after restart", async () => {
+	const h = harness([latencySource(BETTER)]);
+	const input = {
+		spec: comparisonSpec(),
+		freightId: fid("sha256:f1"),
+		campId: camp("camp-a"),
+		cohortAware: true,
+	};
+	const deployment = {
+		rolloutId: "rollout-1" as RolloutId,
+		setId: "set-1" as SetId,
+	};
+	const otherSet = { ...deployment, setId: "set-2" as SetId };
+	const otherRollout = { ...deployment, rolloutId: "rollout-2" as RolloutId };
+	const id = await h.engine.start({ ...input, deployment }, h.ctx);
+	expect(await h.engine.getForDeployment?.(id, deployment)).toBeUndefined();
+	const restarted = h.make();
+	expect(await restarted.start({ ...input, deployment }, h.ctx)).toBe(id);
+	const otherSetId = await restarted.start(
+		{ ...input, deployment: otherSet },
+		h.ctx,
+	);
+	const otherRolloutId = await restarted.start(
+		{ ...input, deployment: otherRollout },
+		h.ctx,
+	);
+	const legacyId = await restarted.start(input, h.ctx);
+	expect(new Set([id, otherSetId, otherRolloutId, legacyId]).size).toBe(4);
+	h.time.advance(10 * MINUTE);
+	await restarted.tick(h.ctx);
+	const reader = h.make();
+	expect(await reader.getForDeployment?.(id, deployment)).toMatchObject({
+		verificationId: id,
+		verdict: VerificationVerdict.PASS,
+	});
+	expect(await reader.getForDeployment?.(id, otherSet)).toBeUndefined();
+	expect(await reader.getForDeployment?.(id, otherRollout)).toBeUndefined();
+	expect(await reader.getForDeployment?.(legacyId, deployment)).toBeUndefined();
+});
 
 describe("verification engine: canary vs baseline", () => {
 	it("canary significantly worse → FAIL, recorded with per-check outcomes and evidence", async () => {

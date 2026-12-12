@@ -69,6 +69,7 @@ export function Testimonials({
       {shouldShowExpand && (
         <div className="mt-8 flex justify-center md:hidden">
           <button
+            type="button"
             onClick={() => setIsExpanded(!isExpanded)}
             className="text-primary bg-primary/10 hover:bg-primary/20 rounded-lg px-6 py-3 text-sm font-medium transition-colors duration-200"
           >

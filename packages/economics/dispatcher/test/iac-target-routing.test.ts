@@ -163,35 +163,38 @@ describe("whole-target price ranking", () => {
 		"place-source",
 		"dispatch-removal",
 		"dispatch-source",
-	] as const)("does not rank a target whose %s costs are unsupported", (action) => {
-		const input = candidate("target", "1");
-		if (
-			input.pricing.state.case !== "model" ||
-			!input.pricing.state.value.scenario
-		)
-			throw new Error("missing model fixture");
-		const scenario = input.pricing.state.value.scenario;
-		scenario.action = action.startsWith("place-")
-			? "place"
-			: action.startsWith("dispatch-")
-				? "dispatch"
-				: action;
-		if (action.endsWith("-removal")) {
-			const candidate = scenario.candidate[0];
-			if (!candidate) throw new Error("missing candidate fixture");
-			scenario.baseline = [structuredClone(candidate)];
-			candidate.direction = "remove";
-		}
-		if (action.endsWith("-source"))
-			scenario.sourceProviderAgreementIds = ["agreement-a"];
-		if (!scenario.options) throw new Error("missing options fixture");
-		scenario.options.allowCancellation = true;
-		expect(rankIacTargets(request([input]))).toMatchObject({
-			ranking: [],
-			rejected: [{ targetId: "target", code: "PRICING_MODEL_UNSUPPORTED" }],
-			budget: { evaluation: "not-evaluated", reservation: "not-created" },
-		});
-	});
+	] as const)(
+		"does not rank a target whose %s costs are unsupported",
+		(action) => {
+			const input = candidate("target", "1");
+			if (
+				input.pricing.state.case !== "model" ||
+				!input.pricing.state.value.scenario
+			)
+				throw new Error("missing model fixture");
+			const scenario = input.pricing.state.value.scenario;
+			scenario.action = action.startsWith("place-")
+				? "place"
+				: action.startsWith("dispatch-")
+					? "dispatch"
+					: action;
+			if (action.endsWith("-removal")) {
+				const candidate = scenario.candidate[0];
+				if (!candidate) throw new Error("missing candidate fixture");
+				scenario.baseline = [structuredClone(candidate)];
+				candidate.direction = "remove";
+			}
+			if (action.endsWith("-source"))
+				scenario.sourceProviderAgreementIds = ["agreement-a"];
+			if (!scenario.options) throw new Error("missing options fixture");
+			scenario.options.allowCancellation = true;
+			expect(rankIacTargets(request([input]))).toMatchObject({
+				ranking: [],
+				rejected: [{ targetId: "target", code: "PRICING_MODEL_UNSUPPORTED" }],
+				budget: { evaluation: "not-evaluated", reservation: "not-created" },
+			});
+		},
+	);
 
 	it("orders equal-cost targets and rejections by code unit independent of locale", () => {
 		const rejectedUpper = candidate("Z-unpriced", "1");
@@ -356,56 +359,56 @@ describe("whole-target price ranking", () => {
 		});
 	});
 
-	it.each([
-		"inventory",
-		"model",
-	] as const)("retains a valid ranking beside an inspectable malformed %s", (kind) => {
-		const good = candidate("good", "1");
-		const malformed = candidate("bad", "1");
-		if (kind === "inventory") {
-			const resource = malformed.inventory.resources[0];
-			if (!resource) throw new Error("missing fixture resource");
-			Reflect.set(resource, "providerId", 123);
-		} else Reflect.set(malformed.pricing, "unexpected", true);
-		const result = rankIacTargets(request([good, malformed]));
-		expect(result).toMatchObject({
-			coverage: "partial",
-			ranking: [{ targetId: "good" }],
-			rejected: [{ targetId: "bad" }],
-			budget: { evaluation: "not-evaluated", reservation: "not-created" },
-		});
-		expect(result.rejected[0]?.code).not.toBe("PRICING_MODEL_UNAVAILABLE");
-	});
-
-	it.each([
-		"text",
-		"nodes",
-	] as const)("bounds repeated aliased model %s across the whole request before cloning", (kind) => {
-		const candidates = Array.from(
-			{ length: kind === "text" ? 2 : 16 },
-			(_, index) => candidate(`target-${index}`, "1"),
-		);
-		const first = candidates[0];
-		if (!first) throw new Error("missing fixture");
-		const input = request(candidates);
-		const padding =
-			kind === "text"
-				? Array(600).fill("x".repeat(4096))
-				: Array(1000).fill(Array(8).fill(0));
-		Reflect.set(first.pricing, "padding", padding);
-		for (const item of candidates) item.pricing = first.pricing;
-		const clone = vi.spyOn(globalThis, "structuredClone");
-		try {
-			expect(rankIacTargets(input)).toMatchObject({
-				code: "ROUTING_INPUT_INVALID",
-				ranking: [],
+	it.each(["inventory", "model"] as const)(
+		"retains a valid ranking beside an inspectable malformed %s",
+		(kind) => {
+			const good = candidate("good", "1");
+			const malformed = candidate("bad", "1");
+			if (kind === "inventory") {
+				const resource = malformed.inventory.resources[0];
+				if (!resource) throw new Error("missing fixture resource");
+				Reflect.set(resource, "providerId", 123);
+			} else Reflect.set(malformed.pricing, "unexpected", true);
+			const result = rankIacTargets(request([good, malformed]));
+			expect(result).toMatchObject({
+				coverage: "partial",
+				ranking: [{ targetId: "good" }],
+				rejected: [{ targetId: "bad" }],
 				budget: { evaluation: "not-evaluated", reservation: "not-created" },
 			});
-			expect(clone).not.toHaveBeenCalled();
-		} finally {
-			clone.mockRestore();
-		}
-	});
+			expect(result.rejected[0]?.code).not.toBe("PRICING_MODEL_UNAVAILABLE");
+		},
+	);
+
+	it.each(["text", "nodes"] as const)(
+		"bounds repeated aliased model %s across the whole request before cloning",
+		(kind) => {
+			const candidates = Array.from(
+				{ length: kind === "text" ? 2 : 16 },
+				(_, index) => candidate(`target-${index}`, "1"),
+			);
+			const first = candidates[0];
+			if (!first) throw new Error("missing fixture");
+			const input = request(candidates);
+			const padding =
+				kind === "text"
+					? Array(600).fill("x".repeat(4096))
+					: Array(1000).fill(Array(8).fill(0));
+			Reflect.set(first.pricing, "padding", padding);
+			for (const item of candidates) item.pricing = first.pricing;
+			const clone = vi.spyOn(globalThis, "structuredClone");
+			try {
+				expect(rankIacTargets(input)).toMatchObject({
+					code: "ROUTING_INPUT_INVALID",
+					ranking: [],
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				expect(clone).not.toHaveBeenCalled();
+			} finally {
+				clone.mockRestore();
+			}
+		},
+	);
 
 	it("checks cheap root fields and duplicate target IDs before cloning", () => {
 		const first = candidate("first", "1");
@@ -610,176 +613,184 @@ describe("budget-aware target execution", () => {
 		"error-proxy-prototype",
 		"receipt-inherited-reservation",
 		"receipt-proxy-prototype",
-	] as const)("does not fall back on uninspectable %s denial evidence", async (kind) => {
-		const ranking = rankIacTargets(
-			request([candidate("cheap", "0.25"), candidate("expensive", "1")]),
-		);
-		let traps = 0;
-		let next = 0;
-		const result = await executeRankedIacTargets({
-			requestId: "route-1",
-			ranking,
-			candidates: [
-				{
-					targetId: "cheap",
-					run: async () => {
-						let admission = decision("cheap", "denied");
-						if (kind === "reservation-accessor")
-							Object.defineProperty(admission, "reservation", {
-								get: () => {
-									traps++;
-									return undefined;
-								},
-							});
-						if (kind === "budget-accessor")
-							Object.defineProperty(admission.budget, "reservation", {
-								get: () => {
-									traps++;
-									return "not-created";
-								},
-							});
-						if (kind === "budget-proxy")
-							admission.budget = new Proxy(admission.budget, {
-								get: (target, key) => {
-									traps++;
-									return Object.getOwnPropertyDescriptor(target, key)?.value;
-								},
-							});
-						if (kind === "receipt-proxy")
-							admission = new Proxy(admission, {
-								get: (target, key) => {
-									traps++;
-									return Object.getOwnPropertyDescriptor(target, key)?.value;
-								},
-							});
-						if (kind === "receipt-inherited-reservation")
-							Object.setPrototypeOf(admission, {
-								reservation: { reservationId: "iac:route-1" },
-							});
-						if (kind === "receipt-proxy-prototype")
-							Object.setPrototypeOf(
-								admission,
-								new Proxy(
-									{},
-									{
-										getOwnPropertyDescriptor: () => {
-											traps++;
-											return undefined;
-										},
-									},
-								),
-							);
-						const failure = {
-							admission,
-							requiresReconciliation: false,
-							executionOutcome: "not-started",
-						};
-						if (kind === "error-inherited-reservation")
-							Object.setPrototypeOf(failure, { reservationId: "iac:route-1" });
-						if (kind === "error-inherited-accessor")
-							Object.setPrototypeOf(
-								failure,
-								Object.defineProperty({}, "reservationId", {
+	] as const)(
+		"does not fall back on uninspectable %s denial evidence",
+		async (kind) => {
+			const ranking = rankIacTargets(
+				request([candidate("cheap", "0.25"), candidate("expensive", "1")]),
+			);
+			let traps = 0;
+			let next = 0;
+			const result = await executeRankedIacTargets({
+				requestId: "route-1",
+				ranking,
+				candidates: [
+					{
+						targetId: "cheap",
+						run: async () => {
+							let admission = decision("cheap", "denied");
+							if (kind === "reservation-accessor")
+								Object.defineProperty(admission, "reservation", {
 									get: () => {
 										traps++;
 										return undefined;
 									},
-								}),
-							);
-						if (kind === "error-proxy-prototype")
-							Object.setPrototypeOf(
-								failure,
-								new Proxy(
-									{},
-									{
-										getOwnPropertyDescriptor: () => {
+								});
+							if (kind === "budget-accessor")
+								Object.defineProperty(admission.budget, "reservation", {
+									get: () => {
+										traps++;
+										return "not-created";
+									},
+								});
+							if (kind === "budget-proxy")
+								admission.budget = new Proxy(admission.budget, {
+									get: (target, key) => {
+										traps++;
+										return Object.getOwnPropertyDescriptor(target, key)?.value;
+									},
+								});
+							if (kind === "receipt-proxy")
+								admission = new Proxy(admission, {
+									get: (target, key) => {
+										traps++;
+										return Object.getOwnPropertyDescriptor(target, key)?.value;
+									},
+								});
+							if (kind === "receipt-inherited-reservation")
+								Object.setPrototypeOf(admission, {
+									reservation: { reservationId: "iac:route-1" },
+								});
+							if (kind === "receipt-proxy-prototype")
+								Object.setPrototypeOf(
+									admission,
+									new Proxy(
+										{},
+										{
+											getOwnPropertyDescriptor: () => {
+												traps++;
+												return undefined;
+											},
+										},
+									),
+								);
+							const failure = {
+								admission,
+								requiresReconciliation: false,
+								executionOutcome: "not-started",
+							};
+							if (kind === "error-inherited-reservation")
+								Object.setPrototypeOf(failure, {
+									reservationId: "iac:route-1",
+								});
+							if (kind === "error-inherited-accessor")
+								Object.setPrototypeOf(
+									failure,
+									Object.defineProperty({}, "reservationId", {
+										get: () => {
 											traps++;
 											return undefined;
 										},
-									},
-								),
-							);
-						if (kind === "error-proxy")
-							throw new Proxy(failure, {
-								ownKeys: (target) => {
-									traps++;
-									return Reflect.ownKeys(target);
-								},
-							});
-						if (kind === "revoked-error") {
-							const revoked = Proxy.revocable(failure, {});
-							revoked.revoke();
-							throw revoked.proxy;
-						}
-						throw failure;
-					},
-				},
-				{
-					targetId: "expensive",
-					run: async (_id, expected) => {
-						next++;
-						return {
-							outputs: {},
-							admission: { ...decision("expensive", "admitted"), ...expected },
-						};
-					},
-				},
-			],
-		});
-		expect(result).toMatchObject({
-			status: "uncertain",
-			budget: { evaluation: "unavailable", reservation: "unknown" },
-		});
-		expect(next).toBe(0);
-		expect(traps).toBe(0);
-	});
-
-	it.each([
-		"outputs-proxy",
-		"outputs-accessor",
-	] as const)("retains a hold without reading %s", async (kind) => {
-		const ranking = rankIacTargets(request([candidate("cheap", "1")]));
-		let traps = 0;
-		const result = await executeRankedIacTargets({
-			requestId: "route-1",
-			ranking,
-			candidates: [
-				{
-					targetId: "cheap",
-					run: async (_id, expected) => {
-						const returned = {
-							outputs: {},
-							admission: { ...decision("cheap", "admitted"), ...expected },
-						};
-						if (kind === "outputs-proxy")
-							returned.outputs = new Proxy(
-								{},
-								{
-									getPrototypeOf: () => {
+									}),
+								);
+							if (kind === "error-proxy-prototype")
+								Object.setPrototypeOf(
+									failure,
+									new Proxy(
+										{},
+										{
+											getOwnPropertyDescriptor: () => {
+												traps++;
+												return undefined;
+											},
+										},
+									),
+								);
+							if (kind === "error-proxy")
+								throw new Proxy(failure, {
+									ownKeys: (target) => {
 										traps++;
-										return Object.prototype;
+										return Reflect.ownKeys(target);
 									},
-								},
-							);
-						else
-							Object.defineProperty(returned, "outputs", {
-								get: () => {
-									traps++;
-									return {};
-								},
-							});
-						return returned;
+								});
+							if (kind === "revoked-error") {
+								const revoked = Proxy.revocable(failure, {});
+								revoked.revoke();
+								throw revoked.proxy;
+							}
+							throw failure;
+						},
 					},
-				},
-			],
-		});
-		expect(result).toMatchObject({
-			status: "uncertain",
-			budget: { evaluation: "allowed", reservation: "held" },
-			reservationId: "iac:route-1",
-		});
-		expect(traps).toBe(0);
-	});
+					{
+						targetId: "expensive",
+						run: async (_id, expected) => {
+							next++;
+							return {
+								outputs: {},
+								admission: {
+									...decision("expensive", "admitted"),
+									...expected,
+								},
+							};
+						},
+					},
+				],
+			});
+			expect(result).toMatchObject({
+				status: "uncertain",
+				budget: { evaluation: "unavailable", reservation: "unknown" },
+			});
+			expect(next).toBe(0);
+			expect(traps).toBe(0);
+		},
+	);
+
+	it.each(["outputs-proxy", "outputs-accessor"] as const)(
+		"retains a hold without reading %s",
+		async (kind) => {
+			const ranking = rankIacTargets(request([candidate("cheap", "1")]));
+			let traps = 0;
+			const result = await executeRankedIacTargets({
+				requestId: "route-1",
+				ranking,
+				candidates: [
+					{
+						targetId: "cheap",
+						run: async (_id, expected) => {
+							const returned = {
+								outputs: {},
+								admission: { ...decision("cheap", "admitted"), ...expected },
+							};
+							if (kind === "outputs-proxy")
+								returned.outputs = new Proxy(
+									{},
+									{
+										getPrototypeOf: () => {
+											traps++;
+											return Object.prototype;
+										},
+									},
+								);
+							else
+								Object.defineProperty(returned, "outputs", {
+									get: () => {
+										traps++;
+										return {};
+									},
+								});
+							return returned;
+						},
+					},
+				],
+			});
+			expect(result).toMatchObject({
+				status: "uncertain",
+				budget: { evaluation: "allowed", reservation: "held" },
+				reservationId: "iac:route-1",
+			});
+			expect(traps).toBe(0);
+		},
+	);
 
 	it("retains a proven hold when an unrelated error field is an accessor", async () => {
 		const ranking = rankIacTargets(request([candidate("cheap", "1")]));
@@ -908,42 +919,44 @@ describe("budget-aware target execution", () => {
 		});
 		expect(next).toBe(0);
 	});
-	it.each([
-		"uncertain",
-		"replay",
-		"lost-error",
-	] as const)("does not try another target after %s", async (mode) => {
-		const ranking = rankIacTargets(
-			request([candidate("cheap", "0.25"), candidate("expensive", "1")]),
-		);
-		let next = 0;
-		const result = await executeRankedIacTargets({
-			requestId: "route-1",
-			ranking,
-			candidates: [
-				{
-					targetId: "cheap",
-					run: async () => {
-						if (mode === "lost-error") throw new Error("lost response");
-						throw { admission: decision("cheap", mode) };
+	it.each(["uncertain", "replay", "lost-error"] as const)(
+		"does not try another target after %s",
+		async (mode) => {
+			const ranking = rankIacTargets(
+				request([candidate("cheap", "0.25"), candidate("expensive", "1")]),
+			);
+			let next = 0;
+			const result = await executeRankedIacTargets({
+				requestId: "route-1",
+				ranking,
+				candidates: [
+					{
+						targetId: "cheap",
+						run: async () => {
+							if (mode === "lost-error") throw new Error("lost response");
+							throw { admission: decision("cheap", mode) };
+						},
 					},
-				},
-				{
-					targetId: "expensive",
-					run: async (_id, expected) => {
-						next++;
-						return {
-							outputs: {},
-							admission: { ...decision("expensive", "admitted"), ...expected },
-						};
+					{
+						targetId: "expensive",
+						run: async (_id, expected) => {
+							next++;
+							return {
+								outputs: {},
+								admission: {
+									...decision("expensive", "admitted"),
+									...expected,
+								},
+							};
+						},
 					},
-				},
-			],
-		});
-		expect(result.status).toBe(mode === "replay" ? "replay" : "uncertain");
-		if (mode === "replay") expect(result.reservationId).toBe("iac:route-1");
-		expect(next).toBe(0);
-	});
+				],
+			});
+			expect(result.status).toBe(mode === "replay" ? "replay" : "uncertain");
+			if (mode === "replay") expect(result.reservationId).toBe("iac:route-1");
+			expect(next).toBe(0);
+		},
+	);
 
 	it("does not trust a replay receipt for a different reservation", async () => {
 		const ranking = rankIacTargets(request([candidate("cheap", "1")]));
@@ -1027,30 +1040,28 @@ describe("budget-aware target execution", () => {
 		});
 	});
 
-	it.each([
-		null,
-		0,
-		"invalid",
-		[],
-	])("stops safely on malformed admission %j", async (bad) => {
-		const ranking = rankIacTargets(request([candidate("cheap", "1")]));
-		const result = await executeRankedIacTargets({
-			requestId: "route-1",
-			ranking,
-			candidates: [
-				{
-					targetId: "cheap",
-					run: async () => {
-						throw { admission: bad };
+	it.each([null, 0, "invalid", []])(
+		"stops safely on malformed admission %j",
+		async (bad) => {
+			const ranking = rankIacTargets(request([candidate("cheap", "1")]));
+			const result = await executeRankedIacTargets({
+				requestId: "route-1",
+				ranking,
+				candidates: [
+					{
+						targetId: "cheap",
+						run: async () => {
+							throw { admission: bad };
+						},
 					},
-				},
-			],
-		});
-		expect(result).toMatchObject({
-			status: "uncertain",
-			budget: { evaluation: "unavailable", reservation: "unknown" },
-		});
-	});
+				],
+			});
+			expect(result).toMatchObject({
+				status: "uncertain",
+				budget: { evaluation: "unavailable", reservation: "unknown" },
+			});
+		},
+	);
 
 	it("treats throwing receipt accessors as uncertain", async () => {
 		const ranking = rankIacTargets(request([candidate("cheap", "1")]));
@@ -1130,33 +1141,31 @@ describe("budget-aware target execution", () => {
 		expect(calls).toBe(0);
 	});
 
-	it.each([
-		null,
-		1,
-		["value"],
-		{ output: 1 },
-	])("retains the hold when provider outputs are malformed: %j", async (bad) => {
-		const ranking = rankIacTargets(request([candidate("cheap", "1")]));
-		const result = await executeRankedIacTargets({
-			requestId: "route-1",
-			ranking,
-			candidates: [
-				{
-					targetId: "cheap",
-					// @ts-expect-error Exercise malformed provider output at the boundary.
-					run: async (_id, expected) => ({
-						outputs: bad,
-						admission: { ...decision("cheap", "admitted"), ...expected },
-					}),
-				},
-			],
-		});
-		expect(result).toMatchObject({
-			status: "uncertain",
-			reservationId: "iac:route-1",
-			budget: { evaluation: "allowed", reservation: "held" },
-		});
-	});
+	it.each([null, 1, ["value"], { output: 1 }])(
+		"retains the hold when provider outputs are malformed: %j",
+		async (bad) => {
+			const ranking = rankIacTargets(request([candidate("cheap", "1")]));
+			const result = await executeRankedIacTargets({
+				requestId: "route-1",
+				ranking,
+				candidates: [
+					{
+						targetId: "cheap",
+						// @ts-expect-error Exercise malformed provider output at the boundary.
+						run: async (_id, expected) => ({
+							outputs: bad,
+							admission: { ...decision("cheap", "admitted"), ...expected },
+						}),
+					},
+				],
+			});
+			expect(result).toMatchObject({
+				status: "uncertain",
+				reservationId: "iac:route-1",
+				budget: { evaluation: "allowed", reservation: "held" },
+			});
+		},
+	);
 
 	it("reports partial coverage when a ranked quote changes before admission", async () => {
 		const ranking = rankIacTargets(

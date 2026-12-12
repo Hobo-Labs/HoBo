@@ -9,11 +9,11 @@ import {
 	parseDatasetSchema,
 	upsertMutation,
 } from "@hobo/data-core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import {
 	createRivetDocumentActor,
 	createRivetDocumentClient,
@@ -255,9 +255,9 @@ test("the mapper rejects changed grants, source scope, and missing dependency", 
 	expect(() => mappers.data.validate?.(input)).toThrow(
 		"BINDLE_GRAPH_UNSUPPORTED",
 	);
-	expect(() => mappers.data.build({ ...input, dependencies: {} })).toThrow(
-		"BINDLE_GRAPH_UNSUPPORTED",
-	);
+	expect(() =>
+		mappers.data.build({ ...input, dependencies: {}, bindingDependencies: {} }),
+	).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 	const changed = bindle("document-app", (b) => {
 		const documents = b.data().allow("read");
 		return {
