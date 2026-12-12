@@ -1,8 +1,12 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
+
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import type {
 	ComputeEnvironment,
 	JobDefinition,
@@ -47,6 +51,9 @@ import {
 	awsDynamoKvBindleMappers,
 	withAwsDynamoKv,
 } from "../src/aws-kv-mapper.js";
+
+const execute = promisify(execFile);
+const requireFromTest = createRequire(import.meta.url);
 
 const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 	const endpoint =
@@ -414,6 +421,36 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 		name: "HOBO_JOB_PAYLOAD_BASE64",
 		value: "CQgH",
 	});
+	if (simulator === "official") {
+		const { stdout } = await execute(
+			process.execPath,
+			[
+				"--experimental-wasm-stack-switching",
+				"--import",
+				requireFromTest.resolve("tsx"),
+				fileURLToPath(new URL("./aws-job-component-live.mts", import.meta.url)),
+				queueName,
+				definitionName,
+			],
+			{ timeout: 120_000, maxBuffer: 2_000_000 },
+		);
+		const receipt = /aws-job-component:([A-Za-z0-9-]+)/u.exec(stdout)?.[1];
+		if (!receipt)
+			throw new Error(`job component did not return a receipt: ${stdout}`);
+		const componentJob = await Effect.runPromise(
+			Batch.describeJobs({ jobs: [receipt] }).pipe(
+				Retry.none,
+				Effect.provide(layer),
+			),
+		);
+		expect(componentJob.jobs?.[0]?.jobQueue).toBe(
+			`arn:aws:batch:us-east-1:${accountId}:job-queue/${queueName}`,
+		);
+		expect(componentJob.jobs?.[0]?.container?.environment).toContainEqual({
+			name: "HOBO_JOB_PAYLOAD_BASE64",
+			value: "AwIB",
+		});
+	}
 	const jobEnvironment = Object.fromEntries(
 		(routedJob.jobs?.[0]?.container?.environment ?? []).flatMap((item) =>
 			item.name === undefined || item.value === undefined
@@ -435,5 +472,5 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 (process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip)(
 	"submits scoped job payloads through the official AWS simulator",
 	runBatchSimulator("official"),
-	30_000,
+	180_000,
 );

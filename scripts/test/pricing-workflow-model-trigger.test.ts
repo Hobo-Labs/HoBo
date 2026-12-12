@@ -405,6 +405,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/TopicHostComposition.tla",
 			"packages/runtime/core/model/TopicHostComposition.cfg",
 			"packages/runtime/core/model/check-topic-host-composition.mts",
+			"packages/runtime/core/model/NotificationWitHost.tla",
+			"packages/runtime/core/model/NotificationWitHost.cfg",
+			"packages/runtime/core/model/check-notification-wit-host.mts",
 			"packages/providers/iac/alchemy/model/AwsViteMapping.tla",
 			"packages/providers/iac/alchemy/test/run-official-aws-emulator.mts",
 			"packages/providers/iac/alchemy/model/AwsViteMapping.cfg",
@@ -481,6 +484,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/AwsSourceRevalidation.tla",
 			"packages/providers/iac/alchemy/model/AwsSourceRevalidation.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
+			"packages/providers/iac/alchemy/model/RuntimeEffectFence.tla",
+			"packages/providers/iac/alchemy/model/RuntimeEffectFence.cfg",
+			"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
 			"packages/providers/iac/alchemy/model/IacGrant.tla",
 			"packages/providers/iac/alchemy/model/SharedMapping.tla",
 			"packages/providers/iac/alchemy/model/SharedMapping.cfg",
@@ -544,6 +550,8 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketLifecycle.cfg",
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketMapping.tla",
 			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketMapping.cfg",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketKvMapping.tla",
+			"packages/providers/iac/alchemy-rivet/model/NativeWebSocketKvMapping.cfg",
 			"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
 			"packages/runtime/core/model/check-websocket-callback-outcome.mts",
 			"packages/runtime/core/src/websocket-sessions.ts",
@@ -719,6 +727,16 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		asText(asObject(jobs?.["relay-pricing-models"])?.if),
 		"${{ github.event_name == 'workflow_dispatch' }}",
 	);
+	const listedModels = [
+		...models.script.matchAll(
+			/^ {2}((?:packages|scripts)\/\S+\.(?:mts|ts))$/gmu,
+		),
+	].map((match) => match[1]);
+	assert.equal(
+		new Set(listedModels).size,
+		listedModels.length,
+		"pricing models must run once",
+	);
 	const modelSteps = asList(asObject(jobs?.["pricing-models"])?.steps);
 	const modelCheck = modelSteps
 		?.map(asObject)
@@ -804,6 +822,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts",
 		"packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts",
 		"packages/runtime/core/model/check-topic-host-composition.mts",
+		"packages/runtime/core/model/check-notification-wit-host.mts",
 		"packages/providers/iac/alchemy/model/check-aws-vite.mts",
 		"packages/providers/iac/alchemy/model/check-aws-static-schedule.mts",
 		"packages/providers/iac/alchemy/model/check-aws-calendar-schedule.mts",
@@ -816,6 +835,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-cloudflare-container-mapping.mts",
 		"packages/providers/iac/alchemy/model/check-aws-crypto.mts",
 		"packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts",
+		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
 		"packages/providers/iac/alchemy/model/check-aws-graph-capture.mts",
 		"packages/providers/iac/alchemy/model/check-rivet-queue.mts",
 		"packages/providers/iac/alchemy/model/check-rivet-kv.mts",
@@ -824,8 +844,14 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-rivet-namespace.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
-		"packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-d1-document-verifier.mts",
+		"packages/providers/iac/alchemy/model/check-topic-bus-partitions.mts",
+		"packages/providers/iac/alchemy/model/check-cloudflare-messaging-requests.mts",
+		"packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts",
 		"packages/providers/iac/alchemy/model/check-container-ports.mts",
 		"packages/providers/iac/alchemy/model/check-existing-external.mts",
 		"packages/providers/iac/alchemy/model/check-external-composition.mts",
@@ -881,6 +907,13 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		).length - 1,
 		1,
 		"topic host composition must run once in the model lane",
+	);
+	assert.equal(
+		models.script.split(
+			"packages/runtime/core/model/check-notification-wit-host.mts",
+		).length - 1,
+		1,
+		"notification host must run once in the model lane",
 	);
 	const gateCommands = laneCommands(gate.script);
 	assert.ok(
@@ -953,6 +986,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		1,
 	);
 	for (const model of [
+		"packages/runtime/core/model/check-bindle-storage-startup.mts",
+		"packages/runtime/core/model/check-websocket-sessions.mts",
+		"packages/runtime/core/model/check-websocket-admission.mts",
+		"packages/runtime/core/model/check-websocket-component-startup.mts",
+		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+	])
+		assert.equal(models.script.split(model).length - 1, 1, model);
+	for (const model of [
+		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
 		"packages/runtime/core/model/check-websocket-sessions.mts",
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",
@@ -1158,8 +1200,8 @@ it("runs mapped Cloudflare containers in the Docker-backed workerd lane", () => 
 	);
 	const jobs = asObject(workflow.jobs);
 	assert.equal(
-		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with)?.github,
-		"ubuntu-latest",
+		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with)?.os,
+		"linux",
 	);
 	const job = asObject(jobs?.["cloudflare-container"]);
 	assert.ok(

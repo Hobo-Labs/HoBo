@@ -69,7 +69,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   estimate. A sharded lane's `seconds` is one shard's. A lane whose work alone passes the
   budget is split rather than trimmed: `state-machine-verification` runs three shards of the sorted
   skills, `pricing-gate` three (`test/rivet-composed-live.test.ts`, the rest of the
-  `@hobo/iac-alchemy-rivet` suite, whose WIT queue live test needs `@hobo/runtime-wit` built (one entry in `scripts/checks/test-deps-runtime-reaches.json`), and the rest of the cone),
+  `@hobo/iac-alchemy-rivet` suite, whose WIT queue live test needs `@hobo/runtime-wit` built (declared in `scripts/checks/test-deps-runtime-reaches.json`), and the rest of the cone),
   and `pricing-models` two halves of its model list. Each pricing-model shard runs
   its assigned checkers concurrently, divides its worker budget by the number of
   shards, uses the pinned model checker, and gives each checker its own scratch
@@ -103,7 +103,7 @@ selected lanes in the validation checkout. The separate reporting job uses its
 own relay. The standalone actions lock, pricing and release workflows keep
 their push, tag, schedule or dispatch triggers as applicable.
 
-CLI, CD core and commands suites use Vitest file shards when their estimated runtime
+CLI, CD core, commands, and Alchemy Rivet suites use Vitest file shards when their estimated runtime
 warrants it. Every shard receives a distinct `--shard` index, and subsets pass the
 same selected file list to each index. CLI Vitest shards balance files using
 checked-in duration estimates with a small default for unmeasured files. The commands
@@ -149,7 +149,11 @@ way against the merge-group base; with no base, or when the selection fails, all
 four shards run every test. The lane recomputes the list and
 passes it to `scripts-test-imports.mts` and `pnpm run test:scripts` with
 `--files-from`. Subprocess-heavy scripts tests reuse Node's compiled bytecode
-within the shard. Coverage runs retain the caller's cache settings. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
+within the shard. An individual lane passes its `LANE_SHARD` and `LANE_SHARDS`
+as the same shard argument to import discovery and the test runner. When the
+runner batches scripts shards, it sets `SCRIPTS_SHARD_BATCH` and runs the
+selected list without an additional shard argument. Coverage runs retain the
+caller's cache settings. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
 in the affected scripts lane. The lane's job carries `GITHUB_TOKEN`, so a scripts test that asserts which
 authorization a helper sends passes the token explicitly (as
 `relay-deploy-workflow.test.ts` passes `""` to `verifyEnvironmentProtection`)
@@ -219,8 +223,28 @@ Verified evidence can satisfy a repeated check when its inputs still match.
 The cold developer loop, CI and release harness tests, simulations, formal
 models, and mutation sweeps run on demand. The legacy cold-loop check reports
 the integration gate's conclusion because the merge queue still requires all
-six check names. Use the Fabric workflow's `verification` input for an
-individual manual lane or run these locally:
+six check names. Use [HoBo manual verification](../../.github/workflows/verification.yml)
+on `main` to dispatch an individual suite. The workflow reads the lane's tool
+and dependency requirements before setup. Site, CLI, and Relay typechecks are
+also available there, or locally as `mise run site:typecheck`,
+`mise run cli:typecheck`, and `mise run relay:typecheck`. The project task
+files under `.mise/tasks/` delegate to Turbo and the package scripts. Mise
+discovers these files automatically. Adding an orchestration task leaves the
+root toolchain inputs intact, so workspace and scripts test selection can stay
+impact-scoped. The site uses Astro, the CLI
+uses TSRS for its build and TypeScript for its type checks and declarations,
+and Relay generates its assets before its TSRS build and Vitest tests, and uses TypeScript for its typecheck.
+
+Fabric invokes `mise run ci:verify` for the PR and merge-group events. The same
+planner selects impact-scoped tests and the same executor batches workspace
+shards around one prerequisite build. When all scripts-test shards remain, the
+executor also builds their combined prerequisite graph once and gives the full
+selected list to the existing Vitest and Node test workers. Partial checkpoints
+retain the original shard boundaries. The production package gate reuses the
+affected Turbo build graph on package-scoped PRs. Changes to sibling pins or
+workspace-wide inputs still run the full production build.
+
+Other local verification commands include the following.
 
 - `pnpm run verify:state-machines` for model checks and `pnpm run verify:state-machines:tlc` for differential checking.
 - `pnpm run test:scripts --manual` and `pnpm run test:root --manual` for the harness tests classified by the test runners.
@@ -229,11 +253,12 @@ individual manual lane or run these locally:
 - `HOBO_MANUAL_VERIFICATION=1 pnpm --filter @hobo/cd exec vitest run test/evals/owner-ceremony-smoke.eval.test.ts` for the CD owner exercise.
 
 
-The production workflow selects one main revision on its daily schedule. The train gate
+The npm and GHCR production workflow selects one main revision on its daily schedule. The train gate
 shares one checkout and dependency installation for the release-range secret scan, product
 root suite, version calculation and image selection. The candidate integration suite tests the same CLI build
-that supplies the digest-verified promotion bundle. Package, image and Pages publication
-wait for the applicable qualification in the same run. Main Fabric pushes scan the merged
+that supplies the digest-verified promotion bundle. Package and image publication
+wait for qualification in the same run. The independently scheduled site release
+has its own freshness, artifact verification, and promotion gates. Main Fabric pushes scan the merged
 range without installing the workspace or restoring Turbo.
 
 Workspace model drivers select their direct product readers, while model execution stays

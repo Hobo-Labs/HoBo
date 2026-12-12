@@ -133,11 +133,16 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	);
 	assert.match(asText(lookup?.run) ?? "", /git archive "\$trusted_base"/u);
 	const check = steps.find((step) => step?.id === "check");
-	assert.match(asText(check?.run) ?? "", /lane-checkpoints\.mts verify/u);
-	assert.match(asText(check?.run) ?? "", /--parallel-workspace/u);
-	assert.match(asText(check?.run) ?? "", /CI_BASE="\$MERGE_GROUP_BASE_SHA"/u);
+	assert.equal(
+		asText(check?.run),
+		"mise run --skip-tools --output interleave ci:verify",
+	);
+	const command = readFileSync("scripts/ci/workflow.mts", "utf8");
+	assert.match(command, /"scripts\/ci\/lane-checkpoints\.mts",\s*"verify"/u);
+	assert.match(command, /--parallel-workspace/u);
+	assert.match(command, /process\.env\.MERGE_GROUP_BASE_SHA/u);
 	assert.doesNotMatch(
-		asText(check?.run) ?? "",
+		command,
 		/STATE_MACHINE_(?:SKILLS_OUT|PLAN)|--coalesce-state-machines/u,
 	);
 	const record = steps.find((step) => step?.id === "tested");
@@ -416,11 +421,7 @@ describe("base-controlled attestation verification", () => {
 			"checkout.workers",
 		);
 		assert.equal(asObject(checkouts[0]?.env)?.GIT_CONFIG_VALUE_0, "0");
-		assert.ok(
-			steps.some((step) =>
-				asText(step?.run)?.includes("scripts/ci/ci-lanes.mts plan"),
-			),
-		);
+		assert.ok(steps.some((step) => asText(step?.run)?.endsWith(" ci:verify")));
 	});
 
 	it("decides PR Fabric reuse beside the checked-out base action, never from the candidate's copy", () => {

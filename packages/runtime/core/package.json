@@ -64,10 +64,6 @@
 			"types": "./dist/durable-queue-host.d.ts",
 			"default": "./dist/durable-queue-host.js"
 		},
-		"./timed-operation-boundary": {
-			"types": "./dist/timed-operation-boundary.d.ts",
-			"default": "./dist/timed-operation-boundary.js"
-		},
 		"./bindle-external-host": {
 			"types": "./dist/bindle-external-host.d.ts",
 			"default": "./dist/bindle-external-host.js"
@@ -131,6 +127,10 @@
 		"./job-wit-host": {
 			"types": "./dist/job-wit-host.d.ts",
 			"default": "./dist/job-wit-host.js"
+		},
+		"./notification-wit-host": {
+			"types": "./dist/notification-wit-host.d.ts",
+			"default": "./dist/notification-wit-host.js"
 		},
 		"./bindle-job-grants": {
 			"types": "./dist/bindle-job-grants.d.ts",

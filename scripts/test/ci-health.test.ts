@@ -236,7 +236,7 @@ describe("ci-health signals from recorded pages", () => {
 		);
 	});
 
-	it("H6 leaves out the fleet probe, which waits on a down label by design, and still counts routed work on that label (#2027)", () => {
+	it("H6 counts a former fleet-probe name once that workflow is gone (#2027)", () => {
 		const nowMs = Date.parse("2026-11-14T11:00:00Z");
 		const job = (id: number, name: string): WorkflowJob => ({
 			id,
@@ -259,10 +259,11 @@ describe("ci-health signals from recorded pages", () => {
 			jobs,
 			annotations: new Map(),
 		});
-		assert.equal(
-			signalH6([run([job(1, "hobo picks a job up")])], nowMs, 30).state,
-			"clear",
-		);
+		const probe = signalH6([run([job(1, "hobo picks a job up")])], nowMs, 30);
+		assert.equal(probe.state, "breach");
+		assert.deepEqual(probe.evidence, [
+			"https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/1: hobo picks a job up waited 50 min for hobo",
+		]);
 		const routed = signalH6(
 			[run([job(1, "hobo picks a job up"), job(2, "Workspace shard 1")])],
 			nowMs,
@@ -270,6 +271,7 @@ describe("ci-health signals from recorded pages", () => {
 		);
 		assert.equal(routed.state, "breach");
 		assert.deepEqual(routed.evidence, [
+			"https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/1: hobo picks a job up waited 50 min for hobo",
 			"https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/2: Workspace shard 1 waited 50 min for hobo",
 		]);
 	});

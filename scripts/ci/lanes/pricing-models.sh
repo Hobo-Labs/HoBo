@@ -9,6 +9,7 @@ fi
 models=(
   scripts/checks/iac-models.ts
   packages/economics/broker/model/check-catalog-pricing.mts
+  packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
   packages/core/control-plane/model/check-catalog-routing-disclosure.mts
   packages/economics/broker/model/check-quoted-catalog.mts
   packages/economics/broker/model/check-yard-unpriced-quote.mts
@@ -96,6 +97,7 @@ models=(
   packages/providers/iac/alchemy/model/check-aws-shared-topic-binding.mts
   packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
   packages/runtime/core/model/check-topic-host-composition.mts
+  packages/runtime/core/model/check-notification-wit-host.mts
   packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
   packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
   packages/core/kernel/model/check-durable-queue.mts

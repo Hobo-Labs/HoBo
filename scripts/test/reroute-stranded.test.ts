@@ -308,7 +308,7 @@ describe("the reroute sweep", () => {
 	});
 });
 
-describe("keeping the fleet probe fresh without GitHub's schedule", () => {
+describe("refreshing provider-ledger evidence without GitHub's schedule", () => {
 	const probePage = (agoSeconds: number) => ({
 		workflow_runs: [
 			{ id: 1, created_at: new Date(NOW - agoSeconds * 1000).toISOString() },
@@ -417,16 +417,15 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
 		return posts;
 	};
 
-	it("dispatches one probe on the default branch when the newest is stale", async () => {
-		assert.deepEqual(await sweepWithProbe(PROBE_REFRESH_SECONDS + 60), [
-			{
-				path: "/actions/workflows/fleet-probe.yml/dispatches",
-				body: JSON.stringify({ ref: "main" }),
-			},
-		]);
+	it("never dispatches a fleet-probe workflow", async () => {
+		const posts = await sweepWithProbe(PROBE_REFRESH_SECONDS + 60);
+		assert.equal(
+			posts.some((post) => post.path.includes("fleet-probe.yml")),
+			false,
+		);
 	});
 
-	it("dispatches nothing while a recent probe run exists", async () => {
+	it("dispatches nothing while ledger and routing evidence are fresh", async () => {
 		assert.deepEqual(await sweepWithProbe(60), []);
 	});
 

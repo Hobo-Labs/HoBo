@@ -5,8 +5,15 @@ import {
 } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
 import { bindle, sessionReplay } from "@hobo/bindles";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+	type FinancialPlan,
+	mapBindleToAlchemy,
+} from "@hobo/iac-alchemy";
 import { alchemySourceFor } from "@hobo/iac-alchemy/adapter-support";
+import { inMemoryState, Stack } from "alchemy";
+import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
 import { Self } from "alchemy/Self";
 import { StackContext } from "alchemy/StackContext";
@@ -14,13 +21,46 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { expect, it, vi } from "vitest";
+import {
+	createIacFinancialServices,
+	type IacFinancialServicesOptions,
+} from "../../../../economics/broker/src/iac-financial-services.js";
+import {
+	makeScenario,
+	perUnitCharge,
+	rehashScenario,
+	usage,
+	workload,
+} from "../../../../economics/pricing/test/fixtures.js";
 import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 import { createRivetWebSocketBindleMapper } from "../src/rivet-websocket-bindle-mapper.js";
 import { createRivetWebSocketDurableObject } from "../src/rivet-websocket-durable-object.js";
+import { testStateOwnership } from "./route-fixture.js";
 
+function objectProviders() {
+	return Layer.effect(
+		Providers,
+		Provider.collection([DurableObjectResource]),
+	).pipe(
+		Layer.provide(
+			Provider.succeed(DurableObjectResource, {
+				reconcile: () =>
+					Effect.succeed({
+						name: "websocket",
+						pool: "pool",
+						endpoint: "https://example.test",
+						namespace: "test",
+						token: undefined,
+					}),
+				delete: () => Effect.void,
+			}),
+		),
+	);
+}
 function setup(
 	extraPoolResource = false,
 	resourceTypes = ["Rivet.DurableObject"],
+	handler = "default",
 ) {
 	const entrypoint = () => ({});
 	const definition = bindle("chat", (b) => ({
@@ -39,7 +79,13 @@ function setup(
 					name: "test",
 				});
 			const self = yield* Self;
-			yield* self.registerPool(() => Effect.void);
+			const register: (
+				deploy: () => Effect.Effect<void>,
+			) => Effect.Effect<void> = Object.getOwnPropertyDescriptor(
+				self,
+				"registerPool",
+			)?.value;
+			yield* register(() => Effect.void);
 			return {
 				deployExternal: () => Effect.void,
 				deployCrate: () => Effect.void,
@@ -54,6 +100,7 @@ function setup(
 	const object = createRivetWebSocketDurableObject({
 		id: "websocket",
 		main: "/src/chat.ts",
+		handler,
 		definition,
 		applicationName: "websocket",
 		pool,
@@ -71,9 +118,13 @@ function setup(
 		observe: () => {},
 	});
 	const verifyBinding = vi.fn(() => true);
-	const mapper = createRivetWebSocketBindleMapper({
+	const mapperOptions = {
 		object,
-		entrypoint,
+		definition,
+		runtimeProgram: {
+			fingerprint: `sha256:${"d".repeat(64)}`,
+			verify: () => true,
+		},
 		sourceFence: {
 			sourceDigest: `sha256:${"b".repeat(64)}`,
 			environmentDigest: `sha256:${"c".repeat(64)}`,
@@ -82,9 +133,30 @@ function setup(
 		},
 		resourceTypes,
 		verifyBinding,
-	});
-	return { definition, object, mapper, entrypoint, verifyBinding };
+	};
+	const mapper = createRivetWebSocketBindleMapper(mapperOptions);
+	return {
+		definition,
+		object,
+		mapper,
+		mapperOptions,
+		entrypoint,
+		verifyBinding,
+	};
 }
+
+it("rejects a different SDK definition even when its grants match", () => {
+	const { mapperOptions, entrypoint } = setup();
+	const definition = bindle("chat", (b) => ({
+		websocket: b
+			.websocket(entrypoint)
+			.allow("accept", "send")
+			.with(sessionReplay({ enabled: false })),
+	}));
+	expect(() =>
+		createRivetWebSocketBindleMapper({ ...mapperOptions, definition }),
+	).toThrow("RIVET_SOURCE_MISMATCH");
+});
 
 it("rejects a different entrypoint, changed grants, or unavailable verification", () => {
 	const { definition, mapper, entrypoint, verifyBinding } = setup();
@@ -93,11 +165,17 @@ it("rejects a different entrypoint, changed grants, or unavailable verification"
 	const input = {
 		bindleName: "chat",
 		declaration,
-		requirements: {},
+		requirements: definition.requirements,
 		entrypoint,
 		dependencyDeclarations: {},
 	};
 	expect(() => mapper.validate?.(input)).not.toThrow();
+	expect(verifyBinding).toHaveBeenCalledWith(
+		expect.objectContaining({
+			handler: "default",
+			claim: expect.objectContaining({ sourcePath: "/src/chat.ts" }),
+		}),
+	);
 	expect(() => mapper.validate?.({ ...input, entrypoint: () => ({}) })).toThrow(
 		"BINDLE_GRAPH_UNSUPPORTED",
 	);
@@ -111,6 +189,29 @@ it("rejects a different entrypoint, changed grants, or unavailable verification"
 	expect(() => mapper.validate?.(input)).toThrow("RIVET_SOURCE_UNVERIFIED");
 });
 
+it("passes the selected source export to the binding verifier", () => {
+	const { definition, mapper, entrypoint, verifyBinding } = setup(
+		false,
+		["Rivet.DurableObject"],
+		"ChatSocket",
+	);
+	const declaration = definition.resources.websocket;
+	if (!declaration) throw new Error("missing WebSocket declaration");
+	mapper.validate?.({
+		bindleName: "chat",
+		declaration,
+		requirements: definition.requirements,
+		entrypoint,
+		dependencyDeclarations: {},
+	});
+	expect(verifyBinding).toHaveBeenCalledWith(
+		expect.objectContaining({
+			handler: "ChatSocket",
+			claim: expect.objectContaining({ sourcePath: "/src/chat.ts" }),
+		}),
+	);
+});
+
 it("rechecks the binding before an already-created mapping effect runs", async () => {
 	const { definition, mapper, entrypoint, verifyBinding } = setup();
 	const declaration = definition.resources.websocket;
@@ -118,15 +219,17 @@ it("rechecks the binding before an already-created mapping effect runs", async (
 	const effect = mapper.build({
 		bindleName: "chat",
 		declaration,
-		requirements: {},
+		requirements: definition.requirements,
 		entrypoint,
 		dependencyDeclarations: {},
 		dependencies: {},
+		bindingDependencies: {},
 	});
 	verifyBinding.mockReturnValue(false);
 	await expect(
 		Effect.runPromise(
 			effect.pipe(
+				Effect.provide(objectProviders()),
 				Effect.provideService(StackContext, {
 					name: "App",
 					stage: "test",
@@ -162,7 +265,7 @@ it("rejects an accessor-backed replay policy without invoking it", () => {
 			...declaration,
 			annotations: [{ provider: "hobo", option: "session-replay", config }],
 		},
-		requirements: {},
+		requirements: definition.requirements,
 		entrypoint,
 		dependencyDeclarations: {},
 	};
@@ -233,6 +336,225 @@ it.each([false, true])(
 		]);
 	},
 );
+
+it("requires pricing coverage for an additional native pool resource", async () => {
+	const { definition, mapper } = setup(true, [
+		"Rivet.DurableObject",
+		"Rivet.Namespace",
+	]);
+	const directory = mkdtempSync(join(tmpdir(), "hobo-rivet-pool-pricing-"));
+	const previous = process.env.ALCHEMY_HOME;
+	process.env.ALCHEMY_HOME = join(directory, "auth");
+	try {
+		const providers = Layer.effect(
+			Providers,
+			Provider.collection([DurableObjectResource, Namespace]),
+		).pipe(
+			Layer.provide(
+				Layer.merge(
+					Provider.succeed(DurableObjectResource, {
+						reconcile: () =>
+							Effect.succeed({
+								name: "websocket",
+								pool: "pool",
+								endpoint: "https://example.test",
+								namespace: "test",
+								token: undefined,
+							}),
+						delete: () => Effect.void,
+					}),
+					Provider.succeed(Namespace, {
+						reconcile: () =>
+							Effect.succeed({
+								name: "test",
+								endpoint: "https://example.test",
+								createdAt: 0,
+							}),
+						delete: () => Effect.void,
+					}),
+				),
+			),
+		);
+		const stack = Stack(
+			"SocketApp",
+			{ providers, state: inMemoryState() },
+			mapBindleToAlchemy(
+				definition,
+				{ websocket: mapper },
+				{ assessRequirements: () => ({ status: "supported" }) },
+			).pipe(Effect.map(() => ({}))),
+		);
+		const plans: FinancialPlan[] = [];
+		const provider = createAlchemyIacProvider({
+			stack,
+			stateOwnership: testStateOwnership,
+			runtimeLayer: Alchemist.layer(),
+			runtimeDirectory: directory,
+			target: alchemyTarget({
+				targetId: "yard",
+				tenantId: "tenant-a",
+				stackName: "SocketApp",
+				stage: "test",
+				programResourceId: "app",
+				sourceDigest: `sha256:${"b".repeat(64)}`,
+				inventoryEvidenceRef: "inventory:1",
+				resources: [
+					{
+						resourceId: "websocket",
+						resourceType: "Rivet.DurableObject",
+						providerId: "rivet",
+						providerAccountRef: "account-a",
+						productId: "actor",
+					},
+					{
+						resourceId: "pool-namespace",
+						resourceType: "Rivet.Namespace",
+						providerId: "rivet",
+						providerAccountRef: "account-a",
+						productId: "actor",
+					},
+				],
+			}),
+			composite: {
+				proofRef: "host:source",
+				environmentDigest: `sha256:${"c".repeat(64)}`,
+				sourceRequirements: [
+					{
+						resourceId: "websocket",
+						resourceType: "Rivet.DurableObject",
+						bindleName: "chat",
+						applicationName: "websocket",
+						sourceKind: "rivet-native-websocket",
+						sourcePath: "/src/chat.ts",
+					},
+				],
+				secretFingerprint: {
+					key: createSecretKey(Buffer.alloc(32, 23)),
+					epoch: "host-key-1",
+					proofRef: "host:key",
+					verify: () => true,
+				},
+				verifyEnvironment: () => true,
+				verifyPlan: ({ sourceClaims }) => sourceClaims.length === 1,
+			},
+			financial: {
+				assess: (plan) => {
+					plans.push(plan);
+					return { inventory: plan };
+				},
+				admit: async () => {
+					throw new Error("unexpected admission");
+				},
+				revalidate: () => true,
+				uncertain: () => {},
+			},
+		});
+		await provider.preview({
+			programId: "app",
+			deploymentId: "d",
+			resourceId: "app",
+			provider: "rivet",
+			driver: "external",
+			action: "apply",
+			stackName: "SocketApp",
+		});
+		const plan = plans[0];
+		if (!plan) throw new Error("missing financial plan");
+		expect(
+			plan.resources.map((resource) => resource.resourceId).sort(),
+		).toEqual(["pool-namespace", "websocket"]);
+		const scenario = makeScenario({
+			charges: [perUnitCharge("runtime", "minute", "0.25")],
+			candidate: [
+				workload("agreement-a", [usage("minute", "4", "minute")]),
+				workload("agreement-a", [usage("minute", "1", "minute")]),
+			],
+		});
+		const product = scenario.catalog?.products[0];
+		const agreement = scenario.state?.agreements[0];
+		if (!product || !agreement || scenario.candidate.length !== 2)
+			throw new Error("pricing fixture incomplete");
+		product.id = "actor";
+		product.providerId = "rivet";
+		agreement.productId = "actor";
+		for (const candidate of scenario.candidate) candidate.productRef = "actor";
+		rehashScenario(scenario);
+		const base = {
+			authority: {} as IacFinancialServicesOptions["authority"],
+			now: () => "2026-01-02T00:00:00Z",
+			verifyLiability: () => false,
+			authorize: () => {
+				throw new Error("unexpected authorization");
+			},
+			issueLiability: () => {
+				throw new Error("unexpected liability");
+			},
+		};
+		const pricing = { modelId: "terms", revision: "1", scenario };
+		expect(
+			createIacFinancialServices({
+				...base,
+				pricing: {
+					...pricing,
+					bindings: [{ resourceId: "websocket", candidateIndex: 0 }],
+				},
+			}).assess(plan),
+		).toMatchObject({
+			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
+			admissionPath: { kind: "unavailable" },
+			providerCoverage: {
+				providers: [{ providerId: "rivet", status: "incomplete" }],
+			},
+		});
+		expect(
+			createIacFinancialServices({
+				...base,
+				pricing: {
+					...pricing,
+					bindings: [
+						{ resourceId: "websocket", candidateIndex: 0 },
+						{ resourceId: "pool-namespace", candidateIndex: 0 },
+					],
+				},
+			}).assess(plan),
+		).toMatchObject({
+			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
+			admissionPath: { kind: "unavailable" },
+		});
+		expect(
+			createIacFinancialServices({
+				...base,
+				pricing: {
+					...pricing,
+					bindings: [
+						{ resourceId: "websocket", candidateIndex: 0 },
+						{ resourceId: "pool-namespace", candidateIndex: 1 },
+					],
+				},
+			}).assess(plan),
+		).toMatchObject({
+			quote: { ok: true },
+			admissionPath: { kind: "bounded-budget" },
+			providerCoverage: {
+				providers: [
+					{
+						providerId: "rivet",
+						status: "quoted",
+						model: {
+							source: "developer-supplied",
+							modelId: "terms",
+							revision: "1",
+						},
+					},
+				],
+			},
+		});
+	} finally {
+		if (previous === undefined) delete process.env.ALCHEMY_HOME;
+		else process.env.ALCHEMY_HOME = previous;
+		rmSync(directory, { recursive: true, force: true });
+	}
+});
 
 it("reports the supported operations and explicit WebSocket limitations", () => {
 	const { mapper } = setup();
@@ -309,3 +631,8 @@ it("maps the SDK declaration to an actual native Alchemy DurableObject", async (
 		false,
 	);
 });
+
+import { createSecretKey } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";

@@ -50,10 +50,24 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"release-hobo.yml:release-pages",
+		"cd-site.yml:candidate",
 		{
-			minutes: 30,
-			why: "Pages setup precedes a separately bounded 19-minute promotion step, so the whole job needs setup and cleanup time outside that budget",
+			minutes: 40,
+			why: "The Pages candidate checks out, restores the deps layer and Turbo cache, builds the site, attests the manifest and uploads the artifact",
+		},
+	],
+	[
+		"cd-site.yml:publish",
+		{
+			minutes: 45,
+			why: "Promotion is a 38-minute step; the job also checks out, restores the deps layer and downloads the verified candidate",
+		},
+	],
+	[
+		"verification.yml:verify",
+		{
+			minutes: 60,
+			why: "The selected suite includes the Pages release proof lane documented at 45 minutes, and the job also checks out, installs tools and restores caches",
 		},
 	],
 	[
@@ -387,7 +401,7 @@ describe("GitHub Actions job timeouts", () => {
 			assert.ok(relayJob, relay);
 			assert.match(
 				relayJob.block,
-				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/mu,
+				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: #[^\n]*)?$/mu,
 			);
 			assert.ok(job.block.includes(`    if: ${relayIf(relay)}\n`), id);
 			assert.ok(job.block.includes(`    runs-on: ${relayRunsOn(relay)}\n`), id);
@@ -429,8 +443,8 @@ describe("GitHub Actions job timeouts", () => {
 	});
 
 	it("leaves setup time outside the bounded Pages promotion step", () => {
-		const release = readFileSync(join(workflowDir, "release-hobo.yml"), "utf8");
-		const job = jobBlocks(release).find(({ id }) => id === "release-pages");
+		const release = readFileSync(join(workflowDir, "cd-site.yml"), "utf8");
+		const job = jobBlocks(release).find(({ id }) => id === "publish");
 		assert.ok(job, "missing Pages publication job");
 		const step = job.block.match(/\n {8}timeout-minutes: (\d+)\n/u);
 		assert.ok(step, "missing Pages promotion step timeout");
@@ -438,10 +452,8 @@ describe("GitHub Actions job timeouts", () => {
 			Number(jobTimeoutLine(job.block)) >= Number(step[1]) + 5,
 			"Pages setup must not consume the promotion budget",
 		);
-		assert.doesNotThrow(() =>
-			assertJobTimeout("release-hobo.yml", job.id, "30"),
-		);
-		assert.throws(() => assertJobTimeout("release-hobo.yml", job.id, "31"));
+		assert.doesNotThrow(() => assertJobTimeout("cd-site.yml", job.id, "45"));
+		assert.throws(() => assertJobTimeout("cd-site.yml", job.id, "46"));
 	});
 
 	it("keeps the Pages release proof lane bounded to its documented budget", () => {

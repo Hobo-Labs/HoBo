@@ -1274,6 +1274,15 @@ html:has(.trail-page:not(.is-staged)) {
 	top: 4.6rem;
 }
 
+@media (max-width: 1100px) {
+	.is-staged[data-mode="desk"] .tst-route {
+		left: auto;
+		right: 1rem;
+		width: min(840px, calc(100% - 13rem));
+		transform: none;
+	}
+}
+
 @media (max-width: 700px) {
 	.tst-route li span {
 		display: none;

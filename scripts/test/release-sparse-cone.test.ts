@@ -419,6 +419,10 @@ describe("release workflow sparse-checkout sync", () => {
 		join(root, ".github/workflows/release-hobo.yml"),
 		"utf8",
 	);
+	const pagesWorkflow = readFileSync(
+		join(root, ".github/workflows/cd-site.yml"),
+		"utf8",
+	);
 	const tsWorkflow = readFileSync(
 		join(root, ".github/workflows/release-ts-autocode.yml"),
 		"utf8",
@@ -434,18 +438,15 @@ describe("release workflow sparse-checkout sync", () => {
 		);
 	});
 
-	it("release-hobo pages job sparse-paths matches canonical cone", () => {
+	it("cd-site candidate sparse-paths matches canonical cone", () => {
 		const inWorkflow = parseWorkflowEnvMultiline(
-			hoboWorkflow,
+			pagesWorkflow,
 			"RELEASE_PAGES_SPARSE_PATHS",
 		);
 		expect(sortedPaths(inWorkflow)).toEqual(
 			sortedPaths(hoboReleasePagesSparseCones()),
 		);
-		const inJob = parseJobHoboCheckoutSparsePaths(
-			hoboWorkflow,
-			"release-pages",
-		);
+		const inJob = parseJobHoboCheckoutSparsePaths(pagesWorkflow, "candidate");
 		expect(sortedPaths(inJob)).toEqual(sortedPaths(inWorkflow));
 	});
 
@@ -509,17 +510,13 @@ describe("release workflow sparse-checkout sync", () => {
 		expect(
 			coneCoversPath(split.directoryCones, "examples/browser-runtime/wit"),
 		).toBe(true);
-		const hoboWorkflow = readFileSync(
-			join(root, ".github/workflows/release-hobo.yml"),
-			"utf8",
-		);
 		const materializeEnv = parseWorkflowEnvMultiline(
-			hoboWorkflow,
+			pagesWorkflow,
 			"RELEASE_PAGES_MATERIALIZE_PATHS",
 		);
 		expect(materializeEnv).toEqual([...materialize]);
-		const releasePages = hoboWorkflow.slice(
-			hoboWorkflow.indexOf("\n  release-pages:"),
+		const releasePages = pagesWorkflow.slice(
+			pagesWorkflow.indexOf("\n  candidate:"),
 		);
 		expect(releasePages).toMatch(
 			/materialize-paths: \$\{\{ env\.RELEASE_PAGES_MATERIALIZE_PATHS \}\}/,

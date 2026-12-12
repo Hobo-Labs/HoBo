@@ -84,6 +84,20 @@ runs:
         RUNNER_ENVIRONMENT: ${{ runner.environment }}
         MISE_GITHUB_TOKEN: ${{ github.token }}
       run: bash "${GITHUB_ACTION_PATH}/hosted-toolchain.sh"
+    - name: Pinned sjq for a GitHub-hosted machine
+      if: runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        set -euo pipefail
+        dest="${RUNNER_TEMP}/sjq-bin"
+        mkdir -p "$dest"
+        pins="${GITHUB_WORKSPACE}/.github/action-pins.env"
+        if [[ ! -f "$pins" ]]; then
+          pins="${GITHUB_ACTION_PATH}/../install-sjq/pins.env"
+        fi
+        PINS_FILE="$pins" INSTALL_DEST="$dest" \
+          bash "${GITHUB_ACTION_PATH}/../install-sjq/install-pinned-sjq.sh"
+        echo "$dest" >> "$GITHUB_PATH"
     - name: Stop when the merge group left the queue
       if: github.event_name == 'merge_group'
       shell: bash

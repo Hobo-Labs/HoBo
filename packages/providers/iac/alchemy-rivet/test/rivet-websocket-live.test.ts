@@ -86,6 +86,7 @@ await writeFiles(result.files, { baseDir: ${JSON.stringify(componentDirectory)} 
 					cwd: directory,
 					env: {
 						PATH: process.env.PATH,
+						HOBO_TEST_TSX_LOADER: loader,
 						NODE_ENV: "test",
 						TOKIO_WORKER_THREADS: "2",
 						NODE_OPTIONS: "--v8-pool-size=1",
