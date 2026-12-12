@@ -1485,6 +1485,10 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 					}),
 					composite: {
 						proofRef: "test:host",
+						mutableResourceTypes: [
+							"Cloudflare.KV.Namespace",
+							"Cloudflare.Worker",
+						],
 						environmentDigest: `sha256:${"b".repeat(64)}`,
 						sourceRequirements: nextSources,
 						verifyEnvironment: () => true,
