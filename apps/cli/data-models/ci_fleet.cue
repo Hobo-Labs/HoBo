@@ -12,7 +12,7 @@ package hobo
 
 #CiFleetStatus: {
 	provider: "hostinger"
-	hosts: [...#CiFleetHost]
+	hosts:    [...#CiFleetHost]
 }
 
 #CiFleetPowerAction: {
@@ -42,8 +42,8 @@ package hobo
 	namespace:     #KubernetesName
 	cachesMounted: bool
 	patchState:    "current" | "planned" | "applied"
-	patch: [...#CiFleetCachePatchOperation]
-	prewarm?: #CiFleetCachePrewarm
+	patch:         [...#CiFleetCachePatchOperation]
+	prewarm?:      #CiFleetCachePrewarm
 }
 
 #CiFleetCaches: {

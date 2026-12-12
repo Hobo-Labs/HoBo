@@ -47,8 +47,8 @@ package hobo
 #PlacementScope: "region" | "yard"
 
 #PlacementPropertySelector: {
-	key: string & !=""
-	op:  #PlacementSelectorOp
+	key:    string & !=""
+	op:     #PlacementSelectorOp
 	values: [...string]
 	// "exists" is a presence test and takes no operands; every other op reads
 	// at least one.
@@ -72,10 +72,10 @@ package hobo
 }
 
 #PlacementCriteria: {
-	selectors: [...#PlacementPropertySelector]
+	selectors:  [...#PlacementPropertySelector]
 	affinities: [...#PlacementAffinityRule]
-	spread?: #PlacementSpread
-	pickN?:  #PlacementPickN
+	spread?:    #PlacementSpread
+	pickN?:     #PlacementPickN
 }
 
 #ResourceIntent: {
@@ -83,11 +83,11 @@ package hobo
 	name: string & !=""
 	// Capability class; may be namespaced ("hobo:database") when the manifest
 	// port did not map to a known class.
-	port: string & !=""
-	require: [...string & !=""]
-	prefer: [...string & !=""]
+	port:        string & !=""
+	require:     [...string & !=""]
+	prefer:      [...string & !=""]
 	negotiation: #Negotiation
-	deps: [...string & !=""]
+	deps:        [...string & !=""]
 	// Absent or a real region. Never present-and-empty: see note 1.
 	region?:    string & !=""
 	objective:  string & !=""

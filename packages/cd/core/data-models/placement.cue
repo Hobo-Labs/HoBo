@@ -28,11 +28,11 @@ import (
 #TaintEffect: "TAINT_EFFECT_UNSPECIFIED" | "TAINT_EFFECT_NO_PLACE" | "TAINT_EFFECT_NO_RUN"
 
 #SelectorRecord: {
-	labels?: {[#Key]: #Short}
-	envTypes?: [...#Id]
+	labels?:        {[#Key]: #Short}
+	envTypes?:      [...#Id]
 	jurisdictions?: [...#Id]
-	campIds?: [...#Id]
-	bindles?: []
+	campIds?:       [...#Id]
+	bindles?:       []
 }
 
 #ReasonRecord: {
@@ -59,8 +59,8 @@ import (
 }
 
 #ScoreSnapshotRecord: {
-	score: #ScoreName
-	byCamp: {[#Id]: number}
+	score:      #ScoreName
+	byCamp:     {[#Id]: number}
 	validUntil: #Timestamp
 	reportedBy: #Principal
 	reportedAt: #Timestamp
@@ -82,17 +82,17 @@ import (
 }
 
 #PlacementRecord: {
-	schemaVersion: "hobo.cd.placement/v1"
-	name:          #Slug & !~"^score-"
-	campSets: [...#Slug] & list.MinItems(1) & list.UniqueItems()
-	predicate?: #SelectorRecord
+	schemaVersion:   "hobo.cd.placement/v1"
+	name:            #Slug & !~"^score-"
+	campSets:        [...#Slug] & list.MinItems(1) & list.UniqueItems()
+	predicate?:      #SelectorRecord
 	requiredClaims?: [...=~"^(label:)?[A-Za-z0-9]([A-Za-z0-9._/-]{0,126}[A-Za-z0-9])?(=.{0,256})?$"]
 	// 0 (omitted) selects every eligible Camp; at most max_fanout_camps.
-	count?: int & >=0 & <=1000
-	spread?: [...#SpreadConstraintRecord]
-	scores?: [...#ScoreWeightRecord]
-	tolerations?: [...#TolerationRecord]
-	groups?: [...#PlacementGroupRecord]
+	count?:                   int & >=0 & <=1000
+	spread?:                  [...#SpreadConstraintRecord]
+	scores?:                  [...#ScoreWeightRecord]
+	tolerations?:             [...#TolerationRecord]
+	groups?:                  [...#PlacementGroupRecord]
 	defaultGroupSize?:        int & >=0
 	defaultGroupSizePercent?: #Percent
 	// One of the two sizes, never both.
@@ -111,7 +111,7 @@ import (
 	selected?: bool
 	// Every exclusion has a code.
 	exclusionCodes?: [...#ExclusionCode]
-	score?: number
+	score?:          number
 	if selected != _|_ {
 		if selected {
 			exclusionCodes?: []
@@ -120,21 +120,21 @@ import (
 }
 
 #PlacementGroupDecisionRecord: {
-	name:   #Slug
-	index?: int & >=0
-	campIds: [...#Id] & list.MinItems(1)
+	name:       #Slug
+	index?:     int & >=0
+	campIds:    [...#Id] & list.MinItems(1)
 	mandatory?: bool
 }
 
 #PlacementDecisionRecord: {
-	decisionId:      =~"^pd-[0-9a-f]{32}$"
-	placement:       #Slug
-	pipeline?:       string
-	node?:           string
-	inventoryDigest: #Digest
+	decisionId:            =~"^pd-[0-9a-f]{32}$"
+	placement:             #Slug
+	pipeline?:             string
+	node?:                 string
+	inventoryDigest:       #Digest
 	scoreSnapshotDigests?: [...#Digest] & list.UniqueItems()
-	groups: [...#PlacementGroupDecisionRecord] & list.MinItems(1)
-	candidates: [...#PlacementCandidateRecord] & list.MinItems(1)
-	reasons?: [...#ReasonRecord]
-	decidedAt: #Timestamp
+	groups:                [...#PlacementGroupDecisionRecord] & list.MinItems(1)
+	candidates:            [...#PlacementCandidateRecord] & list.MinItems(1)
+	reasons?:              [...#ReasonRecord]
+	decidedAt:             #Timestamp
 }

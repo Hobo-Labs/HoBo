@@ -41,8 +41,8 @@ package secret_store_claim
 #SecretStoreSelection: {
 	capability:   "secrets.config-service/v1"
 	selectedKind: #Kind
-	skipped?: [...{kind: #Kind, reason: string & !=""}]
-	decidedAt: string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T"
+	skipped?:     [...{kind: #Kind, reason: string & !=""}]
+	decidedAt:    string & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T"
 }
 
 #SecretStoreClaim: #SecretStoreOffer

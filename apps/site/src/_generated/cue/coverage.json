@@ -1,0 +1,18 @@
+{
+  "supported": 2,
+  "total": 2,
+  "definitions": [
+    {
+      "name": "BrowserStationRequest",
+      "file": "browser_station.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "BrowserStationResponse",
+      "file": "browser_station.cue",
+      "line": 11,
+      "supported": true
+    }
+  ]
+}

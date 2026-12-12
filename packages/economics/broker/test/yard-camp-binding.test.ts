@@ -7,10 +7,10 @@ import {
 } from "../src/local-host.js";
 import {
 	buildDeploymentRequestFromParts,
-	parseBindleDeploymentRequest,
 	prepareYardHostingWork,
 	resolveBindleDeployment,
 } from "../src/yard-placement/deploy.js";
+import { parseBindleDeploymentRequest } from "../src/yard-placement/request-boundary.js";
 import {
 	type BindleDeploymentRequest,
 	type CampPlacementRequest,

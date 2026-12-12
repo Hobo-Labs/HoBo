@@ -16,12 +16,12 @@ package data_models
 }
 
 #RunnerProviderProfile: {
-	id:           string & =~"^[a-z][a-z0-9_]*$"
-	display_name: string & !=""
-	kind:         #ProviderKind
+	id:             string & =~"^[a-z][a-z0-9_]*$"
+	display_name:   string & !=""
+	kind:           #ProviderKind
 	runs_on_labels: [...string & !=""] & [_, ...]
-	cost:     #ProviderCostFacts
-	docs_url: string
+	cost:           #ProviderCostFacts
+	docs_url:       string
 }
 
 #UsageSnapshot: {
@@ -41,14 +41,14 @@ package data_models
 
 #RungGuard: {
 	variable: string & !=""
-	values: [...string]
-	exists: bool
+	values:   [...string]
+	exists:   bool
 }
 
 #TrackRung: {
-	value:       string & !=""
-	provider_id: string & !=""
-	requires: [...#RungGuard]
+	value:         string & !=""
+	provider_id:   string & !=""
+	requires:      [...#RungGuard]
 	sticky_reason: string
 	last_resort:   bool
 }
@@ -56,7 +56,7 @@ package data_models
 #RunnerTrack: {
 	resource: string & =~"^[a-z][a-z0-9._-]*$"
 	variable: string & =~"^[A-Z][A-Z0-9_]*$"
-	rungs: [...#TrackRung] & [_, ...]
+	rungs:    [...#TrackRung] & [_, ...]
 }
 
 #HardBlockSignal: {
@@ -77,7 +77,7 @@ package data_models
 }
 
 #CreditLedgerView: {
-	seq: string & !=""
+	seq:     string & !=""
 	entries: [...#CreditEntry]
 }
 
@@ -104,5 +104,5 @@ package data_models
 
 #RebalancePlan: {
 	ledger_seq: string & !=""
-	decisions: [...#DispatchDecision]
+	decisions:  [...#DispatchDecision]
 }

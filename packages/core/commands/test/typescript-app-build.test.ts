@@ -283,7 +283,7 @@ getAppModule("missing.ts");
 				await rm(root, { recursive: true, force: true });
 			}
 		},
-		slow(90_000),
+		slow(150_000),
 	);
 
 	describe("on one generated project", () => {

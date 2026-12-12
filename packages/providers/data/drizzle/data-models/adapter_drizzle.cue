@@ -30,10 +30,10 @@ package adapter_drizzle
 }
 
 #DrizzleSchemaIngestionRecord: {
-	contract: "hobo.schema-ir/v1"
-	dialect:  "postgres"
+	contract:    "hobo.schema-ir/v1"
+	dialect:     "postgres"
 	table_names: [...#TableName]
-	impedance: [...#DrizzleImpedanceFindingRecord]
+	impedance:   [...#DrizzleImpedanceFindingRecord]
 }
 
 #DrizzleDiffEngineRecord: {

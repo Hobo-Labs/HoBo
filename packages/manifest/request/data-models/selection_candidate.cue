@@ -80,10 +80,10 @@ import "list"
 	provider_id:    string & !=""
 
 	// Ordered, and never two claims for the same profile.
-	implements_profiles: [...#ProfileImplementationRecord]
+	implements_profiles:  [...#ProfileImplementationRecord]
 	_uniqueProfileClaims: true & list.UniqueItems([for claim in implements_profiles {claim.profile_id}])
 
-	runtime_models: [...#BindleRuntime]
+	runtime_models:          [...#BindleRuntime]
 	_canonicalRuntimeModels: true & list.IsSorted(runtime_models, list.Ascending) & list.UniqueItems(runtime_models)
 
 	structured_capabilities: [string]: #StructuredCapabilityValue
@@ -91,7 +91,7 @@ import "list"
 	produces_binding_profiles: [...string & !=""]
 	_canonicalBindingProfiles: true & list.IsSorted(produces_binding_profiles, list.Ascending) & list.UniqueItems(produces_binding_profiles)
 
-	migration_profiles: [...string & !=""]
+	migration_profiles:          [...string & !=""]
 	_canonicalMigrationProfiles: true & list.IsSorted(migration_profiles, list.Ascending) & list.UniqueItems(migration_profiles)
 
 	provider_class: #ProviderClass

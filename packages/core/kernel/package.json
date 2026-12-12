@@ -16,6 +16,10 @@
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"
 		},
+		"./cue": {
+			"types": "./dist/cue.d.ts",
+			"default": "./dist/cue.js"
+		},
 		"./envelope": {
 			"types": "./dist/envelope.d.ts",
 			"default": "./dist/envelope.js"

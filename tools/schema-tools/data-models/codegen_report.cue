@@ -14,8 +14,8 @@ package data_models
 }
 
 #CodegenReport: {
-	status: #CodegenStatus
-	drift: [...#DriftEntry]
+	status:        #CodegenStatus
+	drift:         [...#DriftEntry]
 	cueViolations: [...#CueViolation]
-	durationMs: int & >=0
+	durationMs:    int & >=0
 }

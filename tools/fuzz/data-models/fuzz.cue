@@ -9,8 +9,8 @@ package fuzz
 }
 
 #FuzzTrace: {
-	schema: "hobo.fuzz.trace/v1"
-	seed:   string
+	schema:   "hobo.fuzz.trace/v1"
+	seed:     string
 	commands: [...string]
 	verdicts: [...#InvariantVerdict]
 }

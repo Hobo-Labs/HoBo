@@ -43,24 +43,24 @@ package stations
 	provenance:   "default" | "discovered" | "declared"
 	required:     bool
 	remediation?: string
-	metadata: {[string]: string}
+	metadata:     {[string]: string}
 }
 
 #MatchedStationCapabilityRecord: {
 	capability: #StationCapabilityRecord
 	status:     "present" | "missing"
-	evidence: [...string]
-	detail?: string
+	evidence:   [...string]
+	detail?:    string
 }
 
 #StationCapabilityManifestRecord: {
-	schema:     "hobo.station-capability-manifest/v1"
-	station_id: string & !=""
-	ok:         bool
-	capabilities: [...#MatchedStationCapabilityRecord]
+	schema:           "hobo.station-capability-manifest/v1"
+	station_id:       string & !=""
+	ok:               bool
+	capabilities:     [...#MatchedStationCapabilityRecord]
 	missing_required: [...string]
-	remediation: [...string]
-	generated_at: string & !=""
+	remediation:      [...string]
+	generated_at:     string & !=""
 }
 
 #StationCreatedEventData: {

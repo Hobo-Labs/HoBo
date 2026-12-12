@@ -40,8 +40,8 @@ import "strings"
 	progressDeadlineMs?:    #UInt64
 	maxFailures?:           int & >=0
 	maxFailuresPercent?:    #Percent
-	mandatoryGroups?: [...#Slug]
-	rollbackOnHalt?: bool
+	mandatoryGroups?:       [...#Slug]
+	rollbackOnHalt?:        bool
 	if maxConcurrency != _|_ if maxConcurrency > 0 {
 		maxConcurrencyPercent?: 0
 	}
@@ -66,13 +66,13 @@ import "strings"
 	decisionId:  #Id
 	state:       #FanoutState & !="FANOUT_STATE_UNSPECIFIED"
 	groupIndex?: int & >=0
-	pending?: [...#Id]
-	inFlight?: [...#Id]
-	succeeded?: [...#Id]
-	failed?: [...#Id]
-	deferred?: [...#Id]
-	reasons?: [...#ReasonRecord]
-	updatedAt: #Timestamp
+	pending?:    [...#Id]
+	inFlight?:   [...#Id]
+	succeeded?:  [...#Id]
+	failed?:     [...#Id]
+	deferred?:   [...#Id]
+	reasons?:    [...#ReasonRecord]
+	updatedAt:   #Timestamp
 }
 
 // ── Event bodies on cd-fanout-<id> ─────────────────────────────────────────
@@ -88,12 +88,12 @@ import "strings"
 		node:       #Id
 		...
 	}
-	fanout:    #FanoutRecord
-	departure: #DepartureAction
-	windows: [...#Id]
+	fanout:         #FanoutRecord
+	departure:      #DepartureAction
+	windows:        [...#Id]
 	idempotencyKey: #Id
-	departing: [...#Id]
-	atMs: int & >=0
+	departing:      [...#Id]
+	atMs:           int & >=0
 	// The decision is for this node.
 	decision: pipeline: pipeline
 	decision: node:     node
@@ -107,9 +107,9 @@ import "strings"
 	outcome:     #SlotOutcome
 	promotionId: string
 	catchUp:     bool
-	reasons: [...#ReasonRecord]
-	atMs:    int & >=0
-	status?: #FanoutStatusRecord
+	reasons:     [...#ReasonRecord]
+	atMs:        int & >=0
+	status?:     #FanoutStatusRecord
 	if outcome != "supersede-requested" {
 		campId: #Id
 	}
@@ -119,20 +119,20 @@ import "strings"
 }
 
 #FanoutHaltedBody: {
-	reason: #ReasonRecord
-	atMs:   int & >=0
+	reason:  #ReasonRecord
+	atMs:    int & >=0
 	status?: #FanoutStatusRecord & {state: "FANOUT_STATE_HALTED"}
 }
 
 #FanoutResumedBody: {
 	baseline: int & >=0
 	atMs:     int & >=0
-	status?: #FanoutStatusRecord & {state: "FANOUT_STATE_RUNNING"}
+	status?:  #FanoutStatusRecord & {state: "FANOUT_STATE_RUNNING"}
 }
 
 // fanout.Completed (COMPLETED or SUPERSEDED) and fanout.RolledBack.
 #FanoutStatusBody: {
-	atMs: int & >=0
+	atMs:    int & >=0
 	campIds: [...#Id]
 	reasons: [...#ReasonRecord]
 	status?: #FanoutStatusRecord & {state: "FANOUT_STATE_COMPLETED" | "FANOUT_STATE_SUPERSEDED" | "FANOUT_STATE_ROLLED_BACK"}
@@ -144,9 +144,9 @@ import "strings"
 	action:      #DepartureAction & !="DEPARTURE_ACTION_UNSPECIFIED"
 	promotionId: string
 	// Resources left in place: none for DELETE.
-	kept: [...#Id]
+	kept:    [...#Id]
 	reasons: [...#ReasonRecord]
-	atMs: int & >=0
+	atMs:    int & >=0
 	if action == "DEPARTURE_ACTION_DELETE" {
 		kept: []
 	}

@@ -24,8 +24,8 @@ package adapter_opensesame
 	// Absolute prefixes of named segments: no empty segment, no "." or ".."
 	// (the rule OpenSesame's spec/conformance/surrogate-scope.json holds both
 	// of its enforcers to, narrowed to characters that survive paths="a,b").
-	paths: [...(=~"^/[A-Za-z0-9._~%/-]+$" & !~"//" & !~"/\\.{1,2}(/|$)")] & [_, ...]
-	methods: [..."GET" | "POST" | "PUT" | "PATCH" | "DELETE"] & [_, ...]
+	paths:      [...(=~"^/[A-Za-z0-9._~%/-]+$" & !~"//" & !~"/\\.{1,2}(/|$)")] & [_, ...]
+	methods:    [..."GET" | "POST" | "PUT" | "PATCH" | "DELETE"] & [_, ...]
 	projection: "legacy-token"
 }
 

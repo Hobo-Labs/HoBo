@@ -63,11 +63,11 @@ import (
 	schemaVersion:   "hobo.freight-manifest/v1"
 	bindle:          #Bindle
 	declarationHash: #Digest
-	artifacts?: [...#ArtifactRef] & list.MaxItems(256)
-	source?: #SourceRef
-	provenance?: [...#ProvenanceRef]
-	labels?: {[=~"^[a-z0-9]([a-z0-9._/-]{0,62}[a-z0-9])?$"]: #Text}
-	subject?: #FreightSubject
+	artifacts?:      [...#ArtifactRef] & list.MaxItems(256)
+	source?:         #SourceRef
+	provenance?:     [...#ProvenanceRef]
+	labels?:         {[=~"^[a-z0-9]([a-z0-9._/-]{0,62}[a-z0-9])?$"]: #Text}
+	subject?:        #FreightSubject
 	// A Rail version carries no artifacts (D24).
 	if subject != _|_ if subject == "FREIGHT_SUBJECT_RAIL" {
 		artifacts?: []
@@ -126,8 +126,8 @@ import (
 	bindle?:           #Bindle
 	keepPerCamp?:      int & >=0
 	keepUnpromotedMs?: =~"^[0-9]+$"
-	legalHoldLabels?: [...string & !=""]
-	blobGraceMs?: =~"^[0-9]+$"
+	legalHoldLabels?:  [...string & !=""]
+	blobGraceMs?:      =~"^[0-9]+$"
 }
 
 #TrustedPublisherRecord: {
@@ -136,5 +136,5 @@ import (
 	audience: string & !=""
 	// At least one exact-match claim: an issuer alone would trust every repository on it.
 	requiredClaims: {[string & !=""]: string & !=""} & struct.MinFields(1)
-	bindles: [...#Bindle] & list.MinItems(1)
+	bindles:        [...#Bindle] & list.MinItems(1)
 }

@@ -7,7 +7,6 @@ export {
 	buildDeploymentRequestFromParts,
 	type LocalHostingAuthorizationContext,
 	MAX_YARD_QUOTE_PLANS,
-	parseBindleDeploymentRequest,
 	prepareYardHostingWork,
 	prepareYardHostingWorkCandidates,
 	resolveBindleDeployment,
@@ -69,6 +68,7 @@ export {
 	type YardInventoryEvent,
 } from "./inventory.js";
 export { layoutSubsetCompatible, matchYard } from "./matching.js";
+export { parseBindleDeploymentRequest } from "./request-boundary.js";
 export { parseRequestedYardLayout } from "./residency.js";
 export {
 	buildExecutionUnits,

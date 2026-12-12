@@ -126,8 +126,8 @@ unrepresentable past the builder seam.
 Nameless Bindles compile as `app`. Provider pins fail with the exported stable error code and
 remediation text because provider selection belongs on a Yard.
 
-`pnpm --filter @hobo/bindles run test:schema` vets manifest fixtures with `HOBO_CUE_BIN`
-or the mise-pinned `cue` on `PATH` (`mise install`).
+`pnpm --filter @hobo/bindles run test:schema` vets manifest fixtures with `HOBO_CUE_BIN`,
+the root `.tools/cue/v0.18.0/` cache populated by `pnpm run test:schema`, or `cue` on `PATH`.
 
 ## Event architecture
 

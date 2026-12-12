@@ -55,17 +55,17 @@ package management
 }
 
 #DeploymentViewProjectionView: {
-	available: bool
-	source:    "yard-eventstore" | "none"
-	yards: [...string]
+	available:         bool
+	source:            "yard-eventstore" | "none"
+	yards:             [...string]
 	count:             uint
 	seq:               uint
 	json_deployments?: string
 }
 
 #CredentialAuditProjectionView: {
-	available: bool
-	sources: [...("connections-store" | "yard-eventstore")]
+	available:  bool
+	sources:    [...("connections-store" | "yard-eventstore")]
 	count:      uint
 	seq:        uint
 	json_rows?: string
@@ -73,16 +73,16 @@ package management
 
 #DoctorView: {
 	bootstrap_active: bool
-	hazards: [...string]
-	hint?: string
+	hazards:          [...string]
+	hint?:            string
 }
 
 #YardProjectionSnapshot: {
-	occupancy: #StationOccupancyView
-	rails: [...#RailView]
+	occupancy:   #StationOccupancyView
+	rails:       [...#RailView]
 	connections: [...#ConnectionPublicView]
-	metering: #MeteringView
-	activity: [...#ConnectorActivityView]
-	doctor: #DoctorView
-	seq:    uint
+	metering:    #MeteringView
+	activity:    [...#ConnectorActivityView]
+	doctor:      #DoctorView
+	seq:         uint
 }

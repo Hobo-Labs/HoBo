@@ -37,9 +37,7 @@ function input(mode: "exact" | "compatible", campId?: string) {
 describe("exact Camp selection", () => {
 	it("refuses an exact selection without a Camp ID during parsing", () => {
 		const request = input("exact");
-		expect(() => parseBindleDeploymentRequest(request)).toThrow(
-			/exact.*campId/i,
-		);
+		expect(() => parseBindleDeploymentRequest(request)).toThrow(/camp_id/);
 	});
 
 	it("does not quote a default Camp for an exact selection without an ID", () => {
@@ -53,7 +51,7 @@ describe("exact Camp selection", () => {
 				yardId,
 				providerId: LOCAL_HOST_PROVIDER_ID,
 			}),
-		).toThrow(/exact.*campId/i);
+		).toThrow(/camp_id/);
 	});
 
 	it("does not authorize a default Camp for an exact selection without an ID", async () => {
@@ -96,9 +94,7 @@ describe("exact Camp selection", () => {
 					...base,
 					camp: { ...base.camp, layout: { ...base.camp.layout, id } },
 				};
-				expect(() => parseBindleDeploymentRequest(request)).toThrow(
-					/exact.*campId/i,
-				);
+				expect(() => parseBindleDeploymentRequest(request)).toThrow(/camp_id/);
 			}),
 			{ seed: 614_585, numRuns: 100 },
 		);

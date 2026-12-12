@@ -13,7 +13,7 @@ package wrpc_link
 #InterfacePin: {
 	interface_id: #InterfaceId
 	stability:    #Stability
-	versions: [...#Semver]
+	versions:     [...#Semver]
 }
 
 #NegotiatedWire: {

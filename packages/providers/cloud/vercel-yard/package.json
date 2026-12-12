@@ -32,7 +32,8 @@
 		"@hobo/yards": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"effect": "4.1.4",
-		"alchemy": "2.0.0-beta.87"
+		"alchemy": "2.0.0-beta.87",
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^24.13.2",

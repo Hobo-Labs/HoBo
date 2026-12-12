@@ -45,7 +45,7 @@ package cloud
 	validUntilMs:      #HostingMoney & >observedAtMs
 	liabilityEndsAtMs: #HostingMoney
 	entitlementId?:    string
-	components?: [...#HostingChargeComponent]
+	components?:       [...#HostingChargeComponent]
 }
 #HostingChargeComponent: {
 	id:                #HostingFinancialName
@@ -73,19 +73,19 @@ package cloud
 	unit:              #HostingFinancialName
 	remainingQuantity: number & >=0
 	validUntilMs:      #HostingMoney
-	definitionIds: [...string]
-	costClasses?: [...#HostingFinancialName]
-	periodId: #HostingFinancialName
+	definitionIds:     [...string]
+	costClasses?:      [...#HostingFinancialName]
+	periodId:          #HostingFinancialName
 }
 #HostingPlanningInput: {
 	budget:              #HostingBudgetSnapshot
 	nowMs:               #HostingMoney
 	horizonEndMs:        #HostingMoney & >nowMs & <=budget.periodEndMs
 	maxObservationAgeMs: #HostingMoney
-	quotes: [...#HostingPriceQuote]
-	usages: [...#HostingUsageBound]
-	entitlements: [...#HostingEntitlement]
-	providerBudgets: [...#HostingBudgetSnapshot & {providerAccountId: #HostingFinancialName}]
+	quotes:              [...#HostingPriceQuote]
+	usages:              [...#HostingUsageBound]
+	entitlements:        [...#HostingEntitlement]
+	providerBudgets:     [...#HostingBudgetSnapshot & {providerAccountId: #HostingFinancialName}]
 
 	budgetPolicy?: {...}
 }
@@ -98,8 +98,8 @@ package cloud
 	expectedMicros:              #HostingMoney
 	reservedMicros:              #HostingMoney & >=expectedMicros
 	reservedEntitlementQuantity: number & >=0
-	providerCharges: [...#HostingProviderCharge]
-	entitlementClaims: [...#HostingEntitlementClaim]
+	providerCharges:             [...#HostingProviderCharge]
+	entitlementClaims:           [...#HostingEntitlementClaim]
 }
 #HostingPlanCommitment: {
 	budgetId:       #HostingFinancialName
@@ -112,7 +112,7 @@ package cloud
 	expectedMicros: #HostingMoney
 	reservedMicros: #HostingMoney & >=expectedMicros
 	validUntilMs:   #HostingMoney
-	allocations: [...#HostingResourceCommitment]
+	allocations:    [...#HostingResourceCommitment]
 	commitmentHash: =~"^sha256:[a-f0-9]{64}$"
 	evidence:       #HostingPlanningInput
 }

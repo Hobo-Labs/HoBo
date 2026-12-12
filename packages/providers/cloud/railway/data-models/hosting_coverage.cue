@@ -22,16 +22,16 @@ import "list"
 }
 
 #HostingCoverage: {
-	contract:   "hobo.provider-hosting-coverage/v1"
-	providerId: "railway"
+	contract:           "hobo.provider-hosting-coverage/v1"
+	providerId:         "railway"
 	resolvedProductIds: [...#CoverageProductId] & list.UniqueItems()
-	unresolved: [...#UnresolvedHostingProduct]
-	traffic: #TrafficCoverage
+	unresolved:         [...#UnresolvedHostingProduct]
+	traffic:            #TrafficCoverage
 }
 
 #TrafficCoverage: {
-	kind: string & =~"\\S"
+	kind:      string & =~"\\S"
 	offerings: [#TrafficOfferingId, ...#TrafficOfferingId] & list.UniqueItems()
 	fallbacks: [...#TrafficOfferingId]
-	absent: [...#AbsentTrafficOffering] & list.MinItems(17-len(offerings)) & list.MaxItems(17-len(offerings))
+	absent:    [...#AbsentTrafficOffering] & list.MinItems(17-len(offerings)) & list.MaxItems(17-len(offerings))
 }

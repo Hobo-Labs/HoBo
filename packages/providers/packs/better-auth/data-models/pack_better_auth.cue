@@ -6,9 +6,9 @@ import "strings"
 #AdapterId:            "better-auth"
 #PortId:               =~"^hobo:[a-z0-9-]+(/[a-z0-9-]+)*$"
 #ClaimsMappingVersion: =~"^better-auth-claims/v[1-9][0-9]*$"
-#SigningSecretRef:     strings.MaxRunes(2048) & (
-			=~"^(aws-sm|azure-kv|gcp-sm|hobo-token)://[A-Za-z0-9._~-]+/[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$" |
-			=~"^(vault|op|infisical|hobo-secret)://[A-Za-z0-9._~-]+/[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*(#[A-Za-z0-9._-]+)?$") & !~"://\\.\\.?/" & !~"/\\.\\.?(/|#|$)"
+#SigningSecretRef: strings.MaxRunes(2048) & (
+	=~"^(aws-sm|azure-kv|gcp-sm|hobo-token)://[A-Za-z0-9._~-]+/[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*$" |
+		=~"^(vault|op|infisical|hobo-secret)://[A-Za-z0-9._~-]+/[A-Za-z0-9._~-]+(/[A-Za-z0-9._~-]+)*(#[A-Za-z0-9._-]+)?$") & !~"://\\.\\.?/" & !~"/\\.\\.?(/|#|$)"
 #BindleName:       =~"^[a-z][a-z0-9_-]{0,63}$"
 #BasePath:         =~"^(/[a-z0-9][a-z0-9._~-]*)+$"
 #DataProfileId:    =~"^data\\.(relational|postgres|mysql|sqlite)/v1$"
@@ -27,8 +27,8 @@ import "strings"
 	secret_ref:                 #SigningSecretRef
 	database_profile:           #DataProfileId
 	email_and_password_enabled: bool
-	social_providers: [...#SocialProviderId]
-	organizations_enabled: bool
+	social_providers:           [...#SocialProviderId]
+	organizations_enabled:      bool
 }
 
 #BetterAuthBundlePlanRecord: {

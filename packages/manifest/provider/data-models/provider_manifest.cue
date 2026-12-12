@@ -13,7 +13,7 @@ package data_models
 #NonNegativeDecimal: string & =~"^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
 #PositiveDecimal:    string & =~"^([1-9][0-9]*(\\.[0-9]+)?|0\\.[0-9]*[1-9][0-9]*)$"
 #ExtensionName:      string & =~"^x-[a-z0-9][a-z0-9-]*$"
-#StringMap: {[string]: string}
+#StringMap:          {[string]: string}
 
 #ProviderIdentity: {
 	id:           #Slug
@@ -73,9 +73,9 @@ package data_models
 }
 
 #AuthFlow: {
-	id:           #Slug
-	description?: string
-	scopes?: [...#AuthScope]
+	id:              #Slug
+	description?:    string
+	scopes?:         [...#AuthScope]
 	oauth2?:         #OAuth2Flow
 	authMd?:         #AuthMdFlow
 	oidcFederation?: #OidcFederationFlow
@@ -115,10 +115,10 @@ package data_models
 }
 
 #AuthSection: {
-	issuer: #HttpsUrl
-	flows: [...#AuthFlow] & [_, ...]
+	issuer:              #HttpsUrl
+	flows:               [...#AuthFlow] & [_, ...]
 	resourceIndicators?: [...string & !=""]
-	tokenLifetimeSec?: int & >0 & <=86400
+	tokenLifetimeSec?:   int & >0 & <=86400
 }
 
 // ---------------------------------------------------------------- capabilities
@@ -128,12 +128,12 @@ package data_models
 	port:            string & =~"^[A-Za-z][A-Za-z0-9-]*$"
 	resourceClass?:  string
 	providerService: string & !=""
-	features?: [...string & !=""]
-	regions?: [...string & !=""]
-	stability?: "stable" | "preview" | "experimental"
-	version?:   string
-	profiles?: [...string & =~"^[a-zA-Z]+(\\.[a-z0-9-]+)+/v[0-9]+$"]
-	products?: [...#Slug]
+	features?:       [...string & !=""]
+	regions?:        [...string & !=""]
+	stability?:      "stable" | "preview" | "experimental"
+	version?:        string
+	profiles?:       [...string & =~"^[a-zA-Z]+(\\.[a-z0-9-]+)+/v[0-9]+$"]
+	products?:       [...#Slug]
 }
 
 #CapabilitySection: {
@@ -242,17 +242,17 @@ package data_models
 #BillingPlan: {
 	id:           #Slug
 	displayName?: string
-	charges: [...#Charge] & [_, ...]
-	included?: [...#IncludedUsage]
+	charges:      [...#Charge] & [_, ...]
+	included?:    [...#IncludedUsage]
 }
 
 #BillingProduct: {
 	id:           #Slug
 	displayName?: string
 	kind:         #Slug
-	billables?: [...#Slug]
-	plans: [...#BillingPlan] & [_, ...]
-	attributes?: #StringMap
+	billables?:   [...#Slug]
+	plans:        [...#BillingPlan] & [_, ...]
+	attributes?:  #StringMap
 }
 
 #BillingSection: {
@@ -261,34 +261,34 @@ package data_models
 	effectiveFrom:   #UtcTimestamp
 	effectiveUntil?: #UtcTimestamp
 	source:          #SourceRef
-	billables: [...#BillableDefinition]
-	products: [...#BillingProduct] & [_, ...]
+	billables:       [...#BillableDefinition]
+	products:        [...#BillingProduct] & [_, ...]
 }
 
 // ---------------------------------------------------------------- api
 
 #ApiSpec: {
-	id:       #Slug
-	format:   "openapi" | "asyncapi" | "graphql" | "grpc" | #ExtensionName
-	url?:     #HttpsUrl
-	path?:    string & !="" & !~"^/" & !~"(^|/)\\.\\.(/|$)"
-	baseUrl?: #HttpsUrl
-	auth?: [...#Slug]
+	id:           #Slug
+	format:       "openapi" | "asyncapi" | "graphql" | "grpc" | #ExtensionName
+	url?:         #HttpsUrl
+	path?:        string & !="" & !~"^/" & !~"(^|/)\\.\\.(/|$)"
+	baseUrl?:     #HttpsUrl
+	auth?:        [...#Slug]
 	description?: string
 	_hasLocation: true & ((url != _|_) | (path != _|_))
 	if url != _|_ {path?: _|_}
 }
 
 #McpServer: {
-	id:         #Slug
-	url:        #HttpsUrl
-	transport?: "streamable-http" | "sse"
-	auth?: [...#Slug]
+	id:           #Slug
+	url:          #HttpsUrl
+	transport?:   "streamable-http" | "sse"
+	auth?:        [...#Slug]
 	description?: string
 }
 
 #ApiSection: {
-	specs?: [...#ApiSpec]
+	specs?:      [...#ApiSpec]
 	mcpServers?: [...#McpServer]
 }
 

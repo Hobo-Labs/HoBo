@@ -27,16 +27,16 @@
 		mocked:      uint
 		"camp-only": uint
 	}
-	asserted_against: [...#FidelityAssertionRecord]
+	asserted_against:         [...#FidelityAssertionRecord]
 	prod_readiness_claimable: false
 }
 
 #DeployedGraphRecord: {
-	contract: "hobo.test-harness/v1"
-	stage:    =~"^[a-z][a-z0-9-]*$"
-	lane:     #LaneKind
-	handles: [...#ResourceHandleRecord]
-	fidelity: #FidelityReportRecord
+	contract:       "hobo.test-harness/v1"
+	stage:          =~"^[a-z][a-z0-9-]*$"
+	lane:           #LaneKind
+	handles:        [...#ResourceHandleRecord]
+	fidelity:       #FidelityReportRecord
 	teardown_order: [...#Alias]
 	// Teardown covers exactly the deployed handles.
 	_teardownIsTotal: true & (len(teardown_order) == len(handles))

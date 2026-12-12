@@ -33,11 +33,11 @@ import (
 // One Camp's lowering: either a rung (with the rungs skipped above it) or a
 // refusal — never both, and a progressive strategy never has neither.
 #RolloutLoweringRecord: {
-	campId:      #Id
-	strategy:    #RolloutStrategy
-	offeringId?: #TrafficRung
+	campId:        #Id
+	strategy:      #RolloutStrategy
+	offeringId?:   #TrafficRung
 	fallbackFrom?: [...#TrafficRung]
-	refusal?: #ReasonRecord
+	refusal?:      #ReasonRecord
 
 	_hasRung:    offeringId != _|_
 	_hasRefusal: refusal != _|_
@@ -55,12 +55,12 @@ import (
 #StagePercent: int & >0 & <=100
 
 #RolloutPlanRecord: {
-	rolloutId:   #RolloutId
-	promotionId: #Id
-	strategy:    #RolloutStrategy
+	rolloutId:     #RolloutId
+	promotionId:   #Id
+	strategy:      #RolloutStrategy
 	stagePercents: list.MinItems(1) & [...#StagePercent]
 	targetCampIds: list.MinItems(1) & list.UniqueItems() & [...#Id]
-	lowerings: [...#RolloutLoweringRecord]
+	lowerings:     [...#RolloutLoweringRecord]
 	verification?: {...}
 	experimentId?: #Id
 
@@ -88,12 +88,12 @@ import (
 
 // rollout.Lowered
 #RolloutLowered: {
-	plan:      #RolloutPlanRecord
-	freightId: #Id
-	windows: [...string]
+	plan:        #RolloutPlanRecord
+	freightId:   #Id
+	windows:     [...string]
 	obligations: [...#ObligationRef]
-	refused: bool
-	at:      #Timestamp
+	refused:     bool
+	at:          #Timestamp
 	// A refused plan names at least one lowering refusal; an accepted one none.
 	_refusals: [for l in plan.lowerings if l.refusal != _|_ {l}]
 	if refused {
@@ -130,8 +130,8 @@ import (
 	phase:      #ShiftPhase
 	planId:     string & !=""
 	realized:   "full" | "partial" | "none" | "unknown"
-	notes: [...string]
-	at: #Timestamp
+	notes:      [...string]
+	at:         #Timestamp
 }
 
 #RolloutVerificationPhase: "idle" | "stage"
@@ -147,7 +147,7 @@ import (
 
 #RolloutHeld: {
 	reason: #ReasonRecord & {code: "window-closed" | "rollout-rollback-window-closed" | "rollout-experiment-running" | "rollout-approval-pending"}
-	at: #Timestamp
+	at:     #Timestamp
 }
 
 #RolloutRollbackDeltaOpened: {
@@ -164,9 +164,9 @@ import (
 }
 
 #RolloutFinished: {
-	status: "promoted" | "rolled-back" | "failed"
+	status:  "promoted" | "rolled-back" | "failed"
 	reasons: [...#ReasonRecord]
-	at: #Timestamp
+	at:      #Timestamp
 	// Anything but a promotion says why.
 	if status != "promoted" {
 		reasons: list.MinItems(1)

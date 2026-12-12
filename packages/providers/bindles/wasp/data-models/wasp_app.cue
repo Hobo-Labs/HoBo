@@ -48,7 +48,7 @@ import "list"
 #WaspEnvExampleFile: {
 	relative_path: ".env.server.example" | ".env.client.example"
 	scope:         "server" | "client"
-	keys: [...#WaspEnvKey] & list.UniqueItems()
+	keys:          [...#WaspEnvKey] & list.UniqueItems()
 
 	if relative_path == ".env.server.example" {
 		scope: "server"
@@ -92,7 +92,7 @@ import "list"
 		"WASP_WEB_CLIENT_URL",
 		"WASP_SERVER_URL",
 	]
-	server: #WaspEnvExampleFile & {relative_path: ".env.server.example"}
-	client: #WaspEnvExampleFile & {relative_path: ".env.client.example"}
+	server:         #WaspEnvExampleFile & {relative_path: ".env.server.example"}
+	client:         #WaspEnvExampleFile & {relative_path: ".env.client.example"}
 	suggested_deps: [...#WaspBindleDependencySuggestion]
 }

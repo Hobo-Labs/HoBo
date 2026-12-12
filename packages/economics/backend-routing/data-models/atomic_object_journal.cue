@@ -38,9 +38,9 @@ import "list"
 	anchorDigest:     #AtomicJournalDigest
 	member:           #AtomicObjectJournalMember
 	initializationId: #AtomicJournalName
-	entries: [...#AtomicObjectJournalAssignment] & list.MaxItems(10001)
-	documents: [...#AtomicObjectJournalDocument]
-	seal?: #AtomicObjectJournalSeal
+	entries:          [...#AtomicObjectJournalAssignment] & list.MaxItems(10001)
+	documents:        [...#AtomicObjectJournalDocument]
+	seal?:            #AtomicObjectJournalSeal
 }
 
 #AtomicObjectJournal: #AtomicObjectJournalState

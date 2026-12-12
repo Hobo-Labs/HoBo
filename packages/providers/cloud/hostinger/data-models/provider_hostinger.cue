@@ -8,7 +8,7 @@ package hobo
 	port:            string & !=""
 	resourceClass:   =~"^hostinger:"
 	providerService: string & !=""
-	features: [...string] & !=[]
+	features:        [...string] & !=[]
 }
 
 #CapabilityManifestIndex: {
@@ -39,7 +39,7 @@ package hobo
 	name:     string & !=""
 	type:     =~"^hostinger:"
 	provider: "hostinger"
-	outputs: [...string] & !=[]
+	outputs:  [...string] & !=[]
 }
 
 #RealizedIacProgram: {
@@ -48,7 +48,7 @@ package hobo
 	provider:     "pulumi"
 	deploymentId: string & !=""
 	stack:        =~"^hostinger/"
-	resources: [...#RealizedIacResource] & !=[]
+	resources:    [...#RealizedIacResource] & !=[]
 }
 
 #YardBindingRow: {
@@ -58,8 +58,8 @@ package hobo
 }
 
 #ResolvedResource: {
-	productId:  =~"^hostinger\\."
-	action:     "create" | "update" | "adopt" | "noop" | "replace"
-	physicalId: string & !=""
+	productId:   =~"^hostinger\\."
+	action:      "create" | "update" | "adopt" | "noop" | "replace"
+	physicalId:  string & !=""
 	diagnostics: [...string]
 }

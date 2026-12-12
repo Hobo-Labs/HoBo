@@ -1,0 +1,84 @@
+{
+  "supported": 13,
+  "total": 13,
+  "definitions": [
+    {
+      "name": "D1JournalName",
+      "file": "d1_immutable_journal.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "D1JournalDigest",
+      "file": "d1_immutable_journal.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "D1JournalMember",
+      "file": "d1_immutable_journal.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "D1JournalAssignment",
+      "file": "d1_immutable_journal.cue",
+      "line": 16,
+      "supported": true
+    },
+    {
+      "name": "D1JournalSeal",
+      "file": "d1_immutable_journal.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
+      "name": "D1JournalLog",
+      "file": "d1_immutable_journal.cue",
+      "line": 33,
+      "supported": true
+    },
+    {
+      "name": "D1ImmutableJournal",
+      "file": "d1_immutable_journal.cue",
+      "line": 43,
+      "supported": true
+    },
+    {
+      "name": "EquivalenceMapping",
+      "file": "provider_cloudflare.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "CapabilityManifestIndex",
+      "file": "provider_cloudflare.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "HelloBindleResource",
+      "file": "provider_cloudflare.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "HelloBindlePlan",
+      "file": "provider_cloudflare.cue",
+      "line": 26,
+      "supported": true
+    },
+    {
+      "name": "PublishedManifest",
+      "file": "provider_cloudflare.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "EquivalenceClass",
+      "file": "provider_cloudflare.cue",
+      "line": 48,
+      "supported": true
+    }
+  ]
+}

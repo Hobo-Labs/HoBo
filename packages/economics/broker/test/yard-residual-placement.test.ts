@@ -124,7 +124,7 @@ describe("Yard residual placement evidence", () => {
 			const cue =
 				process.env.HOBO_CUE_BIN ||
 				fileURLToPath(
-					new URL("../../../../.tools/cue/v0.14.0/cue", import.meta.url),
+					new URL("../../../../.tools/cue/v0.18.0/cue", import.meta.url),
 				);
 			const checked = spawnSync(
 				cue,

@@ -36,7 +36,7 @@ import (
 	port:             #WebernetesPortKind
 	resource_class:   #WebernetesResourceClass
 	provider_service: string & !=""
-	features: [...#WebernetesFeature] & list.MinItems(1)
+	features:         [...#WebernetesFeature] & list.MinItems(1)
 
 	// The local yard hosts a pod, a KV, and a queue. Pinning the rows keeps a
 	// future edit from mapping `kv` onto a pod and making Matching promise a
@@ -63,12 +63,12 @@ import (
 }
 
 #WebernetesPortRequest: {
-	port: #WebernetesPortKind
+	port:     #WebernetesPortKind
 	features: [...#WebernetesFeature]
 }
 
 #WebernetesCapabilityMatch: {
-	kind: #WebernetesMatchKind
+	kind:    #WebernetesMatchKind
 	missing: [...#WebernetesFeature]
 
 	if kind == "partial" {
@@ -94,10 +94,10 @@ import (
 }
 
 #WebernetesResourcePlan: {
-	name: #WebernetesDnsLabel
-	port: #WebernetesPortKind
+	name:    #WebernetesDnsLabel
+	port:    #WebernetesPortKind
 	require: [...#WebernetesFeature]
-	prefer: [...#WebernetesFeature]
+	prefer:  [...#WebernetesFeature]
 }
 
 #WebernetesDriverResource: {
@@ -109,7 +109,7 @@ import (
 #WebernetesDriverProgram: {
 	api_version: "hobo.driver-program/v1"
 	driver:      "webernetes-deploy"
-	resources: [...#WebernetesDriverResource] & list.MinItems(1) & list.MaxItems(1)
+	resources:   [...#WebernetesDriverResource] & list.MinItems(1) & list.MaxItems(1)
 }
 
 #WebernetesCapabilityEntry: {
@@ -140,9 +140,9 @@ import (
 }
 
 #WebernetesProviderDescriptor: {
-	id: "@hobo/cloud-webernetes"
+	id:      "@hobo/cloud-webernetes"
 	regions: ["global"]
-	ports: [...#WebernetesPortKind] & list.MinItems(1) & list.UniqueItems()
+	ports:   [...#WebernetesPortKind] & list.MinItems(1) & list.UniqueItems()
 }
 
 #WebernetesTypedOptionBlock: {

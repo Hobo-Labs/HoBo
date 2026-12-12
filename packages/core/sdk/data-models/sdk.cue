@@ -35,11 +35,11 @@ package sdk
 }
 
 #RunbookDeclaration: {
-	schema: "hobo.sdk/v1.runbook"
-	name:   string & !=""
-	on:     #RunbookTrigger
+	schema:   "hobo.sdk/v1.runbook"
+	name:     string & !=""
+	on:       #RunbookTrigger
 	diagnose: [...string & !=""] & [_, ...]
-	fix: [...#RunbookFixStep] & [_, ...]
+	fix:      [...#RunbookFixStep] & [_, ...]
 }
 
 #GenerateProviderRequest: {
@@ -68,7 +68,7 @@ package sdk
 	schema:       "hobo.sdk/v1.plugin"
 	package_name: string & !=""
 	entry:        string & =~"^\\./.+"
-	extensions: [...#PluginExtensionEntry] & [_, ...]
+	extensions:   [...#PluginExtensionEntry] & [_, ...]
 }
 
 #OperatorExecutionFact: {
@@ -80,15 +80,15 @@ package sdk
 }
 
 #RunbookDiagnosis: {
-	conditions: [...string & !=""]
+	conditions:    [...string & !=""]
 	evidence_json: string
 }
 
 #RunbookExecutionResult: {
-	execution_id: string & !=""
-	status:       "completed" | "blocked" | "unmatched"
+	execution_id:      string & !=""
+	status:            "completed" | "blocked" | "unmatched"
 	completed_actions: [...string & !=""]
-	reason: string & !=""
+	reason:            string & !=""
 }
 
 #WaiverExecutionState: {
@@ -107,8 +107,8 @@ package sdk
 
 #LocalRunnerJob: {
 	job_id: string & !=""
-	argv: [string & !="", ...string]
-	cwd: string & !=""
+	argv:   [string & !="", ...string]
+	cwd:    string & !=""
 	env?: [string]: string
 	timeout_ms?:       int & >0
 	max_output_bytes?: int & >0

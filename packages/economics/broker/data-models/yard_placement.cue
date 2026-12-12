@@ -1,10 +1,14 @@
 package broker
 
-import "list"
+import (
+	"list"
+	"strings"
+)
 
 #PlacementNonblank: string & !~"^[\\x{0009}-\\x{000D}\\x{0020}\\x{00A0}\\x{1680}\\x{2000}-\\x{200A}\\x{2028}\\x{2029}\\x{202F}\\x{205F}\\x{3000}\\x{FEFF}]*$"
 #CampNonblank:      #PlacementNonblank
 #YardIdNonblank:    #PlacementNonblank
+#U64:               string & =~"^(0|[1-9][0-9]{0,19})$"
 
 #PlacementLabelEntry: {
 	key:   string
@@ -12,28 +16,28 @@ import "list"
 }
 
 #CampPlacementLayout: {
-	id?:       string
-	env?:      string
-	env_type?: #CampNonblank & !~"/"
-	require?: [...#CampNonblank]
-	prefer?: [...#CampNonblank]
+	id?:                   string
+	env?:                  string
+	env_type?:             #CampNonblank & !~"/"
+	require?:              [...#CampNonblank]
+	prefer?:               [...#CampNonblank]
 	runtime_requirements?: [...#CampNonblank]
-	canonical_labels?: [...#PlacementLabelEntry]
+	canonical_labels?:     [...#PlacementLabelEntry]
 }
 
 #YardShape: {
-	provider_id?: string
-	runtime_id?:  string
-	regions: [...string]
-	require: [...string]
-	prefer: [...string]
-	residency?: [...string]
-	isolation?: [...string]
-	network?: [...string]
-	component_hosts?: [...string]
-	camps?: [...#CampPlacementLayout]
+	provider_id?:      "" | #PlacementNonblank
+	runtime_id?:       "" | #PlacementNonblank
+	regions:           [...#PlacementNonblank]
+	require:           [...#PlacementNonblank]
+	prefer:            [...#PlacementNonblank]
+	residency?:        [...#PlacementNonblank]
+	isolation?:        [...#PlacementNonblank]
+	network?:          [...#PlacementNonblank]
+	component_hosts?:  [...#PlacementNonblank]
+	camps?:            [...#CampPlacementLayout]
 	canonical_labels?: [...#PlacementLabelEntry]
-	properties_json?: string
+	properties_json?:  string
 }
 
 #YardPlacementRequest: {
@@ -50,23 +54,23 @@ import "list"
 }
 
 #BindleRequirements: {
-	require?: [...string]
-	prefer?: [...string]
-	runtimes?: [...string]
+	require?:          [...#PlacementNonblank]
+	prefer?:           [...#PlacementNonblank]
+	runtimes?:         [...#PlacementNonblank]
 	canonical_labels?: [...#PlacementLabelEntry]
 }
 
 #YardResourceRequest: {
-	resource_id: string & !=""
-	port:        string & !=""
-	features?: [...string & !=""]
-	region?: string & !=""
+	resource_id: #PlacementNonblank
+	port:        #PlacementNonblank
+	features?:   [...#PlacementNonblank]
+	region?:     #PlacementNonblank
 }
 
 #CampPlacementInput: {
 	selection_mode: "exact" | "compatible" | "compatible-or-generate"
 	camp_id?:       #CampNonblank
-	layout:         #CampPlacementLayout
+	layout!:        #CampPlacementLayout
 	if selection_mode == "exact" {
 		camp_id!: #CampNonblank
 	}
@@ -79,15 +83,15 @@ import "list"
 	provider_id:      string & !=""
 	runtime_id:       string & !=""
 	status:           string & !=""
-	registration_seq: uint
+	registration_seq: #U64
 }
 
 #YardInventorySnapshot: {
 	schema_version: string & !=""
 	broker_id:      string & !=""
-	seq:            uint
+	seq:            #U64
 	content_hash:   string & !=""
-	yards: [...#YardInstanceRegistration]
+	yards:          [...#YardInstanceRegistration]
 }
 
 #YardRuntimeRegistration: {
@@ -102,18 +106,18 @@ import "list"
 }
 
 #BindleDeploymentRequest: {
-	schema_version:      string & !=""
-	request_id:          string & !=""
-	bindle_name:         string & !=""
-	manifest_hash:       string & !=""
-	yard:                #YardPlacementRequest
-	objective:           string & !=""
-	spend_estimate_usd:  number & >=0
-	owner_tenant_id:     string & !=""
-	bindle_requirements: #BindleRequirements
-	resources?: [...#YardResourceRequest]
-	camp?:          #CampPlacementInput
-	request_digest: string & =~"^sha256:[0-9a-f]{64}$"
+	schema_version!:      "hobo.bindle-deployment-request/v1"
+	request_id:           string & !=""
+	bindle_name:          string & !=""
+	manifest_hash:        string & !=""
+	yard:                 #YardPlacementRequest
+	objective:            #PlacementNonblank & strings.MaxRunes(128)
+	spend_estimate_usd:   number & >=0
+	owner_tenant_id:      string & !=""
+	bindle_requirements!: #BindleRequirements
+	resources?:           [...#YardResourceRequest]
+	camp?:                #CampPlacementInput
+	request_digest:       string & =~"^sha256:[0-9a-f]{64}$"
 	yard: requested_shape: properties_json!: string
 }
 
@@ -124,11 +128,11 @@ import "list"
 	period_id:       string & !=""
 	policy_revision: string & !=""
 }
-#YardAccountExposure: {provider_account_id: string & !="", liability_micros: *0 | #YardMicros}
+#YardAccountExposure:  {provider_account_id: string & !="", liability_micros: *0 | #YardMicros}
 #YardEntitlementClaim: {bucket_id: string & !="", unit: string & !="", units: *0 | #YardMicros, kind: "allowance" | "credit" | "commitment"}
 #YardAccountRowsMatch: {
-	left: [...#YardAccountExposure]
-	right: [...#YardAccountExposure]
+	left:    [...#YardAccountExposure]
+	right:   [...#YardAccountExposure]
 	_limit:  true & (len(left) <= 256 && len(right) <= 256)
 	_length: true & (len(left) == len(right))
 	for i, row in left {
@@ -139,8 +143,8 @@ import "list"
 	if j > i {"unique/\(i)/\(j)": true & (leftRow.provider_account_id != rightRow.provider_account_id)}
 }
 #YardClaimRowsMatch: {
-	left: [...#YardEntitlementClaim]
-	right: [...#YardEntitlementClaim]
+	left:    [...#YardEntitlementClaim]
+	right:   [...#YardEntitlementClaim]
 	_limit:  true & (len(left) <= 256 && len(right) <= 256)
 	_length: true & (len(left) == len(right))
 	for i, row in left {
@@ -160,14 +164,14 @@ import "list"
 	liability_bound_micros: #YardMicros & >=total_micros
 	observed_at:            string & !=""
 	valid_until:            string & !=""
-	components: [{name: string & !="", cost_micros: *0 | #YardMicros}, ...{name: string & !="", cost_micros: *0 | #YardMicros}]
-	_components_limit: true & (len(components) <= 256)
-	total_micros: list.Sum([for component in components {component.cost_micros}])
-	request_digest: string & !=""
-	work_digest:    string & =~"^sha256:[0-9a-f]{64}$"
-	provider_accounts: *[] | [...#YardAccountExposure]
-	entitlement_claims: *[] | [...#YardEntitlementClaim]
-	financial_plan_hash: *"" | string
+	components:             [{name: string & !="", cost_micros: *0 | #YardMicros}, ...{name: string & !="", cost_micros: *0 | #YardMicros}]
+	_components_limit:      true & (len(components) <= 256)
+	total_micros:           list.Sum([for component in components {component.cost_micros}])
+	request_digest:         string & !=""
+	work_digest:            string & =~"^sha256:[0-9a-f]{64}$"
+	provider_accounts:      *[] | [...#YardAccountExposure]
+	entitlement_claims:     *[] | [...#YardEntitlementClaim]
+	financial_plan_hash:    *"" | string
 	if len(provider_accounts) > 0 {
 		liability_bound_micros: list.Sum([for account in provider_accounts {account.liability_micros}])
 	}
@@ -194,11 +198,11 @@ import "list"
 	ledger_seq:                   int & >=0 & <=4294967295
 	usage_evidence_ref?:          string
 	source_stopped_evidence_ref?: string
-	provider_accounts: *[] | [...#YardAccountExposure]
-	entitlement_claims: *[] | [...#YardEntitlementClaim]
-	execution_digest?:   string
-	financial_plan_hash: *"" | string
-	unbounded_exposure?: false
+	provider_accounts:            *[] | [...#YardAccountExposure]
+	entitlement_claims:           *[] | [...#YardEntitlementClaim]
+	execution_digest?:            string
+	financial_plan_hash:          *"" | string
+	unbounded_exposure?:          false
 }
 #LocalHostingProof: {
 	schema_version:         "hobo.local-hosting-proof/v1"
@@ -209,7 +213,8 @@ import "list"
 	evidence_ref:           string & !=""
 	liability_bound_micros: *0 | 0
 }
-#YardPlacementReceipt: R={
+#YardPlacementReceipt: {
+	let R = self
 	schema_version:       string & !=""
 	request_id:           string & !=""
 	broker_id:            string & !=""
@@ -233,7 +238,7 @@ import "list"
 		budget_evaluation!:   "evaluated"
 		funding_source!:      "budget"
 		local_hosting_proof?: _|_
-		hosting_quote: #YardHostingQuote & {yard_id: R.selected_yard_id, provider_id: R.selected_provider_id}
+		hosting_quote:        #YardHostingQuote & {yard_id: R.selected_yard_id, provider_id: R.selected_provider_id}
 		hosting_policy_proof: #YardHostingPolicyProof & {
 			request_digest: R.hosting_quote.request_digest
 			quote_id:       R.hosting_quote.quote_id
@@ -246,8 +251,8 @@ import "list"
 			identity:            R.hosting_policy_proof.identity
 			reserved_micros:     R.hosting_quote.liability_bound_micros
 			financial_plan_hash: R.hosting_quote.financial_plan_hash
-			_accounts: #YardAccountRowsMatch & {left: R.hosting_quote.provider_accounts, right: R.budget_reservation.provider_accounts}
-			_claims: #YardClaimRowsMatch & {left: R.hosting_quote.entitlement_claims, right: R.budget_reservation.entitlement_claims}
+			_accounts:           #YardAccountRowsMatch & {left: R.hosting_quote.provider_accounts, right: R.budget_reservation.provider_accounts}
+			_claims:             #YardClaimRowsMatch & {left: R.hosting_quote.entitlement_claims, right: R.budget_reservation.entitlement_claims}
 		}
 	})
 }

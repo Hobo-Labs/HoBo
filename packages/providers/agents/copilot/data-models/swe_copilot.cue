@@ -1,8 +1,8 @@
 package hobo
 
 #CopilotLaunchRecord: {
-	command: "copilot"
-	args: ["--acp"]
+	command:       "copilot"
+	args:          ["--acp"]
 	cwd:           string & !=""
 	credentialEnv: "GH_TOKEN"
 }
@@ -24,15 +24,15 @@ package hobo
 	taskId:     string & !=""
 	sessionId:  string & !=""
 	stopReason: "end_turn" | "cancelled" | "refusal" | "max_tokens" | "max_turn_requests" | "unknown"
-	edits: [...string]
-	refusals: [...string]
-	completed: bool
+	edits:      [...string]
+	refusals:   [...string]
+	completed:  bool
 }
 
 #SandboxAccessReportRecord: {
-	schema:        "hobo.sandbox-access-report/v1"
-	workspaceRoot: string & !=""
-	grantedActions: [...string]
+	schema:           "hobo.sandbox-access-report/v1"
+	workspaceRoot:    string & !=""
+	grantedActions:   [...string]
 	outOfScopeAccess: [...string]
-	clean: bool
+	clean:            bool
 }

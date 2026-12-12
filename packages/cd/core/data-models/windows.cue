@@ -17,11 +17,11 @@ import "strings"
 #UInt64:    =~"^[0-9]+$"
 
 #SelectorRecord: {
-	labels?: {[string & !=""]: string}
-	envTypes?: [...string & !=""]
+	labels?:        {[string & !=""]: string}
+	envTypes?:      [...string & !=""]
 	jurisdictions?: [...string & !=""]
-	campIds?: [...string & !=""]
-	bindles?: [...string & !=""]
+	campIds?:       [...string & !=""]
+	bindles?:       [...string & !=""]
 }
 
 // One RRULE part of the accepted subset; COUNT/UNTIL exclusivity, value
@@ -58,8 +58,8 @@ import "strings"
 #ChangeWindow: #ChangeWindowRecord
 
 #WindowOverrideRecord: {
-	window: #Slug
-	campIds: [string & !="", ...string & !=""]
+	window:      #Slug
+	campIds:     [string & !="", ...string & !=""]
 	reason:      #Text
 	decisionId?: string
 	grantedBy?:  string

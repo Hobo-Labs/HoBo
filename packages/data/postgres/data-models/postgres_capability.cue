@@ -42,22 +42,22 @@ package data_models
 	transactionRollback?:  bool
 
 	// Features. Ranked and gated, frequently absent.
-	serverVersion?:      string
-	serverVersionMajor?: int & >=1 & <=999
-	isolationLevels?: [...#PostgresIsolationLevel]
-	preparedStatements?: bool
-	jsonDocuments?:      bool
-	jsonb?:              bool
+	serverVersion?:              string
+	serverVersionMajor?:         int & >=1 & <=999
+	isolationLevels?:            [...#PostgresIsolationLevel]
+	preparedStatements?:         bool
+	jsonDocuments?:              bool
+	jsonb?:                      bool
 	migrationToolCompatibility?: [...#PostgresMigrationTool]
-	maxConnections?: int & >=1
-	pooling?:        bool
-	connectivityTransports?: [...#PostgresConnectivityTransport]
-	extensions?: [...(string & =~"^[a-z_][a-z0-9_-]{0,62}$")]
-	credentialRotation?: #PostgresCredentialRotationMode
-	logicalReplication?: bool
-	exportSupported?:    bool
-	importSupported?:    bool
-	maxStorageBytes?:    int & >=1
+	maxConnections?:             int & >=1
+	pooling?:                    bool
+	connectivityTransports?:     [...#PostgresConnectivityTransport]
+	extensions?:                 [...(string & =~"^[a-z_][a-z0-9_-]{0,62}$")]
+	credentialRotation?:         #PostgresCredentialRotationMode
+	logicalReplication?:         bool
+	exportSupported?:            bool
+	importSupported?:            bool
+	maxStorageBytes?:            int & >=1
 
 	// Cross-field invariants the prose version of this vocabulary implies.
 	//
@@ -92,8 +92,8 @@ package data_models
 #PostgresConformanceReport: {
 	suiteRef: "conformance.data.postgres/v1"
 	outcome:  #PostgresConformanceOutcome
-	results: [...#PostgresConformanceResult]
-	ranAtMs: int & >=0
+	results:  [...#PostgresConformanceResult]
+	ranAtMs:  int & >=0
 
 	// Fail closed. Any failure is a failing report; anything unproven leaves
 	// the report unknown. `pass` is only reachable when every applicable case

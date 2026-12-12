@@ -40,7 +40,7 @@ package bindings
 	product_id:      string & !=""
 	connectivity_id: string & !=""
 	realization:     #BindingRealization
-	applied_rows: [...#YardBindingRowKey]
+	applied_rows:    [...#YardBindingRowKey]
 	// A resolution that considered nothing is incoherent.
 	considered_count: uint & >0
 }

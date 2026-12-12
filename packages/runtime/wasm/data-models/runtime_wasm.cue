@@ -4,7 +4,7 @@ package runtime_wasm
 	isolate_boundary:  "wasmtime_process"
 	private_sandboxes: int & >=0
 	wasmtime_version?: string
-	wasm_paths?: [...string]
+	wasm_paths?:       [...string]
 }
 
 #WasmToolchainReady: {

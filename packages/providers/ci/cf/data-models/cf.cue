@@ -6,7 +6,7 @@ package readiness
 	executionAvailable:  true
 	targetSdk:           "@cloudflare/ci"
 	targetDocumentation: "https://github.com/cloudflare/ci"
-	pendingGates: [string & =~"\\S", ...string & =~"\\S"]
+	pendingGates:        [string & =~"\\S", ...string & =~"\\S"]
 }
 
 #CommandEnvelope: {
@@ -66,17 +66,17 @@ package readiness
 	status?: "" | "succeeded" | "failed" | "cancelled" | "timed_out" | "uncertain" | "complete" | "errored" | "terminated"
 }
 #LocalRunReceipt: {
-	workflowId:     string & =~"^[a-f0-9-]{36}$"
-	preparationId:  string & =~"^local-[A-Za-z0-9_-]+$"
-	sourceSha:      string & =~"^([a-f0-9]{40}|[a-f0-9]{64})$"
-	pipelineSha256: string & =~"^[a-f0-9]{64}$"
-	startedAt:      string & =~"\\S"
-	finishedAt?:    string
-	state:          #LocalRunState
-	resultJson?:    string
-	error?:         string
+	workflowId:       string & =~"^[a-f0-9-]{36}$"
+	preparationId:    string & =~"^local-[A-Za-z0-9_-]+$"
+	sourceSha:        string & =~"^([a-f0-9]{40}|[a-f0-9]{64})$"
+	pipelineSha256:   string & =~"^[a-f0-9]{64}$"
+	startedAt:        string & =~"\\S"
+	finishedAt?:      string
+	state:            #LocalRunState
+	resultJson?:      string
+	error?:           string
 	ownedContainers?: [...string]
-	dockerHost?: string & =~"^unix://"
-	dockerId?:   string & =~"\\S"
+	dockerHost?:      string & =~"^unix://"
+	dockerId?:        string & =~"\\S"
 }
 #Cf: #Readiness | #CommandEnvelope | #LocalPreparation | #LocalHealth | #LocalNativeStatus | #LocalRunState | #LocalRunEvent | #LocalRunReceipt

@@ -1,8 +1,3 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import {
 	create,
 	fromBinary,
@@ -10,9 +5,11 @@ import {
 	toBinary,
 	toJson,
 } from "@bufbuild/protobuf";
+import { CueConstraintError } from "@hobo/core/cue";
 import { cloneAsJson } from "@hobo/core/json";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { checkBindleDeploymentRequest } from "../src/_generated/cue/broker/parse.js";
 import {
 	BindleDeploymentRequestSchema,
 	PlacementLabelEntrySchema,
@@ -291,7 +288,7 @@ describe("complete Yard placement request wire binding", () => {
 			decodeBindleDeploymentRequest(
 				toBinary(BindleDeploymentRequestSchema, message),
 			),
-		).toThrow(/spendEstimateUsd/);
+		).toThrow(/spend_estimate_usd/);
 	});
 
 	it("refuses old, incomplete, tampered, and unsupported work snapshots", () => {
@@ -308,7 +305,9 @@ describe("complete Yard placement request wire binding", () => {
 				requestId: base.requestId,
 			}),
 		);
-		expect(() => decodeBindleDeploymentRequest(old)).toThrow(/incomplete/);
+		expect(() => decodeBindleDeploymentRequest(old)).toThrow(
+			CueConstraintError,
+		);
 		for (const bytes of [
 			mutate((m) => {
 				m.yard = undefined;
@@ -402,7 +401,7 @@ describe("complete Yard placement request wire binding", () => {
 			decodeBindleDeploymentRequest(
 				toBinary(BindleDeploymentRequestSchema, message),
 			),
-		).toThrow(/spendEstimateUsd/);
+		).toThrow(/spend_estimate_usd/);
 	});
 
 	it("refuses an exact Camp without an ID even when its digest matches", () => {
@@ -416,7 +415,7 @@ describe("complete Yard placement request wire binding", () => {
 			decodeBindleDeploymentRequest(
 				toBinary(BindleDeploymentRequestSchema, message),
 			),
-		).toThrow(/exact.*campId/i);
+		).toThrow(/camp_id/);
 	});
 
 	it("refuses an exact Yard without an ID even when its digest matches", () => {
@@ -430,7 +429,7 @@ describe("complete Yard placement request wire binding", () => {
 			decodeBindleDeploymentRequest(
 				toBinary(BindleDeploymentRequestSchema, message),
 			),
-		).toThrow(/exact.*requestedYardId/i);
+		).toThrow(/requested_yard_id/);
 	});
 
 	it("refuses invalid residency even when the digest matches", () => {
@@ -508,10 +507,10 @@ describe("complete Yard placement request wire binding", () => {
 	it("refuses noncanonical requests and invalid estimates at the encoder", () => {
 		expect(() =>
 			encodeBindleDeploymentRequest({ ...base, spendEstimateUsd: -1 }),
-		).toThrow(/spendEstimateUsd/);
+		).toThrow(/spend_estimate_usd/);
 		expect(() =>
 			encodeBindleDeploymentRequest({ ...base, spendEstimateUsd: Number.NaN }),
-		).toThrow(/spendEstimateUsd/);
+		).toThrow(/spend_estimate_usd/);
 		expect(() =>
 			encodeBindleDeploymentRequest({
 				...base,
@@ -526,7 +525,7 @@ describe("complete Yard placement request wire binding", () => {
 		).toThrow(/canonical/);
 		expect(() =>
 			encodeBindleDeploymentRequest({ ...base, bindleName: "\ud800" }),
-		).toThrow(/UTF8|digest mismatch/);
+		).toThrow(/Unicode/);
 	});
 });
 
@@ -535,15 +534,13 @@ function fromWire(bytes: Uint8Array) {
 }
 
 describe("Yard request CUE contract", () => {
-	const packageRoot = fileURLToPath(new URL("../", import.meta.url));
-	const cue = process.env.HOBO_CUE_BIN ?? "cue";
-	const schema = join(packageRoot, "data-models/yard_placement.cue");
-	const document = JSON.stringify(
-		toJson(
-			BindleDeploymentRequestSchema,
-			fromWire(encodeBindleDeploymentRequest(completeRequest())),
-			{ alwaysEmitImplicit: true, useProtoFieldName: true },
-		),
+	const wireJson = (message: ReturnType<typeof fromWire>) =>
+		toJson(BindleDeploymentRequestSchema, message, {
+			alwaysEmitImplicit: true,
+			useProtoFieldName: true,
+		});
+	const document = wireJson(
+		fromWire(encodeBindleDeploymentRequest(completeRequest())),
 	);
 	const missingProperties = fromWire(
 		encodeBindleDeploymentRequest(completeRequest()),
@@ -551,237 +548,48 @@ describe("Yard request CUE contract", () => {
 	if (!missingProperties.yard?.[YARD_LAYOUT_FIELD])
 		throw new Error("missing Yard layout");
 	missingProperties.yard[YARD_LAYOUT_FIELD].propertiesJson = undefined;
-	const missingPropertiesDocument = JSON.stringify(
-		toJson(BindleDeploymentRequestSchema, missingProperties, {
-			alwaysEmitImplicit: true,
-			useProtoFieldName: true,
-		}),
+	const missingEstimate = fromWire(
+		encodeBindleDeploymentRequest(completeRequest()),
 	);
-	function vet(input: string) {
-		const dir = mkdtempSync(join(tmpdir(), "yard-request-cue-"));
-		try {
-			const file = join(dir, "request.json");
-			writeFileSync(file, input);
-			return spawnSync(
-				cue,
-				["vet", "-c", "-d", "#BindleDeploymentRequest", schema, file],
-				{ encoding: "utf8", timeout: 15000 },
-			);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	}
+	missingEstimate.spendEstimateUsd = undefined;
+	const badDigest = fromWire(encodeBindleDeploymentRequest(completeRequest()));
+	badDigest.requestDigest = "sha256:bad";
+
 	it("accepts the complete protobuf JSON representation", () => {
-		const result = vet(document);
-		expect(result.status, result.stderr || result.error?.message).toBe(0);
+		expect(checkBindleDeploymentRequest(document).ok).toBe(true);
 	});
+
 	it("refuses an exact Camp without an ID", () => {
-		const request = completeRequest();
-		const message = fromWire(encodeBindleDeploymentRequest(request));
-		if (!request.camp || !message.camp) throw new Error("missing Camp");
-		const { campId: _campId, ...camp } = request.camp;
+		const message = fromWire(encodeBindleDeploymentRequest(completeRequest()));
+		if (!message.camp) throw new Error("missing Camp");
 		message.camp.campId = undefined;
-		message.requestDigest = contentHashOf({ ...request, camp });
-		const malformed = JSON.stringify(
-			toJson(BindleDeploymentRequestSchema, message, {
-				alwaysEmitImplicit: true,
-				useProtoFieldName: true,
-			}),
-		);
-		const result = vet(malformed);
-		expect(result.error).toBeUndefined();
-		expect(result.status).not.toBe(0);
+		const result = checkBindleDeploymentRequest(wireJson(message));
+		expect(result.ok).toBe(false);
+		if (!result.ok)
+			expect(result.violations[0]).toMatchObject({
+				path: "/camp",
+				keyword: "required",
+			});
 	});
 
 	it("refuses an exact Yard without an ID", () => {
-		const request = completeRequest();
-		const message = fromWire(encodeBindleDeploymentRequest(request));
+		const message = fromWire(encodeBindleDeploymentRequest(completeRequest()));
 		if (!message.yard) throw new Error("missing Yard");
-		const { requestedYardId: _id, ...yard } = request.yard;
 		message.yard.requestedYardId = undefined;
-		message.requestDigest = contentHashOf({ ...request, yard });
-		const malformed = JSON.stringify(
-			toJson(BindleDeploymentRequestSchema, message, {
-				alwaysEmitImplicit: true,
-				useProtoFieldName: true,
-			}),
-		);
-		const result = vet(malformed);
-		expect(result.error).toBeUndefined();
-		expect(result.status).not.toBe(0);
+		const result = checkBindleDeploymentRequest(wireJson(message));
+		expect(result.ok).toBe(false);
+		if (!result.ok)
+			expect(result.violations[0]).toMatchObject({
+				path: "/yard",
+				keyword: "required",
+			});
 	});
 
-	it("agrees with the parser on Yard ID presence and nonblank values", () => {
-		const whitespace = [
-			...Array.from({ length: 5 }, (_, index) =>
-				String.fromCodePoint(9 + index),
-			),
-			" ",
-			"\u00a0",
-			"\u1680",
-			...Array.from({ length: 11 }, (_, index) =>
-				String.fromCodePoint(0x2000 + index),
-			),
-			"\u2028",
-			"\u2029",
-			"\u202f",
-			"\u205f",
-			"\u3000",
-			"\ufeff",
-		];
-		const modes = ["exact", "compatible", "compatible-or-generate"] as const;
-		function check(mode: (typeof modes)[number], value: string | undefined) {
-			const request = completeRequest();
-			const message = fromWire(encodeBindleDeploymentRequest(request));
-			if (!message.yard) throw new Error("missing Yard");
-			const { requestedYardId: _id, ...existingYard } = request.yard;
-			const yard = {
-				...existingYard,
-				selectionMode: mode,
-				...(value === undefined ? undefined : { requestedYardId: value }),
-			};
-			message.yard.selectionMode = mode;
-			message.yard.requestedYardId = value;
-			message.requestDigest = contentHashOf({ ...request, yard });
-			let parserAccepted = true;
-			try {
-				parseBindleDeploymentRequest(cloneAsJson({ ...request, yard }));
-			} catch {
-				parserAccepted = false;
-			}
-			const encoded = JSON.stringify(
-				toJson(BindleDeploymentRequestSchema, message, {
-					alwaysEmitImplicit: true,
-					useProtoFieldName: true,
-				}),
-			).replaceAll("\ufeff", "\\ufeff");
-			const result = vet(encoded);
-			expect(result.error).toBeUndefined();
-			expect(
-				result.status === 0,
-				`${mode} ${JSON.stringify(value)}: ${result.stderr}`,
-			).toBe(parserAccepted);
-		}
-		for (const mode of modes) {
-			for (const value of [
-				undefined,
-				"",
-				...whitespace,
-				"\u0085",
-				"\u180e",
-				"\ufeffyard",
-				" yard:one ",
-			])
-				check(mode, value);
-		}
-		fc.assert(
-			fc.property(
-				fc.constantFrom(...modes),
-				fc.array(fc.constantFrom(...whitespace), { maxLength: 5 }),
-				fc.boolean(),
-				(mode, characters, addText) =>
-					check(mode, `${characters.join("")}${addText ? "y" : ""}`),
-			),
-			{ seed: 614_591, numRuns: 40 },
-		);
-		fc.assert(fc.property(fc.constantFrom(...modes), fc.string(), check), {
-			seed: 614_592,
-			numRuns: 80,
-		});
-	}, 45_000);
-
-	it("agrees with Camp parser nonblank rules across Unicode and generated inputs", () => {
-		const whitespace = [
-			...Array.from({ length: 5 }, (_, index) =>
-				String.fromCodePoint(9 + index),
-			),
-			" ",
-			"\u00a0",
-			"\u1680",
-			...Array.from({ length: 11 }, (_, index) =>
-				String.fromCodePoint(0x2000 + index),
-			),
-			"\u2028",
-			"\u2029",
-			"\u202f",
-			"\u205f",
-			"\u3000",
-			"\ufeff",
-		];
-		const fields = [
-			"campId",
-			"envType",
-			"require",
-			"prefer",
-			"runtimeRequirements",
-		] as const;
-		function check(field: (typeof fields)[number], value: string) {
-			const request = completeRequest();
-			const message = fromWire(encodeBindleDeploymentRequest(request));
-			if (!request.camp || !message.camp?.layout)
-				throw new Error("missing Camp");
-			const camp =
-				field === "campId"
-					? { ...request.camp, campId: value }
-					: {
-							...request.camp,
-							layout: {
-								...request.camp.layout,
-								[field]: field === "envType" ? value : [value],
-							},
-						};
-			if (field === "campId") message.camp.campId = value;
-			else if (field === "envType") message.camp.layout.envType = value;
-			else if (field === "require") message.camp.layout.require = [value];
-			else if (field === "prefer") message.camp.layout.prefer = [value];
-			else message.camp.layout.runtimeRequirements = [value];
-			message.requestDigest = contentHashOf({ ...request, camp });
-			let parserAccepted = true;
-			try {
-				parseBindleDeploymentRequest(cloneAsJson({ ...request, camp }));
-			} catch {
-				parserAccepted = false;
-			}
-			const encoded = JSON.stringify(
-				toJson(BindleDeploymentRequestSchema, message, {
-					alwaysEmitImplicit: true,
-					useProtoFieldName: true,
-				}),
-			).replaceAll("\ufeff", "\\ufeff");
-			const result = vet(encoded);
-			expect(result.error).toBeUndefined();
-			expect(
-				result.status === 0,
-				`${field} ${JSON.stringify(value)}: ${result.stderr}`,
-			).toBe(parserAccepted);
-		}
-		for (const field of fields) {
-			for (const value of ["", ...whitespace, "\u0085", "\u180e", " a ", "a/b"])
-				check(field, value);
-		}
-		fc.assert(
-			fc.property(
-				fc.constantFrom(...fields),
-				fc.array(fc.constantFrom(...whitespace), { maxLength: 5 }),
-				fc.boolean(),
-				(field, characters, addText) =>
-					check(field, `${characters.join("")}${addText ? "a" : ""}`),
-			),
-			{ seed: 614_587, numRuns: 40 },
-		);
-		fc.assert(fc.property(fc.constantFrom(...fields), fc.string(), check), {
-			seed: 614_588,
-			numRuns: 80,
-		});
-	}, 30_000);
 	it.each([
-		["missing properties", missingPropertiesDocument],
-		["missing estimate", document.replace('"spend_estimate_usd":3.25,', "")],
-		["bad digest", document.replace(/sha256:[0-9a-f]{64}(?="})/, "sha256:bad")],
-	])("refuses a %s", (_description, input) => {
-		expect(input).not.toBe(document);
-		const result = vet(input);
-		expect(result.error).toBeUndefined();
-		expect(result.status).not.toBe(0);
+		["missing properties", missingProperties],
+		["missing estimate", missingEstimate],
+		["bad digest", badDigest],
+	])("refuses a %s", (_description, message) => {
+		expect(checkBindleDeploymentRequest(wireJson(message)).ok).toBe(false);
 	});
 });

@@ -44,7 +44,13 @@ function vet(
 		),
 	);
 	execFileSync(
-		process.env.HOBO_CUE_BIN || "cue",
+		process.env.HOBO_CUE_BIN ||
+			fileURLToPath(
+				new URL(
+					`../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
+					import.meta.url,
+				),
+			),
 		[
 			"vet",
 			fileURLToPath(

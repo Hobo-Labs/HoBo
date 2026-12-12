@@ -66,9 +66,9 @@
 	continuity:                    #ClaimContinuityRecord
 	creator_authority_after_claim: "absent" | "reauthorization-required" | "rotatable" | "retained" | "unknown"
 	verification_ref:              string & !=""
-	post_claim_actions: [...#PostClaimActionRecord]
-	status:        "pending" | "in-progress" | "observed" | "verified" | "needs-rotation" | "completed" | "expired" | "failed"
-	evidence_ref?: string
+	post_claim_actions:            [...#PostClaimActionRecord]
+	status:                        "pending" | "in-progress" | "observed" | "verified" | "needs-rotation" | "completed" | "expired" | "failed"
+	evidence_ref?:                 string
 	// Completion requires evidence. A provider redirect is not ownership.
 	_completedHasEvidence: true & (status != "completed" | evidence_ref != _|_)
 }
@@ -89,15 +89,15 @@
 }
 
 #ClaimBundleRecord: {
-	schema_version: "hobo.claim-bundle/v1"
-	id:             string & !=""
-	deployment_ref: string & !=""
-	items: [...#ClaimItemRecord]
-	dependency_edges: [...#ClaimDependencyRecord]
+	schema_version:     "hobo.claim-bundle/v1"
+	id:                 string & !=""
+	deployment_ref:     string & !=""
+	items:              [...#ClaimItemRecord]
+	dependency_edges:   [...#ClaimDependencyRecord]
 	atomicity:          "single-resource" | "provider-bundled" | "best-effort-saga"
 	earliest_deadline?: #Instant
 	compensation:       #ClaimCompensationRecord
-	status:             "pending" | "in-progress" | "partially-claimed" | "claimed-needs-remediation" |
+	status: "pending" | "in-progress" | "partially-claimed" | "claimed-needs-remediation" |
 		"complete" | "expired" | "compensating" | "failed"
 	// One item is the only case that can be a single-resource claim.
 	_singleResourceIsSingle: true & (atomicity != "single-resource" | len(items) == 1)

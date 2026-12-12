@@ -17,10 +17,10 @@ import (
 	if objective == "pinned" {
 		pinned_provider_id: string & !=""
 	}
-	pinned_provider_id?: string
-	allowed_providers?: [...string & !=""]
-	denied_providers?: [...string & !=""]
-	allowed_regions?: [...string & !=""]
+	pinned_provider_id?:    string
+	allowed_providers?:     [...string & !=""]
+	denied_providers?:      [...string & !=""]
+	allowed_regions?:       [...string & !=""]
 	require_explicit_camps: bool | *false
 }
 
@@ -61,18 +61,18 @@ import (
 	id:           string & !=""
 	kind:         #ConnectorKind
 	display_name: string & !=""
-	settings: {[string]: string}
+	settings:     {[string]: string}
 	// A reference into the token broker / secret store, never a raw secret.
 	credential_ref?: string
 	enabled:         bool | *true
 }
 
 #BrokerPolicySet: {
-	schema_version: "hobo.broker/v1"
-	broker_id:      string & !=""
-	placement_policies: [...#PlacementPolicy]
-	billing:  #BillingPolicy
-	delivery: #DeliveryPolicy
+	schema_version:            "hobo.broker/v1"
+	broker_id:                 string & !=""
+	placement_policies:        [...#PlacementPolicy]
+	billing:                   #BillingPolicy
+	delivery:                  #DeliveryPolicy
 	required_connector_kinds?: [...#ConnectorKind]
 }
 
@@ -86,18 +86,18 @@ import (
 #ResourceRequirement: {
 	resource_id: string & !=""
 	port:        string & !=""
-	features?: [...string & !=""]
-	region?: string & !=""
+	features?:   [...string & !=""]
+	region?:     string & !=""
 }
 
 #BrokerRequest: {
-	schema_version: "hobo.broker/v1"
-	request_id:     string & !=""
-	scope:          #TopologyScope
-	requirements: [...#ResourceRequirement] & [_, ...]
+	schema_version:       "hobo.broker/v1"
+	request_id:           string & !=""
+	scope:                #TopologyScope
+	requirements:         [...#ResourceRequirement] & [_, ...]
 	_unique_resource_ids: true & list.UniqueItems([for requirement in requirements {requirement.resource_id}])
-	spend_estimate_usd: number & >=0
-	guest?:             #GuestResolutionInput
+	spend_estimate_usd:   number & >=0
+	guest?:               #GuestResolutionInput
 }
 
 #Digest:  string & =~"^sha256:[0-9a-f]{64}$"
@@ -135,15 +135,15 @@ import (
 }
 
 #GuestPlacementEvidence: {
-	resource_id:   string & !=""
-	definition_id: string & !=""
-	realization:   #Realization
-	runtime_model: string & !=""
+	resource_id:             string & !=""
+	definition_id:           string & !=""
+	realization:             #Realization
+	runtime_model:           string & !=""
 	capability_profile_refs: [...string & !=""] & [_, ...]
-	binding_profile_refs?: [...string & !=""]
-	connectivity_ref?: string & !=""
-	bootstrap_class:   #BootstrapClass
-	claim_mode:        string & !=""
+	binding_profile_refs?:   [...string & !=""]
+	connectivity_ref?:       string & !=""
+	bootstrap_class:         #BootstrapClass
+	claim_mode:              string & !=""
 	// A placement whose creator authority is unknown cannot be presented as
 	// owner-controlled; the resolver must have gated on this already.
 	creator_authority_after_claim: #CreatorAuthorityAfterClaim
@@ -155,22 +155,22 @@ import (
 }
 
 #GuestResolutionEvidence: {
-	recipe_id:                string & !=""
-	topology_digest:          #Digest
-	offer_digest:             #Digest
-	consent_digest:           #Digest
-	guest_lease_id:           string & !=""
-	lease_expires_at?:        #Instant
-	claim_bundle_id:          string & !=""
-	claim_atomicity:          #ClaimAtomicity
-	claim_action_count:       uint
-	earliest_claim_deadline?: #Instant
-	placements: [...#GuestPlacementEvidence] & [_, ...]
-	trust_evidence_refs: [...string & !=""] & [_, ...]
-	conformance_refs: [...string & !=""] & [_, ...]
-	source_disclosures?: [...string & !=""]
-	credential_custody?: [...string & !=""]
-	widening_disclosures?: [...string & !=""]
+	recipe_id:                    string & !=""
+	topology_digest:              #Digest
+	offer_digest:                 #Digest
+	consent_digest:               #Digest
+	guest_lease_id:               string & !=""
+	lease_expires_at?:            #Instant
+	claim_bundle_id:              string & !=""
+	claim_atomicity:              #ClaimAtomicity
+	claim_action_count:           uint
+	earliest_claim_deadline?:     #Instant
+	placements:                   [...#GuestPlacementEvidence] & [_, ...]
+	trust_evidence_refs:          [...string & !=""] & [_, ...]
+	conformance_refs:             [...string & !=""] & [_, ...]
+	source_disclosures?:          [...string & !=""]
+	credential_custody?:          [...string & !=""]
+	widening_disclosures?:        [...string & !=""]
 	sponsor_cost_cap_minor_units: int & >=0
 	cleanup_policy:               #CleanupPolicy
 	// A bundle with human actions must carry a deadline; one with none must
@@ -211,13 +211,13 @@ import (
 }
 
 #ResolutionReceipt: {
-	schema_version:      "hobo.broker/v1"
-	request_id:          string & !=""
-	broker_id:           string & !=""
-	catalog_hash:        string & =~"^sha256:"
-	policy_hash:         string & =~"^sha256:"
-	placement_policy_id: string & !=""
-	placements: [...#PlacementDecision] & [_, ...]
+	schema_version:          "hobo.broker/v1"
+	request_id:              string & !=""
+	broker_id:               string & !=""
+	catalog_hash:            string & =~"^sha256:"
+	policy_hash:             string & =~"^sha256:"
+	placement_policy_id:     string & !=""
+	placements:              [...#PlacementDecision] & [_, ...]
 	station_id?:             string
 	rail_hash?:              string
 	guest?:                  #GuestResolutionEvidence
@@ -246,16 +246,16 @@ import (
 	request_id:     string & !=""
 	broker_id:      string & !=""
 	policy_hash:    string & =~"^sha256:"
-	reasons: [...#RejectionReason] & [_, ...]
-	station_id?: string
-	rail_hash?:  string
+	reasons:        [...#RejectionReason] & [_, ...]
+	station_id?:    string
+	rail_hash?:     string
 }
 
 #BrokerEnvironment: {
-	environment_id: string & !=""
+	environment_id:     string & !=""
 	approved_providers: [...string & !=""]
-	catalog_hash?: string & =~"^sha256:"
-	approved:      bool | *false
+	catalog_hash?:      string & =~"^sha256:"
+	approved:           bool | *false
 	// Dependent constraint: an approved environment records its approver.
 	if approved {
 		approved_by: string & !=""

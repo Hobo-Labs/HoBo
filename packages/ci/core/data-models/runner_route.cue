@@ -18,7 +18,7 @@ import "list"
 #RunnerRetryPolicy: {enabled?: bool, runner: "any" | "same" | "other", max: 1 | 2}
 
 #RunnerOrder: {
-	steps: [#RunnerOrderStep, ...#RunnerOrderStep] & list.MaxItems(16)
+	steps:          [#RunnerOrderStep, ...#RunnerOrderStep] & list.MaxItems(16)
 	skipUnhealthy?: bool
 	retry?:         #RunnerRetryPolicy
 	autoSizeVcpus?: 2 | 4 | 8 | 16 | 32
@@ -28,14 +28,14 @@ import "list"
 #RunnerRelayInput: {key: #RunnerStepKey, labels: ["auto"]} | {key: #RunnerStepKey, labels: [#ConcreteRunnerLabel, ...#ConcreteRunnerLabel] & list.MaxItems(16)}
 
 #RunnerRouteRequest: {
-	repository: string & =~"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"
-	private?:   bool
-	fork:       bool
-	event:      string & =~"^[a-z_]{1,60}$"
-	runId:      int & >0
-	runAttempt: int & >=1 & <=1000
-	job:        string & =~"^[A-Za-z_][A-Za-z0-9_-]{0,99}$"
-	inputs?: [...#RunnerRelayInput] & list.MaxItems(16)
+	repository:         string & =~"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$"
+	private?:           bool
+	fork:               bool
+	event:              string & =~"^[a-z_]{1,60}$"
+	runId:              int & >0
+	runAttempt:         int & >=1 & <=1000
+	job:                string & =~"^[A-Za-z_][A-Za-z0-9_-]{0,99}$"
+	inputs?:            [...#RunnerRelayInput] & list.MaxItems(16)
 	actorId?:           string & =~"^[0-9]{1,20}$"
 	triggeringActorId?: string & =~"^[0-9]{1,20}$"
 	workflowRef?:       string & !=""
@@ -46,11 +46,11 @@ import "list"
 #RunnerRouteSkip: {key: #RunnerStepKey, reason: #RunnerSkipReason, detail?: string}
 
 #RunnerRouteDecision: {
-	skipped?: [...#RunnerRouteSkip]
+	skipped?:    [...#RunnerRouteSkip]
 	notInOrder?: [...#RunnerStepKey]
 	{outcome: "routed", runner: #RunnerLabel, step: #RunnerStepKey, machineId?: string & !="", unhealthyFallback?: bool} |
-	{outcome: "waiting", runner: #RunnerLabel, step: "fleet" | "machine", machineId?: string & !=""} |
-	{outcome: "none", reason: string & !=""}
+		{outcome: "waiting", runner: #RunnerLabel, step: "fleet" | "machine", machineId?: string & !=""} |
+		{outcome: "none", reason: string & !=""}
 }
 
 #RunnerRouteRecord: #RunnerOrder | #RunnerRouteRequest | #RunnerRouteDecision

@@ -4,7 +4,7 @@ package runtime_oci
 	isolate_boundary:  "kubernetes_oci"
 	private_sandboxes: int & >=0
 	namespace:         string & !=""
-	image_refs?: [...string]
+	image_refs?:       [...string]
 }
 
 #OciPackRecord: {

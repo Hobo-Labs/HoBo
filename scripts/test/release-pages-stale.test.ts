@@ -874,11 +874,19 @@ describe("scheduled Pages release", () => {
 		expect(job("freshness")).toContain(
 			"scripts/release/check-release-pages-stale.mts",
 		);
+		expect(job("relay-candidate")).toContain("needs: freshness");
+		expect(job("relay-candidate")).toContain(
+			"if: needs.freshness.outputs.deploy == 'true'",
+		);
 		expect(job("candidate")).toContain("needs: [relay-candidate, freshness]");
 		expect(job("candidate")).toContain(
-			"needs.freshness.outputs.deploy == 'true'",
+			"if: ${{ !cancelled() && needs.relay-candidate.result == 'success' && needs.freshness.outputs.deploy == 'true' }}",
 		);
+		expect(job("relay-publish")).toContain("needs: candidate");
 		expect(job("publish")).toContain("needs: [relay-publish, candidate]");
+		expect(job("publish")).toContain(
+			"if: ${{ !cancelled() && needs.relay-publish.result == 'success' }}",
+		);
 		const train = readFileSync(
 			join(root, ".github/workflows/release-hobo.yml"),
 			"utf8",

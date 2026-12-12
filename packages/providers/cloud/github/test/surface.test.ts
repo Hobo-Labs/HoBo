@@ -1,5 +1,11 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -116,7 +122,11 @@ describe("GitHub Pages traffic routing profile", () => {
 	});
 });
 
-const CUE_BIN = process.env.HOBO_CUE_BIN || "cue";
+const CUE_BIN =
+	process.env.HOBO_CUE_BIN ??
+	fileURLToPath(
+		new URL("../../../../../.tools/cue/v0.18.0/cue", import.meta.url),
+	);
 
 function cueVet(definition: string, value: JsonValue | undefined): void {
 	const directory = mkdtempSync(join(tmpdir(), "provider-github-cue-"));
@@ -141,7 +151,7 @@ function cueVet(definition: string, value: JsonValue | undefined): void {
 	}
 }
 
-describe.skipIf(spawnSync(CUE_BIN, ["version"]).status !== 0)(
+describe.skipIf(!existsSync(CUE_BIN))(
 	"GitHub data models vet real records (skipped: no cue binary; set HOBO_CUE_BIN)",
 	() => {
 		it("vets the tree index, desired state and observed outputs of real reconciles", async () => {

@@ -51,6 +51,12 @@ it("refuses the relay asset alone when its generator cannot confirm it", () => {
 	assert.notEqual(runGuard([relayOutput]), 0);
 });
 
+it("permits generated CUE parsers changed with their cue-ts generator", () => {
+	const output = "packages/a/b/src/_generated/cue/parse.ts";
+	assert.equal(runGuard(["tools/cue-ts/generate.go", output]), 0);
+	assert.notEqual(runGuard(["tools/cue-ts/README.md", output]), 0);
+});
+
 it("permits a regenerated relay catalog with its offer source", () => {
 	const input = "apps/relay/offers/vercel-queues.provider.yaml";
 	const output = "apps/relay/src/_generated-assets/relay-offers.ts";

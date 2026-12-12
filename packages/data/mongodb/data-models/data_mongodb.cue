@@ -35,12 +35,12 @@ package data_models
 #MongoCommandFailure: {
 	code:     int & >=0
 	codeName: "" | #MongoCommandName
-	labels?: [...#MongoCommandName]
+	labels?:  [...#MongoCommandName]
 }
 
 #MongoEnsureCollectionRequest: {
-	collection: #MongoCollectionName
-	validator?: {...}
+	collection:   #MongoCollectionName
+	validator?:   {...}
 	changeImages: bool
 }
 
@@ -53,7 +53,7 @@ package data_models
 // A set of ids has no bounds, and a range has no id list.
 #MongoIdSelector: {
 	kind: "ids"
-	ids: [...#MongoExtendedJson]
+	ids:  [...#MongoExtendedJson]
 } | {
 	kind:    "range"
 	after?:  #MongoExtendedJson
@@ -128,7 +128,7 @@ package data_models
 }
 
 #MongoChangeBatch: {
-	events: [...#MongoChangeEvent]
+	events:  [...#MongoChangeEvent]
 	token:   string & !=""
 	drained: bool
 }

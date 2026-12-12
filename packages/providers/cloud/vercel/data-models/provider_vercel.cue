@@ -67,7 +67,7 @@ package provider_vercel
 	offer_summary:                string & !=""
 	// One human action: accepting the project transfer request.
 	human_claim_actions: 1
-	sources: [#VerifiedSourceRef, ...#VerifiedSourceRef]
+	sources:             [#VerifiedSourceRef, ...#VerifiedSourceRef]
 }
 
 #ProjectTransferCodeRecord: {
@@ -124,12 +124,12 @@ package provider_vercel
 }
 
 #SponsoredClaimReport: {
-	bundle_id:      string & !=""
-	bundle_status:  "pending" | "in-progress" | "partially-claimed" | "claimed-needs-remediation" | "complete" | "expired" | "failed"
-	lifecycle:      string & !=""
-	atomic_success: bool
+	bundle_id:            string & !=""
+	bundle_status:        "pending" | "in-progress" | "partially-claimed" | "claimed-needs-remediation" | "complete" | "expired" | "failed"
+	lifecycle:            string & !=""
+	atomic_success:       bool
 	outstanding_item_ids: [...string & !=""]
-	failure_code?: string & !=""
+	failure_code?:        string & !=""
 	// Atomic success is the reducer's ruling, and it cannot coexist with an
 	// outstanding item. A half-moved bundle is repairable, never a success.
 	_successHasNothingOutstanding: true & (!atomic_success | len(outstanding_item_ids) == 0)
@@ -139,7 +139,7 @@ package provider_vercel
 	evidence_ref: string & !=""
 	// An empty set means the caller never recorded the pre-claim tokens, which
 	// is indistinguishable from having revoked nothing.
-	revoked_token_ids: [string & !="", ...string & !=""]
+	revoked_token_ids:         [string & !="", ...string & !=""]
 	sponsor_principal_removed: true
 }
 
@@ -164,5 +164,5 @@ package provider_vercel
 	account_required_to_retain:  true
 	direct_anonymous_deployment: false
 	rationale:                   string & !=""
-	sources: [#VerifiedSourceRef, ...#VerifiedSourceRef]
+	sources:                     [#VerifiedSourceRef, ...#VerifiedSourceRef]
 }

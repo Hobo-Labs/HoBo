@@ -15,7 +15,7 @@ package hobo
 #ScopeEntry: {
 	port:     string & !=""
 	resource: string & !=""
-	verbs: [...string] & !=[]
+	verbs:    [...string] & !=[]
 }
 
 #AttestationBinding: {
@@ -30,17 +30,17 @@ package hobo
 	identityId: string & !=""
 	subject:    =~"^spiffe://yard/"
 	svidRef:    =~"^tokenref://identity/svid/"
-	scope: [...#ScopeEntry] & !=[]
-	expiresAt: string & !=""
-	signerKid: string & !=""
+	scope:      [...#ScopeEntry] & !=[]
+	expiresAt:  string & !=""
+	signerKid:  string & !=""
 }
 
 #IdentityIssuedEventData: {
 	identityId: string & !=""
 	subject:    =~"^spiffe://yard/"
 	svidRef:    =~"^tokenref://identity/svid/"
-	scope: [...#ScopeEntry] & !=[]
-	expiresAt: string & !=""
+	scope:      [...#ScopeEntry] & !=[]
+	expiresAt:  string & !=""
 }
 
 #IdentityRotatedEventData: {
@@ -52,8 +52,8 @@ package hobo
 }
 
 #IdentityServiceEvidence: {
-	issue:   string & !=""
-	summary: string & !=""
+	issue:         string & !=""
+	summary:       string & !=""
 	eventFamilies: [...string] & !=[]
 }
 
@@ -148,29 +148,29 @@ package hobo
 	status:          "pending" | "active" | "needs-reauth" | "revoked" | "expired"
 	subject:         #PrincipalRef
 	installationId?: string
-	grantedScopes: [...string]
+	grantedScopes:   [...string]
 	requestedScopes: [...string]
-	credentialRef: =~"^tokenref://|^secref://|^vault://" | ""
-	tenant:        string & !=""
-	createdAt:     string & !=""
-	updatedAt:     string & !=""
-	seq:           uint
+	credentialRef:   =~"^tokenref://|^secref://|^vault://" | ""
+	tenant:          string & !=""
+	createdAt:       string & !=""
+	updatedAt:       string & !=""
+	seq:             uint
 }
 
 #ConnectionCreatedEventData: {
-	connectionId: string & !=""
-	alias:        string & !=""
-	provider:     string & !=""
-	flow:         string & !=""
-	subject:      #PrincipalRef
-	createdBy:    #PrincipalRef
+	connectionId:    string & !=""
+	alias:           string & !=""
+	provider:        string & !=""
+	flow:            string & !=""
+	subject:         #PrincipalRef
+	createdBy:       #PrincipalRef
 	requestedScopes: [...string]
-	status: string & !=""
+	status:          string & !=""
 }
 
 #ConnectionAuthorizedEventData: {
-	connectionId: string & !=""
-	grantedScopes: [...string]
+	connectionId:    string & !=""
+	grantedScopes:   [...string]
 	installationId?: string
 	subject:         #PrincipalRef
 	credentialRef:   string & !=""
@@ -181,8 +181,8 @@ package hobo
 	connectionId: string & !=""
 	grantId:      string & !=""
 	tokenRef:     =~"^tokenref://"
-	scopes: [...string]
-	expiresAt: string & !=""
+	scopes:       [...string]
+	expiresAt:    string & !=""
 }
 
 // ADR-0027 secretless-first audit + schema shapes (refs only).
@@ -329,8 +329,8 @@ package hobo
 }
 
 #RolloutTargetGroupRecord: {
-	name: string
-	targets: [...string] & [_, ...]
+	name:          string
+	targets:       [...string] & [_, ...]
 	concurrency?:  uint & >=1
 	max_failures?: uint
 	approval?:     bool
@@ -351,7 +351,7 @@ package hobo
 	percent:   uint & >=0 & <=100
 	duration?: string
 	// Staged extensions (append-only; absent = degenerate percent-only stage).
-	groups?: [...#RolloutTargetGroupRecord]
+	groups?:             [...#RolloutTargetGroupRecord]
 	concurrency?:        uint & >=1
 	max_failures?:       uint
 	approval?:           bool
@@ -359,9 +359,9 @@ package hobo
 }
 
 #RolloutPolicyRecord: {
-	name: string
-	flag: string
-	stages: [...#RolloutStageRecord]
+	name:          string
+	flag:          string
+	stages:        [...#RolloutStageRecord]
 	traffic:       "flag-only" | "gateway-weighted"
 	auto_rollback: bool
 }
@@ -373,16 +373,16 @@ package hobo
 	percent:                uint & >=0 & <=100
 	gateway_weight_percent: uint & >=0 & <=100
 	// Staged extensions (append-only).
-	group_index?: uint
+	group_index?:       uint
 	completed_targets?: [...string]
-	failed_targets?: [...string]
-	resume_from?:      #RolloutResumePointRecord
-	pending_approval?: #RolloutPendingApprovalRecord
+	failed_targets?:    [...string]
+	resume_from?:       #RolloutResumePointRecord
+	pending_approval?:  #RolloutPendingApprovalRecord
 }
 
 #ExperimentDefinitionRecord: {
-	name: string
-	flag: string
+	name:     string
+	flag:     string
 	variants: [...string]
 }
 

@@ -16,11 +16,11 @@ package events
 }
 
 #CorpusBaselineRecord: {
-	schema: "hobo.golden-replay-corpus-baseline/v1"
+	schema:  "hobo.golden-replay-corpus-baseline/v1"
 	entries: [...#CorpusBaselineEntryRecord]
 }
 
 #UpcasterGateReportRecord: {
-	ok: bool
+	ok:     bool
 	errors: [...string & !=""]
 }

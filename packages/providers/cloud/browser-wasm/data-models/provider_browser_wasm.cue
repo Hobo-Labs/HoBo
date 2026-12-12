@@ -73,14 +73,14 @@ import (
 	// epoch deadline is the only thing standing between a runaway loop and a
 	// frozen tab — an unbounded one is the same as no deadline at all.
 	epoch_deadline_ms: uint32 & >=1 & <=300000
-	required_imports: [...#WitId]
+	required_imports:  [...#WitId]
 
 	// A placement cannot ask for `unavailable`; that is an outcome, not a
 	// request. The pairing below is the one that matters:
 	_class_matches_port: true & (
-				(port == "compute" && resource_class == "browser-wasm:guest") ||
-		(port == "kv" && resource_class == "browser-wasm:kv") ||
-		(port == "queue" && resource_class == "browser-wasm:queue"))
+		(port == "compute" && resource_class == "browser-wasm:guest") ||
+			(port == "kv" && resource_class == "browser-wasm:kv") ||
+			(port == "queue" && resource_class == "browser-wasm:queue"))
 }
 
 #BrowserWasmGuestManifest: {
@@ -93,9 +93,9 @@ import (
 	content_digest: #ContentDigest
 	// 8 bytes is the component-model preamble; 64 MiB is more than a browser
 	// should be asked to compile on a page load.
-	byte_length: uint64 & >=8 & <=67108864
-	imports: [...#WitId]
-	exports: [...#WitId] & list.MinItems(1)
+	byte_length:        uint64 & >=8 & <=67108864
+	imports:            [...#WitId]
+	exports:            [...#WitId] & list.MinItems(1)
 	persistence:        #BrowserWasmPersistenceMode
 	memory_limit_bytes: #WasmMemoryLimit
 	shared_memory:      bool

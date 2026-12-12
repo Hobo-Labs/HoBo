@@ -5,7 +5,7 @@ package hobo
 	port:            string & !=""
 	resourceClass:   =~"^lakebed:"
 	providerService: string & !=""
-	features: [...string] & !=[]
+	features:        [...string] & !=[]
 }
 
 #CapabilityManifestIndex: {
@@ -34,7 +34,7 @@ package hobo
 	name:     string & !=""
 	type:     =~"^lakebed:"
 	provider: "lakebed"
-	outputs: [...string] & !=[]
+	outputs:  [...string] & !=[]
 }
 
 #DriverProgramRecord: {
@@ -43,5 +43,5 @@ package hobo
 	driver:       "lakebed-deploy"
 	deploymentId: string & !=""
 	capsule:      =~"^capsule/"
-	resources: [...#DriverResourceRecord] & !=[]
+	resources:    [...#DriverResourceRecord] & !=[]
 }

@@ -8,8 +8,8 @@ package data_models
 }
 
 #AppendRequest: {
-	stream_id: string & !=""
-	events: [...#EventInput] & [_, ...]
+	stream_id:       string & !=""
+	events:          [...#EventInput] & [_, ...]
 	expected_seq:    int & >=0
 	actor:           #PrincipalRef
 	tenant:          string & !=""
@@ -21,8 +21,8 @@ package data_models
 
 #AppendResult: {
 	stream_id: string & !=""
-	appended: [...#EventEnvelope]
-	deduped: [...#EventEnvelope]
+	appended:  [...#EventEnvelope]
+	deduped:   [...#EventEnvelope]
 }
 
 #SnapshotRecord: {
@@ -54,9 +54,9 @@ package data_models
 
 #DurableCommitRequest: {
 	stream_id: string & !=""
-	events: [...#EventInput]
-	append: #AppendRequest
-	effects: [...#DurableEffect]
+	events:    [...#EventInput]
+	append:    #AppendRequest
+	effects:   [...#DurableEffect]
 }
 
 #DurableEffect: {
@@ -66,7 +66,7 @@ package data_models
 }
 
 #DurableCommitResult: {
-	append: #AppendResult
+	append:  #AppendResult
 	effects: [...#DurableEffectReceipt]
 }
 

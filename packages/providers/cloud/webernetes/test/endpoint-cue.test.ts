@@ -5,7 +5,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-const cue = process.env.HOBO_CUE_BIN || "cue";
+const cue =
+	process.env.HOBO_CUE_BIN ||
+	fileURLToPath(
+		new URL(
+			`../../../../.tools/cue/v0.18.0/${process.platform === "win32" ? "cue.exe" : "cue"}`,
+			import.meta.url,
+		),
+	);
 const schema = fileURLToPath(
 	new URL("../data-models/provider_webernetes.cue", import.meta.url),
 );

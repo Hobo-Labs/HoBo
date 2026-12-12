@@ -25,8 +25,8 @@ package conformance
 #AnonymousSuiteDescriptorRecord: {
 	suite_id:  string & !=""
 	dimension: #AnonymousDimension
-	checks: [...string & !=""] & [_, ...]
-	case_ids: [...string & !=""] & [_, ...]
+	checks:    [...string & !=""] & [_, ...]
+	case_ids:  [...string & !=""] & [_, ...]
 }
 
 #AnonymousCaseRecord: {
@@ -58,9 +58,9 @@ package conformance
 	suite_id:   string & !=""
 	dimension:  #AnonymousDimension
 	subject_id: string & !=""
-	cases: [...#AnonymousCaseResultRecord] & [_, ...]
-	checks: [...#AnonymousCheckOutcomeRecord] & [_, ...]
-	ok: bool
+	cases:      [...#AnonymousCaseResultRecord] & [_, ...]
+	checks:     [...#AnonymousCheckOutcomeRecord] & [_, ...]
+	ok:         bool
 	// `ok` is a derived fact, not an independent one: it holds only when every
 	// recorded check passed. An unknown check keeps the report not-ok.
 	_okRequiresAllChecksPass: true & (!ok | len([for entry in checks if entry.outcome != "pass" {entry}]) == 0)
@@ -83,8 +83,8 @@ package conformance
 #LiveCleanupOutcomeRecord: {
 	attempted: [...string & !=""]
 	destroyed: [...string & !=""]
-	leaked: [...string & !=""]
-	detail: string & !=""
+	leaked:    [...string & !=""]
+	detail:    string & !=""
 	// Cleanup cannot report destroying more resources than it attempted.
 	_destroyedWithinAttempted: true & (len(destroyed) <= len(attempted))
 }
@@ -95,18 +95,18 @@ package conformance
 	provider_docs_checked_at:  #IsoDate
 	run_tag:                   =~"^[a-z0-9][a-z0-9-]{2,40}$"
 	signer_id:                 string & !=""
-	suite_ids: [...string & !=""] & [_, ...]
+	suite_ids:                 [...string & !=""] & [_, ...]
 }
 
 #TrustEvidenceSummaryRecord: {
-	schema_version:        "hobo.trust-evidence/v1"
-	provider_id:           =~"^[a-z0-9]+(-[a-z0-9]+)*$"
-	product_definition_id: string & !=""
-	adapter_version:       string & !=""
-	provider_class:        "established" | "verified-emerging" | "experimental"
-	tested_at:             int
-	expires_at:            int
-	checks: [...#AnonymousCheckOutcomeRecord] & [_, ...]
+	schema_version:                "hobo.trust-evidence/v1"
+	provider_id:                   =~"^[a-z0-9]+(-[a-z0-9]+)*$"
+	product_definition_id:         string & !=""
+	adapter_version:               string & !=""
+	provider_class:                "established" | "verified-emerging" | "experimental"
+	tested_at:                     int
+	expires_at:                    int
+	checks:                        [...#AnonymousCheckOutcomeRecord] & [_, ...]
 	creator_authority_after_claim: "absent" | "reauthorization-required" | "rotatable" | "retained" | "unknown"
 	claim_action_count:            uint & <=32
 	evidence_digest:               #Sha256Digest
@@ -127,10 +127,10 @@ package conformance
 }
 
 #LiveConformanceResultRecord: {
-	schema:  "hobo.conformance.live-run/v1"
-	grant:   #LiveRunGrantRecord
-	run_tag: =~"^[a-z0-9][a-z0-9-]{2,40}$"
-	reports: [...#AnonymousConformanceReportRecord] & [_, ...]
+	schema:   "hobo.conformance.live-run/v1"
+	grant:    #LiveRunGrantRecord
+	run_tag:  =~"^[a-z0-9][a-z0-9-]{2,40}$"
+	reports:  [...#AnonymousConformanceReportRecord] & [_, ...]
 	cleanup:  #LiveCleanupOutcomeRecord
 	artifact: #AnonymousTrustEvidenceArtifactRecord
 	// The artifact must belong to the run that produced it.

@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 
-export const CUE_VERSION = "v0.14.0";
+export const CUE_VERSION = "v0.18.0";
 
 function pinned(binary: string, source: string): string {
 	let version: string;
@@ -24,7 +25,7 @@ function pinned(binary: string, source: string): string {
 	return binary;
 }
 
-export function cueBinary(env: NodeJS.ProcessEnv): string {
+export function cueBinary(env: NodeJS.ProcessEnv, repoRoot?: string): string {
 	const configured = env.HOBO_CUE_BIN;
 	if (configured !== undefined && configured !== "") {
 		if (!existsSync(configured)) {
@@ -33,6 +34,11 @@ export function cueBinary(env: NodeJS.ProcessEnv): string {
 			);
 		}
 		return pinned(configured, "HOBO_CUE_BIN");
+	}
+	if (repoRoot !== undefined) {
+		const exe = process.platform === "win32" ? "cue.exe" : "cue";
+		const cached = join(repoRoot, ".tools", "cue", CUE_VERSION, exe);
+		if (existsSync(cached)) return pinned(cached, "the cached");
 	}
 	return pinned("cue", "PATH's");
 }

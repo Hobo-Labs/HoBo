@@ -55,16 +55,16 @@ package adapter_better_auth
 	signing_secret_ref:         #SigningSecretRef
 	database_profile:           #DataProfileId
 	email_and_password_enabled: bool
-	social_providers: [...#SocialProviderId]
-	organizations_enabled: bool
+	social_providers:           [...#SocialProviderId]
+	organizations_enabled:      bool
 }
 
 #MappedPrincipalRecord: {
-	subject:          string & !=""
-	issuer:           =~"^https?://[^@\\s/]+(/[^\\s]*)?$"
-	email?:           =~"^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$"
-	organization_id?: string & !=""
-	roles: [...#RoleSlug]
+	subject:                string & !=""
+	issuer:                 =~"^https?://[^@\\s/]+(/[^\\s]*)?$"
+	email?:                 =~"^[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+$"
+	organization_id?:       string & !=""
+	roles:                  [...#RoleSlug]
 	claims_mapping_version: #ClaimsMappingVersion
 }
 

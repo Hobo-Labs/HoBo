@@ -86,11 +86,11 @@ import "strings"
 // compliance.Observed / compliance.Changed body. It always names the
 // observation position it evaluated (D25).
 #ComplianceRecord: {
-	campId:     #Id
-	railDigest: #Digest
-	candidate?: true
-	state:      #ComplianceState
-	findings?: [...#PostureFindingRecord]
+	campId:              #Id
+	railDigest:          #Digest
+	candidate?:          true
+	state:               #ComplianceState
+	findings?:           [...#PostureFindingRecord]
 	observationPosition: #Position
 	evaluatedAt:         #Timestamp
 	// Candidate Rails are shadowed, never enforced: no ownership conflicts.
@@ -104,7 +104,7 @@ import "strings"
 	resource: #Short & !=""
 	mode:     "REMEDIATION_MODE_ENFORCE"
 	deltaId?: =~"^delta_posture_[0-9a-f]{24}$"
-	reasons: [#ReasonRecord, ...#ReasonRecord]
+	reasons:  [#ReasonRecord, ...#ReasonRecord]
 }
 
 #PolicyMode:     "POLICY_MODE_INFORM" | "POLICY_MODE_ENFORCE"
@@ -119,14 +119,14 @@ import "strings"
 
 #RailEnrollmentRecord: {
 	separateApprovers?: bool
-	autoAcceptScopes?: [...#Id]
+	autoAcceptScopes?:  [...#Id]
 }
 
 // The Rail's opaque `delivery` object as @hobo/cd parses it (D20, D24).
 #RailDeliveryRecord: {
-	railDigest: #Digest
-	campSets?: [...#Id]
-	posture?: [...#RailPostureBindingRecord]
+	railDigest:      #Digest
+	campSets?:       [...#Id]
+	posture?:        [...#RailPostureBindingRecord]
 	failover?:       #RailFailoverRecord
 	enrollment?:     #RailEnrollmentRecord
 	maxFanoutCamps?: int & >=0

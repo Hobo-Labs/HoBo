@@ -33,10 +33,10 @@ import (
 #EnrollmentState:   "ENROLLMENT_STATE_PENDING" | "ENROLLMENT_STATE_ACCEPTED" | "ENROLLMENT_STATE_REVOKED"
 
 #SelectorRecord: {
-	labels?: {[#Key]: #Short}
-	envTypes?: [...#Id]
+	labels?:        {[#Key]: #Short}
+	envTypes?:      [...#Id]
 	jurisdictions?: [...#Id]
-	campIds?: [...#Id]
+	campIds?:       [...#Id]
 	// Camp topology carries no Bindle: a Camp selector never names one.
 	bindles?: []
 }
@@ -84,14 +84,14 @@ import (
 	campId:      #Id
 	management?: #CampManagement
 	conditions?: [...#CampConditionRecord]
-	claims?: [...#CampClaimRecord] & list.MaxItems(64)
-	taints?: [...#TaintRecord]
-	updatedAt?: #Timestamp
+	claims?:     [...#CampClaimRecord] & list.MaxItems(64)
+	taints?:     [...#TaintRecord]
+	updatedAt?:  #Timestamp
 }
 
 #CampSetRecord: {
 	name:      #Slug
 	selector?: #SelectorRecord
-	campIds?: [...#Id] & list.UniqueItems()
+	campIds?:  [...#Id] & list.UniqueItems()
 	definedBy: #Principal
 }

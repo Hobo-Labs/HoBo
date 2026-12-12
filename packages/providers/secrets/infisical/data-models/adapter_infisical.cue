@@ -197,8 +197,8 @@ package adapter_infisical
 
 #InfisicalProjectIdentityListMembership: {
 	identityId: #id
-	roles: [...#InfisicalProjectRole]
-	identity: #InfisicalIdentity
+	roles:      [...#InfisicalProjectRole]
+	identity:   #InfisicalIdentity
 	...
 }
 
@@ -283,9 +283,9 @@ package adapter_infisical
 
 #InfisicalAgentVaultCreateSessionRequest: {
 	projectId: #id
-	services: [#agentVaultName, ...#agentVaultName]
-	ttl:   string & =~"^[1-9][0-9]*[mhd]$"
-	label: string & =~"^[^\\x00-\\x1f\\x7f]{0,128}$"
+	services:  [#agentVaultName, ...#agentVaultName]
+	ttl:       string & =~"^[1-9][0-9]*[mhd]$"
+	label:     string & =~"^[^\\x00-\\x1f\\x7f]{0,128}$"
 }
 
 #InfisicalAgentVaultSession: {
@@ -309,15 +309,15 @@ package adapter_infisical
 
 #InfisicalAgentVaultPlaceholder: {
 	placeholder: string & =~"^[!-~]+$"
-	surfaces: [...("path" | "query" | "header" | "body")]
+	surfaces:    [...("path" | "query" | "header" | "body")]
 	...
 }
 
 #InfisicalAgentVaultSessionService: {
-	name: #agentVaultName
-	type: #agentVaultServiceType
-	hosts: [...string]
-	credential: #InfisicalAgentVaultSessionCredential
+	name:         #agentVaultName
+	type:         #agentVaultServiceType
+	hosts:        [...string]
+	credential:   #InfisicalAgentVaultSessionCredential
 	placeholders: [...#InfisicalAgentVaultPlaceholder]
 	...
 }

@@ -5,18 +5,18 @@ package adapter_1password
 
 #Id: string & =~"^[a-z0-9]{26}$"
 
-#OnePasswordBinding: close({
+#OnePasswordBinding: {
 	vaultId:      #Id
 	authMode:     "service-account" | "desktop-app"
 	accountName?: string & =~"^[^\\n]{1,100}$"
 	if authMode == "desktop-app" {accountName: string}
-})
+}
 
-#OnePasswordSecretRef: close({
+#OnePasswordSecretRef: {
 	vaultId: #Id
 	itemId:  #Id
 	fieldId: "password"
-})
+}
 
 // The flat fixture corpus holds bindings.
 #Adapter1password: #OnePasswordBinding

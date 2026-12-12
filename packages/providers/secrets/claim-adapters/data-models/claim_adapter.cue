@@ -45,8 +45,8 @@ package secret_store_claim
 }
 
 #GithubOidcSubjectTemplate: {
-	use_default: bool
-	include_claim_keys?: [...string & =~"^[A-Za-z0-9_]{1,64}$"]
+	use_default:            bool
+	include_claim_keys?:    [...string & =~"^[A-Za-z0-9_]{1,64}$"]
 	use_immutable_subject?: bool
 	sub_claim_prefix?:      #GithubSubjectPrefix & =~"^[^:]+:[^:]+$"
 	...

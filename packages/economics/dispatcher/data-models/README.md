@@ -6,13 +6,12 @@ are also checked by the package tests. Account money uses one declared currency;
 these records do not provide currency conversion.
 
 The account and reservation fixtures exercise paid exposure and the running
-state with real CUE validation. From the repository root, with the mise-pinned
-`cue` on `PATH` (`mise install`):
+state with real CUE validation. From the repository root:
 
 ```sh
-cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/credit-account.json -d '#CreditAccountRecord'
-cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/reservation.json -d '#ReservationRecord'
-cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/credit-ledger-max-sequence.json -d '#CreditLedgerViewRecord'
+.tools/cue/v0.18.0/cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/credit-account.json -d '#CreditAccountRecord'
+.tools/cue/v0.18.0/cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/reservation.json -d '#ReservationRecord'
+.tools/cue/v0.18.0/cue vet -c packages/economics/dispatcher/data-models/dispatch.cue packages/economics/dispatcher/data-models/fixtures/valid/credit-ledger-max-sequence.json -d '#CreditLedgerViewRecord'
 ```
 
 The same commands with `fixtures/invalid` must fail: negative reserved money

@@ -4,7 +4,7 @@ package hobo
 
 #RivetInboxStatus:
 	"persisted" | "processing" | "committed" | "completed" |
-	"failed-retryable" | "failed-terminal"
+		"failed-retryable" | "failed-terminal"
 
 #RivetRuntimeConfig: {
 	camp_id:                 string & !=""
@@ -17,10 +17,10 @@ package hobo
 }
 
 #RivetActorBinding: {
-	tenant_id:     string & !=""
-	project_id:    string & !=""
-	actor_type_id: string & !=""
-	key_segments: [...string]
+	tenant_id:      string & !=""
+	project_id:     string & !=""
+	actor_type_id:  string & !=""
+	key_segments:   [...string]
 	schema_version: int & >=1
 	binding_epoch:  int & >=0
 }
@@ -30,6 +30,6 @@ package hobo
 	rivetkit_available: bool
 	journal_ready:      bool
 	fidelity:           "local-sqlite" | "rivetkit" | "unsupported"
-	notes: [...string]
-	remediation: [...string]
+	notes:              [...string]
+	remediation:        [...string]
 }

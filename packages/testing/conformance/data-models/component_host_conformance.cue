@@ -6,8 +6,8 @@ package conformance
 }
 
 #ComponentHostManifestSection: {
-	suite:         string & !=""
-	suite_version: string & !=""
+	suite:           string & !=""
+	suite_version:   string & !=""
 	certified_hosts: [#CertifiedHostPin, ...]
 }
 

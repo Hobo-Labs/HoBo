@@ -34,41 +34,48 @@ function fakeCue(dir: string, firstLine: string): string {
 	return path;
 }
 
+const bareRoot = join(scratch, "bare");
+
 describe.runIf(POSIX)("cueBinary", () => {
-	it("takes a cue whose first line is `cue version v0.14.0`", () => {
+	it("takes a cue whose first line is `cue version v0.18.0`", () => {
 		const cue = fakeCue(join(scratch, "v"), `cue version ${CUE_VERSION}`);
-		expect(cueBinary({ HOBO_CUE_BIN: cue })).toBe(cue);
+		expect(cueBinary({ HOBO_CUE_BIN: cue }, bareRoot)).toBe(cue);
 	});
 
-	it("takes `cue version 0.14.0`, without the v, as schema-tools does", () => {
-		const cue = fakeCue(join(scratch, "no-v"), "cue version 0.14.0");
-		expect(cueBinary({ HOBO_CUE_BIN: cue })).toBe(cue);
+	it("takes `cue version 0.18.0`, without the v, as schema-tools does", () => {
+		const cue = fakeCue(join(scratch, "no-v"), "cue version 0.18.0");
+		expect(cueBinary({ HOBO_CUE_BIN: cue }, bareRoot)).toBe(cue);
 	});
 
 	it("refuses another patch version, naming both", () => {
-		const cue = fakeCue(join(scratch, "patch"), "cue version v0.14.3");
-		expect(() => cueBinary({ HOBO_CUE_BIN: cue })).toThrow(
-			/is cue v0\.14\.3, not cue v0\.14\.0/u,
+		const cue = fakeCue(join(scratch, "patch"), "cue version v0.18.3");
+		expect(() => cueBinary({ HOBO_CUE_BIN: cue }, bareRoot)).toThrow(
+			/is cue v0\.18\.3, not cue v0\.18\.0/u,
 		);
 	});
 
-	it("reads only the first line: `cue version v0.14.0` on a later one is refused", () => {
+	it("reads only the first line: `cue version v0.18.0` on a later one is refused", () => {
 		const cue = fakeCue(
 			join(scratch, "second-line"),
-			"cue (devel)\ncue version v0.14.0",
+			"cue (devel)\ncue version v0.18.0",
 		);
-		expect(() => cueBinary({ HOBO_CUE_BIN: cue })).toThrow(
-			/is "cue \(devel\)", not cue v0\.14\.0/u,
+		expect(() => cueBinary({ HOBO_CUE_BIN: cue }, bareRoot)).toThrow(
+			/is "cue \(devel\)", not cue v0\.18\.0/u,
 		);
 	});
 
-	it("treats an empty HOBO_CUE_BIN as unset, and falls back to PATH's cue", () => {
-		expect(cueBinary({ HOBO_CUE_BIN: "" })).toBe("cue");
+	it("treats an empty HOBO_CUE_BIN as unset, and falls back to the cache", () => {
+		const root = join(scratch, "repo");
+		const cached = fakeCue(
+			join(root, ".tools", "cue", CUE_VERSION),
+			`cue version ${CUE_VERSION}`,
+		);
+		expect(cueBinary({ HOBO_CUE_BIN: "" }, root)).toBe(cached);
 	});
 
 	it("refuses an HOBO_CUE_BIN that does not exist", () => {
 		expect(() =>
-			cueBinary({ HOBO_CUE_BIN: join(scratch, "no-such-cue") }),
+			cueBinary({ HOBO_CUE_BIN: join(scratch, "no-such-cue") }, bareRoot),
 		).toThrow(/which does not exist/u);
 	});
 });

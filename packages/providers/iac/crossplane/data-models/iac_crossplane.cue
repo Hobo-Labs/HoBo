@@ -11,7 +11,7 @@ package hobo
 	type:                string & !=""
 	provider:            string
 	compositionSelector: #CompositionSelector
-	outputs: [...string]
+	outputs:             [...string]
 }
 
 #IacProgramSpec: {
@@ -20,7 +20,7 @@ package hobo
 	provider:     "crossplane"
 	deploymentId: string
 	stack:        string
-	resources: [...#IacResourceSpec] & !=[]
+	resources:    [...#IacResourceSpec] & !=[]
 }
 
 #CompositeResourceClaimSpec: {
@@ -31,16 +31,16 @@ package hobo
 }
 
 #ClaimStatus: {
-	phase: "Ready" | "Pending"
+	phase:   "Ready" | "Pending"
 	outputs: {[string]: string}
 }
 
 #CompositeResourceClaimRecord: {
-	id:       string & !=""
-	name:     string & !=""
-	spec:     #CompositeResourceClaimSpec
-	specHash: string & !=""
-	status:   #ClaimStatus
+	id:              string & !=""
+	name:            string & !=""
+	spec:            #CompositeResourceClaimSpec
+	specHash:        string & !=""
+	status:          #ClaimStatus
 	appliedOutputs?: {[string]: string}
 }
 
@@ -54,8 +54,8 @@ package hobo
 	kind:     "diff"
 	provider: "crossplane"
 	model:    "composite-resource-claim"
-	changes: [...#IacChange]
-	dirty: bool
+	changes:  [...#IacChange]
+	dirty:    bool
 }
 
 #IacDriftedResource: {
@@ -65,24 +65,24 @@ package hobo
 }
 
 #IacDriftReport: {
-	kind:     "drift-report"
-	provider: "crossplane"
-	model:    "composite-resource-claim"
-	drifted:  bool
+	kind:      "drift-report"
+	provider:  "crossplane"
+	model:     "composite-resource-claim"
+	drifted:   bool
 	resources: [...#IacDriftedResource]
 }
 
 #IacResourceOutputs: {
-	id:     string & !=""
-	status: "provisioned" | "pending" | "destroyed"
+	id:      string & !=""
+	status:  "provisioned" | "pending" | "destroyed"
 	outputs: {[string]: string}
 }
 
 #IacOutputs: {
-	kind:     "outputs"
-	provider: "crossplane"
-	model:    "composite-resource-claim"
-	resources: {[string]: #IacResourceOutputs}
+	kind:         "outputs"
+	provider:     "crossplane"
+	model:        "composite-resource-claim"
+	resources:    {[string]: #IacResourceOutputs}
 	stackOutputs: {[string]: string}
-	bindings: {[string]: string}
+	bindings:     {[string]: string}
 }

@@ -30,8 +30,8 @@ package data_models
 	profile:          #YardBindingProfileId
 	product_id?:      string & !=""
 	connectivity_id?: string & !=""
-	require: [...string & !=""]
-	properties?: {[!~#CredentialKeyPattern]: string}
+	require:          [...string & !=""]
+	properties?:      {[!~#CredentialKeyPattern]: string}
 	// A row that constrains neither offering is meaningless, so the catalog
 	// refuses to describe one.
 	_constrainsSomething: true & ((product_id != _|_) | (connectivity_id != _|_))
@@ -54,6 +54,6 @@ package data_models
 	contract:    "hobo.localhost-yard-seed/v1"
 	yard_name:   "yard:local"
 	provider_id: "local"
-	rows: [...#LocalhostSeedRowRecord]
+	rows:        [...#LocalhostSeedRowRecord]
 	unavailable: [...#LocalhostSeedUnavailableRecord]
 }
