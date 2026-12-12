@@ -755,7 +755,7 @@ resource dependencies. A source for one HTTP kind does not authorize another.
 `describeRivetPrimitiveSupport(catalog, mappers)` also explains every missing
 primitive, including why a Rivet DurableStream is not a HoBo topic and why the
 standalone JSON queue does not satisfy the byte-and-attribute queue port. When a
-verified WIT queue mapping is supplied by `@hobo/alchemy-rivet`, pass that exact
+verified WIT queue mapping is supplied by `@hobo/iac-alchemy-rivet`, pass that exact
 mapper set to the report to see its operations and limitations.
 
 ```ts
@@ -1142,6 +1142,11 @@ Schedule registration returns `ok`, `denied`, or `unknown`. The Rivet adapter
 requires an interval of at least five seconds and explicitly denies jitter and
 an explicit start time. The pool pricing model must cover scheduled activity;
 individual schedule registrations do not perform budget admission.
+For a verified async component, pass a scheduler WIT host to
+`instantiateSchedulerAsync` from `@hobo/runtime-core/scheduler-wit-host`, or
+compose it with other selected hosts using `instantiateBindleAsync`. The host
+rejects an unsupported cron request explicitly and returns unavailable after
+revocation. Startup failure retires every host in the composition.
 
 ### Native WebSocket session adapter
 
@@ -1206,6 +1211,37 @@ source, component, entrypoint and pool. Supply every resource type the pool
 declares; the mapper rejects undisclosed types and reports the generated
 resources for inventory and pricing. The mapper supports the WebSocket-only
 case and rejects additional ports, replay and outbound connections.
+Both WebSocket mappers also require `runtimeProgram`, a host attestation for
+Alchemy's executable program effect. Its `fingerprint` is a SHA-256 digest of
+the program and captured environment, and its synchronous `verify` callback
+must authenticate that digest and the exact `effect`, source claim, and path
+each time it is called. The plan exposes this as a
+`host-attested-runtime-effect` to `verifyPlan`; the provider rechecks the
+attestation before use. Returning `true` without authenticating the program
+does not establish this proof. The host must keep the program and authorization
+fenced during the final state scan and through provider completion, as required
+by the Alchemy adapter's composite guard.
+
+For a WebSocket component with one key-value dependency,
+`startRivetWebSocketKvActivation` creates both scoped ports over the same native
+Durable Object and starts them as one lifecycle. It returns the host and
+callbacks for `createRivetWebSocketDurableHandlers`. Supply a stable exclusive
+storage namespace, bounded concurrency and timeouts, and verifiers for the
+component and key-value operations. A failed or uncertain start retires both
+ports.
+`createRivetWebSocketKvDurableObject` uses that activation to construct an
+Alchemy class and attach the supplied pool layer. It requires the same explicit
+replay opt-out as the WebSocket-only class.
+`createRivetWebSocketKvBindleMappers` maps the WebSocket and its single scoped
+key-value dependency to that shared class. The binding verifier receives the
+storage namespace, operation grants and bounds, and the pool's resources must
+all be included in the pricing inventory.
+The shared Durable Object is one inventory resource, not a separate charge for
+each declaration. A supplied model must cover its pool and storage activity.
+Without a supplied model its price is unavailable, and budget routing cannot
+rank it as a free resource. Any use under an unpriced policy is an explicit
+budget bypass; individual WebSocket and storage operations are not separately
+admitted by the budget engine.
 
 `createRivetDurableObjectKvPort(state.storage, options)` adapts a native Rivet
 Durable Object's storage to the asynchronous HoBo key-value port. Assign each

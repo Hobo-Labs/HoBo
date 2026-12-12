@@ -249,12 +249,13 @@ describe("local pool and Docker-dependent jobs", () => {
 					);
 					if (
 						request === undefined ||
-						!/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/mu.test(
+						!/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/mu.test(
 							request.body,
 						)
 					)
 						return true;
 					if (!/^ {4}with:/mu.test(request.body)) return false;
+					if (/^ {6}os: linux$/mu.test(request.body)) return false;
 					const image = hostedRelayImage(request);
 					return image === undefined || boxLabels.has(image);
 				})

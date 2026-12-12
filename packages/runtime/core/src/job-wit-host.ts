@@ -2,12 +2,47 @@
 import { createHash } from "node:crypto";
 import { type JobPort, parseJobSubmitRequest } from "@hobo/core/job";
 import type * as Wit from "@hobo/runtime-wit/job";
+import {
+	type AsyncComponentLifecycle,
+	type AsyncComponentStart,
+	registerAsyncComponentHost,
+	revokeAsyncComponentHost,
+	startAsyncComponent,
+} from "./bindle-async-component.js";
 import { synchronousResult } from "./synchronous-result.js";
 import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 
 export interface JobWitHost {
 	readonly submit: typeof Wit.submit;
 	readonly revoke: () => void;
+}
+export const JOB_WIT_INTERFACE = "hobo:job/job@0.1.0";
+export const JOB_WIT_ALIAS = "hobo:job/job";
+export type JobAsyncImports = Readonly<{
+	readonly [JOB_WIT_INTERFACE]: JobWitHost;
+	readonly [JOB_WIT_ALIAS]: JobWitHost;
+}>;
+export interface JobAsyncComponent<T> {
+	readonly digest: string;
+	readonly imports: readonly string[];
+	readonly instantiate: (imports: JobAsyncImports) => T | Promise<T>;
+}
+export function instantiateJobAsync<T>(
+	host: JobWitHost,
+	options: {
+		readonly component: JobAsyncComponent<T>;
+		readonly verify: (
+			component: JobAsyncComponent<T>,
+			host: JobWitHost,
+		) => boolean;
+		readonly timeoutMs?: number;
+	},
+): Promise<AsyncComponentStart<T>> {
+	return startAsyncComponent(host, options, {
+		interfaceName: JOB_WIT_INTERFACE,
+		alias: JOB_WIT_ALIAS,
+		errorPrefix: "job",
+	});
 }
 
 export function createJobWitHost(
@@ -33,9 +68,25 @@ export function createJobWitHost(
 	const boundary = createTimedOperationBoundary(maxInFlight, timeoutMs);
 	let revoked = false;
 	let quarantined = false;
+	const lifecycle: AsyncComponentLifecycle = {
+		available: () => !revoked && !quarantined,
+		occupied: boundary.occupied,
+		fail: () => {
+			revoked = true;
+		},
+		starting: false,
+		unresolved: false,
+		deadline: 0,
+	};
 	const permitted = (id: string) => {
 		try {
-			if (revoked || quarantined || port.submit !== submit) return false;
+			if (
+				revoked ||
+				quarantined ||
+				(lifecycle.starting && performance.now() >= lifecycle.deadline) ||
+				port.submit !== submit
+			)
+				return false;
 			const decision: unknown = synchronousResult(verify(id));
 			if (
 				(typeof decision === "object" && decision !== null) ||
@@ -51,7 +102,7 @@ export function createJobWitHost(
 		tag: "unknown",
 		val: id,
 	});
-	return Object.freeze({
+	const host: JobWitHost = Object.freeze({
 		async submit(request: Wit.SubmitRequest): Promise<Wit.SubmitOutcome> {
 			let input: ReturnType<typeof parseJobSubmitRequest>;
 			try {
@@ -65,12 +116,10 @@ export function createJobWitHost(
 			return boundary.run<Wit.SubmitOutcome>(
 				{ tag: "rejected", val: "capacity" },
 				unknown(id),
-				() =>
-					Promise.resolve(
-						permitted(id)
-							? invoke(input)
-							: { status: "rejected" as const, code: "unauthorized" as const },
-					).then(
+				() => {
+					if (!permitted(id))
+						return Promise.resolve({ tag: "rejected", val: "unauthorized" });
+					return Promise.resolve(invoke(input)).then(
 						(outcome): Wit.SubmitOutcome => {
 							try {
 								if (
@@ -97,6 +146,7 @@ export function createJobWitHost(
 									outcome.receipt.length > 256
 								)
 									return unknown(id);
+								encodeURIComponent(outcome.receipt);
 								return {
 									tag: "accepted",
 									val: { attemptId: id, receipt: outcome.receipt },
@@ -106,12 +156,16 @@ export function createJobWitHost(
 							}
 						},
 						() => unknown(id),
-					),
+					);
+				},
 			);
 		},
 		revoke() {
 			revoked = true;
+			revokeAsyncComponentHost(host);
 		},
 	});
+	registerAsyncComponentHost(host, lifecycle);
+	return host;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

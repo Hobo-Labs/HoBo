@@ -236,7 +236,7 @@ describe("ci-health signals from recorded pages", () => {
 		);
 	});
 
-	it("H6 leaves out the fleet probe, which waits on a down label by design, and still counts routed work on that label (#2027)", () => {
+	it("H6 leaves out the main full gate, and still counts routed work on that label", () => {
 		const nowMs = Date.parse("2026-11-14T11:00:00Z");
 		const job = (id: number, name: string): WorkflowJob => ({
 			id,
@@ -260,11 +260,11 @@ describe("ci-health signals from recorded pages", () => {
 			annotations: new Map(),
 		});
 		assert.equal(
-			signalH6([run([job(1, "hobo picks a job up")])], nowMs, 30).state,
+			signalH6([run([job(1, "Main full gate")])], nowMs, 30).state,
 			"clear",
 		);
 		const routed = signalH6(
-			[run([job(1, "hobo picks a job up"), job(2, "Workspace shard 1")])],
+			[run([job(1, "Main full gate"), job(2, "Workspace shard 1")])],
 			nowMs,
 			30,
 		);

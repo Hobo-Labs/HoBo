@@ -42,18 +42,16 @@ describe("release site prebuild turbo args", () => {
 		);
 		expect(source).not.toMatch(/HOBO_RELEASE_TURBO_BASE|\.\.\.HEAD\]/u);
 		const workflow = readFileSync(
-			join(
-				import.meta.dirname,
-				"..",
-				"..",
-				".github/workflows/release-hobo.yml",
-			),
+			join(import.meta.dirname, "..", "..", ".github/workflows/cd-site.yml"),
 			"utf8",
 		);
-		const pages = workflow.slice(
-			workflow.indexOf("\n  release-pages:\n"),
-			workflow.indexOf("\n  release-tag:\n"),
-		);
-		expect(pages).toContain('HOBO_RELEASE_TURBO_BASE: ""');
+		expect(workflow).toContain('HOBO_RELEASE_TURBO_BASE: ""');
+	});
+
+	it("adds the release CLI closure to the same Turbo invocation", () => {
+		expect(releaseSitePrebuildTurboArgs(true)).toEqual([
+			...releaseSitePrebuildTurboArgs(),
+			"--filter=@hobo/cli...",
+		]);
 	});
 });

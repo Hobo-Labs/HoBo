@@ -36,7 +36,9 @@ The Alchemy Rivet queue and bindle messaging live fixtures register their
 `@hobo/runtime-core` and `@hobo/runtime-rivet` reaches there.
 `rivet-http-wit-queue-live.test.ts` builds its queue component with the WIT
 sources and tools under `packages/runtime/wit`, so it registers
-`@hobo/runtime-wit#build`. The gate refuses a test file the registry declares
+`@hobo/runtime-wit#build`. The job, notification and scheduler component
+fixtures (`aws-job-component-live.mts`, `rivet-http-scheduler-live.mts`,
+`bindle-operations-async-component.test.ts`) register the same build. The gate refuses a test file the registry declares
 more than once, so each file has a single entry.
 The gate holds every package test to turbo's own task graph: a test may load
 another workspace package only when turbo builds that package first, through a
@@ -653,6 +655,6 @@ Routing tests that model a fleet must supply an explicit runner list (`{ total_c
 
 `scripts/ci/pick-job.mts` is the job matcher the box-side pool controllers (the local runner, `boat-overflow.sh` and the Agent37 controller) call instead of hand-written jq filters. It reads queued jobs as JSON lines on stdin; `pick` and `count` apply `jobEligible` from `scripts/ci/pool-routing.mts` (label set, single-label rule, name exclusions, minimum age), and `starved --free N --eligible N --ticks N` prints `STARVED_WITH_CAPACITY` and exits 3 when a pool has had free slots beside eligible work for two ticks without a launch. The `verify-ci-pool-routing` skill model-checks this as `WorkConservation`. `scripts/test/job-matcher.property.test.ts` checks `starvedWithCapacity` on all 252 combinations of free slots -2 to 4, eligible jobs 0 to 5 and ticks 0 to 5.
 
-`scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. `fleet-probe.yml` sends Blacksmith and Depot a no-op job every six hours so a dead provider leaves evidence without spending the included minutes every five minutes.
+`scripts/ci/pool-routing.mts` also holds the pure pool-health classifier (`classifyPoolHealth`: an unreadable jobs page or a provider ledger older than 3 hours is down; a job refused at runner setup is never a pickup), the metered capacity rule for Blacksmith and Depot (`meteredSlots`: `maxConcurrency` less running jobs while the ledger shows included minutes, else zero) and the completion estimate (`estimateCompletion`: pickup latency, cold start and the queue ahead, plus run time). `eligiblePools` keeps the cheapest price class with an admitted free slot (fleet and box are free; Agent37, Boat, Blacksmith and Depot are prepaid), then proven pools, then the least fresh estimate, and shares what is left by free slots. Metered pool pickup evidence comes from routed CI jobs and the hourly provider ledger, not a separate probe workflow.
 
 Selected tests clear `NODE_OPTIONS` before starting child processes. When Node must use the environment proxy, set `NODE_USE_ENV_PROXY=1`; Turbo passes this opt-in and the proxy variables through to test tasks.

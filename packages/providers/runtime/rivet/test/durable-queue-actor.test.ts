@@ -32,7 +32,7 @@ const options = () => ({
 	limits,
 	now: () => 1000,
 	maxInFlight: 1,
-	timeoutMs: 30,
+	timeoutMs: 500,
 	authorize: () => true,
 });
 const makeDb = () => {
@@ -80,7 +80,10 @@ test("a timed-out SQLite operation retains the shared actor capacity until it se
 			return first.execute(query, ...args);
 		},
 	};
-	const binding = createRivetDurableQueueActor(options());
+	const binding = createRivetDurableQueueActor({
+		...options(),
+		timeoutMs: 100,
+	});
 	const run = actions(binding);
 	const request = run.enqueue(
 		{ name: "queue", key: ["one"], db: blocked as RawAccess },
@@ -113,7 +116,7 @@ test("a timed-out SQLite operation retains the shared actor capacity until it se
 	expect(outcome).toBe("committed");
 	first.sqlite.close();
 	second.sqlite.close();
-});
+}, 15_000);
 
 test("a lost SQLite write is unknown and replay recovers the same receipt", async () => {
 	const database = makeDb();

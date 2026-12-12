@@ -58,7 +58,7 @@ jobs:
   relay-pricing-gate:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
 
   pricing-gate:
     name: "@hobo/economics-pricing affected gate"
@@ -136,7 +136,7 @@ jobs:
   relay-pricing-models:
     if: ${{ github.event_name == 'workflow_dispatch' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
 
   pricing-models:
     name: Check bounded IaC budget, routing, grant and pricing models
@@ -192,6 +192,7 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-topic-policy.mts
           node --experimental-strip-types packages/runtime/core/model/check-scheduler-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-job-wit-host.mts
+          node --experimental-strip-types packages/runtime/core/model/check-notification-wit-host.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-job-grants.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-schedule-grants.mts
           node --experimental-strip-types packages/providers/runtime/rivet/model/check-scheduler-reservation.mts
@@ -254,6 +255,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-topic-component-routing.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-host-composition.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-source-revalidation.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-graph-capture.mts
           node --experimental-strip-types packages/core/kernel/model/check-durable-queue.mts
           node --experimental-strip-types packages/core/kernel/model/check-atomic-queue-cas.mts

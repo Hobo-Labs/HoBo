@@ -201,6 +201,11 @@ export type {
 } from "./port.js";
 export type { CapturedAlchemyProgram } from "./program-boundary.js";
 export { captureAlchemyProgram } from "./program-boundary.js";
+export {
+	type AlchemyRuntimeEffectClaim,
+	type AlchemyRuntimeEffectProof,
+	registerAlchemyRuntimeEffect,
+} from "./runtime-effect-fence.js";
 export type {
 	AlchemyPriorStateSecrets,
 	AlchemySecretFingerprint,
@@ -2199,6 +2204,22 @@ export function createAlchemyIacProvider<
 								"state ownership changed during planning",
 							),
 						};
+					verifyCompositeEnvironment(
+						composite,
+						target,
+						"plan",
+						stableProgram.action === "destroy" ? "destroy" : "deploy",
+					);
+					if (deadlineExpired(deadline))
+						return { ok: false as const, error: deadlineError(deadline) };
+					if (inspectSafely(plan).digest !== inspected.digest)
+						return {
+							ok: false as const,
+							error: new AlchemyIacError(
+								"PLAN_CHANGED",
+								"the plan changed during ownership verification",
+							),
+						};
 					const stateVerified = yield* verifyStateWithinDeadline(
 						plan,
 						deadline,
@@ -2257,6 +2278,22 @@ export function createAlchemyIacProvider<
 			);
 		}
 		if (deadlineExpired(deadline)) throw deadlineError(deadline);
+		verifyCompositeEnvironment(
+			composite,
+			target,
+			"plan",
+			stableProgram.action === "destroy" ? "destroy" : "deploy",
+		);
+		if (deadlineExpired(deadline)) throw deadlineError(deadline);
+		const sourceAuthorized = result.inspected.revalidateSources();
+		if (deadlineExpired(deadline)) throw deadlineError(deadline);
+		if (!sourceAuthorized)
+			throw new AlchemyIacError(
+				result.inspected.hasSourceClaims
+					? "SOURCE_FENCE_UNVERIFIED"
+					: "COMPOSITE_PLAN_UNVERIFIED",
+				"host authorization changed during pricing assessment",
+			);
 		if (!fenceMapHas(previews, key) && fenceMapSize(previews) >= 128)
 			throw new AlchemyIacError(
 				"PREVIEW_LIMIT",
@@ -2817,6 +2854,37 @@ export function createAlchemyIacProvider<
 							error: new AlchemyIacError(
 								"STATE_SCOPE_UNVERIFIED",
 								"state ownership changed after admission; the reservation is retained",
+								admission,
+								claimedReservationId,
+							),
+						};
+					}
+					try {
+						verifyCompositeEnvironment(
+							composite,
+							target,
+							"apply",
+							program.action === "destroy" ? "destroy" : "deploy",
+						);
+						if (deadlineExpired(deadline))
+							return { error: deadlineError(deadline) };
+						if (inspectSafely(plan).digest !== inspected.digest) {
+							yield* Effect.promise(() => markUncertain(claimedReservationId));
+							return {
+								error: new AlchemyIacError(
+									"PLAN_CHANGED_AFTER_ADMISSION",
+									"the plan changed during ownership verification; the reservation is retained",
+									admission,
+									claimedReservationId,
+								),
+							};
+						}
+					} catch {
+						yield* Effect.promise(() => markUncertain(claimedReservationId));
+						return {
+							error: new AlchemyIacError(
+								"PLAN_UNINSPECTABLE_AFTER_ADMISSION",
+								"host authorization changed during ownership verification; the reservation is retained",
 								admission,
 								claimedReservationId,
 							),

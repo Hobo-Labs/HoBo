@@ -655,6 +655,16 @@ function workspaceBatchRuns(list: readonly string[]): string[] {
 		: [];
 }
 
+function completeScriptsShardBatch(list: readonly string[]): string[] {
+	const scripts = list.filter((run) => /^scripts-tests:\d+\/\d+$/u.test(run));
+	return scripts.length > 1 &&
+		scripts.every((_, index) =>
+			scripts.includes(`scripts-tests:${index}/${scripts.length}`),
+		)
+		? scripts
+		: [];
+}
+
 export function estimateFabricExecution(
 	input: Readonly<{
 		list: readonly string[];
@@ -698,6 +708,7 @@ function runOne(
 	dir: string,
 	root: string,
 	workspaceBatch?: string,
+	scriptsBatch = false,
 ): Promise<LaneResult> {
 	const [id, shardSpec] = run.split(":");
 	const [shard, shards] = (shardSpec ?? "").split("/");
@@ -724,6 +735,7 @@ function runOne(
 			.join(" "),
 		LANE_ARTIFACTS: artifacts,
 		WORKSPACE_SHARD_BATCH: workspaceBatch ?? "",
+		SCRIPTS_SHARD_BATCH: scriptsBatch ? "true" : "",
 	};
 	if (shardSpec !== undefined) {
 		env.LANE_SHARD = shard;
@@ -783,6 +795,7 @@ export async function runLanes(
 		.sort((left, right) => estimate(right) - estimate(left));
 	const results: LaneResult[] = [];
 	const workspace = parallelWorkspace ? workspaceBatchRuns(serial) : [];
+	const scripts = parallelWorkspace ? completeScriptsShardBatch(serial) : [];
 	const workspaceCount = workspace[0]?.split("/")[1];
 	const batch = workspaceCount
 		? `${workspace.map((run) => run.split(/[:/]/u)[1]).join(",")}/${workspaceCount}`
@@ -799,6 +812,11 @@ export async function runLanes(
 				if (run === workspace[0]) {
 					const result = await runOne(run, dir, root, batch);
 					for (const id of workspace) record({ ...result, id });
+				}
+			} else if (scripts.includes(run)) {
+				if (run === scripts[0]) {
+					const result = await runOne(run, dir, root, undefined, true);
+					for (const id of scripts) record({ ...result, id });
 				}
 			} else {
 				record(await runOne(run, dir, root));

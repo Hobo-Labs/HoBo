@@ -870,8 +870,9 @@ prove the implementation, object encoding, verifier or provider behavior.
 both scoped key-value and bucket imports. If either scope is unavailable,
 busy, or still has work in flight, startup does not publish an instance. A
 failed or timed-out startup revokes both scopes. The finite
-`BindleStorageStartup` model checks the four-scope lifecycle under abstract
-authority and provider assumptions; it does not prove the implementation.
+`BindleStorageStartup` model checks four-scope storage and operation-host
+combinations under abstract authority and provider assumptions; it does not
+prove the implementation.
 `createBindleKvScope` in `@hobo/runtime-core/bindle-kv-host` wraps one
 host-attested asynchronous byte store with the named grant. It checks authority
 at dispatch and disclosure, copies byte values, limits outstanding calls, and
@@ -1137,7 +1138,8 @@ fresh generation, including an admission that is later abandoned. Stale and
 foreign references are rejected. The current host explicitly reports outbound
 connect and close as unsupported when granted. `instantiateBindleWebSocketAsync`
 starts a verified component against this host, and `instantiateBindleAsync`
-can compose it with selected storage and messaging hosts. Startup refuses
+can compose it with selected storage, messaging, job, notification and scheduler
+hosts. Startup refuses
 occupied hosts, blocks new admissions while starting and retires the host if
 startup times out or fails. The provider invokes the guest callbacks when socket
 events arrive.
@@ -1145,6 +1147,12 @@ For a composed component, `bindStartedWebSocketApplication` accepts callbacks
 only from the current verified start for that host. A stale start, a start for
 another host, or a retired host cannot install callbacks.
 
+Each composed job, notification or scheduler interface addresses one host of
+that kind. Select its named Bindle resource before starting the component;
+the component interface does not select between multiple resources of one kind.
+
+The topic and WebSocket integration test starts one component with both
+verified hosts and checks that an import without its selected host is rejected.
 
 The bounded WebSocket models cover admission, startup, callback outcomes,
 session reuse and the shared dispatcher limit. They abstract transport and

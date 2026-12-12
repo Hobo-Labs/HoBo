@@ -101,9 +101,10 @@ describe("workspace test duration balancing", () => {
 		const units = testWorkspaceUnits(plan, repo.workspaces);
 		const parts = partitionUnitsByWeight(units, durations, 4);
 		const heavy = [
-			"packages/core/commands",
+			"packages/providers/iac/alchemy-rivet",
+			"packages/providers/runtime/rivet",
 			"apps/cli",
-			"packages/providers/ci/gh-actions",
+			"packages/core/commands",
 		];
 		for (const dir of heavy) {
 			const shard = parts.findIndex((part) => part.includes(dir));

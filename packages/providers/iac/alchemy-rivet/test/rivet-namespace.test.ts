@@ -87,7 +87,7 @@ describe("Rivet namespace project mapping", () => {
 			kind: "project",
 			status: "unsupported",
 			reason:
-				"No Rivet namespace mapper was supplied. Its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
+				"No Rivet namespace mapper was supplied. Use rivetNamespaceBindleMappers from @hobo-labs/iac-alchemy-rivet/namespace; its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
 		});
 	});
 
