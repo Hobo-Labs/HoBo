@@ -45,11 +45,14 @@ describe("in-process readiness SDK consumer contract", () => {
 		],
 		["empty gates", { ...expected, pendingGates: [] }],
 		["blank gates", { ...expected, pendingGates: ["   "] }],
-	])("rejects invalid %s instead of granting execution readiness", (_name, invalid) => {
-		expect(() => parseReadiness(JSON.stringify(invalid))).toThrow(
-			/invalid implemented/,
-		);
-	});
+	])(
+		"rejects invalid %s instead of granting execution readiness",
+		(_name, invalid) => {
+			expect(() => parseReadiness(JSON.stringify(invalid))).toThrow(
+				/invalid implemented/,
+			);
+		},
+	);
 
 	it("rejects malformed JSON and unknown protobuf fields", () => {
 		expect(() => parseReadiness("{")).toThrow();

@@ -11,11 +11,18 @@ const providerYardBrand: unique symbol = Symbol.for("hobo.provider-yard/v1");
 
 export type YardProviderLayer = Layer.Layer<never, unknown, unknown>;
 
-export interface MappedPrimitive<Resource extends object = object> {
-	readonly primary: Resource;
-	readonly resources: readonly Resource[];
-	readonly boundDependencies: readonly string[];
-}
+export type MappedPrimitive<Resource extends object = object> =
+	| {
+			readonly primary: Resource;
+			readonly resources: readonly Resource[];
+			readonly boundDependencies: readonly string[];
+	  }
+	| {
+			readonly primary?: never;
+			readonly resources: readonly [];
+			readonly binding: object;
+			readonly boundDependencies: readonly string[];
+	  };
 
 export interface PrimitiveImplementation<Resource extends object = object> {
 	readonly build: (

@@ -32,7 +32,9 @@ await sub.awaitSeq(seq); // reads-your-writes: the just-placed order is now visi
 the `migration.*` family. Each type has one current schema backed by the field
 declarations in `@hobo/data-core`. The baseline in
 `corpus/golden-replay-baseline.json` pins the encoded wire bodies.
-`runCanDeployUpcasterGate` checks them against their declared schemas.
+`runCanDeployUpcasterGate` checks the supplied fixture contracts against their
+declared schemas in the event and CD test suites. The CLI can-deploy path
+does not run this fixture gate.
 
 `test/migration-fact-contracts.test.ts` runs every `@hobo/data-core` executor
 against the reference engine, journals the facts on the real event store, and

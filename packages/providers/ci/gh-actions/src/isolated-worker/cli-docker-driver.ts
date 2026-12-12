@@ -404,7 +404,7 @@ export function createCliDockerDriver(options: {
 				args.push(...containerResourceArgs(spec, includeBlkio));
 				args.push(
 					...dockerSocketMountCreateArgs(
-						options.hostDocker?.() === true,
+						spec.allowHostDocker === true && options.hostDocker?.() === true,
 						options.socketGid,
 					),
 				);

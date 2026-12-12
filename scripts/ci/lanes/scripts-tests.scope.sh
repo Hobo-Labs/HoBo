@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+LIST=()
+list_output="${SCRIPTS_TESTS_LIST:-${SCRIPTS_TESTS_PLAN:-}}"
+if [ -n "$list_output" ]; then
+	rm -f "$list_output"
+	LIST=(--list="$list_output")
+fi
+
 if [[ "${CI_BASE:-}" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "${CI_BASE}^{commit}" 2>/dev/null; then
 	BASE="$CI_BASE"
 elif [ "$EVENT_NAME" = "merge_group" ]; then
@@ -20,20 +27,15 @@ else
 	exit 0
 fi
 SELECTION="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/scripts-test-selection.mts"
-LIST=()
-if [ -n "${SCRIPTS_TESTS_LIST:-}" ]; then
-	rm -f "$SCRIPTS_TESTS_LIST"
-	LIST=(--list="$SCRIPTS_TESTS_LIST")
-fi
 status=0
 git diff --name-only --no-renames "$BASE" HEAD \
-	| node --experimental-strip-types --no-warnings "$SELECTION" "${LIST[@]}" || status=$?
+	| node --experimental-strip-types --no-warnings "$SELECTION" --promotion "${LIST[@]}" || status=$?
 if [ "$status" -eq 78 ]; then
 	echo "No scripts test reads, imports or is this change; skipping the scripts lane"
 	exit 78
 fi
 if [ "$status" -ne 0 ]; then
-	if [ -n "${SCRIPTS_TESTS_LIST:-}" ]; then rm -f "$SCRIPTS_TESTS_LIST"; fi
-	echo "Scripts-test selection failed; running every scripts test"
+	if [ -n "$list_output" ]; then rm -f "$list_output"; fi
+	echo "Scripts-test selection failed; running every integration scripts test"
 fi
 exit 0

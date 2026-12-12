@@ -1,22 +1,22 @@
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import type * as Provider from "alchemy/Provider";
 import type * as AlchemySecrets from "alchemy/Secrets";
+import type { ProviderServices } from "alchemy/Stack";
 import type * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { validateAlchemyStage } from "../environments/index.js";
 
-export interface AlchemyTestHarnessOptions<
-	Providers extends Provider.Provider,
-> {
+type AnyProvider = ProviderServices;
+
+export interface AlchemyTestHarnessOptions<Providers extends AnyProvider> {
 	readonly providers: Layer.Layer<Providers, never, never>;
 	readonly state?: ReturnType<typeof inMemoryState>;
 	readonly stage?: string;
 	readonly secrets?: readonly AlchemySecrets.SecretsEntry[];
 }
 
-export function createAlchemyTestHarness<Providers extends Provider.Provider>(
+export function createAlchemyTestHarness<Providers extends AnyProvider>(
 	options: AlchemyTestHarnessOptions<Providers>,
 ) {
 	const defaultStage = validateAlchemyStage(options.stage ?? "test-local");

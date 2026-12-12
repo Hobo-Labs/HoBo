@@ -560,6 +560,11 @@ it("keeps a timed-out initialization occupied until the underlying request settl
 			await simulator.getD1Database("DB");
 		let release: (() => void) | undefined;
 		let hold = true;
+		let completedResult:
+			| Awaited<
+					ReturnType<ReturnType<CloudflareD1DocumentDatabase["prepare"]>["all"]>
+			  >
+			| undefined;
 		let settled: (() => void) | undefined;
 		const completed = new Promise<void>((resolve) => {
 			settled = resolve;
@@ -570,11 +575,13 @@ it("keeps a timed-out initialization occupied until the underlying request settl
 				return {
 					bind: (...values) => statement.bind(...values),
 					async all() {
+						if (completedResult) return completedResult;
 						if (hold)
 							await new Promise<void>((resolve) => {
 								release = resolve;
 							});
 						const result = await statement.all();
+						completedResult = result;
 						settled?.();
 						return result;
 					},

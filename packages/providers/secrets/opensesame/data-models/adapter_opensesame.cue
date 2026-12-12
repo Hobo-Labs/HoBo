@@ -36,7 +36,7 @@ package adapter_opensesame
 }
 
 #ProxiedRunOutcome: {
-	kind: "child_exit" | "tripwire" | "signalled" | "placeholders_only" | "scope_unbounded" | "schema_refused" | "plugin_pin_mismatch" | "store_unreadable" | "bridge_missing"
+	kind:      "child_exit" | "tripwire" | "signalled" | "placeholders_only" | "scope_unbounded" | "schema_refused" | "plugin_pin_mismatch" | "store_unreadable" | "bridge_missing"
 	exit_code: int & >=0 & <=255
 	notice:    string & =~"^[^\n]{0,300}$"
 }

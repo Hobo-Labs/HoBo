@@ -7,9 +7,10 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import {
+	checkHoboOwnedSkillFrontmatter,
 	checkHoboRepoSkillsConformance,
-	HOBO_OWNED_ALLOWED_FIELDS,
 	HOBO_PORTABLE_PLUGIN_SYNCED_SKILLS,
+	parseSkillFrontmatter,
 } from "@hobo/agent-skills";
 import { z } from "zod";
 
@@ -73,7 +74,6 @@ const SECRET_KEY_PATTERN =
 export const SECRET_VALUE_PATTERN =
 	/(?:-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|sk-ant-[A-Za-z0-9_-]{16,}|sk-or-[A-Za-z0-9_-]{16,}|sk-proj-[A-Za-z0-9_-]{16,}|sk_live_[A-Za-z0-9]{16,}|rk_live_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9]{16,}|glpat-[A-Za-z0-9_-]{16,}|xox[baprs]-[A-Za-z0-9-]{16,}|npm_[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{12,}|ASIA[0-9A-Z]{12,}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,})/u;
 
-export const PLUGIN_ALLOWED_SKILL_FIELDS = HOBO_OWNED_ALLOWED_FIELDS;
 export const SYNCED_SKILLS = HOBO_PORTABLE_PLUGIN_SYNCED_SKILLS;
 
 const CI_ACTIVITY_ENV_NAMES: readonly string[] = [
@@ -822,21 +822,6 @@ export function checkMarkdownLinks(
 	return issues;
 }
 
-export function parseFrontmatterBlock(
-	markdown: string,
-): Map<string, string> | undefined {
-	const match = /^---\r?\n([\s\S]*?)\r?\n---/u.exec(markdown);
-	if (!match || match[1] === undefined) return undefined;
-	const fields = new Map<string, string>();
-	for (const line of match[1].split(/\r?\n/u)) {
-		const field = /^([A-Za-z][\w-]*):\s*(.*)$/u.exec(line);
-		if (field && field[1] !== undefined && field[2] !== undefined) {
-			fields.set(field[1], field[2].trim());
-		}
-	}
-	return fields;
-}
-
 export function bodyAfterFrontmatter(markdown: string): string {
 	const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n/u.exec(markdown);
 	return match ? markdown.slice(match[0].length) : markdown;
@@ -1032,26 +1017,8 @@ function skillIssues(
 		return issues;
 	}
 	const pluginMarkdown = readFileSync(pluginFile, "utf8");
-	const fields = parseFrontmatterBlock(pluginMarkdown);
-	if (fields === undefined) {
-		issues.push({ file: relativeFile, message: "has no frontmatter block" });
-		return issues;
-	}
-	for (const field of fields.keys()) {
-		if (!PLUGIN_ALLOWED_SKILL_FIELDS.includes(field)) {
-			issues.push({
-				file: relativeFile,
-				message: `frontmatter field "${field}" is not allowed (allowed: ${PLUGIN_ALLOWED_SKILL_FIELDS.join(", ")})`,
-			});
-		}
-	}
-	const name = fields.get("name");
-	if (name !== skill) {
-		issues.push({
-			file: relativeFile,
-			message: `frontmatter name must equal the folder name "${skill}"`,
-		});
-	}
+	for (const issue of checkHoboOwnedSkillFrontmatter(skill, pluginMarkdown))
+		issues.push({ file: relativeFile, message: issue.message });
 	const repoFile = path.join(repoSkillsRoot, skill, "SKILL.md");
 	if (!existsSync(repoFile)) {
 		issues.push({
@@ -1061,15 +1028,23 @@ function skillIssues(
 		return issues;
 	}
 	const repoMarkdown = readFileSync(repoFile, "utf8");
-	const repoFields = parseFrontmatterBlock(repoMarkdown);
-	for (const field of ["name", "description"]) {
-		if (fields.get(field) !== repoFields?.get(field)) {
-			issues.push({
-				file: relativeFile,
-				message: `${field} drifted from .agents/skills/${skill}/SKILL.md; copy the repo frontmatter value`,
-			});
+	try {
+		const fields = parseSkillFrontmatter(pluginMarkdown);
+		const repoFields = parseSkillFrontmatter(repoMarkdown);
+		for (const field of ["name", "description"] as const) {
+			if (fields[field] !== repoFields[field]) {
+				issues.push({
+					file: relativeFile,
+					message: `${field} drifted from .agents/skills/${skill}/SKILL.md; copy the repo frontmatter value`,
+				});
+			}
 		}
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		if (!issues.some((issue) => issue.message === message))
+			issues.push({ file: relativeFile, message });
 	}
+
 	if (
 		bodyAfterFrontmatter(pluginMarkdown) !== bodyAfterFrontmatter(repoMarkdown)
 	) {

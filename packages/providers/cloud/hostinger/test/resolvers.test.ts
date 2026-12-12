@@ -369,21 +369,24 @@ describe("the website resolvers fill a plan without buying one", () => {
 	it.each([
 		["hosted", HOSTINGER_WEB_HOSTING_PRODUCT_ID],
 		["static", HOSTINGER_STATIC_SITE_PRODUCT_ID],
-	] as const)("creates a %s site inside an owned order", async (_kind, productId) => {
-		const fake = websiteWorld();
-		const resolver = resolverFor(productId);
-		const outcome = parseResolveOutcome(
-			await resolver.reconcile(websiteRequest(productId), fake.transport),
-		);
-		expect(outcome.action).toBe("create");
-		expect(outcome.physicalId).toBe("example.com");
-		expect(outcome.outputs.hostingAccount).toBe(ACCOUNT);
-		const create = fake.calls.find((call) => call.method === "POST");
-		if (create === undefined) {
-			throw new Error("expected a create call");
-		}
-		expect(bodyOf(create).order_id).toBe(ORDER_ID);
-	});
+	] as const)(
+		"creates a %s site inside an owned order",
+		async (_kind, productId) => {
+			const fake = websiteWorld();
+			const resolver = resolverFor(productId);
+			const outcome = parseResolveOutcome(
+				await resolver.reconcile(websiteRequest(productId), fake.transport),
+			);
+			expect(outcome.action).toBe("create");
+			expect(outcome.physicalId).toBe("example.com");
+			expect(outcome.outputs.hostingAccount).toBe(ACCOUNT);
+			const create = fake.calls.find((call) => call.method === "POST");
+			if (create === undefined) {
+				throw new Error("expected a create call");
+			}
+			expect(bodyOf(create).order_id).toBe(ORDER_ID);
+		},
+	);
 
 	/**
 	 * Hostinger's website records are not uniformly populated — a freshly

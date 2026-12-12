@@ -56,22 +56,20 @@ function isGlobalContractProvider(check: Check) {
 	);
 }
 
-function isWorkspaceTurboTest(check: Check) {
+function isSelectedTests(check: Check) {
 	return (
 		check.command === "pnpm" &&
-		check.args[0] === "exec" &&
-		check.args[1] === "turbo" &&
-		check.args[2] === "run" &&
-		check.args[3] === "test" &&
-		check.args.some((arg) => arg.startsWith("--filter=./"))
+		check.args[0] === "run" &&
+		check.args[1] === "test:changed"
 	);
 }
 
-function turboTestSelects(checks: Check[], workspace: string) {
-	return checks.some(
-		(check) =>
-			isWorkspaceTurboTest(check) &&
-			check.args.includes(`--filter=./${workspace}`),
+function selectsWorkspaceTests(
+	result: { checks: Check[]; workspaces: string[] },
+	workspace: string,
+) {
+	return (
+		result.workspaces.includes(workspace) && result.checks.some(isSelectedTests)
 	);
 }
 
@@ -85,15 +83,15 @@ test("pr_gate_validation leaves workspace and scripts lanes to dedicated jobs; p
 	const files = ["packages/ci/core/src/index.ts", "scripts/example.ts"];
 	const normal = plan(files);
 	const external = plan(files, { workspaceTestsCoveredExternally: true });
-	assert.ok(normal.checks.some(isWorkspaceTurboTest));
+	assert.ok(normal.checks.some(isSelectedTests));
 	assert.ok(normal.checks.some(isScriptsLane));
-	assert.ok(!external.checks.some(isWorkspaceTurboTest));
+	assert.ok(!external.checks.some(isSelectedTests));
 	assert.ok(!external.checks.some(isScriptsLane));
 	assert.deepEqual(external.workspaces, normal.workspaces);
 	assert.deepEqual(
 		external.checks,
 		normal.checks.filter(
-			(check) => !isWorkspaceTurboTest(check) && !isScriptsLane(check),
+			(check) => !isSelectedTests(check) && !isScriptsLane(check),
 		),
 	);
 });
@@ -129,20 +127,30 @@ test("the scripts lane is not selected for other paths, a staged commit, or CI",
 	);
 });
 
-function narrowVitestCheck(check: Check) {
-	return (
-		check.command === "pnpm" &&
-		check.args[0] === "--filter" &&
-		check.args[2] === "exec" &&
-		check.args[3] === "vitest" &&
-		check.args[4] === "run"
-	);
-}
-
-function narrowVitestPaths(checks: Check[]) {
-	const check = checks.find(narrowVitestCheck);
-	return check ? check.args.slice(5) : [];
-}
+test("promotion treats manual CI fixture edits as typechecked harness changes", () => {
+	const files = [
+		"scripts/test/ci-lanes.test.ts",
+		"scripts/test/draft-pull-request-workflows.test.ts",
+		"packages/providers/cloud/aws-yard/test/aws-budget-emulator.test.ts",
+		"packages/economics/pricing/README.md",
+	];
+	const fullRoot = (check: Check) => check.args.join(" ") === "run test:root";
+	const typecheck = (check: Check) => check.args.includes("typecheck:root");
+	const promotion = { promotion: true, workspaceTestsCoveredExternally: true };
+	const candidate = plan(files, promotion).checks;
+	assert.equal(candidate.some(fullRoot), false);
+	assert.equal(candidate.some(typecheck), true);
+	assert.ok(candidate.some(standardsCheck));
+	assert.ok(plan(files).checks.some(fullRoot));
+	for (const input of [
+		"scripts/dev/run-tests.ts",
+		"scripts/test/product-boundary.test.ts",
+		"test/iac-alchemy-integration.test.ts",
+		"turbo.json",
+	]) {
+		assert.ok(plan([...files, input], promotion).checks.some(fullRoot), input);
+	}
+});
 
 function standardsCheck(check: Check) {
 	return (
@@ -152,15 +160,11 @@ function standardsCheck(check: Check) {
 	);
 }
 
-function lintCodeCheck(check: Check) {
-	return check.command === "pnpm" && check.args.join(" ") === "run lint:code";
-}
-
-function slopLintCheck(check: Check) {
+function lintCheck(check: Check) {
 	return (
 		check.command === "pnpm" &&
 		check.args[0] === "run" &&
-		check.args[1] === "lint:slop:changed"
+		check.args[1] === "lint:all"
 	);
 }
 
@@ -292,66 +296,66 @@ test("all changed scopes select the shared source policy with the correct snapsh
 	}
 });
 
-test("source changes select the Biome formatting lane", () => {
+test("source changes select one lint lane", () => {
 	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
 
-	assert.equal(checks.some(lintCodeCheck), true);
+	assert.equal(checks.filter(lintCheck).length, 1);
 });
 
-test("automation changes select the Biome formatting lane", () => {
-	const { checks } = plan(["scripts/dev/run-relevant-checks.ts"]);
+test("Biome config changes select the lint lane", () => {
+	const { checks } = plan(["biome.json"]);
 
-	assert.equal(checks.some(lintCodeCheck), true);
+	assert.equal(checks.some(lintCheck), true);
 });
 
-test("docs-only changes do not select the Biome formatting lane", () => {
-	const { checks } = plan(["docs/development/agent-tooling.md"]);
-
-	assert.equal(checks.some(lintCodeCheck), false);
-});
-
-test("source changes select the anti-slop changed-file lane", () => {
+test("source changes select the lint lane", () => {
 	const { checks } = plan(["packages/core/kernel/src/index.ts"]);
-	const check = checks.find(slopLintCheck);
+	const check = checks.find(lintCheck);
 
 	assert.ok(check);
 	assert.equal(check.args.includes("--base=origin/main"), true);
 	assert.equal(check.args.includes("--staged"), false);
 });
 
-test("automation changes select the anti-slop changed-file lane", () => {
+test("automation changes select the lint lane", () => {
 	const { checks } = plan(["scripts/dev/run-relevant-checks.ts"]);
 
-	assert.equal(checks.some(slopLintCheck), true);
+	assert.equal(checks.some(lintCheck), true);
 });
 
-test("oxlint config changes select the anti-slop changed-file lane", () => {
+test("oxlint config changes select the lint lane", () => {
 	const { checks } = plan(["oxlint.config.ts"]);
 
-	assert.equal(checks.some(slopLintCheck), true);
+	assert.equal(checks.some(lintCheck), true);
 });
 
-test("vendored anti-slop plugin changes select the anti-slop changed-file lane", () => {
+test("vendored anti-slop plugin changes select the lint lane", () => {
 	const { checks } = plan(["tools/oxlint/anti-slop/index.ts"]);
 
-	assert.equal(checks.some(slopLintCheck), true);
+	assert.equal(checks.some(lintCheck), true);
 });
 
-test("staged source changes pass --staged to the anti-slop changed-file lane", () => {
+test("staged source changes pass --staged to the lint lane", () => {
 	const { checks } = plan(["packages/core/kernel/src/index.ts"], {
 		staged: true,
 	});
-	const check = checks.find(slopLintCheck);
+	const check = checks.find(lintCheck);
 
 	assert.ok(check);
 	assert.equal(check.args.includes("--staged"), true);
 	assert.equal(check.args.includes("--base=origin/main"), false);
 });
 
-test("docs-only changes do not select the anti-slop changed-file lane", () => {
+test("docs-only changes do not select the lint lane", () => {
 	const { checks } = plan(["docs/development/agent-tooling.md"]);
 
-	assert.equal(checks.some(slopLintCheck), false);
+	assert.equal(checks.some(lintCheck), false);
+});
+
+test("docs-only changes select the technical standards check", () => {
+	const { checks } = plan(["docs/development/agent-tooling.md"]);
+
+	assert.equal(checks.some(standardsCheck), true);
 });
 
 test("source changes select the konsistent structural lane", () => {
@@ -397,7 +401,7 @@ test("package Pact changes stay on workspace tests instead of selecting global c
 	]);
 
 	assert.equal(checks.some(isGlobalContract), false);
-	assert.equal(checks.some(isWorkspaceTurboTest), true);
+	assert.equal(checks.some(isSelectedTests), true);
 });
 
 test("shared Pact changes do not select global contract sweeps by default", () => {
@@ -442,7 +446,7 @@ test("root schema final validation can opt into broad contract sweeps", () => {
 	assert.equal(checks.some(isGlobalContractProvider), true);
 });
 
-test("oversized workspace selections batch into one Turbo run instead of a global unit sweep", () => {
+test("oversized workspace selections batch into one selection run instead of a global unit sweep", () => {
 	const files = Array.from({ length: 520 }, (_, index) => {
 		const slug = `very-long-package-name-${index.toString().padStart(4, "0")}-with-contract-fixtures-and-tests`;
 		return `packages/example/${slug}/test/package.test.ts`;
@@ -450,22 +454,32 @@ test("oversized workspace selections batch into one Turbo run instead of a globa
 	const { checks, workspaces } = plan(files, {
 		workspacePackageExists: () => true,
 	});
-	const workspaceTestChecks = checks.filter(isWorkspaceTurboTest);
+	const workspaceTestChecks = checks.filter(isSelectedTests);
 
 	assert.equal(workspaces.length, 520);
 	assert.equal(checks.some(isGlobalUnit), false);
 	assert.equal(workspaceTestChecks.length, 1);
-	const filters =
-		workspaceTestChecks[0]?.args.filter((arg) =>
-			arg.startsWith("--filter=./"),
-		) ?? [];
-	assert.equal(filters.length, 520);
+	assert.deepEqual(workspaceTestChecks[0]?.args, [
+		"run",
+		"test:changed",
+		"--",
+		"--base=origin/main",
+	]);
 });
 
-test("package tests are delegated to Turbo with a path filter", () => {
-	const { checks } = plan(["packages/economics/broker/src/index.ts"]);
+test("package tests are delegated to import-graph test selection", () => {
+	const result = plan(["packages/economics/broker/src/index.ts"]);
 
-	assert.equal(turboTestSelects(checks, "packages/economics/broker"), true);
+	assert.equal(
+		selectsWorkspaceTests(result, "packages/economics/broker"),
+		true,
+	);
+});
+
+test("a workspace's Vitest config change runs that workspace's tests", () => {
+	const result = plan(["packages/cd/core/vitest.config.ts"]);
+
+	assert.equal(selectsWorkspaceTests(result, "packages/cd/core"), true);
 });
 
 test("case-collision helper reports tracked paths that differ only by case", () => {
@@ -510,7 +524,10 @@ test("fuzz package changes rely on workspace tests instead of a second property 
 	});
 
 	assert.deepEqual(workspaces, ["tools/fuzz"]);
-	assert.equal(turboTestSelects(checks, "tools/fuzz"), true);
+	assert.equal(
+		selectsWorkspaceTests({ checks, workspaces }, "tools/fuzz"),
+		true,
+	);
 	assert.equal(
 		checks.some((check) => check.args.join(" ") === "run test:property"),
 		false,
@@ -524,45 +541,25 @@ test("production package source changes select architecture guard and workspace 
 
 	assert.deepEqual(workspaces, ["packages/core/kernel"]);
 	assert.equal(checks.some(architectureGuardCheck), true);
-	assert.equal(turboTestSelects(checks, "packages/core/kernel"), true);
-});
-
-test("staged test-only package changes run vitest on package-relative paths", () => {
-	const { checks } = plan(["apps/rift/test/rift.test.ts"], {
-		staged: true,
-		workspacePackageExists: () => true,
-	});
-
-	assert.ok(checks.some(narrowVitestCheck));
-	assert.deepEqual(narrowVitestPaths(checks), ["test/rift.test.ts"]);
-	assert.equal(turboTestSelects(checks, "apps/rift"), false);
-});
-
-test("narrow staged workspace tests build their package and dependencies first", () => {
-	const { checks } = plan(["apps/rift/test/rift.test.ts"], {
-		staged: true,
-	});
-	const build = checks.findIndex(
-		(check) =>
-			check.args.slice(0, 4).join(" ") === "exec turbo run build" &&
-			check.args.includes("--filter=./apps/rift"),
+	assert.equal(
+		selectsWorkspaceTests({ checks, workspaces }, "packages/core/kernel"),
+		true,
 	);
-	const testRun = checks.findIndex(narrowVitestCheck);
-	assert.ok(build >= 0);
-	assert.equal(checks[build]?.serial, true);
-	assert.ok(testRun > build);
 });
 
-test("staged tests preserve package-specific test and pretest commands", () => {
-	for (const workspace of [
-		"packages/core/commands",
-		"packages/economics/broker",
+test("staged changes select tests from the staged tree", () => {
+	for (const file of [
+		"apps/rift/test/rift.test.ts",
+		"packages/core/commands/test/example.test.ts",
+		"packages/economics/broker/test/example.test.ts",
 	]) {
-		const { checks } = plan([`${workspace}/test/example.test.ts`], {
+		const { checks } = plan([file], {
 			staged: true,
+			workspacePackageExists: () => true,
 		});
-		assert.equal(turboTestSelects(checks, workspace), true, workspace);
-		assert.equal(checks.some(narrowVitestCheck), false, workspace);
+		const selection = checks.filter(isSelectedTests);
+		assert.equal(selection.length, 1, file);
+		assert.deepEqual(selection[0]?.args.slice(2), ["--", "--staged"], file);
 	}
 });
 
@@ -573,7 +570,10 @@ test("examples package source changes select architecture guard and workspace te
 
 	assert.deepEqual(workspaces, ["examples/hello-bindle"]);
 	assert.equal(checks.some(architectureGuardCheck), true);
-	assert.equal(turboTestSelects(checks, "examples/hello-bindle"), true);
+	assert.equal(
+		selectsWorkspaceTests({ checks, workspaces }, "examples/hello-bindle"),
+		true,
+	);
 });
 
 test("try-site app definitions select their workspace tests", () => {
@@ -585,7 +585,10 @@ test("try-site app definitions select their workspace tests", () => {
 	);
 
 	assert.deepEqual(workspaces, ["examples/try-site"]);
-	assert.equal(turboTestSelects(checks, "examples/try-site"), true);
+	assert.equal(
+		selectsWorkspaceTests({ checks, workspaces }, "examples/try-site"),
+		true,
+	);
 });
 
 test("site source changes select its workspace tests and typecheck", () => {
@@ -598,7 +601,10 @@ test("site source changes select its workspace tests and typecheck", () => {
 
 	assert.deepEqual(workspaces, ["apps/site"]);
 	assert.equal(checks.some(architectureGuardCheck), true);
-	assert.equal(turboTestSelects(checks, "apps/site"), true);
+	assert.equal(
+		selectsWorkspaceTests({ checks, workspaces }, "apps/site"),
+		true,
+	);
 	assert.equal(
 		checks.some(
 			(check) =>
@@ -621,7 +627,10 @@ test("production package schema changes select workspace tests instead of root s
 		checks.some((check) => check.args.join(" ") === "run test:schema"),
 		false,
 	);
-	assert.equal(turboTestSelects(checks, "packages/core/kernel"), true);
+	assert.equal(
+		selectsWorkspaceTests({ checks, workspaces }, "packages/core/kernel"),
+		true,
+	);
 });
 
 test("root script and test changes select the root typecheck lane", () => {
@@ -638,6 +647,29 @@ test("root script and test changes select the root typecheck lane", () => {
 	);
 });
 
+const typechecksSkills = (checks: readonly Check[]) =>
+	checks.some(
+		(check) =>
+			check.command === "pnpm" &&
+			check.args.join(" ") === "run typecheck:skills",
+	);
+
+test("skill TypeScript and its shared inputs select the skills typecheck", () => {
+	assert.equal(
+		typechecksSkills(
+			plan([".agents/skills/verify-outbox-lease/models/view.mts"]).checks,
+		),
+		true,
+	);
+	assert.equal(typechecksSkills(plan(["vitest.config.ts"]).checks), true);
+	assert.equal(
+		typechecksSkills(
+			plan([".agents/skills/verify-outbox-lease/SKILL.md"]).checks,
+		),
+		false,
+	);
+});
+
 test("nested production category packages resolve to their own workspace", () => {
 	const workspace = "packages/runtime/local";
 	const { checks, workspaces } = plan([`${workspace}/src/host.ts`], {
@@ -645,7 +677,7 @@ test("nested production category packages resolve to their own workspace", () =>
 	});
 
 	assert.deepEqual(workspaces, [workspace]);
-	assert.equal(turboTestSelects(checks, workspace), true);
+	assert.equal(selectsWorkspaceTests({ checks, workspaces }, workspace), true);
 });
 
 function isBehaviorLane(check: Check) {
@@ -707,6 +739,31 @@ test("OptimizeXP evidence features use their own gate, not the root behavior lan
 	assert.ok(
 		checks.some((check) => check.args.join(" ") === "run optimizexp:check"),
 	);
+});
+
+test("promotion runs product behavior checks and leaves manual harness checks out", () => {
+	const files = [
+		".github/workflows/hobo-ci.yml",
+		"scripts/ci/state-machine-scope.mts",
+		"test/features/ci-parity/README.md",
+		"test/features/cucumber.yaml",
+	];
+	const local = plan(files).checks;
+	const promotion = selectRelevantChecks({
+		files,
+		base: "HEAD",
+		promotion: true,
+	}).checks;
+	const isHarness = (check: Check) =>
+		check.args.some((arg) =>
+			/merge-group-gate\.test|state-machine-scope\.test|test:ci-parity|ci:parity-scorecard:check/u.test(
+				arg,
+			),
+		);
+	assert.ok(local.some(isHarness));
+	assert.ok(!promotion.some(isHarness));
+	assert.ok(promotion.some((check) => check.args.includes("actions:lint")));
+	assert.ok(promotion.some((check) => check.args.includes("test:behavior")));
 });
 
 test("editing test/features/cucumber.yaml trips the behavior lane", () => {
@@ -934,14 +991,15 @@ test("plugin bundle test still runs when apps/cli co-changes", () => {
 	);
 });
 
-test("the plugin bundle test file rides the built-in narrow workspace path", () => {
+test("the plugin bundle test file rides the changed-test selection instead of a second lane", () => {
 	const { checks } = plan(["apps/cli/test/agent-plugin-bundle.test.ts"], {
 		staged: true,
 	});
 	const bundleLanes = checks.filter((check) =>
 		check.args.join(" ").includes("agent-plugin-bundle"),
 	);
-	assert.equal(bundleLanes.length, 1);
+	assert.equal(bundleLanes.length, 0);
+	assert.equal(checks.filter(isSelectedTests).length, 1);
 });
 
 const isAntiSlopDriftTest = (check: {
@@ -949,8 +1007,7 @@ const isAntiSlopDriftTest = (check: {
 	args: readonly string[];
 }) =>
 	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/anti-slop-vendor.test.ts";
+	check.args.join(" ") === "--test scripts/test/anti-slop-vendor.test.ts";
 
 test("an edit to any vendored anti-slop copy selects its manifest drift test", () => {
 	for (const file of [
@@ -978,8 +1035,7 @@ const isBetterleaksMainScanTest = (check: {
 	args: readonly string[];
 }) =>
 	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/betterleaks-main-scan.test.ts";
+	check.args.join(" ") === "--test scripts/test/betterleaks-main-scan.test.ts";
 
 test("a main-gate betterleaks hang-contract edit selects its regression test", () => {
 	for (const file of [
@@ -1025,7 +1081,7 @@ test("unrelated changes do not select the betterleaks hang-contract test", () =>
 const isReadStdinTest = (check: { command: string; args: readonly string[] }) =>
 	check.command === "node" &&
 	check.args.join(" ") ===
-		"--import tsx --test scripts/test/read-stdin.test.ts scripts/test/job-scope.test.ts";
+		"--test scripts/test/read-stdin.test.ts scripts/test/job-scope.test.ts";
 
 test("a changed-path stdin reader edit selects its regression tests", () => {
 	for (const file of [
@@ -1046,8 +1102,7 @@ const isStateMachineScopeTest = (check: {
 	args: readonly string[];
 }) =>
 	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/state-machine-scope.test.ts";
+	check.args.join(" ") === "--test scripts/test/state-machine-scope.test.ts";
 
 test("a state-machine relevance input selects the scope tests", () => {
 	for (const file of [
@@ -1076,7 +1131,7 @@ const isTsAutocodeSurfaceTest = (check: {
 }) =>
 	check.command === "node" &&
 	check.args.join(" ") ===
-		"--import tsx --test scripts/test/ts-autocode-consumer-surface.test.ts scripts/test/ts-autocode-grounding-drift.test.ts";
+		"--test scripts/test/ts-autocode-consumer-surface.test.ts scripts/test/ts-autocode-grounding-drift.test.ts";
 
 test("a ts-autocode pin bump or a workspace edit selects the consumer-surface test", () => {
 	for (const file of [
@@ -1208,7 +1263,7 @@ test("a change to anything that guards signed local runs runs those guards", () 
 		);
 		return {
 			tests: guardTests.every((file) => tests?.args.includes(file) === true),
-			nodeTest: tests?.args.slice(0, 3).join(" ") === "--import tsx --test",
+			nodeTest: tests?.args[0] === "--test",
 			actionsLint: checks.some(
 				(check) =>
 					check.command === "pnpm" &&
@@ -1316,13 +1371,13 @@ test("UI discovery manifest changes select the visual-token gate", () => {
 test("leaves formatting and the plugin check to the CI lane that already ran them", () => {
 	const files = ["scripts/ci/ci-lanes.mts", "apps/agent-plugin/src/index.ts"];
 	const own = plan(files).checks;
-	assert.ok(own.some(lintCodeCheck));
+	assert.ok(own.some(lintCheck));
 	assert.ok(own.some((c) => c.args.join(" ") === "run agent-plugin:check"));
 	const covered = plan(files, {
 		formatCoveredExternally: true,
 		pluginCheckCoveredExternally: true,
 	}).checks;
-	assert.ok(!covered.some(lintCodeCheck));
+	assert.ok(!covered.some(lintCheck));
 	assert.ok(
 		!covered.some((c) => c.args.join(" ") === "run agent-plugin:check"),
 	);

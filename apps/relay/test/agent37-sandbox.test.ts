@@ -242,18 +242,17 @@ describe("Agent37 sandbox lifecycle", () => {
 		expect(startedInvocation?.command).toContain("env -i");
 	});
 
-	it.each([
-		"",
-		"not-base64!",
-		"abc",
-	])("rejects invalid JIT payload %j before exec", async (jit) => {
-		const { driver, fake } = await fixture();
-		await driver.create(configuration);
-		await expect(
-			driver.start(name, fake.state.instances[0]?.id ?? "", jit),
-		).rejects.toThrow(/invalid runner JIT/);
-		expect(fake.state.execInvocations).toHaveLength(0);
-	});
+	it.each(["", "not-base64!", "abc"])(
+		"rejects invalid JIT payload %j before exec",
+		async (jit) => {
+			const { driver, fake } = await fixture();
+			await driver.create(configuration);
+			await expect(
+				driver.start(name, fake.state.instances[0]?.id ?? "", jit),
+			).rejects.toThrow(/invalid runner JIT/);
+			expect(fake.state.execInvocations).toHaveLength(0);
+		},
+	);
 
 	it.each([
 		{ output: "running\n", exitCode: null, terminal: false },
@@ -262,21 +261,20 @@ describe("Agent37 sandbox lifecycle", () => {
 		{ output: "gone\n", exitCode: null, terminal: true },
 		{ output: "unexpected\n", exitCode: null, terminal: true },
 		{ output: "exit:invalid\n", exitCode: null, terminal: true },
-	])("maps inspection output $output to a non-success terminal state when appropriate", async ({
-		output,
-		exitCode,
-		terminal,
-	}) => {
-		const { driver, fake } = await fixture(() => ({
-			stdout: output,
-			stderr: "",
-			exitCode: 0,
-		}));
-		await driver.create(configuration);
-		await expect(
-			driver.inspect(name, fake.state.instances[0]?.id ?? "", "cmd"),
-		).resolves.toEqual({ commandId: "cmd", exitCode, terminal });
-	});
+	])(
+		"maps inspection output $output to a non-success terminal state when appropriate",
+		async ({ output, exitCode, terminal }) => {
+			const { driver, fake } = await fixture(() => ({
+				stdout: output,
+				stderr: "",
+				exitCode: 0,
+			}));
+			await driver.create(configuration);
+			await expect(
+				driver.inspect(name, fake.state.instances[0]?.id ?? "", "cmd"),
+			).resolves.toEqual({ commandId: "cmd", exitCode, terminal });
+		},
+	);
 
 	it("deletes the instance and reports measured creation and runtime usage", async () => {
 		const { driver, fake } = await fixture();

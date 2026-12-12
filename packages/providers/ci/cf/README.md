@@ -171,7 +171,9 @@ overlays original tracked source after restoring each snapshot, HoBo initializes
 a private copy under `.hobo-ci-workspaces/<pipeline.id>` and runs user commands
 there. Native checkout overlays affect only the outer source; tracked edits and
 deletions inside the private copy survive later steps and artifact reads. The
-reserved namespace must not exist in source. Pipeline IDs identify logical executions;
+reserved namespace must not exist in source. Before copying, the backend refuses
+(exit 65) a source holding any symlink that resolves outside it, so the copy never
+depends on how `tar` treats such links. Pipeline IDs identify logical executions;
 deterministic paths and step names support native Workflow replay. SDK retries are explicitly disabled for these
 commands; HoBo does not retry side effects across adapters. Commands use argument
 quoting, confined working directories and per-command environment, and a protobuf wrapper that

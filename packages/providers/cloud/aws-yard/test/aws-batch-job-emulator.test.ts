@@ -4,7 +4,6 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type {
@@ -56,7 +55,6 @@ import {
 } from "../src/aws-kv-mapper.js";
 
 const execute = promisify(execFile);
-const requireFromTest = createRequire(import.meta.url);
 
 const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 	const endpoint =
@@ -523,7 +521,9 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 			[
 				"--experimental-wasm-stack-switching",
 				"--import",
-				requireFromTest.resolve("tsx"),
+				fileURLToPath(
+					new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+				),
 				fileURLToPath(new URL("./aws-job-component-live.mts", import.meta.url)),
 				queueName,
 				definitionName,

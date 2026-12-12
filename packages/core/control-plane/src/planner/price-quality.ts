@@ -1,3 +1,4 @@
+import { isUnavailablePricingUnit, MAX_PRICING_UNIT_LENGTH } from "@hobo/core";
 import {
 	compareDecimal,
 	type Decimal,
@@ -74,6 +75,8 @@ type CatalogPrice =
 	| { quality: "unpriced" | "unparseable" };
 
 function catalogPrice(cost: DeclaredCost): CatalogPrice {
+	if (cost.unit.length > MAX_PRICING_UNIT_LENGTH)
+		return { quality: "unparseable" };
 	if (cost.pricingStatus === "unknown") return { quality: "unpriced" };
 	if (
 		cost.pricingStatus !== undefined &&
@@ -83,8 +86,7 @@ function catalogPrice(cost: DeclaredCost): CatalogPrice {
 		return { quality: "unparseable" };
 	if (
 		cost.sku.trim().length === 0 ||
-		cost.unit.trim().length === 0 ||
-		cost.unit === "unknown" ||
+		isUnavailablePricingUnit(cost.unit) ||
 		cost.marginalPrice.length === 0
 	)
 		return { quality: "unpriced" };

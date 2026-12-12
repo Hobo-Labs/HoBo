@@ -1,6 +1,5 @@
 package conformance
 
-
 #ScratchDesiredRecord: {
 	resource_type:   string & !=""
 	logical_id:      string & =~"^[a-z0-9][a-z0-9-]*$"
@@ -34,5 +33,5 @@ package conformance
 	passed:   int & >=0 & <=6
 	failed: [...#ProviderLifecycleFailureRecord]
 
-	_everyCaseAccountedFor: true & (passed + len(failed) == 6)
+	_everyCaseAccountedFor: true & (passed+len(failed) == 6)
 }

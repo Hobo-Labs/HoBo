@@ -100,13 +100,12 @@ async function faultHistory(mode: Fault, suffix = "") {
 	}
 }
 
-it.each([
-	"before",
-	"after",
-	"once",
-] as const)("handles a %s execution-claim acknowledgement", async (mode) => {
-	await faultHistory(mode);
-});
+it.each(["before", "after", "once"] as const)(
+	"handles a %s execution-claim acknowledgement",
+	async (mode) => {
+		await faultHistory(mode);
+	},
+);
 
 it("does not execute on an acknowledgement without a stored claim", async () => {
 	const { h, request } = await railFixture("forged");

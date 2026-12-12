@@ -1,6 +1,8 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {leavePackageSuiteToWorkspaceTests} from '../../../../scripts/lib/package-suite.mts';
+leavePackageSuiteToWorkspaceTests('BROKER_QUOTE_VERIFY_PACKAGE_ROOT', 'BROKER_QUOTE_VERIFY_PRICING_ROOT');
 const root=process.env.BROKER_QUOTE_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/economics/broker');
 const config=fileURLToPath(new URL('../models/quote-vitest.config.mts',import.meta.url));
 const vitest=path.resolve('node_modules/vitest/vitest.mjs');

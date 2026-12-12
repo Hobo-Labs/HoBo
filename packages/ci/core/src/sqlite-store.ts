@@ -45,6 +45,7 @@ import type { CiSharedBudgetHooks } from "./shared-budget.js";
 import {
 	ciLeasePolicyMeasurements,
 	ciQueueDeadlineOpen,
+	type LeaseProgress,
 	LeaseStore,
 	type RateReattestation,
 } from "./store.js";
@@ -529,7 +530,7 @@ export class SqliteCiStore {
 	transition(
 		id: string,
 		expected: readonly string[],
-		update: (lease: Lease) => void,
+		update: (lease: LeaseProgress) => void,
 		type: string,
 		at: string,
 		expectedRevision?: number,
@@ -537,6 +538,18 @@ export class SqliteCiStore {
 		return this.tx(() => {
 			this.checkRevision(expectedRevision);
 			return this.leases.transition(id, expected, update, type, at);
+		});
+	}
+	repinRun(
+		id: string,
+		fromRunId: number,
+		toRunId: number,
+		at: string,
+		expectedRevision?: number,
+	): Promise<Lease> {
+		return this.tx(() => {
+			this.checkRevision(expectedRevision);
+			return this.leases.repinRun(id, fromRunId, toRunId, at);
 		});
 	}
 	cancelAndRequeue(id: string, job: Job, at: string): Promise<void> {

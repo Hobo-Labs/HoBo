@@ -25,12 +25,12 @@ export function resolveHelloBindleRoot(): string {
 }
 
 export async function buildHelloBindleComponent() {
-	const { componentizeHelloBindle } = await import(
+	const { componentizeHelloBindle, parseSourceDateEpoch } = await import(
 		"@hobo/runtime-componentize"
 	);
 	return componentizeHelloBindle({
 		sourceRoot: resolveHelloBindleRoot(),
-		sourceDateEpoch: resolveSourceDateEpoch(),
+		sourceDateEpoch: parseSourceDateEpoch(resolveSourceDateEpoch()),
 	});
 }
 

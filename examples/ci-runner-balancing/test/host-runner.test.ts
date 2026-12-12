@@ -8,9 +8,24 @@ import {
 } from "../src/host-runner.js";
 
 const ASSETS = [
-	{ os: "linux", architecture: "x64", download_url: "u1", filename: "l-x64.tgz" },
-	{ os: "linux", architecture: "arm64", download_url: "u2", filename: "l-a64.tgz" },
-	{ os: "osx", architecture: "arm64", download_url: "u3", filename: "o-a64.tgz" },
+	{
+		os: "linux",
+		architecture: "x64",
+		download_url: "u1",
+		filename: "l-x64.tgz",
+	},
+	{
+		os: "linux",
+		architecture: "arm64",
+		download_url: "u2",
+		filename: "l-a64.tgz",
+	},
+	{
+		os: "osx",
+		architecture: "arm64",
+		download_url: "u3",
+		filename: "o-a64.tgz",
+	},
 	{ os: "win", architecture: "x64", download_url: "u4", filename: "w-x64.zip" },
 ];
 
@@ -64,9 +79,9 @@ describe("shouldServeAnotherJob", () => {
 		expect(
 			shouldServeAnotherJob({ ...base, once: true, iteration: 1, queued: 5 }),
 		).toBe(false);
-		expect(
-			shouldServeAnotherJob({ ...base, iteration: 10, queued: 5 }),
-		).toBe(false);
+		expect(shouldServeAnotherJob({ ...base, iteration: 10, queued: 5 })).toBe(
+			false,
+		);
 	});
 });
 

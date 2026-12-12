@@ -4,8 +4,8 @@ package hobo
 
 #CiRepositoryLink: {
 	relayOrigin: string & =~"^https://[^/?#@]+$"
-	accountId: string & =~"^[A-Za-z0-9_-]{1,80}$"
-	repository: string & =~"^[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+	accountId:   string & =~"^[A-Za-z0-9_-]{1,80}$"
+	repository:  string & =~"^[A-Za-z0-9_][A-Za-z0-9_.-]*/[A-Za-z0-9_][A-Za-z0-9_.-]*$"
 }
 
 #ComposedRuntimeManifest: {

@@ -181,29 +181,28 @@ describe("explicit local hosting authority", () => {
 		expect(result.outcome).toBe("rejected");
 		expect(result.receipt).toBeUndefined();
 	});
-	it.each([
-		"budget",
-		"broker",
-		"owner",
-		"catalog object",
-	])("refuses a changed %s while local authorization waits", async (change) => {
-		const deps: YardFirstPlacementDeps = {
-			...common(),
-			ownerTenantId: "local",
-			authorizeLocalHosting: async (input) => {
-				if (change === "budget") Object.assign(deps, { hostingBudget: {} });
-				if (change === "broker")
-					Object.assign(deps, { brokerId: "broker:other" });
-				if (change === "owner") Object.assign(deps, { ownerTenantId: "other" });
-				if (change === "catalog object")
-					Object.assign(deps, { catalog: { ...deps.catalog } });
-				return approved(input);
-			},
-		};
-		const result = await resolveBindleDeployment(request(), deps);
-		expect(result.outcome).toBe("rejected");
-		expect(result.receipt).toBeUndefined();
-	});
+	it.each(["budget", "broker", "owner", "catalog object"])(
+		"refuses a changed %s while local authorization waits",
+		async (change) => {
+			const deps: YardFirstPlacementDeps = {
+				...common(),
+				ownerTenantId: "local",
+				authorizeLocalHosting: async (input) => {
+					if (change === "budget") Object.assign(deps, { hostingBudget: {} });
+					if (change === "broker")
+						Object.assign(deps, { brokerId: "broker:other" });
+					if (change === "owner")
+						Object.assign(deps, { ownerTenantId: "other" });
+					if (change === "catalog object")
+						Object.assign(deps, { catalog: { ...deps.catalog } });
+					return approved(input);
+				},
+			};
+			const result = await resolveBindleDeployment(request(), deps);
+			expect(result.outcome).toBe("rejected");
+			expect(result.receipt).toBeUndefined();
+		},
+	);
 
 	it("admits only complete bound zero-liability proofs across generated cases", async () => {
 		await fc.assert(

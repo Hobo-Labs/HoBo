@@ -48,6 +48,6 @@ package vercel
 
 #RelayCacheOffers: {
 	offers?: [...#RelayCacheOffer]
-	marks?: #RelayCacheMarks
+	marks?:            #RelayCacheMarks
 	membershipEpochs?: bool
 }

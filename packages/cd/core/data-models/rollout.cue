@@ -33,11 +33,11 @@ import (
 // One Camp's lowering: either a rung (with the rungs skipped above it) or a
 // refusal — never both, and a progressive strategy never has neither.
 #RolloutLoweringRecord: {
-	campId:        #Id
-	strategy:      #RolloutStrategy
-	offeringId?:   #TrafficRung
+	campId:      #Id
+	strategy:    #RolloutStrategy
+	offeringId?: #TrafficRung
 	fallbackFrom?: [...#TrafficRung]
-	refusal?:      #ReasonRecord
+	refusal?: #ReasonRecord
 
 	_hasRung:    offeringId != _|_
 	_hasRefusal: refusal != _|_
@@ -55,12 +55,12 @@ import (
 #StagePercent: int & >0 & <=100
 
 #RolloutPlanRecord: {
-	rolloutId:     #RolloutId
-	promotionId:   #Id
-	strategy:      #RolloutStrategy
+	rolloutId:   #RolloutId
+	promotionId: #Id
+	strategy:    #RolloutStrategy
 	stagePercents: list.MinItems(1) & [...#StagePercent]
 	targetCampIds: list.MinItems(1) & list.UniqueItems() & [...#Id]
-	lowerings:     [...#RolloutLoweringRecord]
+	lowerings: [...#RolloutLoweringRecord]
 	verification?: {...}
 	experimentId?: #Id
 

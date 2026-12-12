@@ -141,23 +141,23 @@ describe("queued job repair", () => {
 			skipped: true,
 		});
 	});
-	it.each([
-		"busy",
-		"deferred",
-	] as const)("does not report a completed scan when work is %s", async (state) => {
-		const repair = createQueuedJobRepair({
-			store: { configuration: async () => configuration },
-			github: { request: vi.fn(async () => new Response()) },
-			claims: { start: async () => state },
-			relay: async () => ({ processWebhook: vi.fn(async () => "ignored") }),
-		});
-		expect(await repair()).toEqual({
-			more: true,
-			truncated: false,
-			failed: false,
-			skipped: true,
-		});
-	});
+	it.each(["busy", "deferred"] as const)(
+		"does not report a completed scan when work is %s",
+		async (state) => {
+			const repair = createQueuedJobRepair({
+				store: { configuration: async () => configuration },
+				github: { request: vi.fn(async () => new Response()) },
+				claims: { start: async () => state },
+				relay: async () => ({ processWebhook: vi.fn(async () => "ignored") }),
+			});
+			expect(await repair()).toEqual({
+				more: true,
+				truncated: false,
+				failed: false,
+				skipped: true,
+			});
+		},
+	);
 	it("recovers only queued hobo jobs through the existing verified relay", async () => {
 		const f = fixture();
 		expect(await f.run()).toMatchObject({ failed: false });

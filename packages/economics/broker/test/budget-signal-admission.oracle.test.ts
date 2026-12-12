@@ -248,7 +248,9 @@ oracleProperty({
 	label: (history) => history.name,
 	model(history) {
 		if (history.accepted && history.fact) {
-			const data = history.fact.data!;
+			const data = history.fact.data;
+			if (data === undefined)
+				throw new Error(`accepted history ${history.name} has no signal data`);
 			return {
 				result: {
 					key: `broker:v2:${JSON.stringify([identity.tenantId, identity.budgetId, identity.periodId, identity.policyRevision])}:${data.thresholdFraction}`,

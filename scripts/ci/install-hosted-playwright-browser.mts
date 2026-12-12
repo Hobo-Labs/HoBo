@@ -1,6 +1,7 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import {
+	ensurePlaywrightHeadlessShellRuntimeLibraries,
 	HOSTED_PLAYWRIGHT_BROWSERS_ROOT,
 	installHostedPlaywrightHeadlessShell,
 } from "../lib/playwright-headless-shell-install.mts";
@@ -17,6 +18,13 @@ function main(): void {
 	const installDir = installHostedPlaywrightHeadlessShell({
 		browsersRoot: root,
 	});
+	const repaired = ensurePlaywrightHeadlessShellRuntimeLibraries({
+		browsersRoot: root,
+	});
+	if (repaired.length > 0)
+		process.stderr.write(
+			`installed Chromium runtime libraries for ${repaired.join(", ")}\n`,
+		);
 	process.stderr.write(`playwright headless-shell ready at ${installDir}\n`);
 }
 

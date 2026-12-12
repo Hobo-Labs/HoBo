@@ -73,35 +73,38 @@ describe("hosting planning CUE and generated-record corpus", () => {
 		["quote", "id"],
 		["quote", "providerAccountId"],
 		["quote", "source"],
-	] as const)("refuses a blank %s %s in the declaration and funded wire receipt", (owner, field) => {
-		const json = JSON.parse(readFileSync(fixtureUrl("valid-input"), "utf8"));
-		const quote = json.quotes[0];
-		const record = owner === "item" ? quote.components[0] : quote;
-		record[field] = " \t\u00a0";
-		const declaration = vetInput(JSON.stringify(json));
-		expect.soft(declaration.status, declaration.stderr).toBe(1);
-		const decoded = fromJson(HostingPlanningInputSchema, json);
-		const wire = fromBinary(
-			HostingPlanningInputSchema,
-			toBinary(HostingPlanningInputSchema, decoded),
-		);
-		if (!wire.budget) throw new Error("fixture budget missing");
-		const plan = createHostingPlanningPass({ ...wire, budget: wire.budget });
-		expect
-			.soft(() => plan.commit("app", definition))
-			.toThrowError(
-				expect.objectContaining({ code: "budget.invalid-evidence" }),
+	] as const)(
+		"refuses a blank %s %s in the declaration and funded wire receipt",
+		(owner, field) => {
+			const json = JSON.parse(readFileSync(fixtureUrl("valid-input"), "utf8"));
+			const quote = json.quotes[0];
+			const record = owner === "item" ? quote.components[0] : quote;
+			record[field] = " \t\u00a0";
+			const declaration = vetInput(JSON.stringify(json));
+			expect.soft(declaration.status, declaration.stderr).toBe(1);
+			const decoded = fromJson(HostingPlanningInputSchema, json);
+			const wire = fromBinary(
+				HostingPlanningInputSchema,
+				toBinary(HostingPlanningInputSchema, decoded),
 			);
-		expect(plan.commitment().reservedMicros).toBe(0);
-	});
-	it.each([
-		"fixedCostMicros",
-		"transitionCostMicros",
-	])("rejects unitemized quote field %s during JSON decoding", (field) => {
-		const json = JSON.parse(readFileSync(fixtureUrl("valid-input"), "utf8"));
-		json.quotes[0][field] = 50;
-		expect(() => fromJson(HostingPlanningInputSchema, json)).toThrow(field);
-	});
+			if (!wire.budget) throw new Error("fixture budget missing");
+			const plan = createHostingPlanningPass({ ...wire, budget: wire.budget });
+			expect
+				.soft(() => plan.commit("app", definition))
+				.toThrowError(
+					expect.objectContaining({ code: "budget.invalid-evidence" }),
+				);
+			expect(plan.commitment().reservedMicros).toBe(0);
+		},
+	);
+	it.each(["fixedCostMicros", "transitionCostMicros"])(
+		"rejects unitemized quote field %s during JSON decoding",
+		(field) => {
+			const json = JSON.parse(readFileSync(fixtureUrl("valid-input"), "utf8"));
+			json.quotes[0][field] = 50;
+			expect(() => fromJson(HostingPlanningInputSchema, json)).toThrow(field);
+		},
+	);
 	it("preserves payer attribution when the generated wire record is parsed", () => {
 		const allocation = createHostingPlanningPass(parse("valid-input")).commit(
 			"app",
@@ -112,11 +115,12 @@ describe("hosting planning CUE and generated-record corpus", () => {
 			{ providerAccountId: "source", expectedMicros: 50, reservedMicros: 60 },
 		]);
 	});
-	it.each(
-		fixtures.slice(1),
-	)("refuses the same invalid corpus record %s at runtime", (name) => {
-		expect(() =>
-			createHostingPlanningPass(parse(name)).commit("app", definition),
-		).toThrow();
-	});
+	it.each(fixtures.slice(1))(
+		"refuses the same invalid corpus record %s at runtime",
+		(name) => {
+			expect(() =>
+				createHostingPlanningPass(parse(name)).commit("app", definition),
+			).toThrow();
+		},
+	);
 });

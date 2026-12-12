@@ -156,19 +156,22 @@ describe("relay entry with the agent", () => {
 			{ TEST_MODEL_KEY: "k", HOBO_CI_AGENT_INTERVAL_SECONDS: "1" },
 			"invalid agent interval",
 		],
-	])("refuses to start with %s, before listening", async (_name, extra, message) => {
-		const { directory, origin, env } = await relayEnvironment();
-		await expect(
-			startRelayWithAgentFromEnvironment({
-				...env,
-				HOBO_CI_AGENT_CONFIG: agentFile(directory),
-				HOBO_CI_AGENT_DIR: join(directory, "agent"),
-				...extra,
-			}),
-		).rejects.toThrow(message);
-		await expect(fetch(`${origin}/readyz`)).rejects.toThrow();
-		expect(existsSync(join(directory, "relay.sqlite"))).toBe(false);
-	});
+	])(
+		"refuses to start with %s, before listening",
+		async (_name, extra, message) => {
+			const { directory, origin, env } = await relayEnvironment();
+			await expect(
+				startRelayWithAgentFromEnvironment({
+					...env,
+					HOBO_CI_AGENT_CONFIG: agentFile(directory),
+					HOBO_CI_AGENT_DIR: join(directory, "agent"),
+					...extra,
+				}),
+			).rejects.toThrow(message);
+			await expect(fetch(`${origin}/readyz`)).rejects.toThrow();
+			expect(existsSync(join(directory, "relay.sqlite"))).toBe(false);
+		},
+	);
 
 	it("refuses a key written into the agent block, without echoing it", async () => {
 		const { directory, env } = await relayEnvironment();

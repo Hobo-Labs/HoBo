@@ -12,6 +12,7 @@ import {
 	assertCompleteSdkManifest,
 	checkDependencyProtocols,
 	packOfflineDependency,
+	registry,
 	verifyCliProvenance,
 	verifyCliSdkArtifacts,
 } from "../release/verify-cli-sdk-artifacts.mts";
@@ -140,6 +141,123 @@ test("rejects remote dependency transports but accepts registry aliases", () => 
 	);
 });
 
+test("registry close waits for packing after a client disconnects", async () => {
+	let started: () => void = () => {};
+	let release: () => void = () => {};
+	const packing = new Promise<void>((resolve) => {
+		started = resolve;
+	});
+	const finish = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const index = new Map([
+		[
+			"fixture",
+			new Map([
+				[
+					"1.0.0",
+					{ manifest: { name: "fixture", version: "1.0.0" }, root: "/fixture" },
+				],
+			]),
+		],
+	]);
+	const server = await registry(index, "/unused", "/unused", async () => {
+		started();
+		await finish;
+		return Buffer.from("archive");
+	});
+	const controller = new AbortController();
+	const request = fetch(`${server.url}fixture`, { signal: controller.signal });
+	try {
+		await packing;
+		controller.abort();
+		await assert.rejects(request);
+		let closed = false;
+		const closing = server.close().then(() => {
+			closed = true;
+		});
+		await new Promise((resolve) => setTimeout(resolve, 25));
+		assert.equal(closed, false);
+		release();
+		await closing;
+		assert.equal(closed, true);
+	} finally {
+		release();
+	}
+});
+
+test("registry close waits for remaining archives after one pack fails", async () => {
+	let started: () => void = () => {};
+	let release: () => void = () => {};
+	const packing = new Promise<void>((resolve) => {
+		started = resolve;
+	});
+	const finish = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const index = new Map([
+		[
+			"fixture",
+			new Map([
+				[
+					"1.0.0",
+					{ manifest: { name: "fixture", version: "1.0.0" }, root: "/bad" },
+				],
+				[
+					"2.0.0",
+					{ manifest: { name: "fixture", version: "2.0.0" }, root: "/slow" },
+				],
+			]),
+		],
+	]);
+	const server = await registry(index, "/unused", "/unused", async (root) => {
+		if (root === "/bad") {
+			await packing;
+			throw new Error("pack failed");
+		}
+		started();
+		await finish;
+		return Buffer.from("archive");
+	});
+	try {
+		const response = await fetch(`${server.url}fixture`);
+		assert.equal(response.status, 500);
+		let closed = false;
+		const closing = server.close().then(() => {
+			closed = true;
+		});
+		await new Promise((resolve) => setTimeout(resolve, 25));
+		assert.equal(closed, false);
+		release();
+		await closing;
+		assert.equal(closed, true);
+	} finally {
+		release();
+	}
+});
+
+test("registry closes an archive response when packing fails", async () => {
+	const index = new Map([
+		[
+			"fixture",
+			new Map([
+				[
+					"1.0.0",
+					{ manifest: { name: "fixture", version: "1.0.0" }, root: "/bad" },
+				],
+			]),
+		],
+	]);
+	const server = await registry(index, "/unused", "/unused", async () => {
+		throw new Error("pack failed");
+	});
+	try {
+		await assert.rejects(fetch(`${server.url}tar/fixture@1.0.0`));
+	} finally {
+		await server.close();
+	}
+});
+
 test("offline dependency packing never runs package lifecycle scripts", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-pack-"));
 	try {
@@ -233,6 +351,8 @@ test("requires the complete SDK allowlist and public names before install", () =
 		public: map.packages[workspace] ?? "",
 		file: `package-${i}.tgz`,
 	}));
+	const [first, second] = packages;
+	assert.ok(first && second, "SDK allowlist has at least two packages");
 	assert.doesNotThrow(() =>
 		assertCompleteSdkManifest({ version: "1.0.0", packages }),
 	);
@@ -248,7 +368,7 @@ test("requires the complete SDK allowlist and public names before install", () =
 		() =>
 			assertCompleteSdkManifest({
 				version: "1.0.0",
-				packages: [...packages, packages[0]!],
+				packages: [...packages, first],
 			}),
 		/complete ordered SDK allowlist/,
 	);
@@ -267,7 +387,7 @@ test("requires the complete SDK allowlist and public names before install", () =
 			assertCompleteSdkManifest({
 				version: "1.0.0",
 				packages: packages.map((p, i) =>
-					i === 0 ? { ...p, file: packages[1]!.file } : p,
+					i === 0 ? { ...p, file: second.file } : p,
 				),
 			}),
 		/Duplicate SDK artifact filename/,

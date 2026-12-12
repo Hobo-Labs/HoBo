@@ -1,5 +1,9 @@
 import type { MeteringSink, TenantId, UsageEvent } from "@hobo/core";
 import { createUsageEvent } from "@hobo/core";
+import type {
+	BillingChargeResult,
+	BillingProvider,
+} from "./billing-provider.js";
 
 export interface PriceBook {
 	readonly prices: Readonly<Partial<Record<UsageEvent["eventType"], number>>>;
@@ -34,22 +38,20 @@ export interface BillingPeriodBucket {
 	quantity: number;
 }
 
+interface BillingPeriod {
+	readonly tenantId: TenantId;
+	readonly periodStart: string;
+	readonly periodEnd: string;
+}
+
 export interface BillingAggregator extends MeteringSink {
 	readonly priceBook: PriceBook;
 	readonly events: readonly UsageEvent[];
 	snapshot(tenantId?: TenantId): readonly BillingPeriodBucket[];
-	closePeriod(input: {
-		readonly tenantId: TenantId;
-		readonly periodStart: string;
-		readonly periodEnd: string;
-	}): Invoice;
-	closeAndCharge(input: {
-		readonly tenantId: TenantId;
-		readonly periodStart: string;
-		readonly periodEnd: string;
-	}): Promise<{
+	closePeriod(input: BillingPeriod): Invoice;
+	closeAndCharge(input: BillingPeriod): Promise<{
 		readonly invoice: Invoice;
-		readonly charge?: import("./billing-provider.js").BillingChargeResult;
+		readonly charge?: BillingChargeResult;
 	}>;
 	listInvoices(tenantId?: TenantId): readonly Invoice[];
 }
@@ -83,11 +85,13 @@ export function createBillingAggregator(options?: {
 	readonly sinkId?: string;
 	readonly priceBook?: PriceBook;
 	readonly onInvoice?: (invoice: Invoice) => void | Promise<void>;
-	readonly billingProvider?: import("./billing-provider.js").BillingProvider;
+	readonly billingProvider?: BillingProvider;
 }): BillingAggregator {
 	const events: UsageEvent[] = [];
 	const buckets = new Map<string, BillingPeriodBucket>();
-	const invoices: Invoice[] = [];
+	const invoices = new Map<string, Invoice>();
+	const charges = new Map<string, Promise<BillingChargeResult>>();
+	const provider = options?.billingProvider;
 	const priceBook = options?.priceBook ?? DEFAULT_PRICE_BOOK;
 	let invoiceSeq = 0;
 
@@ -126,6 +130,14 @@ export function createBillingAggregator(options?: {
 			return tenantId ? all.filter((b) => b.tenantId === tenantId) : all;
 		},
 		closePeriod(input) {
+			const periodKey = JSON.stringify([
+				input.tenantId,
+				input.periodStart,
+				input.periodEnd,
+			]);
+			const closed = invoices.get(periodKey);
+			if (closed !== undefined) return closed;
+
 			const periodStartMs = Date.parse(input.periodStart);
 			const periodEndMs = Date.parse(input.periodEnd);
 			const hasWindow =
@@ -200,7 +212,7 @@ export function createBillingAggregator(options?: {
 				total,
 				closedAt: new Date().toISOString(),
 			};
-			invoices.push(invoice);
+			invoices.set(periodKey, invoice);
 
 			for (const k of buckets.keys()) {
 				if (k.startsWith(`${input.tenantId}::`)) buckets.delete(k);
@@ -211,16 +223,29 @@ export function createBillingAggregator(options?: {
 		},
 		async closeAndCharge(input) {
 			const invoice = aggregator.closePeriod(input);
-			if (!options?.billingProvider) {
-				return { invoice };
+			if (provider === undefined) return { invoice };
+
+			let charge = charges.get(invoice.invoiceId);
+			if (charge === undefined) {
+				charge = Promise.resolve().then(async () => {
+					let retainResult = false;
+					try {
+						const result = await provider.charge(invoice);
+						retainResult = result.status !== "failed";
+						return result;
+					} finally {
+						if (!retainResult) charges.delete(invoice.invoiceId);
+					}
+				});
+				charges.set(invoice.invoiceId, charge);
 			}
-			const charge = await options.billingProvider.charge(invoice);
-			return { invoice, charge };
+			return { invoice, charge: await charge };
 		},
 		listInvoices(tenantId) {
+			const closed = [...invoices.values()];
 			return tenantId
-				? invoices.filter((i) => i.tenantId === tenantId)
-				: [...invoices];
+				? closed.filter((invoice) => invoice.tenantId === tenantId)
+				: closed;
 		},
 	};
 

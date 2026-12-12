@@ -28,6 +28,7 @@ package core
 	if connectivity_id == "" {
 		product_id: !=""
 	}
+
 	// Non-sensitive configuration only, JSON-encoded values under keys sorted
 	// by code unit. The credential-key screen
 	// (secret|password|token|credential|private[_-]?key|api[_-]?key) is a

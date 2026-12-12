@@ -5,11 +5,11 @@ import (
 	"strings"
 )
 
-#RelayMcpOauthSealed: string & =~"^[A-Za-z0-9_-]+$" & strings.MinRunes(40) & strings.MaxRunes(4096)
-#RelayMcpOauthOrigin: string & =~"^https?://[A-Za-z0-9.:\\[\\]-]{1,255}$"
-#RelayMcpOauthRedirectUri: #RelayMcpOauthHttpsRedirect | #RelayMcpOauthLoopbackRedirect | #RelayMcpOauthPrivateUseRedirect
-#RelayMcpOauthHttpsRedirect: string & =~"^https://[^\\s#]{1,392}$"
-#RelayMcpOauthLoopbackRedirect: string & =~"^http://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[0-9]{1,5})?(/[^\\s#]{0,370})?$"
+#RelayMcpOauthSealed:             string & =~"^[A-Za-z0-9_-]+$" & strings.MinRunes(40) & strings.MaxRunes(4096)
+#RelayMcpOauthOrigin:             string & =~"^https?://[A-Za-z0-9.:\\[\\]-]{1,255}$"
+#RelayMcpOauthRedirectUri:        #RelayMcpOauthHttpsRedirect | #RelayMcpOauthLoopbackRedirect | #RelayMcpOauthPrivateUseRedirect
+#RelayMcpOauthHttpsRedirect:      string & =~"^https://[^\\s#]{1,392}$"
+#RelayMcpOauthLoopbackRedirect:   string & =~"^http://(127\\.0\\.0\\.1|localhost|\\[::1\\])(:[0-9]{1,5})?(/[^\\s#]{0,370})?$"
 #RelayMcpOauthPrivateUseRedirect: string & =~"^[a-z][a-z0-9+.-]*:[^\\s#]{1,380}$" & !~"^(https?|javascript|data|file|vbscript|blob|about|wss?|ftp):"
 
 #RelayMcpOauthProtectedResource: {

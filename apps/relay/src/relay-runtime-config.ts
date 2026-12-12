@@ -70,6 +70,11 @@ export class RelayRuntimeConfigError extends Error {
 }
 
 const KNOWN = new Set(RELAY_RUNTIME_CONFIG_KEYS);
+const RETIRED_FLEET_VERDICT_KEYS: ReadonlySet<string> = new Set([
+	"HOBO_CI_FLEET_REPORTERS_JSON",
+	"HOBO_CI_FLEET_VERDICT_SERVING",
+	"HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES",
+]);
 const DERIVED: ReadonlySet<string> = new Set(RELAY_DERIVED_KEYS);
 
 function configGaps(
@@ -90,7 +95,9 @@ export function parseRelayRuntimeConfig(
 ): RelayRuntimeConfig {
 	// An empty entry reads as unset, as an empty environment variable does.
 	const present = Object.fromEntries(
-		Object.entries(entries).filter(([, value]) => value !== ""),
+		Object.entries(entries).filter(
+			([key, value]) => value !== "" && !RETIRED_FLEET_VERDICT_KEYS.has(key),
+		),
 	);
 	const unknown = Object.keys(present).filter((key) => !KNOWN.has(key));
 	if (unknown.length)

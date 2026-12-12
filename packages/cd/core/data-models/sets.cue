@@ -32,8 +32,8 @@ package cd
 	gateDecisionId:    string & !=""
 	origin:            #SetOrigin
 	resolvedSetDigest: #Sha256
-	resolvedSetBytes: =~"^[1-9][0-9]*$"
-	createdAt:        string & !=""
+	resolvedSetBytes:  =~"^[1-9][0-9]*$"
+	createdAt:         string & !=""
 }
 
 #ResourceChange: {
@@ -49,10 +49,10 @@ package cd
 
 #DeltaRecord: {
 	schemaVersion: "hobo.cd.delta/v1"
-	deltaId:    =~"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" & !~"^set_"
-	campId:     string & !=""
-	baseSetId?: string
-	freightId?: "" | #Sha256
+	deltaId:       =~"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" & !~"^set_"
+	campId:        string & !=""
+	baseSetId?:    string
+	freightId?:    "" | #Sha256
 	changes?: [...#ResourceChange]
 	infrastructureDiff?: [...#ResourceChange]
 	openedBy?: string

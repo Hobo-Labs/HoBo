@@ -22,11 +22,11 @@ import "list"
 }
 
 #HostingCoverage: {
-	contract:           "hobo.provider-hosting-coverage/v1"
-	providerId:         "railway"
+	contract:   "hobo.provider-hosting-coverage/v1"
+	providerId: "railway"
 	resolvedProductIds: [...#CoverageProductId] & list.UniqueItems()
 	unresolved: [...#UnresolvedHostingProduct]
-	traffic:    #TrafficCoverage
+	traffic: #TrafficCoverage
 }
 
 #TrafficCoverage: {

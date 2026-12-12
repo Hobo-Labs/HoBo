@@ -2,7 +2,7 @@ package data_models
 
 import "list"
 
-#AtomicJournalName: string & =~"^[A-Za-z0-9][A-Za-z0-9:._/-]{0,255}$"
+#AtomicJournalName:   string & =~"^[A-Za-z0-9][A-Za-z0-9:._/-]{0,255}$"
 #AtomicJournalDigest: string & =~"^[a-f0-9]{64}$"
 
 #AtomicObjectJournalMember: {

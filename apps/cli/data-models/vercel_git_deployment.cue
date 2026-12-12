@@ -84,8 +84,8 @@ package hobo
 	project: =~"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
 	scope:   "token-default" | =~"^team_[A-Za-z0-9]+$"
 	// Production is never implied: the record says which.
-	target: "preview" | "production"
-	gitSource: #VercelPlanGitSource
+	target:                "preview" | "production"
+	gitSource:             #VercelPlanGitSource
 	createMissingProject?: bool
 	settings?: [...#VercelPlanSetting]
 	operatorSecrets?: [...(string & !="")]

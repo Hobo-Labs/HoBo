@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 const root = join(import.meta.dirname, "..", "..");
 const checkoutSha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
 const workflow = readFileSync(
-	join(root, ".github/workflows/hobo-ci.yml"),
+	join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
 	"utf8",
 );
 const pricingWorkflow = readFileSync(
@@ -156,15 +156,16 @@ describe("hobo-repo-checkout wiring", () => {
 		expect(mirrorStep).toContain("continue-on-error: true");
 	});
 
-	it.each([
-		1, 2, 3,
-	])("checks the marker after remote attempt %i before proceeding", (attempt) => {
-		const block = action
-			.split(`    - name: Verify remote checkout (attempt ${attempt})\n`)[1]
-			?.split("\n    - name: ")[0];
-		expect(block).toContain(`id: verify${attempt}`);
-		expect(block).toContain(
-			'run: bash "${GITHUB_ACTION_PATH}/verify-marker.sh"',
-		);
-	});
+	it.each([1, 2, 3])(
+		"checks the marker after remote attempt %i before proceeding",
+		(attempt) => {
+			const block = action
+				.split(`    - name: Verify remote checkout (attempt ${attempt})\n`)[1]
+				?.split("\n    - name: ")[0];
+			expect(block).toContain(`id: verify${attempt}`);
+			expect(block).toContain(
+				'run: bash "${GITHUB_ACTION_PATH}/verify-marker.sh"',
+			);
+		},
+	);
 });

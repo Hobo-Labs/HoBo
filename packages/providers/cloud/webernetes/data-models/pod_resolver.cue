@@ -3,13 +3,13 @@ package provider_webernetes
 #PodDigest: =~"^sha256:[a-f0-9]{64}$"
 
 #WebernetesPodOutputs: {
-	stationId:        =~"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
-	stationUrl?:      =~"^https?://"
-	locality?:        "loopback" | "private-network" | "overlay"
-	servingEndpoint?: =~"^(https://|http://(127\\.0\\.0\\.1|localhost|\\[::1\\])[:/])"
-	artifactDigest?:  #PodDigest
-	probeStatus?:     int & >=0 & <=599
-	ready:            bool
+	stationId:            =~"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+	stationUrl?:          =~"^https?://"
+	locality?:            "loopback" | "private-network" | "overlay"
+	servingEndpoint?:     =~"^(https://|http://(127\\.0\\.0\\.1|localhost|\\[::1\\])[:/])"
+	artifactDigest?:      #PodDigest
+	probeStatus?:         int & >=0 & <=599
+	ready:                bool
 	operationConfirmed:   bool
 	operationTerminal:    bool
 	absenceConfirmed:     bool

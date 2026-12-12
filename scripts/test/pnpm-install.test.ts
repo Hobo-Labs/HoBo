@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 import { describe, it } from "node:test";
+import fc from "fast-check";
 import {
 	type InstallSpawner,
 	latestProgress,
@@ -12,11 +13,13 @@ import {
 } from "../ci/pnpm-install.mts";
 
 class FakeInstallProcess extends EventEmitter {
+	readonly pid: number;
 	readonly stdout = new PassThrough();
 	readonly stderr = new PassThrough();
 
-	constructor(readonly pid: number) {
+	constructor(pid: number) {
 		super();
+		this.pid = pid;
 	}
 
 	finish(code: number | null, output = ""): void {
@@ -100,6 +103,68 @@ async function flushAttempts(): Promise<void> {
 }
 
 describe("bounded pnpm install", () => {
+	it("keeps frozen installs and workspace preparation across worker counts and retries", async () => {
+		await fc.assert(
+			fc.asyncProperty(
+				fc.integer({ min: 1, max: 128 }),
+				fc.boolean(),
+				fc.boolean(),
+				async (parallelism, scoped, preferOffline) => {
+					const harness = createHarness();
+					const args = ["--frozen-lockfile"];
+					if (preferOffline) args.push("--prefer-offline");
+					const result = runPnpmInstall(args, {
+						...harness.options,
+						parallelism,
+						env: { HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: String(scoped) },
+					});
+					harness.children[0]?.finish(1);
+					await flushAttempts();
+					harness.children[1]?.finish(0);
+					assert.equal(await result, 0);
+					assert.equal(harness.calls.length, 2);
+					for (const { args: install } of harness.calls) {
+						assert.ok(install.includes("--frozen-lockfile"));
+						assert.ok(!install.includes("--ignore-scripts"));
+						assert.equal(
+							install.includes("--config.ignore-dep-scripts=true"),
+							scoped,
+						);
+					}
+					assert.equal(
+						harness.calls[1]?.args.filter((arg) => arg === "--prefer-offline")
+							.length,
+						1,
+					);
+					assert.equal(
+						harness.envs[0]?.PNPM_MAX_WORKERS,
+						scoped ? String(Math.min(8, parallelism * 2)) : undefined,
+					);
+				},
+			),
+			{ numRuns: 40, seed: 3794 },
+		);
+	});
+	it("keeps workspace preparation and skips dependency hooks for a scoped install", async () => {
+		const harness = createHarness();
+		const result = runPnpmInstall(["--frozen-lockfile"], {
+			...harness.options,
+			env: { HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: "true" },
+			parallelism: 4,
+		});
+		assert.deepEqual(harness.calls[0]?.args, [
+			"install",
+			"--frozen-lockfile",
+			"--config.ignore-dep-scripts=true",
+			"--config.prefer-symlinked-executables=true",
+			"--network-concurrency=32",
+			"--child-concurrency=8",
+		]);
+		assert.equal(harness.envs[0]?.PNPM_MAX_WORKERS, "8");
+		harness.children[0]?.finish(0);
+		assert.equal(await result, 0);
+	});
+
 	it("succeeds on the first attempt without adding flags", async () => {
 		const harness = createHarness();
 		const result = runPnpmInstall(["--frozen-lockfile"], harness.options);
@@ -267,24 +332,25 @@ describe("bounded pnpm install", () => {
 
 	it("routes every workflow install through the bounded wrapper", () => {
 		const workflow = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
-		const lines = workflow.split("\n");
-		const wrapped = lines.filter((line) =>
-			line.includes("scripts/ci/pnpm-install.mts"),
+		const layer = readFileSync(".github/actions/deps-layer/action.yml", "utf8");
+		assert.ok(workflow.includes("uses: $/.github/actions/deps-layer"));
+		assert.match(
+			layer,
+			/inputs\.mode == 'lane' && \(steps\.deps-layer\.outputs\.match != 'true' \|\| inputs\.force-install == 'true'\)/u,
 		);
-		assert.ok(wrapped.length > 0);
-		for (const line of wrapped) {
-			assert.ok(line.includes("--frozen-lockfile"), line.trim());
+		for (const source of [workflow, layer]) {
+			const wrapped = source
+				.split("\n")
+				.filter(
+					(line) =>
+						line.trimStart().startsWith("run: node ") &&
+						line.includes("scripts/ci/pnpm-install.mts"),
+				);
+			assert.ok(wrapped.length > 0);
+			for (const line of wrapped) {
+				assert.ok(line.includes("--frozen-lockfile"), line.trim());
+			}
 		}
-		assert.deepEqual(
-			lines
-				.filter((line) => /\bpnpm (?:install|i)\b/u.test(line))
-				.map((line) => line.trim()),
-			[],
-		);
-		assert.ok(
-			wrapped.some((line) => line.includes("--ignore-scripts")),
-			"the runner-image job installs without lifecycle scripts",
-		);
-		assert.doesNotMatch(workflow, /^\s*pnpm install --frozen-lockfile/mu);
+		assert.doesNotMatch(workflow, /\bpnpm (?:install|i)\b/u);
 	});
 });

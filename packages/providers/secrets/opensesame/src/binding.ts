@@ -198,7 +198,7 @@ function notBrokered(provider: string, where: string): OpenSesameAdapterError {
 	if (provider === "aws") {
 		return new OpenSesameAdapterError(
 			"provider_not_brokered",
-			`${where}: aws cannot be brokered by a surrogate. AWS requests are signed with SigV4 in process from a live secret key, which header substitution cannot serve, and OpenSesame's AWS helper fails closed until its STS mint exists. Use a bound-resource or federated identity for AWS in the meantime.`,
+			`${where}: aws cannot be brokered by a surrogate. AWS requests are signed with SigV4 in process from a live secret key, which header substitution cannot serve, Use the OpenSesame AWS STS credential resolver, a bound resource, or federated identity.`,
 		);
 	}
 	return new OpenSesameAdapterError(

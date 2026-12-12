@@ -2,7 +2,7 @@
 export function get(key: string): Promise<ReadOutcome>;
 export function set(key: string, value: Uint8Array): Promise<MutationOutcome>;
 export { _delete as delete };
-function _delete(key: string): Promise<MutationOutcome>;
+declare function _delete(key: string): Promise<MutationOutcome>;
 /**
  * # Variants
  *
@@ -14,7 +14,7 @@ function _delete(key: string): Promise<MutationOutcome>;
  *
  * ## `"unavailable"`
  */
-export type DenialCode = 'invalid-argument' | 'forbidden' | 'capacity-exhausted' | 'unavailable';
+export type DenialCode = "invalid-argument" | "forbidden" | "capacity-exhausted" | "unavailable";
 export interface OperationIdentity {
   requestId: string,
   fingerprint: string,

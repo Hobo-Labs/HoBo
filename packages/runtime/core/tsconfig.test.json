@@ -6,6 +6,7 @@
 	},
 	"include": [
 		"test/sqlite-atomic-queue-store.test.ts",
+		"test/bindle-external-host.test.ts",
 		"test/job-wit-host.test.ts",
 		"test/notification-wit-host.test.ts",
 		"test/bindle-operations-composition.test.ts",

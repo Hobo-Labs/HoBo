@@ -132,7 +132,7 @@ package data_models
 	// A resource-only Yard holds its resources directly; anything else places
 	// its workloads in Camps. Fabricating an empty Camp would add a second
 	// ownership boundary that nothing asked for.
-	_resourceOnlyHasNoCamps: true & (!resource_only | len(camps) == 0)
+	_resourceOnlyHasNoCamps:          true & (!resource_only | len(camps) == 0)
 	_campedYardHoldsNoLooseResources: true & (resource_only | len(resources) == 0)
 }
 
@@ -144,7 +144,7 @@ package data_models
 	connectivity_implementation_id: string & !=""
 	cross_yard:                     bool
 	used_fallback:                  bool
-	_noSelfBinding: true & (from_resource_ref != to_resource_ref)
+	_noSelfBinding:                 true & (from_resource_ref != to_resource_ref)
 }
 
 #ResolvedTopology: {

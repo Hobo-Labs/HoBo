@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -9,14 +8,21 @@ import { expect, it } from "vitest";
 
 const execute = promisify(execFile);
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const loader = createRequire(import.meta.url).resolve("tsx");
+const loader = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 it("refuses a canonical interface that no longer matches the pinned digest", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-named-wit-integrity-"));
 	try {
 		await mkdir(join(directory, "src"));
 		await mkdir(join(directory, "wit/deps"), { recursive: true });
-		for (const file of ["named-bindings.ts", "index.ts", "json.ts", "wit-gen.ts"])
+		for (const file of [
+			"named-bindings.ts",
+			"index.ts",
+			"json.ts",
+			"wit-gen.ts",
+		])
 			await cp(join(root, "src", file), join(directory, "src", file));
 		await cp(join(root, "wit-lock.json"), join(directory, "wit-lock.json"));
 		await cp(

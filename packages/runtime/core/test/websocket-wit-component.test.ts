@@ -13,7 +13,7 @@ const witRoot = join(root, "..", "wit");
 const requireFromWit = createRequire(join(witRoot, "package.json"));
 const componentize = requireFromWit.resolve("componentize-qjs");
 const jcoTranspile = requireFromWit.resolve("@bytecodealliance/jco-transpile");
-const loader = requireFromWit.resolve("tsx");
+const loader = join(root, "..", "..", "..", "scripts", "lib", "ts-loader.mts");
 const socketInterface = "hobo:websocket/sockets@0.1.0";
 const handlerInterface = "hobo:websocket/handler@0.1.0";
 

@@ -1,15 +1,15 @@
 import type { JsonObject } from "@hobo/core/json";
 import type { YardGenerationConnector } from "./generation.js";
 import type {
+	RequestedYardLayout,
 	YardGenerationPlan,
 	YardGenerationResult,
-	YardLayout,
 	YardRuntimeRegistration,
 } from "./types.js";
 import { contentHashOf, YARD_GENERATION_PLAN_SCHEMA } from "./types.js";
 
 function basePlan(input: {
-	readonly requestedLayout: YardLayout;
+	readonly requestedLayout: RequestedYardLayout;
 	readonly runtime: YardRuntimeRegistration;
 	readonly ownerTenantId: string;
 	readonly attemptId: string;

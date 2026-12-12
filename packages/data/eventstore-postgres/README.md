@@ -116,11 +116,13 @@ Member names do not verify independent vendors.
   kept on `backupTo`, else the first witness (`src/fleet-backups.ts`). Each is
   the fleet's verified snapshot copy of the writer into a schema of its own
   (`<schema>_b<taken-at-ms>`), catalogued in the same transaction, so a backup
-  is whole or absent; the oldest beyond `backupsKept` are dropped after a new
-  one commits. The schedule is the catalog, so whichever process ticks takes
-  the next one. `restore({ into, name? })` copies one back into a standby;
-  the target is fenced against writes and promotion throughout the copy. With
-  nowhere to keep backups, the fleet takes none and `backupsPlaced()` is false,
+  is whole or absent. A PostgreSQL transaction lock serializes scheduled
+  copies for the same catalog across fleet processes. The oldest beyond
+  `backupsKept` are pruned only after a new copy commits, with each schema
+  drop and its catalog removal committed together. `restore({ into, name? })`
+  holds the catalog lock until the copy to a standby finishes so pruning
+  cannot remove the selected backup. It refuses the current writer and fences
+  the target against writes and promotion throughout the copy. With nowhere to keep backups, the fleet takes none and `backupsPlaced()` is false,
   which `continuityShortfalls` reports.
 - Per-member cost models (`models`, `FleetFinancialModel`) keep a move off a
   member its plan would push over an allowance or the policy's budget.
@@ -213,6 +215,9 @@ available of `HOBO_TEST_POSTGRES_URL`, a Docker engine (digest-pinned
 `postgres:17-alpine`), or local PostgreSQL ≥ 16 binaries (an ephemeral
 cluster). With none available, each live suite is skipped and the reason is
 in its name. `HOBO_STORAGE_POSTGRES_LANE=off` skips the lane on purpose.
+The statement-timeout test migrates and seeds its schema through a store with
+the default timeout before it opens the 200 ms store, so a slow migration on a
+loaded runner cannot trip the short timeout.
 
 ## Runbook
 

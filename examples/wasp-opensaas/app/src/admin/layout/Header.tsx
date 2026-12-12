@@ -1,4 +1,4 @@
-import { type AuthUser } from "wasp/auth";
+import type { AuthUser } from "wasp/auth";
 import { DarkModeSwitcher } from "../../client/components/DarkModeSwitcher";
 import { cn } from "../../client/utils";
 import { UserDropdown } from "../../user/UserDropdown";
@@ -13,8 +13,8 @@ export function Header(props: {
     <header className="bg-background border-border shadow-xs sticky top-0 z-10 flex w-full border-b">
       <div className="flex grow items-center justify-between px-8 py-5 sm:justify-end sm:gap-5">
         <div className="flex items-center gap-2 sm:gap-4 lg:hidden">
-
           <button
+            type="button"
             aria-controls="sidebar"
             onClick={(e) => {
               e.stopPropagation();
@@ -69,7 +69,6 @@ export function Header(props: {
               </span>
             </span>
           </button>
-
         </div>
 
         <ul className="2xsm:gap-4 flex items-center gap-2">

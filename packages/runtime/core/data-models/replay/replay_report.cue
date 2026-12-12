@@ -1,7 +1,7 @@
 package architecture_evidence
 
 #ReplayMode: "live" | "replay"
-#HexDigest: string & =~"^[0-9a-f]{64}$"
+#HexDigest:  string & =~"^[0-9a-f]{64}$"
 
 #SeqVectorEntry: {
 	stream_id: string & !=""
@@ -9,8 +9,8 @@ package architecture_evidence
 }
 
 #ReplayReport: {
-	run_id:        string & !=""
-	seq_vector:    [...#SeqVectorEntry]
+	run_id: string & !=""
+	seq_vector: [...#SeqVectorEntry]
 	read_set_hash: #HexDigest
 	state_digest:  #HexDigest
 	mode:          #ReplayMode
@@ -18,12 +18,12 @@ package architecture_evidence
 }
 
 #ReplayDivergence: {
-	run_id:                     string & !=""
-	live_state_digest:          #HexDigest
-	replay_state_digest:        #HexDigest
-	live_order:                 [...string]
-	replay_order:               [...string]
-	first_divergent_event_key:  string & !=""
+	run_id:              string & !=""
+	live_state_digest:   #HexDigest
+	replay_state_digest: #HexDigest
+	live_order: [...string]
+	replay_order: [...string]
+	first_divergent_event_key: string & !=""
 
 	// A divergence record whose two digests agree is not a divergence. The
 	// guard used to be `if live == replay { _conflict: "..." }`, which reads
@@ -39,4 +39,3 @@ package architecture_evidence
 	// so this stays silent in `scripts/check-cue-schemas.ts`.
 	_divergent: true & (live_state_digest != replay_state_digest)
 }
-

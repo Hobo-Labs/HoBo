@@ -102,6 +102,18 @@ export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
 			const destroyed = result.status === "destroyed";
 			const unverified =
 				receipt?.refusal === DELIVERY_REFUSAL.teardownUnverified;
+			const handoff = destroyed
+				? undefined
+				: {
+						owner: "deployment-operator",
+						limitation: "Teardown completion is unverified.",
+						evidenceGap: unverified
+							? "The provisioning Yard still needs to confirm the affected resources are absent."
+							: "A terminal teardown result has not been recorded.",
+						nextAction: unverified
+							? "Inspect these resources in the Yard that provisioned them. Confirm their destruction there or reconcile their physical inventory with the Camp before retrying."
+							: "Inspect the Camp with `hobo deploy status` and the progress above, fix the cause, then rerun `hobo down`.",
+					};
 
 			return {
 				ok: destroyed,
@@ -116,13 +128,7 @@ export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
 					: unverified
 						? `Teardown could not be verified for ${result.unverifiedResources?.join(", ")}.`
 						: `hobo down needs attention (status ${result.status})`,
-				remediation: destroyed
-					? []
-					: [
-							unverified
-								? "Inspect these resources in the Yard that provisioned them. Confirm their destruction there or reconcile their physical inventory with the Camp before retrying."
-								: "Inspect the Camp with `hobo deploy status` and the progress above, fix the cause, then rerun `hobo down`.",
-						],
+				remediation: handoff ? [handoff.nextAction] : [],
 				data: {
 					command: "down",
 					deploymentId,
@@ -131,6 +137,7 @@ export function createDownCommand(deps: DownCommandDeps = {}): CommandModule {
 					progress: result.progress,
 					identity: session.principal.id,
 					delivery: receipt,
+					...(handoff === undefined ? undefined : { handoff }),
 				},
 			};
 		},

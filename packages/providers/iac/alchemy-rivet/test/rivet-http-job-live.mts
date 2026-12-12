@@ -20,6 +20,7 @@ import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpJobApplication } from "../src/rivet-http-job.js";
 import { createRivetHttpJobMappers } from "../src/rivet-http-job-mapper.js";
+import { waitForHttpReady } from "./wait-for-http-ready.mjs";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));
@@ -165,6 +166,7 @@ for (let attempt = 1; ; attempt++) {
 	});
 	let failure: unknown;
 	try {
+		await waitForHttpReady(publicUrl, engine.child);
 		const sourceDigest = `sha256:${"a".repeat(64)}`;
 		const source = {
 			main: "/src/app-main.ts",

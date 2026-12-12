@@ -71,11 +71,11 @@ package provider_netlify
 }
 
 #AnonymousDeployFactsRecord: {
-	site_id:   #SiteId
-	site_name: string & !=""
-	deploy_id: string & !=""
-	site_url:  =~"^https://"
-	deploy_url?: =~"^https://"
+	site_id:              #SiteId
+	site_name:            string & !=""
+	deploy_id:            string & !=""
+	site_url:             =~"^https://"
+	deploy_url?:          =~"^https://"
 	claim_url_secret_ref: #SecretRefLocator
 	claim_action_id:      string & !=""
 	deployed_at_ms:       #EpochMillis
@@ -85,7 +85,7 @@ package provider_netlify
 	// instant. A provider-reported one is whatever Netlify said, and only that
 	// case may differ.
 	_documentedWindowIsOneHour: true & (expiry_source != "EXPIRY_SOURCE_DOCUMENTED_WINDOW" |
-		claim_deadline_at_ms == deployed_at_ms + #AnonymousClaimWindowMs)
+		claim_deadline_at_ms == deployed_at_ms+#AnonymousClaimWindowMs)
 }
 
 #AnonymousSiteRecord: {

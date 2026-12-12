@@ -16,6 +16,7 @@ import {
 	isRivetQueueBinding,
 } from "../src/rivet-queue-runtime.js";
 import { readRivetQueueStream } from "../src/rivet-queue-stream.js";
+import { installBlockedMonotonicClock } from "./blocked-monotonic-clock.js";
 
 const queueAuthority = {
 	scope: {
@@ -104,32 +105,31 @@ function fixture(path = ":memory:") {
 }
 
 describe("Rivet durable async queue actor", () => {
-	it.each([
-		"name",
-		"key",
-		"db",
-	] as const)("rejects a context %s accessor without invoking it or consuming ingress", async (field) => {
-		const f = fixture();
-		let traps = 0;
-		const context = { name: "jobs", key: ["tenant-a"], db: f.database };
-		Object.defineProperty(context, field, {
-			configurable: true,
-			get() {
-				traps++;
-				throw new Error("unexpected context accessor");
-			},
-		});
-		const request = new Request("https://queue.test/enqueue", {
-			method: "POST",
-			body: JSON.stringify({ idempotencyKey: "key", body: 1 }),
-		});
-		expect((await f.binding.handle(context, request)).status).toBe(403);
-		expect(traps).toBe(0);
-		expect(request.bodyUsed).toBe(false);
-		expect(
-			f.sql.prepare("SELECT count(*) AS n FROM hobo_queue_messages").get()?.n,
-		).toBe(0);
-	});
+	it.each(["name", "key", "db"] as const)(
+		"rejects a context %s accessor without invoking it or consuming ingress",
+		async (field) => {
+			const f = fixture();
+			let traps = 0;
+			const context = { name: "jobs", key: ["tenant-a"], db: f.database };
+			Object.defineProperty(context, field, {
+				configurable: true,
+				get() {
+					traps++;
+					throw new Error("unexpected context accessor");
+				},
+			});
+			const request = new Request("https://queue.test/enqueue", {
+				method: "POST",
+				body: JSON.stringify({ idempotencyKey: "key", body: 1 }),
+			});
+			expect((await f.binding.handle(context, request)).status).toBe(403);
+			expect(traps).toBe(0);
+			expect(request.bodyUsed).toBe(false);
+			expect(
+				f.sql.prepare("SELECT count(*) AS n FROM hobo_queue_messages").get()?.n,
+			).toBe(0);
+		},
+	);
 
 	it("rejects proxied and sparse context keys without executing traps", async () => {
 		const f = fixture();
@@ -1218,42 +1218,42 @@ it("does not start SQL when the host invokes the transaction callback twice", as
 	expect(queries).toBe(0);
 });
 
-it.each([
-	"unavailable",
-	"early",
-] as const)("does not authorize or send a queue request when its timer is %s", async (mode) => {
-	let verifications = 0;
-	let dispatches = 0;
-	const original = globalThis.setTimeout;
-	const timer = vi
-		.spyOn(globalThis, "setTimeout")
-		.mockImplementationOnce((callback) => {
-			if (mode === "unavailable") throw new Error("timer unavailable");
-			callback();
-			return original(() => {}, 10_000);
+it.each(["unavailable", "early"] as const)(
+	"does not authorize or send a queue request when its timer is %s",
+	async (mode) => {
+		let verifications = 0;
+		let dispatches = 0;
+		const original = globalThis.setTimeout;
+		const timer = vi
+			.spyOn(globalThis, "setTimeout")
+			.mockImplementationOnce((callback) => {
+				if (mode === "unavailable") throw new Error("timer unavailable");
+				callback();
+				return original(() => {}, 10_000);
+			});
+		const client = createRivetAsyncQueueClient({
+			...queueAuthority,
+			verifyDispatch: () => {
+				verifications++;
+				return true;
+			},
+			fetch: async () => {
+				dispatches++;
+				return new Response();
+			},
 		});
-	const client = createRivetAsyncQueueClient({
-		...queueAuthority,
-		verifyDispatch: () => {
-			verifications++;
-			return true;
-		},
-		fetch: async () => {
-			dispatches++;
-			return new Response();
-		},
-	});
-	try {
-		await expect(client.enqueue("key", 1)).rejects.toMatchObject({
-			code: "outcome-unknown",
-		});
-		await Promise.resolve();
-	} finally {
-		timer.mockRestore();
-	}
-	expect(verifications).toBe(0);
-	expect(dispatches).toBe(0);
-});
+		try {
+			await expect(client.enqueue("key", 1)).rejects.toMatchObject({
+				code: "outcome-unknown",
+			});
+			await Promise.resolve();
+		} finally {
+			timer.mockRestore();
+		}
+		expect(verifications).toBe(0);
+		expect(dispatches).toBe(0);
+	},
+);
 
 it("uses captured timer cleanup after a queue transport replaces it", async () => {
 	const original = globalThis.clearTimeout;
@@ -1552,11 +1552,13 @@ it("uses native stream and typed-array accessors even if later overrides are ins
 });
 
 it("checks monotonic elapsed time after a blocking dispatch verifier before sending", async () => {
+	const advanceClock = installBlockedMonotonicClock();
+	const { createRivetAsyncQueueClient } = await import("../src/rivet-queue.js");
 	let calls = 0;
 	const client = createRivetAsyncQueueClient({
 		...queueAuthority,
 		verifyDispatch() {
-			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_050);
+			advanceClock(10_050);
 			return true;
 		},
 		fetch: async () => {
@@ -1568,9 +1570,11 @@ it("checks monotonic elapsed time after a blocking dispatch verifier before send
 		code: "outcome-unknown",
 	});
 	expect(calls).toBe(0);
-}, 15_000);
+});
 
 it("does not invoke the response verifier after a blocking stream verifier exceeds the deadline", async () => {
+	const advanceClock = installBlockedMonotonicClock();
+	const { createRivetAsyncQueueClient } = await import("../src/rivet-queue.js");
 	let after = 0;
 	let pulls = 0;
 	const client = createRivetAsyncQueueClient({
@@ -1580,7 +1584,7 @@ it("does not invoke the response verifier after a blocking stream verifier excee
 			return true;
 		},
 		verifyResponseBounds() {
-			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_050);
+			advanceClock(10_050);
 			return true;
 		},
 		fetch: async () =>
@@ -1602,7 +1606,7 @@ it("does not invoke the response verifier after a blocking stream verifier excee
 	});
 	expect(after).toBe(0);
 	expect(pulls).toBe(0);
-}, 15_000);
+});
 
 /* oxlint-enable anti-slop/no-object-parameters */
 

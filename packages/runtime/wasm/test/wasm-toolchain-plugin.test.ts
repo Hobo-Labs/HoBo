@@ -29,7 +29,10 @@ function installPlugin(home: string, version: string): string {
 		"jco",
 	);
 	mkdirSync(join(jco, "src"), { recursive: true });
-	writeFileSync(join(jco, "package.json"), JSON.stringify({ version }));
+	writeFileSync(
+		join(jco, "package.json"),
+		JSON.stringify({ version, bin: { jco: "src/jco.js" } }),
+	);
 	writeFileSync(join(jco, "src", "jco.js"), "");
 	return join(jco, "src", "jco.js");
 }

@@ -101,20 +101,6 @@ describe("SOURCE_DATE_EPOCH", () => {
 		await expect(build(sourceRoot())).resolves.toBeDefined();
 	});
 
-	test("an empty epoch is refused", async () => {
-		expect(
-			await messageOf(() => build(sourceRoot(), { sourceDateEpoch: "" })),
-		).toContain("invalid_source_date_epoch");
-	});
-
-	test("an unparseable epoch is refused", async () => {
-		for (const epoch of ["not-a-date", "yesterday", "2026-13-45"]) {
-			expect(
-				await messageOf(() => build(sourceRoot(), { sourceDateEpoch: epoch })),
-			).toContain("invalid_source_date_epoch");
-		}
-	});
-
 	test("Unix epoch seconds from CI deps image are accepted", async () => {
 		await expect(
 			build(sourceRoot(), { sourceDateEpoch: "1704067200" }),

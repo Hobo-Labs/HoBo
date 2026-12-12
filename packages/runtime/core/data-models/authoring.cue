@@ -1,6 +1,5 @@
 package data_models
 
-
 #WorkflowRunJournalRecord: {
 	run_id:     string & !=""
 	step_name:  string & !=""
@@ -22,6 +21,6 @@ package data_models
 }
 
 #CapabilityGrantRecord: {
-	subject:      string & !=""
+	subject: string & !=""
 	capabilities: [...string]
 }

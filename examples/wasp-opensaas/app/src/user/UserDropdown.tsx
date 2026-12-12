@@ -2,7 +2,7 @@ import { ChevronDown, LogOut, User } from "lucide-react";
 import { useState } from "react";
 import { logout } from "wasp/client/auth";
 import { Link as WaspRouterLink } from "wasp/client/router";
-import { type User as UserEntity } from "wasp/entities";
+import type { User as UserEntity } from "wasp/entities";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +18,7 @@ export function UserDropdown({ user }: { user: Partial<UserEntity> }) {
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
+          type="button"
           aria-label="Open account menu"
           className="text-foreground hover:text-primary flex items-center transition-colors duration-300 ease-in-out"
         >
@@ -39,7 +40,7 @@ export function UserDropdown({ user }: { user: Partial<UserEntity> }) {
       <DropdownMenuContent>
         {userMenuItems.map((item) => {
           if (item.isAuthRequired && !user) return null;
-          if (item.isAdminOnly && (!user || !user.isAdmin)) return null;
+          if (item.isAdminOnly && !user?.isAdmin) return null;
 
           return (
             <DropdownMenuItem key={item.name}>

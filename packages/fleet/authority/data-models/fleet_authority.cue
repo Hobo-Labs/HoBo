@@ -4,8 +4,8 @@ import (
 	"list"
 )
 
-#Https: string & =~"^https://[^\\s]+$"
-#Principal: string & =~"^(user|agent|service|system):[^\\s]+$"
+#Https:      string & =~"^https://[^\\s]+$"
+#Principal:  string & =~"^(user|agent|service|system):[^\\s]+$"
 #SecretName: string & =~"^[A-Za-z0-9_./#-]{1,256}$"
 
 #SignInProviderConfig: {
@@ -64,13 +64,13 @@ import (
 	profile: "standalone" | "high-availability"
 	natsUrls: [...string & =~"^(tls|wss|nats)://[^\\s]+$"] & list.MinItems(1)
 	relayUrls: [...#Https]
-	minAgentVersion:                string & =~"^[0-9]+\\.[0-9]+\\.[0-9]+$"
-	tenant:                         string & =~"^[a-z0-9][a-z0-9-]{0,62}$"
-	dataDir?:                       string
-	secretPrefix?:                  #SecretName
-	natsCredentialsSecret?:         #SecretName
-	listen?:                        string & =~"^[^\\s]+:[0-9]{1,5}$"
-	sessionKeySecret?:              #SecretName
+	minAgentVersion:        string & =~"^[0-9]+\\.[0-9]+\\.[0-9]+$"
+	tenant:                 string & =~"^[a-z0-9][a-z0-9-]{0,62}$"
+	dataDir?:               string
+	secretPrefix?:          #SecretName
+	natsCredentialsSecret?: #SecretName
+	listen?:                string & =~"^[^\\s]+:[0-9]{1,5}$"
+	sessionKeySecret?:      #SecretName
 	signIn?: [...#SignInProviderConfig]
 	directory?: [...#DirectoryEntryConfig]
 	claimRules?: [...#ClaimRuleConfig]

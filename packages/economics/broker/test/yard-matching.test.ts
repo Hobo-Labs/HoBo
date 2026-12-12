@@ -20,9 +20,7 @@
  * notice, so each is pinned on its own.
  */
 
-import type { JsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
-
 import { matchYard } from "../src/yard-placement/matching.js";
 import type {
 	YardInstanceRegistration,
@@ -93,7 +91,7 @@ function request(
 const match = (
 	req: YardPlacementRequest,
 	yards: YardInstanceRegistration[],
-	options: JsonObject = {},
+	options: Partial<Parameters<typeof matchYard>[2]> = {},
 ) =>
 	matchYard(
 		req,
@@ -106,7 +104,7 @@ const match = (
 const failuresFor = (
 	req: YardPlacementRequest,
 	y: YardInstanceRegistration,
-	options: JsonObject = {},
+	options: Partial<Parameters<typeof matchYard>[2]> = {},
 ) => match(req, [y], options).candidates[0]?.hardFailures ?? [];
 
 describe("the happy path", () => {
@@ -129,18 +127,15 @@ describe("tenancy and readiness", () => {
 		);
 	});
 
-	it.each([
-		"registering",
-		"attesting",
-		"degraded",
-		"draining",
-		"offline",
-	])("rejects a yard whose status is %s", (status) => {
-		// SAFETY: assertion required at this I/O or test boundary.
-		expect(failuresFor(request(), yard({ status: status as never }))).toContain(
-			`status-${status}`,
-		);
-	});
+	it.each(["registering", "attesting", "degraded", "draining", "offline"])(
+		"rejects a yard whose status is %s",
+		(status) => {
+			// SAFETY: assertion required at this I/O or test boundary.
+			expect(
+				failuresFor(request(), yard({ status: status as never })),
+			).toContain(`status-${status}`);
+		},
+	);
 
 	it("reports no compatible yard when everything is unready", () => {
 		const decision = match(request(), [yard({ status: "draining" })]);
@@ -349,21 +344,21 @@ describe("bindle runtimes are soft for an undeclared yard", () => {
 		).toContain("bindle-runtime-missing:wasmtime");
 	});
 
-	it.each([
-		"runtime:wasmtime",
-		"wasmtime",
-	])("accepts the runtime declared as the capability %s", (capability) => {
-		expect(
-			failuresFor(
-				request(),
-				yard({
-					layout: layout({ componentHosts: ["jvm"] }),
-					capabilities: [capability],
-				}),
-				{ bindleRuntimes: ["wasmtime"] },
-			),
-		).toEqual([]);
-	});
+	it.each(["runtime:wasmtime", "wasmtime"])(
+		"accepts the runtime declared as the capability %s",
+		(capability) => {
+			expect(
+				failuresFor(
+					request(),
+					yard({
+						layout: layout({ componentHosts: ["jvm"] }),
+						capabilities: [capability],
+					}),
+					{ bindleRuntimes: ["wasmtime"] },
+				),
+			).toEqual([]);
+		},
+	);
 });
 
 describe("property matching", () => {
@@ -492,6 +487,87 @@ describe("generation", () => {
 });
 
 describe("determinism", () => {
+	it.each(["", "  ", "x".repeat(129)])(
+		"rejects malformed objective without echoing it",
+		(objective) => {
+			const decision = match(request(), [yard()], { objective });
+			expect(decision.outcome).toBe("rejected");
+			expect(decision.rationale).toBe("invalid Yard objective");
+			expect(decision.winnerYardId).toBeUndefined();
+		},
+	);
+	it("rejects unsupported objectives instead of silently ranking by specificity", () => {
+		const decision = match(request(), [yard()], { objective: "min-latency" });
+		expect(decision.outcome).toBe("rejected");
+		expect(decision.rationale).toContain("unsupported");
+		expect(decision.winnerYardId).toBeUndefined();
+	});
+	it("minimizes complete quoted cost before specificity, while preserving exact selection", () => {
+		const requested = yard({ yardId: "a" });
+		const cheaper = yard({ yardId: "b" });
+		const options = {
+			objective: "min-cost",
+			economicCosts: new Map([
+				["a", 5],
+				["b", 2],
+			]),
+		};
+		const req = request({ requestedYardId: "a" });
+		for (const yards of [
+			[requested, cheaper],
+			[cheaper, requested],
+		])
+			expect(match(req, yards, options).winnerYardId).toBe("b");
+		expect(
+			match(
+				request({ selectionMode: "exact", requestedYardId: "a" }),
+				[requested, cheaper],
+				options,
+			).winnerYardId,
+		).toBe("a");
+		expect(
+			match(req, [requested, cheaper], {
+				...options,
+				economicCosts: new Map([
+					["a", 2],
+					["b", 2],
+				]),
+			}).winnerYardId,
+		).toBe("a");
+	});
+	it("does not rank missing, negative, nonfinite, or unsafe economic costs", () => {
+		const requested = yard({ yardId: "a" });
+		const other = yard({ yardId: "b" });
+		for (const invalid of [
+			-1,
+			Number.NaN,
+			Number.POSITIVE_INFINITY,
+			Number.MAX_SAFE_INTEGER + 1,
+		]) {
+			const decision = match(
+				request({ requestedYardId: "a" }),
+				[requested, other],
+				{
+					objective: "min-cost",
+					economicCosts: new Map([
+						["a", invalid],
+						["b", 2],
+					]),
+				},
+			);
+			expect(decision.winnerYardId).toBe("b");
+			expect(
+				decision.candidates.find((candidate) => candidate.yardId === "a")
+					?.hardFailures,
+			).toContain("budget-quote-ineligible");
+		}
+		expect(
+			match(request({ requestedYardId: "a" }), [requested, other], {
+				objective: "min-cost",
+				economicCosts: new Map([["b", 2]]),
+			}).winnerYardId,
+		).toBe("b");
+	});
 	it("does not depend on the order yards appear in the inventory", () => {
 		// The property the whole ranking design exists for: two brokers with the
 		// same inventory must reach the same answer.

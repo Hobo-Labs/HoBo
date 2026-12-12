@@ -11,6 +11,7 @@ export type {
 	DispatchProviderInput,
 	DispatchReservation,
 	HysteresisInput,
+	LedgerSequence,
 	ReservationLedger,
 } from "./dispatcher.js";
 export {

@@ -56,6 +56,13 @@ export function issuer(): JwtSvidIssuer {
 	});
 }
 
+let shared: JwtSvidIssuer | undefined;
+
+export function publisher(): JwtSvidIssuer {
+	shared ??= issuer();
+	return shared;
+}
+
 export function verifierFor(signer: JwtSvidIssuer): SignatureVerifier {
 	return {
 		jwks: signer.jwks(),
@@ -214,7 +221,7 @@ export async function hosted(
 	source: string,
 	options: HostedOptions = {},
 ): Promise<Hosted> {
-	const signer = issuer();
+	const signer = publisher();
 	const built = build(manifest, source);
 	const verified = await verifyResolverComponentBundle(
 		await signedBundle(built, signer),

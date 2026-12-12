@@ -1,0 +1,8 @@
+["ci:verify"]
+run = "node --no-warnings scripts/ci/workflow.mts verify"
+
+["ci:verify-manual"]
+run = "node --no-warnings scripts/ci/workflow.mts verify-manual"
+
+["release:fetch-pins"]
+run = "pnpm run pins:fetch ts-autocode"

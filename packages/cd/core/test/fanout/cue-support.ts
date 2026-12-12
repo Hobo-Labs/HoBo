@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,17 +12,6 @@ function findCue(): string | undefined {
 		execFileSync("cue", ["version"], { stdio: "ignore" });
 		return "cue";
 	} catch {
-		let directory = here;
-		while (dirname(directory) !== directory) {
-			const tools = join(directory, ".tools", "cue");
-			if (existsSync(tools)) {
-				for (const version of readdirSync(tools).sort().reverse()) {
-					const binary = join(tools, version, "cue");
-					if (existsSync(binary)) return binary;
-				}
-			}
-			directory = dirname(directory);
-		}
 		return undefined;
 	}
 }

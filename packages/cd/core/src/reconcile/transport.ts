@@ -3,6 +3,7 @@ import {
 	type DurableEventStore,
 	type EventPosition,
 	EventStoreError,
+	type EventStoreErrorCode,
 	type FenceToken,
 	type PrincipalRef,
 } from "@hobo/core";
@@ -50,13 +51,19 @@ function principalFor(reconcilerId: string): PrincipalRef {
 }
 
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- SAFETY: JavaScript catch values are untrusted; only EventStoreError codes are read.
-function codeOf(error: unknown): string {
+function codeOf(error: unknown): EventStoreErrorCode | undefined {
 	try {
-		return error instanceof EventStoreError ? String(error.code) : "";
+		return error instanceof EventStoreError ? error.code : undefined;
 	} catch {
-		return "";
+		return undefined;
 	}
 }
+
+const LEASE_LOST: ReadonlySet<EventStoreErrorCode | undefined> = new Set([
+	"STALE_FENCE",
+	"LEASE_CONFLICT",
+	"SUBSCRIPTION_LEASE_CONFLICT",
+] satisfies EventStoreErrorCode[]);
 
 const MISMATCH_CODES: ReadonlySet<string> = new Set([
 	"resolved-set-digest-mismatch",
@@ -212,7 +219,7 @@ export function createInProcessTransport(
 			};
 		} catch (error) {
 			const code = codeOf(error);
-			if (code === "STALE_FENCE" || code.endsWith("LEASE_CONFLICT"))
+			if (LEASE_LOST.has(code))
 				return refuse(
 					"stale-fence",
 					`lease fence ${lease.fence} on ${lease.campId} is no longer current`,
@@ -251,7 +258,7 @@ export function createInProcessTransport(
 				return { ok: true as const, value: out };
 			} catch (error) {
 				const code = codeOf(error);
-				if (code === "STALE_FENCE" || code.endsWith("LEASE_CONFLICT"))
+				if (LEASE_LOST.has(code))
 					return refuse(
 						"lease-held",
 						`Camp ${input.campId} is leased by another reconciler`,

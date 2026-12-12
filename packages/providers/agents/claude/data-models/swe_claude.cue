@@ -1,6 +1,5 @@
 package hobo
 
-
 #ClaudeLaunchRecord: {
 	command: "claude-code-acp"
 	args: []

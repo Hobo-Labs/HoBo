@@ -18,7 +18,7 @@ export interface Accepted {
  *
  * ## `"capacity"`
  */
-export type Rejection = 'invalid-argument' | 'unauthorized' | 'capacity';
+export type Rejection = "invalid-argument" | "unauthorized" | "capacity";
 export type Outcome = OutcomeAccepted | OutcomeRejected | OutcomeUnknown;
 export interface OutcomeAccepted {
   tag: 'accepted',

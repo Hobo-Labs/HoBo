@@ -50,15 +50,17 @@ describe("topic source composition provider contract", () => {
 					deployCrate: () => Effect.void,
 				},
 				registry,
-				binding:
-					interaction.request.body.binding === "copy"
-						? { ...binding }
-						: binding,
+				binding,
 				verifySource: () => true,
 			};
 			const actual = (() => {
 				try {
-					const accepted = bindRivetDurableTopicSource(source);
+					const input =
+						interaction.request.body.binding === "copy"
+							? { ...source, binding: { ...binding } }
+							: source;
+					// @ts-expect-error
+					const accepted = bindRivetDurableTopicSource(input);
 					return {
 						status: 200,
 						body: { accepted: true, actorName: accepted.binding.actorName },

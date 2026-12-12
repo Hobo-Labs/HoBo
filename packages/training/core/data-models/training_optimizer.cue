@@ -1,4 +1,3 @@
-
 package training_optimizer
 
 #OpenInferenceSpanKindLabel: "LLM" | "CHAIN" | "TOOL" | "RETRIEVER" |

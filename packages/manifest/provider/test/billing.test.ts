@@ -48,6 +48,64 @@ auth:
 		});
 	});
 
+	it("rejects a plan whose validated charges were removed before pricing", () => {
+		const manifest = example();
+		const plan = manifest.billing?.products[0]?.plans[0];
+		if (plan === undefined) throw new Error("fixture plan missing");
+		plan.charges = [];
+		expect(() => toPricingCatalog(manifest)).toThrow(
+			"provider manifest is no longer valid for pricing",
+		);
+		expect(describePricingSupport(manifest)).toMatchObject({
+			status: "unavailable",
+			reason: "INVALID_MANIFEST",
+			issues: expect.arrayContaining([
+				expect.objectContaining({
+					path: "billing.products[0].plans[0].charges",
+				}),
+			]),
+			rated: [],
+		});
+	});
+
+	it("rejects a provider product whose validated plans were removed", () => {
+		const manifest = example();
+		const product = manifest.billing?.products[0];
+		if (product === undefined) throw new Error("fixture product missing");
+		product.plans = [];
+		expect(describePricingSupport(manifest)).toMatchObject({
+			status: "unavailable",
+			reason: "INVALID_MANIFEST",
+			rated: [],
+		});
+	});
+
+	it("retains an explicitly declared zero price as a rateable plan", () => {
+		const manifest = example();
+		const charge = manifest.billing?.products[0]?.plans[0]?.charges[0];
+		if (charge?.model.case !== "metered")
+			throw new Error("fixture metered charge missing");
+		charge.model.value.rate = { case: "unitPrice", value: "0" };
+		const lowered = toPricingCatalog(manifest);
+		if (lowered === undefined) throw new Error("fixture pricing missing");
+		expect(
+			billed(lowered, "gpu-a1", "on-demand", {
+				"gpu-time": ["9000", "second"],
+			}),
+		).toBe("0");
+	});
+
+	it("rejects a rate made invalid after the manifest was parsed", () => {
+		const manifest = example();
+		const charge = manifest.billing?.products[0]?.plans[0]?.charges[0];
+		if (charge?.model.case !== "metered")
+			throw new Error("fixture metered charge missing");
+		charge.model.value.rate = { case: "unitPrice", value: "-1" };
+		expect(() => toPricingCatalog(manifest)).toThrow(
+			"provider manifest is no longer valid for pricing",
+		);
+	});
+
 	it("namespaces products by provider and derives meters from billables", () => {
 		const { catalog } = lowering();
 		expect(catalog.products.map((product) => product.id)).toEqual([

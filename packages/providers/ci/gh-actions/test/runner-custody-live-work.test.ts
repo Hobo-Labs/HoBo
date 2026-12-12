@@ -141,7 +141,6 @@ describe("foreign yield vs live box custody", () => {
 			["reserved"],
 			(entry) => {
 				entry.state = "running";
-				entry.runnerName = runner;
 				entry.runnerId = 9;
 				entry.sandboxName = runner;
 				entry.sandboxSessionId = "cid";

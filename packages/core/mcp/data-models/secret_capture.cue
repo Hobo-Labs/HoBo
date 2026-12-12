@@ -1,11 +1,10 @@
-package mcp_secret_capture
-
-import "strings"
-
 // Constraints for the secret-capture MCP App's records (secret_capture.proto).
 // Field names are the protobuf JSON names. Every definition is closed: a
 // record that tries to carry the secret itself (a `value`, `secret` or
 // `plaintext` field) does not unify with any of them.
+package mcp_secret_capture
+
+import "strings"
 
 #Name:    string & =~"^[A-Z][A-Z0-9_]{0,63}$"
 #Target:  "runtime" | "deploy" | "writer"

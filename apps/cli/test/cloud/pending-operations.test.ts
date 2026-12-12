@@ -150,94 +150,92 @@ async function seedPending(
 }
 
 describe("orchestration with pending provider effects", () => {
-	it.each([
-		"apply",
-		"update",
-		"destroy",
-	] as const)("blocks an omitted in-flight %s before incremental success", async (action) => {
-		const f = fixture();
-		try {
-			await seedPending(f, action);
-			const result = await runOrchestrator(
-				f.deps,
-				smaller,
-				deploymentId,
-				f.context,
-			);
-			expect(result.status).toBe("needs-human");
-			expect(result.pendingOperations).toContainEqual(
-				expect.objectContaining({
-					resourceId: "web",
-					reason: "removed-from-plan",
-				}),
-			);
-			expect(
-				result.events.some((event) => event.type === "deployment.Deployed"),
-			).toBe(false);
-			expect(f.calls).toEqual([]);
-		} finally {
-			f.store.close();
-		}
-	});
+	it.each(["apply", "update", "destroy"] as const)(
+		"blocks an omitted in-flight %s before incremental success",
+		async (action) => {
+			const f = fixture();
+			try {
+				await seedPending(f, action);
+				const result = await runOrchestrator(
+					f.deps,
+					smaller,
+					deploymentId,
+					f.context,
+				);
+				expect(result.status).toBe("needs-human");
+				expect(result.pendingOperations).toContainEqual(
+					expect.objectContaining({
+						resourceId: "web",
+						reason: "removed-from-plan",
+					}),
+				);
+				expect(
+					result.events.some((event) => event.type === "deployment.Deployed"),
+				).toBe(false);
+				expect(f.calls).toEqual([]);
+			} finally {
+				f.store.close();
+			}
+		},
+	);
 
-	it.each([
-		"apply",
-		"update",
-		"destroy",
-	] as const)("does not prune or compensate dependencies of an omitted in-flight %s", async (action) => {
-		const f = fixture();
-		try {
-			await seedPending(f, action);
-			const result = await runOrchestrator(
-				f.deps,
-				{ ...smaller, dependencyOrder: [], resources: [] },
-				deploymentId,
-				{ ...f.context, mode: "complete" },
-			);
-			expect(result.status).toBe("needs-human");
-			expect(f.calls).toEqual([]);
-			const compensated = await runCompensation(
-				f.deps,
-				smaller,
-				deploymentId,
-				{ resourceId: "failed", reason: "test" },
-				f.context,
-			);
-			expect(compensated.status).toBe("needs-human");
-			expect(
-				compensated.events.some(
-					(event) => event.type === "deployment.RolledBack",
-				),
-			).toBe(false);
-			expect(f.calls).toEqual([]);
-		} finally {
-			f.store.close();
-		}
-	});
+	it.each(["apply", "update", "destroy"] as const)(
+		"does not prune or compensate dependencies of an omitted in-flight %s",
+		async (action) => {
+			const f = fixture();
+			try {
+				await seedPending(f, action);
+				const result = await runOrchestrator(
+					f.deps,
+					{ ...smaller, dependencyOrder: [], resources: [] },
+					deploymentId,
+					{ ...f.context, mode: "complete" },
+				);
+				expect(result.status).toBe("needs-human");
+				expect(f.calls).toEqual([]);
+				const compensated = await runCompensation(
+					f.deps,
+					smaller,
+					deploymentId,
+					{ resourceId: "failed", reason: "test" },
+					f.context,
+				);
+				expect(compensated.status).toBe("needs-human");
+				expect(
+					compensated.events.some(
+						(event) => event.type === "deployment.RolledBack",
+					),
+				).toBe(false);
+				expect(f.calls).toEqual([]);
+			} finally {
+				f.store.close();
+			}
+		},
+	);
 
-	it.each([
-		"apply",
-		"update",
-	] as const)("does not compensate an in-flight %s declared by the current plan", async (action) => {
-		const f = fixture();
-		try {
-			await seedPending(f, action);
-			const result = await runCompensation(
-				f.deps,
-				plan,
-				deploymentId,
-				{ resourceId: "failed", reason: "test" },
-				f.context,
-			);
-			expect(result.status).toBe("needs-human");
-			expect(
-				result.events.some((event) => event.type === "deployment.RolledBack"),
-			).toBe(false);
-			expect(f.calls).toEqual([]);
-		} finally {
-			f.store.close();
-		}
-	});
+	it.each(["apply", "update"] as const)(
+		"does not compensate an in-flight %s declared by the current plan",
+		async (action) => {
+			const f = fixture();
+			try {
+				await seedPending(f, action);
+				const result = await runCompensation(
+					f.deps,
+					plan,
+					deploymentId,
+					{ resourceId: "failed", reason: "test" },
+					f.context,
+				);
+				expect(result.status).toBe("needs-human");
+				expect(
+					result.events.some((event) => event.type === "deployment.RolledBack"),
+				).toBe(false);
+				expect(f.calls).toEqual([]);
+			} finally {
+				f.store.close();
+			}
+		},
+	);
 
 	it("does not compensate a dependency of an omitted live resource", async () => {
 		const f = fixture();
@@ -418,44 +416,44 @@ describe("orchestration with pending provider effects", () => {
 });
 
 describe("deployment stream ownership", () => {
-	it.each([
-		"tenant",
-		"deployment",
-	] as const)("rejects mismatched %s before no-op, destroy, orchestration or compensation", async (mismatch) => {
-		const f = fixture();
-		try {
-			await f.append(
-				[
-					resourceProvisioned({
-						deploymentId: mismatch === "deployment" ? "other" : deploymentId,
-						resourceId: dependency.name,
-						outputs: {},
-						execId: "prior",
-						specHash: desiredSpecHash(dependency),
-					}),
-				],
-				mismatch === "tenant" ? "tenant-b" : tenant,
-			);
-			const direct = { ...f.context, deploymentId };
-			for (const run of [
-				() => reconcileResource(f.deps, dependency, direct),
-				() => destroyResource(f.deps, dependency, direct),
-				() => runOrchestrator(f.deps, smaller, deploymentId, f.context),
-				() =>
-					runCompensation(
-						f.deps,
-						smaller,
-						deploymentId,
-						{ resourceId: "failed", reason: "test" },
-						f.context,
-					),
-			])
-				await expect(run()).rejects.toMatchObject({
-					code: "DEPLOYMENT_HISTORY_SCOPE_MISMATCH",
-				});
-			expect(f.calls).toEqual([]);
-		} finally {
-			f.store.close();
-		}
-	});
+	it.each(["tenant", "deployment"] as const)(
+		"rejects mismatched %s before no-op, destroy, orchestration or compensation",
+		async (mismatch) => {
+			const f = fixture();
+			try {
+				await f.append(
+					[
+						resourceProvisioned({
+							deploymentId: mismatch === "deployment" ? "other" : deploymentId,
+							resourceId: dependency.name,
+							outputs: {},
+							execId: "prior",
+							specHash: desiredSpecHash(dependency),
+						}),
+					],
+					mismatch === "tenant" ? "tenant-b" : tenant,
+				);
+				const direct = { ...f.context, deploymentId };
+				for (const run of [
+					() => reconcileResource(f.deps, dependency, direct),
+					() => destroyResource(f.deps, dependency, direct),
+					() => runOrchestrator(f.deps, smaller, deploymentId, f.context),
+					() =>
+						runCompensation(
+							f.deps,
+							smaller,
+							deploymentId,
+							{ resourceId: "failed", reason: "test" },
+							f.context,
+						),
+				])
+					await expect(run()).rejects.toMatchObject({
+						code: "DEPLOYMENT_HISTORY_SCOPE_MISMATCH",
+					});
+				expect(f.calls).toEqual([]);
+			} finally {
+				f.store.close();
+			}
+		},
+	);
 });

@@ -406,29 +406,35 @@ describe("host authority callback capture", () => {
 		["ownership", "STATE_SCOPE_UNVERIFIED"],
 		["environment", "COMPOSITE_ENVIRONMENT_UNVERIFIED"],
 		["plan", "COMPOSITE_PLAN_UNVERIFIED"],
-	] as const)("cannot substitute an approving %s verifier", async (denial, code) => {
-		const f = fixture(denial);
-		await expect(
-			createAlchemyIacProvider(f.options).preview(program),
-		).rejects.toMatchObject({ code });
-		expect(f.traps()).toBe(0);
-		expect(f.effects()).toBe(0);
-	});
+	] as const)(
+		"cannot substitute an approving %s verifier",
+		async (denial, code) => {
+			const f = fixture(denial);
+			await expect(
+				createAlchemyIacProvider(f.options).preview(program),
+			).rejects.toMatchObject({ code });
+			expect(f.traps()).toBe(0);
+			expect(f.effects()).toBe(0);
+		},
+	);
 	it.each([
 		["route", "ROUTE_PERMIT_UNVERIFIED"],
 		["financial", "BUDGET_DENIED"],
 		["revalidate", "ADMISSION_REVALIDATION_FAILED"],
-	] as const)("cannot substitute a successful %s action", async (denial, code) => {
-		const f = fixture(denial);
-		const provider = createAlchemyIacProvider(f.options);
-		await provider.preview(program);
-		await expect(
-			provider.applyWithAdmission(program, "request"),
-		).rejects.toMatchObject({ code });
-		if (denial === "revalidate") expect(f.calls).toContain("uncertain");
-		expect(f.traps()).toBe(0);
-		expect(f.effects()).toBe(0);
-	});
+	] as const)(
+		"cannot substitute a successful %s action",
+		async (denial, code) => {
+			const f = fixture(denial);
+			const provider = createAlchemyIacProvider(f.options);
+			await provider.preview(program);
+			await expect(
+				provider.applyWithAdmission(program, "request"),
+			).rejects.toMatchObject({ code });
+			if (denial === "revalidate") expect(f.calls).toContain("uncertain");
+			expect(f.traps()).toBe(0);
+			expect(f.effects()).toBe(0);
+		},
+	);
 	it.each([
 		["stateOwnership", "verify", "STATE_SCOPE_UNVERIFIED"],
 		["composite", "verifyEnvironment", "COMPOSITE_ENVIRONMENT_UNVERIFIED"],
@@ -440,51 +446,54 @@ describe("host authority callback capture", () => {
 		["route", "runDirect", "ROUTE_AUTHORITY_UNAVAILABLE"],
 		["route", "verifyAttempt", "ROUTE_AUTHORITY_UNAVAILABLE"],
 		["route", "consumeAttempt", "ROUTE_AUTHORITY_UNAVAILABLE"],
-	] as const)("rejects proxied or accessor-backed %s.%s without executing a trap", (section, key, code) => {
-		for (const mode of ["container", "callback", "accessor"] as const) {
-			const f = fixture();
-			let traps = 0;
-			const original = f.options[section];
-			const callbacks = { ...original };
-			if (mode === "callback") {
-				Object.defineProperty(callbacks, key, {
-					value: new Proxy(() => true, {
-						apply() {
+	] as const)(
+		"rejects proxied or accessor-backed %s.%s without executing a trap",
+		(section, key, code) => {
+			for (const mode of ["container", "callback", "accessor"] as const) {
+				const f = fixture();
+				let traps = 0;
+				const original = f.options[section];
+				const callbacks = { ...original };
+				if (mode === "callback") {
+					Object.defineProperty(callbacks, key, {
+						value: new Proxy(() => true, {
+							apply() {
+								traps++;
+								throw new Error("trap");
+							},
+						}),
+						enumerable: true,
+					});
+				} else if (mode === "accessor") {
+					Object.defineProperty(callbacks, key, {
+						get() {
 							traps++;
 							throw new Error("trap");
 						},
-					}),
-					enumerable: true,
-				});
-			} else if (mode === "accessor") {
-				Object.defineProperty(callbacks, key, {
-					get() {
-						traps++;
-						throw new Error("trap");
-					},
-					enumerable: true,
-				});
+						enumerable: true,
+					});
+				}
+				const bad =
+					mode === "container"
+						? new Proxy(callbacks, {
+								get() {
+									traps++;
+									throw new Error("trap");
+								},
+								getOwnPropertyDescriptor() {
+									traps++;
+									throw new Error("trap");
+								},
+							})
+						: callbacks;
+				expect(() =>
+					createAlchemyIacProvider({ ...f.options, [section]: bad }),
+				).toThrow(code);
+				expect(traps).toBe(0);
+				expect(f.effects()).toBe(0);
 			}
-			const bad =
-				mode === "container"
-					? new Proxy(callbacks, {
-							get() {
-								traps++;
-								throw new Error("trap");
-							},
-							getOwnPropertyDescriptor() {
-								traps++;
-								throw new Error("trap");
-							},
-						})
-					: callbacks;
-			expect(() =>
-				createAlchemyIacProvider({ ...f.options, [section]: bad }),
-			).toThrow(code);
-			expect(traps).toBe(0);
-			expect(f.effects()).toBe(0);
-		}
-	});
+		},
+	);
 	it("rejects proxied source requirements, source fences, and source verifier functions before traps", () => {
 		let traps = 0;
 		const wrap = <T extends object>(value: T): T =>

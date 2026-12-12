@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 import { expect, it } from "vitest";
@@ -8,6 +9,10 @@ import {
 	stableStringify,
 	stableValue,
 } from "../../src/replay/equivalence.js";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 
 const state = { ä: 2, z: 3, a: 1 };
 
@@ -23,10 +28,14 @@ it("produces the same canonical bytes, digest and event ordering under different
 		new URL("./helpers/ordering-probe.ts", import.meta.url),
 	);
 	const outputs = ["en_US.UTF-8", "sv_SE.UTF-8"].map((locale) =>
-		spawnSync(process.execPath, ["--import", "tsx", helper], {
-			encoding: "utf8",
-			env: { ...process.env, LC_ALL: locale },
-		}),
+		spawnSync(
+			process.execPath,
+			["--experimental-transform-types", "--import", TS_SOURCE_LOADER, helper],
+			{
+				encoding: "utf8",
+				env: { ...process.env, LC_ALL: locale },
+			},
+		),
 	);
 	for (const result of outputs) expect(result.status, result.stderr).toBe(0);
 	const [english, swedish] = outputs.map((result) => JSON.parse(result.stdout));

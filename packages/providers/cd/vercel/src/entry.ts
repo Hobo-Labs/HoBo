@@ -15,6 +15,8 @@ import {
 	readCdStoreCoordinates,
 } from "./store.js";
 
+import { CD_TOPOLOGY_PATH, cdTopologyPage } from "./topology-page.js";
+
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 function headerValue(
@@ -211,12 +213,23 @@ export function createCdHttpEntry(
 				);
 				return;
 			}
-			if (operatorReads === "deny" && deniesOperatorRead(feed)) {
+			if (
+				operatorReads === "deny" &&
+				(path === CD_TOPOLOGY_PATH || deniesOperatorRead(feed))
+			) {
 				sendJson(response, 401, {
 					ok: false,
 					code: "cd-operator-read-denied",
 					message: "Operator read routes are not exposed on this mount.",
 				});
+				return;
+			}
+			if (path === CD_TOPOLOGY_PATH) {
+				await send(
+					response,
+					await cdTopologyPage(host, feed, perRequest.signal),
+					method === "HEAD",
+				);
 				return;
 			}
 			await send(response, await host.handle(feed, perRequest.signal));

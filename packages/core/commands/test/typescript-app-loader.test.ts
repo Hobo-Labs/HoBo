@@ -89,27 +89,26 @@ describe("TypeScript HTTP application deployment loader", () => {
 		).rejects.toThrow("application failed");
 	});
 
-	it.each([
-		"fetch",
-		"default-function",
-		"default-object",
-	] as const)("serves explicit %s HTTP application exports", async (kind) => {
-		const fetch = async (request: Request) =>
-			new Response(new URL(request.url).pathname, { status: 202 });
-		const surface =
-			kind === "fetch"
-				? { fetch }
-				: kind === "default-function"
-					? { default: fetch }
-					: { default: { fetch } };
-		const definition = httpDefinitionFromModule("fetch-app", surface);
-		if (!definition) throw new Error("Application should be deployable");
-		const response = await handler(definition)(
-			new Request("http://app.test/executed"),
-		);
-		expect(response.status).toBe(202);
-		expect(await response.text()).toBe("/executed");
-	});
+	it.each(["fetch", "default-function", "default-object"] as const)(
+		"serves explicit %s HTTP application exports",
+		async (kind) => {
+			const fetch = async (request: Request) =>
+				new Response(new URL(request.url).pathname, { status: 202 });
+			const surface =
+				kind === "fetch"
+					? { fetch }
+					: kind === "default-function"
+						? { default: fetch }
+						: { default: { fetch } };
+			const definition = httpDefinitionFromModule("fetch-app", surface);
+			if (!definition) throw new Error("Application should be deployable");
+			const response = await handler(definition)(
+				new Request("http://app.test/executed"),
+			);
+			expect(response.status).toBe(202);
+			expect(await response.text()).toBe("/executed");
+		},
+	);
 
 	it("refuses tampered packaged code and stale available sources before loading a real built starter", async () => {
 		const root = await mkdtemp(join(tmpdir(), "hobo-loader-build-"));

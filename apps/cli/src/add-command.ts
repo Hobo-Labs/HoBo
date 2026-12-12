@@ -7,7 +7,7 @@ import {
 	type RegistrableProvider,
 	registerProviderFact,
 } from "@hobo/control-plane";
-import type { PrincipalRef } from "@hobo/core";
+import { type PrincipalRef, parseProviderTerms } from "@hobo/core";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { installRuntime } from "./installed-runtimes.js";
 import { createLocalProvider } from "./local-provider.js";
@@ -212,6 +212,13 @@ export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
 				};
 			}
 
+			const terms = parseProviderTerms(
+				provider.capabilityManifest().capabilities.terms,
+			);
+			if (terms)
+				emitProgress(
+					`The operator's vendor agreement governs this provider. Terms: ${terms.url} (reviewed ${terms.reviewedOn}).`,
+				);
 			const facts = [registerProviderFact(provider)];
 			if (!hold) facts.push(approveProviderFact(provider.id, ADD_ACTOR.id));
 			await runtime.store.append(REGISTRY_STREAM, facts, {
@@ -257,6 +264,7 @@ export function createAddCommand(deps: AddCommandDeps = {}): CommandModule {
 					ports,
 					regions: [...provider.regions],
 					approved: !hold,
+					...(terms === undefined ? undefined : { terms: { ...terms } }),
 					...(runtimeHost !== undefined
 						? { componentHost: runtimeHost }
 						: undefined),

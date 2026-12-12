@@ -42,7 +42,7 @@ export interface SocketLimits {
  *
  * ## `"unavailable"`
  */
-export type RejectionCode = 'invalid-argument' | 'forbidden' | 'unsupported' | 'closed' | 'capacity-exceeded' | 'unavailable';
+export type RejectionCode = "invalid-argument" | "forbidden" | "unsupported" | "closed" | "capacity-exceeded" | "unavailable";
 export type LimitsOutcome = LimitsOutcomeAvailable | LimitsOutcomeUnavailable;
 export interface LimitsOutcomeAvailable {
   tag: 'available',

@@ -107,17 +107,16 @@ describe("bindleScope", () => {
 		).toThrow(/must be descriptor objects/u);
 	});
 
-	it.each([
-		"kind",
-		"name",
-		"stableId",
-	])("rejects a resource with an empty %s", (field) => {
-		expect(() =>
-			bindleScope("app", (b) => {
-				b.use(descriptor({ [field]: "" }));
-			}),
-		).toThrow(TypeError);
-	});
+	it.each(["kind", "name", "stableId"])(
+		"rejects a resource with an empty %s",
+		(field) => {
+			expect(() =>
+				bindleScope("app", (b) => {
+					b.use(descriptor({ [field]: "" }));
+				}),
+			).toThrow(TypeError);
+		},
+	);
 
 	it("rejects a non-array portRef, naming the resource", () => {
 		expect(() =>
@@ -201,14 +200,14 @@ describe("assertNoProviderSpecificFields, used directly", () => {
 		expect(() => assertNoProviderSpecificFields(descriptor())).not.toThrow();
 	});
 
-	it.each([
-		null,
-		undefined,
-		"string",
-		42,
-	])("ignores the non-object %s", (value) => {
-		expect(() => assertNoProviderSpecificFields(value as never)).not.toThrow();
-	});
+	it.each([null, undefined, "string", 42])(
+		"ignores the non-object %s",
+		(value) => {
+			expect(() =>
+				assertNoProviderSpecificFields(value as never),
+			).not.toThrow();
+		},
+	);
 
 	it("rejects a provider field", () => {
 		expect(() =>
@@ -242,14 +241,14 @@ describe("descriptorFromHandle", () => {
 		).toBe("data:db");
 	});
 
-	it.each([
-		"service",
-		"container",
-	])("defaults the %s port to wasi:http", (kind) => {
-		expect(descriptorFromHandle({ kind, name: "x" }).portRef).toEqual([
-			"wasi:http",
-		]);
-	});
+	it.each(["service", "container"])(
+		"defaults the %s port to wasi:http",
+		(kind) => {
+			expect(descriptorFromHandle({ kind, name: "x" }).portRef).toEqual([
+				"wasi:http",
+			]);
+		},
+	);
 
 	it("defaults any other kind to hobo:data", () => {
 		expect(descriptorFromHandle({ kind: "data", name: "db" }).portRef).toEqual([

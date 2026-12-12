@@ -871,6 +871,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 				requirements: definition.requirements,
 				dependencyDeclarations: { jobs: jobsDeclaration },
 				dependencies: {},
+				bindingDependencies: {},
 			}),
 		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 		const mapped = await Effect.runPromise(

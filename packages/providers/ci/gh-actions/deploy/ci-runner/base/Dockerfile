@@ -52,6 +52,22 @@ RUN chmod +x /tmp/install-playwright-headless-shell.sh \
 
 COPY base/mise /usr/local/bin/mise
 
+ARG SJQ_VERSION=0.4.1
+ARG SJQ_SHA256_X64=60200bcf5fafda15e2a09cff6f9ef920043f4dd2072d87ef802dbbb6ba277f9b
+ARG SJQ_SHA256_ARM64=3b0f91f1199dcac18e83c626b337fb39eaccbcc77f929b22c9e0334f6c35a289
+RUN case "${TARGETARCH:-amd64}" in \
+      arm64) sjq_suffix=aarch64; digest="${SJQ_SHA256_ARM64}" ;; \
+      amd64) sjq_suffix=x86_64; digest="${SJQ_SHA256_X64}" ;; \
+      *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+  && archive="sjq-linux-${sjq_suffix}.tar.gz" \
+  && curl -fsSL "https://github.com/simdjson/sjq/releases/download/v${SJQ_VERSION}/${archive}" -o "/tmp/${archive}" \
+  && echo "${digest}  /tmp/${archive}" | sha256sum -c - \
+  && tar -xzf "/tmp/${archive}" -C /tmp \
+  && install -m 0755 "/tmp/sjq-linux-${sjq_suffix}/sjq" /usr/local/bin/sjq \
+  && rm -rf "/tmp/${archive}" "/tmp/sjq-linux-${sjq_suffix}" \
+  && sjq --version
+
 USER runner
 WORKDIR /home/runner
 ENV HOBO_CI_RUNNER_BASE=1

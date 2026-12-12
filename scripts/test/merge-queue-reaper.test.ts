@@ -174,7 +174,7 @@ describe("the reaper workflow", () => {
 		);
 		assert.match(
 			workflow,
-			/^ {2}relay-reroute:\n {4}if: github\.event_name != 'workflow_run' \|\| github\.event\.action != 'requested' \|\| github\.event\.workflow_run\.event == 'merge_group'$/mu,
+			/^ {2}relay-recovery:\n {4}if: github\.event_name != 'workflow_run' \|\| github\.event\.action != 'requested' \|\| github\.event\.workflow_run\.event == 'merge_group'$/mu,
 		);
 	});
 
@@ -182,16 +182,21 @@ describe("the reaper workflow", () => {
 		join(import.meta.dirname, "../../.github/workflows/merge-queue-reaper.yml"),
 		"utf8",
 	);
-	it("requests only GitHub-hosted runners for orphan cleanup and stranded-run routing", () => {
-		for (const relay of ["relay-reaper", "relay-reroute"]) {
-			assert.match(
-				workflow,
-				new RegExp(
-					`^  ${relay}:\\n(?: {4}[^\\n]*\\n)*? {4}with:\\n {6}github: ubuntu-latest\\n(?! {6})`,
-					"mu",
-				),
-			);
-		}
+	it("coalesces compatible Fabric wakeups before allocating one dashboard-routed runner", () => {
+		assert.match(
+			workflow,
+			/^concurrency:\n {2}group: >-\n(?: {4,}.+\n)+ {2}cancel-in-progress: false$/mu,
+		);
+		assert.match(
+			workflow,
+			/'ci-queue-recovery-orphans' \|\| 'ci-queue-recovery-reroute'\) \|\|\n +format\('ci-queue-recovery-run-\{0\}', github\.run_id\)/u,
+		);
+		assert.equal([...workflow.matchAll(/^ {4}runs-on:/gmu)].length, 1);
+		assert.doesNotMatch(workflow, /^ {4}with:/mu);
+		assert.match(
+			workflow,
+			/^ {4}concurrency:\n {6}group: ci-queue-recovery-mutations\n {6}queue: max$/mu,
+		);
 	});
 	it("runs every five minutes and after each merge-group CI Fabric run, on its relay runner with only actions: write", () => {
 		assert.match(workflow, /cron: "\*\/5 \* \* \* \*"/);
@@ -201,13 +206,20 @@ describe("the reaper workflow", () => {
 		);
 		assert.match(
 			workflow,
-			/ {2}relay-reaper:\n {4}if: github\.event_name != 'workflow_run' \|\| \(github\.event\.action == 'completed' && github\.event\.workflow_run\.event == 'merge_group'\)\n {4}permissions: \{\}\n {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}\n/,
+			/ {4}needs: \[relay-recovery\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.relay-recovery\.result == 'success' \}\}/u,
 		);
 		assert.match(
 			workflow,
-			/ {4}needs: \[relay-reaper\]\n {4}if: \$\{\{ !cancelled\(\) && needs\.relay-reaper\.result == 'success' \}\}\n {4}concurrency:\n {6}group: merge-queue-reaper\n {6}cancel-in-progress: false\n {4}runs-on: \$\{\{ needs\.relay-reaper\.outputs\.runner \}\}\n/,
+			/ {4}runs-on: \$\{\{ needs\.relay-recovery\.outputs\.runner \}\}/u,
 		);
-		assert.doesNotMatch(workflow, /^concurrency:/mu);
+		assert.match(
+			workflow,
+			/ {6}- name: Cancel merge-group runs whose queue branch is gone\n {8}if: github\.event_name != 'workflow_run' \|\| \(github\.event\.action == 'completed' && github\.event\.workflow_run\.event == 'merge_group'\)/u,
+		);
+		assert.match(
+			workflow,
+			/ {6}- name: Cancel and re-run .+\n {8}if: \$\{\{ !cancelled\(\) && steps\.checkout\.outcome == 'success' && steps\.setup-node\.outcome == 'success' \}\}/u,
+		);
 		assert.match(
 			workflow,
 			/permissions:\n {2}actions: write\n {2}contents: read\n/,

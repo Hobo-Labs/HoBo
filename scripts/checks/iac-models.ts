@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
 	mkdirSync,
 	mkdtempSync,
@@ -7,28 +6,22 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assertTlcExited, runBoundedTlc } from "../lib/bounded-tlc.ts";
+import {
+	assertModelCheckExited,
+	runBoundedModelCheck,
+} from "../lib/model-check.mts";
 
-const configuredJar = process.env.HOBO_TLA_TOOLS;
-const expected =
-	"936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
-if (!configuredJar) throw new Error("Set HOBO_TLA_TOOLS to tla2tools 1.7.4");
-const jar = resolve(configuredJar);
-const actual = createHash("sha256").update(readFileSync(jar)).digest("hex");
-if (actual !== expected)
-	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const modelDirectory = join(root, "packages/economics/pricing/model");
 const scratch = mkdtempSync(join(tmpdir(), "hobo-iac-models-"));
 
 function check(name: string, directory: string, stateDirectory: string) {
-	const result = runBoundedTlc(
-		jar,
+	const result = runBoundedModelCheck(
 		[
 			"-workers",
-			"2",
+			"1",
 			"-metadir",
 			stateDirectory,
 			"-config",
@@ -37,11 +30,109 @@ function check(name: string, directory: string, stateDirectory: string) {
 		],
 		directory,
 	);
-	assertTlcExited(result);
+	assertModelCheckExited(result);
 	return result;
 }
 
 try {
+	const expectationDirectory = join(root, "packages/economics/broker/model");
+	const expectationSource = readFileSync(
+		join(expectationDirectory, "IacFinancialExpectation.tla"),
+		"utf8",
+	);
+	const expectationConfig = readFileSync(
+		join(expectationDirectory, "IacFinancialExpectation.cfg"),
+		"utf8",
+	);
+	const expectationResult = check(
+		"IacFinancialExpectation",
+		expectationDirectory,
+		join(scratch, "IacFinancialExpectation"),
+	);
+	if (expectationResult.status !== 0)
+		throw new Error(
+			`IacFinancialExpectation failed:\n${expectationResult.stdout}\n${expectationResult.stderr}`,
+		);
+	process.stdout.write(expectationResult.stdout);
+	const expectationMutations = [
+		[
+			"capturedKind = currentMode /\\ capturedId = currentId",
+			"capturedId = currentId",
+		],
+		[
+			"capturedKind = currentMode /\\ capturedId = currentId",
+			"capturedKind = currentMode",
+		],
+		['currentMode = "unpriced" /\\ allowUnpriced', 'currentMode = "unpriced"'],
+	] as const;
+	for (const [index, [before, after]] of expectationMutations.entries()) {
+		if (expectationSource.split(before).length !== 2)
+			throw new Error("IacFinancialExpectation mutation target changed");
+		const isolated = join(scratch, `expectation-mutation-${index}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "IacFinancialExpectation.tla"),
+			expectationSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "IacFinancialExpectation.cfg"),
+			expectationConfig,
+		);
+		const result = check(
+			"IacFinancialExpectation",
+			isolated,
+			join(isolated, "states"),
+		);
+		if (result.status === 0 || !/Invariant .+ is violated/u.test(result.stdout))
+			throw new Error(
+				"IacFinancialExpectation mutation did not violate an invariant",
+			);
+		process.stdout.write(
+			`IacFinancialExpectation mutation ${index + 1}: counterexample found\n`,
+		);
+	}
+	const implicitKind = join(scratch, "expectation-implicit-kind");
+	mkdirSync(implicitKind);
+	const kindGuard = 'IF submittedKind \\in {"priced", "unpriced"}';
+	const kindCapture = "capturedKind' = submittedKind";
+	if (
+		expectationSource.split(kindGuard).length !== 2 ||
+		expectationSource.split(kindCapture).length !== 2
+	)
+		throw new Error(
+			"IacFinancialExpectation implicit kind mutation target changed",
+		);
+	writeFileSync(
+		join(implicitKind, "IacFinancialExpectation.tla"),
+		expectationSource
+			.replace(
+				kindGuard,
+				'IF submittedKind \\in {"priced", "unpriced", "missing"}',
+			)
+			.replace(
+				kindCapture,
+				'capturedKind\' = (IF submittedKind = "missing" THEN "priced" ELSE submittedKind)',
+			),
+	);
+	writeFileSync(
+		join(implicitKind, "IacFinancialExpectation.cfg"),
+		expectationConfig,
+	);
+	const implicitResult = check(
+		"IacFinancialExpectation",
+		implicitKind,
+		join(implicitKind, "states"),
+	);
+	if (
+		implicitResult.status === 0 ||
+		!implicitResult.stdout.includes("Invariant ExplicitMode is violated")
+	)
+		throw new Error(
+			"IacFinancialExpectation implicit kind mutation did not violate ExplicitMode",
+		);
+	process.stdout.write(
+		"IacFinancialExpectation implicit kind: counterexample found\n",
+	);
 	const transitionDirectory = join(root, "packages/core/control-plane/model");
 	const transitionSource = readFileSync(
 		join(transitionDirectory, "IacTransitions.tla"),
@@ -475,6 +566,11 @@ try {
 		],
 		[
 			"IacDestroyPricing",
+			'model == IF operation = "destroy" THEN destroyModel ELSE deployModel',
+			'model == IF operation = "destroy" /\\ destroyModel # "none" THEN destroyModel ELSE deployModel',
+		],
+		[
+			"IacDestroyPricing",
 			'ELSE IF operation = "destroy" /\\ model # "destroy" THEN "unsupported"',
 			'ELSE IF FALSE THEN "unsupported"',
 		],
@@ -557,6 +653,7 @@ try {
 		["IacSharedFixedQuantity", "NoPastDueQuote"],
 		["IacDestroyPricing", "NoPricedHold"],
 		["IacDestroyPricing", "NoUnpricedHold"],
+		["IacDestroyPricing", "NoDeployWithUnpricedDestroy"],
 		["IacFixedPricing", "NoFixedZero"],
 		["IacFixedPricing", "NoFixedPositive"],
 		["IacFixedPricing", "NoUnavailable"],
@@ -688,11 +785,10 @@ try {
 		mkdirSync(isolated);
 		writeFileSync(join(isolated, "IacGrant.tla"), source);
 		writeFileSync(join(isolated, "IacGrant.cfg"), config);
-		const result = runBoundedTlc(
-			jar,
+		const result = runBoundedModelCheck(
 			[
 				"-workers",
-				"2",
+				"1",
 				"-metadir",
 				join(isolated, "states"),
 				"-config",
@@ -701,7 +797,7 @@ try {
 			],
 			isolated,
 		);
-		assertTlcExited(result);
+		assertModelCheckExited(result);
 		if (
 			result.status === 0 ||
 			!result.stdout.includes(`Invariant ${invariant} is violated`)
@@ -803,11 +899,10 @@ try {
 	mkdirSync(concurrencyDirectory);
 	writeFileSync(join(concurrencyDirectory, "IacGrant.tla"), grantSource);
 	writeFileSync(join(concurrencyDirectory, "IacGrant.cfg"), concurrencyConfig);
-	const concurrent = runBoundedTlc(
-		jar,
+	const concurrent = runBoundedModelCheck(
 		[
 			"-workers",
-			"2",
+			"1",
 			"-metadir",
 			join(concurrencyDirectory, "states"),
 			"-config",
@@ -816,7 +911,7 @@ try {
 		],
 		concurrencyDirectory,
 	);
-	assertTlcExited(concurrent);
+	assertModelCheckExited(concurrent);
 	process.stdout.write(concurrent.stdout);
 	process.stderr.write(concurrent.stderr);
 	if (concurrent.status !== 0)

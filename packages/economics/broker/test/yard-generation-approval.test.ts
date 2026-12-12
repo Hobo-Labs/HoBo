@@ -1,4 +1,3 @@
-import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
 	contentHashOf,
@@ -85,11 +84,8 @@ describe("Yard generation approval policy", () => {
 	});
 
 	it("respects generated approval settings", () => {
-		fc.assert(
-			fc.property(fc.boolean(), (required) => {
-				expect(decide(required, "allow-if-no-match").allowed).toBe(!required);
-			}),
-			{ seed: 614_594, numRuns: 40 },
-		);
+		for (const required of [false, true]) {
+			expect(decide(required, "allow-if-no-match").allowed).toBe(!required);
+		}
 	});
 });

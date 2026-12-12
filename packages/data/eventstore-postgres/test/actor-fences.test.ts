@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { createDurableLifecycleGate } from "@hobo/core";
 import { expect, it } from "vitest";
@@ -12,6 +13,10 @@ import {
 	OPTS,
 	POSTGRES_URL,
 } from "./support/live.js";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 
 describeLive("shared PostgreSQL actor leases", () => {
 	it("does not create a protected stream for an empty append without a lease", async () => {
@@ -507,8 +512,9 @@ describeLive("shared PostgreSQL actor leases", () => {
 		const child = spawn(
 			process.execPath,
 			[
+				"--experimental-transform-types",
 				"--import",
-				"tsx",
+				TS_SOURCE_LOADER,
 				fileURLToPath(
 					new URL("./support/actor-lease-crasher.ts", import.meta.url),
 				),

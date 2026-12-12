@@ -145,32 +145,32 @@ function fixture() {
 }
 
 describe("durable unbounded liability admission", () => {
-	it.each([
-		"verify",
-		"isCurrent",
-	] as const)("refuses a rejected asynchronous %s check without a hold or unhandled rejection", async (field) => {
-		const { options, unpriced } = fixture();
-		const budgetIdentity = unpriced.identity;
-		if (!budgetIdentity) throw new Error("missing budget identity");
-		const ledger = createSqliteBudgetAdmissionAuthority({
-			...options,
-			unpricedScopeTrust: {
-				...options.unpricedScopeTrust,
-				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: a rejected Promise deliberately exercises the synchronous verifier boundary.
-				[field]: (() =>
-					Promise.reject(new Error("authority unavailable"))) as never,
-			},
-		});
-		try {
-			expect(() =>
-				ledger.reserveUnbounded({ ...unpriced, identity: budgetIdentity }),
-			).toThrow();
-			await new Promise<void>((resolve) => setImmediate(resolve));
-			expect(ledger.read(now).unboundedExposureCount).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+	it.each(["verify", "isCurrent"] as const)(
+		"refuses a rejected asynchronous %s check without a hold or unhandled rejection",
+		async (field) => {
+			const { options, unpriced } = fixture();
+			const budgetIdentity = unpriced.identity;
+			if (!budgetIdentity) throw new Error("missing budget identity");
+			const ledger = createSqliteBudgetAdmissionAuthority({
+				...options,
+				unpricedScopeTrust: {
+					...options.unpricedScopeTrust,
+					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: a rejected Promise deliberately exercises the synchronous verifier boundary.
+					[field]: (() =>
+						Promise.reject(new Error("authority unavailable"))) as never,
+				},
+			});
+			try {
+				expect(() =>
+					ledger.reserveUnbounded({ ...unpriced, identity: budgetIdentity }),
+				).toThrow();
+				await new Promise<void>((resolve) => setImmediate(resolve));
+				expect(ledger.read(now).unboundedExposureCount).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it("retains a claimed unpriced hold when asynchronous settlement verification rejects", async () => {
 		const { options, unpriced } = fixture();
@@ -483,42 +483,43 @@ describe("durable unbounded liability admission", () => {
 		reopened.close();
 	});
 
-	it.each([
-		0, 1_000_000,
-	])("does not allow unbounded exposure to invalidate a bounded hold of %i micros", (liabilityMicros) => {
-		const { options, unpriced, quote } = fixture();
-		quote.totalMicros = liabilityMicros;
-		quote.liabilityBoundMicros = liabilityMicros;
-		for (const component of quote.components)
-			component.costMicros = liabilityMicros;
-		for (const account of quote.providerAccounts)
-			account.liabilityMicros = liabilityMicros;
-		const ledger = createSqliteBudgetAdmissionAuthority(options);
-		ledger.reserve({
-			reservationId: "priced",
-			requestDigest: quote.requestDigest,
-			quote,
-			identity,
-			expectedSeq: 0,
-			now,
-		});
-		expect(() =>
-			ledger.reserveUnbounded({ ...unpriced, expectedSeq: 1 }),
-		).toThrow("bounded");
-		expect(ledger.read(now)).toMatchObject({
-			reservedMicros: liabilityMicros,
-			unboundedExposureCount: 0,
-		});
-		expect(ledger.lookup("priced")).toMatchObject({
-			status: "held",
-			unboundedExposure: false,
-		});
-		ledger.release("priced", true, "verified-unused");
-		expect(
-			ledger.reserveUnbounded({ ...unpriced, expectedSeq: 2 }),
-		).toMatchObject({ status: "held", unboundedExposure: true });
-		ledger.close();
-	});
+	it.each([0, 1_000_000])(
+		"does not allow unbounded exposure to invalidate a bounded hold of %i micros",
+		(liabilityMicros) => {
+			const { options, unpriced, quote } = fixture();
+			quote.totalMicros = liabilityMicros;
+			quote.liabilityBoundMicros = liabilityMicros;
+			for (const component of quote.components)
+				component.costMicros = liabilityMicros;
+			for (const account of quote.providerAccounts)
+				account.liabilityMicros = liabilityMicros;
+			const ledger = createSqliteBudgetAdmissionAuthority(options);
+			ledger.reserve({
+				reservationId: "priced",
+				requestDigest: quote.requestDigest,
+				quote,
+				identity,
+				expectedSeq: 0,
+				now,
+			});
+			expect(() =>
+				ledger.reserveUnbounded({ ...unpriced, expectedSeq: 1 }),
+			).toThrow("bounded");
+			expect(ledger.read(now)).toMatchObject({
+				reservedMicros: liabilityMicros,
+				unboundedExposureCount: 0,
+			});
+			expect(ledger.lookup("priced")).toMatchObject({
+				status: "held",
+				unboundedExposure: false,
+			});
+			ledger.release("priced", true, "verified-unused");
+			expect(
+				ledger.reserveUnbounded({ ...unpriced, expectedSeq: 2 }),
+			).toMatchObject({ status: "held", unboundedExposure: true });
+			ledger.close();
+		},
+	);
 
 	it("preserves unknown exposure across independent connections, retries, and failed CAS", () => {
 		const { options, unpriced, quote } = fixture();
@@ -736,25 +737,23 @@ describe("durable unbounded liability admission", () => {
 		ledger.close();
 	});
 
-	it.each([
-		"signature",
-		"shared",
-		"temporary",
-		"account",
-	])("rejects unsafe financial scope proof: %s", (kind) => {
-		const { options, unpriced } = fixture();
-		const ledger = createSqliteBudgetAdmissionAuthority(options);
-		const scope = clone(IacUnpricedScopeProofSchema, unpriced.scopeProof);
-		if (kind === "signature") scope.signature = "forged";
-		if (kind === "shared") scope.noSharedEntitlements = false;
-		if (kind === "temporary") scope.exclusiveUntilSettled = false;
-		if (kind === "account") scope.providerAccountIds = ["other-account"];
-		expect(() =>
-			ledger.reserveUnbounded({ ...unpriced, scopeProof: scope }),
-		).toThrow();
-		expect(ledger.read(now).unboundedExposureCount).toBe(0);
-		ledger.close();
-	});
+	it.each(["signature", "shared", "temporary", "account"])(
+		"rejects unsafe financial scope proof: %s",
+		(kind) => {
+			const { options, unpriced } = fixture();
+			const ledger = createSqliteBudgetAdmissionAuthority(options);
+			const scope = clone(IacUnpricedScopeProofSchema, unpriced.scopeProof);
+			if (kind === "signature") scope.signature = "forged";
+			if (kind === "shared") scope.noSharedEntitlements = false;
+			if (kind === "temporary") scope.exclusiveUntilSettled = false;
+			if (kind === "account") scope.providerAccountIds = ["other-account"];
+			expect(() =>
+				ledger.reserveUnbounded({ ...unpriced, scopeProof: scope }),
+			).toThrow();
+			expect(ledger.read(now).unboundedExposureCount).toBe(0);
+			ledger.close();
+		},
+	);
 
 	it("does not accept asynchronous scope checks as successful synchronous trust", () => {
 		const { options, unpriced } = fixture();
@@ -773,28 +772,25 @@ describe("durable unbounded liability admission", () => {
 		ledger.close();
 	});
 
-	it.each([
-		"deny",
-		"approval",
-		"obligations",
-		"expired",
-		"wrong-scope",
-	])("does not hold liability for invalid unpriced policy: %s", (kind) => {
-		const { options, unpriced } = fixture();
-		const ledger = createSqliteBudgetAdmissionAuthority(options);
-		const proof = create(IacUnpricedPolicyProofSchema, unpriced.policyProof);
-		if (kind === "deny") proof.effect = "deny";
-		if (kind === "approval") proof.effect = "require-approval";
-		if (kind === "obligations") proof.obligationsSatisfied = false;
-		if (kind === "expired") proof.validUntil = now;
-		if (kind === "wrong-scope")
-			proof.inventoryHash = `sha256:${"f".repeat(64)}`;
-		expect(() =>
-			ledger.reserveUnbounded({ ...unpriced, policyProof: proof }),
-		).toThrow();
-		expect(ledger.read(now).unboundedExposureCount).toBe(0);
-		ledger.close();
-	});
+	it.each(["deny", "approval", "obligations", "expired", "wrong-scope"])(
+		"does not hold liability for invalid unpriced policy: %s",
+		(kind) => {
+			const { options, unpriced } = fixture();
+			const ledger = createSqliteBudgetAdmissionAuthority(options);
+			const proof = create(IacUnpricedPolicyProofSchema, unpriced.policyProof);
+			if (kind === "deny") proof.effect = "deny";
+			if (kind === "approval") proof.effect = "require-approval";
+			if (kind === "obligations") proof.obligationsSatisfied = false;
+			if (kind === "expired") proof.validUntil = now;
+			if (kind === "wrong-scope")
+				proof.inventoryHash = `sha256:${"f".repeat(64)}`;
+			expect(() =>
+				ledger.reserveUnbounded({ ...unpriced, policyProof: proof }),
+			).toThrow();
+			expect(ledger.read(now).unboundedExposureCount).toBe(0);
+			ledger.close();
+		},
+	);
 
 	it("does not claim execution after the unpriced authorization expires", () => {
 		const { options, unpriced } = fixture();

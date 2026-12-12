@@ -1,3 +1,5 @@
+import type { CampTier } from "@hobo/core";
+
 export const TOPOLOGY_CONTRACT_VERSION = "hobo.topology-objects/v1" as const;
 
 /** Provider-neutral JSON value for resolver/resource config (no secrets). */
@@ -41,7 +43,15 @@ export interface ResourceMappingRule {
 	readonly require: readonly string[];
 	readonly prefer: readonly string[];
 	readonly properties: Readonly<Record<string, JsonValue>>;
+	readonly provider?: never;
+	readonly providerId?: never;
 }
+
+export type ResourceMappingInput = Omit<
+	ResourceMappingRule,
+	"require" | "prefer" | "properties"
+> &
+	Partial<Pick<ResourceMappingRule, "require" | "prefer" | "properties">>;
 
 /**
  * Provider-neutral Camp shape. A Camp does **not** own a Bindle and does **not**
@@ -58,7 +68,7 @@ export interface Camp {
 	readonly env: string;
 	readonly envType: string;
 
-	readonly tier?: string;
+	readonly tier?: CampTier;
 	readonly require: readonly string[];
 	readonly prefer: readonly string[];
 	readonly labels: Readonly<Record<string, string>>;
@@ -88,13 +98,18 @@ export interface CampConfig {
 
 	readonly logicalId?: string;
 	/** One of `CAMP_TIERS`; stated, never inferred from the Camp's name. */
-	readonly tier?: string;
+	readonly tier?: CampTier;
 	readonly require?: readonly string[];
 	readonly prefer?: readonly string[];
 	readonly labels?: Readonly<Record<string, string>>;
 	readonly resolverConfig?: Partial<PrimitiveResolverConfig>;
-	readonly resourceMappings?: readonly ResourceMappingRule[];
+	readonly resourceMappings?: readonly ResourceMappingInput[];
 	readonly runtimeRequirements?: readonly string[];
+	readonly bindle?: never;
+	readonly defaultProvider?: never;
+	readonly tiers?: never;
+	readonly bindings?: never;
+	readonly runtime?: never;
 }
 
 export interface CampContract {

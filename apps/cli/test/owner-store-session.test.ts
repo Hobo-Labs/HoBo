@@ -182,23 +182,31 @@ describe("owner store session", () => {
 	it.each([
 		["an approval that lapsed", "HOBO_CI_BITWARDEN_NOT_APPROVED", "kept"],
 		["a refused API key", "HOBO_CI_BITWARDEN_API_KEY_REJECTED", undefined],
-	])("after %s, the next sign-in has the API key the owner entered: %s", async (_case, code, expected) => {
-		const kept = createTrustedVault();
-		const seen: (string | undefined)[] = [];
-		const sessions = createOwnerStoreSessions({
-			keptFor: () => kept,
-			signIn: async ({ vault }) => {
-				seen.push(vault.reveal("BW_CLIENTSECRET"));
-				vault.put("BW_CLIENTID", "user.synthetic-client");
-				vault.put("BW_CLIENTSECRET", "kept");
-				return { kind: "refused", code, message: "Not yet.", remediation: [] };
-			},
-		});
-		await sessions.establish(CWD, "ci");
-		await sessions.establish(CWD, "ci");
-		expect(seen).toEqual([undefined, expected]);
-		await sessions.close();
-	});
+	])(
+		"after %s, the next sign-in has the API key the owner entered: %s",
+		async (_case, code, expected) => {
+			const kept = createTrustedVault();
+			const seen: (string | undefined)[] = [];
+			const sessions = createOwnerStoreSessions({
+				keptFor: () => kept,
+				signIn: async ({ vault }) => {
+					seen.push(vault.reveal("BW_CLIENTSECRET"));
+					vault.put("BW_CLIENTID", "user.synthetic-client");
+					vault.put("BW_CLIENTSECRET", "kept");
+					return {
+						kind: "refused",
+						code,
+						message: "Not yet.",
+						remediation: [],
+					};
+				},
+			});
+			await sessions.establish(CWD, "ci");
+			await sessions.establish(CWD, "ci");
+			expect(seen).toEqual([undefined, expected]);
+			await sessions.close();
+		},
+	);
 
 	it("says what failed when a sign-in throws, without its links or identifiers", async () => {
 		const sessions = createOwnerStoreSessions({

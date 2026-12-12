@@ -10,23 +10,18 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, type TestContext } from "vitest";
 import { CREDENTIAL_BINDINGS_FILE } from "../src/credentials-opensesame.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "../src/json.js";
+import { typescriptLoaderFile } from "../src/typescript-loader-file.js";
 
 // The composed `hobo` binary itself under HOBO_CREDENTIALS=opensesame (ADR-0170),
 // with @hobo/adapter-opensesame's stand-in found on PATH as `opensesame`. The
 // stand-in's knobs reach it from its wrapper, because the adapter passes
 // OpenSesame only its allowlist and the bin's fixed passEnv.
-//
-// The cases run the built bins (`dist`, which turbo builds before `test`), as
-// an installed `hobo` runs. Only the case about relaunching with a TypeScript
-// loader starts it from source (`node --import tsx src/bin/hobo.ts`): from
-// source every child compiles the whole CLI again.
 
 const HOBO_SOURCE_BIN = fileURLToPath(
 	new URL("../src/bin/hobo.ts", import.meta.url),
@@ -41,7 +36,7 @@ const FAKE_OPENSESAME = fileURLToPath(
 		import.meta.url,
 	),
 );
-const TSX_LOADER = createRequire(import.meta.url).resolve("tsx");
+const TYPESCRIPT_LOADER = typescriptLoaderFile();
 // Each relaunch composes the whole CLI twice (the parent, then the command):
 // tens of seconds on a loaded machine.
 const RUN_TIMEOUT_MS = 180_000;
@@ -175,7 +170,7 @@ function leftYards({ scratch }: Dirs): string[] {
 
 /** The TypeScript loader a source bin needs; a built bin needs none. */
 function loaderFor(bin: string): string[] {
-	return bin.endsWith(".ts") ? ["--import", TSX_LOADER] : [];
+	return bin.endsWith(".ts") ? ["--import", TYPESCRIPT_LOADER] : [];
 }
 
 function runBin(
@@ -260,7 +255,7 @@ describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
 			expect(run.command).toEqual([
 				process.execPath,
 				"--import",
-				TSX_LOADER,
+				TYPESCRIPT_LOADER,
 				HOBO_SOURCE_BIN,
 				"--cwd",
 				dirs.work,

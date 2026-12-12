@@ -1,4 +1,3 @@
-
 package core
 
 #DeploymentPhase: "plan" | "init" | "handle"
@@ -12,7 +11,7 @@ package core
 
 #PhaseScopedCapabilityRecord: {
 	capability: #PhaseScopedCapability
-	phase: "handle" | "init"
+	phase:      "handle" | "init"
 	if capability == "bindingClient" || capability == "instanceState" {
 		phase: "init"
 	}

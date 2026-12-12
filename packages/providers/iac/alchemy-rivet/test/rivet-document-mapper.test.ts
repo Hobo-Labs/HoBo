@@ -120,9 +120,9 @@ it("reports exactly the document operations supported by the selected mapper", (
 			declaration: { ...declaration, declaredAllow },
 		};
 		expect(() => validate(invalid)).toThrow("PRIMITIVE_UNSUPPORTED");
-		expect(() => mapper.build({ ...invalid, dependencies: {} })).toThrow(
-			"PRIMITIVE_UNSUPPORTED",
-		);
+		expect(() =>
+			mapper.build({ ...invalid, dependencies: {}, bindingDependencies: {} }),
+		).toThrow("PRIMITIVE_UNSUPPORTED");
 	}
 	const disguisedAllow = ["query"];
 	Object.defineProperty(disguisedAllow, "some", { value: () => false });
@@ -131,9 +131,9 @@ it("reports exactly the document operations supported by the selected mapper", (
 		declaration: { ...declaration, declaredAllow: disguisedAllow },
 	};
 	expect(() => validate(disguised)).toThrow("PRIMITIVE_UNSUPPORTED");
-	expect(() => mapper.build({ ...disguised, dependencies: {} })).toThrow(
-		"PRIMITIVE_UNSUPPORTED",
-	);
+	expect(() =>
+		mapper.build({ ...disguised, dependencies: {}, bindingDependencies: {} }),
+	).toThrow("PRIMITIVE_UNSUPPORTED");
 	expect(() =>
 		validate({
 			...input,

@@ -71,16 +71,16 @@ package provider_vercel
 }
 
 #ProjectTransferCodeRecord: {
-	project_id:          #PathSafeId
-	code_secret_ref:     #SecretRefLocator
+	project_id:           #PathSafeId
+	code_secret_ref:      #SecretRefLocator
 	one_time_action_ref?: string & !=""
-	issued_at_ms:        #EpochMillis
-	expires_at_ms:       #EpochMillis
-	ttl_ms:              #TransferCodeTtlMs
-	claim_host:          #VercelClaimHost
+	issued_at_ms:         #EpochMillis
+	expires_at_ms:        #EpochMillis
+	ttl_ms:               #TransferCodeTtlMs
+	claim_host:           #VercelClaimHost
 	// The deadline is the provider's window applied to the issue instant, not a
 	// locally chosen duration.
-	_deadlineIsDocumentedWindow: true & (expires_at_ms == issued_at_ms + ttl_ms)
+	_deadlineIsDocumentedWindow: true & (expires_at_ms == issued_at_ms+ttl_ms)
 }
 
 #VercelProjectView: {
@@ -112,10 +112,10 @@ package provider_vercel
 }
 
 #SubjectClaimOutcomeRecord: {
-	item_id:  string & !=""
-	observed: #SponsoredClaimObservedStatus
-	verified: bool
-	evidence_ref: string & !=""
+	item_id:                  string & !=""
+	observed:                 #SponsoredClaimObservedStatus
+	verified:                 bool
+	evidence_ref:             string & !=""
 	rotated_binding_id?:      string & !=""
 	revocation_evidence_ref?: string & !=""
 	// Verification is only meaningful once the provider reported the claim.
@@ -124,9 +124,9 @@ package provider_vercel
 }
 
 #SponsoredClaimReport: {
-	bundle_id:     string & !=""
-	bundle_status: "pending" | "in-progress" | "partially-claimed" | "claimed-needs-remediation" | "complete" | "expired" | "failed"
-	lifecycle:     string & !=""
+	bundle_id:      string & !=""
+	bundle_status:  "pending" | "in-progress" | "partially-claimed" | "claimed-needs-remediation" | "complete" | "expired" | "failed"
+	lifecycle:      string & !=""
 	atomic_success: bool
 	outstanding_item_ids: [...string & !=""]
 	failure_code?: string & !=""
@@ -144,8 +144,8 @@ package provider_vercel
 }
 
 #RotatedAssociatedResourceBindingRecord: {
-	binding_id:            string & !=""
-	resource_ref:          string & !=""
+	binding_id:             string & !=""
+	resource_ref:           string & !=""
 	capability_profile_ref: "data.postgres/v1"
 	binding_profile_ref:    "binding.postgresql/v1"
 	credential_secret_ref:  #SecretRefLocator

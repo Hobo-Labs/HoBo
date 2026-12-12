@@ -91,7 +91,7 @@ describe("generated executable API on the existing durable runtime", () => {
 				process.execPath,
 				[
 					"--import",
-					join(repo, "node_modules/tsx/dist/loader.mjs"),
+					join(repo, "scripts/lib/ts-loader.mts"),
 					"--import",
 					join(repo, "test/setup/install-sqlite-provider.ts"),
 					join(root, "exercise.ts"),

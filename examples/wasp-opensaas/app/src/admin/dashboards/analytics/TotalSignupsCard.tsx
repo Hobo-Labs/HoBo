@@ -1,6 +1,6 @@
 import { ArrowUp, UsersRound } from "lucide-react";
 import { useMemo } from "react";
-import { type DailyStatsProps } from "../../../analytics/stats";
+import type { DailyStatsProps } from "../../../analytics/stats";
 import {
   Card,
   CardContent,

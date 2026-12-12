@@ -343,3 +343,8 @@ registry and the complete-package classification test.
 
 The bounded audit-retention scenario also supports providers with fewer topic
 slots than retained audit events by publishing and compacting on one topic.
+
+
+The conformance suite registry uses the shared extension registry with
+duplicate suite IDs rejected. It continues to validate descriptors on
+registration and returns suites in suite-ID order.

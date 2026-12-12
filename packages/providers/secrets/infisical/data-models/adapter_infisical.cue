@@ -22,7 +22,7 @@ package adapter_infisical
 }
 
 #InfisicalSecret: {
-	secretKey: string & =~"^[A-Za-z0-9_.-]{1,256}$"
+	secretKey:   string & =~"^[A-Za-z0-9_.-]{1,256}$"
 	secretValue: string
 	version:     int & >=1
 	// A read needs false; a names-only listing (viewSecretValue=false) is true.
@@ -155,7 +155,7 @@ package adapter_infisical
 }
 
 #InfisicalIdentity: {
-	id: #id
+	id:         #id
 	projectId?: #id
 	...
 }
@@ -176,9 +176,9 @@ package adapter_infisical
 }
 
 #InfisicalCreateProjectRequest: {
-	projectName: string & =~"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$"
-	slug:        string & =~"^[a-z0-9][a-z0-9-]{0,35}$"
-	type:        "secret-manager"
+	projectName:             string & =~"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$"
+	slug:                    string & =~"^[a-z0-9][a-z0-9-]{0,35}$"
+	type:                    "secret-manager"
 	shouldCreateDefaultEnvs: true
 }
 
@@ -217,7 +217,7 @@ package adapter_infisical
 	accessTokenMaxTTL: int & >=accessTokenTTL & <=86400
 }
 
-#agentVaultName: string & =~"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$"
+#agentVaultName:        string & =~"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$"
 #agentVaultServiceType: "http" | "mcp" | "postgres" | "mysql" | "ssh"
 
 #InfisicalAgentVaultProject: {
@@ -233,8 +233,8 @@ package adapter_infisical
 }
 
 #InfisicalAgentVaultService: {
-	name: #agentVaultName
-	type: #agentVaultServiceType
+	name:         #agentVaultName
+	type:         #agentVaultServiceType
 	hostPattern?: string | null
 	...
 }

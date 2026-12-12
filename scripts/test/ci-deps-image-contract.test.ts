@@ -36,7 +36,11 @@ function importSpecifiers(source: string): readonly string[] {
 		...source.matchAll(
 			/^import\s+(?:type\s+)?[\s\w{},*]*\s+from\s+["']([^"']+)["']/gm,
 		),
-	].map((match) => match[1]!);
+	].map((match) => {
+		const specifier = match[1];
+		assert.ok(specifier, `import without specifier: ${match[0]}`);
+		return specifier;
+	});
 }
 
 const root = join(import.meta.dirname, "..", "..");
@@ -386,7 +390,7 @@ describe("CI deps image build contract", () => {
 		assert.ok(promote > mount);
 		includes(build, "scripts/test/ci-deps-image-mount.test.ts");
 		includes(build, "--import ./scripts/lib/ts-source-resolve.mts");
-		assert.doesNotMatch(build, /--import tsx/);
+		assert.doesNotMatch(build, /(?<![.\w])tsx\b/);
 		includes(build, "--no-promote");
 	});
 
@@ -473,7 +477,7 @@ describe("CI deps image build contract", () => {
 });
 
 describe("CI deps workflow contract", () => {
-	const workflow = read(".github/workflows/hobo-ci.yml");
+	const workflow = read("scripts/test/fixtures/legacy-hobo-fabric.yml");
 	const lane = read("scripts/ci/lanes/ci-deps-image.sh");
 	const scopeScript = read("scripts/ci/lanes/ci-deps-image.scope.sh");
 	const laneJson = read("scripts/ci/lanes/ci-deps-image.json");
@@ -577,10 +581,7 @@ describe("CI deps workflow contract", () => {
 		assert.deepEqual(relayRequest(laneDefinition.needs.docker), {
 			github: "ubuntu-latest",
 		});
-		includes(
-			bucketJob,
-			"      relay-github: ${{ matrix.bucket.relay.github || '' }}\n",
-		);
+		assert.ok(!bucketJob.includes("relay-github:"));
 		includes(laneJob, `    runs-on: ${relayRunsOn("relay-lane")}\n`);
 		assert.ok(!workflow.includes("box_runner"));
 		assert.ok(!workflow.includes("ROUTE_DOCKER_RUNNER"));
@@ -676,7 +677,7 @@ describe("CI deps workflow contract", () => {
 		includes(plan, "HOBO_CI_DEPS_MOUNT_CONTRACT: '1'");
 		for (const block of [lane, plan]) {
 			includes(block, mountCommand);
-			assert.doesNotMatch(block, /--import tsx/);
+			assert.doesNotMatch(block, /(?<![.\w])tsx\b/);
 		}
 	});
 

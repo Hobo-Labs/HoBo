@@ -1,6 +1,5 @@
-import { PrismaClient } from "@prisma/client";
-import type { SubscriptionStatus } from "../plans";
-import { PaymentPlanId } from "../plans";
+import type { PrismaClient } from "@prisma/client";
+import type { PaymentPlanId, SubscriptionStatus } from "../plans";
 
 export const updateUserLemonSqueezyPaymentDetails = async (
   {

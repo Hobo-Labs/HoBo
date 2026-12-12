@@ -316,49 +316,52 @@ describe("Rivet native application binding", () => {
 		"handler",
 		"malformed-response",
 		"proxied-response",
-	] as const)("reports possibly-completed when the application fails in %s", async (phase) => {
-		let effects = 0;
-		const binding = createRivetHttpActor({
-			actorName: "web",
-			authorize: () => true,
-			entrypoint: () => {
-				if (phase === "factory") {
-					effects++;
-					throw new Error("factory failed after effect");
-				}
-				if (phase === "fetch-getter")
-					return {
-						get fetch() {
-							effects++;
-							throw new Error("getter failed after effect");
-						},
-					};
-				return async () => {
-					effects++;
-					if (phase === "handler")
-						throw new Error("handler failed after effect");
-					if (phase === "proxied-response")
-						return new Proxy(new Response("secret"), {
-							getPrototypeOf() {
+	] as const)(
+		"reports possibly-completed when the application fails in %s",
+		async (phase) => {
+			let effects = 0;
+			const binding = createRivetHttpActor({
+				actorName: "web",
+				authorize: () => true,
+				entrypoint: () => {
+					if (phase === "factory") {
+						effects++;
+						throw new Error("factory failed after effect");
+					}
+					if (phase === "fetch-getter")
+						return {
+							get fetch() {
 								effects++;
-								throw new Error("response trap");
+								throw new Error("getter failed after effect");
 							},
-						});
-					return { malformed: true };
-				};
-			},
-		});
-		const response = await binding.handle(
-			{ name: "web", key: ["tenant"], vars: {} },
-			new Request("https://example.test/"),
-		);
-		expect(response.status).toBe(503);
-		expect(await response.json()).toEqual({
-			error: "application-failed",
-			execution: "possibly-completed",
-		});
-		expect(effects).toBe(1);
-	});
+						};
+					return async () => {
+						effects++;
+						if (phase === "handler")
+							throw new Error("handler failed after effect");
+						if (phase === "proxied-response")
+							return new Proxy(new Response("secret"), {
+								getPrototypeOf() {
+									effects++;
+									throw new Error("response trap");
+								},
+							});
+						return { malformed: true };
+					};
+				},
+			});
+			const response = await binding.handle(
+				{ name: "web", key: ["tenant"], vars: {} },
+				new Request("https://example.test/"),
+			);
+			expect(response.status).toBe(503);
+			expect(await response.json()).toEqual({
+				error: "application-failed",
+				execution: "possibly-completed",
+			});
+			expect(effects).toBe(1);
+		},
+	);
 
 	it("does not cache a factory that threw after a possible effect", async () => {
 		let factories = 0;
@@ -388,41 +391,41 @@ describe("Rivet native application binding", () => {
 		expect(factories).toBe(2);
 	});
 
-	it.each([
-		"malformed",
-		"getter",
-	] as const)("does not cache an initializer whose handler is %s", async (kind) => {
-		let factories = 0;
-		const binding = createRivetHttpActor({
-			actorName: "web",
-			authorize: () => true,
-			entrypoint: () => {
-				if (++factories !== 1) return () => new Response("ready");
-				if (kind === "malformed") return {};
-				return {
-					get fetch() {
-						throw new Error("unavailable handler");
-					},
-				};
-			},
-		});
-		const context = { name: "web", key: ["tenant"], vars: {} };
-		const first = await binding.handle(
-			context,
-			new Request("https://example.test/"),
-		);
-		expect(await first.json()).toEqual({
-			error: "application-failed",
-			execution: "possibly-completed",
-		});
+	it.each(["malformed", "getter"] as const)(
+		"does not cache an initializer whose handler is %s",
+		async (kind) => {
+			let factories = 0;
+			const binding = createRivetHttpActor({
+				actorName: "web",
+				authorize: () => true,
+				entrypoint: () => {
+					if (++factories !== 1) return () => new Response("ready");
+					if (kind === "malformed") return {};
+					return {
+						get fetch() {
+							throw new Error("unavailable handler");
+						},
+					};
+				},
+			});
+			const context = { name: "web", key: ["tenant"], vars: {} };
+			const first = await binding.handle(
+				context,
+				new Request("https://example.test/"),
+			);
+			expect(await first.json()).toEqual({
+				error: "application-failed",
+				execution: "possibly-completed",
+			});
 
-		const second = await binding.handle(
-			context,
-			new Request("https://example.test/"),
-		);
-		expect(await second.text()).toBe("ready");
-		expect(factories).toBe(2);
-	});
+			const second = await binding.handle(
+				context,
+				new Request("https://example.test/"),
+			);
+			expect(await second.text()).toBe("ready");
+			expect(factories).toBe(2);
+		},
+	);
 
 	it("observes an accidentally rejected native Promise from a synchronous factory", async () => {
 		let attempts = 0;
@@ -555,55 +558,55 @@ describe("Rivet native application binding", () => {
 		expect(await result.text()).toBe("original:application body");
 	});
 
-	it.each([
-		"function",
-		"fetch",
-	] as const)("passes authenticated request metadata to the %s handler despite later mutation", async (kind) => {
-		let release!: () => void;
-		let entered!: () => void;
-		const waiting = new Promise<void>((resolve) => {
-			release = resolve;
-		});
-		const authorized = new Promise<void>((resolve) => {
-			entered = resolve;
-		});
-		const application = async (request: Request) =>
-			new Response(
-				`${request.method}:${request.url}:${request.headers.get("authorization")}:${await request.text()}`,
+	it.each(["function", "fetch"] as const)(
+		"passes authenticated request metadata to the %s handler despite later mutation",
+		async (kind) => {
+			let release!: () => void;
+			let entered!: () => void;
+			const waiting = new Promise<void>((resolve) => {
+				release = resolve;
+			});
+			const authorized = new Promise<void>((resolve) => {
+				entered = resolve;
+			});
+			const application = async (request: Request) =>
+				new Response(
+					`${request.method}:${request.url}:${request.headers.get("authorization")}:${await request.text()}`,
+				);
+			const binding = createRivetHttpActor({
+				actorName: "web",
+				entrypoint: () =>
+					kind === "function" ? application : { fetch: application },
+				authorize: async ({ request }) => {
+					expect(request.method).toBe("POST");
+					expect(request.url).toBe("https://example.test/app");
+					expect(request.headers.get("authorization")).toBe("tenant-a");
+					entered();
+					await waiting;
+					return true;
+				},
+			});
+			const request = new Request("https://example.test/app", {
+				method: "POST",
+				headers: { authorization: "tenant-a" },
+				body: "message",
+			});
+			const response = binding.handle(
+				{ name: "web", key: ["a"], vars: {} },
+				request,
 			);
-		const binding = createRivetHttpActor({
-			actorName: "web",
-			entrypoint: () =>
-				kind === "function" ? application : { fetch: application },
-			authorize: async ({ request }) => {
-				expect(request.method).toBe("POST");
-				expect(request.url).toBe("https://example.test/app");
-				expect(request.headers.get("authorization")).toBe("tenant-a");
-				entered();
-				await waiting;
-				return true;
-			},
-		});
-		const request = new Request("https://example.test/app", {
-			method: "POST",
-			headers: { authorization: "tenant-a" },
-			body: "message",
-		});
-		const response = binding.handle(
-			{ name: "web", key: ["a"], vars: {} },
-			request,
-		);
-		await authorized;
-		request.headers.set("authorization", "tenant-b");
-		Object.defineProperty(request, "method", { value: "DELETE" });
-		Object.defineProperty(request, "url", {
-			value: "https://example.test/other",
-		});
-		release();
-		expect(await (await response).text()).toBe(
-			"POST:https://example.test/app:tenant-a:message",
-		);
-	});
+			await authorized;
+			request.headers.set("authorization", "tenant-b");
+			Object.defineProperty(request, "method", { value: "DELETE" });
+			Object.defineProperty(request, "url", {
+				value: "https://example.test/other",
+			});
+			release();
+			expect(await (await response).text()).toBe(
+				"POST:https://example.test/app:tenant-a:message",
+			);
+		},
+	);
 
 	it("preserves the authorized actor activation when the caller changes its context", async () => {
 		let release!: () => void;

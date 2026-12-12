@@ -1,27 +1,26 @@
-
 package trails
 
 #CompatibilityInputsRecord: {
-	current_version:           string & !=""
-	target_version:            string & !=""
-	deployment_mode:           "hosted-control-plane" | "self-host-yard" | "local-dev-runtime" | "sdk-package" | "data-shape"
-	component_host_pin:        string & !=""
-	manifest_version:          string & !=""
-	contract_compatibility:    "supported" | "unsupported" | "needs-review"
-	data_schema_posture:       "none" | "expand-only" | "expand-backfill" | "expand-backfill-contract"
+	current_version:            string & !=""
+	target_version:             string & !=""
+	deployment_mode:            "hosted-control-plane" | "self-host-yard" | "local-dev-runtime" | "sdk-package" | "data-shape"
+	component_host_pin:         string & !=""
+	manifest_version:           string & !=""
+	contract_compatibility:     "supported" | "unsupported" | "needs-review"
+	data_schema_posture:        "none" | "expand-only" | "expand-backfill" | "expand-backfill-contract"
 	provider_state_dependency?: string
-	backup_prerequisite:       "required-and-satisfied" | "required-but-missing" | "optional-local-snapshot-present" | "not-required"
-	rollback_evidence_ref?:    string
-	support_handoff_owner:     string & !=""
+	backup_prerequisite:        "required-and-satisfied" | "required-but-missing" | "optional-local-snapshot-present" | "not-required"
+	rollback_evidence_ref?:     string
+	support_handoff_owner:      string & !=""
 }
 
 #RollbackEvidenceRecord: {
-	state:                  "available" | "unavailable" | "required-before-execution" | "recoverable"
-	immutable_set_ref?:     string
-	snapshot_ref?:          string
-	restore_prerequisite?:  string
+	state:                   "available" | "unavailable" | "required-before-execution" | "recoverable"
+	immutable_set_ref?:      string
+	snapshot_ref?:           string
+	restore_prerequisite?:   string
 	blocked_restore_reason?: string
-	escalation_owner:       string & !=""
+	escalation_owner:        string & !=""
 }
 
 #MigrationPlanRecord: {
@@ -29,11 +28,11 @@ package trails
 	expand: [...string & !=""]
 	backfill: [...string & !=""]
 	contract: [...string & !=""]
-	verify_after_backfill: string & !=""
+	verify_after_backfill:  string & !=""
 	verify_after_contract?: string
-	probe_expand?:   string & !=""
-	probe_backfill?: string & !=""
-	probe_contract?: string & !=""
+	probe_expand?:          string & !=""
+	probe_backfill?:        string & !=""
+	probe_contract?:        string & !=""
 }
 
 #CompatGateEvidenceRecord: {
@@ -111,12 +110,11 @@ package trails
 	imported_at:       string & !=""
 }
 
-
 #MigrationHeldEventData: {
-	migrationId: string & !=""
-	phase:  "plan" | "gate" | "prepare" | "seed" | "converge" | "verify" | "shift-reads" | "soak"
-	reason: string & !=""
-	heldAt: string & !=""
+	migrationId:  string & !=""
+	phase:        "plan" | "gate" | "prepare" | "seed" | "converge" | "verify" | "shift-reads" | "soak"
+	reason:       string & !=""
+	heldAt:       string & !=""
 	failedPhase?: "expand" | "backfill" | "contract"
 }
 
@@ -147,9 +145,9 @@ package trails
 }
 
 #CanTrailPolicyVerdictRecord: {
-	ok:            bool
-	findings:      [...#CanTrailPolicyFindingRecord]
+	ok: bool
+	findings: [...#CanTrailPolicyFindingRecord]
 	custodyDigest: =~"^sha256:[0-9a-f]{64}$"
-	ok: len(findings) == 0
+	ok:            len(findings) == 0
 	roles?: [...string & !=""]
 }

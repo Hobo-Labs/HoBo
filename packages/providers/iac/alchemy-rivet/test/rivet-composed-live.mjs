@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readdirSync, readFileSync } from "node:fs";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -17,12 +17,12 @@ import {
 import { createRivetDocumentClient } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { createClient } from "rivetkit/client";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
+import { buildComposedPool } from "./rivet-composed-bundle.mts";
 import { testStateOwnership } from "./route-fixture.ts";
 
 const require = createRequire(import.meta.url);
@@ -418,31 +418,12 @@ try {
 	if (plan.changes !== 1 || poolMain !== main)
 		throw new Error("Alchemy selected the wrong pool main");
 
-	const bundleDirectory = join(process.cwd(), "pool");
-	await mkdir(bundleDirectory);
-	await symlink(
-		fileURLToPath(new URL("../node_modules", import.meta.url)),
-		join(bundleDirectory, "node_modules"),
-		process.platform === "win32" ? "junction" : "dir",
-	);
-	const bundle = (input, entryFileNames) =>
-		Effect.runPromise(
-			Bundle.build(
-				{
-					input,
-					platform: "node",
-					external: ["rivetkit", /^rivetkit\//, /^@rivetkit\/(?!effect(\/|$))/],
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: bundleDirectory,
-					format: "esm",
-					entryFileNames,
-					codeSplitting: false,
-				},
-			),
-		);
+	let executable = process.env.HOBO_TEST_COMPOSED_POOL;
+	if (!executable) {
+		const directory = join(process.cwd(), "pool");
+		await mkdir(directory);
+		executable = await buildComposedPool(directory);
+	}
 	const runnerEnv = {
 		PATH: process.env.PATH,
 		NODE_ENV: "test",
@@ -459,10 +440,9 @@ try {
 		HOBO_TEST_COMPONENT_DIGEST: process.env.HOBO_TEST_COMPONENT_DIGEST,
 		TMPDIR: process.env.TMPDIR,
 	};
-	await bundle(poolMain, "node.mjs");
 	runner = spawn(
 		process.execPath,
-		["--experimental-wasm-stack-switching", join(bundleDirectory, "node.mjs")],
+		["--experimental-wasm-stack-switching", executable],
 		{
 			env: runnerEnv,
 			stdio: ["ignore", "pipe", "pipe"],

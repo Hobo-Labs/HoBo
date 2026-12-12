@@ -14,76 +14,76 @@ const testKey = ["hobo", "tenant", "camp", "orders"];
 const envelope = <T>(args: T) => ({ args, capability: testCapability() });
 
 describe("Rivet actor action boundaries", () => {
-	it.each([
-		"append",
-		"check",
-	] as const)("checks lease expiry after queued %s begins", async (kind) => {
-		let now = 1_000;
-		vi.spyOn(Date, "now").mockImplementation(() => now);
-		let completeTransaction: (() => void) | undefined;
-		const blocked = new Promise<void>((resolve) => {
-			completeTransaction = resolve;
-		});
-		const execute = vi.fn(async (sql: string) =>
-			sql.startsWith("SELECT epoch")
-				? [
-						{
-							epoch: 1,
-							revision: 0,
-							holder: "a",
-							request: "one",
-							expires: 31_000,
-							lastNow: 1_000,
-						},
-					]
-				: [],
-		);
-		const context = {
-			key: testKey,
-			db: {
-				transaction: async (
-					work: (tx: { execute: typeof execute }) => Promise<object>,
-				) => {
-					await blocked;
-					return work({ execute });
+	it.each(["append", "check"] as const)(
+		"checks lease expiry after queued %s begins",
+		async (kind) => {
+			let now = 1_000;
+			vi.spyOn(Date, "now").mockImplementation(() => now);
+			let completeTransaction: (() => void) | undefined;
+			const blocked = new Promise<void>((resolve) => {
+				completeTransaction = resolve;
+			});
+			const execute = vi.fn(async (sql: string) =>
+				sql.startsWith("SELECT epoch")
+					? [
+							{
+								epoch: 1,
+								revision: 0,
+								holder: "a",
+								request: "one",
+								expires: 31_000,
+								lastNow: 1_000,
+							},
+						]
+					: [],
+			);
+			const context = {
+				key: testKey,
+				db: {
+					transaction: async (
+						work: (tx: { execute: typeof execute }) => Promise<object>,
+					) => {
+						await blocked;
+						return work({ execute });
+					},
 				},
-			},
-		};
-		const actions = testActor.config.actions;
-		now = 1_001;
-		const queued =
-			kind === "check"
-				? actions.check(
-						context,
-						envelope({
-							holderId: "a",
-							requestId: "one",
-							fenceToken: 1,
-						}),
-					)
-				: actions.append(
-						context,
-						envelope({
-							holderId: "a",
-							requestId: "one",
-							fenceToken: 1,
-							expectedRevision: 0,
-							eventId: "e",
-							event: { type: "Saved" },
-						}),
-					);
-		now = 31_000;
-		if (completeTransaction === undefined)
-			throw new Error("missing blocked transaction");
-		completeTransaction();
-		expect(await queued).toMatchObject({
-			status: "denied",
-			code: "STALE_LEASE",
-		});
-		expect(execute.mock.calls.some(([sql]) => sql.startsWith("INSERT"))).toBe(
-			false,
-		);
-	});
+			};
+			const actions = testActor.config.actions;
+			now = 1_001;
+			const queued =
+				kind === "check"
+					? actions.check(
+							context,
+							envelope({
+								holderId: "a",
+								requestId: "one",
+								fenceToken: 1,
+							}),
+						)
+					: actions.append(
+							context,
+							envelope({
+								holderId: "a",
+								requestId: "one",
+								fenceToken: 1,
+								expectedRevision: 0,
+								eventId: "e",
+								event: { type: "Saved" },
+							}),
+						);
+			now = 31_000;
+			if (completeTransaction === undefined)
+				throw new Error("missing blocked transaction");
+			completeTransaction();
+			expect(await queued).toMatchObject({
+				status: "denied",
+				code: "STALE_LEASE",
+			});
+			expect(execute.mock.calls.some(([sql]) => sql.startsWith("INSERT"))).toBe(
+				false,
+			);
+		},
+	);
 
 	it("does not let RPC input override the selected action", async () => {
 		vi.spyOn(Date, "now").mockReturnValue(1_000);

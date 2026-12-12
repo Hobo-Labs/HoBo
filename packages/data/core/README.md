@@ -609,6 +609,11 @@ and the peer is the target.
   reverse tail create (`uncoveredCustodyRoles`), and holds — recorded as
   `migration.Held`, `CUSTODY_PATH_INCOMPLETE` — when a relay, a retained log or
   the retiring source was never on the path.
+- `in-place-evolve` keeps the dual-schema window open until the compatibility
+  check reports zero consumers on the source schema and supplies an RFC 3339
+  timestamp within the previous five minutes. If the evidence source fails,
+  contract remains blocked. A verification query that throws enters the
+  same snapshot rollback path as a query that reports violations.
 - `in-place-evolve` is resumable only with a `journal`. With one, phases that
   have a `PhaseApplied` fact are skipped and a failure the port reports
   restores the first snapshot. Every phase is write-ahead:
