@@ -572,48 +572,52 @@ describe("ambient @trainable classes in hobo stub", () => {
 		);
 	});
 
-	it.each(
-		NAMED_EVALUATIONS,
-	)("refuses an ambient class named like a decorated class expression that %s names", async (_where, place) => {
-		await writeFile(
-			join(projectRoot, "src/greeter-impl.ts"),
-			place(`@trainable class ${CLASS_BODY}`),
-		);
-		await expect(runCodegen({ projectRoot, check: false })).rejects.toThrow(
-			"Ambient @trainable class Greeter in src/greeter.ts shares its name with the decorated @trainable class in src/greeter-impl.ts",
-		);
-	});
+	it.each(NAMED_EVALUATIONS)(
+		"refuses an ambient class named like a decorated class expression that %s names",
+		async (_where, place) => {
+			await writeFile(
+				join(projectRoot, "src/greeter-impl.ts"),
+				place(`@trainable class ${CLASS_BODY}`),
+			);
+			await expect(runCodegen({ projectRoot, check: false })).rejects.toThrow(
+				"Ambient @trainable class Greeter in src/greeter.ts shares its name with the decorated @trainable class in src/greeter-impl.ts",
+			);
+		},
+	);
 
-	it.each(
-		NAMED_EVALUATIONS,
-	)("names a class expression by its own name when it has one, also where %s would name it", async (_where, place) => {
-		await writeFile(
-			join(projectRoot, "src/greeter-impl.ts"),
-			place(`@trainable class Hello ${CLASS_BODY}`),
-		);
-		await runCodegen({ projectRoot, check: false });
-		await access(join(projectRoot, "src/_generated/declared/Greeter.ts"));
-	});
+	it.each(NAMED_EVALUATIONS)(
+		"names a class expression by its own name when it has one, also where %s would name it",
+		async (_where, place) => {
+			await writeFile(
+				join(projectRoot, "src/greeter-impl.ts"),
+				place(`@trainable class Hello ${CLASS_BODY}`),
+			);
+			await runCodegen({ projectRoot, check: false });
+			await access(join(projectRoot, "src/_generated/declared/Greeter.ts"));
+		},
+	);
 
-	it.each(
-		UNNAMED_PLACES,
-	)("accepts an anonymous decorated class %s, which registers under no binding's name", async (_where, place) => {
-		await writeFile(
-			join(projectRoot, "src/greeter-impl.ts"),
-			place(`@trainable class ${CLASS_BODY}`),
-		);
-		await runCodegen({ projectRoot, check: false });
-		await access(join(projectRoot, "src/_generated/declared/Greeter.ts"));
-	});
+	it.each(UNNAMED_PLACES)(
+		"accepts an anonymous decorated class %s, which registers under no binding's name",
+		async (_where, place) => {
+			await writeFile(
+				join(projectRoot, "src/greeter-impl.ts"),
+				place(`@trainable class ${CLASS_BODY}`),
+			);
+			await runCodegen({ projectRoot, check: false });
+			await access(join(projectRoot, "src/_generated/declared/Greeter.ts"));
+		},
+	);
 
-	it.each(
-		NESTED_IN_MARKED,
-	)("refuses an ambient class named like a decorated class in %s", async (_where, source) => {
-		await writeFile(join(projectRoot, "src/greeter-impl.ts"), source);
-		await expect(runCodegen({ projectRoot, check: false })).rejects.toThrow(
-			"Ambient @trainable class Greeter in src/greeter.ts shares its name with the decorated @trainable class in src/greeter-impl.ts",
-		);
-	});
+	it.each(NESTED_IN_MARKED)(
+		"refuses an ambient class named like a decorated class in %s",
+		async (_where, source) => {
+			await writeFile(join(projectRoot, "src/greeter-impl.ts"), source);
+			await expect(runCodegen({ projectRoot, check: false })).rejects.toThrow(
+				"Ambient @trainable class Greeter in src/greeter.ts shares its name with the decorated @trainable class in src/greeter-impl.ts",
+			);
+		},
+	);
 
 	it("refuses an ambient class named like a decorated class in a .cts file", async () => {
 		await writeFile(

@@ -36,7 +36,7 @@ const action = readFileSync(
 );
 
 function mainGateSparsePaths(): string[] {
-	const match = mainGate.match(/S0_SPARSE_PATHS: \|\n((?:        .+\n)+)/);
+	const match = mainGate.match(/S0_SPARSE_PATHS: \|\n((?: {8}.+\n)+)/);
 	if (!match?.[1]) throw new Error("main-gate missing S0_SPARSE_PATHS block");
 	return match[1]
 		.split("\n")
@@ -45,7 +45,7 @@ function mainGateSparsePaths(): string[] {
 }
 
 function actionRootFilePaths(): string[] {
-	const match = action.match(/root_files=\(\n((?:          .+\n)+?)        \)/);
+	const match = action.match(/root_files=\(\n((?: {10}.+\n)+?) {8}\)/);
 	if (!match?.[1]) throw new Error("hobo-checkout missing root_files list");
 	return match[1]
 		.split("\n")
@@ -96,7 +96,7 @@ describe("Main full gate S0 sparse checkout", () => {
 
 	it("retains full history but skips submodules", () => {
 		expect(mainGate).toMatch(
-			/name: Checkout \(sparse S0, full history\)\n        uses: \$\/\.github\/actions\/hobo-checkout\n        with:\n          fetch-depth: 0\n          sparse-paths: \$\{\{ env\.S0_SPARSE_PATHS \}\}\n          submodules: "false"/,
+			/name: Checkout \(sparse S0, full history\)\n {8}uses: \$\/\.github\/actions\/hobo-checkout\n {8}with:\n {10}fetch-depth: 0\n {10}sparse-paths: \$\{\{ env\.S0_SPARSE_PATHS \}\}\n {10}submodules: "false"/,
 		);
 	});
 
@@ -243,7 +243,7 @@ describe("Main full gate S0 sparse checkout", () => {
 		expect(split.directoryCones).toEqual(S0_DIRECTORY_CONES);
 		expect(split.rootFiles).toEqual(S0_FILE_PATHS);
 		const actionRootFiles = action.match(
-			/root_files=\(\n((?:          .+\n)+?)        \)/,
+			/root_files=\(\n((?: {10}.+\n)+?) {8}\)/,
 		);
 		expect(actionRootFiles?.[1]).toBe(
 			`${S0_FILE_PATHS.map((path) => `          ${path}\n`).join("")}`,

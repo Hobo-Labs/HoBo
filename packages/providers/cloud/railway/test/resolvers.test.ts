@@ -201,20 +201,23 @@ describe("Railway authenticated lifecycle", () => {
 		{ metadata: {} },
 		{ metadata: { commitHash: "main" } },
 		{ metadata: { commitHash: "b".repeat(40) } },
-	])("requires observed pinned commit evidence for readiness: %j", async (settings) => {
-		const api = world(settings);
-		const result = await createRailwayDeploymentClient(options).read(
-			request(),
-			api.transport,
-		);
-		expect(result.outputs).toMatchObject({
-			ready: false,
-			commitMatches: false,
-			lifecycleStatus: "pending",
-		});
-		expect(result.outputs.servingEndpoint).toBeUndefined();
-		expect(mutations(api.calls)).toHaveLength(0);
-	});
+	])(
+		"requires observed pinned commit evidence for readiness: %j",
+		async (settings) => {
+			const api = world(settings);
+			const result = await createRailwayDeploymentClient(options).read(
+				request(),
+				api.transport,
+			);
+			expect(result.outputs).toMatchObject({
+				ready: false,
+				commitMatches: false,
+				lifecycleStatus: "pending",
+			});
+			expect(result.outputs.servingEndpoint).toBeUndefined();
+			expect(mutations(api.calls)).toHaveLength(0);
+		},
+	);
 	it("deploys one pinned commit once and does not equate acknowledgement with readiness", async () => {
 		const api = world();
 		const result = await createRailwayDeploymentClient(options).deployOnce(
@@ -260,25 +263,22 @@ describe("Railway authenticated lifecycle", () => {
 			retirementConfirmed: false,
 		});
 	});
-	it.each([
-		"BUILDING",
-		"QUEUED",
-		"REMOVING",
-		"INITIALIZING",
-		"NEEDS_APPROVAL",
-	])("does not turn zero currently running instances during %s into terminal absence", async (status) => {
-		const api = world({ status, stopped: true });
-		const result = await createRailwayDeploymentClient(options).read(
-			request(),
-			api.transport,
-		);
-		expect(result.outputs).toMatchObject({
-			ready: false,
-			retirementConfirmed: false,
-			absenceConfirmed: false,
-			operationTerminal: false,
-		});
-	});
+	it.each(["BUILDING", "QUEUED", "REMOVING", "INITIALIZING", "NEEDS_APPROVAL"])(
+		"does not turn zero currently running instances during %s into terminal absence",
+		async (status) => {
+			const api = world({ status, stopped: true });
+			const result = await createRailwayDeploymentClient(options).read(
+				request(),
+				api.transport,
+			);
+			expect(result.outputs).toMatchObject({
+				ready: false,
+				retirementConfirmed: false,
+				absenceConfirmed: false,
+				operationTerminal: false,
+			});
+		},
+	);
 	it("rejects a deployment response for another identity", async () => {
 		const api = world({ otherDeployment: true });
 		await expect(
@@ -319,19 +319,19 @@ describe("Railway authenticated lifecycle", () => {
 			).outputs.ready,
 		).toBe(false);
 	});
-	it.each([
-		{ foreignScope: true },
-		{ foreignService: true },
-	])("refuses foreign scope before any mutation: %j", async (settings) => {
-		const api = world(settings);
-		await expect(
-			createRailwayDeploymentClient(options).deployOnce(
-				request(),
-				api.transport,
-			),
-		).rejects.toThrow(/another|foreign/);
-		expect(mutations(api.calls)).toHaveLength(0);
-	});
+	it.each([{ foreignScope: true }, { foreignService: true }])(
+		"refuses foreign scope before any mutation: %j",
+		async (settings) => {
+			const api = world(settings);
+			await expect(
+				createRailwayDeploymentClient(options).deployOnce(
+					request(),
+					api.transport,
+				),
+			).rejects.toThrow(/another|foreign/);
+			expect(mutations(api.calls)).toHaveLength(0);
+		},
+	);
 	it("parses scope, identity, credential locators and pinned commits before network I/O", async () => {
 		for (const raw of [
 			request({ credentialRef: TOKEN }),
@@ -372,26 +372,27 @@ describe("Railway authenticated lifecycle", () => {
 		expect(message).not.toContain(TOKEN);
 		expect(mutations(api.calls)).toHaveLength(1);
 	});
-	it.each([
-		200, 429, 500, 302,
-	])("does not accept partial GraphQL data or HTTP failure %i", async (status) => {
-		const calls: TransportRequest[] = [];
-		const transport: HttpTransport = async (call) => {
-			calls.push(call);
-			return {
-				status,
-				headers: { location: "https://evil.example/" },
-				body: JSON.stringify({
-					data: { serviceInstanceDeployV2: "deployment" },
-					errors: [{ message: TOKEN }],
-				}),
+	it.each([200, 429, 500, 302])(
+		"does not accept partial GraphQL data or HTTP failure %i",
+		async (status) => {
+			const calls: TransportRequest[] = [];
+			const transport: HttpTransport = async (call) => {
+				calls.push(call);
+				return {
+					status,
+					headers: { location: "https://evil.example/" },
+					body: JSON.stringify({
+						data: { serviceInstanceDeployV2: "deployment" },
+						errors: [{ message: TOKEN }],
+					}),
+				};
 			};
-		};
-		await expect(
-			createRailwayDeploymentClient(options).deployOnce(request(), transport),
-		).rejects.toThrow();
-		expect(calls).toHaveLength(1);
-	});
+			await expect(
+				createRailwayDeploymentClient(options).deployOnce(request(), transport),
+			).rejects.toThrow();
+			expect(calls).toHaveLength(1);
+		},
+	);
 	it("stops only the scoped deployment and verifies retirement independently", async () => {
 		const api = world();
 		const result = await createRailwayDeploymentClient(options).stop(

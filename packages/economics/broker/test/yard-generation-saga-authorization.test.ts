@@ -80,32 +80,30 @@ describe("standalone Yard generation authorization", () => {
 		expect(provision).toHaveBeenCalledTimes(1);
 	});
 
-	it.each([
-		"denied",
-		"throws",
-		"mutates-plan",
-		"replaces-decision",
-	] as const)("does not call the provider when the host decision %s", async (mode) => {
-		const { connector, plan } = fixture();
-		const provision = vi.fn(connector.provision.bind(connector));
-		const options = {
-			connectors: new Map([[connector.id, { ...connector, provision }]]),
-			authorizePlan(candidate: YardGenerationPlan): boolean {
-				if (mode === "denied") return false;
-				if (mode === "throws") throw new Error("decision unavailable");
-				if (mode === "mutates-plan")
-					Object.assign(candidate.inputs, { ownerTenantId: "other" });
-				if (mode === "replaces-decision") options.authorizePlan = () => true;
-				return true;
-			},
-		};
-		const saga = createYardGenerationSaga(options);
-		const result = await saga.run(plan);
-		expect(result.failure?.code).toBe("generation-authorization-denied");
-		expect(provision).not.toHaveBeenCalled();
-		options.authorizePlan = () => true;
-		expect(saga.inspect(plan.idempotencyKey)).toBeUndefined();
-	});
+	it.each(["denied", "throws", "mutates-plan", "replaces-decision"] as const)(
+		"does not call the provider when the host decision %s",
+		async (mode) => {
+			const { connector, plan } = fixture();
+			const provision = vi.fn(connector.provision.bind(connector));
+			const options = {
+				connectors: new Map([[connector.id, { ...connector, provision }]]),
+				authorizePlan(candidate: YardGenerationPlan): boolean {
+					if (mode === "denied") return false;
+					if (mode === "throws") throw new Error("decision unavailable");
+					if (mode === "mutates-plan")
+						Object.assign(candidate.inputs, { ownerTenantId: "other" });
+					if (mode === "replaces-decision") options.authorizePlan = () => true;
+					return true;
+				},
+			};
+			const saga = createYardGenerationSaga(options);
+			const result = await saga.run(plan);
+			expect(result.failure?.code).toBe("generation-authorization-denied");
+			expect(provision).not.toHaveBeenCalled();
+			options.authorizePlan = () => true;
+			expect(saga.inspect(plan.idempotencyKey)).toBeUndefined();
+		},
+	);
 
 	it("rechecks a revoked decision at the provider boundary", async () => {
 		const { connector, plan } = fixture();
@@ -159,29 +157,28 @@ describe("standalone Yard generation authorization", () => {
 		expect(saga.inspect(plan.idempotencyKey)?.status).toBe("ready");
 	});
 
-	it.each([
-		"throws",
-		"mutates-plan",
-		"replaces-decision",
-	] as const)("refuses inspection when its host decision %s", async (mode) => {
-		const { connector, plan } = fixture();
-		const options = {
-			connectors: new Map([[connector.id, connector]]),
-			authorizePlan: (_candidate: YardGenerationPlan): boolean => true,
-		};
-		const saga = createYardGenerationSaga(options);
-		expect((await saga.run(plan)).status).toBe("ready");
-		options.authorizePlan = (candidate) => {
-			if (mode === "throws") throw new Error("decision unavailable");
-			if (mode === "mutates-plan")
-				Object.assign(candidate.inputs, { ownerTenantId: "other" });
-			if (mode === "replaces-decision") options.authorizePlan = () => true;
-			return true;
-		};
-		expect(saga.inspect(plan.idempotencyKey)).toBeUndefined();
-		options.authorizePlan = () => true;
-		expect(saga.inspect(plan.idempotencyKey)?.status).toBe("ready");
-	});
+	it.each(["throws", "mutates-plan", "replaces-decision"] as const)(
+		"refuses inspection when its host decision %s",
+		async (mode) => {
+			const { connector, plan } = fixture();
+			const options = {
+				connectors: new Map([[connector.id, connector]]),
+				authorizePlan: (_candidate: YardGenerationPlan): boolean => true,
+			};
+			const saga = createYardGenerationSaga(options);
+			expect((await saga.run(plan)).status).toBe("ready");
+			options.authorizePlan = (candidate) => {
+				if (mode === "throws") throw new Error("decision unavailable");
+				if (mode === "mutates-plan")
+					Object.assign(candidate.inputs, { ownerTenantId: "other" });
+				if (mode === "replaces-decision") options.authorizePlan = () => true;
+				return true;
+			};
+			expect(saga.inspect(plan.idempotencyKey)).toBeUndefined();
+			options.authorizePlan = () => true;
+			expect(saga.inspect(plan.idempotencyKey)?.status).toBe("ready");
+		},
+	);
 
 	it("keeps the inspection plan separate from the provider's input", async () => {
 		const { connector, plan } = fixture();

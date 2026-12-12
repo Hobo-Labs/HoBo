@@ -808,6 +808,26 @@ f: /* TODO: remove block */`;
 		assert.match(result.stderr, /existing\.ts:2/u);
 	});
 
+	it("allows a reindented existing comment but rejects a reworded one", () => {
+		const repo = fixture();
+		write(
+			repo,
+			"existing.ts",
+			"\t// existing comment\nexport const value = 1;\n",
+		);
+		git(repo, "add", "existing.ts");
+		assert.equal(guard(repo, "--staged").status, 0);
+		write(
+			repo,
+			"existing.ts",
+			"\t// existing comment, reworded\nexport const value = 1;\n",
+		);
+		git(repo, "add", "existing.ts");
+		const result = guard(repo, "--staged");
+		assert.equal(result.status, 1, result.stderr);
+		assert.match(result.stderr, /existing\.ts:1/u);
+	});
+
 	it("allows existing comments and rejects newly added documents in the staged snapshot", () => {
 		const repo = fixture();
 		write(

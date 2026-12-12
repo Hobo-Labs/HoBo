@@ -99,21 +99,19 @@ describe("unique financial scope identities", () => {
 		});
 	});
 
-	it.each([
-		"",
-		" spaced ",
-		"invalid\nname",
-		"a".repeat(201),
-	])("rejects an invalid entitlement identity %s", (id) => {
-		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "1")],
-			candidate: [workload("agreement-a", [usage("minute", "1", "minute")])],
-			credits: [creditState(id, "zero", 0)],
-		});
-		expect(quoteScenario(scenario)).toMatchObject({
-			code: "INVALID_PRICING_INPUT",
-		});
-	});
+	it.each(["", " spaced ", "invalid\nname", "a".repeat(201)])(
+		"rejects an invalid entitlement identity %s",
+		(id) => {
+			const scenario = makeScenario({
+				charges: [perUnitCharge("runtime", "minute", "1")],
+				candidate: [workload("agreement-a", [usage("minute", "1", "minute")])],
+				credits: [creditState(id, "zero", 0)],
+			});
+			expect(quoteScenario(scenario)).toMatchObject({
+				code: "INVALID_PRICING_INPUT",
+			});
+		},
+	);
 
 	it("accepts distinct scope identities", () => {
 		const scenario = makeScenario({

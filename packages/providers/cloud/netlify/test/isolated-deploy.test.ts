@@ -61,35 +61,34 @@ describe("anonymous subprocess isolation", () => {
 			await rm(root, { recursive: true, force: true });
 		}
 	});
-	it.each([
-		".env",
-		"netlify.toml",
-		".npmrc",
-	])("refuses %s before invoking a CLI", async (name) => {
-		const root = await fixture();
-		let called = false;
-		try {
-			await writeFile(path.join(root, "dist", name), "forbidden");
-			await expect(
-				runIsolatedNetlifyAnonymousDeploy({
-					workDir: root,
-					publishDir: "dist",
-					env: {},
-					timeoutMs: 1000,
-					maxOutputBytes: 1024,
-					runner: {
-						async run() {
-							called = true;
-							return { code: 0, stdout: "", stderr: "" };
+	it.each([".env", "netlify.toml", ".npmrc"])(
+		"refuses %s before invoking a CLI",
+		async (name) => {
+			const root = await fixture();
+			let called = false;
+			try {
+				await writeFile(path.join(root, "dist", name), "forbidden");
+				await expect(
+					runIsolatedNetlifyAnonymousDeploy({
+						workDir: root,
+						publishDir: "dist",
+						env: {},
+						timeoutMs: 1000,
+						maxOutputBytes: 1024,
+						runner: {
+							async run() {
+								called = true;
+								return { code: 0, stdout: "", stderr: "" };
+							},
 						},
-					},
-				}),
-			).rejects.toThrow(/configuration/);
-			expect(called).toBe(false);
-		} finally {
-			await rm(root, { recursive: true, force: true });
-		}
-	});
+					}),
+				).rejects.toThrow(/configuration/);
+				expect(called).toBe(false);
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
+		},
+	);
 	it("refuses symbolic links before following them into secrets", async () => {
 		const root = await fixture();
 		try {

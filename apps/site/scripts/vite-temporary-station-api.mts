@@ -6,34 +6,35 @@
  *
  * Never returns cloud API tokens to the browser. Never uses blob: as remote.
  */
-import {
-	isJsonObject,
-	jsonStringField,
-	parseJsonTree,
-	type JsonObject,
-	type JsonValue,
-} from "../src/lib/json-inspect.js";
-import type { Connect, Plugin } from "vite";
+
 import { spawn } from "node:child_process";
 import path from "node:path";
+import type { Connect, Plugin } from "vite";
+import { provisionTemporaryEnvironmentStation as provisionBrowserWasmTemp } from "../../../packages/providers/cloud/browser-wasm/src/temporary-station.ts";
 import { provisionTemporaryEnvironmentStation } from "../../../packages/providers/cloud/cloudflare/src/temporary-station.ts";
 import {
 	createLakebedAnonymousCliTransport,
-	provisionTemporaryEnvironmentStation as provisionLakebedTemporaryEnvironmentStation,
 	type LakebedAnonymousTransport,
+	provisionTemporaryEnvironmentStation as provisionLakebedTemporaryEnvironmentStation,
 } from "../../../packages/providers/cloud/lakebed/src/temporary-station.ts";
-import { provisionTemporaryEnvironmentStation as provisionBrowserWasmTemp } from "../../../packages/providers/cloud/browser-wasm/src/temporary-station.ts";
-import { provisionTemporaryEnvironmentStation as provisionWebernetesTemp } from "../../../packages/providers/cloud/webernetes/src/temporary-station.ts";
 import {
 	createNetlifyAnonymousCliTransport,
-	provisionTemporaryEnvironmentStation as provisionNetlifyTemp,
 	type NetlifyAnonymousTransport,
+	provisionTemporaryEnvironmentStation as provisionNetlifyTemp,
 } from "../../../packages/providers/cloud/netlify/src/temporary-station.ts";
+import { provisionTemporaryEnvironmentStation as provisionWebernetesTemp } from "../../../packages/providers/cloud/webernetes/src/temporary-station.ts";
 import {
+	isJsonObject,
+	type JsonObject,
+	type JsonValue,
+	jsonStringField,
+	parseJsonTree,
+} from "../src/lib/json-inspect.js";
+import {
+	type AnonProviderId,
 	provisionSameOriginAnonStation,
 	serveAnonHostFile,
 	shipOpenSaasSameOrigin,
-	type AnonProviderId,
 } from "./anon-provider-host-lib.mts";
 
 /** Bumped when temp API surface changes — clients detect stale astro dev. */
@@ -133,7 +134,8 @@ function lakebedTempTransport(): LakebedAnonymousTransport {
 	if (process.env.HOBO_LAKEBED_TEMP_MOCK === "1") {
 		return {
 			async deployAnonymous({ stationId }) {
-				const deployId = stationId.replace(/[^a-z0-9-]/giu, "").slice(-24) || "anon";
+				const deployId =
+					stationId.replace(/[^a-z0-9-]/giu, "").slice(-24) || "anon";
 				return {
 					deployId,
 					stationUrl: `https://${deployId}.lakebed.app`,
@@ -144,7 +146,6 @@ function lakebedTempTransport(): LakebedAnonymousTransport {
 	}
 	return createLakebedAnonymousCliTransport();
 }
-
 
 function json(
 	res: Connect.ServerResponse,
@@ -165,16 +166,30 @@ async function readJsonBody(req: Connect.IncomingMessage): Promise<JsonValue> {
 	for await (const chunk of req) {
 		const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
 		size += buffer.length;
-		if (size > maxBodyBytes) throw new Error("request body exceeds the 64 KiB limit");
+		if (size > maxBodyBytes)
+			throw new Error("request body exceeds the 64 KiB limit");
 		chunks.push(buffer);
 	}
 	if (chunks.length === 0) return {};
-	let body:JsonValue;
- try{body=parseJsonTree(Buffer.concat(chunks).toString("utf8"));}catch{throw new Error("Invalid JSON request body");}
- if(isJsonObject(body)&&Object.keys(body).some(key=>/^(?:api[_-]?token|token|credentials?|credentialRef|api[_-]?key|password|secret|(?:CLOUDFLARE|CF|VERCEL|NOW|NETLIFY|LAKEBED)_(?:API_)?(?:TOKEN|KEY|AUTH_TOKEN))$/iu.test(key)))throw new Error("Permanent credential fields are forbidden on anonymous temporary APIs");
- return body;
+	let body: JsonValue;
+	try {
+		body = parseJsonTree(Buffer.concat(chunks).toString("utf8"));
+	} catch {
+		throw new Error("Invalid JSON request body");
+	}
+	if (
+		isJsonObject(body) &&
+		Object.keys(body).some((key) =>
+			/^(?:api[_-]?token|token|credentials?|credentialRef|api[_-]?key|password|secret|(?:CLOUDFLARE|CF|VERCEL|NOW|NETLIFY|LAKEBED)_(?:API_)?(?:TOKEN|KEY|AUTH_TOKEN))$/iu.test(
+				key,
+			),
+		)
+	)
+		throw new Error(
+			"Permanent credential fields are forbidden on anonymous temporary APIs",
+		);
+	return body;
 }
-
 
 function matchCfTemp(
 	pathname: string,
@@ -189,9 +204,7 @@ function matchCfTemp(
 	return null;
 }
 
-function matchLakebedTemp(
-	pathname: string,
-): "health" | "station" | null {
+function matchLakebedTemp(pathname: string): "health" | "station" | null {
 	const cleaned = pathname.replace(/\/+$/u, "") || "/";
 	for (const base of ["/api/lakebed-temp", "/HoBo/api/lakebed-temp"]) {
 		if (cleaned === base) return "health";
@@ -215,9 +228,7 @@ function matchProviderTemp(
 		if (health?.[1] && PROVIDER_TEMP_IDS.has(health[1] as never)) {
 			return { kind: "health", providerId: health[1] };
 		}
-		const station = cleaned.match(
-			new RegExp(`^${base}/([^/]+)/station$`, "u"),
-		);
+		const station = cleaned.match(new RegExp(`^${base}/([^/]+)/station$`, "u"));
 		// SAFETY: assertion required at this I/O boundary.
 		if (station?.[1] && PROVIDER_TEMP_IDS.has(station[1] as never)) {
 			return { kind: "station", providerId: station[1] };
@@ -237,17 +248,13 @@ function matchAnon(
 	const cleaned = pathname.replace(/\/+$/u, "") || "/";
 	for (const base of ["/api/anon", "/HoBo/api/anon"]) {
 		if (cleaned === base) return { kind: "health" };
-		const station = cleaned.match(
-			new RegExp(`^${base}/([^/]+)/station$`, "u"),
-		);
+		const station = cleaned.match(new RegExp(`^${base}/([^/]+)/station$`, "u"));
 		// SAFETY: assertion required at this I/O boundary.
 		if (station?.[1] && ANON_PROVIDERS.has(station[1] as AnonProviderId)) {
 			// SAFETY: assertion required at this I/O boundary.
 			return { kind: "station", providerId: station[1] as AnonProviderId };
 		}
-		const ship = cleaned.match(
-			new RegExp(`^${base}/([^/]+)/opensaas$`, "u"),
-		);
+		const ship = cleaned.match(new RegExp(`^${base}/([^/]+)/opensaas$`, "u"));
 		// SAFETY: assertion required at this I/O boundary.
 		if (ship?.[1] && ANON_PROVIDERS.has(ship[1] as AnonProviderId)) {
 			// SAFETY: assertion required at this I/O boundary.
@@ -269,9 +276,8 @@ function matchAnon(
 
 function requestOrigin(req: Connect.IncomingMessage): string {
 	const host = req.headers.host ?? "127.0.0.1:4321";
-	const proto = host.includes("localhost") || host.startsWith("127.")
-		? "http"
-		: "https";
+	const proto =
+		host.includes("localhost") || host.startsWith("127.") ? "http" : "https";
 	return `${proto}://${host}`;
 }
 
@@ -341,7 +347,12 @@ async function runOpenSaasCfTemp(root: string): Promise<{
 	const parsed: OpenSaasShipLine | null = line
 		? (JSON.parse(line) as OpenSaasShipLine)
 		: null;
-	if (child.code !== 0 || !parsed?.ok || !parsed.clientUrl || !parsed.claimUrl) {
+	if (
+		child.code !== 0 ||
+		!parsed?.ok ||
+		!parsed.clientUrl ||
+		!parsed.claimUrl
+	) {
 		throw new Error(
 			parsed?.error ||
 				child.stderr.trim() ||
@@ -353,7 +364,8 @@ async function runOpenSaasCfTemp(root: string): Promise<{
 		clientUrl: parsed.clientUrl,
 		serverUrl: parsed.serverUrl ?? parsed.clientUrl,
 		claimUrl: parsed.claimUrl,
-		expiresAt: parsed.expiresAt ?? new Date(Date.now() + 3_600_000).toISOString(),
+		expiresAt:
+			parsed.expiresAt ?? new Date(Date.now() + 3_600_000).toISOString(),
 		exampleId: parsed.exampleId ?? "opensaas",
 		waspAbsRoot: parsed.waspAbsRoot ?? root,
 		databaseUrl: parsed.databaseUrl,
@@ -577,7 +589,9 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 				return;
 			}
 			try {
-				const { convexRootFromAnnotations } = await import("@hobo/bindles-convex");
+				const { convexRootFromAnnotations } = await import(
+					"@hobo/bindles-convex"
+				);
 				type BindleWebModule = {
 					resources: {
 						web?: {
@@ -608,9 +622,6 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 				const { deploySwaghausTemporary } = await import(
 					"./deploy-swaghaus-temporary-lib.mts"
 				);
-				const allowCloud = process.env.HOBO_CONVEX_ALLOW_CLOUD === "1";
-				const hadDeployKey =
-					allowCloud && Boolean(process.env.CONVEX_DEPLOY_KEY?.trim());
 				const rawSelfUrl = process.env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
 				const selfHostIsLoopback =
 					/^https?:\/\/(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(:|\/|$)/iu.test(
@@ -620,14 +631,12 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 					Boolean(rawSelfUrl) &&
 					Boolean(process.env.CONVEX_SELF_HOSTED_ADMIN_KEY?.trim()) &&
 					!selfHostIsLoopback;
-				const forceLiveAnon =
-					process.env.HOBO_CONVEX_ANON_LIVE === "1";
+				const forceLiveAnon = process.env.HOBO_CONVEX_ANON_LIVE === "1";
 				// Default CI/dev: mock Temporary-shaped backend URL.
 				// Live anon self-host is fail-closed (no host under zero keys);
 				// HOBO_CONVEX_ANON_LIVE=1 surfaces that error instead of mocking.
 				if (
 					!process.env.HOBO_CONVEX_SWAGHAUS_MOCK &&
-					!hadDeployKey &&
 					!hadPublicSelfHost &&
 					!forceLiveAnon
 				) {
@@ -694,7 +703,10 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 			return;
 		}
 
-		if (lakebed === "health" && (req.method === "GET" || req.method === "HEAD")) {
+		if (
+			lakebed === "health" &&
+			(req.method === "GET" || req.method === "HEAD")
+		) {
 			json(res, 200, {
 				ok: true,
 				apiVersion: TEMP_API_VERSION,
@@ -818,13 +830,17 @@ function temporaryStationRequestHandler(): Connect.NextHandleFunction {
 	};
 }
 
-export function temporaryStationMiddleware():Connect.NextHandleFunction {
- const handle=temporaryStationRequestHandler();
- return (req,res,next)=>{
-  void Promise.resolve().then(()=>handle(req,res,next)).catch(()=>{
-   if(!res.headersSent)json(res,400,{ok:false,error:"invalid-temporary-request"});else res.destroy();
-  });
- };
+export function temporaryStationMiddleware(): Connect.NextHandleFunction {
+	const handle = temporaryStationRequestHandler();
+	return (req, res, next) => {
+		void Promise.resolve()
+			.then(() => handle(req, res, next))
+			.catch(() => {
+				if (!res.headersSent)
+					json(res, 400, { ok: false, error: "invalid-temporary-request" });
+				else res.destroy();
+			});
+	};
 }
 
 export function temporaryStationApiPlugin(): Plugin {

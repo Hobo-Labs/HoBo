@@ -107,26 +107,26 @@ describe("bound GitHub Actions pipeline backend", () => {
 		);
 		expect(result.artifacts[0]?.sha256).toMatch(/^[a-f0-9]{64}$/);
 	});
-	it.each([
-		0,
-		64 * 1024 + 1,
-		1024 * 1024,
-	])("collects all %s artifact bytes across bounded reads", async (size) => {
-		const dir = workspace();
-		const expected = Buffer.alloc(size);
-		for (let index = 0; index < size; index += 1) expected[index] = index % 251;
-		writeFileSync(join(dir, "bounded.bin"), expected);
-		const result = await executePipeline(
-			createActionsBackend({ workspace: dir }),
-			pipeline("", { artifacts: ["bounded.bin"] }),
-		);
-		expect(result.status).toBe("succeeded");
-		const artifact = result.artifacts[0];
-		expect(Buffer.from(artifact?.data ?? []).equals(expected)).toBe(true);
-		expect(artifact?.sha256).toBe(
-			createHash("sha256").update(expected).digest("hex"),
-		);
-	});
+	it.each([0, 64 * 1024 + 1, 1024 * 1024])(
+		"collects all %s artifact bytes across bounded reads",
+		async (size) => {
+			const dir = workspace();
+			const expected = Buffer.alloc(size);
+			for (let index = 0; index < size; index += 1)
+				expected[index] = index % 251;
+			writeFileSync(join(dir, "bounded.bin"), expected);
+			const result = await executePipeline(
+				createActionsBackend({ workspace: dir }),
+				pipeline("", { artifacts: ["bounded.bin"] }),
+			);
+			expect(result.status).toBe("succeeded");
+			const artifact = result.artifacts[0];
+			expect(Buffer.from(artifact?.data ?? []).equals(expected)).toBe(true);
+			expect(artifact?.sha256).toBe(
+				createHash("sha256").update(expected).digest("hex"),
+			);
+		},
+	);
 
 	it("uses argv without shell expansion and only explicitly provided environment", async () => {
 		const dir = workspace();
@@ -284,19 +284,19 @@ describe("bound GitHub Actions pipeline backend", () => {
 		const pid = Number(readFileSync(join(dir, "pid"), "utf8"));
 		expect(() => process.kill(pid, 0)).toThrow();
 	});
-	it.each([
-		"stdout",
-		"stderr",
-	])("rejects oversized %s without returning an unbounded result", async (stream) => {
-		const result = await executePipeline(
-			createActionsBackend({ workspace: workspace() }),
-			pipeline(
-				`process.${stream}.write("x".repeat(1024*1024+1));setInterval(()=>{},1000)`,
-			),
-		);
-		expect(result.status).toBe("failed");
-		expect(result.steps).toHaveLength(0);
-	});
+	it.each(["stdout", "stderr"])(
+		"rejects oversized %s without returning an unbounded result",
+		async (stream) => {
+			const result = await executePipeline(
+				createActionsBackend({ workspace: workspace() }),
+				pipeline(
+					`process.${stream}.write("x".repeat(1024*1024+1));setInterval(()=>{},1000)`,
+				),
+			);
+			expect(result.status).toBe("failed");
+			expect(result.steps).toHaveLength(0);
+		},
+	);
 	it("stops a command's background process group before returning success", async () => {
 		const dir = workspace();
 		const grandchild =

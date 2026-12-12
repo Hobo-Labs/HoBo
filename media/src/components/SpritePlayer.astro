@@ -70,9 +70,10 @@ const style = [
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.sprite {
-			animation: none !important;
-			background-position: 0 0 !important;
+		.sprite,
+		.sprite.is-grid {
+			animation: none;
+			background-position: 0 0;
 		}
 	}
 </style>

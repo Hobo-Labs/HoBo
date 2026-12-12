@@ -390,16 +390,22 @@ test.each([
 		"parsed variable",
 		"export const read = (x: string) => {\n\tconst parsed = JSON.parse(x);\n\treturn parsed as Payload;\n};",
 	],
-])("architecture guard rejects raw input whose only parser evidence is a %s call", async (_name, call) => {
-	assert.deepEqual(
-		await problemCodesFor(
-			["type Payload = { readonly id: string };", unparsedJson, call, ""].join(
-				"\n",
+])(
+	"architecture guard rejects raw input whose only parser evidence is a %s call",
+	async (_name, call) => {
+		assert.deepEqual(
+			await problemCodesFor(
+				[
+					"type Payload = { readonly id: string };",
+					unparsedJson,
+					call,
+					"",
+				].join("\n"),
 			),
-		),
-		["missing-parse-derived-type"],
-	);
-});
+			["missing-parse-derived-type"],
+		);
+	},
+);
 
 test.each([
 	[
@@ -428,19 +434,22 @@ test.each([
 		"Effect Schema type",
 		"export type DemoInput = Schema.Type<typeof DemoSchema>;",
 	],
-])("architecture guard accepts raw input parsed through a locally declared %s", async (_name, declaration) => {
-	assert.deepEqual(
-		await problemCodesFor(
-			[
-				"type Payload = { readonly id: string };",
-				unparsedJson,
-				declaration,
-				"",
-			].join("\n"),
-		),
-		[],
-	);
-});
+])(
+	"architecture guard accepts raw input parsed through a locally declared %s",
+	async (_name, declaration) => {
+		assert.deepEqual(
+			await problemCodesFor(
+				[
+					"type Payload = { readonly id: string };",
+					unparsedJson,
+					declaration,
+					"",
+				].join("\n"),
+			),
+			[],
+		);
+	},
+);
 
 test("architecture guard scans code after a regex literal that contains a backtick", async () => {
 	assert.deepEqual(
@@ -525,14 +534,17 @@ test.each([
 	["non-object", "[]"],
 	["unknown check code", JSON.stringify({ "missing-tests": [] })],
 	["non-string root", JSON.stringify({ "missing-parse-derived-type": [1] })],
-])("architecture guard fails closed on a baseline with %s", async (_name, baseline) => {
-	assert.deepEqual(
-		await problemCodesFor("export const ok = true;\n", {
-			"scripts/checks/architecture-guardrails-baseline.json": baseline,
-		}),
-		["invalid-guardrail-baseline"],
-	);
-});
+])(
+	"architecture guard fails closed on a baseline with %s",
+	async (_name, baseline) => {
+		assert.deepEqual(
+			await problemCodesFor("export const ok = true;\n", {
+				"scripts/checks/architecture-guardrails-baseline.json": baseline,
+			}),
+			["invalid-guardrail-baseline"],
+		);
+	},
+);
 
 test("architecture guard ignores docs-only package edits", async () => {
 	await withFixture(async (root) => {

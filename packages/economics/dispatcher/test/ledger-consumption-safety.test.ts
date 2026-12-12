@@ -62,11 +62,14 @@ it.each([
 	{ freeHeadroom: 1, credits: [{ creditId: "c", units: -1 }] },
 	{ freeHeadroom: 1, credits: "not-an-array" },
 	{ freeHeadroom: 1, credits: "" },
-])("rejects an imported reservation with invalid consumption: %j", (consumption) => {
-	expect(() => createReservationLedger(snapshot(consumption))).toThrow(
-		/consumption/i,
-	);
-});
+])(
+	"rejects an imported reservation with invalid consumption: %j",
+	(consumption) => {
+		expect(() => createReservationLedger(snapshot(consumption))).toThrow(
+			/consumption/i,
+		);
+	},
+);
 it("restores a valid reserved quantity once", () => {
 	const ledger = createReservationLedger(
 		snapshot({

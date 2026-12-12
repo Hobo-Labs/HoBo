@@ -50,10 +50,24 @@ const LONG_JOB_TIMEOUTS = new Map<string, LongJob>([
 		},
 	],
 	[
-		"release-hobo.yml:release-pages",
+		"cd-site.yml:candidate",
 		{
-			minutes: 30,
-			why: "Pages setup precedes a separately bounded 19-minute promotion step, so the whole job needs setup and cleanup time outside that budget",
+			minutes: 40,
+			why: "The Pages candidate builds the site, attests the manifest, and uploads the artifact on a GitHub-hosted runner",
+		},
+	],
+	[
+		"cd-site.yml:publish",
+		{
+			minutes: 45,
+			why: "Pages promotion is a 38-minute step, so the job keeps checkout and artifact download outside that budget",
+		},
+	],
+	[
+		"verification.yml:verify",
+		{
+			minutes: 60,
+			why: "Manual verification runs one selected lane, including proofs budgeted at 45 minutes, so the wrapper job is longer than the lane",
 		},
 	],
 	[
@@ -220,7 +234,7 @@ function jobBlocks(text: string): { id: string; block: string }[] {
 		.map((line, index) => ({ line, index }))
 		.filter(
 			({ index, line }) =>
-				index > jobsIndex && /^  [A-Za-z0-9_-]+:$/.test(line),
+				index > jobsIndex && /^ {2}[A-Za-z0-9_-]+:$/.test(line),
 		)
 		.map(({ line, index }) => ({
 			id: line.slice(2, -1),
@@ -237,7 +251,7 @@ function jobBlocks(text: string): { id: string; block: string }[] {
 function jobTimeoutLine(block: string): string | undefined {
 	const stepsIndex = block.indexOf("\n    steps:");
 	const head = stepsIndex === -1 ? block : block.slice(0, stepsIndex);
-	const match = head.match(/^    timeout-minutes:\s*(.*)$/m);
+	const match = head.match(/^ {4}timeout-minutes:\s*(.*)$/m);
 	return match?.[1]?.trim().replace(/^&[A-Za-z0-9_-]+ /u, "");
 }
 
@@ -341,12 +355,12 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "strict-store");
 		assert.ok(job);
-		assert.match(job.block, /^    needs: \[relay-strict-store\]$/mu);
+		assert.match(job.block, /^ {4}needs: \[relay-strict-store\]$/mu);
 		assert.ok(
 			job.block.includes(`    runs-on: ${relayRunsOn("relay-strict-store")}\n`),
 		);
 		assert.equal(jobTimeoutLine(job.block), "60");
-		assert.doesNotMatch(workflow, /^  merge_group:/mu);
+		assert.doesNotMatch(workflow, /^ {2}merge_group:/mu);
 		assert.match(job.block, /uses: \$\/\.github\/actions\/pnpm-store/u);
 		assert.match(job.block, /uses: \$\/\.github\/actions\/turbo-cache/u);
 	});
@@ -358,7 +372,7 @@ describe("GitHub Actions job timeouts", () => {
 		);
 		const job = jobBlocks(workflow).find(({ id }) => id === "scorecard");
 		assert.ok(job);
-		assert.match(job.block, /^    needs: \[relay-scorecard\]$/mu);
+		assert.match(job.block, /^ {4}needs: \[relay-scorecard\]$/mu);
 		assert.ok(
 			job.block.includes(`    runs-on: ${relayRunsOn("relay-scorecard")}\n`),
 		);
@@ -387,7 +401,7 @@ describe("GitHub Actions job timeouts", () => {
 			assert.ok(relayJob, relay);
 			assert.match(
 				relayJob.block,
-				/^    uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}$/mu,
+				/^ {4}uses: relayrunner\/actions\/\.github\/workflows\/relay\.yml@[0-9a-f]{40}(?: # v\d+\.\d+\.\d+)?$/mu,
 			);
 			assert.ok(job.block.includes(`    if: ${relayIf(relay)}\n`), id);
 			assert.ok(job.block.includes(`    runs-on: ${relayRunsOn(relay)}\n`), id);
@@ -429,8 +443,8 @@ describe("GitHub Actions job timeouts", () => {
 	});
 
 	it("leaves setup time outside the bounded Pages promotion step", () => {
-		const release = readFileSync(join(workflowDir, "release-hobo.yml"), "utf8");
-		const job = jobBlocks(release).find(({ id }) => id === "release-pages");
+		const release = readFileSync(join(workflowDir, "cd-site.yml"), "utf8");
+		const job = jobBlocks(release).find(({ id }) => id === "publish");
 		assert.ok(job, "missing Pages publication job");
 		const step = job.block.match(/\n {8}timeout-minutes: (\d+)\n/u);
 		assert.ok(step, "missing Pages promotion step timeout");
@@ -438,10 +452,8 @@ describe("GitHub Actions job timeouts", () => {
 			Number(jobTimeoutLine(job.block)) >= Number(step[1]) + 5,
 			"Pages setup must not consume the promotion budget",
 		);
-		assert.doesNotThrow(() =>
-			assertJobTimeout("release-hobo.yml", job.id, "30"),
-		);
-		assert.throws(() => assertJobTimeout("release-hobo.yml", job.id, "31"));
+		assert.doesNotThrow(() => assertJobTimeout("cd-site.yml", job.id, "45"));
+		assert.throws(() => assertJobTimeout("cd-site.yml", job.id, "46"));
 	});
 
 	it("keeps the Pages release proof lane bounded to its documented budget", () => {
@@ -487,7 +499,7 @@ describe("GitHub Actions job timeouts", () => {
 		const timeout = (id: string) =>
 			jobs
 				.find((job) => job.id === id)
-				?.block.match(/^      timeout:\s*(.*)$/mu)?.[1]
+				?.block.match(/^ {6}timeout:\s*(.*)$/mu)?.[1]
 				?.trim();
 		assert.equal(timeout("lanes"), "${{ matrix.bucket.timeout }}");
 		assert.equal(
@@ -525,7 +537,7 @@ describe("GitHub Actions job timeouts", () => {
 			job.block,
 			/uses: \$\/\.github\/actions\/pnpm-store\s+with:\s+cold-self-hosted-cache: "true"/u,
 		);
-		assert.doesNotMatch(workflow, /^  merge_group:/mu);
+		assert.doesNotMatch(workflow, /^ {2}merge_group:/mu);
 	});
 
 	for (const file of files) {

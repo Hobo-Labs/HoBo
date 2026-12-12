@@ -105,7 +105,9 @@ describe.skipIf(skipVisualTest)("store selection form", () => {
 					(message) => document.querySelector("#say")?.textContent === message,
 					content.text,
 				);
-				expect(await page.locator("#say").innerText()).toBe(content.text);
+				expect(await page.locator("#say").allInnerTexts()).toEqual([
+					content.text,
+				]);
 				expect(
 					await page.evaluate(() => document.documentElement.scrollWidth),
 				).toBeLessThanOrEqual(viewport.width);

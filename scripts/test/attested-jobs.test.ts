@@ -300,7 +300,7 @@ describe("the description of the covered jobs", () => {
 			assert.doesNotMatch(laneScript(lane.id), /impact-classifier\.mts/u);
 		const script = laneScript("pr-gate-validation");
 		for (const check of [
-			/pnpm run lint:code/u,
+			/pnpm run lint:all/u,
 			/pnpm agent:check -- --base="\$BASE" --external-workspace-tests/u,
 			/pnpm run check:all/u,
 		])
@@ -403,8 +403,9 @@ describe("skipping a covered job in the workflows", () => {
 				"utf8",
 			);
 			const route =
-				text.match(/\n  route:\n[\s\S]*?(?=\n  [A-Za-z0-9_-]+:\n|$)/u)?.[0] ??
-				"";
+				text.match(
+					/\n {2}route:\n[\s\S]*?(?=\n {2}[A-Za-z0-9_-]+:\n|$)/u,
+				)?.[0] ?? "";
 			for (const needed of [
 				"scripts/ci/attestation.mts",
 				"scripts/ci/verify-attestation.mts",

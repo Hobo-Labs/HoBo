@@ -171,7 +171,10 @@ async function runBounded(
 		while (nextIndex < checks.length) {
 			const index = nextIndex;
 			nextIndex += 1;
-			statuses[index] = await runAsync(checks[index]!);
+			const check = checks[index];
+			if (check === undefined)
+				throw new Error(`missing check at index ${index}`);
+			statuses[index] = await runAsync(check);
 		}
 	}
 

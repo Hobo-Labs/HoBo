@@ -1312,86 +1312,89 @@ describe("Rivet actor-local async byte storage", () => {
 		{ stage: "execute", kind: "frozen" },
 		{ stage: "execute", kind: "proxy" },
 		{ stage: "execute", kind: "throw" },
-	] as const)("quarantines $stage work that starts but becomes $kind", async ({
-		stage,
-		kind,
-	}) => {
-		const f = await fixture();
-		let calls = 0;
-		let traps = 0;
-		const never = new Promise<never>(() => {});
-		const unavailable =
-			kind === "frozen"
-				? Object.freeze(never)
-				: new Proxy(never, {
-						get() {
-							traps++;
-							throw new Error("proxy trap");
-						},
-						getPrototypeOf() {
-							traps++;
-							throw new Error("proxy trap");
-						},
-					});
-		const start = () => {
-			calls++;
-			if (kind === "throw") throw new Error("started then threw");
-			return unavailable;
-		};
-		const database: RawAccess = {
-			...f.database,
-			transaction:
-				stage === "transaction"
-					? start
-					: async (run) => {
-							const tx: RawAccess = {
-								execute: start,
-								transaction: async () => {
-									throw new Error("unexpected nested transaction");
-								},
-								close: async () => {},
-							};
-							return await run(tx);
-						},
-		};
-		const binding = createRivetAsyncKvActor({
-			actorName: "store",
-			semanticDigest: TEST_DIGEST,
-			verifyIngress: () => true,
-			authorize: () => true,
-		});
-		const context = { name: "store", key: ["tenant", "app"], db: database };
-		const client = createRivetAsyncKvClient({
-			actorId: "actor-1",
-			semanticDigest: TEST_DIGEST,
-			actorName: "store",
-			actorKey: ["tenant", "app"],
-			verifyTransport: () => true,
-			fetch: (path, init) =>
-				binding.handle(context, new Request(`https://actor.test${path}`, init)),
-		});
-		for (let index = 0; index < 128; index++)
-			expect(await client.set("key", Uint8Array.of(1))).toMatchObject({
-				status: "unknown",
-				code: "outcome-unknown",
+	] as const)(
+		"quarantines $stage work that starts but becomes $kind",
+		async ({ stage, kind }) => {
+			const f = await fixture();
+			let calls = 0;
+			let traps = 0;
+			const never = new Promise<never>(() => {});
+			const unavailable =
+				kind === "frozen"
+					? Object.freeze(never)
+					: new Proxy(never, {
+							get() {
+								traps++;
+								throw new Error("proxy trap");
+							},
+							getPrototypeOf() {
+								traps++;
+								throw new Error("proxy trap");
+							},
+						});
+			const start = () => {
+				calls++;
+				if (kind === "throw") throw new Error("started then threw");
+				return unavailable;
+			};
+			const database: RawAccess = {
+				...f.database,
+				transaction:
+					stage === "transaction"
+						? start
+						: async (run) => {
+								const tx: RawAccess = {
+									execute: start,
+									transaction: async () => {
+										throw new Error("unexpected nested transaction");
+									},
+									close: async () => {},
+								};
+								return await run(tx);
+							},
+			};
+			const binding = createRivetAsyncKvActor({
+				actorName: "store",
+				semanticDigest: TEST_DIGEST,
+				verifyIngress: () => true,
+				authorize: () => true,
 			});
-		const overflow = new Proxy(
-			new Request("https://actor.test/set", { method: "POST" }),
-			{
-				get() {
-					traps++;
-					throw new Error("overflow inspected");
+			const context = { name: "store", key: ["tenant", "app"], db: database };
+			const client = createRivetAsyncKvClient({
+				actorId: "actor-1",
+				semanticDigest: TEST_DIGEST,
+				actorName: "store",
+				actorKey: ["tenant", "app"],
+				verifyTransport: () => true,
+				fetch: (path, init) =>
+					binding.handle(
+						context,
+						new Request(`https://actor.test${path}`, init),
+					),
+			});
+			for (let index = 0; index < 128; index++)
+				expect(await client.set("key", Uint8Array.of(1))).toMatchObject({
+					status: "unknown",
+					code: "outcome-unknown",
+				});
+			const overflow = new Proxy(
+				new Request("https://actor.test/set", { method: "POST" }),
+				{
+					get() {
+						traps++;
+						throw new Error("overflow inspected");
+					},
+					getPrototypeOf() {
+						traps++;
+						throw new Error("overflow inspected");
+					},
 				},
-				getPrototypeOf() {
-					traps++;
-					throw new Error("overflow inspected");
-				},
-			},
-		);
-		expect((await binding.handle(context, overflow)).status).toBe(503);
-		expect(calls).toBe(128);
-		expect(traps).toBe(0);
-	});
+			);
+			expect((await binding.handle(context, overflow)).status).toBe(503);
+			expect(calls).toBe(128);
+			expect(traps).toBe(0);
+		},
+	);
 
 	it("quarantines every committed actor operation when native response construction fails", async () => {
 		const f = await fixture();
@@ -1671,50 +1674,49 @@ describe("Rivet actor-local async byte storage", () => {
 		expect(started).toBe(1);
 	});
 
-	it.each([
-		"frozen",
-		"proxy",
-		"throw",
-	] as const)("quarantines an unobservable post-dispatch %s transport", async (kind) => {
-		let traps = 0;
-		let dispatches = 0;
-		const source = new Promise<Response>(() => {});
-		const unobservable =
-			kind === "frozen"
-				? Object.freeze(source)
-				: new Proxy(source, {
-						get() {
-							traps++;
-							throw new Error("promise trap");
-						},
-						getPrototypeOf() {
-							traps++;
-							throw new Error("promise prototype trap");
-						},
-					});
-		const client = createRivetAsyncKvClient({
-			actorName: "store",
-			actorId: "actor-1",
-			actorKey: ["tenant", "app"],
-			semanticDigest: TEST_DIGEST,
-			verifyTransport: () => true,
-			fetch: () => {
-				dispatches++;
-				if (kind === "throw") throw new Error("started then lost");
-				return unobservable;
-			},
-		});
-		for (let index = 0; index < 128; index++)
-			expect((await client.set("key", Uint8Array.of(1))).status).toBe(
-				"unknown",
-			);
-		expect(await client.get("key")).toEqual({
-			status: "denied",
-			code: "unavailable",
-		});
-		expect(dispatches).toBe(128);
-		expect(traps).toBe(0);
-	});
+	it.each(["frozen", "proxy", "throw"] as const)(
+		"quarantines an unobservable post-dispatch %s transport",
+		async (kind) => {
+			let traps = 0;
+			let dispatches = 0;
+			const source = new Promise<Response>(() => {});
+			const unobservable =
+				kind === "frozen"
+					? Object.freeze(source)
+					: new Proxy(source, {
+							get() {
+								traps++;
+								throw new Error("promise trap");
+							},
+							getPrototypeOf() {
+								traps++;
+								throw new Error("promise prototype trap");
+							},
+						});
+			const client = createRivetAsyncKvClient({
+				actorName: "store",
+				actorId: "actor-1",
+				actorKey: ["tenant", "app"],
+				semanticDigest: TEST_DIGEST,
+				verifyTransport: () => true,
+				fetch: () => {
+					dispatches++;
+					if (kind === "throw") throw new Error("started then lost");
+					return unobservable;
+				},
+			});
+			for (let index = 0; index < 128; index++)
+				expect((await client.set("key", Uint8Array.of(1))).status).toBe(
+					"unknown",
+				);
+			expect(await client.get("key")).toEqual({
+				status: "denied",
+				code: "unavailable",
+			});
+			expect(dispatches).toBe(128);
+			expect(traps).toBe(0);
+		},
+	);
 
 	it("uses captured timer cleanup after the transport replaces the global", async () => {
 		vi.resetModules();
@@ -1987,80 +1989,215 @@ describe("Rivet actor-local async byte storage", () => {
 		expect(await f.client.exists("k")).toEqual({ status: "ok", value: false });
 	});
 
-	it.each([
-		"throw",
-		"immediate",
-	] as const)("does not start client authority work when its inner timer is %s", async (mode) => {
-		let approvals = 0;
-		let dispatched = 0;
-		const client = createRivetAsyncKvClient({
-			actorId: "actor-1",
-			semanticDigest: TEST_DIGEST,
-			actorName: "store",
-			actorKey: ["tenant", "app"],
-			verifyTransport: () => {
-				approvals++;
-				return false;
-			},
-			fetch: async () => {
-				dispatched++;
-				return new Response();
-			},
-		});
-		const original = globalThis.setTimeout;
-		let timers = 0;
-		const setup = vi
-			.spyOn(globalThis, "setTimeout")
-			.mockImplementation((handler, timeout, ...args) => {
-				timers++;
-				if (timers === 2) {
-					if (mode === "throw") throw new Error("inner timer unavailable");
-					handler(...args);
-					return original(() => {}, 60_000);
-				}
-				return original(handler, timeout, ...args);
+	it.each(["throw", "immediate"] as const)(
+		"does not start client authority work when its inner timer is %s",
+		async (mode) => {
+			let approvals = 0;
+			let dispatched = 0;
+			const client = createRivetAsyncKvClient({
+				actorId: "actor-1",
+				semanticDigest: TEST_DIGEST,
+				actorName: "store",
+				actorKey: ["tenant", "app"],
+				verifyTransport: () => {
+					approvals++;
+					return false;
+				},
+				fetch: async () => {
+					dispatched++;
+					return new Response();
+				},
 			});
-		try {
-			for (let i = 0; i < 70; i++) {
-				timers = 0;
-				expect(await client.set(`k${i}`, Uint8Array.of(1))).toEqual({
-					status: "denied",
-					code: "unavailable",
+			const original = globalThis.setTimeout;
+			let timers = 0;
+			const setup = vi
+				.spyOn(globalThis, "setTimeout")
+				.mockImplementation((handler, timeout, ...args) => {
+					timers++;
+					if (timers === 2) {
+						if (mode === "throw") throw new Error("inner timer unavailable");
+						handler(...args);
+						return original(() => {}, 60_000);
+					}
+					return original(handler, timeout, ...args);
 				});
+			try {
+				for (let i = 0; i < 70; i++) {
+					timers = 0;
+					expect(await client.set(`k${i}`, Uint8Array.of(1))).toEqual({
+						status: "denied",
+						code: "unavailable",
+					});
+				}
+				await Promise.resolve();
+				await Promise.resolve();
+				expect(approvals).toBe(0);
+				expect(dispatched).toBe(0);
+			} finally {
+				setup.mockRestore();
 			}
-			await Promise.resolve();
-			await Promise.resolve();
-			expect(approvals).toBe(0);
-			expect(dispatched).toBe(0);
-		} finally {
-			setup.mockRestore();
-		}
-		await client.get("healthy");
-		expect(approvals).toBe(1);
-	});
+			await client.get("healthy");
+			expect(approvals).toBe(1);
+		},
+	);
 
-	it.each([
-		"throw",
-		"immediate",
-	] as const)("does not start actor authority work when its inner timer is %s", async (mode) => {
-		const f = await fixture();
-		let ingress = 0;
-		let approvals = 0;
-		const binding = createRivetAsyncKvActor({
-			actorName: "store",
-			semanticDigest: TEST_DIGEST,
-			verifyIngress: () => {
-				ingress++;
-				return true;
-			},
-			authorize: () => {
-				approvals++;
-				return false;
-			},
-		});
-		const makeRequest = () => {
+	it.each(["throw", "immediate"] as const)(
+		"does not start actor authority work when its inner timer is %s",
+		async (mode) => {
+			const f = await fixture();
+			let ingress = 0;
+			let approvals = 0;
+			const binding = createRivetAsyncKvActor({
+				actorName: "store",
+				semanticDigest: TEST_DIGEST,
+				verifyIngress: () => {
+					ingress++;
+					return true;
+				},
+				authorize: () => {
+					approvals++;
+					return false;
+				},
+			});
+			const makeRequest = () => {
+				const requestId = randomUUID();
+				return new Request("https://actor.test/set", {
+					method: "POST",
+					headers: {
+						"x-hobo-kv-request-id": requestId,
+						"x-hobo-kv-fingerprint": kvFingerprint(
+							TEST_DIGEST,
+							"set",
+							requestId,
+							"k",
+							"AQ==",
+						),
+						"x-hobo-kv-semantic-digest": TEST_DIGEST,
+					},
+					body: JSON.stringify({ requestId, key: "k", value: "AQ==" }),
+				});
+			};
+			const original = globalThis.setTimeout;
+			let timers = 0;
+			const setup = vi
+				.spyOn(globalThis, "setTimeout")
+				.mockImplementation((handler, timeout, ...args) => {
+					timers++;
+					if (timers === 2) {
+						if (mode === "throw") throw new Error("inner timer unavailable");
+						handler(...args);
+						return original(() => {}, 60_000);
+					}
+					return original(handler, timeout, ...args);
+				});
+			try {
+				for (let i = 0; i < 70; i++) {
+					const request = makeRequest();
+					timers = 0;
+					expect(
+						(
+							await binding.handle(
+								{ name: "store", key: ["tenant", "app"], db: f.database },
+								request,
+							)
+						).status,
+					).toBe(503);
+				}
+				await Promise.resolve();
+				await Promise.resolve();
+				expect(ingress).toBe(0);
+				expect(approvals).toBe(0);
+			} finally {
+				setup.mockRestore();
+			}
+			expect(
+				(
+					await binding.handle(
+						{ name: "store", key: ["tenant", "app"], db: f.database },
+						makeRequest(),
+					)
+				).status,
+			).toBe(403);
+			expect(ingress).toBe(1);
+			expect(approvals).toBe(1);
+			expect(await f.client.exists("k")).toEqual({
+				status: "ok",
+				value: false,
+			});
+		},
+	);
+
+	it.each(["throw", "immediate"] as const)(
+		"retires a client response without a pull when stream timer setup is %s",
+		async (mode) => {
+			let pulls = 0;
+			let cancellations = 0;
+			const body = new ReadableStream<Uint8Array>(
+				{
+					pull() {
+						pulls++;
+					},
+					cancel() {
+						cancellations++;
+					},
+				},
+				{ highWaterMark: 0 },
+			);
+			const client = createRivetAsyncKvClient({
+				actorId: "actor-1",
+				semanticDigest: TEST_DIGEST,
+				actorName: "store",
+				actorKey: ["tenant", "app"],
+				verifyTransport: () => true,
+				fetch: async () => new Response(body),
+			});
+			const original = globalThis.setTimeout;
+			let timers = 0;
+			const setup = vi
+				.spyOn(globalThis, "setTimeout")
+				.mockImplementation((handler, timeout, ...args) => {
+					timers++;
+					if (timers === 3) {
+						if (mode === "throw") throw new Error("stream timer unavailable");
+						handler(...args);
+						return original(() => {}, 60_000);
+					}
+					return original(handler, timeout, ...args);
+				});
+			try {
+				expect((await client.get("k")).status).toBe("unknown");
+				expect(timers).toBe(3);
+				expect(pulls).toBe(0);
+				expect(cancellations).toBe(1);
+			} finally {
+				setup.mockRestore();
+			}
+		},
+	);
+
+	it.each(["throw", "immediate"] as const)(
+		"retires an actor request before a database effect when stream timer setup is %s",
+		async (mode) => {
+			const f = await fixture();
+			let pulls = 0;
+			let cancellations = 0;
+			let transactions = 0;
+			const binding = createRivetAsyncKvActor({
+				actorName: "store",
+				semanticDigest: TEST_DIGEST,
+				verifyIngress: () => true,
+				authorize: () => true,
+			});
+			const database = {
+				...f.database,
+				transaction: () => {
+					transactions++;
+					throw new Error("must not execute");
+				},
+			};
 			const requestId = randomUUID();
-			return new Request("https://actor.test/set", {
+			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: Node accepts duplex for an explicitly streaming request.
+			const request = new Request("https://actor.test/set", {
 				method: "POST",
 				headers: {
 					"x-hobo-kv-request-id": requestId,
@@ -2073,245 +2210,109 @@ describe("Rivet actor-local async byte storage", () => {
 					),
 					"x-hobo-kv-semantic-digest": TEST_DIGEST,
 				},
-				body: JSON.stringify({ requestId, key: "k", value: "AQ==" }),
-			});
-		};
-		const original = globalThis.setTimeout;
-		let timers = 0;
-		const setup = vi
-			.spyOn(globalThis, "setTimeout")
-			.mockImplementation((handler, timeout, ...args) => {
-				timers++;
-				if (timers === 2) {
-					if (mode === "throw") throw new Error("inner timer unavailable");
-					handler(...args);
-					return original(() => {}, 60_000);
-				}
-				return original(handler, timeout, ...args);
-			});
-		try {
-			for (let i = 0; i < 70; i++) {
-				const request = makeRequest();
-				timers = 0;
+				body: new ReadableStream<Uint8Array>(
+					{
+						pull() {
+							pulls++;
+						},
+						cancel() {
+							cancellations++;
+						},
+					},
+					{ highWaterMark: 0 },
+				),
+				duplex: "half",
+			} as RequestInit);
+			const original = globalThis.setTimeout;
+			let timers = 0;
+			const setup = vi
+				.spyOn(globalThis, "setTimeout")
+				.mockImplementation((handler, timeout, ...args) => {
+					timers++;
+					if (timers === 4) {
+						if (mode === "throw") throw new Error("stream timer unavailable");
+						handler(...args);
+						return original(() => {}, 60_000);
+					}
+					return original(handler, timeout, ...args);
+				});
+			try {
 				expect(
 					(
 						await binding.handle(
-							{ name: "store", key: ["tenant", "app"], db: f.database },
+							{ name: "store", key: ["tenant", "app"], db: database },
 							request,
 						)
 					).status,
 				).toBe(503);
+				expect(timers).toBe(4);
+				expect(transactions).toBe(0);
+				expect(cancellations).toBe(1);
+
+				expect(pulls).toBeLessThanOrEqual(1);
+			} finally {
+				setup.mockRestore();
 			}
-			await Promise.resolve();
-			await Promise.resolve();
-			expect(ingress).toBe(0);
-			expect(approvals).toBe(0);
-		} finally {
-			setup.mockRestore();
-		}
-		expect(
-			(
-				await binding.handle(
-					{ name: "store", key: ["tenant", "app"], db: f.database },
-					makeRequest(),
-				)
-			).status,
-		).toBe(403);
-		expect(ingress).toBe(1);
-		expect(approvals).toBe(1);
-		expect(await f.client.exists("k")).toEqual({ status: "ok", value: false });
-	});
+		},
+	);
 
-	it.each([
-		"throw",
-		"immediate",
-	] as const)("retires a client response without a pull when stream timer setup is %s", async (mode) => {
-		let pulls = 0;
-		let cancellations = 0;
-		const body = new ReadableStream<Uint8Array>(
-			{
-				pull() {
-					pulls++;
-				},
-				cancel() {
-					cancellations++;
-				},
-			},
-			{ highWaterMark: 0 },
-		);
-		const client = createRivetAsyncKvClient({
-			actorId: "actor-1",
-			semanticDigest: TEST_DIGEST,
-			actorName: "store",
-			actorKey: ["tenant", "app"],
-			verifyTransport: () => true,
-			fetch: async () => new Response(body),
-		});
-		const original = globalThis.setTimeout;
-		let timers = 0;
-		const setup = vi
-			.spyOn(globalThis, "setTimeout")
-			.mockImplementation((handler, timeout, ...args) => {
-				timers++;
-				if (timers === 3) {
-					if (mode === "throw") throw new Error("stream timer unavailable");
-					handler(...args);
-					return original(() => {}, 60_000);
-				}
-				return original(handler, timeout, ...args);
+	it.each(["aborted", "addEventListener", "removeEventListener"] as const)(
+		"rejects a request signal with an own %s accessor without touching it",
+		async (field) => {
+			const f = await fixture();
+			let traps = 0;
+			const request = new Request("https://actor.test/get", {
+				method: "POST",
+				body: "{}",
 			});
-		try {
-			expect((await client.get("k")).status).toBe("unknown");
-			expect(timers).toBe(3);
-			expect(pulls).toBe(0);
-			expect(cancellations).toBe(1);
-		} finally {
-			setup.mockRestore();
-		}
-	});
-
-	it.each([
-		"throw",
-		"immediate",
-	] as const)("retires an actor request before a database effect when stream timer setup is %s", async (mode) => {
-		const f = await fixture();
-		let pulls = 0;
-		let cancellations = 0;
-		let transactions = 0;
-		const binding = createRivetAsyncKvActor({
-			actorName: "store",
-			semanticDigest: TEST_DIGEST,
-			verifyIngress: () => true,
-			authorize: () => true,
-		});
-		const database = {
-			...f.database,
-			transaction: () => {
-				transactions++;
-				throw new Error("must not execute");
-			},
-		};
-		const requestId = randomUUID();
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: Node accepts duplex for an explicitly streaming request.
-		const request = new Request("https://actor.test/set", {
-			method: "POST",
-			headers: {
-				"x-hobo-kv-request-id": requestId,
-				"x-hobo-kv-fingerprint": kvFingerprint(
-					TEST_DIGEST,
-					"set",
-					requestId,
-					"k",
-					"AQ==",
-				),
-				"x-hobo-kv-semantic-digest": TEST_DIGEST,
-			},
-			body: new ReadableStream<Uint8Array>(
-				{
-					pull() {
-						pulls++;
-					},
-					cancel() {
-						cancellations++;
-					},
+			Object.defineProperty(request.signal, field, {
+				configurable: true,
+				get() {
+					traps++;
+					throw new Error("signal accessor");
 				},
-				{ highWaterMark: 0 },
-			),
-			duplex: "half",
-		} as RequestInit);
-		const original = globalThis.setTimeout;
-		let timers = 0;
-		const setup = vi
-			.spyOn(globalThis, "setTimeout")
-			.mockImplementation((handler, timeout, ...args) => {
-				timers++;
-				if (timers === 4) {
-					if (mode === "throw") throw new Error("stream timer unavailable");
-					handler(...args);
-					return original(() => {}, 60_000);
-				}
-				return original(handler, timeout, ...args);
 			});
-		try {
 			expect(
 				(
-					await binding.handle(
-						{ name: "store", key: ["tenant", "app"], db: database },
+					await f.binding.handle(
+						{ name: "store", key: ["tenant", "app"], db: f.database },
 						request,
 					)
 				).status,
 			).toBe(503);
-			expect(timers).toBe(4);
-			expect(transactions).toBe(0);
-			expect(cancellations).toBe(1);
+			expect(request.bodyUsed).toBe(false);
+			expect(traps).toBe(0);
+		},
+	);
 
-			expect(pulls).toBeLessThanOrEqual(1);
-		} finally {
-			setup.mockRestore();
-		}
-	});
-
-	it.each([
-		"aborted",
-		"addEventListener",
-		"removeEventListener",
-	] as const)("rejects a request signal with an own %s accessor without touching it", async (field) => {
-		const f = await fixture();
-		let traps = 0;
-		const request = new Request("https://actor.test/get", {
-			method: "POST",
-			body: "{}",
-		});
-		Object.defineProperty(request.signal, field, {
-			configurable: true,
-			get() {
-				traps++;
-				throw new Error("signal accessor");
-			},
-		});
-		expect(
-			(
-				await f.binding.handle(
-					{ name: "store", key: ["tenant", "app"], db: f.database },
-					request,
-				)
-			).status,
-		).toBe(503);
-		expect(request.bodyUsed).toBe(false);
-		expect(traps).toBe(0);
-	});
-
-	it.each([
-		"method",
-		"url",
-		"headers",
-		"body",
-		"signal",
-	] as const)("rejects a request with an own %s accessor without touching it", async (field) => {
-		const f = await fixture();
-		let traps = 0;
-		const request = new Request("https://actor.test/get", {
-			method: "POST",
-			body: "{}",
-		});
-		Object.defineProperty(request, field, {
-			configurable: true,
-			get() {
-				traps++;
-				throw new Error("request accessor");
-			},
-		});
-		expect(
-			(
-				await f.binding.handle(
-					{ name: "store", key: ["tenant", "app"], db: f.database },
-					request,
-				)
-			).status,
-		).toBe(503);
-		expect(request.bodyUsed).toBe(false);
-		expect(traps).toBe(0);
-	});
+	it.each(["method", "url", "headers", "body", "signal"] as const)(
+		"rejects a request with an own %s accessor without touching it",
+		async (field) => {
+			const f = await fixture();
+			let traps = 0;
+			const request = new Request("https://actor.test/get", {
+				method: "POST",
+				body: "{}",
+			});
+			Object.defineProperty(request, field, {
+				configurable: true,
+				get() {
+					traps++;
+					throw new Error("request accessor");
+				},
+			});
+			expect(
+				(
+					await f.binding.handle(
+						{ name: "store", key: ["tenant", "app"], db: f.database },
+						request,
+					)
+				).status,
+			).toBe(503);
+			expect(request.bodyUsed).toBe(false);
+			expect(traps).toBe(0);
+		},
+	);
 
 	it("relays real aborts through a private actor signal after owner mutation", async () => {
 		const f = await fixture();
@@ -2441,93 +2442,93 @@ describe("Rivet actor-local async byte storage", () => {
 		}
 	});
 
-	it.each([
-		"throw",
-		"no-op",
-	] as const)("latches a %s abort failure and quarantines every affected actor slot", async (failure) => {
-		const f = await fixture();
-		let entered = () => {};
-		let approve = (_value: boolean) => {};
-		let transactions = 0;
-		const database = {
-			...f.database,
-			transaction: () => {
-				transactions++;
-				throw new Error("must not start");
-			},
-		};
-		const abort = vi
-			.spyOn(AbortController.prototype, "abort")
-			.mockImplementation(() => {
-				if (failure === "throw") throw new Error("abort unavailable");
-			});
-		vi.resetModules();
-		try {
-			const { createRivetAsyncKvActor: createActor } = await import(
-				"../src/rivet-kv-runtime.js"
-			);
-			const binding = createActor({
-				actorName: "store",
-				semanticDigest: TEST_DIGEST,
-				verifyIngress: () => {
-					entered();
-					return new Promise<boolean>((resolve) => {
-						approve = resolve;
-					});
+	it.each(["throw", "no-op"] as const)(
+		"latches a %s abort failure and quarantines every affected actor slot",
+		async (failure) => {
+			const f = await fixture();
+			let entered = () => {};
+			let approve = (_value: boolean) => {};
+			let transactions = 0;
+			const database = {
+				...f.database,
+				transaction: () => {
+					transactions++;
+					throw new Error("must not start");
 				},
-				authorize: () => true,
-			});
-			for (let index = 0; index < 128; index++) {
-				const started = new Promise<void>((resolve) => {
-					entered = resolve;
+			};
+			const abort = vi
+				.spyOn(AbortController.prototype, "abort")
+				.mockImplementation(() => {
+					if (failure === "throw") throw new Error("abort unavailable");
 				});
-				const requestId = randomUUID();
-				const request = new Request("https://actor.test/set", {
-					method: "POST",
-					headers: {
-						"x-hobo-kv-request-id": requestId,
-						"x-hobo-kv-fingerprint": kvFingerprint(
-							TEST_DIGEST,
-							"set",
-							requestId,
-							"k",
-							"AQ==",
-						),
-						"x-hobo-kv-semantic-digest": TEST_DIGEST,
-					},
-					body: JSON.stringify({ requestId, key: "k", value: "AQ==" }),
-				});
-				const result = binding.handle(
-					{ name: "store", key: ["tenant", "app"], db: database },
-					request,
-				);
-				await started;
-				request.signal.dispatchEvent(new Event("abort"));
-				approve(true);
-				expect((await result).status).toBe(503);
-			}
-			let traps = 0;
-			const overflow = new Proxy(new Request("https://actor.test"), {
-				get() {
-					traps++;
-					throw new Error("must not inspect");
-				},
-			});
-			expect(
-				(
-					await binding.handle(
-						{ name: "store", key: ["tenant", "app"], db: database },
-						overflow,
-					)
-				).status,
-			).toBe(503);
-			expect(transactions).toBe(0);
-			expect(traps).toBe(0);
-		} finally {
-			abort.mockRestore();
 			vi.resetModules();
-		}
-	});
+			try {
+				const { createRivetAsyncKvActor: createActor } = await import(
+					"../src/rivet-kv-runtime.js"
+				);
+				const binding = createActor({
+					actorName: "store",
+					semanticDigest: TEST_DIGEST,
+					verifyIngress: () => {
+						entered();
+						return new Promise<boolean>((resolve) => {
+							approve = resolve;
+						});
+					},
+					authorize: () => true,
+				});
+				for (let index = 0; index < 128; index++) {
+					const started = new Promise<void>((resolve) => {
+						entered = resolve;
+					});
+					const requestId = randomUUID();
+					const request = new Request("https://actor.test/set", {
+						method: "POST",
+						headers: {
+							"x-hobo-kv-request-id": requestId,
+							"x-hobo-kv-fingerprint": kvFingerprint(
+								TEST_DIGEST,
+								"set",
+								requestId,
+								"k",
+								"AQ==",
+							),
+							"x-hobo-kv-semantic-digest": TEST_DIGEST,
+						},
+						body: JSON.stringify({ requestId, key: "k", value: "AQ==" }),
+					});
+					const result = binding.handle(
+						{ name: "store", key: ["tenant", "app"], db: database },
+						request,
+					);
+					await started;
+					request.signal.dispatchEvent(new Event("abort"));
+					approve(true);
+					expect((await result).status).toBe(503);
+				}
+				let traps = 0;
+				const overflow = new Proxy(new Request("https://actor.test"), {
+					get() {
+						traps++;
+						throw new Error("must not inspect");
+					},
+				});
+				expect(
+					(
+						await binding.handle(
+							{ name: "store", key: ["tenant", "app"], db: database },
+							overflow,
+						)
+					).status,
+				).toBe(503);
+				expect(transactions).toBe(0);
+				expect(traps).toBe(0);
+			} finally {
+				abort.mockRestore();
+				vi.resetModules();
+			}
+		},
+	);
 
 	it("does not start a transaction when signal prototype methods conceal an abort", async () => {
 		const f = await fixture();
@@ -2687,81 +2688,84 @@ describe("Rivet actor-local async byte storage", () => {
 		expect(traps).toBe(0);
 	});
 
-	it.each([
-		"pending",
-		"rejected",
-	] as const)("returns promptly and retains capacity when timer setup fails and cancellation is %s", async (mode) => {
-		const f = await fixture();
-		let cancellations = 0;
-		let ingress = 0;
-		let allCanceled = () => {};
-		const canceled = new Promise<void>((resolve) => {
-			allCanceled = resolve;
-		});
-		const binding = createRivetAsyncKvActor({
-			actorName: "store",
-			semanticDigest: TEST_DIGEST,
-			verifyIngress: () => {
-				ingress++;
-				return true;
-			},
-			authorize: () => true,
-		});
-		const setup = vi.spyOn(globalThis, "setTimeout").mockImplementation(() => {
-			throw new Error("timer unavailable");
-		});
-		try {
-			for (let i = 0; i < 128; i++) {
-				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: Node accepts duplex for an explicitly streaming request.
-				const request = new Request("https://actor.test/set", {
-					method: "POST",
-					duplex: "half",
-					body: new ReadableStream<Uint8Array>(
-						{
-							cancel() {
-								if (++cancellations === 128) allCanceled();
-								if (mode === "rejected") throw new Error("cancellation failed");
-								return new Promise<void>(() => {});
-							},
-						},
-						{ highWaterMark: 0 },
-					),
-				} as RequestInit);
-				expect(
-					(
-						await binding.handle(
-							{ name: "store", key: ["tenant", "app"], db: f.database },
-							request,
-						)
-					).status,
-				).toBe(503);
-			}
-			await canceled;
-		} finally {
-			setup.mockRestore();
-		}
-		let traps = 0;
-		const overflow = new Proxy(
-			new Request("https://actor.test/get", { method: "POST" }),
-			{
-				get() {
-					traps++;
-					throw new Error("must not inspect overflow");
+	it.each(["pending", "rejected"] as const)(
+		"returns promptly and retains capacity when timer setup fails and cancellation is %s",
+		async (mode) => {
+			const f = await fixture();
+			let cancellations = 0;
+			let ingress = 0;
+			let allCanceled = () => {};
+			const canceled = new Promise<void>((resolve) => {
+				allCanceled = resolve;
+			});
+			const binding = createRivetAsyncKvActor({
+				actorName: "store",
+				semanticDigest: TEST_DIGEST,
+				verifyIngress: () => {
+					ingress++;
+					return true;
 				},
-			},
-		);
-		expect(
-			(
-				await binding.handle(
-					{ name: "store", key: ["tenant", "app"], db: f.database },
-					overflow,
-				)
-			).status,
-		).toBe(503);
-		expect(traps).toBe(0);
-		expect(cancellations).toBe(128);
-		expect(ingress).toBe(0);
-	});
+				authorize: () => true,
+			});
+			const setup = vi
+				.spyOn(globalThis, "setTimeout")
+				.mockImplementation(() => {
+					throw new Error("timer unavailable");
+				});
+			try {
+				for (let i = 0; i < 128; i++) {
+					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: Node accepts duplex for an explicitly streaming request.
+					const request = new Request("https://actor.test/set", {
+						method: "POST",
+						duplex: "half",
+						body: new ReadableStream<Uint8Array>(
+							{
+								cancel() {
+									if (++cancellations === 128) allCanceled();
+									if (mode === "rejected")
+										throw new Error("cancellation failed");
+									return new Promise<void>(() => {});
+								},
+							},
+							{ highWaterMark: 0 },
+						),
+					} as RequestInit);
+					expect(
+						(
+							await binding.handle(
+								{ name: "store", key: ["tenant", "app"], db: f.database },
+								request,
+							)
+						).status,
+					).toBe(503);
+				}
+				await canceled;
+			} finally {
+				setup.mockRestore();
+			}
+			let traps = 0;
+			const overflow = new Proxy(
+				new Request("https://actor.test/get", { method: "POST" }),
+				{
+					get() {
+						traps++;
+						throw new Error("must not inspect overflow");
+					},
+				},
+			);
+			expect(
+				(
+					await binding.handle(
+						{ name: "store", key: ["tenant", "app"], db: f.database },
+						overflow,
+					)
+				).status,
+			).toBe(503);
+			expect(traps).toBe(0);
+			expect(cancellations).toBe(128);
+			expect(ingress).toBe(0);
+		},
+	);
 
 	it("rejects uninspectable actor contexts and database capabilities before request transfer", async () => {
 		const f = await fixture();
@@ -2826,63 +2830,66 @@ describe("Rivet actor-local async byte storage", () => {
 		expect(traps).toBe(0);
 	});
 
-	it.each([
-		"proxy",
-		"accessor",
-	] as const)("does not invoke an uninspectable transaction execute %s", async (kind) => {
-		const f = await fixture();
-		let traps = 0;
-		const fail = () => {
-			traps++;
-			throw new Error("untrusted execute");
-		};
-		const transaction = async (
-			callback: (tx: RawAccess) => Promise<object>,
-		) => {
-			const tx =
-				kind === "proxy"
-					? new Proxy(
-							{},
-							{
-								get: fail,
-								getOwnPropertyDescriptor: fail,
-							},
-						)
-					: Object.defineProperty({}, "execute", { get: fail });
-			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the deliberately invalid transaction exercises refusal before use.
-			return callback(tx as RawAccess);
-		};
-		const binding = createRivetAsyncKvActor({
-			actorName: "store",
-			semanticDigest: TEST_DIGEST,
-			verifyIngress: () => true,
-			authorize: () => true,
-		});
-		const requestId = randomUUID();
-		const request = new Request("https://actor.test/get", {
-			method: "POST",
-			headers: {
-				"x-hobo-kv-request-id": requestId,
-				"x-hobo-kv-fingerprint": kvFingerprint(
-					TEST_DIGEST,
-					"get",
-					requestId,
-					"k",
-				),
-				"x-hobo-kv-semantic-digest": TEST_DIGEST,
-			},
-			body: JSON.stringify({ requestId, key: "k" }),
-		});
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the intentionally malformed transaction exercises the adapter boundary.
-		const database = { transaction } as RawAccess;
-		const result = await binding.handle(
-			{ name: "store", key: ["tenant", "app"], db: database },
-			request,
-		);
-		expect(result.status).toBe(503);
-		expect(traps).toBe(0);
-		expect(await f.client.exists("k")).toEqual({ status: "ok", value: false });
-	});
+	it.each(["proxy", "accessor"] as const)(
+		"does not invoke an uninspectable transaction execute %s",
+		async (kind) => {
+			const f = await fixture();
+			let traps = 0;
+			const fail = () => {
+				traps++;
+				throw new Error("untrusted execute");
+			};
+			const transaction = async (
+				callback: (tx: RawAccess) => Promise<object>,
+			) => {
+				const tx =
+					kind === "proxy"
+						? new Proxy(
+								{},
+								{
+									get: fail,
+									getOwnPropertyDescriptor: fail,
+								},
+							)
+						: Object.defineProperty({}, "execute", { get: fail });
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the deliberately invalid transaction exercises refusal before use.
+				return callback(tx as RawAccess);
+			};
+			const binding = createRivetAsyncKvActor({
+				actorName: "store",
+				semanticDigest: TEST_DIGEST,
+				verifyIngress: () => true,
+				authorize: () => true,
+			});
+			const requestId = randomUUID();
+			const request = new Request("https://actor.test/get", {
+				method: "POST",
+				headers: {
+					"x-hobo-kv-request-id": requestId,
+					"x-hobo-kv-fingerprint": kvFingerprint(
+						TEST_DIGEST,
+						"get",
+						requestId,
+						"k",
+					),
+					"x-hobo-kv-semantic-digest": TEST_DIGEST,
+				},
+				body: JSON.stringify({ requestId, key: "k" }),
+			});
+			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the intentionally malformed transaction exercises the adapter boundary.
+			const database = { transaction } as RawAccess;
+			const result = await binding.handle(
+				{ name: "store", key: ["tenant", "app"], db: database },
+				request,
+			);
+			expect(result.status).toBe(503);
+			expect(traps).toBe(0);
+			expect(await f.client.exists("k")).toEqual({
+				status: "ok",
+				value: false,
+			});
+		},
+	);
 
 	it("uses a separate authenticated native context wrapper", async () => {
 		const f = await fixture();
@@ -2939,73 +2946,73 @@ describe("Rivet actor-local async byte storage", () => {
 		{ controller: 1, failure: "no-op" },
 		{ controller: 2, failure: "throw" },
 		{ controller: 2, failure: "no-op" },
-	] as const)("keeps an unjournaled timeout uncertain and quarantines capacity when controller $controller has a $failure", async ({
-		controller,
-		failure,
-	}) => {
-		vi.useFakeTimers();
-		let verifierEntries = 0;
-		let dispatched = 0;
-		let approve = (_result: boolean) => {};
-		let abortCalls = 0;
-		const nativeAbort = AbortController.prototype.abort;
-		const abort = vi
-			.spyOn(AbortController.prototype, "abort")
-			.mockImplementation(function (this: AbortController) {
-				abortCalls++;
-				if ((abortCalls - 1) % 2 === controller - 1) {
-					if (failure === "throw") throw new Error("abort unavailable");
-					return;
-				}
-				nativeAbort.call(this);
-			});
-		vi.resetModules();
-		try {
-			const { createRivetAsyncKvClient: createClient } = await import(
-				"../src/rivet-kv.js"
-			);
-			const client = createClient({
-				actorId: "actor-1",
-				semanticDigest: TEST_DIGEST,
-				actorName: "store",
-				actorKey: ["tenant", "app"],
-				verifyTransport: () => {
-					verifierEntries++;
-					return new Promise<boolean>((resolve) => {
-						approve = resolve;
-					});
-				},
-				fetch: async () => {
-					dispatched++;
-					return new Response();
-				},
-			});
-			for (let index = 0; index < 128; index++) {
-				const pending = client.set("k", Uint8Array.of(1));
-				await vi.advanceTimersByTimeAsync(10_001);
-				expect(await pending).toMatchObject({
-					status: "unknown",
-					code: "outcome-unknown",
-					operation: {
-						requestId: expect.any(String),
-						fingerprint: expect.any(String),
+	] as const)(
+		"keeps an unjournaled timeout uncertain and quarantines capacity when controller $controller has a $failure",
+		async ({ controller, failure }) => {
+			vi.useFakeTimers();
+			let verifierEntries = 0;
+			let dispatched = 0;
+			let approve = (_result: boolean) => {};
+			let abortCalls = 0;
+			const nativeAbort = AbortController.prototype.abort;
+			const abort = vi
+				.spyOn(AbortController.prototype, "abort")
+				.mockImplementation(function (this: AbortController) {
+					abortCalls++;
+					if ((abortCalls - 1) % 2 === controller - 1) {
+						if (failure === "throw") throw new Error("abort unavailable");
+						return;
+					}
+					nativeAbort.call(this);
+				});
+			vi.resetModules();
+			try {
+				const { createRivetAsyncKvClient: createClient } = await import(
+					"../src/rivet-kv.js"
+				);
+				const client = createClient({
+					actorId: "actor-1",
+					semanticDigest: TEST_DIGEST,
+					actorName: "store",
+					actorKey: ["tenant", "app"],
+					verifyTransport: () => {
+						verifierEntries++;
+						return new Promise<boolean>((resolve) => {
+							approve = resolve;
+						});
+					},
+					fetch: async () => {
+						dispatched++;
+						return new Response();
 					},
 				});
-				approve(true);
-				await vi.advanceTimersByTimeAsync(0);
+				for (let index = 0; index < 128; index++) {
+					const pending = client.set("k", Uint8Array.of(1));
+					await vi.advanceTimersByTimeAsync(10_001);
+					expect(await pending).toMatchObject({
+						status: "unknown",
+						code: "outcome-unknown",
+						operation: {
+							requestId: expect.any(String),
+							fingerprint: expect.any(String),
+						},
+					});
+					approve(true);
+					await vi.advanceTimersByTimeAsync(0);
+				}
+				expect(await client.set("k", Uint8Array.of(1))).toEqual({
+					status: "denied",
+					code: "unavailable",
+				});
+				expect(verifierEntries).toBe(128);
+				expect(abortCalls).toBe(256);
+				expect(dispatched).toBe(0);
+			} finally {
+				abort.mockRestore();
+				vi.resetModules();
 			}
-			expect(await client.set("k", Uint8Array.of(1))).toEqual({
-				status: "denied",
-				code: "unavailable",
-			});
-			expect(verifierEntries).toBe(128);
-			expect(abortCalls).toBe(256);
-			expect(dispatched).toBe(0);
-		} finally {
-			abort.mockRestore();
-			vi.resetModules();
-		}
-	});
+		},
+	);
 
 	it("quarantines a timed-out dispatch when the transport abort is a no-op", async () => {
 		vi.useFakeTimers();
@@ -3313,71 +3320,75 @@ describe("Rivet actor-local async byte storage", () => {
 		expect(canceled).toBe(1);
 	});
 
-	it.each([
-		"throw",
-		"immediate",
-	] as const)("does not acquire a stream reader when timer setup is %s", async (mode) => {
-		const descriptor = Object.getOwnPropertyDescriptor(
-			ReadableStream.prototype,
-			"getReader",
-		);
-		if (descriptor === undefined) throw new Error("missing native getReader");
-		const native = descriptor.value;
-		let acquisitions = 0;
-		Object.defineProperty(ReadableStream.prototype, "getReader", {
-			...descriptor,
-			value(this: ReadableStream, ...args: unknown[]) {
-				acquisitions++;
-				// oxlint-disable-next-line anti-slop/no-reflect-apply -- The test instruments the captured intrinsic with its original receiver.
-				return Reflect.apply(native, this, args);
-			},
-		});
-		vi.resetModules();
-		const original = globalThis.setTimeout;
-		let armed = false;
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the injected scheduler forwards all arguments until this test arms its fault.
-		const injected = ((
-			handler: (...args: unknown[]) => void,
-			timeout?: number,
-			...args: unknown[]
-		) => {
-			if (!armed) return original(handler, timeout, ...args);
-			if (mode === "throw") throw new Error("timer unavailable");
-			handler(...args);
-			return original(() => {}, 60_000);
-		}) as typeof setTimeout;
-		try {
-			globalThis.setTimeout = injected;
-			const boundary = await import("../src/rivet-kv-boundary.js");
-			globalThis.setTimeout = original;
-			let pulls = 0;
-			let cancellations = 0;
-			const body = new ReadableStream<Uint8Array>(
-				{
-					pull() {
-						pulls++;
-					},
-					cancel() {
-						cancellations++;
-					},
-				},
-				{ highWaterMark: 0 },
+	it.each(["throw", "immediate"] as const)(
+		"does not acquire a stream reader when timer setup is %s",
+		async (mode) => {
+			const descriptor = Object.getOwnPropertyDescriptor(
+				ReadableStream.prototype,
+				"getReader",
 			);
-			const controller = new AbortController();
-			const deadline = boundary.rivetKvDeadline(controller.signal);
-			armed = true;
-			await expect(
-				boundary.readRivetKvStream(body, 8, controller.signal, deadline),
-			).rejects.toThrow();
-			expect(acquisitions).toBe(0);
-			expect(pulls).toBe(0);
-			expect(cancellations).toBe(1);
-		} finally {
-			globalThis.setTimeout = original;
-			Object.defineProperty(ReadableStream.prototype, "getReader", descriptor);
+			if (descriptor === undefined) throw new Error("missing native getReader");
+			const native = descriptor.value;
+			let acquisitions = 0;
+			Object.defineProperty(ReadableStream.prototype, "getReader", {
+				...descriptor,
+				value(this: ReadableStream, ...args: unknown[]) {
+					acquisitions++;
+					// oxlint-disable-next-line anti-slop/no-reflect-apply -- The test instruments the captured intrinsic with its original receiver.
+					return Reflect.apply(native, this, args);
+				},
+			});
 			vi.resetModules();
-		}
-	});
+			const original = globalThis.setTimeout;
+			let armed = false;
+			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the injected scheduler forwards all arguments until this test arms its fault.
+			const injected = ((
+				handler: (...args: unknown[]) => void,
+				timeout?: number,
+				...args: unknown[]
+			) => {
+				if (!armed) return original(handler, timeout, ...args);
+				if (mode === "throw") throw new Error("timer unavailable");
+				handler(...args);
+				return original(() => {}, 60_000);
+			}) as typeof setTimeout;
+			try {
+				globalThis.setTimeout = injected;
+				const boundary = await import("../src/rivet-kv-boundary.js");
+				globalThis.setTimeout = original;
+				let pulls = 0;
+				let cancellations = 0;
+				const body = new ReadableStream<Uint8Array>(
+					{
+						pull() {
+							pulls++;
+						},
+						cancel() {
+							cancellations++;
+						},
+					},
+					{ highWaterMark: 0 },
+				);
+				const controller = new AbortController();
+				const deadline = boundary.rivetKvDeadline(controller.signal);
+				armed = true;
+				await expect(
+					boundary.readRivetKvStream(body, 8, controller.signal, deadline),
+				).rejects.toThrow();
+				expect(acquisitions).toBe(0);
+				expect(pulls).toBe(0);
+				expect(cancellations).toBe(1);
+			} finally {
+				globalThis.setTimeout = original;
+				Object.defineProperty(
+					ReadableStream.prototype,
+					"getReader",
+					descriptor,
+				);
+				vi.resetModules();
+			}
+		},
+	);
 
 	it("quarantines uninspectable bodies before reader acquisition without running traps", async () => {
 		let traps = 0;
@@ -3606,58 +3617,59 @@ describe("Rivet actor-local async byte storage", () => {
 		expect(f.calls()).toBe(before);
 	});
 
-	it.each([
-		"body",
-		"status",
-		"unchanged",
-	] as const)("revalidates the authenticated response %s before disclosure", async (kind) => {
-		const f = await fixture();
-		expect((await f.client.set("secret", Uint8Array.of(1))).status).toBe("ok");
-		let expected:
-			| { status: number; byteLength: number; sha256: string }
-			| undefined;
-		const phases: string[] = [];
-		const transportFetch = async (path: string, init: RequestInit) => {
-			const real = await f.fetch(path, init);
-			const bytes = new Uint8Array(await real.arrayBuffer());
-			expected = {
-				status: real.status,
-				byteLength: bytes.byteLength,
-				sha256: `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
+	it.each(["body", "status", "unchanged"] as const)(
+		"revalidates the authenticated response %s before disclosure",
+		async (kind) => {
+			const f = await fixture();
+			expect((await f.client.set("secret", Uint8Array.of(1))).status).toBe(
+				"ok",
+			);
+			let expected:
+				| { status: number; byteLength: number; sha256: string }
+				| undefined;
+			const phases: string[] = [];
+			const transportFetch = async (path: string, init: RequestInit) => {
+				const real = await f.fetch(path, init);
+				const bytes = new Uint8Array(await real.arrayBuffer());
+				expected = {
+					status: real.status,
+					byteLength: bytes.byteLength,
+					sha256: `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
+				};
+				if (kind === "status") return new Response(bytes, { status: 201 });
+				if (kind === "unchanged")
+					return new Response(bytes, { status: real.status });
+				const tampered = JSON.parse(new TextDecoder().decode(bytes));
+				tampered.value = "Ag==";
+				return Response.json(tampered, { status: real.status });
 			};
-			if (kind === "status") return new Response(bytes, { status: 201 });
-			if (kind === "unchanged")
-				return new Response(bytes, { status: real.status });
-			const tampered = JSON.parse(new TextDecoder().decode(bytes));
-			tampered.value = "Ag==";
-			return Response.json(tampered, { status: real.status });
-		};
-		const client = createRivetAsyncKvClient({
-			actorId: "actor-1",
-			semanticDigest: TEST_DIGEST,
-			actorName: "store",
-			actorKey: ["tenant", "app"],
-			fetch: transportFetch,
-			verifyTransport: (claim) => {
-				phases.push(claim.phase);
-				if (claim.fetch !== transportFetch) return false;
-				if (claim.phase === "dispatch") return true;
-				expect(Object.isFrozen(claim.response)).toBe(true);
-				return (
-					expected !== undefined &&
-					claim.response.status === expected.status &&
-					claim.response.byteLength === expected.byteLength &&
-					claim.response.sha256 === expected.sha256
-				);
-			},
-		});
-		expect(await client.get("secret")).toMatchObject(
-			kind === "unchanged"
-				? { status: "ok", value: Uint8Array.of(1) }
-				: { status: "unknown", code: "outcome-unknown" },
-		);
-		expect(phases).toEqual(["dispatch", "receipt"]);
-	});
+			const client = createRivetAsyncKvClient({
+				actorId: "actor-1",
+				semanticDigest: TEST_DIGEST,
+				actorName: "store",
+				actorKey: ["tenant", "app"],
+				fetch: transportFetch,
+				verifyTransport: (claim) => {
+					phases.push(claim.phase);
+					if (claim.fetch !== transportFetch) return false;
+					if (claim.phase === "dispatch") return true;
+					expect(Object.isFrozen(claim.response)).toBe(true);
+					return (
+						expected !== undefined &&
+						claim.response.status === expected.status &&
+						claim.response.byteLength === expected.byteLength &&
+						claim.response.sha256 === expected.sha256
+					);
+				},
+			});
+			expect(await client.get("secret")).toMatchObject(
+				kind === "unchanged"
+					? { status: "ok", value: Uint8Array.of(1) }
+					: { status: "unknown", code: "outcome-unknown" },
+			);
+			expect(phases).toEqual(["dispatch", "receipt"]);
+		},
+	);
 
 	it("binds the semantic digest into the request, authority claim and receipt", async () => {
 		const f = await fixture();
@@ -3789,85 +3801,85 @@ describe("Rivet actor-local async byte storage", () => {
 		expect(calls).toBe(128);
 	});
 
-	it.each([
-		"pending",
-		"rejected",
-	] as const)("retains capacity when late body cancellation is %s", async (mode) => {
-		vi.useFakeTimers();
-		let calls = 0;
-		let cancels = 0;
-		let releaseFetch: (response: Response) => void = () => {};
-		let releaseCancel = () => {};
-		const cancellation = new Promise<void>((resolve) => {
-			releaseCancel = resolve;
-		});
-		const late = new Promise<Response>((resolve) => {
-			releaseFetch = resolve;
-		});
-		const client = createRivetAsyncKvClient({
-			actorId: "actor-1",
-			semanticDigest: TEST_DIGEST,
-			actorName: "store",
-			actorKey: ["tenant", "app"],
-			verifyTransport: () => true,
-			fetch: () => {
-				calls++;
-				return calls === 1 ? late : new Promise<Response>(() => {});
-			},
-		});
-		const first = client.set("first", Uint8Array.of(1));
-		await vi.advanceTimersByTimeAsync(0);
-		await vi.advanceTimersByTimeAsync(10_001);
-		expect((await first).status).toBe("unknown");
-		releaseFetch(
-			new Response(
-				new ReadableStream({
-					cancel: () => {
-						cancels++;
-						if (mode === "rejected") throw new Error("cancellation failed");
-						return cancellation;
-					},
-				}),
-			),
-		);
-		await vi.advanceTimersByTimeAsync(0);
-		expect(cancels).toBe(1);
-		const pending = Array.from({ length: 64 }, (_, index) =>
-			client.get(`pending-${index}`),
-		);
-		await vi.advanceTimersByTimeAsync(0);
-		pending.push(
-			...Array.from({ length: 63 }, (_, index) =>
-				client.get(`pending-${index + 64}`),
-			),
-		);
-		await vi.advanceTimersByTimeAsync(0);
-		expect(calls).toBe(128);
-		expect(await client.get("overflow")).toEqual({
-			status: "denied",
-			code: "unavailable",
-		});
-		expect(calls).toBe(128);
-		releaseCancel();
-		await vi.advanceTimersByTimeAsync(0);
-		if (mode === "pending") {
-			pending.push(client.get("after-cancel"));
+	it.each(["pending", "rejected"] as const)(
+		"retains capacity when late body cancellation is %s",
+		async (mode) => {
+			vi.useFakeTimers();
+			let calls = 0;
+			let cancels = 0;
+			let releaseFetch: (response: Response) => void = () => {};
+			let releaseCancel = () => {};
+			const cancellation = new Promise<void>((resolve) => {
+				releaseCancel = resolve;
+			});
+			const late = new Promise<Response>((resolve) => {
+				releaseFetch = resolve;
+			});
+			const client = createRivetAsyncKvClient({
+				actorId: "actor-1",
+				semanticDigest: TEST_DIGEST,
+				actorName: "store",
+				actorKey: ["tenant", "app"],
+				verifyTransport: () => true,
+				fetch: () => {
+					calls++;
+					return calls === 1 ? late : new Promise<Response>(() => {});
+				},
+			});
+			const first = client.set("first", Uint8Array.of(1));
 			await vi.advanceTimersByTimeAsync(0);
-			expect(calls).toBe(129);
-		} else {
-			expect(await client.get("after-rejection")).toEqual({
+			await vi.advanceTimersByTimeAsync(10_001);
+			expect((await first).status).toBe("unknown");
+			releaseFetch(
+				new Response(
+					new ReadableStream({
+						cancel: () => {
+							cancels++;
+							if (mode === "rejected") throw new Error("cancellation failed");
+							return cancellation;
+						},
+					}),
+				),
+			);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(cancels).toBe(1);
+			const pending = Array.from({ length: 64 }, (_, index) =>
+				client.get(`pending-${index}`),
+			);
+			await vi.advanceTimersByTimeAsync(0);
+			pending.push(
+				...Array.from({ length: 63 }, (_, index) =>
+					client.get(`pending-${index + 64}`),
+				),
+			);
+			await vi.advanceTimersByTimeAsync(0);
+			expect(calls).toBe(128);
+			expect(await client.get("overflow")).toEqual({
 				status: "denied",
 				code: "unavailable",
 			});
 			expect(calls).toBe(128);
-		}
-		await vi.advanceTimersByTimeAsync(10_001);
-		expect(
-			(await Promise.all(pending)).every(
-				(result) => result.status === "unknown",
-			),
-		).toBe(true);
-	});
+			releaseCancel();
+			await vi.advanceTimersByTimeAsync(0);
+			if (mode === "pending") {
+				pending.push(client.get("after-cancel"));
+				await vi.advanceTimersByTimeAsync(0);
+				expect(calls).toBe(129);
+			} else {
+				expect(await client.get("after-rejection")).toEqual({
+					status: "denied",
+					code: "unavailable",
+				});
+				expect(calls).toBe(128);
+			}
+			await vi.advanceTimersByTimeAsync(10_001);
+			expect(
+				(await Promise.all(pending)).every(
+					(result) => result.status === "unknown",
+				),
+			).toBe(true);
+		},
+	);
 
 	it("quarantines a genuine response whose prototype breaks native inspection", async () => {
 		let traps = 0;
@@ -3925,59 +3937,58 @@ describe("Rivet actor-local async byte storage", () => {
 		expect(cancellations).toBe(0);
 	});
 
-	it.each([
-		"accessor",
-		"callable",
-		"non-extensible",
-	] as const)("quarantines a %s Response without invoking its then property", async (kind) => {
-		let traps = 0;
-		let dispatches = 0;
-		const replies = Array.from({ length: 128 }, () => {
-			const response = new Response("unverified");
+	it.each(["accessor", "callable", "non-extensible"] as const)(
+		"quarantines a %s Response without invoking its then property",
+		async (kind) => {
+			let traps = 0;
+			let dispatches = 0;
+			const replies = Array.from({ length: 128 }, () => {
+				const response = new Response("unverified");
 
-			const pending = Promise.resolve(response);
-			if (kind === "accessor") {
-				// oxlint-disable-next-line unicorn/no-thenable -- SAFETY: this getter must never run.
-				Object.defineProperty(response, "then", {
-					configurable: true,
-					get() {
-						traps++;
-						throw new Error("then getter");
-					},
-				});
-			} else if (kind === "callable") {
-				// oxlint-disable-next-line unicorn/no-thenable -- SAFETY: this method must never run.
-				Object.defineProperty(response, "then", {
-					configurable: true,
-					value() {
-						traps++;
-						throw new Error("then callback");
-					},
-				});
-			} else Object.preventExtensions(response);
-			return pending;
-		});
-		const client = createRivetAsyncKvClient({
-			actorName: "store",
-			actorId: "actor-1",
-			actorKey: ["tenant", "app"],
-			semanticDigest: TEST_DIGEST,
-			verifyTransport: () => true,
-			fetch: () => {
-				const reply = replies[dispatches++];
-				if (reply === undefined) throw new Error("unexpected dispatch");
-				return reply;
-			},
-		});
-		for (let index = 0; index < 128; index++)
-			expect((await client.get("key")).status).toBe("unknown");
-		expect(await client.get("key")).toEqual({
-			status: "denied",
-			code: "unavailable",
-		});
-		expect(dispatches).toBe(128);
-		expect(traps).toBe(0);
-	});
+				const pending = Promise.resolve(response);
+				if (kind === "accessor") {
+					// oxlint-disable-next-line unicorn/no-thenable -- SAFETY: this getter must never run.
+					Object.defineProperty(response, "then", {
+						configurable: true,
+						get() {
+							traps++;
+							throw new Error("then getter");
+						},
+					});
+				} else if (kind === "callable") {
+					// oxlint-disable-next-line unicorn/no-thenable -- SAFETY: this method must never run.
+					Object.defineProperty(response, "then", {
+						configurable: true,
+						value() {
+							traps++;
+							throw new Error("then callback");
+						},
+					});
+				} else Object.preventExtensions(response);
+				return pending;
+			});
+			const client = createRivetAsyncKvClient({
+				actorName: "store",
+				actorId: "actor-1",
+				actorKey: ["tenant", "app"],
+				semanticDigest: TEST_DIGEST,
+				verifyTransport: () => true,
+				fetch: () => {
+					const reply = replies[dispatches++];
+					if (reply === undefined) throw new Error("unexpected dispatch");
+					return reply;
+				},
+			});
+			for (let index = 0; index < 128; index++)
+				expect((await client.get("key")).status).toBe("unknown");
+			expect(await client.get("key")).toEqual({
+				status: "denied",
+				code: "unavailable",
+			});
+			expect(dispatches).toBe(128);
+			expect(traps).toBe(0);
+		},
+	);
 
 	it("shadows a replaced Response prototype then before receipt processing", async () => {
 		const descriptor = Object.getOwnPropertyDescriptor(
@@ -4033,59 +4044,61 @@ describe("Rivet actor-local async byte storage", () => {
 		expect(traps).toBe(0);
 	});
 
-	it.each([
-		"proxy",
-		"forged",
-	] as const)("retains capacity for an uninspectable %s response", async (kind) => {
-		let traps = 0;
-		let thenReads = 0;
-		let calls = 0;
-		const fail = () => {
-			traps++;
-			throw new Error("untrusted response");
-		};
-		const client = createRivetAsyncKvClient({
-			actorId: "actor-1",
-			semanticDigest: TEST_DIGEST,
-			actorName: "store",
-			actorKey: ["tenant", "app"],
-			verifyTransport: () => true,
-			fetch: async () => {
-				calls++;
-				if (kind === "forged") return Object.create(Response.prototype);
-				return new Proxy(new Response("secret"), {
-					get: (_target, key) => {
-						if (key === "then") {
-							thenReads++;
-							return undefined;
-						}
-						return fail();
-					},
-					getPrototypeOf: fail,
-					ownKeys: fail,
-					getOwnPropertyDescriptor: fail,
-				});
-			},
-		});
-		for (let batch = 0; batch < 2; batch++) {
-			const results = await Promise.all(
-				Array.from({ length: 64 }, (_, index) =>
-					client.get(`key-${batch}-${index}`),
-				),
-			);
-			expect(results.every((result) => result.status === "unknown")).toBe(true);
-		}
-		expect(calls).toBe(128);
-		expect(await client.get("extra")).toEqual({
-			status: "denied",
-			code: "unavailable",
-		});
-		expect(calls).toBe(128);
-		expect(traps).toBe(0);
+	it.each(["proxy", "forged"] as const)(
+		"retains capacity for an uninspectable %s response",
+		async (kind) => {
+			let traps = 0;
+			let thenReads = 0;
+			let calls = 0;
+			const fail = () => {
+				traps++;
+				throw new Error("untrusted response");
+			};
+			const client = createRivetAsyncKvClient({
+				actorId: "actor-1",
+				semanticDigest: TEST_DIGEST,
+				actorName: "store",
+				actorKey: ["tenant", "app"],
+				verifyTransport: () => true,
+				fetch: async () => {
+					calls++;
+					if (kind === "forged") return Object.create(Response.prototype);
+					return new Proxy(new Response("secret"), {
+						get: (_target, key) => {
+							if (key === "then") {
+								thenReads++;
+								return undefined;
+							}
+							return fail();
+						},
+						getPrototypeOf: fail,
+						ownKeys: fail,
+						getOwnPropertyDescriptor: fail,
+					});
+				},
+			});
+			for (let batch = 0; batch < 2; batch++) {
+				const results = await Promise.all(
+					Array.from({ length: 64 }, (_, index) =>
+						client.get(`key-${batch}-${index}`),
+					),
+				);
+				expect(results.every((result) => result.status === "unknown")).toBe(
+					true,
+				);
+			}
+			expect(calls).toBe(128);
+			expect(await client.get("extra")).toEqual({
+				status: "denied",
+				code: "unavailable",
+			});
+			expect(calls).toBe(128);
+			expect(traps).toBe(0);
 
-		if (kind === "proxy") expect(thenReads).toBeGreaterThanOrEqual(128);
-		else expect(thenReads).toBe(0);
-	});
+			if (kind === "proxy") expect(thenReads).toBeGreaterThanOrEqual(128);
+			else expect(thenReads).toBe(0);
+		},
+	);
 
 	it("bounds outstanding host decisions even after their deadlines", async () => {
 		const f = await fixture();
@@ -4129,91 +4142,91 @@ describe("Rivet actor-local async byte storage", () => {
 		).toBe(0);
 	});
 
-	it.each([
-		"frozen",
-		"proxy",
-	] as const)("quarantines actor and client authority slots for an unobservable %s promise", async (kind) => {
-		const f = await fixture();
-		let traps = 0;
-		let actorChecks = 0;
-		let clientChecks = 0;
-		let operations = 0;
-		let dispatches = 0;
-		const source = new Promise<boolean>(() => {});
-		const unobservable =
-			kind === "frozen"
-				? Object.freeze(source)
-				: new Proxy(source, {
-						get() {
-							traps++;
-							throw new Error("promise trap");
-						},
-						getPrototypeOf() {
-							traps++;
-							throw new Error("promise prototype trap");
-						},
-					});
-		const actor = createRivetAsyncKvActor({
-			actorName: "store",
-			semanticDigest: TEST_DIGEST,
-			verifyIngress: () => {
-				actorChecks++;
-				return unobservable;
-			},
-			authorize: () => {
-				operations++;
-				return true;
-			},
-		});
-		const client = createRivetAsyncKvClient({
-			actorName: "store",
-			actorId: "actor-1",
-			actorKey: ["tenant", "app"],
-			semanticDigest: TEST_DIGEST,
-			verifyTransport: () => {
-				clientChecks++;
-				return unobservable;
-			},
-			fetch: async () => {
-				dispatches++;
-				return new Response();
-			},
-		});
-		for (let index = 0; index < 65; index++) {
-			const requestId = randomUUID();
-			const request = new Request("https://actor.test/get", {
-				method: "POST",
-				headers: {
-					"x-hobo-kv-request-id": requestId,
-					"x-hobo-kv-fingerprint": kvFingerprint(
-						TEST_DIGEST,
-						"get",
-						requestId,
-						"key",
-					),
-					"x-hobo-kv-semantic-digest": TEST_DIGEST,
+	it.each(["frozen", "proxy"] as const)(
+		"quarantines actor and client authority slots for an unobservable %s promise",
+		async (kind) => {
+			const f = await fixture();
+			let traps = 0;
+			let actorChecks = 0;
+			let clientChecks = 0;
+			let operations = 0;
+			let dispatches = 0;
+			const source = new Promise<boolean>(() => {});
+			const unobservable =
+				kind === "frozen"
+					? Object.freeze(source)
+					: new Proxy(source, {
+							get() {
+								traps++;
+								throw new Error("promise trap");
+							},
+							getPrototypeOf() {
+								traps++;
+								throw new Error("promise prototype trap");
+							},
+						});
+			const actor = createRivetAsyncKvActor({
+				actorName: "store",
+				semanticDigest: TEST_DIGEST,
+				verifyIngress: () => {
+					actorChecks++;
+					return unobservable;
 				},
-				body: JSON.stringify({ requestId, key: "key" }),
+				authorize: () => {
+					operations++;
+					return true;
+				},
 			});
-			expect(
-				(
-					await actor.handle(
-						{ name: "store", key: ["tenant", "app"], db: f.database },
-						request,
-					)
-				).status,
-			).toBe(503);
-			expect(await client.get("key")).toEqual({
-				status: "denied",
-				code: "unavailable",
+			const client = createRivetAsyncKvClient({
+				actorName: "store",
+				actorId: "actor-1",
+				actorKey: ["tenant", "app"],
+				semanticDigest: TEST_DIGEST,
+				verifyTransport: () => {
+					clientChecks++;
+					return unobservable;
+				},
+				fetch: async () => {
+					dispatches++;
+					return new Response();
+				},
 			});
-		}
-		expect(actorChecks).toBe(64);
-		expect(clientChecks).toBe(64);
-		expect(operations).toBe(0);
-		expect(dispatches).toBe(0);
-		expect(traps).toBe(0);
-	});
+			for (let index = 0; index < 65; index++) {
+				const requestId = randomUUID();
+				const request = new Request("https://actor.test/get", {
+					method: "POST",
+					headers: {
+						"x-hobo-kv-request-id": requestId,
+						"x-hobo-kv-fingerprint": kvFingerprint(
+							TEST_DIGEST,
+							"get",
+							requestId,
+							"key",
+						),
+						"x-hobo-kv-semantic-digest": TEST_DIGEST,
+					},
+					body: JSON.stringify({ requestId, key: "key" }),
+				});
+				expect(
+					(
+						await actor.handle(
+							{ name: "store", key: ["tenant", "app"], db: f.database },
+							request,
+						)
+					).status,
+				).toBe(503);
+				expect(await client.get("key")).toEqual({
+					status: "denied",
+					code: "unavailable",
+				});
+			}
+			expect(actorChecks).toBe(64);
+			expect(clientChecks).toBe(64);
+			expect(operations).toBe(0);
+			expect(dispatches).toBe(0);
+			expect(traps).toBe(0);
+		},
+	);
 
 	it("rejects proxy-backed bytes and actor keys without executing traps", async () => {
 		const f = await fixture();

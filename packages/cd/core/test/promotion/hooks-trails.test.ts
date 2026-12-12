@@ -221,34 +221,34 @@ describe("Trails adapter", () => {
 		manifest: { labels: { [MIGRATION_LABEL]: "orders-v2" } },
 	});
 
-	it.each([
-		"thrown",
-		"blocked",
-	] as const)("redacts a private migration failure", async (mode) => {
-		const marker = "synthetic-private-provider.invalid";
-		const trails = createTrailsMigrations({
-			execute: async () => {
-				if (mode === "thrown") throw new Error(marker);
-				return {
-					status: "held",
-					dualWindowOpen: false,
-					blockedReasons: [marker],
-				};
-			},
-		});
-		const out = await trails.run(
-			{ migrationId: "fixture", campId: camp("dev-1"), phase: "contract" },
-			context(() => T0),
-		);
-		expect(out.ok).toBe(false);
-		if (!out.ok) {
-			expect(out.reasons[0]?.code).toBe(
-				mode === "thrown" ? TRAILS_REASON.error : TRAILS_REASON.held,
+	it.each(["thrown", "blocked"] as const)(
+		"redacts a private migration failure",
+		async (mode) => {
+			const marker = "synthetic-private-provider.invalid";
+			const trails = createTrailsMigrations({
+				execute: async () => {
+					if (mode === "thrown") throw new Error(marker);
+					return {
+						status: "held",
+						dualWindowOpen: false,
+						blockedReasons: [marker],
+					};
+				},
+			});
+			const out = await trails.run(
+				{ migrationId: "fixture", campId: camp("dev-1"), phase: "contract" },
+				context(() => T0),
 			);
-			expect(out.reasons[0]?.remediation).toBeTruthy();
-		}
-		expect(JSON.stringify(out)).not.toContain(marker);
-	});
+			expect(out.ok).toBe(false);
+			if (!out.ok) {
+				expect(out.reasons[0]?.code).toBe(
+					mode === "thrown" ? TRAILS_REASON.error : TRAILS_REASON.held,
+				);
+				expect(out.reasons[0]?.remediation).toBeTruthy();
+			}
+			expect(JSON.stringify(out)).not.toContain(marker);
+		},
+	);
 
 	it("reads the migration from the Freight label by default", async () => {
 		const trails = createTrailsMigrations({

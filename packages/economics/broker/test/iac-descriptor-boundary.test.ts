@@ -63,59 +63,59 @@ it("rejects proxied admission and host inputs after the proxy predicate is repla
 	expect(calls).toBe(0);
 });
 
-it.each([
-	"priced",
-	"unpriced",
-] as const)("refuses accessor-backed %s request fields without inherited descriptor traps", async (kind) => {
-	let traps = 0;
-	let authorityCalls = 0;
-	const originalValue = Object.getOwnPropertyDescriptor(
-		Object.prototype,
-		"value",
-	);
-	const deps = {
-		get authority() {
-			authorityCalls++;
-			throw new Error("authority");
-		},
-	};
-	for (const key of kind === "priced"
-		? ["requestId", "inventory", "pricing", "evidence"]
-		: ["requestId", "inventory", "pricing"]) {
-		const input = { requestId: "request", inventory: {}, pricing: {} };
-		Object.defineProperty(input, key, {
-			enumerable: true,
-			get() {
-				traps++;
-				throw new Error("input getter");
+it.each(["priced", "unpriced"] as const)(
+	"refuses accessor-backed %s request fields without inherited descriptor traps",
+	async (kind) => {
+		let traps = 0;
+		let authorityCalls = 0;
+		const originalValue = Object.getOwnPropertyDescriptor(
+			Object.prototype,
+			"value",
+		);
+		const deps = {
+			get authority() {
+				authorityCalls++;
+				throw new Error("authority");
 			},
-		});
-		let pending: Promise<unknown>;
-		try {
-			Object.defineProperty(Object.prototype, "value", {
-				configurable: true,
+		};
+		for (const key of kind === "priced"
+			? ["requestId", "inventory", "pricing", "evidence"]
+			: ["requestId", "inventory", "pricing"]) {
+			const input = { requestId: "request", inventory: {}, pricing: {} };
+			Object.defineProperty(input, key, {
+				enumerable: true,
 				get() {
 					traps++;
-					throw new Error("descriptor getter");
+					throw new Error("input getter");
 				},
 			});
-			pending =
-				kind === "priced"
-					? admitIacTarget(input as never, deps as never)
-					: admitUnpricedIacTarget(input as never, deps as never);
-		} finally {
-			Reflect.deleteProperty(Object.prototype, "value");
-			if (originalValue)
-				Object.defineProperty(Object.prototype, "value", originalValue);
+			let pending: Promise<unknown>;
+			try {
+				Object.defineProperty(Object.prototype, "value", {
+					configurable: true,
+					get() {
+						traps++;
+						throw new Error("descriptor getter");
+					},
+				});
+				pending =
+					kind === "priced"
+						? admitIacTarget(input as never, deps as never)
+						: admitUnpricedIacTarget(input as never, deps as never);
+			} finally {
+				Reflect.deleteProperty(Object.prototype, "value");
+				if (originalValue)
+					Object.defineProperty(Object.prototype, "value", originalValue);
+			}
+			expect(await pending).toMatchObject({
+				status: "denied",
+				budget: { reservation: "not-created" },
+			});
 		}
-		expect(await pending).toMatchObject({
-			status: "denied",
-			budget: { reservation: "not-created" },
-		});
-	}
-	expect(traps).toBe(0);
-	expect(authorityCalls).toBe(0);
-});
+		expect(traps).toBe(0);
+		expect(authorityCalls).toBe(0);
+	},
+);
 
 it("refuses an accessor target identity without inherited descriptor traps", async () => {
 	let traps = 0;

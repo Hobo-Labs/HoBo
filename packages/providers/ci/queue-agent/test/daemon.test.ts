@@ -142,13 +142,16 @@ describe("standalone agent daemon", () => {
 			"missing configuration: HOBO_CI_AGENT_REPOSITORIES",
 		],
 		[{ HOBO_CI_AGENT_INTERVAL_SECONDS: "5" }, "invalid agent interval"],
-	])("refuses a bad setting before doing anything: %o", async (extra, message) => {
-		await expect(
-			startAgentDaemonFromEnvironment(environment(extra), {
-				github,
-				fetch: send,
-			}),
-		).rejects.toThrow(message);
-		expect(existsSync(join(directory, "state"))).toBe(false);
-	});
+	])(
+		"refuses a bad setting before doing anything: %o",
+		async (extra, message) => {
+			await expect(
+				startAgentDaemonFromEnvironment(environment(extra), {
+					github,
+					fetch: send,
+				}),
+			).rejects.toThrow(message);
+			expect(existsSync(join(directory, "state"))).toBe(false);
+		},
+	);
 });

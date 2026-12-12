@@ -1,6 +1,6 @@
-import { type DailyStats, type PageViewSource } from "wasp/entities";
+import type { DailyStats, PageViewSource } from "wasp/entities";
 import { HttpError, prisma } from "wasp/server";
-import { type GetDailyStats } from "wasp/server/operations";
+import type { GetDailyStats } from "wasp/server/operations";
 
 type DailyStatsWithSources = DailyStats & {
   sources: PageViewSource[];

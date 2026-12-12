@@ -47,12 +47,12 @@ function importerPath(value: string): string {
 
 export function listWorkspaceImporters(lockfile: string): string[] {
 	const lines = lockfile.split(/\r?\n/);
-	const start = lines.findIndex((line) => line === "importers:");
+	const start = lines.indexOf("importers:");
 	if (start === -1) throw new Error("pnpm-lock.yaml has no importers section");
 	const importers: string[] = [];
 	for (const line of lines.slice(start + 1)) {
 		if (line && !line.startsWith(" ")) break;
-		const match = line.match(/^  (?:'([^']+)'|"([^"]+)"|([^:\s][^:]*)):\s*$/);
+		const match = line.match(/^ {2}(?:'([^']+)'|"([^"]+)"|([^:\s][^:]*)):\s*$/);
 		const value = match?.[1] ?? match?.[2] ?? match?.[3];
 		if (value !== undefined) importers.push(importerPath(value));
 	}

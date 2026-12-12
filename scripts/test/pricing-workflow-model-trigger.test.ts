@@ -743,7 +743,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"${{ github.event_name == 'workflow_dispatch' }}",
 	);
 	const listedModels = [
-		...models.script.matchAll(/^  ((?:packages|scripts)\/\S+\.(?:mts|ts))$/gmu),
+		...models.script.matchAll(
+			/^ {2}((?:packages|scripts)\/\S+\.(?:mts|ts))$/gmu,
+		),
 	].map((match) => match[1]);
 	assert.equal(
 		new Set(listedModels).size,

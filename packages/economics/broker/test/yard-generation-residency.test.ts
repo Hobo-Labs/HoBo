@@ -47,15 +47,14 @@ function plan(tag: string) {
 }
 
 describe("direct Yard generation residency", () => {
-	it.each([
-		"atlantis",
-		"unknown:eu",
-		"pii:atlantis",
-	])("refuses to parse a requested layout with invalid tag %s", (tag) => {
-		expect(() =>
-			parseRequestedYardLayout({ providerId: "local", residency: [tag] }),
-		).toThrow(/residency contains an invalid tag/);
-	});
+	it.each(["atlantis", "unknown:eu", "pii:atlantis"])(
+		"refuses to parse a requested layout with invalid tag %s",
+		(tag) => {
+			expect(() =>
+				parseRequestedYardLayout({ providerId: "local", residency: [tag] }),
+			).toThrow(/residency contains an invalid tag/);
+		},
+	);
 
 	it("allows planning a valid explicit residency tag", () => {
 		expect(plan("pii:eu").allowed).toBe(true);

@@ -7,10 +7,10 @@
  * Nothing downstream — record, receipt, fact, binding, error — is given the
  * option of holding the material.
  */
-import {
-	type ParsedSecretRef,
-	type SecretRef,
-	type SecretValue,
+import type {
+	ParsedSecretRef,
+	SecretRef,
+	SecretValue,
 } from "@hobo/manifest-bindings";
 import { parseSecretRef } from "@hobo/secrets-locators";
 

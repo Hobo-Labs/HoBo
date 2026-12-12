@@ -61,7 +61,7 @@
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
 		"codegen": "tsx scripts/generate-bindings.ts",
 		"wit:gen": "tsx scripts/generate-bindings.ts",
 		"wit:check": "tsx scripts/generate-bindings.ts --check",

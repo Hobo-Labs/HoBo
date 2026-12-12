@@ -108,20 +108,18 @@ describe("init flag validation", () => {
 		}
 	});
 
-	it.each([
-		"local",
-		"wasm",
-		"oci",
-		"cloud-native",
-	])("accepts the %s component host", async (host) => {
-		const dir = home();
-		const result = await run(["init"], {
-			hoboHome: dir,
-			env: toolchainEnv(dir),
-			flags: { host, force: true },
-		});
-		expect(result.status).not.toBe("invalid_host");
-	});
+	it.each(["local", "wasm", "oci", "cloud-native"])(
+		"accepts the %s component host",
+		async (host) => {
+			const dir = home();
+			const result = await run(["init"], {
+				hoboHome: dir,
+				env: toolchainEnv(dir),
+				flags: { host, force: true },
+			});
+			expect(result.status).not.toBe("invalid_host");
+		},
+	);
 
 	it("accepts init with no host, defaulting rather than refusing", async () => {
 		const result = await run(["init"], { flags: { force: true } });

@@ -194,27 +194,30 @@ describe("hobo ci serve multi-engine", () => {
 		{ HOBO_CI_GITHUB_APP_ID: "123" },
 		{ HOBO_CI_GITHUB_APP_ID_FILE: "app-id" },
 		{ HOBO_CI_GITHUB_APP_KEY_FILE: "missing-key.pem" },
-	])("refuses incomplete App configuration instead of starting with fixture credentials", async (env) => {
-		const cwd = await projectRoot();
-		const home = await mkdtemp(join(tmpdir(), "hobo-ci-incomplete-app-"));
-		directories.push(home);
-		await expect(
-			startCiServe({
-				cwd,
-				options: {
-					environment: "local",
-					port: "31234",
-					home,
-					installationId: "1",
-				},
-				env,
-				git,
-				openStore: noStore,
-			}),
-		).rejects.toThrow(
-			"GitHub App configuration requires a readable HOBO_CI_GITHUB_APP_KEY_FILE",
-		);
-	});
+	])(
+		"refuses incomplete App configuration instead of starting with fixture credentials",
+		async (env) => {
+			const cwd = await projectRoot();
+			const home = await mkdtemp(join(tmpdir(), "hobo-ci-incomplete-app-"));
+			directories.push(home);
+			await expect(
+				startCiServe({
+					cwd,
+					options: {
+						environment: "local",
+						port: "31234",
+						home,
+						installationId: "1",
+					},
+					env,
+					git,
+					openStore: noStore,
+				}),
+			).rejects.toThrow(
+				"GitHub App configuration requires a readable HOBO_CI_GITHUB_APP_KEY_FILE",
+			);
+		},
+	);
 
 	it("never reads a secret value from the environment, and names it without its value", async () => {
 		const cwd = await projectRoot();

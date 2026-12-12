@@ -56,14 +56,17 @@ describe("provider references", () => {
 		{ id: "example" },
 		{ providerId: "example" },
 		{ PROVIDER_ID: "example" },
-	])("refuses ID-only provider references when registering a Yard in a Station", (bare) => {
-		expect(() =>
-			buildStation("checkout", (station) => {
-				// @ts-expect-error
-				station.yard(bare, "host", () => undefined);
-			}),
-		).toThrow(/configured provider Yard/u);
-	});
+	])(
+		"refuses ID-only provider references when registering a Yard in a Station",
+		(bare) => {
+			expect(() =>
+				buildStation("checkout", (station) => {
+					// @ts-expect-error
+					station.yard(bare, "host", () => undefined);
+				}),
+			).toThrow(/configured provider Yard/u);
+		},
+	);
 
 	it("refuses a factory returning an unparsed Yard", () => {
 		expect(() =>

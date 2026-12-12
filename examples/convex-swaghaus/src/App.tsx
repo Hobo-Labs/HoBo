@@ -1,8 +1,8 @@
-import { Items } from "./Items";
+import { Authenticated } from "convex/react";
 import { Cart } from "./Cart";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
-import { Authenticated } from "convex/react";
+import { Items } from "./Items";
 
 export default function Home() {
   return (

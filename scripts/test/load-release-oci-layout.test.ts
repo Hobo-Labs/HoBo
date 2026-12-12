@@ -250,22 +250,23 @@ describe("loadVerifiedReleaseOciCandidate", () => {
 		expect(calls.map((call) => call[0])).toEqual(["tar", "docker"]);
 	});
 
-	it.each([
-		"v",
-		"sdk-v",
-		"cli-v",
-	])("accepts the %s release prefix", (prefix) => {
-		identity();
-		process.env.HOBO_RELEASE_VERSION = `${prefix}${VERSION}`;
-		const exec: ReleaseOciLayoutExec = (command) =>
-			command === "docker" ? "Loaded image: hobo-sdk:candidate-loadtest\n" : "";
-		expect(
-			loadVerifiedReleaseOciCandidate(IMAGE, layout(REVISION), {
-				imageExists: () => false,
-				exec,
-			}).loaded,
-		).toBe(true);
-	});
+	it.each(["v", "sdk-v", "cli-v"])(
+		"accepts the %s release prefix",
+		(prefix) => {
+			identity();
+			process.env.HOBO_RELEASE_VERSION = `${prefix}${VERSION}`;
+			const exec: ReleaseOciLayoutExec = (command) =>
+				command === "docker"
+					? "Loaded image: hobo-sdk:candidate-loadtest\n"
+					: "";
+			expect(
+				loadVerifiedReleaseOciCandidate(IMAGE, layout(REVISION), {
+					imageExists: () => false,
+					exec,
+				}).loaded,
+			).toBe(true);
+		},
+	);
 
 	it("does not load a layout built from a different revision", () => {
 		identity();

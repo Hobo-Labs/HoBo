@@ -185,47 +185,47 @@ describe("SQLite durable topic receipt journal", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 	});
 
-	it.each([
-		"now_ms",
-		"expiry",
-	] as const)("fails closed on an oversized corrupted %s cell", async (field) => {
-		const f = open();
-		await migrateDurableTopicJournal(f.db);
-		const request = input("corrupt-cell");
-		expect(
-			await runDurableTopicJournal(
-				f.db,
-				request,
-				() => 1_000,
-				allowed,
-				() => committed("original"),
-			),
-		).toEqual({ status: "committed", value: "original" });
-		if (field === "now_ms")
-			f.sql
-				.prepare(
-					"UPDATE hobo_dm_receipt_clock SET now_ms=zeroblob(1048576) WHERE tenant=? AND instance=?",
-				)
-				.run("tenant", "instance");
-		else
-			f.sql
-				.prepare(
-					"UPDATE hobo_dm_receipts SET expiry=zeroblob(1048576) WHERE operation_id=?",
-				)
-				.run(request.operation.id);
-		expect(
-			await runDurableTopicJournal(
-				f.db,
-				request,
-				() => 1_001,
-				allowed,
-				() => committed("wrong"),
-			),
-		).toEqual({ status: "unknown", operation: request.operation });
-		expect(
-			f.sql.prepare("SELECT value FROM hobo_dm_topic_state").get()?.value,
-		).toBe("original");
-	});
+	it.each(["now_ms", "expiry"] as const)(
+		"fails closed on an oversized corrupted %s cell",
+		async (field) => {
+			const f = open();
+			await migrateDurableTopicJournal(f.db);
+			const request = input("corrupt-cell");
+			expect(
+				await runDurableTopicJournal(
+					f.db,
+					request,
+					() => 1_000,
+					allowed,
+					() => committed("original"),
+				),
+			).toEqual({ status: "committed", value: "original" });
+			if (field === "now_ms")
+				f.sql
+					.prepare(
+						"UPDATE hobo_dm_receipt_clock SET now_ms=zeroblob(1048576) WHERE tenant=? AND instance=?",
+					)
+					.run("tenant", "instance");
+			else
+				f.sql
+					.prepare(
+						"UPDATE hobo_dm_receipts SET expiry=zeroblob(1048576) WHERE operation_id=?",
+					)
+					.run(request.operation.id);
+			expect(
+				await runDurableTopicJournal(
+					f.db,
+					request,
+					() => 1_001,
+					allowed,
+					() => committed("wrong"),
+				),
+			).toEqual({ status: "unknown", operation: request.operation });
+			expect(
+				f.sql.prepare("SELECT value FROM hobo_dm_topic_state").get()?.value,
+			).toBe("original");
+		},
+	);
 	it("recovers a lost commit receipt after reopening the persisted journal", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-durable-lost-"));
 		directories.push(dir);
@@ -742,58 +742,58 @@ describe("SQLite durable topic receipt journal", () => {
 		).toBe("late");
 	});
 
-	it.each([
-		"lost-ack",
-		"rollback",
-	] as const)("does not turn an expired retry into proof of noncommit after %s", async (failure) => {
-		const f = open();
-		await migrateDurableTopicJournal(f.db);
-		let now = 1_000;
-		const held = f.holdNextStateWrite();
-		const request = { ...input("late"), operation: operation("late", 1_010) };
-		const original = runDurableTopicJournal(
-			f.db,
-			request,
-			() => now,
-			allowed,
-			() => committed("effect"),
-		);
-		await held.reached;
-		now = 1_010;
-		let invoked = false;
-		const retry = runDurableTopicJournal(
-			f.db,
-			request,
-			() => now,
-			allowed,
-			() => {
-				invoked = true;
-				return committed("wrong");
-			},
-		);
-		if (failure === "lost-ack") f.loseNextCommitReply();
-		else f.failNextStateWrite();
-		held.release();
-		expect(await original).toEqual({
-			status: "unknown",
-			operation: request.operation,
-		});
-		expect(await retry).toEqual({
-			status: "expired",
-			operation: request.operation,
-		});
-		expect(invoked).toBe(false);
-		expect(
-			f.sql.prepare("SELECT value FROM hobo_dm_topic_state").get()?.value,
-		).toBe(failure === "lost-ack" ? "effect" : undefined);
-		expect(
-			f.sql
-				.prepare(
-					"SELECT count(*) AS n FROM hobo_dm_receipts WHERE operation_id=?",
-				)
-				.get(request.operation.id)?.n,
-		).toBe(failure === "lost-ack" ? 1 : 0);
-	});
+	it.each(["lost-ack", "rollback"] as const)(
+		"does not turn an expired retry into proof of noncommit after %s",
+		async (failure) => {
+			const f = open();
+			await migrateDurableTopicJournal(f.db);
+			let now = 1_000;
+			const held = f.holdNextStateWrite();
+			const request = { ...input("late"), operation: operation("late", 1_010) };
+			const original = runDurableTopicJournal(
+				f.db,
+				request,
+				() => now,
+				allowed,
+				() => committed("effect"),
+			);
+			await held.reached;
+			now = 1_010;
+			let invoked = false;
+			const retry = runDurableTopicJournal(
+				f.db,
+				request,
+				() => now,
+				allowed,
+				() => {
+					invoked = true;
+					return committed("wrong");
+				},
+			);
+			if (failure === "lost-ack") f.loseNextCommitReply();
+			else f.failNextStateWrite();
+			held.release();
+			expect(await original).toEqual({
+				status: "unknown",
+				operation: request.operation,
+			});
+			expect(await retry).toEqual({
+				status: "expired",
+				operation: request.operation,
+			});
+			expect(invoked).toBe(false);
+			expect(
+				f.sql.prepare("SELECT value FROM hobo_dm_topic_state").get()?.value,
+			).toBe(failure === "lost-ack" ? "effect" : undefined);
+			expect(
+				f.sql
+					.prepare(
+						"SELECT count(*) AS n FROM hobo_dm_receipts WHERE operation_id=?",
+					)
+					.get(request.operation.id)?.n,
+			).toBe(failure === "lost-ack" ? 1 : 0);
+		},
+	);
 
 	it("returns unknown after response loss, failed writes or authorization revocation", async () => {
 		const f = open();

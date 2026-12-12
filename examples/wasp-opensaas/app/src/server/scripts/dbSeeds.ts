@@ -1,6 +1,6 @@
 import { faker } from "@faker-js/faker";
 import type { PrismaClient } from "@prisma/client";
-import { type User } from "wasp/entities";
+import type { User } from "wasp/entities";
 import {
   getSubscriptionPaymentPlanIds,
   SubscriptionStatus,

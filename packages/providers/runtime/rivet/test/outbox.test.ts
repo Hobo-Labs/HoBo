@@ -130,17 +130,20 @@ describe("Rivet outbox delivery", () => {
 		["actor", "", "digest", "{}"],
 		["actor", "effect", "", "{}"],
 		["actor", "effect", "digest", "not-json"],
-	] as const)("refuses incomplete outbox entries", (stream, effect, digest, payload) => {
-		const journal = createActorLocalJournal();
-		try {
-			expect(() =>
-				journal.stageOutbox(stream, effect, digest, payload),
-			).toThrow();
-			expect(journal.pendingOutbox("actor")).toEqual([]);
-		} finally {
-			journal.close();
-		}
-	});
+	] as const)(
+		"refuses incomplete outbox entries",
+		(stream, effect, digest, payload) => {
+			const journal = createActorLocalJournal();
+			try {
+				expect(() =>
+					journal.stageOutbox(stream, effect, digest, payload),
+				).toThrow();
+				expect(journal.pendingOutbox("actor")).toEqual([]);
+			} finally {
+				journal.close();
+			}
+		},
+	);
 
 	it("dispatches only the selected stream", async () => {
 		const journal = createActorLocalJournal();

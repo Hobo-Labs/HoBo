@@ -5,6 +5,7 @@ export function OpenAILogo() {
       preserveAspectRatio="xMidYMid"
       viewBox="0 0 256 260"
     >
+      <title>OpenAI</title>
       <path
         className="dark:fill-white"
         fill="#545454"

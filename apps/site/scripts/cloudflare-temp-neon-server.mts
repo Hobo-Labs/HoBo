@@ -169,12 +169,19 @@ export async function provisionCloudflareTempNeonServer(
 	const secretsFile = path.join(staging, "secrets.env");
 	try {
 		await writeFile(secretsFile, `DATABASE_URL=${input.databaseUrl}\n`);
-		const npm = await run("npm", ["install", "--no-audit", "--no-fund"], staging, {
-			...process.env,
-		});
+		const npm = await run(
+			"npm",
+			["install", "--no-audit", "--no-fund"],
+			staging,
+			{
+				...process.env,
+			},
+		);
 		if (npm.code !== 0) {
 			throw new CloudflareTempNeonServerError(
-				npm.stderr.trim() || npm.stdout.trim() || "npm install failed for CF Neon server",
+				npm.stderr.trim() ||
+					npm.stdout.trim() ||
+					"npm install failed for CF Neon server",
 			);
 		}
 

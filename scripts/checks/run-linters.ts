@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkCliDocs } from "./cli-docs.ts";
-import { checkDocLinks } from "./doc-links.ts";
 import { reachRemedy } from "../lib/base-ref.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import { checkCliDocs } from "./cli-docs.ts";
+import { checkDocLinks } from "./doc-links.ts";
 
 type Problem = {
 	file: string;

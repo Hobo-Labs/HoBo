@@ -60,14 +60,17 @@ describe("assertNoSecrets against the guard it replaced", () => {
 		["claim urls", URL_PIECES],
 		["jwts", JWT_PIECES],
 		["private keys", PEM_PIECES],
-	] as const)("on 20k texts, refuses every event the old guard refused, on %s", (_case, pieces) => {
-		expect(
-			assertFindsNoLess(
-				refuses(baseAssertNoSecrets),
-				refuses(assertNoSecrets),
-				pieces,
-				20_000,
-			),
-		).toBeGreaterThan(100);
-	});
+	] as const)(
+		"on 20k texts, refuses every event the old guard refused, on %s",
+		(_case, pieces) => {
+			expect(
+				assertFindsNoLess(
+					refuses(baseAssertNoSecrets),
+					refuses(assertNoSecrets),
+					pieces,
+					20_000,
+				),
+			).toBeGreaterThan(100);
+		},
+	);
 });

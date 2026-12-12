@@ -1,24 +1,20 @@
 import { readdir, readFile } from "node:fs/promises";
-import { pathToFileURL } from "node:url";
 import path from "node:path";
-import { tsImport as tsxImport } from "tsx/esm/api";
-
+import { pathToFileURL } from "node:url";
 import type { BindleDefinition } from "@hobo/bindles";
 import { isProviderYard } from "@hobo/yards";
 import { isYard } from "@hobo/yards/catalog";
-import { examplesWorkspaceRoot, loadYardDeploySources, yardDeployByTarget } from "./yard-deploy-source.js";
-
+import { tsImport as tsxImport } from "tsx/esm/api";
 import {
 	isJsonArray,
 	isJsonBoolean,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
-	parseJsonTree,
 	type JsonObject,
 	type JsonValue,
+	parseJsonTree,
 } from "../json-inspect.js";
-import type { MutableSparseBudgetPolicy, RoutingPolicy } from "./policy-planner.js";
 import type {
 	ExampleBindleContainer,
 	ExampleBindleWebApp,
@@ -33,7 +29,16 @@ import type {
 	RuntimeAction,
 } from "./catalog-contract.js";
 import { deriveWebGuestFromBindle } from "./derive-web-guest.js";
+import type {
+	MutableSparseBudgetPolicy,
+	RoutingPolicy,
+} from "./policy-planner.js";
 import { synthesizeTryRuntimeFromDeclared } from "./synthesize-try-runtime.js";
+import {
+	examplesWorkspaceRoot,
+	loadYardDeploySources,
+	yardDeployByTarget,
+} from "./yard-deploy-source.js";
 
 export type {
 	ExampleCatalogEntry,
@@ -117,7 +122,10 @@ async function tsImport<T>(url: string, parentURL: string): Promise<T> {
 function importAppModule(appPath: string): Promise<ExampleAppModule> {
 	const cached = appModuleCache.get(appPath);
 	if (cached) return cached;
-	const loaded: Promise<ExampleAppModule> = tsImport(pathToFileURL(appPath).href,import.meta.url);
+	const loaded: Promise<ExampleAppModule> = tsImport(
+		pathToFileURL(appPath).href,
+		import.meta.url,
+	);
 	appModuleCache.set(appPath, loaded);
 	return loaded;
 }
@@ -126,7 +134,11 @@ const CATALOG_CACHE: unique symbol = Symbol.for("hobo.site.examplesCatalog");
 const sharedScope: typeof globalThis & {
 	[CATALOG_CACHE]?: Map<string, Promise<readonly ExampleCatalogEntry[]>>;
 } = globalThis;
-const catalogCache = (sharedScope[CATALOG_CACHE] ??= new Map());
+const catalogCache: Map<
+	string,
+	Promise<readonly ExampleCatalogEntry[]>
+> = sharedScope[CATALOG_CACHE] ?? new Map();
+sharedScope[CATALOG_CACHE] = catalogCache;
 
 export function loadExamplesCatalog(
 	repoRoot = examplesWorkspaceRoot(),
@@ -162,7 +174,10 @@ async function loadExamplesCatalogUncached(
 			if (error instanceof Error && isMissingFile(error)) continue;
 			throw error;
 		}
-		const topologyText = await readFile(path.join(exampleRoot, "yard.json"), "utf8");
+		const topologyText = await readFile(
+			path.join(exampleRoot, "yard.json"),
+			"utf8",
+		);
 
 		const meta = parseMeta(parseJsonTree(metaText), directory);
 		const descriptor = parseDescriptor(
@@ -174,7 +189,10 @@ async function loadExamplesCatalogUncached(
 		const appSource = await readFile(appPath, "utf8");
 		let handlersFile = "";
 		try {
-			handlersFile = await readFile(path.join(exampleRoot, "handlers.txt"), "utf8");
+			handlersFile = await readFile(
+				path.join(exampleRoot, "handlers.txt"),
+				"utf8",
+			);
 		} catch (error) {
 			if (!(error instanceof Error && isMissingFile(error))) throw error;
 		}
@@ -248,7 +266,10 @@ function extractBindleContainers(
 	for (const [name, resource] of Object.entries(definition.resources)) {
 		if (resource.kind !== "container") continue;
 		for (const annotation of resource.annotations) {
-			if (annotation.option !== "dependency" || annotation.provider !== "hobo") {
+			if (
+				annotation.option !== "dependency" ||
+				annotation.provider !== "hobo"
+			) {
 				continue;
 			}
 			const config = annotation.config as JsonObject;
@@ -306,7 +327,9 @@ function parseMeta(value: JsonValue, directory: string): ParsedMeta {
 	const input = record(value, `${directory}/meta.json`);
 	const id = string(input.id, "meta.id");
 	if (!ID.test(id) || id !== directory) {
-		throw new TypeError(`meta.id must match its example directory (${directory})`);
+		throw new TypeError(
+			`meta.id must match its example directory (${directory})`,
+		);
 	}
 	const entry = string(input.entry, "meta.entry");
 	if (!/^[a-z0-9-]+\.(?:ts|mts)$/u.test(entry)) {
@@ -320,7 +343,9 @@ function parseMeta(value: JsonValue, directory: string): ParsedMeta {
 	}
 	const ui = parseUiKind(string(input.ui, "meta.ui"));
 	const deployKindRaw =
-		input.deployKind === undefined ? "browser-wit" : string(input.deployKind, "meta.deployKind");
+		input.deployKind === undefined
+			? "browser-wit"
+			: string(input.deployKind, "meta.deployKind");
 	if (deployKindRaw !== "browser-wit" && deployKindRaw !== "local-bridge") {
 		throw new TypeError("meta.deployKind must be browser-wit or local-bridge");
 	}
@@ -353,7 +378,10 @@ function parseDescriptor(
 	};
 }
 
-async function parseYardPool(repoRoot: string, value: JsonValue): Promise<ParsedYardPool> {
+async function parseYardPool(
+	repoRoot: string,
+	value: JsonValue,
+): Promise<ParsedYardPool> {
 	const input = record(value, "yards.json");
 	if (input.schemaVersion !== "hobo.try-yards/v1") {
 		throw new TypeError("yards.schemaVersion must be hobo.try-yards/v1");
@@ -363,22 +391,33 @@ async function parseYardPool(repoRoot: string, value: JsonValue): Promise<Parsed
 		throw new TypeError("yards.yards must contain provider-specific Yards");
 	}
 	const sources = yardDeployByTarget(await loadYardDeploySources(repoRoot));
-	const yards = await Promise.all(input.yards.map(async (entry, index): Promise<ExampleYard> => {
-		const registration = record(entry, `yards.yards[${index}]`);
-		const targetId = string(registration.targetId, `yards.yards[${index}].targetId`);
-		const source = sources.get(targetId);
-		if (!source) throw new Error(`No Yard module registered for ${targetId}`);
-		const url = pathToFileURL(path.join(repoRoot, source.sourcePath)).href;
-		const { default: yard } = await tsImport<{ default: unknown }>(url, import.meta.url);
-		if (!isYard(yard)) throw new TypeError(`${source.sourcePath} must export a Yard`);
-		const row = {
-			id: string(registration.id, `yards.yards[${index}].id`),
-			targetId,
-			providerId: yard.providerId,
-			campId: string(registration.campId, `yards.yards[${index}].campId`),
-		};
-        return isProviderYard(yard) ? {...row,moduleSpecifier:source.moduleSpecifier} :row;
-	}));
+	const yards = await Promise.all(
+		input.yards.map(async (entry, index): Promise<ExampleYard> => {
+			const registration = record(entry, `yards.yards[${index}]`);
+			const targetId = string(
+				registration.targetId,
+				`yards.yards[${index}].targetId`,
+			);
+			const source = sources.get(targetId);
+			if (!source) throw new Error(`No Yard module registered for ${targetId}`);
+			const url = pathToFileURL(path.join(repoRoot, source.sourcePath)).href;
+			const { default: yard } = await tsImport<{ default: unknown }>(
+				url,
+				import.meta.url,
+			);
+			if (!isYard(yard))
+				throw new TypeError(`${source.sourcePath} must export a Yard`);
+			const row = {
+				id: string(registration.id, `yards.yards[${index}].id`),
+				targetId,
+				providerId: yard.providerId,
+				campId: string(registration.campId, `yards.yards[${index}].campId`),
+			};
+			return isProviderYard(yard)
+				? { ...row, moduleSpecifier: source.moduleSpecifier }
+				: row;
+		}),
+	);
 	const ids = new Set(yards.map((yard) => yard.id));
 	if (ids.size !== yards.length) throw new TypeError("Yard IDs must be unique");
 	return {
@@ -388,7 +427,10 @@ async function parseYardPool(repoRoot: string, value: JsonValue): Promise<Parsed
 	};
 }
 
-function parsePolicy(value: JsonValue | undefined, label: string): ExamplePolicy {
+function parsePolicy(
+	value: JsonValue | undefined,
+	label: string,
+): ExamplePolicy {
 	const input = record(value, label);
 	const output: MutableSparseBudgetPolicy = {};
 	const known = new Set([
@@ -427,7 +469,11 @@ function parsePolicy(value: JsonValue | undefined, label: string): ExamplePolicy
 		output.maxReplicas = integer(input.maxReplicas, `${label}.maxReplicas`, 0);
 	}
 	if (input.maxConcurrent !== undefined) {
-		output.maxConcurrent = integer(input.maxConcurrent, `${label}.maxConcurrent`, 1);
+		output.maxConcurrent = integer(
+			input.maxConcurrent,
+			`${label}.maxConcurrent`,
+			1,
+		);
 	}
 	if (input.monthlySpendCapUsd !== undefined) {
 		output.monthlySpendCapUsd = finiteNumber(
@@ -437,13 +483,15 @@ function parsePolicy(value: JsonValue | undefined, label: string): ExamplePolicy
 		);
 	}
 	if (input.resourcePool !== undefined) {
-		output.resourcePool = strings(input.resourcePool, `${label}.resourcePool`).map(
-			(entry) =>
-				oneOf(entry, `${label}.resourcePool`, [
-					"local",
-					"anonymous-remote",
-					"paid-remote",
-				] as const),
+		output.resourcePool = strings(
+			input.resourcePool,
+			`${label}.resourcePool`,
+		).map((entry) =>
+			oneOf(entry, `${label}.resourcePool`, [
+				"local",
+				"anonymous-remote",
+				"paid-remote",
+			] as const),
 		);
 	}
 	return output;
@@ -500,7 +548,10 @@ function parseRuntime(value: JsonValue): ExampleRuntimeDescriptor {
 		if (resource.kind !== "kv" && resource.kind !== "queue") {
 			throw new TypeError(`runtime resource ${name} has an invalid kind`);
 		}
-		resources[name] = { kind: resource.kind, initial: resource.initial ?? null };
+		resources[name] = {
+			kind: resource.kind,
+			initial: resource.initial ?? null,
+		};
 	}
 	if (!isJsonArray(input.routes) || input.routes.length === 0) {
 		throw new TypeError("runtime.routes must be a non-empty array");
@@ -513,31 +564,27 @@ function parseRuntime(value: JsonValue): ExampleRuntimeDescriptor {
 			"PATCH",
 			"DELETE",
 		] as const);
-		const action = oneOf(
-			route.action,
-			`runtime.routes[${index}].action`,
-			[
-				"health",
-				"read",
-				"increment",
-				"reset",
-				"list",
-				"create",
-				"delete",
-				"toggle",
-				"enqueue",
-				"drain",
-				"greet",
-				"signup",
-				"login",
-				"logout",
-				"me",
-				"listProducts",
-				"checkout",
-				"listOrders",
-				"adminListUsers",
-			] as const,
-		);
+		const action = oneOf(route.action, `runtime.routes[${index}].action`, [
+			"health",
+			"read",
+			"increment",
+			"reset",
+			"list",
+			"create",
+			"delete",
+			"toggle",
+			"enqueue",
+			"drain",
+			"greet",
+			"signup",
+			"login",
+			"logout",
+			"me",
+			"listProducts",
+			"checkout",
+			"listOrders",
+			"adminListUsers",
+		] as const);
 		const resource =
 			route.resource === undefined
 				? undefined
@@ -606,7 +653,11 @@ function boolean(value: JsonValue | undefined, label: string): boolean {
 	return value;
 }
 
-function integer(value: JsonValue | undefined, label: string, minimum: number): number {
+function integer(
+	value: JsonValue | undefined,
+	label: string,
+	minimum: number,
+): number {
 	const parsed = finiteNumber(value, label, minimum);
 	if (!Number.isInteger(parsed)) {
 		throw new TypeError(`${label} must be an integer >= ${minimum}`);
@@ -626,7 +677,14 @@ function finiteNumber(
 }
 
 function parseUiKind(value: string): ExampleUiKind {
-	for (const choice of ["counter", "hello", "notes", "todos", "queue", "saas"] as const) {
+	for (const choice of [
+		"counter",
+		"hello",
+		"notes",
+		"todos",
+		"queue",
+		"saas",
+	] as const) {
 		if (choice === value) return choice;
 	}
 	throw new TypeError(

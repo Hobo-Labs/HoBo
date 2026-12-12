@@ -59,14 +59,12 @@ describe("parseRoutingProvider", () => {
 		expect(parseRoutingProvider("@example/myproxy")).toBe("@example/myproxy");
 	});
 
-	it.each([
-		"",
-		" ",
-		" leading",
-		"trailing ",
-	])("refuses malformed ID %j", (id) => {
-		expect(() => parseRoutingProvider(id)).toThrow(TrafficRoutingParseError);
-	});
+	it.each(["", " ", " leading", "trailing "])(
+		"refuses malformed ID %j",
+		(id) => {
+			expect(() => parseRoutingProvider(id)).toThrow(TrafficRoutingParseError);
+		},
+	);
 
 	it("rejects a non-string", () => {
 		expect(() => parseRoutingProvider(7)).toThrow(TrafficRoutingParseError);
@@ -128,15 +126,12 @@ describe("parseBackendRef", () => {
 		expect(Object.isFrozen(parseBackendRef(backend()))).toBe(true);
 	});
 
-	it.each([
-		null,
-		undefined,
-		"b1",
-		7,
-		[],
-	])("rejects the non-record %s", (raw) => {
-		expect(() => parseBackendRef(raw)).toThrow(TrafficRoutingParseError);
-	});
+	it.each([null, undefined, "b1", 7, []])(
+		"rejects the non-record %s",
+		(raw) => {
+			expect(() => parseBackendRef(raw)).toThrow(TrafficRoutingParseError);
+		},
+	);
 });
 
 describe("parseRoutingRule", () => {
@@ -347,15 +342,14 @@ describe("parseRoutingPlan cross-references", () => {
 		).toThrow(TrafficRoutingParseError);
 	});
 
-	it.each([
-		"2026-01-01",
-		"not-a-date",
-		"2026-01-01 00:00:00Z",
-	])("rejects the malformed instant %s", (createdAt) => {
-		expect(() => parseRoutingPlan(plan({ createdAt }))).toThrow(
-			TrafficRoutingParseError,
-		);
-	});
+	it.each(["2026-01-01", "not-a-date", "2026-01-01 00:00:00Z"])(
+		"rejects the malformed instant %s",
+		(createdAt) => {
+			expect(() => parseRoutingPlan(plan({ createdAt }))).toThrow(
+				TrafficRoutingParseError,
+			);
+		},
+	);
 
 	it.each([
 		"2026-01-01T00:00:00Z",

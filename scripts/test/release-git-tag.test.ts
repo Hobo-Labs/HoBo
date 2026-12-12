@@ -5,29 +5,29 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	ensureGitHubRelease,
-	previousSeriesTag,
-	RELEASE_BODY_LIMIT,
-	releaseTagSeriesPrefix,
-	type ReleaseApiRequest,
-	releaseNotesWithinLimit,
-} from "../release/create-github-release.mts";
-import {
-	ephemeralReleaseSigningKey,
-	ownerReleaseSigningKey,
-	releaseAllowedSignersLine,
-	releaseTagMessage,
-	RELEASE_TAGGER,
-	releaseSigningKey,
-	signedTagObject,
-	tagPayload,
-} from "../release/push-release-git-tag.mts";
-import {
 	ed25519PublicLine,
 	parseOpenSshEd25519PrivateKey,
 	sshSign,
 	sshVerify,
 } from "../lib/ssh-sig.mts";
+import {
+	ensureGitHubRelease,
+	previousSeriesTag,
+	RELEASE_BODY_LIMIT,
+	type ReleaseApiRequest,
+	releaseNotesWithinLimit,
+	releaseTagSeriesPrefix,
+} from "../release/create-github-release.mts";
+import {
+	ephemeralReleaseSigningKey,
+	ownerReleaseSigningKey,
+	RELEASE_TAGGER,
+	releaseAllowedSignersLine,
+	releaseSigningKey,
+	releaseTagMessage,
+	signedTagObject,
+	tagPayload,
+} from "../release/push-release-git-tag.mts";
 
 // The tag object of v0.0.0-alpha.2, signed by `git tag -s` with ssh-keygen.
 // Checking it here proves the verifier reads git's real sshsig output.

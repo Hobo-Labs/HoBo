@@ -71,42 +71,44 @@ describe("typed project component references", () => {
 		for (const code of [0, 1, 31, 127, 128, 159])
 			expect(portable.test(`tenant${String.fromCharCode(code)}`)).toBe(false);
 	});
-	it.each([
-		"inline",
-		"mixed",
-	])("accepts %s components across environments with identical policy and secret digests", async (mode) => {
-		const referenced = source();
-		const inline = inlineSource();
-		const input = mode === "inline" ? inline : source();
-		if (mode === "mixed") {
-			input.environments.local.policy.pool =
-				inline.environments.local.policy.pool;
-			input.environments.integration.policy.routing =
-				inline.environments.integration.policy.routing;
-			input.environments.local.secrets = inline.environments.local.secrets;
-			input.environments.integration.policy.providers =
-				inline.environments.integration.policy.providers;
-			input.environments.local.policy.budget =
-				inline.environments.local.policy.budget;
-			expect(input.environments.local.policy.pool).not.toHaveProperty("$ref");
-			expect(input.environments.local.policy.budget).not.toHaveProperty("$ref");
-			expect(JSON.stringify(input)).toContain('"$ref"');
-		} else {
-			expect(input).not.toHaveProperty("definitions");
-			expect(JSON.stringify(input)).not.toContain('"$ref"');
-		}
-		expect(CiProjectDocumentSchema.safeParse(input).success).toBe(true);
-		const expected = parseCiProjectConfig(JSON.stringify(referenced));
-		const actual = parseCiProjectConfig(JSON.stringify(input));
-		for (const name of ["local", "integration"]) {
-			expect(await ciEnvironmentPolicySha256(actual, name)).toBe(
-				await ciEnvironmentPolicySha256(expected, name),
-			);
-			expect(await ciEnvironmentSecretsSha256(actual, name)).toBe(
-				await ciEnvironmentSecretsSha256(expected, name),
-			);
-		}
-	});
+	it.each(["inline", "mixed"])(
+		"accepts %s components across environments with identical policy and secret digests",
+		async (mode) => {
+			const referenced = source();
+			const inline = inlineSource();
+			const input = mode === "inline" ? inline : source();
+			if (mode === "mixed") {
+				input.environments.local.policy.pool =
+					inline.environments.local.policy.pool;
+				input.environments.integration.policy.routing =
+					inline.environments.integration.policy.routing;
+				input.environments.local.secrets = inline.environments.local.secrets;
+				input.environments.integration.policy.providers =
+					inline.environments.integration.policy.providers;
+				input.environments.local.policy.budget =
+					inline.environments.local.policy.budget;
+				expect(input.environments.local.policy.pool).not.toHaveProperty("$ref");
+				expect(input.environments.local.policy.budget).not.toHaveProperty(
+					"$ref",
+				);
+				expect(JSON.stringify(input)).toContain('"$ref"');
+			} else {
+				expect(input).not.toHaveProperty("definitions");
+				expect(JSON.stringify(input)).not.toContain('"$ref"');
+			}
+			expect(CiProjectDocumentSchema.safeParse(input).success).toBe(true);
+			const expected = parseCiProjectConfig(JSON.stringify(referenced));
+			const actual = parseCiProjectConfig(JSON.stringify(input));
+			for (const name of ["local", "integration"]) {
+				expect(await ciEnvironmentPolicySha256(actual, name)).toBe(
+					await ciEnvironmentPolicySha256(expected, name),
+				);
+				expect(await ciEnvironmentSecretsSha256(actual, name)).toBe(
+					await ciEnvironmentSecretsSha256(expected, name),
+				);
+			}
+		},
+	);
 	it("validates inline components just as strictly as referenced components", () => {
 		const input = inlineSource();
 		input.environments.local.policy.pool.os = "windows";
@@ -188,13 +190,16 @@ describe("typed project component references", () => {
 		{ $ref: "https://attacker.example/pool.json" },
 		{ $ref: "file:///run/secrets/value" },
 		{ $ref: "#/definitions/pools/linux", label: "hobo" },
-	])("rejects wrong, missing, external and ambiguous pool references", (pool) => {
-		const input = source();
-		input.environments.local.policy.pool = pool;
-		expect(() => parseCiProjectConfig(JSON.stringify(input))).toThrow(
-			"invalid CI project configuration",
-		);
-	});
+	])(
+		"rejects wrong, missing, external and ambiguous pool references",
+		(pool) => {
+			const input = source();
+			input.environments.local.policy.pool = pool;
+			expect(() => parseCiProjectConfig(JSON.stringify(input))).toThrow(
+				"invalid CI project configuration",
+			);
+		},
+	);
 	it("validates unused definitions and forbids reference chains", () => {
 		const input = source();
 		input.definitions.pools.invalid = { $ref: "#/definitions/pools/linux" };

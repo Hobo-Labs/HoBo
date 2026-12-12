@@ -282,21 +282,21 @@ describe("CI bridge to the shared hosting financial authority", () => {
 				.status,
 		).toBe("held");
 	});
-	it.each([
-		true,
-		false,
-	])("competes with hosting for the same final100 headroom (CI first=%s)", (ciFirst) => {
-		const { first, second } = durable();
-		const hooks = createCiSharedBudgetHooks({ authority: first, quoteLease });
-		if (ciFirst) {
-			hooks.reserve(lease());
-			expect(() => hosting(second, 60)).toThrow(/budget exhausted/);
-		} else {
-			hosting(second, 60);
-			expect(() => hooks.reserve(lease())).toThrow(/budget.policy.exhausted/);
-		}
-		expect(second.read(NOW).reservedMicros).toBe(60);
-	});
+	it.each([true, false])(
+		"competes with hosting for the same final100 headroom (CI first=%s)",
+		(ciFirst) => {
+			const { first, second } = durable();
+			const hooks = createCiSharedBudgetHooks({ authority: first, quoteLease });
+			if (ciFirst) {
+				hooks.reserve(lease());
+				expect(() => hosting(second, 60)).toThrow(/budget exhausted/);
+			} else {
+				hosting(second, 60);
+				expect(() => hooks.reserve(lease())).toThrow(/budget.policy.exhausted/);
+			}
+			expect(second.read(NOW).reservedMicros).toBe(60);
+		},
+	);
 	it("permits exact exhaustion across independent authority connections", () => {
 		const { first, second } = durable();
 		createCiSharedBudgetHooks({ authority: first, quoteLease }).reserve(
@@ -553,118 +553,120 @@ describe("CI bridge to the shared hosting financial authority", () => {
 			}).reserve(row),
 		).toThrow("pinned common budget policy");
 	});
-	it.each([
-		"quote",
-		"window",
-		"native-bound",
-	])("refuses provider IO when %s expires inside the committed parent claim", (scope) => {
-		const { first } = durable();
-		const row = lease();
-		let now = NOW;
-		let nativeValid = true;
-		let providerEffects = 0;
-		row.budgetPolicyDigest =
-			scope === "window"
-				? canonicalBudgetPolicyJson(
-						parseBudgetPolicyJson(
-							JSON.stringify({
-								...parseBudgetPolicyJson(policy("strict")),
-								periodKind: "fixed-window",
-								periodStartsAtMs: Date.parse(NOW) - 1,
-								periodEndsAtMs: Date.parse(NOW) + 60000,
-							}),
-						),
-					)
-				: policy("strict");
-		const authority = {
-			...first,
-			claimExecution(command: Parameters<typeof first.claimExecution>[0]) {
-				const receipt = first.claimExecution(command);
-				if (scope === "quote") now = UNTIL;
-				if (scope === "window") now = "2026-10-30T12:01:01Z";
-				if (scope === "native-bound") nativeValid = false;
-				return receipt;
-			},
-		};
-		const hooks = createCiSharedBudgetHooks({
-			authority,
-			quoteLease,
-			now: () => now,
-			verifyProviderLiabilityBound: () => nativeValid,
-		});
-		hooks.reserve(row);
-		expect(() => {
-			hooks.claim(row);
-			providerEffects++;
-		}).toThrow(
-			/stale|pinned common budget policy|trustworthy provider liability bound/,
-		);
-		expect(providerEffects).toBe(0);
-		expect(first.lookup(ciReservationId(row))?.executionDigest).toBe(
-			ciExecutionDigest(row),
-		);
-		expect(first.read(NOW).reservedMicros).toBe(60);
-	});
+	it.each(["quote", "window", "native-bound"])(
+		"refuses provider IO when %s expires inside the committed parent claim",
+		(scope) => {
+			const { first } = durable();
+			const row = lease();
+			let now = NOW;
+			let nativeValid = true;
+			let providerEffects = 0;
+			row.budgetPolicyDigest =
+				scope === "window"
+					? canonicalBudgetPolicyJson(
+							parseBudgetPolicyJson(
+								JSON.stringify({
+									...parseBudgetPolicyJson(policy("strict")),
+									periodKind: "fixed-window",
+									periodStartsAtMs: Date.parse(NOW) - 1,
+									periodEndsAtMs: Date.parse(NOW) + 60000,
+								}),
+							),
+						)
+					: policy("strict");
+			const authority = {
+				...first,
+				claimExecution(command: Parameters<typeof first.claimExecution>[0]) {
+					const receipt = first.claimExecution(command);
+					if (scope === "quote") now = UNTIL;
+					if (scope === "window") now = "2026-10-30T12:01:01Z";
+					if (scope === "native-bound") nativeValid = false;
+					return receipt;
+				},
+			};
+			const hooks = createCiSharedBudgetHooks({
+				authority,
+				quoteLease,
+				now: () => now,
+				verifyProviderLiabilityBound: () => nativeValid,
+			});
+			hooks.reserve(row);
+			expect(() => {
+				hooks.claim(row);
+				providerEffects++;
+			}).toThrow(
+				/stale|pinned common budget policy|trustworthy provider liability bound/,
+			);
+			expect(providerEffects).toBe(0);
+			expect(first.lookup(ciReservationId(row))?.executionDigest).toBe(
+				ciExecutionDigest(row),
+			);
+			expect(first.read(NOW).reservedMicros).toBe(60);
+		},
+	);
 	it.each([
 		["sync", "reserve"],
 		["sync", "claim"],
 		["async", "reserve"],
 		["async", "claim"],
-	] as const)("never treats a %s post-%s callback denial as fallback-safe", async (kind, operation) => {
-		const { first } = durable();
-		const row = lease();
-		row.budgetPolicyDigest = policy("strict");
-		let committed = false;
-		const reserve = (command: Parameters<typeof first.reserve>[0]) => {
-			const result = first.reserve(command);
-			if (operation === "reserve") committed = true;
-			return result;
-		};
-		const claim = (command: Parameters<typeof first.claimExecution>[0]) => {
-			const result = first.claimExecution(command);
-			if (operation === "claim") committed = true;
-			return result;
-		};
-		const options = {
-			quoteLease,
-			now: () => NOW,
-			verifyProviderLiabilityBound: () => {
-				if (committed)
-					throw new BudgetAdmissionDeniedError(
-						"policy.denied",
-						"callback denied",
-					);
-				return true;
-			},
-		};
-		const hooks =
-			kind === "sync"
-				? createCiSharedBudgetHooks({
-						...options,
-						authority: { ...first, reserve, claimExecution: claim },
-					})
-				: createCiAsyncSharedBudgetHooks({
-						...options,
-						authority: {
-							...asyncBudgetAuthority(first, claim),
-							reserve: async (input) => reserve(input),
-						},
-					});
-		if (operation === "claim") await hooks.reserve(row);
-		let failure: Error | undefined;
-		try {
-			await (operation === "reserve" ? hooks.reserve(row) : hooks.claim(row));
-		} catch (error) {
-			if (error instanceof Error) failure = error;
-			else throw error;
-		}
-		expect(failure?.message).toMatch(/committed; reconcile/);
-		expect(failure).not.toBeInstanceOf(BudgetAdmissionDeniedError);
-		expect(first.lookup(ciReservationId(row))?.executionDigest).toBe(
-			operation === "claim" ? ciExecutionDigest(row) : "",
-		);
-		expect(first.read(NOW).reservedMicros).toBe(60);
-	});
+	] as const)(
+		"never treats a %s post-%s callback denial as fallback-safe",
+		async (kind, operation) => {
+			const { first } = durable();
+			const row = lease();
+			row.budgetPolicyDigest = policy("strict");
+			let committed = false;
+			const reserve = (command: Parameters<typeof first.reserve>[0]) => {
+				const result = first.reserve(command);
+				if (operation === "reserve") committed = true;
+				return result;
+			};
+			const claim = (command: Parameters<typeof first.claimExecution>[0]) => {
+				const result = first.claimExecution(command);
+				if (operation === "claim") committed = true;
+				return result;
+			};
+			const options = {
+				quoteLease,
+				now: () => NOW,
+				verifyProviderLiabilityBound: () => {
+					if (committed)
+						throw new BudgetAdmissionDeniedError(
+							"policy.denied",
+							"callback denied",
+						);
+					return true;
+				},
+			};
+			const hooks =
+				kind === "sync"
+					? createCiSharedBudgetHooks({
+							...options,
+							authority: { ...first, reserve, claimExecution: claim },
+						})
+					: createCiAsyncSharedBudgetHooks({
+							...options,
+							authority: {
+								...asyncBudgetAuthority(first, claim),
+								reserve: async (input) => reserve(input),
+							},
+						});
+			if (operation === "claim") await hooks.reserve(row);
+			let failure: Error | undefined;
+			try {
+				await (operation === "reserve" ? hooks.reserve(row) : hooks.claim(row));
+			} catch (error) {
+				if (error instanceof Error) failure = error;
+				else throw error;
+			}
+			expect(failure?.message).toMatch(/committed; reconcile/);
+			expect(failure).not.toBeInstanceOf(BudgetAdmissionDeniedError);
+			expect(first.lookup(ciReservationId(row))?.executionDigest).toBe(
+				operation === "claim" ? ciExecutionDigest(row) : "",
+			);
+			expect(first.read(NOW).reservedMicros).toBe(60);
+		},
+	);
 	it.each([
 		["sync", "quote"],
 		["sync", "native-bound"],
@@ -672,274 +674,281 @@ describe("CI bridge to the shared hosting financial authority", () => {
 		["async", "quote"],
 		["async", "native-bound"],
 		["async", "coverage"],
-	] as const)("rechecks %s reservation evidence for %s after commit", async (kind, invalidated) => {
-		const { first } = durable();
-		const row = lease();
-		row.budgetPolicyDigest = policy("strict");
-		row.reservedFreeMinutes = 0.5;
-		let now = NOW;
-		let valid = true;
-		const reserve = (command: Parameters<typeof first.reserve>[0]) => {
-			const result = first.reserve(command);
-			if (invalidated === "quote") now = UNTIL;
-			else valid = false;
-			return result;
-		};
-		const options = {
-			quoteLease,
-			now: () => now,
-			verifyProviderLiabilityBound: () =>
-				invalidated !== "native-bound" || valid,
-			verifyAllocationCoverage: (
-				candidate: Lease,
-				quote: HostingQuote,
-				ledger: BudgetLedgerSnapshot,
-			) =>
-				(invalidated !== "coverage" || valid) &&
-				runnerCoverage(candidate, quote, ledger),
-		};
-		const hooks =
-			kind === "sync"
-				? createCiSharedBudgetHooks({
-						...options,
-						authority: { ...first, reserve },
-					})
-				: createCiAsyncSharedBudgetHooks({
-						...options,
-						authority: {
-							...asyncBudgetAuthority(first, first.claimExecution),
-							reserve: async (input) => reserve(input),
-						},
-					});
-		let failure: Error | undefined;
-		try {
-			await hooks.reserve(row);
-		} catch (error) {
-			if (error instanceof Error) failure = error;
-			else throw error;
-		}
-		expect(failure?.message).toMatch(
-			/stale|trustworthy provider liability bound|allocation coverage/,
-		);
-		expect(failure).not.toBeInstanceOf(BudgetAdmissionDeniedError);
-		expect(first.lookup(ciReservationId(row))?.executionDigest).toBe("");
-		expect(first.read(NOW).reservedMicros).toBe(60);
-	});
-	it.each([
-		"sync",
-		"async",
-	] as const)("rechecks the full fixed-window duration after a %s parent reservation waits", async (kind) => {
-		await fc.assert(
-			fc.asyncProperty(
-				fc.oneof(
-					fc.constantFrom(
-						[0, 0] as const,
-						[0, 1] as const,
-						[1000, 1000] as const,
-						[1000, 1001] as const,
+	] as const)(
+		"rechecks %s reservation evidence for %s after commit",
+		async (kind, invalidated) => {
+			const { first } = durable();
+			const row = lease();
+			row.budgetPolicyDigest = policy("strict");
+			row.reservedFreeMinutes = 0.5;
+			let now = NOW;
+			let valid = true;
+			const reserve = (command: Parameters<typeof first.reserve>[0]) => {
+				const result = first.reserve(command);
+				if (invalidated === "quote") now = UNTIL;
+				else valid = false;
+				return result;
+			};
+			const options = {
+				quoteLease,
+				now: () => now,
+				verifyProviderLiabilityBound: () =>
+					invalidated !== "native-bound" || valid,
+				verifyAllocationCoverage: (
+					candidate: Lease,
+					quote: HostingQuote,
+					ledger: BudgetLedgerSnapshot,
+				) =>
+					(invalidated !== "coverage" || valid) &&
+					runnerCoverage(candidate, quote, ledger),
+			};
+			const hooks =
+				kind === "sync"
+					? createCiSharedBudgetHooks({
+							...options,
+							authority: { ...first, reserve },
+						})
+					: createCiAsyncSharedBudgetHooks({
+							...options,
+							authority: {
+								...asyncBudgetAuthority(first, first.claimExecution),
+								reserve: async (input) => reserve(input),
+							},
+						});
+			let failure: Error | undefined;
+			try {
+				await hooks.reserve(row);
+			} catch (error) {
+				if (error instanceof Error) failure = error;
+				else throw error;
+			}
+			expect(failure?.message).toMatch(
+				/stale|trustworthy provider liability bound|allocation coverage/,
+			);
+			expect(failure).not.toBeInstanceOf(BudgetAdmissionDeniedError);
+			expect(first.lookup(ciReservationId(row))?.executionDigest).toBe("");
+			expect(first.read(NOW).reservedMicros).toBe(60);
+		},
+	);
+	it.each(["sync", "async"] as const)(
+		"rechecks the full fixed-window duration after a %s parent reservation waits",
+		async (kind) => {
+			await fc.assert(
+				fc.asyncProperty(
+					fc.oneof(
+						fc.constantFrom(
+							[0, 0] as const,
+							[0, 1] as const,
+							[1000, 1000] as const,
+							[1000, 1001] as const,
+						),
+						fc.tuple(
+							fc.integer({ min: 0, max: 5000 }),
+							fc.integer({ min: 0, max: 5000 }),
+						),
 					),
-					fc.tuple(
-						fc.integer({ min: 0, max: 5000 }),
-						fc.integer({ min: 0, max: 5000 }),
-					),
-				),
-				async ([slackMs, delayMs]) => {
-					const directory = mkdtempSync(
-						join(tmpdir(), "hobo-ci-reserve-window-"),
-					);
-					const first = createSqliteBudgetAdmissionAuthority({
-						path: join(directory, "parent.sqlite"),
-						snapshot: snapshot(),
-						now: () => NOW,
-					});
-					try {
-						const row = lease();
-						row.budgetPolicyDigest = canonicalBudgetPolicyJson(
-							parseBudgetPolicyJson(
-								JSON.stringify({
-									...parseBudgetPolicyJson(policy("strict")),
-									periodKind: "fixed-window",
-									periodStartsAtMs: Date.parse(NOW) - 1,
-									periodEndsAtMs: Date.parse(NOW) + 60000 + slackMs,
-								}),
-							),
+					async ([slackMs, delayMs]) => {
+						const directory = mkdtempSync(
+							join(tmpdir(), "hobo-ci-reserve-window-"),
 						);
-						let now = NOW;
-						const reserve = (command: Parameters<typeof first.reserve>[0]) => {
-							const result = first.reserve(command);
-							now = new Date(Date.parse(NOW) + delayMs).toISOString();
-							return result;
-						};
-						const options = {
-							quoteLease,
-							now: () => now,
-							verifyProviderLiabilityBound: () => true,
-						};
-						const hooks =
-							kind === "sync"
-								? createCiSharedBudgetHooks({
-										...options,
-										authority: { ...first, reserve },
-									})
-								: createCiAsyncSharedBudgetHooks({
-										...options,
-										authority: {
-											...asyncBudgetAuthority(first, first.claimExecution),
-											reserve: async (input) => reserve(input),
-										},
-									});
-						if (delayMs <= slackMs)
-							await expect(
-								Promise.resolve(hooks.reserve(row)),
-							).resolves.toBeDefined();
-						else {
-							let failure: Error | undefined;
-							try {
-								await hooks.reserve(row);
-							} catch (error) {
-								if (error instanceof Error) failure = error;
-								else throw error;
-							}
-							expect(failure?.message).toMatch(/budget.policy.period/);
-							expect(failure).not.toBeInstanceOf(BudgetAdmissionDeniedError);
-						}
-						expect(first.lookup(ciReservationId(row))?.executionDigest).toBe(
-							"",
-						);
-						expect(first.read(NOW).reservedMicros).toBe(60);
-					} finally {
-						first.close();
-						rmSync(directory, { recursive: true, force: true });
-					}
-				},
-			),
-			{ seed: 614455, numRuns: 40 },
-		);
-	}, 60_000);
-	it.each([
-		"sync",
-		"async",
-	] as const)("rechecks the full fixed-window duration after a %s parent claim waits", async (kind) => {
-		await fc.assert(
-			fc.asyncProperty(
-				fc.oneof(
-					fc.constantFrom(
-						[0, 0] as const,
-						[0, 1] as const,
-						[1000, 1000] as const,
-						[1000, 1001] as const,
-					),
-					fc.tuple(
-						fc.integer({ min: 0, max: 5000 }),
-						fc.integer({ min: 0, max: 5000 }),
-					),
-				),
-				async ([slackMs, delayMs]) => {
-					const directory = mkdtempSync(join(tmpdir(), "hobo-ci-window-"));
-					const first = createSqliteBudgetAdmissionAuthority({
-						path: join(directory, "parent.sqlite"),
-						snapshot: snapshot(),
-						now: () => NOW,
-					});
-					try {
-						const row = lease();
-						row.budgetPolicyDigest = canonicalBudgetPolicyJson(
-							parseBudgetPolicyJson(
-								JSON.stringify({
-									...parseBudgetPolicyJson(policy("strict")),
-									periodKind: "fixed-window",
-									periodStartsAtMs: Date.parse(NOW) - 1,
-									periodEndsAtMs: Date.parse(NOW) + 60000 + slackMs,
-								}),
-							),
-						);
-						let now = NOW;
-						const claim = (
-							command: Parameters<typeof first.claimExecution>[0],
-						) => {
-							const result = first.claimExecution(command);
-							now = new Date(Date.parse(NOW) + delayMs).toISOString();
-							return result;
-						};
-						const sync = { ...first, claimExecution: claim };
-						const asyncAuthority = asyncBudgetAuthority(first, claim);
-						const options = {
-							quoteLease,
-							now: () => now,
-							verifyProviderLiabilityBound: () => true,
-						};
-						const hooks =
-							kind === "sync"
-								? createCiSharedBudgetHooks({ ...options, authority: sync })
-								: createCiAsyncSharedBudgetHooks({
-										...options,
-										authority: asyncAuthority,
-									});
-						await hooks.reserve(row);
-						if (delayMs <= slackMs)
-							await expect(
-								Promise.resolve(hooks.claim(row)),
-							).resolves.toBeDefined();
-						else
-							await expect(async () => hooks.claim(row)).rejects.toThrow(
-								/budget.policy.period/,
+						const first = createSqliteBudgetAdmissionAuthority({
+							path: join(directory, "parent.sqlite"),
+							snapshot: snapshot(),
+							now: () => NOW,
+						});
+						try {
+							const row = lease();
+							row.budgetPolicyDigest = canonicalBudgetPolicyJson(
+								parseBudgetPolicyJson(
+									JSON.stringify({
+										...parseBudgetPolicyJson(policy("strict")),
+										periodKind: "fixed-window",
+										periodStartsAtMs: Date.parse(NOW) - 1,
+										periodEndsAtMs: Date.parse(NOW) + 60000 + slackMs,
+									}),
+								),
 							);
-						expect(first.lookup(ciReservationId(row))?.executionDigest).toBe(
-							ciExecutionDigest(row),
-						);
-						expect(first.read(NOW).reservedMicros).toBe(60);
-					} finally {
-						first.close();
-						rmSync(directory, { recursive: true, force: true });
-					}
-				},
-			),
-			{ seed: 614454, numRuns: 40 },
-		);
-	}, 60_000);
-	it.each([
-		"sync",
-		"async",
-	] as const)("rechecks allocation coverage after a %s claim", async (kind) => {
-		const { first } = durable();
-		const row = lease();
-		row.budgetPolicyDigest = policy("strict");
-		row.reservedFreeMinutes = 0.5;
-		let coverageValid = true;
-		const claim = (command: Parameters<typeof first.claimExecution>[0]) => {
-			const result = first.claimExecution(command);
-			coverageValid = false;
-			return result;
-		};
-		const options = {
-			quoteLease,
-			now: () => NOW,
-			verifyProviderLiabilityBound: () => true,
-			verifyAllocationCoverage: (
-				candidate: Lease,
-				quote: HostingQuote,
-				ledger: BudgetLedgerSnapshot,
-			) => coverageValid && runnerCoverage(candidate, quote, ledger),
-		};
-		const hooks =
-			kind === "sync"
-				? createCiSharedBudgetHooks({
-						...options,
-						authority: { ...first, claimExecution: claim },
-					})
-				: createCiAsyncSharedBudgetHooks({
-						...options,
-						authority: asyncBudgetAuthority(first, claim),
-					});
-		await hooks.reserve(row);
-		await expect(async () => hooks.claim(row)).rejects.toThrow(
-			/allocation coverage/,
-		);
-		expect(first.lookup(ciReservationId(row))?.executionDigest).toBe(
-			ciExecutionDigest(row),
-		);
-		expect(first.read(NOW).reservedMicros).toBe(60);
-	});
+							let now = NOW;
+							const reserve = (
+								command: Parameters<typeof first.reserve>[0],
+							) => {
+								const result = first.reserve(command);
+								now = new Date(Date.parse(NOW) + delayMs).toISOString();
+								return result;
+							};
+							const options = {
+								quoteLease,
+								now: () => now,
+								verifyProviderLiabilityBound: () => true,
+							};
+							const hooks =
+								kind === "sync"
+									? createCiSharedBudgetHooks({
+											...options,
+											authority: { ...first, reserve },
+										})
+									: createCiAsyncSharedBudgetHooks({
+											...options,
+											authority: {
+												...asyncBudgetAuthority(first, first.claimExecution),
+												reserve: async (input) => reserve(input),
+											},
+										});
+							if (delayMs <= slackMs)
+								await expect(
+									Promise.resolve(hooks.reserve(row)),
+								).resolves.toBeDefined();
+							else {
+								let failure: Error | undefined;
+								try {
+									await hooks.reserve(row);
+								} catch (error) {
+									if (error instanceof Error) failure = error;
+									else throw error;
+								}
+								expect(failure?.message).toMatch(/budget.policy.period/);
+								expect(failure).not.toBeInstanceOf(BudgetAdmissionDeniedError);
+							}
+							expect(first.lookup(ciReservationId(row))?.executionDigest).toBe(
+								"",
+							);
+							expect(first.read(NOW).reservedMicros).toBe(60);
+						} finally {
+							first.close();
+							rmSync(directory, { recursive: true, force: true });
+						}
+					},
+				),
+				{ seed: 614455, numRuns: 40 },
+			);
+		},
+		60_000,
+	);
+	it.each(["sync", "async"] as const)(
+		"rechecks the full fixed-window duration after a %s parent claim waits",
+		async (kind) => {
+			await fc.assert(
+				fc.asyncProperty(
+					fc.oneof(
+						fc.constantFrom(
+							[0, 0] as const,
+							[0, 1] as const,
+							[1000, 1000] as const,
+							[1000, 1001] as const,
+						),
+						fc.tuple(
+							fc.integer({ min: 0, max: 5000 }),
+							fc.integer({ min: 0, max: 5000 }),
+						),
+					),
+					async ([slackMs, delayMs]) => {
+						const directory = mkdtempSync(join(tmpdir(), "hobo-ci-window-"));
+						const first = createSqliteBudgetAdmissionAuthority({
+							path: join(directory, "parent.sqlite"),
+							snapshot: snapshot(),
+							now: () => NOW,
+						});
+						try {
+							const row = lease();
+							row.budgetPolicyDigest = canonicalBudgetPolicyJson(
+								parseBudgetPolicyJson(
+									JSON.stringify({
+										...parseBudgetPolicyJson(policy("strict")),
+										periodKind: "fixed-window",
+										periodStartsAtMs: Date.parse(NOW) - 1,
+										periodEndsAtMs: Date.parse(NOW) + 60000 + slackMs,
+									}),
+								),
+							);
+							let now = NOW;
+							const claim = (
+								command: Parameters<typeof first.claimExecution>[0],
+							) => {
+								const result = first.claimExecution(command);
+								now = new Date(Date.parse(NOW) + delayMs).toISOString();
+								return result;
+							};
+							const sync = { ...first, claimExecution: claim };
+							const asyncAuthority = asyncBudgetAuthority(first, claim);
+							const options = {
+								quoteLease,
+								now: () => now,
+								verifyProviderLiabilityBound: () => true,
+							};
+							const hooks =
+								kind === "sync"
+									? createCiSharedBudgetHooks({ ...options, authority: sync })
+									: createCiAsyncSharedBudgetHooks({
+											...options,
+											authority: asyncAuthority,
+										});
+							await hooks.reserve(row);
+							if (delayMs <= slackMs)
+								await expect(
+									Promise.resolve(hooks.claim(row)),
+								).resolves.toBeDefined();
+							else
+								await expect(async () => hooks.claim(row)).rejects.toThrow(
+									/budget.policy.period/,
+								);
+							expect(first.lookup(ciReservationId(row))?.executionDigest).toBe(
+								ciExecutionDigest(row),
+							);
+							expect(first.read(NOW).reservedMicros).toBe(60);
+						} finally {
+							first.close();
+							rmSync(directory, { recursive: true, force: true });
+						}
+					},
+				),
+				{ seed: 614454, numRuns: 40 },
+			);
+		},
+		60_000,
+	);
+	it.each(["sync", "async"] as const)(
+		"rechecks allocation coverage after a %s claim",
+		async (kind) => {
+			const { first } = durable();
+			const row = lease();
+			row.budgetPolicyDigest = policy("strict");
+			row.reservedFreeMinutes = 0.5;
+			let coverageValid = true;
+			const claim = (command: Parameters<typeof first.claimExecution>[0]) => {
+				const result = first.claimExecution(command);
+				coverageValid = false;
+				return result;
+			};
+			const options = {
+				quoteLease,
+				now: () => NOW,
+				verifyProviderLiabilityBound: () => true,
+				verifyAllocationCoverage: (
+					candidate: Lease,
+					quote: HostingQuote,
+					ledger: BudgetLedgerSnapshot,
+				) => coverageValid && runnerCoverage(candidate, quote, ledger),
+			};
+			const hooks =
+				kind === "sync"
+					? createCiSharedBudgetHooks({
+							...options,
+							authority: { ...first, claimExecution: claim },
+						})
+					: createCiAsyncSharedBudgetHooks({
+							...options,
+							authority: asyncBudgetAuthority(first, claim),
+						});
+			await hooks.reserve(row);
+			await expect(async () => hooks.claim(row)).rejects.toThrow(
+				/allocation coverage/,
+			);
+			expect(first.lookup(ciReservationId(row))?.executionDigest).toBe(
+				ciExecutionDigest(row),
+			);
+			expect(first.read(NOW).reservedMicros).toBe(60);
+		},
+	);
 	it("exposes only definitive precommit policy denial as a queueable budget error", () => {
 		const { first } = durable();
 		const row = lease();

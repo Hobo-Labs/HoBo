@@ -121,14 +121,17 @@ describe("assertSanitized against the scan it replaced", () => {
 		["connection strings", DSN_PIECES],
 		["jwts", JWT_PIECES],
 		["private keys", PEM_PIECES],
-	] as const)("on 20k texts, refuses every artifact the old scan refused, on %s", (_case, pieces) => {
-		expect(
-			assertFindsNoLess(
-				refuses(baseAssertSanitized),
-				refuses(assertSanitized),
-				pieces,
-				20_000,
-			),
-		).toBeGreaterThan(100);
-	});
+	] as const)(
+		"on 20k texts, refuses every artifact the old scan refused, on %s",
+		(_case, pieces) => {
+			expect(
+				assertFindsNoLess(
+					refuses(baseAssertSanitized),
+					refuses(assertSanitized),
+					pieces,
+					20_000,
+				),
+			).toBeGreaterThan(100);
+		},
+	);
 });

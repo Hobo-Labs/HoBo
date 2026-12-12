@@ -84,18 +84,19 @@ describe("exact mode", () => {
 		expect(compareExact(BASE, signature, ["writer"])).toEqual([]);
 	});
 
-	it.each(
-		Object.entries(RENAME_MAP),
-	)("accepts the rename %s -> %s", (from, to) => {
-		const base = from.startsWith("@")
-			? `import { x } from "${from}";\nexport const y = await import("${from}");\n`
-			: `export function f(value: ${from}): ${from} { return ${from}(value); }\n`;
-		const next = base.replaceAll(from, to);
-		expect(compareExact(base, next, [])).toEqual([]);
-		expect(compareExact(base, base.replaceAll(from, `${to}X`), [])).not.toEqual(
-			[],
-		);
-	});
+	it.each(Object.entries(RENAME_MAP))(
+		"accepts the rename %s -> %s",
+		(from, to) => {
+			const base = from.startsWith("@")
+				? `import { x } from "${from}";\nexport const y = await import("${from}");\n`
+				: `export function f(value: ${from}): ${from} { return ${from}(value); }\n`;
+			const next = base.replaceAll(from, to);
+			expect(compareExact(base, next, [])).toEqual([]);
+			expect(
+				compareExact(base, base.replaceAll(from, `${to}X`), []),
+			).not.toEqual([]);
+		},
+	);
 
 	it("lets a moved file change the leading segments of a module-relative URL", () => {
 		const at = (path: string) =>

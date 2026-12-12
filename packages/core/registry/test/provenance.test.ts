@@ -218,12 +218,15 @@ describe("parseProvenanceStatement", () => {
 		{ builder: runDetails.builder, buildType: buildDefinition.buildType },
 		{ ...statement.predicate, builder: runDetails.builder },
 		{ ...statement.predicate, buildType: "https://other.example/build" },
-	])("rejects missing, malformed, and ambiguous SLSA v1 build fields", (predicate) => {
-		expect(parseProvenanceStatement({ ...statement, predicate })).toEqual({
-			ok: false,
-			errors: [{ code: "invalid-predicate", message: expect.any(String) }],
-		});
-	});
+	])(
+		"rejects missing, malformed, and ambiguous SLSA v1 build fields",
+		(predicate) => {
+			expect(parseProvenanceStatement({ ...statement, predicate })).toEqual({
+				ok: false,
+				errors: [{ code: "invalid-predicate", message: expect.any(String) }],
+			});
+		},
+	);
 
 	it("rejects unsupported types, missing subjects, and builder-less predicates", () => {
 		const parsed = parseProvenanceStatement({

@@ -133,14 +133,12 @@ describe("Alchemy binding-only primitive mapping", () => {
 		expect(result.bindings.mail?.descriptor).toBe(f.descriptor);
 		expect(result.bindings.mail).not.toHaveProperty("attach");
 	});
-	it.each([
-		"no-attach",
-		"wrong-owner",
-		"delete-foreign",
-		"wrong-id",
-	] as const)("rejects a binding that did not attach exactly to its owner: %s", async (kind) => {
-		await expect(setup(kind).execute()).rejects.toThrow("MAPPING_INCOMPLETE");
-	});
+	it.each(["no-attach", "wrong-owner", "delete-foreign", "wrong-id"] as const)(
+		"rejects a binding that did not attach exactly to its owner: %s",
+		async (kind) => {
+			await expect(setup(kind).execute()).rejects.toThrow("MAPPING_INCOMPLETE");
+		},
+	);
 	it("rejects a binding mapper that registers an unreported resource through a captured stack", async () => {
 		const f = setup();
 		const notify = {

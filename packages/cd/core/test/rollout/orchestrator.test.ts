@@ -632,33 +632,32 @@ describe("createRolloutOrchestrator", () => {
 		expect(plan.strategy).toBe(RolloutStrategy.CANARY);
 	});
 
-	it.each([
-		"thrown",
-		"notes",
-		"realized",
-	] as const)("redacts %s traffic provider details from rollout history", async (mode) => {
-		const r = rig();
-		const marker = "synthetic-private-provider.invalid";
-		const original = r.traffic.shift.bind(r.traffic);
-		r.traffic.shift = async (input) => {
-			if (mode === "thrown") throw new Error(marker);
-			const result = await original(input);
-			return mode === "realized"
-				? { ...result, realized: JSON.parse(JSON.stringify(marker)) }
-				: { ...result, notes: [marker] };
-		};
-		const plan = await planned(r, RolloutStrategy.CANARY);
-		const snapshot = await r.orchestrator.run(plan, r.ctx);
-		const events = r.store.events(ROLLOUT_LEDGER.stream(plan.rolloutId));
-		expect(events.some((event) => event.type === ROLLOUT_LEDGER.shifted)).toBe(
-			true,
-		);
-		expect(JSON.stringify(events.map((event) => event.data))).not.toContain(
-			marker,
-		);
-		expect(JSON.stringify(snapshot)).not.toContain(marker);
-		expect(JSON.stringify(r.telemetry.points)).not.toContain(marker);
-	});
+	it.each(["thrown", "notes", "realized"] as const)(
+		"redacts %s traffic provider details from rollout history",
+		async (mode) => {
+			const r = rig();
+			const marker = "synthetic-private-provider.invalid";
+			const original = r.traffic.shift.bind(r.traffic);
+			r.traffic.shift = async (input) => {
+				if (mode === "thrown") throw new Error(marker);
+				const result = await original(input);
+				return mode === "realized"
+					? { ...result, realized: JSON.parse(JSON.stringify(marker)) }
+					: { ...result, notes: [marker] };
+			};
+			const plan = await planned(r, RolloutStrategy.CANARY);
+			const snapshot = await r.orchestrator.run(plan, r.ctx);
+			const events = r.store.events(ROLLOUT_LEDGER.stream(plan.rolloutId));
+			expect(
+				events.some((event) => event.type === ROLLOUT_LEDGER.shifted),
+			).toBe(true);
+			expect(JSON.stringify(events.map((event) => event.data))).not.toContain(
+				marker,
+			);
+			expect(JSON.stringify(snapshot)).not.toContain(marker);
+			expect(JSON.stringify(r.telemetry.points)).not.toContain(marker);
+		},
+	);
 
 	it("waits for another observation when traffic status fails privately", async () => {
 		const r = rig();
@@ -682,27 +681,27 @@ describe("createRolloutOrchestrator", () => {
 		expect((await r.orchestrator.get(plan.rolloutId))?.status).toBe("promoted");
 	});
 
-	it.each([
-		"throw",
-		"invalid",
-	] as const)("does not expose %s traffic offering details while planning", async (mode) => {
-		const r = rig();
-		const marker = "synthetic-private-provider.invalid";
-		r.traffic.offerings = async () => {
-			if (mode === "throw") throw new Error(marker);
-			return [`https://${marker}`];
-		};
-		let caught: unknown;
-		try {
-			await planned(r, RolloutStrategy.CANARY);
-		} catch (error) {
-			caught = error;
-		}
-		expect(caught).toMatchObject({
-			message: "Traffic offerings are unavailable.",
-		});
-		expect(String(caught)).not.toContain(marker);
-	});
+	it.each(["throw", "invalid"] as const)(
+		"does not expose %s traffic offering details while planning",
+		async (mode) => {
+			const r = rig();
+			const marker = "synthetic-private-provider.invalid";
+			r.traffic.offerings = async () => {
+				if (mode === "throw") throw new Error(marker);
+				return [`https://${marker}`];
+			};
+			let caught: unknown;
+			try {
+				await planned(r, RolloutStrategy.CANARY);
+			} catch (error) {
+				caught = error;
+			}
+			expect(caught).toMatchObject({
+				message: "Traffic offerings are unavailable.",
+			});
+			expect(String(caught)).not.toContain(marker);
+		},
+	);
 
 	it("treats a shift acknowledgement for a different plan as unknown", async () => {
 		const r = rig();

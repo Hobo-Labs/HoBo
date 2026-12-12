@@ -103,31 +103,34 @@ describe("secretless-first config schema (ADR-0027)", () => {
 		{ sensitivity: "private" },
 		{ sensitivity: "public", sensitive: true },
 		{ sensitivity: "sensitive", sensitive: false },
-	])("rejects malformed classifications before reading any config value", (classification) => {
-		const schema = structuredClone(
-			config({ FIRST: env.string(), LAST: env.string() }),
-		);
-		const field = schema.fields.LAST;
-		expect(field).toBeDefined();
-		if (!field) throw new Error("fixture field missing");
-		Reflect.deleteProperty(field, "sensitivity");
-		Object.assign(field, classification);
-		const values = {
-			get FIRST(): string {
-				throw new Error("value read");
-			},
-		};
-		expect(() => config(schema.fields)).toThrow(/classification/);
-		expect(() => materializeAgentConfigView(schema, values)).toThrow(
-			/classification/,
-		);
-		expect(() => schemaOnlyView(schema)).toThrow(/classification/);
-		expect(() => generateCtxConfigSource(schema)).toThrow(/classification/);
-		expect(evaluateSecretlessConfigGate({ schema })).toMatchObject({
-			ok: false,
-			reasons: [{ code: "schema-malformed" }],
-		});
-	});
+	])(
+		"rejects malformed classifications before reading any config value",
+		(classification) => {
+			const schema = structuredClone(
+				config({ FIRST: env.string(), LAST: env.string() }),
+			);
+			const field = schema.fields.LAST;
+			expect(field).toBeDefined();
+			if (!field) throw new Error("fixture field missing");
+			Reflect.deleteProperty(field, "sensitivity");
+			Object.assign(field, classification);
+			const values = {
+				get FIRST(): string {
+					throw new Error("value read");
+				},
+			};
+			expect(() => config(schema.fields)).toThrow(/classification/);
+			expect(() => materializeAgentConfigView(schema, values)).toThrow(
+				/classification/,
+			);
+			expect(() => schemaOnlyView(schema)).toThrow(/classification/);
+			expect(() => generateCtxConfigSource(schema)).toThrow(/classification/);
+			expect(evaluateSecretlessConfigGate({ schema })).toMatchObject({
+				ok: false,
+				reasons: [{ code: "schema-malformed" }],
+			});
+		},
+	);
 
 	it("source ranking order", () => {
 		expect(sourceRankIndex("bound-resource")).toBeLessThan(

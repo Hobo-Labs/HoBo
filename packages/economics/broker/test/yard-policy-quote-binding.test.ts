@@ -206,26 +206,24 @@ async function evaluate(
 	}
 }
 
-it.each([
-	"missing",
-	"stale",
-	"foreign",
-	"wrong-id",
-	"matching",
-] as const)("binds funded policy proof to complete quote content: %s", async (mode) => {
-	const { result, expected, presentedDigest, reserved } = await evaluate(mode);
-	expect(presentedDigest).toBe(expected);
-	if (mode === "matching") {
-		expect(result.outcome).toBe("resolved");
-		expect(reserved).toBe(60);
-		expect(result.receipt?.hostingPolicyProof?.quoteDigest).toBe(expected);
-		expect(result.receipt?.budgetReservation?.quoteDigest).toBe(expected);
-	} else {
-		expect(result.outcome).toBe("rejected");
-		expect(result.receipt).toBeUndefined();
-		expect(reserved).toBe(0);
-	}
-});
+it.each(["missing", "stale", "foreign", "wrong-id", "matching"] as const)(
+	"binds funded policy proof to complete quote content: %s",
+	async (mode) => {
+		const { result, expected, presentedDigest, reserved } =
+			await evaluate(mode);
+		expect(presentedDigest).toBe(expected);
+		if (mode === "matching") {
+			expect(result.outcome).toBe("resolved");
+			expect(reserved).toBe(60);
+			expect(result.receipt?.hostingPolicyProof?.quoteDigest).toBe(expected);
+			expect(result.receipt?.budgetReservation?.quoteDigest).toBe(expected);
+		} else {
+			expect(result.outcome).toBe("rejected");
+			expect(result.receipt).toBeUndefined();
+			expect(reserved).toBe(0);
+		}
+	},
+);
 
 it("preserves the quote digest on the wire and decodes legacy proofs without one", () => {
 	const legacy = create(HostingPolicyProofSchema, { quoteId: "q" });

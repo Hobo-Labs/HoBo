@@ -1,4 +1,3 @@
-
 export type NavItem = { label: string; slug: string };
 export type NavGroup = { label: string; slug: string; items: NavItem[] };
 
@@ -44,7 +43,10 @@ export function sectionFor(
 	let listed: { section: NavSection; len: number } | undefined;
 
 	for (const section of sections) {
-		const roots = [section.slug, ...groupsOf(section, groups).map((g) => g.slug)];
+		const roots = [
+			section.slug,
+			...groupsOf(section, groups).map((g) => g.slug),
+		];
 		for (const slug of roots) {
 			if (path.startsWith(slug) && slug.length > (root?.len ?? 0)) {
 				root = { section, len: slug.length };
@@ -52,7 +54,10 @@ export function sectionFor(
 		}
 		for (const group of groupsOf(section, groups)) {
 			for (const item of group.items) {
-				if (path.startsWith(item.slug) && item.slug.length > (listed?.len ?? 0)) {
+				if (
+					path.startsWith(item.slug) &&
+					item.slug.length > (listed?.len ?? 0)
+				) {
 					listed = { section, len: item.slug.length };
 				}
 			}
@@ -260,7 +265,10 @@ export const nav: NavGroup[] = [
 		items: [
 			{ label: "Who writes what", slug: "/roles/" },
 			{ label: "HoBo for Developers", slug: "/roles/developers/" },
-			{ label: "HoBo for Platform Engineers", slug: "/roles/platform-engineers/" },
+			{
+				label: "HoBo for Platform Engineers",
+				slug: "/roles/platform-engineers/",
+			},
 			{ label: "HoBo for DevSecOps", slug: "/roles/devsecops/" },
 			{ label: "HoBo for SREs", slug: "/roles/sre/" },
 			{ label: "HoBo for FinOps", slug: "/roles/finops/" },

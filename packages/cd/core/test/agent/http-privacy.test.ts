@@ -132,25 +132,24 @@ describe("agent HTTP refusal privacy", () => {
 		expect(requests).toBe(0);
 	});
 
-	it.each([
-		"reconcilerId",
-		"campId",
-		"holderId",
-	] as const)("rejects a claimed lease with a different %s", async (field) => {
-		const client = transport(async () =>
-			response(leaseResponse({ [field]: marker }), 200),
-		);
-		const result = await client.claim({
-			reconcilerId,
-			campId,
-			holderId: lease.holderId,
-			ttlMs: 1_000,
-		});
-		expect(result.ok).toBe(false);
-		if (result.ok) throw new Error("Expected refusal.");
-		expect(result.reasons[0]?.code).toBe("response-invalid");
-		expect(JSON.stringify(result)).not.toContain(marker);
-	});
+	it.each(["reconcilerId", "campId", "holderId"] as const)(
+		"rejects a claimed lease with a different %s",
+		async (field) => {
+			const client = transport(async () =>
+				response(leaseResponse({ [field]: marker }), 200),
+			);
+			const result = await client.claim({
+				reconcilerId,
+				campId,
+				holderId: lease.holderId,
+				ttlMs: 1_000,
+			});
+			expect(result.ok).toBe(false);
+			if (result.ok) throw new Error("Expected refusal.");
+			expect(result.reasons[0]?.code).toBe("response-invalid");
+			expect(JSON.stringify(result)).not.toContain(marker);
+		},
+	);
 
 	it("rejects a renewal that changes the lease fence", async () => {
 		const client = transport(async () =>
@@ -227,19 +226,22 @@ describe("agent HTTP refusal privacy", () => {
 	it.each([
 		["blob-missing", "resolved-set-missing"],
 		["blob-corrupt", "resolved-set-mismatch"],
-	] as const)("redacts a %s blob refusal while retaining its mapping", async (remote, expected) => {
-		const client = transport(async () => response(refusal(remote), 404));
-		const set = create(SetRecordSchema, {
-			setId: marker,
-			campId,
-			resolvedSetDigest: `sha256:${"0".repeat(64)}`,
-		});
-		const result = await client.resolved(lease, set);
-		expect(result.ok).toBe(false);
-		if (result.ok) throw new Error("Expected refusal.");
-		expect(result.reasons[0]?.code).toBe(expected);
-		expect(JSON.stringify(result)).not.toContain(marker);
-	});
+	] as const)(
+		"redacts a %s blob refusal while retaining its mapping",
+		async (remote, expected) => {
+			const client = transport(async () => response(refusal(remote), 404));
+			const set = create(SetRecordSchema, {
+				setId: marker,
+				campId,
+				resolvedSetDigest: `sha256:${"0".repeat(64)}`,
+			});
+			const result = await client.resolved(lease, set);
+			expect(result.ok).toBe(false);
+			if (result.ok) throw new Error("Expected refusal.");
+			expect(result.reasons[0]?.code).toBe(expected);
+			expect(JSON.stringify(result)).not.toContain(marker);
+		},
+	);
 
 	it("does not expose the requested set or camp on a lease mismatch", async () => {
 		const client = transport(async () => {
@@ -343,37 +345,36 @@ describe("agent HTTP refusal privacy", () => {
 		]);
 	});
 
-	it.each([
-		"{}",
-		"not-json",
-		'{"reason":"unrecognized"}',
-	])("rejects an invalid feed end and redelivers after earlier frames: %s", async (invalidEnd) => {
-		const urls: URL[] = [];
-		const frame = JSON.stringify({
-			position: "1",
-			set: { campId, setId: "synthetic-set" },
-		});
-		const client = transport(async (request) => {
-			urls.push(new URL(request.url));
-			const end = urls.length === 1 ? invalidEnd : '{"reason":"caught-up"}';
-			return response(
-				`id: 1\nevent: frame\ndata: ${frame}\n\nevent: end\ndata: ${end}\n\n`,
-				200,
+	it.each(["{}", "not-json", '{"reason":"unrecognized"}'])(
+		"rejects an invalid feed end and redelivers after earlier frames: %s",
+		async (invalidEnd) => {
+			const urls: URL[] = [];
+			const frame = JSON.stringify({
+				position: "1",
+				set: { campId, setId: "synthetic-set" },
+			});
+			const client = transport(async (request) => {
+				urls.push(new URL(request.url));
+				const end = urls.length === 1 ? invalidEnd : '{"reason":"caught-up"}';
+				return response(
+					`id: 1\nevent: frame\ndata: ${frame}\n\nevent: end\ndata: ${end}\n\n`,
+					200,
+				);
+			});
+			await expect(
+				collect(client.feed({ lease, signal: new AbortController().signal })),
+			).rejects.toMatchObject({ code: "response-invalid" });
+			const changes = await collect(
+				client.feed({ lease, signal: new AbortController().signal }),
 			);
-		});
-		await expect(
-			collect(client.feed({ lease, signal: new AbortController().signal })),
-		).rejects.toMatchObject({ code: "response-invalid" });
-		const changes = await collect(
-			client.feed({ lease, signal: new AbortController().signal }),
-		);
-		expect(changes).toHaveLength(1);
-		expect(changes[0]?.position).toBe(1n);
-		expect(urls.map((url) => url.searchParams.get("redeliver"))).toEqual([
-			"1",
-			"1",
-		]);
-	});
+			expect(changes).toHaveLength(1);
+			expect(changes[0]?.position).toBe(1n);
+			expect(urls.map((url) => url.searchParams.get("redeliver"))).toEqual([
+				"1",
+				"1",
+			]);
+		},
+	);
 
 	it("evicts old inline sets and fetches their verified blobs", async () => {
 		const resolved = resolvedFor(campId);

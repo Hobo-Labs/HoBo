@@ -416,83 +416,91 @@ describe("provider-neutral IaC target budget admission", () => {
 		"place-source",
 		"dispatch-removal",
 		"dispatch-source",
-	] as const)("denies unsupported %s pricing before liability or budget admission", async (action) => {
-		const ledger = authority();
-		try {
-			const { inventory, pricing, evidence } = fixture();
-			if (pricing.state.case !== "model" || !pricing.state.value.scenario)
-				throw new Error("missing model fixture");
-			const scenario = pricing.state.value.scenario;
-			scenario.action = action.startsWith("place-")
-				? "place"
-				: action.startsWith("dispatch-")
-					? "dispatch"
-					: action;
-			if (action.endsWith("-removal")) {
-				const candidate = scenario.candidate[0];
-				if (!candidate) throw new Error("missing candidate fixture");
-				scenario.baseline = [structuredClone(candidate)];
-				candidate.direction = "remove";
-			}
-			if (action.endsWith("-source"))
-				scenario.sourceProviderAgreementIds = ["agreement-a"];
-			if (!scenario.options) throw new Error("missing options fixture");
-			scenario.options.allowCancellation = true;
-			const deps = dependencies(ledger);
-			const verify = vi.fn(deps.verifyLiability);
-			const authorize = vi.fn(deps.authorize);
-			expect(
-				await admitIacTarget(
-					{ requestId: `unsupported-${action}`, inventory, pricing, evidence },
-					{ ...deps, verifyLiability: verify, authorize },
-				),
-			).toMatchObject({
-				status: "denied",
-				code: "PRICING_MODEL_UNSUPPORTED",
-				budget: { reservation: "not-created" },
-			});
-			expect(verify).not.toHaveBeenCalled();
-			expect(authorize).not.toHaveBeenCalled();
-			const issueLiability = vi.fn(() => evidence);
-			const authorizeUnpriced = vi.fn(() => {
-				throw new Error("unexpected unpriced bypass");
-			});
-			const financial = createIacFinancialServices({
-				...deps,
-				verifyLiability: verify,
-				authorize,
-				issueLiability,
-				pricing: {
-					modelId: "terms",
-					revision: "1",
-					scenario,
-					bindings: [{ resourceId: "resource-a", candidateIndex: 0 }],
-				},
-				unpriced: { authorize: authorizeUnpriced },
-			});
-			const plan = financialPlan(inventory);
-			expect(financial.assess(plan)).toMatchObject({
-				quote: { ok: false, code: "PRICING_MODEL_UNSUPPORTED" },
-				admissionPath: {
-					kind: "unavailable",
+	] as const)(
+		"denies unsupported %s pricing before liability or budget admission",
+		async (action) => {
+			const ledger = authority();
+			try {
+				const { inventory, pricing, evidence } = fixture();
+				if (pricing.state.case !== "model" || !pricing.state.value.scenario)
+					throw new Error("missing model fixture");
+				const scenario = pricing.state.value.scenario;
+				scenario.action = action.startsWith("place-")
+					? "place"
+					: action.startsWith("dispatch-")
+						? "dispatch"
+						: action;
+				if (action.endsWith("-removal")) {
+					const candidate = scenario.candidate[0];
+					if (!candidate) throw new Error("missing candidate fixture");
+					scenario.baseline = [structuredClone(candidate)];
+					candidate.direction = "remove";
+				}
+				if (action.endsWith("-source"))
+					scenario.sourceProviderAgreementIds = ["agreement-a"];
+				if (!scenario.options) throw new Error("missing options fixture");
+				scenario.options.allowCancellation = true;
+				const deps = dependencies(ledger);
+				const verify = vi.fn(deps.verifyLiability);
+				const authorize = vi.fn(deps.authorize);
+				expect(
+					await admitIacTarget(
+						{
+							requestId: `unsupported-${action}`,
+							inventory,
+							pricing,
+							evidence,
+						},
+						{ ...deps, verifyLiability: verify, authorize },
+					),
+				).toMatchObject({
+					status: "denied",
 					code: "PRICING_MODEL_UNSUPPORTED",
-				},
-				budget: { evaluation: "not-evaluated", reservation: "not-created" },
-			});
-			expect(await financial.admit(`service-${action}`, plan)).toMatchObject({
-				status: "denied",
-				code: "PRICING_MODEL_UNSUPPORTED",
-				budget: { reservation: "not-created" },
-			});
-			expect(issueLiability).not.toHaveBeenCalled();
-			expect(authorizeUnpriced).not.toHaveBeenCalled();
-			expect(verify).not.toHaveBeenCalled();
-			expect(authorize).not.toHaveBeenCalled();
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+					budget: { reservation: "not-created" },
+				});
+				expect(verify).not.toHaveBeenCalled();
+				expect(authorize).not.toHaveBeenCalled();
+				const issueLiability = vi.fn(() => evidence);
+				const authorizeUnpriced = vi.fn(() => {
+					throw new Error("unexpected unpriced bypass");
+				});
+				const financial = createIacFinancialServices({
+					...deps,
+					verifyLiability: verify,
+					authorize,
+					issueLiability,
+					pricing: {
+						modelId: "terms",
+						revision: "1",
+						scenario,
+						bindings: [{ resourceId: "resource-a", candidateIndex: 0 }],
+					},
+					unpriced: { authorize: authorizeUnpriced },
+				});
+				const plan = financialPlan(inventory);
+				expect(financial.assess(plan)).toMatchObject({
+					quote: { ok: false, code: "PRICING_MODEL_UNSUPPORTED" },
+					admissionPath: {
+						kind: "unavailable",
+						code: "PRICING_MODEL_UNSUPPORTED",
+					},
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				expect(await financial.admit(`service-${action}`, plan)).toMatchObject({
+					status: "denied",
+					code: "PRICING_MODEL_UNSUPPORTED",
+					budget: { reservation: "not-created" },
+				});
+				expect(issueLiability).not.toHaveBeenCalled();
+				expect(authorizeUnpriced).not.toHaveBeenCalled();
+				expect(verify).not.toHaveBeenCalled();
+				expect(authorize).not.toHaveBeenCalled();
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it("denies cross-currency credit basis before liability or budget admission", async () => {
 		const ledger = authority();
@@ -758,128 +766,135 @@ describe("provider-neutral IaC target budget admission", () => {
 		}
 	});
 
-	it.each([
-		false,
-		true,
-	])("admits all matching mixed-case accounts regardless of evidence order (reverse=%s)", async (reverse) => {
-		const ledger = authority(3_000_000, true, ["Z-account", "a-account"]);
-		try {
-			const { inventory, pricing, evidence } = fixture();
-			if (pricing.state.case !== "model" || !pricing.state.value.scenario)
-				throw new Error("missing model fixture");
-			const model = pricing.state.value;
-			const scenario = model.scenario;
-			if (!scenario) throw new Error("missing scenario fixture");
-			const agreement = scenario.state?.agreements[0];
-			const first = scenario.candidate[0];
-			const resource = inventory.resources[0];
-			const liability = evidence.providerAccounts[0];
-			if (!agreement || !scenario.state || !first || !resource || !liability)
-				throw new Error("missing account fixture");
-			agreement.providerAccountRef = "Z-account";
-			resource.providerAccountRef = "Z-account";
-			scenario.state.agreements.push({
-				...agreement,
-				id: "agreement-b",
-				providerAccountRef: "a-account",
-			});
-			scenario.candidate.push({ ...first, agreementRef: "agreement-b" });
-			inventory.resources.push({
-				...resource,
-				resourceId: "resource-b",
-				providerAccountRef: "a-account",
-			});
-			model.bindings.push({
-				$typeName: "hobo.pricing.TargetPricingBinding",
-				resourceId: "resource-b",
-				candidateIndex: 1,
-			});
-			rehashScenario(scenario);
-			const priced = quoteTargetPricing(inventory, pricing);
-			if (!priced.ok) throw new Error(priced.reason);
-			evidence.inventoryHash = priced.inventoryHash;
-			evidence.modelHash = priced.modelHash;
-			evidence.quoteHash = priced.quote.quoteHash;
-			evidence.maximumMicrosExact = 2_500_000n;
-			evidence.providerAccounts = [
-				{
-					...liability,
-					providerAccountId: "Z-account",
-					liabilityMicros: 1_250_000,
-				},
-				{
-					...liability,
-					providerAccountId: "a-account",
-					liabilityMicros: 1_250_000,
-				},
-			];
-			if (reverse) evidence.providerAccounts.reverse();
-			expect(
-				await admitIacTarget(
-					{ requestId: `joint-case-${reverse}`, inventory, pricing, evidence },
-					dependencies(ledger),
-				),
-			).toMatchObject({ status: "admitted", budget: { reservation: "held" } });
-			expect(ledger.read(NOW).reservedMicros).toBe(2_500_000);
-			expect(ledger.read(NOW).providerAccounts).toEqual(
-				expect.arrayContaining([
-					expect.objectContaining({
+	it.each([false, true])(
+		"admits all matching mixed-case accounts regardless of evidence order (reverse=%s)",
+		async (reverse) => {
+			const ledger = authority(3_000_000, true, ["Z-account", "a-account"]);
+			try {
+				const { inventory, pricing, evidence } = fixture();
+				if (pricing.state.case !== "model" || !pricing.state.value.scenario)
+					throw new Error("missing model fixture");
+				const model = pricing.state.value;
+				const scenario = model.scenario;
+				if (!scenario) throw new Error("missing scenario fixture");
+				const agreement = scenario.state?.agreements[0];
+				const first = scenario.candidate[0];
+				const resource = inventory.resources[0];
+				const liability = evidence.providerAccounts[0];
+				if (!agreement || !scenario.state || !first || !resource || !liability)
+					throw new Error("missing account fixture");
+				agreement.providerAccountRef = "Z-account";
+				resource.providerAccountRef = "Z-account";
+				scenario.state.agreements.push({
+					...agreement,
+					id: "agreement-b",
+					providerAccountRef: "a-account",
+				});
+				scenario.candidate.push({ ...first, agreementRef: "agreement-b" });
+				inventory.resources.push({
+					...resource,
+					resourceId: "resource-b",
+					providerAccountRef: "a-account",
+				});
+				model.bindings.push({
+					$typeName: "hobo.pricing.TargetPricingBinding",
+					resourceId: "resource-b",
+					candidateIndex: 1,
+				});
+				rehashScenario(scenario);
+				const priced = quoteTargetPricing(inventory, pricing);
+				if (!priced.ok) throw new Error(priced.reason);
+				evidence.inventoryHash = priced.inventoryHash;
+				evidence.modelHash = priced.modelHash;
+				evidence.quoteHash = priced.quote.quoteHash;
+				evidence.maximumMicrosExact = 2_500_000n;
+				evidence.providerAccounts = [
+					{
+						...liability,
 						providerAccountId: "Z-account",
-						reservedMicros: 1_250_000,
-					}),
-					expect.objectContaining({
+						liabilityMicros: 1_250_000,
+					},
+					{
+						...liability,
 						providerAccountId: "a-account",
-						reservedMicros: 1_250_000,
-					}),
-				]),
-			);
-		} finally {
-			ledger.close();
-		}
-	});
+						liabilityMicros: 1_250_000,
+					},
+				];
+				if (reverse) evidence.providerAccounts.reverse();
+				expect(
+					await admitIacTarget(
+						{
+							requestId: `joint-case-${reverse}`,
+							inventory,
+							pricing,
+							evidence,
+						},
+						dependencies(ledger),
+					),
+				).toMatchObject({
+					status: "admitted",
+					budget: { reservation: "held" },
+				});
+				expect(ledger.read(NOW).reservedMicros).toBe(2_500_000);
+				expect(ledger.read(NOW).providerAccounts).toEqual(
+					expect.arrayContaining([
+						expect.objectContaining({
+							providerAccountId: "Z-account",
+							reservedMicros: 1_250_000,
+						}),
+						expect.objectContaining({
+							providerAccountId: "a-account",
+							reservedMicros: 1_250_000,
+						}),
+					]),
+				);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
-	it.each([
-		"issueLiability",
-		"authorize",
-		"verifyLiability",
-	] as const)("keeps the priced path after the original %s is replaced", async (key) => {
-		const ledger = authority();
-		try {
-			const { inventory, pricing, evidence } = fixture();
-			if (pricing.state.case !== "model" || !pricing.state.value.scenario)
-				throw new Error("fixture model missing");
-			const options = {
-				...dependencies(ledger),
-				issueLiability: () => evidence,
-				pricing: {
-					modelId: "terms",
-					revision: "1",
-					scenario: pricing.state.value.scenario,
-					bindings: [{ resourceId: "resource-a", candidateIndex: 0 }],
-				},
-			};
-			const financial = createIacFinancialServices(options);
-			let reads = 0;
-			Object.defineProperty(options, key, {
-				get() {
-					reads++;
-					throw new Error("substituted financial capability");
-				},
-			});
-			const plan = financialPlan(inventory);
-			expect(financial.assess(plan).admissionPath).toEqual({
-				kind: "bounded-budget",
-				budget: "evaluation-required",
-			});
-			expect(await financial.admit(`captured-${key}`, plan)).toMatchObject({
-				status: "admitted",
-				budget: { reservation: "held" },
-			});
-			expect(reads).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+	it.each(["issueLiability", "authorize", "verifyLiability"] as const)(
+		"keeps the priced path after the original %s is replaced",
+		async (key) => {
+			const ledger = authority();
+			try {
+				const { inventory, pricing, evidence } = fixture();
+				if (pricing.state.case !== "model" || !pricing.state.value.scenario)
+					throw new Error("fixture model missing");
+				const options = {
+					...dependencies(ledger),
+					issueLiability: () => evidence,
+					pricing: {
+						modelId: "terms",
+						revision: "1",
+						scenario: pricing.state.value.scenario,
+						bindings: [{ resourceId: "resource-a", candidateIndex: 0 }],
+					},
+				};
+				const financial = createIacFinancialServices(options);
+				let reads = 0;
+				Object.defineProperty(options, key, {
+					get() {
+						reads++;
+						throw new Error("substituted financial capability");
+					},
+				});
+				const plan = financialPlan(inventory);
+				expect(financial.assess(plan).admissionPath).toEqual({
+					kind: "bounded-budget",
+					budget: "evaluation-required",
+				});
+				expect(await financial.admit(`captured-${key}`, plan)).toMatchObject({
+					status: "admitted",
+					budget: { reservation: "held" },
+				});
+				expect(reads).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it("does not advertise priced capabilities added after construction", async () => {
 		const ledger = authority();
@@ -916,49 +931,51 @@ describe("provider-neutral IaC target budget admission", () => {
 		}
 	});
 
-	it.each([
-		"settlement",
-		"liability",
-	])("discloses budget evaluation as pending when %s trust may refuse admission", async (missing) => {
-		const ledger = authority(3_000_000, missing !== "settlement");
-		try {
-			const { inventory, pricing, evidence } = fixture();
-			if (pricing.state.case !== "model" || !pricing.state.value.scenario)
-				throw new Error("fixture model missing");
-			const deps = dependencies(ledger);
-			const financial = createIacFinancialServices({
-				...deps,
-				verifyLiability: () => missing !== "liability",
-				pricing: {
-					modelId: "terms",
-					revision: "1",
-					scenario: pricing.state.value.scenario,
-					bindings: [{ resourceId: "resource-a", candidateIndex: 0 }],
-				},
-				issueLiability: () => evidence,
-			});
-			const plan = financialPlan(inventory);
-			expect(financial.assess(plan)).toMatchObject({
-				quote: { ok: true },
-				admissionPath: {
-					kind: "bounded-budget",
-					budget: "evaluation-required",
-				},
-				budget: { evaluation: "not-evaluated", reservation: "not-created" },
-			});
-			expect(await financial.admit(`missing-${missing}`, plan)).toMatchObject({
-				status: "denied",
-				code:
-					missing === "settlement"
-						? "budget.settlement-unavailable"
-						: "LIABILITY_EVIDENCE_UNVERIFIED",
-				budget: { evaluation: "unavailable", reservation: "not-created" },
-			});
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+	it.each(["settlement", "liability"])(
+		"discloses budget evaluation as pending when %s trust may refuse admission",
+		async (missing) => {
+			const ledger = authority(3_000_000, missing !== "settlement");
+			try {
+				const { inventory, pricing, evidence } = fixture();
+				if (pricing.state.case !== "model" || !pricing.state.value.scenario)
+					throw new Error("fixture model missing");
+				const deps = dependencies(ledger);
+				const financial = createIacFinancialServices({
+					...deps,
+					verifyLiability: () => missing !== "liability",
+					pricing: {
+						modelId: "terms",
+						revision: "1",
+						scenario: pricing.state.value.scenario,
+						bindings: [{ resourceId: "resource-a", candidateIndex: 0 }],
+					},
+					issueLiability: () => evidence,
+				});
+				const plan = financialPlan(inventory);
+				expect(financial.assess(plan)).toMatchObject({
+					quote: { ok: true },
+					admissionPath: {
+						kind: "bounded-budget",
+						budget: "evaluation-required",
+					},
+					budget: { evaluation: "not-evaluated", reservation: "not-created" },
+				});
+				expect(await financial.admit(`missing-${missing}`, plan)).toMatchObject(
+					{
+						status: "denied",
+						code:
+							missing === "settlement"
+								? "budget.settlement-unavailable"
+								: "LIABILITY_EVIDENCE_UNVERIFIED",
+						budget: { evaluation: "unavailable", reservation: "not-created" },
+					},
+				);
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 	it("refuses a priced target before execution when settlement trust is absent", async () => {
 		const ledger = authority(3_000_000, false);
 		try {
@@ -1264,51 +1281,51 @@ describe("provider-neutral IaC target budget admission", () => {
 	});
 	/* oxlint-enable anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion */
 
-	it.each([
-		"inventory",
-		"resource",
-	])("rejects unknown %s fields before an authority can be consulted", async (kind) => {
-		const ledger = authority();
-		try {
-			const request = fixture();
-			const value =
-				kind === "inventory"
-					? request.inventory
-					: request.inventory.resources[0];
-			if (value === undefined) throw new Error("missing fixture resource");
-			Object.defineProperty(value, "unrecognized", {
-				value: "not part of the reviewed inventory",
-				enumerable: true,
-			});
-			let calls = 0;
-			const authorityRead = vi.spyOn(ledger, "read");
-			const result = await admitIacTarget(
-				{ requestId: "invalid-inventory", ...request },
-				{
-					...dependencies(ledger),
-					verifyLiability: () => {
-						calls++;
-						return true;
+	it.each(["inventory", "resource"])(
+		"rejects unknown %s fields before an authority can be consulted",
+		async (kind) => {
+			const ledger = authority();
+			try {
+				const request = fixture();
+				const value =
+					kind === "inventory"
+						? request.inventory
+						: request.inventory.resources[0];
+				if (value === undefined) throw new Error("missing fixture resource");
+				Object.defineProperty(value, "unrecognized", {
+					value: "not part of the reviewed inventory",
+					enumerable: true,
+				});
+				let calls = 0;
+				const authorityRead = vi.spyOn(ledger, "read");
+				const result = await admitIacTarget(
+					{ requestId: "invalid-inventory", ...request },
+					{
+						...dependencies(ledger),
+						verifyLiability: () => {
+							calls++;
+							return true;
+						},
+						authorize: () => {
+							calls++;
+							throw new Error("must not authorize");
+						},
 					},
-					authorize: () => {
-						calls++;
-						throw new Error("must not authorize");
-					},
-				},
-			);
-			expect(result).toMatchObject({
-				status: "denied",
-				code: "TARGET_INVENTORY_INCOMPLETE",
-				budget: { evaluation: "unavailable", reservation: "not-created" },
-			});
-			expect(calls).toBe(0);
-			expect(authorityRead).not.toHaveBeenCalled();
-			authorityRead.mockRestore();
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+				);
+				expect(result).toMatchObject({
+					status: "denied",
+					code: "TARGET_INVENTORY_INCOMPLETE",
+					budget: { evaluation: "unavailable", reservation: "not-created" },
+				});
+				expect(calls).toBe(0);
+				expect(authorityRead).not.toHaveBeenCalled();
+				authorityRead.mockRestore();
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it.each([
 		"request-proxy",
@@ -1399,64 +1416,62 @@ describe("provider-neutral IaC target budget admission", () => {
 		}
 	});
 
-	it.each([
-		"null",
-		"missing-accounts",
-		"unknown-field",
-		"accessor",
-	])("rejects malformed liability evidence (%s) without calling trust or policy", async (kind) => {
-		const ledger = authority();
-		try {
-			const request = fixture();
-			let calls = 0;
-			if (kind === "null")
-				Object.defineProperty(request, "evidence", { value: null });
-			if (kind === "missing-accounts")
-				Object.defineProperty(request.evidence, "providerAccounts", {
-					value: undefined,
-					enumerable: true,
-				});
-			if (kind === "unknown-field")
-				Object.defineProperty(
-					request.evidence.providerAccounts[0],
-					"otherLiability",
-					{ value: 100, enumerable: true },
-				);
-			if (kind === "accessor")
-				Object.defineProperty(request.evidence, "extra", {
-					enumerable: true,
-					get: () => {
-						calls++;
-						return 100;
-					},
-				});
-			const deps = dependencies(ledger);
-			expect(
-				await admitIacTarget(
-					{ requestId: "invalid-evidence", ...request },
-					{
-						...deps,
-						verifyLiability: () => {
+	it.each(["null", "missing-accounts", "unknown-field", "accessor"])(
+		"rejects malformed liability evidence (%s) without calling trust or policy",
+		async (kind) => {
+			const ledger = authority();
+			try {
+				const request = fixture();
+				let calls = 0;
+				if (kind === "null")
+					Object.defineProperty(request, "evidence", { value: null });
+				if (kind === "missing-accounts")
+					Object.defineProperty(request.evidence, "providerAccounts", {
+						value: undefined,
+						enumerable: true,
+					});
+				if (kind === "unknown-field")
+					Object.defineProperty(
+						request.evidence.providerAccounts[0],
+						"otherLiability",
+						{ value: 100, enumerable: true },
+					);
+				if (kind === "accessor")
+					Object.defineProperty(request.evidence, "extra", {
+						enumerable: true,
+						get: () => {
 							calls++;
-							return true;
+							return 100;
 						},
-						authorize: (input) => {
-							calls++;
-							return deps.authorize(input);
+					});
+				const deps = dependencies(ledger);
+				expect(
+					await admitIacTarget(
+						{ requestId: "invalid-evidence", ...request },
+						{
+							...deps,
+							verifyLiability: () => {
+								calls++;
+								return true;
+							},
+							authorize: (input) => {
+								calls++;
+								return deps.authorize(input);
+							},
 						},
-					},
-				),
-			).toMatchObject({
-				status: "denied",
-				code: "LIABILITY_EVIDENCE_INVALID",
-				budget: { reservation: "not-created" },
-			});
-			expect(calls).toBe(0);
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+					),
+				).toMatchObject({
+					status: "denied",
+					code: "LIABILITY_EVIDENCE_INVALID",
+					budget: { reservation: "not-created" },
+				});
+				expect(calls).toBe(0);
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it.each([
 		["NaN", Number.NaN],
@@ -1467,63 +1482,69 @@ describe("provider-neutral IaC target budget admission", () => {
 		["negative", -1],
 		["non-safe integer", Number.MAX_SAFE_INTEGER + 1],
 		["huge finite", Number.MAX_VALUE],
-	] as const)("denies malformed provider account liability_micros (%s) without throwing", async (label, liabilityMicros) => {
-		const ledger = authority();
-		try {
-			const request = fixture();
-			const account = request.evidence.providerAccounts[0];
-			if (account === undefined) throw new Error("fixture account missing");
-			account.liabilityMicros = liabilityMicros;
-			const deps = dependencies(ledger);
-			const verifyLiability = vi.fn(deps.verifyLiability);
-			const authorize = vi.fn(deps.authorize);
-			await expect(
-				admitIacTarget(
-					{ requestId: `malformed-liability-${label}`, ...request },
-					{ ...deps, verifyLiability, authorize },
-				),
-			).resolves.toMatchObject({
-				status: "denied",
-				code: "LIABILITY_EVIDENCE_INVALID",
-				budget: { evaluation: "unavailable", reservation: "not-created" },
-			});
-			expect(verifyLiability).not.toHaveBeenCalled();
-			expect(authorize).not.toHaveBeenCalled();
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+	] as const)(
+		"denies malformed provider account liability_micros (%s) without throwing",
+		async (label, liabilityMicros) => {
+			const ledger = authority();
+			try {
+				const request = fixture();
+				const account = request.evidence.providerAccounts[0];
+				if (account === undefined) throw new Error("fixture account missing");
+				account.liabilityMicros = liabilityMicros;
+				const deps = dependencies(ledger);
+				const verifyLiability = vi.fn(deps.verifyLiability);
+				const authorize = vi.fn(deps.authorize);
+				await expect(
+					admitIacTarget(
+						{ requestId: `malformed-liability-${label}`, ...request },
+						{ ...deps, verifyLiability, authorize },
+					),
+				).resolves.toMatchObject({
+					status: "denied",
+					code: "LIABILITY_EVIDENCE_INVALID",
+					budget: { evaluation: "unavailable", reservation: "not-created" },
+				});
+				expect(verifyLiability).not.toHaveBeenCalled();
+				expect(authorize).not.toHaveBeenCalled();
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it.each([
 		["negative", -1n],
 		["above max safe integer", BigInt(Number.MAX_SAFE_INTEGER) + 1n],
 		["int64 maximum", 9_223_372_036_854_775_807n],
-	] as const)("denies out-of-range maximumMicrosExact bigint (%s) without throwing", async (label, maximumMicrosExact) => {
-		const ledger = authority();
-		try {
-			const request = fixture();
-			request.evidence.maximumMicrosExact = maximumMicrosExact;
-			const deps = dependencies(ledger);
-			const verifyLiability = vi.fn(deps.verifyLiability);
-			const authorize = vi.fn(deps.authorize);
-			await expect(
-				admitIacTarget(
-					{ requestId: `malformed-maximum-${label}`, ...request },
-					{ ...deps, verifyLiability, authorize },
-				),
-			).resolves.toMatchObject({
-				status: "denied",
-				code: "LIABILITY_EVIDENCE_INVALID",
-				budget: { evaluation: "unavailable", reservation: "not-created" },
-			});
-			expect(verifyLiability).not.toHaveBeenCalled();
-			expect(authorize).not.toHaveBeenCalled();
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+	] as const)(
+		"denies out-of-range maximumMicrosExact bigint (%s) without throwing",
+		async (label, maximumMicrosExact) => {
+			const ledger = authority();
+			try {
+				const request = fixture();
+				request.evidence.maximumMicrosExact = maximumMicrosExact;
+				const deps = dependencies(ledger);
+				const verifyLiability = vi.fn(deps.verifyLiability);
+				const authorize = vi.fn(deps.authorize);
+				await expect(
+					admitIacTarget(
+						{ requestId: `malformed-maximum-${label}`, ...request },
+						{ ...deps, verifyLiability, authorize },
+					),
+				).resolves.toMatchObject({
+					status: "denied",
+					code: "LIABILITY_EVIDENCE_INVALID",
+					budget: { evaluation: "unavailable", reservation: "not-created" },
+				});
+				expect(verifyLiability).not.toHaveBeenCalled();
+				expect(authorize).not.toHaveBeenCalled();
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it("round-trips IacTargetLiabilityEvidence proto fields added for exact bounds and claims", () => {
 		const evidence = create(
@@ -1554,72 +1575,75 @@ describe("provider-neutral IaC target budget admission", () => {
 		"truthy-obligation",
 		"unknown-proof-field",
 		"accessor",
-	])("rejects malformed policy decisions (%s) before reserving", async (kind) => {
-		const ledger = authority();
-		try {
-			const deps = dependencies(ledger);
-			let getters = 0;
-			const result = await admitIacTarget(
-				{ requestId: "invalid-policy", ...fixture() },
-				{
-					...deps,
-					authorize: async (input) => {
-						const policy = await deps.authorize(input);
-						if (kind === "missing-gate")
-							Object.defineProperty(policy, "gate", { value: undefined });
-						if (kind === "missing-reasons")
-							Object.defineProperty(policy.gate, "reasons", {
-								value: undefined,
-							});
-						if (kind === "unknown-gate")
-							Object.defineProperty(policy.gate, "condition", {
-								value: "unfulfilled",
-								enumerable: true,
-							});
-						if (kind === "unknown-decision")
-							Object.defineProperty(policy, "condition", {
-								value: undefined,
-								enumerable: true,
-							});
-						if (kind === "non-json-event")
-							policy.gate.events.push(
-								Object.defineProperty({}, "future", {
+	])(
+		"rejects malformed policy decisions (%s) before reserving",
+		async (kind) => {
+			const ledger = authority();
+			try {
+				const deps = dependencies(ledger);
+				let getters = 0;
+				const result = await admitIacTarget(
+					{ requestId: "invalid-policy", ...fixture() },
+					{
+						...deps,
+						authorize: async (input) => {
+							const policy = await deps.authorize(input);
+							if (kind === "missing-gate")
+								Object.defineProperty(policy, "gate", { value: undefined });
+							if (kind === "missing-reasons")
+								Object.defineProperty(policy.gate, "reasons", {
+									value: undefined,
+								});
+							if (kind === "unknown-gate")
+								Object.defineProperty(policy.gate, "condition", {
+									value: "unfulfilled",
+									enumerable: true,
+								});
+							if (kind === "unknown-decision")
+								Object.defineProperty(policy, "condition", {
 									value: undefined,
 									enumerable: true,
-								}),
-							);
-						if (kind === "truthy-obligation")
-							Object.defineProperty(policy.proof, "obligationsSatisfied", {
-								value: "yes",
-							});
-						if (kind === "unknown-proof-field")
-							Object.defineProperty(policy.proof, "unfulfilledObligation", {
-								value: true,
-								enumerable: true,
-							});
-						if (kind === "accessor")
-							Object.defineProperty(policy, "proof", {
-								enumerable: true,
-								get: () => {
-									getters++;
-									return undefined;
-								},
-							});
-						return policy;
+								});
+							if (kind === "non-json-event")
+								policy.gate.events.push(
+									Object.defineProperty({}, "future", {
+										value: undefined,
+										enumerable: true,
+									}),
+								);
+							if (kind === "truthy-obligation")
+								Object.defineProperty(policy.proof, "obligationsSatisfied", {
+									value: "yes",
+								});
+							if (kind === "unknown-proof-field")
+								Object.defineProperty(policy.proof, "unfulfilledObligation", {
+									value: true,
+									enumerable: true,
+								});
+							if (kind === "accessor")
+								Object.defineProperty(policy, "proof", {
+									enumerable: true,
+									get: () => {
+										getters++;
+										return undefined;
+									},
+								});
+							return policy;
+						},
 					},
-				},
-			);
-			expect(result).toMatchObject({
-				status: "denied",
-				code: "POLICY_UNAVAILABLE",
-				budget: { reservation: "not-created" },
-			});
-			expect(getters).toBe(0);
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+				);
+				expect(result).toMatchObject({
+					status: "denied",
+					code: "POLICY_UNAVAILABLE",
+					budget: { reservation: "not-created" },
+				});
+				expect(getters).toBe(0);
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 	it.each([
 		"surcharge",
 		"length",
@@ -1630,108 +1654,111 @@ describe("provider-neutral IaC target budget admission", () => {
 		"prototype",
 		"cycle",
 		"oversized",
-	])("rejects raw model %s before any normalization or authority call", (kind) => {
-		const ledger = authority();
-		try {
-			const { pricing, evidence } = fixture();
-			if (pricing.state.case !== "model" || !pricing.state.value.scenario)
-				throw new Error("fixture model missing");
-			const scenario = pricing.state.value.scenario;
-			const charges = scenario.catalog?.rateCards[0]?.charges;
-			const charge = charges?.[0];
-			if (!charges || !charge) throw new Error("fixture charge missing");
-			let calls = 0;
-			if (kind === "surcharge")
-				Object.defineProperty(charge, "surcharge", {
-					value: { amount: "100", currency: "USD" },
+	])(
+		"rejects raw model %s before any normalization or authority call",
+		(kind) => {
+			const ledger = authority();
+			try {
+				const { pricing, evidence } = fixture();
+				if (pricing.state.case !== "model" || !pricing.state.value.scenario)
+					throw new Error("fixture model missing");
+				const scenario = pricing.state.value.scenario;
+				const charges = scenario.catalog?.rateCards[0]?.charges;
+				const charge = charges?.[0];
+				if (!charges || !charge) throw new Error("fixture charge missing");
+				let calls = 0;
+				if (kind === "surcharge")
+					Object.defineProperty(charge, "surcharge", {
+						value: { amount: "100", currency: "USD" },
+						enumerable: true,
+					});
+				if (kind === "length")
+					Object.defineProperty(charge, "length", {
+						value: 100,
+						enumerable: true,
+					});
+				if (kind === "undefined")
+					Object.defineProperty(charge, "unknown", {
+						value: undefined,
+						enumerable: true,
+					});
+				if (kind === "array-property")
+					Object.defineProperty(charges, "extra", {
+						value: "fee",
+						enumerable: true,
+					});
+				if (kind === "sparse-array") charges.length = 2;
+				if (kind === "accessor")
+					Object.defineProperty(charge, "fee", {
+						enumerable: true,
+						get: () => {
+							calls++;
+							return "100";
+						},
+					});
+				if (kind === "prototype") Object.setPrototypeOf(charge, { fee: 100 });
+				if (kind === "cycle")
+					Object.defineProperty(charge, "cycle", {
+						value: scenario,
+						enumerable: true,
+					});
+				if (kind === "oversized") charges.length = 1025;
+				const deps = dependencies(ledger);
+				expect(() =>
+					createIacFinancialServices({
+						...deps,
+						pricing: {
+							modelId: "terms",
+							revision: "1",
+							scenario,
+							bindings: [{ resourceId: "resource-a", candidateIndex: 0 }],
+						},
+						issueLiability: () => {
+							calls++;
+							return evidence;
+						},
+					}),
+				).toThrow();
+				expect(calls).toBe(0);
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
+
+	it.each(["pricing", "destroyPricing"] as const)(
+		"rejects malformed %s without invoking its getter or treating it as unavailable",
+		(key) => {
+			const ledger = authority();
+			try {
+				const { evidence } = fixture();
+				let calls = 0;
+				const options = {
+					...dependencies(ledger),
+					issueLiability: () => evidence,
+				};
+				Object.defineProperty(options, key, {
 					enumerable: true,
+					configurable: true,
+					get: () => {
+						calls++;
+						return undefined;
+					},
 				});
-			if (kind === "length")
-				Object.defineProperty(charge, "length", {
-					value: 100,
-					enumerable: true,
-				});
-			if (kind === "undefined")
-				Object.defineProperty(charge, "unknown", {
+				expect(() => createIacFinancialServices(options)).toThrow();
+				expect(calls).toBe(0);
+				Object.defineProperty(options, key, {
 					value: undefined,
 					enumerable: true,
 				});
-			if (kind === "array-property")
-				Object.defineProperty(charges, "extra", {
-					value: "fee",
-					enumerable: true,
-				});
-			if (kind === "sparse-array") charges.length = 2;
-			if (kind === "accessor")
-				Object.defineProperty(charge, "fee", {
-					enumerable: true,
-					get: () => {
-						calls++;
-						return "100";
-					},
-				});
-			if (kind === "prototype") Object.setPrototypeOf(charge, { fee: 100 });
-			if (kind === "cycle")
-				Object.defineProperty(charge, "cycle", {
-					value: scenario,
-					enumerable: true,
-				});
-			if (kind === "oversized") charges.length = 1025;
-			const deps = dependencies(ledger);
-			expect(() =>
-				createIacFinancialServices({
-					...deps,
-					pricing: {
-						modelId: "terms",
-						revision: "1",
-						scenario,
-						bindings: [{ resourceId: "resource-a", candidateIndex: 0 }],
-					},
-					issueLiability: () => {
-						calls++;
-						return evidence;
-					},
-				}),
-			).toThrow();
-			expect(calls).toBe(0);
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
-
-	it.each([
-		"pricing",
-		"destroyPricing",
-	] as const)("rejects malformed %s without invoking its getter or treating it as unavailable", (key) => {
-		const ledger = authority();
-		try {
-			const { evidence } = fixture();
-			let calls = 0;
-			const options = {
-				...dependencies(ledger),
-				issueLiability: () => evidence,
-			};
-			Object.defineProperty(options, key, {
-				enumerable: true,
-				configurable: true,
-				get: () => {
-					calls++;
-					return undefined;
-				},
-			});
-			expect(() => createIacFinancialServices(options)).toThrow();
-			expect(calls).toBe(0);
-			Object.defineProperty(options, key, {
-				value: undefined,
-				enumerable: true,
-			});
-			expect(() => createIacFinancialServices(options)).toThrow();
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+				expect(() => createIacFinancialServices(options)).toThrow();
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it("accepts intact generated pricing data at the broker entrypoint", () => {
 		const ledger = authority();
@@ -1799,43 +1826,40 @@ describe("provider-neutral IaC target budget admission", () => {
 			ledger.close();
 		}
 	});
-	it.each([
-		"verified",
-		1,
-		{},
-		undefined,
-		false,
-	])("requires literal true from liability trust (%s)", async (value) => {
-		const ledger = authority();
-		try {
-			const deps = dependencies(ledger);
-			let policyCalls = 0;
-			for (const asynchronous of [false, true]) {
-				const decision = await admitIacTarget(
-					{ requestId: "malformed-verifier", ...fixture() },
-					{
-						...deps,
-						verifyLiability: () =>
-							// @ts-expect-error Exercise a malformed host result at the trust boundary.
-							asynchronous ? Promise.resolve(value) : value,
-						authorize: (input) => {
-							policyCalls++;
-							return deps.authorize(input);
+	it.each(["verified", 1, {}, undefined, false])(
+		"requires literal true from liability trust (%s)",
+		async (value) => {
+			const ledger = authority();
+			try {
+				const deps = dependencies(ledger);
+				let policyCalls = 0;
+				for (const asynchronous of [false, true]) {
+					const decision = await admitIacTarget(
+						{ requestId: "malformed-verifier", ...fixture() },
+						{
+							...deps,
+							verifyLiability: () =>
+								// @ts-expect-error Exercise a malformed host result at the trust boundary.
+								asynchronous ? Promise.resolve(value) : value,
+							authorize: (input) => {
+								policyCalls++;
+								return deps.authorize(input);
+							},
 						},
-					},
-				);
-				expect(decision).toMatchObject({
-					status: "denied",
-					code: "LIABILITY_EVIDENCE_UNVERIFIED",
-					budget: { evaluation: "unavailable", reservation: "not-created" },
-				});
-				expect(policyCalls).toBe(0);
-				expect(ledger.read(NOW).reservedMicros).toBe(0);
+					);
+					expect(decision).toMatchObject({
+						status: "denied",
+						code: "LIABILITY_EVIDENCE_UNVERIFIED",
+						budget: { evaluation: "unavailable", reservation: "not-created" },
+					});
+					expect(policyCalls).toBe(0);
+					expect(ledger.read(NOW).reservedMicros).toBe(0);
+				}
+			} finally {
+				ledger.close();
 			}
-		} finally {
-			ledger.close();
-		}
-	});
+		},
+	);
 
 	it("revalidates a priced service receipt against the exact durable claim", async () => {
 		const ledger = authority();
@@ -2046,29 +2070,27 @@ describe("provider-neutral IaC target budget admission", () => {
 		}
 	});
 
-	it.each([
-		"wrong-plan",
-		"expired",
-		"unverified",
-		"too-small",
-	] as const)("refuses %s liability evidence without a hold", async (kind) => {
-		const ledger = authority();
-		try {
-			const request = { requestId: `bad-${kind}`, ...fixture() };
-			if (kind === "wrong-plan")
-				request.evidence.planDigest = `sha256:${"b".repeat(64)}`;
-			if (kind === "expired") request.evidence.validUntil = NOW;
-			if (kind === "too-small") request.evidence.maximumMicrosExact = 1n;
-			const deps = dependencies(ledger);
-			if (kind === "unverified") deps.verifyLiability = async () => false;
-			expect(await admitIacTarget(request, deps)).toMatchObject({
-				status: "denied",
-			});
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+	it.each(["wrong-plan", "expired", "unverified", "too-small"] as const)(
+		"refuses %s liability evidence without a hold",
+		async (kind) => {
+			const ledger = authority();
+			try {
+				const request = { requestId: `bad-${kind}`, ...fixture() };
+				if (kind === "wrong-plan")
+					request.evidence.planDigest = `sha256:${"b".repeat(64)}`;
+				if (kind === "expired") request.evidence.validUntil = NOW;
+				if (kind === "too-small") request.evidence.maximumMicrosExact = 1n;
+				const deps = dependencies(ledger);
+				if (kind === "unverified") deps.verifyLiability = async () => false;
+				expect(await admitIacTarget(request, deps)).toMatchObject({
+					status: "denied",
+				});
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it("does not reserve when a budget policy requires approval", async () => {
 		const ledger = authority();
@@ -2094,26 +2116,29 @@ describe("provider-neutral IaC target budget admission", () => {
 	it.each([
 		["empty", ""],
 		["foreign", "a".repeat(64)],
-	])("refuses a policy proof with a %s quote digest without a hold", async (_kind, quoteDigest) => {
-		const ledger = authority();
-		try {
-			const deps = dependencies(ledger);
-			const allow = deps.authorize;
-			deps.authorize = async (input) => {
-				const result = await allow(input);
-				return { ...result, proof: { ...result.proof, quoteDigest } };
-			};
-			expect(
-				await admitIacTarget(
-					{ requestId: `proof-digest-${_kind}`, ...fixture() },
-					deps,
-				),
-			).toMatchObject({ status: "denied", code: "POLICY_NOT_ALLOWED" });
-			expect(ledger.read(NOW).reservedMicros).toBe(0);
-		} finally {
-			ledger.close();
-		}
-	});
+	])(
+		"refuses a policy proof with a %s quote digest without a hold",
+		async (_kind, quoteDigest) => {
+			const ledger = authority();
+			try {
+				const deps = dependencies(ledger);
+				const allow = deps.authorize;
+				deps.authorize = async (input) => {
+					const result = await allow(input);
+					return { ...result, proof: { ...result.proof, quoteDigest } };
+				};
+				expect(
+					await admitIacTarget(
+						{ requestId: `proof-digest-${_kind}`, ...fixture() },
+						deps,
+					),
+				).toMatchObject({ status: "denied", code: "POLICY_NOT_ALLOWED" });
+				expect(ledger.read(NOW).reservedMicros).toBe(0);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it("returns a definitive budget refusal before making a hold", async () => {
 		const ledger = authority(1_000_000);
@@ -2152,38 +2177,38 @@ describe("provider-neutral IaC target budget admission", () => {
 		}
 	});
 
-	it.each([
-		"reserve",
-		"claimExecution",
-	] as const)("reports an uncertain outcome when %s commits but loses its acknowledgement", async (operation) => {
-		const ledger = authority();
-		try {
-			const deps = dependencies(ledger);
-			const wrapped = { ...ledger };
-			if (operation === "reserve")
-				wrapped.reserve = (input) => {
-					ledger.reserve(input);
-					throw new Error("lost response");
-				};
-			else
-				wrapped.claimExecution = (input) => {
-					ledger.claimExecution(input);
-					throw new Error("lost response");
-				};
-			deps.authority = wrapped;
-			const decision = await admitIacTarget(
-				{ requestId: `lost-${operation}`, ...fixture() },
-				deps,
-			);
-			expect(decision).toMatchObject({
-				status: "uncertain",
-				budget: { evaluation: "unavailable" },
-			});
-			expect(ledger.read(NOW).reservedMicros).toBe(1_500_000);
-		} finally {
-			ledger.close();
-		}
-	});
+	it.each(["reserve", "claimExecution"] as const)(
+		"reports an uncertain outcome when %s commits but loses its acknowledgement",
+		async (operation) => {
+			const ledger = authority();
+			try {
+				const deps = dependencies(ledger);
+				const wrapped = { ...ledger };
+				if (operation === "reserve")
+					wrapped.reserve = (input) => {
+						ledger.reserve(input);
+						throw new Error("lost response");
+					};
+				else
+					wrapped.claimExecution = (input) => {
+						ledger.claimExecution(input);
+						throw new Error("lost response");
+					};
+				deps.authority = wrapped;
+				const decision = await admitIacTarget(
+					{ requestId: `lost-${operation}`, ...fixture() },
+					deps,
+				);
+				expect(decision).toMatchObject({
+					status: "uncertain",
+					budget: { evaluation: "unavailable" },
+				});
+				expect(ledger.read(NOW).reservedMicros).toBe(1_500_000);
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it.each([
 		["reserve", "reservation"],
@@ -2201,66 +2226,72 @@ describe("provider-neutral IaC target budget admission", () => {
 		["claim", "pin"],
 		["claim", "unbounded"],
 		["claim", "execution"],
-	] as const)("treats a mismatched %s receipt (%s) as uncertain", async (phase, fault) => {
-		const ledger = authority();
-		try {
-			const deps = dependencies(ledger);
-			const wrapped = { ...ledger };
-			const corrupt = (row: ReturnType<typeof ledger.reserve>) => {
-				switch (fault) {
-					case "reservation":
-						row.reservationId = "different-reservation";
-						break;
-					case "request":
-						row.requestDigest = "different-request";
-						break;
-					case "quote":
-						row.quoteId = "different-quote";
-						break;
-					case "bound":
-						row.reservedMicros = 0;
-						break;
-					case "account":
-						row.providerAccounts = [];
-						break;
-					case "pin":
-						if (!row.iacPricingPin) throw new Error("missing pricing pin");
-						row.iacPricingPin.modelHash = "different-model";
-						break;
-					case "unbounded":
-						row.unboundedExposure = true;
-						break;
-					case "execution":
-						row.executionDigest = "different-execution";
-				}
-				return row;
-			};
-			if (phase === "reserve")
-				wrapped.reserve = (input) => corrupt(ledger.reserve(input));
-			else
-				wrapped.claimExecution = (input) =>
-					corrupt(ledger.claimExecution(input));
-			deps.authority = wrapped;
-			const requestId = `receipt-${phase}-${fault}`;
-			const decision = await admitIacTarget({ requestId, ...fixture() }, deps);
-			expect(decision).toMatchObject({
-				status: "uncertain",
-				code:
-					phase === "reserve"
-						? "PRICED_RESERVATION_RECEIPT_INVALID"
-						: "PRICED_EXECUTION_RECEIPT_INVALID",
-				budget: {
-					evaluation: "unavailable",
-					reservation: phase === "reserve" ? "unknown" : "held",
-				},
-			});
-			expect(ledger.read(NOW).reservedMicros).toBe(1_500_000);
-			const stored = ledger.lookup(`iac:${requestId}`);
-			expect(stored?.executionDigest === "").toBe(phase === "reserve");
-		} finally {
-			ledger.close();
-		}
-	});
+	] as const)(
+		"treats a mismatched %s receipt (%s) as uncertain",
+		async (phase, fault) => {
+			const ledger = authority();
+			try {
+				const deps = dependencies(ledger);
+				const wrapped = { ...ledger };
+				const corrupt = (row: ReturnType<typeof ledger.reserve>) => {
+					switch (fault) {
+						case "reservation":
+							row.reservationId = "different-reservation";
+							break;
+						case "request":
+							row.requestDigest = "different-request";
+							break;
+						case "quote":
+							row.quoteId = "different-quote";
+							break;
+						case "bound":
+							row.reservedMicros = 0;
+							break;
+						case "account":
+							row.providerAccounts = [];
+							break;
+						case "pin":
+							if (!row.iacPricingPin) throw new Error("missing pricing pin");
+							row.iacPricingPin.modelHash = "different-model";
+							break;
+						case "unbounded":
+							row.unboundedExposure = true;
+							break;
+						case "execution":
+							row.executionDigest = "different-execution";
+					}
+					return row;
+				};
+				if (phase === "reserve")
+					wrapped.reserve = (input) => corrupt(ledger.reserve(input));
+				else
+					wrapped.claimExecution = (input) =>
+						corrupt(ledger.claimExecution(input));
+				deps.authority = wrapped;
+				const requestId = `receipt-${phase}-${fault}`;
+				const decision = await admitIacTarget(
+					{ requestId, ...fixture() },
+					deps,
+				);
+				expect(decision).toMatchObject({
+					status: "uncertain",
+					code:
+						phase === "reserve"
+							? "PRICED_RESERVATION_RECEIPT_INVALID"
+							: "PRICED_EXECUTION_RECEIPT_INVALID",
+					budget: {
+						evaluation: "unavailable",
+						reservation: phase === "reserve" ? "unknown" : "held",
+					},
+				});
+				expect(ledger.read(NOW).reservedMicros).toBe(1_500_000);
+				const stored = ledger.lookup(`iac:${requestId}`);
+				expect(stored?.executionDigest === "").toBe(phase === "reserve");
+			} finally {
+				ledger.close();
+			}
+		},
+	);
 
 	it("keeps the approved quote detached from authority input mutation", async () => {
 		const ledger = authority();

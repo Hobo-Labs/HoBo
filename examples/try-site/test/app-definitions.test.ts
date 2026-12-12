@@ -1,10 +1,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { BindleDefinition } from "@hobo/bindles";
 import { tsImport } from "tsx/esm/api";
 import { describe, expect, it } from "vitest";
-
-import type { BindleDefinition } from "@hobo/bindles";
 import hello, { runtime } from "../apps/hello-world/app.js";
 import helloMeta from "../apps/hello-world/meta.json" with { type: "json" };
 import opensaas from "../apps/opensaas/app.js";
@@ -73,7 +72,9 @@ function isTodoApi(value: TodoEntrypoint): value is TodoApi & TodoEntrypoint {
 
 function parseTodoApi(value: TodoEntrypoint): TodoApi {
 	if (!isTodoApi(value)) {
-		throw new TypeError("todo web entrypoint did not return the Todos component");
+		throw new TypeError(
+			"todo web entrypoint did not return the Todos component",
+		);
 	}
 	return value;
 }
@@ -91,7 +92,10 @@ describe("try-site app definitions", () => {
 		expect(hello.resources.web?.kind).toBe("web");
 		expect(hello.requirements.require).toEqual(["http"]);
 		expect(hello.requirements.runtimes).toEqual([]);
-		expect(runtime.routes.map(({ action }) => action)).toEqual(["health", "greet"]);
+		expect(runtime.routes.map(({ action }) => action)).toEqual([
+			"health",
+			"greet",
+		]);
 	});
 
 	it("binds todo-api trainable Todos to b.web with kv", async () => {
@@ -106,7 +110,9 @@ describe("try-site app definitions", () => {
 		expect(todosMeta.entry).toBe("app.ts");
 		expect(todos.resources.web?.kind).toBe("web");
 		expect(todos.resources.todos?.kind).toBe("kv");
-		expect(todos.requirements.require).toEqual(expect.arrayContaining(["http", "kv"]));
+		expect(todos.requirements.require).toEqual(
+			expect.arrayContaining(["http", "kv"]),
+		);
 		expect(todos.requirements.runtimes).toEqual([]);
 		const makeWeb = todos.entrypoint("web");
 		expect(Object.prototype.toString.call(makeWeb)).toBe("[object Function]");
@@ -123,11 +129,8 @@ describe("try-site app definitions", () => {
 		const { bindleContainerImages } = await import(
 			"../apps/opensaas/bindle-containers.js"
 		);
-		const {
-			discoverWaspEnv,
-			isWaspWebAppAnnotation,
-			waspRootFromAnnotations,
-		} = await import("@hobo/bindles-wasp");
+		const { discoverWaspEnv, isWaspWebAppAnnotation, waspRootFromAnnotations } =
+			await import("@hobo/bindles-wasp");
 		expect(opensaasMeta.deployKind).toBe("local-bridge");
 		expect(opensaas.requirements.require).toEqual(["container", "http"]);
 		expect(opensaas.requirements.runtimes).toEqual(["oci"]);

@@ -270,43 +270,44 @@ describe("experiment exposure and flag evaluation", () => {
 		expect(partial).toBeLessThan(140);
 	});
 
-	it.each([
-		0, 25,
-	])("refuses attaching to an existing fractional flag at %i percent before changing it", (percentage) => {
-		const store = new FeatureFlagStore();
-		store.define({
-			key: "checkout",
-			percentage,
-			variants: { control: false, treatment: true },
-			defaultVariant: "control",
-			targeting: {
-				fractional: {
-					key: ["targetingKey"],
-					variants: [{ control: 30 }, { treatment: 70 }],
+	it.each([0, 25])(
+		"refuses attaching to an existing fractional flag at %i percent before changing it",
+		(percentage) => {
+			const store = new FeatureFlagStore();
+			store.define({
+				key: "checkout",
+				percentage,
+				variants: { control: false, treatment: true },
+				defaultVariant: "control",
+				targeting: {
+					fractional: {
+						key: ["targetingKey"],
+						variants: [{ control: 30 }, { treatment: 70 }],
+					},
 				},
-			},
-		});
-		const contexts = Array.from({ length: 100 }, (_, index) => ({
-			targetingKey: `subject-${index}`,
-		}));
-		const before = store.get("checkout");
-		const variants = contexts.map(
-			(context) => store.evaluate("checkout", context).variant,
-		);
-		const engine = new OpenExperimentEngine({ store });
-		expect(() =>
-			engine.define({
-				name: "checkout-experiment",
-				flag: "checkout",
-				variants: ["control", "treatment"],
-			}),
-		).toThrow(/fractional|rollout/i);
-		expect(store.get("checkout")).toEqual(before);
-		expect(
-			contexts.map((context) => store.evaluate("checkout", context).variant),
-		).toEqual(variants);
-		expect(engine.list()).toEqual([]);
-	});
+			});
+			const contexts = Array.from({ length: 100 }, (_, index) => ({
+				targetingKey: `subject-${index}`,
+			}));
+			const before = store.get("checkout");
+			const variants = contexts.map(
+				(context) => store.evaluate("checkout", context).variant,
+			);
+			const engine = new OpenExperimentEngine({ store });
+			expect(() =>
+				engine.define({
+					name: "checkout-experiment",
+					flag: "checkout",
+					variants: ["control", "treatment"],
+				}),
+			).toThrow(/fractional|rollout/i);
+			expect(store.get("checkout")).toEqual(before);
+			expect(
+				contexts.map((context) => store.evaluate("checkout", context).variant),
+			).toEqual(variants);
+			expect(engine.list()).toEqual([]);
+		},
+	);
 
 	it("reattaches an unchanged fractional experiment after a partial ramp is reloaded", () => {
 		const store = new FeatureFlagStore();
@@ -776,83 +777,83 @@ describe("experiment exposure and flag evaluation", () => {
 		expect(engine.list()).toEqual([]);
 	});
 
-	it.each([
-		"equivalent",
-		"variant-array",
-		"targeting-rules",
-	] as const)("compares replacement-port JSON objects semantically while preserving %s order", (change) => {
-		const backing = new FeatureFlagStore();
-		backing.define({
-			key: "checkout",
-			percentage: 100,
-			variants: {
-				control: { copy: { first: "one", second: "two" }, order: [1, 2] },
-				treatment: true,
-			},
-			defaultVariant: "control",
-			targeting: {
-				stickyKey: "user",
-				rules: [
-					{ attribute: "region", equals: "one", variant: "control" },
-					{ attribute: "region", equals: "two", variant: "treatment" },
-				],
-			},
-		});
-		const external: FeatureFlagPort = {
-			experimentAllocationVersion: 1,
-			get rulesetSeq() {
-				return backing.rulesetSeq;
-			},
-			list: () => backing.list(),
-			get: (key) => backing.get(key),
-			define: (input) => backing.define(input),
-			applyExperimentAllocation(input) {
-				const applied = backing.applyExperimentAllocation(input);
-				const rules = [
-					{ variant: "control", equals: "one", attribute: "region" },
-					{ variant: "treatment", equals: "two", attribute: "region" },
-				];
-				return {
-					...applied,
-					targeting: {
-						rules: change === "targeting-rules" ? rules.reverse() : rules,
-						stickyKey: "user",
-					},
-					variants: {
-						...applied.variants,
-						control: {
-							order: change === "variant-array" ? [2, 1] : [1, 2],
-							copy: { second: "two", first: "one" },
-						},
-					},
-				};
-			},
-			loadDefinitions: (definitions) => backing.loadDefinitions(definitions),
-			evaluate: (key, context, value) => backing.evaluate(key, context, value),
-			evaluateBoolean: (key, context, value) =>
-				backing.evaluateBoolean(key, context, value),
-			activateKillSwitch: (key, actor) =>
-				backing.activateKillSwitch(key, actor),
-			clearKillSwitch: (key, actor) => backing.clearKillSwitch(key, actor),
-			archive: (key) => backing.archive(key),
-		};
-		const engine = new OpenExperimentEngine({ store: external });
-		const define = () =>
-			engine.define({
-				name: "checkout-experiment",
-				flag: "checkout",
-				variants: ["control", "treatment"],
+	it.each(["equivalent", "variant-array", "targeting-rules"] as const)(
+		"compares replacement-port JSON objects semantically while preserving %s order",
+		(change) => {
+			const backing = new FeatureFlagStore();
+			backing.define({
+				key: "checkout",
+				percentage: 100,
+				variants: {
+					control: { copy: { first: "one", second: "two" }, order: [1, 2] },
+					treatment: true,
+				},
+				defaultVariant: "control",
+				targeting: {
+					stickyKey: "user",
+					rules: [
+						{ attribute: "region", equals: "one", variant: "control" },
+						{ attribute: "region", equals: "two", variant: "treatment" },
+					],
+				},
 			});
-		if (change === "equivalent") {
-			expect(define).not.toThrow();
-		} else {
-			expect(define).toThrow(
-				expect.objectContaining({
-					code: "experiment-allocation-reconcile-required",
-				}),
-			);
-		}
-	});
+			const external: FeatureFlagPort = {
+				experimentAllocationVersion: 1,
+				get rulesetSeq() {
+					return backing.rulesetSeq;
+				},
+				list: () => backing.list(),
+				get: (key) => backing.get(key),
+				define: (input) => backing.define(input),
+				applyExperimentAllocation(input) {
+					const applied = backing.applyExperimentAllocation(input);
+					const rules = [
+						{ variant: "control", equals: "one", attribute: "region" },
+						{ variant: "treatment", equals: "two", attribute: "region" },
+					];
+					return {
+						...applied,
+						targeting: {
+							rules: change === "targeting-rules" ? rules.reverse() : rules,
+							stickyKey: "user",
+						},
+						variants: {
+							...applied.variants,
+							control: {
+								order: change === "variant-array" ? [2, 1] : [1, 2],
+								copy: { second: "two", first: "one" },
+							},
+						},
+					};
+				},
+				loadDefinitions: (definitions) => backing.loadDefinitions(definitions),
+				evaluate: (key, context, value) =>
+					backing.evaluate(key, context, value),
+				evaluateBoolean: (key, context, value) =>
+					backing.evaluateBoolean(key, context, value),
+				activateKillSwitch: (key, actor) =>
+					backing.activateKillSwitch(key, actor),
+				clearKillSwitch: (key, actor) => backing.clearKillSwitch(key, actor),
+				archive: (key) => backing.archive(key),
+			};
+			const engine = new OpenExperimentEngine({ store: external });
+			const define = () =>
+				engine.define({
+					name: "checkout-experiment",
+					flag: "checkout",
+					variants: ["control", "treatment"],
+				});
+			if (change === "equivalent") {
+				expect(define).not.toThrow();
+			} else {
+				expect(define).toThrow(
+					expect.objectContaining({
+						code: "experiment-allocation-reconcile-required",
+					}),
+				);
+			}
+		},
+	);
 
 	it("requires a new external flag to match the requested key and initial controls", () => {
 		const backing = new FeatureFlagStore();
@@ -917,46 +918,47 @@ describe("experiment exposure and flag evaluation", () => {
 		["targeting", { targeting: { rules: [] } }],
 		["migration", { migrationId: "unexpected" }],
 		["abort setting", { autoAbortOnDualFailure: true }],
-	] satisfies readonly (readonly [
-		string,
-		Partial<FlagDefinition>,
-	])[])("rejects a new external flag with a changed %s", (_label, override) => {
-		const backing = new FeatureFlagStore();
-		const external: FeatureFlagPort = {
-			experimentAllocationVersion: 1,
-			get rulesetSeq() {
-				return backing.rulesetSeq;
-			},
-			list: () => backing.list(),
-			get: (key) => backing.get(key),
-			define: (input) => backing.define(input),
-			applyExperimentAllocation: (input) => ({
-				...backing.applyExperimentAllocation(input),
-				...override,
-			}),
-			loadDefinitions: (definitions) => backing.loadDefinitions(definitions),
-			evaluate: (key, context, value) => backing.evaluate(key, context, value),
-			evaluateBoolean: (key, context, value) =>
-				backing.evaluateBoolean(key, context, value),
-			activateKillSwitch: (key, actor) =>
-				backing.activateKillSwitch(key, actor),
-			clearKillSwitch: (key, actor) => backing.clearKillSwitch(key, actor),
-			archive: (key) => backing.archive(key),
-		};
-		const engine = new OpenExperimentEngine({ store: external });
-		expect(() =>
-			engine.define({
-				name: "checkout-experiment",
-				flag: "checkout",
-				variants: ["control", "treatment"],
-			}),
-		).toThrow(
-			expect.objectContaining({
-				code: "experiment-allocation-reconcile-required",
-			}),
-		);
-		expect(engine.list()).toEqual([]);
-	});
+	] satisfies readonly (readonly [string, Partial<FlagDefinition>])[])(
+		"rejects a new external flag with a changed %s",
+		(_label, override) => {
+			const backing = new FeatureFlagStore();
+			const external: FeatureFlagPort = {
+				experimentAllocationVersion: 1,
+				get rulesetSeq() {
+					return backing.rulesetSeq;
+				},
+				list: () => backing.list(),
+				get: (key) => backing.get(key),
+				define: (input) => backing.define(input),
+				applyExperimentAllocation: (input) => ({
+					...backing.applyExperimentAllocation(input),
+					...override,
+				}),
+				loadDefinitions: (definitions) => backing.loadDefinitions(definitions),
+				evaluate: (key, context, value) =>
+					backing.evaluate(key, context, value),
+				evaluateBoolean: (key, context, value) =>
+					backing.evaluateBoolean(key, context, value),
+				activateKillSwitch: (key, actor) =>
+					backing.activateKillSwitch(key, actor),
+				clearKillSwitch: (key, actor) => backing.clearKillSwitch(key, actor),
+				archive: (key) => backing.archive(key),
+			};
+			const engine = new OpenExperimentEngine({ store: external });
+			expect(() =>
+				engine.define({
+					name: "checkout-experiment",
+					flag: "checkout",
+					variants: ["control", "treatment"],
+				}),
+			).toThrow(
+				expect.objectContaining({
+					code: "experiment-allocation-reconcile-required",
+				}),
+			);
+			expect(engine.list()).toEqual([]);
+		},
+	);
 
 	it("rejects invalid experiment targets and allocations before changing a flag", () => {
 		const store = new FeatureFlagStore();
@@ -1147,29 +1149,29 @@ describe("experiment exposure and flag evaluation", () => {
 			stages: [{ percent: 0, groups: [{ name: "empty", targets: [] }] }],
 			variants: ["control", "treatment"],
 		},
-	])("preflights $label before creating any progressive state", ({
-		stages,
-		variants,
-	}) => {
-		const store = new FeatureFlagStore();
-		const harness = createHarness({ store });
-		expect(() =>
-			harness.startProgressive({
-				rollout: {
-					name: "rollout",
-					flag: "checkout",
-					stages,
-					traffic: "flag-only",
-					autoRollback: true,
-				},
-				experiment: { name: "experiment", flag: "checkout", variants },
-			}),
-		).toThrow();
-		expect(store.list()).toEqual([]);
-		expect(store.events).toEqual([]);
-		expect(harness.delivery.events).toEqual([]);
-		expect(harness.experiment.events).toEqual([]);
-	});
+	])(
+		"preflights $label before creating any progressive state",
+		({ stages, variants }) => {
+			const store = new FeatureFlagStore();
+			const harness = createHarness({ store });
+			expect(() =>
+				harness.startProgressive({
+					rollout: {
+						name: "rollout",
+						flag: "checkout",
+						stages,
+						traffic: "flag-only",
+						autoRollback: true,
+					},
+					experiment: { name: "experiment", flag: "checkout", variants },
+				}),
+			).toThrow();
+			expect(store.list()).toEqual([]);
+			expect(store.events).toEqual([]);
+			expect(harness.delivery.events).toEqual([]);
+			expect(harness.experiment.events).toEqual([]);
+		},
+	);
 
 	it("reports reconciliation if a delivery port fails after progressive state is created", () => {
 		const store = new FeatureFlagStore();

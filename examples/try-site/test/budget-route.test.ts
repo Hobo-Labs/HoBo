@@ -9,12 +9,12 @@ import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import { beforeAll, expect, it } from "vitest";
 import { routeCheckout } from "../budget-route.js";
+import { checkoutApplication } from "../checkout/application.js";
 import {
 	CheckoutCleanupError,
 	checkoutStack,
 	withCheckoutDeployments,
 } from "../checkout-deployment.js";
-import { checkoutApplication } from "../checkout/application.js";
 import { TeamService, teamCheckout, teamYard } from "./fixtures/team-yard.js";
 
 beforeAll(async () => {

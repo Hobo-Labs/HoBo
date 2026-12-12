@@ -25,7 +25,7 @@
 		"codegen": "pnpm --dir ../../.. exec node --import tsx tools/schema-tools/src/cli.ts --packages-root packages --filter packages/economics/pricing",
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts && tsrs --noEmit -p tsconfig.rating-tests.json",
 		"test": "vitest run --config ../../../vitest.config.ts",
 		"test:contract:consumer": "vitest run --config ../../../vitest.config.ts contracts/consumer",

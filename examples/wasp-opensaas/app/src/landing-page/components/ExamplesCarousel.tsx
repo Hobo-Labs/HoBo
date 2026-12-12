@@ -1,4 +1,4 @@
-import { Ref, useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useRef, useState } from "react";
 import { Card, CardContent } from "../../client/components/ui/card";
 
 const EXAMPLES_CAROUSEL_INTERVAL = 3000;

@@ -156,15 +156,16 @@ describe("hobo-repo-checkout wiring", () => {
 		expect(mirrorStep).toContain("continue-on-error: true");
 	});
 
-	it.each([
-		1, 2, 3,
-	])("checks the marker after remote attempt %i before proceeding", (attempt) => {
-		const block = action
-			.split(`    - name: Verify remote checkout (attempt ${attempt})\n`)[1]
-			?.split("\n    - name: ")[0];
-		expect(block).toContain(`id: verify${attempt}`);
-		expect(block).toContain(
-			'run: bash "${GITHUB_ACTION_PATH}/verify-marker.sh"',
-		);
-	});
+	it.each([1, 2, 3])(
+		"checks the marker after remote attempt %i before proceeding",
+		(attempt) => {
+			const block = action
+				.split(`    - name: Verify remote checkout (attempt ${attempt})\n`)[1]
+				?.split("\n    - name: ")[0];
+			expect(block).toContain(`id: verify${attempt}`);
+			expect(block).toContain(
+				'run: bash "${GITHUB_ACTION_PATH}/verify-marker.sh"',
+			);
+		},
+	);
 });

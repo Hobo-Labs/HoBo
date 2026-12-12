@@ -457,33 +457,33 @@ describe("pricing input descriptor inspection", () => {
 		expect(after).toEqual(before);
 	});
 
-	it.each([
-		"--disable-proto=delete",
-		"--frozen-intrinsics",
-	])("supports the hardened Node realm %s", (flag) => {
-		const result = spawnSync(
-			process.execPath,
-			[
-				flag,
-				"--experimental-transform-types",
-				"--import",
-				TS_SOURCE_LOADER,
-				"--input-type=module",
-				"-e",
-				`import { isSupportedPricingRealm } from "./src/json.ts";
+	it.each(["--disable-proto=delete", "--frozen-intrinsics"])(
+		"supports the hardened Node realm %s",
+		(flag) => {
+			const result = spawnSync(
+				process.execPath,
+				[
+					flag,
+					"--experimental-transform-types",
+					"--import",
+					TS_SOURCE_LOADER,
+					"--input-type=module",
+					"-e",
+					`import { isSupportedPricingRealm } from "./src/json.ts";
 import { createTargetPricingInventory, targetPricingUnavailable, quoteTargetPricing } from "./src/target-pricing.ts";
 
 const target = createTargetPricingInventory({ targetId: "target", tenantId: "tenant", planDigest: "sha256:" + "a".repeat(64), complete: true, evidenceRef: "evidence", resources: [{ resourceId: "resource", providerId: "provider", providerAccountRef: "account", productId: "product" }] });
 const quote = quoteTargetPricing(target, targetPricingUnavailable("no model"));
 if (!isSupportedPricingRealm() || quote.ok || quote.code !== "PRICING_MODEL_UNAVAILABLE") process.exitCode = 1;`,
-			],
-			{
-				cwd: fileURLToPath(new URL("..", import.meta.url)),
-				encoding: "utf8",
-				timeout: 15_000,
-			},
-		);
-		expect(result.error).toBeUndefined();
-		expect(result.status, result.stderr).toBe(0);
-	});
+				],
+				{
+					cwd: fileURLToPath(new URL("..", import.meta.url)),
+					encoding: "utf8",
+					timeout: 15_000,
+				},
+			);
+			expect(result.error).toBeUndefined();
+			expect(result.status, result.stderr).toBe(0);
+		},
+	);
 });

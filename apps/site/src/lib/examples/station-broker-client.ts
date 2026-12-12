@@ -163,7 +163,10 @@ export async function provisionCloudflareStationViaBroker(input: {
 			"Temporary Accounts broker leaked apiToken to the browser — refusing response",
 		);
 	}
-	if (!isJsonString(body.stationUrl) || !isWorkersDevStationUrl(body.stationUrl)) {
+	if (
+		!isJsonString(body.stationUrl) ||
+		!isWorkersDevStationUrl(body.stationUrl)
+	) {
 		throw new Error(
 			`Broker returned non-workers.dev stationUrl (${String(body.stationUrl)}). Refusing blob/offline stubs as Cloudflare.`,
 		);

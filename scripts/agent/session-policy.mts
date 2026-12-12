@@ -133,7 +133,7 @@ export function pullRequestCreation(
 			const endpoint = rest.find((token) => /(?:^|\/)pulls\/?$/u.test(token));
 			if (endpoint === undefined) continue;
 			const method = optionValue(rest, ["-X", "--method"])?.toUpperCase();
-			const fields = rest.filter((token, index) =>
+			const fields = rest.filter((_token, index) =>
 				["-f", "-F", "--field", "--raw-field"].includes(rest[index - 1] ?? ""),
 			);
 			const inline = rest

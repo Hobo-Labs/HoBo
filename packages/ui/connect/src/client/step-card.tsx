@@ -19,7 +19,7 @@ import {
 	ProgressValue,
 } from "@ui-sdk/react/progress";
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { ConfigField } from "../steps.js";
 import type { StepView, ViewAction } from "../view.js";
@@ -42,6 +42,7 @@ function StepField({
 	readonly value: string;
 	readonly onChange: (value: string) => void;
 }) {
+	const choiceId = useId();
 	if (field.kind === "choice")
 		return (
 			<Field name={field.name} invalid={field.error !== undefined}>
@@ -51,8 +52,12 @@ function StepField({
 					onValueChange={(next) => onChange(next ?? "")}
 				>
 					{(field.options ?? []).map((option) => (
-						<label key={option.value} className="hobo-choice">
-							<Radio value={option.value}>
+						<label
+							key={option.value}
+							className="hobo-choice"
+							htmlFor={`${choiceId}-${option.value}`}
+						>
+							<Radio id={`${choiceId}-${option.value}`} value={option.value}>
 								<RadioIndicator />
 							</Radio>
 							<span>

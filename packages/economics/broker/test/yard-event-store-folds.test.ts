@@ -1984,10 +1984,10 @@ describe("yard event-store folds + provider resolvers", () => {
 			rmSync(directory, { recursive: true, force: true });
 		}
 	}
-	it.each(
-		generationModes,
-	)("funds Azure generation before provider effects: %s", async (mode) =>
-		exerciseGeneration(mode));
+	it.each(generationModes)(
+		"funds Azure generation before provider effects: %s",
+		async (mode) => exerciseGeneration(mode),
+	);
 	it("refuses generated foreign signal identities before folding", async () => {
 		await fc.assert(
 			fc.asyncProperty(

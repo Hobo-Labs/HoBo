@@ -135,56 +135,58 @@ it("releases the kernel lock after the relay process crashes without deleting it
 	}
 });
 
-it.each([
-	0o600, 0o444,
-])("restores a private standalone WAL snapshot from input mode %i", async (mode) => {
-	const directory = await mkdtemp(join(tmpdir(), "hobo-wal-backup-"));
-	const source = join(directory, "live.sqlite");
-	const output = join(directory, "backup.sqlite");
-	const destination = join(directory, "restored.sqlite");
-	const database = new DatabaseSync(source);
-	try {
-		database.exec(
-			"PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE evidence(value TEXT); INSERT INTO evidence VALUES ('committed WAL record');",
-		);
-		expect((await stat(`${source}-wal`)).size).toBeGreaterThan(0);
-		await backupDatabase(source, output);
-		expect((await stat(output)).mode & 0o777).toBe(0o600);
-		const input = await readFile(output);
-		await chmod(output, mode);
-		await execute(
-			process.execPath,
-			[
-				"--import",
-				"tsx",
-				"src/ops.ts",
-				"restore",
-				"--database",
-				destination,
-				"--input",
-				output,
-			],
-			{ cwd: process.cwd() },
-		);
-		const restored = new DatabaseSync(destination, { readOnly: true });
+it.each([0o600, 0o444])(
+	"restores a private standalone WAL snapshot from input mode %i",
+	async (mode) => {
+		const directory = await mkdtemp(join(tmpdir(), "hobo-wal-backup-"));
+		const source = join(directory, "live.sqlite");
+		const output = join(directory, "backup.sqlite");
+		const destination = join(directory, "restored.sqlite");
+		const database = new DatabaseSync(source);
 		try {
-			expect(restored.prepare("SELECT value FROM evidence").get()?.value).toBe(
-				"committed WAL record",
+			database.exec(
+				"PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE evidence(value TEXT); INSERT INTO evidence VALUES ('committed WAL record');",
 			);
-			expect(
-				restored.prepare("PRAGMA integrity_check").get()?.integrity_check,
-			).toBe("ok");
+			expect((await stat(`${source}-wal`)).size).toBeGreaterThan(0);
+			await backupDatabase(source, output);
+			expect((await stat(output)).mode & 0o777).toBe(0o600);
+			const input = await readFile(output);
+			await chmod(output, mode);
+			await execute(
+				process.execPath,
+				[
+					"--import",
+					"tsx",
+					"src/ops.ts",
+					"restore",
+					"--database",
+					destination,
+					"--input",
+					output,
+				],
+				{ cwd: process.cwd() },
+			);
+			const restored = new DatabaseSync(destination, { readOnly: true });
+			try {
+				expect(
+					restored.prepare("SELECT value FROM evidence").get()?.value,
+				).toBe("committed WAL record");
+				expect(
+					restored.prepare("PRAGMA integrity_check").get()?.integrity_check,
+				).toBe("ok");
+			} finally {
+				restored.close();
+			}
+			expect((await stat(destination)).mode & 0o777).toBe(0o600);
+			expect((await stat(output)).mode & 0o777).toBe(mode);
+			expect(await readFile(output)).toEqual(input);
 		} finally {
-			restored.close();
+			database.close();
+			await rm(directory, { recursive: true, force: true });
 		}
-		expect((await stat(destination)).mode & 0o777).toBe(0o600);
-		expect((await stat(output)).mode & 0o777).toBe(mode);
-		expect(await readFile(output)).toEqual(input);
-	} finally {
-		database.close();
-		await rm(directory, { recursive: true, force: true });
-	}
-}, 15000);
+	},
+	15000,
+);
 
 it("refuses overwrites, stale destination sidecars, locked restores and invalid inputs", async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-restore-refusal-"));

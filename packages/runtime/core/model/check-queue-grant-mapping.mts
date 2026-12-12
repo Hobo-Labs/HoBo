@@ -76,7 +76,7 @@ try {
 			"DispatchAllowed",
 		],
 		[
-			String.raw`Verb(op) == IF op = "enqueue" THEN "enqueue" ELSE "dequeue"`,
+			'Verb(op) == IF op = "enqueue" THEN "enqueue" ELSE "dequeue"',
 			String.raw`Verb(op) == IF op \in {"enqueue", "complete"} THEN "enqueue" ELSE "dequeue"`,
 			"SettlementRequiresDequeue",
 		],

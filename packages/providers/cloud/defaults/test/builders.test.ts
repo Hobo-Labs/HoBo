@@ -11,17 +11,14 @@ import {
 } from "../src/index.js";
 
 describe("provider catalog metadata", () => {
-	it.each([
-		aws,
-		azure,
-		cloudflare,
-		gcp,
-		vercel,
-	])("exposes inventory independently of SDK mappings", (provider) => {
-		const catalog = provider.Catalog();
-		expect(catalog.providerId).toBe(provider.PROVIDER_ID);
-		expect(isProviderYard(catalog)).toBe(false);
-	});
+	it.each([aws, azure, cloudflare, gcp, vercel])(
+		"exposes inventory independently of SDK mappings",
+		(provider) => {
+			const catalog = provider.Catalog();
+			expect(catalog.providerId).toBe(provider.PROVIDER_ID);
+			expect(isProviderYard(catalog)).toBe(false);
+		},
+	);
 });
 
 it("registers the imported configured Yard through either Station entry point", () => {

@@ -30,7 +30,7 @@ import {
 	renderError,
 	renderSuccess,
 } from "../src/shell/render.js";
-import { buildEnvelope } from "../src/types/envelope.js";
+import { buildEnvelope, type CommandResult } from "../src/types/envelope.js";
 
 const CONTEXT = {
 	cwd: "/work",
@@ -44,11 +44,7 @@ function flagsFor(...tokens: string[]) {
 	return parseArgv(["up", ...tokens], { cwd: "/work" }).flags;
 }
 
-function success(
-	result: Record<string, unknown>,
-	tokens: string[] = [],
-	verb = "up",
-) {
+function success(result: CommandResult, tokens: string[] = [], verb = "up") {
 	return renderSuccess({
 		verb,
 		flags: flagsFor(...tokens),

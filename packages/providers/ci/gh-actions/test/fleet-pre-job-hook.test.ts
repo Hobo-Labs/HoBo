@@ -163,21 +163,22 @@ describe("strict pre-job hook", () => {
 		expect(received[0]?.executionKey.workflowJob).toEqual(workflowJob);
 	});
 
-	it.each([
-		301, 302, 307, 308, 204, 400, 500,
-	])("rejects HTTP %i", async (status) => {
-		handler = (body, response) => {
-			response.writeHead(status, {
-				location: `${origin}/followed`,
-				"content-type": "application/json",
-			});
-			response.end(JSON.stringify(receipt(body)));
-		};
-		const result = await runHook();
-		expect(result.code).not.toBe(0);
-		expect(result.output).not.toContain(secret);
-		expect(received).toHaveLength(1);
-	});
+	it.each([301, 302, 307, 308, 204, 400, 500])(
+		"rejects HTTP %i",
+		async (status) => {
+			handler = (body, response) => {
+				response.writeHead(status, {
+					location: `${origin}/followed`,
+					"content-type": "application/json",
+				});
+				response.end(JSON.stringify(receipt(body)));
+			};
+			const result = await runHook();
+			expect(result.code).not.toBe(0);
+			expect(result.output).not.toContain(secret);
+			expect(received).toHaveLength(1);
+		},
+	);
 
 	it("rejects a receipt for a different job", async () => {
 		handler = (body, response) =>

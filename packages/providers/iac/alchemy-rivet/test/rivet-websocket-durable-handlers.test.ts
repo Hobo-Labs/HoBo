@@ -18,72 +18,72 @@ const upgradeRequest = HttpServerRequest.fromWeb(
 	new Request("https://example.test/", { headers: { upgrade: "websocket" } }),
 );
 
-it.each([
-	"rejected",
-	"unknown",
-] as const)("closes an upgraded socket when the open callback is %s", async (result) => {
-	const host = createWebSocketWitHost({
-		scope: "instance",
-		limits: {
-			connections: 1,
-			topicsPerConnection: 1,
-			frameBytes: 100,
-			inFlight: 2,
-			sendTimeoutMs: 1000,
-		},
-		allow: ["accept"],
-	});
-	const callbacks = createWebSocketComponentCallbacks(
-		host,
-		{
-			onOpen: async () =>
+it.each(["rejected", "unknown"] as const)(
+	"closes an upgraded socket when the open callback is %s",
+	async (result) => {
+		const host = createWebSocketWitHost({
+			scope: "instance",
+			limits: {
+				connections: 1,
+				topicsPerConnection: 1,
+				frameBytes: 100,
+				inFlight: 2,
+				sendTimeoutMs: 1000,
+			},
+			allow: ["accept"],
+		});
+		const callbacks = createWebSocketComponentCallbacks(
+			host,
+			{
+				onOpen: async () =>
+					result === "unknown"
+						? { tag: "unknown" }
+						: { tag: "rejected", val: "forbidden" },
+				onMessage: async () => ({ tag: "handled" }),
+				onClose: async () => ({ tag: "handled" }),
+			},
+			{ inFlight: 1, timeoutMs: 1000 },
+		);
+		const close = vi.fn(() => Effect.void);
+		const socket: WebSocket = {
+			tags: [],
+			send: () => Effect.void,
+			close,
+			serializeAttachment: () => {},
+			deserializeAttachment: () => null,
+		};
+		const observations: unknown[] = [];
+		const handlers = createRivetWebSocketDurableHandlers(host, callbacks, {
+			nextConnection: () => ({ id: "one", metadata: { path: "/" } }),
+			observe: (event) => {
+				observations.push(event);
+			},
+		});
+		if (!handlers.fetch) throw new Error("missing fetch");
+		await Effect.runPromise(
+			handlers.fetch.pipe(
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					upgradeRequest,
+				),
+				Effect.provideService(PendingWebSocket, {
+					accept: () => Effect.succeed(socket),
+				}),
+			),
+		);
+		expect(close).toHaveBeenCalledWith(
+			result === "unknown" ? 1011 : 1008,
+			expect.any(String),
+		);
+		expect(observations).toContainEqual({
+			event: "open",
+			outcome:
 				result === "unknown"
 					? { tag: "unknown" }
 					: { tag: "rejected", val: "forbidden" },
-			onMessage: async () => ({ tag: "handled" }),
-			onClose: async () => ({ tag: "handled" }),
-		},
-		{ inFlight: 1, timeoutMs: 1000 },
-	);
-	const close = vi.fn(() => Effect.void);
-	const socket: WebSocket = {
-		tags: [],
-		send: () => Effect.void,
-		close,
-		serializeAttachment: () => {},
-		deserializeAttachment: () => null,
-	};
-	const observations: unknown[] = [];
-	const handlers = createRivetWebSocketDurableHandlers(host, callbacks, {
-		nextConnection: () => ({ id: "one", metadata: { path: "/" } }),
-		observe: (event) => {
-			observations.push(event);
-		},
-	});
-	if (!handlers.fetch) throw new Error("missing fetch");
-	await Effect.runPromise(
-		handlers.fetch.pipe(
-			Effect.provideService(
-				HttpServerRequest.HttpServerRequest,
-				upgradeRequest,
-			),
-			Effect.provideService(PendingWebSocket, {
-				accept: () => Effect.succeed(socket),
-			}),
-		),
-	);
-	expect(close).toHaveBeenCalledWith(
-		result === "unknown" ? 1011 : 1008,
-		expect.any(String),
-	);
-	expect(observations).toContainEqual({
-		event: "open",
-		outcome:
-			result === "unknown"
-				? { tag: "unknown" }
-				: { tag: "rejected", val: "forbidden" },
-	});
-});
+		});
+	},
+);
 
 it("closes a socket after an unknown message outcome before notifying the observer", async () => {
 	const host = createWebSocketWitHost({

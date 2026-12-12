@@ -167,45 +167,45 @@ describe("bindingProjected", () => {
 });
 
 describe("bindingUnavailable", () => {
-	it.each(
-		BINDING_UNAVAILABLE_CODES,
-	)("carries non-empty, human-actionable remediation for %s", (code: BindingUnavailableCode) => {
-		const remediation = BINDING_UNAVAILABLE_REMEDIATION[code];
-		expect(remediation.trim().length).toBeGreaterThan(0);
-		// Actionable means it names something to change, not just restates the code.
-		expect(remediation).not.toBe(code);
-		expect(remediation).toMatch(/\s/u);
+	it.each(BINDING_UNAVAILABLE_CODES)(
+		"carries non-empty, human-actionable remediation for %s",
+		(code: BindingUnavailableCode) => {
+			const remediation = BINDING_UNAVAILABLE_REMEDIATION[code];
+			expect(remediation.trim().length).toBeGreaterThan(0);
+			// Actionable means it names something to change, not just restates the code.
+			expect(remediation).not.toBe(code);
+			expect(remediation).toMatch(/\s/u);
 
-		const event = bindingUnavailable({
-			yardId: "yard:prod-eu",
-			profile: "data.postgres/v1",
-			code,
-			remediation,
-			consideredCount: 3,
-		});
-		expect(event.type).toBe("binding.Unavailable");
-		expect(event.data.code).toBe(code);
-		expect(event.data.remediation).toBe(remediation);
-	});
+			const event = bindingUnavailable({
+				yardId: "yard:prod-eu",
+				profile: "data.postgres/v1",
+				code,
+				remediation,
+				consideredCount: 3,
+			});
+			expect(event.type).toBe("binding.Unavailable");
+			expect(event.data.code).toBe(code);
+			expect(event.data.remediation).toBe(remediation);
+		},
+	);
 
-	it.each([
-		[""],
-		["   "],
-		[undefined],
-	])("refuses to construct a refusal with the remediation %j", (remediation) => {
-		expect(
-			codeOf(() =>
-				bindingUnavailable({
-					yardId: "yard:prod-eu",
-					profile: "data.postgres/v1",
-					code: "NO_COMPATIBLE_BINDING",
-					// SAFETY: the test deliberately passes invalid table values to the runtime parser.
-					remediation: remediation as string,
-					consideredCount: 0,
-				}),
-			),
-		).toBe("BINDING_RECORD_REMEDIATION_MISSING");
-	});
+	it.each([[""], ["   "], [undefined]])(
+		"refuses to construct a refusal with the remediation %j",
+		(remediation) => {
+			expect(
+				codeOf(() =>
+					bindingUnavailable({
+						yardId: "yard:prod-eu",
+						profile: "data.postgres/v1",
+						code: "NO_COMPATIBLE_BINDING",
+						// SAFETY: the test deliberately passes invalid table values to the runtime parser.
+						remediation: remediation as string,
+						consideredCount: 0,
+					}),
+				),
+			).toBe("BINDING_RECORD_REMEDIATION_MISSING");
+		},
+	);
 
 	it("rejects a refusal code outside the vocabulary", () => {
 		expect(

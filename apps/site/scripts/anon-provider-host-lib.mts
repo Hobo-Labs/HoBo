@@ -1,5 +1,5 @@
-import { mkdir, readFile, writeFile, cp, access } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { access, cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -38,7 +38,10 @@ function hostIdFor(providerId: string, stationId: string): string {
 
 const metadataFile = (dir: string) => path.join(dir, ".hobo-host.json");
 
-async function writeHostMetadata(dir: string, expiresAt: string): Promise<void> {
+async function writeHostMetadata(
+	dir: string,
+	expiresAt: string,
+): Promise<void> {
 	await writeFile(metadataFile(dir), JSON.stringify({ expiresAt }), "utf8");
 }
 
@@ -127,13 +130,21 @@ export async function serveAnonHostFile(
 	relPath: string,
 ): Promise<{ status: number; contentType: string; body: Buffer } | null> {
 	if (!/^[a-z0-9-]{1,128}$/u.test(hostId)) return null;
-	const safe = relPath.replace(/\.\./gu, "").replace(/^\/+/u, "") || "index.html";
+	const safe =
+		relPath.replace(/\.\./gu, "").replace(/^\/+/u, "") || "index.html";
 	const hostDirectory = path.join(HOST_ROOT, hostId);
 	try {
-		const metadata = JSON.parse(await readFile(metadataFile(hostDirectory), "utf8")) as {
+		const metadata = JSON.parse(
+			await readFile(metadataFile(hostDirectory), "utf8"),
+		) as {
 			expiresAt?: unknown;
 		};
-		if (Object.prototype.toString.call(metadata.expiresAt) !== "[object String]" || Date.parse(metadata.expiresAt) <= Date.now()) return null;
+		if (
+			Object.prototype.toString.call(metadata.expiresAt) !==
+				"[object String]" ||
+			Date.parse(metadata.expiresAt) <= Date.now()
+		)
+			return null;
 		const filePath = path.join(hostDirectory, safe);
 		const body = await readFile(filePath);
 		const contentType = safe.endsWith(".html")

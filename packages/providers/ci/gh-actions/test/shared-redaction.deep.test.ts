@@ -64,17 +64,21 @@ describe("runner-integration secret patterns", () => {
 // marker half the old one hid stays hidden; and it is linear on runs of every
 // character class and pair of them.
 describe("redactSecrets against the redactor it replaced", () => {
-	it.each(DEEP_SEEDS)("hides every marker the old redactor hid (seed %i)", {
-		timeout: 600_000,
-	}, (seed) => {
-		expect(
-			assertRevealsNoMore(
-				(text) => baseRedactSecrets(text, []),
-				(text) => redactSecrets(text, []),
-				{ count: 50_000, seed, kept: KEPT_LOCATOR },
-			),
-		).toBeGreaterThan(1000);
-	});
+	it.each(DEEP_SEEDS)(
+		"hides every marker the old redactor hid (seed %i)",
+		{
+			timeout: 600_000,
+		},
+		(seed) => {
+			expect(
+				assertRevealsNoMore(
+					(text) => baseRedactSecrets(text, []),
+					(text) => redactSecrets(text, []),
+					{ count: 50_000, seed, kept: KEPT_LOCATOR },
+				),
+			).toBeGreaterThan(1000);
+		},
+	);
 
 	it("grows linearly on the whole sweep", { timeout: 600_000 }, () => {
 		assertSweepLinear((text) => redactSecrets(text, []), {

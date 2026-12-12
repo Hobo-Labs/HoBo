@@ -505,40 +505,38 @@ describe("CD read API — routes", () => {
 		});
 	});
 
-	it.each([
-		"all",
-		"started",
-		"store",
-		"step:sources",
-	])("refuses a healthy report with missing %s gating evidence", async (missing) => {
-		const { cd, store } = setupApi();
-		const required = [
-			{ name: "started", ok: true, detail: "fixture" },
-			{ name: "store", ok: true, detail: "fixture" },
-			{ name: "step:sources", ok: true, detail: "fixture" },
-		];
-		const api = createCdControlApi({
-			store,
-			cd,
-			tenant: "t1",
-			now: () => 1,
-			service: {
-				health: () => ({
-					ok: true,
-					checks:
-						missing === "all"
-							? []
-							: required.filter((check) => check.name !== missing),
-				}),
-			},
-		});
-		const res = await api.handle(get("/v1/cd/ready"), signal());
-		expect(res.status).toBe(503);
-		expect((await json(res)).reasons?.[0]).toMatchObject({
-			code: "not-ready",
-			subject: "service",
-		});
-	});
+	it.each(["all", "started", "store", "step:sources"])(
+		"refuses a healthy report with missing %s gating evidence",
+		async (missing) => {
+			const { cd, store } = setupApi();
+			const required = [
+				{ name: "started", ok: true, detail: "fixture" },
+				{ name: "store", ok: true, detail: "fixture" },
+				{ name: "step:sources", ok: true, detail: "fixture" },
+			];
+			const api = createCdControlApi({
+				store,
+				cd,
+				tenant: "t1",
+				now: () => 1,
+				service: {
+					health: () => ({
+						ok: true,
+						checks:
+							missing === "all"
+								? []
+								: required.filter((check) => check.name !== missing),
+					}),
+				},
+			});
+			const res = await api.handle(get("/v1/cd/ready"), signal());
+			expect(res.status).toBe(503);
+			expect((await json(res)).reasons?.[0]).toMatchObject({
+				code: "not-ready",
+				subject: "service",
+			});
+		},
+	);
 
 	it.each([
 		{ name: "started", ok: false, subject: "started" },
@@ -549,35 +547,34 @@ describe("CD read API — routes", () => {
 		{ name: "conductor", ok: false, subject: "conductor" },
 		{ name: "store", ok: "yes", subject: "store" },
 		{ name: "step:inventory", ok: "yes", subject: "step:inventory" },
-	])("refuses a healthy report with an unhealthy gating or invalid $name check", async ({
-		name,
-		ok,
-		subject,
-	}) => {
-		const { cd, store } = setupApi();
-		const api = createCdControlApi({
-			store,
-			cd,
-			tenant: "t1",
-			now: () => 1,
-			service: {
-				health: () =>
-					JSON.parse(
-						JSON.stringify({
-							ok: true,
-							checks: [{ name, ok, detail: "fixture" }],
-						}),
-					),
-			},
-		});
-		const res = await api.handle(get("/v1/cd/ready"), signal());
-		expect(res.status).toBe(503);
-		expect((await json(res)).reasons?.[0]).toMatchObject({
-			code: "not-ready",
-			message: "unavailable",
-			subject,
-		});
-	});
+	])(
+		"refuses a healthy report with an unhealthy gating or invalid $name check",
+		async ({ name, ok, subject }) => {
+			const { cd, store } = setupApi();
+			const api = createCdControlApi({
+				store,
+				cd,
+				tenant: "t1",
+				now: () => 1,
+				service: {
+					health: () =>
+						JSON.parse(
+							JSON.stringify({
+								ok: true,
+								checks: [{ name, ok, detail: "fixture" }],
+							}),
+						),
+				},
+			});
+			const res = await api.handle(get("/v1/cd/ready"), signal());
+			expect(res.status).toBe(503);
+			expect((await json(res)).reasons?.[0]).toMatchObject({
+				code: "not-ready",
+				message: "unavailable",
+				subject,
+			});
+		},
+	);
 
 	it("keeps a non-gating step failure visible without blocking readiness", async () => {
 		const { cd, store } = setupApi();
@@ -706,24 +703,27 @@ describe("CD read API — routes", () => {
 			message: "The CD journal is unavailable.",
 			remediation: "storage health",
 		},
-	])("does not expose a provider exception in a $code response", async (fixture) => {
-		const { api, cd } = setupApi();
-		cd.pipelines.get = async () => {
-			throw fixture.error;
-		};
-		const res = await api.handle(get("/v1/cd/pipelines/shop"), signal());
-		expect(res.status).toBe(fixture.status);
-		const body = await json(res);
-		expect(body.reasons?.[0]).toMatchObject({
-			code: fixture.code,
-			message: fixture.message,
-			subject: "pipelines",
-		});
-		expect(body.reasons?.[0].remediation).toContain(fixture.remediation);
-		expect(JSON.stringify(body)).not.toContain(
-			"synthetic-private-provider.invalid",
-		);
-	});
+	])(
+		"does not expose a provider exception in a $code response",
+		async (fixture) => {
+			const { api, cd } = setupApi();
+			cd.pipelines.get = async () => {
+				throw fixture.error;
+			};
+			const res = await api.handle(get("/v1/cd/pipelines/shop"), signal());
+			expect(res.status).toBe(fixture.status);
+			const body = await json(res);
+			expect(body.reasons?.[0]).toMatchObject({
+				code: fixture.code,
+				message: fixture.message,
+				subject: "pipelines",
+			});
+			expect(body.reasons?.[0].remediation).toContain(fixture.remediation);
+			expect(JSON.stringify(body)).not.toContain(
+				"synthetic-private-provider.invalid",
+			);
+		},
+	);
 
 	it("emits request metrics through TelemetrySink", async () => {
 		const { api, sink } = setupApi();

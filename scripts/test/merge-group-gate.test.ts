@@ -49,7 +49,7 @@ function job(name: string, text = workflow): string {
 	const start = lines.indexOf(`  ${name}:`);
 	assert.ok(start >= 0, `missing job ${name}`);
 	const rest = lines.slice(start + 1);
-	const end = rest.findIndex((line) => /^  [A-Za-z0-9_-]+:$/u.test(line));
+	const end = rest.findIndex((line) => /^ {2}[A-Za-z0-9_-]+:$/u.test(line));
 	return rest.slice(0, end < 0 ? rest.length : end).join("\n");
 }
 
@@ -76,7 +76,7 @@ function shellForStep(block: string, name: string): string {
 	const start = block.indexOf(`      - name: ${name}\n`);
 	assert.ok(start >= 0, `missing step ${name}`);
 	const step = block.slice(start);
-	const match = step.match(/\n        run: \|\n((?: {10}[^\n]*\n?)+)/u);
+	const match = step.match(/\n {8}run: \|\n((?: {10}[^\n]*\n?)+)/u);
 	const body = match?.[1];
 	assert.ok(body !== undefined, `missing shell for ${name}`);
 	return body.replace(/^ {10}/gmu, "");
@@ -260,7 +260,8 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 						.split("\n");
 					assert.match(build ?? "", /^exec turbo run build /u);
 					if (status === 0) {
-						assert.ok(ready && ready.startsWith("ready "));
+						assert.ok(ready);
+						assert.ok(ready.startsWith("ready "));
 						const built = (build ?? "")
 							.split(" ")
 							.filter((arg) => arg.startsWith("--filter="))
@@ -1569,7 +1570,7 @@ describe("merge-group S0 gate set scope", () => {
 		assert.ok(build >= 0, calls.join("\n"));
 		assert.ok(check > build, calls.join("\n"));
 		assert.ok(calls.includes("pnpm run agent-plugin:check"), calls.join("\n"));
-		assert.equal(calls.includes("pnpm run lint:code"), false, calls.join("\n"));
+		assert.equal(calls.includes("pnpm run lint:all"), false, calls.join("\n"));
 		assert.ok(
 			calls.some((call) =>
 				call.includes("tools/ci-guard/bin/assert-ci-contract.ts"),
@@ -1656,7 +1657,7 @@ describe("DCO sign-off check", () => {
 		lane.indexOf('if [ "$EVENT_NAME" = "pull_request" ]; then'),
 	);
 	const blockStart = pullRequest.indexOf("\tDCO_BASE=");
-	const blockEnd = pullRequest.indexOf("\tpnpm run lint:code");
+	const blockEnd = pullRequest.indexOf("\tpnpm run lint:all");
 	assert.ok(blockStart >= 0 && blockEnd > blockStart, "missing DCO block");
 	assert.ok(
 		blockEnd < pullRequest.indexOf("\nfi\n"),

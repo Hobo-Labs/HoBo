@@ -10,6 +10,9 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "vitest";
+import contract from "../scripts/checks/visual-token-contract.json" with {
+	type: "json",
+};
 import {
 	checkRepositoryVisualTokens,
 	checkVisualTokens,
@@ -17,9 +20,6 @@ import {
 	listWebUiProjects,
 } from "../scripts/checks/visual-tokens.mts";
 import { selectRelevantChecks } from "../scripts/dev/relevant-check-policy.js";
-import contract from "../scripts/checks/visual-token-contract.json" with {
-	type: "json",
-};
 
 const site = {
 	path: "site.css",

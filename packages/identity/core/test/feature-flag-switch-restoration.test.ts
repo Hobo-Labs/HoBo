@@ -6,25 +6,26 @@ import {
 } from "../src/index.js";
 
 describe("kill-switch restoration", () => {
-	it.each([
-		0, 30, 100,
-	])("restores the configured %i%% ramp across repeated activation and clear", (percentage) => {
-		const store = new FeatureFlagStore();
-		store.define({
-			key: "flag",
-			percentage,
-			defaultVariant: "control",
-			variants: { control: false, treatment: true },
-		});
-		store.activateKillSwitch("flag");
-		store.activateKillSwitch("flag");
-		expect(store.get("flag")?.percentage).toBe(0);
-		expect(store.evaluate("flag", { targetingKey: "subject" }).reason).toBe(
-			"kill-switch",
-		);
-		expect(store.clearKillSwitch("flag")?.percentage).toBe(percentage);
-		expect(store.clearKillSwitch("flag")?.percentage).toBe(percentage);
-	});
+	it.each([0, 30, 100])(
+		"restores the configured %i%% ramp across repeated activation and clear",
+		(percentage) => {
+			const store = new FeatureFlagStore();
+			store.define({
+				key: "flag",
+				percentage,
+				defaultVariant: "control",
+				variants: { control: false, treatment: true },
+			});
+			store.activateKillSwitch("flag");
+			store.activateKillSwitch("flag");
+			expect(store.get("flag")?.percentage).toBe(0);
+			expect(store.evaluate("flag", { targetingKey: "subject" }).reason).toBe(
+				"kill-switch",
+			);
+			expect(store.clearKillSwitch("flag")?.percentage).toBe(percentage);
+			expect(store.clearKillSwitch("flag")?.percentage).toBe(percentage);
+		},
+	);
 
 	it("keeps explicit changes made while the switch is active for the next clear", () => {
 		const store = new FeatureFlagStore();

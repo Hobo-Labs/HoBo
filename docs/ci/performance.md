@@ -1039,6 +1039,8 @@ GitHub's native `.github/workflows/actions.lock` must be regenerated with
 (lanes runs carry it as `artifacts/actions-lock/actions-lock.patch` in the `lanes-<bucket>` artifact)
 (do not hand-add `actions/cache/restore` or `actions/cache/save` lock keys;
 composites pin restore/save in YAML under the existing `actions/cache@` entry).
+Each workflow that calls an action has its own entry, `lane-bucket.yml` included, and a deleted
+workflow's entry goes with it.
 The relay can route the `actions lock` job to a hobo-local runner that has no
 `gh` (the 2026-12-05 merge group for #3525 failed with `gh: command not found`),
 so the job installs the checksum-pinned `gh` 2.106.0 the main gate uses before

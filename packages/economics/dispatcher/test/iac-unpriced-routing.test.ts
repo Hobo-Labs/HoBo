@@ -226,36 +226,39 @@ describe("explicit unpriced routing", () => {
 					Array.from({ length: 1000 }, () => true),
 				),
 		],
-	] as const)("does not accept an oversized admission %s while preserving bounded snapshots", async (_kind, makeValue) => {
-		const { authority, inventory, pricing, identity } = fixture();
-		const result = await executeUnpricedIacTarget({
-			authority,
-			operation,
-			tenantId: "tenant",
-			requestId: "request",
-			inventory,
-			pricing,
-			run: async (requestId, expected, permit) => {
-				if (!(await authority.consumeAttempt(permit)))
-					throw new Error("attempt missing");
-				const admission = heldAdmission(
-					requestId,
-					expected.inventoryHash,
-					identity,
-				);
-				Object.defineProperty(admission, "extra", {
-					value: makeValue(),
-					enumerable: true,
-				});
-				return { outputs: {}, admission };
-			},
-		});
-		expect(result).toMatchObject({
-			status: "uncertain",
-			budget: { evaluation: "unavailable", reservation: "unknown" },
-		});
-		authority.close();
-	});
+	] as const)(
+		"does not accept an oversized admission %s while preserving bounded snapshots",
+		async (_kind, makeValue) => {
+			const { authority, inventory, pricing, identity } = fixture();
+			const result = await executeUnpricedIacTarget({
+				authority,
+				operation,
+				tenantId: "tenant",
+				requestId: "request",
+				inventory,
+				pricing,
+				run: async (requestId, expected, permit) => {
+					if (!(await authority.consumeAttempt(permit)))
+						throw new Error("attempt missing");
+					const admission = heldAdmission(
+						requestId,
+						expected.inventoryHash,
+						identity,
+					);
+					Object.defineProperty(admission, "extra", {
+						value: makeValue(),
+						enumerable: true,
+					});
+					return { outputs: {}, admission };
+				},
+			});
+			expect(result).toMatchObject({
+				status: "uncertain",
+				budget: { evaluation: "unavailable", reservation: "unknown" },
+			});
+			authority.close();
+		},
+	);
 
 	it("preserves the host callback's original method receiver", async () => {
 		const { authority, inventory, pricing } = fixture();
@@ -715,117 +718,120 @@ describe("explicit unpriced routing", () => {
 		"error-proxy-prototype",
 		"receipt-inherited-reservation",
 		"receipt-proxy-prototype",
-	] as const)("never records a definitive denial from %s evidence", async (kind) => {
-		const { authority, inventory, pricing } = fixture();
-		let traps = 0;
-		let calls = 0;
-		const run: Parameters<typeof executeUnpricedIacTarget>[0]["run"] = async (
-			requestId,
-			_expected,
-			permit,
-		) => {
-			expect(await authority.consumeAttempt(permit)).toBe(true);
-			calls++;
-			let admission = {
+	] as const)(
+		"never records a definitive denial from %s evidence",
+		async (kind) => {
+			const { authority, inventory, pricing } = fixture();
+			let traps = 0;
+			let calls = 0;
+			const run: Parameters<typeof executeUnpricedIacTarget>[0]["run"] = async (
 				requestId,
-				targetId: "yard",
-				status: "denied",
-				code: "DENIED",
-				message: "denied",
-				budget: { evaluation: "denied", reservation: "not-created" },
-			};
-			if (kind === "admission-proxy")
-				admission = new Proxy(admission, {
-					ownKeys: (target) => {
-						traps++;
-						return Reflect.ownKeys(target);
-					},
-				});
-			if (kind === "receipt-inherited-reservation")
-				Object.setPrototypeOf(admission, {
-					reservation: { reservationId: "iac:request" },
-				});
-			if (kind === "receipt-proxy-prototype")
-				Object.setPrototypeOf(
-					admission,
-					new Proxy(
-						{},
-						{
-							getOwnPropertyDescriptor: () => {
-								traps++;
-								return undefined;
-							},
-						},
-					),
-				);
-			const failure = {
-				admission,
-				requiresReconciliation: false,
-				executionOutcome: "not-started",
-			};
-			if (kind === "error-inherited-reservation")
-				Object.setPrototypeOf(failure, { reservationId: "iac:request" });
-			if (kind === "error-inherited-accessor")
-				Object.setPrototypeOf(
-					failure,
-					Object.defineProperty({}, "reservationId", {
-						get: () => {
+				_expected,
+				permit,
+			) => {
+				expect(await authority.consumeAttempt(permit)).toBe(true);
+				calls++;
+				let admission = {
+					requestId,
+					targetId: "yard",
+					status: "denied",
+					code: "DENIED",
+					message: "denied",
+					budget: { evaluation: "denied", reservation: "not-created" },
+				};
+				if (kind === "admission-proxy")
+					admission = new Proxy(admission, {
+						ownKeys: (target) => {
 							traps++;
-							return undefined;
+							return Reflect.ownKeys(target);
 						},
-					}),
-				);
-			if (kind === "error-proxy-prototype")
-				Object.setPrototypeOf(
-					failure,
-					new Proxy(
-						{},
-						{
-							getOwnPropertyDescriptor: () => {
+					});
+				if (kind === "receipt-inherited-reservation")
+					Object.setPrototypeOf(admission, {
+						reservation: { reservationId: "iac:request" },
+					});
+				if (kind === "receipt-proxy-prototype")
+					Object.setPrototypeOf(
+						admission,
+						new Proxy(
+							{},
+							{
+								getOwnPropertyDescriptor: () => {
+									traps++;
+									return undefined;
+								},
+							},
+						),
+					);
+				const failure = {
+					admission,
+					requiresReconciliation: false,
+					executionOutcome: "not-started",
+				};
+				if (kind === "error-inherited-reservation")
+					Object.setPrototypeOf(failure, { reservationId: "iac:request" });
+				if (kind === "error-inherited-accessor")
+					Object.setPrototypeOf(
+						failure,
+						Object.defineProperty({}, "reservationId", {
+							get: () => {
 								traps++;
 								return undefined;
 							},
+						}),
+					);
+				if (kind === "error-proxy-prototype")
+					Object.setPrototypeOf(
+						failure,
+						new Proxy(
+							{},
+							{
+								getOwnPropertyDescriptor: () => {
+									traps++;
+									return undefined;
+								},
+							},
+						),
+					);
+				if (kind === "error-proxy")
+					throw new Proxy(failure, {
+						ownKeys: (target) => {
+							traps++;
+							return Reflect.ownKeys(target);
 						},
-					),
-				);
-			if (kind === "error-proxy")
-				throw new Proxy(failure, {
-					ownKeys: (target) => {
-						traps++;
-						return Reflect.ownKeys(target);
-					},
-				});
-			if (kind === "revoked-error") {
-				const revoked = Proxy.revocable(failure, {});
-				revoked.revoke();
-				throw revoked.proxy;
-			}
-			throw failure;
-		};
-		const input = {
-			authority,
-			operation,
-			tenantId: "tenant",
-			requestId: "request",
-			inventory,
-			pricing,
-			run,
-		};
-		const result = await executeUnpricedIacTarget(input);
-		expect(result).toMatchObject({
-			status: "uncertain",
-			budget: { evaluation: "unavailable", reservation: "unknown" },
-		});
-		expect(
-			await authority.inspect({ tenantId: "tenant", requestId: "request" }),
-		).toMatchObject({ phase: "finished", outcome: { status: "uncertain" } });
-		expect(await executeUnpricedIacTarget(input)).toMatchObject({
-			status: "uncertain",
-		});
-		expect(calls).toBe(1);
-		expect(traps).toBe(0);
-		authority.close();
-	});
+					});
+				if (kind === "revoked-error") {
+					const revoked = Proxy.revocable(failure, {});
+					revoked.revoke();
+					throw revoked.proxy;
+				}
+				throw failure;
+			};
+			const input = {
+				authority,
+				operation,
+				tenantId: "tenant",
+				requestId: "request",
+				inventory,
+				pricing,
+				run,
+			};
+			const result = await executeUnpricedIacTarget(input);
+			expect(result).toMatchObject({
+				status: "uncertain",
+				budget: { evaluation: "unavailable", reservation: "unknown" },
+			});
+			expect(
+				await authority.inspect({ tenantId: "tenant", requestId: "request" }),
+			).toMatchObject({ phase: "finished", outcome: { status: "uncertain" } });
+			expect(await executeUnpricedIacTarget(input)).toMatchObject({
+				status: "uncertain",
+			});
+			expect(calls).toBe(1);
+			expect(traps).toBe(0);
+			authority.close();
+		},
+	);
 
 	it("does not treat a denied receipt with missing reconciliation state as definitive", async () => {
 		const { authority, inventory, pricing } = fixture();
@@ -856,78 +862,76 @@ describe("explicit unpriced routing", () => {
 		authority.close();
 	});
 
-	it.each([
-		undefined,
-		"unknown",
-		"completed",
-		"malformed",
-	])("does not record a definitive denial with execution outcome %s", async (outcome) => {
-		const { authority, inventory, pricing } = fixture();
-		const result = await executeUnpricedIacTarget({
-			authority,
-			operation,
-			tenantId: "tenant",
-			requestId: "request",
-			inventory,
-			pricing,
-			run: async (requestId) => {
-				throw Object.assign(new Error("denied"), {
-					requiresReconciliation: false,
-					executionOutcome: outcome,
-					admission: {
+	it.each([undefined, "unknown", "completed", "malformed"])(
+		"does not record a definitive denial with execution outcome %s",
+		async (outcome) => {
+			const { authority, inventory, pricing } = fixture();
+			const result = await executeUnpricedIacTarget({
+				authority,
+				operation,
+				tenantId: "tenant",
+				requestId: "request",
+				inventory,
+				pricing,
+				run: async (requestId) => {
+					throw Object.assign(new Error("denied"), {
+						requiresReconciliation: false,
+						executionOutcome: outcome,
+						admission: {
+							requestId,
+							targetId: "yard",
+							status: "denied",
+							code: "DENIED",
+							message: "denied",
+							budget: { evaluation: "denied", reservation: "not-created" },
+						},
+					});
+				},
+			});
+			expect(result.status).toBe("uncertain");
+			authority.close();
+		},
+	);
+
+	it.each(["inherited", "accessor"])(
+		"does not trust %s no-effect markers",
+		async (mode) => {
+			const { authority, inventory, pricing } = fixture();
+			const result = await executeUnpricedIacTarget({
+				authority,
+				operation,
+				tenantId: "tenant",
+				requestId: "request",
+				inventory,
+				pricing,
+				run: async (requestId) => {
+					const admission = {
 						requestId,
 						targetId: "yard",
 						status: "denied",
 						code: "DENIED",
 						message: "denied",
 						budget: { evaluation: "denied", reservation: "not-created" },
-					},
-				});
-			},
-		});
-		expect(result.status).toBe("uncertain");
-		authority.close();
-	});
-
-	it.each([
-		"inherited",
-		"accessor",
-	])("does not trust %s no-effect markers", async (mode) => {
-		const { authority, inventory, pricing } = fixture();
-		const result = await executeUnpricedIacTarget({
-			authority,
-			operation,
-			tenantId: "tenant",
-			requestId: "request",
-			inventory,
-			pricing,
-			run: async (requestId) => {
-				const admission = {
-					requestId,
-					targetId: "yard",
-					status: "denied",
-					code: "DENIED",
-					message: "denied",
-					budget: { evaluation: "denied", reservation: "not-created" },
-				};
-				if (mode === "accessor")
-					throw Object.defineProperty(
-						{ admission, requiresReconciliation: false },
-						"executionOutcome",
-						{ get: () => "not-started" },
+					};
+					if (mode === "accessor")
+						throw Object.defineProperty(
+							{ admission, requiresReconciliation: false },
+							"executionOutcome",
+							{ get: () => "not-started" },
+						);
+					throw Object.assign(
+						Object.create({
+							requiresReconciliation: false,
+							executionOutcome: "not-started",
+						}),
+						{ admission },
 					);
-				throw Object.assign(
-					Object.create({
-						requiresReconciliation: false,
-						executionOutcome: "not-started",
-					}),
-					{ admission },
-				);
-			},
-		});
-		expect(result.status).toBe("uncertain");
-		authority.close();
-	});
+				},
+			});
+			expect(result.status).toBe("uncertain");
+			authority.close();
+		},
+	);
 
 	it("retains uncertainty when a provider receipt cannot prove the selected scope", async () => {
 		const { authority, inventory, pricing } = fixture();

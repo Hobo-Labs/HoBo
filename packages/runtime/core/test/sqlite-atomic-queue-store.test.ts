@@ -10,33 +10,32 @@ import { createAtomicDurableQueue } from "../src/atomic-durable-queue.js";
 import { createDurableQueueWitHost } from "../src/durable-queue-host.js";
 import { createSqliteAtomicQueueStore } from "../src/sqlite-atomic-queue-store.js";
 
-test.each([
-	"throws",
-	"fires",
-	"fires then throws",
-] as const)("does not dispatch SQLite operations when timer setup %s", async (mode) => {
-	const timer = vi
-		.spyOn(globalThis, "setTimeout")
-		.mockImplementationOnce((callback) => {
-			if (mode !== "throws") callback();
-			if (mode !== "fires") throw new Error("timer unavailable");
-			return 0 as never;
-		});
-	const execute = vi.fn(async () => []);
-	try {
-		const store = createSqliteAtomicQueueStore({
-			database: { execute },
-			queueKey: "queue",
-		});
-		assert.deepEqual(await store.compareAndSwap(0, new Uint8Array([1])), {
-			status: "unknown",
-		});
-		assert.equal(execute.mock.calls.length, 0);
-		assert.deepEqual(await store.load(), { status: "missing" });
-	} finally {
-		timer.mockRestore();
-	}
-});
+test.each(["throws", "fires", "fires then throws"] as const)(
+	"does not dispatch SQLite operations when timer setup %s",
+	async (mode) => {
+		const timer = vi
+			.spyOn(globalThis, "setTimeout")
+			.mockImplementationOnce((callback) => {
+				if (mode !== "throws") callback();
+				if (mode !== "fires") throw new Error("timer unavailable");
+				return 0 as never;
+			});
+		const execute = vi.fn(async () => []);
+		try {
+			const store = createSqliteAtomicQueueStore({
+				database: { execute },
+				queueKey: "queue",
+			});
+			assert.deepEqual(await store.compareAndSwap(0, new Uint8Array([1])), {
+				status: "unknown",
+			});
+			assert.equal(execute.mock.calls.length, 0);
+			assert.deepEqual(await store.load(), { status: "missing" });
+		} finally {
+			timer.mockRestore();
+		}
+	},
+);
 
 test("preserves completed SQLite results when timer cancellation fails", async () => {
 	const timer = vi

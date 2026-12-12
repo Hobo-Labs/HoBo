@@ -738,42 +738,40 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 			budgetEvaluation: "bypassed",
 			expected: { reservedMicros: 0, unbounded: 1 },
 		},
-	])("admits an external emulator bucket before checking it: $priced", async ({
-		priced,
-		unpriced,
-		budgetEvaluation,
-		expected,
-	}) => {
-		const f = fixture(priced, unpriced, false, "external");
-		try {
-			expect(
-				(
-					await f.server.app.fetch(
-						new Request("http://localhost:4566/existing-bucket", {
-							method: "PUT",
-						}),
-					)
-				).status,
-			).toBe(200);
-			const selected = priced ? await pricedSelection(f) : undefined;
-			if (!priced) await f.provider.assessPricing(program);
-			expect(f.effects()).toBe(0);
-			const result = await f.provider.applyWithAdmission(
-				program,
-				"request-1",
-				selected,
-			);
-			expect(result.admission).toMatchObject({
-				status: "admitted",
-				budget: { evaluation: budgetEvaluation, reservation: "held" },
-			});
-			expect(f.effects()).toBe(1);
-			expect(f.exposuresAtEffects()).toEqual([expected]);
-		} finally {
-			f.authority.close();
-			f.routeAuthority.close();
-		}
-	});
+	])(
+		"admits an external emulator bucket before checking it: $priced",
+		async ({ priced, unpriced, budgetEvaluation, expected }) => {
+			const f = fixture(priced, unpriced, false, "external");
+			try {
+				expect(
+					(
+						await f.server.app.fetch(
+							new Request("http://localhost:4566/existing-bucket", {
+								method: "PUT",
+							}),
+						)
+					).status,
+				).toBe(200);
+				const selected = priced ? await pricedSelection(f) : undefined;
+				if (!priced) await f.provider.assessPricing(program);
+				expect(f.effects()).toBe(0);
+				const result = await f.provider.applyWithAdmission(
+					program,
+					"request-1",
+					selected,
+				);
+				expect(result.admission).toMatchObject({
+					status: "admitted",
+					budget: { evaluation: budgetEvaluation, reservation: "held" },
+				});
+				expect(f.effects()).toBe(1);
+				expect(f.exposuresAtEffects()).toEqual([expected]);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+	);
 	it("refuses an unpriced external emulator bucket before checking it", async () => {
 		const f = fixture(false, false, false, "external");
 		try {
@@ -798,29 +796,28 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 			unpriced: true,
 			expected: { reservedMicros: 0, unbounded: 1 },
 		},
-	])("retains admission when an external emulator check fails: $priced", async ({
-		priced,
-		unpriced,
-		expected,
-	}) => {
-		const f = fixture(priced, unpriced, false, "external");
-		try {
-			const selected = priced ? await pricedSelection(f) : undefined;
-			if (!priced) await f.provider.assessPricing(program);
-			await expect(
-				f.provider.applyWithAdmission(program, "request-1", selected),
-			).rejects.toMatchObject({ code: "APPLY_OUTCOME_UNKNOWN" });
-			expect(f.exposuresAtEffects()).toEqual([expected]);
-			const snapshot = f.authority.read(NOW);
-			expect({
-				reservedMicros: snapshot.reservedMicros,
-				unbounded: snapshot.unboundedExposureCount,
-			}).toEqual(expected);
-		} finally {
-			f.authority.close();
-			f.routeAuthority.close();
-		}
-	});
+	])(
+		"retains admission when an external emulator check fails: $priced",
+		async ({ priced, unpriced, expected }) => {
+			const f = fixture(priced, unpriced, false, "external");
+			try {
+				const selected = priced ? await pricedSelection(f) : undefined;
+				if (!priced) await f.provider.assessPricing(program);
+				await expect(
+					f.provider.applyWithAdmission(program, "request-1", selected),
+				).rejects.toMatchObject({ code: "APPLY_OUTCOME_UNKNOWN" });
+				expect(f.exposuresAtEffects()).toEqual([expected]);
+				const snapshot = f.authority.read(NOW);
+				expect({
+					reservedMicros: snapshot.reservedMicros,
+					unbounded: snapshot.unboundedExposureCount,
+				}).toEqual(expected);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+	);
 	official(
 		"does not reuse deployment pricing to destroy a mapped AWS bucket",
 		async () => {

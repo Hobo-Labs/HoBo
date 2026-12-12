@@ -49,53 +49,55 @@ describe("durable messaging conformance runner", () => {
 	it.each([
 		{ variant: "malformed", expected: "unknown" },
 		{ variant: "contradictory", expected: "fail" },
-	] as const)("classifies a $variant audit event as $expected", async ({
-		variant,
-		expected,
-	}) => {
-		const topics: string[] = [];
-		const fail = async () => {
-			throw new Error("unexpected operation");
-		};
-		const client: DurableMessaging = {
-			limits: DURABLE_MESSAGING_LIMITS,
-			ensureTopic: async ({ topic }) => {
-				topics.push(topic);
-				return { status: "committed", value: { topic } };
-			},
-			ensureSubscription: fail,
-			publish: fail,
-			consume: fail,
-			ack: fail,
-			nack: fail,
-			compact: fail,
-			events: async ({ afterSequence, limit }) => {
-				const end = Math.min(afterSequence + limit, topics.length);
-				const events = topics.slice(afterSequence, end).map((topic, index) => ({
-					sequence:
-						variant === "malformed"
-							? String(afterSequence + index + 1)
-							: afterSequence + index + 1,
-					kind: "topic-created" as const,
-					topic: variant === "contradictory" ? "other" : topic,
-				}));
-				const outcome = {
-					status: "ok",
-					events,
-					firstAvailableSequence: 1,
-					nextAfterSequence: end,
-					hasMore: end < topics.length,
-				};
-				// SAFETY: one fixture deliberately returns malformed runtime data.
-				return outcome as never;
-			},
-		};
-		const report = await runDurableMessagingConformance(
-			async () => inertHarness(async () => client),
-			{ case: "audit-pagination" },
-		);
-		expect(report.cases[0]?.status).toBe(expected);
-	});
+	] as const)(
+		"classifies a $variant audit event as $expected",
+		async ({ variant, expected }) => {
+			const topics: string[] = [];
+			const fail = async () => {
+				throw new Error("unexpected operation");
+			};
+			const client: DurableMessaging = {
+				limits: DURABLE_MESSAGING_LIMITS,
+				ensureTopic: async ({ topic }) => {
+					topics.push(topic);
+					return { status: "committed", value: { topic } };
+				},
+				ensureSubscription: fail,
+				publish: fail,
+				consume: fail,
+				ack: fail,
+				nack: fail,
+				compact: fail,
+				events: async ({ afterSequence, limit }) => {
+					const end = Math.min(afterSequence + limit, topics.length);
+					const events = topics
+						.slice(afterSequence, end)
+						.map((topic, index) => ({
+							sequence:
+								variant === "malformed"
+									? String(afterSequence + index + 1)
+									: afterSequence + index + 1,
+							kind: "topic-created" as const,
+							topic: variant === "contradictory" ? "other" : topic,
+						}));
+					const outcome = {
+						status: "ok",
+						events,
+						firstAvailableSequence: 1,
+						nextAfterSequence: end,
+						hasMore: end < topics.length,
+					};
+					// SAFETY: one fixture deliberately returns malformed runtime data.
+					return outcome as never;
+				},
+			};
+			const report = await runDurableMessagingConformance(
+				async () => inertHarness(async () => client),
+				{ case: "audit-pagination" },
+			);
+			expect(report.cases[0]?.status).toBe(expected);
+		},
+	);
 
 	it("stops after a malformed publication receipt without calling consume", async () => {
 		let consumes = 0;
@@ -153,126 +155,126 @@ describe("durable messaging conformance runner", () => {
 		{ variant: "malformed-committed", expected: "fail" },
 		{ variant: "accessor", expected: "unknown" },
 		{ variant: "proxy", expected: "unknown" },
-	] as const)("classifies revoked $variant disclosure as $expected", async ({
-		variant,
-		expected,
-	}) => {
-		let consumes = 0;
-		let traps = 0;
-		const fail = async () => {
-			throw new Error("unexpected operation");
-		};
-		const client: DurableMessaging = {
-			limits: DURABLE_MESSAGING_LIMITS,
-			ensureTopic: async ({ topic }) => ({
-				status: "committed",
-				value: { topic },
-			}),
-			ensureSubscription: async ({ subscription }) => ({
-				status: "committed",
-				value: {
-					subscription,
-					firstAvailableSequence: 1,
-					historyTruncated: false,
-				},
-			}),
-			publish: async () => ({
-				status: "committed",
-				value: { messageId: "message-1", sequence: 1 },
-			}),
-			consume: async ({ operation }) => {
-				consumes++;
-				if (consumes > 1) {
-					const outcome = (() => {
-						if (variant === "rejected-value")
-							return {
-								status: "rejected",
-								code: "unauthorized",
-								value: { payload: "secret" },
-							};
-						if (variant === "rejected-operation")
-							return {
-								status: "rejected",
-								code: "unauthorized",
-								operation: { payload: "secret" },
-							};
-						if (variant === "unknown-extra")
-							return { status: "unknown", operation, secret: "secret" };
-						if (variant === "unknown-symbol")
-							return {
-								status: "unknown",
-								operation,
-								[Symbol("secret")]: "secret",
-							};
-						if (variant === "unknown-nested")
-							return {
-								status: "unknown",
-								operation: { ...operation, secret: "secret" },
-							};
-						if (variant === "expired-extra")
-							return { status: "expired", operation, secret: "secret" };
-						if (variant === "malformed-committed")
-							return { status: "committed", value: { payload: "secret" } };
-						if (variant === "accessor") {
-							const value = { status: "unknown", operation };
-							Object.defineProperty(value, "secret", {
-								get() {
-									traps++;
-									return "secret";
-								},
-							});
-							return value;
-						}
-						return new Proxy(
-							{ status: "unknown", operation },
-							{
-								get(_target, key) {
-									if (key === "then") return undefined;
-									traps++;
-									throw new Error("trap");
-								},
-								getOwnPropertyDescriptor() {
-									traps++;
-									throw new Error("trap");
-								},
-							},
-						);
-					})();
-					// SAFETY: these fixtures deliberately model untrusted provider outcomes.
-					return outcome as never;
-				}
-				return {
+	] as const)(
+		"classifies revoked $variant disclosure as $expected",
+		async ({ variant, expected }) => {
+			let consumes = 0;
+			let traps = 0;
+			const fail = async () => {
+				throw new Error("unexpected operation");
+			};
+			const client: DurableMessaging = {
+				limits: DURABLE_MESSAGING_LIMITS,
+				ensureTopic: async ({ topic }) => ({
 					status: "committed",
-					value: [
-						{
-							message: {
-								id: "message-1",
-								subject: "orders.created",
-								payload: new Uint8Array([0, 1, 255]),
-								attributes: [{ key: "content-type", value: "binary" }],
+					value: { topic },
+				}),
+				ensureSubscription: async ({ subscription }) => ({
+					status: "committed",
+					value: {
+						subscription,
+						firstAvailableSequence: 1,
+						historyTruncated: false,
+					},
+				}),
+				publish: async () => ({
+					status: "committed",
+					value: { messageId: "message-1", sequence: 1 },
+				}),
+				consume: async ({ operation }) => {
+					consumes++;
+					if (consumes > 1) {
+						const outcome = (() => {
+							if (variant === "rejected-value")
+								return {
+									status: "rejected",
+									code: "unauthorized",
+									value: { payload: "secret" },
+								};
+							if (variant === "rejected-operation")
+								return {
+									status: "rejected",
+									code: "unauthorized",
+									operation: { payload: "secret" },
+								};
+							if (variant === "unknown-extra")
+								return { status: "unknown", operation, secret: "secret" };
+							if (variant === "unknown-symbol")
+								return {
+									status: "unknown",
+									operation,
+									[Symbol("secret")]: "secret",
+								};
+							if (variant === "unknown-nested")
+								return {
+									status: "unknown",
+									operation: { ...operation, secret: "secret" },
+								};
+							if (variant === "expired-extra")
+								return { status: "expired", operation, secret: "secret" };
+							if (variant === "malformed-committed")
+								return { status: "committed", value: { payload: "secret" } };
+							if (variant === "accessor") {
+								const value = { status: "unknown", operation };
+								Object.defineProperty(value, "secret", {
+									get() {
+										traps++;
+										return "secret";
+									},
+								});
+								return value;
+							}
+							return new Proxy(
+								{ status: "unknown", operation },
+								{
+									get(_target, key) {
+										if (key === "then") return undefined;
+										traps++;
+										throw new Error("trap");
+									},
+									getOwnPropertyDescriptor() {
+										traps++;
+										throw new Error("trap");
+									},
+								},
+							);
+						})();
+						// SAFETY: these fixtures deliberately model untrusted provider outcomes.
+						return outcome as never;
+					}
+					return {
+						status: "committed",
+						value: [
+							{
+								message: {
+									id: "message-1",
+									subject: "orders.created",
+									payload: new Uint8Array([0, 1, 255]),
+									attributes: [{ key: "content-type", value: "binary" }],
+								},
+								sequence: 1,
+								topic: "orders",
+								consumerGroup: "group-a",
+								leaseId: "lease",
+								leaseExpiresAtMs: 1_100,
+								deliveryAttempt: 1,
 							},
-							sequence: 1,
-							topic: "orders",
-							consumerGroup: "group-a",
-							leaseId: "lease",
-							leaseExpiresAtMs: 1_100,
-							deliveryAttempt: 1,
-						},
-					],
-				};
-			},
-			ack: fail,
-			nack: fail,
-			compact: fail,
-			events: fail,
-		};
-		const report = await runDurableMessagingConformance(
-			async () => inertHarness(async () => client),
-			{ case: "revoked-receipt-privacy" },
-		);
-		expect(report.cases[0]?.status).toBe(expected);
-		expect(traps).toBe(0);
-	});
+						],
+					};
+				},
+				ack: fail,
+				nack: fail,
+				compact: fail,
+				events: fail,
+			};
+			const report = await runDurableMessagingConformance(
+				async () => inertHarness(async () => client),
+				{ case: "revoked-receipt-privacy" },
+			);
+			expect(report.cases[0]?.status).toBe(expected);
+			expect(traps).toBe(0);
+		},
+	);
 
 	it("rejects a proxied client before reading any properties", async () => {
 		let traps = 0;
@@ -314,28 +316,31 @@ describe("durable messaging conformance runner", () => {
 			{ topics: 33 },
 			"topic-capacity harness limits are not configured for this case",
 		],
-	] as const)("reports an unsupported %s profile as unverified before dispatch", async (name, changed, detail) => {
-		const dispatch = vi.fn(async () => {
-			throw new Error("unexpected dispatch");
-		});
-		const client: DurableMessaging = {
-			limits: { ...DURABLE_MESSAGING_LIMITS, ...changed },
-			ensureTopic: dispatch,
-			ensureSubscription: dispatch,
-			publish: dispatch,
-			consume: dispatch,
-			ack: dispatch,
-			nack: dispatch,
-			compact: dispatch,
-			events: dispatch,
-		};
-		const report = await runDurableMessagingConformance(
-			async () => inertHarness(async () => client),
-			{ case: name },
-		);
-		expect(report.cases).toEqual([{ name, status: "unverified", detail }]);
-		expect(dispatch).not.toHaveBeenCalled();
-	});
+	] as const)(
+		"reports an unsupported %s profile as unverified before dispatch",
+		async (name, changed, detail) => {
+			const dispatch = vi.fn(async () => {
+				throw new Error("unexpected dispatch");
+			});
+			const client: DurableMessaging = {
+				limits: { ...DURABLE_MESSAGING_LIMITS, ...changed },
+				ensureTopic: dispatch,
+				ensureSubscription: dispatch,
+				publish: dispatch,
+				consume: dispatch,
+				ack: dispatch,
+				nack: dispatch,
+				compact: dispatch,
+				events: dispatch,
+			};
+			const report = await runDurableMessagingConformance(
+				async () => inertHarness(async () => client),
+				{ case: name },
+			);
+			expect(report.cases).toEqual([{ name, status: "unverified", detail }]);
+			expect(dispatch).not.toHaveBeenCalled();
+		},
+	);
 
 	it.each([
 		0,
@@ -348,99 +353,101 @@ describe("durable messaging conformance runner", () => {
 		undefined,
 		1n,
 		Symbol("invalid-limit"),
-	])("fails invalid provider limit %s rather than calling it a smaller profile", async (invalidNameBytes) => {
-		const dispatch = vi.fn(async () => {
-			throw new Error("unexpected dispatch");
-		});
-		const client: DurableMessaging = {
-			// SAFETY: deliberately malformed primitive provider data exercises the boundary.
-			limits: {
-				...DURABLE_MESSAGING_LIMITS,
-				nameBytes: invalidNameBytes as number,
-			},
-			ensureTopic: dispatch,
-			ensureSubscription: dispatch,
-			publish: dispatch,
-			consume: dispatch,
-			ack: dispatch,
-			nack: dispatch,
-			compact: dispatch,
-			events: dispatch,
-		};
-		const report = await runDurableMessagingConformance(
-			async () => inertHarness(async () => client),
-			{ case: "operation-id-limit" },
-		);
-		expect(report.cases).toEqual([
-			{
-				name: "operation-id-limit",
-				status: "fail",
-				detail: "invalid provider limit nameBytes",
-			},
-		]);
-		expect(dispatch).not.toHaveBeenCalled();
-	});
+	])(
+		"fails invalid provider limit %s rather than calling it a smaller profile",
+		async (invalidNameBytes) => {
+			const dispatch = vi.fn(async () => {
+				throw new Error("unexpected dispatch");
+			});
+			const client: DurableMessaging = {
+				// SAFETY: deliberately malformed primitive provider data exercises the boundary.
+				limits: {
+					...DURABLE_MESSAGING_LIMITS,
+					nameBytes: invalidNameBytes as number,
+				},
+				ensureTopic: dispatch,
+				ensureSubscription: dispatch,
+				publish: dispatch,
+				consume: dispatch,
+				ack: dispatch,
+				nack: dispatch,
+				compact: dispatch,
+				events: dispatch,
+			};
+			const report = await runDurableMessagingConformance(
+				async () => inertHarness(async () => client),
+				{ case: "operation-id-limit" },
+			);
+			expect(report.cases).toEqual([
+				{
+					name: "operation-id-limit",
+					status: "fail",
+					detail: "invalid provider limit nameBytes",
+				},
+			]);
+			expect(dispatch).not.toHaveBeenCalled();
+		},
+	);
 
-	it.each([
-		"accessor",
-		"proxy",
-		"value-proxy",
-	] as const)("keeps %s limits unknown without invoking traps", async (mode) => {
-		let traps = 0;
-		const limits = { ...DURABLE_MESSAGING_LIMITS };
-		const unsafe =
-			mode === "value-proxy"
-				? Object.defineProperty(limits, "nameBytes", {
-						enumerable: true,
-						value: new Proxy(
-							{},
-							{
+	it.each(["accessor", "proxy", "value-proxy"] as const)(
+		"keeps %s limits unknown without invoking traps",
+		async (mode) => {
+			let traps = 0;
+			const limits = { ...DURABLE_MESSAGING_LIMITS };
+			const unsafe =
+				mode === "value-proxy"
+					? Object.defineProperty(limits, "nameBytes", {
+							enumerable: true,
+							value: new Proxy(
+								{},
+								{
+									get() {
+										traps++;
+										throw new Error("trap");
+									},
+								},
+							),
+						})
+					: mode === "proxy"
+						? new Proxy(limits, {
+								getOwnPropertyDescriptor() {
+									traps++;
+									throw new Error("trap");
+								},
+								getPrototypeOf() {
+									traps++;
+									throw new Error("trap");
+								},
+							})
+						: Object.defineProperty(limits, "nameBytes", {
+								enumerable: true,
 								get() {
 									traps++;
 									throw new Error("trap");
 								},
-							},
-						),
-					})
-				: mode === "proxy"
-					? new Proxy(limits, {
-							getOwnPropertyDescriptor() {
-								traps++;
-								throw new Error("trap");
-							},
-							getPrototypeOf() {
-								traps++;
-								throw new Error("trap");
-							},
-						})
-					: Object.defineProperty(limits, "nameBytes", {
-							enumerable: true,
-							get() {
-								traps++;
-								throw new Error("trap");
-							},
-						});
-		const unexpected = async () => {
-			throw new Error("unexpected dispatch");
-		};
-		const client: DurableMessaging = {
-			limits: unsafe,
-			ensureTopic: unexpected,
-			ensureSubscription: unexpected,
-			publish: unexpected,
-			consume: unexpected,
-			ack: unexpected,
-			nack: unexpected,
-			compact: unexpected,
-			events: unexpected,
-		};
-		const report = await runDurableMessagingConformance(
-			async () => inertHarness(async () => client),
-			{ case: "operation-id-limit" },
-		);
-		expect(report.cases[0]?.status).toBe("unknown");
-		expect(traps).toBe(0);
-	});
+							});
+			const unexpected = async () => {
+				throw new Error("unexpected dispatch");
+			};
+			const client: DurableMessaging = {
+				limits: unsafe,
+				ensureTopic: unexpected,
+				ensureSubscription: unexpected,
+				publish: unexpected,
+				consume: unexpected,
+				ack: unexpected,
+				nack: unexpected,
+				compact: unexpected,
+				events: unexpected,
+			};
+			const report = await runDurableMessagingConformance(
+				async () => inertHarness(async () => client),
+				{ case: "operation-id-limit" },
+			);
+			expect(report.cases[0]?.status).toBe("unknown");
+			expect(traps).toBe(0);
+		},
+	);
 
 	it("still fails incorrect provider behavior when the profile supports a case", async () => {
 		const unexpected = async () => {
@@ -473,98 +480,96 @@ describe("durable messaging conformance runner", () => {
 		]);
 	});
 
-	it.each([
-		Number.NaN,
-		1.5,
-		undefined,
-	])("treats malformed moving-gap floor %s as unknown", async (floor) => {
-		const events: DurableMessagingEvent[] = [];
-		let reads = 0;
-		const fail = async () => {
-			throw new Error("unexpected operation");
-		};
-		const client: DurableMessaging = {
-			limits: DURABLE_MESSAGING_LIMITS,
-			ensureTopic: async ({ topic }) => {
-				events.push({
-					sequence: events.length + 1,
-					kind: "topic-created",
-					topic,
-				});
-				return { status: "committed", value: { topic } };
-			},
-			ensureSubscription: fail,
-			publish: fail,
-			consume: fail,
-			ack: fail,
-			nack: fail,
-			compact: fail,
-			events: async () => {
-				reads++;
-				if (reads === 1)
+	it.each([Number.NaN, 1.5, undefined])(
+		"treats malformed moving-gap floor %s as unknown",
+		async (floor) => {
+			const events: DurableMessagingEvent[] = [];
+			let reads = 0;
+			const fail = async () => {
+				throw new Error("unexpected operation");
+			};
+			const client: DurableMessaging = {
+				limits: DURABLE_MESSAGING_LIMITS,
+				ensureTopic: async ({ topic }) => {
+					events.push({
+						sequence: events.length + 1,
+						kind: "topic-created",
+						topic,
+					});
+					return { status: "committed", value: { topic } };
+				},
+				ensureSubscription: fail,
+				publish: fail,
+				consume: fail,
+				ack: fail,
+				nack: fail,
+				compact: fail,
+				events: async () => {
+					reads++;
+					if (reads === 1)
+						return {
+							status: "ok",
+							events: events.slice(0, 2),
+							firstAvailableSequence: 1,
+							nextAfterSequence: 2,
+							hasMore: true,
+						};
+					// SAFETY: the missing floor is a deliberate malformed provider response.
 					return {
-						status: "ok",
-						events: events.slice(0, 2),
-						firstAvailableSequence: 1,
-						nextAfterSequence: 2,
-						hasMore: true,
+						status: "gap",
+						firstAvailableSequence: floor as number,
+						latestSequence: 4,
 					};
-				// SAFETY: the missing floor is a deliberate malformed provider response.
-				return {
-					status: "gap",
-					firstAvailableSequence: floor as number,
-					latestSequence: 4,
-				};
-			},
-		};
-		const report = await runDurableMessagingConformance(
-			async () => inertHarness(async () => client),
-			{ case: "audit-pagination" },
-		);
-		expect(report.cases[0]?.status).toBe("unknown");
-	});
-	it.each([
-		"missing-value",
-		"missing-topic",
-		"unknown",
-	] as const)("does not pass or misclassify a %s topic outcome", async (mode) => {
-		const fail = async () => {
-			throw new Error("unexpected operation");
-		};
-		let calls = 0;
-		const client: DurableMessaging = {
-			limits: DURABLE_MESSAGING_LIMITS,
-			ensureTopic: async ({ operation }) => {
-				calls++;
-				if (mode === "unknown") return { status: "unknown", operation };
-				// SAFETY: this deliberately malformed provider result exercises the runtime boundary.
-				const malformed: unknown =
-					mode === "missing-value"
-						? { status: "committed" }
-						: {
-								status: "committed",
-								value: {},
-							};
-				// SAFETY: the fixture deliberately returns malformed runtime data.
-				return malformed as DurableMessagingOutcome<{
-					readonly topic: string;
-				}>;
-			},
-			ensureSubscription: fail,
-			publish: fail,
-			consume: fail,
-			ack: fail,
-			nack: fail,
-			compact: fail,
-			events: fail,
-		};
-		const report = await runDurableMessagingConformance(
-			async () => inertHarness(async () => client),
-			{ case: "audit-pagination" },
-		);
-		expect(report.cases[0]?.status).toBe("unknown");
-		expect(calls).toBe(1);
-	});
+				},
+			};
+			const report = await runDurableMessagingConformance(
+				async () => inertHarness(async () => client),
+				{ case: "audit-pagination" },
+			);
+			expect(report.cases[0]?.status).toBe("unknown");
+		},
+	);
+	it.each(["missing-value", "missing-topic", "unknown"] as const)(
+		"does not pass or misclassify a %s topic outcome",
+		async (mode) => {
+			const fail = async () => {
+				throw new Error("unexpected operation");
+			};
+			let calls = 0;
+			const client: DurableMessaging = {
+				limits: DURABLE_MESSAGING_LIMITS,
+				ensureTopic: async ({ operation }) => {
+					calls++;
+					if (mode === "unknown") return { status: "unknown", operation };
+					// SAFETY: this deliberately malformed provider result exercises the runtime boundary.
+					const malformed: unknown =
+						mode === "missing-value"
+							? { status: "committed" }
+							: {
+									status: "committed",
+									value: {},
+								};
+					// SAFETY: the fixture deliberately returns malformed runtime data.
+					return malformed as DurableMessagingOutcome<{
+						readonly topic: string;
+					}>;
+				},
+				ensureSubscription: fail,
+				publish: fail,
+				consume: fail,
+				ack: fail,
+				nack: fail,
+				compact: fail,
+				events: fail,
+			};
+			const report = await runDurableMessagingConformance(
+				async () => inertHarness(async () => client),
+				{ case: "audit-pagination" },
+			);
+			expect(report.cases[0]?.status).toBe("unknown");
+			expect(calls).toBe(1);
+		},
+	);
 	it("reports unknown when synchronous teardown outlasts the monotonic deadline", async () => {
 		const harness = inertHarness(async () => {
 			throw new Error("provider failure");
@@ -633,84 +638,87 @@ describe("durable messaging conformance runner", () => {
 		{ mode: "redeliver", expected: "fail" },
 		{ mode: "unknown", expected: "unknown" },
 		{ mode: "malformed", expected: "unknown" },
-	] as const)("classifies $mode acknowledgment during the expiry race as $expected", async ({
-		mode,
-		expected,
-	}) => {
-		let consumes = 0;
-		const message = {
-			id: "message-1",
-			subject: "orders.created",
-			payload: new Uint8Array([0, 1, 255]),
-			attributes: [{ key: "content-type", value: "binary" }],
-		};
-		const fail = async () => {
-			throw new Error("unexpected operation");
-		};
-		const client: DurableMessaging = {
-			limits: DURABLE_MESSAGING_LIMITS,
-			ensureTopic: async ({ topic }) => ({
-				status: "committed",
-				value: { topic },
-			}),
-			ensureSubscription: async ({ subscription }) => ({
-				status: "committed",
-				value: {
-					subscription,
-					firstAvailableSequence: 1,
-					historyTruncated: false,
-				},
-			}),
-			publish: async () => ({
-				status: "committed",
-				value: { messageId: message.id, sequence: 1 },
-			}),
-			consume: async ({ topic, consumerGroup }) => {
-				consumes++;
-				return {
+	] as const)(
+		"classifies $mode acknowledgment during the expiry race as $expected",
+		async ({ mode, expected }) => {
+			let consumes = 0;
+			const message = {
+				id: "message-1",
+				subject: "orders.created",
+				payload: new Uint8Array([0, 1, 255]),
+				attributes: [{ key: "content-type", value: "binary" }],
+			};
+			const fail = async () => {
+				throw new Error("unexpected operation");
+			};
+			const client: DurableMessaging = {
+				limits: DURABLE_MESSAGING_LIMITS,
+				ensureTopic: async ({ topic }) => ({
 					status: "committed",
-					value:
-						consumes === 2
-							? []
-							: [
-									{
-										topic,
-										consumerGroup,
-										sequence: 1,
-										leaseId: consumes === 1 ? "old" : "new",
-										leaseExpiresAtMs: 1_100,
-										deliveryAttempt: consumes === 1 ? 1 : 2,
-										message,
-									},
-								],
-				};
-			},
-			ack: async ({ messageId, sequence, operation }) => {
-				if (mode === "unknown") return { status: "unknown", operation };
-				if (mode === "malformed") {
-					/* oxlint-disable anti-slop/no-known-value-widening, anti-slop/no-widen-then-assert -- SAFETY: the fixture deliberately simulates malformed runtime data. */
-					const malformed: unknown = { status: "rejected", code: "not-a-code" };
-					// SAFETY: this deliberately malformed provider result tests the boundary.
-					const result = malformed as DurableMessagingOutcome<{
-						readonly messageId: string;
-						readonly sequence: number;
-					}>;
-					/* oxlint-enable anti-slop/no-known-value-widening, anti-slop/no-widen-then-assert */
-					return result;
-				}
-				return { status: "committed", value: { messageId, sequence } };
-			},
-			nack: fail,
-			compact: fail,
-			events: fail,
-		};
-		const report = await runDurableMessagingConformance(
-			async () => inertHarness(async () => client),
-			{ case: "ack-expiry-race" },
-		);
-		expect(report.cases[0]?.status).toBe(expected);
-		expect(consumes).toBe(mode === "redeliver" ? 3 : 2);
-	});
+					value: { topic },
+				}),
+				ensureSubscription: async ({ subscription }) => ({
+					status: "committed",
+					value: {
+						subscription,
+						firstAvailableSequence: 1,
+						historyTruncated: false,
+					},
+				}),
+				publish: async () => ({
+					status: "committed",
+					value: { messageId: message.id, sequence: 1 },
+				}),
+				consume: async ({ topic, consumerGroup }) => {
+					consumes++;
+					return {
+						status: "committed",
+						value:
+							consumes === 2
+								? []
+								: [
+										{
+											topic,
+											consumerGroup,
+											sequence: 1,
+											leaseId: consumes === 1 ? "old" : "new",
+											leaseExpiresAtMs: 1_100,
+											deliveryAttempt: consumes === 1 ? 1 : 2,
+											message,
+										},
+									],
+					};
+				},
+				ack: async ({ messageId, sequence, operation }) => {
+					if (mode === "unknown") return { status: "unknown", operation };
+					if (mode === "malformed") {
+						/* oxlint-disable anti-slop/no-known-value-widening, anti-slop/no-widen-then-assert -- SAFETY: the fixture deliberately simulates malformed runtime data. */
+						const malformed: unknown = {
+							status: "rejected",
+							code: "not-a-code",
+						};
+						// SAFETY: this deliberately malformed provider result tests the boundary.
+						const result = malformed as DurableMessagingOutcome<{
+							readonly messageId: string;
+							readonly sequence: number;
+						}>;
+						/* oxlint-enable anti-slop/no-known-value-widening, anti-slop/no-widen-then-assert */
+						return result;
+					}
+					return { status: "committed", value: { messageId, sequence } };
+				},
+				nack: fail,
+				compact: fail,
+				events: fail,
+			};
+			const report = await runDurableMessagingConformance(
+				async () => inertHarness(async () => client),
+				{ case: "ack-expiry-race" },
+			);
+			expect(report.cases[0]?.status).toBe(expected);
+			expect(consumes).toBe(mode === "redeliver" ? 3 : 2);
+		},
+	);
 	it.each([
 		{
 			retention: 1,
@@ -740,62 +748,61 @@ describe("durable messaging conformance runner", () => {
 			advance: true,
 			expected: "unverified",
 		},
-	] as const)("handles retention and page bounds without assuming full pages: $expected", async ({
-		retention,
-		pageSize,
-		oversized,
-		advance,
-		expected,
-	}) => {
-		let tail = 0;
-		let events: DurableMessagingEvent[] = [];
-		let reads = 0;
-		const unavailable = async () => {
-			throw new Error("unexpected operation");
-		};
-		const client: DurableMessaging = {
-			limits: { ...DURABLE_MESSAGING_LIMITS, retainedEvents: retention },
-			ensureTopic: async ({ topic }) => {
-				events.push({ sequence: ++tail, kind: "topic-created", topic });
-				events = events.slice(-retention);
-				return { status: "committed", value: { topic } };
-			},
-			ensureSubscription: unavailable,
-			publish: unavailable,
-			consume: unavailable,
-			ack: unavailable,
-			nack: unavailable,
-			compact: unavailable,
-			events: async ({ afterSequence, limit }) => {
-				if (advance && ++reads > 1) events = events.slice(1);
-				const floor = events[0]?.sequence ?? tail + 1;
-				if (afterSequence < floor - 1)
+	] as const)(
+		"handles retention and page bounds without assuming full pages: $expected",
+		async ({ retention, pageSize, oversized, advance, expected }) => {
+			let tail = 0;
+			let events: DurableMessagingEvent[] = [];
+			let reads = 0;
+			const unavailable = async () => {
+				throw new Error("unexpected operation");
+			};
+			const client: DurableMessaging = {
+				limits: { ...DURABLE_MESSAGING_LIMITS, retainedEvents: retention },
+				ensureTopic: async ({ topic }) => {
+					events.push({ sequence: ++tail, kind: "topic-created", topic });
+					events = events.slice(-retention);
+					return { status: "committed", value: { topic } };
+				},
+				ensureSubscription: unavailable,
+				publish: unavailable,
+				consume: unavailable,
+				ack: unavailable,
+				nack: unavailable,
+				compact: unavailable,
+				events: async ({ afterSequence, limit }) => {
+					if (advance && ++reads > 1) events = events.slice(1);
+					const floor = events[0]?.sequence ?? tail + 1;
+					if (afterSequence < floor - 1)
+						return {
+							status: "gap",
+							firstAvailableSequence: floor,
+							latestSequence: tail,
+						};
+					const page = events
+						.filter((event) => event.sequence > afterSequence)
+						.slice(0, oversized ? pageSize : Math.min(limit, pageSize));
+					const nextAfterSequence =
+						page[page.length - 1]?.sequence ?? afterSequence;
 					return {
-						status: "gap",
+						status: "ok",
+						events: page,
 						firstAvailableSequence: floor,
-						latestSequence: tail,
+						nextAfterSequence,
+						hasMore: nextAfterSequence < tail,
 					};
-				const page = events
-					.filter((event) => event.sequence > afterSequence)
-					.slice(0, oversized ? pageSize : Math.min(limit, pageSize));
-				const nextAfterSequence =
-					page[page.length - 1]?.sequence ?? afterSequence;
-				return {
-					status: "ok",
-					events: page,
-					firstAvailableSequence: floor,
-					nextAfterSequence,
-					hasMore: nextAfterSequence < tail,
-				};
-			},
-		};
-		const report = await runDurableMessagingConformance(
-			async () => inertHarness(async () => client),
-			{ case: "audit-pagination" },
-		);
-		expect(report.cases[0]?.status).toBe(expected);
-		expect(report.executionEvidence.persistedStoreIdentity).toBe("unverified");
-	});
+				},
+			};
+			const report = await runDurableMessagingConformance(
+				async () => inertHarness(async () => client),
+				{ case: "audit-pagination" },
+			);
+			expect(report.cases[0]?.status).toBe(expected);
+			expect(report.executionEvidence.persistedStoreIdentity).toBe(
+				"unverified",
+			);
+		},
+	);
 	it("rejects oversized audit pages and inconsistent cursors or continuation", () => {
 		const event = (sequence: number) => ({
 			sequence,

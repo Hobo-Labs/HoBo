@@ -17,6 +17,7 @@ import {
 
 const args = new Set(process.argv.slice(2));
 const quiet = args.has("--quiet");
+
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 
 const categoryArg = process.argv.find((arg) => arg.startsWith("--category="));

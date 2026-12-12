@@ -1,5 +1,5 @@
 import { useAuth } from "wasp/client/auth";
-import { Link as WaspRouterLink, routes } from "wasp/client/router";
+import { routes, Link as WaspRouterLink } from "wasp/client/router";
 
 export function NotFoundPage() {
   const { data: user } = useAuth();
