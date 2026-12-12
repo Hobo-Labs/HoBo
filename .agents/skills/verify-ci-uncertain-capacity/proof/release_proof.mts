@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -20,8 +21,8 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [approved, reserved, available, cost] = Ints("approved reserved available cost");
-	const [confirmed, claimed, settled, already_released] = ["confirmed", "claimed", "settled", "already_released"].map((x) => Bool(x));
+	const [approved, reserved, available, cost] = Ints("approved reserved available cost") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	const [confirmed, claimed, settled, already_released] = ["confirmed", "claimed", "settled", "already_released"].map((x) => Bool(x)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const assumptions = And(ge(approved, 0), gt(cost, 0), ge(reserved, cost), ge(available, 0), eq(approved, add(reserved, available)));
 	const conditions = [Not(already_released), Or(Not(claimed), settled)];
 	if (env("UNCERTAIN_PROOF_MUTATION") !== "omit-confirmation") {

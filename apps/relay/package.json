@@ -63,8 +63,8 @@
 		"ws": "8.21.0"
 	},
 	"scripts": {
-		"build": "node --import tsx scripts/generate-assets.mts && node --import tsx scripts/generate-proxy-bundle.mts && node --import tsx scripts/generate-offers.mts && tsrs -p tsconfig.json",
-		"build:verify-generated": "node --import tsx scripts/generate-assets.mts --check && node --import tsx scripts/generate-proxy-bundle.mts --check && node --import tsx scripts/generate-offers.mts --check",
+		"build": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts && node --import ../../scripts/lib/ts-loader.mts scripts/generate-proxy-bundle.mts && node --import ../../scripts/lib/ts-loader.mts scripts/generate-offers.mts && tsrs -p tsconfig.json",
+		"build:verify-generated": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts --check && node --import ../../scripts/lib/ts-loader.mts scripts/generate-proxy-bundle.mts --check && node --import ../../scripts/lib/ts-loader.mts scripts/generate-offers.mts --check",
 		"ci:local": "node dist/turbo-ci-cli.js",
 		"typecheck": "tsc --noEmit -p tsconfig.check.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",

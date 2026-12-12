@@ -830,7 +830,7 @@ describe("ci-runner image contract (host smoke)", () => {
 		).toBeGreaterThan(install);
 	});
 
-	it("preflight composite action does not depend on tsx", () => {
+	it("preflight composite action runs scripts on bare node", () => {
 		const action = readFileSync(
 			join(root, ".github/actions/ci-runner-preflight/action.yml"),
 			"utf8",
@@ -844,10 +844,10 @@ describe("ci-runner image contract (host smoke)", () => {
 		expect(action).toContain(
 			"node --experimental-strip-types scripts/ci/memory-env.mts",
 		);
-		expect(action).not.toContain("tsx");
+		expect(action).not.toContain("--import");
 	});
 
-	it("preflight runs with Node native TS only (no node_modules / tsx)", () => {
+	it("preflight runs with Node native TS only (no node_modules)", () => {
 		const result = spawnSync(process.execPath, CI_RUNNER_PREFLIGHT_NODE_ARGS, {
 			cwd: root,
 			env: {
@@ -870,11 +870,10 @@ describe("ci-runner image contract (host smoke)", () => {
 			encoding: "utf8",
 		});
 		const combined = `${result.stdout}\n${result.stderr}`;
-		expect(combined).not.toMatch(/ERR_MODULE_NOT_FOUND.*['"]tsx['"]/);
-		expect(combined).not.toContain("--import tsx");
+		expect(combined).not.toContain("ERR_MODULE_NOT_FOUND");
 	});
 
-	it("image version script runs without tsx", () => {
+	it("image version script runs on bare node", () => {
 		const result = spawnSync(
 			process.execPath,
 			["--no-warnings", "scripts/ci/runner-image-version.mts"],
@@ -891,7 +890,7 @@ describe("ci-runner image contract (host smoke)", () => {
 		);
 		expect(result.status).toBe(0);
 		expect(result.stdout.trim()).toMatch(/^v[0-9a-f]{12}$/);
-		expect(`${result.stdout}${result.stderr}`).not.toContain("tsx");
+		expect(result.stderr).not.toContain("ERR_MODULE_NOT_FOUND");
 	});
 });
 

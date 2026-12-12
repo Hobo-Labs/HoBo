@@ -321,9 +321,7 @@ describe("exact deps layer matches", () => {
 				"node --experimental-strip-types scripts/ci/deps-layer.mts check",
 			);
 			expect(links.if).toContain("steps.deps-layer.outputs.match == 'true'");
-			expect(links.run).toBe(
-				"node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
-			);
+			expect(links.run).toBe("node scripts/dev/ensure-ts-autocode-links.mts");
 			expect(install.if).toContain("steps.deps-layer.outputs.match != 'true'");
 			expect(install.run).toBe(
 				"node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false",

@@ -524,6 +524,7 @@ function arithmetic(op: "+" | "-" | "*", left: Value, right: Value): Term {
 }
 
 export function add<T>(left: readonly T[], right: readonly T[]): T[];
+export function add(left: string, right: string): string;
 export function add(left: Value, right: Value): Value;
 export function add<T>(
 	left: Value | readonly T[],
@@ -597,6 +598,8 @@ export function neg(value: Value): Value {
 	return apply(term.sort.kind === "BitVec" ? "bvneg" : "-", [term], term.sort);
 }
 
+export function bxor(left: Term, right: Value): Term;
+export function bxor(left: Value, right: Value): Value;
 export function bxor(left: Value, right: Value): Value {
 	const pair = numbers(left, right);
 	if (pair) return exact(BigInt(pair[0].value) ^ BigInt(pair[1].value));

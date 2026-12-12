@@ -466,8 +466,6 @@ describe("GitHub Release", () => {
 });
 
 describe("as the release job runs them", () => {
-	// release-tag runs these with plain `node` (type stripping only, no tsx). A
-	// non-erasable construct passes vitest, which transpiles, and crashes there.
 	const root = join(import.meta.dirname, "..", "..");
 	const plainNode = (args: readonly string[]) =>
 		spawnSync(process.execPath, ["--no-warnings", ...args], {

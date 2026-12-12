@@ -1,7 +1,6 @@
 /**
  * CLI shell for the last-resort host runner.
  *
- *   node --import tsx src/bin/host-runner.ts [--repo owner/name] [--once]
  *     [--max 10] [--dir <install dir>] [--labels hobo-last-resort]
  *     [--allow-public]
  *

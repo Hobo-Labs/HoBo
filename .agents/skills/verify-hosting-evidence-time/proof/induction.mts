@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -20,12 +21,12 @@ import {
 
 export default async function proof(): Promise<void> {
 	let ok, solver, witness;
-	const [observed, now, expiry, old, new_] = ["observed", "now", "expiry", "old", "new"].map((x) => Real(x));
-	const [valid, changed, evidence, spend] = ["valid", "changed", "evidence", "spend"].map((x) => Bool(x));
+	const [observed, now, expiry, old, new_] = ["observed", "now", "expiry", "old", "new"].map((x) => Real(x)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	const [valid, changed, evidence, spend] = ["valid", "changed", "evidence", "spend"].map((x) => Bool(x)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const mutation = (env("HOSTING_TIME_PROOF_MUTATION") ?? "");
 	const fresh = And(valid, (mutation !== "future") ? le(observed, now) : true, lt(now, expiry));
 	const history = And(ge(new_, old), Or(gt(new_, old), Not(changed), (mutation !== "equality") ? And(spend, evidence) : true));
-	const claims = [["accepted evidence is valid, not future or expired", fresh, And(valid, le(observed, now), lt(now, expiry))], ["accepted history does not go backwards", history, ge(new_, old)], ["same-time changes need spend reconciliation", history, Implies(And(changed, eq(new_, old)), And(spend, evidence))]];
+	const claims: [string, SmtValue, SmtValue][] = [["accepted evidence is valid, not future or expired", fresh, And(valid, le(observed, now), lt(now, expiry))], ["accepted history does not go backwards", history, ge(new_, old)], ["same-time changes need spend reconciliation", history, Implies(And(changed, eq(new_, old)), And(spend, evidence))]];
 	ok = true;
 	for (const [label, premise, claim] of claims) {
 		witness = new Solver();

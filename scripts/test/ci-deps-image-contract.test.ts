@@ -390,7 +390,7 @@ describe("CI deps image build contract", () => {
 		assert.ok(promote > mount);
 		includes(build, "scripts/test/ci-deps-image-mount.test.ts");
 		includes(build, "--import ./scripts/lib/ts-source-resolve.mts");
-		assert.doesNotMatch(build, /--import tsx/);
+		assert.doesNotMatch(build, /(?<![.\w])tsx\b/);
 		includes(build, "--no-promote");
 	});
 
@@ -677,7 +677,7 @@ describe("CI deps workflow contract", () => {
 		includes(plan, "HOBO_CI_DEPS_MOUNT_CONTRACT: '1'");
 		for (const block of [lane, plan]) {
 			includes(block, mountCommand);
-			assert.doesNotMatch(block, /--import tsx/);
+			assert.doesNotMatch(block, /(?<![.\w])tsx\b/);
 		}
 	});
 

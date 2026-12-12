@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -15,11 +16,11 @@ import {
 
 export default async function proof(): Promise<void> {
 	const active = Bool("active");
-	const [bucket_unit, bucket_period, claim_unit, claim_period, next_unit, next_period] = Ints("bucket_unit bucket_period claim_unit claim_period next_unit next_period");
-	function safe(is_active, unit, period, bound_unit, bound_period) {
+	const [bucket_unit, bucket_period, claim_unit, claim_period, next_unit, next_period] = Ints("bucket_unit bucket_period claim_unit claim_period next_unit next_period") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	function safe(is_active: SmtValue, unit: SmtValue, period: SmtValue, bound_unit: SmtValue, bound_period: SmtValue) {
 		return Implies(is_active, And(eq(unit, bound_unit), eq(period, bound_period)));
 	}
-	async function prove(name, assumptions, conclusion) {
+	async function prove(name: string, assumptions: SmtValue[], conclusion: SmtValue) {
 		const witness = new Solver();
 		witness.add(...assumptions);
 		const witness_result = await witness.check();

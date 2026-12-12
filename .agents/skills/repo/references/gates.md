@@ -19,7 +19,7 @@ Failed validation is not a completion state. Fix the failure or report the block
 
 ## Common Commands
 
-- Single-file / package tests: `pnpm --filter <pkg> exec vitest run <file>`, `pnpm --filter <pkg> test`, `node --import tsx --test scripts/test/<file>.test.ts`
+- Single-file / package tests: `pnpm --filter <pkg> exec vitest run <file>`, `pnpm --filter <pkg> test`, `node --test scripts/test/<file>.test.ts`
 - Changed / affected test lanes: `pnpm run test:changed`, `pnpm run test:affected`, `pnpm exec turbo run test --filter=./packages/<family>/<member>`
 - Staged path: `pnpm run check:relevant:staged`
 - Latest-commit path: `pnpm run agent:check`

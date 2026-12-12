@@ -1,3 +1,4 @@
+import type { Term as SmtTerm, Value as SmtValue } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -19,19 +20,19 @@ import {
 
 export default async function proof(): Promise<void> {
 	let accepted, emits_cross, emits_recovery, exact, failed, next_crossed, solver, witness;
-	const [spent, credit, amount, limit] = ["spent", "credit", "amount", "limit"].map((name) => Real(name));
-	const [wire_crossed, underflow] = [Bool("wire_crossed"), Bool("underflow")];
+	const [spent, credit, amount, limit] = ["spent", "credit", "amount", "limit"].map((name) => Real(name)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	const [wire_crossed, underflow] = [Bool("wire_crossed"), Bool("underflow")] as [SmtTerm, SmtTerm];
 	const mutation = (env("BUDGET_ARITHMETIC_PROOF_MUTATION") ?? "");
 	const before = ge(sub(spent, credit), limit);
 	const premises = And(ge(spent, 0), ge(credit, 0), ge(amount, 0), gt(limit, 0));
-	const obligations = [];
-	for (const [label, net] of [["usage", sub(add(spent, amount), credit)], ["credit", sub(sub(spent, credit), amount)]]) {
+	const obligations: [string, SmtValue, SmtValue][] = [];
+	for (const [label, net] of [["usage", sub(add(spent, amount), credit)], ["credit", sub(sub(spent, credit), amount)]] as const) {
 		exact = ge(net, limit);
 		next_crossed = (mutation === "round") ? ge(add(net, RealVal("0.1")), limit) : exact;
 		emits_cross = And(Not(before), next_crossed);
 		emits_recovery = And(before, Not(next_crossed));
 		accepted = (mutation === "wire") ? true : And(Not(underflow), eq(wire_crossed, next_crossed));
-		obligations.push(...[[`${label} crossing equals the exact comparison`, premises, eq(next_crossed, exact)], [`${label} accepted wire preserves the decision`, And(premises, accepted), And(Not(underflow), eq(wire_crossed, exact))]]);
+		obligations.push(...[[`${label} crossing equals the exact comparison`, premises, eq(next_crossed, exact)], [`${label} accepted wire preserves the decision`, And(premises, accepted), And(Not(underflow), eq(wire_crossed, exact))]] as [string, SmtValue, SmtValue][]);
 		if (eq(label, "usage")) {
 			obligations.push(["usage crossing notification is justified", And(premises, emits_cross), exact]);
 			obligations.push(["usage cannot produce a recovery", premises, Not(emits_recovery)]);

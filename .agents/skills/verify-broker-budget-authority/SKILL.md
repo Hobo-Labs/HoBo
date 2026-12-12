@@ -30,10 +30,9 @@ From the repository root after installing workspace dependencies:
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-budget-authority
 ```
 
-This runs deliberately broken models and implementations, tla-next (through `scripts/lib/model-check.mts`, with no JVM), and Z3 4.15.4 induction proofs. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Each proof process asks the solver for its version and fails closed on anything but 4.15.4. `tests/z3-version.mts` proves the guard rejects a wrong-version and a missing solver and still runs a batch on the pinned one. Node with the repo's `tsx`, Vitest, fast-check, and built workspace dependencies for the composition tests are required. Use `/statechart` to read the TLA+ result and its view.
+This runs deliberately broken models and implementations, tla-next (through `scripts/lib/model-check.mts`, with no JVM), and Z3 4.15.4 induction proofs. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Each proof process asks the solver for its version and fails closed on anything but 4.15.4. `tests/z3-version.mts` proves the guard rejects a wrong-version and a missing solver and still runs a batch on the pinned one. Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest, fast-check, and built workspace dependencies for the composition tests are required. Use `/statechart` to read the TLA+ result and its view.
 
 The budget fast-check cases, signed-settlement cases and hosting bridge integration tests are package tests, and workspace-tests runs them. `tests/quote-real-code.mts` reruns the quote cases only when `BROKER_QUOTE_VERIFY_PACKAGE_ROOT` or `BROKER_QUOTE_VERIFY_PRICING_ROOT` points at a mutated copy.
-
 ## Scope and evidence
 
 Model mutations share one successful baseline per identical model and

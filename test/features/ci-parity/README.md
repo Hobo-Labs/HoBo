@@ -52,9 +52,9 @@ command fail even if its report contains passing steps.
 ## Running it
 
 ```bash
-node --import tsx node_modules/@cucumber/cucumber/bin/cucumber.js --config test/features/ci-parity/cucumber.yaml
-node --import tsx scripts/ci/parity-scorecard.mts           # run the suite and write the scorecard
-node --import tsx scripts/ci/parity-scorecard.mts --check   # fail when the scorecard is stale or a case has no scenario
+node --import ./scripts/lib/ts-loader.mts node_modules/@cucumber/cucumber/bin/cucumber.js --config test/features/ci-parity/cucumber.yaml
+node scripts/ci/parity-scorecard.mts           # run the suite and write the scorecard
+node scripts/ci/parity-scorecard.mts --check   # fail when the scorecard is stale or a case has no scenario
 ```
 
 The repository's behaviour lane, `pnpm run test:behavior`, runs these

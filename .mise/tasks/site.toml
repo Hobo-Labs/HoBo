@@ -22,8 +22,8 @@ run = "node --no-warnings apps/site/ci/scheduled.mts assemble"
 ["pages:verify-dist"]
 depends = ["pages:assemble"]
 run = [
-  'node --import tsx apps/site/scripts/examples-verify-dist.mts --dist "$RUNNER_TEMP/candidate/site"',
-  'node --import tsx apps/site/scripts/landing-verify-dist.mts --dist "$RUNNER_TEMP/candidate/site"',
+  'node --import ./scripts/lib/ts-loader.mts apps/site/scripts/examples-verify-dist.mts --dist "$RUNNER_TEMP/candidate/site"',
+  'node --import ./scripts/lib/ts-loader.mts apps/site/scripts/landing-verify-dist.mts --dist "$RUNNER_TEMP/candidate/site"',
 ]
 
 ["pages:candidate"]

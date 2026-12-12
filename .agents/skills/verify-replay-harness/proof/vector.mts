@@ -1,3 +1,4 @@
+import type { Term as SmtTerm, Value as SmtValue, CheckResult as SmtCheckResult } from "../../../../scripts/checks/smt.mts";
 import {
 	Bool,
 	eq,
@@ -16,10 +17,10 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [previous, next_value] = [Int("previous"), Int("next_value")];
-	const [own, inherited, selected] = [Bool("own"), Bool("inherited"), Bool("selected")];
+	const [previous, next_value] = [Int("previous"), Int("next_value")] as [SmtTerm, SmtTerm];
+	const [own, inherited, selected] = [Bool("own"), Bool("inherited"), Bool("selected")] as [SmtTerm, SmtTerm, SmtTerm];
 	const maximum = If(ge(previous, next_value), previous, next_value);
-	async function check(name, assumptions, claim, expected) {
+	async function check(name: string, assumptions: SmtValue[], claim: SmtValue, expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions, Not(claim));
 		const actual = await solver.check();

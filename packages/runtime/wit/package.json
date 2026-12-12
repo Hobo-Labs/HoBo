@@ -62,10 +62,10 @@
 		"build": "tsrs -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
-		"codegen": "tsx scripts/generate-bindings.ts",
-		"wit:gen": "tsx scripts/generate-bindings.ts",
-		"wit:check": "tsx scripts/generate-bindings.ts --check",
-		"roundtrip": "tsx scripts/roundtrip-component.ts",
+		"codegen": "node --import ../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts",
+		"wit:gen": "node --import ../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts",
+		"wit:check": "node --import ../../../scripts/lib/ts-loader.mts scripts/generate-bindings.ts --check",
+		"roundtrip": "node --import ../../../scripts/lib/ts-loader.mts scripts/roundtrip-component.ts",
 		"test": "vitest run --config ../../../vitest.config.ts"
 	},
 	"devDependencies": {
@@ -73,7 +73,6 @@
 		"@bytecodealliance/jco-transpile": "0.24.0",
 		"@types/node": "^22.15.29",
 		"componentize-qjs": "0.5.0",
-		"tsx": "^4.23.15",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.2"
 	}

@@ -1958,7 +1958,7 @@ describe("planDependentTests", () => {
 	it("still widens for a root dependency edit with a root reader", () => {
 		const dependencyEdit = (path: string, side: "base" | "head") =>
 			path === "package.json"
-				? JSON.stringify({ devDependencies: { tsx: side } })
+				? JSON.stringify({ devDependencies: { esbuild: side } })
 				: undefined;
 		assert.equal(
 			planDependentTests(["package.json"], repo, dependencyEdit).mode,

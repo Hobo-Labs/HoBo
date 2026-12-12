@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -15,12 +16,12 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [stored, accepted_request, candidate] = Ints("stored accepted_request candidate");
-	const [empty, accepted] = [Bool("empty"), Bool("accepted")];
-	function invariant(is_empty, identity, was_accepted, accepted_identity) {
+	const [stored, accepted_request, candidate] = Ints("stored accepted_request candidate") as [SmtTerm, SmtTerm, SmtTerm];
+	const [empty, accepted] = [Bool("empty"), Bool("accepted")] as [SmtTerm, SmtTerm];
+	function invariant(is_empty: SmtValue, identity: SmtValue, was_accepted: SmtValue, accepted_identity: SmtValue) {
 		return Implies(was_accepted, And(Not(is_empty), eq(accepted_identity, identity)));
 	}
-	async function prove(name, assumptions, conclusion) {
+	async function prove(name: string, assumptions: SmtValue[], conclusion: SmtValue) {
 		const witness = new Solver();
 		witness.add(...assumptions);
 		if ((await witness.check()) !== sat) {

@@ -361,7 +361,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   to `main` whose merge-group run took the fast path runs **Main full gate** (merge-queue reuse is
   refused when that run's smoke job succeeded, or its jobs cannot be read), so main still tests every
   merged tree in full. Run the classifier against local history with
-  `node --import tsx scripts/ci/merge-group-classifier.mts --tested=<sha> --base=<sha> --head=<sha>`.
+  `node scripts/ci/merge-group-classifier.mts --tested=<sha> --base=<sha> --head=<sha>`.
 - **Separate workspace budgets.** A cold S0 validation took almost 19 minutes in run 42312939250,
   leaving too little of its 20-minute job for dependent workspace tests. PR and merge-group validation
   now delegate workspace tests to bounded shards; the PR's build, lint, schema, and contract lanes
@@ -474,7 +474,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   packages printed a summary and no test in it was skipped, failed or left todo. The start step
   prints the server versions and addresses the run was against. Five of these packages run under the root
   vitest config and `packages/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
-  `capVitestWorkers`. The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
+  `capVitestWorkers` (the root config through `vitestWorkerLimit`, which leaves `maxWorkers` out
+  when no cap applies, as `exactOptionalPropertyTypes` requires). The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
   override every config (single-worker pins included) and which `scripts/test/memory-env.test.ts`
   forbids in any workflow. The job is scoped by `scripts/ci/job-scope.mts` (below) to the live test files, so a
   pull request that cannot reach the data engines frees the slot after checkout
@@ -578,7 +579,7 @@ them, and each of the rest from the built `dist` where TypeScript loading is not
   lane asks for the TTL under each flag. Its cleanup, and the starter test's, runs `down` only while a
   receipt is left.
 - `composed-temp-dirs` runs its fixture on bare node against `dist`, in seven cases instead of nine.
-- `bin-opensesame` keeps `node --import tsx` only for the case about relaunching with the loader.
+- `bin-opensesame` keeps the CLI's TypeScript loader (`--import` of `apps/cli/src/typescript-loader.ts`) only for the case about relaunching with the loader.
 - `dev-devenv` exercises missing configuration and missing executable through
   the compiled launcher. Profile arguments, help, opt-out and signal forwarding
   still exercise the composed CLI. The signal test sends SIGINT after the
@@ -648,7 +649,7 @@ file's root-config cases list by name the packages whose vitest config merges th
 says which list to edit. Nothing in CI runs this test file: `test:root` runs only `test/`, the unit
 lanes skip `node:test` files, `scripts/dev/relevant-check-policy.ts` selects `read-stdin.test.ts` and
 `job-scope.test.ts` for a planner change but not this file, and `test:scripts` is in no workflow. Run
-it by hand after changing the planner: `node --import tsx --test scripts/test/dependent-tests.test.ts`
+it by hand after changing the planner: `node --import ./scripts/lib/ts-loader.mts --test scripts/test/dependent-tests.test.ts`
 (or `pnpm run test:scripts` for the whole directory), with `turbo` on `PATH` for the two cases that
 read the real turbo graph. The edge is dropped
 only where the literal is provably a string test: the first argument of `startsWith`, `endsWith`,
@@ -993,7 +994,8 @@ Two script tests were wrong about the tree they guard:
   `capVitestWorkers(process.env.CI ? 2 : undefined)`, which never took effect; it now says
   `capVitestWorkers(1)`. `packages/core/commands/vitest.config.ts` pins one worker in CI only, a form the test
   did not recognise while still listing that config as required, so it failed behind the first
-  failure. The test now loads the configs with `CI` set and accepts both forms.
+  failure. The test now loads the configs with `CI` set and accepts both forms, written with
+  `capVitestWorkers` or with `vitestWorkerLimit` (which returns the same cap as `{ maxWorkers }`).
 - **Git-fixture cases get 30 s.** Three cases in `scripts/test/stage-release-oci-app.test.ts` only
   spawn git against a fresh repository (no remote, no network), and such cases passed the 10 s default
   on a loaded runner.
@@ -1002,7 +1004,7 @@ Two script tests were wrong about the tree they guard:
 
 `pnpm run test:scripts` runs every `scripts/test/*.test.ts` file and exits 0 on a healthy tree. It
 is `scripts/dev/run-tests.ts --category=scripts`: the Vitest-style files run in one Vitest process, then
-the `node:test`-style files run under `node --import tsx --test`, and a failure in the first no longer
+the `node:test`-style files run under `node --import ./scripts/lib/ts-loader.mts --test`, and a failure in the first no longer
 skips the second. A file is `node:test`-style when it imports `node:test` (`isNodeTestFile`), whatever
 else it imports. The script used to hand the whole directory to `node --test`, which cannot load a
 Vitest-style file, so it reported one failure per such file (25 of them) on any tree and nobody could
@@ -1024,7 +1026,7 @@ The slowest scripts tests are kept cheap by sharing work, not by dropping cases 
   114 tests under `--test-concurrency=4`: 86.6 s of wall became 55.4 s, CPU unchanged (96.4 s and 92.4 s).
 
 No workflow and no commit hook runs that lane. CI names single files instead: `hobo-ci.yml` runs a
-few `node:test` files with `node --import tsx --test`, `release-hobo.yml` runs its Vitest-style files
+few `node:test` files with plain `node --test` (type stripping), `release-hobo.yml` runs its Vitest-style files
 with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects four sets by changed path.
 `scripts/test/script-test-runners.test.ts` holds each of those invocations to the runner
 `test:scripts` gives the same file.

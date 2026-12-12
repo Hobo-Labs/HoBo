@@ -9,11 +9,11 @@ test("fast test script is root-only and full quiet unit lane remains explicit", 
 
 	assert.equal(
 		packageJson.scripts["test:fast"],
-		"node --import tsx scripts/dev/run-tests.ts --quiet --no-artifacts",
+		"node scripts/dev/run-tests.ts --quiet --no-artifacts",
 	);
 	assert.equal(
 		packageJson.scripts["test:unit:quiet"],
-		"node --import tsx scripts/dev/run-unit-tests.ts --quiet",
+		"node scripts/dev/run-unit-tests.ts --quiet",
 	);
 	assert.equal(
 		packageJson.scripts["lint:slop"],

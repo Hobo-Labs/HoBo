@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +11,9 @@ it("maps a HoBo job through Alchemy and runs it on a real Rivet engine", {
 	const directory = await mkdtemp(
 		join(tmpdir(), "hobo-rivet-alchemy-scheduler-"),
 	);
-	const loader = createRequire(import.meta.url).resolve("tsx");
+	const loader = fileURLToPath(
+		new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-job-alchemy-live.mts", import.meta.url),
 	);

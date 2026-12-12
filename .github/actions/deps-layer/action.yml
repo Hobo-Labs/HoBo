@@ -55,7 +55,7 @@ runs:
     - name: Verify deps layer sibling links
       if: inputs.mode == 'lane' && steps.deps-layer.outputs.match == 'true'
       shell: bash
-      run: node --import tsx scripts/dev/ensure-ts-autocode-links.mts
+      run: node scripts/dev/ensure-ts-autocode-links.mts
     - name: Install dependencies
       if: inputs.mode == 'lane' && (steps.deps-layer.outputs.match != 'true' || inputs.force-install == 'true')
       shell: bash

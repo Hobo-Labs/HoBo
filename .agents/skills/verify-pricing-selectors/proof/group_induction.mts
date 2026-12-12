@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	env,
@@ -17,7 +18,7 @@ import {
 
 export default async function proof(): Promise<void> {
 	let after_a;
-	const [price_a, price_b, total_a, total_b, quantity] = ["price_a", "price_b", "total_a", "total_b", "quantity"].map((s) => Real(s));
+	const [price_a, price_b, total_a, total_b, quantity] = ["price_a", "price_b", "total_a", "total_b", "quantity"].map((s) => Real(s)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const assumptions = [ge(price_a, 0), ge(price_b, 0), ge(total_a, 0), ge(total_b, 0), ge(quantity, 0)];
 	const base = add(mul(price_a, total_a), mul(price_b, total_b));
 	const mutated = env("PRICING_SELECTOR_PROOF_MUTATION") === "wrong-group";

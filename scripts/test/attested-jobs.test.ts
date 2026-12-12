@@ -219,7 +219,7 @@ describe("the description of the covered jobs", () => {
 		);
 		assert.match(
 			plugin,
-			/scripts\/agent\/build-plugin\.mts\n\s*wait "\$toolchain"\n\s*trap - EXIT\n\s*HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import tsx scripts\/agent\/check-plugin\.ts/u,
+			/scripts\/agent\/build-plugin\.mts\n\s*wait "\$toolchain"\n\s*trap - EXIT\n\s*HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import \.\/scripts\/lib\/ts-loader\.mts scripts\/agent\/check-plugin\.ts/u,
 		);
 		assert.doesNotMatch(
 			script,

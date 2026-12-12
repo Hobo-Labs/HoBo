@@ -732,7 +732,7 @@ describe("lane CLI output", () => {
 				process.execPath,
 				[
 					"--import",
-					"tsx",
+					fileURLToPath(new URL("../lib/ts-loader.mts", import.meta.url)),
 					"scripts/ci/ci-lanes.mts",
 					"run",
 					`--dir=${dir}`,

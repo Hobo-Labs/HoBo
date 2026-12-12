@@ -1,10 +1,10 @@
 import { readdir, readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { BindleDefinition } from "@hobo/bindles";
 import { isProviderYard } from "@hobo/yards";
 import { isYard } from "@hobo/yards/catalog";
-import { tsImport as tsxImport } from "tsx/esm/api";
 import {
 	isJsonArray,
 	isJsonBoolean,
@@ -106,7 +106,9 @@ const UNLOADABLE_BY_HOST = new Set([
 	"ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
 ]);
 
-async function tsImport<T>(url: string, parentURL: string): Promise<T> {
+const nodeRequire = createRequire(import.meta.url);
+
+async function importTypeScript<T>(url: string): Promise<T> {
 	try {
 		return (await import(url)) as T;
 	} catch (error) {
@@ -115,16 +117,18 @@ async function tsImport<T>(url: string, parentURL: string): Promise<T> {
 			error instanceof SyntaxError ||
 			(code !== undefined && UNLOADABLE_BY_HOST.has(code));
 		if (!unloadable) throw error;
-		return (await tsxImport(url, parentURL)) as T;
+		nodeRequire(
+			path.join(examplesWorkspaceRoot(), "scripts/lib/ts-loader.mts"),
+		);
+		return nodeRequire(fileURLToPath(url)) as T;
 	}
 }
 
 function importAppModule(appPath: string): Promise<ExampleAppModule> {
 	const cached = appModuleCache.get(appPath);
 	if (cached) return cached;
-	const loaded: Promise<ExampleAppModule> = tsImport(
+	const loaded: Promise<ExampleAppModule> = importTypeScript(
 		pathToFileURL(appPath).href,
-		import.meta.url,
 	);
 	appModuleCache.set(appPath, loaded);
 	return loaded;
@@ -401,9 +405,8 @@ async function parseYardPool(
 			const source = sources.get(targetId);
 			if (!source) throw new Error(`No Yard module registered for ${targetId}`);
 			const url = pathToFileURL(path.join(repoRoot, source.sourcePath)).href;
-			const { default: yard } = await tsImport<{ default: unknown }>(
+			const { default: yard } = await importTypeScript<{ default: unknown }>(
 				url,
-				import.meta.url,
 			);
 			if (!isYard(yard))
 				throw new TypeError(`${source.sourcePath} must export a Yard`);

@@ -1,12 +1,15 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { createClient } from "rivetkit/client";
 import { WebSocketServer } from "ws";
 import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
 
-const require = createRequire(import.meta.url);
+const tsLoader =
+	process.env.HOBO_TEST_TS_LOADER ??
+	fileURLToPath(
+		new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	);
 const outbound = new WebSocketServer({ port: 0, host: "127.0.0.1" });
 await once(outbound, "listening");
 const address = outbound.address();
@@ -25,7 +28,7 @@ const worker = spawn(
 	[
 		"--experimental-wasm-stack-switching",
 		"--import",
-		process.env.HOBO_TEST_TSX_LOADER ?? require.resolve("tsx"),
+		tsLoader,
 		fileURLToPath(
 			new URL("./fixtures/rivet-websocket-pool.mjs", import.meta.url),
 		),

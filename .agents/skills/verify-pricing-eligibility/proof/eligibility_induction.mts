@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -13,7 +14,7 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [complete, partial, allow, present] = ["complete", "partial", "allow", "present"].map((s) => Bool(s));
+	const [complete, partial, allow, present] = ["complete", "partial", "allow", "present"].map((s) => Bool(s)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const mutation = env("PRICING_ELIGIBILITY_PROOF_MUTATION");
 	const valid = Or(complete, partial);
 	const quoted = And(valid, Or(complete, allow));

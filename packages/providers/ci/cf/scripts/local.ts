@@ -18,6 +18,10 @@ import {
 	runLocal,
 } from "../src/local-runtime.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 async function main(): Promise<void> {
 	const { values, positionals } = parseArgs({
 		allowPositionals: true,
@@ -153,7 +157,12 @@ async function main(): Promise<void> {
 		} else {
 			const child = spawn(
 				process.execPath,
-				["--import", "tsx", join(CI_CF_ROOT, "src/local-server.ts"), directory],
+				[
+					"--import",
+					TYPESCRIPT_LOADER,
+					join(CI_CF_ROOT, "src/local-server.ts"),
+					directory,
+				],
 				{ env, stdio: "inherit" },
 			);
 			cancellation.signal.addEventListener(

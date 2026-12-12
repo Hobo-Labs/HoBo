@@ -40,13 +40,10 @@ function isCreateRequire(node: TS.Expression): boolean {
 interface LoaderNames {
 	readonly requires: Set<string>;
 	readonly vis: Set<string>;
-	readonly tsImports: Set<string>;
-	readonly tsxNamespaces: Set<string>;
 	readonly processes: Set<string>;
 	readonly aliases: Set<string>;
 }
 
-const TSX_ESM_API = "tsx/esm/api";
 const CHILD_PROCESS = new Set(["child_process", "node:child_process"]);
 
 function unwrap(node: TS.Expression): TS.Expression {
@@ -72,24 +69,6 @@ function isChildProcess(node: TS.Expression, names: LoaderNames): boolean {
 			(ts.isIdentifier(callee) && names.requires.has(callee.text))) &&
 		CHILD_PROCESS.has(literal(inner.arguments[0]) ?? "")
 	);
-}
-
-function isTsxNamespace(node: TS.Expression, names: LoaderNames): boolean {
-	const inner = unwrap(node);
-	return ts.isIdentifier(inner)
-		? names.tsxNamespaces.has(inner.text)
-		: ts.isCallExpression(inner) &&
-				inner.expression.kind === ts.SyntaxKind.ImportKeyword &&
-				literal(inner.arguments[0]) === TSX_ESM_API;
-}
-
-function isTsImport(node: TS.Expression, names: LoaderNames): boolean {
-	const inner = unwrap(node);
-	return ts.isIdentifier(inner)
-		? names.tsImports.has(inner.text)
-		: ts.isPropertyAccessExpression(inner) &&
-				inner.name.text === "tsImport" &&
-				isTsxNamespace(inner.expression, names);
 }
 
 function isLoader(node: TS.Expression, names: LoaderNames): boolean {
@@ -122,8 +101,6 @@ function boundCount(names: LoaderNames): number {
 	return (
 		names.requires.size +
 		names.vis.size +
-		names.tsImports.size +
-		names.tsxNamespaces.size +
 		names.processes.size +
 		names.aliases.size
 	);
@@ -133,16 +110,12 @@ function loaderNames(file: TS.SourceFile): LoaderNames {
 	const names: LoaderNames = {
 		requires: new Set(["require"]),
 		vis: new Set(["vi"]),
-		tsImports: new Set(),
-		tsxNamespaces: new Set(),
 		processes: new Set(),
 		aliases: new Set(),
 	};
 	const bind = (name: string, value: TS.Expression) => {
 		if (isCreateRequire(value)) names.requires.add(name);
 		if (isChildProcess(value, names)) names.processes.add(name);
-		if (isTsxNamespace(value, names)) names.tsxNamespaces.add(name);
-		if (isTsImport(value, names)) names.tsImports.add(name);
 		if (isLoader(value, names)) names.aliases.add(name);
 	};
 	const visit = (node: TS.Node): void => {
@@ -173,21 +146,8 @@ function loaderNames(file: TS.SourceFile): LoaderNames {
 			if (clause?.name !== undefined) names.processes.add(clause.name.text);
 			if (bindings !== undefined && ts.isNamespaceImport(bindings))
 				names.processes.add(bindings.name.text);
-		} else if (
-			ts.isNamespaceImport(node) &&
-			!node.parent.isTypeOnly &&
-			literal(node.parent.parent.moduleSpecifier) === TSX_ESM_API
-		) {
-			names.tsxNamespaces.add(node.name.text);
 		} else if (ts.isImportSpecifier(node)) {
 			const imported = (node.propertyName ?? node.name).text;
-			if (
-				imported === "tsImport" &&
-				!node.isTypeOnly &&
-				!node.parent.parent.isTypeOnly &&
-				literal(node.parent.parent.parent.moduleSpecifier) === TSX_ESM_API
-			)
-				names.tsImports.add(node.name.text);
 			if (
 				imported === "vi" &&
 				literal(node.parent.parent.parent.moduleSpecifier) === "vitest"
@@ -196,15 +156,6 @@ function loaderNames(file: TS.SourceFile): LoaderNames {
 			if (COMPUTED_LOADERS.has(imported)) names.aliases.add(node.name.text);
 		} else if (ts.isBindingElement(node) && ts.isIdentifier(node.name)) {
 			const property = node.propertyName ?? node.name;
-			const decl = node.parent.parent;
-			if (
-				ts.isIdentifier(property) &&
-				property.text === "tsImport" &&
-				ts.isVariableDeclaration(decl) &&
-				decl.initializer &&
-				isTsxNamespace(decl.initializer, names)
-			)
-				names.tsImports.add(node.name.text);
 			if (ts.isIdentifier(property) && COMPUTED_LOADERS.has(property.text))
 				names.aliases.add(node.name.text);
 		}
@@ -250,8 +201,7 @@ function calledSpecifier(
 	const callee = node.expression;
 	const first = literal(node.arguments[0]);
 	if (first === undefined) return undefined;
-	if (callee.kind === ts.SyntaxKind.ImportKeyword || isTsImport(callee, names))
-		return first;
+	if (callee.kind === ts.SyntaxKind.ImportKeyword) return first;
 	if (ts.isIdentifier(callee))
 		return requires.has(callee.text) ? first : undefined;
 	if (isCreateRequire(callee)) return first;
@@ -558,7 +508,6 @@ export function readModule(source: string, fileName: string): ModuleFacts {
 				loader ||
 				(computedArgument &&
 					(node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-						isTsImport(node.expression, loaders) ||
 						(ts.isIdentifier(node.expression) &&
 							loaders.requires.has(node.expression.text))))
 			)

@@ -6,7 +6,7 @@ import { runModelCheck } from '../../../../scripts/lib/model-check.mts';
 
 const source = readFileSync(fileURLToPath(new URL('../models/BudgetRouting.tla', import.meta.url)), 'utf8');
 const scratch = mkdtempSync(path.join(os.tmpdir(), 'hobo-budget-model-mutant-'));
-const cases = [
+const cases: [name: string, before: string, after: string, invariant: string][] = [
   ['running-evidence', '/\\ reservation[c] = "pending" \\/ finalEvidence[c]', '/\\ TRUE', 'RunningSettlementNeedsEvidence'],
   ['admission-fence', '/\\ snapSeq[c] = seq /\\ held + spent + 1 <= Cap', '/\\ TRUE', 'NoUnfundedAdmission'],
   ['overrun-marker', "overrunSeen' = (overrunSeen \\/ actual > 1)", "overrunSeen' = overrunSeen", 'BudgetSafeUntilProviderOverrun'],

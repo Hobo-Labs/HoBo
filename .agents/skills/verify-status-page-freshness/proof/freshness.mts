@@ -1,3 +1,4 @@
+import type { Value as SmtValue, CheckResult as SmtCheckResult, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	eq,
@@ -15,7 +16,7 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	async function check(name, assumptions, expected) {
+	async function check(name: string, assumptions: SmtValue[], expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions);
 		const actual = await solver.check();
@@ -24,7 +25,7 @@ export default async function proof(): Promise<void> {
 		}
 		print(`${(expected === unsat) ? "Proved" : "Expected counterexample"}: ${name}`);
 	}
-	const [now, signal, budget] = Ints("now signal budget");
+	const [now, signal, budget] = Ints("now signal budget") as [SmtTerm, SmtTerm, SmtTerm];
 	const age = sub(now, signal);
 	const fresh = And(ge(age, 0), le(age, budget));
 	await check("a fresh signal is not in the future", [fresh, gt(signal, now)], unsat);

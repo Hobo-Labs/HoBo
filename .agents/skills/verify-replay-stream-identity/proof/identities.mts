@@ -1,3 +1,4 @@
+import type { Value as SmtValue, CheckResult as SmtCheckResult } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -19,7 +20,7 @@ export default async function proof(): Promise<void> {
 	const check_nonempty = Bool("check_nonempty");
 	const accepted = And(Implies(check_primitive, primitive), Implies(check_nonempty, Implies(needs_nonempty, nonempty)));
 	const valid = And(primitive, Implies(needs_nonempty, nonempty));
-	async function check(name, assumptions, expected) {
+	async function check(name: string, assumptions: SmtValue[], expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions);
 		const actual = await solver.check();

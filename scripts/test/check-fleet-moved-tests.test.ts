@@ -402,8 +402,6 @@ describe("the command", () => {
 		return spawnSync(
 			process.execPath,
 			[
-				"--import",
-				"tsx",
 				join(repoRoot, "scripts/checks/fleet-moved-tests.mts"),
 				`--root=${cwd}`,
 				...args,

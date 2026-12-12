@@ -714,9 +714,6 @@ async function openFleet(
 	const delivery = runnerFleetDelivery(hosts.value, {
 		repository: "Hobo-Labs/HoBo",
 	});
-	// The delivery module's exports as data (records, Camps and the
-	// Rail), as a plain ES module: the .ts module itself loads through
-	// tsx, whose state is process-wide (see cd-topology-files.test.ts).
 	const module = join(home, "hobo.delivery.mjs");
 	const exports = {
 		...delivery,

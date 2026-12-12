@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -15,9 +16,9 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [active, tenant, max_active, max_tenant] = Ints("active tenant max_active max_tenant");
+	const [active, tenant, max_active, max_tenant] = Ints("active tenant max_active max_tenant") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const base = [ge(active, 0), ge(tenant, 0), gt(max_active, 0), gt(max_tenant, 0), le(active, max_active), le(tenant, max_tenant)];
-	async function prove(name, assumptions, conclusion) {
+	async function prove(name: string, assumptions: SmtValue[], conclusion: SmtValue) {
 		const witness = new Solver();
 		witness.add(...assumptions);
 		if ((await witness.check()) !== sat) {
@@ -30,7 +31,7 @@ export default async function proof(): Promise<void> {
 		}
 		print(`PASS ${name}`);
 	}
-	async function counterexample(name, assumptions, conclusion) {
+	async function counterexample(name: string, assumptions: SmtValue[], conclusion: SmtValue) {
 		const solver = new Solver();
 		solver.add(...assumptions, Not(conclusion));
 		if ((await solver.check()) !== sat) {

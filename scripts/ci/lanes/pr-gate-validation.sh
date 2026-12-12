@@ -3,8 +3,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib/bases.sh"
 
 check_merge_contracts() {
-	node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
-	node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
+	node --import ./scripts/lib/ts-loader.mts --test scripts/test/ci-runner-image-contract.test.ts
+	node --import ./scripts/lib/ts-loader.mts tools/ci-guard/bin/assert-ci-contract.ts
 }
 
 if [ "$EVENT_NAME" = "pull_request" ]; then
@@ -53,10 +53,10 @@ run_plugin_validation() (
 		toolchain=$!
 		trap 'kill "$toolchain" 2>/dev/null || true' EXIT
 		node --no-warnings scripts/dev/build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --verify-generated
-		HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import tsx scripts/agent/build-plugin.mts
+		HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/build-plugin.mts
 		wait "$toolchain"
 		trap - EXIT
-		HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import tsx scripts/agent/check-plugin.ts
+		HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/check-plugin.ts
 	else
 		pnpm run agent-plugin:build
 		pnpm run agent-plugin:check

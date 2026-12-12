@@ -196,7 +196,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(!("scripts-tests-build" in (jobs ?? {})));
 		assert.ok(
 			laneScript.includes(
-				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --promotion "${SHARD[@]}" "${SELECTED[@]}"',
+				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --promotion "${SHARD[@]}"',
 			),
 		);
 		assert.ok(laneScript.includes('[ "${SCRIPTS_SHARD_BATCH:-}" != "true" ]'));
@@ -205,6 +205,7 @@ describe("the scripts lane is a pull-request gate", () => {
 				'SHARD=(--shard="${LANE_SHARD:?LANE_SHARD is required}/${LANE_SHARDS:?LANE_SHARDS is required}")',
 			),
 		);
+		assert.ok(laneScript.includes('"${SCRIPTS_SHARD_BATCH:-}" != "true"'));
 		assert.ok(
 			laneScript.indexOf("scripts-tests.scope.sh") <
 				laneScript.indexOf("pnpm run test:scripts"),
@@ -278,9 +279,7 @@ describe("the scripts lane is a pull-request gate", () => {
 
 	it("builds each scripts-test shard's import roots and the affected-lanes union", () => {
 		const build = laneScript.slice(
-			laneScript.indexOf(
-				"node --import tsx scripts/ci/scripts-test-imports.mts",
-			),
+			laneScript.indexOf("scripts/ci/scripts-test-imports.mts"),
 			laneScript.indexOf("if command -v mise"),
 		);
 		assert.match(build, /timeout 25m pnpm exec turbo run build\b/u);
@@ -315,11 +314,9 @@ describe("the scripts lane is a pull-request gate", () => {
 			"@hobo/secrets-claim-adapters",
 		])
 			assert.ok(imported.includes(name), `the import graph misses ${name}`);
-		const derived = spawnSync(
-			"node",
-			["--import", "tsx", "scripts/ci/scripts-test-imports.mts"],
-			{ encoding: "utf8" },
-		);
+		const derived = spawnSync("node", ["scripts/ci/scripts-test-imports.mts"], {
+			encoding: "utf8",
+		});
 		assert.equal(derived.status, 0, derived.stderr);
 		const filters = derived.stdout.trim().split("\n");
 		for (const name of imported)
@@ -353,12 +350,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		for (let index = 0; index < 4; index++) {
 			const result = spawnSync(
 				"node",
-				[
-					"--import",
-					"tsx",
-					"scripts/ci/scripts-test-imports.mts",
-					`--shard=${index}/4`,
-				],
+				["scripts/ci/scripts-test-imports.mts", `--shard=${index}/4`],
 				{ encoding: "utf8" },
 			);
 			assert.equal(result.status, 0, result.stderr);
@@ -379,8 +371,6 @@ describe("the scripts lane is a pull-request gate", () => {
 		const empty = spawnSync(
 			"node",
 			[
-				"--import",
-				"tsx",
 				"scripts/ci/scripts-test-imports.mts",
 				`--shard=${emptyIndex}/${files.length + 1}`,
 			],
@@ -607,7 +597,7 @@ describe("the scripts lane is a pull-request gate", () => {
 				process.execPath,
 				[
 					"--import",
-					import.meta.resolve("tsx"),
+					new URL("../lib/ts-loader.mts", import.meta.url).href,
 					"--input-type=module",
 					"-e",
 					source,

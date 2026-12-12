@@ -1,3 +1,4 @@
+import type { Value as SmtValue, CheckResult as SmtCheckResult, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	band,
@@ -18,15 +19,15 @@ import {
 
 export default async function proof(): Promise<void> {
 	const Name = DeclareSort("Name");
-	const [old_id, old_alias, new_id, new_alias] = Consts("old_id old_alias new_id new_alias", Name);
+	const [old_id, old_alias, new_id, new_alias] = Consts("old_id old_alias new_id new_alias", Name) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const has_alias = Store(K(Name, false), old_alias, true);
 	const alias_target = Store(K(Name, old_id), old_alias, old_id);
 	const next_has_alias = Store(has_alias, new_alias, true);
 	const next_target = Store(alias_target, new_alias, new_id);
-	function lookup(name) {
+	function lookup(name: SmtValue) {
 		return If(Select(next_has_alias, name), Select(next_target, name), name);
 	}
-	async function check(name, assumptions, expected) {
+	async function check(name: string, assumptions: SmtValue[], expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions);
 		const result = await solver.check();

@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -21,7 +22,7 @@ import {
 
 export default async function proof(): Promise<void> {
 	const ranks = Array("job_ranks", IntSort(), IntSort());
-	const [i, k, best] = [Int("position"), Int("k"), Int("best_rank")];
+	const [i, k, best] = [Int("position"), Int("k"), Int("best_rank")] as [SmtTerm, SmtTerm, SmtTerm];
 	const rank = Select(ranks, i);
 	const prefix = ForAll([k], Implies(And(le(0, k), lt(k, i)), And(le(0, Select(ranks, k)), le(Select(ranks, k), best))));
 	const next_best = (env("CI_CORRELATION_PROOF_MUTATION") === "ignore-next") ? best : If(gt(rank, best), rank, best);

@@ -4,7 +4,7 @@ Run from the monorepo root after building `@hobo/ci-core` and installing the pin
 act v0.2.89 with the package's `act:install` script:
 
 ```sh
-node --import tsx packages/providers/ci/gh-actions/scripts/acceptance.ts --act /tmp/hobo-ci-tools/act --evidence /tmp/hobo-ci-acceptance
+node --import ./scripts/lib/ts-loader.mts packages/providers/ci/gh-actions/scripts/acceptance.ts --act /tmp/hobo-ci-tools/act --evidence /tmp/hobo-ci-acceptance
 ```
 
 This lane runs the shipped `createRelayHost` (the relay core, its durable
@@ -59,7 +59,7 @@ A read-only permission probe uses the current `gh` authentication and fails on
 an inaccessible repository identity or Actions runners API:
 
 ```sh
-node --import tsx packages/providers/ci/gh-actions/scripts/acceptance.ts --live-verify --repository Hobo-Labs/HoBo
+node --import ./scripts/lib/ts-loader.mts packages/providers/ci/gh-actions/scripts/acceptance.ts --live-verify --repository Hobo-Labs/HoBo
 ```
 
 Success is only a permission probe, not a live workflow pass. A 403 is a failed

@@ -14,7 +14,9 @@ it.each([false, true])(
 	},
 	async (composed) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-websocket-"));
-		const loader = createRequire(import.meta.url).resolve("tsx");
+		const loader = fileURLToPath(
+			new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+		);
 		const fixture = fileURLToPath(
 			new URL("./rivet-websocket-live.mjs", import.meta.url),
 		);
@@ -86,7 +88,7 @@ await writeFiles(result.files, { baseDir: ${JSON.stringify(componentDirectory)} 
 					cwd: directory,
 					env: {
 						PATH: process.env.PATH,
-						HOBO_TEST_TSX_LOADER: loader,
+						HOBO_TEST_TS_LOADER: loader,
 						NODE_ENV: "test",
 						TOKIO_WORKER_THREADS: "2",
 						NODE_OPTIONS: "--v8-pool-size=1",

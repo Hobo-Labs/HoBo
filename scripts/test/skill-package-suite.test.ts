@@ -135,7 +135,11 @@ describe("skill runners that leave package tests to workspace-tests", () => {
 		for (const name of runner.overrides) delete env[name];
 		const result = spawnSync(
 			process.execPath,
-			["--import", "tsx", runner.file],
+			[
+				"--import",
+				fileURLToPath(new URL("../lib/ts-loader.mts", import.meta.url)),
+				runner.file,
+			],
 			{ cwd: root, encoding: "utf8", env },
 		);
 		assert.equal(result.status, 0, result.stderr);

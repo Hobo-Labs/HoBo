@@ -36,8 +36,7 @@ async function main(): Promise<void> {
 		repoRoot,
 		packageBoundariesVerdict,
 		async () => {
-			const { register } = await import("tsx/esm/api");
-			register();
+			await import("../lib/ts-loader.mts");
 			const { validateBoundaries } = await import(
 				"../lib/package-boundaries-scan.mts"
 			);

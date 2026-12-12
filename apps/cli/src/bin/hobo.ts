@@ -78,7 +78,7 @@ function relayOwnerSessionFor(argv: readonly string[]) {
 }
 
 async function registerTypeScriptBindleSources(): Promise<void> {
-	(await import("tsx/esm/api")).register();
+	await import("../typescript-loader.js");
 }
 
 const argv = process.argv.slice(2);

@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -17,11 +18,11 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [base, seq, accepted] = Ints("base seq accepted");
-	function invariant(revision, successes) {
+	const [base, seq, accepted] = Ints("base seq accepted") as [SmtTerm, SmtTerm, SmtTerm];
+	function invariant(revision: SmtValue, successes: SmtValue) {
 		return And(ge(base, 0), ge(successes, 0), le(successes, 1), ge(revision, add(base, successes)));
 	}
-	async function prove(name, assumptions, conclusion) {
+	async function prove(name: string, assumptions: SmtValue[], conclusion: SmtValue) {
 		const witness = new Solver();
 		witness.add(...assumptions);
 		if ((await witness.check()) !== sat) {

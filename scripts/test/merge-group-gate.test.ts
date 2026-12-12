@@ -1290,8 +1290,6 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			["--external-workspace-tests", "--staged", "--base=HEAD"],
 		]) {
 			const run = spawnSync(process.execPath, [
-				"--import",
-				"tsx",
 				"scripts/dev/run-relevant-checks.ts",
 				...args,
 			]);

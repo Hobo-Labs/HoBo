@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	expandShardUnits,
+	MAIN_WORKSPACE_SHARD_BUDGET_SECONDS,
 	MAIN_WORKSPACE_SHARD_MAX_SPREAD_SECONDS,
 	maxShardLoadSeconds,
 	partitionUnitsByWeight,
@@ -94,35 +95,38 @@ describe("workspace test duration balancing", () => {
 		assert.equal(parts[hoboShard]?.length, 1);
 	});
 
-	it("spreads measured slow workspaces across main shards", () => {
+	it("spreads expanded repo-wide workspace units within the main shard budget", () => {
 		const durations = loadWorkspaceDurations();
 		const repo = readRepo();
 		const plan = planDependentTests([], repo);
-		const units = testWorkspaceUnits(plan, repo.workspaces);
-		const parts = partitionUnitsByWeight(units, durations, 4);
-		const heavy = [
-			"packages/providers/iac/alchemy-rivet",
-			"packages/providers/runtime/rivet",
-			"apps/cli",
-			"packages/core/commands",
-		];
-		for (const dir of heavy) {
-			const shard = parts.findIndex((part) => part.includes(dir));
-			assert.ok(shard >= 0, `${dir} missing from repo-wide partition`);
-			const collocated = heavy.filter((other) => parts[shard]?.includes(other));
-			assert.ok(
-				collocated.length <= 1,
-				`${heavy.join(", ")} collided on shard ${shard}: ${collocated.join(", ")}`,
-			);
-		}
-		const loads = parts.map((part) =>
-			part.reduce(
-				(sum, dir) =>
-					sum + (durations.seconds.get(dir) ?? durations.defaultSeconds),
-				0,
-			),
+		const units = expandShardUnits(
+			plan,
+			testWorkspaceUnits(plan, repo.workspaces),
+			durations,
+			repo,
 		);
-		const spread = Math.max(...loads) - Math.min(...loads);
+		const weight = (unit: string) =>
+			shardUnitSeconds(plan, unit, repo, durations);
+		const count = planShardCountBalanced(
+			plan,
+			repo.workspaces,
+			8,
+			120,
+			durations,
+			undefined,
+			repo,
+		);
+		const parts = partitionUnitsByWeight(units, durations, count, weight);
+		assert.equal(parts.length, count);
+		const loads = parts.map((part) =>
+			part.reduce((sum, unit) => sum + weight(unit), 0),
+		);
+		const peak = Math.max(...loads);
+		const spread = peak - Math.min(...loads);
+		assert.ok(
+			peak <= MAIN_WORKSPACE_SHARD_BUDGET_SECONDS,
+			`peak load ${peak}s exceeds the ${MAIN_WORKSPACE_SHARD_BUDGET_SECONDS}s budget with ${count} shards`,
+		);
 		assert.ok(
 			spread <= MAIN_WORKSPACE_SHARD_MAX_SPREAD_SECONDS,
 			`repo-wide shard loads diverged by ${spread}s: ${loads.join(", ")}`,

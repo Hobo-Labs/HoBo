@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	env,
@@ -17,7 +18,7 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [end, start, point] = [Real("first_end"), Real("second_start"), Real("point")];
+	const [end, start, point] = [Real("first_end"), Real("second_start"), Real("point")] as [SmtTerm, SmtTerm, SmtTerm];
 	const mutation = env("PRICING_TIER_PROOF_MUTATION") === "omit-adjacency";
 	const assumptions = [gt(end, 0), gt(start, 0), ge(point, 0)];
 	if (!mutation) {

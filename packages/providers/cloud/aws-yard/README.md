@@ -654,6 +654,8 @@ Request-scoped S3 bucket hosts can start verified asynchronous components and re
 
 The official AWS simulator test also starts one verified component with both
 the scoped DynamoDB key-value host and S3 bucket host, then checks each resource.
+The Vercel Labs bucket component test uses the contract harness TypeScript source
+loader in its subprocess, as do the official simulator component tests.
 
 The bounded `AwsCalendarSchedule` model checks date admission and weekday translation, including ranges and steps, with mutation witnesses. It abstracts the mapper and does not establish the behavior of AWS Scheduler.
 

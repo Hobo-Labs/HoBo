@@ -1,3 +1,4 @@
+import type { Value as SmtValue, CheckResult as SmtCheckResult, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	Bool,
 	eq,
@@ -15,7 +16,7 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	async function check(name, assumptions, expected) {
+	async function check(name: string, assumptions: SmtValue[], expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions);
 		const actual = await solver.check();
@@ -25,7 +26,7 @@ export default async function proof(): Promise<void> {
 		print(`${(expected === unsat) ? "Proved" : "Expected counterexample"}: ${name}`);
 	}
 	const opened = Bool("opened");
-	const [first, stored, incoming, current_rank, incoming_rank] = Ints("first stored incoming current_rank incoming_rank");
+	const [first, stored, incoming, current_rank, incoming_rank] = Ints("first stored incoming current_rank incoming_rank") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const prior_invariant = Or(Not(opened), eq(stored, first));
 	const next_first = If(opened, first, incoming);
 	const next_impact = If(opened, stored, incoming);

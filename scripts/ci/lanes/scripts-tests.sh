@@ -19,7 +19,7 @@ if [ -z "$BASE" ]; then
 	echo "Scripts-test build base is empty" >&2
 	exit 1
 fi
-node --import tsx scripts/ci/scripts-test-imports.mts --promotion "${SHARD[@]}" "${SELECTED[@]}" \
+node --import ./scripts/lib/ts-loader.mts scripts/ci/scripts-test-imports.mts --promotion "${SHARD[@]}" "${SELECTED[@]}" \
 	> "$LANE_TMP/scripts-tests-import-filters"
 mapfile -t IMPORTED < "$LANE_TMP/scripts-tests-import-filters"
 git diff --name-only "$BASE" HEAD \

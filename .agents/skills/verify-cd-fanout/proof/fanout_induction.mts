@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -21,15 +22,15 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [mandatory, succeeded, production] = Ints("mandatory succeeded production");
-	const [mandatory_failures, starts] = Ints("mandatory_failures starts");
+	const [mandatory, succeeded, production] = Ints("mandatory succeeded production") as [SmtTerm, SmtTerm, SmtTerm];
+	const [mandatory_failures, starts] = Ints("mandatory_failures starts") as [SmtTerm, SmtTerm];
 	const halted = Bool("halted");
 	const started = Bool("started");
 	const catchup = Bool("catchup");
-	function invariant(successes, starts) {
+	function invariant(successes: SmtValue, starts: SmtValue) {
 		return And(ge(mandatory, 0), ge(successes, 0), le(successes, mandatory), ge(starts, 0), Or(eq(starts, 0), eq(successes, mandatory)));
 	}
-	async function prove(name, assumptions, conclusion) {
+	async function prove(name: string, assumptions: SmtValue[], conclusion: SmtValue) {
 		const witness = new Solver();
 		witness.add(...assumptions);
 		if ((await witness.check()) !== sat) {

@@ -9,6 +9,7 @@
 
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Connect, Plugin } from "vite";
 import { provisionTemporaryEnvironmentStation as provisionBrowserWasmTemp } from "../../../packages/providers/cloud/browser-wasm/src/temporary-station.ts";
 import { provisionTemporaryEnvironmentStation } from "../../../packages/providers/cloud/cloudflare/src/temporary-station.ts";
@@ -36,6 +37,10 @@ import {
 	serveAnonHostFile,
 	shipOpenSaasSameOrigin,
 } from "./anon-provider-host-lib.mts";
+
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 /** Bumped when temp API surface changes — clients detect stale astro dev. */
 const TEMP_API_VERSION = "hobo-temp-v2" as const;
@@ -310,7 +315,7 @@ async function runOpenSaasCfTemp(root: string): Promise<{
 	}>((resolve) => {
 		const proc = spawn(
 			process.execPath,
-			["--import", "tsx", DEPLOY_OPENSAAS_CLI, "--json"],
+			["--import", TYPESCRIPT_LOADER, DEPLOY_OPENSAAS_CLI, "--json"],
 			{ cwd: process.cwd(), env, stdio: ["ignore", "pipe", "pipe"] },
 		);
 		let stdout = "";

@@ -21,7 +21,10 @@ describe("notification component host", () => {
 		const send = vi.fn(async (input: ReturnType<typeof request>) =>
 			accepted(input.attemptId),
 		);
-		const host = createNotificationWitHost({ send }, options);
+		const host = createNotificationWitHost(
+			{ send },
+			{ ...options, timeoutMs: 5_000 },
+		);
 		const input = request();
 		Object.defineProperty(input, "subject", {
 			value: undefined,

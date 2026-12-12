@@ -9,7 +9,7 @@ import {
 	parsePipeline,
 } from "@hobo/ci-core";
 import { createDaggerBackend } from "@hobo/ci-dagger";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { NativeContext } from "../../cf/test/fixtures/native-context.js";
 import { createLocalDaggerConnection } from "../../dagger/test/fixtures/local-engine.js";
@@ -117,6 +117,10 @@ describe.each(["gh-actions", "dagger", "cf"] as const)(
 			});
 		it("acknowledges cancellation before the bound process can produce later side effects", async () => {
 			const { workspace, backend } = await bound(kind);
+			const stepWorkspace =
+				kind === "cf"
+					? join(workspace, ".hobo-ci-workspaces", "cancel")
+					: workspace;
 			const controller = new AbortController();
 			const pipeline = parsePipeline(
 				JSON.stringify({
@@ -125,7 +129,11 @@ describe.each(["gh-actions", "dagger", "cf"] as const)(
 					steps: [
 						{
 							id: "wait",
-							argv: ["sh", "-c", "sleep 1; printf leaked > forbidden"],
+							argv: [
+								"sh",
+								"-c",
+								"printf ready > ready; while [ ! -e release ]; do sleep 0.02; done; printf leaked > forbidden",
+							],
 							cwd: ".",
 							env: {},
 						},
@@ -133,17 +141,29 @@ describe.each(["gh-actions", "dagger", "cf"] as const)(
 					timeoutSeconds: 10,
 				}),
 			);
-			const timer = setTimeout(() => controller.abort(), 80);
+			const running = executePipeline(backend, pipeline, {
+				signal: controller.signal,
+			});
 			try {
-				const result = await executePipeline(backend, pipeline, {
-					signal: controller.signal,
-				});
-				expect(result.status).toBe("cancelled");
+				await vi.waitFor(
+					async () => {
+						expect(await readFile(join(stepWorkspace, "ready"), "utf8")).toBe(
+							"ready",
+						);
+					},
+					{ timeout: 5_000 },
+				);
+				controller.abort();
+				expect((await running).status).toBe("cancelled");
+				await writeFile(join(stepWorkspace, "release"), "");
 				await new Promise<void>((resolve) => setTimeout(resolve, 1100));
-				await expect(readFile(join(workspace, "forbidden"))).rejects.toThrow();
+				await expect(
+					readFile(join(stepWorkspace, "forbidden")),
+				).rejects.toThrow();
 			} finally {
-				clearTimeout(timer);
+				controller.abort();
+				await running.catch(() => undefined);
 			}
-		});
+		}, 20_000);
 	},
 );

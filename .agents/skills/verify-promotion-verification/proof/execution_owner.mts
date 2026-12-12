@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -13,18 +14,18 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [first, retry, owner] = ["first", "retry", "owner"].map((name) => String(name));
-	const [first_reply, retry_reply] = [String("first_reply"), String("retry_reply")];
-	const [first_effect, retry_effect] = [Bool("first_effect"), Bool("retry_effect")];
+	const [first, retry, owner] = ["first", "retry", "owner"].map((name) => String(name)) as [SmtTerm, SmtTerm, SmtTerm];
+	const [first_reply, retry_reply] = [String("first_reply"), String("retry_reply")] as [SmtTerm, SmtTerm];
+	const [first_effect, retry_effect] = [Bool("first_effect"), Bool("retry_effect")] as [SmtTerm, SmtTerm];
 	const current_protocol = Bool("current_protocol");
-	async function check(name, include_distinct = true, include_store = true, include_reply = true, include_protocol = true, property_name = "unique", expect = unsat) {
+	async function check(name: string, include_distinct = true, include_store = true, include_reply = true, include_protocol = true, property_name = "unique", expect = unsat) {
 		let clauses, property;
 		const solver = new Solver();
 		if (include_distinct) {
 			solver.add(ne(first, retry));
 		}
 		const requirements = [];
-		for (const [token, reply, effect] of [[first, first_reply, first_effect], [retry, retry_reply, retry_effect]]) {
+		for (const [token, reply, effect] of [[first, first_reply, first_effect], [retry, retry_reply, retry_effect]] as const) {
 			clauses = [];
 			if (include_store) {
 				clauses.push(eq(owner, token));

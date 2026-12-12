@@ -11,21 +11,21 @@
 		"dev": "astro dev",
 		"prebuild": "pnpm run generate:recipe-terms",
 		"build": "astro build",
-		"codegen": "pnpm --dir ../.. exec node --import tsx tools/schema-tools/src/cli.ts --packages-root . --filter apps/site",
-		"codegen:check": "pnpm --dir ../.. exec node --import tsx tools/schema-tools/src/cli.ts --check --packages-root . --filter apps/site",
-		"examples:runtime": "node --import tsx scripts/build-browser-wit-runtime.mts",
-		"examples:bridge": "node --import tsx scripts/examples-local-bridge.mts",
-		"examples:verify-dist": "node --import tsx scripts/examples-verify-dist.mts --dist dist",
-		"landing:verify-dist": "node --import tsx scripts/landing-verify-dist.mts --dist dist",
-		"examples:regression": "node --import tsx scripts/examples-console-regression.mts",
-		"examples:regression:opensaas": "node --import tsx scripts/examples-opensaas-cloudflare-regression.mts",
-		"examples:regression:anon": "node --import tsx scripts/examples-anon-providers-regression.mts",
+		"codegen": "pnpm --dir ../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --packages-root . --filter apps/site",
+		"codegen:check": "pnpm --dir ../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --check --packages-root . --filter apps/site",
+		"examples:runtime": "node --import ../../scripts/lib/ts-loader.mts scripts/build-browser-wit-runtime.mts",
+		"examples:bridge": "node --import ../../scripts/lib/ts-loader.mts scripts/examples-local-bridge.mts",
+		"examples:verify-dist": "node scripts/examples-verify-dist.mts --dist dist",
+		"landing:verify-dist": "node scripts/landing-verify-dist.mts --dist dist",
+		"examples:regression": "node scripts/examples-console-regression.mts",
+		"examples:regression:opensaas": "node scripts/examples-opensaas-cloudflare-regression.mts",
+		"examples:regression:anon": "node --import ../../scripts/lib/ts-loader.mts scripts/examples-anon-providers-regression.mts",
 		"preview": "astro preview",
 		"check": "astro check",
 		"test": "pnpm run codegen:check && vitest run src/lib/examples src/lib/stage",
 		"typecheck": "astro check",
 		"design:lint": "pnpm --dir ../.. run design:lint",
-		"generate:recipe-terms": "node --import tsx scripts/generate-recipe-terms.mts"
+		"generate:recipe-terms": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-recipe-terms.mts"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "^2.12.1",
@@ -45,7 +45,6 @@
 		"@hobo/example-try-site": "workspace:*",
 		"rehype-autolink-headings": "^7.1.0",
 		"rehype-slug": "^6.0.0",
-		"tsx": "^4.23.15",
 		"typescript": "^6.0.3"
 	}
 }

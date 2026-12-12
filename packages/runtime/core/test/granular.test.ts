@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { tsImport } from "tsx/esm/api";
 import { afterEach, test } from "vitest";
 import {
 	defineGrounding,
@@ -17,6 +17,10 @@ import {
 	training,
 } from "../src/index.js";
 import type { JsonValue } from "../src/json.js";
+
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
 
 afterEach(() => {
 	resetTrainables();
@@ -79,13 +83,22 @@ test("stage-3: @intent/@returns + bare @trainable class compose and register", a
 	assert.equal(await run("Ada"), "Hello, Ada!");
 });
 
-test("stage-3 syntax: @intent decorates a class method under exactOptionalPropertyTypes", async () => {
-	const fixture = await tsImport<{ readonly createIntent: string | undefined }>(
-		fileURLToPath(new URL("./fixtures/todo-api.ts", import.meta.url)),
-		import.meta.url,
+test("stage-3 syntax: @intent decorates a class method under exactOptionalPropertyTypes", () => {
+	const fixture = new URL("./fixtures/todo-api.ts", import.meta.url).href;
+	const loaded = spawnSync(
+		process.execPath,
+		[
+			"--import",
+			TYPESCRIPT_LOADER,
+			"--input-type=module",
+			"--eval",
+			`const { createIntent } = await import(${JSON.stringify(fixture)}); process.stdout.write(String(createIntent));`,
+		],
+		{ encoding: "utf8" },
 	);
 
-	assert.equal(fixture.createIntent, "Create a todo from text");
+	assert.equal(loaded.stderr, "");
+	assert.equal(loaded.stdout, "Create a todo from text");
 });
 
 test("stage-3: bare @trainable class with NO other decorators infers everything", async () => {

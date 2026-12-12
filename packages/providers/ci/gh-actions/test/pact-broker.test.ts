@@ -7,6 +7,10 @@ import { expect, it } from "vitest";
 import { z } from "zod";
 import { pactBrokerClient } from "../scripts/pact-broker.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const execute = promisify(execFile);
 
 it.each([true, false])(
@@ -39,7 +43,7 @@ it.each([true, false])(
 			const { port } = z.object({ port: z.number() }).parse(server.address());
 			const args = [
 				"--import",
-				"tsx",
+				TYPESCRIPT_LOADER,
 				fileURLToPath(new URL("../scripts/pact-broker.ts", import.meta.url)),
 				"--gate",
 				"--broker-url",

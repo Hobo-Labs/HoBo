@@ -26,6 +26,7 @@ import {
 	materializeLocalDeploymentSnapshot,
 } from "./local-deployment-fingerprint.js";
 import { acquireLocalDeploymentLock } from "./local-deployment-lock.js";
+import { typescriptLoaderFile } from "./typescript-loader-file.js";
 
 const RECEIPT_FILE = "local-deployment.json";
 const TOKEN_FILE = "local-deployment.token";
@@ -256,7 +257,7 @@ export async function startLocalDeployment(
 			cwd: executionProjectDir,
 			detached: true,
 			stdio: ["ignore", "ignore", "ignore", "ipc"],
-			execArgv: ["--import", import.meta.resolve("tsx")],
+			execArgv: ["--import", typescriptLoaderFile()],
 			env: { ...process.env, HOBO_LOCAL_CONTROL_TOKEN: token },
 		});
 		try {

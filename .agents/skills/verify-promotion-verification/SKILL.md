@@ -32,7 +32,7 @@ bash scripts/checks/state-machine.sh .agents/skills/verify-promotion-verificatio
 node .agents/skills/verify-promotion-verification/mutations/full.mts
 ```
 
-The first command runs focused real-code Vitest scenarios, fast-check generated cases, the pinned TLA+ checker, two Z3 4.15.4 abstractions, and weakened-model checks. The second checks eight broken scratch implementations through the full skill and then reruns the restored code. It needs Node with the repo's `tsx`, Vitest and fast-check, `curl`, and `sha256sum`. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`.
+The first command runs focused real-code Vitest scenarios, fast-check generated cases, the pinned TLA+ checker, two Z3 4.15.4 abstractions, and weakened-model checks. The second checks eight broken scratch implementations through the full skill and then reruns the restored code. It needs Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest and fast-check, `curl`, and `sha256sum`. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`.
 
 With `PSTACK_DIR` set to the pstack checkout, regenerate the rollback execution projection with `/statechart`:
 

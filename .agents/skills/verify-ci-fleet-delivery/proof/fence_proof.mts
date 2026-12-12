@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -20,10 +21,10 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [previous, stale] = Ints("previous stale");
+	const [previous, stale] = Ints("previous stale") as [SmtTerm, SmtTerm];
 	const maximum = 4294967295;
 	const assumptions = [ge(previous, 0), le(previous, maximum), gt(stale, 0), le(stale, previous)];
-	const mutation = env("FLEET_DELIVERY_PROOF_MUTATION");
+	const mutation = env("FLEET_DELIVERY_PROOF_MUTATION") ?? "";
 	if (!(["omit-limit-guard", "wrap"]).includes(mutation)) {
 		assumptions.push(lt(previous, maximum));
 	}

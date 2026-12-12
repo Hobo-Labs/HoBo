@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	env,
@@ -16,7 +17,7 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [observed, clock] = [Real("observed_milliseconds"), Int("clock_milliseconds")];
+	const [observed, clock] = [Real("observed_milliseconds"), Int("clock_milliseconds")] as [SmtTerm, SmtTerm];
 	const mutation = (env("HOSTING_BRIDGE_PROOF_MUTATION") ?? "");
 	const accepted = And(ge(observed, 0), ge(clock, 0), (mutation === "truncate") ? le(ToInt(observed), clock) : le(observed, ToReal(clock)));
 	const witness = new Solver();

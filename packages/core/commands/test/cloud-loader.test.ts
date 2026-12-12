@@ -14,8 +14,6 @@
  *
  * **Candidate order is build-artifact first.** `dist/bindle.js` is tried before
  * `src/bindle.ts` because importing a built artifact needs no loader at all.
- * Reversing that would make the common case depend on the process being started
- * with `--import tsx`.
  *
  * The adapter that follows has its own rule: backing resources are declared
  * before components, so a component's bind map can reference handles that
@@ -85,9 +83,6 @@ const DEFINITION = {
 
 describe("candidate order", () => {
 	it("prefers a built artifact over TypeScript source", () => {
-		// Importing `dist/bindle.js` needs no loader. If the `.ts` source were
-		// tried first, the common case would depend on the process having been
-		// started with `--import tsx`.
 		const js = BINDLE_SOURCE_CANDIDATES.indexOf("dist/bindle.js");
 		const ts = BINDLE_SOURCE_CANDIDATES.indexOf("src/bindle.ts");
 		expect(js).toBeGreaterThanOrEqual(0);

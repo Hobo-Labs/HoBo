@@ -1,8 +1,6 @@
 /**
- * Canonical deploy: `bootstrapCorsRelayViaTemporaryAccounts()` /
- * `pnpm exec tsx scripts/bootstrap-cf-cors-relay.mts` (Temporary Accounts only).
  * Module body: `CORS_RELAY_WORKER_MODULE` in ../src/cors-relay-source.ts
  */
 throw new Error(
-	"Deploy the CORS relay via Temporary Accounts: pnpm exec tsx scripts/ops/bootstrap-cf-cors-relay.mts",
+	"Deploy the CORS relay via Temporary Accounts: node --import ./scripts/lib/ts-loader.mts scripts/ops/bootstrap-cf-cors-relay.mts",
 );

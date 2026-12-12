@@ -129,7 +129,7 @@ async function runPlaywrightFeature(): Promise<void> {
 	if (featurePassed) return;
 	await ensureDevServer();
 	await new Promise<void>((resolve, reject) => {
-		const child = spawn(process.execPath, ["--import", "tsx", SCRIPT], {
+		const child = spawn(process.execPath, [SCRIPT], {
 			cwd: REPO_ROOT,
 			env: process.env,
 			stdio: "inherit",

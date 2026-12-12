@@ -1,3 +1,4 @@
+import type { Term as SmtTerm, Value as SmtValue } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -23,8 +24,8 @@ import {
 
 export default async function proof(): Promise<void> {
 	let chosen, failed, result, solver;
-	const [yard, requested, env_, child] = [String("yard"), String("requested"), String("env"), String("child")];
-	const [has_id, has_env] = [Bool("has_id"), Bool("has_env")];
+	const [yard, requested, env_, child] = [String("yard"), String("requested"), String("env"), String("child")] as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	const [has_id, has_env] = [Bool("has_id"), Bool("has_env")] as [SmtTerm, SmtTerm];
 	const prefix = Concat(yard, "/");
 	const qualified = Contains(requested, "/");
 	const relative_valid = And(gt(Length(requested), 0), Not(qualified), ne(requested, "."), ne(requested, ".."));
@@ -43,7 +44,7 @@ export default async function proof(): Promise<void> {
 		chosen = If(has_id, If(qualified, requested, Concat(prefix, requested)), Concat(prefix, "camp:dev"));
 	}
 	const chosen_child = If(has_id, If(qualified, child, requested), Concat("camp:", If(has_env, env_, "dev")));
-	const obligations = [["selected Camp has the Yard prefix", PrefixOf(prefix, chosen)], ["selected Camp has the expected child", eq(chosen, Concat(prefix, chosen_child))], ["child is nonempty and unnested", And(gt(Length(chosen_child), 0), Not(Contains(chosen_child, "/")))], ["explicit identity is preserved", Implies(has_id, eq(chosen, If(qualified, requested, Concat(prefix, requested))))], ["generated identity uses requested environment", Implies(Not(has_id), eq(chosen, generated))], ["invalid environment is refused", env_valid]];
+	const obligations: [string, SmtValue][] = [["selected Camp has the Yard prefix", PrefixOf(prefix, chosen)], ["selected Camp has the expected child", eq(chosen, Concat(prefix, chosen_child))], ["child is nonempty and unnested", And(gt(Length(chosen_child), 0), Not(Contains(chosen_child, "/")))], ["explicit identity is preserved", Implies(has_id, eq(chosen, If(qualified, requested, Concat(prefix, requested))))], ["generated identity uses requested environment", Implies(Not(has_id), eq(chosen, generated))], ["invalid environment is refused", env_valid]];
 	const witness = new Solver();
 	witness.add(premise, has_id, qualified, has_env);
 	if ((await witness.check()) !== sat) {

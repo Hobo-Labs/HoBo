@@ -93,7 +93,9 @@ export async function run() {
 			wasiShim: false,
 		});
 		await writeFiles(output.files, { baseDir: compiled });
-		const loader = createRequire(import.meta.url).resolve("tsx");
+		const loader = fileURLToPath(
+			new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+		);
 		const fixture = fileURLToPath(
 			new URL("./rivet-composed-live.mjs", import.meta.url),
 		);

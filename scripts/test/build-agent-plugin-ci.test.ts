@@ -34,7 +34,11 @@ describe("build-agent-plugin CI posture", { timeout: 300_000 }, () => {
 	it("refuses a bundle when CI is active without GITHUB_ACTIONS", () => {
 		const build = spawnSync(
 			process.execPath,
-			["--import", "tsx", "scripts/agent/build-plugin.mts"],
+			[
+				"--import",
+				"./scripts/lib/ts-loader.mts",
+				"scripts/agent/build-plugin.mts",
+			],
 			{
 				cwd: repoRoot,
 				encoding: "utf8",

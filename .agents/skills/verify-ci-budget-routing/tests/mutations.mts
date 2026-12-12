@@ -75,10 +75,10 @@ killCodeMutants({
 
 const proof = skill("proof/provider_induction.mts");
 await checkProofs(
-	[
+	([
 		["ignore-observed", "observed spending is included"],
 		["ignore-held", "held funds are included"],
-	].map(([mutation, failure]) => ({
+	] as const).map(([mutation, failure]) => ({
 		proof,
 		env: { CI_PROVIDER_PROOF_MUTATION: mutation },
 		expect: "counterexample" as const,

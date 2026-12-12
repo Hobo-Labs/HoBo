@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -15,10 +16,10 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [spent, held, cap, request, retired, actual] = ["spent", "held", "cap", "request", "retired", "actual"].map((x) => Real(x));
+	const [spent, held, cap, request, retired, actual] = ["spent", "held", "cap", "request", "retired", "actual"].map((x) => Real(x)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const mutation = (env("METERED_PROOF_MUTATION") ?? "");
 	const assumptions = [ge(spent, 0), ge(held, 0), ge(cap, 0), le(add(spent, held), cap)];
-	async function check(name, premises, conclusion) {
+	async function check(name: string, premises: SmtValue[], conclusion: SmtValue) {
 		const witness = new Solver();
 		witness.add(...premises);
 		if ((await witness.check()) !== sat) {

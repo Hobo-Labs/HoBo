@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Array,
@@ -18,7 +19,7 @@ import {
 
 export default async function proof(): Promise<void> {
 	const owner = Array("owner", IntSort(), IntSort());
-	const [j, slot, x, y] = Ints("j slot x y");
+	const [j, slot, x, y] = Ints("j slot x y") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const none = -1;
 	const unique_at_witnesses = Implies(And(ne(x, y), ne(at(owner, x), none)), ne(at(owner, x), at(owner, y)));
 	const slot_unused_at_witnesses = And(ne(at(owner, x), slot), ne(at(owner, y), slot));

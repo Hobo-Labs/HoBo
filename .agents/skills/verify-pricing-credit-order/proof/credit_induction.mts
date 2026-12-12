@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	env,
@@ -19,8 +20,8 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [paid_id, promo_id] = Ints("paid_id promo_id");
-	const [paid, promo, demand, paid_basis] = Reals("paid promo demand paid_basis");
+	const [paid_id, promo_id] = Ints("paid_id promo_id") as [SmtTerm, SmtTerm];
+	const [paid, promo, demand, paid_basis] = Reals("paid promo demand paid_basis") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const base = [ne(paid_id, promo_id), gt(demand, 0), ge(paid, demand), ge(promo, demand), ge(paid_basis, 0)];
 	const probe = new Solver();
 	probe.add(...base);

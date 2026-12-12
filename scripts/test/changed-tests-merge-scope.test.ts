@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -92,10 +91,10 @@ describe("merge-scoped staged test selection", () => {
 		const script = fileURLToPath(
 			new URL("../dev/run-changed-tests.mts", import.meta.url),
 		);
-		const tsx = createRequire(import.meta.url).resolve("tsx");
+		const loader = new URL("../lib/ts-loader.mts", import.meta.url).href;
 		const result = spawnSync(
 			process.execPath,
-			["--import", tsx, script, "--staged", "--explain", "--json"],
+			["--import", loader, script, "--staged", "--explain", "--json"],
 			{ cwd: repo, encoding: "utf8", env: gitEnv },
 		);
 		assert.equal(result.status, 0, result.stderr);

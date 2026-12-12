@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -19,11 +20,11 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [cap, exposure, cost, start, now, duration, end] = Ints("cap exposure cost start now duration end");
-	const [strict, native, planning] = [Bool("strict"), Bool("native"), Bool("planning")];
-	const [scope_ok, window_ok, metrics_ok] = [Bool("scope_ok"), Bool("window_ok"), Bool("metrics_ok")];
+	const [cap, exposure, cost, start, now, duration, end] = Ints("cap exposure cost start now duration end") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	const [strict, native, planning] = [Bool("strict"), Bool("native"), Bool("planning")] as [SmtTerm, SmtTerm, SmtTerm];
+	const [scope_ok, window_ok, metrics_ok] = [Bool("scope_ok"), Bool("window_ok"), Bool("metrics_ok")] as [SmtTerm, SmtTerm, SmtTerm];
 	const mutation = env("SHARED_POLICY_PROOF_MUTATION");
-	async function prove(name, assumptions, conclusion) {
+	async function prove(name: string, assumptions: SmtValue[], conclusion: SmtValue) {
 		const witness = new Solver();
 		witness.add(...assumptions);
 		if ((await witness.check()) !== sat) {

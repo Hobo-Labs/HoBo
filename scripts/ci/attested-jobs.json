@@ -88,7 +88,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "matrix.bucket.install && steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
+					"run": "node scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -233,7 +233,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "matrix.bucket.install && steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
+					"run": "node scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -378,7 +378,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "matrix.bucket.install && steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
+					"run": "node scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -523,7 +523,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "matrix.bucket.install && steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
+					"run": "node scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -668,7 +668,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "matrix.bucket.install && steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
+					"run": "node scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -813,7 +813,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "matrix.bucket.install && steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
+					"run": "node scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -958,7 +958,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "matrix.bucket.install && steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
+					"run": "node scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{
@@ -1103,7 +1103,7 @@
 				{
 					"name": "Verify deps layer sibling links",
 					"if": "matrix.bucket.install && steps.deps-layer.outputs.match == 'true'",
-					"run": "node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
+					"run": "node scripts/dev/ensure-ts-autocode-links.mts",
 					"local": "run"
 				},
 				{

@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -18,8 +19,8 @@ import {
 
 export default async function proof(): Promise<void> {
 	let ok, solver;
-	const [a_present, b_present] = [Bool("camel_present"), Bool("snake_present")];
-	const [a, b] = [Real("camel_value"), Real("snake_value")];
+	const [a_present, b_present] = [Bool("camel_present"), Bool("snake_present")] as [SmtTerm, SmtTerm];
+	const [a, b] = [Real("camel_value"), Real("snake_value")] as [SmtTerm, SmtTerm];
 	const mutation = (env("ESTIMATE_PROOF_MUTATION") ?? "");
 	const presence = (mutation !== "missing") ? Or(a_present, b_present) : true;
 	const agreement = (mutation !== "conflict") ? Implies(And(a_present, b_present), eq(a, b)) : true;

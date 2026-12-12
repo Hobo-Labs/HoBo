@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 const guard = fileURLToPath(
 	new URL("../checks/generated-files.mts", import.meta.url),
 );
-const tsx = import.meta.resolve("tsx");
 const relaySource =
 	"packages/providers/ci/gh-actions/templates/hobo-ci-host.yml";
 const relayOutput = "apps/relay/src/_generated-assets/relay-assets.ts";
@@ -29,7 +28,7 @@ function runGuard(paths: readonly string[]): number | null {
 			writeFileSync(join(dir, path), "fixture\n");
 		}
 		execFileSync("git", ["add", "--", ...paths], { cwd: dir, env });
-		return spawnSync(process.execPath, ["--import", tsx, guard], {
+		return spawnSync(process.execPath, [guard], {
 			cwd: dir,
 			env,
 			encoding: "utf8",

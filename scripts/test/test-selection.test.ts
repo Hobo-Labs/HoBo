@@ -478,6 +478,20 @@ describe("selected unit commands", () => {
 		reasons: ["import graph"],
 	};
 
+	it("registers the repository TypeScript loader for selected Node tests", () => {
+		const file = "scripts/test/runner-routing.test.ts";
+		const [step] = unitSteps(
+			{ ...subset, workspace: ".", runner: "node-test", files: [file] },
+			[],
+		);
+		assert.deepEqual(step?.args, [
+			"--import",
+			"./scripts/lib/ts-loader.mts",
+			"--test",
+			file,
+		]);
+	});
+
 	it("runs only the selected files with the package's own flags", () => {
 		const steps = unitSteps(subset, [app]);
 		assert.equal(steps.length, 1);
