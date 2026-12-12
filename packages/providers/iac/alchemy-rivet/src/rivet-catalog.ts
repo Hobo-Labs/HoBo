@@ -28,7 +28,7 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 	project:
 		"No Rivet namespace mapper was supplied. Use rivetNamespaceBindleMappers from @hobo-labs/iac-alchemy-rivet/namespace; its project mapping is infrastructure-only and does not bind ownership or resource dependencies.",
 	websocket:
-		"No verified Rivet Bindle WebSocket mapper was supplied. Use createRivetWebSocketBindleMapper or createRivetWebSocketKvBindleMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet); outbound connections and session replay remain unsupported.",
+		"No verified Rivet Bindle WebSocket mapper was supplied. Use createRivetWebSocketBindleMapper or createRivetWebSocketKvBindleMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet); outbound connections require an endpoint verifier and session replay remains unsupported.",
 	job: "No verified Rivet job mapper was supplied. Use createRivetJobMapper from @hobo-labs/iac-alchemy-rivet/job-mapper or createRivetHttpJobMappers from @hobo-labs/iac-alchemy-rivet/http-job-mapper; job completion is not reported.",
 	external:
 		"External connection metadata, authorization and runtime binding are not mapped for Rivet.",

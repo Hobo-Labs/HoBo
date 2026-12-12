@@ -603,6 +603,24 @@ function fixture(
 			return hash;
 		},
 	});
+	const resourceType =
+		resource === "rollout"
+			? DeploymentStrategy.Type
+			: resource === "external"
+				? "Example.ExternalBucket"
+				: resource === "crypto"
+					? Key.Type
+					: resource === "websocket"
+						? Api.Type
+						: resource === "notify"
+							? Topic.Type
+							: resource === "queue" ||
+									resource === "topic-bus" ||
+									resource === "document"
+								? Table.Type
+								: resource === "auth"
+									? UserPool.Type
+									: Bucket.Type;
 	const provider = createAlchemyIacProvider({
 		stack,
 		target: alchemyTarget({
@@ -616,24 +634,7 @@ function fixture(
 			resources: [
 				{
 					resourceId: resource === "document" ? documentName : "objects",
-					resourceType:
-						resource === "rollout"
-							? DeploymentStrategy.Type
-							: resource === "external"
-								? "Example.ExternalBucket"
-								: resource === "crypto"
-									? Key.Type
-									: resource === "websocket"
-										? Api.Type
-										: resource === "notify"
-											? Topic.Type
-											: resource === "queue" ||
-													resource === "topic-bus" ||
-													resource === "document"
-												? Table.Type
-												: resource === "auth"
-													? UserPool.Type
-													: Bucket.Type,
+					resourceType,
 					providerId: "sandbox",
 					providerAccountRef: "account-a",
 					productId: "sandbox",
@@ -656,6 +657,7 @@ function fixture(
 		composite: {
 			proofRef: "host:fixture",
 			environmentDigest: `sha256:${"e".repeat(64)}`,
+			mutableResourceTypes: [resourceType],
 			sourceRequirements: [],
 			verifyEnvironment: () => true,
 			verifyPlan: ({ scope, effects, sourceClaims }) =>

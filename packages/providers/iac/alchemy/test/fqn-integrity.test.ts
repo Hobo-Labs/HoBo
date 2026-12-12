@@ -194,6 +194,7 @@ function fixture(
 			operation: testOperation,
 		}),
 		composite: {
+			mutableResourceTypes: ["Spec.Widget"],
 			proofRef: "host",
 			environmentDigest: `sha256:${"b".repeat(64)}`,
 			sourceRequirements: [],
@@ -346,6 +347,7 @@ describe("Alchemy state-key identity", () => {
 				const provider = createAlchemyIacProvider({
 					...f.options,
 					composite: {
+						mutableResourceTypes: ["Spec.Widget"],
 						...f.options.composite,
 						verifyPlan: () => {
 							if (boundary === "verifyPlan" && revalidated) corrupt();
@@ -496,6 +498,7 @@ describe("Alchemy state-key identity", () => {
 			const provider = createAlchemyIacProvider({
 				...f.options,
 				composite: {
+					mutableResourceTypes: ["Spec.Widget"],
 					...f.options.composite,
 					verifyEnvironment: () => {
 						checks++;

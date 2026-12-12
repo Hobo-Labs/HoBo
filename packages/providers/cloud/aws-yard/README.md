@@ -276,7 +276,9 @@ routing requires a complete supplied pricing model. An explicitly authorized
 unpriced admission instead bypasses budget evaluation and holds unbounded
 exposure; uncertain partial applies retain exposure for reconciliation. The
 mapping and budget outcomes are exercised against the Vercel Labs emulator and
-the opt-in official AWS Emulator; these tests do not establish production
+the opt-in official AWS Emulator. That host declares the planned Alchemy
+resource type in `mutableResourceTypes`, so destroy is inspected instead of
+rejected as a retained lifecycle. These tests do not establish production
 deployment or IAM behavior.
 
 ### AWS durable topic journals
