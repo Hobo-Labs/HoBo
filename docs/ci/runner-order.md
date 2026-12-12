@@ -150,6 +150,9 @@ aws-emulator:
 - Jobs that need GitHub-hosted runners for OIDC or trusted publishing pin
   `github: ubuntu-latest` on their relay with a one-line comment; the allowlist
   is `GITHUB_HOSTED_RELAYS` in `scripts/checks/lint-actions.ts`.
+- A release chains one relay to the next: `relay-release-npm` hands its runner
+  to `release-npm`, and the scheduled Pages release guards `relay-freshness`
+  with `refs/heads/main` before `relay-candidate` and `relay-publish`.
 - The dashboard runner order must start with a runner type that can take the job:
   on 2026-12-05 an order that led with a provider with no credit left
   refused every Linux relay job before it started.

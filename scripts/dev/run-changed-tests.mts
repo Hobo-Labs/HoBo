@@ -10,6 +10,10 @@ import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
 import { commandForPlatform, sanitizeNodeOptions } from "../lib/env.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { gitEnvironment } from "../lib/pins-git-core.ts";
+import {
+	readMergeHeads,
+	stagedChangedFileRecords,
+} from "../lib/staged-merge-files.mts";
 import { isNodeTestFile } from "../lib/unit-test-selection.ts";
 import {
 	type AffectedResult,
@@ -65,7 +69,26 @@ function kindOf(status: string): ChangeKind {
 	return "modified";
 }
 
+export function mergeScopedStagedChanges(cwd: string): Change[] | undefined {
+	if (readMergeHeads(cwd).length === 0) return undefined;
+	const records = stagedChangedFileRecords(cwd);
+	if (records === undefined) return undefined;
+	return records
+		.filter((record) => !SKIPPED.test(record.path))
+		.map((record) => ({ path: record.path, kind: kindOf(record.status) }));
+}
+
 export function collectChanges(): Change[] {
+	if (staged && readMergeHeads(root).length > 0) {
+		const scoped = mergeScopedStagedChanges(root);
+		if (scoped === undefined) {
+			console.error(
+				"fail  test selection — git could not list the staged merge files, so no test was selected.",
+			);
+			process.exit(2);
+		}
+		return scoped;
+	}
 	const changes = new Map<string, ChangeKind>();
 	const since =
 		base === undefined

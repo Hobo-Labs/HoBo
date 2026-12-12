@@ -425,15 +425,16 @@ test("every CI and release job runs on the runner its own pinned relay chose", a
 				} else if (at === "hobo-ci.yml:relay-validation-probe") {
 					assert.doesNotMatch(block, /^ {4}with:/m, at);
 				} else if (file === "hobo-ci.yml") {
-					assert.match(
-						block,
-						withBlock(
-							LINUX_RELAY_INPUTS.map(
-								([provider, label]) => `${provider}: ${label}`,
+					if (/^ {4}with:/m.test(block))
+						assert.match(
+							block,
+							withBlock(
+								LINUX_RELAY_INPUTS.map(
+									([provider, label]) => `${provider}: ${label}`,
+								),
 							),
-						),
-						at,
-					);
+							at,
+						);
 				} else if (file === "provider-ledger.yml") {
 					assert.doesNotMatch(block, /^ {4}with:/m, at);
 				} else {

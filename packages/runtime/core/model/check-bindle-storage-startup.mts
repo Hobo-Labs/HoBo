@@ -56,6 +56,31 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 
 try {
 	check("BindleStorageStartup", model, config);
+	const operations = config.replace(
+		"Scopes = {kv, bucket, queue, topic}",
+		"Scopes = {kv, job, notification, scheduler}",
+	);
+	if (operations === config)
+		throw new Error("operation composition model configuration changed");
+	check("BindleOperationStartup", model, operations);
+	check(
+		"BindleOperationStartupFenceMutation",
+		mutate(
+			String.raw`start' = "unknown" /\ active' = {}`,
+			String.raw`start' = "unknown" /\ active' = selected`,
+		),
+		operations,
+		"FailureFencesAll",
+	);
+	check(
+		"BindleOperationStartupUnboundMutation",
+		mutate(
+			String.raw`/\ occupied = {} /\ requested = selected`,
+			String.raw`/\ occupied = {}`,
+		),
+		operations,
+		"PublishedOnlyBound",
+	);
 	check(
 		"BindleStorageStartupFenceMutation",
 		mutate(

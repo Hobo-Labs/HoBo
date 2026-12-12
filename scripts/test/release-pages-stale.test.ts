@@ -951,6 +951,7 @@ describe("scheduled Pages release", () => {
 			"runs-on: ${{ needs.relay-freshness.outputs.runner }}",
 		);
 		expect(job("relay-freshness")).toContain("github.ref == 'refs/heads/main'");
+		expect(job("freshness")).toContain("needs: [relay-freshness]");
 	});
 
 	it("checks the source and deployed revision before promoting the same Freight home", () => {
