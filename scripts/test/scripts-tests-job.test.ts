@@ -199,6 +199,7 @@ describe("the scripts lane is a pull-request gate", () => {
 				'timeout 12m env -u GITHUB_HEAD_REF -u GITHUB_BASE_REF pnpm run test:scripts --promotion "${SHARD[@]}"',
 			),
 		);
+		assert.ok(laneScript.includes('[ "${SCRIPTS_SHARD_BATCH:-}" != "true" ]'));
 		assert.ok(
 			laneScript.includes(
 				'SHARD=(--shard="${LANE_SHARD:?LANE_SHARD is required}/${LANE_SHARDS:?LANE_SHARDS is required}")',
@@ -293,7 +294,11 @@ describe("the scripts lane is a pull-request gate", () => {
 			build,
 			/\$\{#IMPORTED\[@\]\} == 0 && \$\{#AFFECTED\[@\]\} == 0/u,
 		);
-		assert.ok(build.includes('--promotion "${SHARD[@]}"'));
+		assert.ok(
+			build.includes(
+				'scripts/ci/scripts-test-imports.mts --promotion "${SHARD[@]}" "${SELECTED[@]}"',
+			),
+		);
 		assert.ok(build.includes('"${IMPORTED[@]}"'));
 		assert.equal(laneScript.match(/turbo run build\b/gu)?.length, 1);
 		assert.ok(

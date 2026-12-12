@@ -135,6 +135,8 @@ describe("runner store prewarm", () => {
 			"pnpm-lock.yaml",
 			"scripts/ci/pnpm-install.mts",
 			"scripts/ci/prewarm-runner-store.mts",
+			"scripts/dev/build-workspace.mts",
+			"scripts/lib/workspace-packages.mts",
 		])
 			assert.ok(workflow.includes(`            ${path}\n`), path);
 		assert.ok(

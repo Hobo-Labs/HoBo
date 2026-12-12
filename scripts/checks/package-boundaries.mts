@@ -2,8 +2,8 @@
 import { execSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { replayOrRun } from "../lib/check-verdict.mts";
-import { BoundaryVerdict } from "../lib/package-boundaries-verdict.mts";
+import { packageBoundariesVerdict, replayLane } from "../lib/lane-verdicts.mts";
+import type { BoundaryVerdict } from "../lib/package-boundaries-verdict.mts";
 
 const rootArg = process.argv
 	.slice(2)
@@ -32,12 +32,9 @@ function workspaceRev(): string {
 }
 
 async function main(): Promise<void> {
-	const { edges, violations, errors } = await replayOrRun(
+	const { edges, violations, errors } = await replayLane(
 		repoRoot,
-		"package-boundaries",
-		[],
-		[],
-		BoundaryVerdict,
+		packageBoundariesVerdict,
 		async () => {
 			await import("../lib/ts-loader.mts");
 			const { validateBoundaries } = await import(

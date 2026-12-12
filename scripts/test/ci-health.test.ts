@@ -236,6 +236,46 @@ describe("ci-health signals from recorded pages", () => {
 		);
 	});
 
+	it("H6 counts a former fleet-probe name once that workflow is gone (#2027)", () => {
+		const nowMs = Date.parse("2026-11-14T11:00:00Z");
+		const job = (id: number, name: string): WorkflowJob => ({
+			id,
+			name,
+			status: "completed",
+			conclusion: "success",
+			labels: ["hobo"],
+			runnerName: "hobo-runner-gz6hl",
+			htmlUrl: `https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/${id}`,
+			createdAt: "2026-11-14T10:05:16Z",
+			startedAt: "2026-11-14T10:55:24Z",
+			completedAt: "2026-11-14T10:55:26Z",
+		});
+		const run = (jobs: readonly WorkflowJob[]): RunPages => ({
+			run: {
+				id: 1,
+				htmlUrl: "https://github.com/Hobo-Labs/HoBo/actions/runs/1",
+				createdAt: "2026-11-14T10:05:15Z",
+			},
+			jobs,
+			annotations: new Map(),
+		});
+		const probe = signalH6([run([job(1, "hobo picks a job up")])], nowMs, 30);
+		assert.equal(probe.state, "breach");
+		assert.deepEqual(probe.evidence, [
+			"https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/1: hobo picks a job up waited 50 min for hobo",
+		]);
+		const routed = signalH6(
+			[run([job(1, "hobo picks a job up"), job(2, "Workspace shard 1")])],
+			nowMs,
+			30,
+		);
+		assert.equal(routed.state, "breach");
+		assert.deepEqual(routed.evidence, [
+			"https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/1: hobo picks a job up waited 50 min for hobo",
+			"https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/2: Workspace shard 1 waited 50 min for hobo",
+		]);
+	});
+
 	it("H6 leaves out the main full gate, and still counts routed work on that label", () => {
 		const nowMs = Date.parse("2026-11-14T11:00:00Z");
 		const job = (id: number, name: string): WorkflowJob => ({

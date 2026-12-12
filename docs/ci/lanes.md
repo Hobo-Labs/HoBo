@@ -154,7 +154,10 @@ as the same shard argument to import discovery and the test runner. When the
 runner batches scripts shards, it sets `SCRIPTS_SHARD_BATCH` and runs the
 selected list without an additional shard argument. Coverage runs retain the
 caller's cache settings. The static release contract tests (`RELEASE_CONTRACT_TESTS`) run
-in the affected scripts lane. The integration release contract also checks changed
+in the affected scripts lane. The lane's job carries `GITHUB_TOKEN`, so a scripts test that asserts which
+authorization a helper sends passes the token explicitly (as
+`relay-deploy-workflow.test.ts` passes `""` to `verifyEnvironmentProtection`)
+instead of letting it default to the environment. The integration release contract also checks changed
 shell syntax and the scoped npm manifest. Docker runs when the release train
 builds the layouts it will publish. Each candidate must pass inspection before
 handoff. `release-oci-live` gives developers the same inspection for a local
@@ -177,6 +180,10 @@ workers with a separate Alchemy profile per file. The runner's memory cap can lo
 The pricing and dispatcher package suites collect their Pact consumer cases.
 Cloudflare has a separate workerd lane and main workflow. They typecheck the
 storage bindings and exercise the Cloudflare catalog, R2, KV and D1 without starting either AWS emulator.
+The D1 initialization timeout test holds a real workerd request until it is
+released, then reuses its completed result when checking that initialization
+can resume. The broker's generated quote-approval test runs 100 cases with a
+60-second limit to allow for loaded CI workers.
 The AWS and Cloudflare suites both select changes to SigV4, which signs AWS and R2 requests.
 The R2 adapter selects Cloudflare. The CD S3 artifact-store package runs its own workspace tests.
 Provider-owned changes select their own suite. Shared pricing, runtime and
