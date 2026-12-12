@@ -142,6 +142,13 @@ it("includes every Alchemy Vite resource and its source in HoBo's financial prev
 			environmentDigest,
 			sourceRequirements: [awsViteSource("shop", "web", site)],
 			verifyEnvironment: () => true,
+			bindingFinancialCoverage: {
+				declare: (binding) => ({ ...binding, coverage: "included" }),
+				verify: ({ ownerId, bindingId, coverage }) =>
+					coverage === "included" &&
+					ownerId === "web/Bucket" &&
+					bindingId === "AWS.S3.Policy(CloudFront, Bucket)",
+			},
 			verifyPlan: ({ sourceClaims }) => sourceClaims.length === 1,
 		};
 		const provider = createAlchemyIacProvider({

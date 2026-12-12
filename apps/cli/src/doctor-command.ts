@@ -23,6 +23,10 @@ import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonString } from "./json.js";
 import { buildMessagingDoctorSection } from "./messaging-doctor.js";
 import type { OwnerSessionStatus } from "./owner-store-session.js";
+import {
+	buildToolchainDoctorSection,
+	type ToolchainDoctorSection,
+} from "./toolchain-doctor.js";
 
 interface StationDoctorReport {
 	present: boolean;
@@ -40,6 +44,7 @@ export interface DoctorCommandDeps {
 	// use the same filtered process environment as the composed deploy path.
 	readonly env?: Record<string, string | undefined>;
 	readonly ownerSession?: (cwd: string) => OwnerSessionStatus;
+	readonly toolchain?: (projectDir: string) => ToolchainDoctorSection;
 }
 
 // Turn the deploy-target description into operator-facing remediation lines.
@@ -127,8 +132,9 @@ export function createDoctorCommand(
 			}
 
 			const remediation = remediationFor(target);
+			const cwd = isJsonString(context.cwd) ? context.cwd : process.cwd();
 			const ownerStoreSession: OwnerSessionStatus = deps.ownerSession?.(
-				isJsonString(context.cwd) ? context.cwd : process.cwd(),
+				cwd,
 			) ?? { established: false };
 			if (deps.ownerSession !== undefined && !ownerStoreSession.established)
 				remediation.push(
@@ -233,6 +239,15 @@ export function createDoctorCommand(
 			const messaging = buildMessagingDoctorSection(env);
 			remediation.push(...messaging.remediation);
 
+			const projectDir = isJsonString(context.projectDir)
+				? context.projectDir
+				: cwd;
+			const toolchain = (
+				deps.toolchain ??
+				((dir: string) => buildToolchainDoctorSection({ projectDir: dir }))
+			)(projectDir);
+			remediation.push(...toolchain.remediation);
+
 			const alchemyAuth = buildAlchemyAuthDoctorSection(hoboHome);
 			if (alchemyAuth.configured && alchemyAuth.sessionExpired === true) {
 				remediation.push(...alchemyAuth.remediation);
@@ -254,6 +269,7 @@ export function createDoctorCommand(
 					trails: trailsReport,
 					bindingDelivery: bindingDelivery.report,
 					messaging: messaging.report,
+					toolchain: toolchain.report,
 					alchemyAuth,
 					ownerStoreSession,
 				},

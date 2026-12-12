@@ -32,7 +32,7 @@ import "list"
 	scope:            #FenceOperationScope
 	operationId:      #FenceOperationText
 	routeDigest:      #Sha256Ref
-	receiverKeyId:   #FenceOperationText
+	receiverKeyId:    #FenceOperationText
 	fenceTokenDigest: #Sha256Ref
 }
 #FenceOperationReceipt: {
@@ -45,6 +45,7 @@ import "list"
 	outcome:          "committed"
 	signature:        =~"^[A-Za-z0-9_-]{85}[AQgw]$"
 }
+
 #FenceOperationObservation: {
 	claim:  #FenceOperationClaim
 	status: "held" | "completed"
@@ -65,12 +66,12 @@ import "list"
 }
 
 #DatasetSchema: {
-	contract:  "hobo.dataset-schema/v1"
-	name:      #Identifier
-	version:   int & >=1
+	contract: "hobo.dataset-schema/v1"
+	name:     #Identifier
+	version:  int & >=1
 	keyFields: [...#Identifier] & list.MinItems(1) & list.UniqueItems()
-	fields:    [...#DatasetField] & list.MinItems(1)
-	open:      bool
+	fields: [...#DatasetField] & list.MinItems(1)
+	open: bool
 }
 
 #ChangeOp: "upsert" | "delete"
@@ -123,7 +124,7 @@ import "list"
 	tenant:   string
 	count:    int & >=0
 	digest:   #HexDigest
-	buckets:  [...#BucketDigest] & list.MinItems(1) & list.MaxItems(4096)
+	buckets: [...#BucketDigest] & list.MinItems(1) & list.MaxItems(4096)
 }
 
 // ── type mapping ───────────────────────────────────────────────────────────
@@ -140,7 +141,7 @@ import "list"
 
 #TypeMappingAnnex: {
 	engine: string & !=""
-	edges:  [...#TypeMappingEdge]
+	edges: [...#TypeMappingEdge]
 }
 
 #MappingFinding: {
@@ -181,18 +182,18 @@ import "list"
 }
 
 #EngineDeclaration: {
-	contract:            "hobo.data-engine/v1"
-	engine:              =~"^[a-z][a-z0-9-]{0,31}$"
-	profile:             =~"^[a-z][a-z0-9.-]*/v[0-9]+$"
-	paradigm:            "relational" | "document" | "key-value" | "reference"
-	ports:               [...#SpiPort] & list.UniqueItems() & list.MinItems(2)
+	contract: "hobo.data-engine/v1"
+	engine:   =~"^[a-z][a-z0-9-]{0,31}$"
+	profile:  =~"^[a-z][a-z0-9.-]*/v[0-9]+$"
+	paradigm: "relational" | "document" | "key-value" | "reference"
+	ports: [...#SpiPort] & list.UniqueItems() & list.MinItems(2)
 	captureOrdering:     "global" | "per-key" | "none"
 	fenceEnforcement:    "store" | "entry-point" | "none"
 	snapshotConsistency: "consistent" | "fuzzy" | "none"
 	ddlTransactional:    bool
-	nativeProfiles:      [...#NativeMigrationProfile]
-	typeMapping:         #TypeMappingAnnex
-	impedance:           [...string]
+	nativeProfiles: [...#NativeMigrationProfile]
+	typeMapping: #TypeMappingAnnex
+	impedance: [...string]
 	// The engine's bound on one stored record, in bytes, when it states one.
 	// Absent means no bound is stated — not that there is none.
 	maxRecordBytes?: int & >=1
@@ -205,6 +206,7 @@ import "list"
 	if len(ports) > 0 && !list.Contains(ports, "records") {
 		ports: _|_
 	}
+
 	// A capability is "none" exactly when its port is absent.
 	if list.Contains(ports, "capture") {
 		captureOrdering: "global" | "per-key"
@@ -238,21 +240,21 @@ import "list"
 	"auditLogged" | "fieldLevelKeys"
 
 #CustodyPoint: {
-	id:          string & !=""
-	role:        #CustodyRole
-	region:      string & !=""
+	id:     string & !=""
+	role:   #CustodyRole
+	region: string & !=""
 	protections: [...#CustodyProtection]
 	retainUntil?: #OffsetInstant
 }
 
 #CustodyPath: {
 	contract: "hobo.custody-path/v1"
-	points:   [...#CustodyPoint]
+	points: [...#CustodyPoint]
 }
 
 #CustodyFinding: {
 	code: "CUSTODY_PATH_INCOMPLETE" | "CUSTODY_REGION_UNMAPPED" | "CUSTODY_RESIDENCY_CONFLICT" |
-		"CUSTODY_PROTECTION_DOWNGRADE" | "CUSTODY_RETENTION_UNBOUNDED" | "CUSTODY_RETENTION_EXPIRED"
+			"CUSTODY_PROTECTION_DOWNGRADE" | "CUSTODY_RETENTION_UNBOUNDED" | "CUSTODY_RETENTION_EXPIRED"
 	point:       string & !=""
 	role:        #CustodyRole | "path"
 	detail:      string
@@ -263,11 +265,11 @@ import "list"
 	contract:       "hobo.data-migration-policy-verdict/v1"
 	ok:             bool
 	classification: #DataClassification
-	findings:       [...#CustodyFinding]
+	findings: [...#CustodyFinding]
 	// The roles the path named: what the verdict judged, and all it judged.
-	roles:          [...#CustodyRole] & list.UniqueItems()
-	custodyDigest:  #Sha256Ref
-	evaluatedAt:    #OffsetInstant
+	roles: [...#CustodyRole] & list.UniqueItems()
+	custodyDigest: #Sha256Ref
+	evaluatedAt:   #OffsetInstant
 	// A verdict is ok exactly when it has no findings.
 	ok: len(findings) == 0
 }
@@ -295,13 +297,13 @@ import "list"
 #WriteFreeze:     "none" | "bounded" | "window"
 
 #MigrationPattern: {
-	id:                            #MigrationPatternId
-	summary:                       string & !=""
-	authorities:                   [...("projected" | "authoritative" | "journal")] & list.MinItems(1)
-	changes:                       [...("shape" | "placement" | "engine" | "paradigm")] & list.MinItems(1)
-	phases:                        [...#MigrationPhase] & list.MinItems(1)
-	sourcePorts:                   [...#SpiPort]
-	targetPorts:                   [...#SpiPort]
+	id:      #MigrationPatternId
+	summary: string & !=""
+	authorities: [...("projected" | "authoritative" | "journal")] & list.MinItems(1)
+	changes: [...("shape" | "placement" | "engine" | "paradigm")] & list.MinItems(1)
+	phases: [...#MigrationPhase] & list.MinItems(1)
+	sourcePorts: [...#SpiPort]
+	targetPorts: [...#SpiPort]
 	writeFreeze:                   #WriteFreeze
 	rollbackBeforeFlip:            #RollbackPosture
 	rollbackInSoak:                #RollbackPosture
@@ -322,11 +324,11 @@ import "list"
 }
 
 #MigrationCandidate: {
-	pattern:        #MigrationPatternId
-	realization:    "native" | "hub"
-	profile?:       string
-	eligible:       bool
-	reasons:        [...#SelectionReason]
+	pattern:     #MigrationPatternId
+	realization: "native" | "hub"
+	profile?:    string
+	eligible:    bool
+	reasons: [...#SelectionReason]
 	writeFreeze:    #WriteFreeze
 	rollbackInSoak: #RollbackPosture
 	reverseTail:    bool
@@ -335,24 +337,24 @@ import "list"
 }
 
 #MigrationDecision: {
-	contract:        "hobo.migration-decision/v1"
-	authority:       "projected" | "authoritative" | "journal"
-	change:          "shape" | "placement" | "engine" | "paradigm"
-	selected?:       #MigrationCandidate & {eligible: true}
-	candidates:      [...#MigrationCandidate]
+	contract:  "hobo.migration-decision/v1"
+	authority: "projected" | "authoritative" | "journal"
+	change:    "shape" | "placement" | "engine" | "paradigm"
+	selected?: #MigrationCandidate & {eligible: true}
+	candidates: [...#MigrationCandidate]
 	mappingFindings: [...#MappingFinding]
-	catalogDigest:   #Sha256Ref
-	digest:          #Sha256Ref
+	catalogDigest: #Sha256Ref
+	digest:        #Sha256Ref
 }
 
 // ── aggregate and results ──────────────────────────────────────────────────
 
 #MigrationState: {
-	migrationId:     string & !=""
-	status:          "new" | "running" | "held" | "completed" | "rolled-back" | "failed"
-	pattern?:        #MigrationPatternId
+	migrationId: string & !=""
+	status:      "new" | "running" | "held" | "completed" | "rolled-back" | "failed"
+	pattern?:    #MigrationPatternId
 	completedPhases: [...#MigrationPhase]
-	cutOver:         bool
+	cutOver: bool
 	// A rollback was decided and journaled; until RolledBack follows, a
 	// resumed run finishes handing authority back.
 	rollbackDecided: bool
@@ -371,7 +373,7 @@ import "list"
 	phase:       #MigrationPhase
 	rollback:    #RollbackPosture
 	reason?:     string
-	impedance:   [...string]
+	impedance: [...string]
 }
 
 #InPlaceEvolveResult: {
@@ -393,13 +395,13 @@ import "list"
 }
 
 #EngineConformanceReport: {
-	suite:     "hobo.data-engine-conformance/v1"
-	engine:    string & !=""
-	outcome:   "pass" | "fail" | "unknown"
-	results:   [...#EngineConformanceResult]
-	skipped:   [...string]
+	suite:   "hobo.data-engine-conformance/v1"
+	engine:  string & !=""
+	outcome: "pass" | "fail" | "unknown"
+	results: [...#EngineConformanceResult]
+	skipped: [...string]
 	// The case ids the run was restricted to; empty when the whole suite ran.
-	only:      [...string]
+	only: [...string]
 	checkedAt: #Instant
 
 	// A restricted run proves what it ran and nothing else: it never passes.
@@ -411,8 +413,8 @@ import "list"
 // ── migration.* fact bodies ────────────────────────────────────────────────
 
 #MigrationPlannedEventData: {
-	migrationId:     string & !=""
-	phases:          [...string] & list.MinItems(1)
+	migrationId: string & !=""
+	phases: [...string] & list.MinItems(1)
 	plannedAt:       #Instant
 	pattern!:        #MigrationPatternId
 	decisionDigest?: #Sha256Ref
@@ -538,6 +540,7 @@ import "list"
 	if lossless {
 		targetFenced?: true
 	}
+
 	// Finding codes of the negative verdict the rollback was asked for under.
 	policyFindings?: [...string]
 }

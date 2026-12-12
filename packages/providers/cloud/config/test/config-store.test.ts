@@ -64,20 +64,23 @@ describe("@hobo/cloud-config wasi:config/store", () => {
 		{ sensitive: true },
 		{ sensitivity: "private" },
 		{ sensitive: false, sensitivity: "public" },
-	])("rejects invalid host writes before reading or changing any value", (classification) => {
-		const store = createMemoryConfigStore();
-		store.put("ZONE", { sensitivity: "public", value: "west" });
-		const invalid = {
-			sensitivity: "public" as const,
-			get value(): string {
-				throw new Error("value read");
-			},
-		};
-		Reflect.deleteProperty(invalid, "sensitivity");
-		Object.assign(invalid, classification);
-		expect(() => store.put("ZONE", invalid)).toThrow(/classification/);
-		expect(store.materialize("camp://ZONE")).toBe("west");
-	});
+	])(
+		"rejects invalid host writes before reading or changing any value",
+		(classification) => {
+			const store = createMemoryConfigStore();
+			store.put("ZONE", { sensitivity: "public", value: "west" });
+			const invalid = {
+				sensitivity: "public" as const,
+				get value(): string {
+					throw new Error("value read");
+				},
+			};
+			Reflect.deleteProperty(invalid, "sensitivity");
+			Object.assign(invalid, classification);
+			expect(() => store.put("ZONE", invalid)).toThrow(/classification/);
+			expect(store.materialize("camp://ZONE")).toBe("west");
+		},
+	);
 
 	it("is import-optional — no store when config not imported", () => {
 		expect(

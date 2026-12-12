@@ -57,17 +57,17 @@ describe("authorizeBillingSpend", () => {
 		expect(result).toMatchObject({ ok: true, authorizedUsd: 5.25 });
 	});
 
-	it.each([
-		{ quoteIncrementalUsd: 5 },
-		{ quoteIncrementalDecimal: "5" },
-	])("requires a full quote for a raw quote amount", (input) => {
-		const result = authorizeBillingSpend({ ...input, billing: policy });
-		expect(result).toMatchObject({
-			ok: false,
-			authorizedUsd: 0,
-			reasons: [{ code: "quote-evidence-required" }],
-		});
-	});
+	it.each([{ quoteIncrementalUsd: 5 }, { quoteIncrementalDecimal: "5" }])(
+		"requires a full quote for a raw quote amount",
+		(input) => {
+			const result = authorizeBillingSpend({ ...input, billing: policy });
+			expect(result).toMatchObject({
+				ok: false,
+				authorizedUsd: 0,
+				reasons: [{ code: "quote-evidence-required" }],
+			});
+		},
+	);
 
 	it("rejects negative quote incremental decimal", () => {
 		const result = authorizeBillingSpend({
@@ -210,46 +210,44 @@ describe("authorizeBillingSpend", () => {
 		]);
 	});
 
-	it.each([
-		Number.NaN,
-		Number.POSITIVE_INFINITY,
-		-1,
-	])("rejects invalid bounded policy %s", (invalid) => {
-		const result = authorizeBillingSpend({
-			spendEstimateUsd: 1,
-			billing: { ...policy, budgetUsd: invalid },
-		});
-		expect(result).toMatchObject({
-			ok: false,
-			authorizedUsd: 0,
-			reasons: [{ code: "billing-policy-invalid" }],
-		});
-		const invalidCap = authorizeBillingSpend({
-			spendEstimateUsd: 1,
-			billing: { ...policy, spendCapUsd: invalid },
-		});
-		expect(invalidCap).toMatchObject({
-			ok: false,
-			authorizedUsd: 0,
-			reasons: [{ code: "billing-policy-invalid" }],
-		});
-	});
+	it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+		"rejects invalid bounded policy %s",
+		(invalid) => {
+			const result = authorizeBillingSpend({
+				spendEstimateUsd: 1,
+				billing: { ...policy, budgetUsd: invalid },
+			});
+			expect(result).toMatchObject({
+				ok: false,
+				authorizedUsd: 0,
+				reasons: [{ code: "billing-policy-invalid" }],
+			});
+			const invalidCap = authorizeBillingSpend({
+				spendEstimateUsd: 1,
+				billing: { ...policy, spendCapUsd: invalid },
+			});
+			expect(invalidCap).toMatchObject({
+				ok: false,
+				authorizedUsd: 0,
+				reasons: [{ code: "billing-policy-invalid" }],
+			});
+		},
+	);
 
-	it.each([
-		Number.NaN,
-		Number.POSITIVE_INFINITY,
-		-1,
-	])("rejects invalid legacy spend estimate %s", (invalid) => {
-		const result = authorizeBillingSpend({
-			spendEstimateUsd: invalid,
-			billing: policy,
-		});
-		expect(result).toMatchObject({
-			ok: false,
-			authorizedUsd: 0,
-			reasons: [{ code: "spend-estimate-invalid" }],
-		});
-	});
+	it.each([Number.NaN, Number.POSITIVE_INFINITY, -1])(
+		"rejects invalid legacy spend estimate %s",
+		(invalid) => {
+			const result = authorizeBillingSpend({
+				spendEstimateUsd: invalid,
+				billing: policy,
+			});
+			expect(result).toMatchObject({
+				ok: false,
+				authorizedUsd: 0,
+				reasons: [{ code: "spend-estimate-invalid" }],
+			});
+		},
+	);
 
 	it("compares the exact quote before converting it to a number", () => {
 		const billing = { ...policy, budgetUsd: 0.3, spendCapUsd: 0.3 };

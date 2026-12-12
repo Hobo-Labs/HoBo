@@ -266,21 +266,24 @@ describe("workflow sleep deadlines", () => {
 		Number.POSITIVE_INFINITY,
 		Number.NaN,
 		Number.MAX_SAFE_INTEGER,
-	])("rejects invalid or overflowing delay %s before recording a sleep", async (delay) => {
-		const engine = createWorkflowEngine();
-		const wf = defineWorkflow({
-			name: "invalid-sleep",
-			async run(ctx) {
-				await ctx.sleep(delay);
-			},
-		});
-		await expect(engine.start(wf, null, { runId: "invalid" })).rejects.toThrow(
-			/sleep|deadline/i,
-		);
-		expect(
-			(await engine.journal("invalid")).some(
-				(event) => event.type === "run.SleepScheduled",
-			),
-		).toBe(false);
-	});
+	])(
+		"rejects invalid or overflowing delay %s before recording a sleep",
+		async (delay) => {
+			const engine = createWorkflowEngine();
+			const wf = defineWorkflow({
+				name: "invalid-sleep",
+				async run(ctx) {
+					await ctx.sleep(delay);
+				},
+			});
+			await expect(
+				engine.start(wf, null, { runId: "invalid" }),
+			).rejects.toThrow(/sleep|deadline/i);
+			expect(
+				(await engine.journal("invalid")).some(
+					(event) => event.type === "run.SleepScheduled",
+				),
+			).toBe(false);
+		},
+	);
 });

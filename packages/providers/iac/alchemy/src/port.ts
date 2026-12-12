@@ -1,3 +1,5 @@
+import type { IacExecutionProvider } from "@hobo/core";
+
 export interface IacProgram {
 	programId: string;
 	deploymentId: string;
@@ -12,21 +14,8 @@ export interface IacProgram {
 	operationGeneration?: string | undefined;
 }
 
-export interface IacDiff {
-	summary: string;
-	changes: number;
-}
-export interface IacDriftReport {
-	drift: boolean;
-	observed: Record<string, string>;
-}
-export interface IacProvider {
-	readonly id: string;
-	preview(program: IacProgram): Promise<IacDiff>;
-	apply(program: IacProgram): Promise<Record<string, string>>;
-	destroy(program: IacProgram): Promise<void>;
-	refresh(program: IacProgram): Promise<IacDriftReport>;
-}
+export type { IacDiff, IacDriftReport } from "@hobo/core";
+export type IacProvider = IacExecutionProvider<IacProgram>;
 
 export interface FinancialPlan {
 	readonly targetId: string;
@@ -139,7 +128,7 @@ export type HeldFinancialDecision = Omit<
 
 export type FinancialExpectation =
 	| {
-			readonly kind?: "priced";
+			readonly kind: "priced";
 			readonly targetId: string;
 			readonly inventoryHash: string;
 			readonly modelHash: string;

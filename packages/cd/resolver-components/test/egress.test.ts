@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { EgressDenialCode } from "../src/_generated/resolver_components_pb.js";
 import {
 	checkEgress,
-	EgressDenialCode,
 	type EgressPolicy,
 	isPrivateAddress,
-	parseComponentManifest,
-} from "../src/index.js";
+} from "../src/egress.js";
+import { parseComponentManifest } from "../src/manifest.js";
 import { manifestJson } from "./fixtures.js";
 
 const publicDns = async (host: string): Promise<readonly string[]> =>

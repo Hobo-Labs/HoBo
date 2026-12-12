@@ -4,6 +4,7 @@ import { capVitestWorkers } from "../../../scripts/ci/vitest-max-workers.mts";
 
 export default defineConfig({
 	test: {
+		isolate: false,
 		setupFiles: [
 			fileURLToPath(
 				new URL(

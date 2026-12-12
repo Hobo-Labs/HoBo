@@ -1,6 +1,5 @@
 package fuzz
 
-
 #InvariantVerdict: {
 	schema:    "hobo.fuzz.invariant-verdict/v1"
 	invariant: string
@@ -10,8 +9,8 @@ package fuzz
 }
 
 #FuzzTrace: {
-	schema:   "hobo.fuzz.trace/v1"
-	seed:     string
+	schema: "hobo.fuzz.trace/v1"
+	seed:   string
 	commands: [...string]
 	verdicts: [...#InvariantVerdict]
 }

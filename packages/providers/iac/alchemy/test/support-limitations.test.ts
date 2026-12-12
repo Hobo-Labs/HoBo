@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import { describeAlchemyPrimitiveSupport } from "../src/bindle.js";
+import { describeAlchemyPrimitiveSupport } from "../src/bindle-contract.js";
 
 function fixture() {
 	const mapper = {

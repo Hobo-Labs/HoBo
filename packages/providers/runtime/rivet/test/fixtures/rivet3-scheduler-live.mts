@@ -10,6 +10,7 @@ import { setupTest } from "rivetkit/test";
 import { createRivetSchedulerActor } from "../../src/scheduler-actor.js";
 import { createRivetSchedulerClient } from "../../src/scheduler-client.js";
 
+const calendarHour = (new Date().getUTCHours() + 12) % 24;
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));
 const { getEnginePath } = rivetRequire("@rivetkit/engine-cli");
@@ -26,10 +27,67 @@ const reservePort = () =>
 const MAX_ATTEMPTS = 3;
 const token = "local-test-token";
 let fireCount = 0;
+function nextCalendarFire(
+	now: number,
+	day: number,
+	weekday: boolean,
+	month?: number,
+	hour = 3,
+): number {
+	const date = new Date(now);
+	const midnight = Date.UTC(
+		date.getUTCFullYear(),
+		date.getUTCMonth(),
+		date.getUTCDate(),
+		hour,
+	);
+	for (let offset = 0; offset < 2928; offset++) {
+		const candidate = midnight + offset * 86_400_000;
+		const next = new Date(candidate);
+		if (
+			candidate > now &&
+			(month === undefined || next.getUTCMonth() + 1 === month) &&
+			(weekday ? next.getUTCDay() : next.getUTCDate()) === day
+		)
+			return candidate;
+	}
+	throw new Error("calendar fire not found within bound");
+}
+function nextCalendarStep(now: number, step: number, weekday: boolean): number {
+	const date = new Date(now);
+	const todayAtHour = Date.UTC(
+		date.getUTCFullYear(),
+		date.getUTCMonth(),
+		date.getUTCDate(),
+		calendarHour,
+	);
+	for (let offset = 0; offset < 40; offset++) {
+		const candidate = todayAtHour + offset * 86_400_000;
+		const next = new Date(candidate);
+		const value = weekday ? next.getUTCDay() : next.getUTCDate() - 1;
+		if (candidate > now && value % step === 0) return candidate;
+	}
+	throw new Error("stepped calendar fire not found within bound");
+}
+function nextWeekdayRange(now: number, start: number, end: number): number {
+	const date = new Date(now);
+	const todayAtHour = Date.UTC(
+		date.getUTCFullYear(),
+		date.getUTCMonth(),
+		date.getUTCDate(),
+		calendarHour,
+	);
+	for (let offset = 0; offset < 8; offset++) {
+		const candidate = todayAtHour + offset * 86_400_000;
+		const weekday = new Date(candidate).getUTCDay();
+		if (candidate > now && weekday >= start && weekday <= end) return candidate;
+	}
+	throw new Error("weekday range fire not found within bound");
+}
 const scheduler = createRivetSchedulerActor({
 	actorName: "scheduler",
 	semanticDigest: `sha256:${"a".repeat(64)}`,
-	maxSchedules: 4,
+	maxSchedules: 110,
 	maxInFlight: 8,
 	authorize: () => true,
 	verifyFire: () => true,
@@ -176,6 +234,142 @@ for (let attempt = 1; ; attempt++) {
 		if (crossKind.tag !== "denied" || crossKind.val !== "conflict")
 			throw new Error(
 				`cross-kind conflict missing: ${JSON.stringify(crossKind)}`,
+			);
+		for (const [name, expression, calendar] of [
+			["stepped", "*/15 */2 * */2 *", undefined],
+			["bounds", "59 23 * 12 *", undefined],
+			[
+				"month-first",
+				"0 3 1 * *",
+				{ day: 1, weekday: false, month: undefined },
+			],
+			[
+				"month-last",
+				"0 3 31 * *",
+				{ day: 31, weekday: false, month: undefined },
+			],
+			["week-first", "0 3 * * 0", { day: 0, weekday: true, month: undefined }],
+			["week-last", "0 3 * * 6", { day: 6, weekday: true, month: undefined }],
+			["leap-day", "0 3 29 2 *", { day: 29, weekday: false, month: 2 }],
+		] as const) {
+			const before = Date.now();
+			const result = await schedulerPort.cron(parseScheduleId(name), {
+				expression,
+			});
+			const after = Date.now();
+			if (result.tag !== "ok")
+				throw new Error(
+					`native cron ${name} failed: ${JSON.stringify(result)}`,
+				);
+			if (calendar) {
+				const actual = Date.parse(result.val.nextFireAt);
+				if (
+					actual !==
+						nextCalendarFire(
+							before,
+							calendar.day,
+							calendar.weekday,
+							calendar.month,
+						) &&
+					actual !==
+						nextCalendarFire(
+							after,
+							calendar.day,
+							calendar.weekday,
+							calendar.month,
+						)
+				)
+					throw new Error(`native cron ${name} scheduled the wrong UTC day`);
+			}
+		}
+		for (const [kind, limit] of [
+			["month", 31],
+			["week", 7],
+		] as const) {
+			for (let step = 1; step <= limit; step++) {
+				const weekday = kind === "week";
+				const name = `${kind}-step-${step}`;
+				const expression = weekday
+					? `0 ${calendarHour} * * */${step}`
+					: `0 ${calendarHour} */${step} * *`;
+				const before = Date.now();
+				const result = await schedulerPort.cron(parseScheduleId(name), {
+					expression,
+				});
+				const after = Date.now();
+				if (result.tag !== "ok")
+					throw new Error(
+						`native cron ${name} failed: ${JSON.stringify(result)}`,
+					);
+				const actual = Date.parse(result.val.nextFireAt);
+				if (
+					actual !== nextCalendarStep(before, step, weekday) &&
+					actual !== nextCalendarStep(after, step, weekday)
+				)
+					throw new Error(`native cron ${name} scheduled the wrong UTC day`);
+			}
+		}
+		for (const [day, name] of [
+			"SUN",
+			"MON",
+			"TUE",
+			"WED",
+			"THU",
+			"FRI",
+			"SAT",
+		].entries()) {
+			const before = Date.now();
+			const result = await schedulerPort.cron(
+				parseScheduleId(`named-${name}`),
+				{
+					expression: `0 ${calendarHour} * * ${name}`,
+				},
+			);
+			const after = Date.now();
+			if (result.tag !== "ok")
+				throw new Error(
+					`native cron ${name} failed: ${JSON.stringify(result)}`,
+				);
+			const actual = Date.parse(result.val.nextFireAt);
+			if (
+				actual !==
+					nextCalendarFire(before, day, true, undefined, calendarHour) &&
+				actual !== nextCalendarFire(after, day, true, undefined, calendarHour)
+			)
+				throw new Error(`native cron ${name} scheduled the wrong UTC day`);
+		}
+		const weekdayNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+		for (let start = 0; start <= 6; start++) {
+			for (let end = start; end <= 6; end++) {
+				for (const [kind, range] of [
+					["numeric", `${start}-${end}`],
+					["named", `${weekdayNames[start]}-${weekdayNames[end]}`],
+				] as const) {
+					const before = Date.now();
+					const result = await schedulerPort.cron(
+						parseScheduleId(`range-${kind}-${start}-${end}`),
+						{ expression: `0 ${calendarHour} * * ${range}` },
+					);
+					const after = Date.now();
+					if (result.tag !== "ok")
+						throw new Error(
+							`native cron ${range} failed: ${JSON.stringify(result)}`,
+						);
+					const actual = Date.parse(result.val.nextFireAt);
+					if (
+						actual !== nextWeekdayRange(before, start, end) &&
+						actual !== nextWeekdayRange(after, start, end)
+					)
+						throw new Error(`native cron ${range} scheduled the wrong UTC day`);
+				}
+			}
+		}
+		const unsupported = await schedulerPort.cron(parseScheduleId("weekday"), {
+			expression: "0 3 * * MONDAY",
+		});
+		if (unsupported.tag !== "denied" || unsupported.val !== "unsupported")
+			throw new Error(
+				`unsupported cron was not denied: ${JSON.stringify(unsupported)}`,
 			);
 		const deadline = Date.now() + 20_000;
 		while (fireCount === 0 && Date.now() < deadline)

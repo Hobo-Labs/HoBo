@@ -161,11 +161,14 @@ describe("isolated runner cancellation", () => {
 		{ actualJobId: 1, responseRunner: null },
 		{ actualJobId: 1, jobReadFails: true },
 		{ actualJobId: 0 },
-	])("does not force stop without an exact completed runner assignment: %j", async (options) => {
-		const h = fixture(options);
-		await h.runtime.tick();
-		expect(h.reconcile).toHaveBeenCalledWith(h.lease.id, false);
-	});
+	])(
+		"does not force stop without an exact completed runner assignment: %j",
+		async (options) => {
+			const h = fixture(options);
+			await h.runtime.tick();
+			expect(h.reconcile).toHaveBeenCalledWith(h.lease.id, false);
+		},
+	);
 	it("a draining tick reconciles running leases but takes no delivery and admits no job", async () => {
 		const h = fixture({ webhook: true, actualJobId: 1 });
 		const claimWebhook = vi.spyOn(h.store, "claimWebhook");

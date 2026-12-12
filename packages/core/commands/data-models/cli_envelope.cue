@@ -17,14 +17,14 @@ import "list"
 }
 
 #CliEnvelope: {
-	ok:          bool
-	verb:        #CanonicalVerb
-	status:      string
-	code:        string & =~"^HOBO_[A-Z0-9_]+$"
-	message:     string
+	ok:      bool
+	verb:    #CanonicalVerb
+	status:  string
+	code:    string & =~"^HOBO_[A-Z0-9_]+$"
+	message: string
 	remediation: [...string]
-	context:     #CliContext
-	data?:       {...}
+	context: #CliContext
+	data?: {...}
 
 	if ok == false {
 		message:     string & !=""

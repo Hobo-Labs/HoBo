@@ -1,5 +1,6 @@
 // biome-ignore-all lint/suspicious/noThenProperty: Hostile thenable getters are deliberate boundary test inputs.
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { expect, it, vi } from "vitest";
 import {
@@ -118,8 +119,8 @@ it("keeps object and Response values boxed under promise species and then poison
 	const script = fileURLToPath(
 		new URL("./rivet-kv-promise-poison.mjs", import.meta.url),
 	);
-	const loader = fileURLToPath(
-		new URL("./rivet-kv-native-loader.mjs", import.meta.url),
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
 	);
 	const result = spawnSync(
 		process.execPath,
@@ -145,8 +146,8 @@ it("preserves actual SQLite actor set and get results when Object.prototype.then
 	const script = fileURLToPath(
 		new URL("./rivet-kv-actor-poison.mjs", import.meta.url),
 	);
-	const loader = fileURLToPath(
-		new URL("./rivet-kv-native-loader.mjs", import.meta.url),
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
 	);
 	const result = spawnSync(
 		process.execPath,
@@ -172,8 +173,8 @@ it("retains all client slots when cancellation is unknown and the global Promise
 	const script = fileURLToPath(
 		new URL("./rivet-kv-retirement-poison.mjs", import.meta.url),
 	);
-	const loader = fileURLToPath(
-		new URL("./rivet-kv-native-loader.mjs", import.meta.url),
+	const loader = createRequire(import.meta.url).resolve(
+		"@hobo/testing-contract-harness/ts-source-loader",
 	);
 	const result = spawnSync(
 		process.execPath,

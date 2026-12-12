@@ -13,11 +13,11 @@ import {
 	Providers,
 } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -529,6 +529,7 @@ try {
 		);
 	const { targetId, inventoryHash, modelHash, quoteHash } = selected;
 	const outcome = await provider.applyWithAdmission(program, "request-1", {
+		kind: "priced",
 		targetId,
 		inventoryHash,
 		modelHash,
@@ -633,6 +634,8 @@ try {
 		first.queueTag !== "committed" ||
 		first.jobTag !== "accepted" ||
 		first.scheduleTag !== "ok" ||
+		first.cronTag !== "ok" ||
+		first.steppedTag !== "ok" ||
 		first.messageId !== "order-1" ||
 		JSON.stringify(second) !== JSON.stringify(first)
 	)

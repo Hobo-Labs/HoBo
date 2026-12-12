@@ -142,9 +142,12 @@ describe("redactProviderText", () => {
 			"a BEGIN line glued after a control character",
 			"-----BEGIN PRIVATE KEY-----*\u001b-----BEGIN SECRETBODY1 Bearer -----END PRIVATE KEY-----",
 		],
-	])("runs a key whose END line another shape took past %s, to the next BEGIN line", (_case, text) => {
-		expect(redactProviderText(text, 10_000)).toBe("[redacted]");
-	});
+	])(
+		"runs a key whose END line another shape took past %s, to the next BEGIN line",
+		(_case, text) => {
+			expect(redactProviderText(text, 10_000)).toBe("[redacted]");
+		},
+	);
 
 	it("redacts a key a JWT made a BEGIN line of, from its first `-----BEGIN`", () => {
 		// Taken first, the JWT took the second line's `-----BEGIN`, and the
@@ -160,15 +163,18 @@ describe("redactProviderText", () => {
 		["ſ", "ſghp_SECRB2GHPabcdefghijklmnop"],
 		["\u212a", "\u212ask_live_SECRB2SKabcdefghijkl"],
 		["ſ", "ſBearer SECRB2BEARER"],
-	])("finds a credential after %s, which `i` with `u` folds to an ASCII letter", (letter, text) => {
-		const out = redactProviderText(`x ${text} y`, 10_000);
-		expect(out).not.toMatch(/SECR|ghp_|sk_live|Bearer/u);
-		expect([
-			`x ${letter}[redacted] y`,
-			`x ${letter}[redacted]`,
-			"x [redacted] y",
-		]).toContain(out);
-	});
+	])(
+		"finds a credential after %s, which `i` with `u` folds to an ASCII letter",
+		(letter, text) => {
+			const out = redactProviderText(`x ${text} y`, 10_000);
+			expect(out).not.toMatch(/SECR|ghp_|sk_live|Bearer/u);
+			expect([
+				`x ${letter}[redacted] y`,
+				`x ${letter}[redacted]`,
+				"x [redacted] y",
+			]).toContain(out);
+		},
+	);
 
 	it("reads a credential on through ſ and K, as the `iu` copies did", () => {
 		for (const key of [
@@ -295,15 +301,18 @@ describe("redactProviderText", () => {
 	it.each([
 		[180, 180],
 		[256, 256],
-	])("shows the redacted start of a long body with no whitespace, at maxLength %i", (maxLength, shown) => {
-		const body = `{"error":{"message":"rejected:sk_live_abcdefghijklmnop"},"pad":"${"x".repeat(20_000)}"}`;
+	])(
+		"shows the redacted start of a long body with no whitespace, at maxLength %i",
+		(maxLength, shown) => {
+			const body = `{"error":{"message":"rejected:sk_live_abcdefghijklmnop"},"pad":"${"x".repeat(20_000)}"}`;
 
-		const redacted = redactProviderText(body, maxLength);
+			const redacted = redactProviderText(body, maxLength);
 
-		const start = '{"error":{"message":"rejected:[redacted]"},"pad":"';
-		expect(redacted).toBe(`${(start + "x".repeat(shown)).slice(0, shown)}…`);
-		expect(redacted).not.toContain("sk_live");
-	});
+			const start = '{"error":{"message":"rejected:[redacted]"},"pad":"';
+			expect(redacted).toBe(`${(start + "x".repeat(shown)).slice(0, shown)}…`);
+			expect(redacted).not.toContain("sk_live");
+		},
+	);
 
 	it("marks a text cut when it is longer than maxLength or than the window", () => {
 		expect(redactProviderText("x".repeat(300))).toBe(`${"x".repeat(256)}…`);

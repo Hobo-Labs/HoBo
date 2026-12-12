@@ -43,16 +43,20 @@ export function parseSourceDateEpochMs(sourceDateEpoch: string): number {
 	return Number.isSafeInteger(ms) && ms >= 0 ? ms : Number.NaN;
 }
 
-export function assertSourceDateEpoch(sourceDateEpoch: string): void {
+declare const sourceDateEpochBrand: unique symbol;
+export type SourceDateEpoch = string & {
+	readonly [sourceDateEpochBrand]: true;
+};
+
+export function parseSourceDateEpoch(sourceDateEpoch: string): SourceDateEpoch {
 	if (Number.isNaN(parseSourceDateEpochMs(sourceDateEpoch))) {
 		throw new Error("componentize.invalid_source_date_epoch");
 	}
+	return sourceDateEpoch as SourceDateEpoch;
 }
 
-export function sourceDateEpochToUnixSeconds(sourceDateEpoch: string): string {
-	const ms = parseSourceDateEpochMs(sourceDateEpoch);
-	if (Number.isNaN(ms)) {
-		throw new Error("componentize.invalid_source_date_epoch");
-	}
-	return Math.floor(ms / 1000).toString();
+export function sourceDateEpochToUnixSeconds(
+	sourceDateEpoch: SourceDateEpoch,
+): string {
+	return Math.floor(parseSourceDateEpochMs(sourceDateEpoch) / 1000).toString();
 }

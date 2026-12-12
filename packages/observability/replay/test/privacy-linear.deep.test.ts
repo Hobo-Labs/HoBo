@@ -66,17 +66,21 @@ describe("redactDebugPayload against the masking it replaced", () => {
 		(redact: typeof redactDebugPayload) =>
 		(text: string): string =>
 			JSON.stringify(redact({ message: text }));
-	it.each(DEEP_SEEDS)("masks every string the old masking masked (seed %i)", {
-		timeout: 600_000,
-	}, (seed) => {
-		expect(
-			assertRevealsNoMore(
-				shown(baseRedactDebugPayload),
-				shown(redactDebugPayload),
-				{ count: 50_000, seed, kept: KEPT_LOCATOR },
-			),
-		).toBeGreaterThan(1000);
-	});
+	it.each(DEEP_SEEDS)(
+		"masks every string the old masking masked (seed %i)",
+		{
+			timeout: 600_000,
+		},
+		(seed) => {
+			expect(
+				assertRevealsNoMore(
+					shown(baseRedactDebugPayload),
+					shown(redactDebugPayload),
+					{ count: 50_000, seed, kept: KEPT_LOCATOR },
+				),
+			).toBeGreaterThan(1000);
+		},
+	);
 });
 
 // Each of the debug-payload patterns, on runs of every class and between its own

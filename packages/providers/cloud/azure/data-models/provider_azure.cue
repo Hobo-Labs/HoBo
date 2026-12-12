@@ -1,6 +1,5 @@
 package hobo
 
-
 #EquivalenceMapping: {
 	class:           string & !=""
 	port:            string & !=""

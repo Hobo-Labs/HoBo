@@ -1,30 +1,30 @@
 package conformance
 
 #CertifiedHostPin: {
-	kind: string & !=""
+	kind:    string & !=""
 	version: string & !=""
 }
 
 #ComponentHostManifestSection: {
-	suite: string & !=""
+	suite:         string & !=""
 	suite_version: string & !=""
 	certified_hosts: [#CertifiedHostPin, ...]
 }
 
 #ComponentHostManifest: {
-	schema: string & !=""
+	schema:         string & !=""
 	component_host: #ComponentHostManifestSection
 }
 
 #HostReport: {
-	kind: string & !=""
-	version: string & !=""
+	kind:          string & !=""
+	version:       string & !=""
 	boundary_mode: string & !=""
-	status: "pass" | "fail"
+	status:        "pass" | "fail"
 }
 
 #CrossHostAssertion: {
-	name: string & !=""
+	name:   string & !=""
 	status: "pass" | "fail"
 }
 

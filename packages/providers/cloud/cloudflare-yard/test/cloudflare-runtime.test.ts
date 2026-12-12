@@ -164,19 +164,22 @@ describe("Cloudflare worker binding", () => {
 		["bucket", "blob metadata, events and presigned URLs"],
 		["kv", "WASI store semantics and consistency"],
 		["queue", "idempotency and receipt semantics"],
-	])("rejects an incomplete %s runtime before generating a worker", (kind, reason) => {
-		const app = {
-			name: "shop",
-			resources: {
-				web: declaration("web", "web", [], [kind]),
-				dependency: declaration(kind, "dependency", []),
-			},
-			edges: [{ from: "web", to: "dependency" }],
-			requirements: {},
-			entrypoint: () => () => () => new Response("ok"),
-		};
-		expect(() => bindleCloudflareWorker(app, "web")).toThrow(reason);
-	});
+	])(
+		"rejects an incomplete %s runtime before generating a worker",
+		(kind, reason) => {
+			const app = {
+				name: "shop",
+				resources: {
+					web: declaration("web", "web", [], [kind]),
+					dependency: declaration(kind, "dependency", []),
+				},
+				edges: [{ from: "web", to: "dependency" }],
+				requirements: {},
+				entrypoint: () => () => () => new Response("ok"),
+			};
+			expect(() => bindleCloudflareWorker(app, "web")).toThrow(reason);
+		},
+	);
 
 	it("rejects enabled replay before generating a worker", () => {
 		const app = {

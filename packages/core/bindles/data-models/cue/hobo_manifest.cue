@@ -30,19 +30,19 @@ import (
 }
 
 #Resource: {
-	type: ResourceType
-	port?: string & !=""
-	paradigm?:          string
-	allow?:             [...string]
-	connectionString?:  string
-	image?:             string
-	runtime?:           #RuntimeKind
-	exports?:           [...string]
-	links?:             [...#Link]
-	endpoints?:         {...}
-	env?:               [string]: string
-	annotations?:       {...}
-	bind?:              [...#ResourceId]
+	type:      ResourceType
+	port?:     string & !=""
+	paradigm?: string
+	allow?: [...string]
+	connectionString?: string
+	image?:            string
+	runtime?:          #RuntimeKind
+	exports?: [...string]
+	links?: [...#Link]
+	endpoints?: {...}
+	env?: [string]: string
+	annotations?: {...}
+	bind?: [...#ResourceId]
 	policy?: {
 		budget?:       _|_
 		budgetPolicy?: _|_
@@ -55,13 +55,12 @@ import (
 }
 
 #TriggerEdge: {
-	id:               string & !=""
-	kind:             #TriggerKind
-	resourceId:       string & #ResourceId
-	exportInterface:  #TriggerExportInterface
-	event?:           string
+	id:              string & !=""
+	kind:            #TriggerKind
+	resourceId:      string & #ResourceId
+	exportInterface: #TriggerExportInterface
+	event?:          string
 }
-
 
 #ScopedBudgetPolicy: {
 	schemaVersion: "hobo.budget-policy/v1"
@@ -70,13 +69,13 @@ import (
 	periodId:      string & !=""
 	revision:      string & !=""
 	workloads: [string & !="", ...string & !=""]
-	currency:    "USD"
-	limitMicros: int & >=0 & <=9007199254740991
-	objective:   "min-cost" | "maximize-credits"
-	enforcement: "strict" | "conservative"
-	periodKind:  "manual" | "fixed-window"
+	currency:          "USD"
+	limitMicros:       int & >=0 & <=9007199254740991
+	objective:         "min-cost" | "maximize-credits"
+	enforcement:       "strict" | "conservative"
+	periodKind:        "manual" | "fixed-window"
 	periodStartsAtMs?: int & >=0
-	periodEndsAtMs?: int & >=0
+	periodEndsAtMs?:   int & >=0
 	if periodKind == "fixed-window" {
 		periodStartsAtMs: int & >=0 & <=9007199254740991
 		periodEndsAtMs:   int & >periodStartsAtMs & <=9007199254740991
@@ -89,14 +88,14 @@ import (
 }
 
 #Manifest: close({
-	schema:         "hobo.manifest/v1"
-	componentHost:  #ComponentHost
+	schema:        "hobo.manifest/v1"
+	componentHost: #ComponentHost
 	resources: {
 		[string & #ResourceId]: #Resource
 	} & struct.MinFields(1)
 	triggerEdges?: [...#TriggerEdge]
 	policy?: {
-		budget?: _|_
+		budget?:       _|_
 		budgetPolicy?: #ScopedBudgetPolicy
 		...
 	}

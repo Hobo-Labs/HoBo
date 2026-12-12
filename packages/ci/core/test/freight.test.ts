@@ -321,7 +321,10 @@ describe("the freight CLI the HoBo CI Fabric workflow calls", () => {
 
 describe("the HoBo CI Fabric workflow writes HoBo's own Freight", () => {
 	const workflow = readFileSync(
-		join(import.meta.dirname, "../../../../.github/workflows/hobo-ci.yml"),
+		join(
+			import.meta.dirname,
+			"../../../../scripts/test/fixtures/legacy-hobo-fabric.yml",
+		),
 		"utf8",
 	);
 	const jobBlock = (id: string) => {

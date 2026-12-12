@@ -155,7 +155,10 @@ have no source agreement IDs, and represent all destroy charges as added
 workloads; removal savings and agreement cancellation are unsupported. The
 host must independently verify that declaration and the complete liability
 bound. A placement estimate cannot stand in for a destroy quote. An absent
-model remains unavailable; any unpriced operation requires explicit host policy.
+model remains unavailable; a deployment model does not supply a destroy model.
+An unpriced destroy requires explicit host policy and records unbounded exposure;
+a declared but invalid destroy model is denied and cannot use that policy as a
+fallback.
 `model/IacDestroyPricing.tla` checks these finite assessment and admission
 choices, including explicit unpriced authorization. It assumes host authority
 results and does not prove the implementation or provider effects.
@@ -457,3 +460,5 @@ rating path.
 Pricing tags of the form `pricing-v<version>` publish `@hobo-labs/economics-pricing` at the exact semantic version in the tag. The workspace manifest is public SDK source with `publishConfig.access` set to `public`; the release workflow stages the mapped public manifest, packs and installs it with pnpm in a clean consumer, then publishes that same verified tarball using npm trusted publishing and provenance.
 
 Stable Pricing releases use npm’s default `latest` tag. Every prerelease uses the `next` dist-tag, including numeric prerelease identifiers, so prereleases cannot replace `latest`.
+
+The official AWS emulator routing test covers selecting a priced target while refusing an unpriced candidate. The Vercel Labs AWS emulator test rejects a selection without its financial mode before any mutation.

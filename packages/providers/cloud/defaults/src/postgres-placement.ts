@@ -7,6 +7,21 @@ import {
 } from "@hobo/core";
 
 import { POSTGRES_BACKEND_CATALOG } from "./postgres-backends.js";
+export interface PostgresMonthlyFeeEvidence {
+	readonly agreementId: string;
+	readonly productId: string;
+	readonly rateCardId: string;
+	readonly rateCardVersion: string;
+	readonly catalogHash: string;
+	readonly chargeId: string;
+	readonly source: string;
+	readonly evidenceHash: string;
+}
+
+export interface PostgresMonthlyFeeQuote {
+	readonly monthlyFeeMicros: number;
+	readonly monthlyFeeEvidence: PostgresMonthlyFeeEvidence;
+}
 
 export interface PostgresOffer {
 	readonly provider: DataStoreProvider;
@@ -21,6 +36,7 @@ export interface PostgresPlacementRequest {
 	readonly request?: DataStorePortRequest;
 	readonly catalog?: readonly DataStoreCatalogEntry[];
 	readonly standbys?: number;
+	quoteMonthlyFee?(offer: PostgresOffer): PostgresMonthlyFeeQuote | undefined;
 }
 
 export interface PlacedPostgresBackend {
@@ -30,6 +46,7 @@ export interface PlacedPostgresBackend {
 	readonly role: "writer" | "standby";
 	readonly health: PostgresOffer["health"];
 	readonly monthlyFeeMicros: number | undefined;
+	readonly monthlyFeeEvidence?: PostgresMonthlyFeeEvidence;
 }
 
 export interface SkippedPostgresBackend {
@@ -57,6 +74,7 @@ interface Candidate {
 	readonly offer: PostgresOffer;
 	readonly entry: DataStoreCatalogEntry;
 	readonly catalogIndex: number;
+	readonly quote: PostgresMonthlyFeeQuote | undefined;
 }
 
 function offerId(offer: PostgresOffer): string {
@@ -65,7 +83,9 @@ function offerId(offer: PostgresOffer): string {
 
 function byCost(a: Candidate, b: Candidate): number {
 	const fee = (c: Candidate) =>
-		c.offer.monthlyFeeMicros ?? Number.POSITIVE_INFINITY;
+		c.quote?.monthlyFeeMicros ??
+		c.offer.monthlyFeeMicros ??
+		Number.POSITIVE_INFINITY;
 	if (fee(a) !== fee(b)) return fee(a) < fee(b) ? -1 : 1;
 	const latency = (c: Candidate) =>
 		c.offer.probeLatencyMs ?? Number.POSITIVE_INFINITY;
@@ -134,6 +154,7 @@ function placed(
 		role,
 		health: candidate.offer.health,
 		monthlyFeeMicros: candidate.offer.monthlyFeeMicros,
+		...candidate.quote,
 	};
 }
 
@@ -195,7 +216,17 @@ export function placePostgresFleet(
 			});
 			continue;
 		}
-		candidates.push({ id, offer, entry, catalogIndex });
+		const quote =
+			offer.monthlyFeeMicros === undefined
+				? options.quoteMonthlyFee?.(offer)
+				: undefined;
+		if (
+			quote !== undefined &&
+			(!Number.isSafeInteger(quote.monthlyFeeMicros) ||
+				quote.monthlyFeeMicros < 0)
+		)
+			throw new RangeError(`invalid Postgres offer quote for ${id}`);
+		candidates.push({ id, offer, entry, catalogIndex, quote });
 	}
 
 	candidates.sort(byCost);

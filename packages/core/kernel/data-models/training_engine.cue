@@ -39,12 +39,12 @@ package data_models
 }
 
 #OpenInferenceSpan: {
-	id:            string & !=""
-	parent_id?:    string
-	kind:          #OpenInferenceSpanKind & !="OPEN_INFERENCE_SPAN_KIND_UNSPECIFIED"
-	name:          string & !=""
-	start_time:    string & !=""
-	end_time:      string & !=""
+	id:         string & !=""
+	parent_id?: string
+	kind:       #OpenInferenceSpanKind & !="OPEN_INFERENCE_SPAN_KIND_UNSPECIFIED"
+	name:       string & !=""
+	start_time: string & !=""
+	end_time:   string & !=""
 	attributes: {[string]: string}
 	inputs_json?:  string
 	outputs_json?: string

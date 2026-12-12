@@ -1,4 +1,3 @@
-
 package patterns
 
 #PatternKind:
@@ -106,15 +105,15 @@ package patterns
 }
 
 #PatternParameter: {
-	name:              string & !=""
-	kind:              #ParameterKind
-	required:          bool
-	defaultWire?:      string
+	name:         string & !=""
+	kind:         #ParameterKind
+	required:     bool
+	defaultWire?: string
 	choices?: [...string]
-	description?:      string
-	constraint?:       string
-	affectsPath:       bool
-	displayInReceipt:  bool
+	description?:     string
+	constraint?:      string
+	affectsPath:      bool
+	displayInReceipt: bool
 }
 
 #PatternProvenance: {
@@ -125,19 +124,19 @@ package patterns
 }
 
 #PatternRendering: {
-	patternId:           string & !=""
-	patternVersion:      int & >0
-	renderingId:         string & !=""
-	kind:                #RenderingKind
-	language:            string
-	targetContext:       string
-	sourcePath:          string & !=""
-	writePolicy:         #WritePolicy
+	patternId:      string & !=""
+	patternVersion: int & >0
+	renderingId:    string & !=""
+	kind:           #RenderingKind
+	language:       string
+	targetContext:  string
+	sourcePath:     string & !=""
+	writePolicy:    #WritePolicy
 	outputFiles?: [...string]
 	requiredParameters?: [...string]
-	contentDigest:       string
+	contentDigest: string
 	effectIds?: [...string]
-	isDefault:           bool
+	isDefault: bool
 }
 
 #StructuralEffect: {
@@ -153,13 +152,13 @@ package patterns
 }
 
 #PatternManifest: {
-	id:            string & !=""
-	version:       int & >0
-	kind:          #PatternKind
-	maturity:      #PatternMaturity
-	title:         string & !=""
-	intent:        string & !=""
-	description:   string
+	id:          string & !=""
+	version:     int & >0
+	kind:        #PatternKind
+	maturity:    #PatternMaturity
+	title:       string & !=""
+	intent:      string & !=""
+	description: string
 	aliases?: [...string]
 	apiSymbols?: [...string]
 	features?: [...#OntologyFeature]
@@ -176,21 +175,21 @@ package patterns
 	provenance: [...#PatternProvenance] & [_, ...]
 	limitations?: [...string]
 	validations?: [...#ValidationObligation]
-	contentDigest:  string
+	contentDigest: string
 }
 
 #PatternSearchRequest: {
-	query?:              string
-	exactId?:            string
+	query?:   string
+	exactId?: string
 	kindFilter?: [...#PatternKind]
 	maturityFilter?: [...#PatternMaturity]
-	languageFilter?:     string
-	contextFilter?:      string
-	renderingFilter?:    #RenderingKind
-	maxResults:          int & >0
-	allowDense:          bool
-	autoSelect:          bool
-	allowComposition:    bool
+	languageFilter?:  string
+	contextFilter?:   string
+	renderingFilter?: #RenderingKind
+	maxResults:       int & >0
+	allowDense:       bool
+	autoSelect:       bool
+	allowComposition: bool
 }
 
 #ChannelScore: {
@@ -204,8 +203,8 @@ package patterns
 	patternVersion: int & >0
 	fusedRank:      int & >=0
 	channels?: [...#ChannelScore]
-	explanation:    string
-	selectable:     bool
+	explanation: string
+	selectable:  bool
 }
 
 #PatternSearchReceipt: {
@@ -227,13 +226,13 @@ package patterns
 }
 
 #PatternRenderReceipt: {
-	patternId:        string & !=""
-	patternVersion:   int & >0
-	renderingId:      string & !=""
-	llmCalls:         0
-	llmInputTokens:   0
-	llmOutputTokens:  0
-	status:           #ReceiptStatus
+	patternId:       string & !=""
+	patternVersion:  int & >0
+	renderingId:     string & !=""
+	llmCalls:        0
+	llmInputTokens:  0
+	llmOutputTokens: 0
+	status:          #ReceiptStatus
 }
 
 #PatternCompositionReceipt: {

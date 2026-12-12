@@ -1,9 +1,15 @@
 /* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-chained-type-assertions, anti-slop/no-unknown-returns -- SAFETY: tests read controlled JSON envelopes and swap one fake method in place. */
 // WP12 read API over the CD ports: every route, query parsing, refusals with
 // remediation, feed fall-through, and the SSE stream resuming by Last-Event-ID.
+import { create } from "@bufbuild/protobuf";
 import { PersistenceUnavailableError } from "@hobo/core";
 import { describe, expect, it } from "vitest";
-import { CD_EVENTS } from "../../src/events.js";
+import {
+	ArtifactKind,
+	FreightManifestRecordSchema,
+	FreightRecordSchema,
+} from "../../src/_generated/cd_pb.js";
+import { CD_EVENTS, CD_STREAMS } from "../../src/events.js";
 import type { FeedRequest } from "../../src/ports.js";
 import { CD_API_METRICS, createCdControlApi } from "../../src/service/index.js";
 import { get, json, setupApi, text } from "./harness.js";
@@ -83,6 +89,110 @@ describe("CD read API — routes", () => {
 		expect(res.status).toBe(200);
 	});
 
+	it("projects cross-class custody without returning locators or actor details", async () => {
+		const { cd, state, store } = setupApi();
+		const base = state.freight[0];
+		if (base === undefined) throw new Error("missing Freight fixture");
+		const digests = ["1", "2", "3", "4", "5"].map(
+			(value) => `sha256:${value.repeat(64)}`,
+		);
+		const [bundle, wasm, image, pack, evidence] = digests;
+		const replacement = `sha256:${"6".repeat(64)}`;
+		base.manifest = create(FreightManifestRecordSchema, {
+			bindle: "shop",
+			artifacts: [
+				{
+					digest: bundle,
+					kind: ArtifactKind.FUNCTION_BUNDLE,
+					coordinate: "store://private/bundle",
+				},
+				{ digest: wasm, kind: ArtifactKind.WASM_COMPONENT },
+				{
+					digest: image,
+					kind: ArtifactKind.OCI_IMAGE,
+					coordinate: "https://registry.invalid/private/image",
+				},
+				{
+					digest: pack,
+					kind: ArtifactKind.PACKAGE,
+					mediaType: "application/vnd.hobo.pack-manifest.v1+json",
+				},
+			],
+			provenance: [
+				{
+					statementDigest: evidence,
+					subjectDigests: [bundle ?? ""],
+					signerIdentity: "private-signer",
+				},
+			],
+		});
+		const next = create(FreightRecordSchema, {
+			freightId: replacement,
+			manifest: {
+				bindle: "shop",
+				labels: { "hobo.cd/replaces-freight": FREIGHT_ID },
+			},
+		});
+		state.freight.push(next);
+		cd.freight.list = async (query) =>
+			query?.labels?.["hobo.cd/replaces-freight"] === FREIGHT_ID ? [next] : [];
+		const artifacts = {
+			...cd.artifacts,
+			has: async (digest: string) => digest === bundle,
+		};
+		const api = createCdControlApi({
+			cd: { ...cd, artifacts },
+			store,
+			tenant: "t1",
+			now: Date.now,
+		});
+		const path = `/v1/cd/freight/${FREIGHT_ID}/custody`;
+		store.push(CD_STREAMS.artifact(bundle ?? ""), CD_EVENTS.ArtifactStored, {
+			backend: "private-bucket",
+		});
+		const response = await api.handle(get(path), signal());
+		const initial = (await json(response)).value;
+		expect(initial.replacementFreightIds).toEqual([replacement]);
+		expect(initial.artifacts).toEqual([
+			{
+				digest: bundle,
+				kinds: ["FUNCTION_BUNDLE"],
+				disposition: "retained",
+				bytesAvailable: true,
+				journaled: true,
+				provenanceDigests: [evidence],
+			},
+			...[
+				[wasm, ["WASM_COMPONENT"]],
+				[image, ["OCI_IMAGE"]],
+				[pack, ["PACK", "PACKAGE"]],
+				[evidence, ["RELEASE_EVIDENCE"]],
+			].map(([digest, kinds]) => ({
+				digest,
+				kinds,
+				disposition: "unavailable",
+				bytesAvailable: false,
+				journaled: false,
+				provenanceDigests: [],
+			})),
+		]);
+		expect(await text(response)).not.toMatch(/private|service:ci/);
+		store.push(CD_STREAMS.freight(FREIGHT_ID), CD_EVENTS.FreightRetired, {});
+		expect(
+			(await json(await api.handle(get(path), signal()))).value.artifacts[0]
+				.disposition,
+		).toBe("expired");
+		store.push(CD_STREAMS.freight(FREIGHT_ID), CD_EVENTS.FreightYanked, {});
+		expect(
+			(await json(await api.handle(get(path), signal()))).value.artifacts[0]
+				.disposition,
+		).toBe("withdrawn");
+		const successor = await json(
+			await api.handle(get(`/v1/cd/freight/${replacement}/custody`), signal()),
+		);
+		expect(successor.value.replacesFreightId).toBe(FREIGHT_ID);
+	});
+
 	it("GET /v1/cd/promotions?camp=: filtered and bounded", async () => {
 		const { api } = setupApi();
 		const all = await json(
@@ -113,6 +223,10 @@ describe("CD read API — routes", () => {
 			campId: "stg-1",
 			current: { setId: "set-1" },
 			observation: { status: "RECONCILE_STATUS_CONVERGED", fenceToken: "7" },
+			drift: {
+				resources: [{ resource: "api", fields: ["image"] }],
+				proposedDiff: [{ resource: "api", fields: ["image"] }],
+			},
 		});
 		const missing = await api.handle(
 			get("/v1/cd/camps/ghost/status"),
@@ -391,40 +505,38 @@ describe("CD read API — routes", () => {
 		});
 	});
 
-	it.each([
-		"all",
-		"started",
-		"store",
-		"step:sources",
-	])("refuses a healthy report with missing %s gating evidence", async (missing) => {
-		const { cd, store } = setupApi();
-		const required = [
-			{ name: "started", ok: true, detail: "fixture" },
-			{ name: "store", ok: true, detail: "fixture" },
-			{ name: "step:sources", ok: true, detail: "fixture" },
-		];
-		const api = createCdControlApi({
-			store,
-			cd,
-			tenant: "t1",
-			now: () => 1,
-			service: {
-				health: () => ({
-					ok: true,
-					checks:
-						missing === "all"
-							? []
-							: required.filter((check) => check.name !== missing),
-				}),
-			},
-		});
-		const res = await api.handle(get("/v1/cd/ready"), signal());
-		expect(res.status).toBe(503);
-		expect((await json(res)).reasons?.[0]).toMatchObject({
-			code: "not-ready",
-			subject: "service",
-		});
-	});
+	it.each(["all", "started", "store", "step:sources"])(
+		"refuses a healthy report with missing %s gating evidence",
+		async (missing) => {
+			const { cd, store } = setupApi();
+			const required = [
+				{ name: "started", ok: true, detail: "fixture" },
+				{ name: "store", ok: true, detail: "fixture" },
+				{ name: "step:sources", ok: true, detail: "fixture" },
+			];
+			const api = createCdControlApi({
+				store,
+				cd,
+				tenant: "t1",
+				now: () => 1,
+				service: {
+					health: () => ({
+						ok: true,
+						checks:
+							missing === "all"
+								? []
+								: required.filter((check) => check.name !== missing),
+					}),
+				},
+			});
+			const res = await api.handle(get("/v1/cd/ready"), signal());
+			expect(res.status).toBe(503);
+			expect((await json(res)).reasons?.[0]).toMatchObject({
+				code: "not-ready",
+				subject: "service",
+			});
+		},
+	);
 
 	it.each([
 		{ name: "started", ok: false, subject: "started" },
@@ -435,35 +547,34 @@ describe("CD read API — routes", () => {
 		{ name: "conductor", ok: false, subject: "conductor" },
 		{ name: "store", ok: "yes", subject: "store" },
 		{ name: "step:inventory", ok: "yes", subject: "step:inventory" },
-	])("refuses a healthy report with an unhealthy gating or invalid $name check", async ({
-		name,
-		ok,
-		subject,
-	}) => {
-		const { cd, store } = setupApi();
-		const api = createCdControlApi({
-			store,
-			cd,
-			tenant: "t1",
-			now: () => 1,
-			service: {
-				health: () =>
-					JSON.parse(
-						JSON.stringify({
-							ok: true,
-							checks: [{ name, ok, detail: "fixture" }],
-						}),
-					),
-			},
-		});
-		const res = await api.handle(get("/v1/cd/ready"), signal());
-		expect(res.status).toBe(503);
-		expect((await json(res)).reasons?.[0]).toMatchObject({
-			code: "not-ready",
-			message: "unavailable",
-			subject,
-		});
-	});
+	])(
+		"refuses a healthy report with an unhealthy gating or invalid $name check",
+		async ({ name, ok, subject }) => {
+			const { cd, store } = setupApi();
+			const api = createCdControlApi({
+				store,
+				cd,
+				tenant: "t1",
+				now: () => 1,
+				service: {
+					health: () =>
+						JSON.parse(
+							JSON.stringify({
+								ok: true,
+								checks: [{ name, ok, detail: "fixture" }],
+							}),
+						),
+				},
+			});
+			const res = await api.handle(get("/v1/cd/ready"), signal());
+			expect(res.status).toBe(503);
+			expect((await json(res)).reasons?.[0]).toMatchObject({
+				code: "not-ready",
+				message: "unavailable",
+				subject,
+			});
+		},
+	);
 
 	it("keeps a non-gating step failure visible without blocking readiness", async () => {
 		const { cd, store } = setupApi();
@@ -512,6 +623,7 @@ describe("CD read API — routes", () => {
 				"/v1/cd/failovers",
 				"/v1/cd/fanouts/{id}",
 				"/v1/cd/freight/{id}",
+				"/v1/cd/freight/{id}/custody",
 				"/v1/cd/openapi.json",
 				"/v1/cd/pipelines/{name}",
 				"/v1/cd/placements/{name}/decisions/{id}",
@@ -591,24 +703,27 @@ describe("CD read API — routes", () => {
 			message: "The CD journal is unavailable.",
 			remediation: "storage health",
 		},
-	])("does not expose a provider exception in a $code response", async (fixture) => {
-		const { api, cd } = setupApi();
-		cd.pipelines.get = async () => {
-			throw fixture.error;
-		};
-		const res = await api.handle(get("/v1/cd/pipelines/shop"), signal());
-		expect(res.status).toBe(fixture.status);
-		const body = await json(res);
-		expect(body.reasons?.[0]).toMatchObject({
-			code: fixture.code,
-			message: fixture.message,
-			subject: "pipelines",
-		});
-		expect(body.reasons?.[0].remediation).toContain(fixture.remediation);
-		expect(JSON.stringify(body)).not.toContain(
-			"synthetic-private-provider.invalid",
-		);
-	});
+	])(
+		"does not expose a provider exception in a $code response",
+		async (fixture) => {
+			const { api, cd } = setupApi();
+			cd.pipelines.get = async () => {
+				throw fixture.error;
+			};
+			const res = await api.handle(get("/v1/cd/pipelines/shop"), signal());
+			expect(res.status).toBe(fixture.status);
+			const body = await json(res);
+			expect(body.reasons?.[0]).toMatchObject({
+				code: fixture.code,
+				message: fixture.message,
+				subject: "pipelines",
+			});
+			expect(body.reasons?.[0].remediation).toContain(fixture.remediation);
+			expect(JSON.stringify(body)).not.toContain(
+				"synthetic-private-provider.invalid",
+			);
+		},
+	);
 
 	it("emits request metrics through TelemetrySink", async () => {
 		const { api, sink } = setupApi();

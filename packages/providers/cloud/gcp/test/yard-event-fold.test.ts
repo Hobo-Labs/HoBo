@@ -32,38 +32,38 @@ const signal = (kind: string, payload: JsonObject = {}) => ({
 });
 
 describe("gcp generation progress", () => {
-	it.each([
-		"network.created",
-		"compute.networks.create",
-	])("maps %s to a started GenerationProgressed", (kind) => {
-		const [event, ...rest] = normalizeGcpYardSignal(
-			signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
-		);
-		expect(rest).toEqual([]);
-		expect(event?.type).toBe("yard.GenerationProgressed");
-		expect(event?.data).toMatchObject({
-			attemptId: "a1",
-			idempotencyKey: "k1",
-			providerId: "gcp",
-			status: "started",
-		});
-		expect(event?.occurredAt).toBe(AT);
-	});
+	it.each(["network.created", "compute.networks.create"])(
+		"maps %s to a started GenerationProgressed",
+		(kind) => {
+			const [event, ...rest] = normalizeGcpYardSignal(
+				signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
+			);
+			expect(rest).toEqual([]);
+			expect(event?.type).toBe("yard.GenerationProgressed");
+			expect(event?.data).toMatchObject({
+				attemptId: "a1",
+				idempotencyKey: "k1",
+				providerId: "gcp",
+				status: "started",
+			});
+			expect(event?.occurredAt).toBe(AT);
+		},
+	);
 
-	it.each([
-		"cloudRun.service.created",
-		"run.services.create",
-	])("maps %s to GenerationProvisioned", (kind) => {
-		const [event, ...rest] = normalizeGcpYardSignal(
-			signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
-		);
-		expect(rest).toEqual([]);
-		expect(event?.type).toBe("yard.GenerationProvisioned");
-		expect(event?.data).toMatchObject({
-			attemptId: "a1",
-			providerId: "gcp",
-		});
-	});
+	it.each(["cloudRun.service.created", "run.services.create"])(
+		"maps %s to GenerationProvisioned",
+		(kind) => {
+			const [event, ...rest] = normalizeGcpYardSignal(
+				signal(kind, { attemptId: "a1", idempotencyKey: "k1" }),
+			);
+			expect(rest).toEqual([]);
+			expect(event?.type).toBe("yard.GenerationProvisioned");
+			expect(event?.data).toMatchObject({
+				attemptId: "a1",
+				providerId: "gcp",
+			});
+		},
+	);
 
 	it("defaults missing identifiers to empty strings rather than undefined", () => {
 		const [event] = normalizeGcpYardSignal(signal("network.created"));

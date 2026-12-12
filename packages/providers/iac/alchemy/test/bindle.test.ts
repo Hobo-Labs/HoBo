@@ -1039,56 +1039,54 @@ describe("explicit Alchemy primitive mapping", () => {
 		);
 	});
 
-	it.each([
-		"entrypoint",
-		"resource-type",
-		"duplicate",
-		"dependencies",
-	])("rejects an incomplete mapper result: %s", async (failure) => {
-		const resource = {
-			Type: failure === "resource-type" ? "Wrong.Type" : "Spec.Web",
-			FQN: "web",
-		};
-		const mapped = {
-			primary: resource,
-			resources: failure === "duplicate" ? [resource, resource] : [resource],
-			boundDependencies: failure === "dependencies" ? ["missing"] : [],
-			boundEntrypoint: failure === "entrypoint" ? undefined : entrypoint,
-		};
-		const one = {
-			...declaration,
-			resources: { web: { ...declaration.resources.web, dependsOn: [] } },
-			edges: [],
-		};
-		const registry = {
-			web: {
-				resourceTypes: ["Spec.Web"],
-				operations: [],
-				annotations: [],
-				bindsEntrypoint: true,
-				build: () => Effect.succeed(mapped),
-			},
-		};
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: intentionally malformed mapper results exercise the runtime contract.
-		const program = mapBindleToAlchemy(
-			one,
-			registry as never,
-			supportedRequirements,
-		);
-		await expect(
-			Effect.runPromise(
-				program.pipe(
-					Effect.provideService(StackContext, {
-						name: "Invalid",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+	it.each(["entrypoint", "resource-type", "duplicate", "dependencies"])(
+		"rejects an incomplete mapper result: %s",
+		async (failure) => {
+			const resource = {
+				Type: failure === "resource-type" ? "Wrong.Type" : "Spec.Web",
+				FQN: "web",
+			};
+			const mapped = {
+				primary: resource,
+				resources: failure === "duplicate" ? [resource, resource] : [resource],
+				boundDependencies: failure === "dependencies" ? ["missing"] : [],
+				boundEntrypoint: failure === "entrypoint" ? undefined : entrypoint,
+			};
+			const one = {
+				...declaration,
+				resources: { web: { ...declaration.resources.web, dependsOn: [] } },
+				edges: [],
+			};
+			const registry = {
+				web: {
+					resourceTypes: ["Spec.Web"],
+					operations: [],
+					annotations: [],
+					bindsEntrypoint: true,
+					build: () => Effect.succeed(mapped),
+				},
+			};
+			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: intentionally malformed mapper results exercise the runtime contract.
+			const program = mapBindleToAlchemy(
+				one,
+				registry as never,
+				supportedRequirements,
+			);
+			await expect(
+				Effect.runPromise(
+					program.pipe(
+						Effect.provideService(StackContext, {
+							name: "Invalid",
+							stage: "test",
+							resources: {},
+							bindings: {},
+							actions: {},
+						}),
+					),
 				),
-			),
-		).rejects.toThrow("MAPPING_INCOMPLETE");
-	});
+			).rejects.toThrow("MAPPING_INCOMPLETE");
+		},
+	);
 
 	it("rejects an unmapped kind, unsupported permission, handler, annotation, dangling edge, or cycle before construction", () => {
 		const observed: string[] = [];

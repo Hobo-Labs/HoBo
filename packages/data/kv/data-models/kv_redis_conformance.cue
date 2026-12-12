@@ -81,6 +81,7 @@ import "strings"
 	if outcome == "pass" {
 		steps: [...(#StepResult & {outcome: "pass"})]
 	}
+
 	// A skipped case records no steps: nothing ran, so nothing is claimed.
 	if outcome == "skipped" {
 		steps: []

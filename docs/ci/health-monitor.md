@@ -36,13 +36,14 @@ when there is none. Every run uploads its report, breach or not, so a breaching 
 on. A run that could not read its window (rate limit, request budget, API failure) uploads a report whose
 `windowEnd` is the previous one, so the next run reads that window again.
 
-**Requests.** At most 100 runs, newest first (`truncated` in the report when more fell in the window); each
-run's jobs (one page); the annotations of two check runs per run, the route job (**Route runners**) and, on
+**Requests.** Up to six pages of 100 runs, newest first, and three pages of 100 jobs per run. The monitor
+reads jobs for up to four runs concurrently. It still reads the annotations from **Route runners** and, on
 older main-gate runs, **Main workspace plan**, whose `reroute` step printed the same titles. RelayRunner
-results come from the existing jobs page. The artifact, relay freshness reads and issue calls bring the total
-to at most 315 requests before retries, against a hard budget of 350. A GitHub API GET can retry once after
-250 ms for HTTP 500, 502, 503 or 504, with at most five retries per run counted against the same budget.
-A rate-limit answer ends the run as failed (exit 2) without opening an issue.
+results come from the jobs responses. The window scan reserves 24 requests for relay freshness, issue calls
+and retries within a hard cap of 700. The report records `truncated` if page or request limits leave the
+window incomplete. A GitHub API GET can retry once after 250 ms for HTTP 500, 502, 503 or 504, with at
+most five retries per run counted against the same budget. A rate-limit answer ends the run as failed
+(exit 2) without opening an issue.
 
 **Relay freshness.** `GET /healthz` on the same origin names the commit the relay serves; the repository's
 default branch is compared with it (`GET /repos/{owner}/{repo}` and one `compare`), and the files changed since
@@ -60,8 +61,8 @@ an unreadable comparison, or a comparison past GitHub's 300-file list with no re
 | **H1** routing did not run | Failed or timed-out `relay-… / RelayRunner` jobs and legacy `hobo-ci-route-fallback` warnings without a structured refusal | any | The RelayRunner job log or, on older runs, the route script's log |
 | **H2** routing slip unusable | route notices with `slip: refused` for any reason but `no routing slip` or `slip expired`, over those plus `slip: used` | more than 5% of at least 20, or all of at least 5 | The `why` in the evidence: a malformed slip or an unknown label points at the box relay's writer; an HTTP status or `not read in time` at the Git API |
 | **H3** no routing slip | route notices with `slip: refused` and `why` `no routing slip` or `slip expired` | any | The box relay: down, not restarted onto code that writes slips, or not the mesh leader |
-| **H6** stall | jobs on `hobo` or `hobo-trunk` that waited, or have been queued, more than `CI_HEALTH_STALL_MINUTES` (default 30) for a runner; **Main full gate** is left out (it waits on its concurrency group) | any | The fleet and the slip that assigned the queued job |
-| **H8** paid minutes | per GitHub Actions runner job on `ubuntu-latest`, `ubuntu-24.04`, or `ubuntu-26.04` (`PAID_HOSTED_LABELS`), started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the gates and this monitor; split by the route (`pin`, `fleet`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | The jobs with the most paid minutes, linked in descending order |
+| **H6** stall | jobs on `hobo` or `hobo-trunk` that waited, or have been queued, more than `CI_HEALTH_STALL_MINUTES` (default 30) for a runner; **Main full gate** is left out (it waits on its concurrency group). GitHub-confirmed disconnects on `hobo-local-*` also count, even when the requested label names a hosted image. | any | The fleet and the route for a queued job, or the named local host for a disconnect |
+| **H8** paid minutes | per GitHub Actions runner job on `ubuntu-latest`, `ubuntu-24.04`, or `ubuntu-26.04` (`PAID_HOSTED_LABELS`), started to completed rounded up to the minute, leaving out the route job, the fleet probe's `local box enrolled` gate, the release PR gate and this monitor; split by the route (`pin`, `fleet`, `fallback`, `unrouted`) | more than `CI_HEALTH_PAID_MINUTES_PER_WINDOW` (default 150) | The jobs with the most paid minutes, linked in descending order |
 | **H11** relay stale | `/healthz` commit against the default branch, filtered to the relay's source directories | any relay source changed since the served commit | Deploy the relay from an owner store session |
 
 The split uses the legacy route job's notices. `unrouted` includes jobs whose runs have no usable legacy

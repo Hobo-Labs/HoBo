@@ -19,10 +19,21 @@ type BoundaryRun = {
 	readonly report: Report;
 };
 
+let boundaryRun: BoundaryRun | undefined;
+
 function run(): BoundaryRun {
+	boundaryRun ??= scan();
+	return boundaryRun;
+}
+
+function scan(): BoundaryRun {
 	const result = spawnSync(
 		process.execPath,
-		["--import", "tsx", join(root, "scripts/checks/package-boundaries.mts")],
+		[
+			"--import",
+			join(root, "scripts/lib/ts-loader.mts"),
+			join(root, "scripts/checks/package-boundaries.mts"),
+		],
 		{ cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 },
 	);
 	const line = result.stdout

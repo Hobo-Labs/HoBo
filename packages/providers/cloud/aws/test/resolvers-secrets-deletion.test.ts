@@ -378,31 +378,34 @@ describe("reconcile of a secret scheduled for deletion", () => {
 	it.each([
 		["takes-no-effect", "still reports it scheduled for deletion (DeletedDate"],
 		["secret-vanishes", "no longer finds the secret"],
-	] as const)("refuses, and sends nothing more, when RestoreSecret succeeds but %s", async (restore, observed) => {
-		const runner = harness(scheduledSecret("old description"), { restore });
+	] as const)(
+		"refuses, and sends nothing more, when RestoreSecret succeeds but %s",
+		async (restore, observed) => {
+			const runner = harness(scheduledSecret("old description"), { restore });
 
-		const refusal = await runner
-			.reconcile({
-				description: "payment provider key",
-				restoreScheduled: true,
-			})
-			.then(
-				() => undefined,
-				(error: Error) => error,
+			const refusal = await runner
+				.reconcile({
+					description: "payment provider key",
+					restoreScheduled: true,
+				})
+				.then(
+					() => undefined,
+					(error: Error) => error,
+				);
+
+			expect(refusal).toBeInstanceOf(ResolverError);
+			expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
+				"RESOLVER_PROVIDER_REJECTED",
 			);
-
-		expect(refusal).toBeInstanceOf(ResolverError);
-		expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
-			"RESOLVER_PROVIDER_REJECTED",
-		);
-		expect(refusal?.message).toContain("the restore did not take effect");
-		expect(refusal?.message).toContain(observed);
-		expect(runner.aws.targets()).toEqual([
-			"DescribeSecret",
-			"RestoreSecret",
-			"DescribeSecret",
-		]);
-	});
+			expect(refusal?.message).toContain("the restore did not take effect");
+			expect(refusal?.message).toContain(observed);
+			expect(runner.aws.targets()).toEqual([
+				"DescribeSecret",
+				"RestoreSecret",
+				"DescribeSecret",
+			]);
+		},
+	);
 
 	it("leaves a secret that is not scheduled alone, whatever restoreScheduled says", async () => {
 		const runner = harness(liveSecret("payment provider key"));
@@ -517,27 +520,30 @@ describe("a directive that is not a boolean", () => {
 		["restoreScheduled", "true"],
 		["forceDelete", 1],
 		["restoreScheduled", null],
-	] as const)("%s: %o is refused by read, reconcile and delete, before any call", async (name, value) => {
-		const runner = harness(scheduledSecret());
-		const desired: JsonObject = { [name]: value };
+	] as const)(
+		"%s: %o is refused by read, reconcile and delete, before any call",
+		async (name, value) => {
+			const runner = harness(scheduledSecret());
+			const desired: JsonObject = { [name]: value };
 
-		for (const call of [
-			runner.read(desired),
-			runner.reconcile(desired),
-			runner.remove(desired),
-		]) {
-			const refusal = await refusalOf(call);
-			expect(refusal).toBeInstanceOf(ResolverError);
-			expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
-				"RESOLVER_PRODUCT_UNSUPPORTED",
-			);
-			expect(refusal?.message).toBe(
-				`${AWS_SECRETS_MANAGER_PRODUCT_ID}: desired.${name} must be a boolean (true or false), received ${JSON.stringify(value)}`,
-			);
-		}
-		expect(runner.aws.targets()).toEqual([]);
-		expect(runner.secrets.get(NAME)?.deletedDate).toBeDefined();
-	});
+			for (const call of [
+				runner.read(desired),
+				runner.reconcile(desired),
+				runner.remove(desired),
+			]) {
+				const refusal = await refusalOf(call);
+				expect(refusal).toBeInstanceOf(ResolverError);
+				expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
+					"RESOLVER_PRODUCT_UNSUPPORTED",
+				);
+				expect(refusal?.message).toBe(
+					`${AWS_SECRETS_MANAGER_PRODUCT_ID}: desired.${name} must be a boolean (true or false), received ${JSON.stringify(value)}`,
+				);
+			}
+			expect(runner.aws.targets()).toEqual([]);
+			expect(runner.secrets.get(NAME)?.deletedDate).toBeDefined();
+		},
+	);
 
 	it("false is off: an unforced delete, and a refused reconcile", async () => {
 		const runner = harness(scheduledSecret());
@@ -661,33 +667,35 @@ const RFC3339_CASES: readonly (readonly [string, string, string])[] = [
 // is the field's absence (Smithy's null-as-absent): not scheduled. Anything
 // else leaves the secret's state unreadable, so it is refused.
 describe("DeletedDate as a provider answers it", () => {
-	it.each(
-		EPOCH_CASES,
-	)("reads epoch seconds %o (%s) as %s", async (seconds, instant) => {
-		const runner = harness(scheduledWith(seconds));
+	it.each(EPOCH_CASES)(
+		"reads epoch seconds %o (%s) as %s",
+		async (seconds, instant) => {
+			const runner = harness(scheduledWith(seconds));
 
-		const observed = await runner.read();
+			const observed = await runner.read();
 
-		expect(observed?.action).toBe("delete");
-		expect(observed?.outputs.deletedDate).toBe(instant);
-		expect(observed?.diagnostics.join(" ")).toContain(
-			`(DeletedDate ${instant})`,
-		);
-	});
+			expect(observed?.action).toBe("delete");
+			expect(observed?.outputs.deletedDate).toBe(instant);
+			expect(observed?.diagnostics.join(" ")).toContain(
+				`(DeletedDate ${instant})`,
+			);
+		},
+	);
 
-	it.each(
-		RFC3339_CASES,
-	)("reads the RFC 3339 date-time %s as %s (%s)", async (text, instant) => {
-		const runner = harness(scheduledWith(text));
+	it.each(RFC3339_CASES)(
+		"reads the RFC 3339 date-time %s as %s (%s)",
+		async (text, instant) => {
+			const runner = harness(scheduledWith(text));
 
-		const observed = await runner.read();
+			const observed = await runner.read();
 
-		expect(observed?.action).toBe("delete");
-		expect(observed?.outputs.deletedDate).toBe(instant);
-		expect(observed?.diagnostics.join(" ")).toContain(
-			`(DeletedDate ${instant})`,
-		);
-	});
+			expect(observed?.action).toBe("delete");
+			expect(observed?.outputs.deletedDate).toBe(instant);
+			expect(observed?.diagnostics.join(" ")).toContain(
+				`(DeletedDate ${instant})`,
+			);
+		},
+	);
 
 	it("reads a null DeletedDate as not scheduled, in read, reconcile and delete", async () => {
 		const runner = harness(scheduledWith(null));
@@ -736,48 +744,50 @@ describe("DeletedDate as a provider answers it", () => {
 		[true, "a boolean"],
 		[[], "an array"],
 		[{ seconds: 1523477145 }, "an object"],
-	])("refuses %o (%s) in read, reconcile and an unforced delete", async (deletedDate: JsonValue, _why: string) => {
-		const runner = harness(scheduledWith(deletedDate));
+	])(
+		"refuses %o (%s) in read, reconcile and an unforced delete",
+		async (deletedDate: JsonValue, _why: string) => {
+			const runner = harness(scheduledWith(deletedDate));
 
-		for (const refusal of [
-			await refusalOf(runner.read()),
-			await refusalOf(runner.reconcile({ restoreScheduled: true })),
-			await refusalOf(runner.remove()),
-		]) {
-			expect(refusal).toBeInstanceOf(ResolverError);
-			expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
-				"RESOLVER_OUTPUT_UNPARSEABLE",
-			);
-			expect(refusal?.message).toContain(
-				`AWS returned a DeletedDate (${JSON.stringify(deletedDate)})`,
-			);
-		}
-		expect(runner.aws.targets()).toEqual([
-			"DescribeSecret",
-			"DescribeSecret",
-			"DescribeSecret",
-		]);
-	});
+			for (const refusal of [
+				await refusalOf(runner.read()),
+				await refusalOf(runner.reconcile({ restoreScheduled: true })),
+				await refusalOf(runner.remove()),
+			]) {
+				expect(refusal).toBeInstanceOf(ResolverError);
+				expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
+					"RESOLVER_OUTPUT_UNPARSEABLE",
+				);
+				expect(refusal?.message).toContain(
+					`AWS returned a DeletedDate (${JSON.stringify(deletedDate)})`,
+				);
+			}
+			expect(runner.aws.targets()).toEqual([
+				"DescribeSecret",
+				"DescribeSecret",
+				"DescribeSecret",
+			]);
+		},
+	);
 
 	// A forced delete ends the recovery window whatever the date is, and the
 	// describe before it chooses nothing: both calls name the secret by
 	// SecretId. So an unreadable DeletedDate does not stop it.
-	it.each([
-		["soon"],
-		[1e13],
-		[true],
-	])("lets a forced delete go ahead when DeletedDate is %o", async (deletedDate) => {
-		const runner = harness(scheduledWith(deletedDate));
+	it.each([["soon"], [1e13], [true]])(
+		"lets a forced delete go ahead when DeletedDate is %o",
+		async (deletedDate) => {
+			const runner = harness(scheduledWith(deletedDate));
 
-		await runner.remove({ forceDelete: true });
+			await runner.remove({ forceDelete: true });
 
-		expect(runner.aws.targets()).toEqual(["DescribeSecret", "DeleteSecret"]);
-		expect(runner.aws.calls[1]?.payload).toEqual({
-			SecretId: NAME,
-			ForceDeleteWithoutRecovery: true,
-		});
-		expect(runner.secrets.has(NAME)).toBe(false);
-	});
+			expect(runner.aws.targets()).toEqual(["DescribeSecret", "DeleteSecret"]);
+			expect(runner.aws.calls[1]?.payload).toEqual({
+				SecretId: NAME,
+				ForceDeleteWithoutRecovery: true,
+			});
+			expect(runner.secrets.has(NAME)).toBe(false);
+		},
+	);
 
 	it("quotes a DeletedDate JSON cannot hold (1e400) as it was written, not as null", async () => {
 		const runner = harness(liveSecret(), { rawDeletedDate: "1e400" });
@@ -947,19 +957,22 @@ describe("a DeletedDate that is a leap second", () => {
 		["2026-11-30T23:60:60Z", "minute 60"],
 		["2026-11-30T23:59:60+24:00", "offset hour 24"],
 		["9999-12-31T23:59:60-01:00", "an instant past 9999"],
-	])("does not call %s (%s) a leap second, since more than second 60 is wrong", async (text) => {
-		const runner = harness(scheduledWith(text));
+	])(
+		"does not call %s (%s) a leap second, since more than second 60 is wrong",
+		async (text) => {
+			const runner = harness(scheduledWith(text));
 
-		const refusal = await refusalOf(runner.read());
+			const refusal = await refusalOf(runner.read());
 
-		expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
-			"RESOLVER_OUTPUT_UNPARSEABLE",
-		);
-		expect(refusal?.message).toContain(
-			`AWS returned a DeletedDate (${JSON.stringify(text)}) that is neither epoch seconds nor an RFC 3339 date-time in the years 0000 to 9999`,
-		);
-		expect(refusal?.message).not.toContain("leap second");
-	});
+			expect(refusal instanceof ResolverError ? refusal.code : "").toBe(
+				"RESOLVER_OUTPUT_UNPARSEABLE",
+			);
+			expect(refusal?.message).toContain(
+				`AWS returned a DeletedDate (${JSON.stringify(text)}) that is neither epoch seconds nor an RFC 3339 date-time in the years 0000 to 9999`,
+			);
+			expect(refusal?.message).not.toContain("leap second");
+		},
+	);
 });
 
 /** A deterministic generator (mulberry32), so a failure names a reproducible case. */

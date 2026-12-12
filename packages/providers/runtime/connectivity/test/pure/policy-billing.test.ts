@@ -8,8 +8,9 @@ import {
 	createTagAclPolicyEngine,
 	invoiceToUsageEvents,
 } from "@hobo/fleet-network";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	type BillingProvider,
 	createFileInvoiceLedger,
 	createLedgerBillingProvider,
 	exportInvoiceStripeLines,
@@ -170,6 +171,60 @@ describe("billing aggregator + durable ledger (pure)", () => {
 		);
 		expect(billing.listInvoices("acme")).toHaveLength(1);
 	});
+
+	it.each(["failed result", "thrown error"])(
+		"shares concurrent charge calls and retries the same invoice after a %s",
+		async (failure) => {
+			const charge = vi.fn<BillingProvider["charge"]>(async () => ({
+				status: "pending",
+			}));
+			const billing = createBillingAggregator({
+				billingProvider: { providerId: "payment-fixture", charge },
+			});
+			const tenantId = parseTenantId("acme");
+			const period = {
+				tenantId,
+				periodStart: "2026-07-01",
+				periodEnd: "2026-07-31",
+			};
+			const usage = {
+				tenantId,
+				eventType: "tunnel.heartbeat" as const,
+				resource: "j1",
+				quantity: 3,
+				unit: "tick",
+				timestamp: "2026-07-15T00:00:00.000Z",
+			};
+			await billing.emit(usage);
+			const invoice = billing.closePeriod(period);
+			await billing.emit({ ...usage, quantity: 2 });
+
+			if (failure === "thrown error") {
+				charge.mockRejectedValueOnce(new Error("provider unavailable"));
+				await expect(billing.closeAndCharge(period)).rejects.toThrow(
+					"provider unavailable",
+				);
+			} else {
+				charge.mockResolvedValueOnce({ status: "failed" });
+				await expect(billing.closeAndCharge(period)).resolves.toMatchObject({
+					charge: { status: "failed" },
+				});
+			}
+
+			const results = await Promise.all([
+				billing.closeAndCharge(period),
+				billing.closeAndCharge(period),
+			]);
+			for (const result of results) {
+				expect(result.invoice).toBe(invoice);
+				expect(result.charge?.status).toBe("pending");
+			}
+			await billing.closeAndCharge(period);
+			expect(charge.mock.calls).toEqual([[invoice], [invoice]]);
+			expect(invoice.total).toBe(3);
+			expect(billing.listInvoices(tenantId)).toEqual([invoice]);
+		},
+	);
 
 	it("records invoices on ledger and exports stripe-shaped lines", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "hobo-bill-"));

@@ -101,21 +101,25 @@ describe("provider-neutral queue limits", () => {
 		});
 	});
 
-	it.each(
-		Object.entries(DURABLE_QUEUE_MAX_LIMITS),
-	)("rejects an unbounded or nonintegral %s limit", (name, maximum) => {
-		for (const value of [
-			-1,
-			0.5,
-			Number.NaN,
-			Number.POSITIVE_INFINITY,
-			maximum + 1,
-		]) {
-			expect(() =>
-				parseDurableQueueLimits({ ...DURABLE_QUEUE_MAX_LIMITS, [name]: value }),
-			).toThrow("invalid durable queue limits");
-		}
-	});
+	it.each(Object.entries(DURABLE_QUEUE_MAX_LIMITS))(
+		"rejects an unbounded or nonintegral %s limit",
+		(name, maximum) => {
+			for (const value of [
+				-1,
+				0.5,
+				Number.NaN,
+				Number.POSITIVE_INFINITY,
+				maximum + 1,
+			]) {
+				expect(() =>
+					parseDurableQueueLimits({
+						...DURABLE_QUEUE_MAX_LIMITS,
+						[name]: value,
+					}),
+				).toThrow("invalid durable queue limits");
+			}
+		},
+	);
 
 	it("rejects incomplete, inconsistent, and extra fields", () => {
 		const { leaseMs: _leaseMs, ...missing } = DURABLE_QUEUE_MAX_LIMITS;

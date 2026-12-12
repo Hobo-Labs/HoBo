@@ -262,8 +262,8 @@ describe("affected-lanes", () => {
 	it("runs everything when package.json devDependencies change", () => {
 		const files = {
 			"package.json": {
-				base: JSON.stringify({ devDependencies: { tsx: "1" } }),
-				head: JSON.stringify({ devDependencies: { tsx: "2" } }),
+				base: JSON.stringify({ devDependencies: { esbuild: "1" } }),
+				head: JSON.stringify({ devDependencies: { esbuild: "2" } }),
 			},
 		};
 		assert.equal(lanesWithRoots(["package.json"], files).mode, "all");
@@ -720,7 +720,10 @@ describe("main-gate scope", () => {
 	});
 
 	it("checks affected generated-output drift on main pushes", () => {
-		const workflow = readFileSync(".github/workflows/hobo-ci.yml", "utf8");
+		const workflow = readFileSync(
+			"scripts/test/fixtures/legacy-hobo-fabric.yml",
+			"utf8",
+		);
 		const mainStart = workflow.indexOf("  main-gate:");
 		const main = workflow.slice(
 			mainStart,

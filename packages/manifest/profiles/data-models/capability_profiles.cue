@@ -1,4 +1,3 @@
-
 #ProfileId: =~"^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)*/v[0-9]+$"
 
 #BindlePrimitive: "web" | "api" | "service" | "data" | "kv" | "bucket" | "queue" | "topic" | "secretRef" | "webhook"
@@ -30,19 +29,19 @@
 }
 
 #CapabilityProfileDescriptorRecord: {
-	schema_version:         "hobo.capability-profile/v1"
-	id:                     #ProfileId
-	primitive:              #BindlePrimitive
-	display_name:           string & !=""
-	description:            string
-	refines:                [...#ProfileId]
-	conflicts_with?:        [...#ProfileId]
+	schema_version: "hobo.capability-profile/v1"
+	id:             #ProfileId
+	primitive:      #BindlePrimitive
+	display_name:   string & !=""
+	description:    string
+	refines: [...#ProfileId]
+	conflicts_with?: [...#ProfileId]
 	requirement_schema_ref: string & !=""
 	conformance_suite_ref:  string & !=""
-	features:               [...#FeatureDescriptorRecord]
-	guarantees:             [...#GuaranteeDescriptorRecord]
-	maturity:               "stable" | "preview" | "experimental"
-	source_refs:            [...#EvidenceSourceRefRecord]
+	features: [...#FeatureDescriptorRecord]
+	guarantees: [...#GuaranteeDescriptorRecord]
+	maturity: "stable" | "preview" | "experimental"
+	source_refs: [...#EvidenceSourceRefRecord]
 }
 
 #ProfileConstraintRecord: {
@@ -55,16 +54,16 @@
 }
 
 #CapabilityRequirementRecord: {
-	required_profiles:    [...#ProfileConstraintRecord]
-	preferred_profiles:   [...#WeightedPreferenceRecord]
-	prohibited_profiles:  [...#ProfileConstraintRecord]
-	runtime_required?:    #BindleRuntime
-	runtime_allowed:      [...#BindleRuntime]
-	runtime_preferred:    [...#BindleRuntime]
-	allow_native:         bool
-	allow_pack:           bool
-	allow_bridge:         bool
-	trust_ref?:           string
+	required_profiles: [...#ProfileConstraintRecord]
+	preferred_profiles: [...#WeightedPreferenceRecord]
+	prohibited_profiles: [...#ProfileConstraintRecord]
+	runtime_required?: #BindleRuntime
+	runtime_allowed: [...#BindleRuntime]
+	runtime_preferred: [...#BindleRuntime]
+	allow_native:           bool
+	allow_pack:             bool
+	allow_bridge:           bool
+	trust_ref?:             string
 	_atLeastOneRealization: true & (allow_native | allow_pack | allow_bridge)
 }
 

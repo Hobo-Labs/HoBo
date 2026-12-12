@@ -65,34 +65,34 @@ describe("deterministic pricing time order", () => {
 		});
 	});
 
-	it.each([
-		false,
-		true,
-	])("rejects different rate cards starting at the same instant in either order (reverse=%s)", (reverse) => {
-		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "1")],
-			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-		});
-		const card = scenario.catalog?.rateCards[0];
-		const agreement = scenario.state?.agreements[0];
-		const schedule = agreement?.rateSchedule[0];
-		if (!card || !agreement || !schedule?.effective || !scenario.catalog)
-			throw new Error("missing schedule fixture");
-		const other = structuredClone(card);
-		other.id = "card-v2";
-		scenario.catalog.rateCards.push(other);
-		schedule.effective.start = "2025-01-01T00:00:00Z";
-		agreement.rateSchedule.push({
-			...schedule,
-			rateCardId: "card-v2",
-			effective: { ...schedule.effective, start: "2025-01-01T00:00:00.0Z" },
-		});
-		if (reverse) agreement.rateSchedule.reverse();
-		rehashScenario(scenario);
-		expect(quoteScenario(scenario)).toMatchObject({
-			code: "PRICING_MODEL_UNSUPPORTED",
-		});
-	});
+	it.each([false, true])(
+		"rejects different rate cards starting at the same instant in either order (reverse=%s)",
+		(reverse) => {
+			const scenario = makeScenario({
+				charges: [perUnitCharge("runtime", "minute", "1")],
+				candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
+			});
+			const card = scenario.catalog?.rateCards[0];
+			const agreement = scenario.state?.agreements[0];
+			const schedule = agreement?.rateSchedule[0];
+			if (!card || !agreement || !schedule?.effective || !scenario.catalog)
+				throw new Error("missing schedule fixture");
+			const other = structuredClone(card);
+			other.id = "card-v2";
+			scenario.catalog.rateCards.push(other);
+			schedule.effective.start = "2025-01-01T00:00:00Z";
+			agreement.rateSchedule.push({
+				...schedule,
+				rateCardId: "card-v2",
+				effective: { ...schedule.effective, start: "2025-01-01T00:00:00.0Z" },
+			});
+			if (reverse) agreement.rateSchedule.reverse();
+			rehashScenario(scenario);
+			expect(quoteScenario(scenario)).toMatchObject({
+				code: "PRICING_MODEL_UNSUPPORTED",
+			});
+		},
+	);
 
 	it("uses the chronologically latest measurement", () => {
 		const scenario = makeScenario({
@@ -116,30 +116,32 @@ describe("deterministic pricing time order", () => {
 		});
 	});
 
-	it.each([
-		false,
-		true,
-	])("rejects conflicting latest observations at the same instant in either order (reverse=%s)", (reverse) => {
-		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "1")],
-			meters: [{ dimension: "minute", unit: "minute", aggregation: "latest" }],
-			candidate: [
-				workload("agreement-a", [
-					usage("minute", "9", "minute"),
-					usage("minute", "2", "minute"),
-				]),
-			],
-		});
-		const measurements = scenario.candidate[0]?.usage;
-		if (!measurements?.[0] || !measurements[1])
-			throw new Error("missing measurement fixture");
-		measurements[0].observedAt = "2026-01-01T00:00:00Z";
-		measurements[1].observedAt = "2026-01-01T00:00:00.0Z";
-		if (reverse) measurements.reverse();
-		expect(quoteScenario(scenario)).toMatchObject({
-			code: "PRICING_MODEL_UNSUPPORTED",
-		});
-	});
+	it.each([false, true])(
+		"rejects conflicting latest observations at the same instant in either order (reverse=%s)",
+		(reverse) => {
+			const scenario = makeScenario({
+				charges: [perUnitCharge("runtime", "minute", "1")],
+				meters: [
+					{ dimension: "minute", unit: "minute", aggregation: "latest" },
+				],
+				candidate: [
+					workload("agreement-a", [
+						usage("minute", "9", "minute"),
+						usage("minute", "2", "minute"),
+					]),
+				],
+			});
+			const measurements = scenario.candidate[0]?.usage;
+			if (!measurements?.[0] || !measurements[1])
+				throw new Error("missing measurement fixture");
+			measurements[0].observedAt = "2026-01-01T00:00:00Z";
+			measurements[1].observedAt = "2026-01-01T00:00:00.0Z";
+			if (reverse) measurements.reverse();
+			expect(quoteScenario(scenario)).toMatchObject({
+				code: "PRICING_MODEL_UNSUPPORTED",
+			});
+		},
+	);
 
 	it("accepts equivalent latest observations at the same instant", () => {
 		const scenario = makeScenario({
@@ -196,21 +198,22 @@ describe("deterministic pricing time order", () => {
 		});
 	});
 
-	it.each([
-		"2026-01-01T00:00:00.0001Z",
-		"2026-02-31T00:00:00Z",
-		"not-a-time",
-	])("rejects an unsupported or invalid measurement timestamp %s", (observedAt) => {
-		const scenario = makeScenario({
-			charges: [perUnitCharge("runtime", "minute", "1")],
-			meters: [{ dimension: "minute", unit: "minute", aggregation: "latest" }],
-			candidate: [workload("agreement-a", [usage("minute", "1", "minute")])],
-		});
-		const measurement = scenario.candidate[0]?.usage[0];
-		if (!measurement) throw new Error("missing measurement fixture");
-		measurement.observedAt = observedAt;
-		expect(quoteScenario(scenario)).toMatchObject({
-			code: "INVALID_PRICING_INPUT",
-		});
-	});
+	it.each(["2026-01-01T00:00:00.0001Z", "2026-02-31T00:00:00Z", "not-a-time"])(
+		"rejects an unsupported or invalid measurement timestamp %s",
+		(observedAt) => {
+			const scenario = makeScenario({
+				charges: [perUnitCharge("runtime", "minute", "1")],
+				meters: [
+					{ dimension: "minute", unit: "minute", aggregation: "latest" },
+				],
+				candidate: [workload("agreement-a", [usage("minute", "1", "minute")])],
+			});
+			const measurement = scenario.candidate[0]?.usage[0];
+			if (!measurement) throw new Error("missing measurement fixture");
+			measurement.observedAt = observedAt;
+			expect(quoteScenario(scenario)).toMatchObject({
+				code: "INVALID_PRICING_INPUT",
+			});
+		},
+	);
 });

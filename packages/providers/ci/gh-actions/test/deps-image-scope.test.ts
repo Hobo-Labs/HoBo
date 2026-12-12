@@ -7,14 +7,14 @@ import {
 	relayRunsOn,
 } from "../../../../../scripts/checks/lint-actions.ts";
 import { evaluateExpression } from "../../../../../scripts/ci/attested-jobs.mts";
-import {
-	loadLanes,
-	relayRequest,
-} from "../../../../../scripts/ci/ci-lanes.mts";
+import { loadLanes } from "../../../../../scripts/ci/ci-lanes.mts";
 
 const root = join(import.meta.dirname, "..", "..", "..", "..", "..");
 const workflow = parse(
-	readFileSync(join(root, ".github/workflows/hobo-ci.yml"), "utf8"),
+	readFileSync(
+		join(root, "scripts/test/fixtures/legacy-hobo-fabric.yml"),
+		"utf8",
+	),
 );
 const publisher = parse(
 	readFileSync(join(root, ".github/workflows/ci-deps-publish.yml"), "utf8"),
@@ -71,10 +71,8 @@ function publisherGroup(group: string, conclusion: string) {
 }
 
 describe("CI deps image push scope", () => {
-	it("is its own lane on pull requests and steps of the plan job on every main run", () => {
-		// Finding 154: on main the check takes seconds, and as a job it cost a
-		// fourth trunk pickup. Still no commit file-list filtering.
-		expect(depsLane?.events).toEqual(["pull_request"]);
+	it("runs from manual verification and stays a step of the plan job on every main run", () => {
+		expect(depsLane?.events).toEqual(["workflow_dispatch"]);
 		expect(depsLane?.needs.docker).toBe(true);
 		expect(mainPlan.if).toBe(relayIf("relay-main-gate-plan"));
 		expect(mainPlanRelay.if).toContain(
@@ -182,7 +180,7 @@ describe("CI deps image push scope", () => {
 		expect(lanesJob.if).toContain("needs.route.result == 'success'");
 		expect(job["runs-on"]).toBe(relayRunsOn("relay-publish"));
 		expect(job.if).toBe(relayIf("relay-publish"));
-		expect(jobRelay.with).toEqual({ github: "ubuntu-latest" });
+		expect(jobRelay.with).toBeUndefined();
 		expect(mainPlan["runs-on"]).toBe(relayRunsOn("relay-main-gate-plan"));
 		expect(JSON.stringify(mainPlan.steps)).toContain(
 			'\\"${HOBO_CI_PNPM_STORE_MOUNTED:-}\\" != \\"1\\"',
@@ -204,17 +202,10 @@ describe("CI deps image push scope", () => {
 		);
 	});
 
-	it("builds the PR deps image on a GitHub-hosted Docker runner without promoting it", () => {
-		expect(relayRequest(true)).toEqual({ github: "ubuntu-latest" });
-		expect(bucketRelay.with).toEqual({
-			os: "${{ inputs.relay-os }}",
-			github:
-				"${{ inputs.relay-github || inputs.relay-os && 'ubuntu-latest' || '' }}",
-		});
+	it("routes the PR deps image through RelayRunner without promoting it", () => {
+		expect(bucketRelay.with).toBeUndefined();
 		for (const caller of [lanesJob, privilegedLanesJob])
-			expect(caller.with["relay-github"]).toMatch(
-				/^\$\{\{ .*\.relay\.github \|\| '' \}\}$/u,
-			);
+			expect(caller.with).not.toHaveProperty("relay-github");
 		expect(depsScript).toContain("build-deps.sh --no-promote");
 		expect(depsScript).not.toContain("docker push");
 	});
@@ -235,7 +226,7 @@ describe("CI deps image push scope", () => {
 		expect(job.if).toBe(relayIf("relay-runner-image"));
 		expect(job.concurrency["cancel-in-progress"]).toBe(false);
 		expect(job["runs-on"]).toBe(relayRunsOn("relay-runner-image"));
-		expect(jobRelay.with).toEqual({ github: "ubuntu-latest" });
+		expect(jobRelay.with).toBeUndefined();
 		expect(job.permissions).toEqual({ contents: "read", packages: "write" });
 		expect(job.steps[0].with.ref).toContain(
 			"github.event.workflow_run.head_sha",
@@ -328,9 +319,7 @@ describe("exact deps layer matches", () => {
 				"node --experimental-strip-types scripts/ci/deps-layer.mts check",
 			);
 			expect(links.if).toContain("steps.deps-layer.outputs.match == 'true'");
-			expect(links.run).toBe(
-				"node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
-			);
+			expect(links.run).toBe("node scripts/dev/ensure-ts-autocode-links.mts");
 			expect(install.if).toContain("steps.deps-layer.outputs.match != 'true'");
 			expect(install.run).toBe(
 				"node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false",

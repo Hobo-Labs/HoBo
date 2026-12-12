@@ -9,7 +9,7 @@ try {
   const version = spawnSync(cue, ['version'], { encoding: 'utf8' });
   if (version.error || version.status !== 0 || !version.stdout.includes('cue version v0.14.0')) throw new Error('CUE 0.14.0 is required; set HOBO_CUE_BIN to its executable');
   copyFileSync(schema, path.join(scratch, 'schema.cue'));
-  const run = (name, body) => {
+  const run = (name: string, body: string) => {
     writeFileSync(path.join(scratch, `${name}.cue`), `package training_optimizer\n${body}\n`);
     return spawnSync(cue, ['vet', '-c', 'schema.cue', `${name}.cue`], { cwd: scratch, encoding: 'utf8' });
   };

@@ -687,7 +687,7 @@ ${extra}`,
 			content,
 		});
 		const lanes = (events: string[]): WorkflowFile[] => [
-			lane("ci-guard.json", JSON.stringify({ events })),
+			lane("ci-guard.json", JSON.stringify({ events: ["workflow_dispatch"] })),
 			lane("ci-guard.sh", "node tools/ci-guard/bin/assert-ci-contract.ts\n"),
 			lane("secret-scan.json", JSON.stringify({ events })),
 			lane("secret-scan.sh", "node scripts/ci/betterleaks-main-scan.mts\n"),
@@ -712,7 +712,6 @@ ${extra}`,
 		]);
 		expect(mergeGroupOnly).toEqual(
 			expect.arrayContaining([
-				"workflow.ci-guard.missing",
 				"workflow.secret-scan.missing",
 				"workflow.pr-gate.agent-check",
 				"workflow.pr-gate.affected",

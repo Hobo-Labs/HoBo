@@ -21,8 +21,8 @@ import (
 #UInt64:    =~"^[0-9]+$"
 #Percent:   int & >=0 & <=100
 
-#Availability:   "AVAILABILITY_UNSPECIFIED" | "AVAILABILITY_ONE_OF" | "AVAILABILITY_ALL" | "AVAILABILITY_QUORUM"
-#AutoPromotion:  "AUTO_PROMOTION_UNSPECIFIED" | "AUTO_PROMOTION_DISABLED" | "AUTO_PROMOTION_NEWEST" | "AUTO_PROMOTION_MATCH_UPSTREAM" | "AUTO_PROMOTION_MATCH_NODE"
+#Availability:    "AVAILABILITY_UNSPECIFIED" | "AVAILABILITY_ONE_OF" | "AVAILABILITY_ALL" | "AVAILABILITY_QUORUM"
+#AutoPromotion:   "AUTO_PROMOTION_UNSPECIFIED" | "AUTO_PROMOTION_DISABLED" | "AUTO_PROMOTION_NEWEST" | "AUTO_PROMOTION_MATCH_UPSTREAM" | "AUTO_PROMOTION_MATCH_NODE"
 #RolloutStrategy: "ROLLOUT_STRATEGY_UNSPECIFIED" | "ROLLOUT_STRATEGY_ALL_AT_ONCE" | "ROLLOUT_STRATEGY_CANARY" | "ROLLOUT_STRATEGY_BLUE_GREEN" | "ROLLOUT_STRATEGY_EXPERIMENT"
 #PolicyMode:      "POLICY_MODE_INFORM" | "POLICY_MODE_ENFORCE"
 #FanoutStrategy:  "FANOUT_STRATEGY_UNSPECIFIED" | "FANOUT_STRATEGY_ALL" | "FANOUT_STRATEGY_PROGRESSIVE" | "FANOUT_STRATEGY_PROGRESSIVE_PER_GROUP"
@@ -39,7 +39,7 @@ import (
 }
 
 #FreightOriginSlotRecord: {
-	name:        #Slug
+	name: #Slug
 	fromSources: [string & !="", ...string & !=""]
 	autoPromotion?: #AutoPromotion
 }
@@ -101,17 +101,17 @@ import (
 #PlacedNode: {
 	#NodeCommon
 	campIds?: []
-	placement: #Slug
-	fanout?:    #FanoutRecord
-	departure?: #DepartureAction
-	failover?:  #FailoverPolicyRecord
+	placement:     #Slug
+	fanout?:       #FanoutRecord
+	departure?:    #DepartureAction
+	failover?:     #FailoverPolicyRecord
 	previewTtlMs?: "0"
 }
 
 // Exactly one of campIds or placement. policy_mode appears only in RAIL
 // pipelines, and every RAIL node has one (D24).
 #BindleNode: #ListNode | #PlacedNode
-#RailNode:   {#ListNode, policyMode: #PolicyMode} | {#PlacedNode, policyMode: #PolicyMode}
+#RailNode: {#ListNode, policyMode: #PolicyMode} | {#PlacedNode, policyMode: #PolicyMode}
 
 // Any node of either kind of pipeline.
 #PipelineNodeRecord: #BindleNode | #RailNode

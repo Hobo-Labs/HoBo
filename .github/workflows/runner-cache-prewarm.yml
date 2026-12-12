@@ -12,10 +12,7 @@ permissions:
 jobs:
   relay-pnpm-store:
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@705d718b517db4734bc71c91dfde2d52f55d6a52
-    with:
-      os: linux
-      github: ubuntu-latest
+    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
 
   pnpm-store:
     name: Prewarm the runner's shared pnpm store
@@ -35,7 +32,24 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             pnpm-lock.yaml
+            pnpm-workspace.yaml
+            scripts/ci/affected-lanes.mts
+            scripts/ci/ci-lanes.mts
+            scripts/ci/dependent-tests.mts
+            scripts/ci/job-scope.mts
             scripts/ci/pnpm-install.mts
             scripts/ci/prewarm-runner-store.mts
+            scripts/ci/turbo-invoke.mts
+            scripts/ci/verification-install-scope.mts
+            scripts/ci/workflow.mts
+            scripts/ci/workspace-test-durations.mts
+            scripts/dev/build-workspace.mts
+            scripts/dev/relevant-check-policy.ts
+            scripts/lib/manual-verification-tests.mts
+            scripts/lib/pins-error.ts
+            scripts/lib/pins-json.ts
+            scripts/lib/read-stdin.mts
+            scripts/lib/turbo-concurrency.ts
+            scripts/lib/workspace-packages.mts
       - name: Fetch the lockfile into the shared store
         run: node --experimental-strip-types --no-warnings scripts/ci/prewarm-runner-store.mts

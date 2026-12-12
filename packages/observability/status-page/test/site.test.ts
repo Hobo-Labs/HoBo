@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import {
 	parseStatusScope,
+	planStatusSite,
 	toStatusPageModel,
 	writeStatusSite,
 } from "../src/index.js";
@@ -36,10 +37,10 @@ describe("writeStatusSite", () => {
 		const root = tempDir();
 		const written = writeStatusSite({
 			rootDir: root,
-			pages: [
+			plan: planStatusSite([
 				{ model: modelFor("bindle", "shop") },
 				{ model: modelFor("project", "storefront") },
-			],
+			]),
 			baseUrl: "https://status.example.com",
 		});
 		expect(written).toHaveLength(2);
@@ -63,38 +64,31 @@ describe("writeStatusSite", () => {
 		expect(index).toContain(`href="./project-storefront/"`);
 	});
 
-	it("rejects traversal and malformed slugs", () => {
-		const root = tempDir();
-		expect(() =>
-			writeStatusSite({
-				rootDir: root,
-				pages: [{ model: modelFor("bindle", "shop"), slug: "../escape" }],
-			}),
-		).toThrow(/slug/);
-		expect(() =>
-			writeStatusSite({
-				rootDir: root,
-				pages: [{ model: modelFor("bindle", "shop"), slug: "UPPER/Case" }],
-			}),
-		).toThrow(/slug/);
+	it("plans only well-formed slugs", () => {
+		const model = modelFor("bindle", "shop");
+		expect(() => planStatusSite([{ model, slug: "../escape" }])).toThrow(
+			/slug/,
+		);
+		expect(() => planStatusSite([{ model, slug: "UPPER/Case" }])).toThrow(
+			/slug/,
+		);
 	});
 
-	it("rejects duplicate slugs", () => {
-		const root = tempDir();
+	it("plans only unique slugs", () => {
 		expect(() =>
-			writeStatusSite({
-				rootDir: root,
-				pages: [
-					{ model: modelFor("bindle", "shop") },
-					{ model: modelFor("bindle", "shop") },
-				],
-			}),
+			planStatusSite([
+				{ model: modelFor("bindle", "shop") },
+				{ model: modelFor("bindle", "shop") },
+			]),
 		).toThrow(/duplicate/);
 	});
 
 	it("writes nothing but the root for an empty page list", () => {
 		const root = tempDir();
-		const written = writeStatusSite({ rootDir: root, pages: [] });
+		const written = writeStatusSite({
+			rootDir: root,
+			plan: planStatusSite([]),
+		});
 		expect(written).toHaveLength(0);
 		expect(existsSync(join(root, "index.html"))).toBe(false);
 	});

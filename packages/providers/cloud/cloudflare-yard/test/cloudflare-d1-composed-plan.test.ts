@@ -27,6 +27,7 @@ import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mappe
 import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
 import { application } from "./fixtures/cloudflare-d1-worker-composition.js";
 import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";
+import { includedBindingCoverage } from "./included-binding-coverage.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
@@ -143,10 +144,14 @@ it("requires pricing for every physical resource in a composed Worker", async ()
 				environmentDigest: `sha256:${"b".repeat(64)}`,
 				sourceRequirements: [source],
 				verifyEnvironment: () => true,
-				verifyPlan: ({ scope, effects, sourceClaims }) =>
+				bindingFinancialCoverage: includedBindingCoverage([
+					["web", ["HOBO_RESOURCE_0", "HOBO_RESOURCE_1", "HOBO_RESOURCE_3"]],
+				]),
+				verifyPlan: ({ scope, effects, sourceClaims, bindingCoverage }) =>
 					scope.length === 4 &&
 					effects.length === 0 &&
-					sourceClaims.length === 1,
+					sourceClaims.length === 1 &&
+					bindingCoverage.length === 3,
 			},
 			financial: {
 				assess: (inventory) => {

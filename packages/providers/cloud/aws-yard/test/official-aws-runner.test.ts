@@ -13,7 +13,7 @@ import { expect, it } from "vitest";
 import {
 	awsEmulatorRunArgs,
 	motoEmulatorEnvironment,
-	prepareAwsEmulatorImage,
+	stageAwsEmulatorArgs,
 } from "./aws-emulator-container.mts";
 
 it("routes KMS and Batch to the started Moto instance, or skips both in official-only mode", () => {
@@ -27,47 +27,47 @@ it("routes KMS and Batch to the started Moto instance, or skips both in official
 	});
 });
 
-it("stages the verified emulator for a Docker daemon without the runner's filesystem", () => {
-	const directory = mkdtempSync(join(tmpdir(), "hobo-aws-context-test-"));
-	try {
-		const executable = join(directory, "verified-emulator");
-		writeFileSync(executable, "fixture executable");
-		const context = prepareAwsEmulatorImage(
-			directory,
-			executable,
-			"base@sha256:abc",
-		);
-		expect(readFileSync(join(context, "aws-emulator"), "utf8")).toBe(
-			"fixture executable",
-		);
-		expect(readFileSync(join(context, "Dockerfile"), "utf8")).toBe(
-			"FROM base@sha256:abc\nCOPY --chmod=0755 aws-emulator /usr/local/bin/aws-emulator\n",
-		);
-		const args = awsEmulatorRunArgs("hobo-aws-test-fixture");
-		expect(args).not.toContain("--mount");
-		expect(args).toContain("--read-only");
-		expect(args).toContain("--cap-drop");
-		expect(args).toContain("ALL");
-		expect(args).toContain("no-new-privileges");
-		expect(args).toContain("/root:rw,noexec,nosuid,size=128m");
-		expect(args).toContain("/tmp:rw,noexec,nosuid,size=128m");
-		expect(args).toContain("127.0.0.1::9297");
-		expect(args).toContain("hobo-aws-test-fixture");
-		const shared = awsEmulatorRunArgs("fixture", {
-			executable,
-			image: "base@sha256:abc",
-		});
-		expect(shared).toContain("--mount");
-		expect(shared).toContain(
-			`type=bind,source=${executable},target=/usr/local/bin/aws-emulator,readonly`,
-		);
-		expect(shared).toContain("base@sha256:abc");
-		expect(() =>
-			awsEmulatorRunArgs("fixture", { executable: "/tmp/a,b", image: "base" }),
-		).toThrow("cannot contain a comma");
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
+it("extracts the pinned archive in an isolated staging container and mounts its volume read-only", () => {
+	const stage = stageAwsEmulatorArgs(
+		"fixture",
+		"base@sha256:abc",
+		"pinned-digest",
+	);
+	expect(stage).toContain("none");
+	expect(stage).toContain(
+		"type=volume,source=fixture,target=/stage,volume-nocopy",
+	);
+	expect(stage.at(-1)).toBe("pinned-digest");
+	const args = awsEmulatorRunArgs("fixture", "base@sha256:abc", {
+		kind: "volume",
+		name: "fixture",
+	});
+	expect(args).toContain(
+		"type=volume,source=fixture,target=/verified,readonly,volume-nocopy",
+	);
+	expect(args).toContain("/verified/opt/aws-emulator/bin/aws-emulator");
+	for (const flags of [args, stage]) {
+		expect(flags).toContain("--read-only");
+		expect(flags).toContain("--cap-drop");
+		expect(flags).toContain("ALL");
+		expect(flags).toContain("no-new-privileges");
 	}
+	expect(args).toContain("/root:rw,noexec,nosuid,size=128m");
+	expect(args).toContain("/tmp:rw,noexec,nosuid,size=128m");
+	expect(args).toContain("127.0.0.1::9297");
+	const shared = awsEmulatorRunArgs("fixture", "base@sha256:abc", {
+		kind: "mount",
+		path: "/tmp/executable",
+	});
+	expect(shared).toContain(
+		"type=bind,source=/tmp/executable,target=/usr/local/bin/aws-emulator,readonly",
+	);
+	expect(() =>
+		awsEmulatorRunArgs("fixture", "base@sha256:abc", {
+			kind: "mount",
+			path: "/tmp/a,b",
+		}),
+	).toThrow("cannot contain a comma");
 });
 
 it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
@@ -110,3 +110,12 @@ it.skipIf(process.platform !== "linux" || process.arch !== "x64")(
 		}
 	},
 );
+
+it("declares the component subprocess loader directly in AWS Yard", () => {
+	const manifest = JSON.parse(
+		readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+	);
+	expect(manifest.devDependencies["@hobo/testing-contract-harness"]).toBe(
+		"workspace:*",
+	);
+});

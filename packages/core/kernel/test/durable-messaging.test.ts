@@ -144,14 +144,10 @@ describe("durable messaging lease identity", () => {
 		expect(() => parseDurableMessagingLeaseId(value, 128)).toThrow();
 	});
 
-	it.each([
-		0,
-		-1,
-		129,
-		1.5,
-		Number.NaN,
-		Number.POSITIVE_INFINITY,
-	])("rejects invalid advertised limits", (limit) => {
-		expect(() => parseDurableMessagingLeaseId("lease", limit)).toThrow();
-	});
+	it.each([0, -1, 129, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+		"rejects invalid advertised limits",
+		(limit) => {
+			expect(() => parseDurableMessagingLeaseId("lease", limit)).toThrow();
+		},
+	);
 });

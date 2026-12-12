@@ -1,4 +1,3 @@
-
 package evals
 
 #ScoringKind: "boolean" | "scale" | "golden-match"

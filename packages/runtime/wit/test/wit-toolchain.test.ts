@@ -4,8 +4,11 @@ import { describe, expect, it } from "vitest";
 
 import pact from "../contracts/pacts/wit-contract-registry.pact.json";
 import {
+	buildComponentManifest,
+	compareForwardReverse,
 	compareSurfaces,
 	extractComponentSurface,
+	extractWitContract,
 	loadToolchainLock,
 	parseInterfacePin,
 	verifyVendoredWit,
@@ -110,7 +113,7 @@ describe("toolchain lock verification", () => {
 		const lock = await loadToolchainLock(LOCK_PATH);
 		expect(lock.canonicalGenerator).toEqual({
 			name: "@bytecodealliance/jco",
-			version: "1.24.3",
+			version: "1.42.0",
 			role: "canonical-ts-bindings",
 		});
 		expect(lock.compatFloor).toEqual({
@@ -259,6 +262,49 @@ describe("forward/reverse surface parity", () => {
 			expect(types).toMatch(
 				/interface ExtendLeaseRequest \{\s+operation: Operation,/u,
 			);
+		}
+	});
+
+	it("checks SDK import parity and detects missing interfaces", async () => {
+		const { readFile } = await import("node:fs/promises");
+		const wit = await readFile(WIT_PATH, "utf8");
+		const declared = extractWitContract(wit);
+		const surface = {
+			imports: [
+				"hobo:runtime/types@0.1.0",
+				"hobo:runtime/workflow@0.1.0",
+				"hobo:runtime/actor@0.1.0",
+				"hobo:runtime/saga@0.1.0",
+				"hobo:runtime/agent@0.1.0",
+				"hobo:runtime/command@0.1.0",
+				"hobo:runtime/subscribe@0.1.0",
+				"hobo:feature-flag/evaluation@0.1.0",
+				"hobo:notification/notification@0.1.0",
+				"hobo:websocket/sockets@0.1.0",
+				"hobo:job/job@0.1.0",
+				"hobo:queue/queue@0.1.0",
+				"hobo:keyvalue/store@0.1.0",
+				"hobo:blobstore/store@0.1.0",
+				"hobo:durable-messaging/messaging@0.1.0",
+				"hobo:scheduler/scheduler@0.1.0",
+				"hobo:blob-events/blob-events@0.1.0",
+				"hobo:evidence/evidence@0.1.0",
+			],
+			exports: [],
+		};
+		const manifest = buildComponentManifest(declared, surface);
+		const report = compareForwardReverse(declared, manifest);
+		expect(report.ok).toBe(true);
+		expect(report.report.parity).toBe("matched");
+		for (const missing of [
+			"hobo:feature-flag/evaluation@0.1.0",
+			"hobo:notification/notification@0.1.0",
+		]) {
+			const incomplete = buildComponentManifest(declared, {
+				...surface,
+				imports: surface.imports.filter((name) => name !== missing),
+			});
+			expect(compareForwardReverse(declared, incomplete).ok).toBe(false);
 		}
 	});
 

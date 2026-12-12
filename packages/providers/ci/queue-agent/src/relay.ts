@@ -7,7 +7,10 @@ import {
 	type CiAgent,
 	createCiAgent,
 } from "@hobo/ci-agent-core/agent";
-import { createGitWorkspace } from "@hobo/ci-agent-core/git";
+import {
+	createGitWorkspace,
+	gitRepositoryEnvironment,
+} from "@hobo/ci-agent-core/git";
 import type { ResolutionEngine } from "@hobo/ci-agent-core/resolver";
 import type { CommitSigningKey } from "@hobo/ci-agent-core/signing";
 import { createSqliteJournal } from "@hobo/ci-agent-core/sqlite";
@@ -65,7 +68,9 @@ export function createRelayAgent(options: {
 			`${repository.replace("/", "__")}.git`,
 		);
 		const git = options.git ?? "git";
-		await run(git, ["init", "--quiet", "--bare", directory]);
+		await run(git, ["init", "--quiet", "--bare", directory], {
+			env: gitRepositoryEnvironment(),
+		});
 		await run(
 			git,
 			[
@@ -74,7 +79,7 @@ export function createRelayAgent(options: {
 				options.remoteUrl?.(repository) ??
 					`https://github.com/${repository}.git`,
 			],
-			{ cwd: directory },
+			{ cwd: directory, env: gitRepositoryEnvironment() },
 		);
 		const queue = createGithubQueue({
 			repository,

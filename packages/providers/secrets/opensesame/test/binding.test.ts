@@ -293,15 +293,16 @@ describe("parseCredentialBindings", () => {
 		"DYLD_FALLBACK_LIBRARY_PATH",
 	] as const;
 
-	it.each(
-		RESERVED,
-	)("rejects the reserved variable %s with reserved_env_name", (name) => {
-		expect(
-			codeOf(() =>
-				parseCredentialBindings(document(record({ env_name: name }))),
-			),
-		).toBe("reserved_env_name");
-	});
+	it.each(RESERVED)(
+		"rejects the reserved variable %s with reserved_env_name",
+		(name) => {
+			expect(
+				codeOf(() =>
+					parseCredentialBindings(document(record({ env_name: name }))),
+				),
+			).toBe("reserved_env_name");
+		},
+	);
 
 	it("accepts names that only resemble a reserved one", () => {
 		for (const name of [

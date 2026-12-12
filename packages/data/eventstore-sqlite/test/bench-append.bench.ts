@@ -1,4 +1,4 @@
-import { bench, describe } from "vitest";
+import { describe, test } from "vitest";
 
 import { createMemoryNodeSqliteDriver, SqliteJournal } from "../src/index.js";
 
@@ -11,22 +11,28 @@ describe("sqlite journal append/read (no COUNT(*) path)", () => {
 	});
 	let seq = 0;
 
-	bench("single-event append", async () => {
-		await journal.append(
-			"bench:stream",
-			[{ type: "bench.Tick", data: { n: seq } }],
-			{ expectedSeq: seq, actor, tenant: "t" },
-		);
-		seq += 1;
+	test("single-event append", async ({ bench }) => {
+		await bench("single-event append", async () => {
+			await journal.append(
+				"bench:stream",
+				[{ type: "bench.Tick", data: { n: seq } }],
+				{ expectedSeq: seq, actor, tenant: "t" },
+			);
+			seq += 1;
+		}).run();
 	});
 
-	bench("stream-tail head lookup", () => {
-		journal.getStreamHead("bench:stream");
+	test("stream-tail head lookup", async ({ bench }) => {
+		await bench("stream-tail head lookup", () => {
+			journal.getStreamHead("bench:stream");
+		}).run();
 	});
 
-	bench("readAll page after 0", async () => {
-		// eslint-disable-next-line @typescript-eslint/no-unused-vars
-		for await (const _ of journal.readAll({ limit: 50 })) {
-		}
+	test("readAll page after 0", async ({ bench }) => {
+		await bench("readAll page after 0", async () => {
+			// eslint-disable-next-line @typescript-eslint/no-unused-vars
+			for await (const _ of journal.readAll({ limit: 50 })) {
+			}
+		}).run();
 	});
 });

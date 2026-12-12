@@ -21,11 +21,11 @@ description: Verify that HoBo's embedded placement captures the caller's Camp an
 bash scripts/checks/state-machine.sh .agents/skills/verify-hobo-embedded-camp-binding
 ```
 
-The shared runner checks the pinned TLC 1.7.4 jar. Set `TLA2TOOLS` to an installed copy or let it obtain one. Java 11+, Node, pnpm, Vitest, fast-check and installed workspace dependencies are required. The real-code check builds `@hobo/cli` and its dependencies first. Use `/statechart` to inspect each model transition and counterexample.
+The shared runner checks models with tla-next through `scripts/lib/model-check.mts`, with no JVM. Node, pnpm, Vitest, fast-check and installed workspace dependencies are required. The real-code check builds `@hobo/cli` and its dependencies first. Use `/statechart` to inspect each model transition and counterexample.
 
 ## Scope and evidence
 
-`EmbeddedCamp` explores 47 states and 71 transitions for absent, same-Yard and foreign requests, with a caller edit before sending, during the broker call or after approval. It checks that the sent request matches the captured input, a foreign Camp cannot be approved, the returned identity matches the receipt, and a rejection reports the original request. The six-state projection has five arrows and hides 36 same-label transitions, including caller edits. Four weakened model checks yield counterexamples. The optional `python3 .agents/skills/verify-hobo-embedded-camp-binding/mutations/runtime.py` requires an unmodified control and four actual assertion failures when capture, forwarding, rejection reporting or receipt use is weakened.
+`EmbeddedCamp` explores 47 states and 71 transitions for absent, same-Yard and foreign requests, with a caller edit before sending, during the broker call or after approval. It checks that the sent request matches the captured input, a foreign Camp cannot be approved, the returned identity matches the receipt, and a rejection reports the original request. The six-state projection has five arrows and hides 36 same-label transitions, including caller edits. Four weakened model checks yield counterexamples. The optional `node .agents/skills/verify-hobo-embedded-camp-binding/mutations/runtime.mts` requires an unmodified control and four actual assertion failures when capture, forwarding, rejection reporting or receipt use is weakened.
 
 The model treats the broker's foreign-Camp check and receipt as trusted atomic inputs and abstracts provider work, budget admission and later execution. The generated cases do not prove TypeScript refinement. A matching Camp name does not establish that the Camp exists or meets its requested capabilities. Synchronous getters or mutations during the initial read are outside this model.
 

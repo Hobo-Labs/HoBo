@@ -22,11 +22,11 @@ import "list"
 }
 
 #HostingCoverage: {
-	contract:           "hobo.provider-hosting-coverage/v1"
-	providerId:         "oci-registry"
+	contract:   "hobo.provider-hosting-coverage/v1"
+	providerId: "oci-registry"
 	resolvedProductIds: ["oci-registry.image/v1"]
 	unresolved: [...#UnresolvedHostingProduct]
-	traffic:    #TrafficCoverage
+	traffic: #TrafficCoverage
 }
 
 #TrafficCoverage: {

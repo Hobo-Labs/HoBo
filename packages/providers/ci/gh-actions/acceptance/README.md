@@ -4,7 +4,7 @@ Run from the monorepo root after building `@hobo/ci-core` and installing the pin
 act v0.2.89 with the package's `act:install` script:
 
 ```sh
-node --import tsx packages/providers/ci/gh-actions/scripts/acceptance.ts --act /tmp/hobo-ci-tools/act --evidence /tmp/hobo-ci-acceptance
+node --import ./scripts/lib/ts-loader.mts packages/providers/ci/gh-actions/scripts/acceptance.ts --act /tmp/hobo-ci-tools/act --evidence /tmp/hobo-ci-acceptance
 ```
 
 This lane runs the shipped `createRelayHost` (the relay core, its durable
@@ -59,7 +59,7 @@ A read-only permission probe uses the current `gh` authentication and fails on
 an inaccessible repository identity or Actions runners API:
 
 ```sh
-node --import tsx packages/providers/ci/gh-actions/scripts/acceptance.ts --live-verify --repository Hobo-Labs/HoBo
+node --import ./scripts/lib/ts-loader.mts packages/providers/ci/gh-actions/scripts/acceptance.ts --live-verify --repository Hobo-Labs/HoBo
 ```
 
 Success is only a permission probe, not a live workflow pass. A 403 is a failed
@@ -84,7 +84,9 @@ checkout or artifacts. The default dispatch runs the full acceptance recipe.
 
 For live execution, install the relay and trusted host workflow first, then use
 the existing `.github/workflows/hobo-ci-acceptance.yml` in this repository. Its
-reviewed source is `../templates/hobo-ci-smoke.yml`; keep those bytes unchanged.
+reviewed source is `../templates/hobo-ci-smoke.yml`: the two agree on every job,
+runner, permission and step, and the template differs only in omitting the relay
+action's release label, which the source policy forbids on newly added lines.
 The local `acceptance/workflow.yml` belongs only to act and must not replace that
 manual GitHub recipe. After GitHub discovers the manual workflow on the default
 branch, it can be dispatched for the selected branch.

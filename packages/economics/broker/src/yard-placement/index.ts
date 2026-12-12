@@ -6,11 +6,14 @@ export {
 export {
 	buildDeploymentRequestFromParts,
 	type LocalHostingAuthorizationContext,
+	MAX_YARD_QUOTE_PLANS,
 	parseBindleDeploymentRequest,
 	prepareYardHostingWork,
+	prepareYardHostingWorkCandidates,
 	resolveBindleDeployment,
 	type YardFirstPlacementDeps,
 	type YardFirstPlacementResult,
+	type YardHostingWorkCandidate,
 	type YardHostingWorkInput,
 } from "./deploy.js";
 export {
@@ -66,6 +69,7 @@ export {
 	type YardInventoryEvent,
 } from "./inventory.js";
 export { layoutSubsetCompatible, matchYard } from "./matching.js";
+export { parseRequestedYardLayout } from "./residency.js";
 export {
 	buildExecutionUnits,
 	composeResolverPins,
@@ -89,6 +93,7 @@ export {
 	type PrimitiveResolverDescriptor,
 	parseCampLayout,
 	parseYardLayout,
+	type RequestedYardLayout,
 	type ResolverPin,
 	type ScopeSelector,
 	YARD_GENERATION_PLAN_SCHEMA,
@@ -98,6 +103,7 @@ export {
 	YARD_RUNTIME_CATALOG_SCHEMA,
 	YARD_RUNTIME_SCHEMA,
 	type YardCandidateDecision,
+	type YardFundingDisclosure,
 	type YardGenerationPlan,
 	type YardGenerationPolicy,
 	type YardGenerationResult,
@@ -108,6 +114,7 @@ export {
 	type YardMatchSpecificity,
 	type YardPlacementReceipt,
 	type YardPlacementRequest,
+	type YardResidencyTag,
 	type YardRuntimeCatalogSnapshot,
 	type YardRuntimeRegistration,
 	type YardSelectionMode,

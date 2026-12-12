@@ -22,8 +22,11 @@ Declare only the current placement in a CD topology. A live move additionally
 uses a Trail to transfer state and cut over; changing the declaration alone
 does not transfer data or retire the former provider's resources.
 
-`defaultProvider` / `tiers` / `bindings` on `camp()` are **rejected at parse**
-(`Camp must not select a cloud provider`).
+`CampConfig` types `bindle`, `defaultProvider`, `tiers`, `bindings` and
+`runtime` as `never` and `tier` as `CampTier`, so a Camp that owns a Bindle,
+selects a provider or names an unknown tier does not compile;
+`test/camp.type-tests.ts` checks this. The CLI type-checks a Yard module before
+it imports it.
 
 ## Honest scope
 

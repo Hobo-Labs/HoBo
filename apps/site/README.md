@@ -226,7 +226,7 @@ page carries `data-travel="moving|still"`, and each check waits for "still" (and
 for the stop's sign to stand up) before it looks. Wheel gestures are dispatched
 inside the page, each burst in one task and bursts spaced by the page's own
 timer, so a loaded runner can only lengthen a gap, never squeeze two gestures
-into one. `scripts/release/deploy-site.mts` runs it with `examples:verify-dist` before publishing. The
+into one. Each size and phone check runs on its own page in its own browser context, eight at a time (`--lanes <n>` changes that), because a check spends its time waiting for the trail to come to rest, not working; the run takes about a minute instead of two and a half. `scripts/release/deploy-site.mts` runs it with `examples:verify-dist` before publishing. The
 decisions behind the trail (which stop a hash names, where a step lands, which keys
 are the page's) live in `src/lib/stage/trail-logic.ts`, unit-tested beside it.
 

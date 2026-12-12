@@ -1,5 +1,10 @@
-import type { ActorPlacementMode } from "@hobo/core";
-import { parseActorPlacementMode } from "@hobo/core";
+import {
+	type ActorPlacementMode,
+	type ActorRequirements,
+	type ActorResolverCapabilities,
+	evaluateActorResolver,
+	parseActorPlacementMode,
+} from "@hobo/core";
 import type { JsonValue } from "./json.js";
 
 import type { ActorHost } from "./ports.js";
@@ -13,6 +18,11 @@ export interface PlacementResolved {
 export interface ResolveActorPlacementInput {
 	readonly explicit?: JsonValue;
 	readonly campRuntimeRequirements?: readonly string[];
+	readonly actorRequirements?: ActorRequirements;
+	readonly hostCapabilities?: Readonly<
+		Partial<Record<ActorPlacementMode, ActorResolverCapabilities>>
+	>;
+	readonly allowExperimentalActors?: boolean;
 	readonly nativeHost: ActorHost;
 	readonly daprHost?: ActorHost;
 	readonly rivetHost?: ActorHost;
@@ -20,6 +30,32 @@ export interface ResolveActorPlacementInput {
 }
 
 export function resolveActorPlacement(
+	input: ResolveActorPlacementInput,
+): PlacementResolved {
+	const selected = selectActorPlacement(input);
+	if (!input.actorRequirements) return selected;
+	const capabilities = input.hostCapabilities?.[selected.mode];
+	if (!capabilities || capabilities.family !== selected.mode) {
+		throw new Error(
+			`actor placement mode '${selected.mode}' has no matching capability evidence`,
+		);
+	}
+	const decision = evaluateActorResolver(
+		input.actorRequirements,
+		capabilities,
+		{
+			allowExperimental: input.allowExperimentalActors === true,
+		},
+	);
+	if (!decision.accepted) {
+		throw new Error(
+			`actor placement mode '${selected.mode}' rejected requirements: ${decision.rejections.join(", ")}`,
+		);
+	}
+	return selected;
+}
+
+function selectActorPlacement(
 	input: ResolveActorPlacementInput,
 ): PlacementResolved {
 	if (input.explicit !== undefined) {

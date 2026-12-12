@@ -275,19 +275,16 @@ describe("the poll budget", () => {
 		);
 	});
 
-	it.each([
-		0,
-		-1,
-		1.5,
-		Number.NaN,
-		AZURE_MAX_POLL_BUDGET + 1,
-	])("refuses a pollBudget of %s", (pollBudget) => {
-		// A config typo must not restore the unbounded loop the budget exists
-		// to rule out.
-		expect(() => azureResolverRegistry(options({ pollBudget }))).toThrow(
-			/pollBudget between 1 and/u,
-		);
-	});
+	it.each([0, -1, 1.5, Number.NaN, AZURE_MAX_POLL_BUDGET + 1])(
+		"refuses a pollBudget of %s",
+		(pollBudget) => {
+			// A config typo must not restore the unbounded loop the budget exists
+			// to rule out.
+			expect(() => azureResolverRegistry(options({ pollBudget }))).toThrow(
+				/pollBudget between 1 and/u,
+			);
+		},
+	);
 
 	it("accepts the bottom of the range", () => {
 		expect(() =>
@@ -512,26 +509,25 @@ describe("settling a long-running write", () => {
 		expect(outcome.diagnostics.join(" ")).not.toContain("NOT confirmed");
 	});
 
-	it.each([
-		"Failed",
-		"Canceled",
-		"Cancelled",
-	])("refuses a terminal %s", async (state) => {
-		// `Cancelled` and `Canceled` both appear in the wild, and a resolver
-		// that knew only one spelling would read the other as still running
-		// and eventually report it as merely unconfirmed.
-		expect(
-			await codeOf(() =>
-				createCache(
-					json(200, {
-						name: "thing",
-						properties: { provisioningState: state },
-						error: { code: "QuotaExceeded", message: "no capacity" },
-					}),
+	it.each(["Failed", "Canceled", "Cancelled"])(
+		"refuses a terminal %s",
+		async (state) => {
+			// `Cancelled` and `Canceled` both appear in the wild, and a resolver
+			// that knew only one spelling would read the other as still running
+			// and eventually report it as merely unconfirmed.
+			expect(
+				await codeOf(() =>
+					createCache(
+						json(200, {
+							name: "thing",
+							properties: { provisioningState: state },
+							error: { code: "QuotaExceeded", message: "no capacity" },
+						}),
+					),
 				),
-			),
-		).toBe("RESOLVER_PROVIDER_REJECTED");
-	});
+			).toBe("RESOLVER_PROVIDER_REJECTED");
+		},
+	);
 
 	it("quotes the failure detail", async () => {
 		expect(
@@ -853,16 +849,16 @@ describe("Container Apps desired shapes", () => {
 		).toContain("external, internal, none");
 	});
 
-	it.each([
-		"external",
-		"internal",
-	])("requires a targetPort when ingress is %s", async (ingress) => {
-		// ARM refuses an ingress without one, and guessing a port would
-		// publish the wrong thing — potentially a debug port to the internet.
-		expect(await codeOf(() => reconcileApp({ ...complete, ingress }))).toBe(
-			"RESOLVER_PRODUCT_UNSUPPORTED",
-		);
-	});
+	it.each(["external", "internal"])(
+		"requires a targetPort when ingress is %s",
+		async (ingress) => {
+			// ARM refuses an ingress without one, and guessing a port would
+			// publish the wrong thing — potentially a debug port to the internet.
+			expect(await codeOf(() => reconcileApp({ ...complete, ingress }))).toBe(
+				"RESOLVER_PRODUCT_UNSUPPORTED",
+			);
+		},
+	);
 
 	it("does not require a targetPort for ingress none", async () => {
 		// There is nothing to publish, so there is nothing to point at.
@@ -917,48 +913,51 @@ describe("Container Apps desired shapes", () => {
 	it.each([
 		["cpu", { cpu: 0.5, memory: "1Gi" }, { cpu: 0.25, memory: "1Gi" }],
 		["memory", { cpu: 0.5, memory: "1Gi" }, { cpu: 0.5, memory: "2Gi" }],
-	])("patches an app whose %s drifted", async (_label, wanted, observedResources) => {
-		const outcome = await reconcileApp(
-			{ ...complete, ...wanted },
-			sequence(
-				appJson(200, {
-					name: "thing",
-					properties: {
-						template: {
-							containers: [
-								{ image: IMAGE, name: "thing", resources: observedResources },
-							],
+	])(
+		"patches an app whose %s drifted",
+		async (_label, wanted, observedResources) => {
+			const outcome = await reconcileApp(
+				{ ...complete, ...wanted },
+				sequence(
+					appJson(200, {
+						name: "thing",
+						properties: {
+							template: {
+								containers: [
+									{ image: IMAGE, name: "thing", resources: observedResources },
+								],
+							},
 						},
-					},
-				}),
-				appJson(200, { name: "thing" }),
-			),
-		);
-		expect(outcome.action).toBe("update");
-	});
+					}),
+					appJson(200, { name: "thing" }),
+				),
+			);
+			expect(outcome.action).toBe("update");
+		},
+	);
 
-	it.each([
-		"minReplicas",
-		"maxReplicas",
-	])("patches an app whose %s drifted", async (key) => {
-		// A replica count nobody applied is a capacity ceiling nobody has.
-		const outcome = await reconcileApp(
-			{ ...complete, [key]: 3 },
-			sequence(
-				appJson(200, {
-					name: "thing",
-					properties: {
-						template: {
-							containers: [{ image: IMAGE, name: "thing" }],
-							scale: { [key]: 1 },
+	it.each(["minReplicas", "maxReplicas"])(
+		"patches an app whose %s drifted",
+		async (key) => {
+			// A replica count nobody applied is a capacity ceiling nobody has.
+			const outcome = await reconcileApp(
+				{ ...complete, [key]: 3 },
+				sequence(
+					appJson(200, {
+						name: "thing",
+						properties: {
+							template: {
+								containers: [{ image: IMAGE, name: "thing" }],
+								scale: { [key]: 1 },
+							},
 						},
-					},
-				}),
-				appJson(200, { name: "thing" }),
-			),
-		);
-		expect(outcome.action).toBe("update");
-	});
+					}),
+					appJson(200, { name: "thing" }),
+				),
+			);
+			expect(outcome.action).toBe("update");
+		},
+	);
 
 	it("reports a managed-environment move rather than making one", async () => {
 		// Moving a Container App between environments is a delete-and-recreate,

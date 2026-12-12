@@ -5,22 +5,21 @@ import "list"
 // schema-tools vets every fixture against the file-named root definition.
 #Agent: #AgentConfig | #QueueSnapshot | #PairVerdict | #QueuePlan | #Resolution | #AgentEvent
 
-#Sha: string & =~"^[a-f0-9]{40}$"
-#Digest: string & =~"^[a-f0-9]{64}$"
+#Sha:        string & =~"^[a-f0-9]{40}$"
+#Digest:     string & =~"^[a-f0-9]{64}$"
 #Repository: string & =~"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
-#Number: int & >=1 & <=2147483647
-#Path: string & !="" & !~"^/|\\x00|(^|/)\\.\\.(/|$)"
+#Number:     int & >=1 & <=2147483647
+#Path:       string & !="" & !~"^/|\\x00|(^|/)\\.\\.(/|$)"
 
 // A credential is a reference. A value that is not one of these names fails.
 #CredentialRef: =~"^[a-z][a-z0-9-]{0,62}:[A-Z][A-Z0-9_]{0,63}$"
 
 #AgentEngine: {
-	id:    string & =~"^[a-z][a-z0-9-]{0,62}$"
-	kind: string & =~"^[a-z][a-z0-9-]{0,62}$"
-	model: string & =~"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
+	id:          string & =~"^[a-z][a-z0-9-]{0,62}$"
+	kind:        string & =~"^[a-z][a-z0-9-]{0,62}$"
+	model:       string & =~"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
 	credential?: #CredentialRef
 	baseUrl?:    string & =~"^https://[^\\s?#]+$"
-
 }
 
 #QueuePolicy: {
@@ -28,12 +27,12 @@ import "list"
 	maxBatchSize?:   int & >=1 & <=20
 	maxWaitMinutes?: int & >=1 & <=10080
 	priorityLabels?: [...string & =~"^[^\\x00-\\x1f]{1,50}$"] & list.MaxItems(16)
-	rollup?:         bool
-	label?:          string & =~"^[^\\x00-\\x1f]{1,50}$"
+	rollup?: bool
+	label?:  string & =~"^[^\\x00-\\x1f]{1,50}$"
 }
 
 #ResolutionPolicy: {
-	protectedPaths?:     [...string & =~"^[^\\x00-\\x1f]{1,200}$"] & list.MaxItems(64)
+	protectedPaths?: [...string & =~"^[^\\x00-\\x1f]{1,200}$"] & list.MaxItems(64)
 	maxConflictedFiles?: int & >=1 & <=50
 	maxConflictRegions?: int & >=1 & <=200
 	maxFileBytes?:       int & >=1 & <=1048576
@@ -44,11 +43,11 @@ import "list"
 }
 
 #AgentBudget: {
-	maxInputTokens?:         int & >=1 & <=2000000
-	maxOutputTokens?:        int & >=1 & <=200000
-	maxTokensPerDay?:        int & >=1 & <=1000000000
-	timeoutSeconds?:         int & >=1 & <=900
-	maxResolutionsPerTick?:  int & >=1 & <=20
+	maxInputTokens?:        int & >=1 & <=2000000
+	maxOutputTokens?:       int & >=1 & <=200000
+	maxTokensPerDay?:       int & >=1 & <=1000000000
+	timeoutSeconds?:        int & >=1 & <=900
+	maxResolutionsPerTick?: int & >=1 & <=20
 }
 
 #CommitPolicy: {
@@ -58,9 +57,9 @@ import "list"
 }
 
 #AgentConfig: {
-	mode:        "observe" | "suggest" | "apply"
-	commit?:     #CommitPolicy
-	engines:     [#AgentEngine, ...#AgentEngine] & list.MaxItems(8)
+	mode:    "observe" | "suggest" | "apply"
+	commit?: #CommitPolicy
+	engines: [#AgentEngine, ...#AgentEngine] & list.MaxItems(8)
 	queue?:      #QueuePolicy
 	resolution?: #ResolutionPolicy
 	budget?:     #AgentBudget
@@ -69,17 +68,17 @@ import "list"
 }
 
 #QueueEntry: {
-	number:        #Number
-	headSha:       #Sha
-	headRef:       string & !=""
-	baseRef:       string & !=""
-	position?:     int & >=0
-	enqueuedAt:    string & =~"^\\d{4}-\\d{2}-\\d{2}T"
-	labels?:       [...string]
-	dependsOn?:    [...#Number]
+	number:     #Number
+	headSha:    #Sha
+	headRef:    string & !=""
+	baseRef:    string & !=""
+	position?:  int & >=0
+	enqueuedAt: string & =~"^\\d{4}-\\d{2}-\\d{2}T"
+	labels?: [...string]
+	dependsOn?: [...#Number]
 	changedPaths?: [...#Path]
-	fork?:         bool
-	started?:      bool
+	fork?:    bool
+	started?: bool
 }
 
 #QueueSnapshot: {
@@ -87,7 +86,7 @@ import "list"
 	baseRef:    string & !=""
 	baseSha:    #Sha
 	observedAt: string & =~"^\\d{4}-\\d{2}-\\d{2}T"
-	entries?:   [...#QueueEntry] & list.MaxItems(50)
+	entries?: [...#QueueEntry] & list.MaxItems(50)
 }
 
 // "unknown" is planned as a conflict; only a real conflict names paths.
@@ -95,26 +94,26 @@ import "list"
 	first:   #Number
 	second:  #Number
 	verdict: "clean" | "conflict" | "unknown"
-	paths?:  [...#Path]
+	paths?: [...#Path]
 	if verdict != "conflict" {paths?: []}
 }
 
 #PlanBatch: {numbers: [#Number, ...#Number]}
 
 #PlanResolution: {
-	number:   #Number
+	number: #Number
 	against?: [...#Number]
-	paths?:   [...#Path]
+	paths?: [...#Path]
 }
 
 #QueuePlan: {
-	repository:   #Repository
-	baseSha:      #Sha
-	order?:       [...#Number]
-	batches?:     [...#PlanBatch]
+	repository: #Repository
+	baseSha:    #Sha
+	order?: [...#Number]
+	batches?: [...#PlanBatch]
 	resolutions?: [...#PlanResolution]
-	moved?:       [...#Number]
-	digest:       #Digest
+	moved?: [...#Number]
+	digest: #Digest
 }
 
 // protobuf JSON writes a 64-bit count as a decimal string.
@@ -137,24 +136,25 @@ import "list"
 }
 
 #Resolution: {
-	key:           #Digest
-	repository:    #Repository
-	number?:       #Number
-	oursSha:       #Sha
-	theirsSha:     #Sha
-	outcome:       "resolved" | "abstained" | "failed"
-	reason?:       string & =~"^[a-z][a-z0-9-]{0,62}$"
-	files?:        [...#ResolvedFile]
+	key:        #Digest
+	repository: #Repository
+	number?:    #Number
+	oursSha:    #Sha
+	theirsSha:  #Sha
+	outcome:    "resolved" | "abstained" | "failed"
+	reason?:    string & =~"^[a-z][a-z0-9-]{0,62}$"
+	files?: [...#ResolvedFile]
 	engineId?:     string
 	model?:        string
 	usage?:        #TokenUsage
 	commitSha?:    "" | #Sha
 	publishedRef?: string
-	regions?:      [...#RecordedRegion]
-	repairs?:      "" | #Digest
-	attempt?:      int & >=0 & <=3
+	regions?: [...#RecordedRegion]
+	repairs?: "" | #Digest
+	attempt?: int & >=0 & <=3
 	// A repair is a later attempt, and a later attempt repairs something.
 	if repairs != _|_ if repairs != "" {attempt: int & >=1}
+
 	// Only a resolved merge has a commit, and only a commit can be published.
 	if outcome == "resolved" {commitSha: #Sha}
 	if outcome != "resolved" {
@@ -171,8 +171,8 @@ import "list"
 	repository:  #Repository
 	plan?:       #QueuePlan
 	resolution?: #Resolution
-	numbers?:    [...#Number]
-	headSha?:    #Sha
+	numbers?: [...#Number]
+	headSha?:     #Sha
 	checksState?: "" | "success" | "failure"
 	if type == "ci.agent.PlanProposed" {plan: #QueuePlan}
 	if type == "ci.agent.ResolutionSettled" || type == "ci.agent.ResolutionPublished" || type == "ci.agent.RollupPublished" {resolution: #Resolution}

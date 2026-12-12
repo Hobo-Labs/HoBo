@@ -1,6 +1,5 @@
 // A process that runs the adapter, so a test can signal a real one.
 //
-//   node --import tsx run-adapter.mts <opensesame> <out dir>
 //
 // The command it runs writes <out dir>/child.pid and then waits. The names in
 // RUNNER_PASS_ENV (comma separated) are passed on as `passEnv`. It prints

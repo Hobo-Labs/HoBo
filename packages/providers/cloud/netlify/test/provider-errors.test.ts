@@ -143,17 +143,16 @@ describe("providerErrorForStatus", () => {
 		expect(error.retryable).toBe(true);
 	});
 
-	it.each([
-		"POST",
-		"PUT",
-		"DELETE",
-	] as const)("maps a failed %s to an ambiguous outcome, not a retry", (method) => {
-		// The load-bearing split. A mutation that may have applied must not be
-		// retried automatically — that is how a deploy happens twice.
-		const error = providerErrorForStatus(503, context({ method }));
-		expect(error.code).toBe("PROVIDER_OPERATION_AMBIGUOUS");
-		expect(error.retryable).toBe(false);
-	});
+	it.each(["POST", "PUT", "DELETE"] as const)(
+		"maps a failed %s to an ambiguous outcome, not a retry",
+		(method) => {
+			// The load-bearing split. A mutation that may have applied must not be
+			// retried automatically — that is how a deploy happens twice.
+			const error = providerErrorForStatus(503, context({ method }));
+			expect(error.code).toBe("PROVIDER_OPERATION_AMBIGUOUS");
+			expect(error.retryable).toBe(false);
+		},
+	);
 
 	it("says plainly that the mutation may or may not have applied", () => {
 		expect(

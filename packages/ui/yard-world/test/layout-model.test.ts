@@ -310,18 +310,15 @@ describe("validateLayout", () => {
 		expect(result.layout).toBeDefined();
 	});
 
-	it.each([
-		null,
-		42,
-		"layout",
-		undefined,
-		[],
-	] as const)("rejects a non-object payload (%p)", (raw) => {
-		const state = world();
-		const result = validateLayout(raw, state, "st1");
-		expect(result.layout).toBeUndefined();
-		expect(result.reasons.length).toBeGreaterThan(0);
-	});
+	it.each([null, 42, "layout", undefined, []] as const)(
+		"rejects a non-object payload (%p)",
+		(raw) => {
+			const state = world();
+			const result = validateLayout(raw, state, "st1");
+			expect(result.layout).toBeUndefined();
+			expect(result.reasons.length).toBeGreaterThan(0);
+		},
+	);
 
 	it("requires version 1", () => {
 		expect(reasonsFor((l) => ({ ...l, version: 2 }))).toContain(

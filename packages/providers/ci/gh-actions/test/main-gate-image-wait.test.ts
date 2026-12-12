@@ -4,7 +4,10 @@ import { parse } from "yaml";
 
 const workflow = parse(
 	readFileSync(
-		new URL("../../../../../.github/workflows/hobo-ci.yml", import.meta.url),
+		new URL(
+			"../../../../../scripts/test/fixtures/legacy-hobo-fabric.yml",
+			import.meta.url,
+		),
 		"utf8",
 	),
 );

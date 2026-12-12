@@ -81,3 +81,11 @@ the Yard's promotion actor calls this gate; eval results are read from and
 decisions appended to the platform event store; a promotion projection folds
 those events into current-champion state, and the promoted training artifact is
 the snapshot applied at instantiation.
+
+## Provider contract replay
+
+The default package tests replay both promotion decisions in the
+[promotion gate Pact](./contracts/pacts/promotion_gate.pact.json) through
+the actual evaluator. The evals and AgentV packages replay their own verdict
+and grade contracts against their implementations. These checks call the
+in-process providers.

@@ -21,6 +21,7 @@ import {
 	complianceView,
 	failoversView,
 	fanoutView,
+	freightCustody,
 	freightTimeline,
 	pipelineView,
 	placementDecisionView,
@@ -57,7 +58,8 @@ export type CdControlApiDeps = Readonly<{
 		| "failover"
 		| "posture"
 		| "feed"
-	>;
+	> &
+		Partial<Pick<ContinuousDelivery, "artifacts">>;
 	topology?: TopologyReader;
 	service?: Readonly<{ health(): HealthReport }>;
 	telemetry?: TelemetrySink;
@@ -127,6 +129,8 @@ export function createCdControlApi(d: CdControlApiDeps): CdControlApi {
 				return pipelineView(views, route);
 			case "freight":
 				return freightTimeline(views, route);
+			case "freightCustody":
+				return freightCustody(views, route);
 			case "promotions":
 				return promotionsView(views, route);
 			case "campStatus":

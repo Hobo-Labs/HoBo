@@ -21,11 +21,14 @@ describe("the Hostinger Yard is an allocatable catalog", () => {
 		["api", "api.http/v1", "hostinger.dns-zone/v1"],
 		["service", "service.worker/v1", "hostinger.vps/v1"],
 		["data", "data.mysql/v1", "hostinger.mysql/v1"],
-	] as const)("declares %s from the landed factories", (slot, profile, productId) => {
-		const entries = slotEntries(slot);
-		expect(entries.map((entry) => entry.profile)).toContain(profile);
-		expect(entries.map((entry) => entry.productId)).toContain(productId);
-	});
+	] as const)(
+		"declares %s from the landed factories",
+		(slot, profile, productId) => {
+			const entries = slotEntries(slot);
+			expect(entries.map((entry) => entry.profile)).toContain(profile);
+			expect(entries.map((entry) => entry.productId)).toContain(productId);
+		},
+	);
 
 	it("holds a non-empty list per slot", () => {
 		for (const entries of Object.values(HOSTINGER_DEFAULT_BINDINGS)) {

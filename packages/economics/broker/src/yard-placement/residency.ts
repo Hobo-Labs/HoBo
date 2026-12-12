@@ -1,6 +1,6 @@
 import { parseDataClassification, parseJurisdictionId } from "@hobo/core";
-import { isJsonString, type JsonValue } from "@hobo/core/json";
-import type { YardLayout } from "./types.js";
+import { isJsonObject, isJsonString, type JsonValue } from "@hobo/core/json";
+import { parseYardLayout, type RequestedYardLayout } from "./types.js";
 
 export function parseYardResidencyTag(entry: JsonValue | undefined) {
 	if (!isJsonString(entry))
@@ -12,12 +12,21 @@ export function parseYardResidencyTag(entry: JsonValue | undefined) {
 	);
 }
 
-export function hasValidYardResidency(layout: YardLayout): boolean {
-	if (!layout || !Array.isArray(layout.residency)) return false;
-	try {
-		for (const entry of layout.residency) parseYardResidencyTag(entry);
-		return true;
-	} catch {
-		return false;
+export function parseRequestedYardLayout(
+	input: JsonValue | undefined,
+): RequestedYardLayout {
+	const residency =
+		isJsonObject(input) && !Array.isArray(input) ? input.residency : undefined;
+	if (Array.isArray(residency)) {
+		for (const entry of residency) {
+			try {
+				parseYardResidencyTag(entry);
+			} catch {
+				throw new TypeError(
+					`yard requestedLayout.residency contains an invalid tag: ${String(entry)}`,
+				);
+			}
+		}
 	}
+	return parseYardLayout(input) as RequestedYardLayout;
 }

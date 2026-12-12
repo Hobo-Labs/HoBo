@@ -27,6 +27,7 @@ const stringSlice = String.prototype.slice;
 const charCodeAt = String.prototype.charCodeAt;
 const byteLength = Buffer.byteLength;
 const parseNumber = Number;
+const isInteger = Number.isInteger;
 
 export interface AwsStaticScheduleOptions {
 	readonly roleArn: string;
@@ -77,6 +78,15 @@ function cronField(value: string | undefined, max: number): boolean {
 	);
 }
 
+const weekdays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+
+function weekdayIndex(value: string | undefined): number {
+	for (let index = 0; index < weekdays.length; index++) {
+		if (value === `${index}` || value === weekdays[index]) return index;
+	}
+	return -1;
+}
+
 function awsCron(input: AlchemyPrimitiveInput<unknown, unknown>): string {
 	const annotations = input.declaration.annotations;
 	const annotation = annotations[0];
@@ -118,20 +128,86 @@ function awsCron(input: AlchemyPrimitiveInput<unknown, unknown>): string {
 			start = index + 1;
 		}
 	}
+	const day = fields[2];
+	const month = fields[3];
+	const weekday = fields[4];
+	const numericDay = day === undefined ? NaN : parseNumber(day);
+	const numericMonth = month === undefined ? NaN : parseNumber(month);
+	const dayStep =
+		day === undefined ? null : apply(execRegex, /^\*\/([1-9][0-9]?)$/u, [day]);
+	const dayValid =
+		day === "*" ||
+		(dayStep !== null && parseNumber(dayStep[1]) <= 31) ||
+		(day !== undefined &&
+			apply(execRegex, /^[1-9][0-9]?$/u, [day]) !== null &&
+			numericDay <= 31);
+	let awsWeekday: string | undefined;
+	const index = weekdayIndex(weekday);
+	if (index >= 0) {
+		awsWeekday = weekdays[index];
+	} else if (weekday !== undefined) {
+		const range = apply(
+			execRegex,
+			/^(0|1|2|3|4|5|6|SUN|MON|TUE|WED|THU|FRI|SAT)-(0|1|2|3|4|5|6|SUN|MON|TUE|WED|THU|FRI|SAT)$/u,
+			[weekday],
+		);
+		if (range !== null) {
+			const first = weekdayIndex(range[1]);
+			const last = weekdayIndex(range[2]);
+			if (first >= 0 && first <= last)
+				awsWeekday =
+					first === last
+						? weekdays[first]
+						: `${weekdays[first]}-${weekdays[last]}`;
+		} else {
+			const step = apply(execRegex, /^\*\/([1-7])$/u, [weekday]);
+			if (step !== null) {
+				const every = parseNumber(step[1]);
+				let selected = "";
+				for (let dayIndex = 0; dayIndex < weekdays.length; dayIndex += every) {
+					const name = weekdays[dayIndex];
+					if (name === undefined)
+						throw new AlchemyIacError(
+							"PRIMITIVE_UNSUPPORTED",
+							"weekday unavailable",
+						);
+					if (selected.length > 0) selected += ",";
+					selected += name;
+				}
+				awsWeekday = selected;
+			}
+		}
+	}
+	const possibleDate =
+		!isInteger(numericDay) ||
+		!isInteger(numericMonth) ||
+		numericDay <=
+			(numericMonth === 2
+				? 29
+				: numericMonth === 4 ||
+						numericMonth === 6 ||
+						numericMonth === 9 ||
+						numericMonth === 11
+					? 30
+					: 31);
 	if (
 		fields.length !== 5 ||
 		!cronField(fields[0], 59) ||
 		!cronField(fields[1], 23) ||
-		fields[2] !== "*" ||
-		!cronField(fields[3], 12) ||
-		fields[3] === "0" ||
-		fields[4] !== "*"
+		!dayValid ||
+		!cronField(month, 12) ||
+		month === "0" ||
+		(weekday !== "*" && awsWeekday === undefined) ||
+		(day !== "*" && weekday !== "*") ||
+		!possibleDate
 	)
 		throw new AlchemyIacError(
 			"PRIMITIVE_UNSUPPORTED",
-			"the AWS schedule supports only UTC minute, hour and month cadences with wildcard days",
+			"the AWS schedule supports bounded UTC calendar fields with at most one restricted day field",
 		);
-	return `cron(${fields[0]} ${fields[1]} * ${fields[3]} ? *)`;
+	return weekday === "*"
+		? `cron(${fields[0]} ${fields[1]} ${day} ${month} ? *)`
+		: `cron(${fields[0]} ${fields[1]} ? ${month} ${awsWeekday} *)`;
 }
 
 export function awsStaticScheduleMappers<Entrypoint, Requirements>(
@@ -249,6 +325,7 @@ export function awsStaticScheduleMappers<Entrypoint, Requirements>(
 			bindsEntrypoint: false,
 			limitations: [
 				"Static UTC queue cadence only; the dynamic scheduler port and queue runtime are not bound. The host must authenticate the execution role and IAM scope.",
+				"Day-of-month accepts a number, wildcard or wildcard step; day-of-week accepts 0–6, SUN–SAT, ascending ranges, wildcard steps or wildcard. At most one day field may be restricted.",
 			],
 			validateGraph(graph) {
 				const names = keysOf(schedules);

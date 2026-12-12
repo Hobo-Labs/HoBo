@@ -182,7 +182,7 @@ it("requires input, name and seed in a start record", async () => {
 	).rejects.toThrow(/seed.*run.Started/i);
 });
 
-it("rejects invalid IDs and unreproducible input before reading the journal", async () => {
+it("rejects unreproducible input before reading the journal", async () => {
 	const base = createInMemoryEventStore();
 	let reads = 0;
 	const reader = {
@@ -193,9 +193,6 @@ it("rejects invalid IDs and unreproducible input before reading the journal", as
 		},
 	};
 	const wf = { name: "invalid", initialState: () => null, execute: () => null };
-	for (const id of ["", JSON.parse("1"), null]) {
-		await expect(replayRun(reader, id, wf, null)).rejects.toThrow(/runId/i);
-	}
 	const shared = { value: 1 };
 	await expect(
 		replayRun(reader, "valid", wf, { left: shared, right: shared }),

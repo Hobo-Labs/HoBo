@@ -1,4 +1,5 @@
 import {
+	chmodSync,
 	cpSync,
 	existsSync,
 	lstatSync,
@@ -20,6 +21,7 @@ const repoRoot = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 
 export const WORKER_ENTRIES = [
 	"apps/cli/dist/local-deployment-worker.js",
+	"apps/cli/dist/typescript-loader.js",
 	"packages/runtime/local/dist/eventstore/storage-worker.js",
 	"packages/providers/data/node-sqlite/dist/install.js",
 	"apps/ci/dist/isolated-owner-fetch-child.js",
@@ -32,6 +34,7 @@ export const EXTERNAL = [
 	"@bitwarden/sdk-napi*",
 	"*.node",
 	"esbuild",
+	"oxc-transform",
 ];
 
 export const OPTIONAL_EXTERNAL = new Set([
@@ -660,7 +663,23 @@ export function stagePluginClosure(
 		packageRoots.set(name, installed);
 	}
 	rmSync(pluginDir, { recursive: true, force: true });
-	return copyDependencyClosure(packageRoots, pluginDir);
+	const count = copyDependencyClosure(packageRoots, pluginDir);
+	makePluginReadable(pluginDir);
+	return count;
+}
+
+export function makePluginReadable(path: string): void {
+	const entry = lstatSync(path);
+	if (entry.isSymbolicLink()) return;
+	if (entry.isDirectory()) {
+		chmodSync(path, (entry.mode & 0o777) | 0o055);
+		for (const name of readdirSync(path)) makePluginReadable(join(path, name));
+	} else if (entry.isFile()) {
+		chmodSync(
+			path,
+			(entry.mode & 0o777) | 0o044 | (entry.mode & 0o111 ? 0o011 : 0),
+		);
+	}
 }
 
 interface ParsedBundleArgs {

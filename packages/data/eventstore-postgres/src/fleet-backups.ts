@@ -19,6 +19,7 @@
  */
 import {
 	copySnapshot,
+	inTransaction,
 	type PostgresFleetLayout,
 	type SqlExecutor,
 	type SqlSession,
@@ -90,14 +91,26 @@ export function createFleetBackups(
 	const catalog = `${quoteSchema(catalogSchema)}.catalog`;
 	const home = options.pool(catalogSchema);
 	const homeSql = options.executor(home);
+	const withCatalogLock = <T>(run: (session: SqlSession) => Promise<T>) =>
+		inTransaction(
+			homeSql,
+			"BEGIN ISOLATION LEVEL READ COMMITTED",
+			async (session) => {
+				await session.query(
+					"SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+					[`hobo-fleet-backups:${catalogSchema}`],
+				);
+				return run(session);
+			},
+		);
 	let prepared: Promise<void> | undefined;
 
 	const prepare = () => {
-		prepared ??= (async () => {
-			await homeSql.query(
+		prepared ??= withCatalogLock(async (session) => {
+			await session.query(
 				`CREATE SCHEMA IF NOT EXISTS ${quoteSchema(catalogSchema)}`,
 			);
-			await homeSql.query(
+			await session.query(
 				`CREATE TABLE IF NOT EXISTS ${catalog} (
 					name text PRIMARY KEY,
 					taken_at_ms bigint NOT NULL,
@@ -105,20 +118,36 @@ export function createFleetBackups(
 					rows bigint NOT NULL
 				)`,
 			);
-		})();
+		});
 		prepared.catch(() => {
 			prepared = undefined;
 		});
 		return prepared;
 	};
 
-	const list = async (): Promise<readonly PostgresFleetBackup[]> => {
-		await prepare();
-		const result = await homeSql.query(
+	const readCatalog = async (
+		session: SqlSession,
+	): Promise<readonly PostgresFleetBackup[]> => {
+		const result = await session.query(
 			`SELECT name, taken_at_ms::text AS taken_at_ms, source, rows::text AS rows
 			FROM ${catalog} ORDER BY taken_at_ms DESC, name DESC`,
 		);
 		return result.rows.map(backupFromRow);
+	};
+
+	const discardUnrecordedBackup = async (
+		session: SqlSession,
+		backupSql: SqlExecutor,
+		name: SchemaName,
+	) => {
+		const recorded = await session.query(
+			`SELECT name FROM ${catalog} WHERE name = $1`,
+			[name],
+		);
+		if (recorded.rows.length === 0)
+			await backupSql.query(
+				`DROP SCHEMA IF EXISTS ${quoteSchema(name)} CASCADE`,
+			);
 	};
 
 	const migrated = async (schema: SchemaName) => {
@@ -136,59 +165,69 @@ export function createFleetBackups(
 	};
 
 	return {
-		list,
+		async list() {
+			await prepare();
+			return readCatalog(homeSql);
+		},
 		async run({ source, executor, nowMs }) {
 			try {
-				const held = await list();
-				const newest = held[0];
-				if (newest !== undefined && newest.takenAtMs + options.everyMs > nowMs)
-					return {
-						kind: "not-due",
-						nextAtMs: newest.takenAtMs + options.everyMs,
-					};
-				const name = parseSchemaName(`${options.schema}_b${nowMs}`);
-				const pool = await migrated(name);
-				let backup: PostgresFleetBackup;
-				try {
-					backup = await copySnapshot({
-						source: executor,
-						target: options.executor(pool),
-						layout: options.layout,
-						admit: async () => {},
-						record: async (to: SqlSession, copy) => {
-							const taken = {
-								name,
-								takenAtMs: nowMs,
-								source,
-								rows: copy.rowCount,
-							};
-							await to.query(
-								`INSERT INTO ${catalog} (name, taken_at_ms, source, rows)
-								VALUES ($1, $2::bigint, $3, $4::bigint)`,
-								[taken.name, taken.takenAtMs, taken.source, taken.rows],
-							);
-							return taken;
-						},
-					});
-				} catch (error) {
-					await homeSql
-						.query(`DROP SCHEMA IF EXISTS ${quoteSchema(name)} CASCADE`)
-						.catch(() => {});
-					throw error;
-				} finally {
-					await pool.end();
-				}
-				const pruned: string[] = [];
-				for (const old of (await list()).slice(options.kept)) {
-					await homeSql.query(
-						`DROP SCHEMA IF EXISTS ${quoteSchema(parseSchemaName(old.name))} CASCADE`,
-					);
-					await homeSql.query(`DELETE FROM ${catalog} WHERE name = $1`, [
-						old.name,
-					]);
-					pruned.push(old.name);
-				}
-				return { kind: "taken", backup, pruned };
+				await prepare();
+				return await withCatalogLock(async (session) => {
+					const held = await readCatalog(session);
+					const newest = held[0];
+					if (
+						newest !== undefined &&
+						newest.takenAtMs + options.everyMs > nowMs
+					)
+						return {
+							kind: "not-due",
+							nextAtMs: newest.takenAtMs + options.everyMs,
+						};
+					const name = parseSchemaName(`${options.schema}_b${nowMs}`);
+					const pool = await migrated(name);
+					const backupSql = options.executor(pool);
+					let backup: PostgresFleetBackup;
+					try {
+						backup = await copySnapshot({
+							source: executor,
+							target: backupSql,
+							layout: options.layout,
+							admit: async () => {},
+							record: async (to: SqlSession, copy) => {
+								const taken = {
+									name,
+									takenAtMs: nowMs,
+									source,
+									rows: copy.rowCount,
+								};
+								await to.query(
+									`INSERT INTO ${catalog} (name, taken_at_ms, source, rows)
+									VALUES ($1, $2::bigint, $3, $4::bigint)`,
+									[taken.name, taken.takenAtMs, taken.source, taken.rows],
+								);
+								return taken;
+							},
+						});
+					} catch (error) {
+						await discardUnrecordedBackup(session, backupSql, name).catch(
+							() => {},
+						);
+						throw error;
+					} finally {
+						await pool.end();
+					}
+					const pruned: string[] = [];
+					for (const old of (await readCatalog(session)).slice(options.kept)) {
+						await session.query(
+							`DROP SCHEMA IF EXISTS ${quoteSchema(parseSchemaName(old.name))} CASCADE`,
+						);
+						await session.query(`DELETE FROM ${catalog} WHERE name = $1`, [
+							old.name,
+						]);
+						pruned.push(old.name);
+					}
+					return { kind: "taken", backup, pruned };
+				});
 			} catch (error) {
 				return {
 					kind: "failed",
@@ -197,31 +236,34 @@ export function createFleetBackups(
 			}
 		},
 		async restore({ target, name, admit }) {
-			const held = await list();
-			const chosen =
-				name === undefined
-					? held[0]
-					: held.find((entry) => entry.name === name);
-			if (chosen === undefined)
-				throw new StoragePostgresError(
-					"invalid-config",
+			await prepare();
+			return withCatalogLock(async (session) => {
+				const held = await readCatalog(session);
+				const chosen =
 					name === undefined
-						? "the fleet holds no backup"
-						: `no backup ${name}`,
-				);
-			const pool = options.pool(parseSchemaName(chosen.name));
-			try {
-				await copySnapshot({
-					source: options.executor(pool),
-					target,
-					layout: options.layout,
-					admit,
-					record: async () => undefined,
-				});
-			} finally {
-				await pool.end();
-			}
-			return chosen;
+						? held[0]
+						: held.find((entry) => entry.name === name);
+				if (chosen === undefined)
+					throw new StoragePostgresError(
+						"invalid-config",
+						name === undefined
+							? "the fleet holds no backup"
+							: `no backup ${name}`,
+					);
+				const pool = options.pool(parseSchemaName(chosen.name));
+				try {
+					await copySnapshot({
+						source: options.executor(pool),
+						target,
+						layout: options.layout,
+						admit,
+						record: async () => undefined,
+					});
+				} finally {
+					await pool.end();
+				}
+				return chosen;
+			});
 		},
 	};
 }

@@ -159,16 +159,19 @@ describe("Vercel Sandbox execution host", () => {
 		{ ...proof, expiresAtMs: 1000001 },
 		{ ...proof, quote: { ...proof.quote, includesNetwork: false } },
 		{ ...proof, createAuthorized: false },
-	])("rejects insufficient, stale or incorrectly scoped proof %#", async (bad) => {
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this deliberately malformed fixture exercises the runtime proof validator.
-		const f = fixture({ evidence: bad as VercelSandboxHostProof });
-		await expect(
-			createVercelSandboxHostResolver(f.options).reconcile(
-				request,
-				f.transport,
-			),
-		).rejects.toThrow(/incomplete, expired or does not match/u);
-	});
+	])(
+		"rejects insufficient, stale or incorrectly scoped proof %#",
+		async (bad) => {
+			// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: this deliberately malformed fixture exercises the runtime proof validator.
+			const f = fixture({ evidence: bad as VercelSandboxHostProof });
+			await expect(
+				createVercelSandboxHostResolver(f.options).reconcile(
+					request,
+					f.transport,
+				),
+			).rejects.toThrow(/incomplete, expired or does not match/u);
+		},
+	);
 	it("reports an unlinked project as a repairable plan but does not adopt it prematurely", async () => {
 		const f = fixture({
 			project: { id: scope.projectId, accountId: scope.teamId, link: null },

@@ -24,6 +24,7 @@ Install the binaries once with [`scripts/agent/setup-tools.sh`](scripts/agent/se
 **Dev environment:** provision pinned Node, pnpm, cue, and turbo with [`mise.toml`](mise.toml) (`bash scripts/dev/bootstrap.sh --project-only` or `mise install`). Cloud agents without a custom image should run `bash scripts/dev/bootstrap.sh` first so dotfiles + mise stay current; see [`docs/development/mise.md`](docs/development/mise.md).
 
 ## Working norms
+- **Boy Scout every file you touch.** Fix every problem you find while working (failing tests, guard false positives, stale docs, environment mismatches the code can handle) in the same branch, with a test and validation; never just report it to the owner or weaken a check. See the rule at the start of `AGENTS.md`.
 - **Agents never store secrets.** No secret or store-configuration env vars, Actions secrets or variables, `.env` or key files, or own credential stores; credentials are `owner://<NAME>` entries in the owner's HoBo store session. See the rule at the start of `AGENTS.md`; `secrets:guard` and the pre-tool hooks enforce it.
 - **Do not create plans, roadmaps, or design documents.** Track genuinely unfinished work in Linear and remove its planning artifacts. See the rules at the start of `AGENTS.md`.
 - Keep user and operator documentation aligned with behavior in `packages/`; `docs:freshness` checks code changes alongside documentation changes.

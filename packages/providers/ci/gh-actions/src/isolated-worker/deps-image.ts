@@ -1,8 +1,8 @@
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export function defaultDepsRoot(moduleUrl: string): string {
-	return resolve(dirname(fileURLToPath(moduleUrl)), "../../../../../ci/..");
+	return resolve(fileURLToPath(new URL("../../../../../", moduleUrl)));
 }
 
 export type DepsImageAction = "hit" | "pull" | "build";

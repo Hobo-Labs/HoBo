@@ -645,41 +645,41 @@ describe("Rivet durable topic HTTP client", () => {
 		}
 	});
 
-	it.each([
-		"transport",
-		"authorization",
-	] as const)("prevents dispatch when synchronous %s verification exceeds the monotonic deadline", async (phase) => {
-		let entered = false;
-		const block = () => {
-			entered = true;
-			const until = performance.now() + 600;
-			while (performance.now() < until) {}
-		};
-		const fetch = vi.fn(async () => {
-			throw new Error("must not dispatch");
-		});
-		const client = createRivetDurableTopicClient({
-			binding,
-			metadataGrant: createRivetDurableTopicMetadataGrant(),
-			verifyTransport: () => {
-				if (phase === "transport") block();
-				return true;
-			},
-			authorize: () => {
-				if (phase === "authorization") block();
-				return { "x-hobo-proof": "signed" };
-			},
-			revalidate: () => true,
-			fetch,
-			timeoutMs: 500,
-		});
-		expect(await client.ensureTopic({ operation, topic: "orders" })).toEqual({
-			status: "unknown",
-			operation,
-		});
-		expect(entered).toBe(true);
-		expect(fetch).not.toHaveBeenCalled();
-	});
+	it.each(["transport", "authorization"] as const)(
+		"prevents dispatch when synchronous %s verification exceeds the monotonic deadline",
+		async (phase) => {
+			let entered = false;
+			const block = () => {
+				entered = true;
+				const until = performance.now() + 600;
+				while (performance.now() < until) {}
+			};
+			const fetch = vi.fn(async () => {
+				throw new Error("must not dispatch");
+			});
+			const client = createRivetDurableTopicClient({
+				binding,
+				metadataGrant: createRivetDurableTopicMetadataGrant(),
+				verifyTransport: () => {
+					if (phase === "transport") block();
+					return true;
+				},
+				authorize: () => {
+					if (phase === "authorization") block();
+					return { "x-hobo-proof": "signed" };
+				},
+				revalidate: () => true,
+				fetch,
+				timeoutMs: 500,
+			});
+			expect(await client.ensureTopic({ operation, topic: "orders" })).toEqual({
+				status: "unknown",
+				operation,
+			});
+			expect(entered).toBe(true);
+			expect(fetch).not.toHaveBeenCalled();
+		},
+	);
 
 	it("rejects noncanonical payloads, duplicate leases and contradictory event pages", async () => {
 		let value: object = {
@@ -786,13 +786,23 @@ describe("Rivet durable topic HTTP client", () => {
 	});
 
 	it("cancels a stalled response when its monotonic deadline expires", async () => {
-		vi.useFakeTimers();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
 		let cancellations = 0;
-		const stream = new ReadableStream<Uint8Array>({
-			cancel() {
-				cancellations++;
-			},
+		let markReading = () => {};
+		const reading = new Promise<void>((resolve) => {
+			markReading = resolve;
 		});
+		const stream = new ReadableStream<Uint8Array>(
+			{
+				pull() {
+					markReading();
+				},
+				cancel() {
+					cancellations++;
+				},
+			},
+			{ highWaterMark: 0 },
+		);
 		const client = createRivetDurableTopicClient({
 			binding,
 			metadataGrant: createRivetDurableTopicMetadataGrant(),
@@ -805,6 +815,7 @@ describe("Rivet durable topic HTTP client", () => {
 		});
 		try {
 			const pending = client.ensureTopic({ operation, topic: "orders" });
+			await reading;
 			await vi.advanceTimersByTimeAsync(10);
 			expect(await pending).toEqual({ status: "unknown", operation });
 			await vi.runAllTimersAsync();

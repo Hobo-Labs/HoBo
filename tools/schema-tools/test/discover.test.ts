@@ -41,7 +41,6 @@ describe("discoverDataModelPackages", () => {
 	it("discovers only packages whose data-models carry a buf.yaml marker", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
-			withCueCache: false,
 		});
 		try {
 			const packagesRoot = join(root, "packages");
@@ -57,7 +56,6 @@ describe("discoverDataModelPackages", () => {
 	it("descends one level into nested category containers with category-prefixed names", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
-			withCueCache: false,
 		});
 		try {
 			await writeWorkspaceGlobs(root, [
@@ -83,7 +81,6 @@ describe("discoverDataModelPackages", () => {
 	it("derives dataModelsDir and generatedDir from the package directory", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
-			withCueCache: false,
 		});
 		try {
 			const packagesRoot = join(root, "packages");
@@ -102,7 +99,6 @@ describe("discoverDataModelPackages", () => {
 	it("applies --filter as a package-directory prefix", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
-			withCueCache: false,
 		});
 		try {
 			const packagesRoot = join(root, "packages");
@@ -134,7 +130,6 @@ describe("discoverDataModelPackages", () => {
 	it("descends into packages/adapters, where an adapter opts into codegen the same way", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
-			withCueCache: false,
 		});
 		try {
 			await writeWorkspaceGlobs(root, ["packages/*", "packages/adapters/*"]);
@@ -158,7 +153,6 @@ describe("discoverDataModelPackages", () => {
 	it("descends into every family of a packages/<family>/<member> layout and includes apps and tools", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
-			withCueCache: false,
 		});
 		try {
 			await writeWorkspaceGlobs(root, [
@@ -213,7 +207,6 @@ describe("hydrateCueSchemas", () => {
 	it("lists only .cue files, sorted, as frozen absolute paths", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
-			withCueCache: false,
 		});
 		try {
 			const packagesRoot = join(root, "packages");

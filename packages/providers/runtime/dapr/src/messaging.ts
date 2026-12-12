@@ -151,7 +151,7 @@ export function createDaprMessaging(
 		async ensureTopic(spec) {
 			assertDeadLetterSupported(capabilities, spec);
 			const name = tenantScopedTopicName(spec.tenantId, spec.name);
-			emit({ type: "messaging.topic.created", topic: name });
+			emit({ type: "messaging.TopicCreated", topic: name });
 			return Object.freeze({ ...spec, name });
 		},
 
@@ -169,7 +169,7 @@ export function createDaprMessaging(
 				maxDeliveryAttempts,
 			});
 			emit({
-				type: "messaging.subscription.created",
+				type: "messaging.SubscriptionCreated",
 				topic,
 				consumerGroup: group,
 			});
@@ -196,7 +196,7 @@ export function createDaprMessaging(
 			});
 			const messageId = parseMessagingMessageId(id);
 			emit({
-				type: "messaging.published",
+				type: "messaging.Published",
 				topic: physical,
 				messageId,
 			});
@@ -282,7 +282,7 @@ export function createDaprMessaging(
 			pending.register(claims);
 			for (const m of batch) {
 				emit({
-					type: "messaging.consumed",
+					type: "messaging.Consumed",
 					topic: physical,
 					messageId: m.messageId,
 					consumerGroup: group,
@@ -312,7 +312,7 @@ export function createDaprMessaging(
 			for (const [index, message] of batch.entries()) {
 				const exhausted = (): never => {
 					emit({
-						type: "messaging.delivery.exhausted",
+						type: "messaging.DeliveryExhausted",
 						topic: message.topic,
 						messageId: message.messageId,
 						consumerGroup: group,
@@ -349,7 +349,11 @@ export function createDaprMessaging(
 				client.ack(String(id), value.group),
 			);
 			try {
-				emit({ type: "messaging.acked", topic: context.topic, messageId: id });
+				emit({
+					type: "messaging.Acknowledged",
+					topic: context.topic,
+					messageId: id,
+				});
 			} catch {
 				throw new MessagingSettlementCommittedError("ack", id, lease);
 			}
@@ -363,7 +367,7 @@ export function createDaprMessaging(
 			);
 			try {
 				emit({
-					type: "messaging.nacked",
+					type: "messaging.NegativelyAcknowledged",
 					topic: context.topic,
 					messageId: id,
 					reason: reason ?? "nack",

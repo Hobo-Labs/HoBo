@@ -96,17 +96,14 @@ describe("artifact report edge states", () => {
 		);
 		await expect(rejected.verify()).rejects.toThrow(/successful execution/);
 	});
-	it.each([
-		"failed",
-		"cancelled",
-		"timed_out",
-		"uncertain",
-		"blocked",
-	])("never verifies status %s as success", async (status) => {
-		const f = await fixture();
-		await f.rewrite({ status });
-		await expect(f.verify()).rejects.toThrow(/successful execution/);
-	});
+	it.each(["failed", "cancelled", "timed_out", "uncertain", "blocked"])(
+		"never verifies status %s as success",
+		async (status) => {
+			const f = await fixture();
+			await f.rewrite({ status });
+			await expect(f.verify()).rejects.toThrow(/successful execution/);
+		},
+	);
 	it.each([
 		{ schemaVersion: "wrong" },
 		{ planDigest: "b".repeat(64) },
@@ -156,17 +153,15 @@ describe("artifact report edge states", () => {
 		await f.rewrite({ artifacts: [changed] });
 		await expect(f.verify()).rejects.toThrow();
 	});
-	it.each([
-		"",
-		"A".repeat(64),
-		"a".repeat(63),
-		"a".repeat(65),
-	])("rejects malformed expected digest %#", async (value) => {
-		const f = await fixture();
-		await expect(
-			verifyArtifactBundle(f.bundle, value, f.paths),
-		).rejects.toThrow(/digest/);
-	});
+	it.each(["", "A".repeat(64), "a".repeat(63), "a".repeat(65)])(
+		"rejects malformed expected digest %#",
+		async (value) => {
+			const f = await fixture();
+			await expect(
+				verifyArtifactBundle(f.bundle, value, f.paths),
+			).rejects.toThrow(/digest/);
+		},
+	);
 	it("rejects malformed JSON, unknown fields and oversized reports", async () => {
 		for (const content of [
 			"{broken",
@@ -204,61 +199,59 @@ describe("artifact filesystem edge states", () => {
 		await symlink("second", join(f.bundle, "artifacts/first"));
 		await expect(f.verify()).rejects.toThrow(/regular/);
 	});
-	it.each([
-		"root-file",
-		"nested-file",
-		"empty-directory",
-		"internal-symlink",
-	])("refuses undeclared bundle entry %s", async (kind) => {
-		const f = await fixture();
-		if (kind === "root-file")
-			await writeFile(join(f.bundle, "extra.txt"), "unexpected");
-		if (kind === "nested-file")
-			await writeFile(
-				join(f.bundle, "artifacts/nested/extra.txt"),
-				"unexpected",
-			);
-		if (kind === "empty-directory")
-			await mkdir(join(f.bundle, "artifacts/empty"));
-		if (kind === "internal-symlink") {
-			await rm(join(f.bundle, "artifacts/nested/data.bin"));
-			await symlink(
-				"../../result.json",
-				join(f.bundle, "artifacts/nested/data.bin"),
-			);
-		}
-		await expect(f.verify()).rejects.toThrow(/undeclared|regular|integrity/);
-	});
-	it.each([
-		"result.json",
-		"artifacts/nested/data.bin",
-	])("refuses an escaping %s symlink", async (path) => {
-		const f = await fixture();
-		const outside = await temporary();
-		await writeFile(join(outside, "external"), "outside");
-		await rm(join(f.bundle, path));
-		await symlink(join(outside, "external"), join(f.bundle, path));
-		await expect(f.verify()).rejects.toThrow(/escapes/);
-	});
-	it.each([
-		"result.json",
-		"artifacts/nested/data.bin",
-	])("rejects a missing or non-file %s", async (path) => {
-		const f = await fixture();
-		await rm(join(f.bundle, path));
-		await expect(f.verify()).rejects.toThrow();
-		await mkdir(join(f.bundle, path));
-		await expect(f.verify()).rejects.toThrow();
-	});
-	it.each([
-		"result.json",
-		"artifacts/nested/data.bin",
-	])("rejects a FIFO %s without blocking", async (path) => {
-		const f = await fixture();
-		await rm(join(f.bundle, path));
-		await promisify(execFile)("mkfifo", [join(f.bundle, path)]);
-		await expect(f.verify()).rejects.toThrow(/regular/);
-	});
+	it.each(["root-file", "nested-file", "empty-directory", "internal-symlink"])(
+		"refuses undeclared bundle entry %s",
+		async (kind) => {
+			const f = await fixture();
+			if (kind === "root-file")
+				await writeFile(join(f.bundle, "extra.txt"), "unexpected");
+			if (kind === "nested-file")
+				await writeFile(
+					join(f.bundle, "artifacts/nested/extra.txt"),
+					"unexpected",
+				);
+			if (kind === "empty-directory")
+				await mkdir(join(f.bundle, "artifacts/empty"));
+			if (kind === "internal-symlink") {
+				await rm(join(f.bundle, "artifacts/nested/data.bin"));
+				await symlink(
+					"../../result.json",
+					join(f.bundle, "artifacts/nested/data.bin"),
+				);
+			}
+			await expect(f.verify()).rejects.toThrow(/undeclared|regular|integrity/);
+		},
+	);
+	it.each(["result.json", "artifacts/nested/data.bin"])(
+		"refuses an escaping %s symlink",
+		async (path) => {
+			const f = await fixture();
+			const outside = await temporary();
+			await writeFile(join(outside, "external"), "outside");
+			await rm(join(f.bundle, path));
+			await symlink(join(outside, "external"), join(f.bundle, path));
+			await expect(f.verify()).rejects.toThrow(/escapes/);
+		},
+	);
+	it.each(["result.json", "artifacts/nested/data.bin"])(
+		"rejects a missing or non-file %s",
+		async (path) => {
+			const f = await fixture();
+			await rm(join(f.bundle, path));
+			await expect(f.verify()).rejects.toThrow();
+			await mkdir(join(f.bundle, path));
+			await expect(f.verify()).rejects.toThrow();
+		},
+	);
+	it.each(["result.json", "artifacts/nested/data.bin"])(
+		"rejects a FIFO %s without blocking",
+		async (path) => {
+			const f = await fixture();
+			await rm(join(f.bundle, path));
+			await promisify(execFile)("mkfifo", [join(f.bundle, path)]);
+			await expect(f.verify()).rejects.toThrow(/regular/);
+		},
+	);
 	it("rejects file growth beyond the declared file limit", async () => {
 		const f = await fixture();
 		const path = join(f.bundle, "artifacts/nested/data.bin");
@@ -266,16 +259,13 @@ describe("artifact filesystem edge states", () => {
 		await writeFile(path, Buffer.alloc(1024 * 1024 + 1));
 		await expect(f.verify()).rejects.toThrow(/bounded/);
 	});
-	it.each([
-		"../escape",
-		"dir/../escape",
-		"/absolute",
-		"dir//file",
-		"$(MACRO)",
-	])("does not read unsafe path %s", async (path) => {
-		const root = await temporary();
-		await expect(readBoundedFile(root, path, 100)).rejects.toThrow();
-	});
+	it.each(["../escape", "dir/../escape", "/absolute", "dir//file", "$(MACRO)"])(
+		"does not read unsafe path %s",
+		async (path) => {
+			const root = await temporary();
+			await expect(readBoundedFile(root, path, 100)).rejects.toThrow();
+		},
+	);
 	it("does not reuse an existing directory, file or symlink for publication", async () => {
 		const root = await temporary();
 		await mkdir(join(root, "directory"));

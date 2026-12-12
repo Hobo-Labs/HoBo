@@ -10,6 +10,7 @@ import type { RunnerBinding, RunnerFinancialModel } from "./models.js";
 import {
 	type RunnerCommercialState,
 	runnerEvidenceCovers,
+	runnerQuoteHorizon,
 	runnerQuoteScenario,
 	usdToMicrosCeil,
 } from "./pricing.js";
@@ -408,18 +409,27 @@ export function balanceRunnerProviders(
 		);
 	if (eligible.length === 0)
 		return { selected: undefined, ranking: [], refusals };
+	const quoteRequests = eligible.map((member) => ({
+		member,
+		request: {
+			model: member.model,
+			state: member.commercial,
+			tenantId: input.policy.tenantId,
+			minutes: input.demand.minutes,
+			at: input.now,
+		},
+	}));
+	const sharedHorizon = quoteRequests
+		.map(({ request }) => runnerQuoteHorizon(request))
+		.reduce((earliest, horizon) =>
+			Date.parse(horizon) < Date.parse(earliest) ? horizon : earliest,
+		);
 	const decision = decideQuotedDispatch({
 		dispatchId: input.demand.id,
 		category: "runner",
-		candidates: eligible.map((member) => ({
+		candidates: quoteRequests.map(({ member, request }) => ({
 			providerId: member.model.id,
-			scenario: runnerQuoteScenario({
-				model: member.model,
-				state: member.commercial,
-				tenantId: input.policy.tenantId,
-				minutes: input.demand.minutes,
-				at: input.now,
-			}),
+			scenario: runnerQuoteScenario({ ...request, horizon: sharedHorizon }),
 		})),
 	});
 	for (const rejected of decision.rejectedCandidates)

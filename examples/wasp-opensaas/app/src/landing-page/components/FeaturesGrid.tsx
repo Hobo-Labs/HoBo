@@ -1,4 +1,4 @@
-import React from "react";
+import type React from "react";
 import {
   Card,
   CardContent,
@@ -6,7 +6,7 @@ import {
   CardTitle,
 } from "../../client/components/ui/card";
 import { cn } from "../../client/utils";
-import { Feature } from "./Features";
+import type { Feature } from "./Features";
 import { SectionTitle } from "./SectionTitle";
 
 export interface GridFeature extends Omit<Feature, "icon"> {

@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leavePackageSuiteToWorkspaceTests } from '../../../../scripts/lib/package-suite.mts';
+leavePackageSuiteToWorkspaceTests('IDENTITY_VERIFY_PACKAGE_ROOT');
 const root = process.env.IDENTITY_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/identity/core');
 const config = fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url));
 const vitest = path.resolve('node_modules/vitest/vitest.mjs');

@@ -119,6 +119,15 @@ because it is PostgreSQL-compatible rather than PostgreSQL. The full table, the
 naming decision and the sources' date are in
 [`docs/design/postgres-backend-catalog.md`](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/postgres-backend-catalog.md).
 
+Pass a `quoteMonthlyFee` source to `placePostgresFleet` to use commercial rates.
+The CLI host provides `postgresCommercialFeeSource` for the pricing catalog.
+The host binds each offer to a provider agreement and a fixed monthly
+charge ID. The rate and evidence must cover the supplied quote window.
+Placement ranks on the USD monthly fixed fee and records the agreement,
+charge, rate card, and evidence. Storage and transfer usage charges are
+separate. If the binding or rate is missing or stale, the fee remains
+unknown. Explicit offer fees still take precedence.
+
 ## Self-hosted PostgreSQL: which registered providers could host it
 
 `selfHostedPostgresHosts()` answers from what each provider package declares —

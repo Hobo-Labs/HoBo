@@ -352,51 +352,51 @@ describe("production CLI budget execution", () => {
 			teardowns: 0,
 		});
 	});
-	it.each([
-		"cloud",
-		"cd",
-	] as const)("supervises budgeted deployments under the %s authority", async (kind) => {
-		const fx = fixture();
-		const fake = createFakeDelivery({
-			store: fx.runtime.store,
-			registry: fx.runtime.registry,
-			orchestrator: fx.runtime,
-			tenant: session.tenant,
-		});
-		const deployment: YardRuntime["deployment"] =
-			kind === "cloud"
-				? { kind }
-				: { kind, cd: fake.cd, freightManifest: fakeFreightManifestCodec };
-		const options = { deploymentId: "one", session };
-		const original = await createYardClient(fx.runtime).up(manifest, options);
-		expect(original.status).toBe("waiting");
-		const held = fx.ledger.lookup("hosting:tenant:one");
-		expect(held).toMatchObject({ status: "held", reservedMicros: 10 });
-		const { hostingExecution: supervisor, ...runtime } = fx.runtime;
-		const refused = await createYardClient({ ...runtime, deployment }).up(
-			manifest,
-			options,
-		);
-		expect(refused).toMatchObject({
-			status: "rejected",
-			remediations: [{ code: "budget.authority-required" }],
-		});
-		if (!supervisor) throw new Error("fixture supervisor missing");
-		const resumed = await createYardClient({
-			...runtime,
-			deployment,
-			hostingExecution: supervisor,
-		}).up(manifest, options);
-		expect(resumed).toEqual(original);
-		expect(fx.ledger.lookup("hosting:tenant:one")).toEqual(held);
-		expect(fake.calls).toEqual([]);
-		expect(fx.counts()).toEqual({
-			directWrites: 0,
-			reservations: 1,
-			supervised: 2,
-			teardowns: 0,
-		});
-	});
+	it.each(["cloud", "cd"] as const)(
+		"supervises budgeted deployments under the %s authority",
+		async (kind) => {
+			const fx = fixture();
+			const fake = createFakeDelivery({
+				store: fx.runtime.store,
+				registry: fx.runtime.registry,
+				orchestrator: fx.runtime,
+				tenant: session.tenant,
+			});
+			const deployment: YardRuntime["deployment"] =
+				kind === "cloud"
+					? { kind }
+					: { kind, cd: fake.cd, freightManifest: fakeFreightManifestCodec };
+			const options = { deploymentId: "one", session };
+			const original = await createYardClient(fx.runtime).up(manifest, options);
+			expect(original.status).toBe("waiting");
+			const held = fx.ledger.lookup("hosting:tenant:one");
+			expect(held).toMatchObject({ status: "held", reservedMicros: 10 });
+			const { hostingExecution: supervisor, ...runtime } = fx.runtime;
+			const refused = await createYardClient({ ...runtime, deployment }).up(
+				manifest,
+				options,
+			);
+			expect(refused).toMatchObject({
+				status: "rejected",
+				remediations: [{ code: "budget.authority-required" }],
+			});
+			if (!supervisor) throw new Error("fixture supervisor missing");
+			const resumed = await createYardClient({
+				...runtime,
+				deployment,
+				hostingExecution: supervisor,
+			}).up(manifest, options);
+			expect(resumed).toEqual(original);
+			expect(fx.ledger.lookup("hosting:tenant:one")).toEqual(held);
+			expect(fake.calls).toEqual([]);
+			expect(fx.counts()).toEqual({
+				directWrites: 0,
+				reservations: 1,
+				supervised: 2,
+				teardowns: 0,
+			});
+		},
+	);
 	it("refuses a production path with no supervisor before reserving or applying", async () => {
 		const fx = fixture(),
 			{ hostingExecution: _removed, ...runtime } = fx.runtime;

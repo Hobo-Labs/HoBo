@@ -7,7 +7,12 @@ export {
 	parseOptimizerConfig,
 	TrainingOptimizerParseError,
 } from "./optimizer.js";
-export { createSeededPrng, type SeededPrng } from "./prng.js";
+export {
+	createSeededPrng,
+	type PositiveSafeInteger,
+	positiveSafeInteger,
+	type SeededPrng,
+} from "./prng.js";
 export {
 	createTraceSink,
 	OPENINFERENCE_SPAN_KIND_ATTRIBUTE,

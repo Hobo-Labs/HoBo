@@ -104,13 +104,13 @@ describe("a prebuilt component", () => {
 });
 
 describe("a hand-written guest", () => {
-	it.each([
-		"src/wasm/api-guest.mjs",
-		"src/wasm/api-guest.js",
-	])("is found at %s", (file) => {
-		const dir = project(file);
-		expect(resolve(dir).guestSourcePath).toBe(join(dir, file));
-	});
+	it.each(["src/wasm/api-guest.mjs", "src/wasm/api-guest.js"])(
+		"is found at %s",
+		(file) => {
+			const dir = project(file);
+			expect(resolve(dir).guestSourcePath).toBe(join(dir, file));
+		},
+	);
 
 	it("prefers the .mjs spelling", () => {
 		const dir = project("src/wasm/api-guest.js", "src/wasm/api-guest.mjs");

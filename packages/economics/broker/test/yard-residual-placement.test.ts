@@ -1,9 +1,18 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { create, fromBinary, toBinary, toJsonString } from "@bufbuild/protobuf";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { YardPlacementReceiptSchema } from "../src/_generated/yard_placement_pb.js";
 import { LOCAL_HOST_PROVIDER_ID } from "../src/local-host.js";
 import type { BrokerCatalogDefinition } from "../src/types.js";
 import {
 	buildDeploymentRequestFromParts,
+	prepareYardHostingWork,
+	prepareYardHostingWorkCandidates,
 	resolveBindleDeployment,
 } from "../src/yard-placement/deploy.js";
 import { approveLocalHosting } from "./helpers/local-hosting.js";
@@ -42,11 +51,312 @@ async function resolve(
 }
 
 describe("Yard residual placement evidence", () => {
+	it.each(["", "unknown", " UNKNOWN "])(
+		"canonicalizes unpriced unit %j for independent Yard work",
+		(unit) => {
+			const item = definition("candidate", "1");
+			item.cost = {
+				sku: "",
+				unit,
+				marginalPrice: "1",
+				pricingStatus: "estimate",
+			};
+			const request = buildDeploymentRequestFromParts({
+				bindleName: "shop",
+				ownerTenantId: "tenant",
+				yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+				selectionMode: "compatible-or-generate",
+				resources: [{ resourceId: "api", port: "service", features: [] }],
+			});
+			const plan = prepareYardHostingWork({
+				request,
+				brokerId: "broker:test",
+				ownerTenantId: "tenant",
+				yardId: "yard:a",
+				providerId: LOCAL_HOST_PROVIDER_ID,
+				catalog: { catalogHash: "sha256:catalog", definitions: () => [item] },
+			});
+			if ("error" in plan) throw new Error(plan.error);
+			expect(plan.placements[0]).toMatchObject({
+				unit: "unknown",
+				pricingStatus: "unknown",
+				marginalPrice: "",
+			});
+		},
+	);
+	it("serializes a local proof and states that no shared budget was evaluated", async () => {
+		const result = await resolve([definition("local", "1")]);
+		expect(result.outcome).toBe("resolved");
+		if (!result.receipt) throw new Error("receipt missing");
+		const wire = fromBinary(
+			YardPlacementReceiptSchema,
+			toBinary(
+				YardPlacementReceiptSchema,
+				create(YardPlacementReceiptSchema, result.receipt),
+			),
+		);
+		expect(wire.budgetEvaluation).toBe("not-evaluated");
+		expect(wire.fundingSource).toBe("local-proof");
+		expect(wire.localHostingProof).toMatchObject({
+			schemaVersion: "hobo.local-hosting-proof/v1",
+			effect: "allow",
+			obligationsSatisfied: true,
+			liabilityBoundMicros: 0,
+		});
+		expect(wire.localHostingProof?.bindingDigest).toBe(
+			result.receipt.localHostingProof?.bindingDigest,
+		);
+		expect(wire.budgetReservation).toBeUndefined();
+		const directory = mkdtempSync(join(tmpdir(), "yard-local-receipt-"));
+		try {
+			const file = join(directory, "receipt.json");
+			writeFileSync(
+				file,
+				toJsonString(YardPlacementReceiptSchema, wire, {
+					useProtoFieldName: true,
+					alwaysEmitImplicit: true,
+				}),
+			);
+			const schema = fileURLToPath(
+				new URL("../data-models/yard_placement.cue", import.meta.url),
+			);
+			const cue =
+				process.env.HOBO_CUE_BIN ||
+				fileURLToPath(
+					new URL("../../../../.tools/cue/v0.14.0/cue", import.meta.url),
+				);
+			const checked = spawnSync(
+				cue,
+				["vet", "-c", "-d", "#YardPlacementReceipt", schema, file],
+				{ encoding: "utf8", timeout: 15000 },
+			);
+			expect(checked.status, checked.stderr || checked.error?.message).toBe(0);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
 	it("rejects an explicitly unknown price even with a numeric placeholder", async () => {
 		const unknown = definition("unknown", "0");
 		unknown.cost = { ...unknown.cost, pricingStatus: "unknown" };
 		const result = await resolve([unknown, definition("paid", "1")]);
 		expect(result.outcome).toBe("rejected");
+	});
+
+	it("refuses an unpriced local placement without independent hosting budget evidence", async () => {
+		const unknown = definition("unknown", "0");
+		unknown.cost.pricingStatus = "unknown";
+		const result = await resolve([unknown]);
+		expect(result.outcome).toBe("rejected");
+		expect(result.placements).toEqual([]);
+	});
+
+	it("does not choose among multiple unpriced Yard definitions by catalog order", () => {
+		const first = definition("first", "0");
+		first.cost.pricingStatus = "unknown";
+		const second = definition("second", "1");
+		const request = buildDeploymentRequestFromParts({
+			bindleName: "shop",
+			ownerTenantId: "tenant",
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
+			resources: [{ resourceId: "api", port: "service", features: [] }],
+		});
+		for (const definitions of [
+			[first, second],
+			[second, first],
+		]) {
+			const plan = prepareYardHostingWork({
+				request,
+				brokerId: "broker:test",
+				ownerTenantId: "tenant",
+				yardId: "yard:a",
+				providerId: LOCAL_HOST_PROVIDER_ID,
+				catalog: {
+					catalogHash: "sha256:catalog",
+					definitions: () => definitions,
+				},
+			});
+			expect(plan).toMatchObject({ code: "catalog-price-unavailable" });
+		}
+	});
+
+	it("prepares every candidate for independent whole-work quotes in stable order", () => {
+		const first = definition("first", "0");
+		first.cost.pricingStatus = "unknown";
+		const second = definition("second", "1");
+		const request = buildDeploymentRequestFromParts({
+			bindleName: "shop",
+			ownerTenantId: "tenant",
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
+			resources: [{ resourceId: "api", port: "service", features: [] }],
+		});
+		const all = [first, second];
+		let expected: readonly string[] | undefined;
+		for (const definitions of [all, [...all].reverse()]) {
+			const result = prepareYardHostingWorkCandidates({
+				request,
+				brokerId: "broker:test",
+				ownerTenantId: "tenant",
+				yardId: "yard:a",
+				providerId: LOCAL_HOST_PROVIDER_ID,
+				catalog: {
+					catalogHash: "sha256:catalog",
+					definitions: () => definitions,
+				},
+			});
+			if ("error" in result) throw new Error(result.error);
+			expect(
+				result.candidates.map(
+					(candidate) => candidate.placements[0]?.definitionId,
+				),
+			).toEqual(["first", "second"]);
+			expect(result.candidates[0]?.placements[0]).toMatchObject({
+				pricingStatus: "unknown",
+				marginalPrice: "",
+			});
+			const hashes = result.candidates.map((candidate) => candidate.workDigest);
+			expect(new Set(hashes).size).toBe(2);
+			if (expected) expect(hashes).toEqual(expected);
+			expected = hashes;
+		}
+	});
+
+	it("restricts prepared quote work to the Yard's declared regions", () => {
+		const request = buildDeploymentRequestFromParts({
+			bindleName: "shop",
+			ownerTenantId: "tenant",
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
+			resources: [{ resourceId: "api", port: "service", features: [] }],
+		});
+		const candidate = {
+			...definition("choice", "1"),
+			regions: ["external", "local"],
+		};
+		const input = {
+			request,
+			brokerId: "broker:test",
+			ownerTenantId: "tenant",
+			yardId: "yard:a",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [candidate],
+			},
+		};
+		const restricted = prepareYardHostingWorkCandidates({
+			...input,
+			yardRegions: ["local"],
+		});
+		if ("error" in restricted) throw new Error(restricted.error);
+		expect(
+			restricted.candidates.map((item) => item.placements[0]?.region),
+		).toEqual(["local"]);
+		expect(
+			prepareYardHostingWorkCandidates({
+				...input,
+				yardRegions: ["elsewhere"],
+			}),
+		).toMatchObject({ code: "no-definition-in-yard-provider" });
+		expect(
+			prepareYardHostingWorkCandidates({ ...input, yardRegions: [""] }),
+		).toMatchObject({ code: "yard-regions-invalid" });
+		expect(
+			prepareYardHostingWorkCandidates({
+				...input,
+				yardRegions: Array.from({ length: 129 }, (_, index) => `r${index}`),
+			}),
+		).toMatchObject({ code: "yard-regions-invalid" });
+	});
+
+	it("bounds candidate and region combinations before preparing quote work", () => {
+		const request = buildDeploymentRequestFromParts({
+			bindleName: "shop",
+			ownerTenantId: "tenant",
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
+			resources: [{ resourceId: "api", port: "service", features: [] }],
+		});
+		const candidate = definition("many", "1");
+		const scenarios = [
+			Array.from({ length: 129 }, (_, index) => definition(`id-${index}`, "1")),
+			[
+				{
+					...candidate,
+					regions: Array.from({ length: 129 }, (_, index) => `region-${index}`),
+				},
+			],
+		];
+		const atLimit = scenarios[0]?.slice(0, 128);
+		if (!atLimit) throw new Error("test candidates missing");
+		const bounded = prepareYardHostingWorkCandidates({
+			request,
+			brokerId: "broker:test",
+			ownerTenantId: "tenant",
+			yardId: "yard:a",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+			catalog: { catalogHash: "sha256:catalog", definitions: () => atLimit },
+		});
+		if ("error" in bounded) throw new Error(bounded.error);
+		expect(bounded.candidates).toHaveLength(128);
+		for (const definitions of scenarios) {
+			const result = prepareYardHostingWorkCandidates({
+				request,
+				brokerId: "broker:test",
+				ownerTenantId: "tenant",
+				yardId: "yard:a",
+				providerId: LOCAL_HOST_PROVIDER_ID,
+				catalog: {
+					catalogHash: "sha256:catalog",
+					definitions: () => definitions,
+				},
+			});
+			expect(result).toMatchObject({ code: "quote-search-limit" });
+		}
+	});
+
+	it("enumerates the Cartesian product of resource and region choices", () => {
+		const request = buildDeploymentRequestFromParts({
+			bindleName: "shop",
+			ownerTenantId: "tenant",
+			yard: placementYard("local", LOCAL_HOST_PROVIDER_ID),
+			selectionMode: "compatible-or-generate",
+			resources: [
+				{ resourceId: "api", port: "service", features: [] },
+				{ resourceId: "jobs", port: "queue", features: [] },
+			],
+		});
+		const api = { ...definition("api", "1"), regions: ["west", "east"] };
+		const queue = {
+			...definition("queue", "1"),
+			port: "queue",
+			satisfies: (req: { port: string }) => ({
+				kind: req.port === "queue" ? "full" : "none",
+			}),
+		};
+		api.satisfies = (req) => ({
+			kind: req.port === "service" ? "full" : "none",
+		});
+		const result = prepareYardHostingWorkCandidates({
+			request,
+			brokerId: "broker:test",
+			ownerTenantId: "tenant",
+			yardId: "yard:a",
+			providerId: LOCAL_HOST_PROVIDER_ID,
+			catalog: {
+				catalogHash: "sha256:catalog",
+				definitions: () => [api, queue],
+			},
+		});
+		if ("error" in result) throw new Error(result.error);
+		expect(
+			result.candidates.map((candidate) => candidate.placements[0]?.region),
+		).toEqual(["east", "west"]);
+		expect(
+			new Set(result.candidates.map((candidate) => candidate.workDigest)).size,
+		).toBe(2);
 	});
 
 	it("rejects pricing status changed during capability evaluation", async () => {

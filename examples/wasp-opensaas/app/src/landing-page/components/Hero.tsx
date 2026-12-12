@@ -1,4 +1,4 @@
-import { Link as WaspRouterLink, routes } from "wasp/client/router";
+import { routes, Link as WaspRouterLink } from "wasp/client/router";
 import { Button } from "../../client/components/ui/button";
 import openSaasBannerDark from "../../client/static/open-saas-banner-dark.svg";
 import openSaasBannerLight from "../../client/static/open-saas-banner-light.svg";

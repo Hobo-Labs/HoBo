@@ -1,7 +1,7 @@
 import { LogOut } from "lucide-react";
 import { logout } from "wasp/client/auth";
 import { Link as WaspRouterLink } from "wasp/client/router";
-import { type User } from "wasp/entities";
+import type { User } from "wasp/entities";
 import { userMenuItems } from "./constants";
 
 export function UserMenuItems({
@@ -15,7 +15,7 @@ export function UserMenuItems({
     <>
       {userMenuItems.map((item) => {
         if (item.isAuthRequired && !user) return null;
-        if (item.isAdminOnly && (!user || !user.isAdmin)) return null;
+        if (item.isAdminOnly && !user?.isAdmin) return null;
 
         return (
           <li key={item.name}>
@@ -32,6 +32,7 @@ export function UserMenuItems({
       })}
       <li>
         <button
+          type="button"
           onClick={() => {
             logout();
             onItemClick?.();

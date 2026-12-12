@@ -7,6 +7,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
+
 const execFileAsync = promisify(execFile);
 const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const witRoot = join(packageRoot, "../wit");
@@ -66,6 +70,7 @@ await writeFiles(output.files, { baseDir: ${JSON.stringify(out)} });
 			`import { readFile } from 'node:fs/promises';
 import { instantiate } from ${JSON.stringify(pathToFileURL(join(out, "probe.js")).href)};
 import { createDurableQueueWitHost } from ${JSON.stringify(pathToFileURL(join(packageRoot, "src/durable-queue-host.ts")).href)};
+
 let attempts = 0;
 const unused = async () => { throw new Error('unexpected operation'); };
 const limits = { nameBytes: 128, payloadBytes: 65536, attributeCount: 32, attributeBytes: 8192, batchSize: 100, delayMs: 1000, leaseMs: 1000, operationWindowMs: 10000, deliveryAttempts: 10, retainedMessages: 100, retainedReceipts: 100 };
@@ -83,7 +88,13 @@ console.log('queue-component-ok');
 		);
 		const { stdout } = await execFileAsync(
 			process.execPath,
-			["--experimental-wasm-stack-switching", "--import", "tsx", driver],
+			[
+				"--experimental-wasm-stack-switching",
+				"--experimental-transform-types",
+				"--import",
+				TS_SOURCE_LOADER,
+				driver,
+			],
 			{ cwd: packageRoot, timeout: 60_000, maxBuffer: 2_000_000 },
 		);
 		expect(stdout).toContain("queue-component-ok");

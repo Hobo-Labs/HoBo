@@ -1,12 +1,12 @@
 package replay
 
 #PrivacyPolicy: {
-	schema_version:  string & !=""
-	mask_inputs:     bool
-	mask_passwords:  bool
-	mask_emails:     bool
-	mask_tel:        bool
-	mask_selectors:  [...string]
+	schema_version: string & !=""
+	mask_inputs:    bool
+	mask_passwords: bool
+	mask_emails:    bool
+	mask_tel:       bool
+	mask_selectors: [...string]
 	block_attributes: [...string]
 	capture_network: bool
 	capture_console: bool
@@ -22,10 +22,10 @@ package replay
 	trail_id?:               string
 	control_plane_event_id?: string
 	error_id?:               string
-	harness_flag_keys:       [...string]
-	isolation_class:         "local-dev" | "preview" | "development" | "staging" | "production" | "ephemeral"
-	tenant:                  string & !=""
-	env:                     string & !=""
+	harness_flag_keys: [...string]
+	isolation_class: "local-dev" | "preview" | "development" | "staging" | "production" | "ephemeral"
+	tenant:          string & !=""
+	env:             string & !=""
 }
 
 #RecordingChunk: {

@@ -1,5 +1,5 @@
 import { getUnreadContactMessageCount, useQuery } from "wasp/client/operations";
-import { Link as WaspRouterLink, routes } from "wasp/client/router";
+import { routes, Link as WaspRouterLink } from "wasp/client/router";
 import { MessageIndicator } from "./MessageIndicator";
 
 export function MessageButton() {

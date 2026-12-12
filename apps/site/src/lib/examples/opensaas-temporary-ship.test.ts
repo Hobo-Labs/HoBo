@@ -32,9 +32,7 @@ describe("shipOpenSaasViaTemporaryAccounts", () => {
 		expect(result.databaseMocked).toBe(false);
 		expect(result.serverMode).toBe("openpouch-anon");
 		expect(result.serverUrl).toBe("https://hobo-opensaas-srv.openpouch.sh");
-		expect(result.clientUrl).toBe(
-			"https://hobo-opensaas-client.workers.dev",
-		);
+		expect(result.clientUrl).toBe("https://hobo-opensaas-client.workers.dev");
 		expect(result.anonymous).toBe(true);
 	});
 
@@ -56,7 +54,7 @@ describe("shipOpenSaasViaTemporaryAccounts", () => {
 							databaseClaimUrl: "https://neon.new/claim/abc",
 						}),
 						{ status: 200 },
-				)) as typeof fetch,
+					)) as typeof fetch,
 			}),
 		).rejects.toThrow(/anon server mode/i);
 	});

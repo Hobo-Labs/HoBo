@@ -77,7 +77,7 @@ async function main(): Promise<void> {
 
 	const checks: Check[] = [];
 	checks.push(await checkHttp("client", clientUrl));
-	checks.push(await checkHttp("server-root", serverUrl.replace(/\/$/u, "/") ));
+	checks.push(await checkHttp("server-root", serverUrl.replace(/\/$/u, "/")));
 	checks.push(
 		await checkHttp(
 			"server-not-localhost",

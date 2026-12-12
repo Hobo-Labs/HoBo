@@ -127,7 +127,7 @@ describe("every container the worker starts", () => {
 		expect(argv).not.toContain(SOCKET);
 	});
 
-	it("mounts the host Docker socket only while the fleet allows it", async () => {
+	it("mounts the host Docker socket only when both the job and fleet allow it", async () => {
 		const docker = fakeDocker();
 		let allowed = true;
 		const driver = createCliDockerDriver({
@@ -136,10 +136,17 @@ describe("every container the worker starts", () => {
 			hostDocker: () => allowed,
 			socketGid: () => 998,
 		});
-		await driver.create(spec);
+		await driver.create({ ...spec, allowHostDocker: true });
+		await driver.create({ ...spec, name: "hobo-untrusted-job" });
 		allowed = false;
-		await driver.create({ ...spec, name: "hobo-lease-2" });
-		const [withSocket, without] = docker.calls();
+		await driver.create({
+			...spec,
+			name: "hobo-lease-2",
+			allowHostDocker: true,
+		});
+		const [withSocket, untrusted, without] = docker.calls();
+		expect(untrusted).not.toContain(SOCKET);
+		expect(untrusted).not.toContain("--group-add");
 		expectHardened(withSocket ?? []);
 		expect(withSocket).toContain(SOCKET);
 		expect(withSocket).toContain("--group-add");
