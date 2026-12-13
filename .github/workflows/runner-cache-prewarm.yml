@@ -29,8 +29,10 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
           clean: false
+          submodules: ${{ runner.environment == 'github-hosted' && 'recursive' || 'false' }}
           sparse-checkout-cone-mode: false
           sparse-checkout: |
+            ${{ runner.environment == 'github-hosted' && '/*' || '' }}
             pnpm-lock.yaml
             pnpm-workspace.yaml
             scripts/ci/affected-lanes.mts
@@ -51,5 +53,20 @@ jobs:
             scripts/lib/read-stdin.mts
             scripts/lib/turbo-concurrency.ts
             scripts/lib/workspace-packages.mts
+      - uses: $/.github/actions/ci-runner-preflight
+        if: runner.environment == 'github-hosted'
+        with:
+          install-toolchain: "false"
+      - name: Populate the hosted plugin store from the frozen lockfile
+        if: runner.environment == 'github-hosted' && github.ref == 'refs/heads/main'
+        env:
+          HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: "true"
+        run: node --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --ignore-scripts
+      - uses: $/.github/actions/pnpm-store
+        if: runner.environment == 'github-hosted' && github.ref == 'refs/heads/main'
+        with:
+          mode: save
+          plugin-only: "true"
       - name: Fetch the lockfile into the shared store
+        if: runner.environment == 'self-hosted'
         run: node --experimental-strip-types --no-warnings scripts/ci/prewarm-runner-store.mts

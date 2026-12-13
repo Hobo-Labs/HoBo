@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -10,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { checkpointPolicyMatches } from "../ci/lane-checkpoints.mts";
 import {
 	decideProvenTreeDelta,
 	type FetchJson,
@@ -87,6 +89,46 @@ const reason = async (over: Partial<ProvenTreeReads>, extra = {}) => {
 	return decision.reason;
 };
 
+it("keeps active policy, unknown paths, mode changes and incomplete Git evidence out of checkpoint reuse", () => {
+	const doc = "scripts/ci/README.md";
+	const model = "scripts/ci/lanes/pricing-models.sh";
+	const row = (path: string, mode = "100755", target = mode) =>
+		`:${mode} ${target} ${base} ${prHead} M\0${path}\0`;
+	const spec = (events: string[]) =>
+		JSON.stringify({ id: "pricing-models", events });
+	const manual = spec(["workflow_dispatch"]);
+	const eligible = (diff: string | undefined, config?: string) =>
+		checkpointPolicyMatches(
+			(args) => (args[0] === "diff" ? diff : config),
+			base,
+			prHead,
+		);
+	assert.ok(eligible(""));
+	assert.ok(eligible(row(doc, "100644")));
+	assert.ok(eligible(row(model) + row(doc, "100644"), manual));
+	for (const change of [
+		undefined,
+		row(model).slice(0, -1),
+		row(model, "120000"),
+		row(model, "100755", "100644"),
+		row(doc),
+		row(`${model}\n`),
+		row(".github/workflows/hobo-ci.yml"),
+		row(model) + row("scripts/ci/lanes/pricing-models.json", "100644"),
+		row("scripts/ci/lanes/workspace-tests.sh"),
+		row("scripts/ci/ci-lanes.mts", "100644"),
+	])
+		assert.equal(eligible(change, manual), false);
+	for (const config of [
+		undefined,
+		"{",
+		spec([]),
+		spec(["merge_group"]),
+		spec(["workflow_dispatch", "pull_request"]),
+	])
+		assert.equal(eligible(row(model), config), false);
+});
+
 for (const workspaceCoverage of ["all", "narrower"] as const) {
 	it(`checks ${workspaceCoverage} PR coverage through the checkpoint CLI on real trees`, (context) => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-checkpoint-git-"));
@@ -112,6 +154,14 @@ for (const workspaceCoverage of ["all", "narrower"] as const) {
 				message,
 			);
 		git("init", "-qb", "main");
+		const manual = join(directory, "scripts/ci/lanes/pricing-models.sh");
+		mkdirSync(join(directory, "scripts/ci/lanes"), { recursive: true });
+		writeFileSync(manual, "exit 0\n", { mode: 0o755 });
+		writeFileSync(
+			join(directory, "scripts/ci/lanes/pricing-models.json"),
+			JSON.stringify({ id: "pricing-models", events: ["workflow_dispatch"] }),
+		);
+		writeFileSync(join(directory, "scripts/ci/README.md"), "before");
 		writeFileSync(join(directory, "base.txt"), "base");
 		writeFileSync(
 			join(directory, "pnpm-workspace.yaml"),
@@ -133,6 +183,10 @@ for (const workspaceCoverage of ["all", "narrower"] as const) {
 		const mergeBase = git("rev-parse", "HEAD");
 		git("update-ref", "refs/remotes/origin/main", mergeBase);
 		git("checkout", "-qb", "pr");
+		if (workspaceCoverage === "all") {
+			writeFileSync(manual, "echo changed\n");
+			writeFileSync(join(directory, "scripts/ci/README.md"), "after");
+		}
 		writeFileSync(
 			join(
 				directory,
@@ -202,6 +256,12 @@ for (const workspaceCoverage of ["all", "narrower"] as const) {
 			),
 		);
 		const name = cli(["record", results, plan]);
+		const relay = {
+			RUNNER_ENVIRONMENT: "self-hosted",
+			ImageVersion: "",
+			ImageOS: "",
+		};
+		const relayName = cli(["record", results, plan], relay);
 		assert.match(name, /^pr-fabric-lanes-v2-/u);
 		assert.match(name, /-1104$/u);
 		const nativeAffected = { HOBO_TURBO_USE_AFFECTED: "1" };
@@ -229,6 +289,46 @@ for (const workspaceCoverage of ["all", "narrower"] as const) {
 		};
 		const mandatory = workspaceCoverage === "all" ? [gate] : [workspace, gate];
 		assert.equal(cli(["verify", plan], evidence), mandatory.join(","));
+		const workflow = new URL("../ci/workflow.mts", import.meta.url).href;
+		const beforeInstall = (event: string, version: string) =>
+			execFileSync(
+				process.execPath,
+				[
+					"--input-type=module",
+					"--eval",
+					`import {remainingLanes} from ${JSON.stringify(workflow)}; process.stdout.write(remainingLanes(process.argv[1],process.argv[2],process.argv[3]));`,
+					event,
+					mergeBase,
+					plan,
+				],
+				{
+					cwd: directory,
+					env: { ...env, ...evidence, CI_BASE: "", ImageVersion: version },
+					encoding: "utf8",
+					stdio: ["ignore", "pipe", "pipe"],
+				},
+			);
+		assert.equal(
+			beforeInstall("merge_group", env.ImageVersion),
+			mandatory.join(","),
+		);
+		assert.equal(beforeInstall("pull_request", env.ImageVersion), plan);
+		assert.equal(beforeInstall("merge_group", "different"), plan);
+
+		if (
+			process.platform === "linux" &&
+			existsSync("/var/lib/dpkg/status") &&
+			existsSync("/etc/os-release")
+		) {
+			assert.match(relayName, /-1104$/u);
+			assert.notEqual(relayName, name);
+			const receipt = { ...evidence, PROVEN_LANE_CHECKPOINT: relayName };
+			assert.equal(cli(["verify", plan], receipt), plan);
+			assert.equal(
+				cli(["verify", plan], { ...receipt, ...relay }),
+				mandatory.join(","),
+			);
+		}
 		assert.equal(
 			cli(["verify", plan], {
 				...evidence,
@@ -341,12 +441,23 @@ describe("the proven-tree delta decision", () => {
 							],
 				commit: async (sha) => {
 					consulted.push(sha);
-					return reads().commit(sha);
+					return {
+						commit: { tree: { sha: tree } },
+						parents: [{ sha: base }, { sha: prHead }],
+					};
 				},
 			}),
 		});
 		assert.deepEqual(consulted, [proven]);
 		assert.equal(decision.laneCheckpoint, checkpoint);
+	});
+	it("rejects a matching checkout tested against a different queue base", async () => {
+		const decision = await decideProvenTreeDelta({
+			...input,
+			checkedOutTree: tree,
+			reads: reads(),
+		});
+		assert.equal(decision.proven, false);
 	});
 	it("names the tested merge commit of the newest green run for the current head", async () => {
 		const decision = await decideProvenTreeDelta({

@@ -97,6 +97,15 @@ describe("pnpm store cache selection", () => {
 		);
 	});
 
+	it("prefers a dedicated plugin store and falls back to the workspace store on a miss", () => {
+		const host = { RUNNER_ENVIRONMENT: "github-hosted", PLUGIN_ONLY: "true" };
+		for (const mode of ["restore", "save"])
+			assert.deepEqual(resolveStore({ ...host, CACHE_MODE: mode }), [
+				...cacheOutputs,
+				"prefix=plugin-",
+			]);
+		assert.match(action, /restore-keys: \|\s+pnpm-store-/u);
+	});
 	it("preserves the single-file Actions cache key for both restore and save", () => {
 		const host = { RUNNER_ENVIRONMENT: "github-hosted" };
 		assert.deepEqual(
@@ -109,7 +118,7 @@ describe("pnpm store cache selection", () => {
 		);
 		assert.equal(
 			action.split(
-				"key: pnpm-store-${{ runner.os }}-${{ steps.store.outputs.lockfile-hash }}",
+				"key: ${{ steps.store.outputs.prefix }}pnpm-store-${{ runner.os }}-${{ steps.store.outputs.lockfile-hash }}",
 			).length - 1,
 			2,
 		);

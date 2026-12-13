@@ -17,7 +17,7 @@ import { setupTest } from "rivetkit/test";
 import type { TestContext } from "vitest";
 import { createRivetBindleBucketApplication } from "../src/rivet-bindle-bucket.ts";
 import { createRivetBindleBucketMappers } from "../src/rivet-bindle-bucket-mapper.ts";
-import { createRivetAsyncKvActor } from "../src/rivet-kv.js";
+import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.js";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));

@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, it, type TestContext } from "vitest";
+import { CI_HELP } from "../src/ci-help.js";
 import { CREDENTIAL_BINDINGS_FILE } from "../src/credentials-opensesame.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "../src/json.js";
 import { typescriptLoaderFile } from "../src/typescript-loader-file.js";
@@ -37,8 +38,6 @@ const FAKE_OPENSESAME = fileURLToPath(
 	),
 );
 const TYPESCRIPT_LOADER = typescriptLoaderFile();
-// Each relaunch composes the whole CLI twice (the parent, then the command):
-// tens of seconds on a loaded machine.
 const RUN_TIMEOUT_MS = 180_000;
 const CAN_TRUST_PATH =
 	process.platform === "win32" ||
@@ -262,7 +261,6 @@ describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
 				"recipes",
 			]);
 			expect(run.childMarker).toBe("1");
-			// The composed process removed its event store on the way out.
 			expect(leftYards(dirs)).toEqual([]);
 		},
 		RUN_TIMEOUT_MS,
@@ -284,11 +282,26 @@ describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
 			expect(run.status).toBe(0);
 			expect(run.stdout).toMatch(/^HoBo CLI/u);
 			expect(run.command).toBeUndefined();
-			// The composed process removed its event store on the way out.
 			expect(leftYards(dirs)).toEqual([]);
 		},
 		RUN_TIMEOUT_MS,
 	);
+});
+
+it("rejects a missing binding file before starting the credential provider", async (context) => {
+	const { expect } = context;
+	const dirs = dirsFor(context);
+	const run = await runBin(dirs, {
+		args: ["plan"],
+		env: { HOBO_CREDENTIALS: "opensesame" },
+		record: join(dirs.root, "unused-record.json"),
+		cwd: dirs.elsewhere,
+	});
+	expect(run.status).toBe(1);
+	expect(run.stderr).toContain("OPENSESAME_BINDINGS_UNREADABLE");
+	expect(run.stdout).toBe("");
+	expect(run.command).toBeUndefined();
+	expect(leftYards(dirs)).toEqual([]);
 });
 
 describe("the composed hobo binary's owner keys", () => {
@@ -310,7 +323,7 @@ describe("the composed hobo binary's owner keys", () => {
 			});
 			expect(run.status).toBe(0);
 			expect(run.stderr).not.toContain("HOBO_OWNER_STORE_UNAVAILABLE");
-			expect(run.stdout).toMatch(/ci/iu);
+			expect(run.stdout).toBe(CI_HELP);
 		},
 		RUN_TIMEOUT_MS,
 	);
@@ -337,7 +350,6 @@ describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
 			// The same invocation: the built bin, with no loader to carry over.
 			expect(run.command).toEqual([process.execPath, HOBO_MCP_BIN]);
 			expect(run.childMarker).toBe("1");
-			// The composed process removed its event store on the way out.
 			expect(leftYards(dirs)).toEqual([]);
 			expect(run.sawStorePassword).toBe(true);
 			// The relaunched server answered on the stdout the client reads.
@@ -393,7 +405,6 @@ describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
 			);
 			expect(run.stdout).toBe("");
 			expect(run.command).toBeUndefined();
-			// The composed process removed its event store on the way out.
 			expect(leftYards(dirs)).toEqual([]);
 		},
 		RUN_TIMEOUT_MS,

@@ -1,7 +1,7 @@
 import { createHmac, createSecretKey, type KeyObject } from "node:crypto";
 import { types as utilTypes } from "node:util";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy-contracts/synchronous-result";
 import * as Redacted from "effect/Redacted";
-import { acceptSynchronousTrue } from "./synchronous-result.js";
 
 export interface AlchemySecretScope {
 	readonly tenantId: string;

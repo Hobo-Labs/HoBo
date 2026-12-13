@@ -80,6 +80,10 @@ if [ "$EVENT_NAME" = "merge_group" ]; then
 		echo "Merge-group tree equals its base; changed-file checks are complete"
 		exit 0
 	fi
+	if [ "${HOBO_CI_VERIFIED_IMPACT:-}" = "true" ]; then
+		echo "Matching PR checkpoint covers affected checks. Plugin validation completed on the queue commit."
+		exit 0
+	fi
 	lane_merge_group_plan
 	export HOBO_RELEVANT_CHECK_CONCURRENCY=1
 	SCOPE="$MERGE_SCOPE"

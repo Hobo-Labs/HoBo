@@ -1,5 +1,5 @@
+import { CANONICAL_VERBS, GLOBAL_FLAGS, type Verb } from "@hobo/cli-shell";
 import { normalizeText } from "ts-autocode-grounding";
-import { CANONICAL_VERBS, GLOBAL_FLAGS, type Verb } from "../shell/verbs.js";
 
 export const AGENT_DOCS_SCHEMA_VERSION = "hobo.agent-docs/v1";
 export const AGENT_DOCS_GENERATOR = "@hobo/commands/agent-docs";

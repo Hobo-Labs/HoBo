@@ -102,7 +102,7 @@ printf '%s\t%s\n' "\${!#}" "$TMPDIR" >> "$CALL_LOG"
 								TMPDIR: dir,
 								LANE_TMP: dir,
 								LANE_SHARD: "1",
-								LANE_SHARDS: "3",
+								LANE_SHARDS: "2",
 								HOBO_TEST_MAX_WORKERS: String(workers),
 								CALL_LOG: log,
 								PREPARE_STATUS: prepareFails ? "7" : "0",
@@ -204,6 +204,67 @@ it("partitions the production model lane exactly once and fails if a worker fail
 		assert.ok(failure.checkers.length > 1);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+it("routes Alchemy contract implementations to their integration gates without widening unit-only changes", () => {
+	for (const id of [
+		"pricing-gate",
+		"aws-emulator",
+		"cloudflare-container",
+		"cloudflare-workerd",
+	]) {
+		const paths = pricingLane(id).paths;
+		const owner = "packages/providers/iac/alchemy-contracts";
+		for (const input of [
+			"src/errors.ts",
+			"src/bindle-contract.ts",
+			"tsconfig.json",
+			"package.json",
+		]) {
+			assert.ok(
+				matchesAny(`${owner}/${input}`, paths),
+				`${id} misses ${input}`,
+			);
+		}
+		assert.ok(!matchesAny(`${owner}/test/support-report.test.ts`, paths), id);
+	}
+});
+
+it("covers shared product changes without redundant or retired push filters", () => {
+	for (const name of [
+		"aws-emulator",
+		"cloudflare-container",
+		"cloudflare-workerd",
+		"pricing-ci",
+	]) {
+		const doc = workflowDocument(
+			readFileSync(`.github/workflows/${name}.yml`, "utf8"),
+		);
+		const patterns = asList(asObject(asObject(doc.on)?.push)?.paths)?.map(
+			asText,
+		);
+		assert.ok(
+			patterns?.every(
+				(pattern): pattern is string => asText(pattern) !== undefined,
+			),
+		);
+		for (const path of [
+			"packages/core/kernel/src/index.ts",
+			"packages/core/control-plane/src/index.ts",
+			"packages/economics/broker/test/pricing-authorization.test.ts",
+		]) {
+			assert.ok(matchesAny(path, patterns), `${name}: ${path}`);
+		}
+		assert.ok(!matchesAny("media/package.json", patterns));
+		for (const glob of patterns.filter((pattern) => pattern.endsWith("/**"))) {
+			assert.ok(
+				!patterns.some(
+					(other) => other !== glob && other.startsWith(glob.slice(0, -2)),
+				),
+				`${name}: ${glob}`,
+			);
+		}
 	}
 });
 
@@ -704,6 +765,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"@hobo/runtime-rivet",
 		"@hobo/testing-conformance",
 		"@hobo/runtime-wit",
+		"@hobo/iac-alchemy-contracts",
 		"@hobo/iac-alchemy",
 		"@hobo/iac-alchemy-rivet",
 		"@hobo/economics-dispatcher",
@@ -961,15 +1023,11 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		),
 	);
 	assert.ok(gateSuite);
-	assert.match(gateSuite, / -- "\$@"$/u);
 	assert.ok(
-		gateCommands.includes("rivet_suite test/rivet-composed-live.test.ts"),
+		!gate.script.includes("--exclude=test/rivet-composed-live.test.ts"),
 	);
-	assert.ok(
-		gateCommands.includes(
-			"rivet_suite --exclude=test/rivet-composed-live.test.ts",
-		),
-	);
+	assert.ok(!gate.script.includes("--filter=@hobo/rivet-composition"));
+	assert.ok(words.has("--filter=@hobo/rivet-composition"));
 	assert.ok(
 		gateCommands.includes(
 			"TURBO_HASH=prepared pnpm --filter @hobo/iac-alchemy-rivet run pretest",
@@ -982,7 +1040,11 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	const filters = (command: string) =>
 		command.split(/\s+/u).filter((word) => word.startsWith("--filter="));
 	assert.deepEqual(
-		new Set([...filters(gateTest), ...filters(gateSuite)]),
+		new Set([
+			...filters(gateTest),
+			...filters(gateSuite),
+			"--filter=@hobo/rivet-composition",
+		]),
 		new Set([...words].filter((word) => word.startsWith("--filter="))),
 	);
 	assert.ok(gateTest.startsWith("HOBO_TEST_TIMEOUT=120000 "));
@@ -1280,7 +1342,6 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"tools/schema-tools/package.json",
 			"examples/durable-agent/package.json",
 			"apps/site/package.json",
-			"media/package.json",
 			"external/ts-autocode",
 			"pnpm-workspace.yaml",
 			"test/iac-alchemy-core-boundary.test.ts",

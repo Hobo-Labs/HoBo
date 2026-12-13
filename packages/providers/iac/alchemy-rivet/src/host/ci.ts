@@ -33,7 +33,11 @@ export interface CiFleetRivetHostOptions<PoolReq, BackendErr, BackendReq> {
 
 export function createCiFleetRivetLayer<PoolReq, BackendErr, BackendReq>(
 	options: CiFleetRivetHostOptions<PoolReq, BackendErr, BackendReq>,
-) {
+): Layer.Layer<
+	Layer.Success<ReturnType<typeof CiFleet.layer>>,
+	BackendErr,
+	BackendReq | PoolReq | import("@alchemy.run/rivet").Providers
+> {
 	const rivetPlatform = DomainRivet.layerDurableObjects<PoolReq>({
 		name: options.name ?? "CiFleet",
 		main: options.main,

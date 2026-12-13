@@ -65,9 +65,7 @@ const {
 }: {
 	writeFixtureProject(root: string): Promise<void>;
 } = await import(
-	pathToFileURL(
-		join(workspace, "packages/core/commands/dist/codegen/fixture.js"),
-	).href
+	pathToFileURL(join(workspace, "packages/core/codegen/dist/fixture.js")).href
 );
 
 assert.deepEqual(Object.keys(cli).sort(), Object.keys(baseline).sort());

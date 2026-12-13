@@ -35,9 +35,7 @@ env:
     test/setup
     deploy
     external
-    media
     examples
-    tools/pins
     .mise/locks
     patches
     mise.toml

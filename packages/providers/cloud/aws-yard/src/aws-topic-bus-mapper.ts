@@ -1,5 +1,5 @@
 import type { Providers } from "@alchemy.run/aws";
-import { captureTopicBusGroups } from "@hobo/iac-alchemy/adapter-support";
+import { captureTopicBusGroups } from "@hobo/iac-alchemy/mapper-support";
 import * as Effect from "effect/Effect";
 import { awsDynamoDurableTopicMappers } from "./aws-topic-mapper.js";
 
@@ -9,8 +9,8 @@ export {
 	withAwsDynamoDurableTopicBuses,
 } from "./aws-topic-bus-choice.js";
 
-import type { AlchemyPrimitiveMapper } from "@hobo/iac-alchemy";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+import type { AlchemyPrimitiveMapper } from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 
 export function awsDynamoDurableTopicBusMappers<Entrypoint, Requirements>(
 	resourceNames: readonly string[],

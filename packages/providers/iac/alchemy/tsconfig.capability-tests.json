@@ -20,8 +20,6 @@
 		"test/composite.test.ts",
 		"test/existing-connection.test.ts",
 		"test/core-isolation.test.ts",
-		"test/raw-source-classification.test.ts",
-		"test/support-limitations.test.ts",
-		"test/support-report.test.ts"
+		"test/raw-source-classification.test.ts"
 	]
 }

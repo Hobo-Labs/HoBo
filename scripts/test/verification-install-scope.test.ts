@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { checkpointName } from "../ci/lane-checkpoints.mts";
+import { pluginOnly } from "../ci/workflow.mts";
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-install-"));
@@ -20,10 +28,14 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		write("package.json", '{"name":"root","private":true}\n');
 		write(
 			"pnpm-workspace.yaml",
-			"packages:\n  - apps/*\n  - tools/*\n  - packages/core/*\n",
+			"packages:\n  - apps/*\n  - tools/*\n  - packages/core/*\n  - packages/providers/runtime/*\n",
 		);
 		write("turbo.json", '{"tasks":{"test":{"dependsOn":["build"]}}}\n');
-		for (const id of ["workspace-tests", "unknown-work"]) {
+		for (const id of [
+			"workspace-tests",
+			"pr-gate-validation",
+			"unknown-work",
+		]) {
 			write(
 				`scripts/ci/lanes/${id}.json`,
 				JSON.stringify({
@@ -49,6 +61,12 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		);
 		write("tools/schema-tools/package.json", '{"name":"@hobo/schema-tools"}\n');
 		write("tools/unrelated/package.json", '{"name":"@hobo/unrelated"}\n');
+		write("tools/agent-skills/package.json", '{"name":"@hobo/agent-skills"}\n');
+		write("apps/cli/package.json", '{"name":"@hobo/cli"}\n');
+		write(
+			"packages/providers/runtime/rivet/package.json",
+			'{"name":"@hobo/runtime-rivet"}\n',
+		);
 		write("apps/site/src/example.ts", "export const example = 1;\n");
 		git("add", ".");
 		git("commit", "-qm", "base");
@@ -56,6 +74,136 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		write("apps/site/src/example.ts", "export const example = 2;\n");
 		git("add", ".");
 		git("commit", "-qm", "change site");
+		const siteHead = git("rev-parse", "HEAD");
+		write(
+			"packages/providers/runtime/rivet/test/example.test.ts",
+			"export {};\n",
+		);
+		git("add", ".");
+		git("commit", "-qm", "add provider test");
+		git("update-ref", "refs/remotes/origin/main", base);
+		const commit = git("rev-parse", "HEAD");
+		const env = {
+			...process.env,
+			RUNNER_ENVIRONMENT: "github-hosted",
+			ImageOS: "ubuntu24",
+			ImageVersion: "fixture",
+			HOBO_TURBO_USE_AFFECTED: "",
+		};
+		const planned = ["workspace-tests:0/1"];
+		const receipt = checkpointName({
+			base,
+			commit,
+			planned,
+			env,
+			results: planned.map((id) => ({ id, status: "passed" })),
+			git: (args) => git(...args),
+		});
+		assert.ok(receipt);
+		const gatePlan = ["pr-gate-validation", ...planned];
+		const gateReceipt = checkpointName({
+			base,
+			commit,
+			planned: gatePlan,
+			env,
+			results: gatePlan.map((id) => ({ id, status: "passed" })),
+			git: (args) => git(...args),
+		});
+		assert.match(gateReceipt, /^pr-fabric-lanes-v3-/u);
+		const verify = (name: string, more: NodeJS.ProcessEnv = {}) =>
+			execFileSync(
+				process.execPath,
+				[
+					new URL("../ci/lane-checkpoints.mts", import.meta.url).pathname,
+					"impact",
+					gatePlan.join(","),
+				],
+				{
+					cwd: root,
+					encoding: "utf8",
+					env: {
+						...env,
+						PROVEN_PR_TREE: git("rev-parse", "HEAD^{tree}"),
+						PROVEN_PR_BASE: commit,
+						CI_BASE: base,
+						PROVEN_LANE_CHECKPOINT: name,
+						...more,
+					},
+				},
+			).trim();
+		assert.equal(verify(gateReceipt), "true");
+		assert.equal(verify(receipt), "false");
+		assert.equal(verify(gateReceipt, { ImageVersion: "other" }), "false");
+		assert.equal(verify(gateReceipt, { CI_BASE: siteHead }), "false");
+		assert.equal(
+			verify(gateReceipt, { PROVEN_PR_TREE: "0".repeat(40) }),
+			"false",
+		);
+		assert.equal(
+			verify(gateReceipt, { HOBO_TURBO_USE_AFFECTED: "1" }),
+			"false",
+		);
+		const gateId = "pr-gate-validation";
+		for (const results of [
+			[{ id: gateId, status: "failed" }],
+			[
+				{ id: gateId, status: "passed" },
+				{ id: gateId, status: "passed" },
+			],
+		]) {
+			assert.equal(
+				checkpointName({
+					base,
+					commit,
+					env,
+					planned: [gateId],
+					results,
+					git: (args) => git(...args),
+				}),
+				"",
+			);
+		}
+		const prepare = (name: string, ids: string[]) => {
+			const output = join(root, "output");
+			writeFileSync(output, "");
+			write(
+				"hobo-verification-plan.json",
+				JSON.stringify({
+					key: JSON.stringify(["merge_group", base, commit]),
+					plan: { planned: ids },
+				}),
+			);
+			execFileSync(
+				process.execPath,
+				[
+					new URL("../ci/workflow.mts", import.meta.url).pathname,
+					"prepare-merge-group",
+				],
+				{
+					cwd: root,
+					env: {
+						...env,
+						EVENT_NAME: "merge_group",
+						MERGE_GROUP_BASE_SHA: base,
+						RUNNER_TEMP: root,
+						GITHUB_OUTPUT: output,
+						PROVEN_PR_TREE: git("rev-parse", "HEAD^{tree}"),
+						PROVEN_PR_BASE: commit,
+						PROVEN_LANE_CHECKPOINT: name,
+					},
+				},
+			);
+			return readFileSync(output, "utf8");
+		};
+		assert.equal(
+			prepare(gateReceipt, gatePlan),
+			"verified-impact=true\nplugin-only=true\n",
+		);
+		assert.equal(
+			prepare(gateReceipt, [...gatePlan, "release-integration:0/1"]),
+			"verified-impact=true\nplugin-only=false\n",
+		);
+		assert.equal(prepare(receipt, gatePlan), "");
 		const module = new URL(
 			"../ci/verification-install-scope.mts",
 			import.meta.url,
@@ -68,14 +216,24 @@ test("scopes installation to the selected site test, its codegen tools and depen
 				"-e",
 				`import { verificationInstallDirs } from ${JSON.stringify(module.href)};
 				const base = ${JSON.stringify(base)};
-				console.log(JSON.stringify([
+				const siteGate = verificationInstallDirs({ planned: ["pr-gate-validation"] }, base, "pull_request");
+				const original = [
 					verificationInstallDirs({ planned: ["workspace-tests:0/1"] }, base, "merge_group"),
 					verificationInstallDirs({ planned: ["unknown-work"] }, base, "merge_group"),
-				]));`,
+					verificationInstallDirs({ planned: ["pr-gate-validation"] }, ${JSON.stringify(siteHead)}, "merge_group"),
+				];
+				Object.assign(process.env, {PROVEN_PR_TREE: ${JSON.stringify(git("rev-parse", "HEAD^{tree}"))}, PROVEN_PR_BASE: ${JSON.stringify(commit)}, PROVEN_LANE_CHECKPOINT: ${JSON.stringify(receipt)}});
+				const scope = () => verificationInstallDirs({ planned: ["workspace-tests:0/1"] }, base, "merge_group");
+				const verified = scope();
+				process.env.ImageVersion = "new-image";
+				console.log(JSON.stringify([...original, verified, scope(), siteGate]));`,
 			],
-			{ cwd: root, encoding: "utf8" },
+			{ cwd: root, encoding: "utf8", env },
 		);
-		const [scoped, unknown] = JSON.parse(output);
+		const [scoped, unknown, gate, verified, stale, siteGate] =
+			JSON.parse(output);
+		assert.deepEqual(verified, ["."]);
+		assert.deepEqual(stale, scoped);
 		assert.deepEqual(
 			new Set(scoped),
 			new Set([
@@ -86,7 +244,47 @@ test("scopes installation to the selected site test, its codegen tools and depen
 			]),
 		);
 		assert.equal(unknown, null);
+		assert.deepEqual(
+			new Set(siteGate),
+			new Set([...scoped, "./apps/cli", "./tools/agent-skills"]),
+		);
+		assert.deepEqual(
+			new Set(gate),
+			new Set([".", "./apps/cli", "./tools/agent-skills"]),
+		);
+		const gateScope = (from: string) =>
+			JSON.parse(
+				execFileSync(
+					process.execPath,
+					[
+						"--input-type=module",
+						"-e",
+						`import { verificationInstallDirs } from ${JSON.stringify(module.href)};
+						const dirs = verificationInstallDirs({ planned: ["pr-gate-validation"] }, ${JSON.stringify(from)}, "merge_group");
+						console.log(JSON.stringify(dirs ?? null));`,
+					],
+					{ cwd: root, encoding: "utf8", env },
+				),
+			);
+		write("apps/cli/src/example.ts", "export const example = 1;\n");
+		git("add", "apps/cli/src/example.ts");
+		git("commit", "-qm", "change cli");
+		assert.deepEqual(gateScope(commit), gate);
+		write("test/dom/example.test.ts", "export {};\n");
+		assert.equal(gateScope(base), null);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
+});
+
+test("uses plugin dependencies only when no other lane needs a workspace install", () => {
+	assert.equal(pluginOnly("secret-scan,pr-gate-validation,actions-lock"), true);
+	for (const lanes of [
+		"",
+		"secret-scan",
+		"pr-gate-validation,workspace-tests:1/2",
+		"pr-gate-validation,release-integration",
+		"pr-gate-validation,unknown",
+	])
+		assert.equal(pluginOnly(lanes), false, lanes);
 });

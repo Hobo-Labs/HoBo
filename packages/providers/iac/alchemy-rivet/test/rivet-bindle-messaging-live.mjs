@@ -230,7 +230,9 @@ try {
 	);
 	const kvSources = topicless
 		? [
-				"../src/rivet-kv.ts",
+				"../src/rivet-kv-client.ts",
+				"../src/rivet-topic-application.ts",
+				"../src/rivet-http-topic-runtime.ts",
 				"../src/rivet-kv-runtime.ts",
 				"../src/rivet-kv-protocol.ts",
 				"../src/rivet-kv-boundary.ts",

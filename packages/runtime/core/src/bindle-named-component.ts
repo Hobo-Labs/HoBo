@@ -1,5 +1,8 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
+import type { JobWitHost } from "@hobo/runtime-wit/host/job";
+import type { NotificationWitHost } from "@hobo/runtime-wit/host/notification";
+import type { SchedulerWitHost } from "@hobo/runtime-wit/host/scheduler";
 import {
 	type AsyncComponentStart,
 	claimStartedAsyncComponent,
@@ -11,9 +14,6 @@ import type { AsyncBucketWitHost } from "./bindle-bucket-host.js";
 import type { AsyncKvWitHost } from "./bindle-kv-host.js";
 import type { DurableMessagingWitHost } from "./durable-messaging-host.js";
 import type { DurableQueueWitHost } from "./durable-queue-host.js";
-import type { JobWitHost } from "./job-wit-host.js";
-import type { NotificationWitHost } from "./notification-wit-host.js";
-import type { SchedulerWitHost } from "./scheduler-wit-host.js";
 import type { WebSocketWitHost } from "./websocket-wit-host.js";
 
 export interface NamedBindleHostTypes {

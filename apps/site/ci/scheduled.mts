@@ -44,8 +44,8 @@ function sha256File(path: string): string {
 
 function assertSite(directory: string): void {
 	for (const file of [
+		"index.html",
 		".nojekyll",
-		"media/index.html",
 		"examples/runtime/manifest.json",
 	]) {
 		if (!statSync(join(directory, file)).isFile()) {
@@ -63,7 +63,6 @@ function assemble(): void {
 		mode: constants.COPYFILE_FICLONE,
 	};
 	cpSync(join(root, "apps/site/dist"), dist, copy);
-	cpSync(join(root, "media/dist"), join(dist, "media"), copy);
 	assertSite(dist);
 }
 

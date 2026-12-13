@@ -1,10 +1,11 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */
 import { types } from "node:util";
-import type { BindleForAlchemy, PrimitiveDeclaration } from "@hobo/iac-alchemy";
-import {
-	captureTopicBusNames,
-	snapshotData,
-} from "@hobo/iac-alchemy/adapter-support";
+import { captureTopicBusNames } from "@hobo/iac-alchemy/mapper-support";
+import type {
+	BindleForAlchemy,
+	PrimitiveDeclaration,
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { snapshotData } from "@hobo/iac-alchemy-contracts/bindle-contract";
 import type { AwsHttpEntrypoint } from "./aws-http-runtime.js";
 
 export interface AwsHttpDependency {

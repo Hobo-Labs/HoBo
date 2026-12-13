@@ -1,4 +1,5 @@
 import { types } from "node:util";
+import { observeUnexpectedSynchronousResult } from "@hobo/iac-alchemy-contracts/synchronous-result";
 import { isResource, type ResourceLike } from "alchemy/Resource";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -17,7 +18,6 @@ import {
 	validName,
 } from "./bindle-contract.js";
 import { AlchemyIacError } from "./errors.js";
-import { observeUnexpectedSynchronousResult } from "./synchronous-result.js";
 
 const applyEntrypoint = Reflect.apply;
 const hasOwnDescriptor = Object.hasOwn;

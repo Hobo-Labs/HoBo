@@ -1,15 +1,16 @@
 import { collectStream, manifestHostingPolicy } from "@hobo/control-plane";
-import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
-import { createFixtureSession, loadSession } from "../cloud/session.js";
-import { stubResult } from "../cloud/stub.js";
-import { downWhatIf } from "../cloud/what-if.js";
 import {
+	createFixtureSession,
 	createYardClient,
 	DELIVERY_REFUSAL,
+	loadSession,
 	type ProgressEvent,
 	type YardRuntime,
 	type YardSession,
-} from "../cloud/yard-client.js";
+} from "@hobo/deployment-client";
+import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
+import { stubResult } from "../cloud/stub.js";
+import { downWhatIf } from "../cloud/what-if.js";
 import type { CommandModule } from "../shell/registry.js";
 
 export interface DownCommandDeps {

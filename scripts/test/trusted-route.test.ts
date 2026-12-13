@@ -46,7 +46,8 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		asText(steps[install]?.run) ?? "",
 		/pnpm-install\.mts --frozen-lockfile/u,
 	);
-	const sameTree = "${{ steps.group-tree.outputs.unchanged == 'true' }}";
+	const sameTree =
+		"${{ steps.group-tree.outputs.unchanged == 'true' || (steps.scope.outcome == 'success' && steps.scope.outputs.plugin-only == 'true') }}";
 	assert.equal(
 		asObject(steps[install]?.env)?.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY,
 		sameTree,
@@ -87,7 +88,18 @@ it("the current gate records successful PR evidence and consumes it from a trust
 	const preflight = steps.find(
 		(step) => step?.uses === "$/.github/actions/ci-runner-preflight",
 	);
-	assert.ok(steps.indexOf(compare) < steps.indexOf(preflight));
+	const scope = steps.find((step) => step?.id === "scope");
+	assert.ok(lookup && scope && preflight && restore && store);
+	assert.ok(steps.indexOf(compare) < steps.indexOf(lookup));
+	assert.ok(steps.indexOf(lookup) < steps.indexOf(preflight));
+	assert.ok(steps.indexOf(scope) < steps.indexOf(restore));
+	assert.ok(steps.indexOf(scope) < steps.indexOf(store));
+	assert.equal(asObject(store.with)?.["plugin-only"], sameTree);
+	assert.equal(
+		asObject(steps.find((s) => s?.id === "check")?.env)
+			?.HOBO_CI_VERIFIED_IMPACT,
+		"${{ steps.scope.outcome == 'success' && steps.scope.outputs.verified-impact == 'true' }}",
+	);
 	const tools =
 		"${{ github.event_name == 'pull_request' && 'all' || 'betterleaks' }}";
 	assert.equal(asObject(preflight?.with)?.tools, tools);
@@ -146,8 +158,22 @@ it("the current gate records successful PR evidence and consumes it from a trust
 		asText(check?.run),
 		"mise run --skip-tools --output interleave ci:verify",
 	);
+	for (const key of [
+		"RUNNER_ENVIRONMENT",
+		"PROVEN_PR_BASE",
+		"PROVEN_PR_TREE",
+		"PROVEN_LANE_CHECKPOINT",
+	]) {
+		const value = asObject(check?.env)?.[key];
+		assert.ok(value);
+		for (const idx of [install, layer])
+			assert.equal(asObject(steps[idx]?.env)?.[key], value);
+	}
 	const command = readFileSync("scripts/ci/workflow.mts", "utf8");
-	assert.match(command, /"scripts\/ci\/lane-checkpoints\.mts",\s*"verify"/u);
+	assert.match(
+		command,
+		/"\.\/lane-checkpoints\.mts", import\.meta\.url\)\),\s*"verify"/u,
+	);
 	assert.match(command, /--parallel-workspace/u);
 	assert.match(command, /process\.env\.MERGE_GROUP_BASE_SHA/u);
 	assert.doesNotMatch(

@@ -173,20 +173,6 @@ describe("browser WIT Environment Station", () => {
 		});
 	}, 30_000);
 
-	it("does not embed OpenSaaS in the browser WIT guest (local-bridge deploy)", async () => {
-		const { loadExamplesCatalog } = await import("../catalog.js");
-		const catalog = await loadExamplesCatalog();
-		const saas = catalog.find(({ id }) => id === "opensaas");
-		expect(saas?.deployKind).toBe("local-bridge");
-		expect(saas?.handlersSource).toBe("");
-		const source = buildBrowserStationGuestSource(
-			catalog.filter(
-				(example) => (example.handlersSource ?? "").trim().length > 0,
-			),
-		);
-		expect(source).not.toContain('"opensaas"');
-	}, 30_000);
-
 	it("executes the declared notes delete route", async () => {
 		const source = buildBrowserStationGuestSource([
 			{
@@ -388,8 +374,8 @@ describe("browser WIT Environment Station", () => {
 		expect(helloHtml).toContain('button("Greet", "greet"');
 
 		const saasHtml = buildBrowserWitStationHtml({
-			exampleId: "opensaas",
-			title: "OpenSaaS Kit",
+			exampleId: "sample",
+			title: "Sample",
 			ui: "saas",
 			stationId: "station:browser:test",
 			targetLabel: "Browser WASM",

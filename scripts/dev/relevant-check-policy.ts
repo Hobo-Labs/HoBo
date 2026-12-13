@@ -17,6 +17,7 @@ export type Check = {
 	args: string[];
 	reason: string;
 	serial?: boolean;
+	installWorkspaces?: readonly string[];
 };
 
 export type RelevantCheckPolicyOptions = {
@@ -432,6 +433,7 @@ export function selectRelevantChecks(
 	]);
 	if (relayChecksChanged) {
 		checks.push({
+			installWorkspaces: ["@hobo/ci-gh-actions"],
 			command: "pnpm",
 			args: [
 				"--filter",
@@ -520,6 +522,7 @@ export function selectRelevantChecks(
 
 	if (workspaces.includes("apps/site")) {
 		checks.push({
+			installWorkspaces: ["@hobo/site", "@hobo/schema-tools"],
 			command: "pnpm",
 			args: [
 				"exec",
@@ -569,6 +572,7 @@ export function selectRelevantChecks(
 	);
 	if (agentPluginBundleInputs) {
 		checks.push({
+			installWorkspaces: ["@hobo/cli"],
 			command: "pnpm",
 			args: [
 				"exec",
@@ -586,6 +590,7 @@ export function selectRelevantChecks(
 	}
 	if (agentPluginBundleInputs) {
 		checks.push({
+			installWorkspaces: ["@hobo/cli"],
 			command: "pnpm",
 			args: [
 				"--filter",
@@ -867,25 +872,6 @@ export function selectRelevantChecks(
 			reason: "agent workflow/eval changed; live evals are manual only",
 		});
 
-	const openSaasVitestInputs = (file: string) => {
-		const normalized = file.replaceAll("\\", "/");
-		return (
-			normalized.startsWith("examples/wasp-opensaas/app/src/") ||
-			normalized.startsWith("examples/wasp-opensaas/app/test/") ||
-			normalized.startsWith("examples/wasp-opensaas/app/scripts/") ||
-			normalized === "examples/wasp-opensaas/app/package.json" ||
-			normalized === "examples/wasp-opensaas/app/vitest.config.ts"
-		);
-	};
-	if (files.some(openSaasVitestInputs)) {
-		checks.push({
-			command: "npm",
-			args: ["--prefix", "examples/wasp-opensaas/app", "run", "ci:test:unit"],
-			reason:
-				"Open SaaS example app source/tests changed; npm ci:test:unit lane (not a pnpm workspace)",
-		});
-	}
-
 	if (touched(["scripts", "test", "tests"]) || rootConfigChanged) {
 		const fixtureOnly =
 			options.promotion &&
@@ -1039,7 +1025,7 @@ export function selectRelevantChecks(
 				turboConcurrencyArg(),
 			],
 			reason:
-				"examples keep their own lint scripts (ESLint in convex-swaghaus), outside the root Biome scope",
+				"examples keep their own lint scripts, outside the root Biome scope",
 		});
 	}
 

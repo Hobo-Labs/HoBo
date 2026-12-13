@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readWorkspace, selectBuild } from "../dev/build-workspace.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import {
@@ -9,6 +9,7 @@ import {
 } from "./affected-lanes.mts";
 import { loadLanes, type Plan } from "./ci-lanes.mts";
 import { planDependentTests, planUnits, readRepo } from "./dependent-tests.mts";
+import { remainingLanes } from "./workflow.mts";
 
 const ROOT_CHECKS = new Set([
 	"architecture:guard",
@@ -18,6 +19,7 @@ const ROOT_CHECKS = new Set([
 	"docs:freshness",
 	"konsistent",
 	"licenses:check",
+	"lint:all",
 	"lint:code",
 	"lint:docs:changed",
 	"lint:shell:changed",
@@ -67,7 +69,8 @@ export function verificationInstallDirs(
 	const tasks: Record<string, { dependsOn?: string[] }> =
 		JSON.parse(readFileSync("turbo.json", "utf8")).tasks ?? {};
 	const laneIds = new Set<string>();
-	for (const lane of plan.planned) {
+	const remaining = remainingLanes(event, base, plan.planned.join(","));
+	for (const lane of remaining.split(",").filter(Boolean)) {
 		const id = lane.split(":")[0];
 		if (id !== undefined) laneIds.add(id);
 	}
@@ -129,15 +132,26 @@ export function verificationInstallDirs(
 					pluginCheckCoveredExternally: true,
 					formatCoveredExternally: event === "pull_request",
 				});
-				if (
-					checks.some(
-						({ command, args }) =>
-							command !== "pnpm" ||
-							args[0] !== "run" ||
-							!ROOT_CHECKS.has(args[1] ?? ""),
-					)
-				)
-					return undefined;
+				for (const { command, args, installWorkspaces } of checks) {
+					if (command !== "pnpm") return undefined;
+					if (args[0] === "run" && ROOT_CHECKS.has(args[1] ?? "")) continue;
+					if (
+						args[0] === "run" &&
+						(args[1] === "test:component" || args[1] === "test:dom")
+					) {
+						const category = args[1].slice("test:".length);
+						if (
+							!existsSync(`test/${category}`) &&
+							!existsSync(`tests/${category}`)
+						)
+							continue;
+					}
+					if (!installWorkspaces?.length) return undefined;
+					for (const name of installWorkspaces) {
+						if (!names.has(name)) return undefined;
+						seeds.add(name);
+					}
+				}
 				break;
 			}
 			default:

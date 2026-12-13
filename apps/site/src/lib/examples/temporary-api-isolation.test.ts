@@ -70,7 +70,7 @@ describe("temporary API request isolation", () => {
 					}),
 				),
 			);
-			expect(results.map((r) => r.status)).toEqual([400, 200, 200]);
+			expect(results.map((r) => r.status)).toEqual([404, 200, 200]);
 			for (const key of keys)
 				expect(process.env[key]).toBe(
 					key.startsWith("HOBO_") ? "1" : `sentinel-${key}`,

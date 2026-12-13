@@ -149,7 +149,7 @@ is treated as `mocked` unless its fidelity is explicitly supplied as
 `storeFidelity`. Create a fresh shared store for each deployment.
 Inject the appropriate port into the service under test and use
 the same object to arrange inputs and inspect results. The included CI relay
-test in [`apps/cli/test/service-emulators.test.ts`](../../../apps/cli/test/service-emulators.test.ts)
+test in [`tools/service-emulators/test/service-emulators.test.ts`](../../../tools/service-emulators/test/service-emulators.test.ts)
 passes a signed webhook through the real relay handler to a queue-backed test
 application, including a duplicate delivery. That application is in-memory:
 the test does not prove the relay's durable admission requirement.
@@ -238,7 +238,7 @@ otherwise duplicate code without testing a service contract.
 | HoBo HTTP service | Run its Fetch handler in the harness; use a Pact-derived mock when the consumer needs isolation | Only handlers explicitly provided to a Bindle are served |
 | HoBo CI relay | `createRelayHandler` with an injected application, as in the service emulator test | A memory-backed application does not prove durable admission |
 | HoBo CI pipeline backend | `@hobo/ci-core/testing` `createScriptedPipelineBackend()` supplies the shared `PipelineBackend` interface | Mocked, scripted results; it executes no commands and does not verify provider behavior or billing finality |
-| HoBo control API | `createControlApiServer` with a temporary `hoboHome`; optional seeded `@hobo/ui-yard-world` demo | Runs the actual local service and simulator, not a deployed Station |
+| HoBo control API | `createControlApiServer` with a temporary `hoboHome` | Runs the actual local service with isolated state |
 | HoBo CD notifications | `@hobo/cd-core/boundary` notification port with an `@hobo/cd-core/testing` recording CDEvents sink | Exercises CD's local event construction; no webhook or provider behavior |
 | Queue / topic | This harness's `Queue` / `Messaging` port implementations | In-memory, process-local, not a provider protocol or a durability proof |
 | Secrets | `graph.secret(alias)` and `createSecretEmulator()` wrap the identity package's in-memory `SecretsPort` | Test material lives in process memory; use fixture values, not real credentials |

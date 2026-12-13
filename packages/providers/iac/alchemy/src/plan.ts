@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 import { types as utilTypes } from "node:util";
+import {
+	acceptSynchronousTrue,
+	observeUnexpectedSynchronousResult,
+} from "@hobo/iac-alchemy-contracts/synchronous-result";
 import type { StackPlan } from "alchemy/Alchemist";
 import * as Output from "alchemy/Output";
 import type { Target } from "./_generated/alchemy_iac_pb.js";
@@ -34,10 +38,6 @@ import {
 	captureAlchemySourceRequirements,
 } from "./source-fence.js";
 import { safeAlchemyFqn, safeAlchemyState } from "./state-identity.js";
-import {
-	acceptSynchronousTrue,
-	observeUnexpectedSynchronousResult,
-} from "./synchronous-result.js";
 
 const hasOwnDescriptor = Object.hasOwn;
 const isPlanProxy = utilTypes.isProxy;

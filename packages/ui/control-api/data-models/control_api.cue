@@ -19,13 +19,6 @@ package control_api
 	json_snapshot?: string
 }
 
-#WorldStreamEvent: {
-	event:         "world-snapshot" | "world" | "heartbeat"
-	tick:          uint
-	demo:          bool
-	json_payload?: string
-}
-
 #CdReasonCode: "route-unknown" | "method-not-allowed" | "not-found" | "query-invalid" |
 	"last-event-id-invalid" | "store-unavailable" | "view-failed" | "not-ready" |
 	"step-failed" | "reconciler-crashed" | "drain-deadline-exceeded" | "already-started"

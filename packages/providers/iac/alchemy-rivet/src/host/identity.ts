@@ -68,7 +68,15 @@ export function createAuthOnboardingRivetLayer<
 		MiddlewareErr,
 		MiddlewareReq
 	>,
-) {
+): Layer.Layer<
+	Layer.Success<ReturnType<typeof AuthOnboarding.layer>>,
+	IssuerErr | MiddlewareErr | VaultErr,
+	| IssuerReq
+	| MiddlewareReq
+	| VaultReq
+	| PoolReq
+	| import("@alchemy.run/rivet").Providers
+> {
 	const rivetPlatform = DomainRivet.layerDurableObjects<PoolReq>({
 		name: options.name ?? "AuthOnboarding",
 		main: options.main,

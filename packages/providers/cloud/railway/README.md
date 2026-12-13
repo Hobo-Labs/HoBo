@@ -185,12 +185,12 @@ readiness transitions and positive instance-stop evidence. This is consumer
 contract evidence, not a claim of live-provider verification.
 
 The cross-package integration test
-[`railway-deployment-journal.test.ts`](../../../../apps/cli/test/railway-deployment-journal.test.ts)
+[`railway-deployment-journal.test.ts`](../../../../tools/provider-conformance/test/railway-deployment-journal.test.ts)
 uses actual SQLite stores and independent connections for create races, reopen,
 lost replies, acknowledgement crashes, changed-commit refusal and exact-deployment
 retirement. One case runs the shipped resolver through core's bounded fetch
 transport against a real loopback HTTP server. Run it with
-`pnpm --filter @hobo/cli exec vitest run test/railway-deployment-journal.test.ts`.
+`pnpm --filter @hobo/provider-conformance exec vitest run test/railway-deployment-journal.test.ts`.
 
 Gates protecting this package: TypeScript (`strict`,
 `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), the consumer-driven

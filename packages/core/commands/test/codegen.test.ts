@@ -1,11 +1,13 @@
 import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+	createProjectCodegenEngine,
+	defaultCodegenLayout,
+	runCodegen,
+	writeFixtureProject,
+} from "@hobo/codegen";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createProjectCodegenEngine } from "../src/codegen/engine.js";
-import { writeFixtureProject } from "../src/codegen/fixture.js";
-import { runCodegen } from "../src/codegen/run-codegen.js";
-import { defaultCodegenLayout } from "../src/codegen/types.js";
 import { createHoboCli } from "../src/index.js";
 
 describe("hobo codegen", () => {

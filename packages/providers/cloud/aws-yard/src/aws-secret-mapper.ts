@@ -2,9 +2,9 @@ import type { Providers } from "@alchemy.run/aws";
 import type {
 	AlchemyPrimitiveMapper,
 	BindleForAlchemy,
-} from "@hobo/iac-alchemy";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
-import { withAlchemyTargetSelection } from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
+import { withAlchemyTargetSelection } from "@hobo/iac-alchemy-contracts/target-selection";
 import { awsBindleMappers } from "./aws.js";
 
 export function awsVersionedSecret() {

@@ -13,7 +13,7 @@ import {
 	createRivetHttpKvApplication,
 	createRivetHttpKvMappers,
 } from "../src/rivet-http-kv.ts";
-import { createRivetAsyncKvActor } from "../src/rivet-kv.ts";
+import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.ts";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));

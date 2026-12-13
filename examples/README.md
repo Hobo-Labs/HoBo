@@ -20,7 +20,7 @@ derived types, and event-driven CQRS shape.
 | [`durable-agent/`](./durable-agent/README.md) | A durable, tool-invoking agent on `@hobo/runtime-core`'s authoring surface (`agent()` + `createWorkflowEngine()`). | **Tests only** — no `src/bindle.ts`, so `hobo up` is the wrong verb. `pnpm --filter @hobo/example-durable-agent test`. |
 | [`self-host-yard/`](./self-host-yard/README.md) | Operating your own Yard: the whole control plane composed in-process with a SQLite event log. | In-process `yard.cli.run(["plan"\|"up"\|"down"])` from tests / `src/yard.ts`. |
 | [`ci-runner-balancing/`](./ci-runner-balancing/README.md) | A credit-aware CI runner dispatcher balancing GitHub-hosted, self-hosted, and third-party Actions runner providers by usage/budget then billable cost — free credits before realtime billing (ADR-0071 `maximize-credits`). Dogfooded by this repo's own CI. | Tests / CI fixture. |
-| [`try-site/`](./try-site/README.md) | Browser catalog for the GitHub Pages Home Station console. | Pages runs **browser-wit** apps (hello-world / todo-api) fully in-page — the WIT runtime ships with the deploy. Same apps deploy by CLI: `pnpm hobo up --cwd examples/try-site/apps/hello-world`. OpenSaaS / Swaghaus ship via `pnpm --filter @hobo/site run examples:bridge` + `?bridge=http://127.0.0.1:8787`. |
+| [`try-site/`](./try-site/README.md) | Browser catalog for the GitHub Pages Home Station console. | Pages runs **browser-wit** apps (hello-world / todo-api) fully in-page — the WIT runtime ships with the deploy. Same apps deploy by CLI: `pnpm hobo up --cwd examples/try-site/apps/hello-world`. |
 
 ## GitHub Pages try catalog
 

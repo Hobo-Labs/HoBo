@@ -2,17 +2,17 @@
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { types } from "node:util";
-import type { AlchemyPrimitiveGraph } from "@hobo/iac-alchemy";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
+import type { AlchemyPrimitiveGraph } from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 import {
-	AlchemyIacError,
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	type AlchemySourceRequirement,
 	captureAlchemySourceFence,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
-import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
+} from "@hobo/iac-alchemy-contracts/source-fence";
 import * as Effect from "effect/Effect";
 import { awsBatchJobMappers } from "./aws-batch-job-mapper.js";
 import { buildAwsBatchJobResources } from "./aws-batch-job-resources.js";

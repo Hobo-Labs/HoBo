@@ -4,13 +4,11 @@ import { loadExamplesCatalog } from "./catalog.js";
 import { parseExamplesCatalog } from "./catalog-contract.js";
 
 describe("Examples catalog", () => {
-	it("loads the four try-site examples from their repository folders", async () => {
+	it("loads the two try-site examples from their repository folders", async () => {
 		const catalog = await loadExamplesCatalog();
 
 		expect(catalog.map((example) => example.id)).toEqual([
 			"hello-world",
-			"opensaas",
-			"swaghaus",
 			"todo-api",
 		]);
 		expect(catalog[0]).toMatchObject({
@@ -57,43 +55,11 @@ describe("Examples catalog", () => {
 				resource: "todos",
 			},
 		]);
-		const saas = catalog.find(({ id }) => id === "opensaas");
-		expect(saas?.source).toContain("b.container");
-		expect(saas?.source).toContain("waspApp(");
-		expect(saas?.source).toContain("examples/wasp-opensaas/app");
-		expect(saas?.source).not.toContain("hobo/opensaas-");
-		expect(saas?.source).not.toContain("sourceUrl");
-		expect(saas?.source).toContain("b.web(");
-		expect(saas?.deployKind).toBe("local-bridge");
-		expect(saas?.bindleContainers).toEqual([
-			{ name: "db", image: "postgres:16-alpine" },
-		]);
-		expect(saas?.bindleWebApp).toEqual({
-			framework: "wasp",
-			root: "examples/wasp-opensaas/app",
-		});
-		expect(saas?.handlersSource).toBe("");
-		expect(saas?.source).not.toContain("// === Executed:");
-		const swag = catalog.find(({ id }) => id === "swaghaus");
-		expect(swag?.source).toContain("convexApp(");
-		expect(swag?.source).toContain("examples/convex-swaghaus");
-		expect(swag?.source).toContain("b.external");
-		expect(swag?.source).toContain("b.container");
-		expect(swag?.source).not.toContain("hobo/convex-");
-		expect(swag?.deployKind).toBe("local-bridge");
-		expect(swag?.bindleWebApp).toEqual({
-			framework: "convex",
-			root: "examples/convex-swaghaus",
-		});
-		expect(swag?.bindleContainers).toEqual([
-			{ name: "backend", image: "ghcr.io/get-convex/convex-backend:latest" },
-		]);
-		expect(swag?.handlersSource).toBe("");
 	}, 60_000);
 
 	it("fails closed when the browser catalog has a malformed nested contract", async () => {
 		const catalog = JSON.parse(JSON.stringify(await loadExamplesCatalog()));
-		expect(parseExamplesCatalog(catalog)).toHaveLength(4);
+		expect(parseExamplesCatalog(catalog)).toHaveLength(2);
 		catalog[0].runtime.routes[0].action = "execute-arbitrary-code";
 
 		expect(() => parseExamplesCatalog(catalog)).toThrow(/action is invalid/);
@@ -103,31 +69,12 @@ describe("Examples catalog", () => {
 		const catalog = await loadExamplesCatalog();
 		const hello = catalog.find(({ id }) => id === "hello-world");
 		const todos = catalog.find(({ id }) => id === "todo-api");
-		const saas = catalog.find(({ id }) => id === "opensaas");
-		const swag = catalog.find(({ id }) => id === "swaghaus");
 
 		expect(hello?.appPolicy).toEqual({});
 		expect(hello?.topology.allowedYardIds).toBeNull();
 		expect(hello?.deploymentPolicy).toEqual({});
 		expect(todos?.appPolicy).toEqual({});
 		expect(todos?.topology.allowedYardIds).toBeNull();
-		expect(saas?.ui).toBe("saas");
-		expect(saas?.topology.allowedYardIds).toEqual([
-			"yard:webernetes",
-			"yard:lakebed",
-			"yard:cloudflare",
-		]);
-		expect(swag?.ui).toBe("saas");
-		expect(swag?.appPolicy).toMatchObject({
-			preferLocal: false,
-			maxReplicas: 1,
-		});
-		expect(swag?.topology.allowedYardIds).toEqual([
-			"yard:cloudflare",
-			"yard:netlify",
-			"yard:webernetes",
-			"yard:lakebed",
-		]);
 		expect(
 			new Set(hello?.topology.yards.map(({ providerId }) => providerId)).size,
 		).toBe(hello?.topology.yards.length);

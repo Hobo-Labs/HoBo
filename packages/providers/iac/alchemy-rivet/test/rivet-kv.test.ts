@@ -10,18 +10,16 @@ import { types as utilTypes } from "node:util";
 import type { RawAccess } from "rivetkit/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-	createRivetAsyncKvClient,
-	RIVET_ASYNC_KV_CAPABILITIES,
-	RIVET_ASYNC_KV_LIMITS,
-} from "../src/rivet-kv.js";
-import {
 	readRivetKvStream,
 	rivetKvDeadline,
 } from "../src/rivet-kv-boundary.js";
+import { createRivetAsyncKvClient } from "../src/rivet-kv-client.js";
 import {
 	kvActorKey,
 	kvBytes,
 	kvFingerprint,
+	RIVET_ASYNC_KV_CAPABILITIES,
+	RIVET_ASYNC_KV_LIMITS,
 } from "../src/rivet-kv-protocol.js";
 import {
 	createRivetAsyncKvActor,
@@ -533,7 +531,8 @@ describe("Rivet actor-local async byte storage", () => {
 		const started = new Promise<void>((resolve) => {
 			entered = resolve;
 		});
-		const seen: import("../src/rivet-kv.js").RivetAsyncKvTransportClaim[] = [];
+		const seen: import("../src/rivet-kv-client.js").RivetAsyncKvTransportClaim[] =
+			[];
 		let sentBody = "";
 		let sentPath = "";
 		const transport = {
@@ -542,7 +541,7 @@ describe("Rivet actor-local async byte storage", () => {
 			actorKey: ["tenant", "app"],
 			semanticDigest: TEST_DIGEST,
 			async verifyTransport(
-				claim: import("../src/rivet-kv.js").RivetAsyncKvTransportClaim,
+				claim: import("../src/rivet-kv-client.js").RivetAsyncKvTransportClaim,
 			) {
 				seen.push(claim);
 				if (claim.phase === "dispatch") {
@@ -1721,7 +1720,7 @@ describe("Rivet actor-local async byte storage", () => {
 	it("uses captured timer cleanup after the transport replaces the global", async () => {
 		vi.resetModules();
 		const { createRivetAsyncKvClient: createClient } = await import(
-			"../src/rivet-kv.js"
+			"../src/rivet-kv-client.js"
 		);
 		const original = globalThis.clearTimeout;
 		let cleanup: ReturnType<typeof vi.spyOn> | undefined;
@@ -2968,7 +2967,7 @@ describe("Rivet actor-local async byte storage", () => {
 			vi.resetModules();
 			try {
 				const { createRivetAsyncKvClient: createClient } = await import(
-					"../src/rivet-kv.js"
+					"../src/rivet-kv-client.js"
 				);
 				const client = createClient({
 					actorId: "actor-1",
@@ -3029,7 +3028,7 @@ describe("Rivet actor-local async byte storage", () => {
 		vi.resetModules();
 		try {
 			const { createRivetAsyncKvClient: createClient } = await import(
-				"../src/rivet-kv.js"
+				"../src/rivet-kv-client.js"
 			);
 			const client = createClient({
 				actorId: "actor-1",
@@ -3182,7 +3181,9 @@ describe("Rivet actor-local async byte storage", () => {
 
 	it("does not dispatch or disclose after a synchronous authority blocks beyond the monotonic deadline", async () => {
 		const advanceClock = installBlockedMonotonicClock();
-		const { createRivetAsyncKvClient } = await import("../src/rivet-kv.js");
+		const { createRivetAsyncKvClient } = await import(
+			"../src/rivet-kv-client.js"
+		);
 		const { createRivetAsyncKvActor } = await import(
 			"../src/rivet-kv-runtime.js"
 		);

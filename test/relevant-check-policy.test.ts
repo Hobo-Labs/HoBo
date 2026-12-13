@@ -194,35 +194,6 @@ test("lockfile importer-only changes do not select all-package Turbo", () => {
 	);
 });
 
-test("Open SaaS vitest lane tracks implementation inputs only", () => {
-	const npmLane = (checks: ReturnType<typeof plan>["checks"]) =>
-		checks.some(
-			(check) =>
-				check.command === "npm" &&
-				check.args.join(" ") ===
-					"--prefix examples/wasp-opensaas/app run ci:test:unit",
-		);
-
-	const triggers = [
-		"examples/wasp-opensaas/app/src/analytics/stats.ts",
-		"examples/wasp-opensaas/app/test/color-mode.test.tsx",
-		"examples/wasp-opensaas/app/scripts/ensure-vitest-install.mts",
-		"examples/wasp-opensaas/app/package.json",
-		"examples/wasp-opensaas/app/vitest.config.ts",
-	];
-	for (const file of triggers) {
-		assert.equal(npmLane(plan([file]).checks), true, file);
-	}
-
-	const negatives = [
-		"examples/wasp-opensaas/app/README.md",
-		"examples/wasp-opensaas/app/docs/note.md",
-	];
-	for (const file of negatives) {
-		assert.equal(npmLane(plan([file]).checks), false, file);
-	}
-});
-
 test("--build still selects all-package Turbo", () => {
 	const { checks } = plan(["docs/development/agent-tooling.md"], {
 		includeBuild: true,
@@ -549,7 +520,7 @@ test("production package source changes select architecture guard and workspace 
 
 test("staged changes select tests from the staged tree", () => {
 	for (const file of [
-		"apps/rift/test/rift.test.ts",
+		"apps/relay/test/example.test.ts",
 		"packages/core/commands/test/example.test.ts",
 		"packages/economics/broker/test/example.test.ts",
 	]) {
@@ -1172,7 +1143,7 @@ test("unrelated changes do not select the ts-autocode consumer-surface test", ()
 
 test("a package source or test file that imports ts-autocode selects the consumer-surface test", () => {
 	const importing = new Set([
-		"packages/core/commands/src/codegen/text.ts",
+		"packages/core/codegen/src/text.ts",
 		"packages/runtime/core/test/define-grounding.test.ts",
 	]);
 	const importsTsAutocode = (file: string) => importing.has(file);
@@ -1183,7 +1154,7 @@ test("a package source or test file that imports ts-autocode selects the consume
 		);
 	}
 	assert.ok(
-		!plan(["packages/core/commands/src/codegen/tree.ts"], {
+		!plan(["packages/core/codegen/src/tree.ts"], {
 			importsTsAutocode,
 		}).checks.some(isTsAutocodeSurfaceTest),
 	);
@@ -1221,13 +1192,13 @@ test("a ts-autocode specifier in any quote, a template literal's included, names
 
 test("by default the policy reads a changed package file for a ts-autocode import", () => {
 	assert.ok(
-		plan(["packages/core/commands/src/codegen/trainables.ts"]).checks.some(
+		plan(["packages/core/codegen/src/trainables.ts"]).checks.some(
 			isTsAutocodeSurfaceTest,
 		),
 	);
 	for (const file of [
 		"packages/core/kernel/src/index.ts",
-		"packages/core/commands/src/codegen/no-such-file.ts",
+		"packages/core/codegen/src/no-such-file.ts",
 	]) {
 		assert.ok(!plan([file]).checks.some(isTsAutocodeSurfaceTest), file);
 	}

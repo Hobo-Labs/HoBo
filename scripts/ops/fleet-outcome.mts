@@ -369,12 +369,12 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O23",
 		outcome: "Delivery agents and Camp lifecycle come from the fleet package",
 		checks: [
-			"pnpm exec turbo run test --filter @hobo/cd-core --filter @hobo/cd-kube-fleet --filter @hobo/ui-yard-world",
+			"pnpm exec turbo run test --filter @hobo/cd-core --filter @hobo/cd-kube-fleet",
 			"! git grep -nE 'function (mintDpopProof|verifyDpopProof|jwkThumbprint|importJwk)' -- packages/cd/core packages/providers/cd/kube-fleet",
-			"node scripts/checks/fleet-vocabulary.mts --under=packages/cd/core --under=packages/ui/yard-world/ --under=packages/providers/ci/gh-actions/src/runner-",
+			"node scripts/checks/fleet-vocabulary.mts --under=packages/cd/core --under=packages/providers/ci/gh-actions/src/runner-",
 		],
 		threshold:
-			"The existing agent and inventory tests pass on the adapter and mapper; neither package defines its own DPoP or JWK functions; fleet:vocabulary has no finding under packages/cd/core*, packages/ui/yard-world or the runner-host files",
+			"The existing agent and inventory tests pass on the adapter and mapper; neither package defines its own DPoP or JWK functions; fleet:vocabulary has no finding under packages/cd/core* or the runner-host files",
 		assumptions: [],
 		owner: "L19",
 	},

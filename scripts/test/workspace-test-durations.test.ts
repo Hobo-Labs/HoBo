@@ -21,7 +21,7 @@ describe("workspace test duration balancing", () => {
 	it("weights subset packages by selected test files", () => {
 		const repo = readRepo();
 		const plan = planDependentTests(
-			["tools/redaction-test-harness/test/linear-time.test.ts"],
+			["tools/redaction-test-harness/src/index.ts"],
 			repo,
 		);
 		assert.equal(plan.mode, "scoped");

@@ -1,3 +1,17 @@
+import type { CliContext, CliEnvelope } from "@hobo/cli-shell";
+import {
+	assertKnownVerb,
+	buildEnvelope,
+	type CliRunResult,
+	type ContextFactory,
+	defaultContextFactory,
+	type parseArgv,
+	parseCliRequest,
+	projectScopedVerbs,
+	renderError,
+	renderSuccess,
+	verbHelpText,
+} from "@hobo/cli-shell";
 import { createBuildCommand } from "../commands/build.js";
 import { createCodegenCommand } from "../commands/codegen.js";
 import { createCollectCommand } from "../commands/collect.js";
@@ -8,17 +22,11 @@ import { createNewCommand } from "../commands/new.js";
 import { createPlanCommand } from "../commands/plan.js";
 import { createStubCommand } from "../commands/stub.js";
 import { createUpCommand } from "../commands/up.js";
-import type { CliContext, CliEnvelope } from "../types/envelope.js";
-import { buildEnvelope } from "../types/envelope.js";
-import { type ContextFactory, defaultContextFactory } from "./context.js";
-import { assertKnownVerb, parseArgv } from "./parse.js";
 import {
 	type CommandModule,
 	type CommandRegistry,
 	createCommandRegistry,
 } from "./registry.js";
-import { type CliRunResult, renderError, renderSuccess } from "./render.js";
-import { helpText, projectScopedVerbs, verbHelpText } from "./verbs.js";
 
 export interface CommandInvocation {
 	readonly verb: string;
@@ -104,62 +112,13 @@ export function createHoboCli(options: CreateHoboCliOptions = {}): HoboCli {
 	return {
 		dispatchCommand,
 		async run(argv, runOptions = {}) {
-			let request: ReturnType<typeof parseArgv>;
+			const parsed = parseCliRequest(
+				argv,
+				runOptions.cwd === undefined ? {} : { cwd: runOptions.cwd },
+			);
+			if ("result" in parsed) return parsed.result;
+			const { request } = parsed;
 			try {
-				request = parseArgv(
-					argv,
-					runOptions.cwd === undefined ? {} : { cwd: runOptions.cwd },
-				);
-			} catch (error) {
-				return renderError(error, {
-					verb: null,
-					flags: {
-						json: false,
-						camp: null,
-						cwd: runOptions.cwd ?? process.cwd(),
-						verbose: false,
-						quiet: false,
-						help: false,
-						to: null,
-						rollback: false,
-						seed: false,
-						restore: null,
-						strategy: null,
-						target: null,
-						check: false,
-						last: false,
-						offline: false,
-						template: null,
-						force: false,
-						hold: false,
-						runtime: null,
-						config: null,
-						policies: null,
-						request: null,
-						init: false,
-						once: false,
-						serve: false,
-						port: null,
-						home: null,
-						host: null,
-						broker: null,
-						brokerUri: null,
-						anonymous: false,
-						temporary: false,
-						token: null,
-						demo: false,
-						demoSeed: null,
-						region: null,
-						subcommandOptions: {},
-					},
-				});
-			}
-
-			try {
-				if ((request.help && !request.verb) || !request.verb) {
-					return okText(helpText());
-				}
-
 				assertKnownVerb(request.verb);
 
 				if (request.help) {

@@ -70,7 +70,7 @@ import {
 	type IacRouteResolver,
 	mapBindleToAlchemy,
 } from "../packages/providers/iac/alchemy/src/index.js";
-import type { FinancialDecision } from "../packages/providers/iac/alchemy/src/port.js";
+import type { FinancialDecision } from "../packages/providers/iac/alchemy-contracts/src/port.js";
 import { createRuntimeLocalEventStore } from "../packages/runtime/local/src/eventstore/eventstore.js";
 import {
 	makeScenario,

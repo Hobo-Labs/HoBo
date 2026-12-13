@@ -1,12 +1,12 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-object-parameters */
 import { types } from "node:util";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy-contracts/synchronous-result";
 import * as Effect from "effect/Effect";
 import {
 	type AlchemySourceClaim,
 	type AlchemySourceResource,
 	alchemySourceFor,
 } from "./source-fence.js";
-import { acceptSynchronousTrue } from "./synchronous-result.js";
 
 export interface AlchemyRuntimeEffectClaim {
 	readonly source: AlchemySourceClaim;

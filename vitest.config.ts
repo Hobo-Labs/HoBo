@@ -2,6 +2,10 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { vitestWorkerLimit } from "./scripts/ci/vitest-max-workers.mts";
 
+const skipWasmtimeWarmup =
+  process.env.HOBO_WASMTIME_BIN ||
+  process.env.HOBO_TEST_WASMTIME_WARMUP === "0";
+
 export default defineConfig({
   test: {
     environment: "node",
@@ -23,12 +27,16 @@ export default defineConfig({
       fileURLToPath(
         new URL("./test/setup/hobo-test-homes.ts", import.meta.url),
       ),
-      fileURLToPath(
-        new URL(
-          "./packages/runtime/wasm/test/wasmtime-global-setup.ts",
-          import.meta.url,
-        ),
-      ),
+      ...(skipWasmtimeWarmup
+        ? []
+        : [
+            fileURLToPath(
+              new URL(
+                "./packages/runtime/wasm/test/wasmtime-global-setup.ts",
+                import.meta.url,
+              ),
+            ),
+          ]),
     ],
     // Every test file gets a throwaway HOBO_HOME, so a test that omits an
     // explicit one cannot write into the developer's real ~/.hobo.

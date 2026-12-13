@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runCodegen } from "@hobo/codegen";
 import { componentizeHelloBindle } from "@hobo/runtime-componentize";
 import { describe, expect, it } from "vitest";
-import { runCodegen } from "../src/codegen/run-codegen.js";
 import {
 	createBuildCommand,
 	createHoboCli,

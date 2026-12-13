@@ -1,13 +1,14 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import {
+	parseArgv,
+	projectScopedVerbs,
+	UsageError,
+	VERB_SUBCOMMANDS,
+} from "@hobo/cli-shell";
 import { describe, expect, it } from "vitest";
-
 import { createHoboCli } from "../src/shell/dispatch.js";
-import { UsageError } from "../src/shell/errors.js";
-import { parseArgv } from "../src/shell/parse.js";
-import { VERB_SUBCOMMANDS } from "../src/shell/subcommands.js";
-import { projectScopedVerbs } from "../src/shell/verbs.js";
 
 describe("subcommand-declared options", () => {
 	it("accepts the flags a deploy subcommand declares, typed", () => {

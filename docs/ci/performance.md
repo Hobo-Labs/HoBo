@@ -1032,7 +1032,7 @@ with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects 
 `test:scripts` gives the same file.
 
 `pnpm run test:changed` (`scripts/dev/test-selection.mts`) skips a selected test that sits inside a
-nested package directory that is not a pnpm workspace member, such as `examples/wasp-opensaas/app`,
+nested package directory that is not a pnpm workspace member,
 and lists it as `skip` in the plan. Such a package has its own manifest, Vitest config and
 dependencies, so the root `vitest.config.ts` cannot load its tests.
 
@@ -1128,6 +1128,16 @@ checks failed on main before anyone saw them:
 
 ## The cli package's test cost
 
+The current layout separates CLI behavior, application builds and codegen.
+The CLI tests use the pinned workspace tsrs to check freshly scaffolded projects.
+The codegen tests compile consumers with tsrs, execute their output and verify
+the resulting artifacts. The production compiler continues to use TypeScript.
+The second declaration emission pass targets only generated files. The first
+pass owns authored declarations. A build without the required TypeScript
+manifest reports drift before emitting declarations or bundling the project.
+
+The measurements below describe the earlier combined suite.
+
 `packages/core/commands`'s suite spends nearly all of its time compiling TypeScript inside the tests (codegen
 passes over real projects), not sleeping, spawning or waiting on a network. What keeps it down:
 
@@ -1142,7 +1152,7 @@ passes over real projects), not sleeping, spawning or waiting on a network. What
   (`test/support/run-scratch.ts`) removes them. The cli config keeps the root's `globalSetup` list
   minus its wasmtime warm-up, which no cli test uses, so a setup the root adds later still runs.
 - **Cheaper codegen passes, mostly from the declaration cache.** Codegen's compiler host takes the lib
-  files and installed packages' `.d.ts` from a bounded cache (`src/codegen/declaration-cache.ts`, least
+  files and installed packages' `.d.ts` from a bounded cache (`packages/core/codegen/src/declaration-cache.ts`, least
   recently used out past 2048 entries), so the two programs of a pass, and every later pass, reuse
   them; that is most of the win. Codegen also type-checks no declaration file, but it must still check
   tests and every other non-declaration file (`sourceDiagnostics`, so a missing global type a test
@@ -1166,10 +1176,10 @@ passes over real projects), not sleeping, spawning or waiting on a network. What
   memory-derived `HOBO_TEST_MAX_WORKERS` cap. `typescript-project-codegen` is four files so it is not a
   single critical path. Case timeouts go through `test/support/slow.ts`, so `HOBO_TEST_TIMEOUT` can
   raise them on a loaded runner.
-- **Lighter `hobo` processes.** `@hobo/commands` loads `ts-autocode-training` only when a codegen
+- **Lighter `hobo` processes.** `@hobo/codegen` loads `ts-autocode-training` only when a codegen
   directive scan runs, and `@hobo/commands/argv` exports `CANONICAL_VERBS` and `parseArgv` without the CLI.
   The compiler still loads with `@hobo/commands`: `ts-autocode-grounding`'s only export imports it, and
-  `codegen/text.ts` (used by the cloud loader) takes its digest helpers from there.
+  the cloud loader takes its digest helper directly from there.
 
 Measured on one CPU (`taskset -c 0`, `CI=1`, `HOBO_TEST_MAX_WORKERS=1`, `HOBO_TEST_TIMEOUT=600000`,
 fresh `HOME`/`HOBO_HOME`/`TMPDIR`), back to back on a shared 4-CPU host: origin/main 550 s wall, 519 s

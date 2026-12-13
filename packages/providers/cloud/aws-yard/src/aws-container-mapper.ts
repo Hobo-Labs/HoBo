@@ -2,11 +2,11 @@ import { types } from "node:util";
 import type { Providers } from "@alchemy.run/aws";
 import { Cluster, Service, TaskDefinition } from "@alchemy.run/aws/ECS";
 import {
-	AlchemyIacError,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
-import { snapshotData } from "@hobo/iac-alchemy/adapter-support";
+	snapshotData,
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 import * as Effect from "effect/Effect";
 import { awsBindleMappers } from "./aws.js";
 

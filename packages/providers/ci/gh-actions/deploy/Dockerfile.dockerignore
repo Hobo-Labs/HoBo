@@ -20,6 +20,5 @@
 .devcontainer
 .github
 docs
-media
 site
 packages/providers/ci/gh-actions/deploy

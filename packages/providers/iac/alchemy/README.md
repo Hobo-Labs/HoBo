@@ -4,6 +4,12 @@ The SDK release stages this adapter as `@hobo-labs/iac-alchemy`. Examples below
 use the workspace name `@hobo/iac-alchemy`; external consumers use the
 corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
 
+The [mapper contracts](../alchemy-contracts/README.md) own the primitive
+interfaces, error constructor, source registry and existing connections.
+The corresponding SDK entry points here forward to that implementation.
+Use `/mapper-support` for Yard helpers and `/adapter-support` when inspecting
+an execution plan.
+
 Alchemy Domain models for identity, CI, CD, stations and financial routing, and their Alchemy-specific hosts, are exposed through this optional provider. The provider also owns the Alchemy SQLite domain platform. Core packages remain independent of Alchemy; the repository boundary test checks direct references and transitive workspace production dependencies.
 
 This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The

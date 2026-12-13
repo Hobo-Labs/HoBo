@@ -26,8 +26,6 @@
 		"test/rivet-bindle-topic-live.test.ts",
 		"test/rivet-bucket-record.test.ts",
 		"test/rivet-capabilities.test.ts",
-		"test/rivet-composed-live.test.ts",
-		"test/rivet-composed-storage-component.test.ts",
 		"test/rivet-document-live.test.ts",
 		"test/rivet-document-mapper.test.ts",
 		"test/rivet-http-document-alchemy-live.test.ts",

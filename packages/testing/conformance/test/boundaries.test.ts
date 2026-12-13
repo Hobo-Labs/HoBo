@@ -45,6 +45,24 @@ describe("validateBoundaryImports", () => {
 });
 
 describe("provider composition packages", () => {
+	it("allows the Alchemy engine to implement its own mapper contracts in one direction", () => {
+		const engine = "packages/providers/iac/alchemy";
+		const contracts = "packages/providers/iac/alchemy-contracts";
+		const unrelated = "packages/providers/iac/pulumi";
+		const errors = (from: string, to: string) =>
+			validateBoundaryImports([parseWorkspaceEdge({ from, to })]).errors;
+		expect(errors(engine, contracts)).toEqual([]);
+		for (const [from, to] of [
+			[contracts, engine],
+			[unrelated, contracts],
+			[engine, unrelated],
+		] as const) {
+			expect(errors(from, to).join("\n")).toContain(
+				"adapters must not import each other",
+			);
+		}
+	});
+
 	it("allows a composition to depend on adapters without exposing it to core", () => {
 		const extension = "packages/providers/iac/alchemy-rivet";
 		const first = "packages/providers/iac/alchemy";

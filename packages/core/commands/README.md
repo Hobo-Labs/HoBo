@@ -152,11 +152,19 @@ JSON helpers come from `@hobo/core/json`; the `JsonObject` and `JsonValue` types
 
 - `contracts/cli-command-path.pact.json` — shell ↔ command registry boundary
 - `contracts/hobo-new-scaffold.pact.json` — scaffold boundary
-- `contracts/cli-componentize-boundary.pact.json` — build ↔ componentize boundary
+- `../app-build/contracts/cli-componentize-boundary.pact.json` — build ↔ componentize boundary
 
-Data models live in `data-models/` (protobuf + CUE), including `build_manifest.*` for `hobo build` records and `build.*` event families.
+[The application build engine](../app-build/README.md) owns build manifests,
+artifact packaging and componentization. Its Protobuf and CUE contracts live
+in `../app-build/data-models/`. The CLI parses arguments, renders errors and
+hands the resulting artifacts to deployment. The patterns package validates
+the generated starter files.
 
 ## Executable application generation
+
+The command delegates generation, tree ownership and compiler work to
+[@hobo/codegen](../codegen/README.md). The commands SDK keeps the same public
+exports and bundles this private workspace.
 
 `hobo codegen` selects the app's source of truth. Explicit
 `.hobo/sources/zod/resources.json` metadata uses the recursive schema engine;
@@ -165,7 +173,7 @@ module graph. Canonical `hobo new` projects combine catalog seed regeneration
 with the compiler-backed app imprint. Customized starter metadata follows the
 actual TypeScript app rather than requiring a fixture-shaped JSON migration.
 `hobo stub` and the build freshness gate select the same engine.
-The compiler itself loads on first use: modules import TypeScript's types only and reach the API through `typescript` from `src/lazy-typescript.ts`, the shared declaration cache is created on first compile, and esbuild is imported only when a build or bundle runs, so commands that never compile anything (including `--help`) do not pay for loading either. The SDK bundle points `ts-autocode-grounding`'s own TypeScript import at the same lazy module.
+The compiler itself loads on first use: modules import TypeScript's types only and reach the API through `typescript` from `../codegen/src/lazy-typescript.ts`, the shared declaration cache is created on first compile, and esbuild is imported only when a build or bundle runs, so commands that never compile anything (including `--help`) do not pay for loading either. The SDK bundle points `ts-autocode-grounding`'s own TypeScript import at the same lazy module.
 
 ### TypeScript app imprints and native builds
 
@@ -225,7 +233,7 @@ closes it.
 ### Nested schema APIs
 
 The metadata engine reads the configured WIT/resource/scope/Bindle sources
-(`src/codegen/types.ts`). Resource schemas support nested objects and arrays,
+(`../codegen/src/types.ts`). Resource schemas support nested objects and arrays,
 optional and nullable values, literal/enum values, tuples, records, unions,
 intersections, exclusive variants, and references including recursive resource
 and named definition graphs. Parsing produces the recursive generated
@@ -280,7 +288,7 @@ tests.
 
 The tests execute the product paths, not only emitted string comparisons:
 
-- `typescript-project-codegen.test.ts`: imported/nested/generic types,
+- `../codegen/test/typescript-project-codegen.test.ts`: imported/nested/generic types,
   classes, overloaded functions, native packaged aliases and assets, virtual
   seed repair, and real grounding artifact application.
 - `typescript-cli-integration.test.ts`: a plain tsconfig project through
@@ -293,20 +301,20 @@ The tests execute the product paths, not only emitted string comparisons:
 - `apps/cli/test/starter-deployment-end-to-end.test.ts`: all four starters
   through actual product deployment, HTTP requests and teardown after source
   removal.
-- `generated-runtime-execution.test.ts`: strict compilation of all generated
+- `../codegen/test/generated-runtime-execution.test.ts`: strict compilation of all generated
   code, nested CRUD, subscriptions, typed steps, durable workflow resume and
   tenant isolation against a real SQLite store.
-- `nested-schema-execution.test.ts` / `codegen-schema-contract.test.ts`:
+- `../codegen/test/nested-schema-execution.test.ts` / `../codegen/test/codegen-schema-contract.test.ts`:
   executable recursive validation, positive/negative Protobuf/CUE fixtures,
   exclusive variants, literals and closed objects.
-- `codegen-tree-safety.test.ts`: path/ownership/symlink refusal, transactional
+- `../codegen/test/codegen-tree-safety.test.ts`: path/ownership/symlink refusal, transactional
   rollback, concurrent-writer exclusion, SIGKILL recovery and exact binary-byte
   preservation. The persistent `.hobo-codegen.lock` SQLite file uses an OS-released
   transaction lock; interrupted filesystem swaps are restored from the staged
   recovery journal before a later codegen, build or freshness check proceeds.
 
-`data-models/project_codegen.proto` and CUE define schema, artifact and generated
-resource event payloads. `build_manifest.proto` / CUE include actual Node app
+`../codegen/data-models/project_codegen.proto` and CUE define schema, artifact and generated
+resource event payloads. `../app-build/data-models/build_manifest.proto` / CUE include actual Node app
 artifacts. The event-family registry names generated mutations. CLI boundary
 contracts, compiler tests and real execution tests protect these paths together.
 

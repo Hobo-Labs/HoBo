@@ -1,6 +1,25 @@
 import { isAbsolute } from "node:path";
 import { hrtime } from "node:process";
 import { types } from "node:util";
+import type {
+	FinancialDecision,
+	FinancialExpectation,
+	FinancialPlan,
+	FinancialPort,
+	HeldFinancialDecision,
+	IacDiff,
+	IacDirectRouteAttempt,
+	IacDriftReport,
+	IacProgram,
+	IacProvider,
+	IacRouteOperation,
+	IacRoutePermit,
+	IacRoutePort,
+	IacRouteResolution,
+	IacRouteResolver,
+	UnpricedPolicyProof,
+	UnpricedScopeProof,
+} from "@hobo/iac-alchemy-contracts/port";
 import { AlchemyContext } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import type * as Stack from "alchemy/Stack";
@@ -38,25 +57,6 @@ import {
 	type reinspectAlchemyPlan,
 	verifyCompositeEnvironment,
 } from "./plan.js";
-import type {
-	FinancialDecision,
-	FinancialExpectation,
-	FinancialPlan,
-	FinancialPort,
-	HeldFinancialDecision,
-	IacDiff,
-	IacDirectRouteAttempt,
-	IacDriftReport,
-	IacProgram,
-	IacProvider,
-	IacRouteOperation,
-	IacRoutePermit,
-	IacRoutePort,
-	IacRouteResolution,
-	IacRouteResolver,
-	UnpricedPolicyProof,
-	UnpricedScopeProof,
-} from "./port.js";
 import {
 	type CapturedAlchemyProgram,
 	captureAlchemyProgram,
@@ -135,6 +135,30 @@ function fenceSetSize<T>(set: Set<T>): number {
 	return applyHostCallback(setSize, set, []);
 }
 
+export type {
+	FinancialDecision,
+	FinancialExpectation,
+	FinancialPlan,
+	FinancialPort,
+	HeldFinancialDecision,
+	IacDiff,
+	IacDirectRouteAttempt,
+	IacDirectRouteResult,
+	IacDriftReport,
+	IacProgram,
+	IacProvider,
+	IacRouteContext,
+	IacRouteOperation,
+	IacRouteOutcome,
+	IacRoutePermit,
+	IacRoutePort,
+	IacRouteResolution,
+	IacRouteResolver,
+	UnpricedPolicyProof,
+	UnpricedScopeProof,
+	UnverifiedUnpricedPolicyProof,
+	UnverifiedUnpricedScopeProof,
+} from "@hobo/iac-alchemy-contracts/port";
 export type { ResourceScope, Target } from "./_generated/alchemy_iac_pb.js";
 export {
 	ResourceScopeSchema,
@@ -173,30 +197,6 @@ export type {
 	AlchemyHistoricalSource,
 } from "./plan.js";
 export { AlchemyIacError, hashAlchemyPriorState } from "./plan.js";
-export type {
-	FinancialDecision,
-	FinancialExpectation,
-	FinancialPlan,
-	FinancialPort,
-	HeldFinancialDecision,
-	IacDiff,
-	IacDirectRouteAttempt,
-	IacDirectRouteResult,
-	IacDriftReport,
-	IacProgram,
-	IacProvider,
-	IacRouteContext,
-	IacRouteOperation,
-	IacRouteOutcome,
-	IacRoutePermit,
-	IacRoutePort,
-	IacRouteResolution,
-	IacRouteResolver,
-	UnpricedPolicyProof,
-	UnpricedScopeProof,
-	UnverifiedUnpricedPolicyProof,
-	UnverifiedUnpricedScopeProof,
-} from "./port.js";
 export type { CapturedAlchemyProgram } from "./program-boundary.js";
 export { captureAlchemyProgram } from "./program-boundary.js";
 export {

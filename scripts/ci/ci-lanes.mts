@@ -10,6 +10,7 @@ import {
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { isProviderTestInput } from "../lib/manual-verification-tests.mts";
 
 export type LaneNeeds = Readonly<{
 	install: boolean;
@@ -401,9 +402,23 @@ export function packBuckets(
 	return buckets;
 }
 
+function onlyProviderTests(files: readonly string[]): boolean {
+	return (
+		files.length > 0 &&
+		files.every((path) => {
+			if (!isProviderTestInput(path)) return false;
+			try {
+				return readFileSync(path).length > 0;
+			} catch {
+				return false;
+			}
+		})
+	);
+}
+
 export function plan(input: PlanInput): Plan {
 	const skipped: { id: string; reason: string }[] = [];
-	const runs: LaneRun[] = [];
+	const selected: LaneRun[] = [];
 	const unchangedMergeGroup =
 		input.event.startsWith("merge_group") && input.changed?.length === 0;
 	for (const lane of input.lanes) {
@@ -442,7 +457,7 @@ export function plan(input: PlanInput): Plan {
 			continue;
 		}
 		if (lane.shards === undefined) {
-			runs.push({ lane });
+			selected.push({ lane });
 			continue;
 		}
 		const all = Array.from({ length: lane.shards }, (_, i) => i);
@@ -450,12 +465,42 @@ export function plan(input: PlanInput): Plan {
 		if (chosen.length === 0)
 			skipped.push({ id: lane.id, reason: "scope planned no shards" });
 		for (const shard of chosen)
-			runs.push({
+			selected.push({
 				lane,
 				shard,
 				of: answer.shards ? chosen.length : lane.shards,
 			});
 	}
+	const covered = new Set<string>();
+	if (
+		input.event === "pull_request" &&
+		input.changed &&
+		selected.some(({ lane }) => lane.id === "workspace-tests") &&
+		onlyProviderTests(input.changed)
+	) {
+		covered.add("pricing-gate");
+		if (
+			!input.changed.some((file) =>
+				file.startsWith("packages/providers/cloud/aws-yard/"),
+			)
+		)
+			covered.add("aws-emulator");
+		if (
+			!input.changed.some((file) =>
+				file.startsWith("packages/providers/cloud/cloudflare-yard/"),
+			)
+		) {
+			covered.add("cloudflare-container");
+			covered.add("cloudflare-workerd");
+		}
+	}
+	const runs = selected.filter(({ lane }) => !covered.has(lane.id));
+	for (const id of covered)
+		if (selected.some(({ lane }) => lane.id === id))
+			skipped.push({
+				id,
+				reason: "only provider test inputs changed, covered by workspace tests",
+			});
 	const standard = runs.filter(({ lane }) => !elevated(lane));
 	const privileged = runs.filter(({ lane }) => elevated(lane));
 	const buckets = packBuckets(
@@ -649,7 +694,7 @@ function workspaceBatchRuns(list: readonly string[]): string[] {
 		/^workspace-tests:\d+\/\d+$/u.test(run),
 	);
 	const count = workspace[0]?.split("/")[1];
-	return workspace.length > 1 &&
+	return (workspace.length > 1 || workspace[0] === "workspace-tests:0/1") &&
 		workspace.every((run) => run.split("/")[1] === count)
 		? workspace
 		: [];
@@ -698,6 +743,7 @@ function runOne(
 	dir: string,
 	root: string,
 	workspaceBatch?: string,
+	pricingRivetPassed = false,
 ): Promise<LaneResult> {
 	const [id, shardSpec] = run.split(":");
 	const [shard, shards] = (shardSpec ?? "").split("/");
@@ -724,6 +770,7 @@ function runOne(
 			.join(" "),
 		LANE_ARTIFACTS: artifacts,
 		WORKSPACE_SHARD_BATCH: workspaceBatch ?? "",
+		HOBO_PRICING_RIVET_PASSED: pricingRivetPassed ? "1" : "",
 	};
 	if (shardSpec !== undefined) {
 		env.LANE_SHARD = shard;
@@ -783,6 +830,13 @@ export async function runLanes(
 		.sort((left, right) => estimate(right) - estimate(left));
 	const results: LaneResult[] = [];
 	const workspace = parallelWorkspace ? workspaceBatchRuns(serial) : [];
+	const rivetCheck = "pricing-gate:1/2";
+	const pricingFirst =
+		process.env.EVENT_NAME === "pull_request" &&
+		workspace.length > 0 &&
+		serial.includes(rivetCheck);
+	if (pricingFirst)
+		serial.sort((a, b) => Number(b === rivetCheck) - Number(a === rivetCheck));
 	const workspaceCount = workspace[0]?.split("/")[1];
 	const batch = workspaceCount
 		? `${workspace.map((run) => run.split(/[:/]/u)[1]).join(",")}/${workspaceCount}`
@@ -797,7 +851,14 @@ export async function runLanes(
 			if (stopOnFailure && failed) break;
 			if (batch && workspace.includes(run)) {
 				if (run === workspace[0]) {
-					const result = await runOne(run, dir, root, batch);
+					const covered =
+						pricingFirst &&
+						results.some((r) => r.id === rivetCheck && r.status === "passed");
+					if (covered)
+						console.log(
+							"The Alchemy Rivet provider suite passed in pricing. The workspace batch retains separate composition coverage.",
+						);
+					const result = await runOne(run, dir, root, batch, covered);
 					for (const id of workspace) record({ ...result, id });
 				}
 			} else {
