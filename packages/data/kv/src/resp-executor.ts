@@ -34,13 +34,13 @@ type RespWireValue =
 	| Uint8Array
 	| readonly RespWireValue[];
 
-function normalize(raw: RespWireValue, depth = 0): RedisValue {
+function decodeRespValue(raw: RespWireValue, depth = 0): RedisValue {
 	if (raw === null || raw === undefined) return null;
 	if (isJsonString(raw) || isJsonNumber(raw)) return raw;
 	if (raw instanceof Uint8Array) return new TextDecoder().decode(raw);
 	if (Array.isArray(raw) && depth < 16) {
 		const items = raw as readonly RespWireValue[];
-		return items.map((item) => normalize(item, depth + 1));
+		return items.map((item) => decodeRespValue(item, depth + 1));
 	}
 	throw new KvRedisCompatibleError(
 		"EPHEMERAL_BACKEND_CONTRACT",
@@ -61,7 +61,7 @@ export function createRespExecutor(options: RespExecutorOptions): RespExecutor {
 			const [verb, ...args] = command;
 			try {
 				const raw = (await client.call(verb, args)) as RespWireValue;
-				return { kind: "value", value: normalize(raw) };
+				return { kind: "value", value: decodeRespValue(raw) };
 			} catch (error) {
 				if (error instanceof Error && error.name === "ReplyError") {
 					return { kind: "error", message: error.message };

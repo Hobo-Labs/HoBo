@@ -132,9 +132,8 @@ export function createKubectlCrossplaneCluster(
 		});
 	}
 
-	function fromClusterDocument(
-		document: KubectlClaimDocument,
-	): CrossplaneClaim {
+	function parseClusterClaim(text: string): CrossplaneClaim {
+		const document: KubectlClaimDocument = JSON.parse(text);
 		const spec = document.spec ?? {};
 		const conditions: readonly KubectlCondition[] =
 			document.status?.conditions ?? [];
@@ -225,7 +224,7 @@ export function createKubectlCrossplaneCluster(
 					"-o",
 					"json",
 				]);
-				return fromClusterDocument(JSON.parse(raw));
+				return parseClusterClaim(raw);
 			} catch (error) {
 				if (
 					error instanceof CrossplaneClusterUnavailableError &&

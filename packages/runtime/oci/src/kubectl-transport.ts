@@ -7,6 +7,7 @@ import {
 	type JsonValue,
 	parseJsonValue,
 } from "./json.js";
+import { parseKubectlVersion } from "./kubectl-ensure.js";
 
 export interface KubectlRequest {
 	readonly method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -156,11 +157,7 @@ export function createProcessKubectlTransport(
 				}
 				let clientVersion: string | null = null;
 				try {
-					// SAFETY: assertion required at this I/O or test boundary.
-					const parsed = JSON.parse(result.stdout) as {
-						clientVersion?: { gitVersion?: string };
-					};
-					clientVersion = parsed.clientVersion?.gitVersion ?? null;
+					clientVersion = parseKubectlVersion(result.stdout) ?? null;
 				} catch {
 					clientVersion = "unknown";
 				}
