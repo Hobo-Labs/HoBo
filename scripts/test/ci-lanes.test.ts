@@ -616,6 +616,53 @@ describe("ci-lanes runner", () => {
 		}
 	});
 
+	it("uses only this PR's completed workspace report for the pricing suite", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-suite-"));
+		const event = process.env.EVENT_NAME;
+		const filters = process.env.HOBO_PRICING_EXCLUSIONS;
+		try {
+			process.env.HOBO_PRICING_EXCLUSIONS = "--filter=!*";
+			for (const id of ["pricing-gate", "workspace-tests"])
+				writeFileSync(
+					join(dir, `${id}.json`),
+					JSON.stringify({ id, events: ["pull_request"], turbo: true }),
+				);
+			const valid = "@hobo/core\n*\n@hobo/a --only\n";
+			for (const [name, report, code, expected] of [
+				["pull_request", valid, 0, "--filter=!@hobo/core"],
+				["pull_request", valid, 1, ""],
+				["pull_request", valid, 78, ""],
+				["pull_request", "", 0, ""],
+				["pull_request", "@hobo/core", 0, ""],
+				["merge_group", valid, 0, ""],
+			] as const) {
+				process.env.EVENT_NAME = name;
+				writeFileSync(
+					join(dir, "workspace-tests.sh"),
+					`if [[ "$HOBO_REPORT_WORKSPACE_SUITES" == 1 ]]; then printf '%s' '${report}' >&3; fi\nexit ${code}\n`,
+				);
+				writeFileSync(
+					join(dir, "pricing-gate.sh"),
+					`test "$HOBO_PRICING_EXCLUSIONS" = "${expected}"\n`,
+				);
+				const runs = await runLanes(
+					["workspace-tests:0/1", "pricing-gate:0/2"],
+					dir,
+					dir,
+					1,
+					() => true,
+					true,
+				);
+				assert.equal(runs[1]?.code, 0);
+			}
+		} finally {
+			if (event === undefined) delete process.env.EVENT_NAME;
+			else process.env.EVENT_NAME = event;
+			if (filters === undefined) delete process.env.HOBO_PRICING_EXCLUSIONS;
+			else process.env.HOBO_PRICING_EXCLUSIONS = filters;
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
 	it("only reuses a successful Rivet provider shard from this PR", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-rivet-coverage-"));
 		const event = process.env.EVENT_NAME;

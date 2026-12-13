@@ -809,12 +809,26 @@ export function estimateFabricExecution(
 	return { seconds: Math.max(serial, independent), serial, independent };
 }
 
+function completedSuites(report: string): string[] {
+	if (!report.endsWith("\n")) return [];
+	return report.split("\n").filter((name) => /^@hobo\/[a-z0-9-]+$/u.test(name));
+}
+
 function runOne(
 	run: string,
 	dir: string,
 	root: string,
-	workspaceBatch?: string,
-	pricingRivetPassed = false,
+	{
+		workspaceBatch,
+		pricingRivetPassed,
+		suites = [],
+		onPassed,
+	}: {
+		workspaceBatch?: string;
+		pricingRivetPassed?: boolean;
+		suites?: readonly string[];
+		onPassed?: ((report: string) => void) | undefined;
+	} = {},
 ): Promise<LaneResult> {
 	const [id, shardSpec] = run.split(":");
 	const [shard, shards] = (shardSpec ?? "").split("/");
@@ -842,6 +856,12 @@ function runOne(
 		LANE_ARTIFACTS: artifacts,
 		WORKSPACE_SHARD_BATCH: workspaceBatch ?? "",
 		HOBO_PRICING_RIVET_PASSED: pricingRivetPassed ? "1" : "",
+		HOBO_REPORT_WORKSPACE_SUITES: onPassed ? "1" : "",
+		HOBO_PRICING_EXCLUSIONS:
+			run === "pricing-gate:0/2"
+				? suites.map((name) => `--filter=!${name}`).join(" ")
+				: "",
+		HOBO_WORKSPACE_SUITES: run === "pr-affected" ? suites.join(" ") : "",
 	};
 	if (shardSpec !== undefined) {
 		env.LANE_SHARD = shard;
@@ -851,19 +871,24 @@ function runOne(
 	return new Promise((resolve) => {
 		const child = spawn("bash", [join(dir, `${laneId}.sh`)], {
 			env,
-			stdio: ["ignore", "pipe", "pipe"],
+			stdio: ["ignore", "pipe", "pipe", onPassed ? "pipe" : "ignore"],
+		});
+		let report = "";
+		child.stdio[3]?.on("data", (chunk: Buffer) => {
+			report += chunk.toString();
 		});
 		const timer = setTimeout(
 			() => child.kill("SIGTERM"),
 			lane.timeout_minutes * 60_000,
 		);
-		child.stdout.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
-		child.stderr.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
+		child.stdout?.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
+		child.stderr?.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
 		child.on("close", (code, signal) => {
 			clearTimeout(timer);
 			const exit = code ?? (signal ? 124 : 1);
 			const status =
 				exit === 0 ? "passed" : exit === NOT_NEEDED ? "not-needed" : "failed";
+			if (status === "passed") onPassed?.(report);
 			const text = existsSync(log) ? readFileSync(log, "utf8") : "";
 			process.stdout.write(
 				`::group::${status === "failed" ? "❌" : status === "passed" ? "✅" : "➖"} ${lane.name} (${run}) ${Math.round((Date.now() - started) / 1000)}s\n${text}\n::endgroup::\n`,
@@ -918,6 +943,14 @@ export async function runLanes(
 		if (result.status === "failed") failed = true;
 	};
 	const serialDone = (async () => {
+		let suites: string[] = [];
+		const collect =
+			process.env.EVENT_NAME === "pull_request" &&
+			(serial.includes("pricing-gate:0/2") || serial.includes("pr-affected"))
+				? (report: string) => {
+						suites = completedSuites(report);
+					}
+				: undefined;
 		for (const run of serial) {
 			if (stopOnFailure && failed) break;
 			if (batch && workspace.includes(run)) {
@@ -929,11 +962,15 @@ export async function runLanes(
 						console.log(
 							"The Alchemy Rivet provider suite passed in pricing. The workspace batch retains separate composition coverage.",
 						);
-					const result = await runOne(run, dir, root, batch, covered);
+					const result = await runOne(run, dir, root, {
+						workspaceBatch: batch,
+						pricingRivetPassed: covered,
+						onPassed: collect,
+					});
 					for (const id of workspace) record({ ...result, id });
 				}
 			} else {
-				record(await runOne(run, dir, root));
+				record(await runOne(run, dir, root, { suites }));
 			}
 		}
 	})();

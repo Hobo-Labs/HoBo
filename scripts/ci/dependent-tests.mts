@@ -11,6 +11,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	writeSync,
 } from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
@@ -1883,6 +1884,14 @@ export function sharedWorkspaceCommands(
 					),
 				);
 				return planCommands(single, [], "1", () => [task]).map((command) => ({
+					wholeSuite:
+						single.full.length &&
+						!files &&
+						!slices &&
+						task.command &&
+						task.taskId.endsWith("#test")
+							? task.taskId.slice(0, -"#test".length)
+							: undefined,
 					warmWasmtime: warmup.has(task.taskId),
 					args: command.includes("--only")
 						? command
@@ -1900,6 +1909,7 @@ export function sharedWorkspaceCommands(
 }
 
 type WorkspaceTestCommand = Readonly<{
+	wholeSuite?: string | undefined;
 	warmWasmtime?: boolean;
 	args: readonly string[];
 	seconds: number;
@@ -2124,7 +2134,14 @@ async function runWorkspaceShards(
 			return failed;
 		}),
 	);
-	return results.some(Boolean) ? 1 : 0;
+	if (results.some(Boolean)) return 1;
+	if (process.env.HOBO_REPORT_WORKSPACE_SUITES === "1") {
+		const suites = shared.tests
+			.flat()
+			.flatMap(({ wholeSuite }) => (wholeSuite ? [wholeSuite] : []));
+		writeSync(3, `${suites.join("\n")}\n`);
+	}
+	return 0;
 }
 
 function describePlan(plan: TestPlan): string {

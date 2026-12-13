@@ -543,6 +543,54 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   `scripts/test/state-machine-scope.test.ts` pins the walk on an in-memory tree and checks that the
   repository's own skills scope without giving up.
 
+## Reuse within one pull request job
+
+The workspace planner reports whole package suites over a dedicated pipe only
+after the shared build and every test command succeed. The scheduler discards
+the report on failure or cancellation. File selections, Vitest slices, missing
+tasks and the serial fallback never earn credit. No report survives a job or
+enters the merge queue.
+
+Pricing excludes those package tests but keeps boundary, dispatch, integration
+and WIT checks. The affected lane asks Turbo for the selected unit tasks and
+keeps every distinct command. A matching Vitest command with a unit lifecycle
+hook or a separate browser environment still runs. Builds, lint, type checks,
+schema and consumer contracts retain their original filters. When changing
+these rules, compare executable task IDs and hashes with and without the
+report, then run the manual CI impact model and lane tests locally.
+
+The CLI protocol tests exercise the shipped MCP executable. The registered
+launcher still starts from a source checkout. A Turbo test can bundle directly
+when the CLI build exists. Direct runs without a prepared build retain the
+normal build path.
+
+The Turso database clock tests share no databases. Six real expiration waits
+can overlap in a single Vitest worker. The ten-second TTL and delayed refresh
+remain unchanged.
+
+| Local workload | Baseline | Forecast | Measured | Observed saving |
+| --- | ---: | ---: | ---: | ---: |
+| 36 no-emit configurations, summed wall | 128.22 s | 8–14 s | 11.37 s | 116.85 s (91%) |
+| Same configurations, process CPU | 248.51 s | 15–25 s | 17.45 s | 231.06 s (93%) |
+| Turso, 128 tests, one worker | 102.09 s | 22–40 s | 26.46–28.36 s | 73.73–75.63 s (72–74%) |
+
+These are component measurements. The compiler comparison counted each
+configuration once, including optional checks. It required matching repository
+inputs, successful checks and detection of an invalid assignment and an
+unused error directive. Relay still uses TypeScript for its incompatible check.
+In a full-coverage dry run, Turbo retained 659 of 701 executable tasks with
+unchanged hashes. The difference was 42 duplicate unit tasks. Parallel test
+durations cannot be added to estimate a workflow speedup.
+
+On the Alchemy-only PR replay at `703859582`, pricing shard zero took
+168.85 seconds with Turbo result caching disabled. Reusing the completed
+workspace suite cut that to 92.51 seconds. On the cold build route, the
+conformance and integration targets have the same 43 distinct build projects
+as their combined Turbo graph. Building the union with the existing workspace
+builder reduced the shard to 41.73 seconds. This replay already had the
+workspace build outputs. It measures the marginal cost of the pricing lane
+after that build, excluding checkout, bootstrap and the other lanes.
+
 ## The ci-gh-actions test suite
 
 `packages/providers/ci/gh-actions/vitest.config.ts` runs its test files in two projects. `shared` (everything

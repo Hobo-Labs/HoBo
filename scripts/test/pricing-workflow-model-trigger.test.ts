@@ -1052,16 +1052,25 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	assert.ok(
 		gateCommands.includes("pnpm --filter @hobo/runtime-wit run wit:check"),
 	);
-	const gatePrerequisites = gateCommands.findIndex(
-		(command) =>
-			command.includes("turbo run build") &&
-			command.includes("--filter=@hobo/bindles") &&
-			command.includes("--filter=@hobo/runtime-local"),
+	const inputs = gateCommands.find((command) =>
+		command.startsWith("integration=("),
+	);
+	assert.equal(
+		inputs,
+		"integration=( --filter @hobo/control-plane --filter @hobo/iac-alchemy-rivet --filter @hobo/bindles --filter @hobo/runtime-local )",
 	);
 	const gateIntegration = gateCommands.findIndex((command) =>
 		command.includes("test/iac-alchemy-integration.test.ts"),
 	);
-	assert.ok(gatePrerequisites >= 0 && gatePrerequisites < gateIntegration);
+	for (const prefix of [
+		'node --no-warnings scripts/dev/build-workspace.mts --verify-generated "${integration[@]}" --filter @hobo/testing-conformance',
+		'pnpm exec turbo run build "${integration[@]}"',
+	]) {
+		const prerequisite = gateCommands.findIndex((command) =>
+			command.startsWith(prefix),
+		);
+		assert.ok(prerequisite >= 0 && prerequisite < gateIntegration);
+	}
 	const gateSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
 	const notificationDispatchChecker =
 		"packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts";

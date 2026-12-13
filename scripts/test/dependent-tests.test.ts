@@ -94,6 +94,39 @@ describe("parallel workspace shards", () => {
 			dependencies: ["@t/lib#build"],
 		},
 	];
+	it("credits only executable full suites, never a file selection or a Vitest slice", () => {
+		const dir = "packages/lib";
+		const full: TestPlan = {
+			mode: "scoped",
+			full: [dir],
+			subsets: new Map(),
+			skipped: [],
+		};
+		const tasks: TestGraph = () =>
+			graph([]).map((t) => ({ ...t, command: "vitest run" }));
+		const sliced: TestPlan = {
+			...full,
+			full: [],
+			vitestShards: new Map([[dir, { count: 2, indexes: [1] }]]),
+		};
+		const commands = sharedWorkspaceCommands(
+			[full, plan("x.test.ts"), sliced],
+			tasks,
+			"4",
+		);
+		assert.deepEqual(
+			commands?.tests.map((group) => group.map((t) => t.wholeSuite)),
+			[["@t/lib"], [undefined], [undefined]],
+		);
+		assert.equal(
+			sharedWorkspaceCommands(
+				[full],
+				() => graph([]).map((t) => ({ ...t, command: "<NONEXISTENT>" })),
+				"4",
+			)?.tests[0]?.length,
+			0,
+		);
+	});
 	it("builds the union once and preserves the file list of each shard", () => {
 		const commands = sharedWorkspaceCommands(
 			[plan("a.test.ts"), plan("b.test.ts")],

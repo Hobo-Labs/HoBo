@@ -39,6 +39,6 @@
 		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
-		"test": "tsc --noEmit -p tsconfig.client-tests.json && vitest run"
+		"test": "tsrs --noEmit -p tsconfig.client-tests.json && vitest run"
 	}
 }
