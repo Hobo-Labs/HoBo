@@ -338,3 +338,9 @@ and authorization assumptions; it does not prove an implementation.
 The shared delivery coverage suite exercises both fallback rules and verifies
 that instrumentation preserves resolver results, typed failures and method
 receivers. Provider suites still check each product catalog and traffic profile.
+
+## Capability document bundles
+
+`publishManifestBundle` in `@hobo/core/provider-mapping` hashes the capability, auth and cost documents in that order and emits the canonical four files. Execution hosts can add their schema ID to the index.
+
+`publishMappedManifest` combines the selected ports with provider-owned rates, pricing status, regions and authentication settings. For Pulumi resources, `createResourceRealizer` uses the first declared output as the endpoint. A single plan binds provider IDs, while a deployment uses intra-stack references.

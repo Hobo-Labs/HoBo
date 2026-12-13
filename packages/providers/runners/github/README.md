@@ -41,3 +41,7 @@ registered host once exhausted.
 `hobo add runner-github` registers the Capability Manifest (both ports,
 auth posture, cost facts) into the durable registry stream and approves it
 for Dispatcher routing (HOBO-710).
+
+## Runner manifests
+
+GitHub, Blacksmith and Depot supply per-category features, rates, provenance and broker details to `defineExecutionHostManifests`. The factory publishes both host categories and checks the two-port, secretless contract. Agent37 uses only the common bundle writer because its instance pricing and port contract differ.
