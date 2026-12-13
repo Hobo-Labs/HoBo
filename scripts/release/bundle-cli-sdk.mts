@@ -58,7 +58,7 @@ const inputs = new Set([
 	"@hobo/patterns",
 ]);
 const expectedDependencies = {
-	"@bufbuild/protobuf": "2.12.1",
+	"@bufbuild/protobuf": "2.17.0",
 	"@hobo/bindles": "workspace:*",
 	"@hobo/cd-core": "workspace:*",
 	"@hobo/cli-shell": "workspace:*",
@@ -169,7 +169,7 @@ export function prepareCliSdkManifest(
 			"vocabulary",
 		],
 		dependencies: {
-			"@bufbuild/protobuf": "2.12.1",
+			"@bufbuild/protobuf": expectedDependencies["@bufbuild/protobuf"],
 			"@hobo/bindles": "workspace:*",
 			"@hobo/contracts": "workspace:*",
 			"@hobo/core": "workspace:*",

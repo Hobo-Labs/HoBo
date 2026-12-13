@@ -5,7 +5,7 @@
 	"license": "MIT",
 	"type": "module",
 	"devDependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
 		"@hobo/contracts": "workspace:*",

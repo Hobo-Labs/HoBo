@@ -28,7 +28,7 @@
     "pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.12.1",
+    "@bufbuild/protobuf": "2.17.0",
     "@hobo/ci-core": "workspace:*",
     "@hobo/data-node-sqlite": "workspace:*",
     "yaml": "2.9.0"

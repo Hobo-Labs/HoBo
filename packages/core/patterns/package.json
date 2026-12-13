@@ -17,7 +17,7 @@
 		}
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "^2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",

@@ -22,7 +22,7 @@
 	},
 	"dependencies": {
 		"@hobo/aws-sigv4": "workspace:*",
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",

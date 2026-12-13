@@ -23,7 +23,7 @@
 		}
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/ci": "workspace:*",
 		"@hobo/ci-core": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",

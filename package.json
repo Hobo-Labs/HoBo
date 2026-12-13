@@ -148,7 +148,7 @@
 	"devDependencies": {
 		"@ast-grep/cli": "^0.44.0",
 		"@biomejs/biome": "^2.6.10",
-		"@bufbuild/protoc-gen-es": "2.12.1",
+		"@bufbuild/protoc-gen-es": "2.17.0",
 		"@changesets/cli": "^2.31.0",
 		"@cucumber/cucumber": "^13.0.0",
 		"@oxlint/plugins": "1.96.0",
@@ -176,7 +176,7 @@
 		"eslint": "10.8.1",
 		"@alchemy.run/rivet": "2.0.0-beta.88",
 		"@astrojs/compiler": "2.13.1",
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/agent-skills": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
 		"@jridgewell/sourcemap-codec": "1.5.5",

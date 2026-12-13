@@ -28,7 +28,7 @@
     "pretest:acceptance": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.12.1",
+    "@bufbuild/protobuf": "2.17.0",
     "@hobo/ci-core": "workspace:*",
     "@dagger.io/dagger": "0.21.11"
   }
