@@ -11,11 +11,11 @@ import "list"
 #LocalConformance: "pass" | "fail" | "unknown"
 
 #LocalDefinitionClaimRecord: {
-	definition_id:   #LocalDefinitionId
-	provider_id:     "local"
-	seed_product_id: #LocalSeedProductId
-	port:            string & !=""
-	profile_ids: [...string] & list.MinItems(1)
+	definition_id:            #LocalDefinitionId
+	provider_id:              "local"
+	seed_product_id:          #LocalSeedProductId
+	port:                     string & !=""
+	profile_ids:              [...string] & list.MinItems(1)
 	executor_ref:             =~"^executor\\.runtime-local\\.[a-z0-9-]+/v1$"
 	trust_evidence_ref:       string & !=""
 	evidence_signature_valid: bool

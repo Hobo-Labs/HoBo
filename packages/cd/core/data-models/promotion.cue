@@ -21,29 +21,29 @@ import "strings"
 
 #PromotionState:
 	"PROMOTION_STATE_QUEUED" |
-	"PROMOTION_STATE_RESOLVING" |
-	"PROMOTION_STATE_AWAITING_APPROVAL" |
-	"PROMOTION_STATE_AWAITING_WINDOW" |
-	"PROMOTION_STATE_APPLYING" |
-	"PROMOTION_STATE_ROLLING_OUT" |
-	"PROMOTION_STATE_VERIFYING" |
-	"PROMOTION_STATE_PROMOTED" |
-	"PROMOTION_STATE_ROLLED_BACK" |
-	"PROMOTION_STATE_REJECTED" |
-	"PROMOTION_STATE_FAILED" |
-	"PROMOTION_STATE_SUPERSEDED"
+		"PROMOTION_STATE_RESOLVING" |
+		"PROMOTION_STATE_AWAITING_APPROVAL" |
+		"PROMOTION_STATE_AWAITING_WINDOW" |
+		"PROMOTION_STATE_APPLYING" |
+		"PROMOTION_STATE_ROLLING_OUT" |
+		"PROMOTION_STATE_VERIFYING" |
+		"PROMOTION_STATE_PROMOTED" |
+		"PROMOTION_STATE_ROLLED_BACK" |
+		"PROMOTION_STATE_REJECTED" |
+		"PROMOTION_STATE_FAILED" |
+		"PROMOTION_STATE_SUPERSEDED"
 
 #RolloutStrategy:
 	"ROLLOUT_STRATEGY_ALL_AT_ONCE" |
-	"ROLLOUT_STRATEGY_CANARY" |
-	"ROLLOUT_STRATEGY_BLUE_GREEN" |
-	"ROLLOUT_STRATEGY_EXPERIMENT"
+		"ROLLOUT_STRATEGY_CANARY" |
+		"ROLLOUT_STRATEGY_BLUE_GREEN" |
+		"ROLLOUT_STRATEGY_EXPERIMENT"
 
 #FreightSubject: "FREIGHT_SUBJECT_BINDLE" | "FREIGHT_SUBJECT_RAIL"
 
 #DeltaIntent:
 	"promote" | "rollback" | "drift-remediate" | "up" | "down" | "preview" |
-	"config" | "topology" | "failover" | "depart" | "posture-remediate"
+		"config" | "topology" | "failover" | "depart" | "posture-remediate"
 
 #ReasonRecord: {
 	code:        #Text
@@ -65,15 +65,15 @@ import "strings"
 	freightId:     #Id
 	sourceCampId?: #CampId
 	// Distinct Camps; at least one.
-	targetCampIds: [#CampId, ...#CampId]
+	targetCampIds:   [#CampId, ...#CampId]
 	pipeline?:       #Id
 	node?:           #Id
 	state:           #PromotionState
 	gateDecisionId?: #Id
-	obligations?: [...#ObligationRef]
-	requestedBy: #Principal
-	requestedAt: #Timestamp
-	reasons?: [...#ReasonRecord]
+	obligations?:    [...#ObligationRef]
+	requestedBy:     #Principal
+	requestedAt:     #Timestamp
+	reasons?:        [...#ReasonRecord]
 	strategy?:       #RolloutStrategy
 	proposal?:       bool
 	idempotencyKey:  #Text
@@ -113,9 +113,9 @@ import "strings"
 
 #StepName:
 	"resolved" | "gated" | "awaiting-window" | "approval-requested" |
-	"approved" | "approval-denied" | "before-apply" | "expanded" | "applied" |
-	"rollout" | "converged" | "after-converged" | "verification" | "qualified" |
-	"after-qualified" | "contracted" | "failed" | "compensated"
+		"approved" | "approval-denied" | "before-apply" | "expanded" | "applied" |
+		"rollout" | "converged" | "after-converged" | "verification" | "qualified" |
+		"after-qualified" | "contracted" | "failed" | "compensated"
 
 #PromotionSagaStep: #PromotionProgressStep | #RollbackExecutionClaimStep
 

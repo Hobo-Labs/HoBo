@@ -1,0 +1,18 @@
+{
+  "supported": 2,
+  "total": 2,
+  "definitions": [
+    {
+      "name": "FleetAgentConfig",
+      "file": "fleet_agent.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "FleetAgent",
+      "file": "fleet_agent.cue",
+      "line": 15,
+      "supported": true
+    }
+  ]
+}

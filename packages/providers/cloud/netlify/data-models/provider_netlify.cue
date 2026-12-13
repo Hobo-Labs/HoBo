@@ -57,7 +57,7 @@ package provider_netlify
 	// Array elements only: there is no command line to quote for, so a publish
 	// directory named "; rm -rf /" is one inert element. A value in an argument
 	// position may not look like a flag, which is option injection.
-	argv: [...string & !="" & !~"\\x00"]
+	argv:          [...string & !="" & !~"\\x00"]
 	env_allowlist: [...=~"^[A-Za-z_][A-Za-z0-9_]*$"]
 	forbidden_env_keys: [
 		"NETLIFY_AUTH_TOKEN",
@@ -120,8 +120,8 @@ package provider_netlify
 	verified:    bool
 	// Both signals must be present: the site resolves to the claiming account,
 	// and the pre-claim anonymous material no longer works.
-	signals: [#NetlifySiteOwnershipSignalRecord, #NetlifySiteOwnershipSignalRecord]
-	reasons: [...string & !=""]
+	signals:        [#NetlifySiteOwnershipSignalRecord, #NetlifySiteOwnershipSignalRecord]
+	reasons:        [...string & !=""]
 	observed_at_ms: #EpochMillis
 	// A site that never moved cannot be verified as moved.
 	_verifiedImpliesTransferred: true & (!verified | transferred)
@@ -183,6 +183,6 @@ package provider_netlify
 	cli_package_spec:             #NetlifyCliPackageSpec
 	anonymous_authority_revoked:  bool
 	claim_status:                 "unverified" | "not-transferred" | "transferred-unverified" | "verified"
-	ownership_signals: [...#NetlifySiteOwnershipSignalRecord]
-	reasons: [...string & !=""]
+	ownership_signals:            [...#NetlifySiteOwnershipSignalRecord]
+	reasons:                      [...string & !=""]
 }

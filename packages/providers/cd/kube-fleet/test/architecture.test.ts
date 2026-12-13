@@ -77,7 +77,7 @@ describe("I11 neutral core and D26 transport-only", () => {
 				/@kubernetes\/client-node|kubernetes-client|\bfetch\(|KUBECONFIG|process\.env|node:https?"/u,
 			);
 			expect(source, relative(packageRoot, path)).not.toMatch(
-				/from "@hobo\/(?!cd-core"|cd-core\/inventory"|core"|fleet-core")/u,
+				/from "@hobo\/(?!cd-core"|cd-core\/inventory"|core"|core\/cue"|fleet-core")/u,
 			);
 		}
 	});

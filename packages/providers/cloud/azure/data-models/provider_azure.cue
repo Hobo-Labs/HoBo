@@ -5,7 +5,7 @@ package hobo
 	port:            string & !=""
 	resourceClass:   =~"^azure:"
 	providerService: string & !=""
-	features: [...string] & !=[]
+	features:        [...string] & !=[]
 }
 
 #CapabilityManifestIndex: {
@@ -34,7 +34,7 @@ package hobo
 	name:     string & !=""
 	type:     =~"^azure:"
 	provider: "azure"
-	outputs: [...string] & !=[]
+	outputs:  [...string] & !=[]
 }
 
 #RealizedIacProgram: {
@@ -43,5 +43,5 @@ package hobo
 	provider:     "pulumi"
 	deploymentId: string & !=""
 	stack:        =~"^azure/"
-	resources: [...#RealizedIacResource] & !=[]
+	resources:    [...#RealizedIacResource] & !=[]
 }

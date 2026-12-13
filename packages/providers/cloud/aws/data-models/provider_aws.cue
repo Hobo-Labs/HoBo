@@ -5,7 +5,7 @@ package hobo
 	port:            string & !=""
 	resourceClass:   =~"^aws:"
 	providerService: string & !=""
-	features: [...string] & !=[]
+	features:        [...string] & !=[]
 }
 
 #CapabilityManifestIndex: {
@@ -34,7 +34,7 @@ package hobo
 	name:     string & !=""
 	type:     =~"^aws:"
 	provider: "aws"
-	outputs: [...string] & !=[]
+	outputs:  [...string] & !=[]
 }
 
 #RealizedIacProgram: {
@@ -43,5 +43,5 @@ package hobo
 	provider:     "pulumi"
 	deploymentId: string & !=""
 	stack:        =~"^aws/"
-	resources: [...#RealizedIacResource] & !=[]
+	resources:    [...#RealizedIacResource] & !=[]
 }

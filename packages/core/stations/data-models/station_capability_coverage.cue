@@ -35,11 +35,11 @@ package stations
 }
 
 #ServedStationCapabilityRecord: {
-	profile: #StationCapabilityProfileId
-	offerings: [...#StationCapabilityOfferingRecord]
-	offering_count: uint & >0
-	yard_names: [...string & !=""]
-	provider_ids: [...string & !=""]
+	profile:                #StationCapabilityProfileId
+	offerings:              [...#StationCapabilityOfferingRecord]
+	offering_count:         uint & >0
+	yard_names:             [...string & !=""]
+	provider_ids:           [...string & !=""]
 	expected:               bool
 	_countMatchesOfferings: offering_count == len(offerings)
 }
@@ -53,10 +53,10 @@ package stations
 // Factual dependency accounting, not a score: whether a concentration is
 // acceptable is a policy question this record does not answer.
 #StationProviderConcentrationRecord: {
-	provider_id:    string & !=""
-	offering_count: uint & >0
-	profiles: [...#StationCapabilityProfileId]
-	yard_names: [...string & !=""]
+	provider_id:          string & !=""
+	offering_count:       uint & >0
+	profiles:             [...#StationCapabilityProfileId]
+	yard_names:           [...string & !=""]
 	sole_source_profiles: [...#StationCapabilityProfileId]
 }
 
@@ -64,13 +64,13 @@ package stations
 	schema:     "hobo.station-capability-coverage/v1"
 	station_id: string & !=""
 	ok:         bool
-	served: [...#ServedStationCapabilityRecord]
-	gaps: [...#StationCapabilityGapRecord]
+	served:     [...#ServedStationCapabilityRecord]
+	gaps:       [...#StationCapabilityGapRecord]
 	// Served by exactly one offering: a resilience signal, not an error.
-	singly_sourced: [...#StationCapabilityProfileId]
+	singly_sourced:         [...#StationCapabilityProfileId]
 	provider_concentration: [...#StationProviderConcentrationRecord]
-	yard_names: [...string & !=""]
-	expected: [...#StationCapabilityProfileId]
+	yard_names:             [...string & !=""]
+	expected:               [...#StationCapabilityProfileId]
 	// ok means "no expected profile is a gap" — never "a deploy would succeed".
 	_okMeansNoGaps: ok == (len(gaps) == 0)
 }

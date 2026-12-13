@@ -16,13 +16,13 @@ import "strings"
 }
 
 #SchemaIndexRecord: {
-	name: #SqlIdentifier
+	name:    #SqlIdentifier
 	columns: [#SqlIdentifier, ...#SqlIdentifier]
-	unique: bool
+	unique:  bool
 }
 
 #SchemaTableRecord: {
-	name: #SqlIdentifier
+	name:    #SqlIdentifier
 	columns: [#SchemaColumnRecord, ...#SchemaColumnRecord]
 	indexes: [...#SchemaIndexRecord]
 }
@@ -30,7 +30,7 @@ import "strings"
 #SchemaIrRecord: {
 	contract: "hobo.schema-ir/v1"
 	dialect:  "postgres"
-	tables: [...#SchemaTableRecord]
+	tables:   [...#SchemaTableRecord]
 }
 
 #MigrationPhaseName: "expand" | "backfill" | "contract"
@@ -48,8 +48,8 @@ import "strings"
 }
 
 #MigrationPlanRecord: {
-	contract: "hobo.migration-plan/v1"
-	steps: [...#MigrationStepRecord]
+	contract:       "hobo.migration-plan/v1"
+	steps:          [...#MigrationStepRecord]
 	engine_id:      string & !=""
 	engine_version: string & !=""
 	digest:         =~"^sha256:[a-f0-9]{64}$"

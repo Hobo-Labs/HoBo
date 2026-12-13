@@ -15,6 +15,9 @@ is wired to a root `package.json` command and each has a test under
 
 ## `fleet:vocabulary`
 
+Rule 9 allowlist entries may name specific exports with `names`; other exports
+in those files remain subject to the rule.
+
 `node scripts/checks/fleet-vocabulary.mts [--root=<dir>] [--json]`
 exits 1 when any rule finds something and prints one line per finding
 (`rule <n>: <path>:<line>: <detail>`); `--json` also writes

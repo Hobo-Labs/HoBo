@@ -22,17 +22,17 @@ package authmd
 #InfrastructurePhaseRecord: "temporary" | "owner-controlled" | "expired"
 
 #ProtectedResourceMetadataRecord: {
-	resource: #HttpsUrl
-	authorization_servers: [...#HttpsUrl]
-	scopes_supported: [...#Scope]
-	bearer_methods_supported: [...string]
+	resource:                         #HttpsUrl
+	authorization_servers:            [...#HttpsUrl]
+	scopes_supported:                 [...#Scope]
+	bearer_methods_supported:         [...string]
 	anonymous_registration_endpoint?: #HttpsUrl
 	auth_md_url?:                     #HttpsUrl
 }
 
 #AuthMdDocumentRecord: {
-	url: #HttpsUrl
-	declared_scopes: [...#Scope]
+	url:                             #HttpsUrl
+	declared_scopes:                 [...#Scope]
 	declares_anonymous_registration: bool
 	sha256:                          string & =~"^[a-f0-9]{64}$"
 }
@@ -54,8 +54,8 @@ package authmd
 }
 
 #AgentRegistrationRecord: {
-	registration_ref: string & !=""
-	pre_claim_scopes: [...#Scope]
+	registration_ref:     string & !=""
+	pre_claim_scopes:     [...#Scope]
 	key_material_locator: #MaterialLocator
 	binding:              #SessionBindingRecord
 	issued_at:            #Iso8601
@@ -66,19 +66,19 @@ package authmd
 }
 
 #AgentPrincipalClaimRefRecord: {
-	protocol:         "auth.md" | "custom"
-	registration_ref: string & !=""
-	pre_claim_scopes: [...#Scope]
-	post_claim_scopes: [...#Scope]
+	protocol:                          "auth.md" | "custom"
+	registration_ref:                  string & !=""
+	pre_claim_scopes:                  [...#Scope]
+	post_claim_scopes:                 [...#Scope]
 	rotate_after_infrastructure_claim: bool
 }
 
 #IdentityAssertionRecord: {
-	registration_ref: string & !=""
-	subject:          string & !=""
-	issuer:           #HttpsUrl
-	audience:         string & !=""
-	scopes: [...#Scope]
+	registration_ref:  string & !=""
+	subject:           string & !=""
+	issuer:            #HttpsUrl
+	audience:          string & !=""
+	scopes:            [...#Scope]
 	issued_at:         #Iso8601
 	expires_at:        #Iso8601
 	assertion_locator: #MaterialLocator
@@ -97,41 +97,41 @@ package authmd
 	registration_ref: string & !=""
 	occurred_at:      #Iso8601
 	phase:            #AgentPrincipalPhaseRecord
-	scopes: [...#Scope]
-	detail?: string
+	scopes:           [...#Scope]
+	detail?:          string
 }
 
 #AgentAccessTokenRecord: {
 	registration_ref:     string & !=""
 	access_token_locator: #MaterialLocator
 	token_type:           "Bearer"
-	scopes: [...#Scope]
-	binding:    #SessionBindingRecord
-	issued_at:  #Iso8601
-	expires_at: #Iso8601
-	issuer:     #HttpsUrl
+	scopes:               [...#Scope]
+	binding:              #SessionBindingRecord
+	issued_at:            #Iso8601
+	expires_at:           #Iso8601
+	issuer:               #HttpsUrl
 }
 
 #ClaimedAgentPrincipalRecord: {
-	registration_ref: string & !=""
-	phase:            "human-bound"
-	human_subject:    string & !=""
-	binding:          #SessionBindingRecord
-	pre_claim_scopes: [...#Scope]
-	post_claim_scopes: [...#Scope]
+	registration_ref:                  string & !=""
+	phase:                             "human-bound"
+	human_subject:                     string & !=""
+	binding:                           #SessionBindingRecord
+	pre_claim_scopes:                  [...#Scope]
+	post_claim_scopes:                 [...#Scope]
 	claimed_at:                        #Iso8601
 	rotate_after_infrastructure_claim: bool
 	rotation_satisfied:                bool
 }
 
 #ClaimInitiationRecord: {
-	registration_ref: string & !=""
-	claim_url:        #HttpsUrl
-	poll_endpoint:    #HttpsUrl
-	expires_at:       #Iso8601
-	interval_seconds: number & >=0
+	registration_ref:            string & !=""
+	claim_url:                   #HttpsUrl
+	poll_endpoint:               #HttpsUrl
+	expires_at:                  #Iso8601
+	interval_seconds:            number & >=0
 	requested_post_claim_scopes: [...#Scope]
-	poll_token_locator: #MaterialLocator
+	poll_token_locator:          #MaterialLocator
 }
 
 #RevokedAgentPrincipalRecord: {revoked_at: #Iso8601}
@@ -140,11 +140,11 @@ package authmd
 	let ref = registration_ref
 	let session = binding
 	let scopes = pre_claim_scopes
-	schema_version:   "hobo.cli-authmd/v1"
-	resource:         #HttpsUrl
-	registration_ref: string & !=""
-	binding:          #SessionBindingRecord
-	pre_claim_scopes: [...#Scope]
+	schema_version:       "hobo.cli-authmd/v1"
+	resource:             #HttpsUrl
+	registration_ref:     string & !=""
+	binding:              #SessionBindingRecord
+	pre_claim_scopes:     [...#Scope]
 	key_material_locator: #MaterialLocator
 	issued_at:            #Iso8601
 	expires_at?:          #Iso8601
@@ -152,32 +152,32 @@ package authmd
 	rotation_endpoint?:   #HttpsUrl
 	revocation_endpoint?: #HttpsUrl
 	revoked?:             #RevokedAgentPrincipalRecord
-	deployments?: [...string & !=""]
-	owned_deployments?: [...string & !=""]
-	initiation?: #ClaimInitiationRecord & {registration_ref: ref}
-	principal?: #ClaimedAgentPrincipalRecord & {registration_ref: ref, binding: session, pre_claim_scopes: scopes}
+	deployments?:         [...string & !=""]
+	owned_deployments?:   [...string & !=""]
+	initiation?:          #ClaimInitiationRecord & {registration_ref: ref}
+	principal?:           #ClaimedAgentPrincipalRecord & {registration_ref: ref, binding: session, pre_claim_scopes: scopes}
 }
 
 // Owner-only local custody boundary, NEVER a public wire/event shape.
 #StoredCliAuthMdClaimInitiationRecord: {
-	registration_ref: string & !=""
-	claim_url:        #HttpsUrl
-	poll_endpoint:    #HttpsUrl
-	expires_at:       #Iso8601
-	interval_seconds: number & >=0
+	registration_ref:            string & !=""
+	claim_url:                   #HttpsUrl
+	poll_endpoint:               #HttpsUrl
+	expires_at:                  #Iso8601
+	interval_seconds:            number & >=0
 	requested_post_claim_scopes: [...#Scope]
-	poll_material: string & !=""
+	poll_material:               string & !=""
 }
 
 #StoredCliAuthMdStateRecord: {
 	let ref = registration_ref
 	let session = binding
 	let scopes = pre_claim_scopes
-	schema_version:   "hobo.cli-authmd/v1"
-	resource:         #HttpsUrl
-	registration_ref: string & !=""
-	binding:          #SessionBindingRecord
-	pre_claim_scopes: [...#Scope]
+	schema_version:       "hobo.cli-authmd/v1"
+	resource:             #HttpsUrl
+	registration_ref:     string & !=""
+	binding:              #SessionBindingRecord
+	pre_claim_scopes:     [...#Scope]
 	private_key:          string
 	issued_at:            #Iso8601
 	expires_at?:          #Iso8601
@@ -185,8 +185,8 @@ package authmd
 	rotation_endpoint?:   #HttpsUrl
 	revocation_endpoint?: #HttpsUrl
 	revoked?:             #RevokedAgentPrincipalRecord
-	deployments?: [...string & !=""]
-	owned_deployments?: [...string & !=""]
-	initiation?: #StoredCliAuthMdClaimInitiationRecord & {registration_ref: ref}
-	principal?: #ClaimedAgentPrincipalRecord & {registration_ref: ref, binding: session, pre_claim_scopes: scopes}
+	deployments?:         [...string & !=""]
+	owned_deployments?:   [...string & !=""]
+	initiation?:          #StoredCliAuthMdClaimInitiationRecord & {registration_ref: ref}
+	principal?:           #ClaimedAgentPrincipalRecord & {registration_ref: ref, binding: session, pre_claim_scopes: scopes}
 }

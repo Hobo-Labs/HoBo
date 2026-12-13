@@ -25,12 +25,12 @@ package ci_dashboard
 }
 
 #WhatIfQuestion: {
-	repository: #Repository
-	labels: [...#WhatIfLabels]
-	public:      bool
-	fork:        bool
-	startedBy:   "" | =~"^[0-9]{1,20}$"
-	fleetTaking: bool
-	unhealthy: [...#StepKey]
+	repository:          #Repository
+	labels:              [...#WhatIfLabels]
+	public:              bool
+	fork:                bool
+	startedBy:           "" | =~"^[0-9]{1,20}$"
+	fleetTaking:         bool
+	unhealthy:           [...#StepKey]
 	minutesUsedPercent?: number & >=0 & <=100
 }

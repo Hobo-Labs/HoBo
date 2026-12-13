@@ -9,7 +9,7 @@ package core
 #RegisteredComputeCapabilityRecord: {
 	resource_class:   string & !=""
 	provider_service: string & !=""
-	features: [...string & !=""]
+	features:         [...string & !=""]
 }
 
 #RegisteredCatalogRowRecord: {
@@ -24,36 +24,36 @@ package core
 }
 
 #RegisteredHostFacetClaimRecord: {
-	facet:  #SelfHostFacet
-	holds:  bool
-	detail: string & !=""
+	facet:   #SelfHostFacet
+	holds:   bool
+	detail:  string & !=""
 	sources: [#HostFormSourceRecord, ...#HostFormSourceRecord]
 }
 
 #RegisteredHostFormRecord: {
-	product_id?:      string & !=""
-	resource_class?:  string & !=""
-	provider_service: string & !=""
-	form:             "vm" | "container"
-	form_sources: [#HostFormSourceRecord, ...#HostFormSourceRecord]
+	product_id?:        string & !=""
+	resource_class?:    string & !=""
+	provider_service:   string & !=""
+	form:               "vm" | "container"
+	form_sources:       [#HostFormSourceRecord, ...#HostFormSourceRecord]
 	volume_product_id?: string & !=""
-	facets: [...#RegisteredHostFacetClaimRecord]
+	facets:             [...#RegisteredHostFacetClaimRecord]
 }
 
 #RegisteredHostDeclarationRecord: {
 	provider_id: string & !=""
-	compute: [...#RegisteredComputeCapabilityRecord]
-	catalog: [...#RegisteredCatalogRowRecord]
-	host_forms: [...#RegisteredHostFormRecord]
+	compute:     [...#RegisteredComputeCapabilityRecord]
+	catalog:     [...#RegisteredCatalogRowRecord]
+	host_forms:  [...#RegisteredHostFormRecord]
 }
 
 #SelfHostFormAssessmentRecord: {
 	target:           string & !=""
 	provider_service: string & !=""
 	verdict:          "can" | "cannot" | "undetermined"
-	findings: [...#SelfHostFacetFindingRecord]
-	missing: [...#SelfHostFacet]
-	caveats: [...string & !=""]
+	findings:         [...#SelfHostFacetFindingRecord]
+	missing:          [...#SelfHostFacet]
+	caveats:          [...string & !=""]
 }
 
 #SelfHostFacetFindingRecord: {
@@ -66,11 +66,11 @@ package core
 	provider_id:     string & !=""
 	verdict:         "can" | "cannot" | "undetermined"
 	resource_class?: string & !=""
-	findings: [...#SelfHostFacetFindingRecord]
-	missing: [...#SelfHostFacet]
-	caveats: [...string & !=""]
-	forms: [...#SelfHostFormAssessmentRecord]
-	summary: string & !=""
+	findings:        [...#SelfHostFacetFindingRecord]
+	missing:         [...#SelfHostFacet]
+	caveats:         [...string & !=""]
+	forms:           [...#SelfHostFormAssessmentRecord]
+	summary:         string & !=""
 	if verdict == "can" {
 		missing: []
 	}

@@ -17,11 +17,11 @@ package hobo
 // string-only constraint rejects values the planner emits today.
 #PlanParameterValue:
 	null |
-	bool |
-	number |
-	string |
-	[...#PlanParameterValue] |
-	{[string]: #PlanParameterValue}
+		bool |
+		number |
+		string |
+		[...#PlanParameterValue] |
+		{[string]: #PlanParameterValue}
 
 #NonPortableRows: {
 	values: [...string & !=""]
@@ -31,7 +31,7 @@ package hobo
 	name:     string & !=""
 	port:     string & !=""
 	provider: string & !=""
-	deps: [...string]
+	deps:     [...string]
 
 	// No `!= ""` on these three, matching hobo.cloud.v1. See the README:
 	// admitting "" here is a gap, not a decision, and tightening it is a
@@ -50,8 +50,8 @@ package hobo
 }
 
 #DeploymentPlan: {
-	schema: "hobo.deployment-plan/v1"
-	resources: [...#ResourcePlan]
+	schema:          "hobo.deployment-plan/v1"
+	resources:       [...#ResourcePlan]
 	dependencyOrder: [...string]
-	objective: string & !=""
+	objective:       string & !=""
 }

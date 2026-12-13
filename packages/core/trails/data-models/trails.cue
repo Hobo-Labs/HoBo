@@ -4,7 +4,7 @@
 	id:           string
 	kind:         string
 	description?: string
-	depends_on?: [...string]
+	depends_on?:  [...string]
 	recipe_id?:   string
 	progressive?: bool
 }
@@ -14,9 +14,9 @@
 	id:             string
 	version:        string
 	description:    string
-	targets: [...string]
-	recipe_list?: [...string]
-	content_hash: string
+	targets:        [...string]
+	recipe_list?:   [...string]
+	content_hash:   string
 }
 
 #TrailRunRecord: {

@@ -16,8 +16,8 @@ import (
 
 #TriggerExportInterface:
 	"hobo:trigger/topic-subscriber" |
-	"hobo:trigger/scheduled-run" |
-	"hobo:trigger/blob-event"
+		"hobo:trigger/scheduled-run" |
+		"hobo:trigger/blob-event"
 
 #ComponentHost: {
 	kind:    string & !=""
@@ -30,19 +30,19 @@ import (
 }
 
 #Resource: {
-	type:      ResourceType
-	port?:     string & !=""
-	paradigm?: string
-	allow?: [...string]
+	type:              ResourceType
+	port?:             string & !=""
+	paradigm?:         string
+	allow?:            [...string]
 	connectionString?: string
 	image?:            string
 	runtime?:          #RuntimeKind
-	exports?: [...string]
-	links?: [...#Link]
-	endpoints?: {...}
+	exports?:          [...string]
+	links?:            [...#Link]
+	endpoints?:        {...}
 	env?: [string]: string
 	annotations?: {...}
-	bind?: [...#ResourceId]
+	bind?:        [...#ResourceId]
 	policy?: {
 		budget?:       _|_
 		budgetPolicy?: _|_
@@ -63,12 +63,12 @@ import (
 }
 
 #ScopedBudgetPolicy: {
-	schemaVersion: "hobo.budget-policy/v1"
-	tenantId:      string & !=""
-	budgetId:      string & !=""
-	periodId:      string & !=""
-	revision:      string & !=""
-	workloads: [string & !="", ...string & !=""]
+	schemaVersion:     "hobo.budget-policy/v1"
+	tenantId:          string & !=""
+	budgetId:          string & !=""
+	periodId:          string & !=""
+	revision:          string & !=""
+	workloads:         [string & !="", ...string & !=""]
 	currency:          "USD"
 	limitMicros:       int & >=0 & <=9007199254740991
 	objective:         "min-cost" | "maximize-credits"
@@ -87,7 +87,7 @@ import (
 	constraints?: [...close({key: string & !="", workload: string & !="", unit: string & !="", maximum: int & >=0 & <=9007199254740991, target?: string})]
 }
 
-#Manifest: close({
+#Manifest: {
 	schema:        "hobo.manifest/v1"
 	componentHost: #ComponentHost
 	resources: {
@@ -123,7 +123,7 @@ import (
 			"placeholder_ref_\(rid)_\(key)": resources[match[1]].type
 		}
 	}
-})
+}
 
 ComponentHost: #ComponentHost
 Link:          #Link

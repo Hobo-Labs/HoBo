@@ -12,11 +12,11 @@ import "strconv"
 
 #CheckResult: {
 	check_id!: string & !=""
-	command!: [...string]
+	command!:  [...string]
 	// -1: never started (a required check did not pass); status is then skipped.
 	exit_code!: int
 	status!:    #CheckStatus
-	evidence?: {[string]: string}
+	evidence?:  {[string]: string}
 }
 
 #ComponentArtifact: {
@@ -44,9 +44,9 @@ import "strconv"
 	ci_run_url?:  string & =~"^https://" | ""
 	started_at!:  #IsoTimestamp
 	finished_at!: #IsoTimestamp
-	checks!: [...#CheckResult]
-	artifact!:  #ComponentArtifact
-	signature!: #SignatureEvidence
+	checks!:      [...#CheckResult]
+	artifact!:    #ComponentArtifact
+	signature!:   #SignatureEvidence
 
 	// A field a conditional block gives a value is marked `!` there too: a
 	// regular field unified with a required one satisfies the requirement.
@@ -90,8 +90,8 @@ import "strconv"
 		]
 		// Each count is read as strconv.Atoi reads it, as record-constraints.ts
 		// does: decimal digits (a leading zero allowed) within int64.
-		_total:    strconv.Atoi(checks[1].evidence.scenarios_total) & >0
-		_replayed: strconv.Atoi(checks[1].evidence.scenarios_passed) + strconv.Atoi(checks[1].evidence.scenarios_healed)
+		_total:    strconv.Atoi(checks[1].evidence.scenarios_total) & >0 & <=9223372036854775807
+		_replayed: (strconv.Atoi(checks[1].evidence.scenarios_passed) & <=9223372036854775807) + (strconv.Atoi(checks[1].evidence.scenarios_healed) & <=9223372036854775807)
 		_replayed: >0
 	}
 	if finished_at != "" && started_at != "" {

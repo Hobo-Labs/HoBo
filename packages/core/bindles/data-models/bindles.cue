@@ -3,11 +3,11 @@ package data_models
 #StableId: string & =~"^[a-z][a-z0-9-]*:[^:]+$"
 
 #ResourceDescriptor: {
-	kind:      string & !=""
-	name:      string & !=""
-	stable_id: #StableId
-	port_ref: [...string]
-	allow_verbs: [...string]
+	kind:           string & !=""
+	name:           string & !=""
+	stable_id:      #StableId
+	port_ref:       [...string]
+	allow_verbs:    [...string]
 	declared_allow: [...string]
 }
 
@@ -16,13 +16,13 @@ package data_models
 	kind:             string & !=""
 	name:             string & !=""
 	handle_stable_id: #StableId
-	port_ref: [...string]
-	verb: string & !=""
+	port_ref:         [...string]
+	verb:             string & !=""
 }
 
 #CatalogEntry: {
-	factory: string & !=""
-	port_ref: [...string & !=""]
+	factory:     string & !=""
+	port_ref:    [...string & !=""]
 	allow_verbs: [...string]
 }
 
@@ -37,12 +37,12 @@ package data_models
 }
 
 #BindleResourceRecord: {
-	kind:      string & !=""
-	name:      string & !=""
-	stable_id: #StableId
+	kind:           string & !=""
+	name:           string & !=""
+	stable_id:      #StableId
 	declared_allow: [...string]
-	annotations: [...#ProviderAnnotation]
-	depends_on: [...string]
+	annotations:    [...#ProviderAnnotation]
+	depends_on:     [...string]
 }
 
 #BindleGraph: {

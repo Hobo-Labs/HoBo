@@ -1,6 +1,6 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -136,7 +136,11 @@ describe("npm traffic routing profile", () => {
 	});
 });
 
-const CUE_BIN = process.env.HOBO_CUE_BIN || "cue";
+const CUE_BIN =
+	process.env.HOBO_CUE_BIN ??
+	fileURLToPath(
+		new URL("../../../../../.tools/cue/v0.18.0/cue", import.meta.url),
+	);
 
 function cueVet(definition: string, value: JsonValue | undefined): void {
 	const directory = mkdtempSync(join(tmpdir(), "provider-npm-cue-"));
@@ -161,7 +165,7 @@ function cueVet(definition: string, value: JsonValue | undefined): void {
 	}
 }
 
-describe.skipIf(spawnSync(CUE_BIN, ["version"]).status !== 0)(
+describe.skipIf(!existsSync(CUE_BIN))(
 	"npm data models vet real records (skipped: no cue binary; set HOBO_CUE_BIN)",
 	() => {
 		it("vets the desired state and the observed outputs of a real reconcile", async () => {

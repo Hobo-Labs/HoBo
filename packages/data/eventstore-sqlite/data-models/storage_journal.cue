@@ -29,12 +29,12 @@ package storage_sqlite
 }
 
 #DurableCommitResultWire: {
-	stream_id: string & !=""
-	appended: [...bytes]
-	deduped: [...bytes]
+	stream_id:      string & !=""
+	appended:       [...bytes]
+	deduped:        [...bytes]
 	first_position: =~"^(0|[1-9][0-9]*)$"
 	last_position:  =~"^(0|[1-9][0-9]*)$"
-	effects: [...#DurableEffectWire]
+	effects:        [...#DurableEffectWire]
 }
 
 #SubscriptionLeaseWire: {

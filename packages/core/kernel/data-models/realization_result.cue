@@ -8,7 +8,7 @@ package core
 	name:           string & !=""
 	resource_class: string & !=""
 	provider_id:    string & !=""
-	outputs: {[string]: string}
+	outputs:        {[string]: string}
 }
 
 #SecretRefRecord: {
@@ -22,9 +22,9 @@ package core
 }
 
 #RealizationResultRecord: {
-	schema: "hobo.realization-result/v1"
+	schema:    "hobo.realization-result/v1"
 	resources: [...#RealizedResourceRecord]
-	values: {[string]: string}
-	bindings: [...#RealizationBindingRecord]
-	secrets: {[string]: #SecretRefRecord}
+	values:    {[string]: string}
+	bindings:  [...#RealizationBindingRecord]
+	secrets:   {[string]: #SecretRefRecord}
 }

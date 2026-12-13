@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { isJsonNumber } from "./json.js";
 import type { CueVetResult, CueViolation, DataModelPackage } from "./types.js";
 
-const CUE_VERSION = "v0.14.0";
+const CUE_VERSION = "v0.18.0";
 
 function cuePlatform(os = platform()): string {
 	if (os === "linux") return "linux";
@@ -73,7 +73,7 @@ async function pathCueMatches(cuePath: string): Promise<boolean> {
 		const result = await runCommand(cuePath, ["version"]);
 		return (
 			result.code === 0 &&
-			(result.stdout.includes(CUE_VERSION) || result.stdout.includes("0.14.0"))
+			(result.stdout.includes(CUE_VERSION) || result.stdout.includes("0.18.0"))
 		);
 	} catch {
 		return false;

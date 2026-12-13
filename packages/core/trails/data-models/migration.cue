@@ -24,10 +24,10 @@ package trails
 }
 
 #MigrationPlanRecord: {
-	migration_id: string & !=""
-	expand: [...string & !=""]
-	backfill: [...string & !=""]
-	contract: [...string & !=""]
+	migration_id:           string & !=""
+	expand:                 [...string & !=""]
+	backfill:               [...string & !=""]
+	contract:               [...string & !=""]
 	verify_after_backfill:  string & !=""
 	verify_after_contract?: string
 	probe_expand?:          string & !=""
@@ -36,15 +36,15 @@ package trails
 }
 
 #CompatGateEvidenceRecord: {
-	gate_id: string & !=""
+	gate_id:                string & !=""
 	consumers_on_old_shape: [...string & !=""]
-	verified_at: string & !=""
+	verified_at:            string & !=""
 }
 
 #MigrationPlannedEventData: {
 	migration_id: string & !=""
-	phases: [...string & !=""]
-	planned_at: string & !=""
+	phases:       [...string & !=""]
+	planned_at:   string & !=""
 }
 
 #MigrationSnapshotTakenEventData: {
@@ -145,9 +145,9 @@ package trails
 }
 
 #CanTrailPolicyVerdictRecord: {
-	ok: bool
-	findings: [...#CanTrailPolicyFindingRecord]
+	ok:            bool
+	findings:      [...#CanTrailPolicyFindingRecord]
 	custodyDigest: =~"^sha256:[0-9a-f]{64}$"
 	ok:            len(findings) == 0
-	roles?: [...string & !=""]
+	roles?:        [...string & !=""]
 }

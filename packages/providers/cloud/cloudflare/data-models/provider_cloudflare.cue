@@ -7,7 +7,7 @@ import "list"
 	port:             "compute" | "kv" | "objectStore"
 	resource_class:   string & =~"^cloudflare:"
 	provider_service: string & !=""
-	features: [...string] & list.MinItems(1)
+	features:         [...string] & list.MinItems(1)
 }
 
 #CapabilityManifestIndex: {
@@ -20,14 +20,14 @@ import "list"
 	id:         string & !=""
 	type:       "compute" | "kv" | "objectStore"
 	class_name: string & !=""
-	require: [...string]
+	require:    [...string]
 }
 
 #HelloBindlePlan: {
-	id:       string & !=""
-	app:      "hello-bindle"
-	env:      string & !=""
-	provider: "@hobo/cloud-cloudflare"
+	id:        string & !=""
+	app:       "hello-bindle"
+	env:       string & !=""
+	provider:  "@hobo/cloud-cloudflare"
 	resources: [...#HelloBindleResource] & list.MinItems(1)
 }
 
@@ -41,7 +41,7 @@ import "list"
 	cost: {
 		schema:   "hobo.cost/v1"
 		currency: "USD"
-		facts: [...{sku: string, unit: string}] & list.MinItems(1)
+		facts:    [...{sku: string, unit: string}] & list.MinItems(1)
 	}
 }
 
@@ -50,5 +50,5 @@ import "list"
 	port:            "compute" | "kv" | "objectStore"
 	resourceClass:   string & =~"^cloudflare:"
 	providerService: string & !=""
-	features: [...string] & list.MinItems(1)
+	features:        [...string] & list.MinItems(1)
 }

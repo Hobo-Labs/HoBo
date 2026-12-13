@@ -23,6 +23,6 @@ package data_models
 
 #WorkspaceSkeletonValidatedEvent: {
 	workspace_rev: string & !=""
-	edges: [...#WorkspaceEdgeRecord]
-	violations: [...#BoundaryViolationRecord]
+	edges:         [...#WorkspaceEdgeRecord]
+	violations:    [...#BoundaryViolationRecord]
 }

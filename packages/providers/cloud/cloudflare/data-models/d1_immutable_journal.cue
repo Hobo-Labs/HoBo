@@ -36,8 +36,8 @@ import "list"
 	fleetId:          #D1JournalName
 	member:           #D1JournalMember
 	initializationId: #D1JournalName
-	entries: [...#D1JournalAssignment] & list.MaxItems(10001)
-	seal?: #D1JournalSeal
+	entries:          [...#D1JournalAssignment] & list.MaxItems(10001)
+	seal?:            #D1JournalSeal
 }
 
 #D1ImmutableJournal: #D1JournalLog

@@ -7,8 +7,6 @@ import "list"
 	runsOn:            string & =~"^[A-Za-z0-9_.-]{1,100}$"
 	provider:          "github" | "blacksmith" | "depot" | "warpbuild" | "kubernetes" | "hobo-box-worker" | "local" | "dagger" | "cloudflare" | "vercel" | "azure-devops" | "agent37"
 	backend?:          "" | "gh-actions" | "dagger" | "cf" | "sandbox" | "ado" | "isolated-container"
-	if provider == "azure-devops" {backend: "ado"}
-	if provider == "agent37" {backend: "gh-actions"}
 	if backend != _|_ {
 		if backend == "ado" {provider: "azure-devops"}
 		if backend == "sandbox" {provider: "vercel"}
@@ -19,6 +17,8 @@ import "list"
 			runsOn:               "hobo-isolated-worker"
 		}
 	}
+	if provider == "azure-devops" {backend: "ado"}
+	if provider == "agent37" {backend: "gh-actions"}
 	if provider == "local" {
 		backend:              "gh-actions"
 		runsOn:               "hobo-local-host"
@@ -54,18 +54,18 @@ import "list"
 #CiPolicyAgent37NetworkHostname: string & =~"^.{1,253}$" & =~"^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
 #CiPolicyAgent37NetworkWildcard: string & =~"^\\*\\..{1,251}$" & =~"^\\*\\.([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.){2,}[a-z]{2,63}$" & !~"^\\*\\.[^.]+\\.[a-z]{2}\\.[a-z]{2}$"
 #CiPolicyAgent37NetworkName:     #CiPolicyAgent37NetworkHostname | #CiPolicyAgent37NetworkWildcard
-#CiPolicyAgent37Network: {allow: [...#CiPolicyAgent37NetworkName] & list.MinItems(1) & list.MaxItems(100) & list.UniqueItems()}
-#CiPolicyAgent37Budget: {limitMicros: int & >=0 & <=9007199254740991, period: "month", maxCreatesPerHour: int & >=1 & <=10000}
+#CiPolicyAgent37Network:         {allow: [...#CiPolicyAgent37NetworkName] & list.MinItems(1) & list.MaxItems(100) & list.UniqueItems()}
+#CiPolicyAgent37Budget:          {limitMicros: int & >=0 & <=9007199254740991, period: "month", maxCreatesPerHour: int & >=1 & <=10000}
 #CiPolicyAgent37Pool: {
-	minBoxes:          int & >=0 & <=1000
-	maxBoxes:          int & >0 & >=minBoxes & <=1000
-	type:              "default" | "vm" | "performance"
-	size:              #CiPolicyAgent37Size
-	region:            "us" | "eu" | "ap-south"
-	template:          string & =~"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}@[1-9][0-9]{0,19}$"
-	idleTtlSeconds:    int & >=60 & <=3600
-	jobTimeoutSeconds: int & >=1 & <=19800
-	labels: [...(string & =~"^[A-Za-z0-9_.-]{1,100}$" & !~"(?i)^hobo$")] & list.MinItems(1) & list.MaxItems(16) & list.UniqueItems()
+	minBoxes:           int & >=0 & <=1000
+	maxBoxes:           int & >0 & >=minBoxes & <=1000
+	type:               "default" | "vm" | "performance"
+	size:               #CiPolicyAgent37Size
+	region:             "us" | "eu" | "ap-south"
+	template:           string & =~"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}@[1-9][0-9]{0,19}$"
+	idleTtlSeconds:     int & >=60 & <=3600
+	jobTimeoutSeconds:  int & >=1 & <=19800
+	labels:             [...(string & =~"^[A-Za-z0-9_.-]{1,100}$" & !~"(?i)^hobo$")] & list.MinItems(1) & list.MaxItems(16) & list.UniqueItems()
 	network:            #CiPolicyAgent37Network
 	budget:             #CiPolicyAgent37Budget
 	allowAboveFreeTier: bool | *false
@@ -90,12 +90,12 @@ import "list"
 
 #HostedRunnerProvider: "blacksmith" | "depot" | "namespace" | "warpbuild" | "ubicloud" | "boat" | "runs-on"
 #RunnerStepKey:        "fleet" | "machine" | "github" | #HostedRunnerProvider
-#RunnerOrderStep: {key: "fleet" | "machine"} | {key: "github", minutesLimitPercent?: int & >=1 & <=100} | {key: #HostedRunnerProvider, spendLimitUsd?: int & >=1 & <=100000}
+#RunnerOrderStep:      {key: "fleet" | "machine"} | {key: "github", minutesLimitPercent?: int & >=1 & <=100} | {key: #HostedRunnerProvider, spendLimitUsd?: int & >=1 & <=100000}
 #CiProviderRules: *#Onboarding | #InstalledOffer & {accounts?: _|_, providers?: _|_, steps?: _|_, ...} | {
 	provider?:  _|_
 	providers?: _|_
 	steps?:     _|_
-	accounts: [...{offers: [...#InstalledOffer], ...}]
+	accounts:   [...{offers: [...#InstalledOffer], ...}]
 	...
 } | {
 	provider?: _|_
@@ -107,6 +107,6 @@ import "list"
 	provider?:  _|_
 	accounts?:  _|_
 	providers?: _|_
-	steps: [#RunnerOrderStep, ...#RunnerOrderStep]
+	steps:      [#RunnerOrderStep, ...#RunnerOrderStep]
 	...
 }

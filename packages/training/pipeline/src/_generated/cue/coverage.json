@@ -1,0 +1,42 @@
+{
+  "supported": 6,
+  "total": 6,
+  "definitions": [
+    {
+      "name": "PromotionOutcome",
+      "file": "promotion_decision.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "EvalResult",
+      "file": "promotion_decision.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "PromotionThresholds",
+      "file": "promotion_decision.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "LensFlags",
+      "file": "promotion_decision.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "ChampionChallenger",
+      "file": "promotion_decision.cue",
+      "line": 25,
+      "supported": true
+    },
+    {
+      "name": "PromotionDecision",
+      "file": "promotion_decision.cue",
+      "line": 30,
+      "supported": true
+    }
+  ]
+}

@@ -39,7 +39,12 @@ export function coldBuildProjects(tasks: Task[]): string[] {
 
 export function integrationProjects(filters: readonly string[]) {
 	return filters.includes("--filter=@hobo/economics-pricing")
-		? ["@hobo/bindles", "@hobo/runtime-local", "@hobo/iac-alchemy-rivet"]
+		? [
+				"@hobo/bindles",
+				"@hobo/runtime-local",
+				"@hobo/iac-alchemy-rivet",
+				"@hobo/economics-broker",
+			]
 		: [];
 }
 

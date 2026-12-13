@@ -87,7 +87,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and its `notes` name the runs; a lane whose old job never did its work in those runs keeps an
   estimate. A sharded lane's `seconds` is one shard's. A lane whose work alone passes the
   budget is split rather than trimmed: `state-machine-verification` runs three shards of the sorted
-  skills, `pricing-gate` has a pricing integration shard and an Alchemy Rivet provider shard,
+  skills, `pricing-gate` has a pricing integration shard and an Alchemy Rivet provider shard
+  (the integration shard builds `@hobo/economics-broker` and its dependencies before the root
+  Alchemy integration test, even when an affected-only run builds nothing else),
   and `pricing-models` two halves of its model list. Each pricing-model shard runs
   its assigned checkers concurrently, divides its worker budget by the number of
   shards, uses the pinned model checker, and gives each checker its own scratch

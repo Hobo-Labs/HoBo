@@ -21,11 +21,11 @@ package conformance
 }
 
 #RuntimePortConformanceReport: {
-	contract: "hobo.runtime-port-conformance/v1"
-	backend:  string & !=""
-	status:   "pass" | "fail"
-	checks: [...#ConformanceCheckResult]
-	failures: [...#ConformanceFailure]
+	contract:       "hobo.runtime-port-conformance/v1"
+	backend:        string & !=""
+	status:         "pass" | "fail"
+	checks:         [...#ConformanceCheckResult]
+	failures:       [...#ConformanceFailure]
 	local_coverage: #LocalCoverage
 
 	if status == "fail" {
@@ -39,7 +39,7 @@ package conformance
 }
 
 #ComponentHostManifest: {
-	schema: string & !=""
+	schema:          string & !=""
 	certified_hosts: [#CertifiedHostPin, ...]
 }
 

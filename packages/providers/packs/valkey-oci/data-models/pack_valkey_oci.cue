@@ -114,7 +114,7 @@ package packs
 	// Only the allkeys-* policies may discard a key that carries no TTL.
 	_onlyAllkeysEvictsUntimedKeys: true &
 		(eviction_policy == "allkeys-lru" | eviction_policy == "allkeys-lfu" |
-		eviction_policy == "allkeys-random" | evicts_keys_without_ttl == false)
+			eviction_policy == "allkeys-random" | evicts_keys_without_ttl == false)
 	// noeviction refuses the write instead of choosing a victim.
 	_noevictionErrors: true &
 		(eviction_policy != "noeviction" | write_behaviour_at_limit == "error") &
@@ -129,13 +129,13 @@ package packs
 	// And a durable keyspace is exactly the absence of both routes.
 	_durableKeyspaceNeedsBoth: true &
 		(durable_keyspace == false | survives_restart) &
-					(durable_keyspace == false | evicts_keys_without_ttl == false)
+		(durable_keyspace == false | evicts_keys_without_ttl == false)
 	_durableKeyspaceExcludesLoss: true & (durable_keyspace == false | key_loss_possible == false)
 }
 
 #ValkeyRenderedConfigRecord: {
-	path: #ConfigPath
-	directives: [string & !="", ...string]
+	path:                     #ConfigPath
+	directives:               [string & !="", ...string]
 	digest:                   #Sha256
 	requirepass_include_path: #RequirepassInclude
 	// Owner-read only. A world-readable credential file is the same leak as an
@@ -194,10 +194,10 @@ package packs
 	// append-only directive has to match the mode the record claims.
 	_aofDirectiveMatchesMode: true &
 		(retention.durability_mode == "none" | retention.durability_mode == "rdb-snapshots" |
-		len([for d in config.directives if d == "appendonly yes" {d}]) == 1)
+			len([for d in config.directives if d == "appendonly yes" {d}]) == 1)
 	_noAofDirectiveWithoutAofMode: true &
 		(retention.durability_mode == "aof-everysec" | retention.durability_mode == "aof-always" |
-		len([for d in config.directives if d == "appendonly no" {d}]) == 1)
+			len([for d in config.directives if d == "appendonly no" {d}]) == 1)
 	// And the memory limit and policy in the file are the ones recorded here,
 	// not the ones the image ships with.
 	_maxmemoryDirectiveMatches: true & (len([
@@ -213,9 +213,9 @@ package packs
 }
 
 #ValkeyProbeResultRecord: {
-	probe: "readiness" | "liveness" | "startup"
-	kind:  "exec" | "tcp"
-	argv?: [...string]
+	probe:                "readiness" | "liveness" | "startup"
+	kind:                 "exec" | "tcp"
+	argv?:                [...string]
 	port_name?:           string
 	ready:                bool
 	exit_code:            int32
@@ -230,20 +230,20 @@ package packs
 	// or RDB load the port accepts connections and every command is refused
 	// with LOADING, so a tcp readiness result would be a false positive by
 	// construction.
-	_readinessIsExec:   true & (probe != "readiness" | kind == "exec")
+	_readinessIsExec: true & (probe != "readiness" | kind == "exec")
 	_readinessAsksPing: true &
 		(probe != "readiness" | argv[0] == "valkey-cli") &
 		(probe != "readiness" | argv[1] == "ping")
 	// A ready verdict means the command succeeded and the server answered.
-	_readyImpliesSuccess:  true & (ready == false | exit_code == 0)
+	_readyImpliesSuccess: true & (ready == false | exit_code == 0)
 	_readyExecImpliesPong: true &
-				(ready == false | kind != "exec" | stdout_marker == "PONG")
+		(ready == false | kind != "exec" | stdout_marker == "PONG")
 	_readyHasNoFailures: true & (ready == false | consecutive_failures == 0)
 }
 
 #ValkeyOperationRecord: {
 	operation_id: "valkey.backup.rdb-dump" | "valkey.migration.replica-handoff" |
-			"valkey.maintenance.rewrite-aof"
+		"valkey.maintenance.rewrite-aof"
 	kind:         "backup" | "restore" | "migration" | "maintenance"
 	profile_ref?: string
 	// Every operation this pack builds speaks the protocol through the CLI.
@@ -282,10 +282,10 @@ package packs
 }
 
 #ValkeyHandoffRecord: {
-	profile_ref: "migration.valkey.replica-handoff/v1"
-	replicate: #ValkeyOperationRecord & {operation_id: "valkey.migration.replica-handoff"}
-	await_sync: #ValkeyOperationRecord & {operation_id: "valkey.migration.replica-handoff"}
-	promote: #ValkeyOperationRecord & {operation_id: "valkey.migration.replica-handoff"}
+	profile_ref:     "migration.valkey.replica-handoff/v1"
+	replicate:       #ValkeyOperationRecord & {operation_id: "valkey.migration.replica-handoff"}
+	await_sync:      #ValkeyOperationRecord & {operation_id: "valkey.migration.replica-handoff"}
+	promote:         #ValkeyOperationRecord & {operation_id: "valkey.migration.replica-handoff"}
 	source_endpoint: #HostPort
 	target_endpoint: #HostPort
 
@@ -333,9 +333,9 @@ package packs
 }
 
 #ValkeyConformanceRecord: {
-	suite_ref:   "hobo.conformance/pack.valkey.oci/v1"
+	suite_ref: "hobo.conformance/pack.valkey.oci/v1"
 	profile_ref: "kv.redis-compatible/v1" | "kv.valkey/v1" | "kv.key-value/v1" |
-				"migration.valkey.replica-handoff/v1"
+		"migration.valkey.replica-handoff/v1"
 	outcome:             "pass" | "fail" | "unknown"
 	evidence_checked_at: #IsoDate
 	// Required, not defaulted: replayed-fixture evidence and a real container

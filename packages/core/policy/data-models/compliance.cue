@@ -5,13 +5,13 @@
 package policy
 
 #ResidencyPolicyDecisionRecord: {
-	allowed: bool
-	effect:  "allow" | "warn" | "deny"
-	rule_id: string & !=""
-	reasons: [...string & !=""]
+	allowed:        bool
+	effect:         "allow" | "warn" | "deny"
+	rule_id:        string & !=""
+	reasons:        [...string & !=""]
 	classification: "public" | "internal" | "pii" | "phi" | "pci" | "secret"
 	region:         string & !=""
-	jurisdictions: [...string & !=""]
+	jurisdictions:  [...string & !=""]
 }
 
 #ControlEvidenceRefRecord: {
@@ -22,21 +22,21 @@ package policy
 #ControlMappingRecord: {
 	control_id: string & !=""
 	title:      string & !=""
-	evidence: [...#ControlEvidenceRefRecord] & [_, ...]
-	status: "implemented" | "partial" | "planned"
+	evidence:   [...#ControlEvidenceRefRecord] & [_, ...]
+	status:     "implemented" | "partial" | "planned"
 }
 
 #ControlEvidencePackRecord: {
 	schema:    "hobo.control-evidence-pack/v1"
 	framework: string & !=""
 	version:   string & !=""
-	controls: [...#ControlMappingRecord] & [_, ...]
+	controls:  [...#ControlMappingRecord] & [_, ...]
 }
 
 #ControlCoverageReportRecord: {
-	framework: string & !=""
-	total:     uint32
-	satisfied: uint32 & <=total
+	framework:           string & !=""
+	total:               uint32
+	satisfied:           uint32 & <=total
 	missing_control_ids: [...string & !=""]
 }
 

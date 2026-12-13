@@ -69,7 +69,7 @@ profile at all).
   absence preserved as absence.
 - All 36 emitted records **vet clean** against the CUE schema:
   ```bash
-  cue vet -d '#SelectionCandidateRecord' \
+  .tools/cue/v0.18.0/cue vet -d '#SelectionCandidateRecord' \
     packages/manifest/request/data-models/selection_candidate.cue <record>.json
   ```
 - Canonicalisation is **not the identity** on set-valued fields: a candidate

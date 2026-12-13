@@ -6,7 +6,13 @@
 // recorded, every recorded answer read the way the pact means it.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1331,9 +1337,14 @@ describe("logical-copy — nothing is left behind", () => {
 const CUE_SCHEMA = fileURLToPath(
 	new URL("../data-models/postgres_engine.cue", import.meta.url),
 );
+const CUE_CACHED = fileURLToPath(
+	new URL("../../../../.tools/cue/v0.18.0/cue", import.meta.url),
+);
+
 function findCue(): string | undefined {
+	if (existsSync(CUE_CACHED)) return CUE_CACHED;
 	const probe = spawnSync("cue", ["version"], { encoding: "utf8" });
-	return probe.status === 0 && probe.stdout.includes("0.14.0")
+	return probe.status === 0 && probe.stdout.includes("0.18.0")
 		? "cue"
 		: undefined;
 }

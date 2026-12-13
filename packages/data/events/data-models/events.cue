@@ -5,15 +5,15 @@ package hobo
 #SubscriptionRecord: {
 	subscriptionId:  string & !=""
 	materialization: string & !=""
-	readSet: [...string] & !=[]
-	lastSeq:   int & >=0
-	principal: string
+	readSet:         [...string] & !=[]
+	lastSeq:         int & >=0
+	principal:       string
 }
 
 #SubscriptionOpenedData: {
 	subscriptionId:  string & !=""
 	materialization: string & !=""
-	readSet: [...string] & !=[]
+	readSet:         [...string] & !=[]
 }
 
 #SubscriptionRecomputedData: {
@@ -37,7 +37,7 @@ package hobo
 	sagaId: string & !=""
 	name:   string & !=""
 	status: "completed" | "compensated" | "running"
-	steps: [...string]
+	steps:  [...string]
 }
 
 #SagaStartedData: {

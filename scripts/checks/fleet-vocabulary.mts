@@ -26,6 +26,7 @@ interface AllowEntry {
 	readonly rule: number;
 	readonly path: string;
 	readonly reason: string;
+	readonly names?: readonly string[];
 }
 
 const NEVER_SCANNED = [
@@ -384,8 +385,14 @@ export function scanVocabulary(
 	files.sort();
 
 	const findings: VocabularyFinding[] = [];
-	const allowed = (rule: number, path: string): boolean =>
-		allow.some((entry) => entry.rule === rule && matchesGlob(path, entry.path));
+	const allowed = (rule: number, path: string, name?: string): boolean =>
+		allow.some(
+			(entry) =>
+				entry.rule === rule &&
+				matchesGlob(path, entry.path) &&
+				(entry.names === undefined ||
+					(name !== undefined && entry.names.includes(name))),
+		);
 	const inScope = (rule: Rule, path: string): boolean =>
 		rule.pathspecs.some((glob) => matchesGlob(path, glob)) &&
 		!(rule.except ?? []).some((glob) => matchesGlob(path, glob)) &&
@@ -508,7 +515,7 @@ export function scanVocabulary(
 
 		if (scopes.has(9) && code && /\b(?:Fleet|fleet|FLEET_)/u.test(text))
 			for (const { name, node } of exportedNames(source()))
-				if (RULE_9.test(name))
+				if (RULE_9.test(name) && !allowed(9, path, name))
 					addNode(9, node, name, `exports ${name} outside the fleet packages`);
 	}
 

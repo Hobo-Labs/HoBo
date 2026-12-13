@@ -24,6 +24,7 @@ const generator = files.some(
 			file,
 		) ||
 		/^tools\/schema-tools\/(src\/(?!_generated\/)|package\.json)/.test(file) ||
+		/^tools\/cue-ts\/[^/]+\.(go|mod|sum)$/.test(file) ||
 		/^packages\/runtime\/wit\/(src\/(?!generated\/)|scripts\/|wit-lock\.json)/.test(
 			file,
 		),

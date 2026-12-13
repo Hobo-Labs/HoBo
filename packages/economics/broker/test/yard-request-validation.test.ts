@@ -23,7 +23,7 @@ describe("Yard deployment request validation", () => {
 		const { requestedYardId: _id, ...yard } = base.yard;
 		expect(() =>
 			parseBindleDeploymentRequest(cloneAsJson({ ...base, yard })),
-		).toThrow(/exact.*requestedYardId/i);
+		).toThrow(/requested_yard_id/);
 
 		let authorizations = 0;
 		const result = await resolveBindleDeployment(
@@ -48,7 +48,7 @@ describe("Yard deployment request validation", () => {
 				parseBindleDeploymentRequest(
 					cloneAsJson({ ...missing, spendEstimateUsd: amount }),
 				),
-			).toThrow(/spendEstimateUsd/);
+			).toThrow(/spend_estimate_usd/);
 		}
 		expect(
 			parseBindleDeploymentRequest(
@@ -68,12 +68,12 @@ describe("Yard deployment request validation", () => {
 				parseBindleDeploymentRequest(
 					cloneAsJson({ ...base, yard: { ...base.yard, selectionMode: mode } }),
 				),
-			).toThrow(/selectionMode/);
+			).toThrow(/selection_mode/);
 			expect(() =>
 				parseBindleDeploymentRequest(
 					cloneAsJson({ ...base, camp: { selectionMode: mode, layout: {} } }),
 				),
-			).toThrow(/selectionMode/);
+			).toThrow(/selection_mode/);
 		}
 	});
 
@@ -175,14 +175,14 @@ describe("Yard deployment request validation", () => {
 				parseBindleDeploymentRequest(
 					cloneAsJson({ ...base, bindleRequirements: requirements }),
 				),
-			).toThrow(/bindleRequirements/);
+			).toThrow(/bindle_requirements/);
 		}
 		for (const requestedLayout of [null, [], "yard"]) {
 			expect(() =>
 				parseBindleDeploymentRequest(
 					cloneAsJson({ ...base, yard: { ...base.yard, requestedLayout } }),
 				),
-			).toThrow(/requestedLayout/);
+			).toThrow(/requested_shape/);
 		}
 		for (const yardId of ["", " ", 1, null]) {
 			expect(() =>
@@ -192,7 +192,7 @@ describe("Yard deployment request validation", () => {
 						yard: { ...base.yard, requestedYardId: yardId },
 					}),
 				),
-			).toThrow(/requestedYardId/);
+			).toThrow(/requested_yard_id/);
 		}
 	});
 
@@ -213,7 +213,7 @@ describe("Yard deployment request validation", () => {
 								yard: { ...base.yard, selectionMode: mode },
 							}),
 						),
-					).toThrow(/selectionMode/);
+					).toThrow(/selection_mode/);
 				},
 			),
 			{ seed: 614_579, numRuns: 100 },

@@ -14,22 +14,22 @@ import (
 	clientId:            string & !=""
 	clientSecretSecret?: #SecretName
 	principalClaim?:     string & =~"^[A-Za-z0-9_]{1,64}$"
-	scopes?: [...string & =~"^[A-Za-z0-9_:.-]{1,64}$"]
-	webBase?: #Https
-	apiBase?: #Https
+	scopes?:             [...string & =~"^[A-Za-z0-9_:.-]{1,64}$"]
+	webBase?:            #Https
+	apiBase?:            #Https
 }
 
 #DirectoryEntryConfig: {
 	principal: #Principal
-	tags: [...string & =~"^[a-z0-9_.:-]{1,64}$"]
-	aliases?: [...#Principal]
+	tags:      [...string & =~"^[a-z0-9_.:-]{1,64}$"]
+	aliases?:  [...#Principal]
 }
 
 #ClaimRuleConfig: {
 	issuer?: string
 	claim:   string & =~"^[A-Za-z0-9_]{1,64}$"
 	equals:  string & !=""
-	tags: [...string & =~"^[a-z0-9_.:-]{1,64}$"] & list.MinItems(1)
+	tags:    [...string & =~"^[a-z0-9_.:-]{1,64}$"] & list.MinItems(1)
 }
 
 #PinnedIssuerConfig: {
@@ -38,8 +38,8 @@ import (
 }
 
 #AccountConfig: {
-	principal: #Principal
-	scopes: [...string & =~"^[a-z0-9_.:-]{1,64}$"]
+	principal:        #Principal
+	scopes:           [...string & =~"^[a-z0-9_.:-]{1,64}$"]
 	credentialSecret: #SecretName
 }
 
@@ -60,23 +60,23 @@ import (
 }
 
 #FleetAuthorityConfig: {
-	issuer:  #Https
-	profile: "standalone" | "high-availability"
-	natsUrls: [...string & =~"^(tls|wss|nats)://[^\\s]+$"] & list.MinItems(1)
-	relayUrls: [...#Https]
-	minAgentVersion:        string & =~"^[0-9]+\\.[0-9]+\\.[0-9]+$"
-	tenant:                 string & =~"^[a-z0-9][a-z0-9-]{0,62}$"
-	dataDir?:               string
-	secretPrefix?:          #SecretName
-	natsCredentialsSecret?: #SecretName
-	listen?:                string & =~"^[^\\s]+:[0-9]{1,5}$"
-	sessionKeySecret?:      #SecretName
-	signIn?: [...#SignInProviderConfig]
-	directory?: [...#DirectoryEntryConfig]
-	claimRules?: [...#ClaimRuleConfig]
-	oidcIssuers?: [...#PinnedIssuerConfig]
-	accounts?: [...#AccountConfig]
-	overlay?: [...#OverlayProviderConfig]
+	issuer:                         #Https
+	profile:                        "standalone" | "high-availability"
+	natsUrls:                       [...string & =~"^(tls|wss|nats)://[^\\s]+$"] & list.MinItems(1)
+	relayUrls:                      [...#Https]
+	minAgentVersion:                string & =~"^[0-9]+\\.[0-9]+\\.[0-9]+$"
+	tenant:                         string & =~"^[a-z0-9][a-z0-9-]{0,62}$"
+	dataDir?:                       string
+	secretPrefix?:                  #SecretName
+	natsCredentialsSecret?:         #SecretName
+	listen?:                        string & =~"^[^\\s]+:[0-9]{1,5}$"
+	sessionKeySecret?:              #SecretName
+	signIn?:                        [...#SignInProviderConfig]
+	directory?:                     [...#DirectoryEntryConfig]
+	claimRules?:                    [...#ClaimRuleConfig]
+	oidcIssuers?:                   [...#PinnedIssuerConfig]
+	accounts?:                      [...#AccountConfig]
+	overlay?:                       [...#OverlayProviderConfig]
 	natsSentinelCredentialsSecret?: #SecretName
 	witnessNatsCredentialsSecret?:  #SecretName
 	calloutXkeySecret?:             #SecretName

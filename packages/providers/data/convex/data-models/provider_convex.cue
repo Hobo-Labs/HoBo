@@ -5,7 +5,7 @@ package provider_convex
 	port:             "compute" | "database" | "objectStore"
 	resource_class:   =~"^convex:[a-z-]+$"
 	provider_service: string & !=""
-	features: [...string & !=""]
+	features:         [...string & !=""]
 }
 
 #ConvexCostFactRecord: {
@@ -17,20 +17,20 @@ package provider_convex
 }
 
 #ConvexAuthRecord: {
-	schema:         "hobo.provider-auth/v1"
-	provider_id:    "@hobo/data-convex"
-	mode:           "deploy-key-brokered"
-	token_audience: "convex.management"
-	exchange:       "hobo:brokered-deploy-token"
+	schema:          "hobo.provider-auth/v1"
+	provider_id:     "@hobo/data-convex"
+	mode:            "deploy-key-brokered"
+	token_audience:  "convex.management"
+	exchange:        "hobo:brokered-deploy-token"
 	required_claims: [...string & !=""]
-	static_secrets: false
+	static_secrets:  false
 }
 
 #ConvexDriverResourceRecord: {
 	name:     string & !=""
 	type:     string & !=""
 	provider: "@hobo/data-convex"
-	outputs: [...string & !=""]
+	outputs:  [...string & !=""]
 }
 
 #ConvexDriverProgramRecord: {
@@ -39,7 +39,7 @@ package provider_convex
 	driver:        "convex-deploy"
 	deployment_id: string & !=""
 	deployment:    string & !=""
-	resources: [...#ConvexDriverResourceRecord]
+	resources:     [...#ConvexDriverResourceRecord]
 }
 
 #ConvexLimitsRecord: {

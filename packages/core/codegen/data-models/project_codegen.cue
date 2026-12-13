@@ -18,7 +18,7 @@ package project_codegen
 }
 
 #CodegenReport: {
-	mode: "write" | "check"
+	mode:    "write" | "check"
 	written: [...#RelativePath]
 	checked: [...#RelativePath]
 }
@@ -47,22 +47,22 @@ package project_codegen
 #CodegenFieldSchema: {
 	kind: "string" | "number" | "integer" | "boolean" | "null" | "enum" | "object" | "array" | "tuple" | "record" | "union" | "oneof" | "intersection" | "ref" | "any" | "unknown" | "never"
 	fields?: [string]: #CodegenFieldSchema
-	items?: #CodegenFieldSchema
-	variants?: [...#CodegenFieldSchema]
+	items?:      #CodegenFieldSchema
+	variants?:   [...#CodegenFieldSchema]
 	valuesJson?: [...string]
-	optional?:  bool
-	nullable?:  bool
-	reference?: string
-	tuple?: [...#CodegenFieldSchema]
-	format?: string
-	closed?: bool
+	optional?:   bool
+	nullable?:   bool
+	reference?:  string
+	tuple?:      [...#CodegenFieldSchema]
+	format?:     string
+	closed?:     bool
 	if kind == "ref" {reference: string & !=""}
 	if kind == "array" || kind == "record" {items: #CodegenFieldSchema}
 	if kind == "union" || kind == "oneof" || kind == "intersection" {variants: [#CodegenFieldSchema, ...#CodegenFieldSchema]}
 	if kind == "enum" {valuesJson: [string, ...string]}
 }
 
-#GeneratedJson: null | bool | number | string | [...#GeneratedJson] | {[string]: #GeneratedJson}
-#GeneratedResourcePut: {key: string & !="", value: #GeneratedJson}
-#GeneratedResourceRemoved: {key: string & !=""}
+#GeneratedJson:             null | bool | number | string | [...#GeneratedJson] | {[string]: #GeneratedJson}
+#GeneratedResourcePut:      {key: string & !="", value: #GeneratedJson}
+#GeneratedResourceRemoved:  {key: string & !=""}
 #GeneratedResourceSnapshot: {values: {[string]: #GeneratedJson}}

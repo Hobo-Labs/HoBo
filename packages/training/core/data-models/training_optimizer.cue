@@ -18,5 +18,5 @@ package training_optimizer
 	input_digest: string & =~"^sha256:[a-f0-9]{64}$"
 	score:        number & >=0 & <=1
 	decision:     "kept" | "rejected"
-	attributes: {[string]: string}
+	attributes:   {[string]: string}
 }

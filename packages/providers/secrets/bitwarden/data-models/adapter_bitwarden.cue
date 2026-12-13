@@ -5,17 +5,17 @@ package adapter_bitwarden
 
 #Uuid: string & =~"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
 
-#BitwardenBinding: close({
+#BitwardenBinding: {
 	organizationId: #Uuid
 	projectId:      #Uuid
 	apiUrl?:        string & =~"^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?$"
-})
+}
 
-#BitwardenSecretRef: close({
+#BitwardenSecretRef: {
 	organizationId: #Uuid
 	projectId:      #Uuid
 	secretId:       #Uuid
-})
+}
 
 // The flat fixture corpus holds bindings.
 #AdapterBitwarden: #BitwardenBinding
