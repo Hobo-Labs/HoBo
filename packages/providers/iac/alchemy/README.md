@@ -101,7 +101,11 @@ with `--extendedDiagnostics`) before the AWS mappers moved out, above the 2 GB
 cap of the 2-vCPU CI test shards, and five test files each ran one. Run
 `pnpm --filter @hobo/iac-alchemy build` before invoking these files directly with
 `vitest run`.
-The build and `typecheck` scripts compile two tsc projects:
+Build, typecheck and the pretest type checks use the workspace-pinned
+`tsrs`. The no-emit checks keep the separate domain, yard, capability, secret
+and model projects and their negative type assertions. Recheck their file
+lists and diagnostics when updating the compiler. The two production projects
+retain the original partition and the historical tsc heap measurements below.
 `tsconfig.build.json` (the non-domain modules, about 1.3 GB of heap) and
 `tsconfig.domain-build.json` (`src/domain` and `src/host`, about 0.6 GB).
 Together they emit the same `dist/` files as `tsconfig.json`. The AWS mappers
