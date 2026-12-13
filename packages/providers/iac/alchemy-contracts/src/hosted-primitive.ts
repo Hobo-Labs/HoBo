@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { types } from "node:util";
+import type { Message } from "@bufbuild/protobuf";
 import {
 	isJsonBoolean,
 	isJsonNumber,
@@ -7,6 +9,7 @@ import {
 } from "@hobo/core/json";
 import { Resource, type ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
+import type { HostedPrimitiveProps as HostedState } from "./_generated/hosted_primitive_pb.js";
 import {
 	type AlchemyPrimitiveInput,
 	type PrimitiveDeclaration,
@@ -29,15 +32,12 @@ export interface HostedPrimitiveClaim {
 	readonly resourceType: string;
 	readonly revision: string;
 }
-export interface HostedPrimitiveProps {
-	readonly bindleName: string;
-	readonly kind: HostedPrimitiveKind;
-	readonly name: string;
-	readonly stableId: string;
-	readonly revision: string;
-	readonly declarationDigest: string;
-	readonly operations: readonly string[];
-}
+export type HostedPrimitiveProps = Readonly<
+	Omit<HostedState, keyof Message | "kind" | "operations"> & {
+		kind: HostedPrimitiveKind;
+		operations: Readonly<HostedState["operations"]>;
+	}
+>;
 
 function unsupported(): never {
 	throw new AlchemyIacError(
@@ -94,14 +94,34 @@ function validateComponent(declaration: PrimitiveDeclaration) {
 		("witWorld" in config && !validName(config.witWorld)) ||
 		("endpoints" in config &&
 			(!isJsonObject(config.endpoints) ||
-				Object.keys(config.endpoints).length > 32))
+				Object.keys(config.endpoints).length > 32 ||
+				Object.values(config.endpoints).some(
+					(endpoint) =>
+						!isJsonObject(endpoint) ||
+						Object.keys(endpoint).some((key) => key !== "port") ||
+						("port" in endpoint &&
+							(!isJsonNumber(endpoint.port) ||
+								!Number.isInteger(endpoint.port) ||
+								endpoint.port < 1 ||
+								endpoint.port > 65535)),
+				)))
 	)
 		unsupported();
 }
 
 export function hostedPrimitiveDigest(claim: HostedPrimitiveClaim): string {
 	return `sha256:${createHash("sha256")
-		.update(JSON.stringify(snapshotData(claim)))
+		.update(
+			JSON.stringify(snapshotData(claim), (_key, value) =>
+				isJsonObject(value)
+					? Object.fromEntries(
+							Object.keys(value)
+								.sort()
+								.map((key) => [key, value[key]]),
+						)
+					: value,
+			),
+		)
 		.digest("hex")}`;
 }
 
@@ -117,6 +137,15 @@ export function hostedAlchemyPrimitive<
 		readonly verify: (claim: HostedPrimitiveClaim) => boolean;
 	},
 ) {
+	if (
+		!host ||
+		types.isProxy(host) ||
+		["revision", "operations", "verify"].some((key) => {
+			const field = Object.getOwnPropertyDescriptor(host, key);
+			return !field?.enumerable || !Object.hasOwn(field, "value");
+		})
+	)
+		unsupported();
 	const { revision, verify } = host;
 	const supported: readonly string[] = snapshotData(host.operations);
 	const allowed: readonly string[] = operations[kind];

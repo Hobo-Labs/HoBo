@@ -1147,8 +1147,13 @@ these decisions under their stated assumptions and do not prove Rivet itself.
 
 An application whose dependencies are external connections can bind them to a
 native Rivet pool. The connection mapper verifies reachability; the pool binding
-creates an Alchemy dependency on that verification and carries the captured
-endpoints into the node environment. For example:
+creates an Alchemy dependency on that verification. The node environment carries
+reachability and a digest covering the Bindle, application, connection, named
+endpoints and marketplace owner. A missing, inherited or stale value denies
+access. The application uses its captured endpoints only after verification.
+The external environment Protobuf and CUE contract is checked against the
+TypeScript producer and consumer in `test/rivet-external-pool-mapper.test.ts`.
+Deploy the pool binding and application together when the contract changes.
 
 Import `verifyRivetExternalEnvironment` in the application from
 `@hobo-labs/iac-alchemy-rivet/external-environment` (workspace:

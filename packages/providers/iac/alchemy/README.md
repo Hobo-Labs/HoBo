@@ -210,7 +210,10 @@ The host must synchronously verify the entire frozen claim against the pinned
 implementation. Use `hostedPrimitiveDigest(claim)` to look up the exact verified
 claim by the provider's `declarationDigest`. Recheck ownership and revision in
 the lifecycle before applying changes. Source configuration stays out of the
-resource props. The provider returns a non-secret endpoint. Inventory the
+resource props. Object key order is immaterial to the digest. Array order
+is significant. The TypeScript lifecycle test in `test/hosted-primitive.test.ts`
+checks the provider contract against the hosted primitive Protobuf and CUE
+fixture. The provider returns a non-secret endpoint. Inventory the
 resource under the actual hosting provider and supply pricing or an explicit
 unpriced policy separately. Installing a mapping supplies no price.
 
