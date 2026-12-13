@@ -14,6 +14,7 @@ export const SELF_UPDATE_PATHS: readonly string[] = Object.freeze([
 	"packages/providers/secrets/locators",
 	"packages/manifest/bindings",
 	"packages/providers/iac/alchemy",
+	"packages/providers/iac/alchemy-contracts",
 	"packages/core/contracts",
 	"packages/core/kernel",
 	"packages/data/core",

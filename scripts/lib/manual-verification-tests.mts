@@ -80,8 +80,13 @@ const harnessRoot = new Set([
 	"test/relevant-check-policy.test.ts",
 ]);
 
+export const manualVerificationWorkspaces: readonly string[] = [
+	"tools/ci-guard",
+	"tools/agent-skills",
+];
+
 export function isManualVerificationWorkspace(dir: string): boolean {
-	return dir === "tools/ci-guard";
+	return manualVerificationWorkspaces.includes(dir);
 }
 
 const RIVET_MESSAGING_FIXTURE =

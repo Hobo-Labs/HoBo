@@ -21,6 +21,7 @@ import {
 	isManualVerificationWorkspace,
 	isProviderTestInput,
 	isWorkspaceModelInput,
+	manualVerificationWorkspaces,
 } from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import {
@@ -1476,7 +1477,7 @@ export function planCommands(
 			[
 				...test,
 				...affected,
-				"--filter=!./tools/ci-guard",
+				...manualVerificationWorkspaces.map((dir) => `--filter=!./${dir}`),
 				parallel,
 				...turboArgs,
 			],
