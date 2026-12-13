@@ -52,5 +52,5 @@
 ## Notes
 - Auth: every MCP tool is capability-scoped to { port: hobo:mcp, resource: tool:<name>, verb: call }; deny-by-default.
 - Tool outputs are inert data (ADR-0023): a result never widens the agent's authority or schedules a follow-up call.
-- Onboarding: `npx hobo new <name>` scaffolds an offline project; `npx hobo up` deploys anonymously and returns a live URL (NFR-015).
+- From the installed HoBo repository root, run `pnpm hobo --help` to check the `@hobo/cli` workspace CLI. Do not run `npx hobo`. The npm package belongs to another project.
 - Machine-readable surface: docs.json.

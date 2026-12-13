@@ -53,6 +53,17 @@ describe("agent-docs generation covers the canonical verb surface", () => {
 		}
 	});
 
+	it("points agents to the workspace CLI and warns about the npm name collision", () => {
+		const { artifacts } = generateAgentDocs();
+		const concise = artifacts.find(
+			(artifact) => artifact.path === AGENT_DOCS_ARTIFACTS.concise,
+		);
+		expect(concise?.content).toContain("`pnpm hobo --help`");
+		expect(concise?.content).toContain("`@hobo/cli`");
+		expect(concise?.content).toContain("Do not run `npx hobo`");
+		expect(concise?.content).not.toMatch(/npx hobo (?:new|up)\b/u);
+	});
+
 	it("emits exactly the three well-known artifacts", () => {
 		const { artifacts } = generateAgentDocs();
 		expect(artifacts.map((a) => a.path)).toEqual([
