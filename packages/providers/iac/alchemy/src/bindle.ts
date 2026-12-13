@@ -15,6 +15,7 @@ import {
 	type PrimitiveDeclaration,
 	snapshotData,
 	supportCallable,
+	supportNames,
 	validName,
 } from "./bindle-contract.js";
 import { AlchemyIacError } from "./errors.js";
@@ -285,6 +286,21 @@ export function mapBindleToAlchemy<
 		if (candidate.validate !== undefined) mapper.validate = candidate.validate;
 		if (candidate.validateGraph !== undefined)
 			mapper.validateGraph = candidate.validateGraph;
+		const precedenceField = Object.getOwnPropertyDescriptor(
+			candidate,
+			"buildAfter",
+		);
+		if (
+			(precedenceField === undefined && "buildAfter" in candidate) ||
+			(precedenceField !== undefined &&
+				(!hasOwnDescriptor(precedenceField, "value") ||
+					!supportCallable(precedenceField.value)))
+		)
+			throw new AlchemyIacError(
+				"BINDLE_VALIDATION_UNAVAILABLE",
+				`build precedence for ${name} is unavailable`,
+			);
+		if (precedenceField) mapper.buildAfter = precedenceField.value;
 		Object.freeze(mapper);
 		if (
 			(mapper.resourceTypes.length === 0 &&
@@ -373,13 +389,59 @@ export function mapBindleToAlchemy<
 				`resource ${row.declaration.name} has an unrepresented dependency`,
 			);
 	}
+	const graphNodes: Record<
+		string,
+		AlchemyPrimitiveGraph<Requirements>["nodes"][string]
+	> = Object.create(null);
+	for (const [name, row] of rows)
+		graphNodes[name] = Object.freeze({
+			declaration: row.declaration,
+			dependencies: Object.freeze([...row.dependencies]),
+		});
+	const graph = Object.freeze({
+		bindleName,
+		requirements,
+		nodes: Object.freeze(graphNodes),
+	});
+	const precedence = new Map<string, readonly string[]>();
+	let extraEdges = 0;
+	for (const [name, row] of rows) {
+		let result: unknown;
+		try {
+			result =
+				row.mapper.buildAfter === undefined
+					? []
+					: row.mapper.buildAfter(graph, row.declaration);
+		} catch {
+			throw new AlchemyIacError(
+				"BINDLE_VALIDATION_UNAVAILABLE",
+				`build precedence for ${name} failed`,
+			);
+		}
+		const after = supportNames(result, true);
+		if (
+			after === undefined ||
+			after.some((prior) => prior === name || !rows.has(prior)) ||
+			extraEdges + after.length > 1024
+		) {
+			observeUnexpectedSynchronousResult(result);
+			throw new AlchemyIacError(
+				"BINDLE_GRAPH_UNSUPPORTED",
+				`invalid build precedence for ${name}`,
+			);
+		}
+		extraEdges += after.length;
+		precedence.set(name, after);
+	}
 	const pending = new Set(rows.keys());
 	const order: OrderedPrimitive<Entrypoint, Requirements, Services>[] = [];
 	while (pending.size > 0) {
 		const ready = [...pending]
 			.sort()
-			.filter((name) =>
-				rows.get(name)?.dependencies.every((dep) => !pending.has(dep)),
+			.filter(
+				(name) =>
+					rows.get(name)?.dependencies.every((dep) => !pending.has(dep)) &&
+					precedence.get(name)?.every((dep) => !pending.has(dep)),
 			);
 		if (ready.length === 0)
 			throw new AlchemyIacError(
@@ -397,20 +459,6 @@ export function mapBindleToAlchemy<
 			pending.delete(name);
 		}
 	}
-	const graphNodes: Record<
-		string,
-		AlchemyPrimitiveGraph<Requirements>["nodes"][string]
-	> = Object.create(null);
-	for (const [name, row] of rows)
-		graphNodes[name] = Object.freeze({
-			declaration: row.declaration,
-			dependencies: Object.freeze([...row.dependencies]),
-		});
-	const graph = Object.freeze({
-		bindleName,
-		requirements,
-		nodes: Object.freeze(graphNodes),
-	});
 	for (const row of order) {
 		const graphValidation: unknown = row.mapper.validateGraph?.(graph);
 		if (graphValidation !== undefined) {
@@ -578,6 +626,17 @@ export function mapBindleToAlchemy<
 			const dependencies: Record<string, ResourceLike> = Object.create(null);
 			const bindingDependencies: Record<string, AlchemyBindingValue> =
 				Object.create(null);
+			const priorDeclarations: Record<string, PrimitiveDeclaration> =
+				Object.create(null);
+			for (const name of Object.keys(primary)) {
+				const previous = rows.get(name);
+				if (previous === undefined)
+					throw new AlchemyIacError(
+						"BINDLE_INVALID",
+						"prior declaration vanished",
+					);
+				priorDeclarations[name] = previous.declaration;
+			}
 			const dependencyDeclarations: Record<string, PrimitiveDeclaration> =
 				Object.create(null);
 			const dependencyResources: Record<string, readonly ResourceLike[]> =
@@ -622,6 +681,8 @@ export function mapBindleToAlchemy<
 					priorPrimitives: Object.freeze(
 						Object.assign(Object.create(null), primary),
 					),
+					priorDeclarations: Object.freeze(priorDeclarations),
+					graph,
 					dependencyDeclarations: Object.freeze(dependencyDeclarations),
 				})
 				.pipe(Effect.provideService(StackContext, guardedStack));
@@ -637,7 +698,22 @@ export function mapBindleToAlchemy<
 				) ||
 				Object.keys(stack.actions).some(
 					(name) => !stackActions.has(name) && !ownedActions.has(name),
-				)
+				) ||
+				[...previousBindings].some(([name, previous]) => {
+					const current = stack.bindings[name];
+					return (
+						!Array.isArray(current) ||
+						current.length < previous.length ||
+						previous.some((binding, index) => current[index] !== binding)
+					);
+				}) ||
+				Object.entries(stack.bindings).some(([name, current]) => {
+					const previous = previousBindings.get(name);
+					return (
+						!ownedResources.has(name) &&
+						(previous === undefined || current.length !== previous.length)
+					);
+				})
 			)
 				throw new AlchemyIacError(
 					"MAPPING_INCOMPLETE",

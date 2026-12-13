@@ -5,12 +5,55 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-it.each(["web", "ui"] as const)(
-	"runs the budget-admitted Rivet %s app with a topic, queue, job and schedule",
+it.each([
+	{
+		kind: "web",
+		external: false,
+		unavailable: false,
+		unknown: false,
+		allow: false,
+	},
+	{
+		kind: "ui",
+		external: false,
+		unavailable: false,
+		unknown: false,
+		allow: false,
+	},
+	{
+		kind: "web",
+		external: true,
+		unavailable: false,
+		unknown: false,
+		allow: false,
+	},
+	{
+		kind: "web",
+		external: true,
+		unavailable: true,
+		unknown: false,
+		allow: false,
+	},
+	{
+		kind: "web",
+		external: true,
+		unavailable: false,
+		unknown: true,
+		allow: false,
+	},
+	{
+		kind: "web",
+		external: true,
+		unavailable: false,
+		unknown: true,
+		allow: true,
+	},
+] as const)(
+	"runs the Rivet $kind app with external=$external unavailable=$unavailable unknown=$unknown allow=$allow",
 	{
 		timeout: 100_000,
 	},
-	async (kind) => {
+	async ({ kind, external, unavailable, unknown, allow }) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
 		const loader = fileURLToPath(
 			new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
@@ -40,6 +83,10 @@ it.each(["web", "ui"] as const)(
 							TMPDIR: process.env.TMPDIR,
 							NODE_ENV: "test",
 							HOBO_TEST_APP_KIND: kind,
+							HOBO_TEST_EXTERNAL: external ? "1" : "0",
+							HOBO_TEST_EXTERNAL_FAILURE: unavailable ? "1" : "0",
+							HOBO_TEST_UNKNOWN_PRICING: unknown ? "1" : "0",
+							HOBO_TEST_ALLOW_UNPRICED: allow ? "1" : "0",
 						},
 						detached: process.platform !== "win32",
 					},
@@ -76,7 +123,11 @@ it.each(["web", "ui"] as const)(
 			expect(result.timedOut, result.output).toBe(false);
 			expect(result.status, result.output).toBe(0);
 			expect(result.output).toContain(
-				"rivet-bindle-schedule-messaging-live-ok",
+				unknown && !allow
+					? "rivet-bindle-unknown-pricing-denied-ok"
+					: unavailable
+						? "rivet-bindle-external-unavailable-ok"
+						: "rivet-bindle-schedule-messaging-live-ok",
 			);
 		} finally {
 			await rm(directory, { recursive: true, force: true });
