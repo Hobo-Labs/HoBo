@@ -25,6 +25,7 @@ assert.ok(releaseLane.events.includes("merge_group"));
 assert.equal(releaseLane.shards, 1);
 
 assert.deepEqual(loadLanes("scripts/ci/lanes").find(({ id }) => id === "state-machine-verification")?.events, ["workflow_dispatch"]);
+assert.deepEqual(loadLanes("scripts/ci/lanes").find(({ id }) => id === "scripts-tests")?.events, ["workflow_dispatch"]);
 
 const paths = ["workspace-input", "script-input", "release-integration-input"];
 const subsets = Array.from({ length: 2 ** paths.length }, (_, bits) =>
@@ -36,7 +37,7 @@ const tree = "3".repeat(40);
 
 const planned = ["pr-gate-validation", "actions-lock", "scripts-tests:0/1", "workspace-tests:0/2", "workspace-tests:1/2", "release-integration:0/1"];
 const runtime = { RUNNER_ENVIRONMENT: "github-hosted", ImageOS: "ubuntu24", ImageVersion: "version" };
-const recordGit = (args: readonly string[]) => args[0] === "rev-parse" ? base : undefined;
+const recordGit = (args: readonly string[]) => args[0] === "rev-parse" && args[1] === `${proven}^{tree}` ? tree : undefined;
 const workspace = ["workspace-tests:0/2", "workspace-tests:1/2"];
 for (const first of ["passed", "failed", "skipped", "cancelled", "missing", "duplicate"]) {
 	for (const second of ["passed", "failed", "skipped", "cancelled", "missing", "duplicate"]) {
@@ -60,15 +61,14 @@ for (let completed = 0; completed < 2 ** planned.length; completed++) {
 					for (const workspaceCovered of [false, true]) {
 						const git = (args: readonly string[]) => {
 							if (args[0] === "rev-parse") {
-								if (args[1] === `${base}^{tree}`) return sameBase ? base : "4".repeat(40);
 								if (args[1] === "HEAD^{tree}" && !sameTree) return "4".repeat(40);
 								return tree;
 							}
 							if (args[0] === "merge-base" && args[1] !== "--is-ancestor") return base;
-							if (args[0] === "diff" && args[1] === "--quiet" && !policyMatches) return undefined;
+							if (args[0] === "diff" && args[1] === "--raw" && !policyMatches) return undefined;
 							return "";
 						};
-						const covered = verifiedCheckpointLanes({ name, proven, tree, base, planned, env: { ...runtime, ImageVersion: sameImage ? "version" : "different" }, git, workspaceCovered: () => workspaceCovered });
+						const covered = verifiedCheckpointLanes({ name, proven, tree, base: sameBase ? base : "4".repeat(40), planned, env: { ...runtime, ImageVersion: sameImage ? "version" : "different" }, git, workspaceCovered: () => workspaceCovered });
 						const eligible = sameTree && sameImage && sameBase && policyMatches;
 						assert.deepEqual(covered, eligible ? planned.filter((id) => {
 							if (id.startsWith("workspace-tests:")) return workspaceCovered && passed.includes("workspace-tests:0/2") && passed.includes("workspace-tests:1/2");

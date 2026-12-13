@@ -155,6 +155,10 @@ over conflicting repository workflow guidance.
   `os: linux` with a `github: ubuntu-latest` fallback and never names a
   provider. Never delete the routing engine or disable a provider. Fix CI
   failures in the repository, not by handing the owner dashboard work.
+- Before publishing or updating a CI change, validate the candidate locally
+  against its actual base. Follow the clean replay and manual proof procedure
+  in the ci-change skill. Repeat it for a changed candidate or base and add a
+  regression for each missed hosted failure. Keep formal verification manual.
 - When writing or modifying EffectTS or Alchemy v2 code, use the `@effect/tsgo`
   language service (`tsconfig.base.json` enables `@effect/language-service`; run
   impact-scoped `pnpm run typecheck:effect -- --staged` or `--packages=<pkg>`),

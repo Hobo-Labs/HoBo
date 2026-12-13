@@ -160,8 +160,8 @@ describe("self-update (ADR-0181, 3.8; M10)", () => {
 		const dir = `${WORKTREES}/${HEAD}`;
 		const runs = b.calls.filter((call) => call.kind === "run");
 		expect(runs.map((call) => call.args)).toEqual([
-			["pnpm", "install", "--frozen-lockfile"],
 			["git", "submodule", "update", "--init", "--recursive"],
+			["pnpm", "install", "--frozen-lockfile"],
 			[
 				"pnpm",
 				"exec",
@@ -229,6 +229,7 @@ describe("self-update (ADR-0181, 3.8; M10)", () => {
 				"packages/providers/ci/gh-actions",
 				"packages/ci/core",
 				"pnpm-lock.yaml",
+				"external/ts-autocode",
 			]),
 		);
 		expect(b.kinds()).not.toContain("run");

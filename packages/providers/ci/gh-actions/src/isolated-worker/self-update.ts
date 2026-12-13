@@ -2,6 +2,7 @@ import { join } from "node:path";
 
 export const SELF_UPDATE_PATHS: readonly string[] = Object.freeze([
 	".hobo/ci.json",
+	"external/ts-autocode",
 	"packages/economics/backend-routing",
 	"packages/core/bindles",
 	"packages/core/camps",
@@ -158,21 +159,21 @@ export function createSelfUpdater(options: SelfUpdaterOptions) {
 				},
 			],
 			[
-				"install",
-				() =>
-					options.run(
-						"pnpm",
-						["install", "--frozen-lockfile"],
-						dir,
-						options.env,
-					),
-			],
-			[
 				"submodules",
 				() =>
 					options.run(
 						"git",
 						["submodule", "update", "--init", "--recursive"],
+						dir,
+						options.env,
+					),
+			],
+			[
+				"install",
+				() =>
+					options.run(
+						"pnpm",
+						["install", "--frozen-lockfile"],
 						dir,
 						options.env,
 					),
