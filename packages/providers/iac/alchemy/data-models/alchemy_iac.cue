@@ -16,8 +16,8 @@ package data_models
 	programResourceId:    string & !=""
 	sourceDigest:         string & =~"^sha256:[a-f0-9]{64}$"
 	inventoryEvidenceRef: string & !=""
-	resources: [#ResourceScope, ...#ResourceScope]
-	_limit: true & (len(resources) <= 256)
+	resources:            [#ResourceScope, ...#ResourceScope]
+	_limit:               true & (len(resources) <= 256)
 	_unique: {
 		for i, left in resources
 		for j, right in resources

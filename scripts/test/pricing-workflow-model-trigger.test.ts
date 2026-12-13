@@ -49,6 +49,44 @@ const pricingLanes = ["pricing-gate", "pricing-models", "aws-emulator"].map(
 	pricingLane,
 );
 
+it("builds the broker and its dependencies before the Alchemy integration", () => {
+	const dir = mkdtempSync(join(tmpdir(), "pricing-integration-build-"));
+	try {
+		const log = join(dir, "calls");
+		for (const command of ["node", "pnpm"]) {
+			writeFileSync(
+				join(dir, command),
+				`#!/bin/bash\nprintf '%s %s\\n' '${command}' "$*" >> "$CALL_LOG"\n`,
+				{ mode: 0o755 },
+			);
+		}
+		const result = spawnSync("bash", ["scripts/ci/lanes/pricing-gate.sh"], {
+			encoding: "utf8",
+			env: {
+				...process.env,
+				PATH: `${dir}:${process.env.PATH}`,
+				CALL_LOG: log,
+				LANE_SHARD: "0",
+				LANE_SHARDS: "2",
+				EVENT_NAME: "",
+				CI_BASE: "",
+			},
+		});
+		assert.equal(result.status, 0, result.stderr);
+		const calls = readFileSync(log, "utf8").trim().split("\n");
+		const build = calls.findIndex((call) =>
+			call.includes("turbo run build --filter @hobo/control-plane"),
+		);
+		const integration = calls.findIndex((call) =>
+			call.includes("vitest run test/iac-alchemy-integration.test.ts"),
+		);
+		assert.ok(build >= 0 && build < integration);
+		assert.match(calls[build] ?? "", /--filter @hobo\/economics-broker/u);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 it("shares the Rivet preparation and fails the pricing lane if a shard fails", () => {
 	const dir = mkdtempSync(join(tmpdir(), "pricing-rivet-workers-"));
 	try {
@@ -85,7 +123,7 @@ printf '%s\t%s\n' "\${!#}" "$TMPDIR" >> "$CALL_LOG"
 				fc.boolean(),
 				fc.boolean(),
 				(workers, prepareFails, shardFails) => {
-					const count = Math.min(workers, 3);
+					const count = Math.min(workers, 4);
 					const shards = Array.from(
 						{ length: count },
 						(_, index) => `--shard=${index + 1}/${count}`,
@@ -845,6 +883,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"@hobo/bindles",
 		"@hobo/runtime-local",
 		"@hobo/iac-alchemy-rivet",
+		"@hobo/economics-broker",
 	]);
 	assert.deepEqual(integrationProjects(["--filter=@hobo/runtime-core"]), []);
 	assert.ok(integrationIndex >= 0, "Alchemy financial integration must run");
@@ -1109,7 +1148,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	);
 	assert.equal(
 		inputs,
-		"integration=( --filter @hobo/control-plane --filter @hobo/iac-alchemy-rivet --filter @hobo/bindles --filter @hobo/runtime-local )",
+		"integration=( --filter @hobo/control-plane --filter @hobo/iac-alchemy-rivet --filter @hobo/bindles --filter @hobo/runtime-local --filter @hobo/economics-broker )",
 	);
 	const gateIntegration = gateCommands.findIndex((command) =>
 		command.includes("test/iac-alchemy-integration.test.ts"),

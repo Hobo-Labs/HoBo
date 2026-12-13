@@ -13,8 +13,8 @@ package connect_ui
 }
 
 #BrowserDirectiveRecord: {
-	kind: "none" | "navigate" | "post"
-	url?: =~"^https://"
+	kind:    "none" | "navigate" | "post"
+	url?:    =~"^https://"
 	fields?: {[string]: string}
 }
 
@@ -22,8 +22,8 @@ package connect_ui
 	step:     "configure" | "choose-secret-store" | "provider-consent" | "depositing" | "connected" | "failed"
 	terminal: bool
 	view: {
-		title: string & !=""
-		fields: [...{name: string & !="", label: string & !="", kind: "text" | "url" | "secret" | "choice", ...}]
+		title:   string & !=""
+		fields:  [...{name: string & !="", label: string & !="", kind: "text" | "url" | "secret" | "choice", ...}]
 		actions: [...{action: #ConnectActionName, label: string & !="", ...}]
 		...
 	}

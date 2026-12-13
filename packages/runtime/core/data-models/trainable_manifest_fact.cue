@@ -6,13 +6,13 @@ package data_models
 }
 
 #TrainableManifestFact: {
-	method_ref:   string & !=""
-	intent:       string & !=""
-	contract_ref: string & !=""
-	rubric: {[string]: number} & {[_]: >=0 & <=1}
-	params: {[string]: #FieldMetadata}
-	output: {[string]: #FieldMetadata}
-	invariants: [...string & !=""]
+	method_ref:        string & !=""
+	intent:            string & !=""
+	contract_ref:      string & !=""
+	rubric:            {[string]: number} & {[_]: >=0 & <=1}
+	params:            {[string]: #FieldMetadata}
+	output:            {[string]: #FieldMetadata}
+	invariants:        [...string & !=""]
 	forbidden_outputs: [...string & !=""]
-	baseline: "body" | "stub"
+	baseline:          "body" | "stub"
 }

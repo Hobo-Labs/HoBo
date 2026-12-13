@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { computeJobMemoryConfig } from "../../../../packages/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts";
+import { validationGroups, validateReceipt } from "../../../../scripts/ci/validation-pool.mts";
 import { provenTreeBase } from "../../../../scripts/ci/proven-tree.mts";
 import { laneEnv, loadLanes } from "../../../../scripts/ci/ci-lanes.mts";
 import { checkpointName, completeLaneCounts, verifiedCheckpointLanes } from "../../../../scripts/ci/lane-checkpoints.mts";
@@ -11,6 +13,29 @@ import {
 	RELEASE_CANDIDATE_TEST_FILES,
 	RELEASE_INTEGRATION_TEST_FILES,
 } from "../../../../apps/cli/test/support/release-integration-test-files.ts";
+
+const observedWorkersAtFourCpus = [[3916, 1], [15701, 4]] as const;
+for (const [limitMb, expected] of observedWorkersAtFourCpus) {
+	const config = computeJobMemoryConfig({ limitMb, cpuCount: 4 });
+	assert.equal(config.vitestMaxWorkers, expected);
+}
+for (const count of [1, 2, 3, 4, 8]) {
+	const workspace = Array.from({ length: count }, (_, i) => `workspace-tests:${i}/${count}`);
+	for (const live of [[], ["data-live"]]) {
+		const pricing = ["pricing-gate:0/2", "pricing-gate:1/2"];
+		const planned = [...workspace, ...pricing, ...live, "pr-gate-validation"];
+		const groups = validationGroups(planned);
+		assert.deepEqual(groups.flat().sort(), [...planned].sort());
+		for (const id of pricing) assert.deepEqual(groups.find((g) => g.includes(id)), [id]);
+		for (const group of groups) {
+			const results = group.map((id) => ({ id, status: "passed" }));
+			assert.deepEqual(validateReceipt(group, results), results);
+			for (const omitted of group) {
+				assert.throws(() => validateReceipt(group, results.filter(({ id }) => id !== omitted)));
+			}
+		}
+	}
+}
 
 const integrationFiles = [
 	...RELEASE_CANDIDATE_TEST_FILES,

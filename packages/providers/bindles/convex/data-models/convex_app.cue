@@ -34,7 +34,7 @@ import "strings"
 	kind: #ConvexBindleKind
 	// A bucket has to say how it is supplied, or a reviewer cannot tell a
 	// broker-minted key from a pasted one.
-	via: string & !=""
+	via:  string & !=""
 	keys: [#EnvVarName, ...#EnvVarName]
 	// `via` describes a mechanism. Anything long and opaque enough to be a
 	// token is not a description of one.
@@ -56,7 +56,7 @@ import "strings"
 	// Observations, never assumptions.
 	hasConvexDir:  bool
 	hasAuthConfig: bool
-	generalEnv: [...#EnvVarName]
+	generalEnv:    [...#EnvVarName]
 	suggestedDeps: [...#ConvexEnvDependencyRecord]
 
 	// The resolved path is the repo root joined with the relative one. A record

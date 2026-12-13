@@ -19,9 +19,9 @@ package hobo
 	schemaVersion: string & !=""
 	generator:     string & !=""
 	product:       string & !=""
-	entries: [...#AgentDocEntry]
-	globalFlags: [...string]
-	artifacts: [...string]
+	entries:       [...#AgentDocEntry]
+	globalFlags:   [...string]
+	artifacts:     [...string]
 }
 
 #AgentDocsArtifact: {

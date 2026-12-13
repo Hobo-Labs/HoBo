@@ -21,7 +21,7 @@ package hobo
 	action:      string
 	actionClass: "read" | "write" | "deploy" | "destroy" | "token" | "admin"
 	effect:      "allow" | "require-approval" | "deny"
-	reasons: [...string] & !=[]
+	reasons:     [...string] & !=[]
 }
 
 #ToolCallRefusedRecord: {
@@ -32,12 +32,12 @@ package hobo
 }
 
 #ConnectorManifestEntryRecord: {
-	type:       "connector.v1"
-	protocol:   "acp"
-	via:        "xaa"
-	onBehalfOf: "user"
-	allow: [...string]
-	observedScopes: [...string]
+	type:                      "connector.v1"
+	protocol:                  "acp"
+	via:                       "xaa"
+	onBehalfOf:                "user"
+	allow:                     [...string]
+	observedScopes:            [...string]
 	requestedScopeSource:      "usage-inferred" | "declared-narrowing"
 	usageExceedsDeclaredAllow: bool
 }
@@ -48,6 +48,6 @@ package hobo
 	filesystemScope:    "workspace"
 	filesystemRoot:     string & !=""
 	networkScope:       "allowlist"
-	networkAllowlist: [...string]
-	envAllowlist: [...string]
+	networkAllowlist:   [...string]
+	envAllowlist:       [...string]
 }

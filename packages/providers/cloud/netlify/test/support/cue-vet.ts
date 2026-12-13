@@ -1,11 +1,24 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const CUE_NAME = process.platform === "win32" ? "cue.exe" : "cue";
+
 function cueBinary(): string {
-	return process.env.HOBO_CUE_BIN || "cue";
+	if (process.env.HOBO_CUE_BIN) return process.env.HOBO_CUE_BIN;
+	let directory = dirname(fileURLToPath(import.meta.url));
+	for (;;) {
+		const candidate = join(directory, ".tools", "cue", "v0.18.0", CUE_NAME);
+		if (existsSync(candidate)) return candidate;
+		const parent = dirname(directory);
+		if (parent === directory)
+			throw new Error(
+				"pinned cue v0.18.0 not found; run scripts/dev/bootstrap.sh or set HOBO_CUE_BIN",
+			);
+		directory = parent;
+	}
 }
 
 export function cueVet(

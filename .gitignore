@@ -42,7 +42,7 @@ dist/
 **/*-wasm-entry.mjs
 sandboxes/
 
-# Pinned toolchain binaries downloaded on demand (e.g. CUE v0.14.0)
+# Pinned toolchain binaries downloaded on demand (e.g. CUE v0.18.0)
 .tools/
 # Local `mise oci build` output (see packages/providers/ci/gh-actions/deploy/ci-runner/build.sh)
 packages/providers/ci/gh-actions/deploy/ci-runner/oci-layout/

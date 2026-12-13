@@ -25,10 +25,10 @@ package data_models
 
 #EphemeralRingRead: {
 	entries: [...#EphemeralRingEntry]
-	head: int & >=0
-	next: int & >=0 & <=head
-	gaps: [...(int & >0 & <=head)]
-	reset: bool
+	head:    int & >=0
+	next:    int & >=0 & <=head
+	gaps:    [...(int & >0 & <=head)]
+	reset:   bool
 }
 
 #EphemeralCommandCost: {

@@ -4,5 +4,5 @@ package yard
 	contract:   "hobo.topology-objects/v1"
 	name:       string & !=""
 	providerId: "cloudflare"
-	regions: [...(string & !="")]
+	regions:    [...(string & !="")]
 }

@@ -6,8 +6,8 @@ import "list"
 #HostingTransitionPhase:  int & >=1 & <=12
 #HostingTransitionAction: int & >=1 & <=6
 #HostingTransitionConstraints: {
-	minimumHealthyBackends: *0 | (int & >=0)
-	allowedJurisdictions: [string & !="", ...string]
+	minimumHealthyBackends:   *0 | (int & >=0)
+	allowedJurisdictions:     [string & !="", ...string]
 	maximumLatencyMs:         int & >0
 	movementClass:            "stateless" | "replicated" | "single-writer"
 	observationMaxAgeMs:      int & >0
@@ -35,19 +35,19 @@ import "list"
 #HostingTransitionPlan: {
 	let Owner = tenantId
 	let Horizon = horizonEndMs
-	schemaVersion: "hobo.hosting-transition/v1"
-	transitionId:  string & !=""
-	tenantId:      string & !=""
-	deploymentId:  string & !=""
-	sourcePlanId:  string & !=""
-	targetPlanId:  string & !=sourcePlanId
-	commitment: {tenantId: Owner, reservedMicros: #TransitionInteger, expectedMicros: #TransitionInteger & <=reservedMicros, ...}
+	schemaVersion:           "hobo.hosting-transition/v1"
+	transitionId:            string & !=""
+	tenantId:                string & !=""
+	deploymentId:            string & !=""
+	sourcePlanId:            string & !=""
+	targetPlanId:            string & !=sourcePlanId
+	commitment:              {tenantId: Owner, reservedMicros: #TransitionInteger, expectedMicros: #TransitionInteger & <=reservedMicros, ...}
 	constraints:             #HostingTransitionConstraints
 	intent:                  *"" | "move" | "decommission"
 	maximumMutationResumes?: int & >=0 & <=10
 	destinationLiabilities?: [...(#HostingDestinationLiability & {expiresAtMs: <=Horizon})]
-	sourceLiabilities?: [...(#HostingDestinationLiability & {expiresAtMs: <=Horizon})]
-	sourceIncarnationId?: string
+	sourceLiabilities?:      [...(#HostingDestinationLiability & {expiresAtMs: <=Horizon})]
+	sourceIncarnationId?:    string
 	if sourceLiabilities != _|_ {
 		if len(sourceLiabilities) > 0 {
 			sourceIncarnationId: string & !=""
@@ -102,22 +102,22 @@ import "list"
 	mutationResumes?:    int & >=0 & <=10
 }
 #HostingTransitionObservation: {
-	tenantId:                   string & !=""
-	transitionId:               string & !=""
-	operationId:                string & !=""
-	operationDigest:            string & !=""
-	observedAtMs:               #TransitionInteger
-	outcome:                    "applied" | "absent" | "pending" | "failed"
-	healthyBackends:            #TransitionInteger
-	latencyMs:                  #TransitionInteger
-	sourceQuiescentSequence:    #TransitionInteger
-	destinationAppliedSequence: #TransitionInteger
-	writeOwnershipEpoch:        #TransitionInteger
-	evidenceRef:                string & !=""
-	sourcePlanId:               string & !=""
-	targetPlanId:               string & !=""
-	settledMicros:              #TransitionInteger
-	destinationLiabilities?: [...#HostingDestinationLiability]
+	tenantId:                       string & !=""
+	transitionId:                   string & !=""
+	operationId:                    string & !=""
+	operationDigest:                string & !=""
+	observedAtMs:                   #TransitionInteger
+	outcome:                        "applied" | "absent" | "pending" | "failed"
+	healthyBackends:                #TransitionInteger
+	latencyMs:                      #TransitionInteger
+	sourceQuiescentSequence:        #TransitionInteger
+	destinationAppliedSequence:     #TransitionInteger
+	writeOwnershipEpoch:            #TransitionInteger
+	evidenceRef:                    string & !=""
+	sourcePlanId:                   string & !=""
+	targetPlanId:                   string & !=""
+	settledMicros:                  #TransitionInteger
+	destinationLiabilities?:        [...#HostingDestinationLiability]
 	destinationLiabilityFinalized?: bool
 	...
 }

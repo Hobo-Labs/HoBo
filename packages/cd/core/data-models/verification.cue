@@ -41,8 +41,8 @@ import (
 	_posture: bool
 	name:     #Name
 	{source: #HealthSourceKind & !="HEALTH_SOURCE_KIND_HOBO_POSTURE", sourceRef?: _|_, _posture: false} |
-	{source: "HEALTH_SOURCE_KIND_HOBO_POSTURE", sourceRef?: _|_, _posture: true} |
-	{source?: _|_, sourceRef: #Name, _posture: false}
+		{source: "HEALTH_SOURCE_KIND_HOBO_POSTURE", sourceRef?: _|_, _posture: true} |
+		{source?: _|_, sourceRef: #Name, _posture: false}
 	query:          string & !="" & strings.MaxRunes(4096)
 	unit?:          #Text
 	credentialRef?: #Text
@@ -91,10 +91,10 @@ import (
 	progressDeadlineMs?:   #Uint64
 	failOnNoData:          *true | bool
 	maxErrorBudgetBurn?:   number & >=0
-	thresholds?: [...#ThresholdCheckRecord]
-	comparisons?: [...#ComparisonCheckRecord]
-	probes?: [...#ProbeCheckRecord]
-	suites?: [...#SuiteCheckRecord]
+	thresholds?:           [...#ThresholdCheckRecord]
+	comparisons?:          [...#ComparisonCheckRecord]
+	probes?:               [...#ProbeCheckRecord]
+	suites?:               [...#SuiteCheckRecord]
 
 	_t: *[] | [...]
 	_c: *[] | [...]
@@ -111,7 +111,7 @@ import (
 	_hasChecks: true & (len(_t)+len(_c)+len(_p)+len(_s) > 0)
 
 	// Every check name is distinct.
-	_names: list.Concat([[for t in _t {"threshold:\(t.query.name)"}], [for c in _c {"comparison:\(c.query.name)"}], [for p in _p {"probe:\(p.name)"}], [for s in _s {"suite:\(s.suite)"}]])
+	_names:  list.Concat([[for t in _t {"threshold:\(t.query.name)"}], [for c in _c {"comparison:\(c.query.name)"}], [for p in _p {"probe:\(p.name)"}], [for s in _s {"suite:\(s.suite)"}]])
 	_unique: true & list.UniqueItems(_names)
 
 	if windowMs != _|_ && progressDeadlineMs != _|_ {
@@ -123,7 +123,7 @@ import (
 	// An error-budget ceiling needs a burn_rate series.
 	if maxErrorBudgetBurn != _|_ {
 		if maxErrorBudgetBurn > 0 {
-			_burn: list.Concat([[for t in _t if t.query.unit != _|_ if t.query.unit == "burn_rate" {t}], [for c in _c if c.query.unit != _|_ if c.query.unit == "burn_rate" {c}]])
+			_burn:      list.Concat([[for t in _t if t.query.unit != _|_ if t.query.unit == "burn_rate" {t}], [for c in _c if c.query.unit != _|_ if c.query.unit == "burn_rate" {c}]])
 			_burnBound: true & (len(_burn) > 0)
 		}
 	}
@@ -152,10 +152,10 @@ import (
 	freightId:      string & !=""
 	campId:         string & !=""
 	verdict:        #VerificationVerdict & !="VERIFICATION_VERDICT_UNSPECIFIED"
-	checks?: [...#CheckOutcomeRecord]
-	startedAt:  #Timestamp
-	finishedAt: #Timestamp
-	reasons?: [...#ReasonRecord]
+	checks?:        [...#CheckOutcomeRecord]
+	startedAt:      #Timestamp
+	finishedAt:     #Timestamp
+	reasons?:       [...#ReasonRecord]
 	if verdict == "VERIFICATION_VERDICT_PASS" {
 		checks: list.MinItems(1) & [...{verdict: "VERIFICATION_VERDICT_PASS"}]
 	}
@@ -183,5 +183,5 @@ import (
 		setId:     string & !=""
 	}
 	startedAt: #Timestamp
-	spec: {...}
+	spec:      {...}
 }

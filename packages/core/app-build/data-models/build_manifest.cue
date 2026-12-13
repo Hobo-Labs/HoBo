@@ -41,7 +41,7 @@ package build_manifest
 	generated_by:      "hobo build"
 	runtime_target:    "auto" | "wasm" | "container"
 	source_date_epoch: string & !=""
-	artifacts: [...#BuildArtifact]
+	artifacts:         [...#BuildArtifact]
 }
 
 #BuildStarted: {

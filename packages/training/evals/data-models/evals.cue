@@ -18,7 +18,7 @@ package evals
 	schema:        "hobo.evals.rubric/v1"
 	id:            string & !=""
 	passThreshold: #UnitInterval
-	criteria: [...#RubricCriterion] & [_, ...]
+	criteria:      [...#RubricCriterion] & [_, ...]
 }
 
 #ValueDiff: {
@@ -49,8 +49,8 @@ package evals
 	rubricId:      string & !=""
 	passThreshold: #UnitInterval
 	weightedTotal: #UnitInterval
-	scores: [...#CriterionScore]
-	failures: [...#EvalsFailure]
+	scores:        [...#CriterionScore]
+	failures:      [...#EvalsFailure]
 }
 
 #GateReason: {
@@ -59,11 +59,11 @@ package evals
 }
 
 #PromotionGateVerdict: {
-	ok: bool
+	ok:      bool
 	reasons: [...#GateReason]
 }
 
 #BlockingPromotionGateVerdict: #PromotionGateVerdict & {
-	ok: false
+	ok:      false
 	reasons: [_, ...]
 }

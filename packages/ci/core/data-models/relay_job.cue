@@ -3,11 +3,11 @@ package ci
 import "list"
 
 #RelayJobValueName: string & =~"^[a-z][a-z0-9_-]{0,63}$"
-#RelayJobValue: {name: #RelayJobValueName, value?: string}
+#RelayJobValue:     {name: #RelayJobValueName, value?: string}
 
 #RelayJobStepInput: {name: string & =~"^[A-Za-z_][A-Za-z0-9_-]{0,99}$", value?: string}
 #RelayJobStep: {
-	uses?: string
+	uses?:   string
 	inputs?: [...#RelayJobStepInput] & list.MaxItems(64)
 }
 
@@ -24,21 +24,21 @@ import "list"
 	private?:           bool
 	fork?:              bool
 	workflowRef?:       string & !=""
-	inputs?: [...#RelayJobValue] & list.MaxItems(32)
-	steps?: [...#RelayJobStep] & list.MaxItems(256)
+	inputs?:            [...#RelayJobValue] & list.MaxItems(32)
+	steps?:             [...#RelayJobStep] & list.MaxItems(256)
 }
 
 #RelayJobAnnotation: {level: "error" | "warning" | "notice", message: string & !=""}
 
 #RelayJobAnswer: {
-	jobId:  string & !=""
-	planId: string & !=""
+	jobId:    string & !=""
+	planId:   string & !=""
 	outputs?: [...#RelayJobValue] & list.MaxItems(32)
 	{
-		conclusion: "succeeded"
+		conclusion:   "succeeded"
 		annotations?: [...#RelayJobAnnotation]
 	} | {
-		conclusion: "failed"
+		conclusion:  "failed"
 		annotations: [#RelayJobAnnotation, ...#RelayJobAnnotation]
 	}
 }
@@ -54,11 +54,11 @@ import "list"
 }
 
 #MachineAdvert: {
-	id:        string & !=""
-	accountId: string & !=""
-	name:      string & !=""
-	runsOn:    #RunnerLabel
-	labels: [...#RunnerLabel] & list.MaxItems(32)
+	id:              string & !=""
+	accountId:       string & !=""
+	name:            string & !=""
+	runsOn:          #RunnerLabel
+	labels:          [...#RunnerLabel] & list.MaxItems(32)
 	os:              "linux" | "macos" | "windows"
 	arch:            "x64" | "arm64" | "arm"
 	slots:           int & >=1 & <=1000
@@ -77,8 +77,8 @@ import "list"
 #ProviderOutcomeRecord: {atMs: int & >0, started?: bool}
 
 #ProviderHealthRecord: {
-	key: string & =~"^[a-z-]+:.+$"
-	outcomes?: [...#ProviderOutcomeRecord] & list.MaxItems(16)
+	key:               string & =~"^[a-z-]+:.+$"
+	outcomes?:         [...#ProviderOutcomeRecord] & list.MaxItems(16)
 	trippedAtMs?:      int & >0
 	backoffMs?:        int & >=0
 	nextTrialAtMs?:    int & >0
@@ -96,19 +96,19 @@ import "list"
 }
 
 #JobFact: {
-	id:   int & >0
-	name: string
-	labels?: [...string]
+	id:             int & >0
+	name:           string
+	labels?:        [...string]
 	runnerName?:    string
 	runnerGroup?:   string
 	conclusion:     #InsightConclusion
 	queuedAtMs:     int & >=0
 	startedAtMs?:   int & >=0
 	completedAtMs?: int & >=0
-	steps?: [...#StepFact]
-	needs?: [...string]
-	billed?: bool
-	relay?:  bool
+	steps?:         [...#StepFact]
+	needs?:         [...string]
+	billed?:        bool
+	relay?:         bool
 }
 
 #RunFact: {
@@ -125,9 +125,9 @@ import "list"
 	conclusion:     #InsightConclusion
 	createdAtMs:    int & >=0
 	completedAtMs?: int & >=0
-	jobs?: [...#JobFact]
-	changedPaths?: [...string]
-	title?: string
+	jobs?:          [...#JobFact]
+	changedPaths?:  [...string]
+	title?:         string
 }
 
 #RelayJobRecord: #RelayJobMessage | #RelayJobAnswer | #RunnerRouteEvent | #MachineAdvert | #ProviderHealthRecord | #RunFact

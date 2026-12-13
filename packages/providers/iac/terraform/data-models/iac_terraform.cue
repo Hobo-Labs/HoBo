@@ -6,7 +6,7 @@ package hobo
 	name:     string & !=""
 	type:     string & !=""
 	provider: string
-	outputs: [...string]
+	outputs:  [...string]
 }
 
 #IacProgramSpec: {
@@ -15,7 +15,7 @@ package hobo
 	provider:     "terraform" | "opentofu"
 	deploymentId: string
 	stack:        string
-	resources: [...#IacResourceSpec] & !=[]
+	resources:    [...#IacResourceSpec] & !=[]
 }
 
 #IacChange: {
@@ -29,8 +29,8 @@ package hobo
 	kind:     "diff"
 	provider: "terraform"
 	model:    "per-resource-workspace"
-	changes: [...#IacChange]
-	dirty: bool
+	changes:  [...#IacChange]
+	dirty:    bool
 }
 
 #IacDriftedResource: {
@@ -40,10 +40,10 @@ package hobo
 }
 
 #IacDriftReport: {
-	kind:     "drift-report"
-	provider: "terraform"
-	model:    "per-resource-workspace"
-	drifted:  bool
+	kind:      "drift-report"
+	provider:  "terraform"
+	model:     "per-resource-workspace"
+	drifted:   bool
 	resources: [...#IacDriftedResource]
 }
 
@@ -51,16 +51,16 @@ package hobo
 	id:           string & !=""
 	workspaceKey: string & !=""
 	status:       "provisioned" | "destroyed"
-	outputs: {[string]: string}
+	outputs:      {[string]: string}
 }
 
 #IacOutputs: {
-	kind:     "outputs"
-	provider: "terraform"
-	model:    "per-resource-workspace"
-	resources: {[string]: #IacResourceOutputs}
+	kind:         "outputs"
+	provider:     "terraform"
+	model:        "per-resource-workspace"
+	resources:    {[string]: #IacResourceOutputs}
 	stackOutputs: {[string]: string}
-	bindings: {[string]: string}
+	bindings:     {[string]: string}
 }
 
 #StateBackendConfig: {

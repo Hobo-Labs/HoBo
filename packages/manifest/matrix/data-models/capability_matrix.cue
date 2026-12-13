@@ -43,8 +43,8 @@ import "list"
 // The canonical coordinate space, in the order the generator, the renderer and
 // the digest all walk it. Ten primitives x five runtimes.
 _primitives: ["web", "api", "service", "data", "kv", "bucket", "queue", "topic", "secretRef", "webhook"]
-_runtimes: ["wasm", "oci", "vm_iaas", "paas", "serverless_faas"]
-_cellKeys: [for p in _primitives for r in _runtimes {"\(p)/\(r)"}]
+_runtimes:   ["wasm", "oci", "vm_iaas", "paas", "serverless_faas"]
+_cellKeys:   [for p in _primitives for r in _runtimes {"\(p)/\(r)"}]
 
 #CandidateUnavailabilityRecord: {
 	code:   #CandidateUnavailabilityCode
@@ -65,7 +65,7 @@ _cellKeys: [for p in _primitives for r in _runtimes {"\(p)/\(r)"}]
 	evidence_expires_at_ms: int & >=0
 	conformance:            #ConformanceResult
 	conformance_ref:        string
-	unavailability: [...#CandidateUnavailabilityRecord]
+	unavailability:         [...#CandidateUnavailabilityRecord]
 
 	// Availability is exactly the absence of a reason not to be available.
 	// This is the invariant that stops a cell being scored optimistically by
@@ -82,7 +82,7 @@ _cellKeys: [for p in _primitives for r in _runtimes {"\(p)/\(r)"}]
 }
 
 #CapabilityMatrixBucketRecord: {
-	available: [...string & !=""]
+	available:   [...string & !=""]
 	unavailable: [...string & !=""]
 
 	// Sorted and unique, so the digest is a statement about content rather
@@ -102,11 +102,11 @@ _cellKeys: [for p in _primitives for r in _runtimes {"\(p)/\(r)"}]
 }
 
 #CapabilityMatrixCellRecord: {
-	key:       #CellKey
-	primitive: #BindlePrimitive
-	runtime:   #BindleRuntime
-	verdict:   #CoverageVerdict
-	buckets:   #CapabilityMatrixBucketsRecord
+	key:        #CellKey
+	primitive:  #BindlePrimitive
+	runtime:    #BindleRuntime
+	verdict:    #CoverageVerdict
+	buckets:    #CapabilityMatrixBucketsRecord
 	candidates: [...#CapabilityMatrixCandidateRecord]
 
 	// The key is not free-form: it names the coordinate the cell occupies.
@@ -145,9 +145,9 @@ _cellKeys: [for p in _primitives for r in _runtimes {"\(p)/\(r)"}]
 	evaluated_at_ms:         int
 	profile_registry_digest: #Digest
 	trust_bundle_digest:     #Digest
-	cells: [...#CapabilityMatrixCellRecord]
-	excluded: [...#CapabilityMatrixExclusionRecord]
-	digest: #Digest
+	cells:                   [...#CapabilityMatrixCellRecord]
+	excluded:                [...#CapabilityMatrixExclusionRecord]
+	digest:                  #Digest
 
 	// Grid completeness. A matrix carries one cell per primitive/runtime pair,
 	// in canonical order — no sparse "only the interesting cells" form exists,
@@ -160,11 +160,11 @@ _cellKeys: [for p in _primitives for r in _runtimes {"\(p)/\(r)"}]
 }
 
 #CapabilityMatrixFindingRecord: {
-	code:      #MatrixFindingCode
-	severity:  #MatrixFindingSeverity
-	primitive: #BindlePrimitive
-	runtime:   #BindleRuntime
-	detail:    string & !=""
+	code:           #MatrixFindingCode
+	severity:       #MatrixFindingSeverity
+	primitive:      #BindlePrimitive
+	runtime:        #BindleRuntime
+	detail:         string & !=""
 	definition_ids: [...string & !=""]
 }
 
@@ -177,8 +177,8 @@ _cellKeys: [for p in _primitives for r in _runtimes {"\(p)/\(r)"}]
 	evaluated_at_ms:   int
 	matrix_digest:     #Digest
 	expiry_horizon_ms: int & >0
-	summary: [...#CoverageSummaryRecord]
-	findings: [...#CapabilityMatrixFindingRecord]
+	summary:           [...#CoverageSummaryRecord]
+	findings:          [...#CapabilityMatrixFindingRecord]
 
 	// One entry per verdict, always, so a consumer never has to distinguish
 	// "zero cells" from "the generator forgot this verdict".

@@ -17,6 +17,8 @@ the `@hobo/patterns` catalog. The other IDs are `starter.cli.todo`,
 `starter.cli.agent` and `starter.cli.fullstack`. An omitted selector uses
 `starter.cli.api`. A short name such as `api` resolves only when one catalog
 manifest declares it. Scaffold metadata and receipts always record the full ID.
+The scaffold validation tests run the generated project's own `node --test` and
+`tsc --noEmit` with a 120-second bound, so a cold CI filesystem does not fail them.
 
 The product `hobo build` produces executable Node bundles, real WASM components,
 or complete OCI image archives. It checks codegen freshness first and atomically

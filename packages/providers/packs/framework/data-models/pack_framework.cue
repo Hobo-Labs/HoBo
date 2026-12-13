@@ -47,9 +47,9 @@ package packs
 }
 
 #PackProbeRecord: {
-	kind:       "tcp" | "exec" | "http-get"
-	port_name?: #Label
-	argv?: [...string]
+	kind:              "tcp" | "exec" | "http-get"
+	port_name?:        #Label
+	argv?:             [...string]
 	path?:             =~"^/"
 	expect_status?:    uint32 & >=100 & <=599
 	initial_delay_ms:  uint32
@@ -74,8 +74,8 @@ package packs
 
 #PackPersistenceRecord: {
 	requirement: "required" | "not-applicable"
-	volumes: [...#PackVolumeRecord]
-	rationale?: string
+	volumes:     [...#PackVolumeRecord]
+	rationale?:  string
 	// Required persistence means at least one declared volume. Anything else
 	// would let a stateful pack run on storage that vanishes with the container.
 	_requiredHasVolume: true & (requirement != "required" | len(volumes) > 0)
@@ -92,11 +92,11 @@ package packs
 }
 
 #PackConfigFieldRecord: {
-	key:         =~"^[a-z][a-zA-Z0-9]*$"
-	kind:        "string" | "integer" | "boolean" | "enum" | "secret-ref" | "volume-name" | "duration-ms"
-	necessity:   "required" | "optional"
-	description: string
-	enum_values?: [...string]
+	key:            =~"^[a-z][a-zA-Z0-9]*$"
+	kind:           "string" | "integer" | "boolean" | "enum" | "secret-ref" | "volume-name" | "duration-ms"
+	necessity:      "required" | "optional"
+	description:    string
+	enum_values?:   [...string]
 	minimum?:       int64
 	maximum?:       int64
 	default_value?: string
@@ -125,8 +125,8 @@ package packs
 	source_repository: string
 	source_revision:   string
 	sbom_ref?:         string
-	attestation_refs: [...string]
-	source_refs: [...#PackSourceRefRecord]
+	attestation_refs:  [...string]
+	source_refs:       [...#PackSourceRefRecord]
 	// A pack with no cited source is an unattributed binary.
 	_hasSource: true & (len(source_refs) > 0)
 }
@@ -157,23 +157,23 @@ package packs
 }
 
 #PackManifestRecord: {
-	schema_version: "hobo.pack-manifest/v1"
-	pack_id:        =~"^pack\\.[a-z0-9-]+(\\.[a-z0-9-]+)*/v[1-9][0-9]*$"
-	pack_version:   =~"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
-	display_name:   string & !=""
-	description:    string & !=""
-	runtime_models: [...("wasm" | "oci" | "vm_iaas" | "paas" | "serverless_faas")]
-	implements_profiles: [...#PackProfileClaimRecord]
-	images: [...#PackImageRecord]
-	ports: [...#PackPortRecord]
-	readiness_probe: #PackProbeRecord
-	liveness_probe?: #PackProbeRecord
-	startup_probe?:  #PackProbeRecord
-	persistence:     #PackPersistenceRecord
-	resource_bounds: #PackResourceBoundsRecord
-	config_schema: [...#PackConfigFieldRecord]
+	schema_version:            "hobo.pack-manifest/v1"
+	pack_id:                   =~"^pack\\.[a-z0-9-]+(\\.[a-z0-9-]+)*/v[1-9][0-9]*$"
+	pack_version:              =~"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+	display_name:              string & !=""
+	description:               string & !=""
+	runtime_models:            [...("wasm" | "oci" | "vm_iaas" | "paas" | "serverless_faas")]
+	implements_profiles:       [...#PackProfileClaimRecord]
+	images:                    [...#PackImageRecord]
+	ports:                     [...#PackPortRecord]
+	readiness_probe:           #PackProbeRecord
+	liveness_probe?:           #PackProbeRecord
+	startup_probe?:            #PackProbeRecord
+	persistence:               #PackPersistenceRecord
+	resource_bounds:           #PackResourceBoundsRecord
+	config_schema:             [...#PackConfigFieldRecord]
 	produces_binding_profiles: [...string]
-	operations: [...#PackOperationRecord]
+	operations:                [...#PackOperationRecord]
 	// There is no "provider-claim" member: a container the operator started on
 	// their own compute has no provider account to be transferred into.
 	ownership:   "yard-owned" | "migrate-on-claim"
@@ -188,7 +188,7 @@ package packs
 	// A pack that requires persistence must let a deployment supply storage.
 	_persistentPackExposesVolumeKey: true &
 		(persistence.requirement != "required" |
-		len([for f in config_schema if f.kind == "volume-name" {f}]) > 0)
+			len([for f in config_schema if f.kind == "volume-name" {f}]) > 0)
 }
 
 #PackConformanceStepResultRecord: {

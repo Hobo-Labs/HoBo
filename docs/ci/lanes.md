@@ -30,8 +30,12 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   in that checkout. For four or eight workspace shards without a queue checkpoint,
   each RelayRunner worker builds and tests a pair. CLI subsets use the same
   per-file weights for shard count and balancing. Other lanes run in
-  independent groups. When live data and both pricing lanes are needed with
-  other shard counts, the workspace batch stays together and pricing runs alongside it.
+  independent groups. When both pricing lanes accompany a smaller workspace
+  batch, the batch stays together and each pricing lane runs independently.
+  A single workspace shard shares the checks runner unless live databases
+  are needed. Keep workspace work first so dependent checks can reuse its results.
+  A change to the release-only dependency recovery action alone does not
+  select live databases. Shared dependency setup and data changes still do.
   Each worker reconstructs the plan before installation and verifies its assignment before running checks.
   A trusted PR joins results from all groups and requires proof for every
   suite assigned elsewhere. A runtime mismatch disables checkpoint reuse.
@@ -83,7 +87,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and its `notes` name the runs; a lane whose old job never did its work in those runs keeps an
   estimate. A sharded lane's `seconds` is one shard's. A lane whose work alone passes the
   budget is split rather than trimmed: `state-machine-verification` runs three shards of the sorted
-  skills, `pricing-gate` has a pricing integration shard and an Alchemy Rivet provider shard,
+  skills, `pricing-gate` has a pricing integration shard and an Alchemy Rivet provider shard
+  (the integration shard builds `@hobo/economics-broker` and its dependencies before the root
+  Alchemy integration test, even when an affected-only run builds nothing else),
   and `pricing-models` two halves of its model list. Each pricing-model shard runs
   its assigned checkers concurrently, divides its worker budget by the number of
   shards, uses the pinned model checker, and gives each checker its own scratch
@@ -168,6 +174,9 @@ limit. Preflight still caps Vitest and Turbo using the actual runner capacity.
 Short routes, planning, evidence and reporting keep the default runner size.
 
 On PRs, pricing shard 1 runs the complete Alchemy Rivet provider suite.
+The pricing lane uses up to four Vitest partitions within the preflight worker
+budget. The duration weights come from the local 86-file suite. Recheck the
+largest partition after adding live fixtures. An unmeasured file defaults to 0.2s.
 A passing result from that shard in the same validation job lets the workspace batch
 reuse provider tests. The separate `tools/rivet-composition` workspace owns the live
 matrix and the generated WebAssembly probe. The impact planner selects these and

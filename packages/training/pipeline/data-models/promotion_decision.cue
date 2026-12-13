@@ -5,15 +5,15 @@ package data_models
 	"PROMOTION_OUTCOME_REFUSE"
 
 #EvalResult: {
-	rubric_ref: string & !=""
-	scores: {[string]: number & >=0 & <=1}
+	rubric_ref:   string & !=""
+	scores:       {[string]: number & >=0 & <=1}
 	sample_count: int & >=0
 	source:       string & !=""
 }
 
 #PromotionThresholds: {
 	metric_floors: {[string]: number & >=0 & <=1}
-	min_samples: int & >=0
+	min_samples:   int & >=0
 }
 
 #LensFlags: {
@@ -28,9 +28,9 @@ package data_models
 }
 
 #PromotionDecision: {
-	candidate_id: string & !=""
-	outcome:      #PromotionOutcome & !="PROMOTION_OUTCOME_UNSPECIFIED"
-	passed:       #LensFlags
-	failures: [...string & !=""]
+	candidate_id:         string & !=""
+	outcome:              #PromotionOutcome & !="PROMOTION_OUTCOME_UNSPECIFIED"
+	passed:               #LensFlags
+	failures:             [...string & !=""]
 	champion_challenger?: #ChampionChallenger
 }

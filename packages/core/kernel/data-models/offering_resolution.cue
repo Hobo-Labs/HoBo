@@ -4,34 +4,34 @@ package core
 	id:        string & !=""
 	stability: "stable" | "preview" | "experimental"
 	fidelity:  "real" | "simulated" | "mocked" | "camp-only"
-	features: [...string & !=""]
+	features:  [...string & !=""]
 }
 
 #ResourceOfferingProfileRecord: {
-	provider: string & !=""
+	provider:  string & !=""
 	offerings: [...#ResourceOfferingRecord]
 	fallbacks: [...string & !=""]
 }
 
 #ResourceOfferingRequestRecord: {
-	features: [...string & !=""]
+	features:    [...string & !=""]
 	negotiation: "prefer" | "require"
 }
 
 #ResourceOfferingMatchRecord: {
-	kind: "full" | "partial" | "none"
-	offerings: [...string & !=""]
-	missing: [...string & !=""]
-	fallbacks: [...string & !=""]
+	kind:         "full" | "partial" | "none"
+	offerings:    [...string & !=""]
+	missing:      [...string & !=""]
+	fallbacks:    [...string & !=""]
 	remediation?: string
 }
 
 #ResourceOfferingResolveResultRecord: {
-	kind:      "resolved" | "unresolved"
-	provider?: string
-	strategy: [...string & !=""]
-	match?: #ResourceOfferingMatchRecord
-	missing: [...string & !=""]
+	kind:         "resolved" | "unresolved"
+	provider?:    string
+	strategy:     [...string & !=""]
+	match?:       #ResourceOfferingMatchRecord
+	missing:      [...string & !=""]
 	remediation?: string
 }
 

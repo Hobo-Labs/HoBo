@@ -39,8 +39,8 @@ import (
 }
 
 #FreightOriginSlotRecord: {
-	name: #Slug
-	fromSources: [string & !="", ...string & !=""]
+	name:           #Slug
+	fromSources:    [string & !="", ...string & !=""]
 	autoPromotion?: #AutoPromotion
 }
 
@@ -52,8 +52,8 @@ import (
 	progressDeadlineMs?:    #UInt64
 	maxFailures?:           int & >=0
 	maxFailuresPercent?:    #Percent
-	mandatoryGroups?: [...#Slug]
-	rollbackOnHalt?: bool
+	mandatoryGroups?:       [...#Slug]
+	rollbackOnHalt?:        bool
 }
 
 #QuorumRecord: {
@@ -62,8 +62,8 @@ import (
 }
 
 #FailoverPolicyRecord: {
-	purge?:   #PurgeMode
-	graceMs?: #UInt64
+	purge?:           #PurgeMode
+	graceMs?:         #UInt64
 	handoverOutputs?: [...#Text]
 }
 
@@ -72,18 +72,18 @@ import (
 
 // Fields every node may carry.
 #NodeCommon: {
-	name: #Slug
-	fromSources?: [...string & !=""]
-	fromNodes?: [...#Slug]
+	name:            #Slug
+	fromSources?:    [...string & !=""]
+	fromNodes?:      [...#Slug]
 	availability?:   #Availability
 	requiredSoakMs?: #UInt64
 	autoPromotion?:  #AutoPromotion
 	strategy?:       #RolloutStrategy
 	// Owned by WP9 (verification.cue); structurally open here.
-	verification?: {...}
-	windows?: [...#Slug]
-	hooks?: [...#HookRecord]
-	originSlots?: [...#FreightOriginSlotRecord]
+	verification?:     {...}
+	windows?:          [...#Slug]
+	hooks?:            [...#HookRecord]
+	originSlots?:      [...#FreightOriginSlotRecord]
 	approvalRequired?: bool
 	stagePercents?:    #StagePercents
 	quorum?:           #QuorumRecord
@@ -91,16 +91,16 @@ import (
 
 // A node that lists its Camps: no placement, no fan-out, failover or departure.
 #ListNode: {
-	#NodeCommon
-	campIds: [string & !="", ...string & !=""]
+	#NodeCommon...
+	campIds:       [string & !="", ...string & !=""]
 	placement?:    ""
 	previewTtlMs?: #UInt64
 }
 
 // A fleet node: exactly a Placement (D21), never a Camp list, never a preview.
 #PlacedNode: {
-	#NodeCommon
-	campIds?: []
+	#NodeCommon...
+	campIds?:      []
 	placement:     #Slug
 	fanout?:       #FanoutRecord
 	departure?:    #DepartureAction
@@ -111,7 +111,7 @@ import (
 // Exactly one of campIds or placement. policy_mode appears only in RAIL
 // pipelines, and every RAIL node has one (D24).
 #BindleNode: #ListNode | #PlacedNode
-#RailNode: {#ListNode, policyMode: #PolicyMode} | {#PlacedNode, policyMode: #PolicyMode}
+#RailNode:   {#ListNode..., policyMode: #PolicyMode} | {#PlacedNode..., policyMode: #PolicyMode}
 
 // Any node of either kind of pipeline.
 #PipelineNodeRecord: #BindleNode | #RailNode
@@ -124,13 +124,13 @@ import (
 }
 
 #PipelineRecord: {
-	#PipelineBase
+	#PipelineBase...
 	subject: "FREIGHT_SUBJECT_BINDLE"
-	nodes: [#BindleNode, ...#BindleNode]
+	nodes:   [#BindleNode, ...#BindleNode]
 } | {
-	#PipelineBase
+	#PipelineBase...
 	subject: "FREIGHT_SUBJECT_RAIL"
-	nodes: [#RailNode, ...#RailNode]
+	nodes:   [#RailNode, ...#RailNode]
 }
 
 // The recorded (parsed) form: the controller normalizes UNSPECIFIED to BINDLE,
@@ -142,6 +142,6 @@ import (
 	node:      #Slug
 	freightId: string & !=""
 	// Upstream node names, source names, or "approval".
-	via: [string & !="", ...string & !=""]
+	via:         [string & !="", ...string & !=""]
 	availableAt: #Timestamp
 }

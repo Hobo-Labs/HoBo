@@ -27,5 +27,5 @@ package data_models
 	correlation_id?: string & !=""
 	lane?:           string & !=""
 	data?:           bytes
-	meta?: {[string]: string}
+	meta?:           {[string]: string}
 }

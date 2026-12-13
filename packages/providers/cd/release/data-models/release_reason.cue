@@ -52,9 +52,9 @@ package release
 
 #reconcileReasonStructured:
 	#reconcileReasonStructuredScope |
-	#reconcileReasonStructuredRepositoryMismatch |
-	#reconcileReasonStructuredGithubPages |
-	#reconcileReasonStructuredOci
+		#reconcileReasonStructuredRepositoryMismatch |
+		#reconcileReasonStructuredGithubPages |
+		#reconcileReasonStructuredOci
 
 ReasonStructuredDetail: #reconcileReasonStructured
 

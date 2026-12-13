@@ -30,8 +30,8 @@ import "strings"
 
 // Handover outputs are declared names only, never values (I9).
 #FailoverPolicyRecord: {
-	purge?:   #PurgeMode
-	graceMs?: #UInt64
+	purge?:           #PurgeMode
+	graceMs?:         #UInt64
 	handoverOutputs?: [...=~"^[A-Za-z_][A-Za-z0-9_.-]{0,127}$"]
 }
 
@@ -54,9 +54,9 @@ import "strings"
 	triggerTaint?: string
 	decisionId?:   string
 	promotionId?:  string
-	handover?: {[string]: string & strings.MaxRunes(4096)}
-	reasons?: [...#ReasonRecord]
-	updatedAt: #Timestamp
+	handover?:     {[string]: string & strings.MaxRunes(4096)}
+	reasons?:      [...#ReasonRecord]
+	updatedAt:     #Timestamp
 	// A failover past PROPOSED has a replacement and a promotion.
 	if state == "FAILOVER_STATE_REPLACING" || state == "FAILOVER_STATE_VERIFYING" || state == "FAILOVER_STATE_SHIFTING" || state == "FAILOVER_STATE_PURGING" || state == "FAILOVER_STATE_COMPLETED" {
 		toCampId:    #Id
@@ -80,7 +80,7 @@ import "strings"
 	pipeline:    #Id
 	node:        #Id
 	decisionId:  #Id
-	moves?: [...#RebalanceMoveRecord]
+	moves?:      [...#RebalanceMoveRecord]
 	reason?:     string & strings.MaxRunes(1024)
 	requestedBy: #Principal
 	requestedAt: #Timestamp

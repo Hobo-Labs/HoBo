@@ -35,6 +35,7 @@
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",
+		"@hobo/core": "workspace:*",
 		"@hobo/redaction": "workspace:*"
 	}
 }

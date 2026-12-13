@@ -6,6 +6,7 @@ import {
 	readdir,
 	rename,
 	rm,
+	symlink,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +22,7 @@ export const FIXTURE_WORKSPACE = fileURLToPath(
 
 export interface TempRepoOptions {
 	readonly withBufTemplate?: boolean;
+	readonly withCueCache?: boolean;
 	readonly workspace?: string | undefined;
 }
 
@@ -28,6 +30,13 @@ export async function makeTempRepo(
 	options: TempRepoOptions = {},
 ): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), "schema-tools-test-"));
+	if (options.withCueCache !== false) {
+		await mkdir(join(root, ".tools", "cue"), { recursive: true });
+		await symlink(
+			join(REPO_ROOT, ".tools", "cue", "v0.18.0"),
+			join(root, ".tools", "cue", "v0.18.0"),
+		);
+	}
 	if (options.withBufTemplate !== false) {
 		await copyFile(join(REPO_ROOT, "buf.gen.yaml"), join(root, "buf.gen.yaml"));
 	}

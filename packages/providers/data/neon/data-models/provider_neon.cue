@@ -68,7 +68,7 @@ import "list"
 	atomicity:     "single-resource"
 	claim_url:     =~"^https://neon\\.new/"
 	state:         #NeonClaimState
-	actions: [...#NeonClaimAction] & list.MinItems(2)
+	actions:       [...#NeonClaimAction] & list.MinItems(2)
 
 	// The claim is only complete when every blocking action is done. A
 	// provider-side CLAIMED with an unrotated credential is not complete.
@@ -119,13 +119,13 @@ import "list"
 	adopted:                bool
 	claim:                  #NeonClaimSummary
 	limits:                 #NeonUnclaimedLimits
-	binding_profiles: [...("binding.postgresql/v1" | "binding.neon-serverless/v1")] & list.MinItems(1)
-	migration_profiles: [...("migration.postgres.pg-dump/v1" | "migration.postgres.logical-copy/v1")]
-	opaque_physical_id:  =~"^claimable:[a-f0-9]{64}$"
-	native_identity_ref: #SecretRefLocator
-	endpoint_ref:        #SecretRefLocator
-	binding_ref?:        #SecretRefLocator
-	native_project_ref:  #SecretRefLocator
+	binding_profiles:       [...("binding.postgresql/v1" | "binding.neon-serverless/v1")] & list.MinItems(1)
+	migration_profiles:     [...("migration.postgres.pg-dump/v1" | "migration.postgres.logical-copy/v1")]
+	opaque_physical_id:     =~"^claimable:[a-f0-9]{64}$"
+	native_identity_ref:    #SecretRefLocator
+	endpoint_ref:           #SecretRefLocator
+	binding_ref?:           #SecretRefLocator
+	native_project_ref:     #SecretRefLocator
 }
 
 #NeonProviderFact: {

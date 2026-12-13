@@ -5,8 +5,8 @@ package hobo
 	interface: "hobo:runner/job" | "hobo:build-machine/host"
 	version:   =~"^[0-9]+\\.[0-9]+\\.[0-9]+$"
 	stability: "preview"
-	features: [...string] & !=[]
-	runsOn: =~"^blacksmith-"
+	features:  [...string] & !=[]
+	runsOn:    =~"^blacksmith-"
 }
 
 #BlacksmithCostFactRecord: {

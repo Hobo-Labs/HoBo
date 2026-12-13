@@ -1,8 +1,8 @@
 package hobo
 
 #GeminiLaunchRecord: {
-	command: "gemini"
-	args: ["--experimental-acp"]
+	command:       "gemini"
+	args:          ["--experimental-acp"]
 	cwd:           string & !=""
 	credentialEnv: "GEMINI_API_KEY"
 }
@@ -24,7 +24,7 @@ package hobo
 	taskId:     string & !=""
 	sessionId:  string & !=""
 	stopReason: "end_turn" | "cancelled" | "refusal" | "max_tokens" | "max_turn_requests" | "unknown"
-	edits: [...string]
-	refusals: [...string]
-	completed: bool
+	edits:      [...string]
+	refusals:   [...string]
+	completed:  bool
 }

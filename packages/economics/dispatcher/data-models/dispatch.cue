@@ -21,7 +21,7 @@ package data_models
 	spend_to_date?:        number & >=0
 	reserved_units?:       number & >=0
 	reserved_cost?:        number & >=0
-	credits: [...#CreditGrantRecord]
+	credits:               [...#CreditGrantRecord]
 }
 
 #ReservedCreditConsumptionRecord: {
@@ -30,8 +30,8 @@ package data_models
 }
 
 #ReservedConsumptionRecord: {
-	free_headroom: number & >=0
-	credits: [...#ReservedCreditConsumptionRecord]
+	free_headroom:      number & >=0
+	credits:            [...#ReservedCreditConsumptionRecord]
 	rate_units?:        number & >=0
 	concurrency_slots?: int & >=0 & <=1
 }
@@ -79,11 +79,11 @@ package data_models
 }
 
 #CreditLedgerViewRecord: {
-	view:    "CreditLedgerView"
-	seq:     #SafeSequence
-	digest?: string & =~"^sha256:[a-f0-9]{64}$"
-	as_of?:  string
-	accounts: [...#CreditAccountRecord]
+	view:         "CreditLedgerView"
+	seq:          #SafeSequence
+	digest?:      string & =~"^sha256:[a-f0-9]{64}$"
+	as_of?:       string
+	accounts:     [...#CreditAccountRecord]
 	reservations: [...#ReservationRecord]
 }
 
@@ -150,5 +150,5 @@ package data_models
 	selected_provider: string & !=""
 	objective:         "min-cost" | "maximize-credits"
 	ledger_input:      #LedgerInputRecord
-	candidates: [...#RankedCandidateRecord]
+	candidates:        [...#RankedCandidateRecord]
 }

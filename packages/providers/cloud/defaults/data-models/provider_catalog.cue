@@ -32,7 +32,7 @@ package data_models
 	profile:          #ProviderCatalogProfileId
 	product_id?:      string & !=""
 	connectivity_id?: string & !=""
-	properties?: {[!~#CredentialKeyPattern]: string}
+	properties?:      {[!~#CredentialKeyPattern]: string}
 	// A row that constrains neither offering is meaningless, so the catalog
 	// refuses to describe one.
 	_constrainsSomething: true & ((product_id != _|_) | (connectivity_id != _|_))

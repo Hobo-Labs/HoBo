@@ -1,14 +1,14 @@
 package stations
 
 #RoutingControlStateRecord: {
-	service:            string & !=""
-	tenantId:           string & !=""
-	stationId:          string & !=""
-	incumbentBackendId: string & !=""
-	revision?:          uint32
-	stateVersion?:      uint32
-	lastSwapAtMs?:      number & >=0
-	swapTimesMs?: [...number & >=0]
+	service:              string & !=""
+	tenantId:             string & !=""
+	stationId:            string & !=""
+	incumbentBackendId:   string & !=""
+	revision?:            uint32
+	stateVersion?:        uint32
+	lastSwapAtMs?:        number & >=0
+	swapTimesMs?:         [...number & >=0]
 	pendingPlanId?:       string
 	pendingBackendId?:    string
 	challengerBackendId?: string

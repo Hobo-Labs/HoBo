@@ -7,7 +7,7 @@ package provider_opa
 }
 
 #RegoDecisionResult: {
-	effect: "allow" | "allow-degraded" | "deny" | "require-approval"
-	reasons: [...#RegoDecisionReason]
+	effect:     "allow" | "allow-degraded" | "deny" | "require-approval"
+	reasons:    [...#RegoDecisionReason]
 	policy_ids: [...string & !=""]
 }

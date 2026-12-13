@@ -5,7 +5,7 @@ package hobo
 	port:            string & !=""
 	resourceClass:   =~"^gcp:"
 	providerService: string & !=""
-	features: [...string] & !=[]
+	features:        [...string] & !=[]
 }
 
 #CapabilityManifestIndex: {
@@ -34,7 +34,7 @@ package hobo
 	name:     string & !=""
 	type:     =~"^gcp:"
 	provider: "gcp"
-	outputs: [...string] & !=[]
+	outputs:  [...string] & !=[]
 }
 
 #RealizedIacProgram: {
@@ -43,5 +43,5 @@ package hobo
 	provider:     "pulumi"
 	deploymentId: string & !=""
 	stack:        =~"^gcp/"
-	resources: [...#RealizedIacResource] & !=[]
+	resources:    [...#RealizedIacResource] & !=[]
 }

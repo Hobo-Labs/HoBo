@@ -9,7 +9,7 @@ import "time"
 #Currency:           string & =~"^[A-Z]{3}$"
 #UtcTimestamp:       time.Time & =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3}0*)?Z$"
 #Digest:             string & =~"^sha256:[0-9a-f]{64}$"
-#StringMap: {[string]: string & !=""}
+#StringMap:          {[string]: string & !=""}
 
 #Money: {
 	decimal:  #Decimal
@@ -39,7 +39,7 @@ import "time"
 #ProviderProduct: {
 	id:         string & !=""
 	providerId: string & !=""
-	meters: [...#MeterDefinition] & [_, ...]
+	meters:     [...#MeterDefinition] & [_, ...]
 }
 
 #EffectiveInterval: {
@@ -130,7 +130,7 @@ import "time"
 	version:   string & !=""
 	currency:  #Currency
 	effective: #EffectiveInterval
-	charges: [...#ChargeComponent] & [_, ...]
+	charges:   [...#ChargeComponent] & [_, ...]
 	_exclusiveGroups: {
 		for i, left in charges
 		for j, right in charges
@@ -166,20 +166,20 @@ import "time"
 	tenantId:           string & !=""
 	providerAccountRef: string & !=""
 	productId:          string & !=""
-	rateSchedule: [...#RateScheduleEntry] & [_, ...]
-	status:        "trialing" | "active" | "past-due" | "suspended" | "cancelled"
-	term:          #EffectiveInterval
-	billingPeriod: #BillingPeriod
-	quantities: {[string]: #NonNegativeDecimal}
-	cancellation: #CancellationPolicy
-	evidence:     #Evidence
+	rateSchedule:       [...#RateScheduleEntry] & [_, ...]
+	status:             "trialing" | "active" | "past-due" | "suspended" | "cancelled"
+	term:               #EffectiveInterval
+	billingPeriod:      #BillingPeriod
+	quantities:         {[string]: #NonNegativeDecimal}
+	cancellation:       #CancellationPolicy
+	evidence:           #Evidence
 }
 
 #GrantScope: {
-	productIds: [...string & !=""]
+	productIds:  [...string & !=""]
 	rateCardIds: [...string & !=""]
-	chargeIds: [...string & !=""]
-	dimensions: [...string & !=""]
+	chargeIds:   [...string & !=""]
+	dimensions:  [...string & !=""]
 }
 
 #GrantRecurrence: {
@@ -266,10 +266,10 @@ import "time"
 #PricingCatalog: {
 	schema:      "hobo.pricing.catalog/v1"
 	catalogHash: #Digest
-	products: [...#ProviderProduct]
-	rateCards: [...#RateCard]
-	allowances: [...#AllowanceGrant]
-	credits: [...#CreditGrant]
+	products:    [...#ProviderProduct]
+	rateCards:   [...#RateCard]
+	allowances:  [...#AllowanceGrant]
+	credits:     [...#CreditGrant]
 	commitments: [...#Commitment]
 }
 
@@ -314,29 +314,29 @@ import "time"
 }
 
 #FinancialStateView: {
-	schema:    "hobo.pricing/v1"
-	view:      string & !=""
-	tenantId:  string & !=""
-	seq:       int & >=0
-	stateHash: #Digest
-	asOf:      #UtcTimestamp
-	agreements: [...#ProviderAgreement]
-	allowances: [...#AllowanceState]
-	credits: [...#CreditState]
-	commitments: [...#CommitmentState]
-	periodActuals: [...#ActualCharge]
-	completeness: "complete" | "partial"
-	observations: [...#StateObservation]
-	_agreementTenants: [for a in agreements {a.tenantId & tenantId}]
-	_allowanceTenants: [for a in allowances {a.grant.tenantId & tenantId}]
-	_creditTenants: [for c in credits {c.grant.tenantId & tenantId}]
+	schema:             "hobo.pricing/v1"
+	view:               string & !=""
+	tenantId:           string & !=""
+	seq:                int & >=0
+	stateHash:          #Digest
+	asOf:               #UtcTimestamp
+	agreements:         [...#ProviderAgreement]
+	allowances:         [...#AllowanceState]
+	credits:            [...#CreditState]
+	commitments:        [...#CommitmentState]
+	periodActuals:      [...#ActualCharge]
+	completeness:       "complete" | "partial"
+	observations:       [...#StateObservation]
+	_agreementTenants:  [for a in agreements {a.tenantId & tenantId}]
+	_allowanceTenants:  [for a in allowances {a.grant.tenantId & tenantId}]
+	_creditTenants:     [for c in credits {c.grant.tenantId & tenantId}]
 	_commitmentTenants: [for c in commitments {c.commitment.tenantId & tenantId}]
 }
 
 #UsageMeasurement: {
-	dimension:  string & !=""
-	quantity:   #Quantity
-	observedAt: #UtcTimestamp
+	dimension:    string & !=""
+	quantity:     #Quantity
+	observedAt:   #UtcTimestamp
 	uniqueValues: [...string & !=""]
 }
 
@@ -344,32 +344,32 @@ import "time"
 	productRef:   string & !=""
 	agreementRef: string & !=""
 	direction:    "add" | "remove"
-	quantities: {[string]: #NonNegativeDecimal}
-	usage: [...#UsageMeasurement]
-	attributes: #StringMap
+	quantities:   {[string]: #NonNegativeDecimal}
+	usage:        [...#UsageMeasurement]
+	attributes:   #StringMap
 }
 
 #QuoteOptions: {
-	allowNewProviderAgreement: bool
-	allowCancellation:         bool
-	amortization:              "straight-line" | "provider-actual"
-	allocationConvention:      "marginal-consume" | "period-proportional"
-	allocationForecast: [...#UsageMeasurement]
+	allowNewProviderAgreement:   bool
+	allowCancellation:           bool
+	amortization:                "straight-line" | "provider-actual"
+	allocationConvention:        "marginal-consume" | "period-proportional"
+	allocationForecast:          [...#UsageMeasurement]
 	allowPartialFinancialState?: bool
 }
 
 #QuoteScenario: {
-	action:             "place" | "dispatch" | "rebalance" | "migrate" | "cancel" | "destroy"
-	at:                 #UtcTimestamp
-	horizon:            #UtcTimestamp
-	pricingCatalogHash: #Digest
-	catalog:            #PricingCatalog
-	state:              #FinancialStateView
-	baseline: [...#WorkloadDelta]
-	candidate: [...#WorkloadDelta]
+	action:                     "place" | "dispatch" | "rebalance" | "migrate" | "cancel" | "destroy"
+	at:                         #UtcTimestamp
+	horizon:                    #UtcTimestamp
+	pricingCatalogHash:         #Digest
+	catalog:                    #PricingCatalog
+	state:                      #FinancialStateView
+	baseline:                   [...#WorkloadDelta]
+	candidate:                  [...#WorkloadDelta]
 	sourceProviderAgreementIds: [...string & !=""]
-	options:                  #QuoteOptions
-	destroyCancelsAgreement?: bool
+	options:                    #QuoteOptions
+	destroyCancelsAgreement?:   bool
 	if action == "destroy" {
 		destroyCancelsAgreement: bool
 	}
@@ -421,8 +421,8 @@ import "time"
 	planDigest:  #Digest
 	complete:    bool
 	evidenceRef: string
-	resources: [...#TargetPricingResource] & [_, ...]
-	operation?: "deploy" | "destroy"
+	resources:   [...#TargetPricingResource] & [_, ...]
+	operation?:  "deploy" | "destroy"
 	if complete {evidenceRef: string & !=""}
 	_limit: true & (len(resources) <= 256)
 	_unique: {
@@ -438,11 +438,11 @@ import "time"
 }
 
 #TargetPricingModel: {
-	modelId:    string & !=""
-	revision:   string & !=""
-	planDigest: #Digest
-	scenario:   #QuoteScenario
-	bindings: [...#TargetPricingBinding] & [_, ...]
+	modelId:         string & !=""
+	revision:        string & !=""
+	planDigest:      #Digest
+	scenario:        #QuoteScenario
+	bindings:        [...#TargetPricingBinding] & [_, ...]
 	_limit:          true & (len(bindings) <= 256)
 	_candidateCount: true & (len(bindings) == len(scenario.candidate))
 	_unique: {
@@ -471,17 +471,17 @@ import "time"
 }
 
 #QuoteLine: {
-	chargeId:     string & !=""
-	agreementRef: string & !=""
-	productRef:   string & !=""
-	description:  string
-	quantity:     #Quantity
-	unitPrice:    #Money
-	billed:       #Money
-	effective:    #Money
-	dueNow:       #Money
-	category:     "usage" | "purchase" | "credit" | "adjustment" | "tax"
-	grantIds: [...string & !=""]
+	chargeId:      string & !=""
+	agreementRef:  string & !=""
+	productRef:    string & !=""
+	description:   string
+	quantity:      #Quantity
+	unitPrice:     #Money
+	billed:        #Money
+	effective:     #Money
+	dueNow:        #Money
+	category:      "usage" | "purchase" | "credit" | "adjustment" | "tax"
+	grantIds:      [...string & !=""]
 	commitmentIds: [...string & !=""]
 }
 
@@ -526,40 +526,40 @@ import "time"
 }
 
 #Eligibility: {
-	eligible: bool
+	eligible:           bool
 	rejectedCandidates: [...#RejectedCandidate]
 }
 
 #PricingRejected: {
-	schema:  "hobo.pricing.rejected/v1"
-	code:    string & =~"^[A-Z][A-Z0-9_]+$"
-	message: string & !=""
-	unpriced: [...#UnpricedItem]
+	schema:             "hobo.pricing.rejected/v1"
+	code:               string & =~"^[A-Z][A-Z0-9_]+$"
+	message:            string & !=""
+	unpriced:           [...#UnpricedItem]
 	rejectedCandidates: [...#RejectedCandidate]
 }
 
 #QuoteVector: {
-	schema:                 "hobo.pricing.quote/v1"
-	ratingAlgorithmVersion: string & !=""
-	pricingCatalogHash:     #Digest
-	capabilityCatalogHash:  #Digest
-	stateHash:              #Digest
-	quoteHash:              #Digest
-	baseline:               #QuoteAmounts
-	candidate:              #QuoteAmounts
-	incremental:            #QuoteAmounts
-	allocationConvention:   "marginal-consume" | "period-proportional"
-	allocatedEffective:     #Money
-	nominalAtListRate:      #Money
-	newObligations: [...#NewObligation]
+	schema:                  "hobo.pricing.quote/v1"
+	ratingAlgorithmVersion:  string & !=""
+	pricingCatalogHash:      #Digest
+	capabilityCatalogHash:   #Digest
+	stateHash:               #Digest
+	quoteHash:               #Digest
+	baseline:                #QuoteAmounts
+	candidate:               #QuoteAmounts
+	incremental:             #QuoteAmounts
+	allocationConvention:    "marginal-consume" | "period-proportional"
+	allocatedEffective:      #Money
+	nominalAtListRate:       #Money
+	newObligations:          [...#NewObligation]
 	migrationAndTermination: #Money
-	lines: [...#QuoteLine]
-	consumption: [...#Consumption]
-	remainingHeadroom: [...#RemainingHeadroom]
-	projectedWaste: [...#ProjectedWaste]
-	assumptions: [...string]
-	unpriced: [...#UnpricedItem]
-	eligibility: #Eligibility
+	lines:                   [...#QuoteLine]
+	consumption:             [...#Consumption]
+	remainingHeadroom:       [...#RemainingHeadroom]
+	projectedWaste:          [...#ProjectedWaste]
+	assumptions:             [...string]
+	unpriced:                [...#UnpricedItem]
+	eligibility:             #Eligibility
 }
 
 #ExternalProviderQuote: {
@@ -571,7 +571,7 @@ import "time"
 	observedAt:         #UtcTimestamp
 	payloadHash:        #Digest
 	total:              #Money
-	lines: [...#QuoteLine]
+	lines:              [...#QuoteLine]
 }
 
 #ReservationConsumption: {
@@ -607,8 +607,8 @@ import "time"
 	createdAt:             #UtcTimestamp
 	expiresAt:             #UtcTimestamp
 	status:                "pending" | "confirmed" | "released" | "expired"
-	consumption: [...#ReservationConsumption]
-	restoreState: #FinancialStateView
+	consumption:           [...#ReservationConsumption]
+	restoreState:          #FinancialStateView
 }
 
 #RateCardPublished: {
@@ -680,10 +680,10 @@ import "time"
 }
 
 #ReconciliationRecorded: {
-	eventId:       string & !=""
-	occurredAt:    #UtcTimestamp
-	reservationId: string & !=""
-	actualCharges: [...#ActualCharge]
+	eventId:            string & !=""
+	occurredAt:         #UtcTimestamp
+	reservationId:      string & !=""
+	actualCharges:      [...#ActualCharge]
 	reconciliationHash: #Digest
 }
 
@@ -696,7 +696,7 @@ import "time"
 	targetInventory?:    #TargetPricingInventory
 	targetAvailability?: #TargetPricingAvailability
 	quote?:              #QuoteVector
-	externalQuotes?: [...#ExternalProviderQuote]
+	externalQuotes?:     [...#ExternalProviderQuote]
 }
 
 #Pricing: #PricingFixture

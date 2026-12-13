@@ -39,13 +39,13 @@ package data_models
 }
 
 #OpenInferenceSpan: {
-	id:         string & !=""
-	parent_id?: string
-	kind:       #OpenInferenceSpanKind & !="OPEN_INFERENCE_SPAN_KIND_UNSPECIFIED"
-	name:       string & !=""
-	start_time: string & !=""
-	end_time:   string & !=""
-	attributes: {[string]: string}
+	id:            string & !=""
+	parent_id?:    string
+	kind:          #OpenInferenceSpanKind & !="OPEN_INFERENCE_SPAN_KIND_UNSPECIFIED"
+	name:          string & !=""
+	start_time:    string & !=""
+	end_time:      string & !=""
+	attributes:    {[string]: string}
 	inputs_json?:  string
 	outputs_json?: string
 }
@@ -71,14 +71,14 @@ package data_models
 	traceparent: string & =~"^00-[a-f0-9]{32}-[a-f0-9]{16}-[a-f0-9]{2}$"
 	run:         #TrajectoryRun
 	subject:     #TrajectorySubject
-	spans: [...#OpenInferenceSpan] & [_, ...]
-	payloads: {[string]: #TrajectoryPayload}
-	reward: #TrajectoryReward
+	spans:       [...#OpenInferenceSpan] & [_, ...]
+	payloads:    {[string]: #TrajectoryPayload}
+	reward:      #TrajectoryReward
 }
 
 #TrainingRubric: {
-	id:        string & !=""
-	objective: string & !=""
+	id:          string & !=""
+	objective:   string & !=""
 	thresholds?: {[string]: number}
 }
 
@@ -91,9 +91,9 @@ package data_models
 #OptimizeRequest: {
 	request_id:       string & !=""
 	generated_region: #GeneratedRegion
-	trajectories: [...#Trajectory] & [_, ...]
-	rubric:   #TrainingRubric
-	contract: #ContractRef
+	trajectories:     [...#Trajectory] & [_, ...]
+	rubric:           #TrainingRubric
+	contract:         #ContractRef
 }
 
 #CandidateEdit: {
@@ -104,7 +104,7 @@ package data_models
 
 #CandidatePatch: {
 	region: #GeneratedRegion
-	edits: [...#CandidateEdit] & [_, ...]
+	edits:  [...#CandidateEdit] & [_, ...]
 }
 
 #TrainingArtifact: {
@@ -115,8 +115,8 @@ package data_models
 }
 
 #TrainingArtifactProgram: {
-	instructions: string & !=""
-	demos: [...#ProgramDemo]
+	instructions:         string & !=""
+	demos:                [...#ProgramDemo]
 	engine_payload_json?: string
 }
 
@@ -127,8 +127,8 @@ package data_models
 
 #CandidateProvenance: {
 	trajectory_hashes: [...string & =~"^sha256:[a-f0-9]{64}$"] & [_, ...]
-	rubric_ref:   string & !=""
-	contract_ref: string & !=""
+	rubric_ref:        string & !=""
+	contract_ref:      string & !=""
 }
 
 #TrainingCandidate: {

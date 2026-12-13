@@ -4,16 +4,16 @@ package cd
 
 #SetOrigin:
 	"SET_ORIGIN_PROMOTION" |
-	"SET_ORIGIN_UP" |
-	"SET_ORIGIN_ROLLBACK" |
-	"SET_ORIGIN_DRIFT_ADOPTION" |
-	"SET_ORIGIN_TEARDOWN" |
-	"SET_ORIGIN_PREVIEW" |
-	"SET_ORIGIN_CONFIG" |
-	"SET_ORIGIN_TOPOLOGY" |
-	"SET_ORIGIN_FAILOVER" |
-	"SET_ORIGIN_POSTURE_REMEDIATION" |
-	"SET_ORIGIN_DEPARTURE"
+		"SET_ORIGIN_UP" |
+		"SET_ORIGIN_ROLLBACK" |
+		"SET_ORIGIN_DRIFT_ADOPTION" |
+		"SET_ORIGIN_TEARDOWN" |
+		"SET_ORIGIN_PREVIEW" |
+		"SET_ORIGIN_CONFIG" |
+		"SET_ORIGIN_TOPOLOGY" |
+		"SET_ORIGIN_FAILOVER" |
+		"SET_ORIGIN_POSTURE_REMEDIATION" |
+		"SET_ORIGIN_DEPARTURE"
 
 #ChangeKind: "CHANGE_KIND_ADD" | "CHANGE_KIND_UPDATE" | "CHANGE_KIND_REMOVE"
 
@@ -48,17 +48,17 @@ package cd
 }
 
 #DeltaRecord: {
-	schemaVersion: "hobo.cd.delta/v1"
-	deltaId:       =~"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" & !~"^set_"
-	campId:        string & !=""
-	baseSetId?:    string
-	freightId?:    "" | #Sha256
-	changes?: [...#ResourceChange]
+	schemaVersion:       "hobo.cd.delta/v1"
+	deltaId:             =~"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" & !~"^set_"
+	campId:              string & !=""
+	baseSetId?:          string
+	freightId?:          "" | #Sha256
+	changes?:            [...#ResourceChange]
 	infrastructureDiff?: [...#ResourceChange]
-	openedBy?: string
-	proposal?: bool
-	openedAt?: string
-	intent:    #DeltaIntent
+	openedBy?:           string
+	proposal?:           bool
+	openedAt?:           string
+	intent:              #DeltaIntent
 }
 
 #DeltaDecisionRecord: {

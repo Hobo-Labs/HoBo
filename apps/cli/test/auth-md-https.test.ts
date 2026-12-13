@@ -36,7 +36,7 @@ function cueBinaryForRepo(): string {
 			}
 		}
 		throw new Error(
-			"cue v0.14.0 not found: set HOBO_CUE_BIN, run root test:schema, install cue via mise, or put cue on PATH",
+			"cue v0.18.0 not found: set HOBO_CUE_BIN, run root test:schema, install cue via mise, or put cue on PATH",
 		);
 	}
 }

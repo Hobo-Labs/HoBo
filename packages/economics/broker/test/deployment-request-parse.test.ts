@@ -30,6 +30,8 @@ const request = (overrides: RequestOverrides = {}) => ({
 	requestId: "req-1",
 	bindleName: "shop",
 	spendEstimateUsd: 0,
+	objective: "min-cost",
+	ownerTenantId: "local",
 	yard: { selectionMode: "compatible" },
 	resources,
 	...overrides,
@@ -54,14 +56,10 @@ describe("Camp placement declarations", () => {
 		(envType) => {
 			expect(() =>
 				parseBindleDeploymentRequest({
-					schemaVersion: SCHEMA,
-					requestId: "declared-camp",
-					bindleName: "shop",
-					spendEstimateUsd: 0,
-					yard: {},
+					...request(),
 					camp: { layout: { envType } },
 				}),
-			).toThrow(/envType/);
+			).toThrow(/env_type/);
 		},
 	);
 });
@@ -119,7 +117,7 @@ describe("the provider-selection refusal", () => {
 });
 
 describe("structural refusals", () => {
-	it.each([null, 0, true, [], {}, "", "   ", "x".repeat(129)])(
+	it.each([null, 0, true, [], {}, "", "   ", "x".repeat(129), "😀".repeat(65)])(
 		"rejects malformed objective %s instead of defaulting it",
 		(objective) => {
 			expect(() =>
@@ -143,31 +141,31 @@ describe("structural refusals", () => {
 	it("refuses an unknown schema version rather than migrating it", () => {
 		expect(() =>
 			parseBindleDeploymentRequest(request({ schemaVersion: `${SCHEMA}x` })),
-		).toThrow(/schemaVersion must be/u);
+		).toThrow(/schema_version/u);
 	});
 
 	it("refuses a missing request id", () => {
 		expect(() =>
 			parseBindleDeploymentRequest(request({ requestId: undefined })),
-		).toThrow(/requestId required/u);
+		).toThrow(/request_id/u);
 	});
 
 	it("refuses an empty request id", () => {
 		expect(() =>
 			parseBindleDeploymentRequest(request({ requestId: "" })),
-		).toThrow(/requestId required/u);
+		).toThrow(/request_id/u);
 	});
 
 	it("refuses a missing bindle name", () => {
 		expect(() =>
 			parseBindleDeploymentRequest(request({ bindleName: undefined })),
-		).toThrow(/bindleName required/u);
+		).toThrow(/bindle_name/u);
 	});
 
 	it("refuses a request with no yard placement", () => {
 		expect(() =>
 			parseBindleDeploymentRequest(request({ yard: undefined })),
-		).toThrow(/yard placement request required/u);
+		).toThrow(/'yard'/u);
 	});
 });
 
@@ -190,13 +188,24 @@ describe("what the parse fills in", () => {
 		).toBe(false);
 	});
 
-	it("requires an exact true to permit generation", () => {
-		const truthy = parseBindleDeploymentRequest(
-			request({
-				yard: { selectionMode: "compatible", allowGenerationRequested: "yes" },
-			}),
+	it("refuses a generation permission that is not a boolean", () => {
+		expect(() =>
+			parseBindleDeploymentRequest(
+				request({
+					yard: {
+						selectionMode: "compatible",
+						allowGenerationRequested: "yes",
+					},
+				}),
+			),
+		).toThrow(/allow_generation_requested/u);
+	});
+
+	it("refuses a request without an owner tenant rather than assuming local", () => {
+		const { ownerTenantId: _tenant, ...rest } = request();
+		expect(() => parseBindleDeploymentRequest(rest)).toThrow(
+			/owner_tenant_id/u,
 		);
-		expect(truthy.yard.allowGenerationRequested).toBe(false);
 	});
 
 	it("permits generation when asked explicitly", () => {
