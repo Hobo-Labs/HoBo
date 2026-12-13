@@ -958,6 +958,115 @@ describe("CI deps publisher contract", () => {
 		"packages/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
 	);
 
+	function publishOn(scenario: string) {
+		return spawnSync(
+			"bash",
+			[
+				"-c",
+				`
+node() {
+  case "$*" in
+    *deps-key.mts*) echo test-key ;;
+    *wait-deps-build-window.mts*) return 0 ;;
+    *) command node "$@" ;;
+  esac
+}
+sudo() {
+  case "$1" in
+    rm) return 0 ;;
+    test) [[ "$SCENARIO" != empty ]] ;;
+    cat) if [[ "$SCENARIO" == malformed ]]; then echo '{'; else echo '{"features":{"other":true},"debug":true}'; fi ;;
+    tee) cat >&2 ;;
+    systemctl) echo restart >&2; restarted=1 ;;
+    *) return 2 ;;
+  esac
+}
+docker() {
+  case "$1" in
+    login) cat >/dev/null ;;
+    manifest) [[ "$SCENARIO" == remote ]] ;;
+    image) [[ "$SCENARIO" == local ]] ;;
+    info)
+      if [[ "$SCENARIO" == ready || ( "$restarted" == 1 && "$SCENARIO" != stuck ) ]]; then
+        echo '[["driver-type","io.containerd.snapshotter.v1"]]'
+      else
+        echo '[]'
+      fi ;;
+    tag|push) echo "$1" >&2 ;;
+    *) return 2 ;;
+  esac
+}
+timeout() { while [[ "$1" == -* ]]; do shift; done; shift; "$@"; }
+sleep() { echo wait >&2; }
+bash() { echo build >&2; echo exported > "$HOBO_CI_DEPS_BUILDCACHE_EXPORTED_FILE"; }
+restarted=0
+source "$0"
+`,
+				join(
+					root,
+					"packages/providers/ci/gh-actions/deploy/ci-runner/deps/publish-deps.sh",
+				),
+			],
+			{
+				encoding: "utf8",
+				timeout: 5000,
+				env: {
+					PATH: process.env.PATH,
+					SCENARIO: scenario,
+					GITHUB_REPOSITORY: "test/repo",
+					GITHUB_ACTOR: "test",
+					GHCR_TOKEN: "fixture",
+					RUNNER_ENVIRONMENT:
+						scenario === "self-hosted" ? scenario : "github-hosted",
+				},
+			},
+		);
+	}
+
+	it("switches only a cold hosted publisher to containerd before building", () => {
+		for (const scenario of ["classic", "empty"]) {
+			const result = publishOn(scenario);
+			assert.equal(result.status, 0, result.stderr);
+			const [config, ...steps] = result.stderr.trim().split("\n");
+			assert.deepEqual(
+				JSON.parse(config ?? ""),
+				scenario === "classic"
+					? {
+							features: { other: true, "containerd-snapshotter": true },
+							debug: true,
+						}
+					: { features: { "containerd-snapshotter": true } },
+			);
+			assert.deepEqual(steps, ["restart", "build", "tag", "push"]);
+		}
+	});
+
+	it("leaves cache hits, active containerd and self-hosted daemons alone", () => {
+		for (const scenario of ["remote", "local", "ready", "self-hosted"]) {
+			const result = publishOn(scenario);
+			assert.equal(result.status, 0, result.stderr);
+			assert.equal(
+				result.stderr,
+				scenario === "remote"
+					? ""
+					: scenario === "local"
+						? "tag\npush\n"
+						: "build\ntag\npush\n",
+			);
+		}
+	});
+
+	it("refuses to build if Docker config is invalid or the driver never switches", () => {
+		for (const scenario of ["malformed", "stuck"]) {
+			const result = publishOn(scenario);
+			assert.equal(result.status, 1, result.stderr);
+			assert.doesNotMatch(result.stderr, /^(build|tag|push)$/mu);
+			if (scenario === "malformed")
+				assert.doesNotMatch(result.stderr, /^restart$/mu);
+			else assert.match(result.stderr, /containerd image store/u);
+		}
+	});
+
 	it("frees hosted runner disk before building, and only on GitHub-hosted runners", () => {
 		const hosted = publish.indexOf(
 			'if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then',

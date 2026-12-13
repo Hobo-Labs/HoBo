@@ -4,14 +4,19 @@
 @import "./trail/checkout.css";
 @import "./trail/sky.css";
 
-.footer-cutout {
-	width: 32px;
-	aspect-ratio: 223 / 246;
-	background: url("../assets/bo-idle-cutout.webp") center / contain no-repeat;
+.fragment {
+	position: absolute;
+	inset: 0 auto auto 0;
 }
-.stop-pair {
-	display: grid;
-	gap: 1rem;
+#offline-status {
+	position: fixed;
+	inset: auto 1rem 1rem;
+	z-index: 9;
+	margin: auto;
+	width: fit-content;
+	padding: 0.75rem 1rem;
+	background: var(--ink);
+	color: var(--bg);
 }
 :root {
 	scroll-padding-top: 0;
@@ -40,13 +45,8 @@
 #theme .icon-sun {
 	display: none;
 }
-#how .terminal-wrap {
-	margin-block-start: 2rem;
-}
-#how .hero-ctas {
-	justify-content: center;
-}
 #trailhead .chapter {
+	position: relative;
 	scroll-margin-top: 0;
 }
 #trailhead .console {
@@ -65,10 +65,6 @@
 #trailhead .console pre {
 	max-height: 21rem;
 	scrollbar-width: thin;
-}
-#trailhead .tools summary {
-	margin: 0;
-	padding: 0;
 }
 #trailhead .story p {
 	color: var(--ink);
@@ -111,9 +107,6 @@
 :root[data-theme="dark"] #theme .icon-sun {
 	display: block;
 }
-#trailhead #designs summary:focus-visible {
-	outline-offset: 0;
-}
 @media (max-aspect-ratio: 1 / 1), (max-width: 760px) and (min-height: 540px) {
 	#trailhead .bo {
 		transform: translate3d(24cqw, 91.8cqh, 0) translate(-50%, -96%);
@@ -138,17 +131,5 @@
 			.waysign button
 		) {
 		display: none;
-	}
-}
-
-.table-hint {
-	display: none;
-}
-@media (max-width: 800px) {
-	.table-hint {
-		display: block;
-		font-size: 0.875rem;
-		color: var(--text-mute);
-		margin: 1rem 0;
 	}
 }
