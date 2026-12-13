@@ -1201,3 +1201,7 @@ session reuse, the shared dispatcher limit, connect admission, local close and
 outbound event delivery with capacity, ordering and close-gated delivery.
 Their checkers run on the pricing-models CI lane. They abstract transport and
 guest behavior; they do not prove a network delivery or provider implementation.
+
+## Durable topic codecs
+
+`@hobo/runtime-core/durable-topic-codec` supplies the bounded record, operation, message and delivery decoders for the atomic port and Rivet client. Each caller supplies its own invalid-value error. Attributes and payloads are copied before handoff.

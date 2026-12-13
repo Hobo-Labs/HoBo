@@ -44,6 +44,10 @@
 			"types": "./dist/durable-messaging-host.d.ts",
 			"default": "./dist/durable-messaging-host.js"
 		},
+		"./durable-topic-codec": {
+			"types": "./dist/durable-topic-codec.d.ts",
+			"default": "./dist/durable-topic-codec.js"
+		},
 		"./durable-topic-journal": {
 			"types": "./dist/durable-topic-journal.d.ts",
 			"default": "./dist/durable-topic-journal.js"

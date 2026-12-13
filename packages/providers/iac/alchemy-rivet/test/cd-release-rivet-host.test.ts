@@ -21,7 +21,7 @@ import {
 	createCdPullWatchRegistry,
 	createCdReleaseRivetLayer,
 } from "../src/host/cd.js";
-import { startLocalRivetTestEngine } from "./support/cd-rivet-test-engine.js";
+import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
 
 const tempDirs: string[] = [];
 
@@ -65,7 +65,9 @@ describe("@hobo/iac-alchemy-rivet/host/cd Rivet hosting (InMemory, HTTP, SQLite,
 	});
 
 	it("persists CD promotion gates in RivetKit SQLite, broadcasts events, and expires scheduled gates via setupTest", async (testCtx) => {
-		const engine = await startLocalRivetTestEngine();
+		const engine = await startLocalRivetTestEngine(
+			"hobo-cd-rivet-test-engine-",
+		);
 		const registry = createCdPromotionGateRegistry({
 			endpoint: engine.endpoint,
 			token: engine.token,
@@ -157,7 +159,9 @@ describe("@hobo/iac-alchemy-rivet/host/cd Rivet hosting (InMemory, HTTP, SQLite,
 	}, 20_000);
 
 	it("rejects unvalidated promotion gate open input at the Rivet boundary", async (testCtx) => {
-		const engine = await startLocalRivetTestEngine();
+		const engine = await startLocalRivetTestEngine(
+			"hobo-cd-rivet-test-engine-",
+		);
 		const registry = createCdPromotionGateRegistry({
 			endpoint: engine.endpoint,
 			token: engine.token,
@@ -184,7 +188,9 @@ describe("@hobo/iac-alchemy-rivet/host/cd Rivet hosting (InMemory, HTTP, SQLite,
 	});
 
 	it("persists pull-based CD watches in RivetKit SQLite, broadcasts events, guards premature expiry, and times out via setupTest", async (testCtx) => {
-		const engine = await startLocalRivetTestEngine();
+		const engine = await startLocalRivetTestEngine(
+			"hobo-cd-rivet-test-engine-",
+		);
 		const registry = createCdPullWatchRegistry({
 			endpoint: engine.endpoint,
 			token: engine.token,

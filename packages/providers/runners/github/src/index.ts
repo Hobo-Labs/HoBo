@@ -50,6 +50,7 @@ export {
 	COST_SOURCE,
 	type CostProvenance,
 	DEFAULT_REGIONS,
+	defineExecutionHostManifests,
 	EXECUTION_HOST_MANIFEST_SCHEMA,
 	type ExecutionHostManifestParseResult,
 	executionHostManifest,

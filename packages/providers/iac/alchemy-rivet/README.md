@@ -1403,3 +1403,7 @@ have run return `unknown` and must be reconciled before a retry. A timed-out
 native operation retains its concurrency slot until it settles. The pool's
 pricing model must cover this activity: individual storage operations do not
 perform budget admission.
+
+## Local Rivet scenarios
+
+`test/live-fixture.ts` isolates each child process, caps its output and stops its process group on timeout or exit. `test/support/rivet-test-engine.ts` reserves loopback ports, starts the engine with local storage and bounds shutdown. Each scenario still supplies its loader, environment, resource assertions, success marker and domain-specific cleanup. The live suites run locally and exercise actual engine processes.
