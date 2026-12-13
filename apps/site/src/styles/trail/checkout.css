@@ -78,9 +78,21 @@
 :where(#trailhead) .sources {
 	display: flex;
 	align-items: center;
-	gap: 2em;
+	gap: 0.25em 2em;
 	margin-top: 2em;
 	flex-wrap: wrap;
+	justify-content: center;
+}
+@media (max-width: 540px) {
+	:where(#trailhead) .sources {
+		display: grid;
+		grid-template-columns: auto auto;
+	}
+}
+:where(#trailhead) .sources :is(a, button) {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25em;
 	justify-content: center;
 }
 :where(#trailhead) .ledger > strong {
@@ -109,7 +121,7 @@
 	accent-color: var(--text);
 }
 :where(#trailhead) .controls button,
-:where(#trailhead) .sources a {
+:where(#trailhead) .sources :is(a, button) {
 	font-weight: 690;
 	font-size: clamp(14px, 1.12vw, 19px);
 	min-height: 44px;
@@ -212,7 +224,7 @@
 	cursor: pointer;
 	margin: 0;
 }
-:where(#trailhead) .sources a:hover,
+:where(#trailhead) .sources :is(a, button):hover,
 :where(#trailhead) .railhead button:hover {
 	text-decoration: underline;
 	text-underline-offset: 5px;
