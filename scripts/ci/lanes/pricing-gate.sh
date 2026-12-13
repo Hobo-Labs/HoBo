@@ -16,10 +16,12 @@ case "$SHARD" in
         --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
       exit 0
     fi
-    graph="$(pnpm exec turbo run test --filter=@hobo/iac-alchemy-rivet --dry=json)"
-    builds="$(jq -er '[.tasks[] | select(.task == "build") | .taskId] | select(length > 0) | .[]' <<< "$graph")"
-    mapfile -t build_tasks <<< "$builds"
-    pnpm exec turbo run "${build_tasks[@]}" --concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"
+    if [[ "${HOBO_PRICING_BUILT:-}" != 1 ]]; then
+      graph="$(pnpm exec turbo run test --filter=@hobo/iac-alchemy-rivet --dry=json)"
+      builds="$(jq -er '[.tasks[] | select(.task == "build") | .taskId] | select(length > 0) | .[]' <<< "$graph")"
+      mapfile -t build_tasks <<< "$builds"
+      pnpm exec turbo run "${build_tasks[@]}" --concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"
+    fi
     TURBO_HASH=prepared pnpm --filter @hobo/iac-alchemy-rivet run pretest
     count=3
     if [ "$workers" -lt "$count" ]; then count="$workers"; fi

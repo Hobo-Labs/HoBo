@@ -138,7 +138,7 @@ function runtimeKey(env: NodeJS.ProcessEnv): readonly string[] | undefined {
 	}
 }
 
-function checkpointBinding(
+export function checkpointBinding(
 	base: string,
 	commit: string,
 	tree: string,

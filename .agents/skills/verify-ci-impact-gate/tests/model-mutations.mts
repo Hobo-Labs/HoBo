@@ -41,6 +41,13 @@ try {
 			RequireSuccess: "NoUnsafeReuse",
 			UseEligible: "MaximalReuse",
 		},
+		ValidationPool: {
+			RequirePlan: "ExactAssignment",
+			RequireSuccess: "SuccessfulWorkers",
+			RequireCoverage: "CoveredSuites",
+			RequireRevision: "SameRevision",
+			RequireRuntime: "CompatibleCheckpoint",
+		},
 		SuiteReuse: {
 			RequirePR: "CurrentPullRequest",
 			RequireBatch: "SuccessfulBatch",

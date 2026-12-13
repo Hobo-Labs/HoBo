@@ -13,6 +13,7 @@ import { it } from "node:test";
 import fc from "fast-check";
 import { asList, asObject, asText } from "../ci/attestation.mts";
 import { matchesAny } from "../ci/ci-lanes.mts";
+import { integrationProjects } from "../ci/pricing-check.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 type PullRequestLane = Readonly<{
@@ -741,9 +742,23 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	);
 	const testStep = pricingSteps
 		?.map((step) => asText(asObject(step)?.run))
-		.find((run) => run?.includes("pnpm exec turbo run build test"));
+		.find((run) => run?.includes("scripts/ci/pricing-check.mts"));
 	assert.ok(testStep);
-	const words = new Set(testStep.split(/\s+/u));
+	assert.match(
+		testStep,
+		/^\s*node --no-warnings scripts\/ci\/pricing-check\.mts "\$\{targets\[@\]\}"/mu,
+	);
+	const partitions =
+		asList(asObject(asObject(pricingGate?.strategy)?.matrix)?.include) ?? [];
+	assert.deepEqual(
+		partitions.map((row) => asObject(row)?.suite),
+		["pricing", "runtime", "rivet"],
+	);
+	const filtersBySuite = partitions.flatMap(
+		(row) => asText(asObject(row)?.filters)?.split(/\s+/u) ?? [],
+	);
+	const words = new Set(filtersBySuite);
+	assert.equal(words.size, filtersBySuite.length);
 	for (const name of ["pricing", "dispatcher"]) {
 		const manifest = JSON.parse(
 			readFileSync(`packages/economics/${name}/package.json`, "utf8"),
@@ -795,14 +810,15 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			),
 		) ?? -1;
 	const prerequisitesIndex =
-		pricingSteps?.findIndex((step) => {
-			const run = asText(asObject(step)?.run);
-			return (
-				run?.includes("turbo run build") &&
-				run.includes("--filter=@hobo/bindles") &&
-				run.includes("--filter=@hobo/runtime-local")
-			);
-		}) ?? -1;
+		pricingSteps?.findIndex(
+			(step) => asText(asObject(step)?.run) === testStep,
+		) ?? -1;
+	assert.deepEqual(integrationProjects(filtersBySuite), [
+		"@hobo/bindles",
+		"@hobo/runtime-local",
+		"@hobo/iac-alchemy-rivet",
+	]);
+	assert.deepEqual(integrationProjects(["--filter=@hobo/runtime-core"]), []);
 	assert.ok(integrationIndex >= 0, "Alchemy financial integration must run");
 	assert.ok(
 		prerequisitesIndex >= 0 && prerequisitesIndex < integrationIndex,

@@ -38,8 +38,8 @@ subsets against the TypeScript verifier and compares shard lists from the
 production shell entry point. The Z3 proof checks serial elapsed-time arithmetic
 for arbitrary nonnegative work durations. Time saved must exceed added lookup
 and runner wait. For a shared setup, two parallel branches and final reporting,
-the strict 600-second path target holds exactly when both branches can finish
-and report before the original deadline. Two serial 360-second jobs miss it.
+the strict 300-second path target holds exactly when both branches can finish
+and report before the original deadline. Two serial 180-second jobs miss it.
 GitHub availability and the completeness of each lane's input
 graph require evidence outside this model.
 
@@ -73,6 +73,10 @@ the production validation shell with individual step failures and verify that
 the workspace compiler rejects omitted, reordered and non-checking generators.
 The watchdog model specifies which finished replays qualify. Runtime measurements
 establish whether the real workflow satisfies that budget.
+
+`ValidationPool` checks the trusted PR join. Workers can assign equivalent suites
+to another group, but validation requires all groups and evidence covering every
+assignment for this revision. Incompatible runtimes cannot produce checkpoints.
 
 `SuiteReuse` checks that the pricing and affected lanes can credit only
 completed whole suites in this PR batch. It models different commands,

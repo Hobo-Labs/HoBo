@@ -655,9 +655,10 @@ const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
 const PROVIDER = "packages/providers/ci/gh-actions";
+const RUNNER_README = `${PROVIDER}/deploy/ci-runner/README.md`;
 const PUBLISHER = `${PROVIDER}/deploy/ci-runner/deps/publish-deps.sh`;
 function privatePackageInput(path: string): boolean {
-	if (path === PUBLISHER) return true;
+	if (path === PUBLISHER || path === RUNNER_README) return true;
 	return (
 		/^packages\/core\/(?:app-build|app-loader|app-scaffold|cli-shell|commands|codegen|deployment-client)\/test\/[^/]+\.test\.ts$/u.test(
 			path,
@@ -1180,7 +1181,8 @@ export function createWalker(repo: Repo) {
 						repo.read(path) !== undefined &&
 						(!next.dirs.includes(dir) ||
 							CLI_PACKAGES.has(dir) ||
-							(path === PUBLISHER && dir === PROVIDER))
+							((path === PUBLISHER || path === RUNNER_README) &&
+								dir === PROVIDER))
 					)
 						continue;
 					const owner = ownerOf(path);
@@ -2021,7 +2023,8 @@ async function runWorkspaceShards(
 		durations,
 		repo,
 		process.env.EVENT_NAME === "pull_request" &&
-			process.env.HOBO_PRICING_RIVET_PASSED === "1",
+			(process.env.HOBO_PRICING_RIVET_PASSED === "1" ||
+				process.env.HOBO_PRICING_RIVET_ASSIGNED === "1"),
 	);
 	if (!shared) {
 		console.log("Workspace shards will use the serial planner on this runner");
@@ -2232,6 +2235,30 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			: cliRootFileReader(baseArgument.slice("--base=".length)),
 	);
 	plan = alignPlanWithTurboAffectedFromEnv(plan, repo.workspaces);
+	if (args.includes("--whole-suites")) {
+		const durations = loadWorkspaceDurations();
+		const shards = Array.from({ length: 8 }, (_, i) => i);
+		const plans = shardTestPlans(
+			plan,
+			repo.workspaces,
+			shards,
+			shards.length,
+			durations,
+			turboTestGraph,
+			repo,
+		);
+		const shared = sharedWorkspaceCommands(
+			plans,
+			turboTestGraph,
+			buildConcurrencyFromEnv(),
+			durations,
+			repo,
+			args.includes("--rivet-owner"),
+		);
+		for (const command of shared?.tests.flat() ?? [])
+			if (command.wholeSuite) console.log(command.wholeSuite);
+		process.exit(0);
+	}
 	if (sharedArg) {
 		const matched = /^--parallel-shards=(\d+(?:,\d+)*)\/(\d+)$/u.exec(
 			sharedArg,

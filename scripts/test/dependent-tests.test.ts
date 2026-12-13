@@ -1073,7 +1073,10 @@ describe("workspace test shards on this repository", () => {
 		const dir = "packages/providers/ci/gh-actions";
 		const publisher = `${dir}/deploy/ci-runner/deps/publish-deps.sh`;
 		const repo = readRepo();
-		const scoped = planDependentTests([publisher], repo);
+		const scoped = planDependentTests(
+			[publisher, `${dir}/deploy/ci-runner/README.md`],
+			repo,
+		);
 		assert.equal(scoped.mode, "scoped");
 		assert.ok(!scoped.full.includes(dir));
 		assert.ok(!scoped.subsets.has("apps/cli"));

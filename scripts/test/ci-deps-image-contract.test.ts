@@ -967,13 +967,22 @@ describe("CI deps publisher contract", () => {
 node() {
   case "$*" in
     *deps-key.mts*) echo test-key ;;
+    *deps-build-headroom-defaults.mts*) echo "210000 25984552141" ;;
     *wait-deps-build-window.mts*) return 0 ;;
     *) command node "$@" ;;
   esac
 }
+df() {
+  echo 'IFree Avail'
+  case "$SCENARIO" in
+    bytes) echo '900000 109' ;;
+    inodes) echo '12 94000000000' ;;
+    *) echo '900000 94000000000' ;;
+  esac
+}
 sudo() {
   case "$1" in
-    rm) return 0 ;;
+    rm) echo cleanup >&2 ;;
     test) [[ "$SCENARIO" != empty ]] ;;
     cat) if [[ "$SCENARIO" == malformed ]]; then echo '{'; else echo '{"features":{"other":true},"debug":true}'; fi ;;
     tee) cat >&2 ;;
@@ -1067,6 +1076,14 @@ source "$0"
 		}
 	});
 
+	it("only frees hosted tools if disk or inode headroom is low", () => {
+		for (const name of ["bytes", "inodes"]) {
+			const result = publishOn(name);
+			assert.equal(result.status, 0, result.stderr);
+			assert.match(result.stderr, /^cleanup\n/);
+		}
+		assert.doesNotMatch(publishOn("classic").stderr, /cleanup/);
+	});
 	it("frees hosted runner disk before building, and only on GitHub-hosted runners", () => {
 		const hosted = publish.indexOf(
 			'if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then',

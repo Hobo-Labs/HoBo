@@ -618,7 +618,7 @@ export function laneEnv(env: NodeJS.ProcessEnv, lane: Lane): NodeJS.ProcessEnv {
 
 export const MERGE_QUEUE_TIMEOUT_MINUTES = 45;
 
-export const RUN_LIMIT_SECONDS = 600;
+export const RUN_LIMIT_SECONDS = 300;
 export const BUCKET_SETUP_SECONDS = 120;
 export const LANE_BUDGET_SECONDS = RUN_LIMIT_SECONDS - BUCKET_SETUP_SECONDS;
 export const MAX_BUCKETS = 16;
@@ -823,10 +823,12 @@ function runOne(
 		pricingRivetPassed,
 		suites = [],
 		onPassed,
+		pricingRivetAssigned,
 	}: {
 		workspaceBatch?: string;
 		pricingRivetPassed?: boolean;
 		suites?: readonly string[];
+		pricingRivetAssigned?: boolean;
 		onPassed?: ((report: string) => void) | undefined;
 	} = {},
 ): Promise<LaneResult> {
@@ -855,6 +857,7 @@ function runOne(
 			.join(" "),
 		LANE_ARTIFACTS: artifacts,
 		WORKSPACE_SHARD_BATCH: workspaceBatch ?? "",
+		HOBO_PRICING_RIVET_ASSIGNED: pricingRivetAssigned ? "1" : "",
 		HOBO_PRICING_RIVET_PASSED: pricingRivetPassed ? "1" : "",
 		HOBO_REPORT_WORKSPACE_SUITES: onPassed ? "1" : "",
 		HOBO_PRICING_EXCLUSIONS:
@@ -917,6 +920,7 @@ export async function runLanes(
 	options: {
 		readonly estimate?: (run: string) => number;
 		readonly stopOnFailure?: boolean;
+		readonly assignment?: { suites: string[]; rivet: boolean } | undefined;
 	} = {},
 ): Promise<LaneResult[]> {
 	const { estimate = () => 0, stopOnFailure = false } = options;
@@ -943,12 +947,19 @@ export async function runLanes(
 		if (result.status === "failed") failed = true;
 	};
 	const serialDone = (async () => {
-		let suites: string[] = [];
+		let suites: string[] = options.assignment?.suites ?? [];
 		const collect =
 			process.env.EVENT_NAME === "pull_request" &&
-			(serial.includes("pricing-gate:0/2") || serial.includes("pr-affected"))
+			(options.assignment ||
+				serial.includes("pricing-gate:0/2") ||
+				serial.includes("pr-affected"))
 				? (report: string) => {
 						suites = completedSuites(report);
+						if (options.assignment)
+							writeFileSync(
+								join(root, "passed-suites.json"),
+								JSON.stringify(suites),
+							);
 					}
 				: undefined;
 		for (const run of serial) {
@@ -965,6 +976,7 @@ export async function runLanes(
 					const result = await runOne(run, dir, root, {
 						workspaceBatch: batch,
 						pricingRivetPassed: covered,
+						pricingRivetAssigned: options.assignment?.rivet ?? false,
 						onPassed: collect,
 					});
 					for (const id of workspace) record({ ...result, id });
@@ -1032,6 +1044,14 @@ async function runCommand(args: readonly string[]): Promise<number> {
 		{
 			estimate: (run) => laneFor(run)?.seconds ?? 0,
 			stopOnFailure: args.includes("--stop-on-failure"),
+			assignment: args.includes("--distributed")
+				? {
+						suites: completedSuites(
+							`${arg(args, "assigned", "").split(",").join("\n")}\n`,
+						),
+						rivet: args.includes("--rivet-owner"),
+					}
+				: undefined,
 		},
 	);
 	writeFileSync(

@@ -1,0 +1,100 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+import { checkpointBinding } from "./lane-checkpoints.mts";
+
+export function validationGroups(planned: readonly string[]): string[][] {
+	const workspace = planned.filter((id) => id.startsWith("workspace-tests:"));
+	if (workspace.length !== 8) return [];
+	const groups: string[][] = [];
+	for (let i = 0; i < 4; i++)
+		groups.push([`workspace-tests:${i}/8`, `workspace-tests:${7 - i}/8`]);
+	const remaining = new Set(planned.filter((id) => !workspace.includes(id)));
+	for (const ids of [
+		["pricing-gate:1/2"],
+		["pricing-gate:0/2"],
+		["pr-affected"],
+		["aws-emulator", "cloudflare-workerd", "cloudflare-container"],
+	]) {
+		const selected = ids.filter((id) => remaining.delete(id));
+		if (selected.length) groups.push(selected);
+	}
+	if (remaining.size) groups.push([...remaining]);
+	if (
+		new Set(planned).size !== planned.length ||
+		groups.flat().sort().join(",") !== [...planned].sort().join(",")
+	)
+		throw new Error("Invalid lane partition");
+	return groups;
+}
+
+export function validateReceipt(
+	expected: readonly string[],
+	results: readonly { id: string; status: string }[],
+) {
+	if (
+		results.length !== expected.length ||
+		new Set(results.map((r) => r.id)).size !== expected.length ||
+		results.some(
+			(r) =>
+				!expected.includes(r.id) ||
+				!["passed", "not-needed"].includes(r.status),
+		)
+	)
+		throw new Error("Incomplete validation group");
+	return results;
+}
+
+export function verifyAssignments(claims: string[], passed: string[]) {
+	const complete = new Set(passed);
+	if (claims.some((s) => !complete.has(s)))
+		throw new Error("Missing completed workspace suite");
+}
+
+export function receiptBinding() {
+	const { CI_BASE: base, GITHUB_SHA: head } = process.env;
+	if (!base || !head) throw new Error("Missing validation revision");
+	return checkpointBinding(
+		base,
+		head,
+		process.env.HOBO_CI_TREE ?? "",
+		process.env,
+	);
+}
+
+if (
+	process.argv[1] &&
+	import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+	const groups: string[][] = JSON.parse(process.env.HOBO_CI_GROUPS ?? "[]");
+	const dir = process.argv[2];
+	if (!dir || !groups.length) throw new Error("Missing validation groups");
+	const binding = receiptBinding();
+	let compatible = Boolean(binding);
+	const claimed: string[] = [];
+	const passed: string[] = [];
+	const results = groups.flatMap((group, index) => {
+		const receipt = JSON.parse(
+			readFileSync(join(dir, `part-${index}.json`), "utf8"),
+		);
+		if (receipt.sha !== process.env.GITHUB_SHA)
+			throw new Error("Wrong validation revision");
+		claimed.push(...receipt.claimed);
+		if (
+			group.every((lane) => lane.startsWith("workspace-tests:")) &&
+			receipt.results.every((r: { status: string }) => r.status === "passed")
+		)
+			passed.push(...receipt.passed);
+		if (receipt.binding !== binding) compatible = false;
+		return validateReceipt(group, receipt.results);
+	});
+	verifyAssignments(claimed, passed);
+	if (results.some((r) => r.id === "pricing-gate:1/2" && r.status !== "passed"))
+		throw new Error("Missing Rivet coverage");
+	writeFileSync(
+		join(dir, "results-local.json"),
+		JSON.stringify(compatible ? results : []),
+	);
+	console.log(groups.flat().join(","));
+}

@@ -3,6 +3,11 @@ import { appendFileSync, globSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Plan } from "./ci-lanes.mts";
+import {
+	receiptBinding,
+	validateReceipt,
+	validationGroups,
+} from "./validation-pool.mts";
 
 function plan(event: string, base: string): Plan {
 	return JSON.parse(
@@ -171,6 +176,18 @@ function prepareMergeGroup(): void {
 	);
 }
 
+function distribute(): void {
+	const { event, base } = verificationContext();
+	if (process.env.PROVEN_LANE_CHECKPOINT || !process.env.GITHUB_OUTPUT) return;
+	const selected = planVerification(event, base);
+	const groups = validationGroups(selected.planned);
+	if (groups.length)
+		appendFileSync(
+			process.env.GITHUB_OUTPUT,
+			`groups=${JSON.stringify(groups)}\nindexes=${JSON.stringify(groups.map((_, i) => i))}\n`,
+		);
+}
+
 function verify(): void {
 	const { event, base } = verificationContext();
 	process.env.CI_BASE = base;
@@ -180,8 +197,57 @@ function verify(): void {
 	const planned = buckets.map((bucket) => bucket.lanes).join(",");
 	const output = process.env.GITHUB_OUTPUT;
 	if (output) appendFileSync(output, `planned-lanes=${planned}\n`);
-	const lanes = remainingLanes(event, base, planned);
-	if (buckets.some((bucket) => bucket.docker)) dockerLogin();
+	let lanes = remainingLanes(event, base, planned);
+	const index = process.env.HOBO_CI_PART;
+	const flags = ["--parallel-workspace", "--stop-on-failure"];
+	let claimed: string[] = [];
+	if (index || process.env.HOBO_CI_GROUPS) {
+		if (!index || !/^\d+$/u.test(index))
+			throw new Error("Missing validation group");
+		const groups = validationGroups(selected.planned);
+		const group = groups[Number(index)];
+		if (!group || JSON.stringify(groups) !== process.env.HOBO_CI_GROUPS)
+			throw new Error("Validation plan changed between runners");
+		lanes = group.join(",");
+		if (
+			event === "pull_request" &&
+			process.env.GITHUB_REPOSITORY &&
+			process.env.PR_HEAD_REPO_FULL_NAME === process.env.GITHUB_REPOSITORY
+		) {
+			flags.push("--distributed");
+			const rivet = selected.planned.includes("pricing-gate:1/2");
+			if (rivet) flags.push("--rivet-owner");
+			if (group.includes("pricing-gate:0/2") || group.includes("pr-affected")) {
+				const names = execFileSync(
+					process.execPath,
+					[
+						"--no-warnings",
+						"scripts/ci/dependent-tests.mts",
+						"--whole-suites",
+						`--base=${base}`,
+						...(rivet ? ["--rivet-owner"] : []),
+					],
+					{
+						encoding: "utf8",
+						input: execFileSync("git", ["diff", "--name-only", base, "HEAD"]),
+						env: { ...process.env, GITHUB_HEAD_REF: "", GITHUB_BASE_REF: "" },
+					},
+				);
+				claimed = names
+					.split("\n")
+					.filter((s) => /^@hobo\/[a-z0-9-]+$/u.test(s));
+				flags.push(`--assigned=${claimed.join(",")}`);
+			}
+		}
+	}
+	if (
+		buckets.some(
+			(bucket) =>
+				bucket.docker &&
+				bucket.lanes.split(",").some((lane) => lanes.split(",").includes(lane)),
+		)
+	)
+		dockerLogin();
 	const localCache = process.env.TURBO_CACHE_DIR || ".turbo/cache";
 	if (
 		!(process.env.TURBO_CACHE ?? "")
@@ -191,7 +257,33 @@ function verify(): void {
 	)
 		process.env.HOBO_CI_BATCH_BUILD = "1";
 	const execution = performance.now();
-	runLanes(lanes, ["--parallel-workspace", "--stop-on-failure"]);
+	runLanes(lanes, flags);
+	if (index) {
+		const dir = join(process.env.RUNNER_TEMP ?? "/tmp", "hobo-lanes");
+		const results = validateReceipt(
+			lanes.split(","),
+			JSON.parse(readFileSync(join(dir, "results-local.json"), "utf8")),
+		);
+		process.env.HOBO_CI_TREE = execFileSync(
+			"git",
+			["rev-parse", "HEAD^{tree}"],
+			{ encoding: "utf8" },
+		).trim();
+		writeFileSync(
+			join(dir, `part-${index}.json`),
+			JSON.stringify({
+				sha: process.env.GITHUB_SHA,
+				binding: receiptBinding(),
+				claimed,
+				passed:
+					flags.includes("--distributed") &&
+					lanes.startsWith("workspace-tests:")
+						? JSON.parse(readFileSync(join(dir, "passed-suites.json"), "utf8"))
+						: [],
+				results,
+			}),
+		);
+	}
 	console.log(
 		`PR impact gate lane execution: ${Math.round((performance.now() - execution) / 1000)}s`,
 	);
@@ -229,6 +321,14 @@ if (
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
 	switch (process.argv[2]) {
+		case "plan-part": {
+			const { event, base } = verificationContext();
+			planVerification(event, base);
+			break;
+		}
+		case "distribute":
+			distribute();
+			break;
 		case "prepare-merge-group":
 			prepareMergeGroup();
 			break;

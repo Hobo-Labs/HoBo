@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { asObject } from "../ci/attestation.mts";
+import { coldBuildProjects } from "../ci/pricing-check.mts";
+import {
+	validateReceipt,
+	validationGroups,
+	verifyAssignments,
+} from "../ci/validation-pool.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
 const workflow = workflowDocument(
@@ -37,5 +43,69 @@ describe("HoBo CI Fabric concurrency", () => {
 		for (const [id, job] of Object.entries(jobs)) {
 			assert.equal(asObject(job)?.concurrency, undefined, id);
 		}
+	});
+});
+
+describe("Broad verification", () => {
+	const shards = Array.from({ length: 8 }, (_, i) => `workspace-tests:${i}/8`);
+	it("assigns whole shards and lanes exactly once and leaves short routes alone", () => {
+		const ids = [
+			...shards,
+			"pr-affected",
+			"pr-gate-validation",
+			"pricing-gate:1/2",
+			"pricing-gate:0/2",
+			"data-live",
+			"secret-scan",
+		];
+		const groups = validationGroups(ids);
+		assert.deepEqual(groups.flat().sort(), ids.sort());
+		assert.deepEqual(
+			validationGroups(["workspace-tests:0/1", "pr-affected"]),
+			[],
+		);
+		assert.throws(() => validationGroups([...ids, "pr-affected"]));
+		assert.throws(() =>
+			validationGroups([...shards.slice(0, 7), "workspace-tests:7/9"]),
+		);
+	});
+	it("rejects missing, duplicate, failed and unrelated evidence", () => {
+		const [a, b] = [
+			{ id: "a", status: "passed" },
+			{ id: "b", status: "passed" },
+		] as const;
+		for (const bad of [
+			[a],
+			[a, a],
+			[a, { ...b, status: "failed" }],
+			[a, { ...b, id: "c" }],
+		])
+			assert.throws(() => validateReceipt(["a", "b"], bad));
+		assert.deepEqual(validateReceipt(["a", "b"], [b, a]), [b, a]);
+		verifyAssignments(["@hobo/a"], ["@hobo/a", "@hobo/b"]);
+		assert.throws(() => verifyAssignments(["@hobo/a"], ["@hobo/b"]));
+	});
+	it("retains Turbo when a build is cached or there is a non-build edge", () => {
+		const build = {
+			task: "build",
+			taskId: "@hobo/a#build",
+			dependencies: [],
+			cache: { status: "MISS" },
+		};
+		const test = {
+			...build,
+			task: "test",
+			taskId: "@hobo/a#test",
+			dependencies: [build.taskId],
+		};
+		assert.deepEqual(coldBuildProjects([build, test]), ["@hobo/a"]);
+		assert.deepEqual(
+			coldBuildProjects([{ ...build, cache: { status: "HIT" } }, test]),
+			[],
+		);
+		assert.deepEqual(
+			coldBuildProjects([build, { ...test, dependencies: ["b#check"] }]),
+			[],
+		);
 	});
 });
