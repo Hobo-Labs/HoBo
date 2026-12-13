@@ -10,6 +10,13 @@ import {
 } from "../src/isolated-worker/memory-classes.js";
 
 describe("worker memory config", () => {
+	it("reserves heavy capacity for each validation and pricing matrix job", () => {
+		for (const suite of ["rivet", "pricing", "runtime"])
+			expect(
+				memoryClassForJob(`@hobo/economics-pricing affected gate (${suite})`),
+			).toBe("heavy");
+		expect(memoryClassForJob("Validate group 0")).toBe("heavy");
+	});
 	it("resolves defaults that admit trunk and heavy PR work on the 16 GiB box", () => {
 		const config = resolveWorkerMemoryConfig(
 			{},
