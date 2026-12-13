@@ -150,7 +150,7 @@ describe("Rivet native application binding", () => {
 						{
 							resourceId: "web",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -169,7 +169,7 @@ describe("Rivet native application binding", () => {
 				programId: "app",
 				deploymentId: "d",
 				resourceId: "app",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "App",

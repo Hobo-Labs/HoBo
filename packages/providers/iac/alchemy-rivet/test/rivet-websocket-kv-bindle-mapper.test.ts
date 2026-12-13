@@ -268,7 +268,7 @@ it("assesses and routes the mapped shared object with unknown or supplied pricin
 					{
 						resourceId: "websocket",
 						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
@@ -290,7 +290,7 @@ it("assesses and routes the mapped shared object with unknown or supplied pricin
 			programId: "app",
 			deploymentId: "d",
 			resourceId: "app",
-			provider: "rivet",
+			provider: "fixture-host",
 			driver: "external",
 			action: "apply",
 			stackName: "SocketApp",
@@ -331,7 +331,7 @@ it("assesses and routes the mapped shared object with unknown or supplied pricin
 		if (!product || !agreement || !candidate)
 			throw new Error("invalid pricing fixture");
 		product.id = "actor";
-		product.providerId = "rivet";
+		product.providerId = "fixture-host";
 		agreement.productId = "actor";
 		candidate.productRef = "actor";
 		rehashScenario(scenario);
@@ -374,7 +374,7 @@ it("assesses and routes the mapped shared object with unknown or supplied pricin
 			programId: "app",
 			deploymentId: "d",
 			resourceId: "app",
-			provider: "rivet",
+			provider: "fixture-host",
 			driver: "external",
 			action: "apply" as const,
 			stackName: "SocketApp",
@@ -488,7 +488,7 @@ it.each([
 			if (!product || !agreement || !candidate)
 				throw new Error("pricing fixture incomplete");
 			product.id = "actor";
-			product.providerId = "rivet";
+			product.providerId = "fixture-host";
 			agreement.productId = "actor";
 			candidate.productRef = "actor";
 			rehashScenario(scenario);
@@ -627,7 +627,7 @@ it.each([
 						{
 							resourceId: "websocket",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account-a",
 							productId: "actor",
 						},
@@ -638,7 +638,7 @@ it.each([
 				programId: "app",
 				deploymentId: "d",
 				resourceId: "app",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply" as const,
 				stackName: "SocketApp",

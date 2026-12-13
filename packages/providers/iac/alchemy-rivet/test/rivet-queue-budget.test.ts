@@ -58,7 +58,7 @@ const program: IacProgram = {
 	programId: "queue",
 	deploymentId: "deployment-a",
 	resourceId: "queue",
-	provider: "rivet",
+	provider: "fixture-host",
 	driver: "external",
 	action: "apply",
 	stackName: "Queue",
@@ -201,7 +201,7 @@ it.each([
 			if (!product || !agreement || !candidate)
 				throw new Error("pricing fixture incomplete");
 			product.id = "actor";
-			product.providerId = "rivet";
+			product.providerId = "fixture-host";
 			agreement.productId = "actor";
 			candidate.productRef = "actor";
 			rehashScenario(scenario);
@@ -305,7 +305,7 @@ it.each([
 						{
 							resourceId: "jobs",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account-a",
 							productId: "actor",
 						},
@@ -342,7 +342,7 @@ it.each([
 			const assessment = await provider.assessPricing(program);
 			expect(assessment.providerCoverage.providers).toMatchObject([
 				{
-					providerId: "rivet",
+					providerId: "fixture-host",
 					status:
 						mode === "incomplete"
 							? "incomplete"

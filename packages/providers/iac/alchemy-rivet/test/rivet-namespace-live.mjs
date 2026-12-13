@@ -218,7 +218,7 @@ try {
 				{
 					resourceId,
 					resourceType: "Rivet.Namespace",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account",
 					productId: "namespace",
 				},
@@ -277,7 +277,7 @@ try {
 		programId: "p",
 		deploymentId: "d",
 		resourceId: "app",
-		provider: "rivet",
+		provider: "fixture-host",
 		driver: "external",
 		action: "apply",
 		stackName: "App",
@@ -394,7 +394,7 @@ try {
 			charges: [perUnitCharge("runtime", "minute", "0.25")],
 			candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
 		});
-		scenario.catalog.products[0].providerId = "rivet";
+		scenario.catalog.products[0].providerId = "fixture-host";
 		rehashScenario(scenario);
 		const services = (
 			maximumMicros,
@@ -509,7 +509,7 @@ try {
 				{
 					resourceId,
 					resourceType: "Rivet.Namespace",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account-a",
 					productId: "sandbox",
 				},
@@ -568,7 +568,7 @@ try {
 				{
 					resourceId,
 					resourceType: "Rivet.Namespace",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account-a",
 					productId: "sandbox",
 				},
@@ -819,7 +819,7 @@ try {
 					{
 						resourceId,
 						resourceType: "Rivet.Namespace",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-b",
 						productId: "sandbox",
 					},

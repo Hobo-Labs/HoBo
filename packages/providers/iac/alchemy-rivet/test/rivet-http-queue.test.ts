@@ -693,7 +693,7 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 						{
 							resourceId: "web",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -712,7 +712,7 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 				programId: "app",
 				deploymentId: "d",
 				resourceId: "app",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "App",

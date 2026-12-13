@@ -1,6 +1,7 @@
 {
 	"name": "@hobo/iac-alchemy-rivet",
 	"version": "0.0.1",
+	"description": "Alchemy IaC bindings for the Rivet actor runtime. Hosting and pricing are supplied separately.",
 	"license": "MIT",
 	"type": "module",
 	"engines": {

@@ -271,7 +271,7 @@ describe("Alchemy Rivet retained topic-log resource", () => {
 						{
 							resourceId: "events",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -290,7 +290,7 @@ describe("Alchemy Rivet retained topic-log resource", () => {
 				programId: "topic",
 				deploymentId: "d",
 				resourceId: "topic",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "Topic",

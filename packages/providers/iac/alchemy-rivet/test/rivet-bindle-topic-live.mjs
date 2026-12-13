@@ -282,7 +282,7 @@ try {
 				{
 					resourceId: "web",
 					resourceType: "Rivet.DurableObject",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account",
 					productId: "actor",
 				},
@@ -301,7 +301,7 @@ try {
 		programId: "topic",
 		deploymentId: "d",
 		resourceId: "topic",
-		provider: "rivet",
+		provider: "fixture-host",
 		driver: "external",
 		action: "apply",
 		stackName: "Topic",

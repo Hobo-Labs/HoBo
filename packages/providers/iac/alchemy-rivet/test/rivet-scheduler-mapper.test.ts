@@ -217,7 +217,7 @@ it("prices the exact mapped Rivet scheduler inventory", async () => {
 					{
 						resourceId: "scheduler",
 						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
@@ -259,7 +259,7 @@ it("prices the exact mapped Rivet scheduler inventory", async () => {
 					programId: "scheduler",
 					deploymentId: "d",
 					resourceId: "scheduler",
-					provider: "rivet",
+					provider: "fixture-host",
 					driver: "external",
 					action: "apply",
 					stackName: "Schedules",
@@ -309,7 +309,7 @@ it("prices the exact mapped Rivet scheduler inventory", async () => {
 		if (!product || !agreement || !candidate)
 			throw new Error("invalid pricing fixture");
 		product.id = "actor";
-		product.providerId = "rivet";
+		product.providerId = "fixture-host";
 		agreement.productId = "actor";
 		candidate.productRef = "actor";
 		rehashScenario(scenario);

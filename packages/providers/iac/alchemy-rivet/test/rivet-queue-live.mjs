@@ -245,7 +245,7 @@ try {
 				{
 					resourceId: "jobs",
 					resourceType: "Rivet.DurableObject",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account",
 					productId: "actor",
 				},
@@ -264,7 +264,7 @@ try {
 		programId: "queue",
 		deploymentId: "d",
 		resourceId: "queue",
-		provider: "rivet",
+		provider: "fixture-host",
 		driver: "external",
 		action: "apply",
 		stackName: "Queue",

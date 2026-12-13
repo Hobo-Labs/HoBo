@@ -67,6 +67,16 @@ describe("Rivet source-aware primitive capabilities", () => {
 			CATALOG,
 			createRivetPrimitiveMappers(source),
 		);
+		for (const row of rows) {
+			expect(row.hosting).toEqual({
+				runtime: "rivet",
+				requiresHost: true,
+				builtInPricing: false,
+				pricingWithoutModel: "unavailable",
+				modelSource: "developer-supplied",
+			});
+			expect(Object.isFrozen(row.hosting)).toBe(true);
+		}
 		expect(rows.map((row) => row.kind)).toEqual(
 			CATALOG_ROWS.map((row) => row.factory),
 		);

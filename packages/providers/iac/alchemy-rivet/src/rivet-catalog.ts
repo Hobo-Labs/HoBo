@@ -47,7 +47,16 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 	rollout: "HoBo rollout progression and rollback are not bound to Rivet.",
 });
 
+const hosting = reportFreeze({
+	runtime: "rivet",
+	requiresHost: true,
+	builtInPricing: false,
+	pricingWithoutModel: "unavailable",
+	modelSource: "developer-supplied",
+} as const);
+
 export interface RivetPrimitiveSupport extends AlchemyPrimitiveSupport {
+	readonly hosting: typeof hosting;
 	readonly reason: string;
 }
 
@@ -104,7 +113,7 @@ export function describeRivetPrimitiveSupport<
 					"The supplied mapper declares all catalog operations without additional limitations.";
 		}
 		const field: PropertyDescriptor = reportCreate(null);
-		field.value = { ...row, reason };
+		field.value = { ...row, reason, hosting };
 		field.enumerable = true;
 		field.configurable = true;
 		field.writable = true;

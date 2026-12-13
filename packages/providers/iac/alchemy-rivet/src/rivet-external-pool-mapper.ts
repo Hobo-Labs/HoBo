@@ -6,6 +6,7 @@ import type {
 	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
 } from "@hobo/iac-alchemy/bindle-contract";
+import { supportNames } from "@hobo/iac-alchemy/bindle-contract";
 import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import { existingExternalReachability } from "@hobo/iac-alchemy/existing-connection";
 import type { BindleExternalClaim } from "@hobo/runtime-core/bindle-external-host";
@@ -67,37 +68,53 @@ export interface RivetExternalPoolOptions<Services> {
 	) => boolean;
 }
 
+export function capturePoolHostOptions<Services>(
+	options: Omit<RivetExternalPoolOptions<Services>, "source" | "application">,
+) {
+	type Options = RivetExternalPoolOptions<Services>;
+	const createPoolHost = rivetOwnData<Options["createPoolHost"]>(
+		options,
+		"createPoolHost",
+	);
+	const verifyPool = rivetOwnData<Options["verifyPool"]>(options, "verifyPool");
+	const resourceTypes = supportNames(
+		rivetOwnData(options, "resourceTypes"),
+		true,
+	);
+	if (
+		!createPoolHost ||
+		types.isProxy(createPoolHost) ||
+		!Effect.isEffect(createPoolHost) ||
+		typeof verifyPool !== "function" ||
+		types.isProxy(verifyPool) ||
+		!resourceTypes ||
+		resourceTypes.length > 32 ||
+		!resourceTypes.includes("Rivet.DurableObject") ||
+		!resourceTypes.includes("Rivet.Pool")
+	)
+		return invalid();
+	return Object.freeze({ createPoolHost, verifyPool, resourceTypes });
+}
+
 export function createRivetExternalPoolMappers<Requirements, Services>(
 	options: RivetExternalPoolOptions<Services>,
 ) {
-	if (!options || types.isProxy(options)) return invalid();
-	const source = bindRivetHttpSource(options.source);
-	const app = options.application;
-	const verifyPool = options.verifyPool;
-	const createPoolHost = options.createPoolHost;
+	type Options = RivetExternalPoolOptions<Services>;
+	const { createPoolHost, verifyPool, resourceTypes } =
+		capturePoolHostOptions(options);
+	const rawSource = rivetOwnData<Options["source"]>(options, "source");
+	const app = rivetOwnData<Options["application"]>(options, "application");
+	if (!rawSource || !app || Reflect.ownKeys(options).length !== 5)
+		return invalid();
+	const source = bindRivetHttpSource(rawSource);
 	const captured = inspectRivetBindleMessagingApplication(app);
 	if (
 		!captured ||
 		captured.externals.length === 0 ||
 		source.binding !== app.application.http ||
-		source.resourceName !== captured.applicationName ||
-		!Effect.isEffect(options.createPoolHost) ||
-		typeof options.verifyPool !== "function" ||
-		types.isProxy(options.verifyPool) ||
-		!Array.isArray(options.resourceTypes) ||
-		types.isProxy(options.resourceTypes) ||
-		options.resourceTypes.length < 2 ||
-		options.resourceTypes.length > 32 ||
-		options.resourceTypes.some(
-			(type) =>
-				typeof type !== "string" || type.length === 0 || type.length > 200,
-		) ||
-		new Set(options.resourceTypes).size !== options.resourceTypes.length ||
-		!options.resourceTypes.includes("Rivet.DurableObject") ||
-		!options.resourceTypes.includes("Rivet.Pool")
+		source.resourceName !== captured.applicationName
 	)
 		return invalid();
-	const resourceTypes = Object.freeze([...options.resourceTypes]);
 	const base = createRivetPrimitiveMappers<RivetHttpEntrypoint, Requirements>(
 		source,
 	);
