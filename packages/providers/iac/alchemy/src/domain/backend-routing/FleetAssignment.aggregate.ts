@@ -126,8 +126,8 @@ export class FleetFailoverPromoted extends Domain.Event(
 export class InitializeFleetAssignment extends Domain.Command(
 	"InitializeFleetAssignment",
 	{
-		target: FleetId,
 		input: {
+			aggregateId: FleetId,
 			active: FleetMemberName,
 			members: Schema.Array(FleetMemberName),
 			marks: RoutingHysteresisMarks,
@@ -145,8 +145,8 @@ export class InitializeFleetAssignment extends Domain.Command(
 export class ProposeBudgetSwitch extends Domain.Command(
 	"ProposeBudgetSwitch",
 	{
-		target: FleetId,
 		input: {
+			aggregateId: FleetId,
 			target: FleetMemberName,
 			cause: SwitchCause,
 			reason: NonEmptyReason,
@@ -172,10 +172,7 @@ export class ProposeBudgetSwitch extends Domain.Command(
 export class CompleteSealedSwitch extends Domain.Command(
 	"CompleteSealedSwitch",
 	{
-		target: FleetId,
-		input: {
-			completedAtMs: EpochMs,
-		},
+		input: { aggregateId: FleetId, completedAtMs: EpochMs },
 		events: [FleetSwitchCompleted],
 		rejects: [NoSwitchInFlight],
 	},
@@ -188,10 +185,7 @@ export class CompleteSealedSwitch extends Domain.Command(
 export class AbortSealedSwitch extends Domain.Command(
 	"AbortSealedSwitch",
 	{
-		target: FleetId,
-		input: {
-			reason: NonEmptyReason,
-		},
+		input: { aggregateId: FleetId, reason: NonEmptyReason },
 		events: [FleetSwitchAborted],
 		rejects: [NoSwitchInFlight],
 	},
@@ -204,8 +198,8 @@ export class AbortSealedSwitch extends Domain.Command(
 export class PromoteFailoverStandby extends Domain.Command(
 	"PromoteFailoverStandby",
 	{
-		target: FleetId,
 		input: {
+			aggregateId: FleetId,
 			target: FleetMemberName,
 			failingForMs: NonNegativeMs,
 			lossWindowMs: Schema.NullOr(NonNegativeMs),
@@ -270,6 +264,7 @@ export class FleetAssignment extends Domain.Aggregate("FleetAssignment", {
 	id: FleetId,
 	state: FleetAssignmentState,
 	initial: INITIAL_FLEET_STATE,
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		InitializeFleetAssignment,
 		ProposeBudgetSwitch,

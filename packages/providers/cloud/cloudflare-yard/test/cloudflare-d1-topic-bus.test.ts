@@ -17,7 +17,7 @@ import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import { Miniflare } from "miniflare";
+import type { Miniflare } from "miniflare";
 import { expect, it, vi } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
@@ -38,6 +38,7 @@ import {
 	cloudflareBindings,
 } from "../src/cloudflare-runtime.js";
 import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-topic-app.js";
+import { createWorkerd } from "./workerd.js";
 
 const options = {
 	assessRequirements: () => ({ status: "supported" as const }),
@@ -166,7 +167,7 @@ it("binds an isolated topic bus to a Worker and revokes it after the request", a
 			"web",
 		),
 	).toThrow("all topic bus members");
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -372,7 +373,7 @@ it("maps and runs a Worker with its Alchemy topic database in workerd", async ()
 				},
 			),
 		);
-		simulator = new Miniflare({
+		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],
 			modules: true,
@@ -472,7 +473,7 @@ it("maps disjoint topic buses to separate D1 databases and isolates their journa
 		Type: "Cloudflare.D1Database",
 		Props: { readReplication: { mode: "disabled" } },
 	});
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -754,7 +755,7 @@ it("routes a durable topic and dead-letter topic through mapped D1 in workerd", 
 				},
 			),
 		);
-		simulator = new Miniflare({
+		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],
 			modules: true,

@@ -24,11 +24,11 @@
 		"test": "vitest run"
 	},
 	"dependencies": {
-		"@alchemy.run/domain": "2.0.0-beta.87",
+		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/cd-core": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"effect": "4.1.4"
+		"effect": "4.2.1"
 	}
 }

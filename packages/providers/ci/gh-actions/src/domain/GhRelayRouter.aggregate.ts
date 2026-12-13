@@ -126,8 +126,8 @@ export class GhJobAutoRetryRecorded extends Domain.Event(
 export class ConfigureGhRunnerOrder extends Domain.Command(
 	"ConfigureGhRunnerOrder",
 	{
-		target: GhAccountId,
 		input: {
+			aggregateId: GhAccountId,
 			repository: GhRepoSlug,
 			order: GhRunnerOrderConfig,
 		},
@@ -143,8 +143,8 @@ export class ConfigureGhRunnerOrder extends Domain.Command(
 export class SyncGhMinutesUsage extends Domain.Command(
 	"SyncGhMinutesUsage",
 	{
-		target: GhAccountId,
 		input: {
+			aggregateId: GhAccountId,
 			usedMinutes: Schema.NullOr(NonNegativeMinutes),
 			includedMinutes: NonNegativeMinutes,
 			burnPerHour: Schema.NullOr(NonNegativeMinutes),
@@ -161,8 +161,8 @@ export class SyncGhMinutesUsage extends Domain.Command(
 export class SyncGhProviderSpend extends Domain.Command(
 	"SyncGhProviderSpend",
 	{
-		target: GhAccountId,
 		input: {
+			aggregateId: GhAccountId,
 			provider: GhHostedProviderKey,
 			spentCents: Schema.NullOr(NonNegativeCents),
 		},
@@ -178,8 +178,8 @@ export class SyncGhProviderSpend extends Domain.Command(
 export class RecordGhProviderMiss extends Domain.Command(
 	"RecordGhProviderMiss",
 	{
-		target: GhAccountId,
 		input: {
+			aggregateId: GhAccountId,
 			provider: GhHostedProviderKey,
 			atMs: EpochMs,
 		},
@@ -195,10 +195,7 @@ export class RecordGhProviderMiss extends Domain.Command(
 export class ClearGhProviderHealth extends Domain.Command(
 	"ClearGhProviderHealth",
 	{
-		target: GhAccountId,
-		input: {
-			provider: GhHostedProviderKey,
-		},
+		input: { aggregateId: GhAccountId, provider: GhHostedProviderKey },
 		events: [GhProviderHealthCleared],
 		rejects: [],
 	},
@@ -211,8 +208,8 @@ export class ClearGhProviderHealth extends Domain.Command(
 export class RouteGhJob extends Domain.Command(
 	"RouteGhJob",
 	{
-		target: GhAccountId,
 		input: {
+			aggregateId: GhAccountId,
 			jobId: GhRelayJobId,
 			context: GhJobContext,
 			machines: Schema.Array(GhMachineSnapshot),
@@ -239,8 +236,8 @@ export class RouteGhJob extends Domain.Command(
 export class RequestGhJobAutoRetry extends Domain.Command(
 	"RequestGhJobAutoRetry",
 	{
-		target: GhAccountId,
 		input: {
+			aggregateId: GhAccountId,
 			repository: GhRepoSlug,
 			runId: PositiveRunId,
 			jobName: Schema.NonEmptyString,
@@ -417,6 +414,7 @@ export class GhRelayRouter extends Domain.Aggregate("GhRelayRouter", {
 		providerHealth: [],
 		retries: [],
 	},
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		ConfigureGhRunnerOrder,
 		SyncGhMinutesUsage,

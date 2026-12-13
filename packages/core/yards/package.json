@@ -27,7 +27,7 @@
 	"dependencies": {
 		"@hobo/camps": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"effect": "4.1.4"
+		"effect": "4.2.1"
 	},
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",

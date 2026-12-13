@@ -18,9 +18,9 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@bytecodealliance/jco": "1.42.0",
+		"@bytecodealliance/jco": "1.43.0",
 		"@hobo/core": "workspace:*",
-		"esbuild": "0.28.1"
+		"esbuild": "0.28.2"
 	},
 	"devDependencies": {
 		"@types/node": ">=24.0.0"

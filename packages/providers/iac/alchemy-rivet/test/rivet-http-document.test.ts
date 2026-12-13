@@ -164,6 +164,7 @@ function fixture() {
 		isolationDigest: digest("c"),
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: () => valid,

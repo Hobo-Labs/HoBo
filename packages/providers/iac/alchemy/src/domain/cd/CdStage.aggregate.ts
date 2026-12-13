@@ -242,10 +242,7 @@ export class StageVerificationAborted extends Domain.Event(
 export class ConfigureCdStage extends Domain.Command(
 	"ConfigureCdStage",
 	{
-		target: StageId,
-		input: {
-			config: CdStageConfig,
-		},
+		input: { aggregateId: StageId, config: CdStageConfig },
 		events: [CdStageConfigured, StageAutoPromotionHoldCleared],
 		rejects: [InvalidStageConfiguration],
 	},
@@ -258,8 +255,8 @@ export class ConfigureCdStage extends Domain.Command(
 export class RequestStagePromotion extends Domain.Command(
 	"RequestStagePromotion",
 	{
-		target: StageId,
 		input: {
+			aggregateId: StageId,
 			deliveryRunId: DeliveryRunId,
 			freightDigest: FreightDigest,
 			nowMs: EpochMs,
@@ -291,10 +288,7 @@ export class RequestStagePromotion extends Domain.Command(
 export class MarkStageVerifying extends Domain.Command(
 	"MarkStageVerifying",
 	{
-		target: StageId,
-		input: {
-			deliveryRunId: DeliveryRunId,
-		},
+		input: { aggregateId: StageId, deliveryRunId: DeliveryRunId },
 		events: [StageEnteredVerifying],
 		rejects: [StageNotConfigured, StageRunMismatch],
 	},
@@ -307,8 +301,8 @@ export class MarkStageVerifying extends Domain.Command(
 export class CompleteStagePromotion extends Domain.Command(
 	"CompleteStagePromotion",
 	{
-		target: StageId,
 		input: {
+			aggregateId: StageId,
 			deliveryRunId: DeliveryRunId,
 			appliedRevision: Schema.NullOr(RevisionRef),
 			qualifiedAtMs: EpochMs,
@@ -331,8 +325,8 @@ export class CompleteStagePromotion extends Domain.Command(
 export class FailStagePromotion extends Domain.Command(
 	"FailStagePromotion",
 	{
-		target: StageId,
 		input: {
+			aggregateId: StageId,
 			deliveryRunId: DeliveryRunId,
 			reason: NonEmptyReason,
 		},
@@ -348,8 +342,8 @@ export class FailStagePromotion extends Domain.Command(
 export class ReverifyStageFreight extends Domain.Command(
 	"ReverifyStageFreight",
 	{
-		target: StageId,
 		input: {
+			aggregateId: StageId,
 			deliveryRunId: DeliveryRunId,
 			nowMs: EpochMs,
 		},
@@ -365,10 +359,7 @@ export class ReverifyStageFreight extends Domain.Command(
 export class AbortStageVerification extends Domain.Command(
 	"AbortStageVerification",
 	{
-		target: StageId,
-		input: {
-			reason: NonEmptyReason,
-		},
+		input: { aggregateId: StageId, reason: NonEmptyReason },
 		events: [StageVerificationAborted, StagePromotionStarted],
 		rejects: [StageNotConfigured, StageNotVerifying],
 	},
@@ -710,6 +701,7 @@ export class CdStage extends Domain.Aggregate("CdStage", {
 	id: StageId,
 	state: CdStageState,
 	initial: { _tag: "Unconfigured" },
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		ConfigureCdStage,
 		RequestStagePromotion,

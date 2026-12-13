@@ -94,6 +94,10 @@
 			"types": "./dist/hosted-primitive.d.ts",
 			"default": "./dist/hosted-primitive.js"
 		},
+		"./host/checkpoint": {
+			"types": "./dist/host/checkpoint.d.ts",
+			"default": "./dist/host/checkpoint.js"
+		},
 		"./host/sqlite": {
 			"types": "./dist/host/sqlite/domain-platform.d.ts",
 			"default": "./dist/host/sqlite/domain-platform.js"
@@ -137,10 +141,10 @@
 		"@hobo/secrets-locators": "workspace:*"
 	},
 	"peerDependencies": {
-		"@alchemy.run/domain": "2.0.0-beta.87",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "^4.1.4",
-		"@effect/platform-node": "^4.1.4"
+		"@alchemy.run/domain": "2.0.0-beta.88",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "~4.2.0",
+		"@effect/platform-node": "~4.2.0"
 	},
 	"peerDependenciesMeta": {
 		"@alchemy.run/domain": {
@@ -148,19 +152,19 @@
 		}
 	},
 	"devDependencies": {
-		"@alchemy.run/domain": "2.0.0-beta.87",
+		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@hobo/identity-core": "workspace:*",
 		"@hobo/packs-better-auth": "workspace:*",
-		"@alchemy.run/rivet": "2.0.0-beta.87",
-		"alchemy": "2.0.0-beta.87",
-		"better-auth": "1.7.28",
-		"effect": "4.1.4",
-		"@effect/platform-node": "4.1.4",
-		"rivetkit": "3.0.0",
-		"ws": "8.21.0",
+		"@alchemy.run/rivet": "2.0.0-beta.88",
+		"alchemy": "2.0.0-beta.88",
+		"better-auth": "1.7.30",
+		"effect": "4.2.1",
+		"@effect/platform-node": "4.2.1",
+		"rivetkit": "3.1.3",
+		"ws": "8.23.2",
 		"vitest": "^5.1.2",
 		"@types/node": "^24.13.2",
-		"@alchemy.run/cloudflare": "2.0.0-beta.87",
+		"@alchemy.run/cloudflare": "2.0.0-beta.88",
 		"typescript": "^6.0.3"
 	},
 	"scripts": {

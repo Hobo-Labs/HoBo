@@ -113,7 +113,7 @@ describe("toolchain lock verification", () => {
 		const lock = await loadToolchainLock(LOCK_PATH);
 		expect(lock.canonicalGenerator).toEqual({
 			name: "@bytecodealliance/jco",
-			version: "1.42.0",
+			version: "1.43.0",
 			role: "canonical-ts-bindings",
 		});
 		expect(lock.compatFloor).toEqual({

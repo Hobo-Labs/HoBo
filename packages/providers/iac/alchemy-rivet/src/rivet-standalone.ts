@@ -15,6 +15,7 @@ import {
 import * as Effect from "effect/Effect";
 import type { AnyActorDefinition } from "rivetkit";
 import type { TopicSourceClaim } from "./_generated/topic_source_claim_pb.js";
+import { rejectUnclaimedDockerfile } from "./rivet-pool-deployment.js";
 import { inspectRivetRegistry, rivetOwnData } from "./rivet-source-boundary.js";
 import { isRivetSynchronousTrue } from "./rivet-synchronous-authority.js";
 
@@ -316,6 +317,7 @@ export function rivetStandaloneResource<Binding extends RivetStandaloneBinding>(
 					]);
 					check();
 				}),
+			deployDockerfile: rejectUnclaimedDockerfile,
 			deployCrate: (object) => applyCaptured(deployCrate, host, [object]),
 		};
 		const primary = yield* DurableObject(source.resourceName, {

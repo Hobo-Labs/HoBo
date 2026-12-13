@@ -97,8 +97,8 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 					error: WorkspaceNotProvisioning,
 					execute: workspaces
 						.send(
-							key,
 							new FailIssuerBootstrap({
+								aggregateId: key,
 								reason: NonEmptyReason.make(
 									`vault-denied:${verified.failure.reason}`,
 								),
@@ -163,7 +163,7 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 					name: "record-issuer-bootstrap-failure",
 					error: WorkspaceNotProvisioning,
 					execute: workspaces
-						.send(key, new FailIssuerBootstrap({ reason }))
+						.send(new FailIssuerBootstrap({ aggregateId: key, reason }))
 						.pipe(Effect.asVoid),
 				});
 				return undefined;
@@ -174,8 +174,8 @@ export const BootstrapAuthWorkspaceLive = BootstrapAuthWorkspace.toLayer(
 				error: WorkspaceNotProvisioning,
 				execute: workspaces
 					.send(
-						key,
 						new CompleteIssuerBootstrap({
+							aggregateId: key,
 							signingKeyFingerprint: bootstrapped.success.signingKeyFingerprint,
 							reusableAcrossBoxes: verified.success.reusableAcrossBoxes,
 						}),
