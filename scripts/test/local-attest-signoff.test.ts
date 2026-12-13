@@ -21,8 +21,8 @@ import {
 	commit,
 	directory,
 	IDENTITY,
-	signoffFixture,
 	SYSTEM_GIT,
+	signoffFixture,
 	supportsNoLazyFetch,
 	unprovedHeadMessage,
 } from "./support/local-attest-fixtures.ts";
@@ -554,11 +554,13 @@ exec '${SYSTEM_GIT}' "$@"
 
 	it("supports old Git for exact heads and PRs, but refuses unsafe ancestry", async () => {
 		const useOldGit = (run: Awaited<ReturnType<typeof signoffFixture>>) => {
-			writeFileSync(
-				join(run.bin, "git"),
-				'#!/bin/sh\nif [ "$1" = --no-lazy-fetch ]; then exit 129; fi\nexec '${SYSTEM_GIT}' "$@"\n',
-				{ mode: 0o755 },
-			);
+			const shim = [
+				"#!/bin/sh",
+				'if [ "$1" = --no-lazy-fetch ]; then exit 129; fi',
+				`exec '${SYSTEM_GIT}' "$@"`,
+				"",
+			].join("\n");
+			writeFileSync(join(run.bin, "git"), shim, { mode: 0o755 });
 		};
 		const exact = await signoffFixture(false);
 		useOldGit(exact);

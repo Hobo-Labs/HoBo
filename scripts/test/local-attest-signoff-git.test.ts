@@ -20,8 +20,8 @@ import {
 	IDENTITY,
 	rebindToChangedHead,
 	releaseBrokenCleanup,
-	signoffFixture,
 	SYSTEM_GIT,
+	signoffFixture,
 	workflowJobOf,
 } from "./support/local-attest-fixtures.ts";
 
