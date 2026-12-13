@@ -29,7 +29,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   The job checks out full history, plans lanes from the tested tree, and runs focused plans
   in that checkout. For eight workspace shards without a queue checkpoint,
   four RelayRunner workers each build and test a pair. Other lanes run in
-  independent groups. Every worker recomputes its assignment before install.
+  independent groups. When live data and both pricing lanes are needed with
+  fewer shards, the workspace batch stays together and pricing runs alongside it.
+  Every worker recomputes its assignment before install.
   A trusted PR joins results from all groups and requires proof for every
   suite assigned elsewhere. A runtime mismatch disables checkpoint reuse.
   Forks and merge groups run without cross-worker test credit. The pinned checkout action uses Git's automatic parallel checkout.

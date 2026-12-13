@@ -64,6 +64,20 @@ describe("Broad verification", () => {
 			validationGroups(["workspace-tests:0/1", "pr-affected"]),
 			[],
 		);
+		const focused = [
+			"workspace-tests:0/1",
+			"pricing-gate:0/2",
+			"pricing-gate:1/2",
+			"data-live",
+			"pr-affected",
+		];
+		assert.deepEqual(validationGroups(focused), [
+			[focused[0]],
+			[focused[2]],
+			[focused[1]],
+			[focused[3], focused[4]],
+		]);
+		assert.deepEqual(validationGroups(focused.slice(0, 3)), []);
 		assert.throws(() => validationGroups([...ids, "pr-affected"]));
 		assert.throws(() =>
 			validationGroups([...shards.slice(0, 7), "workspace-tests:7/9"]),

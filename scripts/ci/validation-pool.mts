@@ -6,15 +6,30 @@ import { checkpointBinding } from "./lane-checkpoints.mts";
 
 export function validationGroups(planned: readonly string[]): string[][] {
 	const workspace = planned.filter((id) => id.startsWith("workspace-tests:"));
-	if (workspace.length !== 8) return [];
+	const broad = workspace.length === 8;
+	const pricingAndData =
+		workspace.length > 0 &&
+		["pricing-gate:0/2", "pricing-gate:1/2", "data-live"].every((id) =>
+			planned.includes(id),
+		);
+	if (!broad && !pricingAndData) return [];
 	const groups: string[][] = [];
-	for (let i = 0; i < 4; i++)
-		groups.push([`workspace-tests:${i}/8`, `workspace-tests:${7 - i}/8`]);
+	if (broad) {
+		for (let i = 0; i < 4; i++)
+			groups.push([`workspace-tests:${i}/8`, `workspace-tests:${7 - i}/8`]);
+	} else {
+		groups.push(
+			Array.from(
+				{ length: workspace.length },
+				(_, i) => `workspace-tests:${i}/${workspace.length}`,
+			),
+		);
+	}
 	const remaining = new Set(planned.filter((id) => !workspace.includes(id)));
 	for (const ids of [
 		["pricing-gate:1/2"],
 		["pricing-gate:0/2"],
-		["pr-affected"],
+		broad ? ["pr-affected"] : [],
 		["aws-emulator", "cloudflare-workerd", "cloudflare-container"],
 	]) {
 		const selected = ids.filter((id) => remaining.delete(id));

@@ -223,7 +223,7 @@ function verify(): void {
 					[
 						"--no-warnings",
 						"scripts/ci/dependent-tests.mts",
-						"--whole-suites",
+						`--whole-suites=${selected.planned.filter((id) => id.startsWith("workspace-tests:")).length}`,
 						`--base=${base}`,
 						...(rivet ? ["--rivet-owner"] : []),
 					],

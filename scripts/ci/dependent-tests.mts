@@ -2235,9 +2235,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			: cliRootFileReader(baseArgument.slice("--base=".length)),
 	);
 	plan = alignPlanWithTurboAffectedFromEnv(plan, repo.workspaces);
-	if (args.includes("--whole-suites")) {
+	const whole = args.find((arg) => arg.startsWith("--whole-suites="));
+	if (whole) {
+		const count = Number(whole.split("=")[1]);
+		if (!Number.isSafeInteger(count) || count < 1 || count > 8)
+			throw new Error("Invalid suite assignment size");
 		const durations = loadWorkspaceDurations();
-		const shards = Array.from({ length: 8 }, (_, i) => i);
+		const shards = Array.from({ length: count }, (_, i) => i);
 		const plans = shardTestPlans(
 			plan,
 			repo.workspaces,
