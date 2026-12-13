@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -6,17 +6,12 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
+import { runLiveFixture, sourceLoader } from "./live-fixture.js";
 
 it("runs the Rivet HTTP application bound to a durable queue", {
 	timeout: 240_000,
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-http-"));
-	const loader = createRequire(import.meta.url).resolve(
-		"@hobo/testing-contract-harness/ts-source-loader",
-	);
-	const fixture = fileURLToPath(
-		new URL("./rivet-http-wit-queue-live.mjs", import.meta.url),
-	);
 	try {
 		const witRoot = fileURLToPath(
 			new URL("../../../../runtime/wit/", import.meta.url),
@@ -55,62 +50,19 @@ await writeFiles(output.files,{baseDir:${JSON.stringify(compiled)}});`,
 			timeout: 120_000,
 			maxBuffer: 2_000_000,
 		});
-		const result = await new Promise<{
-			status: number | null;
-			output: string;
-			timedOut: boolean;
-		}>((resolve, reject) => {
-			const child = spawn(
-				process.execPath,
-				[
+		expect(
+			await runLiveFixture({
+				directory,
+				fixture: "./rivet-http-wit-queue-live.mjs",
+				args: [
 					"--experimental-transform-types",
 					"--experimental-wasm-stack-switching",
 					"--import",
-					loader,
-					fixture,
+					sourceLoader,
 				],
-				{
-					cwd: directory,
-					env: {
-						PATH: process.env.PATH,
-						NODE_ENV: "test",
-						HOBO_QUEUE_COMPONENT_DIR: compiled,
-					},
-					detached: process.platform !== "win32",
-				},
-			);
-			let output = "";
-			let timedOut = false;
-			const stop = () => {
-				try {
-					if (process.platform !== "win32" && child.pid !== undefined)
-						process.kill(-child.pid, "SIGKILL");
-					else child.kill("SIGKILL");
-				} catch (error) {
-					if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-				}
-			};
-			const timer = setTimeout(() => {
-				timedOut = true;
-				stop();
-			}, 90_000);
-			for (const stream of [child.stdout, child.stderr])
-				stream.on("data", (chunk) => {
-					output = (output + String(chunk)).slice(-20_000);
-				});
-			child.once("exit", stop);
-			child.once("error", (error) => {
-				clearTimeout(timer);
-				reject(error);
-			});
-			child.once("close", (status) => {
-				clearTimeout(timer);
-				resolve({ status, output, timedOut });
-			});
-		});
-		expect(result.timedOut, result.output).toBe(false);
-		expect(result.status, result.output).toBe(0);
-		expect(result.output).toContain("rivet-http-wit-queue-live-ok");
+				env: { HOBO_QUEUE_COMPONENT_DIR: compiled },
+			}),
+		).toContain("rivet-http-wit-queue-live-ok");
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

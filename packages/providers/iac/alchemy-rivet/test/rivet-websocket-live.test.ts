@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -6,6 +6,11 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
+import {
+	limitedNodeThreads,
+	runLiveFixture,
+	scriptLoader,
+} from "./live-fixture.js";
 
 it.each([false, true])(
 	"runs a native Alchemy Rivet WebSocket component (key-value: %s)",
@@ -14,12 +19,6 @@ it.each([false, true])(
 	},
 	async (composed) => {
 		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-websocket-"));
-		const loader = fileURLToPath(
-			new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
-		);
-		const fixture = fileURLToPath(
-			new URL("./rivet-websocket-live.mjs", import.meta.url),
-		);
 		try {
 			const witRoot = fileURLToPath(
 				new URL("../../../../runtime/wit/", import.meta.url),
@@ -79,57 +78,20 @@ await writeFiles(result.files, { baseDir: ${JSON.stringify(componentDirectory)} 
 				timeout: 60_000,
 				maxBuffer: 2_000_000,
 			});
-			const result = await new Promise<{
-				status: number | null;
-				output: string;
-				timedOut: boolean;
-			}>((resolve, reject) => {
-				const child = spawn(process.execPath, ["--import", loader, fixture], {
-					cwd: directory,
+			expect(
+				await runLiveFixture({
+					directory,
+					fixture: "./rivet-websocket-live.mjs",
+					args: ["--import", scriptLoader],
 					env: {
-						PATH: process.env.PATH,
-						HOBO_TEST_TS_LOADER: loader,
-						NODE_ENV: "test",
-						TOKIO_WORKER_THREADS: "2",
-						NODE_OPTIONS: "--v8-pool-size=1",
-						UV_THREADPOOL_SIZE: "1",
+						HOBO_TEST_TS_LOADER: scriptLoader,
+
+						...limitedNodeThreads,
 						HOBO_TEST_WEBSOCKET_COMPONENT: componentDirectory,
 						HOBO_TEST_WEBSOCKET_COMPOSED: composed ? "yes" : "no",
 					},
-					detached: process.platform !== "win32",
-				});
-				let output = "";
-				let timedOut = false;
-				const stop = () => {
-					try {
-						if (process.platform !== "win32" && child.pid !== undefined)
-							process.kill(-child.pid, "SIGKILL");
-						else child.kill("SIGKILL");
-					} catch (error) {
-						if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-					}
-				};
-				const timer = setTimeout(() => {
-					timedOut = true;
-					stop();
-				}, 90_000);
-				for (const stream of [child.stdout, child.stderr])
-					stream.on("data", (chunk) => {
-						output = (output + String(chunk)).slice(-20_000);
-					});
-				child.once("exit", stop);
-				child.once("error", (error) => {
-					clearTimeout(timer);
-					reject(error);
-				});
-				child.once("close", (status) => {
-					clearTimeout(timer);
-					resolve({ status, output, timedOut });
-				});
-			});
-			expect(result.timedOut, result.output).toBe(false);
-			expect(result.status, result.output).toBe(0);
-			expect(result.output).toContain("rivet-websocket-live-ok");
+				}),
+			).toContain("rivet-websocket-live-ok");
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}

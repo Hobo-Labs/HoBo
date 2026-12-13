@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -44,6 +44,55 @@ function reserveLoopbackPort(): Promise<{
 	});
 }
 
+function engineConfig(
+	token: string,
+	enginePort: number,
+	peerPort: number,
+	metricsPort: number,
+	logDirectory: string,
+	objects: string,
+) {
+	const publicUrl = `http://127.0.0.1:${enginePort}`;
+	return {
+		auth: { admin_token: token },
+		guard: { host: "127.0.0.1", port: enginePort },
+		api_peer: { host: "127.0.0.1", port: peerPort },
+		metrics: { host: "127.0.0.1", port: metricsPort },
+		topology: {
+			datacenter_label: 1,
+			datacenters: {
+				default: {
+					datacenter_label: 1,
+					is_leader: true,
+					public_url: publicUrl,
+					peer_url: `http://127.0.0.1:${peerPort}`,
+				},
+			},
+		},
+		storage: {
+			log_directory: logDirectory,
+			auto_provision_partitions: 1,
+			balancing: { enabled: false },
+			log_shard: {
+				max_disk_bytes: 268435456,
+				segment_bytes: 16777216,
+				preallocate_segments: 1,
+			},
+			cold_store: { disk_cache_bytes: 0 },
+			write_to_cold_after_ms: 500,
+			stop_timeout_ms: 1500,
+			stop_teardown_ms: 1000,
+		},
+		object_storage: { primary: { file_system: { path: objects } } },
+		telemetry: { enabled: false },
+		runtime: {
+			worker_shutdown_duration: 1,
+			guard_shutdown_duration: 1,
+			force_shutdown_duration: 5,
+		},
+	};
+}
+
 export interface LocalRivetTestEngine {
 	readonly endpoint: string;
 	readonly token: string;
@@ -52,8 +101,10 @@ export interface LocalRivetTestEngine {
 	readonly stop: () => Promise<void>;
 }
 
-export async function startLocalRivetTestEngine(): Promise<LocalRivetTestEngine> {
-	const dir = await mkdtemp(join(tmpdir(), "hobo-identity-rivet-engine-"));
+export async function startLocalRivetTestEngine(
+	prefix = "hobo-identity-rivet-engine-",
+): Promise<LocalRivetTestEngine> {
+	const dir = await mkdtemp(join(tmpdir(), prefix));
 	const reservations = await Promise.all([
 		reserveLoopbackPort(),
 		reserveLoopbackPort(),
@@ -83,46 +134,17 @@ export async function startLocalRivetTestEngine(): Promise<LocalRivetTestEngine>
 	const configFile = join(dir, "engine.json");
 	await writeFile(
 		configFile,
-		JSON.stringify({
-			auth: { admin_token: loopbackAuth },
-			guard: { host: "127.0.0.1", port: engineRes.port },
-			api_peer: { host: "127.0.0.1", port: peerRes.port },
-			metrics: { host: "127.0.0.1", port: metricsRes.port },
-			topology: {
-				datacenter_label: 1,
-				datacenters: {
-					default: {
-						datacenter_label: 1,
-						is_leader: true,
-						public_url: endpoint,
-						peer_url: `http://127.0.0.1:${peerRes.port}`,
-					},
-				},
-			},
-			storage: {
-				log_directory: logDirectory,
-				auto_provision_partitions: 1,
-				balancing: { enabled: false },
-				log_shard: {
-					max_disk_bytes: 268435456,
-					segment_bytes: 16777216,
-					preallocate_segments: 1,
-				},
-				cold_store: { disk_cache_bytes: 0 },
-				write_to_cold_after_ms: 500,
-				stop_timeout_ms: 1500,
-				stop_teardown_ms: 1000,
-			},
-			object_storage: { primary: { file_system: { path: objectsDirectory } } },
-			telemetry: { enabled: false },
-			runtime: {
-				worker_shutdown_duration: 1,
-				guard_shutdown_duration: 1,
-				force_shutdown_duration: 5,
-			},
-		}),
+		JSON.stringify(
+			engineConfig(
+				loopbackAuth,
+				engineRes.port,
+				peerRes.port,
+				metricsRes.port,
+				logDirectory,
+				objectsDirectory,
+			),
+		),
 	);
-
 	const engineBin = getEnginePath();
 	const useTaskset =
 		process.platform === "linux" && existsSync("/usr/bin/taskset");
@@ -174,4 +196,107 @@ export async function startLocalRivetTestEngine(): Promise<LocalRivetTestEngine>
 			await rm(dir, { recursive: true, force: true });
 		},
 	};
+}
+
+async function stopFixtureProcess(
+	child: ChildProcess,
+	exited: Promise<unknown[]>,
+) {
+	if (child.exitCode === null && child.signalCode === null)
+		child.kill("SIGTERM");
+	const timer = setTimeout(() => child.kill("SIGKILL"), 5000);
+	try {
+		await exited;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+export async function startFixtureEngine(
+	token: string,
+	httpPorts: 0 | 1 | 2,
+	attempt?: number,
+) {
+	const reservations = await Promise.allSettled(
+		Array.from({ length: 3 + httpPorts }, reserveLoopbackPort),
+	);
+	const bound = reservations.flatMap((entry) =>
+		entry.status === "fulfilled" ? [entry.value] : [],
+	);
+	async function releasePorts() {
+		await Promise.all(
+			bound
+				.splice(0)
+				.map(
+					({ server }) =>
+						new Promise<void>((resolve) => server.close(() => resolve())),
+				),
+		);
+	}
+	try {
+		const ports = bound.map(({ port }) => port);
+		const failed = reservations.find((entry) => entry.status === "rejected");
+		if (failed) throw failed.reason;
+		const [enginePort, peerPort, metricsPort] = ports;
+		if (
+			enginePort === undefined ||
+			peerPort === undefined ||
+			metricsPort === undefined
+		)
+			throw new Error("Missing local Rivet engine ports");
+		const logDirectory = join(
+			process.cwd(),
+			attempt === undefined ? "log" : `engine-log-${attempt}`,
+		);
+		const objects = join(
+			process.cwd(),
+			attempt === undefined ? "objects" : `engine-objects-${attempt}`,
+		);
+		await mkdir(logDirectory);
+		await mkdir(objects);
+		const publicUrl = `http://127.0.0.1:${enginePort}`;
+		const config = engineConfig(
+			token,
+			enginePort,
+			peerPort,
+			metricsPort,
+			logDirectory,
+			objects,
+		);
+		const configFile = join(process.cwd(), "engine.json");
+		await writeFile(configFile, JSON.stringify(config));
+		await releasePorts();
+		const engine = spawn(getEnginePath(), ["--config", configFile], {
+			stdio: ["ignore", "pipe", "pipe"],
+		});
+		let engineLog = "";
+		for (const stream of [engine.stdout, engine.stderr]) {
+			stream.on("data", (chunk) => {
+				engineLog = (engineLog + chunk).slice(-12000);
+			});
+		}
+
+		const done = once(engine, "exit");
+		return {
+			child: engine,
+			endpoint: publicUrl,
+			get log() {
+				return engineLog;
+			},
+			httpPort(index: 0 | 1 = 0) {
+				const port = ports[3 + index];
+				if (port === undefined) throw new Error("No HTTP port reserved");
+				return port;
+			},
+			async stop(runner?: ChildProcess, runnerDone?: Promise<unknown[]>) {
+				try {
+					if (runner && runnerDone)
+						await stopFixtureProcess(runner, runnerDone);
+				} finally {
+					await stopFixtureProcess(engine, done);
+				}
+			},
+		};
+	} finally {
+		await releasePorts();
+	}
 }

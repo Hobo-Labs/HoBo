@@ -1,9 +1,5 @@
-import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { runLiveFixture, scriptLoader, sqliteSetup } from "./live-fixture.js";
 
 it.each(["web", "ui"] as const)(
 	"runs the budget-admitted Rivet %s app with a topic, queue and job",
@@ -11,80 +7,22 @@ it.each(["web", "ui"] as const)(
 		timeout: 100_000,
 	},
 	async (kind) => {
-		const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bindle-"));
-		const loader = fileURLToPath(
-			new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
-		);
-		const sqliteSetup = fileURLToPath(
-			new URL(
-				"../../../../../test/setup/install-sqlite-provider.ts",
-				import.meta.url,
-			),
-		);
-		const fixture = fileURLToPath(
-			new URL("./rivet-bindle-job-messaging-live.mjs", import.meta.url),
-		);
-		try {
-			const result = await new Promise<{
-				status: number | null;
-				output: string;
-				timedOut: boolean;
-			}>((resolve, reject) => {
-				const child = spawn(
-					process.execPath,
-					[
-						"--experimental-wasm-stack-switching",
-						"--import",
-						loader,
-						"--import",
-						sqliteSetup,
-						fixture,
-					],
-					{
-						cwd: directory,
-						env: {
-							PATH: process.env.PATH,
-							TMPDIR: process.env.TMPDIR,
-							NODE_ENV: "test",
-							HOBO_TEST_APP_KIND: kind,
-						},
-						detached: process.platform !== "win32",
-					},
-				);
-				let output = "";
-				let timedOut = false;
-				const stop = () => {
-					try {
-						if (process.platform !== "win32" && child.pid !== undefined)
-							process.kill(-child.pid, "SIGKILL");
-						else child.kill("SIGKILL");
-					} catch (error) {
-						if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-					}
-				};
-				const timer = setTimeout(() => {
-					timedOut = true;
-					stop();
-				}, 90_000);
-				for (const stream of [child.stdout, child.stderr])
-					stream.on("data", (chunk) => {
-						output = (output + String(chunk)).slice(-20_000);
-					});
-				child.once("exit", stop);
-				child.once("error", (error) => {
-					clearTimeout(timer);
-					reject(error);
-				});
-				child.once("close", (status) => {
-					clearTimeout(timer);
-					resolve({ status, output, timedOut });
-				});
-			});
-			expect(result.timedOut, result.output).toBe(false);
-			expect(result.status, result.output).toBe(0);
-			expect(result.output).toContain("rivet-bindle-job-messaging-live-ok");
-		} finally {
-			await rm(directory, { recursive: true, force: true });
-		}
+		expect(
+			await runLiveFixture({
+				prefix: "hobo-rivet-bindle-",
+				fixture: "./rivet-bindle-job-messaging-live.mjs",
+				args: [
+					"--experimental-wasm-stack-switching",
+					"--import",
+					scriptLoader,
+					"--import",
+					sqliteSetup,
+				],
+				env: {
+					TMPDIR: process.env.TMPDIR,
+					HOBO_TEST_APP_KIND: kind,
+				},
+			}),
+		).toContain("rivet-bindle-job-messaging-live-ok");
 	},
 );

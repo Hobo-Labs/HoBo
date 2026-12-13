@@ -1,9 +1,5 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { createServer } from "node:net";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
@@ -12,81 +8,13 @@ import { createRivetDurableQueueActor } from "@hobo/runtime-rivet";
 import { setup } from "rivetkit";
 import { setupTest } from "rivetkit/test";
 import { createRivetHttpWitQueueApplication } from "../src/rivet-http-wit-queue.ts";
-
-const require = createRequire(import.meta.url);
-const rivetRequire = createRequire(require.resolve("rivetkit"));
-const { getEnginePath } = rivetRequire("@rivetkit/engine-cli");
-const reservePort = () =>
-	new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () =>
-			resolve([server.address().port, server]),
-		);
-	});
-const ports = await Promise.all(Array.from({ length: 4 }, reservePort));
-const [enginePort, peerPort, metricsPort, httpPort] = ports.map(
-	([port]) => port,
-);
-for (const [, server] of ports)
-	await new Promise((resolve) => server.close(resolve));
+import { startFixtureEngine } from "./support/rivet-test-engine.js";
 
 const token = "local-test-token";
-const logDirectory = join(process.cwd(), "log");
-const objects = join(process.cwd(), "objects");
-await mkdir(logDirectory);
-await mkdir(objects);
-const publicUrl = `http://127.0.0.1:${enginePort}`;
-const config = {
-	auth: { admin_token: token },
-	guard: { host: "127.0.0.1", port: enginePort },
-	api_peer: { host: "127.0.0.1", port: peerPort },
-	metrics: { host: "127.0.0.1", port: metricsPort },
-	topology: {
-		datacenter_label: 1,
-		datacenters: {
-			default: {
-				datacenter_label: 1,
-				is_leader: true,
-				public_url: publicUrl,
-				peer_url: `http://127.0.0.1:${peerPort}`,
-			},
-		},
-	},
-	storage: {
-		log_directory: logDirectory,
-		auto_provision_partitions: 1,
-		balancing: { enabled: false },
-		log_shard: {
-			max_disk_bytes: 268435456,
-			segment_bytes: 16777216,
-			preallocate_segments: 1,
-		},
-		cold_store: { disk_cache_bytes: 0 },
-		write_to_cold_after_ms: 500,
-		stop_timeout_ms: 1500,
-		stop_teardown_ms: 1000,
-	},
-	object_storage: { primary: { file_system: { path: objects } } },
-	telemetry: { enabled: false },
-	runtime: {
-		worker_shutdown_duration: 1,
-		guard_shutdown_duration: 1,
-		force_shutdown_duration: 5,
-	},
-};
-const configFile = join(process.cwd(), "engine.json");
-await writeFile(configFile, JSON.stringify(config));
-const engine = spawn(getEnginePath(), ["--config", configFile], {
-	stdio: ["ignore", "pipe", "pipe"],
-});
-let engineLog = "";
-for (const stream of [engine.stdout, engine.stderr]) {
-	stream.on("data", (chunk) => {
-		engineLog = (engineLog + chunk).slice(-12000);
-	});
-}
-const engineDone = once(engine, "exit");
+const engine = await startFixtureEngine(token, 1);
+const publicUrl = engine.endpoint;
+const httpPort = engine.httpPort();
+
 async function shutdownWithin(name, action) {
 	let timer;
 	try {
@@ -242,7 +170,7 @@ try {
 	if (revoked.status === 200)
 		throw new Error("revoked queue scope remained available");
 } catch (error) {
-	process.stderr.write(`Rivet engine log:\n${engineLog}\n`);
+	process.stderr.write(`Rivet engine log:\n${engine.log}\n`);
 	throw error;
 } finally {
 	try {
@@ -250,11 +178,7 @@ try {
 			await shutdownWithin("test context", () => callback());
 		await shutdownWithin("registry", () => registry.shutdown());
 	} finally {
-		if (engine.exitCode === null && engine.signalCode === null)
-			engine.kill("SIGTERM");
-		const timer = setTimeout(() => engine.kill("SIGKILL"), 5000);
-		await engineDone;
-		clearTimeout(timer);
+		await engine.stop();
 	}
 }
 

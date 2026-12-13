@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -7,17 +7,16 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
+import {
+	limitedNodeThreads,
+	runLiveFixture,
+	sourceLoader,
+} from "./live-fixture.js";
 
 it("runs a scoped bucket application against a real Rivet registry", {
 	timeout: 100_000,
 }, async () => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bucket-live-"));
-	const loader = createRequire(import.meta.url).resolve(
-		"@hobo/testing-contract-harness/ts-source-loader",
-	);
-	const fixture = fileURLToPath(
-		new URL("./rivet-bindle-bucket-live.mts", import.meta.url),
-	);
 	try {
 		const witRoot = fileURLToPath(
 			new URL("../../../../runtime/wit/", import.meta.url),
@@ -60,66 +59,23 @@ await writeFiles(output.files, { baseDir: ${JSON.stringify(compiled)} });`,
 			timeout: 60_000,
 			maxBuffer: 2_000_000,
 		});
-		const result = await new Promise<{
-			status: number | null;
-			output: string;
-			timedOut: boolean;
-		}>((resolve, reject) => {
-			const child = spawn(
-				process.execPath,
-				[
+		expect(
+			await runLiveFixture({
+				directory,
+				fixture: "./rivet-bindle-bucket-live.mts",
+				args: [
 					"--experimental-wasm-stack-switching",
 					"--experimental-transform-types",
 					"--import",
-					loader,
-					fixture,
+					sourceLoader,
 				],
-				{
-					cwd: directory,
-					env: {
-						PATH: process.env.PATH,
-						TMPDIR: process.env.TMPDIR,
-						NODE_ENV: "test",
-						TOKIO_WORKER_THREADS: "2",
-						NODE_OPTIONS: "--v8-pool-size=1",
-						UV_THREADPOOL_SIZE: "1",
-						HOBO_BUCKET_COMPONENT_DIR: compiled,
-					},
-					detached: process.platform !== "win32",
+				env: {
+					TMPDIR: process.env.TMPDIR,
+					...limitedNodeThreads,
+					HOBO_BUCKET_COMPONENT_DIR: compiled,
 				},
-			);
-			let output = "";
-			let timedOut = false;
-			const stop = () => {
-				try {
-					if (process.platform !== "win32" && child.pid !== undefined)
-						process.kill(-child.pid, "SIGKILL");
-					else child.kill("SIGKILL");
-				} catch (error) {
-					if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-				}
-			};
-			const timer = setTimeout(() => {
-				timedOut = true;
-				stop();
-			}, 90_000);
-			for (const stream of [child.stdout, child.stderr])
-				stream.on("data", (chunk) => {
-					output = (output + String(chunk)).slice(-20_000);
-				});
-			child.once("exit", stop);
-			child.once("error", (error) => {
-				clearTimeout(timer);
-				reject(error);
-			});
-			child.once("close", (status) => {
-				clearTimeout(timer);
-				resolve({ status, output, timedOut });
-			});
-		});
-		expect(result.timedOut, result.output).toBe(false);
-		expect(result.status, result.output).toBe(0);
-		expect(result.output).toContain("rivet-bindle-bucket-live-ok");
+			}),
+		).toContain("rivet-bindle-bucket-live-ok");
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
