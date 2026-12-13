@@ -1,20 +1,11 @@
-import type {
-	Capability,
-	CapabilityManifest,
-	CapabilityPortKind,
-	CloudProvider,
-	CostSignal,
-	Match,
-	Outputs,
-	PortRequest,
-	ProviderClient,
-	ResourcePlan,
-} from "@hobo/core";
-import { parseJsonObject } from "@hobo/core/json";
+import type { CloudProvider } from "@hobo/core";
+import {
+	createPublishedProvider,
+	estimateNonzeroMonthlyRate,
+} from "@hobo/core/provider-mapping";
 import {
 	EQUIVALENCE_CLASSES,
 	INITIAL_CAPABILITY_PORTS,
-	type InitialCapabilityPort,
 } from "./equivalence.js";
 import {
 	COST_FACTS,
@@ -24,63 +15,6 @@ import {
 } from "./manifest.js";
 import { realizeResourcePlan } from "./realize.js";
 
-function makeCapability(classKey: InitialCapabilityPort): Capability {
-	const mapping = EQUIVALENCE_CLASSES[classKey];
-	const port = mapping.port;
-	const features: readonly string[] = mapping.features;
-	const fact = COST_FACTS[classKey];
-
-	return {
-		port,
-		satisfies(req: PortRequest): Match {
-			if (req.port !== port) {
-				return { kind: "none" };
-			}
-			const missing = (req.features ?? []).filter(
-				(feature) => !features.includes(feature),
-			);
-			return missing.length === 0
-				? { kind: "full" }
-				: { kind: "partial", missing };
-		},
-		estimateCost(_req: PortRequest): CostSignal {
-			return {
-				currency: "USD",
-				sku: fact.sku,
-				unit: fact.unit,
-				marginalPrice: fact.marginalPrice,
-				pricingStatus: /^0(?:\.0+)?$/u.test(fact.marginalPrice)
-					? "unknown"
-					: "estimate",
-				freeTier: {
-					unit: fact.unit,
-					included: fact.included,
-					reset: "monthly",
-				},
-			};
-		},
-	};
-}
-
-function classForPort(port: string): InitialCapabilityPort | undefined {
-	switch (port) {
-		case "compute":
-			return "web/service";
-		case "kv":
-			return "kv";
-		case "objectStore":
-			return "objectStore";
-		case "database":
-			return "database/postgres";
-		case "queue":
-			return "queue";
-		case "cache":
-			return "cache";
-		default:
-			return undefined;
-	}
-}
-
 export interface GcpProviderOptions {
 	regions?: string[];
 }
@@ -89,46 +23,17 @@ export function createGcpProvider(
 	options: GcpProviderOptions = {},
 ): CloudProvider {
 	const regions = options.regions ?? DEFAULT_REGIONS;
-	const published = publishCapabilityManifest({ regions });
-	const capabilities = INITIAL_CAPABILITY_PORTS.map((classKey) =>
-		makeCapability(classKey),
-	);
 
-	return {
+	return createPublishedProvider({
 		id: GCP_PROVIDER_ID,
-		regions: [...regions],
-		capabilities,
-		realize(plan: ResourcePlan) {
-			return realizeResourcePlan(plan);
+		name: "gcp",
+		regions,
+		published: publishCapabilityManifest({ regions }),
+		classes: EQUIVALENCE_CLASSES,
+		keys: INITIAL_CAPABILITY_PORTS,
+		estimateCost(key) {
+			return estimateNonzeroMonthlyRate(COST_FACTS[key]);
 		},
-		capabilityManifest(): CapabilityManifest {
-			return {
-				providerId: GCP_PROVIDER_ID,
-				published,
-				capabilities: parseJsonObject(
-					published["/.well-known/capability-manifest/capabilities.json"] ??
-						"{}",
-				),
-				auth: parseJsonObject(
-					published["/.well-known/capability-manifest/auth.json"] ?? "{}",
-				),
-				cost: parseJsonObject(
-					published["/.well-known/capability-manifest/cost.json"] ?? "{}",
-				),
-			};
-		},
-		client(port: CapabilityPortKind, outputs: Outputs): ProviderClient {
-			const classKey = classForPort(port);
-			if (!classKey) {
-				throw new Error(`gcp provider has no client for port ${port}`);
-			}
-			const mapping = EQUIVALENCE_CLASSES[classKey];
-			return {
-				port,
-				resourceClass: mapping.resourceClass,
-				providerService: mapping.providerService,
-				bindings: outputs,
-			};
-		},
-	};
+		realize: realizeResourcePlan,
+	});
 }

@@ -1,4 +1,5 @@
 import type { CapabilityPortKind } from "@hobo/core";
+import { bindProviderCapabilities } from "@hobo/core/provider-mapping";
 import {
 	VERCEL_QUEUE_PRODUCT_ID,
 	VERCEL_SCHEDULE_PRODUCT_ID,
@@ -7,36 +8,25 @@ import { VERCEL_STATIC_DEPLOY_PRODUCT_ID } from "./deployment-resolver.js";
 import {
 	EQUIVALENCE_CLASSES,
 	INITIAL_CAPABILITY_PORTS,
-	type InitialCapabilityPort,
 } from "./equivalence.js";
 import { PROVIDER_TARGET } from "./options.js";
 import { VERCEL_BLOB_PRODUCT_ID, VERCEL_PROJECT_PRODUCT_ID } from "./slots.js";
 import type {
-	Capability,
 	CapabilityManifest,
 	CloudProvider,
 	CostSignal,
-	Match,
 	Outputs,
-	PortRequest,
 	ProviderClient,
 	ResourcePlan,
 } from "./types.js";
 
-function makeCapability(classKey: InitialCapabilityPort): Capability {
-	const mapping = EQUIVALENCE_CLASSES[classKey];
-	const port = mapping.port;
-	const features: readonly string[] = mapping.features;
-	return {
-		port,
-		satisfies(req: PortRequest): Match {
-			if (req.port !== port) return { kind: "none" };
-			const missing = (req.features ?? []).filter((f) => !features.includes(f));
-			return missing.length === 0
-				? { kind: "full" }
-				: { kind: "partial", missing };
-		},
-		estimateCost(_req: PortRequest): CostSignal {
+export function createVercelProvider(): CloudProvider {
+	const { capabilities, mappingFor } = bindProviderCapabilities(
+		EQUIVALENCE_CLASSES,
+		INITIAL_CAPABILITY_PORTS,
+		(key): CostSignal => {
+			const mapping = EQUIVALENCE_CLASSES[key];
+
 			return {
 				currency: "USD",
 				sku: `${PROVIDER_TARGET}:${mapping.resourceClass}`,
@@ -45,31 +35,6 @@ function makeCapability(classKey: InitialCapabilityPort): Capability {
 				pricingStatus: "unknown",
 			};
 		},
-	};
-}
-
-function classForPort(port: string): InitialCapabilityPort | undefined {
-	switch (port) {
-		case "compute":
-			return "web/service";
-		case "project":
-			return "project";
-		case "objectStore":
-			return "objectStore";
-		case "kv":
-			return "kv";
-		case "queue":
-			return "queue";
-		case "schedule":
-			return "schedule";
-		default:
-			return undefined;
-	}
-}
-
-export function createVercelProvider(): CloudProvider {
-	const capabilities = INITIAL_CAPABILITY_PORTS.map((key) =>
-		makeCapability(key),
 	);
 	return {
 		id: `@hobo/cloud-${PROVIDER_TARGET}`,
@@ -86,11 +51,11 @@ export function createVercelProvider(): CloudProvider {
 					"Vercel queues and schedules belong to a Git deployment; realize them through the hosting supervisor and deployment-component resolver",
 				);
 			}
-			const classKey = classForPort(plan.port);
-			if (!classKey) {
+			const mapping = mappingFor(plan.port);
+			if (!mapping) {
 				throw new Error(`${PROVIDER_TARGET} cannot realize port ${plan.port}`);
 			}
-			const mapping = EQUIVALENCE_CLASSES[classKey];
+
 			return {
 				driver: {
 					apiVersion: "hobo.driver-program/v1",
@@ -157,9 +122,9 @@ export function createVercelProvider(): CloudProvider {
 			};
 		},
 		client(port: CapabilityPortKind, outputs: Outputs): ProviderClient {
-			const classKey = classForPort(port);
-			if (!classKey) throw new Error(`no client for port ${port}`);
-			const mapping = EQUIVALENCE_CLASSES[classKey];
+			const mapping = mappingFor(port);
+			if (!mapping) throw new Error(`no client for port ${port}`);
+
 			return {
 				port,
 				resourceClass: mapping.resourceClass,

@@ -26,6 +26,12 @@ Kubernetes checks in-memory values. The other seven emitters check the
 serialized resource values. Each provider exports its own target and retains
 its local program types and guard names.
 
+The `@hobo/core/provider-mapping` entrypoint matches requested features and
+builds a port index from each built-in provider's ordered equivalence classes.
+Duplicate built-in ports are rejected. Manifest registration retains the first
+mapping for each port and reports later mappings as shadowed. Providers still
+select their pricing policy, publish their own documents and realize resources.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards

@@ -1,42 +1,31 @@
 import type { CapabilityPortKind } from "@hobo/core";
+import { bindProviderCapabilities } from "@hobo/core/provider-mapping";
 import {
 	EQUIVALENCE_CLASSES,
 	INITIAL_CAPABILITY_PORTS,
-	type InitialCapabilityPort,
 } from "./equivalence.js";
 import { PROVIDER_TARGET } from "./options.js";
 import {
 	parseWebernetesBindings,
 	parseWebernetesPort,
 	parseWebernetesResourcePlan,
-	type WebernetesPortKind,
 } from "./parse.js";
 import type {
-	Capability,
 	CapabilityManifest,
 	CloudProvider,
 	CostSignal,
-	Match,
 	Outputs,
-	PortRequest,
 	ProviderClient,
 	ResourcePlan,
 } from "./types.js";
 
-function makeCapability(classKey: InitialCapabilityPort): Capability {
-	const mapping = EQUIVALENCE_CLASSES[classKey];
-	const port = mapping.port;
-	const features: readonly string[] = mapping.features;
-	return {
-		port,
-		satisfies(req: PortRequest): Match {
-			if (req.port !== port) return { kind: "none" };
-			const missing = (req.features ?? []).filter((f) => !features.includes(f));
-			return missing.length === 0
-				? { kind: "full" }
-				: { kind: "partial", missing };
-		},
-		estimateCost(_req: PortRequest): CostSignal {
+export function createWebernetesProvider(): CloudProvider {
+	const { capabilities, mappingFor } = bindProviderCapabilities(
+		EQUIVALENCE_CLASSES,
+		INITIAL_CAPABILITY_PORTS,
+		(key): CostSignal => {
+			const mapping = EQUIVALENCE_CLASSES[key];
+
 			return {
 				currency: "USD",
 				sku: mapping.resourceClass,
@@ -45,23 +34,6 @@ function makeCapability(classKey: InitialCapabilityPort): Capability {
 				pricingStatus: "verified-zero",
 			};
 		},
-	};
-}
-
-function equivalenceFor(port: WebernetesPortKind) {
-	switch (port) {
-		case "compute":
-			return EQUIVALENCE_CLASSES["web/service"];
-		case "kv":
-			return EQUIVALENCE_CLASSES.kv;
-		case "queue":
-			return EQUIVALENCE_CLASSES.queue;
-	}
-}
-
-export function createWebernetesProvider(): CloudProvider {
-	const capabilities = INITIAL_CAPABILITY_PORTS.map((key) =>
-		makeCapability(key),
 	);
 	return {
 		id: `@hobo/cloud-${PROVIDER_TARGET}`,
@@ -74,7 +46,8 @@ export function createWebernetesProvider(): CloudProvider {
 				...(plan.require === undefined ? undefined : { require: plan.require }),
 				...(plan.prefer === undefined ? undefined : { prefer: plan.prefer }),
 			});
-			const mapping = equivalenceFor(parsed.port);
+			const mapping = mappingFor(parsed.port);
+			if (!mapping) throw new Error(`No mapping for ${parsed.port}`);
 			return {
 				driver: {
 					apiVersion: "hobo.driver-program/v1",
@@ -102,7 +75,8 @@ export function createWebernetesProvider(): CloudProvider {
 		},
 		client(port: CapabilityPortKind, outputs: Outputs): ProviderClient {
 			const parsedPort = parseWebernetesPort(port);
-			const mapping = equivalenceFor(parsedPort);
+			const mapping = mappingFor(parsedPort);
+			if (!mapping) throw new Error(`No mapping for ${parsedPort}`);
 			return {
 				port: parsedPort,
 				resourceClass: mapping.resourceClass,
