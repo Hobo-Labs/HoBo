@@ -17,7 +17,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@bytecodealliance/componentize-js": "0.23.0",
+		"@bytecodealliance/componentize-js": "0.25.0",
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
