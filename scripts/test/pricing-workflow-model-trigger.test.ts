@@ -85,7 +85,7 @@ printf '%s\t%s\n' "\${!#}" "$TMPDIR" >> "$CALL_LOG"
 				fc.boolean(),
 				fc.boolean(),
 				(workers, prepareFails, shardFails) => {
-					const count = Math.min(workers, 3);
+					const count = Math.min(workers, 4);
 					const shards = Array.from(
 						{ length: count },
 						(_, index) => `--shard=${index + 1}/${count}`,

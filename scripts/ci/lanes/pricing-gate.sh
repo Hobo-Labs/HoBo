@@ -27,7 +27,7 @@ case "$SHARD" in
       pnpm exec turbo run "${build_tasks[@]}" --concurrency="${HOBO_TURBO_BUILD_CONCURRENCY:-100%}"
     fi
     TURBO_HASH=prepared pnpm --filter @hobo/iac-alchemy-rivet run pretest
-    count=3
+    count=4
     if [ "$workers" -lt "$count" ]; then count="$workers"; fi
     pids=()
     for ((shard=1; shard<=count; shard++)); do

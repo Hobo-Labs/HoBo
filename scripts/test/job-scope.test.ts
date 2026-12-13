@@ -103,6 +103,16 @@ describe("job-scope", () => {
 		const scope = (path: string) =>
 			jobScope([path], entry, tree, { productOnly: true });
 		assert.equal(scope(".github/workflows/verification.yml").run, false);
+		const recovery = ".github/actions/ci-deps-recovery/action.yml";
+		assert.equal(scope(recovery).run, false);
+		assert.equal(jobScope([recovery], entry, tree).run, true);
+		assert.equal(scope(".github/actions/deps-layer/action.yml").run, true);
+		assert.equal(
+			jobScope([recovery, "packages/core/kernel/src/index.ts"], entry, tree, {
+				productOnly: true,
+			}).run,
+			true,
+		);
 		assert.equal(scope(".github/actions/ci-trace/action.yml").run, true);
 		assert.equal(scope("packages/core/kernel/src/index.ts").run, true);
 	});
