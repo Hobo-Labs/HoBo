@@ -462,6 +462,7 @@ describe("parallel workspace shards", () => {
 		const env = {
 			...gitEnvironment(),
 			PATH: `${toolPath}${delimiter}${process.env.PATH}`,
+			HOBO_CI_BATCH_BUILD: "0",
 			HOBO_TURBO_INVOKER: "pnpm",
 			HOBO_TURBO_USE_AFFECTED: "0",
 			HOBO_TEST_MAX_WORKERS: String(workers),

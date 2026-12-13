@@ -138,6 +138,10 @@ receive two shards. The application build suite runs once. All five tasks
 share the existing worker pool. At four workers the fifth task waits for a
 slot, which must be counted in the critical path.
 
+The native Turbo shard tests build a temporary workspace with its own package
+names. They select Turbo inside that workspace even when the parent runner
+uses the cold batch build for HoBo.
+
 Workspace source checks use the pinned TSRS compiler. Additional contract and
 framework checks retain their own commands. For a changed Vitest file under
 `test/`, the planner can select that file and its readers when the compiler
