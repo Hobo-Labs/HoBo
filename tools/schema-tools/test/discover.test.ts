@@ -150,7 +150,7 @@ describe("discoverDataModelPackages", () => {
 		}
 	});
 
-	it("descends into every family of a packages/<family>/<member> layout and includes apps and tools", async () => {
+	it("descends into every family of a packages/<family>/<member> layout and includes apps, examples and tools", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
 		});
@@ -159,6 +159,7 @@ describe("discoverDataModelPackages", () => {
 				"packages/*/*",
 				"packages/providers/*/*",
 				"apps/*",
+				"examples/*",
 				"tools/*",
 			]);
 			const packagesRoot = join(root, "packages");
@@ -175,11 +176,13 @@ describe("discoverDataModelPackages", () => {
 				bufYaml: false,
 			});
 			await scaffoldPackage(join(root, "apps"), "cli");
+			await scaffoldPackage(join(root, "examples"), "cart");
 			await scaffoldPackage(join(root, "tools"), "schema-tools");
 			expect(discoverDataModelPackages(root).map((pkg) => pkg.name)).toEqual([
 				"apps/cli",
 				"ci/core",
 				"ci/vercel",
+				"examples/cart",
 				"providers/ci/gh-actions",
 				"tools/schema-tools",
 			]);
@@ -197,6 +200,7 @@ describe("discoverDataModelPackages", () => {
 		const discovered = discoverDataModelPackages(REPO_ROOT);
 		const names = discovered.map((pkg) => pkg.name);
 		expect(names).toContain("core/kernel");
+		expect(names).toContain("core/app-scaffold");
 		expect(names).toContain("providers/ci/gh-actions");
 		expect(names).toContain("tools/schema-tools");
 		expect(names).not.toContain("runtime/local");

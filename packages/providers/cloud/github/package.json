@@ -30,7 +30,7 @@
 	"dependencies": {
 		"@alchemy.run/github": "2.0.0-beta.88",
 		"@hobo/core": "workspace:*",
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"alchemy": "2.0.0-beta.88",
 		"effect": "4.2.1",
 		"@hobo/secrets-locators": "workspace:*"

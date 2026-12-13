@@ -398,7 +398,7 @@ it("rejects SQLite bundle dependency drift", async () => {
 				JSON.stringify({
 					name: `@hobo/${name}`,
 					dependencies: {
-						"@bufbuild/protobuf": "2.12.1",
+						"@bufbuild/protobuf": "2.17.0",
 						"unexpected-package": "1.0.0",
 					},
 				}),

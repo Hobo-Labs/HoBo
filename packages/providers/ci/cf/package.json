@@ -28,7 +28,7 @@
     "test:proof": "node --import ../../../../scripts/lib/ts-loader.mts scripts/proof.ts"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.12.1",
+    "@bufbuild/protobuf": "2.17.0",
     "@hobo/ci-core": "workspace:*",
     "@cloudflare/ci": "0.2.0"
   },

@@ -46,7 +46,7 @@
 		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@alchemy.run/doppler": "2.0.0-beta.88",
 		"@alchemy.run/infisical": "2.0.0-beta.88",
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@bytecodealliance/jco": "1.43.0",
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/secrets-infisical": "workspace:*",

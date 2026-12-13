@@ -29,7 +29,7 @@
 		"test:schema": "pnpm --dir ../../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --check --packages-root packages --filter packages/manifest/provider"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/identity-auth-md": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/manifest-capability": "workspace:*",

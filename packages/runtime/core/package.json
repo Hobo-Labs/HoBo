@@ -157,7 +157,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/core": "workspace:*",
 		"ts-autocode-grounding": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*"
