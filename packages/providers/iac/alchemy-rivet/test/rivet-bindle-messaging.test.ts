@@ -6,7 +6,7 @@ import {
 	parseIsoInstant,
 	parseScheduleId,
 } from "@hobo/core";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
@@ -31,7 +31,10 @@ import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createSqliteBusConformanceHost } from "../../../runtime/rivet/test/fixtures/durable-topic-bus-conformance.js";
 import { createRivetBindleMessagingApplication } from "../src/rivet-bindle-messaging.js";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.js";
-import { bindRivetBindleTopicEntrypoint } from "../src/rivet-http-topic-bus.js";
+import {
+	bindRivetBindleTopicEntrypoint,
+	isRivetHttpTopicBusApplication,
+} from "../src/rivet-http-topic-bus.js";
 
 it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async () => {
 	const fixture = await createSqliteBusConformanceHost();
@@ -151,11 +154,15 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 			};
 		});
 		let queueVerified = true;
+		let revokeDuringVerification: (() => void) | undefined;
 		const options = {
 			actorName: "web",
 			bus,
 			clientOptions,
-			verifyScope: () => true,
+			verifyScope: () => {
+				revokeDuringVerification?.();
+				return true;
+			},
 			authorize: () => true,
 			bindle: {
 				bindleName: definition.name,
@@ -304,6 +311,7 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 			isolationDigest: digest("c"),
 			poolHost: {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 			verifyPool: () => true,
@@ -506,6 +514,9 @@ it("binds a queue and a provisioned topic to the same Rivet HTTP handler", async
 		expect(() =>
 			createRivetBindleMessagingApplication({ ...options, queues: [] }),
 		).toThrow();
+		expect(isRivetHttpTopicBusApplication(app.application)).toBe(true);
+		revokeDuringVerification = () => app.externals.revoke();
+		expect(isRivetHttpTopicBusApplication(app.application)).toBe(false);
 	} finally {
 		await fixture.controls.close();
 	}

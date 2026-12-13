@@ -1,4 +1,5 @@
 import * as DomainRivet from "@alchemy.run/domain/Rivet";
+import { layerObjectHost } from "@alchemy.run/rivet";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import type { JsonValue } from "@hobo/core";
 import * as Layer from "effect/Layer";
@@ -39,7 +40,6 @@ export interface GhRelayRivetHostOptions<
 > {
 	readonly name?: string;
 	readonly main: string;
-	readonly handler?: string;
 	readonly pool: Layer.Layer<PoolHost, never, PoolReq>;
 	readonly runnerProtocol: Layer.Layer<
 		GhRunnerProtocolService,
@@ -69,12 +69,14 @@ export function createGhRelayRivetLayer<
 		SandboxReq
 	>,
 ) {
-	const rivetPlatform = DomainRivet.layerDurableObjects<PoolReq>({
-		name: options.name ?? "GhRelay",
-		main: options.main,
-		handler: options.handler ?? "default",
-		pool: options.pool,
-	});
+	const rivetPlatform = DomainRivet.layerDurableObjects().pipe(
+		Layer.provide(
+			layerObjectHost(options.name ?? "GhRelay", {
+				main: options.main,
+				pool: options.pool,
+			}),
+		),
+	);
 	return GhRelay.layer(GhRelayHandlers).pipe(
 		Layer.provide(
 			Layer.mergeAll(

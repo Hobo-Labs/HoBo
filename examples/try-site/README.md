@@ -1,6 +1,6 @@
 # Try-site examples
 
-These four examples drive the static `/examples/` Home Station console. Each
+These two examples drive the static `/examples/` Home Station console. Each
 `apps/<id>/` folder owns display metadata, a Bindle definition with its
 executable runtime routes, and sparse deployment policy. `yards.json` lists the hosting previews the static console can display. The [Station module](station.deploy.ts) imports the executable Yards.
 
@@ -62,5 +62,3 @@ GitHub Pages never receives provider credentials.
 ## Maintenance
 
 App definitions use typed component constructors, parsed dynamic modules, explicit Node types, and decorator metadata compatible with exact optional properties.
-
-The app-definition tests read the Convex project in `examples/convex-swaghaus`, so this package depends on `@hobo/example-convex-swaghaus` and turbo builds it before they run.

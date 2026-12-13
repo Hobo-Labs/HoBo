@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import {
 	accessSync,
+	appendFileSync,
 	closeSync,
 	constants,
 	lstatSync,
@@ -10,13 +11,18 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	writeSync,
 } from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import process from "node:process";
+import { buildWorkspace } from "../dev/build-workspace.mts";
 import {
 	isManualVerificationTest,
+	isManualVerificationWorkspace,
+	isProviderTestInput,
 	isWorkspaceModelInput,
+	manualVerificationWorkspaces,
 } from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import {
@@ -25,8 +31,9 @@ import {
 	type ReadRootFile,
 } from "./affected-lanes.mts";
 import { readWorkspaces, type Workspace } from "./job-scope.mts";
-import { spawnTurbo } from "./turbo-invoke.mts";
+import { spawnTurbo, workspaceTurbo } from "./turbo-invoke.mts";
 import {
+	commandTestSeconds,
 	loadWorkspaceDurations,
 	type WorkspaceDurationTable,
 	workspaceTestSeconds,
@@ -35,6 +42,7 @@ import {
 export type Repo = Readonly<{
 	files: ReadonlySet<string>;
 	read: (path: string) => string | undefined;
+	readBase?: (path: string) => string | undefined;
 	workspaces: readonly Workspace[];
 	laneGlobs?: readonly string[];
 }>;
@@ -98,7 +106,9 @@ export function testWorkspaceUnits(
 		tests.some((task) => !workspaceDirs.has(task.directory))
 	)
 		throw new Error("repo-wide test graph includes an undiscovered workspace");
-	return [...new Set(dirs)].sort();
+	return [...new Set(dirs)]
+		.filter((dir) => !isManualVerificationWorkspace(dir))
+		.sort();
 }
 
 function countPackageTestFiles(repo: Repo, packageDir: string): number {
@@ -127,21 +137,48 @@ export function planUnitLoadSeconds(
 		return packageSeconds;
 	const totalFiles = countPackageTestFiles(repo, unit);
 	if (totalFiles <= subset.length) return packageSeconds;
+	if (unit === COMMANDS || unit === CODEGEN) {
+		const weights = commandTestSeconds(unit);
+		const seconds = subset.reduce(
+			(total, file) => total + (weights.get(file) ?? 0.2),
+			0,
+		);
+		return Math.min(
+			packageSeconds,
+			Math.max(durations.defaultSeconds, seconds),
+		);
+	}
 	return Math.max(
 		durations.defaultSeconds,
 		(packageSeconds * subset.length) / totalFiles,
 	);
 }
 
+const APP_BUILD = "packages/core/app-build";
+const CODEGEN = "packages/core/codegen";
+const COMMANDS = "packages/core/commands";
+const CLI_PACKAGES = new Set([
+	APP_BUILD,
+	CODEGEN,
+	COMMANDS,
+	"packages/core/cli-shell",
+	"packages/core/app-loader",
+	"packages/core/app-scaffold",
+	"packages/core/deployment-client",
+]);
+const RIVET_IAC = "packages/providers/iac/alchemy-rivet";
+const shardConfigs = new Map([
+	[COMMANDS, "../../../scripts/ci/commands-vitest-shard.config.ts"],
+	["apps/cli", "../../scripts/ci/cli-vitest-shard.config.ts"],
+	[RIVET_IAC, "../../../../scripts/ci/rivet-vitest-shard.config.ts"],
+]);
+
 export const VITEST_SHARDABLE_PACKAGES: ReadonlySet<string> = new Set([
 	"apps/cli",
 	"packages/cd/core",
-	"packages/core/commands",
-	"packages/providers/iac/alchemy-rivet",
-]);
-
-const FULL_DEPENDENT_TEST_PACKAGES: ReadonlySet<string> = new Set([
-	"packages/core/commands",
+	COMMANDS,
+	CODEGEN,
+	RIVET_IAC,
 ]);
 
 export const VITEST_SHARD_TARGET_SECONDS = 45;
@@ -173,7 +210,9 @@ export function vitestShardsForUnit(
 		if (!isString(test) || !PLAIN_VITEST.test(test.trim())) return 1;
 	}
 	const count = vitestShardCountForWeight(
-		planUnitLoadSeconds(plan, dir, repo, durations),
+		dir === COMMANDS || dir === CODEGEN
+			? workspaceTestSeconds(dir, durations)
+			: planUnitLoadSeconds(plan, dir, repo, durations),
 		true,
 	);
 	const subset = plan.mode === "scoped" ? plan.subsets.get(dir) : undefined;
@@ -615,15 +654,31 @@ const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
-const TEST_INPUTS_OUTSIDE_EXPORTED_BUILDS = new Set([
-	"packages/economics/pricing/README.md",
-	"packages/providers/cloud/aws-yard/test/aws-budget-emulator.test.ts",
-]);
-const PLAIN_VITEST = /^(?:pnpm run build && )?vitest run(?: [^;&|`$<>]*)?$/;
+const PROVIDER = "packages/providers/ci/gh-actions";
+const PUBLISHER = `${PROVIDER}/deploy/ci-runner/deps/publish-deps.sh`;
+function privatePackageInput(path: string): boolean {
+	if (path === PUBLISHER) return true;
+	return (
+		/^packages\/core\/(?:app-build|app-loader|app-scaffold|cli-shell|commands|codegen|deployment-client)\/test\/[^/]+\.test\.ts$/u.test(
+			path,
+		) ||
+		/^tools\/rivet-composition\/test\/fixtures\/(?:matrix|storage)-main\.mjs$/u.test(
+			path,
+		) ||
+		/^(?:apps\/cli|tools\/(?:control-plane-integration|provider-conformance|provider-planning|rivet-composition|service-emulators)|packages\/providers\/cloud\/vercel)\/test\/.*\.test\.ts$/u.test(
+			path,
+		) ||
+		isProviderTestInput(path)
+	);
+}
+const PLAIN_VITEST =
+	/^(?:(?:pnpm run (?:build|build:verify-generated)|(?:tsc|tsrs) --noEmit -p [\w./-]+) && )?vitest run(?: [^;&|`$<>]*)?$/u;
+const TYPECHECK_ONLY_CONFIG =
+	/^(?:tsc|tsrs) --noEmit (?:-p|--project) [\w./-]+$/u;
 const STATIC_IMPORT =
 	/\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"'\n]+)["']/g;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*(?:(["'])([^"'\n]+)\1\s*\))?/g;
-const RESOLVE_CALL = /\bresolve\(\s*["']([^"'\n]+)["']\s*\)/g;
+const RESOLVE_CALL = /(?<!\bpath\.)\bresolve\(\s*["']([^"'\n]+)["']\s*\)/g;
 const PATH_LITERAL =
 	/["'`]((?:\.\.?\/|packages\/|apps\/|tools\/|examples\/)[^"'`\n$]*)["'`]/g;
 const BARE_DIR = /^\.\.?\/$/;
@@ -757,8 +812,33 @@ type Edges = Readonly<{
 	files: readonly string[];
 	named?: readonly string[];
 	dirs: readonly string[];
+	packageDirs?: readonly string[];
 	unscoped?: string | undefined;
 }>;
+
+function addsPackageExportSubpaths(
+	before: JsonObject | undefined,
+	after: JsonObject | undefined,
+): boolean {
+	if (!before || !after) return false;
+	const { exports: beforeExports, ...beforeOptions } = before;
+	const { exports: afterExports, ...afterOptions } = after;
+	if (!isObject(beforeExports) || !isObject(afterExports)) return false;
+	if (JSON.stringify(beforeOptions) !== JSON.stringify(afterOptions))
+		return false;
+	const previousEntries = Object.entries(beforeExports);
+	const currentKeys = Object.keys(afterExports);
+	return (
+		currentKeys.length > previousEntries.length &&
+		currentKeys.every(
+			(key) => key === "." || (key.startsWith("./") && !key.includes("*")),
+		) &&
+		previousEntries.every(
+			([key, target]) =>
+				JSON.stringify(afterExports[key]) === JSON.stringify(target),
+		)
+	);
+}
 
 export function createWalker(repo: Repo) {
 	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
@@ -787,7 +867,69 @@ export function createWalker(repo: Repo) {
 		return manifests.get(ws.dir);
 	};
 
+	const testInputs = new Map<string, boolean>();
+	function isolatedTest(path: string): boolean {
+		const ws = ownerOf(path);
+		if (
+			!ws ||
+			!path.startsWith(`${ws.dir}/test/`) ||
+			!path.endsWith(".test.ts")
+		)
+			return false;
+		const cached = testInputs.get(path);
+		if (cached !== undefined) return cached;
+		const result =
+			repo.files.has(path) &&
+			repo.read(path) !== undefined &&
+			sourceOnlyVitest(ws);
+		testInputs.set(path, result);
+		return result;
+	}
+	function sourceOnlyVitest(ws: Workspace): boolean {
+		const manifest = manifestOf(ws);
+		const scripts = manifest?.scripts;
+		if (
+			!manifest ||
+			!isObject(scripts) ||
+			!isString(scripts.test) ||
+			!/^vitest run(?: --config (?:\.\.\/)+vitest\.config\.ts)?$/u.test(
+				scripts.test,
+			) ||
+			scripts.posttest !== undefined
+		)
+			return false;
+		if (
+			scripts.pretest !== undefined &&
+			(!isString(scripts.pretest) ||
+				!/^node --experimental-strip-types (?:\.\.\/)+scripts\/dev\/ensure-built\.mts$/u.test(
+					scripts.pretest,
+				))
+		)
+			return false;
+		const config = parseManifest(repo.read(`${ws.dir}/tsconfig.json`));
+		if (
+			!config ||
+			!isObject(config.compilerOptions) ||
+			config.compilerOptions.rootDir !== "src" ||
+			!isList(config.include) ||
+			config.include.length !== 1 ||
+			config.include[0] !== "src" ||
+			config.files !== undefined ||
+			config.references !== undefined
+		)
+			return false;
+		const entries = [
+			manifest.exports,
+			manifest.main,
+			manifest.module,
+			manifest.types,
+			manifest.bin,
+		];
+		return !/\.\/test\/|"(?:test\/|\.\/\*)/u.test(JSON.stringify(entries));
+	}
+
 	const inputs = new Map<string, readonly string[]>();
+	const exportAdditions = new Map<string, boolean>();
 	function packageInputs(ws: Workspace): readonly string[] {
 		const cached = inputs.get(ws.dir);
 		if (cached) return cached;
@@ -813,7 +955,14 @@ export function createWalker(repo: Repo) {
 				.filter(inside),
 		);
 		const tsconfigs = ["tsconfig.json"]
-			.concat(commands.flatMap((command) => command.match(TSCONFIG) ?? []))
+			.concat(
+				commands.flatMap((command) =>
+					command
+						.split(/\s*&&\s*/u)
+						.filter((part) => !TYPECHECK_ONLY_CONFIG.test(part))
+						.flatMap((part) => part.match(TSCONFIG) ?? []),
+				),
+			)
 			.map((name) => posix.normalize(posix.join(ws.dir, name)));
 		for (let path = tsconfigs.shift(); path; path = tsconfigs.shift()) {
 			if (found.has(path) || !inside(path)) continue;
@@ -834,7 +983,23 @@ export function createWalker(repo: Repo) {
 		changed: ReadonlySet<string>,
 	): string | undefined {
 		const owner = ownerOf(path);
-		return owner && packageInputs(owner).find((input) => changed.has(input));
+		return (
+			owner &&
+			packageInputs(owner).find((input) => {
+				if (!changed.has(input)) return false;
+				if (input !== `${owner.dir}/package.json`) return true;
+				if (!exportAdditions.has(input)) {
+					exportAdditions.set(
+						input,
+						addsPackageExportSubpaths(
+							parseManifest(repo.readBase?.(input)),
+							manifestOf(owner),
+						),
+					);
+				}
+				return !exportAdditions.get(input);
+			})
+		);
 	}
 
 	const sources = new Map<string, string | undefined>();
@@ -876,7 +1041,7 @@ export function createWalker(repo: Repo) {
 		);
 
 	const isOtherPackageRoot = (dir: string, owner: Workspace | undefined) =>
-		dir !== owner?.dir && repo.workspaces.some((ws) => ws.dir === dir);
+		dir !== owner?.dir && byDir.has(dir);
 
 	function wholePackage(ws: Workspace, into: Set<string>): void {
 		if (into.has(ws.dir)) return;
@@ -903,6 +1068,7 @@ export function createWalker(repo: Repo) {
 		const owner = ownerOf(file);
 		const files = new Set<string>();
 		const reached = new Set<string>();
+		const packageDirs = new Set<string>();
 		let unscoped: string | undefined;
 		const specifiers: string[] = [];
 		for (const match of source.matchAll(STATIC_IMPORT))
@@ -941,17 +1107,18 @@ export function createWalker(repo: Repo) {
 					? undefined
 					: sourceFile(posix.normalize(posix.join(ws.dir, entry)));
 			if (target) files.add(target);
-			else wholePackage(ws, reached);
+			else wholePackage(ws, packageDirs);
 		}
 		const loadsWhatItNames = VITEST_CONFIGS.includes(posix.basename(file));
 		const named = new Set<string>();
 		const text = withoutComments(source);
+		if (text.includes("publish-deps.sh")) named.add(PUBLISHER);
 		for (const match of text.matchAll(PATH_LITERAL)) {
 			const literal = match[1] ?? "";
 			const bare = BARE_DIR.test(literal);
 			if (bare && isStringTest(text, match)) continue;
 			const prefix = literal.endsWith("/");
-			const bases = /^(?:packages|examples)\//.test(literal)
+			const bases = /^(?:apps|packages|examples|tools)\//.test(literal)
 				? ["."]
 				: [posix.dirname(file), ...(owner ? [owner.dir] : [])];
 			for (const base of bases) {
@@ -976,6 +1143,7 @@ export function createWalker(repo: Repo) {
 			files: [...files],
 			named: [...named],
 			dirs: [...reached],
+			packageDirs: [...packageDirs],
 			unscoped,
 		};
 	}
@@ -984,11 +1152,12 @@ export function createWalker(repo: Repo) {
 		entry: string,
 		changed: ReadonlySet<string>,
 		lenient = false,
+		unaffected?: Set<string>,
 	): string | undefined {
 		const queue = [entry];
 		const seen = new Set<string>();
-		for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-			if (seen.has(file)) continue;
+		for (const file of queue) {
+			if (seen.has(file) || unaffected?.has(file)) continue;
 			seen.add(file);
 			if (changed.has(file)) return file;
 			const input = changedInput(file, changed);
@@ -1000,10 +1169,20 @@ export function createWalker(repo: Repo) {
 				const namedInput = changedInput(path, changed);
 				if (namedInput) return namedInput;
 			}
-			for (const dir of next.dirs) {
+			for (const dir of [...next.dirs, ...(next.packageDirs ?? [])]) {
 				const prefix = dir === "." ? "" : `${dir}/`;
 				for (const path of changed) {
 					if (!path.startsWith(prefix)) continue;
+					if (!next.dirs.includes(dir) && isolatedTest(path)) continue;
+					if (
+						privatePackageInput(path) &&
+						repo.files.has(path) &&
+						repo.read(path) !== undefined &&
+						(!next.dirs.includes(dir) ||
+							CLI_PACKAGES.has(dir) ||
+							(path === PUBLISHER && dir === PROVIDER))
+					)
+						continue;
 					const owner = ownerOf(path);
 					if (
 						!owner ||
@@ -1015,10 +1194,41 @@ export function createWalker(repo: Repo) {
 			}
 			queue.push(...next.files);
 		}
+		if (unaffected) for (const file of seen) unaffected.add(file);
 		return undefined;
 	}
 
-	return { reaches, edges, ownerOf, manifestOf };
+	return { reaches, edges, ownerOf, manifestOf, isolatedTest };
+}
+
+function commandRuntimeTests(
+	dir: string,
+	repo: Repo,
+	changed: ReadonlySet<string>,
+): Set<string> | undefined {
+	const registry = "scripts/checks/test-deps-runtime-reaches.json";
+	const versions = [repo.read(registry)];
+	if (changed.has(registry)) versions.push(repo.readBase?.(registry));
+	const tests = new Set<string>();
+	for (const version of versions) {
+		const entries = parseManifest(version)?.reaches;
+		if (!isList(entries)) return undefined;
+		let registered = false;
+		for (const entry of entries) {
+			if (!isObject(entry) || !isString(entry.from)) return undefined;
+			if (
+				!entry.from.startsWith(`${COMMANDS}/`) &&
+				!entry.from.startsWith(`${CODEGEN}/`)
+			)
+				continue;
+			if (!TEST_FILE.test(entry.from) || !repo.files.has(entry.from))
+				return undefined;
+			registered = true;
+			if (entry.from.startsWith(`${dir}/`)) tests.add(entry.from);
+		}
+		if (!registered) return undefined;
+	}
+	return tests;
 }
 
 export function planDependentTests(
@@ -1043,13 +1253,19 @@ export function planDependentTests(
 	const walker = createWalker(repo);
 	const changedSet = new Set(changed);
 	const changedPackages = new Set<string>();
+	const isolatedOwners = new Set<string>();
 	for (const path of changed) {
 		const owner = walker.ownerOf(path);
+		if (owner && !privatePackageInput(path) && walker.isolatedTest(path)) {
+			isolatedOwners.add(owner.dir);
+			continue;
+		}
 		if (
 			owner &&
 			!isWorkspaceModelInput(path, owner.dir) &&
 			!(
-				TEST_INPUTS_OUTSIDE_EXPORTED_BUILDS.has(path) &&
+				(path === "packages/economics/pricing/README.md" ||
+					privatePackageInput(path)) &&
 				repo.files.has(path) &&
 				repo.read(path) !== undefined
 			)
@@ -1077,6 +1293,38 @@ export function planDependentTests(
 			}
 		}
 	}
+	function hasProductionImpact(root: Workspace): boolean {
+		const pending = new Set([root]);
+		for (const current of pending) {
+			const manifest = walker.manifestOf(current);
+			if (!manifest) return true;
+			for (const name of current.dependencies) {
+				const next = byName.get(name);
+				if (
+					!next ||
+					!(changedPackages.has(next.dir) || dependents.has(next.dir))
+				)
+					continue;
+				if (
+					isObject(manifest.devDependencies) &&
+					Object.hasOwn(manifest.devDependencies, name) &&
+					[
+						manifest.dependencies,
+						manifest.peerDependencies,
+						manifest.optionalDependencies,
+					].every(
+						(section) =>
+							section === undefined ||
+							(isObject(section) && !Object.hasOwn(section, name)),
+					)
+				)
+					continue;
+				if (changedPackages.has(next.dir)) return true;
+				pending.add(next);
+			}
+		}
+		return false;
+	}
 	const bystanders = repo.workspaces
 		.map((ws) => ws.dir)
 		.filter((dir) => !changedPackages.has(dir) && !dependents.has(dir));
@@ -1092,34 +1340,51 @@ export function planDependentTests(
 		if (owner)
 			testsOf.set(owner.dir, [...(testsOf.get(owner.dir) ?? []), path]);
 	}
-	const full = [...changedPackages];
+	const full = [...changedPackages].filter(
+		(dir) => !isManualVerificationWorkspace(dir),
+	);
 	const subsets = new Map<string, readonly string[]>();
 	const skipped: string[] = [];
 	const candidates = [
 		...[...dependents].map((dir) => ({ dir, lenient: false })),
-		...bystanders.map((dir) => ({ dir, lenient: true })),
+		...bystanders.map((dir) => ({ dir, lenient: !isolatedOwners.has(dir) })),
 	].sort((a, b) => a.dir.localeCompare(b.dir));
+	const strictMisses = new Set<string>();
+	const lenientMisses = new Set<string>();
 	for (const { dir, lenient } of candidates) {
+		const misses = lenient ? lenientMisses : strictMisses;
+		if (isManualVerificationWorkspace(dir)) continue;
 		const ws = repo.workspaces.find((entry) => entry.dir === dir);
 		const scripts = ws ? walker.manifestOf(ws)?.scripts : undefined;
 		const test = isObject(scripts) ? scripts.test : undefined;
 		if (!isString(test)) continue;
-		const canSelectFiles =
-			PLAIN_VITEST.test(test.trim()) && !FULL_DEPENDENT_TEST_PACKAGES.has(dir);
-		if (!canSelectFiles && !lenient) {
+		const canSelectFiles = PLAIN_VITEST.test(test.trim());
+		let runtimeTests: ReadonlySet<string> | undefined;
+		const hasRuntimeFixtures = dir === COMMANDS || dir === CODEGEN;
+		if (hasRuntimeFixtures && !lenient && ws && !hasProductionImpact(ws))
+			runtimeTests = commandRuntimeTests(dir, repo, changedSet);
+		if (
+			(!canSelectFiles || (hasRuntimeFixtures && !runtimeTests)) &&
+			!lenient
+		) {
 			full.push(dir);
 			continue;
 		}
 		const config = VITEST_CONFIGS.map((name) => `${dir}/${name}`).find((path) =>
 			repo.files.has(path),
 		);
-		if (config && walker.reaches(config, changedSet, lenient) !== undefined) {
+		if (
+			config &&
+			walker.reaches(config, changedSet, lenient, misses) !== undefined
+		) {
 			full.push(dir);
 			continue;
 		}
 		const tests = testsOf.get(dir) ?? [];
 		const selected = tests.filter(
-			(path) => walker.reaches(path, changedSet, lenient) !== undefined,
+			(path) =>
+				runtimeTests?.has(path) ||
+				walker.reaches(path, changedSet, lenient, misses) !== undefined,
 		);
 		if (selected.length === 0) {
 			if (!lenient) skipped.push(dir);
@@ -1215,7 +1480,15 @@ export function planCommands(
 	const parallel = `--concurrency=${concurrency}`;
 	const affected = turboAffectedArgs();
 	if (plan.mode === "all")
-		return [[...test, ...affected, parallel, ...turboArgs]];
+		return [
+			[
+				...test,
+				...affected,
+				...manualVerificationWorkspaces.map((dir) => `--filter=!./${dir}`),
+				parallel,
+				...turboArgs,
+			],
+		];
 	const slices = plan.vitestShards ?? new Map<string, VitestShardSlices>();
 	const commands: string[][] = [];
 	const passWithNoTests = (dir: string): readonly string[] =>
@@ -1305,9 +1578,7 @@ export function planCommands(
 				parallel,
 				"--",
 				...passWithNoTests(dir),
-				...(dir === "apps/cli"
-					? ["--config=../../scripts/ci/cli-vitest-shard.config.ts"]
-					: []),
+				...(shardConfigs.has(dir) ? [`--config=${shardConfigs.get(dir)}`] : []),
 				`--shard=${index + 1}/${spec.count}`,
 				...(plan.subsets.get(dir) ?? []),
 			]);
@@ -1440,10 +1711,66 @@ export function planHasWorkspaceWork(plan: TestPlan): boolean {
 	);
 }
 
-function runPlan(plan: TestPlan, turboArgs: readonly string[]): number {
+const CHROMIUM_TEST_FILES = new Map([
+	["apps/ci-dashboard", ["test/dashboard.browser.test.ts"]],
+	[
+		"apps/cli",
+		[
+			"test/evals/browser-pages.bombadil.eval.test.ts",
+			"test/mcp-store-choice-visual.test.ts",
+		],
+	],
+	["packages/providers/data/wasm-sqlite", ["test/opfs.browser.test.ts"]],
+]);
+
+export function workspaceTestsNeedChromium(
+	plan: TestPlan,
+	workspace?: string,
+): boolean {
+	if (plan.mode === "all") return true;
+	for (const [dir, files] of CHROMIUM_TEST_FILES) {
+		if (workspace && dir !== workspace) continue;
+		if (plan.full.includes(dir)) return true;
+		const selected = plan.subsets.get(dir);
+		if (selected?.some((filter) => files.some((file) => file.includes(filter))))
+			return true;
+		if (selected === undefined && plan.vitestShards?.has(dir)) return true;
+	}
+	return false;
+}
+
+function installChromiumForWorkspaceTests(plans: readonly TestPlan[]): number {
+	if (process.env.CI !== "true" && process.env.GITHUB_ACTIONS !== "true")
+		return 0;
+	if (!plans.some((plan) => workspaceTestsNeedChromium(plan))) return 0;
+	const pinned = plans.some((plan) =>
+		workspaceTestsNeedChromium(plan, "apps/ci-dashboard"),
+	);
+	const result = spawnSync(
+		"bash",
+		["scripts/ci/chromium.sh", ...(pinned ? ["--pinned"] : [])],
+		{
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "inherit"],
+		},
+	);
+	if (result.status === 0)
+		process.env.PLAYWRIGHT_CHROMIUM_PATH = result.stdout.trim();
+	return result.status ?? 1;
+}
+
+function runPlan(
+	plan: TestPlan,
+	turboArgs: readonly string[],
+	chromiumReady = false,
+): number {
 	if (!planHasWorkspaceWork(plan)) {
 		console.error("dependent-tests: no workspace tests selected");
 		return 0;
+	}
+	if (!chromiumReady) {
+		const exit = installChromiumForWorkspaceTests([plan]);
+		if (exit !== 0) return exit;
 	}
 	let status = 0;
 	for (const args of planCommands(
@@ -1453,11 +1780,34 @@ function runPlan(plan: TestPlan, turboArgs: readonly string[]): number {
 		turboTestGraph,
 		buildConcurrencyFromEnv(),
 	)) {
-		console.log(`$ pnpm ${args.join(" ")}`);
-		const exit = spawnSync("pnpm", args, { stdio: "inherit" }).status ?? 1;
+		const { command, prefix } = workspaceTurbo(args);
+		console.log(`$ ${command} ${prefix.join(" ")}`);
+		const exit = spawnSync(command, prefix, { stdio: "inherit" }).status ?? 1;
 		if (exit !== 0) status = exit;
 	}
 	return status;
+}
+
+function wasmtimeTasks(tasks: readonly GraphTask[]): Set<string> {
+	const consumers = new Map<string, string[]>();
+	const required = new Set<string>();
+	for (const task of tasks) {
+		if (
+			task.directory === "packages/runtime/wasm" ||
+			task.directory === "packages/runtime/local" ||
+			task.directory === "apps/cli" ||
+			(task.task === "test" && !task.dependencies?.length)
+		)
+			required.add(task.taskId);
+		for (const dep of task.dependencies ?? []) {
+			const next = consumers.get(dep) ?? [];
+			next.push(task.taskId);
+			consumers.set(dep, next);
+		}
+	}
+	for (const id of required)
+		for (const consumer of consumers.get(id) ?? []) required.add(consumer);
+	return required;
 }
 
 export function sharedWorkspaceCommands(
@@ -1466,6 +1816,7 @@ export function sharedWorkspaceCommands(
 	buildConcurrency: string,
 	durations: WorkspaceDurationTable = loadWorkspaceDurations(),
 	repo?: Repo,
+	pricingRivetPassed = false,
 ):
 	| Readonly<{
 			build: readonly string[];
@@ -1473,39 +1824,44 @@ export function sharedWorkspaceCommands(
 	  }>
 	| undefined {
 	if (turboAffectedArgs().length > 0) return undefined;
-	const builds = new Set<string>();
-	const tests = [];
-	for (const plan of plans) {
-		if (plan.mode === "all") return undefined;
-		const dirs = new Set([
-			...plan.full,
-			...plan.subsets.keys(),
-			...(plan.vitestShards?.keys() ?? []),
-		]);
-		const tasks = dirs.size > 0 ? graph([...dirs]) : [];
-		const buildIds = new Set(
-			tasks.filter((task) => task.task === "build").map((task) => task.taskId),
-		);
-		const testTasks = tasks.filter((task) => task.task === "test");
-		const executable = testTasks.filter(
-			(task) => task.command !== "<NONEXISTENT>",
-		);
-		if (
-			new Set(testTasks.map((task) => task.directory)).size !==
-				testTasks.length ||
-			testTasks.length !== dirs.size ||
-			testTasks.some((task) => !dirs.has(task.directory)) ||
-			tasks.some(
-				(task) =>
-					(task.task !== "build" && task.task !== "test") ||
-					task.dependencies === undefined ||
-					task.dependencies.some((dependency) => !buildIds.has(dependency)),
-			)
+	if (!plans.every((plan) => plan.mode === "scoped")) return undefined;
+	const units = plans.map(
+		(plan) =>
+			new Set([
+				...plan.full,
+				...plan.subsets.keys(),
+				...(plan.vitestShards?.keys() ?? []),
+			]),
+	);
+	const dirs = new Set(units.flatMap((selected) => [...selected]));
+	if (pricingRivetPassed) dirs.delete(RIVET_IAC);
+	const tasks = dirs.size > 0 ? graph([...dirs]) : [];
+	const builds = new Set(
+		tasks.filter((task) => task.task === "build").map((task) => task.taskId),
+	);
+	const testTasks = tasks.filter((task) => task.task === "test");
+	const executable = testTasks.filter(
+		(task) => task.command !== "<NONEXISTENT>",
+	);
+	if (
+		new Set(testTasks.map((task) => task.directory)).size !==
+			testTasks.length ||
+		testTasks.length !== dirs.size ||
+		testTasks.some((task) => !dirs.has(task.directory)) ||
+		tasks.some(
+			(task) =>
+				(task.task !== "build" && task.task !== "test") ||
+				task.dependencies === undefined ||
+				task.dependencies.some((dependency) => !builds.has(dependency)),
 		)
-			return undefined;
-		for (const build of buildIds) builds.add(build);
-		tests.push(
-			executable.flatMap((task) => {
+	)
+		return undefined;
+	const warmup = wasmtimeTasks(tasks);
+	const tests = plans.map((plan, index) => {
+		const selected = units[index];
+		return executable
+			.filter((task) => selected?.has(task.directory))
+			.flatMap((task) => {
 				const dir = task.directory;
 				const files = plan.subsets.get(dir);
 				const slices = plan.vitestShards?.get(dir);
@@ -1517,18 +1873,33 @@ export function sharedWorkspaceCommands(
 						slices === undefined ? undefined : new Map([[dir, slices]]),
 					skipped: [],
 				};
-				const seconds =
+				const estimated =
 					planUnitLoadSeconds(plan, dir, repo, durations) /
 					(slices?.count ?? 1);
+				const seconds = Math.max(
+					estimated,
+					durations.queueMinimums?.get(dir) ?? 0,
+					...(files ?? []).map(
+						(file) => durations.queueMinimums?.get(`${dir}/${file}`) ?? 0,
+					),
+				);
 				return planCommands(single, [], "1", () => [task]).map((command) => ({
+					wholeSuite:
+						single.full.length &&
+						!files &&
+						!slices &&
+						task.command &&
+						task.taskId.endsWith("#test")
+							? task.taskId.slice(0, -"#test".length)
+							: undefined,
+					warmWasmtime: warmup.has(task.taskId),
 					args: command.includes("--only")
 						? command
 						: [...command, "--only", NO_TEST_TASK_CACHE],
 					seconds,
 				}));
-			}),
-		);
-	}
+			});
+	});
 	return {
 		build: builds.size
 			? ["exec", "turbo", "run", ...builds, `--concurrency=${buildConcurrency}`]
@@ -1538,9 +1909,21 @@ export function sharedWorkspaceCommands(
 }
 
 type WorkspaceTestCommand = Readonly<{
+	wholeSuite?: string | undefined;
+	warmWasmtime?: boolean;
 	args: readonly string[];
 	seconds: number;
 }>;
+
+type WorkspaceTiming = {
+	phase: string;
+	commands?: ReturnType<typeof queueWorkspaceTests>;
+	argv?: readonly string[];
+	engine?: string;
+	code?: number;
+	shard?: number | undefined;
+	command?: number;
+};
 
 export function queueWorkspaceTests(
 	tests: readonly (readonly WorkspaceTestCommand[])[],
@@ -1625,6 +2008,8 @@ async function runWorkspaceShards(
 ): Promise<number> {
 	const root = process.env.LANE_TMP;
 	if (!root) throw new Error("a workspace shard batch requires LANE_TMP");
+	const chromium = installChromiumForWorkspaceTests(plans);
+	if (chromium !== 0) return chromium;
 	const workers = Math.min(
 		availableParallelism(),
 		Number(process.env.HOBO_TEST_MAX_WORKERS) || availableParallelism(),
@@ -1635,23 +2020,59 @@ async function runWorkspaceShards(
 		buildConcurrencyFromEnv(),
 		durations,
 		repo,
+		process.env.EVENT_NAME === "pull_request" &&
+			process.env.HOBO_PRICING_RIVET_PASSED === "1",
 	);
 	if (!shared) {
 		console.log("Workspace shards will use the serial planner on this runner");
 		return (
-			plans.map((plan) => runPlan(plan, [])).find((code) => code !== 0) ?? 0
+			plans.map((plan) => runPlan(plan, [], true)).find((code) => code !== 0) ??
+			0
 		);
 	}
 	const work = queueWorkspaceTests(shared.tests, shards);
+	const timingPath = join(root, "workspace-timings.jsonl");
+	const timing = (record: WorkspaceTiming) =>
+		appendFileSync(
+			timingPath,
+			`${JSON.stringify({ at: Date.now(), ...record })}\n`,
+		);
+	timing({ phase: "plan", commands: work });
 	const concurrency = Math.max(1, Math.min(work.length, Math.floor(workers)));
 	const scratchParent = workspaceScratchParent(root);
 	if (shared.build.length > 0) {
 		const started = performance.now();
-		const result = spawnSync("pnpm", shared.build, { stdio: "inherit" });
+		const packages = shared.build
+			.slice(3, -1)
+			.map((id) => id.slice(0, -"#build".length));
+		const batch =
+			process.env.HOBO_CI_BATCH_BUILD === "1" &&
+			packages.every((name) =>
+				repo.workspaces.some((pkg) => pkg.name === name),
+			);
+		timing({ phase: "build-start", engine: batch ? "tsrs" : "turbo" });
+		let status: number;
+		if (batch) {
+			try {
+				await buildWorkspace({
+					packages,
+					builders: workers,
+					verifyGenerated: true,
+				});
+				status = 0;
+			} catch (error) {
+				console.error(String(error));
+				status = 1;
+			}
+		} else {
+			const { command, prefix } = workspaceTurbo(shared.build);
+			status = spawnSync(command, prefix, { stdio: "inherit" }).status ?? 1;
+		}
+		timing({ phase: "build-finish", code: status });
 		console.log(
 			`Workspace shared build: ${Math.round((performance.now() - started) / 1000)}s`,
 		);
-		if (result.status !== 0) return result.status ?? 1;
+		if (status !== 0) return status;
 	}
 	console.log(
 		`Running ${work.length} commands from ${shards.length} workspace shards with ${concurrency} concurrent workers`,
@@ -1670,10 +2091,17 @@ async function runWorkspaceShards(
 				mkdirSync(config, { mode: 0o700 });
 				const fd = openSync(log, "w");
 				const began = performance.now();
+				const command = { shard: item.shard, command: item.position };
+				const launch = workspaceTurbo(item.args);
+				timing({
+					phase: "test-start",
+					...command,
+					argv: [launch.command, ...launch.prefix],
+				});
 				let code: number;
 				try {
 					code = await new Promise<number>((resolve) => {
-						const child = spawn("pnpm", item.args, {
+						const child = spawn(launch.command, launch.prefix, {
 							stdio: ["ignore", fd, fd],
 							env: {
 								...process.env,
@@ -1682,6 +2110,8 @@ async function runWorkspaceShards(
 								TEMP: scratch,
 								XDG_STATE_HOME: state,
 								XDG_CONFIG_HOME: config,
+								HOBO_TEST_WASMTIME_WARMUP:
+									item.warmWasmtime === false ? "0" : "1",
 								HOBO_TEST_MAX_WORKERS: String(
 									Math.max(1, Math.floor(workers / concurrency)),
 								),
@@ -1695,6 +2125,7 @@ async function runWorkspaceShards(
 					rmSync(scratch, { recursive: true, force: true });
 				}
 				const elapsed = Math.round((performance.now() - began) / 1000);
+				timing({ phase: "test-finish", ...command, code });
 				process.stdout.write(
 					`Workspace shard ${item.shard}/${count} command ${item.position + 1}: ${elapsed}s (${code === 0 ? "passed" : "failed"})\n${readFileSync(log, "utf8")}\n`,
 				);
@@ -1703,7 +2134,14 @@ async function runWorkspaceShards(
 			return failed;
 		}),
 	);
-	return results.some(Boolean) ? 1 : 0;
+	if (results.some(Boolean)) return 1;
+	if (process.env.HOBO_REPORT_WORKSPACE_SUITES === "1") {
+		const suites = shared.tests
+			.flat()
+			.flatMap(({ wholeSuite }) => (wholeSuite ? [wholeSuite] : []));
+		writeSync(3, `${suites.join("\n")}\n`);
+	}
+	return 0;
 }
 
 function describePlan(plan: TestPlan): string {
@@ -1726,7 +2164,7 @@ function describePlan(plan: TestPlan): string {
 	return lines.join("\n");
 }
 
-export function readRepo(): Repo {
+export function readRepo(base?: string): Repo {
 	const listed = spawnSync("git", ["ls-files", "-z"], {
 		encoding: "utf8",
 		maxBuffer: 256 * 1024 * 1024,
@@ -1742,15 +2180,22 @@ export function readRepo(): Repo {
 				return undefined;
 			}
 		},
+		readBase: (path: string) => {
+			if (!base) return undefined;
+			const result = spawnSync("git", ["show", `${base}:${path}`], {
+				encoding: "utf8",
+			});
+			return result.status === 0 ? result.stdout : undefined;
+		},
 		workspaces: readWorkspaces(),
 	};
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
 	const input = readStdin();
-	const repo = readRepo();
 	const args = process.argv.slice(2);
 	const baseArgument = args.find((arg) => arg.startsWith("--base="));
+	const repo = readRepo(baseArgument?.slice("--base=".length));
 	const shardArgs = args.filter((arg) => arg.startsWith("--shard"));
 	const sharedArg = args.find((arg) => arg.startsWith("--parallel-shards="));
 	const planShards = args.find((arg) => arg.startsWith("--plan-shards"));
@@ -1794,8 +2239,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		const count = Number(matched?.[2]);
 		const shards = matched?.[1]?.split(",").map(Number) ?? [];
 		if (
-			!(count >= 2 && count <= 64) ||
-			shards.length < 2 ||
+			!(count >= 1 && count <= 64) ||
+			shards.length < Math.min(2, count) ||
 			new Set(shards).size !== shards.length ||
 			shards.some((index) => index >= count) ||
 			shardArgs.length ||

@@ -31,6 +31,9 @@ partial binary). Tests share one warm cache: `test/wasmtime-global-setup.ts`
 (vitest `globalSetup` in the root `vitest.config.ts`) pre-installs wasmtime once
 into the default HOBO_HOME and exports `HOBO_WASMTIME_BIN`, so tests using
 throwaway HOBO_HOME dirs don't re-download per test under parallel sweeps.
+The setup loads the sandbox only when the binary is unset. On a clean checkout,
+other packages can start tests before the sandbox dependencies are built.
+If warm-up fails, tests that use Wasmtime still resolve the binary themselves.
 
 The JavaScript component toolchain (`jco` and its componentize-js, wasm-tools and
 binaryen closure) is a HoBo plugin. `resolveJcoTool` uses

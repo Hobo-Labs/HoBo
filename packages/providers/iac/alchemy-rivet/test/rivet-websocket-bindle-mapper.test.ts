@@ -1,3 +1,7 @@
+import { createSecretKey } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
 	DurableObjectResource,
 	Namespace,
@@ -61,12 +65,19 @@ function setup(
 	extraPoolResource = false,
 	resourceTypes = ["Rivet.DurableObject"],
 	handler = "default",
+	withClose = false,
+	withConnect = false,
 ) {
 	const entrypoint = () => ({});
 	const definition = bindle("chat", (b) => ({
 		websocket: b
 			.websocket(entrypoint)
-			.allow("accept", "send")
+			.allow(
+				"accept",
+				"send",
+				...(withClose ? ["close" as const] : []),
+				...(withConnect ? ["connect" as const] : []),
+			)
 			.with(sessionReplay({ enabled: false })),
 	}));
 	const pool = Layer.effect(
@@ -88,6 +99,7 @@ function setup(
 			yield* register(() => Effect.void);
 			return {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			};
 		}),
@@ -112,6 +124,12 @@ function setup(
 			sendTimeoutMs: 1000,
 		},
 		callbackLimits: { inFlight: 2, timeoutMs: 1000 },
+		outbound: withConnect
+			? {
+					verify: (endpoint: string) => endpoint === "wss://allowed.test",
+					pendingFrames: 4,
+				}
+			: undefined,
 		component,
 		verify: () => true,
 		nextConnection: () => ({ id: "one", metadata: { path: "/" } }),
@@ -144,6 +162,58 @@ function setup(
 		verifyBinding,
 	};
 }
+
+it("maps outbound connections only with an attested endpoint verifier", () => {
+	const without = setup();
+	expect(without.mapper.operations).not.toContain("connect");
+	const { definition, mapper, entrypoint, verifyBinding } = setup(
+		false,
+		undefined,
+		"default",
+		false,
+		true,
+	);
+	const declaration = definition.resources.websocket;
+	if (!declaration) throw new Error("missing WebSocket declaration");
+	expect(mapper.operations).toContain("connect");
+	mapper.validate?.({
+		bindleName: "chat",
+		declaration,
+		requirements: definition.requirements,
+		entrypoint,
+		dependencyDeclarations: {},
+	});
+	expect(verifyBinding).toHaveBeenCalledWith(
+		expect.objectContaining({
+			outbound: expect.objectContaining({
+				pendingFrames: 4,
+				verify: expect.any(Function),
+			}),
+		}),
+	);
+});
+
+it("maps an explicit close grant to the native DurableObject", () => {
+	const { definition, mapper, entrypoint } = setup(
+		false,
+		undefined,
+		"default",
+		true,
+	);
+	const declaration = definition.resources.websocket;
+	if (!declaration) throw new Error("missing WebSocket declaration");
+	expect(declaration.declaredAllow).toContain("close");
+	expect(mapper.operations).toContain("close");
+	expect(() =>
+		mapper.validate?.({
+			bindleName: "chat",
+			declaration,
+			requirements: definition.requirements,
+			entrypoint,
+			dependencyDeclarations: {},
+		}),
+	).not.toThrow();
+});
 
 it("rejects a different SDK definition even when its grants match", () => {
 	const { mapperOptions, entrypoint } = setup();
@@ -273,69 +343,69 @@ it("rejects an accessor-backed replay policy without invoking it", () => {
 	expect(getter).not.toHaveBeenCalled();
 });
 
-it.each([
-	false,
-	true,
-])("accounts for pool resources; namespace type allowed: %s", async (allowed) => {
-	const { definition, mapper } = setup(
-		true,
-		allowed
-			? ["Rivet.DurableObject", "Rivet.Namespace"]
-			: ["Rivet.DurableObject"],
-	);
-	const mapped = mapBindleToAlchemy(
-		definition,
-		{ websocket: mapper },
-		{ assessRequirements: () => ({ status: "supported" }) },
-	);
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource, Namespace]),
-	).pipe(
-		Layer.provide(
-			Layer.merge(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "websocket",
-							pool: "pool",
-							endpoint: "https://example.test",
-							namespace: "test",
-							token: undefined,
-						}),
-					delete: () => Effect.void,
-				}),
-				Provider.succeed(Namespace, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "test",
-							endpoint: "https://example.test",
-							createdAt: 0,
-						}),
-					delete: () => Effect.void,
+it.each([false, true])(
+	"accounts for pool resources; namespace type allowed: %s",
+	async (allowed) => {
+		const { definition, mapper } = setup(
+			true,
+			allowed
+				? ["Rivet.DurableObject", "Rivet.Namespace"]
+				: ["Rivet.DurableObject"],
+		);
+		const mapped = mapBindleToAlchemy(
+			definition,
+			{ websocket: mapper },
+			{ assessRequirements: () => ({ status: "supported" }) },
+		);
+		const providers = Layer.effect(
+			Providers,
+			Provider.collection([DurableObjectResource, Namespace]),
+		).pipe(
+			Layer.provide(
+				Layer.merge(
+					Provider.succeed(DurableObjectResource, {
+						reconcile: () =>
+							Effect.succeed({
+								name: "websocket",
+								pool: "pool",
+								endpoint: "https://example.test",
+								namespace: "test",
+								token: undefined,
+							}),
+						delete: () => Effect.void,
+					}),
+					Provider.succeed(Namespace, {
+						reconcile: () =>
+							Effect.succeed({
+								name: "test",
+								endpoint: "https://example.test",
+								createdAt: 0,
+							}),
+						delete: () => Effect.void,
+					}),
+				),
+			),
+		);
+		const execution = Effect.runPromise(
+			Effect.provide(mapped, providers).pipe(
+				Effect.provideService(StackContext, {
+					name: "App",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
 				}),
 			),
-		),
-	);
-	const execution = Effect.runPromise(
-		Effect.provide(mapped, providers).pipe(
-			Effect.provideService(StackContext, {
-				name: "App",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
-		),
-	);
-	if (!allowed)
-		return expect(execution).rejects.toThrow("PRIMITIVE_UNSUPPORTED");
-	const result = await execution;
-	expect(result.resources.map((resource) => resource.Type).sort()).toEqual([
-		"Rivet.DurableObject",
-		"Rivet.Namespace",
-	]);
-});
+		);
+		if (!allowed)
+			return expect(execution).rejects.toThrow("PRIMITIVE_UNSUPPORTED");
+		const result = await execution;
+		expect(result.resources.map((resource) => resource.Type).sort()).toEqual([
+			"Rivet.DurableObject",
+			"Rivet.Namespace",
+		]);
+	},
+);
 
 it("requires pricing coverage for an additional native pool resource", async () => {
 	const { definition, mapper } = setup(true, [
@@ -402,14 +472,14 @@ it("requires pricing coverage for an additional native pool resource", async () 
 					{
 						resourceId: "websocket",
 						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
 					{
 						resourceId: "pool-namespace",
 						resourceType: "Rivet.Namespace",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
@@ -453,7 +523,7 @@ it("requires pricing coverage for an additional native pool resource", async () 
 			programId: "app",
 			deploymentId: "d",
 			resourceId: "app",
-			provider: "rivet",
+			provider: "fixture-host",
 			driver: "external",
 			action: "apply",
 			stackName: "SocketApp",
@@ -475,7 +545,7 @@ it("requires pricing coverage for an additional native pool resource", async () 
 		if (!product || !agreement || scenario.candidate.length !== 2)
 			throw new Error("pricing fixture incomplete");
 		product.id = "actor";
-		product.providerId = "rivet";
+		product.providerId = "fixture-host";
 		agreement.productId = "actor";
 		for (const candidate of scenario.candidate) candidate.productRef = "actor";
 		rehashScenario(scenario);
@@ -491,6 +561,31 @@ it("requires pricing coverage for an additional native pool resource", async () 
 			},
 		};
 		const pricing = { modelId: "terms", revision: "1", scenario };
+		const fullModel = {
+			...pricing,
+			bindings: [
+				{ resourceId: "websocket", candidateIndex: 0 },
+				{ resourceId: "pool-namespace", candidateIndex: 1 },
+			],
+		};
+		const services = createIacFinancialServices({
+			...base,
+			pricing: fullModel,
+		});
+		const differentHost = {
+			...plan,
+			resources: plan.resources.map((resource) => ({
+				...resource,
+				providerId: "other-host",
+			})),
+		};
+		expect(services.assess(differentHost)).toMatchObject({
+			quote: { ok: false, code: "PRICING_MODEL_SCOPE_MISMATCH" },
+			admissionPath: { kind: "unavailable" },
+			providerCoverage: {
+				providers: [{ providerId: "other-host", status: "unverified" }],
+			},
+		});
 		expect(
 			createIacFinancialServices({
 				...base,
@@ -503,7 +598,7 @@ it("requires pricing coverage for an additional native pool resource", async () 
 			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
 			admissionPath: { kind: "unavailable" },
 			providerCoverage: {
-				providers: [{ providerId: "rivet", status: "incomplete" }],
+				providers: [{ providerId: "fixture-host", status: "incomplete" }],
 			},
 		});
 		expect(
@@ -521,24 +616,13 @@ it("requires pricing coverage for an additional native pool resource", async () 
 			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
 			admissionPath: { kind: "unavailable" },
 		});
-		expect(
-			createIacFinancialServices({
-				...base,
-				pricing: {
-					...pricing,
-					bindings: [
-						{ resourceId: "websocket", candidateIndex: 0 },
-						{ resourceId: "pool-namespace", candidateIndex: 1 },
-					],
-				},
-			}).assess(plan),
-		).toMatchObject({
+		expect(services.assess(plan)).toMatchObject({
 			quote: { ok: true },
 			admissionPath: { kind: "bounded-budget" },
 			providerCoverage: {
 				providers: [
 					{
-						providerId: "rivet",
+						providerId: "fixture-host",
 						status: "quoted",
 						model: {
 							source: "developer-supplied",
@@ -562,7 +646,14 @@ it("reports the supported operations and explicit WebSocket limitations", () => 
 		[
 			{
 				factory: "websocket",
-				allowVerbs: ["accept", "connect", "send", "broadcast", "subscribe"],
+				allowVerbs: [
+					"accept",
+					"connect",
+					"send",
+					"broadcast",
+					"subscribe",
+					"close",
+				],
 			},
 		],
 		{ websocket: mapper },
@@ -571,9 +662,10 @@ it("reports the supported operations and explicit WebSocket limitations", () => 
 		status: "partial",
 		bindsEntrypoint: true,
 		unsupportedOperations: ["connect"],
+		supportedOperations: ["accept", "send", "broadcast", "subscribe", "close"],
 	});
 	expect(support?.reason).toContain(
-		"replay and additional ports are unsupported",
+		"Replay and additional ports are unsupported",
 	);
 });
 
@@ -631,8 +723,3 @@ it("maps the SDK declaration to an actual native Alchemy DurableObject", async (
 		false,
 	);
 });
-
-import { createSecretKey } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";

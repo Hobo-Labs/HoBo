@@ -44,6 +44,10 @@
 			"types": "./dist/durable-messaging-host.d.ts",
 			"default": "./dist/durable-messaging-host.js"
 		},
+		"./durable-topic-codec": {
+			"types": "./dist/durable-topic-codec.d.ts",
+			"default": "./dist/durable-topic-codec.js"
+		},
 		"./durable-topic-journal": {
 			"types": "./dist/durable-topic-journal.d.ts",
 			"default": "./dist/durable-topic-journal.js"
@@ -67,6 +71,10 @@
 		"./bindle-external-host": {
 			"types": "./dist/bindle-external-host.d.ts",
 			"default": "./dist/bindle-external-host.js"
+		},
+		"./bindle-named-component": {
+			"types": "./dist/bindle-named-component.d.ts",
+			"default": "./dist/bindle-named-component.js"
 		},
 		"./scheduler-wit-host": {
 			"types": "./dist/scheduler-wit-host.d.ts",
@@ -153,7 +161,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/core": "workspace:*",
 		"ts-autocode-grounding": "workspace:*",
 		"@hobo/runtime-wit": "workspace:*"
@@ -161,16 +169,15 @@
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^22.15.3",
-		"fast-check": "^4.3.0",
-		"tsx": "^4.23.15"
+		"fast-check": "^4.3.0"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.bindle-queue-tests.json && tsc -p tsconfig.type-tests.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p tsconfig.bindle-queue-tests.json && tsrs -p tsconfig.type-tests.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
 		"model:check": "node --experimental-strip-types model/check-scheduler-outcome.mts",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
-		"test": "tsc --noEmit -p tsconfig.test.json && vitest run --config ../../../vitest.config.ts",
+		"test": "tsrs --noEmit -p tsconfig.test.json && vitest run --config ../../../vitest.config.ts",
 		"test:contract:consumer": "vitest run --config ../../../vitest.config.ts contracts/consumer"
 	}
 }

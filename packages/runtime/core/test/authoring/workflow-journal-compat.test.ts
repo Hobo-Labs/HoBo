@@ -136,38 +136,35 @@ describe("journals written with the previous command tree", () => {
 		expect(effects).toBe(0);
 	});
 
-	it.each([
-		1,
-		2,
-		4,
-		"3",
-		null,
-	])("refuses commandTreeVersion %j before the workflow runs", async (commandTreeVersion) => {
-		const store = createInMemoryEventStore();
-		const streamId = "run/bad-version";
-		await appendFact(
-			store,
-			streamId,
-			1,
-			"run.Started",
-			started("bad-version", null, commandTreeVersion),
-		);
-		await appendFact(store, streamId, 2, "run.Completed", {
-			result: "recorded",
-		});
-		let calls = 0;
-		const workflow = defineWorkflow({
-			name: "bad-version",
-			run: () => {
-				calls += 1;
-				return "live";
-			},
-		});
-		await expect(
-			createWorkflowEngine({ store }).resume(workflow, "bad-version", null),
-		).rejects.toThrow(/invalid run\.Started/);
-		expect(calls).toBe(0);
-	});
+	it.each([1, 2, 4, "3", null])(
+		"refuses commandTreeVersion %j before the workflow runs",
+		async (commandTreeVersion) => {
+			const store = createInMemoryEventStore();
+			const streamId = "run/bad-version";
+			await appendFact(
+				store,
+				streamId,
+				1,
+				"run.Started",
+				started("bad-version", null, commandTreeVersion),
+			);
+			await appendFact(store, streamId, 2, "run.Completed", {
+				result: "recorded",
+			});
+			let calls = 0;
+			const workflow = defineWorkflow({
+				name: "bad-version",
+				run: () => {
+					calls += 1;
+					return "live";
+				},
+			});
+			await expect(
+				createWorkflowEngine({ store }).resume(workflow, "bad-version", null),
+			).rejects.toThrow(/invalid run\.Started/);
+			expect(calls).toBe(0);
+		},
+	);
 
 	it("refuses an unknown key beside commandTreeVersion 3", async () => {
 		const store = createInMemoryEventStore();
@@ -372,41 +369,41 @@ describe("journals written with the previous command tree", () => {
 			],
 			message: /duplicate workflow sleep deadline/,
 		},
-	])("rejects a $label before the workflow runs", async ({
-		events,
-		message,
-	}) => {
-		const store = createInMemoryEventStore();
-		const streamId = "run/bad-deadline-set";
-		await appendFact(
-			store,
-			streamId,
-			1,
-			"run.Started",
-			started("bad-deadline-set", null, 3),
-		);
-		for (const [offset, data] of events.entries()) {
-			const type =
-				"delayMs" in data ? "run.SleepScheduled" : "run.SleepDeadlineSet";
-			await appendFact(store, streamId, offset + 2, type, data);
-		}
-		let calls = 0;
-		const workflow = defineWorkflow({
-			name: "bad-deadline-set",
-			async run(ctx) {
-				calls += 1;
-				await ctx.sleep(10);
-			},
-		});
-		await expect(
-			createWorkflowEngine({ store }).resume(
-				workflow,
-				"bad-deadline-set",
-				null,
-			),
-		).rejects.toThrow(message);
-		expect(calls).toBe(0);
-	});
+	])(
+		"rejects a $label before the workflow runs",
+		async ({ events, message }) => {
+			const store = createInMemoryEventStore();
+			const streamId = "run/bad-deadline-set";
+			await appendFact(
+				store,
+				streamId,
+				1,
+				"run.Started",
+				started("bad-deadline-set", null, 3),
+			);
+			for (const [offset, data] of events.entries()) {
+				const type =
+					"delayMs" in data ? "run.SleepScheduled" : "run.SleepDeadlineSet";
+				await appendFact(store, streamId, offset + 2, type, data);
+			}
+			let calls = 0;
+			const workflow = defineWorkflow({
+				name: "bad-deadline-set",
+				async run(ctx) {
+					calls += 1;
+					await ctx.sleep(10);
+				},
+			});
+			await expect(
+				createWorkflowEngine({ store }).resume(
+					workflow,
+					"bad-deadline-set",
+					null,
+				),
+			).rejects.toThrow(message);
+			expect(calls).toBe(0);
+		},
+	);
 });
 
 describe("run.HookResumed replay", () => {
@@ -507,40 +504,39 @@ describe("run.HookResumed replay", () => {
 		expect(stage).toBe("execute");
 	});
 
-	it.each([
-		{},
-		{ payload: { ok: true }, extra: true },
-		{ payload: -0 },
-	])("rejects malformed run.HookResumed %j before execute", async (data) => {
-		const store = createInMemoryEventStore();
-		await appendFact(
-			store,
-			"run/bad-hook",
-			1,
-			"run.Started",
-			started("bad-hook"),
-		);
-		await appendFact(store, "run/bad-hook", 2, "run.HookResumed", data);
-		let calls = 0;
-		await expect(
-			replayRun(
+	it.each([{}, { payload: { ok: true }, extra: true }, { payload: -0 }])(
+		"rejects malformed run.HookResumed %j before execute",
+		async (data) => {
+			const store = createInMemoryEventStore();
+			await appendFact(
 				store,
-				"bad-hook",
-				{
-					name: "bad-hook",
-					initialState: () => {
-						calls += 1;
-						return null;
+				"run/bad-hook",
+				1,
+				"run.Started",
+				started("bad-hook"),
+			);
+			await appendFact(store, "run/bad-hook", 2, "run.HookResumed", data);
+			let calls = 0;
+			await expect(
+				replayRun(
+					store,
+					"bad-hook",
+					{
+						name: "bad-hook",
+						initialState: () => {
+							calls += 1;
+							return null;
+						},
+						execute: () => {
+							calls += 1;
+							return null;
+						},
 					},
-					execute: () => {
-						calls += 1;
-						return null;
-					},
-				},
-				null,
-				{ seed: "main-seed" },
-			),
-		).rejects.toThrow(/invalid run\.HookResumed/);
-		expect(calls).toBe(0);
-	});
+					null,
+					{ seed: "main-seed" },
+				),
+			).rejects.toThrow(/invalid run\.HookResumed/);
+			expect(calls).toBe(0);
+		},
+	);
 });

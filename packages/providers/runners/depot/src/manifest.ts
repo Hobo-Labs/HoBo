@@ -1,24 +1,20 @@
-import { canonicalJson, sortKeys, stableDigest } from "@hobo/core";
-import { type JsonObject, parseJsonObject } from "@hobo/core/json";
+export type {
+	PublishedManifestDocuments,
+	PublishedManifestParseResult,
+} from "@hobo/runners-github";
+
 import {
 	BUILD_MACHINE_CATEGORY,
-	CATEGORY_PORTS,
 	CATEGORY_SKUS,
-	COST_SCHEMA,
 	type CostProvenance,
-	EXECUTION_HOST_MANIFEST_SCHEMA,
+	defineExecutionHostManifests,
 	type ExecutionHostCategory,
-	type ExecutionHostManifest,
+	type GithubRunnerManifestInput,
 	type ProviderTerms,
 	RUNNER_CATEGORY,
 } from "@hobo/runners-github";
 
-// public-contract: capability-manifest bundle schema id (registry parity).
-export const MANIFEST_SCHEMA = "hobo.capability-manifest/v1";
-// public-contract: capabilities document schema id.
-export const CAPABILITIES_SCHEMA = "hobo.capabilities/v1";
-// public-contract: auth document schema id.
-export const AUTH_SCHEMA = "hobo.provider-auth/v1";
+export { AUTH_SCHEMA, CAPABILITIES_SCHEMA, MANIFEST_SCHEMA } from "@hobo/core";
 
 // public-contract: the provider id every published document carries.
 export const DEPOT_PROVIDER_ID = "@hobo/runners-depot";
@@ -71,269 +67,33 @@ export const COST_FACTS = {
 	ExecutionHostCategory,
 	{ sku: string; unit: string; marginalPrice: string; included: number }
 >;
+export type DepotManifestInput = GithubRunnerManifestInput;
 
-// The per-category execution-host manifest (same schema every host parses
-// through @hobo/runner-github's boundary): the build-machine side is Depot's
-// core product, so its features declare the remote BuildKit + shared-cache
-// lanes.
-export function executionHostManifest(
-	category: ExecutionHostCategory,
-	options: { providerId?: string } = {},
-): ExecutionHostManifest {
-	const providerId = options.providerId ?? DEPOT_PROVIDER_ID;
-	const port = CATEGORY_PORTS[category];
-	const fact = COST_FACTS[category];
-	// SAFETY: sortKeys preserves the ExecutionHostManifest field set; schema is the host contract.
-	return sortKeys({
-		schema: EXECUTION_HOST_MANIFEST_SCHEMA,
-		terms: { ...PROVIDER_TERMS },
-		provider: {
-			id: providerId,
-			category,
-			kind: "execution-host-provider",
-			adapter: "depot",
+const manifests = defineExecutionHostManifests({
+	providerId: DEPOT_PROVIDER_ID,
+	regions: DEFAULT_REGIONS,
+	adapter: "depot",
+	terms: PROVIDER_TERMS,
+	source: COST_SOURCE,
+	facts: COST_FACTS,
+	hosts: {
+		[RUNNER_CATEGORY]: {
+			features: ["ci-job", "workflow-dispatch", "depot-managed-runner"],
+			runsOn: DEPOT_RUNS_ON_DEFAULT,
 		},
-		capabilities: [
-			{
-				port,
-				interface:
-					category === RUNNER_CATEGORY
-						? "hobo:runner/job"
-						: "hobo:build-machine/host",
-				version: "0.1.0",
-				stability: "preview",
-				features:
-					category === RUNNER_CATEGORY
-						? ["ci-job", "workflow-dispatch", "depot-managed-runner"]
-						: ["container-build", "remote-buildkit", "shared-cache"],
-			},
-		],
-		cost: {
-			schema: COST_SCHEMA,
-			currency: "USD",
-			facts: [
-				{
-					sku: fact.sku,
-					unit: fact.unit,
-					marginalPrice: fact.marginalPrice,
-					freeTier: {
-						unit: fact.unit,
-						included: fact.included,
-						reset: "monthly",
-					},
-					source: {
-						type: "declared-provider",
-						digest: stableDigest({
-							providerId,
-							category,
-							sku: fact.sku,
-							marginalPrice: fact.marginalPrice,
-							included: fact.included,
-						}),
-					},
-				},
-			],
+		[BUILD_MACHINE_CATEGORY]: {
+			features: ["container-build", "remote-buildkit", "shared-cache"],
+			sharedCache: { declaredHitRate: DEPOT_DECLARED_CACHE_HIT_RATE },
 		},
-	}) as ExecutionHostManifest;
-}
-
-export interface PublishedManifestDocuments {
-	"/.well-known/capability-manifest/index.json": string;
-	"/.well-known/capability-manifest/capabilities.json": string;
-	"/.well-known/capability-manifest/auth.json": string;
-	"/.well-known/capability-manifest/cost.json": string;
-}
-
-export interface DepotManifestInput {
-	providerId?: string;
-	regions?: string[];
-}
-
-// The registry-facing well-known bundle (HOBO-87 authoring contract): both
-// execution-host ports, the brokered-token posture, the declared cost facts
-// AND the declared shared-cache hit rate — what `hobo add runner-depot`
-// snapshots into the provider.Registered fact.
-export function publishCapabilityManifest(
-	input: DepotManifestInput = {},
-): PublishedManifestDocuments {
-	const providerId = input.providerId ?? DEPOT_PROVIDER_ID;
-	const regions = input.regions ?? DEFAULT_REGIONS;
-	const categories: ExecutionHostCategory[] = [
-		RUNNER_CATEGORY,
-		BUILD_MACHINE_CATEGORY,
-	];
-	const capabilitiesDocument = {
-		schema: CAPABILITIES_SCHEMA,
-		providerId,
-		terms: { ...PROVIDER_TERMS },
-		capabilities: categories.map((category) => {
-			const manifest = executionHostManifest(category, { providerId });
-			const capability = manifest.capabilities[0];
-			// Refuse rather than emit a capability with holes in it. Optional
-			// chaining here would leave `port`, `interface`, `version` and
-			// `stability` undefined, and `canonicalJson` drops undefined fields —
-			// so a manifest missing its capability would publish as a document
-			// that parses cleanly and describes nothing a consumer can dispatch
-			// against. Every category has exactly one capability by construction;
-			// if that ever stops being true, this is the line that should say so.
-			if (capability === undefined)
-				throw new Error(
-					`execution host manifest for ${category} declares no capability`,
-				);
-			return {
-				port: capability.port,
-				interface: capability.interface,
-				version: capability.version,
-				stability: capability.stability,
-				features: [...capability.features],
-				regions: [...regions],
-				category,
-				...(category === RUNNER_CATEGORY
-					? { runsOn: DEPOT_RUNS_ON_DEFAULT }
-					: {
-							sharedCache: { declaredHitRate: DEPOT_DECLARED_CACHE_HIT_RATE },
-						}),
-			};
-		}),
-	};
-	// Secretless posture (HOBO-110): the Yard broker holds the Depot OIDC
-	// trust relationship and mints SHORT-LIVED project tokens per operation —
-	// no static Depot token in any Bindle, Camp or this package.
-	const authDocument = {
-		schema: AUTH_SCHEMA,
-		providerId,
+	},
+	auth: {
 		mode: "oidc-trust-exchange",
 		tokenAudience: "api.depot.dev",
 		exchange: "hobo:brokered-depot-project-token",
-		broker: {
-			issuer: "https://identity.hobo.local",
-			tokenExchange: "urn:ietf:params:oauth:grant-type:token-exchange",
-		},
-		requiredClaims: ["sub", "aud", "exp", "scope"],
-		staticSecrets: false,
-	};
-	const costDocument = {
-		schema: COST_SCHEMA,
-		providerId,
-		currency: "USD",
-		facts: categories.map((category) => {
-			const fact = COST_FACTS[category];
-			return {
-				port: CATEGORY_PORTS[category],
-				sku: fact.sku,
-				unit: fact.unit,
-				marginalPrice: fact.marginalPrice,
-				freeTier: {
-					unit: fact.unit,
-					included: fact.included,
-					reset: "monthly",
-				},
-				...(category === BUILD_MACHINE_CATEGORY
-					? { sharedCache: { declaredHitRate: DEPOT_DECLARED_CACHE_HIT_RATE } }
-					: undefined),
-				source: {
-					type: "declared-provider",
-					documentRef: stableDigest({ providerId, sku: fact.sku }),
-					...COST_SOURCE,
-				},
-			};
-		}),
-	};
-	const documents = [
-		{
-			path: "/.well-known/capability-manifest/capabilities.json",
-			schema: CAPABILITIES_SCHEMA,
-			digest: stableDigest(capabilitiesDocument),
-		},
-		{
-			path: "/.well-known/capability-manifest/auth.json",
-			schema: AUTH_SCHEMA,
-			digest: stableDigest(authDocument),
-		},
-		{
-			path: "/.well-known/capability-manifest/cost.json",
-			schema: COST_SCHEMA,
-			digest: stableDigest(costDocument),
-		},
-	];
-	const indexDocument = {
-		schema: "hobo.capability-manifest-index/v1",
-		providerId,
-		manifestSchema: MANIFEST_SCHEMA,
-		executionHostSchema: EXECUTION_HOST_MANIFEST_SCHEMA,
-		documents,
-	};
+	},
+	secretError: "auth.staticSecrets must be false (brokered tokens only)",
+});
 
-	return {
-		"/.well-known/capability-manifest/index.json": canonicalJson(indexDocument),
-		"/.well-known/capability-manifest/capabilities.json":
-			canonicalJson(capabilitiesDocument),
-		"/.well-known/capability-manifest/auth.json": canonicalJson(authDocument),
-		"/.well-known/capability-manifest/cost.json": canonicalJson(costDocument),
-	};
-}
-
-export interface PublishedManifestParseResult {
-	ok: boolean;
-	errors: string[];
-	index: JsonObject;
-	capabilities: JsonObject;
-	auth: JsonObject;
-	cost: JsonObject;
-}
-
-/**
- * Parse-don't-validate boundary for the published well-known bundle: untrusted
- * documents become a parsed result or structured errors (secretless posture is
- * parse-enforced — `staticSecrets` must be `false`).
- */
-export function parsePublishedManifest(
-	documents: PublishedManifestDocuments,
-): PublishedManifestParseResult {
-	const index = parseJsonObject(
-		documents["/.well-known/capability-manifest/index.json"],
-	);
-	const capabilities = parseJsonObject(
-		documents["/.well-known/capability-manifest/capabilities.json"],
-	);
-	const auth = parseJsonObject(
-		documents["/.well-known/capability-manifest/auth.json"],
-	);
-	const cost = parseJsonObject(
-		documents["/.well-known/capability-manifest/cost.json"],
-	);
-	const errors: string[] = [];
-
-	if (index.manifestSchema !== MANIFEST_SCHEMA) {
-		errors.push(`index.manifestSchema must be ${MANIFEST_SCHEMA}`);
-	}
-	if (auth.schema !== AUTH_SCHEMA) {
-		errors.push(`auth.schema must be ${AUTH_SCHEMA}`);
-	}
-	if (cost.schema !== COST_SCHEMA) {
-		errors.push(`cost.schema must be ${COST_SCHEMA}`);
-	}
-	if ("staticKey" in auth || "clientSecret" in auth || "pat" in auth) {
-		errors.push("auth must not publish static secrets");
-	}
-	if (auth.staticSecrets !== false) {
-		errors.push("auth.staticSecrets must be false (brokered tokens only)");
-	}
-	if (
-		!Array.isArray(capabilities.capabilities) ||
-		capabilities.capabilities.length !== 2
-	) {
-		errors.push(
-			"capabilities.capabilities must declare exactly the two execution-host ports",
-		);
-	}
-
-	return {
-		ok: errors.length === 0,
-		errors,
-		index,
-		capabilities,
-		auth,
-		cost,
-	};
-}
+export const executionHostManifest = manifests.executionHostManifest;
+export const publishCapabilityManifest = manifests.publishCapabilityManifest;
+export const parsePublishedManifest = manifests.parsePublishedManifest;

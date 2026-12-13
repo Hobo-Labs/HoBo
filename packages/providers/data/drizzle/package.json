@@ -23,20 +23,22 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@alchemy.run/drizzle": "2.0.0-beta.87",
-		"@alchemy.run/sql": "2.0.0-beta.87",
-		"@effect/platform-node": "4.1.4",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.4"
+		"@alchemy.run/drizzle": "2.0.0-beta.88",
+		"@alchemy.run/sql": "2.0.0-beta.88",
+		"@effect/platform-node": "4.2.1",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1"
 	},
 	"devDependencies": {
+		"drizzle-kit": "1.0.0-rc.5",
+		"typescript": "^6.0.3",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../../../vitest.config.ts test/",
 		"test:unit": "vitest run --config ../../../../vitest.config.ts test/"

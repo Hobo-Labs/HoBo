@@ -1,3 +1,4 @@
+import type { Value as SmtValue, CheckResult as SmtCheckResult } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -17,7 +18,7 @@ export default async function proof(): Promise<void> {
 	const value = Int("value");
 	const limit = 9007199254740991;
 	const safe = And(ge(value, 0), le(value, limit));
-	async function check(name, assumptions, claim, expected) {
+	async function check(name: string, assumptions: SmtValue[], claim: SmtValue, expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions, Not(claim));
 		const actual = await solver.check();

@@ -1,6 +1,11 @@
 {
 	"reaches": [
 		{
+			"from": "packages/runtime/core/test/bindle-named-async-component.test.ts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "builds named asynchronous components with WIT tooling located relative to the workspace"
+		},
+		{
 			"from": "packages/runtime/core/test/bindle-flag-async-component.test.ts",
 			"needs": [
 				"@hobo/runtime-wit#build"
@@ -128,7 +133,7 @@
 			"why": "runs the box daemon's --self-check entry, which imports @hobo/ci-core and @hobo/ci-gh-actions from their dist; the string \"packages/ci/core\" it holds is one of the daemon's own paths a self-update diffs, not an import"
 		},
 		{
-			"from": "packages/core/commands/test/generated-runtime-execution.test.ts",
+			"from": "packages/core/codegen/test/generated-runtime-execution.test.ts",
 			"needs": [
 				"@hobo/core#build",
 				"@hobo/runtime-core#build",
@@ -137,7 +142,7 @@
 			"why": "links packages/core/kernel, packages/runtime/core and packages/runtime/local into a generated app and runs its code, which imports them by name"
 		},
 		{
-			"from": "packages/core/commands/test/codegen-app-compilation.test.ts",
+			"from": "packages/core/codegen/test/codegen-app-compilation.test.ts",
 			"needs": [
 				"@hobo/core#build",
 				"@hobo/runtime-core#build"
@@ -145,14 +150,14 @@
 			"why": "links packages/core/kernel and packages/runtime/core into a generated project's node_modules/@hobo by a name it computes, and type-checks the generated declarations against their exports' types, dist/index.d.ts"
 		},
 		{
-			"from": "packages/core/commands/test/typescript-project-codegen.test.ts",
+			"from": "packages/core/codegen/test/typescript-project-codegen.test.ts",
 			"needs": [
 				"@hobo/bindles#build"
 			],
 			"why": "links packages/core/bindles into a generated project's node_modules/@hobo, compiles the generated code against its dist/ types and imports it, which imports it by name"
 		},
 		{
-			"from": "packages/core/commands/test/typescript-project-codegen-ambient-and-aliases.test.ts",
+			"from": "packages/core/codegen/test/typescript-project-codegen-ambient-and-aliases.test.ts",
 			"needs": [
 				"@hobo/core#build",
 				"@hobo/runtime-core#build"
@@ -180,13 +185,6 @@
 				"@hobo/bindles#build"
 			],
 			"why": "loads ../../../packages/core/bindles/dist/index.js by URL"
-		},
-		{
-			"from": "apps/cli/test/ci-relay-delivery.test.ts",
-			"needs": [
-				"@hobo/relay#build"
-			],
-			"why": "imports the CI relay’s provider-owned delivery module from its project directory for each test environment"
 		},
 		{
 			"from": "apps/cli/test/ci-relay-deploy.test.ts",
@@ -240,13 +238,6 @@
 			"why": "reads the example apps under examples/try-site/apps from the repository root at run time to build the site catalog"
 		},
 		{
-			"from": "examples/try-site/test/app-definitions.test.ts",
-			"needs": [
-				"@hobo/example-convex-swaghaus#build"
-			],
-			"why": "discovers the Convex env of examples/convex-swaghaus from the repository root at run time"
-		},
-		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-messaging-live.mjs",
 			"needs": [
 				"@hobo/runtime-core#build",
@@ -258,9 +249,10 @@
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-job-messaging-live.mjs",
 			"needs": [
 				"@hobo/runtime-core#build",
-				"@hobo/runtime-rivet#build"
+				"@hobo/runtime-rivet#build",
+				"@hobo/runtime-wit#build"
 			],
-			"why": "loads the topic journal and Rivet runtime through computed paths in the live job composition fixture"
+			"why": "loads the topic journal, Rivet runtime and named WIT bindings in the live job composition fixture"
 		},
 		{
 			"from": "packages/providers/iac/alchemy-rivet/test/rivet-bindle-schedule-messaging-live.mjs",
@@ -281,11 +273,12 @@
 			"why": "loads the document actor and runtime sources through computed paths in the live application fixture"
 		},
 		{
-			"from": "packages/providers/iac/alchemy-rivet/test/rivet-composed-live.mjs",
+			"from": "tools/rivet-composition/test/rivet-composed-live.mjs",
 			"needs": [
 				"@hobo/data-core#build",
 				"@hobo/data-sqlite#build",
 				"@hobo/iac-alchemy#build",
+				"@hobo/iac-alchemy-rivet#build",
 				"@hobo/runtime-core#build",
 				"@hobo/runtime-rivet#build"
 			],
@@ -360,53 +353,14 @@
 			"why": "builds an asynchronous storage and queue component using WIT tools and sources reached through a computed path"
 		},
 		{
-			"from": "packages/providers/cloud/aws-yard/test/aws-kv-component-live.mts",
-			"needs": [
-				"@hobo/runtime-wit#build"
-			],
-			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
+			"from": "packages/providers/cloud/aws-yard/test/component-probe.ts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "resolves the WIT sources and component compiler for the shared AWS component probes"
 		},
 		{
-			"from": "packages/providers/cloud/aws-yard/test/aws-bucket-component-live.mts",
-			"needs": [
-				"@hobo/runtime-wit#build"
-			],
-			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
-		},
-		{
-			"from": "packages/providers/cloud/aws-yard/test/aws-queue-component-live.mts",
-			"needs": [
-				"@hobo/runtime-wit#build"
-			],
-			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
-		},
-		{
-			"from": "packages/providers/cloud/aws-yard/test/aws-topic-component-live.mts",
-			"needs": [
-				"@hobo/runtime-wit#build"
-			],
-			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
-		},
-		{
-			"from": "packages/providers/cloud/aws-yard/test/aws-storage-component-live.mts",
-			"needs": [
-				"@hobo/runtime-wit#build"
-			],
-			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
-		},
-		{
-			"from": "packages/providers/cloud/aws-yard/test/aws-notification-component-live.mts",
-			"needs": [
-				"@hobo/runtime-wit#build"
-			],
-			"why": "builds a component using WIT tools and sources reached through computed workspace paths"
-		},
-		{
-			"from": "packages/providers/cloud/aws-yard/test/aws-job-component-live.mts",
-			"needs": [
-				"@hobo/runtime-wit#build"
-			],
-			"why": "builds a job component using WIT tools and sources reached through computed workspace paths"
+			"from": "packages/providers/cloud/cloudflare-yard/test/cloudflare-notification-component-workerd.test.ts",
+			"needs": ["@hobo/runtime-wit#build"],
+			"why": "reads the notification WIT contract and resolves component tooling from the runtime WIT workspace"
 		},
 		{
 			"from": "packages/providers/cloud/cloudflare-yard/test/cloudflare-storage-component-workerd.test.ts",
@@ -417,7 +371,7 @@
 			"why": "loads worker boundary sources and component tooling through computed workspace paths"
 		},
 		{
-			"from": "packages/providers/iac/alchemy-rivet/test/rivet-composed-storage-component.test.ts",
+			"from": "tools/rivet-composition/test/rivet-composed-storage-component.test.ts",
 			"needs": [
 				"@hobo/core#build",
 				"@hobo/runtime-wit#build"

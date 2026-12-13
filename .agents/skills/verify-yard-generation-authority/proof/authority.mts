@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -19,14 +20,14 @@ import {
 export default async function proof(): Promise<void> {
 	let failed, obligations, result, solver;
 	const Connector = DeclareSort("Connector");
-	const [selected, called] = [Const("selected", Connector), Const("called", Connector)];
-	const [policy, runtime, connector, effect_current, post_current, held, executed, issued] = ["policy", "runtime", "connector", "effect_current", "post_current", "held", "executed", "issued"].map((n) => Bool(n));
-	const [mark_available, uncertain, reported] = ["mark_available", "uncertain", "reported"].map((n) => Bool(n));
-	const [snapshot_available, resolution_started] = [Bool("snapshot_available"), Bool("resolution_started")];
+	const [selected, called] = [Const("selected", Connector), Const("called", Connector)] as [SmtTerm, SmtTerm];
+	const [policy, runtime, connector, effect_current, post_current, held, executed, issued] = ["policy", "runtime", "connector", "effect_current", "post_current", "held", "executed", "issued"].map((n) => Bool(n)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
+	const [mark_available, uncertain, reported] = ["mark_available", "uncertain", "reported"].map((n) => Bool(n)) as [SmtTerm, SmtTerm, SmtTerm];
+	const [snapshot_available, resolution_started] = [Bool("snapshot_available"), Bool("resolution_started")] as [SmtTerm, SmtTerm];
 	const mutation = (env("YARD_GENERATION_AUTHORITY_MUTATION") ?? "");
-	const guards = [["policy", policy], ["runtime", runtime], ["connector", connector], ["effect", effect_current], ["hold", held]];
+	const guards: [string, SmtValue][] = [["policy", policy], ["runtime", runtime], ["connector", connector], ["effect", effect_current], ["hold", held]];
 	const premise = And(...guards.map(([name, guard]) => (mutation !== name) ? Implies(executed, guard) : true), (mutation !== "snapshot") ? Implies(resolution_started, snapshot_available) : true, (mutation !== "post") ? Implies(issued, post_current) : true, (mutation !== "pin") ? Implies(executed, eq(called, selected)) : true, (mutation !== "mark") ? Implies(And(executed, Not(post_current), mark_available), uncertain) : true, (mutation !== "report") ? Implies(And(executed, Not(post_current), Not(mark_available)), reported) : true);
-	obligations = guards.map(([name, guard]) => [name, Implies(executed, guard)]);
+	obligations = guards.map(([name, guard]): [string, SmtValue] => [name, Implies(executed, guard)]);
 	obligations = add(obligations, [["runtime snapshot", Implies(resolution_started, snapshot_available)], ["current receipt", Implies(issued, post_current)], ["pinned connector", Implies(executed, eq(called, selected))], ["reconcile changed authority", Implies(And(executed, Not(post_current)), Or(uncertain, reported))]]);
 	const witness = new Solver();
 	witness.add(premise, executed, issued, resolution_started, snapshot_available, policy, runtime, connector, effect_current, post_current, held, eq(called, selected));

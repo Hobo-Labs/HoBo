@@ -164,10 +164,6 @@ const ALLOWANCES = {
 		literals: { "/definitely/not/here.sqlite": 2 },
 		why: "openPatternIndex only existsSync-checks the path, then builds an in-memory index (src/sqlite-index.ts:371-379)",
 	},
-	"apps/rift/test/registry-recovery.test.ts": {
-		literals: { "/nowhere": 1 },
-		why: "a workspace record's path that rebuildRegistry only existsSync-checks to drop it (src/workspace.ts:196)",
-	},
 	"packages/runtime/oci/test/kubectl-transport.test.ts": {
 		literals: { "/nonexistent/kubectl": 1 },
 		why: "an executable handed to spawnSync, which must fail to launch (src/kubectl-transport.ts:93)",

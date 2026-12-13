@@ -24,7 +24,6 @@
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/secrets-infisical": "workspace:*",
 		"@hobo/bindles": "workspace:*",
-		"@hobo/commands": "workspace:*",
 		"@hobo/ui-connect": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
@@ -34,9 +33,10 @@
 		"zod": "4.3.6",
 		"@hobo/secrets-claim-adapters": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
-		"effect": "4.1.4",
-		"@hobo/cloud-vercel": "workspace:*",
-		"@hobo/yard-vercel": "workspace:*"
+		"@hobo/iac-alchemy-contracts": "workspace:*",
+		"effect": "4.2.1",
+		"@hobo/yard-vercel": "workspace:*",
+		"@hobo/cli-shell": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/economics-backend-routing": "workspace:*",
@@ -46,8 +46,8 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run test/"
 	}

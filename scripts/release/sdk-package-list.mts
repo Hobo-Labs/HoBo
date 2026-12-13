@@ -25,6 +25,7 @@ export const SDK_PACKAGES = [
 	"@hobo/runtime-local",
 	"@hobo/runtime-rivet",
 	"@hobo/ci-core",
+	"@hobo/iac-alchemy-contracts",
 	"@hobo/iac-alchemy",
 	"@hobo/iac-alchemy-rivet",
 	"@hobo/cloud-catalog",

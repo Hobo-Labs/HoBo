@@ -1,3 +1,4 @@
+import { targetFromBindleDefinition } from "@hobo/app-loader";
 import { bindle, collectBindleManifest } from "@hobo/bindles";
 import {
 	lowerManifest,
@@ -6,7 +7,6 @@ import {
 	type ResourceDefinition,
 } from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
-import { targetFromBindleDefinition } from "../src/cloud/loader.js";
 
 /** Test offerings model planner capabilities, not provider authorization. */
 function definition(port: string, features: string[]): ResourceDefinition {

@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-object-parameters */
 import { types } from "node:util";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
 	type BindleKvGrant,
 	type BindleResourceGraph,
@@ -16,10 +16,12 @@ import { appendBounded } from "./rivet-bounded-array.js";
 import { isRivetAsyncResult } from "./rivet-composition-support.js";
 import {
 	createRivetAsyncKvClient,
+	type RivetAsyncKvTransport,
+} from "./rivet-kv-client.js";
+import {
 	isRivetAsyncKvBinding,
 	type RivetAsyncKvBinding,
-	type RivetAsyncKvTransport,
-} from "./rivet-kv.js";
+} from "./rivet-kv-runtime.js";
 
 export interface RivetKvRecordOptions {
 	readonly actorName: string;

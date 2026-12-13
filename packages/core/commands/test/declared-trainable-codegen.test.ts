@@ -8,6 +8,12 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+	createProjectCodegenEngine,
+	defaultCodegenLayout,
+	runCodegen,
+	writeFixtureProject,
+} from "@hobo/codegen";
 import { serializeTrainingArtifactProgram } from "@hobo/core";
 import {
 	applyTrainingArtifact,
@@ -18,16 +24,9 @@ import {
 	scanDeclaredTrainables,
 	type Trainable,
 } from "@hobo/runtime-core";
-import { scanDeclaredTrainables as groundingScan } from "ts-autocode-grounding";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createProjectCodegenEngine } from "../src/codegen/engine.js";
-import { writeFixtureProject } from "../src/codegen/fixture.js";
-import { mayHoldMarkedClass } from "../src/codegen/marker-prefilter.js";
-import { runCodegen } from "../src/codegen/run-codegen.js";
-import { defaultCodegenLayout } from "../src/codegen/types.js";
 import { createHoboCli } from "../src/index.js";
-import { slow } from "./support/slow.js";
 
 const AMBIENT = `
 @trainable
@@ -199,97 +198,6 @@ const NESTED_IN_MARKED: readonly (readonly [string, string])[] = [
 		`@trainable\nexport class Outer {\n  make() {\n    @trainable\n    class Greeter ${CLASS_BODY}\n    return Greeter;\n  }\n}\n`,
 	],
 ];
-
-describe("the marker prefilter", () => {
-	const ambient = (decorator: string) =>
-		`${decorator}\nexport declare class Esc {\n  run(): string;\n}\n`;
-
-	it("passes every file grounding's scanner finds a marked class in, escaped spellings included", () => {
-		for (const decorator of [
-			"@trainable",
-			"@component({ intent: 'x' })",
-			"@ trainable",
-			"@/* note */ trainable",
-			"@\\u0074rainable",
-			"@\\u{74}rainable",
-			"@tr\\u0061inable",
-			"@\\u0063omponent",
-			"@\\u{0063}omponent()",
-			"@\u200Btrainable",
-			"@\u0085trainable",
-			"@// note\rtrainable",
-			"@// note\u2028trainable",
-			"@// note\u2029trainable",
-			"@\n<<<<<<< ours\ntrainable",
-			"@\n||||||| base\n=======\n>>>>>>> theirs\ntrainable",
-			"@\n=======\nx\n>>>>>>> theirs\ntrainable",
-		]) {
-			const source = ambient(decorator);
-			expect(groundingScan(source).length, decorator).toBe(1);
-			expect(mayHoldMarkedClass(source), decorator).toBe(true);
-		}
-	});
-
-	it("takes what TypeScript's scanner takes for whitespace and a line terminator, and nothing else", () => {
-		const mismatches: string[] = [];
-		for (let code = 0; code <= 0xffff; code++) {
-			if ((code >= 0xd800 && code <= 0xdfff) || code === 0x40) continue;
-			const char = String.fromCharCode(code);
-			if (
-				mayHoldMarkedClass(ambient(`@${char}trainable`)) !==
-				ts.isWhiteSpaceLike(code)
-			)
-				mismatches.push(`U+${code.toString(16)} after @`);
-			if (
-				mayHoldMarkedClass(ambient(`@// note${char}trainable`)) !==
-				ts.isLineBreak(code)
-			)
-				mismatches.push(`U+${code.toString(16)} after a line comment`);
-		}
-		expect(mismatches).toEqual([]);
-	});
-
-	it(
-		"reads a file in time linear in its length",
-		() => {
-			const cases: readonly (readonly [string, string])[] = [
-				["conflict markers with no end", "@\n||||||| x\n".repeat(32_000)],
-				["unterminated block comments", "@/*".repeat(125_000)],
-				[
-					"line comments on one line, then whitespace",
-					`${"@//".repeat(62_500)}\n${" ".repeat(187_500)}x`,
-				],
-				[
-					"line comments on one line, then one long escape",
-					`${"@//".repeat(62_500)}\n\\u{${"0".repeat(187_500)}74}rainablex`,
-				],
-			];
-			for (const [label, text] of cases) {
-				const started = performance.now();
-				expect(mayHoldMarkedClass(text), label).toBe(false);
-				expect(performance.now() - started, label).toBeLessThan(2_000);
-			}
-		},
-		slow(30_000),
-	);
-
-	it("skips a file that only names a marker without decorating with it", () => {
-		for (const prefix of [
-			"const component = 1;",
-			"import { trainable } from '@hobo/runtime-core';",
-			"@trainables",
-			"@trainable_x",
-			"@\\u0074rainableX",
-			"@(trainable)",
-			"@\n<<<<<<<ours\ntrainable",
-			"@ <<<<<<< ours\ntrainable",
-		]) {
-			const source = ambient(prefix);
-			expect(groundingScan(source).length, prefix).toBe(0);
-			expect(mayHoldMarkedClass(source), prefix).toBe(false);
-		}
-	});
-});
 
 describe("ambient @trainable classes in hobo stub", () => {
 	let projectRoot: string;
@@ -539,7 +447,7 @@ describe("ambient @trainable classes in hobo stub", () => {
 			[".", ".."],
 			["..", "../.."],
 			["@acme/runtime", "@acme/runtime"],
-		]) {
+		] as const) {
 			const base = defaultCodegenLayout();
 			const engine = createProjectCodegenEngine({
 				layout: { ...base, imports: { ...base.imports, runtimeModule } },
@@ -572,48 +480,52 @@ describe("ambient @trainable classes in hobo stub", () => {
 		);
 	});
 
-	it.each(
-		NAMED_EVALUATIONS,
-	)("refuses an ambient class named like a decorated class expression that %s names", async (_where, place) => {
-		await writeFile(
-			join(projectRoot, "src/greeter-impl.ts"),
-			place(`@trainable class ${CLASS_BODY}`),
-		);
-		await expect(runCodegen({ projectRoot, check: false })).rejects.toThrow(
-			"Ambient @trainable class Greeter in src/greeter.ts shares its name with the decorated @trainable class in src/greeter-impl.ts",
-		);
-	});
+	it.each(NAMED_EVALUATIONS)(
+		"refuses an ambient class named like a decorated class expression that %s names",
+		async (_where, place) => {
+			await writeFile(
+				join(projectRoot, "src/greeter-impl.ts"),
+				place(`@trainable class ${CLASS_BODY}`),
+			);
+			await expect(runCodegen({ projectRoot, check: false })).rejects.toThrow(
+				"Ambient @trainable class Greeter in src/greeter.ts shares its name with the decorated @trainable class in src/greeter-impl.ts",
+			);
+		},
+	);
 
-	it.each(
-		NAMED_EVALUATIONS,
-	)("names a class expression by its own name when it has one, also where %s would name it", async (_where, place) => {
-		await writeFile(
-			join(projectRoot, "src/greeter-impl.ts"),
-			place(`@trainable class Hello ${CLASS_BODY}`),
-		);
-		await runCodegen({ projectRoot, check: false });
-		await access(join(projectRoot, "src/_generated/declared/Greeter.ts"));
-	});
+	it.each(NAMED_EVALUATIONS)(
+		"names a class expression by its own name when it has one, also where %s would name it",
+		async (_where, place) => {
+			await writeFile(
+				join(projectRoot, "src/greeter-impl.ts"),
+				place(`@trainable class Hello ${CLASS_BODY}`),
+			);
+			await runCodegen({ projectRoot, check: false });
+			await access(join(projectRoot, "src/_generated/declared/Greeter.ts"));
+		},
+	);
 
-	it.each(
-		UNNAMED_PLACES,
-	)("accepts an anonymous decorated class %s, which registers under no binding's name", async (_where, place) => {
-		await writeFile(
-			join(projectRoot, "src/greeter-impl.ts"),
-			place(`@trainable class ${CLASS_BODY}`),
-		);
-		await runCodegen({ projectRoot, check: false });
-		await access(join(projectRoot, "src/_generated/declared/Greeter.ts"));
-	});
+	it.each(UNNAMED_PLACES)(
+		"accepts an anonymous decorated class %s, which registers under no binding's name",
+		async (_where, place) => {
+			await writeFile(
+				join(projectRoot, "src/greeter-impl.ts"),
+				place(`@trainable class ${CLASS_BODY}`),
+			);
+			await runCodegen({ projectRoot, check: false });
+			await access(join(projectRoot, "src/_generated/declared/Greeter.ts"));
+		},
+	);
 
-	it.each(
-		NESTED_IN_MARKED,
-	)("refuses an ambient class named like a decorated class in %s", async (_where, source) => {
-		await writeFile(join(projectRoot, "src/greeter-impl.ts"), source);
-		await expect(runCodegen({ projectRoot, check: false })).rejects.toThrow(
-			"Ambient @trainable class Greeter in src/greeter.ts shares its name with the decorated @trainable class in src/greeter-impl.ts",
-		);
-	});
+	it.each(NESTED_IN_MARKED)(
+		"refuses an ambient class named like a decorated class in %s",
+		async (_where, source) => {
+			await writeFile(join(projectRoot, "src/greeter-impl.ts"), source);
+			await expect(runCodegen({ projectRoot, check: false })).rejects.toThrow(
+				"Ambient @trainable class Greeter in src/greeter.ts shares its name with the decorated @trainable class in src/greeter-impl.ts",
+			);
+		},
+	);
 
 	it("refuses an ambient class named like a decorated class in a .cts file", async () => {
 		await writeFile(
@@ -631,7 +543,7 @@ describe("ambient @trainable classes in hobo stub", () => {
 			["src/score.tsx", "../score.js"],
 			["src/score.mts", "../score.mjs"],
 			["src/score.cts", "../score.cjs"],
-		]) {
+		] as const) {
 			await writeFile(join(projectRoot, source), SCORE);
 			await runCodegen({ projectRoot, check: false });
 			const trainables = await readFile(

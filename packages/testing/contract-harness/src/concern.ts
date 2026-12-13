@@ -204,25 +204,26 @@ export function describeConcern<T extends object>(
 		});
 
 		for (const [method, rows] of [...byMethod].sort())
-			it.each(
-				rows.map((r) => [r.name ?? JSON.stringify(r.input ?? []), r]),
-			)(`${method} %s`, async (_label, row) => {
-				const subject = await options.subject();
-				let outcome: CaseOutcome;
-				try {
-					const member = subject[method as keyof T];
-					outcome = {
-						returned:
-							member instanceof Function
-								? await member.apply(subject, [...(row.input ?? [])])
-								: member,
-					};
-				} catch (error) {
-					outcome = { threw: error };
-				} finally {
-					await options.teardown?.(subject);
-				}
-				assertCase(row, outcome);
-			});
+			it.each(rows.map((r) => [r.name ?? JSON.stringify(r.input ?? []), r]))(
+				`${method} %s`,
+				async (_label, row) => {
+					const subject = await options.subject();
+					let outcome: CaseOutcome;
+					try {
+						const member = subject[method as keyof T];
+						outcome = {
+							returned:
+								member instanceof Function
+									? await member.apply(subject, [...(row.input ?? [])])
+									: member,
+						};
+					} catch (error) {
+						outcome = { threw: error };
+					} finally {
+						await options.teardown?.(subject);
+					}
+					assertCase(row, outcome);
+				},
+			);
 	});
 }

@@ -2,26 +2,18 @@
 set -euo pipefail
 SHARD="${LANE_SHARD:?LANE_SHARD is required}"
 SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
-if [ "$SHARD_TOTAL" -ne 3 ]; then
-  echo "pricing-gate runs as three shards: the composed Rivet live suite, the rest of @hobo/iac-alchemy-rivet, and the rest of the cone" >&2
+if [ "$SHARD_TOTAL" -ne 2 ] || [[ "$SHARD" != 0 && "$SHARD" != 1 ]]; then
+  echo "pricing-gate expects shard 0 (pricing) or 1 (Rivet) of 2" >&2
   exit 1
 fi
-rivet_suite() {
-  HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test \
-    --filter=@hobo/iac-alchemy-rivet \
-    --continue \
-    --concurrency="${HOBO_TURBO_CONCURRENCY:-1}" \
-    -- "$@"
-}
 case "$SHARD" in
-  0)
-    rivet_suite test/rivet-composed-live.test.ts
-    exit 0
-    ;;
   1)
     workers="${HOBO_TEST_MAX_WORKERS:-$(nproc)}"
     if [[ ! "$workers" =~ ^[1-9][0-9]*$ ]] || [ "$workers" -lt 2 ]; then
-      rivet_suite --exclude=test/rivet-composed-live.test.ts
+      HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test \
+        --filter=@hobo/iac-alchemy-rivet \
+        --continue \
+        --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
       exit 0
     fi
     graph="$(pnpm exec turbo run test --filter=@hobo/iac-alchemy-rivet --dry=json)"
@@ -39,7 +31,7 @@ case "$SHARD" in
         export TMPDIR="$scratch" XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache"
         HOBO_TEST_TIMEOUT=120000 HOBO_TEST_MAX_WORKERS=1 pnpm --filter @hobo/iac-alchemy-rivet exec vitest run \
           --config=../../../../scripts/ci/rivet-vitest-shard.config.ts \
-          --exclude=test/rivet-composed-live.test.ts --shard="$shard/$count"
+          --shard="$shard/$count"
       ) > "$LANE_TMP/rivet-shard-$shard.log" 2>&1 &
       pids+=("$!")
     done
@@ -52,7 +44,34 @@ case "$SHARD" in
     ;;
 esac
 node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
-HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run build test \
+node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts
+exclusions=()
+if [[ "${EVENT_NAME:-}" == pull_request ]]; then
+  read -r -a exclusions <<< "${HOBO_PRICING_EXCLUSIONS:-}"
+fi
+integration=( --filter @hobo/control-plane --filter @hobo/iac-alchemy-rivet --filter @hobo/bindles --filter @hobo/runtime-local )
+prepared=false
+affected=()
+if [[ "${EVENT_NAME:-}" == pull_request && "${CI_BASE:-}" =~ ^[0-9a-f]{40}$ ]] &&
+  git merge-base --is-ancestor "$CI_BASE" HEAD &&
+  git diff --quiet --no-renames "$CI_BASE" HEAD -- . \
+    ':(exclude)packages/providers/iac/alchemy/**' \
+    ':(exclude)packages/providers/iac/alchemy-contracts/**' \
+    ':(exclude)packages/providers/iac/alchemy-rivet/**' \
+    ':(exclude)tools/rivet-composition/test/**' \
+    ':(exclude).agents/skills/**' ':(exclude).claude/skills/**' &&
+  git diff --name-only --no-renames "$CI_BASE" HEAD -- packages/providers/iac | grep '^packages/providers/iac/' >/dev/null; then
+  export TURBO_SCM_BASE="$CI_BASE" TURBO_SCM_HEAD=HEAD
+  affected=(--affected)
+  if [[ "${HOBO_CI_BATCH_BUILD:-}" == 1 ]]; then
+    node --no-warnings scripts/dev/build-workspace.mts --verify-generated "${integration[@]}" --filter @hobo/testing-conformance
+    prepared=true
+    HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test --only "${exclusions[@]}" --filter=@hobo/testing-conformance --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+  else
+    HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test build "${exclusions[@]}" --filter=@hobo/testing-conformance --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+  fi
+fi
+HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run build test "${affected[@]}" "${exclusions[@]}" \
   --filter=@hobo/economics-pricing \
   --filter=@hobo/economics-broker \
   --filter=@hobo/control-plane \
@@ -61,12 +80,15 @@ HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run build test \
   --filter=@hobo/runtime-rivet \
   --filter=@hobo/testing-conformance \
   --filter=@hobo/runtime-wit \
+  --filter=@hobo/iac-alchemy-contracts \
   --filter=@hobo/iac-alchemy \
   --filter=@hobo/economics-dispatcher \
   --filter=@hobo/data-events \
   --filter=@hobo/manifest-provider \
   --continue \
   --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
-pnpm exec turbo run build --filter=@hobo/iac-alchemy-rivet --filter=@hobo/bindles --filter=@hobo/runtime-local --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+if [[ "$prepared" != true ]]; then
+  pnpm exec turbo run build "${integration[@]}" --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+fi
 pnpm exec vitest run test/iac-alchemy-integration.test.ts
 pnpm --filter @hobo/runtime-wit run wit:check

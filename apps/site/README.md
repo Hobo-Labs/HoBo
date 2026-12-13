@@ -1,14 +1,14 @@
 # HoBo site
 
 The GitHub Pages site for HoBo: landing page, developer docs, and agent docs, served at
-<https://tyler-r-kendrick.github.io/HoBo/>.
+<https://hobo-labs.github.io/HoBo/>.
 
 Built with [Astro](https://astro.build) in static output mode — no client-side framework.
 Release verification probes the latest GitHub Pages build and succeeds only when
 it is built for the current `gh-pages` head, so a stale live site cannot qualify
 a new release.
-Most pages are prerendered HTML plus `src/styles/global.css`; the `/examples/`
-ship console is the deliberate exception, using a small TypeScript client and
+Astro prerenders the documentation. The homepage adds the Ridgeline walk and a local routing simulation. The `/examples/`
+ship console uses a TypeScript client and
 build-generated browser Component Model assets. The console is a three-board
 strip: **Pool** (dropdown multi-select yards — Local merges Browser WASM +
 Webernetes; All/None; Code shows the imported Yard modules in `defineStation` for the
@@ -75,12 +75,10 @@ tests for UI changes; raw CSS output is not its own approval.
 |---|---|
 | `src/pages/index.astro` | The landing page. |
 | `src/pages/examples/` | Static Examples ship console and generated example catalog endpoint. |
-| `src/components/TrailStage.astro` | The trail on the landing page: the band, the trail marker and their fallback (see below). |
-| `src/lib/stage/landing.ts` | Turns the landing page into stops: hand-overs, Bo's walk, signs, and the cast's visits. |
-| `src/lib/stage/motion.ts` | The one "may I move?" switch: reduced motion plus the remembered pause. |
-| `src/lib/trail-props.ts` | The props that stand on the trail, one per card, and how tall each stands. |
-| `src/lib/trail-plates.ts` | Picks up supplied artwork from `public/parallax/plates/`. |
-| `src/styles/trail.css` | The trail's styles, global because most of what they style is made by script. |
+| `src/components/TrailStage.astro` | Ridgeline, the request simulator, code excerpts and quickstart. |
+| `src/lib/stage/` | Scroll position, Bo’s walk, weather, motion preferences and request simulation. |
+| `src/assets/` | Ridgeline SVGs, Bo WebP images and the Chewy WOFF2 font. |
+| `src/styles/trail.css` | The Ridgeline layout and motion, loaded only on the homepage. |
 | `src/components/BoIdle.astro` | Bo standing about — rest, bounce and blink (see below). |
 | `src/pages/{guide,primitives,testing,reference,crew,roles,agents}/**/*.md` | Docs pages; frontmatter picks the `Docs.astro` layout. Sections: Guide, Primitives, **Testing**, **Reference**, **Crew**, Roles/Agents. |
 | `src/nav.ts` | Single source of truth for header + sidebar navigation (all sections). |
@@ -94,158 +92,44 @@ tests for UI changes; raw CSS output is not its own approval.
   written absolute with the base (`/HoBo/guide/...`) because Astro does not rewrite
   markdown hrefs. `.astro` files use the `href()` helper from `src/lib/url.ts` instead.
   If the repo is renamed, update `base` in `astro.config.ts` and these links together.
-- **Repository links are chrome-only.** The site header (GitHub icon, top right)
-  and footer link to github.com/Tyler-R-Kendrick/HoBo — that is the ONLY sanctioned
-  repo linking. Page *content* stays standalone and describes supported behavior
-  directly.
+- **Repository links** belong in site navigation and the footer. Link to
+  github.com/Hobo-Labs/HoBo. Page content describes supported behavior directly.
 - **Voice:** playful "homeward bound" theme — the guiding principle is continuous
   migration to the cheapest home that passes policy. Whimsy in the prose, precision in
   the tables and code.
-- **Design language:** strict black-and-white **rubberhose** 1930s cartoon (Steamboat Willie / Cuphead / Fleischer) — see `src/styles/global.css`. All artwork is *supplied*
-  (never procedural): Bo's sprite sheets, the scenery plates, the landmarks beside
-  the trail and the cast of hobits are files, traced or generated-then-reviewed,
-  and used as given. White paper/black ink by day, exact inversion at night —
-  everything routes through `--ink`/`--pop`/theme tokens; no hues anywhere (code
-  blocks are grayscale-filtered). Chewy title-card display type, film-grain
-  overlay, thick ink outlines with hard offset shadows. New components must use
-  the tokens, not hardcoded colors.
-  **The trail is the landing page's imagery.** Each card on the landing page has
-  a prop that stands for it on the trail. The only things drawn here are the road
-  signs, because their words have to be text. **Scenery objects are supplied
-  artwork, not drawn here:** clouds, hills, poles, ground and props go in
-  `public/parallax/` and are used as given. Do not hand-author replacements for
-  them.
+- **Design language** follows HoBo’s black-and-white rubberhose illustrations.
+  Use the shared ink and paper tokens. Keep the white outline around Bo and his
+  original dark fill in both modes. Source art for the walk lives in `src/assets/`.
+  The four original clouds still come from `public/parallax/clouds/`.
 - **No new JS-family files:** repo policy (AGENTS.md) — config is `astro.config.ts`, not `.mjs`.
 - **Single lockfile:** never add a `apps/site/pnpm-lock.yaml`; the architecture guard rejects
   nested lockfiles. Dependencies resolve through the root workspace lockfile.
 
-## The trail
+## Ridgeline
 
-The landing page is a row of stops, not a long scroll. Each `<section>` in
-`src/pages/index.astro` is one stop (`data-trail-stop`, with `data-stop-name` for
-the trail marker and `data-stop-sign` or its badge for the road sign), and each
-of its cards names the prop that stands for it (`data-prop`). `TrailStage.astro`
-renders the band; `src/lib/stage/landing.ts` does the travelling.
+Scroll down to walk from the trailhead to AWS, Cloudflare and the budget cap.
+Scroll back to turn Bo around. The signs, numbered stops, and left and right arrow
+keys also move between stops. The page uses native scrolling for touch, wheel,
+Page Down and End. The existing sections from `#why` through `#get-started` follow
+the trail and remain readable without JavaScript.
 
-**On a desktop** (900×560 and up) the page keeps its own layout: the current
-section sits above the band and the band sits at the foot of the screen. Moving
-on is two parts. The page hands over first: what you were reading drifts back the
-way Bo came and goes out of focus while the next section is already coming in, so
-there is never a frame with nothing arriving. The band follows: the old stop folds
-flat, Bo walks on, and the new stop's props stand up around him, one under each
-card, with a road sign over his head naming the stop.
+The routing example uses the estimates in `examples/try-site`. With a $5 cap,
+the $8 Lambda qualifies while its $8 credit lasts. Remove the credit and the
+$3 Worker wins. A $2 cap then stops the request. The simulator runs entirely
+in the browser. The code viewer takes its excerpts from the example at build time.
 
-**On a phone** there is not room for both, so the trail is the screen. The
-sections themselves are moved onto signs beside the trail — a billboard for the
-section's own text and a placard per card, each standing over its prop — and
-walking the trail is reading the page. A jump too far to walk closes an iris on
-Bo and opens it on the new place.
+Astro renders the signs, landmarks and reusable SVG scenery. The right walk
+uses the original 36 frames in a WebP sprite sheet. The left walk composites the
+bindle, body and front arm on one canvas, created on the first reverse trip.
+The pause control remembers the choice on this device. Reduced motion takes
+precedence. Sky traffic stops when the scene leaves the viewport or the tab is
+hidden. The font license ships at `public/fonts/chewy-LICENSE.txt`.
 
-**Moving is always one stop.** The wheel, the arrow keys, Page Up/Down, a swipe
-and the Previous/Next buttons each move exactly one stop, however hard the wheel
-was spun, and the trail marker jumps anywhere. Every move is a minimum-jerk glide
-of fixed length: it starts from rest and arrives at rest, and a new request
-mid-glide bends from the speed it already has, so nothing cuts. Past the last stop
-the page lets go and the footer is a normal scroll away.
-
-A wheel gesture ends when the wheel goes quiet (140ms), or when a stream that was
-dying away rises again — a second flick — so two deliberate flicks are two steps
-and one long burst is one (`startsGesture` in `src/lib/stage/trail-logic.ts`). A
-gesture that begins down at the footer only brings the trail back to the stop the
-reader left; it never steps on past it. A flick that arrives while a stop is still
-being handed over steps on, even if that stop is taller than its box: it is read
-once it has arrived. The window only watches the wheel (a passive listener, so it
-never holds up scrolling elsewhere); the trail's own listener calls
-`preventDefault` only for an event it takes, and both exist only while the trail
-is staged.
-
-**He turns round.** Heading back, Bo walks on `bo-walk-left.png`, his other side
-drawn as its own sheet. He is never mirrored and never walks backwards: Bo is not
-symmetric, and a flip hands the bindle to the wrong arm (see
-`public/parallax/README.md`). His stride is taken from the ground covered, so a
-planted foot stays planted, and when he stops he lands with the small boing and
-stands about on the idle strip.
-
-**Without a script** none of this happens. The sections read top to bottom as an
-ordinary page, and the band walks Bo along on a timer at the foot of the
-viewport, as scenery. The trail also steps aside for the other designs: picking a
-world puts the page back as it was, and picking ink again builds the trail again.
-
-**Supplied artwork.** The plates (`public/parallax/plates/`, read by
-`src/lib/trail-plates.ts`), the props (`public/parallax/landmarks/`, read by
-`src/lib/trail-props.ts`), the clouds and the cast are files, used as given. A
-plate keeps its own aspect and tiles at its own speed; a prop is scaled against
-Bo in tile units of the 300-unit scene, so a cottage stands taller than a
-toolbox. Night is per plate: `invert` for line art, `keep` for art whose own ink is
-the point, `rim` for silhouettes that stay dark and take an outline, each graded by
-a `tone` that tracks depth. Props are stored 640px tall, about twice the size the
-desktop band draws a tall one, and each stop's art is fetched when the reader
-is at or next to it (the rest once the page is idle).
-
-**How it stops.** One button at the bottom right of the band pauses everything
-that moves on its own — the clouds, the cast, Bo's idling — and is remembered
-(`localStorage` `hobo-motion`, mirrored to `<html data-motion="still">`).
-Travelling between stops is not ambient, so it still works. Under
-`prefers-reduced-motion` the stops swap in place and nothing travels at all.
-
-**For keyboards and screen readers.** The trail marker is a list of buttons, one
-per stop, with the current one marked `aria-current="step"`; arriving at a stop is
-announced in a polite live region, and a hidden note explains how the page moves.
-The scenery itself is `aria-hidden`: it carries nothing the sections do not.
-Moving on from the keyboard or the Previous/Next buttons while reading a stop takes
-focus to the next stop's heading, so it never falls back to the page; a marker click
-leaves it on the marker. Each stop is recorded in the URL (`history.replaceState`, so
-a reload or a shared link lands on it without a history entry per step), and a hash
-change goes to the stop it names.
-
-**No stop is ever clipped.** A desktop stop is its own scroll box between the header
-and the band: its content is centred while it fits, and once it does not (a laptop, a
-zoomed page) it reads from the top, the wheel and the down keys scroll it before they
-move on, and its foot fades while there is more below. On a short desktop the band
-gives back height first, and the stop's road sign stands beside Bo instead of over
-his head, clear of the trail marker's labels. A phone sign never rises under the
-trail marker; one taller than the sky scrolls inside its frame and keeps vertical
-swipes for that, while a short one passes them to the trail. The comparison on
-the Compare stop keeps all four columns on a phone sign: the table scrolls sideways
-inside the sign with the product names held in place, its right edge fades while
-columns are still hidden (`data-more`, from `moreSides` in `trail-logic.ts`), and
-an up-or-down swipe that starts on it still moves the trail (`touch-action: pan-x`,
-as on the code sign). Past the last stop, Next, the wheel and a swipe all go on to
-the footer.
-
-**Checked as built.** `pnpm run landing:verify-dist` serves `dist/` and checks every
-stop at 900×560, 1024×600, 1280×620, 1366×657 and 1440×900 (nothing above its box,
-every link reachable and uncovered when focused), every phone sign at 390×844,
-every header and cell of the comparison reachable and uncovered on a phone sign at
-390×844 and 360×740 with no sideways page scroll, the desktop comparison inside its
-card with no sideways scroll at 900×560, 1024×600, 1280×620, 1280×800, 1366×657 and
-1440×900,
-focus on moving on, the URL and hash, wheel gestures and swipes, the footer past
-the last stop, and teardown. It never guesses how long a move takes: the trail
-page carries `data-travel="moving|still"`, and each check waits for "still" (and
-for the stop's sign to stand up) before it looks. Wheel gestures are dispatched
-inside the page, each burst in one task and bursts spaced by the page's own
-timer, so a loaded runner can only lengthen a gap, never squeeze two gestures
-into one. Each size and phone check runs on its own page in its own browser context, eight at a time (`--lanes <n>` changes that), because a check spends its time waiting for the trail to come to rest, not working; the run takes about a minute instead of two and a half. `scripts/release/deploy-site.mts` runs it with `examples:verify-dist` before publishing. The
-decisions behind the trail (which stop a hash names, where a step lands, which keys
-are the page's) live in `src/lib/stage/trail-logic.ts`, unit-tested beside it.
-
-## The troupe
-
-The cast of hobits (Tuck, Cog, Mags and Pip) each turn up once in a while, and
-meeting one stamps it in the "Hobits met along the way" card on the last stop:
-
-| Who | Where | What happens |
-|---|---|---|
-| Tuck | asleep by the road at "Why" | wakes when Bo arrives, waves |
-| Cog | on a handcar at "How" | waves and rolls off down the line |
-| Mags | behind a card, when the page is still | peeks over its top edge, looks round, waves, ducks |
-| Pip | on the trail, every few stops | races past |
-
-A card is only used for a peek if the gap above it is actually empty, measured at
-the moment of use. One visitor at a time, and moving on sends whoever is out away
-at once. All four share one sheet contract (`public/cast/README.md`), which the
-build writes to `public/cast/cast.json` for `landing.ts` to read.
+After `pnpm --filter @hobo/site build`, run `pnpm --filter @hobo/site landing:verify-dist`.
+The release check serves the built site under `/HoBo/` and exercises the walk,
+keyboard and touch navigation, links, comparison table, request simulator,
+motion settings, no-script fallback and resource budget. Set
+`PLAYWRIGHT_CHROMIUM_PATH` to use an existing Chromium executable.
 
 ## Bo idling
 
@@ -373,7 +257,7 @@ the generated output. The Pages happy path remains entirely static. Remote
 provider bootstrap is disabled unless a trusted out-of-browser executor is
 configured; provider credentials and claim material never enter the page.
 `scripts/test/build-browser-wit-componentize-integration.test.ts` runs this
-production build once `@hobo/bindles`, `@hobo/bindles-convex`, `@hobo/bindles-wasp` and
+production build once `@hobo/bindles` and
 `@hobo/runtime-core` are all built, because the `examples/try-site/apps/` sources
 import them.
 
@@ -408,13 +292,9 @@ Notes:
   stop at laptop and phone sizes; `HOBO_SKIP_DIST_VERIFY=1` skips both.
 - `site:deploy` first builds the site's workspace dependencies
   (`turbo run build --filter @hobo/site^...`), since the Examples catalog imports
-  them through their built `dist/`. It nests the media catalogue under `media/`
-  in the same published tree rather than merging the two Astro builds, so its
-  `/HoBo/media` base must match that path.
-- OpenSaaS / Swaghaus (docker/CLI-backed) still ship via the optional local
-  bridge: `pnpm --filter @hobo/site run examples:bridge`, then open
-  `/HoBo/examples/?bridge=http://127.0.0.1:8787`. The bridge also provisions
-  webernetes/lakebed stations for the Pool.
+  them through their built `dist/`.
+- To provision webernetes/lakebed stations for the Pool, start the optional
+  local bridge with `pnpm --filter @hobo/site run examples:bridge`, then open
+  `/HoBo/examples/?bridge=http://127.0.0.1:8787`.
 
-
-Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including the media catalogue, shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
+Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.

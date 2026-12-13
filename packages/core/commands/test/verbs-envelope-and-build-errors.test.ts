@@ -1,3 +1,15 @@
+import {
+	buildEnvelope,
+	CANONICAL_VERBS,
+	CliError,
+	type CommandResult,
+	GLOBAL_FLAGS,
+	helpText,
+	projectScopedVerbs,
+	publicContext,
+	verbHelpText,
+	verbNames,
+} from "@hobo/cli-shell";
 import type { JsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 import {
@@ -6,20 +18,6 @@ import {
 	type BuildErrorCode,
 	remediationFor,
 } from "../src/build/errors.js";
-import { CliError } from "../src/shell/errors.js";
-import {
-	CANONICAL_VERBS,
-	GLOBAL_FLAGS,
-	helpText,
-	projectScopedVerbs,
-	verbHelpText,
-	verbNames,
-} from "../src/shell/verbs.js";
-import {
-	buildEnvelope,
-	type CommandResult,
-	publicContext,
-} from "../src/types/envelope.js";
 
 const CONTEXT = {
 	cwd: "/work",

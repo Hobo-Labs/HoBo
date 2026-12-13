@@ -2,9 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { createServer } from "node:net";
+import { mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -13,11 +11,11 @@ import {
 	Providers,
 } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -46,21 +44,9 @@ import {
 } from "../../../../economics/pricing/test/fixtures.ts";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
 import { testStateOwnership } from "./route-fixture.ts";
+import { startFixtureEngine } from "./support/rivet-test-engine.js";
+import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
-const require = createRequire(import.meta.url);
-const rivetRequire = createRequire(require.resolve("rivetkit"));
-const { getEnginePath } = rivetRequire("@rivetkit/engine-cli");
-
-const reservePort = () =>
-	new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () =>
-			resolve([server.address().port, server]),
-		);
-	});
-const ports = await Promise.all(Array.from({ length: 3 }, reservePort));
-const [enginePort, peerPort, metricsPort] = ports.map(([port]) => port);
 process.env.HOBO_TEST_TOPIC_EXPIRY = String(Date.now() + 120_000);
 const topicless = process.env.HOBO_TEST_TOPICLESS === "1";
 const fixturePrefix = topicless
@@ -74,63 +60,9 @@ const {
 	registry,
 	testRivetToken: token,
 } = await import(`./fixtures/${fixturePrefix}-definition.mjs`);
-const logDirectory = join(process.cwd(), "log");
-const objects = join(process.cwd(), "objects");
-await mkdir(logDirectory);
-await mkdir(objects);
-const publicUrl = `http://127.0.0.1:${enginePort}`;
-const config = {
-	auth: { admin_token: token },
-	guard: { host: "127.0.0.1", port: enginePort },
-	api_peer: { host: "127.0.0.1", port: peerPort },
-	metrics: { host: "127.0.0.1", port: metricsPort },
-	topology: {
-		datacenter_label: 1,
-		datacenters: {
-			default: {
-				datacenter_label: 1,
-				is_leader: true,
-				public_url: publicUrl,
-				peer_url: `http://127.0.0.1:${peerPort}`,
-			},
-		},
-	},
-	storage: {
-		log_directory: logDirectory,
-		auto_provision_partitions: 1,
-		balancing: { enabled: false },
-		log_shard: {
-			max_disk_bytes: 268435456,
-			segment_bytes: 16777216,
-			preallocate_segments: 1,
-		},
-		cold_store: { disk_cache_bytes: 0 },
-		write_to_cold_after_ms: 500,
-		stop_timeout_ms: 1500,
-		stop_teardown_ms: 1000,
-	},
-	object_storage: { primary: { file_system: { path: objects } } },
-	telemetry: { enabled: false },
-	runtime: {
-		worker_shutdown_duration: 1,
-		guard_shutdown_duration: 1,
-		force_shutdown_duration: 5,
-	},
-};
-const configFile = join(process.cwd(), "engine.json");
-await writeFile(configFile, JSON.stringify(config));
-for (const [, server] of ports)
-	await new Promise((resolve) => server.close(resolve));
-const engine = spawn(getEnginePath(), ["--config", configFile], {
-	stdio: ["ignore", "pipe", "pipe"],
-});
-let engineLog = "";
-for (const stream of [engine.stdout, engine.stderr]) {
-	stream.on("data", (chunk) => {
-		engineLog = (engineLog + chunk).slice(-12000);
-	});
-}
-const engineDone = once(engine, "exit");
+const engine = await startFixtureEngine(token, 0);
+const publicUrl = engine.endpoint;
+
 let runner;
 let runnerDone;
 let runnerLog = "";
@@ -138,24 +70,7 @@ let client;
 let budgetAuthority;
 let routeAuthority;
 try {
-	const startupDeadline = Date.now() + 30_000;
-	let ready = false;
-	while (Date.now() < startupDeadline) {
-		if (engine.exitCode !== null || engine.signalCode !== null)
-			throw new Error("Rivet engine exited before becoming ready");
-		try {
-			const response = await fetch(publicUrl, {
-				signal: AbortSignal.timeout(500),
-			});
-			await response.arrayBuffer();
-			ready = true;
-			break;
-		} catch {
-			await new Promise((resolve) => setTimeout(resolve, 100));
-		}
-	}
-	if (!ready)
-		throw new Error("Rivet engine did not become ready within 30 seconds");
+	await waitForHttpReady(publicUrl, engine.child);
 	const main = fileURLToPath(
 		new URL(`./fixtures/${fixturePrefix}-main.mjs`, import.meta.url),
 	);
@@ -230,7 +145,9 @@ try {
 	);
 	const kvSources = topicless
 		? [
-				"../src/rivet-kv.ts",
+				"../src/rivet-kv-client.ts",
+				"../src/rivet-topic-application.ts",
+				"../src/rivet-http-topic-runtime.ts",
 				"../src/rivet-kv-runtime.ts",
 				"../src/rivet-kv-protocol.ts",
 				"../src/rivet-kv-boundary.ts",
@@ -271,6 +188,7 @@ try {
 			Effect.sync(() => {
 				poolMain = selected;
 			}),
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const mappers = createRivetBindleMessagingMappers({
@@ -354,7 +272,7 @@ try {
 	if (!product || !agreement || !candidate)
 		throw new Error("pricing fixture incomplete");
 	product.id = "actor";
-	product.providerId = "rivet";
+	product.providerId = "fixture-host";
 	agreement.productId = "actor";
 	candidate.productRef = "actor";
 	rehashScenario(scenario);
@@ -467,7 +385,7 @@ try {
 				{
 					resourceId: "web",
 					resourceType: "Rivet.DurableObject",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account-a",
 					productId: "actor",
 				},
@@ -487,7 +405,7 @@ try {
 		programId: "topic",
 		deploymentId: "d",
 		resourceId: "topic",
-		provider: "rivet",
+		provider: "fixture-host",
 		driver: "external",
 		action: "apply",
 		stackName: "Topic",
@@ -648,23 +566,15 @@ try {
 	process.stdout.write("rivet-bindle-messaging-budget-live-ok");
 } catch (error) {
 	process.stderr.write(
-		`Rivet engine log:\n${engineLog}\nRivet pool log:\n${runnerLog}\n`,
+		`Rivet engine log:\n${engine.log}\nRivet pool log:\n${runnerLog}\n`,
 	);
 	throw error;
 } finally {
-	if (budgetAuthority) budgetAuthority.close();
-	if (routeAuthority) routeAuthority.close();
-	if (client) await client.dispose();
-	if (runner && runner.exitCode === null && runner.signalCode === null)
-		runner.kill("SIGTERM");
-	if (runnerDone) {
-		const timer = setTimeout(() => runner.kill("SIGKILL"), 5000);
-		await runnerDone;
-		clearTimeout(timer);
+	try {
+		if (budgetAuthority) budgetAuthority.close();
+		if (routeAuthority) routeAuthority.close();
+		if (client) await client.dispose();
+	} finally {
+		await engine.stop(runner, runnerDone);
 	}
-	if (engine.exitCode === null && engine.signalCode === null)
-		engine.kill("SIGTERM");
-	const timer = setTimeout(() => engine.kill("SIGKILL"), 5000);
-	await engineDone;
-	clearTimeout(timer);
 }

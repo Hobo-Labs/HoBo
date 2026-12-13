@@ -1,5 +1,5 @@
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createRivetJobActor } from "@hobo/runtime-rivet";
 import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
@@ -77,6 +77,7 @@ it("maps a web application and its job dependency to the same Alchemy resource",
 		isolationDigest: digest("c"),
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: () => valid,

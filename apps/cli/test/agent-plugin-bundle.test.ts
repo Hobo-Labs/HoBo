@@ -50,12 +50,25 @@ function ensureBundle(): void {
 	]) {
 		delete buildEnv[key];
 	}
-	const build = spawnSync("pnpm", ["run", "agent-plugin:build"], {
-		cwd: repoRoot,
-		encoding: "utf8",
-		env: buildEnv,
-		timeout: 300_000,
-	});
+	const prepared =
+		Boolean(process.env.TURBO_HASH) &&
+		existsSync(path.join(repoRoot, "apps/cli/dist/bin/hobo-mcp.js"));
+	const build = spawnSync(
+		prepared ? process.execPath : "pnpm",
+		prepared
+			? [
+					"--import",
+					"./scripts/lib/ts-loader.mts",
+					"scripts/agent/build-plugin.mts",
+				]
+			: ["run", "agent-plugin:build"],
+		{
+			cwd: repoRoot,
+			encoding: "utf8",
+			env: buildEnv,
+			timeout: 300_000,
+		},
+	);
 	if (build.status !== 0 || !existsSync(bundle)) {
 		throw new Error(
 			`The agent-plugin bundle could not be built (exit ${build.status}): ${build.stdout}\n${build.stderr}`,

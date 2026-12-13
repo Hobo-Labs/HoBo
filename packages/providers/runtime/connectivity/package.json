@@ -18,7 +18,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/cloud-netlify": "workspace:*",
 		"@hobo/cloud-aws": "workspace:*",
 		"@hobo/cloud-lakebed": "workspace:*",
@@ -36,8 +36,8 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../../../vitest.config.ts test/ contracts/",
 		"test:unit": "vitest run --config ../../../../vitest.config.ts test/",

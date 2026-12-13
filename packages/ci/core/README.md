@@ -835,10 +835,10 @@ If CI runs stay **`queued`** with no runner name, see **[RUNNER-QUEUE.md](./RUNN
 Probe the production relay (default `https://hobo-ci.vercel.app`):
 
 ```sh
-node --import tsx scripts/ci/verify-relay-dispatch.mts
+node scripts/ci/verify-relay-dispatch.mts
 ```
 
-Native Dagger checks use [`.hobo/dagger.json`](../../../.hobo/dagger.json); see [`@hobo/ci-dagger`](../../providers/ci/dagger/README.md). Manual runner acceptance: [`.github/workflows/hobo-ci-acceptance.yml`](../../../.github/workflows/hobo-ci-acceptance.yml) (optional `dagger_acceptance` input).
+Manual runner acceptance: [`.github/workflows/hobo-ci-acceptance.yml`](../../../.github/workflows/hobo-ci-acceptance.yml) (optional `dagger_acceptance` input).
 
 `#Offer` guards every `backend` comparison behind `backend != _|_`: CUE 0.14 rejects references to an absent optional field, so unguarded `if backend == …` clauses broke `cue vet` for offers without a backend.
 
@@ -1077,3 +1077,7 @@ yet, and no relay writes the provider-health file today. The wiring, in
 
 - **`StationFleetCoordinator` Entity**: serializes allocation per station shard (`concurrency: 1`) with `ClusterSchema.Persisted` RPCs (`ConfigureBudget`, `RegisterPool`, `DispatchJob` keyed by `jobId`, `CompleteJob`, `ReapExpiredLeases`) and `StationSnapshot`.
 - **`createFleetLeaseReaperSingleton` (`Singleton.make`)** and **`createFleetHealthSweepCron` (`ClusterCron.make`)**: run single-active lease reaping and non-overlapping scheduled fleet sweeps.
+
+## Fleet store decisions
+
+SQLite and PostgreSQL apply the same admission, assignment, claim and settlement rules from `src/fleet/fleet-decisions.ts`. Each store owns the transaction, read order, clock, fences and writes. The fleet store conformance suite exercises those boundaries on both engines when Testcontainers is enabled.

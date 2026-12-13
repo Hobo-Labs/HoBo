@@ -49,8 +49,8 @@
   },
   "scripts": {
     "build": "tsrs -p tsconfig.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
-    "lint": "biome check .",
+    "typecheck": "tsrs --noEmit -p tsconfig.json",
+    "lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.ts",
     "pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
@@ -60,7 +60,7 @@
     "contracts:github-schema": "curl -fsSL https://docs.github.com/public/fpt/schema.docs.graphql | gzip -9n > contracts/github-schema.graphql.gz"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.12.1",
+    "@bufbuild/protobuf": "2.17.0",
     "@hobo/ci-gh-actions": "workspace:*",
     "ai": "7.0.169",
     "zod": "^4.1.13",

@@ -10,7 +10,16 @@ import {
 	type AtomicTopicStore,
 	createAtomicDurableTopicJournalStore,
 } from "./atomic-topic-journal.js";
+import { createDurableTopicCodec } from "./durable-topic-codec.js";
+import { runDurableTopicJournalWithStore } from "./durable-topic-journal.js";
 import {
+	DURABLE_TOPIC_REDUCER_LIMITS,
+	readDurableTopicAudit,
+	reduceDurableTopicWithDeclaredTopics,
+} from "./durable-topic-reducer.js";
+import { synchronousResult } from "./synchronous-result.js";
+
+const {
 	array,
 	deliveries,
 	integer,
@@ -20,15 +29,9 @@ import {
 	requestOperation,
 	subscription,
 	text,
-} from "./durable-topic-codec.js";
-import { runDurableTopicJournalWithStore } from "./durable-topic-journal.js";
-import {
-	DURABLE_TOPIC_REDUCER_LIMITS,
-	readDurableTopicAudit,
-	reduceDurableTopicWithDeclaredTopics,
-} from "./durable-topic-reducer.js";
-import { synchronousResult } from "./synchronous-result.js";
-
+} = createDurableTopicCodec(() => {
+	throw new TypeError("durable_topic.invalid_value");
+});
 type Claim = Parameters<
 	Parameters<typeof runDurableTopicJournalWithStore>[3]
 >[0];

@@ -74,6 +74,11 @@ the workspace compiler rejects omitted, reordered and non-checking generators.
 The watchdog model specifies which finished replays qualify. Runtime measurements
 establish whether the real workflow satisfies that budget.
 
+`SuiteReuse` checks that the pricing and affected lanes can credit only
+completed whole suites in this PR batch. It models different commands,
+unit lifecycle hooks, browser contexts and integration checks as distinct.
+Run the lane and planner tests to verify the implementation against those cases.
+
 `WorkspaceCheckpoints` checks that tests start after one successful shared
 build, use scratch outside a checkout or `.git` marker, and cannot pass through
 a stale `--only` cache hit. A successful gate includes all required shards and
@@ -141,3 +146,25 @@ Every journal must finish successfully before the tag can advance. An
 explicit shared journal or artifact store keeps the worker count at one.
 The production limit for independent journals is four. The offline release
 test overlaps two real promotions and exercises a missing journal.
+
+## Local runner parity
+
+Run this suite manually before publishing CI changes. RunnerParity explores
+all subsets of missing tree, base, frozen install, clean build, owner tests
+and full promotion evidence. A change of base or tree invalidates acceptance.
+Dispatch is independent of local acceptance. A broad queue route also requires independent evidence for the wide checks,
+even with a passing PR. Nine weakened rules must produce
+counterexamples. The model concerns the sufficiency of reported evidence.
+It cannot attest that a command ran, predict a live runner or certify a VM.
+
+The executable checks inspect both runner image inputs, traverse the daemon
+workspace graph through the pinned submodule, compare peer-qualified lockfile
+versions, load both CLI Vitest configurations and exercise the test planner
+and promotion policy. They also exercise strict test dependency validation from the
+wide queue path to catch runtime paths assembled across workspaces. Run the self-update owner tests to check install order.
+The Z3 bounds use [run 49048197088](https://github.com/Hobo-Labs/HoBo/actions/runs/49048197088).
+Its 218 commands reported 1,823 worker-seconds on four workers. With at most
+one second of rounding per command the same work needs at least 401.25 seconds.
+Even accelerating the entire 486-second workspace phase sevenfold leaves
+876 seconds of other lane time plus 69.43 seconds, rounded up to 946 seconds
+for the whole-second model. These are conditional bounds on that trace.

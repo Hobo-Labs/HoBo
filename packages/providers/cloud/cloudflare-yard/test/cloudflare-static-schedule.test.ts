@@ -10,7 +10,7 @@ import { alchemySourceFor } from "@hobo/iac-alchemy/adapter-support";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import { Miniflare } from "miniflare";
+import type { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { cadence } from "../../../../core/bindles/src/cadence.js";
@@ -24,6 +24,7 @@ import {
 	application,
 	multipleApplication,
 } from "./fixtures/cloudflare-scheduled-app.js";
+import { createWorkerd } from "./workerd.js";
 
 const webMain = fileURLToPath(
 	new URL("./fixtures/cloudflare-scheduled-app.ts", import.meta.url),
@@ -182,7 +183,7 @@ it("maps a static schedule to a Worker cron and invokes its declared Worker in w
 			),
 		);
 		const compatibility = tick.Props.compatibility;
-		simulator = new Miniflare({
+		simulator = createWorkerd({
 			compatibilityDate: compatibility.date,
 			unsafeTriggerHandlers: true,
 			workers: [
@@ -217,7 +218,7 @@ it("maps a static schedule to a Worker cron and invokes its declared Worker in w
 		expect(
 			(
 				await simulator.dispatchFetch(
-					"https://test/cdn-cgi/handler/scheduled?cron=*/15%20*%20*%20*%20*",
+					"https://test/cdn-cgi/local/scheduled?cron=*/15%20*%20*%20*%20*",
 				)
 			).status,
 		).toBe(200);

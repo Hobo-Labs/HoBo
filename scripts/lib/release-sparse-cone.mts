@@ -19,7 +19,6 @@ export const RELEASE_ROOT_FILES = [
 	"tsconfig.base.json",
 ] as const;
 
-export const PINS_SPARSE_CONES = ["tools/pins"] as const;
 export const MISE_LOCK_SPARSE_CONES = [".mise/locks"] as const;
 export const PNPM_PATCHES_SPARSE_CONES = ["patches"] as const;
 
@@ -48,7 +47,7 @@ export function rootVitestSetupFiles(repoRoot: string): readonly string[] {
 	for (const match of src.matchAll(
 		/new URL\("\.\/([^"]+)",\s*import\.meta\.url\)/g,
 	)) {
-		rel.push(match[1]!);
+		if (match[1] !== undefined) rel.push(match[1]);
 	}
 	if (rel.length === 0) {
 		throw new Error(
@@ -118,7 +117,6 @@ export function hoboReleaseSparseCones(repoRoot: string): readonly string[] {
 		...new Set([
 			...HOBO_RELEASE_DIR_CONES,
 			...releaseOciInputSparseCones(),
-			...PINS_SPARSE_CONES,
 			...MISE_LOCK_SPARSE_CONES,
 			...PNPM_PATCHES_SPARSE_CONES,
 			...rootVitestSparseCones(repoRoot),
@@ -148,9 +146,7 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 		"deploy",
 		"external",
 		"examples",
-		"media",
 		".mise/tasks",
-		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
 		...PNPM_PATCHES_SPARSE_CONES,
 		...RELEASE_ROOT_FILES,
@@ -165,7 +161,6 @@ export function tsAutocodeReleaseSparseCones(): readonly string[] {
 		"packages",
 		"apps",
 		"tools",
-		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
 		...PNPM_PATCHES_SPARSE_CONES,
 		"external",
@@ -215,7 +210,7 @@ export function filePathsRequiredByReleaseOciContractTests(
 		for (const match of src.matchAll(
 			/join\(\s*root\s*,\s*["'`]([^"'`]+)["'`]/g,
 		)) {
-			paths.add(match[1]!.replace(/\\/g, "/"));
+			if (match[1] !== undefined) paths.add(match[1].replace(/\\/g, "/"));
 		}
 	}
 	return Object.freeze([...paths].sort());

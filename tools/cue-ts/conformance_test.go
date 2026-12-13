@@ -55,7 +55,7 @@ func jsHarness(t *testing.T) *harness {
 	t.Helper()
 	harnessOnce.Do(func() {
 		root := repoRoot(t)
-		cmd := exec.Command("node", "--import", "tsx", filepath.Join(root, "tools", "cue-ts", "verdicts.mts"))
+		cmd := exec.Command("node", "--import", filepath.Join(root, "scripts", "lib", "ts-loader.mts"), filepath.Join(root, "tools", "cue-ts", "verdicts.mts"))
 		cmd.Dir = filepath.Join(root, "tools", "schema-tools")
 		cmd.Stderr = os.Stderr
 		in, err := cmd.StdinPipe()

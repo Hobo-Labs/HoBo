@@ -16,7 +16,7 @@ if [ -z "${CI_BASE:-}" ]; then
   exit 0
 fi
 result="$(git diff --name-only "$CI_BASE" HEAD \
-  | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
+  | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts --base="$CI_BASE" --product-only \
     scripts/ci/data-live-servers.mts \
     scripts/dev/ensure-built.mts \
     vitest.config.ts \

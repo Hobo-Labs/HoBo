@@ -7,6 +7,7 @@ import {
 	mainGateScope,
 	packageLaneGlobs,
 	type ReadRootFile,
+	remainingUnitTests,
 } from "../ci/affected-lanes.mts";
 import { parseWorkspaceGlobs } from "../lib/workspace-packages.mts";
 
@@ -262,8 +263,8 @@ describe("affected-lanes", () => {
 	it("runs everything when package.json devDependencies change", () => {
 		const files = {
 			"package.json": {
-				base: JSON.stringify({ devDependencies: { tsx: "1" } }),
-				head: JSON.stringify({ devDependencies: { tsx: "2" } }),
+				base: JSON.stringify({ devDependencies: { esbuild: "1" } }),
+				head: JSON.stringify({ devDependencies: { esbuild: "2" } }),
 			},
 		};
 		assert.equal(lanesWithRoots(["package.json"], files).mode, "all");
@@ -752,4 +753,35 @@ describe("main-gate scope", () => {
 		assert.ok(tasks.includes("@hobo/ci-dagger#test"));
 		assert.ok(!tasks.includes("@hobo/data-eventstore-sqlite#test"));
 	});
+});
+
+it("retains unproven unit tasks, browser contexts, different commands and lifecycle hooks", () => {
+	const command = "vitest run test/";
+	const tasks = ["a", "b", "c", "d", "ci-dashboard", "data-wasm-sqlite"].map(
+		(directory) => ({
+			task: "test:unit",
+			taskId: `@hobo/${directory}#test:unit`,
+			command,
+			directory,
+		}),
+	);
+	const remaining = remainingUnitTests(
+		tasks,
+		new Set([
+			"@hobo/a",
+			"@hobo/b",
+			"@hobo/c",
+			"@hobo/ci-dashboard",
+			"@hobo/data-wasm-sqlite",
+		]),
+		(dir) => ({
+			test: dir === "b" ? "vitest run" : command,
+			"test:unit": command,
+			"posttest:unit": dir === "c" ? "verify" : "",
+		}),
+	);
+	assert.deepEqual(
+		remaining,
+		tasks.slice(1).map((t) => t.taskId),
+	);
 });

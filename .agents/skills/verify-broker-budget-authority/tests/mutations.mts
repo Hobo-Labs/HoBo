@@ -157,11 +157,11 @@ await checkProofs(
 	[
 		{ proof: proof("broker_induction.mts") },
 		{ proof: proof("scope_induction.mts") },
-		...[
+		...([
 			["broker_induction.mts", "BROKER_PROOF_MUTATION", "omit-unresolved", "FAIL admit complete liability bound"],
 			["scope_induction.mts", "BROKER_SCOPE_PROOF_MUTATION", "omit-unit", "FAIL revise scope while retaining active claims"],
 			["scope_induction.mts", "BROKER_SCOPE_PROOF_MUTATION", "omit-period", "FAIL revise scope while retaining active claims"],
-		].map(([name = "", variable = "", value = "", fails]) => ({
+		 ] as const).map(([name = "", variable = "", value = "", fails]) => ({
 			proof: proof(name),
 			env: { [variable]: value },
 			expect: "counterexample" as const,

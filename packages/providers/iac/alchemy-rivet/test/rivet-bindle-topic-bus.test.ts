@@ -1,11 +1,11 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-reflect-apply -- SAFETY: the test injects an adversarial array callback at the boundary. */
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { durableMessagingOperation } from "@hobo/core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import {
 	createDurableMessagingLifecycle,
 	createDurableMessagingLimitsGrant,
@@ -301,6 +301,7 @@ it("gates an HTTP application's scoped topic binding on real journal provisionin
 			isolationDigest: digest("c"),
 			poolHost: {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 			verifyPool: () => true,
@@ -391,7 +392,7 @@ it("gates an HTTP application's scoped topic binding on real journal provisionin
 						{
 							resourceId: "web",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -416,7 +417,7 @@ it("gates an HTTP application's scoped topic binding on real journal provisionin
 				programId: "shop",
 				deploymentId: "d",
 				resourceId: "shop",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "Shop",

@@ -32,25 +32,28 @@ describe("@hobo/runtime-rivet", () => {
 		expect(RIVET_RESOLVER_PROFILES.some((id) => id.startsWith("actor."))).toBe(
 			false,
 		);
-		expect(RIVETKIT_PIN.version).toBe("3.0.0");
-		expect(RIVET_ENGINE_PIN.tag).toBe("3.0.0");
+		expect(RIVETKIT_PIN.version).toBe("3.1.3");
+		expect(RIVET_ENGINE_PIN.tag).toBe("3.1.3");
 		expect(rivetEngineImageRef()).toBe(
-			"rivetdev/engine:3.0.0@sha256:5ae3c24275eeff87ad1962f4d66fcdb85786fc1397feeeb55afc2ca1f7ccf6f2",
+			"rivetdev/engine:3.1.3@sha256:b8c5a9baa498978777835076bd22121b9242995ccebc8cdac0cc10d7802a56a0",
 		);
 	});
 
-	it.each([
-		"rivetkit",
-		"@rivetkit/rivetkit-wasm",
-	])("installs the pinned Rivet 3 %s artifact", (packageName) => {
-		const packageJson = JSON.parse(
-			readFileSync(
-				new URL(`../node_modules/${packageName}/package.json`, import.meta.url),
-				"utf8",
-			),
-		);
-		expect(packageJson.version).toBe(RIVETKIT_PIN.version);
-	});
+	it.each(["rivetkit", "@rivetkit/rivetkit-wasm"])(
+		"installs the pinned Rivet 3 %s artifact",
+		(packageName) => {
+			const packageJson = JSON.parse(
+				readFileSync(
+					new URL(
+						`../node_modules/${packageName}/package.json`,
+						import.meta.url,
+					),
+					"utf8",
+				),
+			);
+			expect(packageJson.version).toBe(RIVETKIT_PIN.version);
+		},
+	);
 
 	it("installs the engine CLI at the pinned Rivet 3 version", () => {
 		const require = createRequire(import.meta.url);
@@ -227,20 +230,19 @@ describe("@hobo/runtime-rivet", () => {
 		}
 	});
 
-	it.each([
-		"runner",
-		"serverless",
-		"managed",
-	] as const)("rejects %s mode until a real Rivet-backed host exists", (mode) => {
-		expect(() =>
-			createRivetRuntimeHost({
-				tenantId: "t1",
-				campId: "c1",
-				mode,
-				journalPath: ":memory:",
-			}),
-		).toThrow(/only local-sqlite.*implemented/i);
-	});
+	it.each(["runner", "serverless", "managed"] as const)(
+		"rejects %s mode until a real Rivet-backed host exists",
+		(mode) => {
+			expect(() =>
+				createRivetRuntimeHost({
+					tenantId: "t1",
+					campId: "c1",
+					mode,
+					journalPath: ":memory:",
+				}),
+			).toThrow(/only local-sqlite.*implemented/i);
+		},
+	);
 
 	it("cannot label a local journal as RivetKit fidelity", () => {
 		const journal = createActorLocalJournal();

@@ -73,24 +73,22 @@ describe("AWS AppConfig rollout strategy mapping", () => {
 			resourceTypes: ["AWS.AppConfig.DeploymentStrategy"],
 		});
 	});
-	it.each([
-		"start",
-		"step",
-		"promote",
-		"rollback",
-	] as const)("rejects the unsupported %s rollout control", (operation) => {
-		const definition = bindle("shop", (b) => ({
-			release: b.rollout().allow(operation),
-		}));
-		const selected = withAwsRolloutStrategies(definition, { release: true });
-		expect(() =>
-			mapBindleToAlchemy(
-				selected,
-				awsRolloutStrategyMappers(options),
-				requirements,
-			),
-		).toThrow();
-	});
+	it.each(["start", "step", "promote", "rollback"] as const)(
+		"rejects the unsupported %s rollout control",
+		(operation) => {
+			const definition = bindle("shop", (b) => ({
+				release: b.rollout().allow(operation),
+			}));
+			const selected = withAwsRolloutStrategies(definition, { release: true });
+			expect(() =>
+				mapBindleToAlchemy(
+					selected,
+					awsRolloutStrategyMappers(options),
+					requirements,
+				),
+			).toThrow();
+		},
+	);
 	it("rejects invalid strategy bounds and undeclared resources", () => {
 		for (const invalid of [
 			{ ...options, durationMinutes: -1 },

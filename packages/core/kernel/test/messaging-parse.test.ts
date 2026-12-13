@@ -26,24 +26,19 @@ describe("branded id parsing", () => {
 });
 
 describe("parseDeliveryGuarantee", () => {
-	it.each([
-		"at-least-once",
-		"exactly-once",
-		"at-most-once",
-	])("accepts %s", (value) => {
-		expect(parseDeliveryGuarantee(value)).toBe(value);
-	});
+	it.each(["at-least-once", "exactly-once", "at-most-once"])(
+		"accepts %s",
+		(value) => {
+			expect(parseDeliveryGuarantee(value)).toBe(value);
+		},
+	);
 
-	it.each([
-		"once",
-		"AT-LEAST-ONCE",
-		"",
-		null,
-		undefined,
-		1,
-	])("rejects %s", (value) => {
-		expect(() => parseDeliveryGuarantee(value)).toThrow(MessagingParseError);
-	});
+	it.each(["once", "AT-LEAST-ONCE", "", null, undefined, 1])(
+		"rejects %s",
+		(value) => {
+			expect(() => parseDeliveryGuarantee(value)).toThrow(MessagingParseError);
+		},
+	);
 
 	it("names the permitted values in the error", () => {
 		expect(() => parseDeliveryGuarantee("once")).toThrow(/at-least-once/u);
@@ -139,14 +134,12 @@ describe("parseTopicSpec", () => {
 		);
 	});
 
-	it.each([
-		null,
-		undefined,
-		"orders",
-		7,
-	])("rejects the non-object %s", (raw) => {
-		expect(() => parseTopicSpec(raw)).toThrow(MessagingParseError);
-	});
+	it.each([null, undefined, "orders", 7])(
+		"rejects the non-object %s",
+		(raw) => {
+			expect(() => parseTopicSpec(raw)).toThrow(MessagingParseError);
+		},
+	);
 
 	it("requires a name", () => {
 		expect(() => parseTopicSpec({ tenantId: "t1" })).toThrow(

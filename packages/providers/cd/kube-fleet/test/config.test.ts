@@ -178,13 +178,14 @@ describe("configuration parse boundary", () => {
 		expect(() => parse(value)).not.toThrow();
 	});
 
-	it.each(
-		REFUSED,
-	)("refuses %s with kube-fleet-config-invalid", (_name, _def, value, parse) => {
-		expect(() => parse(value)).toThrow(
-			expect.objectContaining({ code: "kube-fleet-config-invalid" }),
-		);
-	});
+	it.each(REFUSED)(
+		"refuses %s with kube-fleet-config-invalid",
+		(_name, _def, value, parse) => {
+			expect(() => parse(value)).toThrow(
+				expect.objectContaining({ code: "kube-fleet-config-invalid" }),
+			);
+		},
+	);
 
 	it("defaults departure to ORPHAN_DATA, auth to bearer and the timeout to 15 s", () => {
 		const config = parseOcmRealizerConfig(ocm());

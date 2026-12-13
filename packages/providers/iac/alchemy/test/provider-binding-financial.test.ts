@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { FinancialPlan } from "@hobo/iac-alchemy-contracts/port";
 import { inMemoryState, Resource, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -11,7 +12,6 @@ import type {
 	ObservedFinancialBinding,
 } from "../src/binding-financial-inventory.js";
 import { alchemyTarget, createAlchemyIacProvider } from "../src/index.js";
-import type { FinancialPlan } from "../src/port.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 type Widget = Resource<"Spec.Widget", object, { id: string }, { kind: string }>;

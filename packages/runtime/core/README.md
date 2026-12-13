@@ -1135,25 +1135,73 @@ binding.
 interface. Its caller supplies an activation scope that is unique across host
 restarts and an explicit set of allowed operations. Each admission consumes a
 fresh generation, including an admission that is later abandoned. Stale and
-foreign references are rejected. The current host explicitly reports outbound
-connect and close as unsupported when granted. `instantiateBindleWebSocketAsync`
+foreign references are rejected. Outbound connect requires a supplied driver,
+endpoint verification, and installed listeners; otherwise it is rejected. A
+granted close is dispatched only when the selected transport supplies a close
+operation; otherwise it is unsupported. The host rejects invalid close codes
+and reasons before dispatch. A dispatched close prevents further sends and
+membership changes on the connection, and an uncertain result does not claim
+the peer closed. The connection remains occupied until its lifecycle adapter
+delivers the close callback and detaches it. `instantiateBindleWebSocketAsync`
 starts a verified component against this host, and `instantiateBindleAsync`
 can compose it with selected storage, messaging, job, notification and scheduler
-hosts. Startup refuses
-occupied hosts, blocks new admissions while starting and retires the host if
+hosts. Startup refuses occupied hosts, blocks new admissions while starting and retires the host if
 startup times out or fails. The provider invokes the guest callbacks when socket
 events arrive.
 For a composed component, `bindStartedWebSocketApplication` accepts callbacks
 only from the current verified start for that host. A stale start, a start for
 another host, or a retired host cannot install callbacks.
 
-Each composed job, notification or scheduler interface addresses one host of
-that kind. Select its named Bindle resource before starting the component;
-the component interface does not select between multiple resources of one kind.
+`instantiateBindleAsync` selects one host of each kind. For multiple resources
+of the same kind, generate named imports from the canonical WIT and bind each
+name to a separately scoped host:
 
+```ts
+import { renderNamedBindleImports } from "@hobo/runtime-wit/named-bindings";
+import { instantiateNamedBindleAsync } from "@hobo/runtime-core/bindle-named-component";
+
+const witImports = renderNamedBindleImports([
+  { name: "email-job", kind: "job" },
+  { name: "report-job", kind: "job" },
+]);
+const world = `package example:jobs@0.1.0; world app { ${witImports} export run: async func(); }`;
+const component = await host.compileAndAttest(world);
+const started = await instantiateNamedBindleAsync({
+  "email-job": { kind: "job", host: jobs.job("email") },
+  "report-job": { kind: "job", host: jobs.job("reports") },
+}, {
+  component,
+  verify: (candidate, bindings) => host.verifyComponentAndBindings(candidate, bindings),
+});
+```
+
+The component's declared imports must be exactly the named bindings, and each
+host must have the declared kind and a distinct lifecycle. The verifier must
+authenticate the compiled component, confirm each named interface has the
+canonical type for its declared kind, and bind each name to its intended
+resource. The runtime does not infer interface types from the import names.
+Failed or uncertain startup retires all selected hosts.
+Successful startup claims them as one component: revoking one host retires the
+group. When the owner stops the component, call `retireNamedBindleComponent`
+with the start result to retire the whole group.
+Individual operation outcomes still describe only their respective provider
+effect; an unknown result requires reconciliation. Component binding does not
+perform budget admission; the host's financial policy controls admission and
+must account for the bound resources.
+
+`model/WebSocketClose.tla` checks a bounded local-close abstraction, including
+unknown outcomes, late completion and callback ordering. It assumes the
+adapter reports native events and successful local effects accurately; it does
+not prove the transport or the implementation.
 The topic and WebSocket integration test starts one component with both
 verified hosts and checks that an import without its selected host is rejected.
 
 The bounded WebSocket models cover admission, startup, callback outcomes,
-session reuse and the shared dispatcher limit. They abstract transport and
+session reuse, the shared dispatcher limit, connect admission, local close and
+outbound event delivery with capacity, ordering and close-gated delivery.
+Their checkers run on the pricing-models CI lane. They abstract transport and
 guest behavior; they do not prove a network delivery or provider implementation.
+
+## Durable topic codecs
+
+`@hobo/runtime-core/durable-topic-codec` supplies the bounded record, operation, message and delivery decoders for the atomic port and Rivet client. Each caller supplies its own invalid-value error. Attributes and payloads are copied before handoff.

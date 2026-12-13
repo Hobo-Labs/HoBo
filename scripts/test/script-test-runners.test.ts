@@ -85,8 +85,6 @@ describe("script test runners", () => {
 				spawnSync(
 					process.execPath,
 					[
-						"--import",
-						"tsx",
 						join(root, "scripts/dev/run-tests.ts"),
 						"--category=scripts",
 						"--shard=0/1",
@@ -187,7 +185,7 @@ test("fixture ${index}", async () => {
 		);
 		assert.equal(
 			scripts.scripts["test:scripts"],
-			"node --import tsx scripts/dev/run-tests.ts --category=scripts",
+			"node scripts/dev/run-tests.ts --category=scripts",
 		);
 		const runner = readFileSync(join(root, "scripts/dev/run-tests.ts"), "utf8");
 		assert.match(runner, /scripts: \["scripts\/test\/\*\.test\.ts"\]/u);

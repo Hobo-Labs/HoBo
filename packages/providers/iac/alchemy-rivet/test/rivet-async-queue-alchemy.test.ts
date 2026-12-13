@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import { alchemyTarget, createAlchemyIacProvider } from "@hobo/iac-alchemy";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -27,6 +30,7 @@ function fixture() {
 	const registry = setup({ use: { jobs: binding.actor }, noWelcome: true });
 	const poolHost = {
 		deployExternal: () => Effect.void,
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const source = {
@@ -87,6 +91,7 @@ describe("Alchemy Rivet async queue resource", () => {
 				Effect.sync(() => {
 					deployed.push(input.main);
 				}),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		});
 		const source = {
@@ -98,6 +103,7 @@ describe("Alchemy Rivet async queue resource", () => {
 					Effect.sync(() => {
 						deployed.push(input.main);
 					}),
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 		};
@@ -153,7 +159,7 @@ describe("Alchemy Rivet async queue resource", () => {
 						{
 							resourceId: "jobs",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -184,7 +190,7 @@ describe("Alchemy Rivet async queue resource", () => {
 				programId: "queue",
 				deploymentId: "d",
 				resourceId: "queue",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "Queue",

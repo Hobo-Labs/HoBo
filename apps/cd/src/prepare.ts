@@ -42,7 +42,7 @@ import type {
 	PreparedStep,
 	PrepareInput,
 	PrepareOutcome,
-} from "@hobo/commands";
+} from "@hobo/cli-shell";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	type CeremonySetting,

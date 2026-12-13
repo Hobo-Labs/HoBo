@@ -24,7 +24,7 @@ After installing workspace dependencies, run from the repository root:
 bash scripts/checks/state-machine.sh .agents/skills/verify-broker-metered-billing
 ```
 
-The shared runner uses the pinned TLA+ checker. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Node with the repo's `tsx`, Vitest, fast-check, and built workspace dependencies are required. Use `/statechart` to read the TLA+ result and its view.
+The shared runner uses the pinned TLA+ checker. Set `HOBO_Z3` to a Z3 4.15.4 binary or let the runner use the mise-pinned `z3`. Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), Vitest, fast-check, and built workspace dependencies are required. Use `/statechart` to read the TLA+ result and its view.
 
 ## Scope and evidence
 

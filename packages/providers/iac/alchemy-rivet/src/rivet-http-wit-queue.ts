@@ -1,6 +1,6 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters */
 import { types } from "node:util";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import type {
 	DurableQueueHostOptions,
 	DurableQueueWitHost,

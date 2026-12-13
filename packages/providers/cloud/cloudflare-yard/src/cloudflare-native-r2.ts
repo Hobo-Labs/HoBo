@@ -3,19 +3,19 @@ import { fileURLToPath } from "node:url";
 import type { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Bucket } from "@alchemy.run/cloudflare/R2/Bucket";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 import type {
 	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 import {
-	AlchemyIacError,
 	type AlchemySourceClaim,
 	type AlchemySourceRequirement,
 	captureAlchemySourceFence,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
-import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
+} from "@hobo/iac-alchemy-contracts/source-fence";
 import * as Effect from "effect/Effect";
 import {
 	type CloudflareBindleMappingOptions,

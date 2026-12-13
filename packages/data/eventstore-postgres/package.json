@@ -18,7 +18,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/economics-backend-routing": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
@@ -29,14 +29,14 @@
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*",
 		"@types/node": "^22.15.29",
-		"@types/pg": "8.15.5",
+		"@types/pg": "8.23.1",
 		"typescript": "^6.0.3",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
 		"test:contract:consumer": "vitest run contracts/consumer",

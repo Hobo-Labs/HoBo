@@ -1,13 +1,10 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { createServer, type Server } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	instantiateSchedulerAsync,
 	SCHEDULER_WIT_INTERFACE,
@@ -28,9 +25,9 @@ import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpSchedulerApplication } from "../src/rivet-http-scheduler.js";
 import { createRivetHttpSchedulerMappers } from "../src/rivet-http-scheduler-mapper.js";
+import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mjs";
 
-const require = createRequire(import.meta.url);
 const witRoot = fileURLToPath(
 	new URL("../../../../runtime/wit/", import.meta.url),
 );
@@ -88,24 +85,6 @@ const component = {
 	imports: [SCHEDULER_WIT_INTERFACE],
 	instantiate: factory,
 };
-const rivetRequire = createRequire(require.resolve("rivetkit"));
-const { getEnginePath } = rivetRequire("@rivetkit/engine-cli");
-
-const reservePort = () =>
-	new Promise<readonly [number, Server]>((resolve, reject) => {
-		const server = createServer();
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () => {
-			const address = server.address();
-			// oxlint-disable-next-line anti-slop/no-runtime-typeof
-			if (address === null || typeof address === "string") {
-				server.close();
-				reject(new Error("could not reserve a TCP port"));
-				return;
-			}
-			resolve([address.port, server]);
-		});
-	});
 
 const MAX_ATTEMPTS = 3;
 const token = "local-test-token";
@@ -169,86 +148,10 @@ const application = createRivetHttpSchedulerApplication({
 });
 
 for (let attempt = 1; ; attempt++) {
-	const ports = await Promise.all(Array.from({ length: 4 }, reservePort));
-	const [enginePort, peerPort, metricsPort, httpPort] = ports.map(
-		([port]) => port,
-	);
-	if (
-		enginePort === undefined ||
-		peerPort === undefined ||
-		metricsPort === undefined ||
-		httpPort === undefined
-	)
-		throw new Error("could not reserve all engine ports");
-	for (const [, server] of ports)
-		await new Promise((resolve) => server.close(resolve));
+	const engine = await startFixtureEngine(token, 1, attempt);
+	const publicUrl = engine.endpoint;
+	const httpPort = engine.httpPort();
 
-	const logDirectory = join(process.cwd(), `engine-log-${attempt}`);
-	const objects = join(process.cwd(), `engine-objects-${attempt}`);
-	await mkdir(logDirectory);
-	await mkdir(objects);
-	const publicUrl = `http://127.0.0.1:${enginePort}`;
-	const config = {
-		auth: { admin_token: token },
-		guard: { host: "127.0.0.1", port: enginePort },
-		api_peer: { host: "127.0.0.1", port: peerPort },
-		metrics: { host: "127.0.0.1", port: metricsPort },
-		topology: {
-			datacenter_label: 1,
-			datacenters: {
-				default: {
-					datacenter_label: 1,
-					is_leader: true,
-					public_url: publicUrl,
-					peer_url: `http://127.0.0.1:${peerPort}`,
-				},
-			},
-		},
-		storage: {
-			log_directory: logDirectory,
-			auto_provision_partitions: 1,
-			balancing: { enabled: false },
-			log_shard: {
-				max_disk_bytes: 268435456,
-				segment_bytes: 16777216,
-				preallocate_segments: 1,
-			},
-			cold_store: { disk_cache_bytes: 0 },
-			write_to_cold_after_ms: 500,
-			stop_timeout_ms: 1500,
-			stop_teardown_ms: 1000,
-		},
-		object_storage: { primary: { file_system: { path: objects } } },
-		telemetry: { enabled: false },
-		runtime: {
-			worker_shutdown_duration: 1,
-			guard_shutdown_duration: 1,
-			force_shutdown_duration: 5,
-		},
-	};
-	const configFile = join(process.cwd(), "engine.json");
-	await writeFile(configFile, JSON.stringify(config));
-	let engineLog = "";
-	const startEngine = () => {
-		const child = spawn(getEnginePath(), ["--config", configFile], {
-			stdio: ["ignore", "pipe", "pipe"],
-		});
-		for (const stream of [child.stdout, child.stderr]) {
-			stream.on("data", (chunk) => {
-				engineLog = (engineLog + chunk).slice(-12000);
-			});
-		}
-		const done = once(child, "exit");
-		return { child, done };
-	};
-	const engine = startEngine();
-	const stopEngine = async () => {
-		if (engine.child.exitCode === null && engine.child.signalCode === null)
-			engine.child.kill("SIGTERM");
-		const timer = setTimeout(() => engine.child.kill("SIGKILL"), 5000);
-		await engine.done;
-		clearTimeout(timer);
-	};
 	const callbacks: Array<Parameters<TestContext["onTestFinished"]>[0]> = [];
 	const context = {
 		onTestFinished(callback: Parameters<TestContext["onTestFinished"]>[0]) {
@@ -293,6 +196,7 @@ for (let attempt = 1; ; attempt++) {
 			isolationDigest: `sha256:${"c".repeat(64)}`,
 			poolHost: {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 			verifyPool: () => true,
@@ -380,9 +284,12 @@ for (let attempt = 1; ; attempt++) {
 	} catch (error) {
 		failure = error;
 	} finally {
-		for (const callback of callbacks) await callback(context);
-		await registry.shutdown();
-		await stopEngine();
+		try {
+			for (const callback of callbacks) await callback(context);
+			await registry.shutdown();
+		} finally {
+			await engine.stop();
+		}
 	}
 	if (failure === undefined) {
 		process.stdout.write("rivet-alchemy-composed-scheduler-live-ok");
@@ -390,7 +297,7 @@ for (let attempt = 1; ; attempt++) {
 	}
 	const retryable = String(failure).includes("EADDRINUSE");
 	if (!retryable || attempt === MAX_ATTEMPTS) {
-		process.stderr.write(`Rivet engine log:\n${engineLog}\n`);
+		process.stderr.write(`Rivet engine log:\n${engine.log}\n`);
 		throw failure;
 	}
 }

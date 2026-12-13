@@ -15,7 +15,7 @@ description: Verify durable workflow identity, sleep deadlines and replay, and t
 
 - `packages/runtime/core/src/workflow.ts` and `packages/runtime/core/src/replay/store.ts` implement the engine and its replay store contract.
 - `packages/runtime/core/src/replay/replayer.ts` and `command-tree.ts` check ordered root commands and parent/child outcomes in versioned journals; legacy journals use the flat replay path.
-- `packages/core/commands/src/codegen/runtime-artifacts.ts` starts a new generated workflow when its journal is empty and resumes an existing one. The generated-runtime integration test exercises a real SQLite journal across reopening.
+- `packages/core/codegen/src/runtime-artifacts.ts` starts a new generated workflow when its journal is empty and resumes an existing one. The generated-runtime integration test exercises a real SQLite journal across reopening.
 - `packages/runtime/core/test/authoring/workflow-replay.property.test.ts` generates terminal outcomes and concurrent fresh-ID claims against the real engine.
 - `packages/runtime/core/src/workflow-value.ts` captures JSON-reproducible workflow inputs and step and workflow results.
 - `packages/runtime/core/test/authoring/workflow-result-snapshot.test.ts` checks generated results, producer edits during storage, invalid values, stable failures and top-level `undefined`.
@@ -51,7 +51,7 @@ pnpm --filter @hobo/runtime-core build
 pnpm --filter @hobo/commands exec vitest run test/generated-runtime-execution.test.ts --maxWorkers=1 --no-file-parallelism
 ```
 
-The first command runs the real-code checks, generated properties, the pinned TLA+ checker, and Z3 4.15.4. The next four commands check six result, five input, six run-ID and one terminal-history variant in isolated copies, then rerun the restored tests. The runner uses `HOBO_Z3` when set and otherwise uses the mise-pinned `z3`. Node with the repo's `tsx`, `curl`, and `sha256sum` are required. Read the TLA+ result with `/statechart` and its view in `models/`.
+The first command runs the real-code checks, generated properties, the pinned TLA+ checker, and Z3 4.15.4. The next four commands check six result, five input, six run-ID and one terminal-history variant in isolated copies, then rerun the restored tests. The runner uses `HOBO_Z3` when set and otherwise uses the mise-pinned `z3`. Node with the repo's TypeScript loader (`scripts/lib/ts-loader.mts`), `curl`, and `sha256sum` are required. Read the TLA+ result with `/statechart` and its view in `models/`.
 
 ## Scope and evidence
 

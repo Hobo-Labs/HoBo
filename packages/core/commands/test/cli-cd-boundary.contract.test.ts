@@ -13,19 +13,19 @@ import {
 } from "@hobo/control-plane";
 import { isJsonObject, type JsonObject, type JsonValue } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import { createYardClient, type YardClient } from "@hobo/deployment-client";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import { createYardClient, type YardClient } from "../src/cloud/yard-client.js";
-import { createFixtureSession } from "../src/index.js";
 import {
 	createFakeDelivery,
 	type FakeDelivery,
 	fakeFreightManifestCodec,
-} from "./cd-delivery-fakes.js";
+} from "../../deployment-client/test/cd-delivery-fakes.js";
+import { createFixtureSession } from "../src/index.js";
 
 const pactPath = join(
 	dirname(fileURLToPath(import.meta.url)),

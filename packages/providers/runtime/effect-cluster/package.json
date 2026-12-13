@@ -15,16 +15,16 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../../../vitest.config.ts"
 	},
 	"dependencies": {
-		"@alchemy.run/effect-cluster": "2.0.0-beta.87",
+		"@alchemy.run/effect-cluster": "2.0.0-beta.88",
 		"@hobo/yards": "workspace:*",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.4"
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

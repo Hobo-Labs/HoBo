@@ -21,10 +21,10 @@ import {
 } from "./aws-emulator-container.mts";
 import { downloadAwsEmulatorPackage } from "./aws-emulator-download.mts";
 
-const version = "1.0.611";
+const version = "1.0.1216";
 const digest =
-	"c64018e81ed049e87ff393f90f8878c64e32d43710968686fce78f77111ea8c0";
-const packageSize = 220_565_636;
+	"93f41e9545e33cf4c71cf6bfbff5f07b2fce0b62a69c01d318859b3fd817090a";
+const packageSize = 292_549_464;
 const image =
 	"debian@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e";
 const motoImage =
@@ -89,10 +89,14 @@ try {
 		const fd = openSync(archive, "r");
 		try {
 			staging = true;
-			execFileSync("docker", stageAwsEmulatorArgs(name, image, digest), {
-				stdio: [fd, "pipe", "inherit"],
-				timeout: 120_000,
-			});
+			execFileSync(
+				"docker",
+				stageAwsEmulatorArgs(name, image, digest, packageSize),
+				{
+					stdio: [fd, "pipe", "inherit"],
+					timeout: 120_000,
+				},
+			);
 			staging = false;
 		} finally {
 			closeSync(fd);

@@ -14,3 +14,11 @@ export {
 
 // public-contract: canonical package name used by swe connector packages to reference the shared base library.
 export const HOBO_SWE_SHARED_PACKAGE = "@hobo/agents-swe-shared";
+
+export {
+	createTranscriptAgent,
+	editAndTestTranscript,
+	type GoldenTranscriptStep,
+	type TranscriptAcpAgent,
+	type TranscriptAgentOptions,
+} from "./transcript-agent.js";

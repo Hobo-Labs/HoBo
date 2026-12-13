@@ -140,8 +140,8 @@ export class BudgetAlertThresholdRecovered extends Domain.Event(
 export class ConfigureBudgetAccount extends Domain.Command(
 	"ConfigureBudgetAccount",
 	{
-		target: BudgetAccountId,
 		input: {
+			aggregateId: BudgetAccountId,
 			ceilingMicros: Schema.Int,
 			alertThresholdMicros: Schema.Int,
 		},
@@ -157,8 +157,8 @@ export class ConfigureBudgetAccount extends Domain.Command(
 export class ReserveBudgetHold extends Domain.Command(
 	"ReserveBudgetHold",
 	{
-		target: BudgetAccountId,
 		input: {
+			aggregateId: BudgetAccountId,
 			holdId: BudgetHoldId,
 			providerId: Schema.String,
 			amountMicros: Schema.Int,
@@ -181,8 +181,8 @@ export class ReserveBudgetHold extends Domain.Command(
 export class SettleBudgetHold extends Domain.Command(
 	"SettleBudgetHold",
 	{
-		target: BudgetAccountId,
 		input: {
+			aggregateId: BudgetAccountId,
 			holdId: BudgetHoldId,
 			settledMicros: Schema.Int,
 		},
@@ -203,8 +203,8 @@ export class SettleBudgetHold extends Domain.Command(
 export class ReleaseBudgetHold extends Domain.Command(
 	"ReleaseBudgetHold",
 	{
-		target: BudgetAccountId,
 		input: {
+			aggregateId: BudgetAccountId,
 			holdId: BudgetHoldId,
 			reason: Schema.String,
 		},
@@ -220,8 +220,8 @@ export class ReleaseBudgetHold extends Domain.Command(
 export class ResolveBudgetHold extends Domain.Command(
 	"ResolveBudgetHold",
 	{
-		target: BudgetAccountId,
 		input: {
+			aggregateId: BudgetAccountId,
 			holdId: BudgetHoldId,
 			evidenceRef: Schema.String,
 		},
@@ -237,10 +237,7 @@ export class ResolveBudgetHold extends Domain.Command(
 export class ExpireBudgetHolds extends Domain.Command(
 	"ExpireBudgetHolds",
 	{
-		target: BudgetAccountId,
-		input: {
-			nowMs: BudgetEpochMs,
-		},
+		input: { aggregateId: BudgetAccountId, nowMs: BudgetEpochMs },
 		events: [BudgetHoldsExpired, BudgetAlertThresholdRecovered],
 		rejects: [BudgetAccountNotConfigured],
 	},
@@ -253,8 +250,8 @@ export class ExpireBudgetHolds extends Domain.Command(
 export class MarkBudgetHoldUncertain extends Domain.Command(
 	"MarkBudgetHoldUncertain",
 	{
-		target: BudgetAccountId,
 		input: {
+			aggregateId: BudgetAccountId,
 			holdId: BudgetHoldId,
 			reason: Schema.String,
 		},
@@ -295,6 +292,7 @@ export class BudgetAccount extends Domain.Aggregate("BudgetAccount", {
 		heldMicros: 0,
 		holds: [],
 	},
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		ConfigureBudgetAccount,
 		ReserveBudgetHold,

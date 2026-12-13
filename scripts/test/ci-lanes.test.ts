@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
 	copyFileSync,
 	mkdtempSync,
@@ -74,6 +74,45 @@ describe("ci-lanes globs", () => {
 });
 
 describe("ci-lanes planning", () => {
+	it("distinguishes CLI consumers from shared pricing and emulator inputs", () => {
+		const ids = [
+			"pricing-gate",
+			"aws-emulator",
+			"cloudflare-container",
+			"cloudflare-workerd",
+		];
+		const lanes = loadLanes().filter(
+			(lane) => ids.includes(lane.id) || lane.id === "workspace-tests",
+		);
+		const cli = "packages/core/commands/src/agent-docs/generate.ts";
+		const chosen = (changed: string[] | null) =>
+			plan({
+				lanes,
+				event: "pull_request",
+				changed,
+				attestedJobs: [],
+				scope: always,
+				targetSeconds: 480,
+				maxBuckets: 16,
+				cpus: 4,
+			}).planned.map((id) => id.split(":")[0]);
+		const docs = chosen([
+			cli,
+			"apps/site/public/llms.txt",
+			"scripts/release/stage-sdk-artifacts.mts",
+		]);
+		assert.ok(docs.includes("workspace-tests"));
+		for (const id of ids) {
+			assert.ok(!docs.includes(id), id);
+			for (const changed of [
+				null,
+				[cli, "packages/core/kernel/src/index.ts"],
+				[cli, "packages/providers/iac/alchemy/src/index.ts"],
+				[cli, "packages/core/commands/package.json"],
+			])
+				assert.ok(chosen(changed).includes(id), id);
+		}
+	});
 	it("forecasts the serialized and batched work on the actual Fabric runner", () => {
 		const specs = [
 			lane("state-machine-verification", { seconds: 23, turbo: true }),
@@ -181,6 +220,54 @@ describe("ci-lanes planning", () => {
 		assert.deepEqual(
 			result.skipped.map((s) => s.id),
 			["c", "d", "e"],
+		);
+	});
+
+	it("leaves private provider tests to the workspace while keeping applicable emulators and falling back on uncertainty", () => {
+		const ids = [
+			"workspace-tests",
+			"pricing-gate",
+			"aws-emulator",
+			"cloudflare-container",
+			"cloudflare-workerd",
+		];
+		const selected = (changed: string[], workspace = true) =>
+			plan({
+				lanes: ids.map((id) => lane(id)),
+				event: "pull_request",
+				changed,
+				attestedJobs: [],
+				scope: (item) =>
+					item.id === "workspace-tests" && !workspace
+						? { needed: false, reason: "empty" }
+						: always(),
+				targetSeconds: 240,
+				maxBuckets: 6,
+				cpus: 4,
+			}).planned;
+		const fixture =
+			"packages/providers/runtime/rivet/test/fixtures/durable-topic-bus-conformance.ts";
+		assert.deepEqual(selected([fixture]), ["workspace-tests"]);
+		assert.deepEqual(selected([fixture], false), ids.slice(1));
+		assert.deepEqual(
+			selected([fixture, "packages/providers/runtime/rivet/src/index.ts"]),
+			ids,
+		);
+		assert.deepEqual(
+			selected(["packages/providers/runtime/rivet/test/deleted.test.ts"]),
+			ids,
+		);
+		assert.deepEqual(
+			selected([
+				"packages/providers/cloud/aws-yard/test/aws-support-exports.test.ts",
+			]),
+			["workspace-tests", "aws-emulator"],
+		);
+		assert.deepEqual(
+			selected([
+				"packages/providers/cloud/cloudflare-yard/test/cloudflare-support-report.test.ts",
+			]),
+			["workspace-tests", "cloudflare-container", "cloudflare-workerd"],
 		);
 	});
 
@@ -429,17 +516,15 @@ describe("ci-lanes environment", () => {
 			});
 		assert.deepEqual(makePlan(base).planned, [
 			"actions-lock",
+			"artifact-trust",
 			"pr-gate-validation",
 			"secret-scan",
 		]);
 		const fallback = new Set(
 			makePlan("f".repeat(40)).planned.map((id) => id.split(":")[0]),
 		);
-		for (const id of [
-			"workspace-tests",
-			"scripts-tests",
-			"release-integration",
-		])
+		assert.equal(fallback.has("scripts-tests"), false);
+		for (const id of ["workspace-tests", "release-integration"])
 			assert.ok(fallback.has(id), id);
 	});
 
@@ -531,6 +616,102 @@ describe("ci-lanes runner", () => {
 		}
 	});
 
+	it("uses only this PR's completed workspace report for the pricing suite", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-suite-"));
+		const event = process.env.EVENT_NAME;
+		const filters = process.env.HOBO_PRICING_EXCLUSIONS;
+		try {
+			process.env.HOBO_PRICING_EXCLUSIONS = "--filter=!*";
+			for (const id of ["pricing-gate", "workspace-tests"])
+				writeFileSync(
+					join(dir, `${id}.json`),
+					JSON.stringify({ id, events: ["pull_request"], turbo: true }),
+				);
+			const valid = "@hobo/core\n*\n@hobo/a --only\n";
+			for (const [name, report, code, expected] of [
+				["pull_request", valid, 0, "--filter=!@hobo/core"],
+				["pull_request", valid, 1, ""],
+				["pull_request", valid, 78, ""],
+				["pull_request", "", 0, ""],
+				["pull_request", "@hobo/core", 0, ""],
+				["merge_group", valid, 0, ""],
+			] as const) {
+				process.env.EVENT_NAME = name;
+				writeFileSync(
+					join(dir, "workspace-tests.sh"),
+					`if [[ "$HOBO_REPORT_WORKSPACE_SUITES" == 1 ]]; then printf '%s' '${report}' >&3; fi\nexit ${code}\n`,
+				);
+				writeFileSync(
+					join(dir, "pricing-gate.sh"),
+					`test "$HOBO_PRICING_EXCLUSIONS" = "${expected}"\n`,
+				);
+				const runs = await runLanes(
+					["workspace-tests:0/1", "pricing-gate:0/2"],
+					dir,
+					dir,
+					1,
+					() => true,
+					true,
+				);
+				assert.equal(runs[1]?.code, 0);
+			}
+		} finally {
+			if (event === undefined) delete process.env.EVENT_NAME;
+			else process.env.EVENT_NAME = event;
+			if (filters === undefined) delete process.env.HOBO_PRICING_EXCLUSIONS;
+			else process.env.HOBO_PRICING_EXCLUSIONS = filters;
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+	it("only reuses a successful Rivet provider shard from this PR", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-rivet-coverage-"));
+		const event = process.env.EVENT_NAME;
+		try {
+			for (const id of ["pricing-gate", "workspace-tests"]) {
+				writeFileSync(
+					join(dir, `${id}.json`),
+					JSON.stringify({ id, events: ["pull_request"], turbo: true }),
+				);
+			}
+			const workspace = "workspace-tests:0/1";
+			const checks = ["pricing-gate:0/2", "pricing-gate:1/2"];
+			for (const [name, count, code, expected] of [
+				["pull_request", 2, 0, "1"],
+				["pull_request", 1, 0, ""],
+				["pull_request", 2, 78, ""],
+				["pull_request", 2, 1, ""],
+				["merge_group", 2, 0, ""],
+			] as const) {
+				process.env.EVENT_NAME = name;
+				writeFileSync(
+					join(dir, "pricing-gate.sh"),
+					`if [ "$LANE_SHARD" = 1 ]; then exit ${code}; fi\n`,
+				);
+				writeFileSync(
+					join(dir, "workspace-tests.sh"),
+					`test "$HOBO_PRICING_RIVET_PASSED" = "${expected}"\n`,
+				);
+				const results = await runLanes(
+					[workspace, ...checks.slice(0, count)],
+					dir,
+					dir,
+					2,
+					() => true,
+					true,
+				);
+				assert.equal(results.find((r) => r.id === workspace)?.code, 0);
+				assert.equal(
+					results.some((r) => r.status === "failed"),
+					code === 1,
+				);
+			}
+		} finally {
+			if (event === undefined) delete process.env.EVENT_NAME;
+			else process.env.EVENT_NAME = event;
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("keeps the gate in the plan and reports a failed workspace batch for every member", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-batched-lanes-"));
 		try {
@@ -564,6 +745,26 @@ describe("ci-lanes runner", () => {
 					["pr-gate-validation", 0],
 				],
 			);
+			writeFileSync(
+				join(dir, "workspace-tests.sh"),
+				'test "$WORKSPACE_SHARD_BATCH" = "0/1" || exit 9\n',
+			);
+			const single = await runLanes(
+				["workspace-tests:0/1"],
+				dir,
+				join(dir, "single"),
+				4,
+				() => true,
+				true,
+			);
+			assert.deepEqual(
+				single.map(({ code }) => code),
+				[0],
+			);
+			writeFileSync(
+				join(dir, "workspace-tests.sh"),
+				'test "$WORKSPACE_SHARD_BATCH" = "0,1/2" || exit 9\nexit 7\n',
+			);
 			const gated = await runLanes(
 				["workspace-tests:0/2", "workspace-tests:1/2", "pr-gate-validation"],
 				dir,
@@ -580,49 +781,6 @@ describe("ci-lanes runner", () => {
 					["workspace-tests:1/2", 7],
 				],
 			);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
-	});
-	it("batches scripts tests only when every shard still needs to run", async () => {
-		const dir = mkdtempSync(join(tmpdir(), "hobo-scripts-batch-"));
-		try {
-			writeFileSync(
-				join(dir, "scripts-tests.json"),
-				JSON.stringify({
-					id: "scripts-tests",
-					events: ["pull_request"],
-					turbo: true,
-				}),
-			);
-			writeFileSync(
-				join(dir, "scripts-tests.sh"),
-				`printf '%s:%s\\n' "$LANE_SHARD" "$SCRIPTS_SHARD_BATCH" >> "${dir}/calls"\n`,
-			);
-			const all = [
-				"scripts-tests:0/3",
-				"scripts-tests:1/3",
-				"scripts-tests:2/3",
-			];
-			for (const [list, calls] of [
-				[all, "0:true\n"],
-				[all.slice(1), "1:\n2:\n"],
-			] as const) {
-				writeFileSync(join(dir, "calls"), "");
-				const results = await runLanes(
-					list,
-					dir,
-					join(dir, "out"),
-					4,
-					() => true,
-					true,
-				);
-				assert.deepEqual(
-					results.map(({ id, status }) => [id, status]),
-					list.map((id) => [id, "passed"]),
-				);
-				assert.equal(readFileSync(join(dir, "calls"), "utf8"), calls);
-			}
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -675,7 +833,8 @@ describe("ci-lanes runner", () => {
 			rmSync(dir, { recursive: true, force: true });
 		}
 	});
-	it("delivers a failing lane's whole log through a pipe before exiting", () => {
+
+	it("writes a failed lane's whole log and its error line before exiting", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-lanes-"));
 		try {
 			writeFileSync(
@@ -684,9 +843,9 @@ describe("ci-lanes runner", () => {
 			);
 			writeFileSync(
 				join(dir, "loud.sh"),
-				'set -euo pipefail\nfor i in $(seq 1 20000); do echo "line $i of a long lane log"; done\necho LAST-LANE-LINE\nexit 1\n',
+				'for i in $(seq 1 4000); do printf "line %05d %0100d\\n" "$i" 0; done\necho last-lane-line\nexit 1\n',
 			);
-			const run = spawnSync(
+			const child = spawn(
 				process.execPath,
 				[
 					"--experimental-strip-types",
@@ -697,11 +856,21 @@ describe("ci-lanes runner", () => {
 					`--dir=${dir}`,
 					`--out=${join(dir, "out")}`,
 				],
-				{ encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+				{
+					stdio: ["ignore", "pipe", "inherit"],
+					env: { ...process.env, GITHUB_STEP_SUMMARY: join(dir, "summary") },
+				},
 			);
-			assert.equal(run.status, 1);
-			assert.match(run.stdout, /LAST-LANE-LINE/u);
-			assert.match(run.stdout, /::error title=lane loud failed::/u);
+			const chunks: Buffer[] = [];
+			for await (const chunk of child.stdout) chunks.push(chunk as Buffer);
+			const code = await new Promise<number | null>((resolve) =>
+				child.once("close", resolve),
+			);
+			const output = Buffer.concat(chunks).toString("utf8");
+			assert.equal(code, 1);
+			assert.match(output, /last-lane-line\n/u);
+			assert.match(output, /::endgroup::\n/u);
+			assert.match(output, /::error title=lane loud failed::/u);
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -721,7 +890,7 @@ describe("lane CLI output", () => {
 				process.execPath,
 				[
 					"--import",
-					"tsx",
+					fileURLToPath(new URL("../lib/ts-loader.mts", import.meta.url)),
 					"scripts/ci/ci-lanes.mts",
 					"run",
 					`--dir=${dir}`,

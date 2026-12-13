@@ -8,6 +8,12 @@ TypeScript lands in each package's checked-in `src/_generated/`, and
 to protobuf codegen; other generators use a suffixed sibling such as
 `src/_generated-assets/` or `src/_generated-art/`. See [Architecture record](https://linear.app/quickdeploy-ai/document/schema-tools-architecture-record-archived-e4f32f59466a).
 
+Keep `@bufbuild/protobuf` and `@bufbuild/protoc-gen-es` at the same exact
+version across the workspace. A second runtime version can make generated
+messages incompatible at package boundaries. When upgrading, update the SDK
+bundle dependency contract, regenerate with `pnpm run codegen`, and run
+`pnpm run codegen:check` to check the generated bindings and CUE fixtures.
+
 A package may declare `data-models/buf.gen.yaml` when its generated module format
 requires package-specific options, such as `import_extension=js` for cross-file
 Node ESM records. Generation and drift checking select the same local template;
@@ -15,13 +21,12 @@ packages without one continue using the root template.
 
 ## Honest scope
 
-Implemented: workspace discovery (`packages/*/data-models` plus nested category
-packages under `adapters/`, `providers/`, `runtimes/`, `iac/`, `build/`), buf-based
+The generator discovers schema modules in `packages/`, `apps/`, `examples/`
+and `tools/` using the workspace layout. It provides buf-based
 generation, fixture vetting against `data-models/fixtures/{valid,invalid}/`,
 drift detection, and the JSON `CodegenReport` envelope with its exit-code
-mapping. Deliberately not here: no schema registry, no runtime validation
-service — this is a deterministic build-time tool; the drift gate only compares
-regenerated output against the checked-in tree.
+mapping. The drift gate compares regenerated output with the checked-in tree.
+Schema registries and runtime validation are outside its scope.
 
 Packages with multiple independent CUE schemas can place a schema's corpus under
 `data-models/fixtures/<schema-basename>/{valid,invalid}/`. For example,

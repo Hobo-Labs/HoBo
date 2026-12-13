@@ -469,23 +469,23 @@ describe("the local station helper", () => {
 		).toBe("secrets:override");
 	});
 
-	it.each([
-		["1"],
-		["true"],
-	])("goes live on HOBO_OPENBAO_LIVE=%s with a fetch", async (flag) => {
-		const { impl, calls } = loggedIn(() => ({
-			ok: true,
-			status: 200,
-			body: { data: { data: { value: "v" } } },
-		}));
-		const port = createLocalStationOpenBaoSecretsPort({
-			env: { HOBO_OPENBAO_LIVE: flag },
-			// SAFETY: the scripted fetch implements the shape the port calls.
-			fetch: impl as never,
-		});
-		await port.access("db/password");
-		expect(calls.length).toBeGreaterThan(0);
-	});
+	it.each([["1"], ["true"]])(
+		"goes live on HOBO_OPENBAO_LIVE=%s with a fetch",
+		async (flag) => {
+			const { impl, calls } = loggedIn(() => ({
+				ok: true,
+				status: 200,
+				body: { data: { data: { value: "v" } } },
+			}));
+			const port = createLocalStationOpenBaoSecretsPort({
+				env: { HOBO_OPENBAO_LIVE: flag },
+				// SAFETY: the scripted fetch implements the shape the port calls.
+				fetch: impl as never,
+			});
+			await port.access("db/password");
+			expect(calls.length).toBeGreaterThan(0);
+		},
+	);
 
 	it("stays offline for any other flag value", async () => {
 		// Only "1" and "true" opt in. "yes", "on" and a stray "0 " are not an

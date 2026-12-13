@@ -76,22 +76,21 @@ describe("parsing a published manifest", () => {
 		);
 	});
 
-	it.each([
-		["staticKey"],
-		["clientSecret"],
-		["pat"],
-	])("refuses an auth document carrying a %s", (field) => {
-		// A published manifest lives at a well-known path. A static credential
-		// in one has already leaked to everyone who can fetch it, so this is a
-		// refusal rather than a warning.
-		const documents = withDocument(
-			"/.well-known/capability-manifest/auth.json",
-			(doc) => ({ ...doc, [field]: "secret-material" }),
-		);
-		expect(parsePublishedManifest(documents).errors.join(" ")).toMatch(
-			/static secrets/u,
-		);
-	});
+	it.each([["staticKey"], ["clientSecret"], ["pat"]])(
+		"refuses an auth document carrying a %s",
+		(field) => {
+			// A published manifest lives at a well-known path. A static credential
+			// in one has already leaked to everyone who can fetch it, so this is a
+			// refusal rather than a warning.
+			const documents = withDocument(
+				"/.well-known/capability-manifest/auth.json",
+				(doc) => ({ ...doc, [field]: "secret-material" }),
+			);
+			expect(parsePublishedManifest(documents).errors.join(" ")).toMatch(
+				/static secrets/u,
+			);
+		},
+	);
 
 	it("refuses auth that does not declare itself secretless", () => {
 		// Absent is not the same as false: the posture has to be *stated*, so a

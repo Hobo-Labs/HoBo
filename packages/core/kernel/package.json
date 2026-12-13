@@ -59,6 +59,18 @@
 		"./total-access": {
 			"types": "./dist/total-access.d.ts",
 			"default": "./dist/total-access.js"
+		},
+		"./delivery-coverage": {
+			"types": "./dist/ports/delivery-coverage.d.ts",
+			"default": "./dist/ports/delivery-coverage.js"
+		},
+		"./iac-program": {
+			"types": "./dist/ports/iac-program.d.ts",
+			"default": "./dist/ports/iac-program.js"
+		},
+		"./provider-mapping": {
+			"types": "./dist/ports/provider-mapping.d.ts",
+			"default": "./dist/ports/provider-mapping.js"
 		}
 	},
 	"publishConfig": {
@@ -66,8 +78,8 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "pnpm run build && vitest run --config ../../../vitest.config.ts test/",
 		"test:contract:consumer": "vitest run --config ../../../vitest.config.ts contracts/consumer",
 		"test:contract:provider": "vitest run --config ../../../vitest.config.ts contracts/provider"
@@ -81,6 +93,6 @@
 		"vitest": "^5.1.2"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1"
+		"@bufbuild/protobuf": "2.17.0"
 	}
 }

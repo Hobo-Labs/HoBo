@@ -49,7 +49,7 @@ function job(name: string, text = workflow): string {
 	const start = lines.indexOf(`  ${name}:`);
 	assert.ok(start >= 0, `missing job ${name}`);
 	const rest = lines.slice(start + 1);
-	const end = rest.findIndex((line) => /^  [A-Za-z0-9_-]+:$/u.test(line));
+	const end = rest.findIndex((line) => /^ {2}[A-Za-z0-9_-]+:$/u.test(line));
 	return rest.slice(0, end < 0 ? rest.length : end).join("\n");
 }
 
@@ -76,7 +76,7 @@ function shellForStep(block: string, name: string): string {
 	const start = block.indexOf(`      - name: ${name}\n`);
 	assert.ok(start >= 0, `missing step ${name}`);
 	const step = block.slice(start);
-	const match = step.match(/\n        run: \|\n((?: {10}[^\n]*\n?)+)/u);
+	const match = step.match(/\n {8}run: \|\n((?: {10}[^\n]*\n?)+)/u);
 	const body = match?.[1];
 	assert.ok(body !== undefined, `missing shell for ${name}`);
 	return body.replace(/^ {10}/gmu, "");
@@ -176,7 +176,6 @@ const gateLanes = [
 	"pr-gate-validation",
 	"workspace-tests",
 	"pr-affected",
-	"scripts-tests",
 ] as const;
 const gate = job("pr-gate");
 const gateScript = shellForStep(
@@ -260,7 +259,8 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 						.split("\n");
 					assert.match(build ?? "", /^exec turbo run build /u);
 					if (status === 0) {
-						assert.ok(ready && ready.startsWith("ready "));
+						assert.ok(ready);
+						assert.ok(ready.startsWith("ready "));
 						const built = (build ?? "")
 							.split(" ")
 							.filter((arg) => arg.startsWith("--filter="))
@@ -702,7 +702,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		);
 	});
 
-	it("requires validation, every workspace shard, the scripts lane and the PR package lanes through the lane buckets", () => {
+	it("requires validation, every workspace shard and the PR package lanes", () => {
 		const validation = laneSpec("pr-gate-validation");
 		const validationShell = laneShell("pr-gate-validation");
 		assert.deepEqual([...validation.events].sort(), [
@@ -716,7 +716,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		assert.match(validationShell, /^\tBASE="\$\(lane_pr_base\)"$/mu);
 		assert.match(
 			validationShell,
-			/pnpm agent:check -- --base="\$BASE" --external-workspace-tests/u,
+			/pnpm agent:check -- --promotion --base="\$BASE" --external-workspace-tests/u,
 		);
 		assert.match(validationShell, /^\tlane_merge_group_plan$/mu);
 		assert.match(validationShell, /^\tSCOPE="\$MERGE_SCOPE"$/mu);
@@ -733,9 +733,15 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		);
 		const affected = laneSpec("pr-affected");
 		assert.deepEqual(affected.events, ["pull_request"]);
-		assert.match(
-			laneShell("pr-affected"),
-			/turbo run build typecheck lint test:unit test:schema test:contract:consumer/u,
+		const impact = laneShell("pr-affected");
+		assert.ok(impact.includes("units=(test:unit)"));
+		assert.ok(
+			impact.includes('turbo run test:unit "${FILTERS[@]}" --dry=json'),
+		);
+		assert.ok(
+			impact.includes(
+				'turbo run build typecheck lint "${units[@]}" test:schema test:contract:consumer',
+			),
 		);
 		const pullRequest = plannedLanes("pull_request");
 		for (const id of gateLanes) assert.ok(pullRequest.has(id), id);
@@ -1035,11 +1041,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			);
 		const reused = plannedLanes("merge_group_reused");
 		const full = plannedLanes("merge_group");
-		for (const id of [
-			"pr-gate-validation",
-			"workspace-tests",
-			"scripts-tests",
-		]) {
+		for (const id of ["pr-gate-validation", "workspace-tests"]) {
 			assert.equal(reused.has(id), false, id);
 			assert.ok(full.has(id), id);
 		}
@@ -1289,8 +1291,6 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			["--external-workspace-tests", "--staged", "--base=HEAD"],
 		]) {
 			const run = spawnSync(process.execPath, [
-				"--import",
-				"tsx",
 				"scripts/dev/run-relevant-checks.ts",
 				...args,
 			]);
@@ -1353,12 +1353,12 @@ describe("main S0 gate set", () => {
 		);
 		const windows = [
 			...mergeGroup.matchAll(
-				/^\s+timeout (\d+)m (pnpm (?:agent:check|run check:all)\b.*)$/gmu,
+				/^\s+timeout (\d+)m ((?:pnpm agent:check|mise run --skip-tools ci:check-wide)\b.*)$/gmu,
 			),
 		];
 		assert.deepEqual(
 			windows.map((match) => match[2]?.split(" -- ")[0]),
-			["pnpm agent:check", "pnpm run check:all"],
+			["pnpm agent:check", "mise run --skip-tools ci:check-wide"],
 		);
 		for (const match of windows) {
 			assert.equal(
@@ -1398,8 +1398,6 @@ describe("merge-group S0 gate set scope", () => {
 					`printf 'node %s\\n' "$*" >> ${JSON.stringify(log)}`,
 					'case "$*" in',
 					"  *ensure-nbgv-toolchain.mts*) exit ${TOOLCHAIN_EXIT:-0} ;;",
-					"  *ci-runner-image-contract.test.ts*) exit ${RUNNER_EXIT:-0} ;;",
-					"  *assert-ci-contract.ts*) exit ${CONTRACT_EXIT:-0} ;;",
 					"  *build-workspace.mts*) exit ${GENERATED_EXIT:-0} ;;",
 					"  *build-plugin.mts*) exit ${BUNDLE_EXIT:-0} ;;",
 					"  *check-plugin.ts*) exit ${PLUGIN_EXIT:-0} ;;",
@@ -1410,6 +1408,7 @@ describe("merge-group S0 gate set scope", () => {
 				].join("\n"),
 			);
 			stub(bin, "pnpm", `printf 'pnpm %s\\n' "$*" >> ${JSON.stringify(log)}`);
+			stub(bin, "mise", `printf 'mise %s\\n' "$*" >> ${JSON.stringify(log)}`);
 			stub(
 				bin,
 				"git",
@@ -1453,36 +1452,28 @@ describe("merge-group S0 gate set scope", () => {
 	}
 
 	it("detects mutations that detach the cold validation barriers", () => {
-		for (const [stage, command] of [
-			["CONTRACT_EXIT", 'wait "$contracts"'],
-			["TOOLCHAIN_EXIT", 'wait "$toolchain"'],
-		] as const) {
-			const failure = { EQUAL_TREES: "true", [stage]: "1", EXPECTED_EXIT: "1" };
-			runGate(failure);
-			assert.throws(
-				() => runGate(failure, (source) => source.replace(command, ":")),
-				assert.AssertionError,
-			);
-		}
+		const failure = {
+			EQUAL_TREES: "true",
+			TOOLCHAIN_EXIT: "1",
+			EXPECTED_EXIT: "1",
+		};
+		runGate(failure);
+		assert.throws(
+			() =>
+				runGate(failure, (source) => source.replace('wait "$toolchain"', ":")),
+			assert.AssertionError,
+		);
 	});
 
 	it("fails closed for any failed cold validation step and honors either cache tier", () => {
 		fc.assert(
 			fc.property(
-				fc.constantFrom(
-					"RUNNER",
-					"CONTRACT",
-					"GENERATED",
-					"BUNDLE",
-					"TOOLCHAIN",
-					"PLUGIN",
-				),
+				fc.constantFrom("GENERATED", "BUNDLE", "TOOLCHAIN", "PLUGIN"),
 				fc.boolean(),
 				fc.boolean(),
 				(step, local, remote) => {
 					const cached = local || remote;
-					const expectedExit =
-						cached && step !== "RUNNER" && step !== "CONTRACT" ? "0" : "1";
+					const expectedExit = cached ? "0" : "1";
 					const calls = runGate({
 						EQUAL_TREES: "true",
 						LOCAL_TURBO_ARCHIVE: String(local),
@@ -1509,9 +1500,10 @@ describe("merge-group S0 gate set scope", () => {
 	it("keeps unconditional merge checks but avoids the repository sweep for the same base tree", () => {
 		const calls = runGate({ SCOPE_OUT: "repo-wide", EQUAL_TREES: "true" });
 		assert.ok(
-			calls.some((call) => call.includes("ci-runner-image-contract.test.ts")),
+			calls.every(
+				(call) => !/assert-ci-contract|ci-runner-image-contract/.test(call),
+			),
 		);
-		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
 		assert.ok(
 			calls.some((call) =>
 				call.includes(
@@ -1525,7 +1517,7 @@ describe("merge-group S0 gate set scope", () => {
 		assert.ok(
 			calls.some((call) => call.includes("scripts/agent/check-plugin.ts")),
 		);
-		assert.ok(!calls.includes("pnpm run check:all"));
+		assert.ok(!calls.includes("mise run --skip-tools ci:check-wide"));
 		assert.ok(!calls.some((call) => call.startsWith("pnpm agent:check")));
 	});
 
@@ -1551,31 +1543,17 @@ describe("merge-group S0 gate set scope", () => {
 		assert.ok(!calls.some((call) => call.includes("check-plugin.ts")));
 	});
 
-	it("fails the cold gate when the parallel Fabric contract fails", () => {
-		const calls = runGate({
-			EQUAL_TREES: "true",
-			CONTRACT_EXIT: "1",
-			EXPECTED_EXIT: "1",
-		});
-		assert.ok(calls.some((call) => call.includes("assert-ci-contract.ts")));
-	});
-
 	function assertPluginBuildFirst(calls: readonly string[]): void {
 		const build = calls.indexOf("pnpm run agent-plugin:build");
 		const check = calls.findIndex(
 			(call) =>
-				call === "pnpm run check:all" || call.startsWith("pnpm agent:check "),
+				call === "mise run --skip-tools ci:check-wide" ||
+				call.startsWith("pnpm agent:check "),
 		);
 		assert.ok(build >= 0, calls.join("\n"));
 		assert.ok(check > build, calls.join("\n"));
 		assert.ok(calls.includes("pnpm run agent-plugin:check"), calls.join("\n"));
-		assert.equal(calls.includes("pnpm run lint:code"), false, calls.join("\n"));
-		assert.ok(
-			calls.some((call) =>
-				call.includes("tools/ci-guard/bin/assert-ci-contract.ts"),
-			),
-			calls.join("\n"),
-		);
+		assert.equal(calls.includes("pnpm run lint:all"), false, calls.join("\n"));
 	}
 
 	it("keeps the checked-out group head for a repo-wide check", () => {
@@ -1586,7 +1564,10 @@ describe("merge-group S0 gate set scope", () => {
 			calls.join("\n"),
 		);
 		assertPluginBuildFirst(calls);
-		assert.ok(calls.includes("pnpm run check:all"), calls.join("\n"));
+		assert.ok(
+			calls.includes("mise run --skip-tools ci:check-wide"),
+			calls.join("\n"),
+		);
 		assert.equal(
 			calls.some((call) => call.startsWith("pnpm agent:check")),
 			false,
@@ -1610,11 +1591,15 @@ describe("merge-group S0 gate set scope", () => {
 		assertPluginBuildFirst(calls);
 		assert.ok(
 			calls.includes(
-				`pnpm agent:check -- --base=${proven} --external-workspace-tests --external-plugin-check`,
+				`pnpm agent:check -- --promotion --base=${proven} --external-workspace-tests --external-plugin-check`,
 			),
 			calls.join("\n"),
 		);
-		assert.equal(calls.includes("pnpm run check:all"), false, calls.join("\n"));
+		assert.equal(
+			calls.includes("mise run --skip-tools ci:check-wide"),
+			false,
+			calls.join("\n"),
+		);
 	});
 
 	it("diffs an affected check from the group base when the proven tree does not hold", () => {
@@ -1626,7 +1611,7 @@ describe("merge-group S0 gate set scope", () => {
 		});
 		assert.ok(
 			calls.includes(
-				`pnpm agent:check -- --base=${groupBase} --external-workspace-tests --external-plugin-check`,
+				`pnpm agent:check -- --promotion --base=${groupBase} --external-workspace-tests --external-plugin-check`,
 			),
 			calls.join("\n"),
 		);
@@ -1641,7 +1626,10 @@ describe("merge-group S0 gate set scope", () => {
 			PROVEN_RECHECK: "",
 		});
 		assertPluginBuildFirst(calls);
-		assert.ok(calls.includes("pnpm run check:all"), calls.join("\n"));
+		assert.ok(
+			calls.includes("mise run --skip-tools ci:check-wide"),
+			calls.join("\n"),
+		);
 		assert.equal(
 			calls.some((call) => call.startsWith("pnpm agent:check")),
 			false,
@@ -1656,7 +1644,7 @@ describe("DCO sign-off check", () => {
 		lane.indexOf('if [ "$EVENT_NAME" = "pull_request" ]; then'),
 	);
 	const blockStart = pullRequest.indexOf("\tDCO_BASE=");
-	const blockEnd = pullRequest.indexOf("\tpnpm run lint:code");
+	const blockEnd = pullRequest.indexOf("\tpnpm run lint:all");
 	assert.ok(blockStart >= 0 && blockEnd > blockStart, "missing DCO block");
 	assert.ok(
 		blockEnd < pullRequest.indexOf("\nfi\n"),

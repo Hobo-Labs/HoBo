@@ -394,7 +394,7 @@ The final image mirrors repo-relative `node_modules` trees under
 `/opt/hobo-deps`, not the mounted work directory. After checkout,
 `scripts/ci/deps-layer.mts link` links them into the checkout. The matching check
 validates the checkout and payload keys, `.modules.yaml`, virtual store, root and
-workspace `tsx` resolution, and `pnpm exec`; any miss runs the normal install.
+workspace `oxc-transform` resolution, and `pnpm exec`; any miss runs the normal install.
 Workflow jobs run that sequence through the `.github/actions/deps-layer`
 composite: `mode: lane` links, checks, verifies the ts-autocode sibling links on
 a match and installs through `scripts/ci/pnpm-install.mts` on a miss, and

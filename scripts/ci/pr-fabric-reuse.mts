@@ -154,13 +154,17 @@ const TESTED_ARTIFACT_NAME = new RegExp(
 	"u",
 );
 const LANE_CHECKPOINT_NAME =
-	/^pr-fabric-lanes-v([12])-([0-9a-f]{40})-([0-9a-f]{64})-([0-9]{3,4})$/u;
+	/^pr-fabric-lanes-v([123])-([0-9a-f]{40})-([0-9a-f]{64})-([0-9]{3,5})$/u;
 
 export function parseLaneCheckpointName(name: string) {
 	const match = LANE_CHECKPOINT_NAME.exec(name);
 	if (!match?.[2] || !match[3] || !match[4]) return undefined;
 	const [, version, commit, binding, counts] = match;
-	if (counts.length !== (version === "1" ? 3 : 4)) return undefined;
+	if (
+		counts.length !== Number(version) + 2 ||
+		(version === "3" && !counts.endsWith("1"))
+	)
+		return undefined;
 	return { commit, binding, counts };
 }
 
@@ -384,6 +388,7 @@ export async function decideProvenTreeDelta(
 		const tested = parents[0] ?? "";
 		if (!SHA.test(tested))
 			return verifiedTree ?? refuse("the tested commit's base is not known");
+		if (input.checkedOutTree !== undefined && tested !== entry.base) continue;
 		const contained =
 			tested === entry.base || (await input.reads.contains(tested, entry.base));
 		if (contained === undefined)

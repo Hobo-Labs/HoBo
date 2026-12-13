@@ -20,20 +20,23 @@ const execFileAsync = promisify(execFile);
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 export const WIT_ROOT = join(PACKAGE_ROOT, "wit");
 export const GENERATED_ROOT = join(PACKAGE_ROOT, "src", "generated");
-const JCO_PACKAGE = join(
-	PACKAGE_ROOT,
-	"node_modules",
-	"@bytecodealliance",
-	"jco",
-);
-export const JCO_PATH = join(
-	JCO_PACKAGE,
-	(
-		JSON.parse(readFileSync(join(JCO_PACKAGE, "package.json"), "utf8")) as {
-			bin: { jco: string };
-		}
-	).bin.jco,
-);
+
+let cachedJcoPath: string | undefined;
+
+export function jcoExecutable(): string {
+	if (cachedJcoPath !== undefined) return cachedJcoPath;
+	const jcoPackage = join(
+		PACKAGE_ROOT,
+		"node_modules",
+		"@bytecodealliance",
+		"jco",
+	);
+	const manifest = JSON.parse(
+		readFileSync(join(jcoPackage, "package.json"), "utf8"),
+	) as { bin: { jco: string } };
+	cachedJcoPath = join(jcoPackage, manifest.bin.jco);
+	return cachedJcoPath;
+}
 
 const HOBO_DEP_DIRS = [
 	"hobo-runtime",
@@ -258,7 +261,7 @@ export async function writeGeneratedBindings(
 			await execFileAsync(
 				process.execPath,
 				[
-					JCO_PATH,
+					jcoExecutable(),
 					"types",
 					witInput,
 					"--world-name",

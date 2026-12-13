@@ -20,7 +20,7 @@
 		"webUi": true
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/commands": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/identity-core": "workspace:*"
@@ -34,8 +34,8 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../../vitest.config.ts",
 		"test:contract:consumer": "vitest run --config ../../../vitest.config.ts contracts/consumer"

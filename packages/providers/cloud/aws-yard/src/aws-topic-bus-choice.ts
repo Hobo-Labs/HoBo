@@ -1,9 +1,9 @@
-import type { BindleForAlchemy } from "@hobo/iac-alchemy";
 import {
 	captureTopicBusGroups,
 	captureTopicBusNames,
-	withAlchemyTargetSelection,
-} from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy/mapper-support";
+import type { BindleForAlchemy } from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { withAlchemyTargetSelection } from "@hobo/iac-alchemy-contracts/target-selection";
 import { awsDynamoDurableTopic } from "./aws-topic-mapper.js";
 
 export function awsDynamoDurableTopicBus(resourceNames: readonly string[]) {

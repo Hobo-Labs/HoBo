@@ -1,4 +1,78 @@
 export {
+	buildContainerImage,
+	type ContainerBuildFn,
+	validateContainerArchive,
+} from "@hobo/app-build";
+export {
+	BINDLE_SOURCE_CANDIDATES,
+	type BindleLoaderOptions,
+	compileProjectManifest,
+	DEFAULT_COMPONENT_HOST,
+	loadBindleDefinition,
+	loadProjectCollectionTarget,
+	targetFromBindleDefinition,
+} from "@hobo/app-loader";
+export {
+	scaffoldHoboProject,
+	VALID_TEMPLATES,
+	validateScaffoldProject,
+} from "@hobo/app-scaffold";
+export type {
+	CliContext,
+	CliEnvelope,
+	CommandResult,
+} from "@hobo/cli-shell";
+export {
+	BindleImportError,
+	CANONICAL_VERBS,
+	CliError,
+	DEPLOY_SUBCOMMANDS,
+	GLOBAL_FLAGS,
+	helpText,
+	INCIDENT_SUBCOMMANDS,
+	NoBindleError,
+	parseArgv,
+	resolveSubcommand,
+	SERVE_SUBCOMMANDS,
+	type SubcommandOptionKind,
+	type SubcommandOptions,
+	type SubcommandOptionValue,
+	UsageError,
+	VERB_SUBCOMMANDS,
+	type VerbSubcommandTable,
+	verbHelpText,
+} from "@hobo/cli-shell";
+export {
+	type CodegenEngine,
+	createProjectCodegenEngine,
+	createTypeScriptProjectCodegenEngine,
+	packageTypeScriptAppArtifacts,
+	runCodegen,
+	selectProjectCodegenEngine,
+	selectTypeScriptProjectCodegenEngine,
+	type TypeScriptProjectCodegenOptions,
+} from "@hobo/codegen";
+export {
+	ANONYMOUS_SUBJECT,
+	createFixtureSession,
+	createYardClient,
+	DEFAULT_TENANT,
+	type DownResult,
+	hasHostingCustody,
+	loadSession,
+	type PlanRendered,
+	persistSession,
+	planHostingAuthoritatively,
+	SESSION_FILE,
+	type UpResult,
+	type YardClient,
+	type YardDelivery,
+	type YardDeployment,
+	type YardPreflightRuntime,
+	type YardRuntime,
+	type YardSession,
+} from "@hobo/deployment-client";
+export {
 	type AgentDocsDriftEntry,
 	type AgentDocsDriftStatus,
 	AgentDocsError,
@@ -22,58 +96,12 @@ export {
 	type GenerateAgentDocsInput,
 	generateAgentDocs,
 } from "./agent-docs/generate.js";
-export {
-	buildContainerImage,
-	type ContainerBuildFn,
-	validateContainerArchive,
-} from "./build/container-build.js";
 export { externalBoundaryRefusal } from "./cloud/boundaries.js";
-export { hasHostingCustody } from "./cloud/hosting-custody.js";
-export {
-	BINDLE_SOURCE_CANDIDATES,
-	type BindleLoaderOptions,
-	compileProjectManifest,
-	DEFAULT_COMPONENT_HOST,
-	loadBindleDefinition,
-	loadProjectCollectionTarget,
-	targetFromBindleDefinition,
-} from "./cloud/loader.js";
 export {
 	BINDLE_MANIFEST_FILE,
 	deploymentIdFor,
 	loadProjectManifest,
 } from "./cloud/manifest.js";
-export {
-	ANONYMOUS_SUBJECT,
-	createFixtureSession,
-	DEFAULT_TENANT,
-	loadSession,
-	persistSession,
-	SESSION_FILE,
-} from "./cloud/session.js";
-export {
-	createYardClient,
-	type DownResult,
-	type PlanRendered,
-	planHostingAuthoritatively,
-	type UpResult,
-	type YardClient,
-	type YardDelivery,
-	type YardDeployment,
-	type YardPreflightRuntime,
-	type YardRuntime,
-	type YardSession,
-} from "./cloud/yard-client.js";
-export { createProjectCodegenEngine } from "./codegen/engine.js";
-export { selectProjectCodegenEngine } from "./codegen/project-engine.js";
-export { runCodegen } from "./codegen/run-codegen.js";
-export type { CodegenEngine } from "./codegen/types.js";
-export {
-	createTypeScriptProjectCodegenEngine,
-	packageTypeScriptAppArtifacts,
-	selectTypeScriptProjectCodegenEngine,
-	type TypeScriptProjectCodegenOptions,
-} from "./codegen/typescript-project-engine.js";
 export {
 	BUILD_MANIFEST_PATH,
 	BuildError,
@@ -111,10 +139,6 @@ export {
 	resolveFamilyProject,
 } from "./commands/lifecycle-family.js";
 export { createLoginCommand, type LoginCommandDeps } from "./commands/login.js";
-export {
-	scaffoldHoboProject,
-	validateScaffoldProject,
-} from "./commands/new.js";
 export { createPlanCommand, type PlanCommandDeps } from "./commands/plan.js";
 export { createStubCommand } from "./commands/stub.js";
 export { createUpCommand, type UpCommandDeps } from "./commands/up.js";
@@ -132,39 +156,9 @@ export type {
 	HoboCli,
 } from "./shell/dispatch.js";
 export { createHoboCli, dispatchCommand, runHobo } from "./shell/dispatch.js";
-export {
-	BindleImportError,
-	CliError,
-	NoBindleError,
-	UsageError,
-} from "./shell/errors.js";
-export { parseArgv } from "./shell/parse.js";
 export type {
 	CommandModule,
 	CommandRegistry,
 	CommandRunInput,
 } from "./shell/registry.js";
 export { createCommandRegistry } from "./shell/registry.js";
-export {
-	DEPLOY_SUBCOMMANDS,
-	INCIDENT_SUBCOMMANDS,
-	resolveSubcommand,
-	SERVE_SUBCOMMANDS,
-	type SubcommandOptionKind,
-	type SubcommandOptions,
-	type SubcommandOptionValue,
-	VERB_SUBCOMMANDS,
-	type VerbSubcommandTable,
-} from "./shell/subcommands.js";
-export {
-	CANONICAL_VERBS,
-	GLOBAL_FLAGS,
-	helpText,
-	verbHelpText,
-} from "./shell/verbs.js";
-export type {
-	CliContext,
-	CliEnvelope,
-	CommandResult,
-} from "./types/envelope.js";
-export { VALID_TEMPLATES } from "./types/scaffold.js";

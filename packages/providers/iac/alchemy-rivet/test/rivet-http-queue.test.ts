@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import { alchemyTarget, createAlchemyIacProvider } from "@hobo/iac-alchemy";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -187,32 +190,32 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 		expect(f.fetch).not.toHaveBeenCalled();
 	});
 
-	it.each([
-		"decorated key",
-		"extra scope field",
-	] as const)("refuses a %s before verifying the queue scope", (kind) => {
-		const f = fixture();
-		const actorKey = [...f.transport.scope.actorKey];
-		const scope = { ...f.transport.scope, actorKey };
-		if (kind === "decorated key")
-			Object.defineProperty(actorKey, "extra", { value: "hidden" });
-		else Object.defineProperty(scope, "extra", { value: "hidden" });
-		let verified = 0;
-		expect(() =>
-			createRivetHttpQueueApplication({
-				actorName: "web",
-				queue: f.queue,
-				transport: { ...f.transport, scope },
-				verifyScope: () => {
-					verified++;
-					return true;
-				},
-				authorize: () => true,
-				application: () => () => new Response(),
-			}),
-		).toThrow();
-		expect(verified).toBe(0);
-	});
+	it.each(["decorated key", "extra scope field"] as const)(
+		"refuses a %s before verifying the queue scope",
+		(kind) => {
+			const f = fixture();
+			const actorKey = [...f.transport.scope.actorKey];
+			const scope = { ...f.transport.scope, actorKey };
+			if (kind === "decorated key")
+				Object.defineProperty(actorKey, "extra", { value: "hidden" });
+			else Object.defineProperty(scope, "extra", { value: "hidden" });
+			let verified = 0;
+			expect(() =>
+				createRivetHttpQueueApplication({
+					actorName: "web",
+					queue: f.queue,
+					transport: { ...f.transport, scope },
+					verifyScope: () => {
+						verified++;
+						return true;
+					},
+					authorize: () => true,
+					application: () => () => new Response(),
+				}),
+			).toThrow();
+			expect(verified).toBe(0);
+		},
+	);
 
 	it("refuses an unobservable authorizer without reading its thenable properties", async () => {
 		const f = fixture();
@@ -376,6 +379,7 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 				deployExternal: () => {
 					throw new Error("not executing");
 				},
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => {
 					throw new Error("not executing");
 				},
@@ -597,6 +601,7 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 					Effect.sync(() => {
 						calls.push(path);
 					}),
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 			verifyPool: () => true,
@@ -690,7 +695,7 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 						{
 							resourceId: "web",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -709,7 +714,7 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 				programId: "app",
 				deploymentId: "d",
 				resourceId: "app",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "App",

@@ -492,22 +492,23 @@ describe("the percentage ramp", () => {
 		expect(s.evaluate("c", CTX).variant).toBe("alpha");
 	});
 
-	test.each([
-		0, 100,
-	])("a %i percent ramp with an unresolvable default returns the caller's fallback", (percentage) => {
-		const s = store();
-		s.define({
-			key: "f",
-			percentage,
-			variants: { only: "O" },
-			defaultVariant: "absent",
-		});
-		expect(s.evaluate("f", CTX, "fallback")).toMatchObject({
-			value: "fallback",
-			variant: "default",
-			reason: "fail-safe-default",
-		});
-	});
+	test.each([0, 100])(
+		"a %i percent ramp with an unresolvable default returns the caller's fallback",
+		(percentage) => {
+			const s = store();
+			s.define({
+				key: "f",
+				percentage,
+				variants: { only: "O" },
+				defaultVariant: "absent",
+			});
+			expect(s.evaluate("f", CTX, "fallback")).toMatchObject({
+				value: "fallback",
+				variant: "default",
+				reason: "fail-safe-default",
+			});
+		},
+	);
 
 	test("a configured stickyKey attribute drives the ramp instead of targetingKey", () => {
 		// Two requests from the same account but different sessions must share an

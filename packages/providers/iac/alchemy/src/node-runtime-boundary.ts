@@ -1,6 +1,6 @@
-export { observeOrdinaryPromise } from "./node-promise-boundary.js";
 export {
 	acceptSynchronousTrue,
 	observeUnexpectedSynchronousResult,
-} from "./synchronous-result.js";
+} from "@hobo/iac-alchemy-contracts/synchronous-result";
+export { observeOrdinaryPromise } from "./node-promise-boundary.js";
 export * from "./worker-boundary.js";

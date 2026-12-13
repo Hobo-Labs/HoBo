@@ -32,6 +32,12 @@ function platformTriple(): string {
 	return `${os}/${arch}`;
 }
 
+export function parseKubectlVersion(text: string): string | undefined {
+	const document: { clientVersion?: { gitVersion?: string } } =
+		JSON.parse(text);
+	return document.clientVersion?.gitVersion;
+}
+
 function tryKubectl(bin: string): { version: string } | null {
 	const r = spawnSync(bin, ["version", "--client", "--output=json"], {
 		encoding: "utf8",
@@ -49,11 +55,9 @@ function tryKubectl(bin: string): { version: string } | null {
 		return m?.[1] ? { version: m[1] } : { version: "0.0.0" };
 	}
 	try {
-		const j = JSON.parse(r.stdout) as {
-			clientVersion?: { gitVersion?: string };
+		return {
+			version: parseKubectlVersion(r.stdout)?.replace(/^v/, "") ?? "0.0.0",
 		};
-		const gv = j.clientVersion?.gitVersion?.replace(/^v/, "") ?? "0.0.0";
-		return { version: gv };
 	} catch {
 		return { version: "0.0.0" };
 	}

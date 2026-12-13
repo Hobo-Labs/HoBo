@@ -1,3 +1,4 @@
+import type { Term as SmtTerm, Value as SmtValue } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -25,10 +26,10 @@ export default async function proof(): Promise<void> {
 	const stages = ["returned", "stored", "boundary"];
 	const expected = Object.fromEntries(fields.map((field) => [field, eq(field, "amount") ? Int("expected_amount") : String("expected_" + field)]));
 	const observed = Object.fromEntries(stages.map((stage) => [stage, Object.fromEntries(fields.map((field) => [field, eq(field, "amount") ? Int(stage + "_amount") : String(add(stage + "_", field))]))]));
-	const [called, unknown, rejected, reported] = ["called", "unknown", "rejected", "reported"].map((name) => Bool(name));
+	const [called, unknown, rejected, reported] = ["called", "unknown", "rejected", "reported"].map((name) => Bool(name)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const guards = stages.flatMap((stage) => fields.filter((field) => (mutation !== stage) && (mutation !== field)).map((field) => eq(at(at(observed, stage), field), at(expected, field))));
 	const premise = And(ge(at(expected, "amount"), 0), Implies(called, And(...guards)), (mutation !== "unknown_stop") ? Implies(unknown, Not(called)) : true, (mutation !== "unknown_report") ? Implies(unknown, And(rejected, reported)) : true);
-	const obligations = add(stages.flatMap((stage) => fields.map((field) => [add(stage + " ", field), Implies(called, eq(at(at(observed, stage), field), at(expected, field)))])), [["unknown claim does not call the provider", Implies(unknown, Not(called))], ["unknown claim is rejected and reported", Implies(unknown, And(rejected, reported))]]);
+	const obligations = add(stages.flatMap((stage) => fields.map((field): [string, SmtValue] => [add(stage + " ", field), Implies(called, eq(at(at(observed, stage), field), at(expected, field)))])), [["unknown claim does not call the provider", Implies(unknown, Not(called))], ["unknown claim is rejected and reported", Implies(unknown, And(rejected, reported))]]);
 	witness = new Solver();
 	witness.add(premise, called, Not(unknown));
 	if (!((await witness.check()) === sat)) throw new Error("assertion failed");

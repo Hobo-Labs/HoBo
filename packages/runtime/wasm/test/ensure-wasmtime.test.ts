@@ -1,5 +1,7 @@
+import { spawnSync } from "node:child_process";
 import {
 	chmodSync,
+	copyFileSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -18,11 +20,13 @@ import {
 	HOBO_ENV_HEADER_PREFIX,
 	PINNED_WASMTIME_VERSION,
 } from "../src/sandbox.js";
+import setup from "./wasmtime-global-setup.js";
 
 const dirs: string[] = [];
 
 afterEach(() => {
 	vi.unstubAllGlobals();
+	vi.unstubAllEnvs();
 	for (const dir of dirs.splice(0))
 		rmSync(dir, { recursive: true, force: true });
 });
@@ -49,6 +53,54 @@ function fakeWasmtime(
 }
 
 const toolsPath = (home: string) => join(home, "tools", "wasmtime");
+
+describe("shared Wasmtime setup", () => {
+	function startWithoutSandbox(binary?: string) {
+		const cwd = join(scratch(), "test");
+		mkdirSync(cwd);
+		copyFileSync(
+			new URL("./wasmtime-global-setup.ts", import.meta.url),
+			join(cwd, "setup.ts"),
+		);
+		const result = spawnSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"--eval",
+				'import setup from "./setup.ts"; await setup(); process.stdout.write(process.env.HOBO_WASMTIME_BIN ?? "");',
+			],
+			{
+				cwd,
+				encoding: "utf8",
+				env: { ...process.env, HOBO_WASMTIME_BIN: binary },
+				timeout: 10_000,
+			},
+		);
+		expect(result.status, result.stderr).toBe(0);
+		return result;
+	}
+
+	it("lets unrelated suites start before the sandbox dependencies are built", () => {
+		const result = startWithoutSandbox();
+		expect(result.stderr).toContain("warm cache unavailable");
+		expect(result.stdout).toBe("");
+	});
+
+	it("uses the configured binary without loading the sandbox", () => {
+		const result = startWithoutSandbox("/configured/wasmtime");
+		expect(result.stderr).not.toContain("warm cache unavailable");
+		expect(result.stdout).toBe("/configured/wasmtime");
+	});
+
+	it("shares the resolved binary when the sandbox is available", async () => {
+		const home = scratch();
+		const binary = fakeWasmtime(toolsPath(home));
+		vi.stubEnv("HOBO_HOME", home);
+		vi.stubEnv("HOBO_WASMTIME_BIN", undefined);
+		await setup();
+		expect(process.env.HOBO_WASMTIME_BIN).toBe(binary);
+	});
+});
 
 async function withEmptyPath<T>(run: () => Promise<T> | T): Promise<T> {
 	const saved = process.env.PATH;
@@ -91,13 +143,13 @@ describe("download staging", () => {
 				"tar",
 				failure === "extract"
 					? "exit 1"
-					: `archive=\${2##*/}; name=\${archive%.tar.xz}; /bin/mkdir -p "$4/$name"; printf '#!/bin/sh\\necho wasmtime ${PINNED_WASMTIME_VERSION}\\n' > "$4/$name/wasmtime"`,
+					: `archive=\${2##*/}; name=\${archive%.tar.xz}; mkdir -p "$4/$name"; printf '#!/bin/sh\\necho wasmtime ${PINNED_WASMTIME_VERSION}\\n' > "$4/$name/wasmtime"`,
 			);
 			const home = join(root, "home");
 			if (failure === "install") writeFileSync(home, "file");
 			const oldPath = process.env.PATH;
 			const oldTmp = process.env.TMPDIR;
-			process.env.PATH = commands;
+			process.env.PATH = `${commands}:${oldPath ?? ""}`;
 			process.env.TMPDIR = staging;
 			try {
 				const result = ensureWasmtimeBinary({

@@ -54,7 +54,11 @@ describe("job memory environment", () => {
 		});
 		const pinned: string[] = [];
 		const capped =
-			/capVitestWorkers\((?:1|process\.env\.CI \? 1 : undefined)\)/u;
+			/(?:capVitestWorkers|vitestWorkerLimit)\((?:1|process\.env\.CI \? 1 : undefined)\)/u;
+		const sharedCore = readFileSync(
+			join(root, "scripts/ci/vitest-core.ts"),
+			"utf8",
+		);
 		const previous = {
 			CI: process.env.CI,
 			HOBO_TEST_MAX_WORKERS: process.env.HOBO_TEST_MAX_WORKERS,
@@ -66,14 +70,18 @@ describe("job memory environment", () => {
 		try {
 			for (const config of configs) {
 				const source = readFileSync(join(root, config), "utf8");
+				const policy =
+					/from ["'][^"']*\/scripts\/ci\/vitest-core\.js["']/u.test(source)
+						? sharedCore
+						: source;
 				if (
 					!/maxWorkers:\s*1\b/u.test(source) &&
-					!capped.test(source) &&
+					!capped.test(policy) &&
 					!/fileParallelism:\s*false/u.test(source)
 				)
 					continue;
 				pinned.push(config);
-				expect(source, config).toMatch(capped);
+				expect(policy, config).toMatch(capped);
 				const loaded: { default: { test?: { maxWorkers?: number } } } =
 					await import(pathToFileURL(join(root, config)).href);
 				expect(loaded.default.test?.maxWorkers, config).toBe(1);

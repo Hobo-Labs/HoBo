@@ -66,9 +66,9 @@ function pinnedDigests(source: string): ReadonlyMap<string, string> {
 }
 
 const PINNING_FILES = [
-	"apps/cli/test/cloud/planner.test.ts",
-	"apps/cli/test/cloud/gateway.test.ts",
-	"apps/cli/test/cloud/placement.test.ts",
+	"tools/control-plane-integration/test/planner.test.ts",
+	"tools/control-plane-integration/test/gateway.test.ts",
+	"tools/control-plane-integration/test/placement.test.ts",
 	"packages/manifest/plan/test/round-trip.test.ts",
 ] as const;
 
@@ -351,14 +351,15 @@ describe("the candidate codec is decision-preserving", () => {
 		expect(candidates.length).toBeGreaterThan(30);
 	});
 
-	it.each(
-		candidates.map((c, i) => [i, c] as const),
-	)("candidate %i reaches the same verdict after record -> JSON -> record", (_index, candidate) => {
-		const decoded = fromSelectionCandidateRecord(
-			JSON.parse(JSON.stringify(toSelectionCandidateRecord(candidate))),
-		);
-		expect(verdict([decoded])).toEqual(verdict([candidate]));
-	});
+	it.each(candidates.map((c, i) => [i, c] as const))(
+		"candidate %i reaches the same verdict after record -> JSON -> record",
+		(_index, candidate) => {
+			const decoded = fromSelectionCandidateRecord(
+				JSON.parse(JSON.stringify(toSelectionCandidateRecord(candidate))),
+			);
+			expect(verdict([decoded])).toEqual(verdict([candidate]));
+		},
+	);
 
 	it("and the whole corpus at once reaches the same verdict", () => {
 		// One at a time cannot catch a codec that perturbs *ranking*: the tiebreak

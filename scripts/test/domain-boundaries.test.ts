@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import {
 	checkDomainBoundaries,
 	isDomainPureImport,
-} from "../checks/domain-boundaries.mts";
+} from "../lib/domain-boundaries-scan.mts";
 
 const repoRoot = join(import.meta.dirname, "../..");
 
@@ -67,7 +67,20 @@ describe("checkDomainBoundaries", () => {
 		});
 	});
 
-	it("fails closed when Domain.Model lacks Domain.verify or Story.make BDD tests", () => {
+	it("reports an unassigned model without assuming a class declaration", () => {
+		withTempWorkspace((root) => {
+			const domainDir = join(root, "packages", "sample", "src", "domain");
+			mkdirSync(domainDir, { recursive: true });
+			writeFileSync(join(domainDir, "model.ts"), 'Domain.Model("Other", {});');
+			const report = checkDomainBoundaries(root);
+			assert.deepEqual(
+				report.violations.map((violation) => violation.rule),
+				["domain-verify-required", "domain-story-required"],
+			);
+		});
+	});
+
+	it("requires a layer build and behavioral stories for each declared model", () => {
 		withTempWorkspace((root) => {
 			const domainDir = join(root, "packages", "sample", "src", "domain");
 			const testDir = join(root, "packages", "sample", "test");
@@ -75,11 +88,16 @@ describe("checkDomainBoundaries", () => {
 			mkdirSync(testDir, { recursive: true });
 			writeFileSync(
 				join(domainDir, "model.ts"),
-				'import * as Domain from "@alchemy.run/domain";\nexport const SampleModel = Domain.Model("Sample", {});\n',
+				'import * as Domain from "@alchemy.run/domain";\nexport const SampleModel = Domain.Model("Sample", {});\nexport class Other extends Domain.Model("Other", {}) {}\n',
 			);
 			writeFileSync(
 				join(testDir, "sample.test.ts"),
-				"export const ok = true;\n",
+				`const story = Story.make(SampleModel);
+await Effect.runPromise(story());
+await Effect.runPromise(story(Story.when(command)));
+const other = Story.make(Other);
+const text = "await Effect.runPromise(other())";
+other(Story.when(command));`,
 			);
 
 			const report = checkDomainBoundaries(root);

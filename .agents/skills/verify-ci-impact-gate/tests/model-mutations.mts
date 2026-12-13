@@ -9,6 +9,17 @@ import { runModelCheck } from "../../../../scripts/lib/model-check.mts";
 const scratch = mkdtempSync(join(tmpdir(), "hobo-impact-gate-model-"));
 try {
 	const models = {
+		RunnerParity: {
+			BindTree: "SameTree",
+			BindBase: "SameBase",
+			RequireFrozen: "FrozenInstall",
+			RequireBuild: "CleanOutputs",
+			RequireOwners: "OwnerCoverage",
+			RequirePromotion: "FullDiff",
+			RequireWide: "WideCoverage",
+			ManualOnly: "ManualProof",
+			RejectFailure: "NoKnownFailure",
+		},
 		ImpactGate: {
 			CheckSubset: "WorkCannotGrow",
 			KeepGate: "Sound",
@@ -29,6 +40,12 @@ try {
 			VerifyIdentity: "NoUnsafeReuse",
 			RequireSuccess: "NoUnsafeReuse",
 			UseEligible: "MaximalReuse",
+		},
+		SuiteReuse: {
+			RequirePR: "CurrentPullRequest",
+			RequireBatch: "SuccessfulBatch",
+			RequireWhole: "CompleteSuite",
+			RequireEquivalent: "PreserveOtherChecks",
 		},
 		WorkspaceCheckpoints: {
 			BuildBarrier: "NoTestBeforeBuild",

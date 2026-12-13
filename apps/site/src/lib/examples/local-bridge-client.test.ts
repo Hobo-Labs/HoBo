@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
 	applyLocalBridgeUrlOverride,
-	createBridgeStationHost,
 	LOCAL_BRIDGE_DEFAULT_URL,
 	probeLocalBridge,
 	resolveLocalBridgeBase,
@@ -32,14 +31,10 @@ describe("local bridge client", () => {
 		vi.stubGlobal("fetch", fetchMock);
 		const health = await probeLocalBridge("http://127.0.0.1:9");
 		expect(health.ok).toBe(false);
-		expect(health.remediation).toMatch(/static site alone|Stations do not need/i);
+		expect(health.remediation).toMatch(
+			/static site alone|Stations do not need/i,
+		);
 		expect(health.remediation).not.toMatch(/Docker required/i);
 		vi.unstubAllGlobals();
-	});
-
-	it("creates a host runtime that points at the Wasp client URL", () => {
-		const host = createBridgeStationHost("http://127.0.0.1:3000");
-		expect(host.url).toBe("http://127.0.0.1:3000");
-		expect(() => host.revoke()).not.toThrow();
 	});
 });

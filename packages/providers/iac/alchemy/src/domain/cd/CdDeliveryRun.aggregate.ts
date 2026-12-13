@@ -144,8 +144,8 @@ export class DeliveryRunFailed extends Domain.Event("DeliveryRunFailed", {
 export class StartDeliveryRun extends Domain.Command(
 	"StartDeliveryRun",
 	{
-		target: DeliveryRunId,
 		input: {
+			aggregateId: DeliveryRunId,
 			stageId: StageId,
 			campId: CampTargetId,
 			freightDigest: FreightDigest,
@@ -169,10 +169,7 @@ export class StartDeliveryRun extends Domain.Command(
 export class ApproveDeliveryRun extends Domain.Command(
 	"ApproveDeliveryRun",
 	{
-		target: DeliveryRunId,
-		input: {
-			approver: ApproverId,
-		},
+		input: { aggregateId: DeliveryRunId, approver: ApproverId },
 		events: [DeliveryRunApproved],
 		rejects: [DeliveryRunNotPendingApproval, DeliveryRunAlreadyFinal],
 	},
@@ -185,8 +182,8 @@ export class ApproveDeliveryRun extends Domain.Command(
 export class RecordDeliveryRevisionCommitted extends Domain.Command(
 	"RecordDeliveryRevisionCommitted",
 	{
-		target: DeliveryRunId,
 		input: {
+			aggregateId: DeliveryRunId,
 			revision: RevisionRef,
 			targetRef: NonEmptyReason,
 		},
@@ -202,8 +199,8 @@ export class RecordDeliveryRevisionCommitted extends Domain.Command(
 export class RecordDeliveryPullRequestOpened extends Domain.Command(
 	"RecordDeliveryPullRequestOpened",
 	{
-		target: DeliveryRunId,
 		input: {
+			aggregateId: DeliveryRunId,
 			revision: RevisionRef,
 			prId: PullRequestId,
 			prUrl: PullRequestUrl,
@@ -222,8 +219,8 @@ export class RecordDeliveryPullRequestOpened extends Domain.Command(
 export class RecordDeliveryPullRequestMerged extends Domain.Command(
 	"RecordDeliveryPullRequestMerged",
 	{
-		target: DeliveryRunId,
 		input: {
+			aggregateId: DeliveryRunId,
 			prId: PullRequestId,
 			mergeRevision: RevisionRef,
 			summary: NonEmptyReason,
@@ -240,8 +237,8 @@ export class RecordDeliveryPullRequestMerged extends Domain.Command(
 export class RecordDeliveryConvergence extends Domain.Command(
 	"RecordDeliveryConvergence",
 	{
-		target: DeliveryRunId,
 		input: {
+			aggregateId: DeliveryRunId,
 			appliedRevision: RevisionRef,
 			outOfSyncCount: NonNegativeCount,
 			summary: NonEmptyReason,
@@ -257,8 +254,8 @@ export class RecordDeliveryConvergence extends Domain.Command(
 export class RecordDeliveryVerification extends Domain.Command(
 	"RecordDeliveryVerification",
 	{
-		target: DeliveryRunId,
 		input: {
+			aggregateId: DeliveryRunId,
 			passed: Schema.Boolean,
 			implicit: Schema.Boolean,
 			summary: NonEmptyReason,
@@ -276,10 +273,7 @@ export class RecordDeliveryVerification extends Domain.Command(
 export class CompleteDeliveryRun extends Domain.Command(
 	"CompleteDeliveryRun",
 	{
-		target: DeliveryRunId,
-		input: {
-			qualifiedAtMs: EpochMs,
-		},
+		input: { aggregateId: DeliveryRunId, qualifiedAtMs: EpochMs },
 		events: [DeliveryRunCompleted],
 		rejects: [DeliveryRunInvalidTransition, DeliveryRunAlreadyFinal],
 	},
@@ -292,8 +286,8 @@ export class CompleteDeliveryRun extends Domain.Command(
 export class RollbackDeliveryRun extends Domain.Command(
 	"RollbackDeliveryRun",
 	{
-		target: DeliveryRunId,
 		input: {
+			aggregateId: DeliveryRunId,
 			rollbackRevision: Schema.NullOr(RevisionRef),
 			reason: NonEmptyReason,
 		},
@@ -309,10 +303,7 @@ export class RollbackDeliveryRun extends Domain.Command(
 export class FailDeliveryRun extends Domain.Command(
 	"FailDeliveryRun",
 	{
-		target: DeliveryRunId,
-		input: {
-			reason: NonEmptyReason,
-		},
+		input: { aggregateId: DeliveryRunId, reason: NonEmptyReason },
 		events: [DeliveryRunFailed],
 		rejects: [],
 	},
@@ -421,6 +412,7 @@ export class CdDeliveryRun extends Domain.Aggregate("CdDeliveryRun", {
 	id: DeliveryRunId,
 	state: CdDeliveryRunState,
 	initial: { _tag: "Idle" },
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		StartDeliveryRun,
 		ApproveDeliveryRun,

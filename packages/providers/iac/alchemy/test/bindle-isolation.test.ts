@@ -4,10 +4,8 @@ import * as Namespace from "alchemy/Namespace";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
-import {
-	type AlchemyPrimitiveInput,
-	mapBindleToAlchemy,
-} from "../src/bindle.js";
+import { mapBindleToAlchemy } from "../src/bindle.js";
+import type { AlchemyPrimitiveInput } from "../src/bindle-contract.js";
 
 type Spec = Resource<"Spec.Resource", { tag: string }, { id: string }>;
 const Spec = Resource<Spec>("Spec.Resource");
@@ -64,29 +62,31 @@ function execute<A, E, R>(effect: Effect.Effect<A, E, R>, target = stack()) {
 }
 
 describe("Alchemy Bindle identity ownership", () => {
-	it.each([
-		"sequential",
-		"concurrent",
-	] as const)("rejects %s mappings that would alias an existing resource", async (mode) => {
-		const first = mapBindleToAlchemy(
-			definition("first", "cache"),
-			mapper("first"),
-			supportedRequirements,
-		);
-		const second = mapBindleToAlchemy(
-			definition("second", "cache"),
-			mapper("second"),
-			supportedRequirements,
-		);
-		const program =
-			mode === "sequential"
-				? Effect.gen(function* () {
-						yield* first;
-						yield* second;
-					})
-				: Effect.all([first, second], { concurrency: "unbounded" });
-		await expect(execute(program)).rejects.toThrow("BINDLE_IDENTITY_COLLISION");
-	});
+	it.each(["sequential", "concurrent"] as const)(
+		"rejects %s mappings that would alias an existing resource",
+		async (mode) => {
+			const first = mapBindleToAlchemy(
+				definition("first", "cache"),
+				mapper("first"),
+				supportedRequirements,
+			);
+			const second = mapBindleToAlchemy(
+				definition("second", "cache"),
+				mapper("second"),
+				supportedRequirements,
+			);
+			const program =
+				mode === "sequential"
+					? Effect.gen(function* () {
+							yield* first;
+							yield* second;
+						})
+					: Effect.all([first, second], { concurrency: "unbounded" });
+			await expect(execute(program)).rejects.toThrow(
+				"BINDLE_IDENTITY_COLLISION",
+			);
+		},
+	);
 
 	it("rejects a raw resource registered before the Bindle", async () => {
 		const program = Effect.gen(function* () {
@@ -163,6 +163,60 @@ describe("Alchemy Bindle identity ownership", () => {
 					configurable: true,
 					writable: true,
 				});
+				return yield* build(input);
+			});
+		await expect(
+			execute(
+				mapBindleToAlchemy(
+					definition("app", "cache"),
+					mapping,
+					supportedRequirements,
+				),
+				target,
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
+
+	it("rejects bindings attached to a resource outside the mapped inventory", async () => {
+		const target = stack();
+		const mapping = mapper("mapped");
+		const build = mapping.spec.build;
+		mapping.spec.build = (input) =>
+			Effect.gen(function* () {
+				Object.defineProperty(target.bindings, "foreign", {
+					value: [{ sid: "unexpected", data: {} }],
+					enumerable: true,
+					configurable: true,
+					writable: true,
+				});
+				return yield* build(input);
+			});
+		await expect(
+			execute(
+				mapBindleToAlchemy(
+					definition("app", "cache"),
+					mapping,
+					supportedRequirements,
+				),
+				target,
+			),
+		).rejects.toThrow("MAPPING_INCOMPLETE");
+	});
+
+	it("rejects replacement of an existing binding", async () => {
+		const target = stack();
+		const existing = [{ sid: "existing", data: {} }];
+		Object.defineProperty(target.bindings, "foreign", {
+			value: existing,
+			enumerable: true,
+			configurable: true,
+			writable: true,
+		});
+		const mapping = mapper("mapped");
+		const build = mapping.spec.build;
+		mapping.spec.build = (input) =>
+			Effect.gen(function* () {
+				existing[0] = { sid: "replaced", data: {} };
 				return yield* build(input);
 			});
 		await expect(

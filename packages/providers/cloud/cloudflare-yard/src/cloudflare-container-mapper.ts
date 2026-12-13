@@ -2,11 +2,11 @@ import { Buffer } from "node:buffer";
 import type { Providers } from "@alchemy.run/cloudflare";
 import { Container } from "@alchemy.run/cloudflare/Containers";
 import {
-	AlchemyIacError,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
-import { snapshotData } from "@hobo/iac-alchemy/adapter-support";
+	snapshotData,
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 import * as Effect from "effect/Effect";
 
 function invalid(message: string): never {

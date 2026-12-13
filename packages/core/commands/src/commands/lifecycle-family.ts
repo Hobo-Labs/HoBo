@@ -1,10 +1,21 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-
+import type {
+	CommandData,
+	CommandResult,
+	CommandRunInput,
+	PreparedStep,
+	PrepareInput,
+	PrepareOutcome,
+} from "@hobo/cli-shell";
 import type { TrustedVault } from "@hobo/core";
+import type { CommandModule } from "../shell/registry.js";
 
-import type { CommandModule, CommandRunInput } from "../shell/registry.js";
-import type { CommandData, CommandResult } from "../types/envelope.js";
+export type {
+	PreparedStep,
+	PrepareInput,
+	PrepareOutcome,
+} from "@hobo/cli-shell";
 
 export const LIFECYCLE_ACTIONS = Object.freeze([
 	"up",
@@ -36,30 +47,6 @@ export type ProjectResolution =
 			readonly message: string;
 			readonly remediation: readonly string[];
 	  };
-
-export interface PrepareInput {
-	readonly action: "up";
-	readonly projectDir: string;
-	readonly cwd: string;
-	readonly whatIf: boolean;
-	readonly yes: boolean;
-	readonly handOff?: boolean;
-	readonly run: CommandRunInput;
-}
-
-export type PrepareOutcome =
-	| {
-			readonly kind: "ready";
-			readonly steps: readonly PreparedStep[];
-			readonly credentials?: TrustedVault;
-	  }
-	| { readonly kind: "refused"; readonly result: CommandResult };
-
-export interface PreparedStep {
-	readonly id: string;
-	readonly outcome: "created" | "unchanged" | "would-create";
-	readonly detail: string;
-}
 
 export interface LifecycleFamilySpec {
 	readonly family: string;

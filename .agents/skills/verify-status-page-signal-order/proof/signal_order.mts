@@ -1,3 +1,4 @@
+import type { Value as SmtValue, CheckResult as SmtCheckResult, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	eq,
 	ge,
@@ -12,7 +13,7 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	async function check(name, assumptions, expected) {
+	async function check(name: string, assumptions: SmtValue[], expected: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions);
 		const actual = await solver.check();
@@ -21,7 +22,7 @@ export default async function proof(): Promise<void> {
 		}
 		print(`${(expected === unsat) ? "Proved" : "Expected counterexample"}: ${name}`);
 	}
-	const [current, incoming, current_label, incoming_label] = Ints("current incoming current_label incoming_label");
+	const [current, incoming, current_label, incoming_label] = Ints("current incoming current_label incoming_label") as [SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const newest = ge(incoming, current);
 	const next_time = If(newest, incoming, current);
 	const next_label = If(newest, incoming_label, current_label);

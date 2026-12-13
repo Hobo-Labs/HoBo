@@ -645,41 +645,41 @@ describe("Rivet durable topic HTTP client", () => {
 		}
 	});
 
-	it.each([
-		"transport",
-		"authorization",
-	] as const)("prevents dispatch when synchronous %s verification exceeds the monotonic deadline", async (phase) => {
-		let entered = false;
-		const block = () => {
-			entered = true;
-			const until = performance.now() + 600;
-			while (performance.now() < until) {}
-		};
-		const fetch = vi.fn(async () => {
-			throw new Error("must not dispatch");
-		});
-		const client = createRivetDurableTopicClient({
-			binding,
-			metadataGrant: createRivetDurableTopicMetadataGrant(),
-			verifyTransport: () => {
-				if (phase === "transport") block();
-				return true;
-			},
-			authorize: () => {
-				if (phase === "authorization") block();
-				return { "x-hobo-proof": "signed" };
-			},
-			revalidate: () => true,
-			fetch,
-			timeoutMs: 500,
-		});
-		expect(await client.ensureTopic({ operation, topic: "orders" })).toEqual({
-			status: "unknown",
-			operation,
-		});
-		expect(entered).toBe(true);
-		expect(fetch).not.toHaveBeenCalled();
-	});
+	it.each(["transport", "authorization"] as const)(
+		"prevents dispatch when synchronous %s verification exceeds the monotonic deadline",
+		async (phase) => {
+			let entered = false;
+			const block = () => {
+				entered = true;
+				const until = performance.now() + 600;
+				while (performance.now() < until) {}
+			};
+			const fetch = vi.fn(async () => {
+				throw new Error("must not dispatch");
+			});
+			const client = createRivetDurableTopicClient({
+				binding,
+				metadataGrant: createRivetDurableTopicMetadataGrant(),
+				verifyTransport: () => {
+					if (phase === "transport") block();
+					return true;
+				},
+				authorize: () => {
+					if (phase === "authorization") block();
+					return { "x-hobo-proof": "signed" };
+				},
+				revalidate: () => true,
+				fetch,
+				timeoutMs: 500,
+			});
+			expect(await client.ensureTopic({ operation, topic: "orders" })).toEqual({
+				status: "unknown",
+				operation,
+			});
+			expect(entered).toBe(true);
+			expect(fetch).not.toHaveBeenCalled();
+		},
+	);
 
 	it("rejects noncanonical payloads, duplicate leases and contradictory event pages", async () => {
 		let value: object = {

@@ -5,179 +5,53 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { create, equals } from "@bufbuild/protobuf";
 import {
-	AccountSchema,
-	type CiEventPage,
 	type Configuration,
-	ConfigurationSchema,
-	ConnectionSchema,
-	type EventCursor,
 	eventJob,
-	type Job,
-	JobSchema,
-	type LeaseEventsQuery,
 	LeaseSchema,
-	OfferSchema,
 	SandboxAllowanceSchema,
 	SandboxPricingSchema,
-	type SequencedCiEvent,
 } from "@hobo/ci-core";
 import { SqliteCiStore } from "@hobo/ci-core/sqlite";
-import {
-	afterAll,
-	beforeAll,
-	beforeEach,
-	describe,
-	expect,
-	it,
-	vi,
-} from "vitest";
-import type { HostedInboxStore } from "../src/hosted-runtime.js";
-import {
-	createIsolatedContainerController,
-	type IsolatedWorkerStore,
-} from "../src/isolated-worker/container-controller.js";
-import type { DockerDriver } from "../src/isolated-worker/docker-driver.js";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { githubCiProviders } from "../src/provider-contracts.js";
-import { openRelayCache } from "./relay-cache-fixtures.js";
+import {
+	configuration,
+	delivery,
+	foreignJob,
+	job,
+	LATER,
+	NOW,
+	openRelayCache,
+	twoAccounts,
+} from "./relay-cache-fixtures.js";
+import {
+	type WorkerContractStore,
+	workerStoreContract,
+} from "./worker-store-contract.js";
 
-/** One behavioural contract for every engine behind the box worker and hosted runtime. */
-type ContractStore = HostedInboxStore &
-	IsolatedWorkerStore &
-	Pick<SqliteCiStore, "assignedJob" | "withdrawQueuedJob"> & {
-		configure(
-			config: Configuration,
-			revision: number,
-			at: string,
-		): Promise<{ revision: number }>;
-		putControlRecord(
-			key: string,
-			accountId: string,
-			bodyJson: string,
-			at: string,
-		): Promise<void>;
-		putControlRecordMonotonic(
-			key: string,
-			accountId: string,
-			bodyJson: string,
-			at: string,
-			terminalStatus: string,
-		): Promise<{ bodyJson: string } | undefined>;
-		controlRecord(key: string): Promise<{ bodyJson: string } | undefined>;
-		hasWebhook(deliveryId: string): Promise<boolean>;
-		eventsSince(cursor: EventCursor): Promise<CiEventPage>;
-		leaseEvents(query: LeaseEventsQuery): Promise<SequencedCiEvent[]>;
-		journalHead(): Promise<number>;
-	};
-
-const NOW = "2026-11-02T12:00:00.000Z";
-const LATER = "2026-11-02T12:05:00.000Z";
-
-function configuration(): Configuration {
-	return create(ConfigurationSchema, {
-		accounts: [
-			create(AccountSchema, {
-				id: "hobo-labs",
-				budgetMicros: 0,
-				maxRuntimeMinutes: 30,
-				startupMinutes: 5,
-				offers: [
-					create(OfferSchema, {
-						id: "box-isolated",
-						provider: "hobo-box-worker",
-						providerAccountId: "box",
-						enabled: true,
-						runsOn: "hobo-isolated-worker",
-						backend: "isolated-container",
-						freeMinutes: 0,
-						priceMicrosPerMinute: 0,
-						budgetMicros: 0,
-						concurrency: 2,
-						observedAt: "2026-11-02T00:00:00Z",
-						validUntil: "2026-12-31T23:59:59Z",
-						sourceUrl: "https://example.test/box-evidence",
-						bridgeAcknowledged: true,
-					}),
-				],
-			}),
-		],
-		connections: [
-			create(ConnectionSchema, {
-				accountId: "hobo-labs",
-				repository: "Org/Repo",
-				repositoryId: 101,
-				installationId: 10,
-				runnerGroupId: 1,
-				isolatedOnly: true,
-				acceptAllMatchingRepositoryJobs: true,
-				trustedRepositoryAcknowledged: true,
-				publicRepositoryAcknowledged: true,
-			}),
-		],
-	});
-}
-
-function job(id: number, action = "queued"): Job {
-	return create(JobSchema, {
-		id,
-		runId: 900,
-		runAttempt: 1,
-		repositoryId: 101,
-		installationId: 10,
-		repository: "Org/Repo",
-		labels: ["hobo"],
-		action,
-		isolatedRequired: true,
-	});
-}
-
-/** The fixture account plus a second one with its own repository and box. */
-function twoAccounts(): Configuration {
-	const config = configuration();
-	const [account] = config.accounts;
-	const [connection] = config.connections;
-	if (!account || !connection) throw new Error("fixture account");
-	return create(ConfigurationSchema, {
-		accounts: [
-			account,
-			create(AccountSchema, {
-				...account,
-				id: "other-co",
-				offers: account.offers.map((offer) =>
-					create(OfferSchema, { ...offer, providerAccountId: "other-box" }),
-				),
-			}),
-		],
-		connections: [
-			connection,
-			create(ConnectionSchema, {
-				...connection,
-				accountId: "other-co",
-				repository: "Other/Repo",
-				repositoryId: 202,
-				installationId: 20,
-			}),
-		],
-	});
-}
-
-function foreignJob(id: number): Job {
-	const other = job(id);
-	other.repositoryId = 202;
-	other.installationId = 20;
-	other.repository = "Other/Repo";
-	return other;
-}
-
-function delivery(deliveryId: string, body: string, receivedAt = NOW) {
-	return {
-		deliveryId,
-		event: "workflow_job",
-		installationId: 10,
-		repositoryId: 101,
-		rawBody: Buffer.from(body),
-		receivedAt,
-	};
-}
+type ContractStore = WorkerContractStore & {
+	configure(
+		config: Configuration,
+		revision: number,
+		at: string,
+	): Promise<{ revision: number }>;
+	putControlRecord(
+		key: string,
+		accountId: string,
+		bodyJson: string,
+		at: string,
+	): Promise<void>;
+	putControlRecordMonotonic(
+		key: string,
+		accountId: string,
+		bodyJson: string,
+		at: string,
+		terminalStatus: string,
+	): Promise<{ bodyJson: string } | undefined>;
+	controlRecord(key: string): Promise<{ bodyJson: string } | undefined>;
+	hasWebhook(deliveryId: string): Promise<boolean>;
+	journalHead(): Promise<number>;
+};
 
 function storeContract(
 	name: string,
@@ -208,77 +82,11 @@ function storeContract(
 			expect(snapshot.policies).toEqual([]);
 		});
 
-		it("fences and retires an interrupted isolated create", async () => {
-			const account = configuration().accounts[0];
-			if (!account) throw new Error("missing account");
-			const demand = job(1);
-			await store.queue(demand, NOW, revision);
-			const lease = await store.reserve(account, demand, NOW, revision);
-			if (!lease) throw new Error("missing isolated lease");
-			await store.transition(
-				lease.id,
-				["reserved"],
-				(entry) => {
-					entry.state = "dispatching";
-					entry.sandboxName = `hobo-${entry.id}`;
-					entry.sandboxStage = "creating";
-				},
-				"ci.DispatchRequested",
-				NOW,
-			);
-			const docker: DockerDriver = {
-				create: vi.fn(),
-				start: vi.fn(),
-				exec: vi.fn(),
-				stop: vi.fn(async () => undefined),
-				remove: vi.fn(async () => undefined),
-				isRunning: vi.fn(async () => true),
-				list: vi.fn(async () => [
-					{
-						name: `hobo-${lease.id}`,
-						containerId: "session",
-						state: "running" as const,
-					},
-				]),
-			};
-			const controller = createIsolatedContainerController({
-				store,
-				docker,
-				workerAccountId: "box",
-				workerImage: "hobo-ci-worker:local",
-				publicOrigin: "https://relay.example",
-				now: () => LATER,
-				github: {
-					request: async () =>
-						Response.json({
-							id: 1,
-							run_id: 900,
-							status: "completed",
-							labels: ["hobo"],
-						}),
-				},
-			});
-			await controller.reconcileLeases();
-			expect(docker.stop).toHaveBeenCalledWith(`hobo-${lease.id}`, "session");
-			expect(docker.remove).toHaveBeenCalledOnce();
-			expect(await store.get(lease.id)).toMatchObject({
-				state: "completed",
-				sandboxStage: "stopped",
-				usageCompletedAt: LATER,
-			});
-			expect(
-				await store.transition(
-					lease.id,
-					["dispatching"],
-					(entry) => {
-						entry.state = "dispatched";
-					},
-					"ci.SandboxCreated",
-					LATER,
-				),
-			).toBeUndefined();
-		});
-
+		workerStoreContract(() => ({
+			store,
+			revision,
+			journalHead: () => store.journalHead(),
+		}));
 		it("round-trips control records", async () => {
 			await store.putControlRecord(
 				"contract:note",
@@ -368,180 +176,6 @@ function storeContract(
 			expect(await store.reserve(account, job(3), NOW, revision)).toBe(
 				undefined,
 			);
-		});
-
-		it("fails closed for unbound repositories", async () => {
-			const account = configuration().accounts[0];
-			if (!account) throw new Error("fixture account");
-			const foreign = job(1);
-			foreign.repositoryId = 999;
-			await expect(store.reserve(account, foreign, NOW)).rejects.toThrow(
-				/connection revoked/,
-			);
-		});
-
-		it("fences transitions by state and exposes the latest intent", async () => {
-			const account = configuration().accounts[0];
-			if (!account) throw new Error("fixture account");
-			const lease = await store.reserve(account, job(1), NOW, revision);
-			if (!lease) throw new Error("reservation");
-			const moved = await store.transition(
-				lease.id,
-				["reserved"],
-				(entry) => {
-					entry.sandboxName = `hobo-${lease.id}`;
-					entry.state = "dispatching";
-				},
-				"ci.DispatchRequested",
-				NOW,
-				revision,
-			);
-			expect(moved?.state).toBe("dispatching");
-			expect(
-				await store.transition(
-					lease.id,
-					["reserved"],
-					() => undefined,
-					"ci.DispatchRequested",
-					NOW,
-				),
-			).toBe(undefined);
-			const intents = await store.latestLeaseIntents([lease.id, randomUUID()]);
-			expect(intents.map((event) => [event.leaseId, event.type])).toEqual([
-				[lease.id, "ci.DispatchRequested"],
-			]);
-			expect(await store.latestLeaseIntents([])).toEqual([]);
-		});
-
-		it("reads an account's events after a cursor, in log order", async () => {
-			const account = configuration().accounts[0];
-			if (!account) throw new Error("fixture account");
-			await store.queue(job(1), NOW, revision);
-			const lease = await store.reserve(account, job(1), NOW, revision);
-			if (!lease) throw new Error("reservation");
-			const newest = await store.eventsSince({
-				accountId: "hobo-labs",
-				limit: 10,
-			});
-			// A job queued before any lease names no account: it is the
-			// account's through the repository connection.
-			expect(newest.events.map((entry) => entry.event?.type)).toEqual([
-				"ci.JobQueued",
-				"ci.LeaseReserved",
-			]);
-			const positions = newest.events.map((entry) => entry.seq);
-			expect(positions).toEqual([...positions].sort((a, b) => a - b));
-			expect(new Set(positions).size).toBe(positions.length);
-			expect(newest.cursor).toBe(positions.at(-1));
-			expect(await store.journalHead()).toBe(newest.cursor);
-			const idle = await store.eventsSince({
-				accountId: "hobo-labs",
-				after: newest.cursor,
-				limit: 10,
-			});
-			expect(idle.events).toEqual([]);
-			expect(idle.cursor).toBe(newest.cursor);
-			await store.transition(
-				lease.id,
-				["reserved"],
-				(entry) => {
-					entry.state = "dispatching";
-				},
-				"ci.DispatchRequested",
-				LATER,
-				revision,
-			);
-			const next = await store.eventsSince({
-				accountId: "hobo-labs",
-				after: newest.cursor,
-				limit: 10,
-			});
-			expect(
-				next.events.map((entry) => [entry.event?.type, entry.event?.leaseId]),
-			).toEqual([["ci.DispatchRequested", lease.id]]);
-			expect(next.cursor).toBeGreaterThan(newest.cursor);
-			// One event at a time from the start walks the same log without a
-			// skip or a repeat, and the newest-first read keeps log order.
-			const walked: string[] = [];
-			let after = 0;
-			for (;;) {
-				const page = await store.eventsSince({
-					accountId: "hobo-labs",
-					after,
-					limit: 1,
-				});
-				if (page.events.length === 0) break;
-				expect(page.events.length).toBe(1);
-				walked.push(page.events[0]?.event?.type ?? "");
-				after = page.cursor;
-			}
-			expect(walked).toEqual([
-				"ci.JobQueued",
-				"ci.LeaseReserved",
-				"ci.DispatchRequested",
-			]);
-			expect(
-				(
-					await store.eventsSince({ accountId: "hobo-labs", limit: 2 })
-				).events.map((entry) => entry.event?.type),
-			).toEqual(["ci.LeaseReserved", "ci.DispatchRequested"]);
-			await expect(
-				store.eventsSince({ accountId: "", limit: 10 }),
-			).rejects.toThrow(/account/);
-			await expect(
-				store.eventsSince({ accountId: "hobo-labs", limit: 0 }),
-			).rejects.toThrow(/limit/);
-		});
-
-		it("reads a lease's events by its id, for its own account only", async () => {
-			const account = configuration().accounts[0];
-			if (!account) throw new Error("fixture account");
-			const first = await store.reserve(account, job(1), NOW, revision);
-			const second = await store.reserve(account, job(2), NOW, revision);
-			if (!first || !second) throw new Error("reservation");
-			await store.transition(
-				first.id,
-				["reserved"],
-				(entry) => {
-					entry.state = "dispatching";
-				},
-				"ci.DispatchRequested",
-				LATER,
-				revision,
-			);
-			const events = await store.leaseEvents({
-				accountId: "hobo-labs",
-				leaseId: first.id,
-				limit: 20,
-			});
-			expect(events.map((entry) => entry.event?.type)).toEqual([
-				"ci.LeaseReserved",
-				"ci.DispatchRequested",
-			]);
-			expect(events.every((entry) => entry.event?.leaseId === first.id)).toBe(
-				true,
-			);
-			// The newest come first to be kept; they are returned in journal order.
-			expect(
-				(
-					await store.leaseEvents({
-						accountId: "hobo-labs",
-						leaseId: first.id,
-						limit: 1,
-					})
-				).map((entry) => entry.event?.type),
-			).toEqual(["ci.DispatchRequested"]);
-			// Another account asking by the same id finds nothing.
-			expect(
-				await store.leaseEvents({
-					accountId: "other-co",
-					leaseId: first.id,
-					limit: 20,
-				}),
-			).toEqual([]);
-			await expect(
-				store.leaseEvents({ accountId: "hobo-labs", leaseId: "", limit: 20 }),
-			).rejects.toThrow(/lease/);
 		});
 
 		it("keeps a job event with the account that owned the repository when it was written", async () => {
@@ -700,71 +334,6 @@ function storeContract(
 			expect(nobody.truncated).toBe(false);
 		});
 
-		it("binds the runner's job and fences it from re-reservation", async () => {
-			const account = configuration().accounts[0];
-			if (!account) throw new Error("fixture account");
-			const lease = await store.reserve(account, job(1), NOW, revision);
-			if (!lease) throw new Error("reservation");
-			const running = job(1, "in_progress");
-			running.runnerName = lease.runnerName;
-			await store.observe(running, NOW, revision);
-			expect((await store.get(lease.id))?.actualJobId).toBe(1);
-			expect((await store.assignedJob(job(1)))?.leaseId).toBe(lease.id);
-			const completed = job(1, "completed");
-			completed.runnerName = lease.runnerName;
-			await store.observe(completed, LATER, revision);
-			expect(await store.assignedJob(job(1))).toBe(undefined);
-			await store.queue(job(1), LATER, revision);
-			expect(await store.pendingJobs()).toEqual([]);
-		});
-
-		it("keeps an assigned host when GitHub gives its original demand to a different runner", async () => {
-			const owner = configuration().accounts[0];
-			if (!owner) throw new Error("fixture account");
-			const a = await store.reserve(owner, job(1), NOW, revision);
-			const b = await store.reserve(owner, job(2), NOW, revision);
-			if (!a || !b) throw new Error("missing funded hosts");
-			await store.observe(
-				{ ...job(3), action: "in_progress", runnerName: b.runnerName },
-				NOW,
-				revision,
-			);
-			await store.observe(
-				{ ...job(2), action: "in_progress", runnerName: a.runnerName },
-				NOW,
-				revision,
-			);
-			expect(
-				await store.withdrawQueuedJob?.(job(2), LATER, revision, a.id),
-			).toBe(false);
-			expect(await store.get(b.id)).toMatchObject({
-				state: "reserved",
-				actualJobId: 3,
-			});
-		});
-
-		it("withdraws isolated demand without re-queueing when a foreign runner wins", async () => {
-			const account = configuration().accounts[0];
-			if (!account) throw new Error("fixture account");
-			await store.queue(job(1), NOW, revision);
-			const lease = await store.reserve(account, job(1), NOW, revision);
-			if (!lease) throw new Error("reservation");
-			await store.transition(
-				lease.id,
-				["reserved"],
-				(entry) => {
-					entry.state = "dispatching";
-				},
-				"ci.DispatchRequested",
-				NOW,
-				revision,
-			);
-			expect(await store.withdrawQueuedJob(job(1), NOW, revision)).toBe(true);
-			expect((await store.get(lease.id))?.state).toBe("cancelled");
-			expect(await store.pendingJobs()).toEqual([]);
-			expect(await store.activeLeases()).toEqual([]);
-		});
-
 		it("requeues aborted isolated leases and settles box leases", async () => {
 			const account = configuration().accounts[0];
 			if (!account) throw new Error("fixture account");
@@ -882,146 +451,158 @@ storeContract("SqliteCiStore", async () => {
 	return { store, close: async () => store.close() };
 });
 
-it.each([
-	"sqlite",
-	"relay-cache",
-])("%s re-pins only an unsettled lease's own run", async (adapter) => {
-	const config = configuration();
-	const account = config.accounts[0];
-	if (!account) throw new Error("missing CI account");
-	const sqlite =
-		adapter === "sqlite"
-			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
-			: undefined;
-	try {
-		const store = sqlite ?? openRelayCache(config).store;
-		if (sqlite) await sqlite.configure(config, 0, NOW);
-		const lease = await store.reserve(account, job(1), NOW, 1);
-		if (!lease) throw new Error("missing runner reservation");
-		const repinned = await store.repinRun(lease.id, 900, 901, NOW);
-		expect(repinned.originalRunId).toBe(901);
-		expect(
-			equals(
-				LeaseSchema,
-				create(LeaseSchema, { ...repinned, originalRunId: 900 }),
-				lease,
-			),
-		).toBe(true);
-		expect((await store.get(lease.id))?.originalRunId).toBe(901);
-		await expect(store.repinRun(lease.id, 900, 902, NOW)).rejects.toThrow(
-			"run re-pin does not match the lease's run",
-		);
-		await store.settle(lease.id, 0, 1, LATER);
-		await expect(store.repinRun(lease.id, 901, 902, LATER)).rejects.toThrow(
-			"run re-pin requires an unsettled workflow lease",
-		);
-		expect((await store.get(lease.id))?.originalRunId).toBe(901);
-	} finally {
-		sqlite?.close();
-	}
-});
-
-it.each([
-	"sqlite",
-	"relay-cache",
-])("%s refuses to clear an assignment using a check made before a newer observation", async (adapter) => {
-	const config = configuration();
-	const account = config.accounts[0];
-	if (!account) throw new Error("missing CI account");
-	const sqlite =
-		adapter === "sqlite"
-			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
-			: undefined;
-	try {
-		const store = sqlite ?? openRelayCache(config).store;
-		if (sqlite) await sqlite.configure(config, 0, NOW);
-		const lease = await store.reserve(account, job(1), NOW, 1);
-		if (!lease) throw new Error("missing runner reservation");
-		const actual = { ...job(2, "in_progress"), runnerName: lease.runnerName };
-		await store.observe(actual, NOW, 1);
-		const before = await store.assignedJob(actual);
-		if (!before) throw new Error("missing original assignment");
-		await store.observe(actual, NOW, 1);
-		const current = await store.assignedJob(actual);
-		if (!current) throw new Error("missing refreshed assignment");
-		await store.settle(lease.id, 12, 1, LATER);
-		expect(
-			await store.clearAssignedJob(actual, lease.id, before.version, LATER, 1),
-		).toBe(false);
-		expect(await store.assignedJob(actual)).toEqual(current);
-		expect(
-			await store.clearAssignedJob(actual, lease.id, current.version, LATER, 1),
-		).toBe(true);
-		expect(await store.assignedJob(actual)).toBeUndefined();
-	} finally {
-		sqlite?.close();
-	}
-});
-
-it.each([
-	"sqlite",
-	"relay-cache",
-])("%s bills the first nanosecond after credit expiry", async (adapter) => {
-	const config = configuration();
-	const account = config.accounts[0];
-	const offer = account?.offers[0];
-	const [connection] = config.connections;
-	if (!account || !offer || !connection) throw new Error("missing CI offer");
-	Object.assign(connection, {
-		isolatedOnly: false,
-		acceptAllMatchingRepositoryJobs: false,
-		dispatcherActorId: 1,
-		bridgeRef: "main",
-		bridgeWorkflow: "host.yml",
-		bridgeSha: "a".repeat(40),
-		allowedEvents: ["push"],
-		allowedRefs: ["refs/heads/main"],
-	});
-	offer.provider = "github";
-	offer.providerAccountId = "github-org";
-	offer.backend = "gh-actions";
-	offer.runsOn = "ubuntu-24.04";
-	account.budgetMicros = 10_000;
-	offer.budgetMicros = 10_000;
-	offer.priceMicrosPerMinute = 100;
-	offer.freeMinutes = 100;
-	offer.validUntil = "2026-11-02T13:00:00Z";
-	const sqlite =
-		adapter === "sqlite"
-			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
-			: undefined;
-	try {
-		const store = sqlite ?? openRelayCache(config).store;
-		if (store instanceof SqliteCiStore) await store.configure(config, 0, NOW);
-		else await store.markHoldsKnown(account.id, NOW);
-		for (const [index, completion] of [
-			"2026-11-02T08:00:00.000000000-05:00",
-			"2026-11-02T13:00:00.000000001Z",
-		].entries()) {
-			const lease = await store.reserve(
-				account,
-				{ ...job(index + 1), isolatedRequired: false },
-				NOW,
-				1,
+it.each(["sqlite", "relay-cache"])(
+	"%s re-pins only an unsettled lease's own run",
+	async (adapter) => {
+		const config = configuration();
+		const account = config.accounts[0];
+		if (!account) throw new Error("missing CI account");
+		const sqlite =
+			adapter === "sqlite"
+				? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+				: undefined;
+		try {
+			const store = sqlite ?? openRelayCache(config).store;
+			if (sqlite) await sqlite.configure(config, 0, NOW);
+			const lease = await store.reserve(account, job(1), NOW, 1);
+			if (!lease) throw new Error("missing runner reservation");
+			const repinned = await store.repinRun(lease.id, 900, 901, NOW);
+			expect(repinned.originalRunId).toBe(901);
+			expect(
+				equals(
+					LeaseSchema,
+					create(LeaseSchema, { ...repinned, originalRunId: 900 }),
+					lease,
+				),
+			).toBe(true);
+			expect((await store.get(lease.id))?.originalRunId).toBe(901);
+			await expect(store.repinRun(lease.id, 900, 902, NOW)).rejects.toThrow(
+				"run re-pin does not match the lease's run",
 			);
-			if (!lease) throw new Error("missing funded reservation");
-			expect(lease.reservedFreeMinutes).toBeGreaterThan(0);
-			const settled = await store.settle(
-				lease.id,
-				12 + index,
-				1,
-				"2026-11-02T13:01:00Z",
-				undefined,
-				completion,
+			await store.settle(lease.id, 0, 1, LATER);
+			await expect(store.repinRun(lease.id, 901, 902, LATER)).rejects.toThrow(
+				"run re-pin requires an unsettled workflow lease",
 			);
-			expect([settled?.billedFreeMinutes, settled?.paidMicros]).toEqual(
-				index === 0 ? [1, 0] : [0, 100],
-			);
+			expect((await store.get(lease.id))?.originalRunId).toBe(901);
+		} finally {
+			sqlite?.close();
 		}
-	} finally {
-		sqlite?.close();
-	}
-});
+	},
+);
+
+it.each(["sqlite", "relay-cache"])(
+	"%s refuses to clear an assignment using a check made before a newer observation",
+	async (adapter) => {
+		const config = configuration();
+		const account = config.accounts[0];
+		if (!account) throw new Error("missing CI account");
+		const sqlite =
+			adapter === "sqlite"
+				? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+				: undefined;
+		try {
+			const store = sqlite ?? openRelayCache(config).store;
+			if (sqlite) await sqlite.configure(config, 0, NOW);
+			const lease = await store.reserve(account, job(1), NOW, 1);
+			if (!lease) throw new Error("missing runner reservation");
+			const actual = { ...job(2, "in_progress"), runnerName: lease.runnerName };
+			await store.observe(actual, NOW, 1);
+			const before = await store.assignedJob(actual);
+			if (!before) throw new Error("missing original assignment");
+			await store.observe(actual, NOW, 1);
+			const current = await store.assignedJob(actual);
+			if (!current) throw new Error("missing refreshed assignment");
+			await store.settle(lease.id, 12, 1, LATER);
+			expect(
+				await store.clearAssignedJob(
+					actual,
+					lease.id,
+					before.version,
+					LATER,
+					1,
+				),
+			).toBe(false);
+			expect(await store.assignedJob(actual)).toEqual(current);
+			expect(
+				await store.clearAssignedJob(
+					actual,
+					lease.id,
+					current.version,
+					LATER,
+					1,
+				),
+			).toBe(true);
+			expect(await store.assignedJob(actual)).toBeUndefined();
+		} finally {
+			sqlite?.close();
+		}
+	},
+);
+
+it.each(["sqlite", "relay-cache"])(
+	"%s bills the first nanosecond after credit expiry",
+	async (adapter) => {
+		const config = configuration();
+		const account = config.accounts[0];
+		const offer = account?.offers[0];
+		const [connection] = config.connections;
+		if (!account || !offer || !connection) throw new Error("missing CI offer");
+		Object.assign(connection, {
+			isolatedOnly: false,
+			acceptAllMatchingRepositoryJobs: false,
+			dispatcherActorId: 1,
+			bridgeRef: "main",
+			bridgeWorkflow: "host.yml",
+			bridgeSha: "a".repeat(40),
+			allowedEvents: ["push"],
+			allowedRefs: ["refs/heads/main"],
+		});
+		offer.provider = "github";
+		offer.providerAccountId = "github-org";
+		offer.backend = "gh-actions";
+		offer.runsOn = "ubuntu-24.04";
+		account.budgetMicros = 10_000;
+		offer.budgetMicros = 10_000;
+		offer.priceMicrosPerMinute = 100;
+		offer.freeMinutes = 100;
+		offer.validUntil = "2026-11-02T13:00:00Z";
+		const sqlite =
+			adapter === "sqlite"
+				? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+				: undefined;
+		try {
+			const store = sqlite ?? openRelayCache(config).store;
+			if (store instanceof SqliteCiStore) await store.configure(config, 0, NOW);
+			else await store.markHoldsKnown(account.id, NOW);
+			for (const [index, completion] of [
+				"2026-11-02T08:00:00.000000000-05:00",
+				"2026-11-02T13:00:00.000000001Z",
+			].entries()) {
+				const lease = await store.reserve(
+					account,
+					{ ...job(index + 1), isolatedRequired: false },
+					NOW,
+					1,
+				);
+				if (!lease) throw new Error("missing funded reservation");
+				expect(lease.reservedFreeMinutes).toBeGreaterThan(0);
+				const settled = await store.settle(
+					lease.id,
+					12 + index,
+					1,
+					"2026-11-02T13:01:00Z",
+					undefined,
+					completion,
+				);
+				expect([settled?.billedFreeMinutes, settled?.paidMicros]).toEqual(
+					index === 0 ? [1, 0] : [0, 100],
+				);
+			}
+		} finally {
+			sqlite?.close();
+		}
+	},
+);
 
 it("reads a lease's events on SQLite through the lease index, never by walking the journal", async () => {
 	const path = join(sqliteRoot, `${randomUUID()}.sqlite`);
@@ -1100,61 +681,61 @@ it("reads an account's events on SQLite through the account index, never by walk
 	}
 });
 
-it.each([
-	"sqlite",
-	"relay-cache",
-])("%s keeps retirement bound to the originally claimed runner session", async (adapter) => {
-	const config = configuration();
-	const account = config.accounts[0];
-	if (!account) throw new Error("missing isolated account");
-	const sqlite =
-		adapter === "sqlite"
-			? new SqliteCiStore(":memory:", { providers: githubCiProviders })
-			: undefined;
-	try {
-		const store = sqlite ?? openRelayCache(config).store;
-		if (sqlite) await sqlite.configure(config, 0, NOW);
-		const lease = await store.reserve(account, job(1), NOW, 1);
-		if (!lease) throw new Error("missing isolated reservation");
-		await store.transition(
-			lease.id,
-			["reserved"],
-			(entry) => {
-				entry.state = "uncertain";
-				entry.sandboxName = `hobo-${entry.id}`;
-				entry.sandboxSessionId = "original";
-				entry.sandboxStage = "running";
-			},
-			"ci.DispatchUncertain",
-			NOW,
-		);
-		const requestStop = (session: string) =>
-			store.transition(
+it.each(["sqlite", "relay-cache"])(
+	"%s keeps retirement bound to the originally claimed runner session",
+	async (adapter) => {
+		const config = configuration();
+		const account = config.accounts[0];
+		if (!account) throw new Error("missing isolated account");
+		const sqlite =
+			adapter === "sqlite"
+				? new SqliteCiStore(":memory:", { providers: githubCiProviders })
+				: undefined;
+		try {
+			const store = sqlite ?? openRelayCache(config).store;
+			if (sqlite) await sqlite.configure(config, 0, NOW);
+			const lease = await store.reserve(account, job(1), NOW, 1);
+			if (!lease) throw new Error("missing isolated reservation");
+			await store.transition(
 				lease.id,
-				["uncertain"],
+				["reserved"],
 				(entry) => {
-					entry.sandboxStage = "stopping";
-					entry.sandboxSessionId = session;
+					entry.state = "uncertain";
+					entry.sandboxName = `hobo-${entry.id}`;
+					entry.sandboxSessionId = "original";
+					entry.sandboxStage = "running";
 				},
-				"ci.SandboxStopRequested",
-				LATER,
+				"ci.DispatchUncertain",
+				NOW,
 			);
-		await expect(requestStop("other")).rejects.toThrow(
-			"invalid isolated retirement transition",
-		);
-		await expect(store.get(lease.id)).resolves.toMatchObject({
-			sandboxStage: "running",
-			sandboxSessionId: "original",
-		});
-		await expect(requestStop("original")).resolves.toMatchObject({
-			state: "uncertain",
-			sandboxStage: "stopping",
-			sandboxSessionId: "original",
-		});
-	} finally {
-		sqlite?.close();
-	}
-});
+			const requestStop = (session: string) =>
+				store.transition(
+					lease.id,
+					["uncertain"],
+					(entry) => {
+						entry.sandboxStage = "stopping";
+						entry.sandboxSessionId = session;
+					},
+					"ci.SandboxStopRequested",
+					LATER,
+				);
+			await expect(requestStop("other")).rejects.toThrow(
+				"invalid isolated retirement transition",
+			);
+			await expect(store.get(lease.id)).resolves.toMatchObject({
+				sandboxStage: "running",
+				sandboxSessionId: "original",
+			});
+			await expect(requestStop("original")).resolves.toMatchObject({
+				state: "uncertain",
+				sandboxStage: "stopping",
+				sandboxSessionId: "original",
+			});
+		} finally {
+			sqlite?.close();
+		}
+	},
+);
 
 it("preserves consumed Vercel credits after native cache settlement", async () => {
 	const config = configuration();

@@ -137,7 +137,7 @@ describe("decidePagesDeploy", () => {
 	});
 
 	it.each([
-		"media/src/pages/index.astro",
+		"apps/site/src/pages/index.astro",
 		"docs/ci/performance.md",
 		"packages/core/kernel/src/index.ts",
 		"examples/browser-runtime/wit/world.wit",
@@ -680,31 +680,32 @@ describe("githubPagesSource", () => {
 	it.each([
 		{ label: "malformed JSON", answer: { status: 200, text: "not json" } },
 		{ label: "an unexpected shape", answer: { status: 200, body: {} } },
-	])("preserves the branch failure when the commit fallback returns $label", async ({
-		answer,
-	}) => {
-		const commitPath = `/repos/${repository}/commits/gh-pages`;
-		const blocked = api({
-			[branchPath]: [
-				{
-					status: 403,
-					headers: { "x-accepted-github-permissions": "contents=read" },
-					body: { message: "Resource not accessible by integration" },
-				},
-			],
-			[commitPath]: [answer],
-		});
-		const pages = githubPagesSource({
-			repository,
-			token: "t",
-			request: blocked.request,
-		});
-		await expect(pages.deployedMessage()).rejects.toThrow(/HTTP 403/);
-		expect(blocked.calls).toEqual([
-			`https://api.github.com${branchPath}`,
-			`https://api.github.com${commitPath}`,
-		]);
-	});
+	])(
+		"preserves the branch failure when the commit fallback returns $label",
+		async ({ answer }) => {
+			const commitPath = `/repos/${repository}/commits/gh-pages`;
+			const blocked = api({
+				[branchPath]: [
+					{
+						status: 403,
+						headers: { "x-accepted-github-permissions": "contents=read" },
+						body: { message: "Resource not accessible by integration" },
+					},
+				],
+				[commitPath]: [answer],
+			});
+			const pages = githubPagesSource({
+				repository,
+				token: "t",
+				request: blocked.request,
+			});
+			await expect(pages.deployedMessage()).rejects.toThrow(/HTTP 403/);
+			expect(blocked.calls).toEqual([
+				`https://api.github.com${branchPath}`,
+				`https://api.github.com${commitPath}`,
+			]);
+		},
+	);
 
 	it("does not use the commit fallback when the budget stops a retryable 403", async () => {
 		const commitPath = `/repos/${repository}/commits/gh-pages`;
@@ -955,6 +956,9 @@ describe("scheduled Pages release", () => {
 		expect(triggers).toContain("schedule:");
 		expect(triggers).toContain("workflow_dispatch:");
 		expect(triggers).not.toMatch(/pull_request|merge_group|push:/u);
+		expect(job("freshness")).toContain(
+			"runs-on: ${{ needs.relay-freshness.outputs.runner }}",
+		);
 		expect(job("relay-freshness")).toContain("github.ref == 'refs/heads/main'");
 		expect(job("freshness")).toContain("needs: [relay-freshness]");
 	});
@@ -976,15 +980,13 @@ describe("scheduled Pages release", () => {
 		);
 	});
 
-	it("assembles and checks the site, media catalogue, and browser runtime together", () => {
+	it("assembles and checks the site and browser runtime together", () => {
 		const tasks = readFileSync(join(root, ".mise/tasks/site.toml"), "utf8");
-		expect(tasks).toContain('depends = ["pages:astro", "pages:media"]');
+		expect(tasks).toContain('depends = ["pages:astro"]');
 		expect(tasks).toContain('depends = ["pages:verify-dist"]');
-		expect(scheduled).toContain('"media/index.html"');
+		expect(scheduled).toContain('"index.html"');
+		expect(scheduled).not.toContain('"media/index.html"');
 		expect(scheduled).toContain('"examples/runtime/manifest.json"');
-		expect(readFileSync(join(root, "media/astro.config.ts"), "utf8")).toContain(
-			'base: "/HoBo/media"',
-		);
 	});
 
 	it("lists its own script and library among the release paths", () => {

@@ -1,7 +1,7 @@
 # @hobo/runtime-componentize
 
 The default `hobo build` WebAssembly lane uses `createRealComponentize` and the
-pinned `componentize-js` 0.23.0 runtime dependency. It strips TypeScript syntax
+pinned `componentize-js` 0.25.0 runtime dependency. It strips TypeScript syntax
 from the service entry, validates the component-model envelope, and returns the
 OCI descriptor and digest of the compiled bytes. The splicer needs
 `@bytecodealliance/preview2-shim` 0.17, pinned by the workspace's

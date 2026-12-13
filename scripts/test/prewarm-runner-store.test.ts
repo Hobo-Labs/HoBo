@@ -129,12 +129,33 @@ describe("runner store prewarm", () => {
 			),
 		);
 		assert.doesNotMatch(workflow, /hobo-trunk/u);
+		assert.match(workflow, /HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: "true"/u);
+		assert.match(workflow, /--frozen-lockfile --ignore-scripts/u);
+		assert.match(workflow, /mode: save\s+plugin-only: "true"/u);
+		assert.match(workflow, /submodules: .*github-hosted/u);
 		assert.match(workflow, /permissions:\n\s+contents: read\n/u);
 		assert.doesNotMatch(workflow, /secrets\.|vars\./u);
 		for (const path of [
 			"pnpm-lock.yaml",
+			"pnpm-workspace.yaml",
+			"scripts/ci/affected-lanes.mts",
+			"scripts/ci/ci-lanes.mts",
+			"scripts/ci/dependent-tests.mts",
+			"scripts/ci/job-scope.mts",
 			"scripts/ci/pnpm-install.mts",
 			"scripts/ci/prewarm-runner-store.mts",
+			"scripts/ci/turbo-invoke.mts",
+			"scripts/ci/verification-install-scope.mts",
+			"scripts/ci/workflow.mts",
+			"scripts/ci/workspace-test-durations.mts",
+			"scripts/dev/build-workspace.mts",
+			"scripts/dev/relevant-check-policy.ts",
+			"scripts/lib/manual-verification-tests.mts",
+			"scripts/lib/pins-error.ts",
+			"scripts/lib/pins-json.ts",
+			"scripts/lib/read-stdin.mts",
+			"scripts/lib/turbo-concurrency.ts",
+			"scripts/lib/workspace-packages.mts",
 		])
 			assert.ok(workflow.includes(`            ${path}\n`), path);
 		assert.ok(

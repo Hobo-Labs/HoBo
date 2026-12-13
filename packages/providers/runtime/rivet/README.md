@@ -14,7 +14,8 @@ uses a real RivetKit actor and an asynchronous lease host.
 | Durable mailbox | action-first `hobo_inbox` (not raw Rivet queue) |
 | Effects | `hobo_outbox` staged with facts; dispatch after commit |
 
-RivetKit, its WASM package, and the Rivet Engine image are pinned to 3.0.0.
+RivetKit, its WASM package, and the Rivet Engine image are pinned to 3.1.3.
+RivetKit requires Node.js `^22.20.0 || >=24.5.0`.
 `loadRivetkit()` uses dynamic import for ESM and CommonJS hosts. The live tests
 exercise the pinned upstream engine separately from the HoBo local host, verify
 actor state across an engine restart, and fail if the engine or an actor action
@@ -47,7 +48,7 @@ also relies on the host's clock not moving backward between observations.
   implementation of the synchronous `ActorHost` contract exists. Use the
   separate asynchronous Rivet journal for distributed leases and facts; a
   local journal cannot be labeled `rivetkit`.
-- The 3.0.0 pin does not migrate data from an existing Rivet 2 engine. An
+- The 3.1.3 pin does not migrate data from an existing Rivet 2 engine. An
   operator must establish and verify an upstream migration before upgrading
   an existing deployment.
 - Rivet 3 drops Rivet 2's `@secure-exec` isolate family. The local journal
@@ -60,9 +61,9 @@ also relies on the host's clock not moving backward between observations.
   re-reserves a fresh set (up to three attempts) when a reserved port is
   stolen between reservation and bind; any other failure fails the test with
   the captured engine log.
-- The Rivet 3.0.0 engine CLI ships platform packages for darwin (arm64, x64)
+- The Rivet 3.1.3 engine CLI ships platform packages for darwin (arm64, x64)
   and linux (arm64, x64 — static musl binaries that also run on glibc hosts);
-  Rivet 2's win32 package has no 3.0.0 successor. `loadRivetkit()` and the
+  Rivet 2's win32 package has no 3.1.3 successor. `loadRivetkit()` and the
   local-engine live test reject win32 before native-module loading; Windows
   local-engine paths remain unsupported until upstream ships a binary.
 - Raw Rivet queue **receive-loss** is not HoBo at-least-once. Inbox rows are authority.
@@ -348,3 +349,7 @@ checks the next UTC fire time for every supported calendar step, weekday name, a
 The bounded `RivetCalendarSchedule` model checks numeric date and weekday admission, invalid boundaries, and ambiguous day fields. It abstracts the admission decision; the actor tests enumerate calendar dates, and the live engine tests exercise scheduling separately.
 
 The job and scheduler clients use the shared timed operation boundary. A deadline that cannot be armed, expires before dispatch, or expires while the outcome is unresolved returns `unknown`. A failed, non-finite, or backwards clock read also returns `unknown`. Capacity remains occupied until an already-dispatched operation settles. If timer cancellation fails after a verified response, the response is preserved. The finite runtime outcome models cover these boundary transitions under their stated assumptions; they do not prove the Rivet implementation.
+
+## Durable topic wire values
+
+The client uses the runtime topic codec for bounded fields and deliveries. Rivet owns transport limits, response handling, metadata grants and the `rivet_topic.invalid_boundary_value` error.

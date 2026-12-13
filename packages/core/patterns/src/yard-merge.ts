@@ -183,11 +183,7 @@ function arrayValues(
 			value.arguments[1] &&
 			ts.isObjectLiteralExpression(value.arguments[1]) &&
 			value.arguments[1].properties.length === 1 &&
-			ts.isPropertyAssignment(value.arguments[1].properties[0]!) &&
-			ts.isIdentifier(value.arguments[1].properties[0]!.name) &&
-			value.arguments[1].properties[0]!.name.text === "envType" &&
-			ts.isStringLiteral(value.arguments[1].properties[0]!.initializer) &&
-			value.arguments[1].properties[0]!.initializer.text.trim() !== ""
+			envTypeLiteral(value.arguments[1].properties[0]) !== undefined
 		)
 			values.set(
 				value.arguments[0].text,
@@ -200,7 +196,8 @@ function arrayValues(
 							ts.factory.createPropertyAssignment(
 								"envType",
 								ts.factory.createStringLiteral(
-									value.arguments[1].properties[0]!.initializer.text,
+									requireEnvTypeLiteral(value.arguments[1].properties[0], name)
+										.text,
 								),
 							),
 						]),
@@ -210,6 +207,31 @@ function arrayValues(
 		else throw new PatternParseError(`yard ${name} contains a dynamic value`);
 	}
 	return values;
+}
+
+function envTypeLiteral(
+	property: ts.ObjectLiteralElementLike | undefined,
+): ts.StringLiteral | undefined {
+	if (
+		property !== undefined &&
+		ts.isPropertyAssignment(property) &&
+		ts.isIdentifier(property.name) &&
+		property.name.text === "envType" &&
+		ts.isStringLiteral(property.initializer) &&
+		property.initializer.text.trim() !== ""
+	)
+		return property.initializer;
+	return undefined;
+}
+
+function requireEnvTypeLiteral(
+	property: ts.ObjectLiteralElementLike | undefined,
+	name: string,
+): ts.StringLiteral {
+	const literal = envTypeLiteral(property);
+	if (literal === undefined)
+		throw new PatternParseError(`yard ${name} contains a dynamic value`);
+	return literal;
 }
 
 function imports(

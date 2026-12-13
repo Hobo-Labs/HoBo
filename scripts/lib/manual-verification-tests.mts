@@ -57,6 +57,19 @@ const harnessScriptFamily =
 	/^(?:local-attest(?:-|$)|merge-group-|merge-queue-)/u;
 
 const harnessRoot = new Set([
+	"test/architecture-guardrails.test.mjs",
+	"test/doc-links.test.ts",
+	"test/docs-coverage.test.ts",
+	"test/doctor-agent-tooling.test.ts",
+	"test/fixture-paths-at-root.test.ts",
+	"test/hobo-home-isolation.test.ts",
+	"test/lint-slop-changed.test.ts",
+	"test/optimizexp-preflight-approval.test.ts",
+	"test/root-script-pins.test.ts",
+	"test/run-tests-node-test-exclusion.test.ts",
+	"test/skill-mirrors.test.ts",
+	"test/tsrs-checker.test.ts",
+
 	"test/actions-policy.test.ts",
 	"test/designer-council-relevant-check.test.ts",
 	"test/fleet-enrollment-scorecard.eval.test.ts",
@@ -67,8 +80,33 @@ const harnessRoot = new Set([
 	"test/relevant-check-policy.test.ts",
 ]);
 
+export const manualVerificationWorkspaces: readonly string[] = [
+	"tools/ci-guard",
+	"tools/agent-skills",
+];
+
+export function isManualVerificationWorkspace(dir: string): boolean {
+	return manualVerificationWorkspaces.includes(dir);
+}
+
+const RIVET_MESSAGING_FIXTURE =
+	/^packages\/providers\/runtime\/rivet\/test\/fixtures\/durable-topic-(?:bus-conformance\.ts|bus-process\.mjs|process-conformance\.ts)$/u;
+
+export function isProviderTestInput(path: string): boolean {
+	return (
+		RIVET_MESSAGING_FIXTURE.test(path) ||
+		/^packages\/providers\/(?:runtime\/rivet|iac\/alchemy-rivet|cloud\/(?:aws|cloudflare)-yard)\/test\/.*\.test\.ts$/u.test(
+			path,
+		)
+	);
+}
+
 export function isManualVerificationTest(file: string): boolean {
-	if (harnessRoot.has(file) || file.startsWith("apps/cli/test/harness/"))
+	if (
+		harnessRoot.has(file) ||
+		file.startsWith("apps/cli/test/harness/") ||
+		file.startsWith("test/designer-council-")
+	)
 		return true;
 	const name = /^scripts\/test\/([^/]+)\.test\.ts$/u.exec(file)?.[1];
 	return (

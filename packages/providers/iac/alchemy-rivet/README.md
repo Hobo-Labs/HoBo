@@ -4,8 +4,20 @@ The SDK release stages this extension as `@hobo-labs/iac-alchemy-rivet` and its
 runtime as `@hobo-labs/runtime-rivet`. Examples below use workspace imports;
 external consumers use the corresponding public names after a release is published.
 
-This package composes the Alchemy IaC adapter with the Rivet runtime. It
-contains no independent actor implementation or persistent service.
+RivetKit runs the actors. The runtime package provides the actor implementations,
+and this IaC package maps Bindle declarations to Alchemy resources. A
+`Rivet.DurableObject` or `Rivet.Pool` declaration alone does not identify who
+hosts the nodes or durable storage. Supply a pool host and inventory each
+billable resource under the provider, account and product that actually cover
+it. Select Rivet Cloud as a host only for an explicitly managed deployment.
+
+`describeRivetPrimitiveSupport` reports `hosting.requiresHost` and
+`hosting.builtInPricing` independently of each mapping's operations. There is
+no built-in rate card. To use budget routing, [supply a model for the hosting
+inventory](../alchemy/README.md) and inspect
+`assessment.providerCoverage.providers` on the resulting target. Missing
+pricing excludes the target from price ranking. Only explicit unpriced
+authorization can bypass budget evaluation, with unbounded exposure recorded.
 
 `createRivetSchedulerMapper` maps a standalone schedule declaration to an
 attested Rivet durable actor. The host binds the scheduler client and reconciles
@@ -682,7 +694,8 @@ Topics are optional as well. Use `mode: "topicless"` for an application without
 topic dependencies: omit `bus`, `clientOptions`, `operations` and `hostOptions`,
 and supply an empty `bindings` array, an `environmentDigest`, a `verifyScope`
 callback and an HTTP `authorize` callback. The application factory receives
-the queue, document, key-value, bucket, job and schedule hosts in that order.
+the queue, document, key-value, bucket, job, schedule and external access hosts
+in that order.
 Bind the entrypoint with `bindRivetBindleMessagingEntrypoint` and use the same
 composed mapper. Its pool verification claim has an undefined `topicBus` and no
 topic bindings. The registry, source fence and pricing must cover every actor
@@ -715,6 +728,16 @@ const deployed = bindRivetBindleMessagingEntrypoint(bindle, application);
 ```
 
 An `unknown` queue outcome requires reconciliation before retrying.
+
+An application with declared external endpoints supplies `verifyExternal` to
+attest each captured claim. Its external accessor checks the verifier on each
+lookup; claims and revocation remain with the host. Revocation invalidates both
+topic-backed and topicless application bindings. A provider mapper must attest
+and account for those claims when constructing a shared pool. A request already
+in flight may have produced effects before revocation and requires reconciliation. The
+bounded `RivetExternalLifecycle` model checks admission and response decisions
+for both modes, including revocation during verification or handling; it assumes
+the host enforces those decisions and does not prove the runtime implementation.
 
 ## Rivet job submissions
 
@@ -827,6 +850,9 @@ HoBo refuses uncertain creation retries and namespace update, replacement,
 rename, removal and destroy plans before admission. Reconcile an interrupted
 creation independently; a retained namespace may continue to incur costs. Credentials
 and provider state are sensitive; use a protected Alchemy state backend.
+Do not include `Rivet.Namespace` in the host's `composite.mutableResourceTypes`:
+that host declaration is reserved for resource types with a verified full
+lifecycle, which this namespace does not have.
 [`model/RivetNamespace.tla`](../alchemy/model/RivetNamespace.tla) checks a finite abstraction of these decisions and
 does not prove the TypeScript implementation or the Rivet provider.
 
@@ -1119,6 +1145,89 @@ attempt with no verified delivery stays unknown. Job completion is not reported;
 handlers must tolerate native delivery retries. The bounded models describe
 these decisions under their stated assumptions and do not prove Rivet itself.
 
+An application whose dependencies are external connections can bind them to a
+native Rivet pool. The connection mapper verifies reachability; the pool binding
+creates an Alchemy dependency on that verification. The node environment carries
+reachability and a digest covering the Bindle, application, connection, named
+endpoints and marketplace owner. A missing, inherited or stale value denies
+access. The application uses its captured endpoints only after verification.
+The external environment Protobuf and CUE contract is checked against the
+TypeScript producer and consumer in `test/rivet-external-pool-mapper.test.ts`.
+Deploy the pool binding and application together when the contract changes.
+
+Import `verifyRivetExternalEnvironment` in the application from
+`@hobo-labs/iac-alchemy-rivet/external-environment` (workspace:
+`@hobo/iac-alchemy-rivet/external-environment`).
+
+```ts
+const shop = bindle("shop", (b) => {
+  const catalog = b.external({ endpoints: { api: "https://catalog.example/v1" } });
+  return {
+    catalog,
+    web: b.web().with(sessionReplay({ enabled: false })).dependsOn(catalog),
+  };
+});
+const catalogConnection = existingExternalConnection("Partner.Catalog", {
+  check: host.checkCatalog,
+  timeoutMs: 5000,
+  verify: host.verifyCatalog,
+});
+const application = createRivetBindleMessagingApplication({
+  ...host.topiclessOptionsFor(shop),
+  verifyExternal: (claim) =>
+    host.authorizeExternal(claim) && verifyRivetExternalEnvironment(claim, process.env),
+  application: (_queues, _documents, _kv, _buckets, _jobs, _schedules, externals) =>
+    async () => Response.json(externals.external("catalog")),
+});
+const mappers = createRivetExternalPoolMappers({
+  application,
+  source: host.sourceFor(application),
+  resourceTypes: host.poolResourceTypes,
+  createPoolHost: host.createPoolHost,
+  verifyPool: host.verifyPool,
+});
+const resources = mapBindleToAlchemy(
+  bindRivetBindleMessagingEntrypoint(shop, application),
+  { ...mappers, external: catalogConnection.mapping },
+  { assessRequirements: host.assessRequirements },
+);
+```
+
+Provide the connection's provider layer and the services required by the pool
+host when planning and deploying. Create the pool host inside the mapping's
+Alchemy stack context so its resources can be inventoried. The host must verify
+that those resources run the attested application and carry the pool environment.
+Pricing must cover the external service and every pool and hosting resource;
+external access does not perform a separate budget admission. The external-only
+mapper rejects mixed local resource dependencies and unsupported endpoint forms.
+For an application that also uses the Rivet messaging pool, pass `externalPool`
+to `createRivetBindleMessagingMappers` with the same `resourceTypes`,
+`createPoolHost`, and `verifyPool` fields. Supply the external connection mapper
+alongside the resulting mappers. The host must verify both the messaging pool's
+actor bindings and the native pool's registered hosting resources. A failed
+reachability check or missing, changed, or unverified runtime environment denies
+external access.
+For a mixed pool, the messaging `verifyPool` checks both the configured host
+and the host produced by `createPoolHost`; the external pool verifier receives
+that produced host and the registered resource list.
+For the live example, the host verifies that the three native bindings
+(`web/Pool`, `nodes/web` and `nodes/hobo-external-dependencies`) are included in
+their owners’ financial scopes. Missing binding coverage stops preview even
+when the host permits unpriced execution. If a binding has an independent
+charge, declare a separate financial subject for it.
+With a supplied model covering all three resources, the target participates in
+price ranking and admission holds the verified maximum liability. Without a
+model, price ranking excludes it and admission denies it by default. An
+explicitly authorized unpriced policy can instead admit it with an unbounded
+exposure hold; that decision bypasses the priced budget evaluation. The live
+Rivet test exercises both decisions and an unavailable external connection.
+The bounded `RivetExternalPool` model checks activation with verification,
+binding, inventory, matching declarations and an unchanged pool host; it assumes
+those decisions are faithful and does not prove the provider or application
+implementation.
+`RivetMixedPool` checks the bounded order of an external connection, pool owner,
+shared resource and application under the same assumption.
+
 Recurring schedules can share the same application pool. Add `clock: b.schedule()`
 to the Bindle and make the application depend on it, then supply its actor and
 transport as another captured dependency:
@@ -1158,10 +1267,22 @@ returns an HTTP error without accepting the socket. A successful result includes
 the native socket and its HoBo connection handle. If the host retires after the
 native upgrade, the result is `unknown` and includes the socket for cleanup. Use
 `connectionFor(socket)` in `webSocketMessage` and call `closed(socket)` in both
-`webSocketClose` and `webSocketError`. `send`, `subscribe`, `unsubscribe` and
+`webSocketClose` and `webSocketError`. `send`, `close`, `subscribe`, `unsubscribe` and
 `broadcast` operate on the returned handles. Rivet's send effect does not
 confirm that an open socket accepted the frame, so the adapter reports its
 outcome as `unknown`, including when the effect completes successfully.
+
+Include `"close"` in the WebSocket declaration's `.allow(...)` to let a
+component request a close. Rivet's close
+effect does not confirm the peer outcome, so HoBo returns `unknown`. After the
+local close effect completes, the component adapter delivers one local close
+callback with `clean: false` and releases the session after active guest
+callbacks finish. A later native close event is ignored for that
+connection. If the native close effect fails or times out, its outcome remains
+unknown and the session stays occupied until the effect later completes, an
+observed close, or retirement. Pending local close callbacks are bounded by
+the connection limit; attempting to exceed it retires the host and requires
+cleanup of its native sockets.
 
 This session adapter does not provide outbound connections or session replay.
 
@@ -1199,18 +1320,48 @@ returns HTTP 426 and reports `not-upgrade` before allocating a connection.
 for a WebSocket-only component. It captures the declared Bindle grants and
 component metadata, creates a separate bounded host for each activation, and
 starts the component before serving connections. Set the Bindle's session
-replay annotation to `enabled: false`; outbound `connect` and additional ports
-are rejected by this factory. The caller supplies the
+replay annotation to `enabled: false`; additional ports are rejected by this
+factory. The caller supplies the
 artifact verifier and must include pool activity in its pricing model. Composed
 components with additional ports use the explicit host and dispatcher APIs.
 Supply the Alchemy pool layer and export the class from `main` under the
 specified `handler` (default `default`); the layer is built during the class
 phase. `createRivetWebSocketBindleMapper` binds the matching SDK declaration and
 entrypoint to that class. Its source fence and binding verifier must attest the
-source, component, entrypoint and pool. Supply every resource type the pool
+source, component, entrypoint, pool and outbound configuration. Supply every resource type the pool
 declares; the mapper rejects undisclosed types and reports the generated
 resources for inventory and pricing. The mapper supports the WebSocket-only
-case and rejects additional ports, replay and outbound connections.
+case and rejects additional ports and replay.
+
+To allow a component to open an outbound connection, include `"connect"` in
+its WebSocket `.allow(...)` and supply `outbound` to either Durable Object
+factory or the composed activation:
+
+```ts
+const outbound = {
+  verify: (endpoint: string) => endpoint === "wss://example.test/socket",
+  pendingFrames: 4,
+};
+```
+
+The synchronous verifier must authenticate each endpoint. The host checks it
+before dispatch and again before returning the connection handle; a connection
+already issued is not automatically revoked when the verifier changes. Retire
+the activation to fence existing handles. URLs must use `ws:` or `wss:` and
+cannot contain credentials or fragments. Without `outbound`, a connect grant
+is rejected and the mapper reports that connect is unavailable. The mapper's
+binding verifier receives the captured outbound configuration for attestation.
+
+Outbound sends report `accepted` when the local socket queues the frame, not
+when the peer receives it. A timeout or uncertain open returns `unknown` and
+keeps capacity reserved until closure is observed; a late open is closed and
+never receives a handle. The per-socket pending frame count and the activation's
+callback queue are bounded. An oversized frame or queue overflow retires the
+host and requests closure of its outbound sockets. The caller must also clean
+up accepted native sockets; remote closure remains unconfirmed until observed.
+The `connected` result is the outbound open notification; `on-open` is used for
+inbound admissions. Outbound message and close callbacks are dispatched after
+active guest callbacks finish.
 Both WebSocket mappers also require `runtimeProgram`, a host attestation for
 Alchemy's executable program effect. Its `fingerprint` is a SHA-256 digest of
 the program and captured environment, and its synchronous `verify` callback
@@ -1252,3 +1403,7 @@ have run return `unknown` and must be reconciled before a retry. A timed-out
 native operation retains its concurrency slot until it settles. The pool's
 pricing model must cover this activity: individual storage operations do not
 perform budget admission.
+
+## Local Rivet scenarios
+
+`test/live-fixture.ts` isolates each child process, caps its output and stops its process group on timeout or exit. `test/support/rivet-test-engine.ts` reserves loopback ports, starts the engine with local storage and bounds shutdown. Each scenario still supplies its loader, environment, resource assertions, success marker and domain-specific cleanup. The live suites run locally and exercise actual engine processes.

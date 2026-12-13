@@ -7,31 +7,31 @@ on:
       - "packages/economics/pricing/**"
       - "packages/economics/broker/**"
       - "packages/economics/backend-routing/**"
-      - "packages/core/control-plane/**"
       - "packages/*/core/**"
       - "packages/core/**"
       - "packages/**/package.json"
       - "apps/*/package.json"
       - "tools/*/package.json"
       - "examples/*/package.json"
-      - "media/package.json"
       - "external/ts-autocode"
       - "pnpm-workspace.yaml"
-      - "packages/core/kernel/**"
       - "packages/data/core/**"
       - "packages/data/sqlite/**"
       - "packages/runtime/core/**"
       - "packages/providers/runtime/rivet/**"
       - "packages/testing/conformance/**"
       - "packages/runtime/wit/**"
+      - "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       - "packages/providers/iac/alchemy/**"
+      - "packages/providers/iac/alchemy-contracts/src/**"
+      - "packages/providers/iac/alchemy-contracts/tsconfig.json"
       - "packages/providers/cloud/aws-yard/**"
       - "packages/providers/cloud/cloudflare-yard/**"
       - "test/iac-alchemy-core-boundary.test.ts"
       - "test/iac-alchemy-integration.test.ts"
       - "packages/providers/iac/alchemy-rivet/**"
+      - "tools/rivet-composition/**"
       - "packages/manifest/provider/**"
-      - "packages/economics/broker/test/pricing-authorization.test.ts"
       - "packages/data/events/src/pricing-event-contracts.ts"
       - "packages/data/events/test/pricing-upcaster-gate.test.ts"
       - "packages/data/events/corpus/golden-replay-baseline.json"
@@ -94,6 +94,8 @@ jobs:
           pnpm-store: "false"
       - name: Check core provider boundary
         run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
+      - name: Check bounded notification dispatch scenario
+        run: node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts
       - name: Turbo cache
         uses: $/.github/actions/turbo-cache
         with:
@@ -115,6 +117,8 @@ jobs:
             --filter=@hobo/testing-conformance \
             --filter=@hobo/runtime-wit \
             --filter=@hobo/iac-alchemy \
+            --filter=@hobo/iac-alchemy-contracts \
+            --filter=@hobo/rivet-composition \
             --filter=@hobo/iac-alchemy-rivet \
             --filter=@hobo/economics-dispatcher \
             --filter=@hobo/data-events \
@@ -171,6 +175,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-calendar-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
+          node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
@@ -218,6 +223,9 @@ jobs:
           node --experimental-strip-types packages/runtime/core/model/check-queue-input-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-topic-interface-outcome.mts
           node --experimental-strip-types packages/runtime/core/model/check-object-wit-outcome.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-close.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-connect.mts
+          node --experimental-strip-types packages/runtime/core/model/check-websocket-outbound-events.mts
           node --experimental-strip-types packages/runtime/core/model/check-bindle-kv-timer.mts
           node --experimental-strip-types packages/runtime/core/model/check-messaging-operation-timer.mts
           node --experimental-strip-types packages/runtime/core/model/check-queue-grant-mapping.mts
@@ -272,6 +280,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-http-kv.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-http-queue.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-rivet-namespace.mts
+          node --experimental-strip-types packages/providers/iac/alchemy/model/check-resource-lifecycle.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-grants.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-http-ui-mapping.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-secret.mts

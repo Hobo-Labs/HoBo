@@ -11,7 +11,7 @@ import {
 	recordedResources,
 } from "@hobo/control-plane";
 import type { EventStore } from "@hobo/core";
-import { campIdOf, type YardDelivery } from "./yard-client.js";
+import { campIdOf, type YardDelivery } from "@hobo/deployment-client";
 
 function deploymentStream(deploymentId: string): string {
 	return `deployment:${deploymentId}`;

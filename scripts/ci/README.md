@@ -6,14 +6,11 @@ spans several files.
 
 ## Playwright on Fabric runners
 
-When a Fabric workspace test shard needs a browser, `ci-runner-preflight`
-reuses the pinned headless shell on a self-hosted runner if it is present.
-GitHub-hosted and Boat runners, and self-hosted runners missing that revision,
-restore or install it. The zip is cached under `actions/cache/restore` and
-`actions/cache/save` keyed by the lockfile, ci-runner contract, and install
-scripts, then unpacked into `${RUNNER_TEMP}/hobo-pw-browsers` with
-`PLAYWRIGHT_BROWSERS_PATH` pointing at that directory. Self-hosted `hobo`
-runners can reuse the image-baked browsers under `/opt/pw-browsers`.
+Fabric checks the selected workspace suites and spec files before selecting
+Chromium. Browser checks use the runner’s browser when it satisfies the suite.
+Playwright installs its headless shell when there is no compatible browser.
+HoBo’s self-hosted runner image provides the pinned shell under
+`/opt/pw-browsers`.
 
 ## Runtime test reaches
 
@@ -26,6 +23,11 @@ Turbo cache on the runner host); `ceremony-explorer` uses the fake Vercel
 CLI path and does not register that reach. CD listener tests that reach
 `@hobo/camps` are registered there. `apps/cli/test/ci-up-relay.test.ts` joins `apps/ci` and
 `apps/relay` from the repository root, so it registers both.
+
+When several tests use one helper to construct a workspace path, register the
+helper once. For example, `packages/providers/cloud/aws-yard/test/component-probe.ts`
+resolves the WIT toolchain for all seven AWS component probes and declares
+`@hobo/runtime-wit#build`.
 The site catalog (`apps/site/src/lib/examples/catalog.ts`) reads
 `examples/try-site/apps` from the repository root, so it registers
 `@hobo/example-try-site` and `@hobo/site#test` orders that build first.

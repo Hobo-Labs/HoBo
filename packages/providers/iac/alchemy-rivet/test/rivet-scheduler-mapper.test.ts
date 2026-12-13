@@ -2,12 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { createRivetSchedulerActor } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -67,6 +67,7 @@ function fixture() {
 		isolationDigest: `sha256:${"c".repeat(64)}`,
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		registry,
@@ -217,7 +218,7 @@ it("prices the exact mapped Rivet scheduler inventory", async () => {
 					{
 						resourceId: "scheduler",
 						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
@@ -259,7 +260,7 @@ it("prices the exact mapped Rivet scheduler inventory", async () => {
 					programId: "scheduler",
 					deploymentId: "d",
 					resourceId: "scheduler",
-					provider: "rivet",
+					provider: "fixture-host",
 					driver: "external",
 					action: "apply",
 					stackName: "Schedules",
@@ -309,7 +310,7 @@ it("prices the exact mapped Rivet scheduler inventory", async () => {
 		if (!product || !agreement || !candidate)
 			throw new Error("invalid pricing fixture");
 		product.id = "actor";
-		product.providerId = "rivet";
+		product.providerId = "fixture-host";
 		agreement.productId = "actor";
 		candidate.productRef = "actor";
 		rehashScenario(scenario);

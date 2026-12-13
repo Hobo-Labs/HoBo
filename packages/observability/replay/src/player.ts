@@ -26,9 +26,7 @@ export type PlayerPayload = Readonly<{
 	events: readonly RrwebEvent[];
 	/** Read-only metadata projection; observable/diagnostic payloads stay in blobs. */
 	debugTimeline: readonly DebugTimelineItem[];
-	/** OpenUI / Control Yard mount descriptor (read-only). */
 	openUi: OpenUiPlayerDescriptor;
-	/** Deep link for CLI / MCP / Control Yard. */
 	deepLink: string;
 }>;
 
@@ -40,7 +38,6 @@ export type OpenUiPlayerDescriptor = Readonly<{
 	panels: readonly ("timeline" | "console" | "network" | "errors" | "flags")[];
 	/** Jump targets (error timestamps, etc.). */
 	jumpTargets: readonly Readonly<{ label: string; timestamp: number }>[];
-	/** Control Yard zone id (overlay; CLI remains mutation surface). */
 	controlYardZone: "session-replay";
 	/** Mutations are not allowed from player UI. */
 	mutationSurface: "cli-only";

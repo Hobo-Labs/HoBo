@@ -17,7 +17,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@bytecodealliance/componentize-js": "0.23.0",
+		"@bytecodealliance/componentize-js": "0.25.0",
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
@@ -25,8 +25,8 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc -p tsconfig.type-tests.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs -p tsconfig.type-tests.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "vitest run"
 	}
 }

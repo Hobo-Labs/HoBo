@@ -745,7 +745,6 @@ jobs:
         tsconfig.json
         vitest.config.ts
         vitest.coverage.config.ts
-        media/package.json
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

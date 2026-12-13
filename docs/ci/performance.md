@@ -9,13 +9,29 @@ tags: [hobo, ci, performance, maintenance]
 
 How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows down.
 
+- **Keep CLI clients out of provider integration.** PRs such as #3851 can hit the
+  broad core path pattern through CLI sources. Keep workspace tests and the
+  release checks. Skip pricing and cloud integrations only when every matching
+  edit belongs to an audited CLI client outside the lane's transitive package
+  inputs. Unresolved targets, manifests, deletions and shared kernel edits keep
+  the original selection.
+- **Keep deployment policy separate from runtime inputs.** The hosted
+  `publish-deps.sh` affects its direct readers and deployment-directory tests.
+  The isolated worker invokes `build-deps.sh`, so its consumers still run.
+- **Scope the pricing lane on Alchemy PRs.** Use Turbo's `--affected` in
+  intersection with the existing package filters only for a verified Alchemy
+  delta. Keep conformance, integration prerequisites, root checks and WIT
+  verification. Uncertain bases and mixed product changes run the full set.
+  Validate changes manually with the CI impact model and the TypeScript
+  planner, dependency selection and pricing workflow tests. No wire schema,
+  CUE data constraint or PACT interaction changes here.
 - **Pull requests and merge groups run lanes, not per-check jobs.** Every PR and merge-group check is a lane (`scripts/ci/lanes/<id>.sh`), planned from the diff by the route job and packed into a few bucket jobs that check out, preflight and install once; see [CI lanes](lanes.md). A small change runs Route runners, one bucket, the privileged lane job when an image lane is planned, and PR impact gate. The job names below that predate lanes (`pr_gate_plan`, `pr_gate_validation`, `workspace_tests`, `pr_affected`, `scripts-tests`, `pr-offpath`, `ci-guard`, `secret-scan`, `artifact-trust`, `ci-deps-image`, `dev-cold-loop-gate`, `data-live`, `merge-group-smoke`, `state-machine-verification`) are now lanes of the same id, with hyphens.
 - **Pull request CI runs when ready for review.** Draft PRs skip entry and aggregate jobs, including when a label is applied. Review and validate the change locally, then mark it ready for review to start its applicable CI and release checks. Land it only after the ready-state checks pass. If a gate fails, keep the PR ready and push the fix to the same branch, which re-runs CI; never convert it back to draft. While the merge queue or the runners are broken, land through the admin bypass (see `AGENTS.md`). Required gates still reject failed, cancelled, or unverifiably skipped prerequisites on ready PRs and merge groups. Non-PR workflows keep their existing triggers.
 - **CI stays inside the shared `GITHUB_TOKEN` REST budget.** Every workflow in the repository draws on one installation rate limit, and on 2026-12-05 the stranded-run reroute sweep spent it: it ran on every `HoBo CI Fabric` request and completion (60–80 times an hour) and each run read a page of runs plus one jobs page per unfinished routed run (about 24 reads), so required checks such as `actions lock` failed with `API rate limit exceeded for installation`. The sweep wakes on every Fabric completion and when a merge-group run is requested. Other Fabric requests skip runner allocation and carry a run title that excludes them from the sweep election. While recovery is in progress, only the latest pending Fabric wakeup of each kind is kept: merge-group completion, which also checks for orphaned queue branches, or a sweep alone. Each wakeup uses one runner and one setup for both scripts. A failed orphan check still allows the sweep to run. The sweep runs until an eligible `workflow_run` succeeds in the five-minute window. Scheduled and dispatched runs always sweep and wait their turn for the shared recovery job. It also reads no jobs pages while every reroutable run started less than five minutes ago, since none of their jobs can have waited long enough to be stranded. The route job sends repeated reads as conditional requests with the page's ETag, so the polls it makes while waiting for a probe cost nothing when the page has not changed (`304` answers are not charged). `actions-lock.yml` retries the extension install and `--verify` with growing waits when GitHub answers with a rate limit or a 5xx. When the route job's public-repository read answers 403 or 429, it takes the public-compute evidence from the `repository` object of the event payload GitHub wrote for the run (same id, owner id, visibility, archived and disabled checks), so a throttled read sends a PR batch or merge group to `ubuntu-24.04` instead of failing the required `Route runners` job; any other failed read still fails closed.
 - **A self-hosted runner that takes a GitHub-hosted job stops it in seconds.** On 2026-12-06 self-hosted runners named `hobo-local-<epoch>`, registered outside this repository with the `ubuntu-24.04` label, took jobs that asked only for that GitHub-hosted image; they ran in slow containers, so checkouts timed out and shards hung until cancelled. The first step of `ci-runner-preflight` now reads the run's jobs page (without the token when the job token cannot read it, since the repository is public), and when its own job asked only for GitHub-hosted image labels (`ubuntu-*`, `windows-*`, `macos-*`) on a self-hosted runner it fails with an error naming the runner to remove under **Settings > Actions > Runners**. When the read fails, the job continues with a warning. The stranded-run reroute job cancels and re-runs any unfinished run that has a GitHub-hosted job running outside the `GitHub Actions` runner group, without waiting the five-minute stranding window, up to the usual three attempts.
 - **Merge-queue jobs never ask for a label the box serves.** The box's local pool registers just-in-time runners (`hobo-local-<epoch>`) with `ubuntu-24.04`, and GitHub may hand such a runner any queued job with that label; the preflight above then fails it, and in a merge group a failed required check evicts the entry and cancels every group queued behind it (on 2026-12-07 nothing merged for over two hours). Every merge-group job now runs on the label its `relay-<job>` job answered, and a gate whose relay answered nothing falls back to `ubuntu-latest`, a label no pool registers; the workflows name no other label. `mergeGroupRunsOn` in `scripts/ci/route-runner.mts` still maps an `ubuntu-24.04` decision to `ubuntu-26.04` in a merge group. `scripts/test/merge-group-label-capture.test.ts` checks that every merge-group job's `runs-on` is its relay's answer, and emulates the outage locally: `scripts/ci/label-capture.mts` evaluates every merge-group job's `if` and `runs-on` expressions, lets each pool controller register runners with the real `JOB_MATCHERS` and `pickJob`, hands each runner every queued job its labels cover (as GitHub may), and runs the real preflight `runnerBinding` on each. The test requires no rejected merge-group job and reproduces the five jobs lost on 2026-12-07 when the relayed jobs ask for `ubuntu-24.04` instead. The `verify-ci-pool-routing` skill model-checks the same rule in `LabelCapture.tla` over the hosted images `ubuntu-24.04`, `ubuntu-26.04`, `ubuntu-latest` and `ubuntu-slim` (its constants tested against the code and the emulator).
 - **Hosted toolchain bootstrap uses the pinned mise installer.** GitHub-hosted jobs fetch the installer for the exact version in `mise-version.txt` and verify it against the release digest in `.github/actions/ci-runner-preflight/mise-installer.sha256` before executing it. That versioned installer verifies its archive using the embedded release checksum, so a transient failure to fetch the separate GitHub checksum file does not prevent installation. An explicit `MISE_INSTALL_PATH` selects that installation even if another mise is already on PATH. Update both pins together when changing the mise version.
-- **JSON tooling is pinned where repository actions are available.** The sjq installer checks the installed version and verifies the release archive against the configured SHA-256 before installing it. On a GitHub-hosted machine, `ci-runner-preflight` runs that installer right after the hosted toolchain, reading `.github/action-pins.env` (falling back to the install-sjq pins) and putting `$RUNNER_TEMP/sjq-bin` on `GITHUB_PATH`, so later steps have the pinned binary even when the job did not run `install-sjq` first. The fleet image already carries it, so that step is skipped there. The validation probe and required-check reporter use the runner's jq without checking out repository actions, keeping their narrow token permissions and checkout-free execution. The Git safety hook blocks a command if sjq is missing or cannot inspect its input.
+- **JSON tooling is pinned where repository actions are available.** The sjq installer checks the installed version and verifies the release archive against the configured SHA-256 before installing it. On every runner, `ci-runner-preflight` runs that installer right after the hosted toolchain, reading `.github/action-pins.env` (falling back to the install-sjq pins) and putting `$RUNNER_TEMP/sjq-bin` on `GITHUB_PATH`, so later steps have the pinned binary even when the job did not run `install-sjq` first. The installer exits without downloading when `sjq --version` already matches the pin, including on a fleet image that already carries it. The validation probe and required-check reporter use the runner's jq without checking out repository actions, keeping their narrow token permissions and checkout-free execution. The Git safety hook blocks a command if sjq is missing or cannot inspect its input.
 - **Pricing model budget.** The bounded IaC model lane has 20 minutes so it can finish on a slower
   runner. It still runs the same model checks and fails if they do not complete successfully.
 - **AWS emulator Docker context.** The Alchemy emulator lane builds a temporary image from the
@@ -361,7 +377,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   to `main` whose merge-group run took the fast path runs **Main full gate** (merge-queue reuse is
   refused when that run's smoke job succeeded, or its jobs cannot be read), so main still tests every
   merged tree in full. Run the classifier against local history with
-  `node --import tsx scripts/ci/merge-group-classifier.mts --tested=<sha> --base=<sha> --head=<sha>`.
+  `node scripts/ci/merge-group-classifier.mts --tested=<sha> --base=<sha> --head=<sha>`.
 - **Separate workspace budgets.** A cold S0 validation took almost 19 minutes in run 42312939250,
   leaving too little of its 20-minute job for dependent workspace tests. PR and merge-group validation
   now delegate workspace tests to bounded shards; the PR's build, lint, schema, and contract lanes
@@ -474,7 +490,8 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   packages printed a summary and no test in it was skipped, failed or left todo. The start step
   prints the server versions and addresses the run was against. Five of these packages run under the root
   vitest config and `packages/core/trails` under its own; both apply `HOBO_TEST_MAX_WORKERS` through
-  `capVitestWorkers`. The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
+  `capVitestWorkers` (the root config through `vitestWorkerLimit`, which leaves `maxWorkers` out
+  when no cap applies, as `exactOptionalPropertyTypes` requires). The step used to export the cap as `VITEST_MAX_WORKERS`, which Vitest lets
   override every config (single-worker pins included) and which `scripts/test/memory-env.test.ts`
   forbids in any workflow. The job is scoped by `scripts/ci/job-scope.mts` (below) to the live test files, so a
   pull request that cannot reach the data engines frees the slot after checkout
@@ -525,6 +542,54 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   selection to the verifier. Over 30 `main` commits, 16 selected 2 to 42 of the 79 skills and 14 ran all.
   `scripts/test/state-machine-scope.test.ts` pins the walk on an in-memory tree and checks that the
   repository's own skills scope without giving up.
+
+## Reuse within one pull request job
+
+The workspace planner reports whole package suites over a dedicated pipe only
+after the shared build and every test command succeed. The scheduler discards
+the report on failure or cancellation. File selections, Vitest slices, missing
+tasks and the serial fallback never earn credit. No report survives a job or
+enters the merge queue.
+
+Pricing excludes those package tests but keeps boundary, dispatch, integration
+and WIT checks. The affected lane asks Turbo for the selected unit tasks and
+keeps every distinct command. A matching Vitest command with a unit lifecycle
+hook or a separate browser environment still runs. Builds, lint, type checks,
+schema and consumer contracts retain their original filters. When changing
+these rules, compare executable task IDs and hashes with and without the
+report, then run the manual CI impact model and lane tests locally.
+
+The CLI protocol tests exercise the shipped MCP executable. The registered
+launcher still starts from a source checkout. A Turbo test can bundle directly
+when the CLI build exists. Direct runs without a prepared build retain the
+normal build path.
+
+The Turso database clock tests share no databases. Six real expiration waits
+can overlap in a single Vitest worker. The ten-second TTL and delayed refresh
+remain unchanged.
+
+| Local workload | Baseline | Forecast | Measured | Observed saving |
+| --- | ---: | ---: | ---: | ---: |
+| 36 no-emit configurations, summed wall | 128.22 s | 8–14 s | 11.37 s | 116.85 s (91%) |
+| Same configurations, process CPU | 248.51 s | 15–25 s | 17.45 s | 231.06 s (93%) |
+| Turso, 128 tests, one worker | 102.09 s | 22–40 s | 26.46–28.36 s | 73.73–75.63 s (72–74%) |
+
+These are component measurements. The compiler comparison counted each
+configuration once, including optional checks. It required matching repository
+inputs, successful checks and detection of an invalid assignment and an
+unused error directive. Relay still uses TypeScript for its incompatible check.
+In a full-coverage dry run, Turbo retained 659 of 701 executable tasks with
+unchanged hashes. The difference was 42 duplicate unit tasks. Parallel test
+durations cannot be added to estimate a workflow speedup.
+
+On the Alchemy-only PR replay at `703859582`, pricing shard zero took
+168.85 seconds with Turbo result caching disabled. Reusing the completed
+workspace suite cut that to 92.51 seconds. On the cold build route, the
+conformance and integration targets have the same 43 distinct build projects
+as their combined Turbo graph. Building the union with the existing workspace
+builder reduced the shard to 41.73 seconds. This replay already had the
+workspace build outputs. It measures the marginal cost of the pricing lane
+after that build, excluding checkout, bootstrap and the other lanes.
 
 ## The ci-gh-actions test suite
 
@@ -578,7 +643,7 @@ them, and each of the rest from the built `dist` where TypeScript loading is not
   lane asks for the TTL under each flag. Its cleanup, and the starter test's, runs `down` only while a
   receipt is left.
 - `composed-temp-dirs` runs its fixture on bare node against `dist`, in seven cases instead of nine.
-- `bin-opensesame` keeps `node --import tsx` only for the case about relaunching with the loader.
+- `bin-opensesame` keeps the CLI's TypeScript loader (`--import` of `apps/cli/src/typescript-loader.ts`) only for the case about relaunching with the loader.
 - `dev-devenv` exercises missing configuration and missing executable through
   the compiled launcher. Profile arguments, help, opt-out and signal forwarding
   still exercise the composed CLI. The signal test sends SIGINT after the
@@ -648,7 +713,7 @@ file's root-config cases list by name the packages whose vitest config merges th
 says which list to edit. Nothing in CI runs this test file: `test:root` runs only `test/`, the unit
 lanes skip `node:test` files, `scripts/dev/relevant-check-policy.ts` selects `read-stdin.test.ts` and
 `job-scope.test.ts` for a planner change but not this file, and `test:scripts` is in no workflow. Run
-it by hand after changing the planner: `node --import tsx --test scripts/test/dependent-tests.test.ts`
+it by hand after changing the planner: `node --import ./scripts/lib/ts-loader.mts --test scripts/test/dependent-tests.test.ts`
 (or `pnpm run test:scripts` for the whole directory), with `turbo` on `PATH` for the two cases that
 read the real turbo graph. The edge is dropped
 only where the literal is provably a string test: the first argument of `startsWith`, `endsWith`,
@@ -993,7 +1058,8 @@ Two script tests were wrong about the tree they guard:
   `capVitestWorkers(process.env.CI ? 2 : undefined)`, which never took effect; it now says
   `capVitestWorkers(1)`. `packages/core/commands/vitest.config.ts` pins one worker in CI only, a form the test
   did not recognise while still listing that config as required, so it failed behind the first
-  failure. The test now loads the configs with `CI` set and accepts both forms.
+  failure. The test now loads the configs with `CI` set and accepts both forms, written with
+  `capVitestWorkers` or with `vitestWorkerLimit` (which returns the same cap as `{ maxWorkers }`).
 - **Git-fixture cases get 30 s.** Three cases in `scripts/test/stage-release-oci-app.test.ts` only
   spawn git against a fresh repository (no remote, no network), and such cases passed the 10 s default
   on a loaded runner.
@@ -1002,7 +1068,7 @@ Two script tests were wrong about the tree they guard:
 
 `pnpm run test:scripts` runs every `scripts/test/*.test.ts` file and exits 0 on a healthy tree. It
 is `scripts/dev/run-tests.ts --category=scripts`: the Vitest-style files run in one Vitest process, then
-the `node:test`-style files run under `node --import tsx --test`, and a failure in the first no longer
+the `node:test`-style files run under `node --import ./scripts/lib/ts-loader.mts --test`, and a failure in the first no longer
 skips the second. A file is `node:test`-style when it imports `node:test` (`isNodeTestFile`), whatever
 else it imports. The script used to hand the whole directory to `node --test`, which cannot load a
 Vitest-style file, so it reported one failure per such file (25 of them) on any tree and nobody could
@@ -1024,13 +1090,13 @@ The slowest scripts tests are kept cheap by sharing work, not by dropping cases 
   114 tests under `--test-concurrency=4`: 86.6 s of wall became 55.4 s, CPU unchanged (96.4 s and 92.4 s).
 
 No workflow and no commit hook runs that lane. CI names single files instead: `hobo-ci.yml` runs a
-few `node:test` files with `node --import tsx --test`, `release-hobo.yml` runs its Vitest-style files
+few `node:test` files with plain `node --test` (type stripping), `release-hobo.yml` runs its Vitest-style files
 with `pnpm exec vitest run`, and `scripts/dev/relevant-check-policy.ts` selects four sets by changed path.
 `scripts/test/script-test-runners.test.ts` holds each of those invocations to the runner
 `test:scripts` gives the same file.
 
 `pnpm run test:changed` (`scripts/dev/test-selection.mts`) skips a selected test that sits inside a
-nested package directory that is not a pnpm workspace member, such as `examples/wasp-opensaas/app`,
+nested package directory that is not a pnpm workspace member,
 and lists it as `skip` in the plan. Such a package has its own manifest, Vitest config and
 dependencies, so the root `vitest.config.ts` cannot load its tests.
 
@@ -1039,6 +1105,8 @@ GitHub's native `.github/workflows/actions.lock` must be regenerated with
 (lanes runs carry it as `artifacts/actions-lock/actions-lock.patch` in the `lanes-<bucket>` artifact)
 (do not hand-add `actions/cache/restore` or `actions/cache/save` lock keys;
 composites pin restore/save in YAML under the existing `actions/cache@` entry).
+Each workflow that calls an action has its own entry, `lane-bucket.yml` included, and a deleted
+workflow's entry goes with it.
 The relay can route the `actions lock` job to a hobo-local runner that has no
 `gh` (the 2026-12-05 merge group for #3525 failed with `gh: command not found`),
 so the job installs the checksum-pinned `gh` 2.106.0 the main gate uses before
@@ -1124,6 +1192,16 @@ checks failed on main before anyone saw them:
 
 ## The cli package's test cost
 
+The current layout separates CLI behavior, application builds and codegen.
+The CLI tests use the pinned workspace tsrs to check freshly scaffolded projects.
+The codegen tests compile consumers with tsrs, execute their output and verify
+the resulting artifacts. The production compiler continues to use TypeScript.
+The second declaration emission pass targets only generated files. The first
+pass owns authored declarations. A build without the required TypeScript
+manifest reports drift before emitting declarations or bundling the project.
+
+The measurements below describe the earlier combined suite.
+
 `packages/core/commands`'s suite spends nearly all of its time compiling TypeScript inside the tests (codegen
 passes over real projects), not sleeping, spawning or waiting on a network. What keeps it down:
 
@@ -1138,7 +1216,7 @@ passes over real projects), not sleeping, spawning or waiting on a network. What
   (`test/support/run-scratch.ts`) removes them. The cli config keeps the root's `globalSetup` list
   minus its wasmtime warm-up, which no cli test uses, so a setup the root adds later still runs.
 - **Cheaper codegen passes, mostly from the declaration cache.** Codegen's compiler host takes the lib
-  files and installed packages' `.d.ts` from a bounded cache (`src/codegen/declaration-cache.ts`, least
+  files and installed packages' `.d.ts` from a bounded cache (`packages/core/codegen/src/declaration-cache.ts`, least
   recently used out past 2048 entries), so the two programs of a pass, and every later pass, reuse
   them; that is most of the win. Codegen also type-checks no declaration file, but it must still check
   tests and every other non-declaration file (`sourceDiagnostics`, so a missing global type a test
@@ -1162,10 +1240,10 @@ passes over real projects), not sleeping, spawning or waiting on a network. What
   memory-derived `HOBO_TEST_MAX_WORKERS` cap. `typescript-project-codegen` is four files so it is not a
   single critical path. Case timeouts go through `test/support/slow.ts`, so `HOBO_TEST_TIMEOUT` can
   raise them on a loaded runner.
-- **Lighter `hobo` processes.** `@hobo/commands` loads `ts-autocode-training` only when a codegen
+- **Lighter `hobo` processes.** `@hobo/codegen` loads `ts-autocode-training` only when a codegen
   directive scan runs, and `@hobo/commands/argv` exports `CANONICAL_VERBS` and `parseArgv` without the CLI.
   The compiler still loads with `@hobo/commands`: `ts-autocode-grounding`'s only export imports it, and
-  `codegen/text.ts` (used by the cloud loader) takes its digest helpers from there.
+  the cloud loader takes its digest helper directly from there.
 
 Measured on one CPU (`taskset -c 0`, `CI=1`, `HOBO_TEST_MAX_WORKERS=1`, `HOBO_TEST_TIMEOUT=600000`,
 fresh `HOME`/`HOBO_HOME`/`TMPDIR`), back to back on a shared 4-CPU host: origin/main 550 s wall, 519 s

@@ -206,10 +206,10 @@ Uses Temporary Accounts (PoW) → `wrangler deploy` with temp creds (not
 `--temporary`, which races Containers apply). Image is a registry URI —
 Cloudflare pulls it.
 
-**Examples anon Temporary Convex self-host is fail-closed** under zero project
+**Anonymous Temporary Convex self-host fails closed** under zero project
 API keys (`@hobo/data-convex` `provisionConvexBackendAnonymous` rejection
 matrix). Cloudflare Temporary Containers apply returns **403**; opt in with
-`HOBO_CONVEX_OCI_HOST=cloudflare`. Mock via `HOBO_CONVEX_SWAGHAUS_MOCK=1`.
+`HOBO_CONVEX_OCI_HOST=cloudflare`.
 
 **Local website (preferred):** `pnpm --filter @hobo/site run dev` serves
 same-origin `POST /HoBo/api/cf-temp/station` via Vite middleware → Temporary
@@ -220,7 +220,7 @@ external CORS relay URL, no permanent tokens.
 Temporary Accounts CORS relay from:
 
 ```bash
-pnpm exec tsx scripts/ops/bootstrap-cf-cors-relay.mts
+node --import ./scripts/lib/ts-loader.mts scripts/ops/bootstrap-cf-cors-relay.mts
 # → relayUrl + claimUrl  (open claimUrl to keep past ~60m)
 ```
 

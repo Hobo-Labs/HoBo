@@ -25,13 +25,13 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../vitest.config.ts",
 		"pretest:property": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test:property": "vitest run --config ../../vitest.config.ts test/property",
 		"test:fuzz": "vitest run --config ../../vitest.config.ts test/harness test/api",
-		"test:fuzz:nightly": "node --import tsx src/nightly-cli.ts"
+		"test:fuzz:nightly": "node --import ../../scripts/lib/ts-loader.mts src/nightly-cli.ts"
 	}
 }

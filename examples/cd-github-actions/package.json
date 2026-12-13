@@ -8,11 +8,11 @@
 	"scripts": {
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../vitest.config.ts",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check --no-errors-on-unmatched ."
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "^2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/cd-core": "workspace:*",
 		"@hobo/cd-source-adapters": "workspace:*",
 		"@hobo/testing-conformance": "workspace:*"

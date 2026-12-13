@@ -5,8 +5,8 @@ import { Queue } from "@alchemy.run/aws/SQS";
 import type {
 	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 import * as Effect from "effect/Effect";
 import { awsBindleMappers } from "./aws.js";
 

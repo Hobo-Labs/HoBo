@@ -165,6 +165,29 @@ describe("bounded pnpm install", () => {
 		assert.equal(await result, 0);
 	});
 
+	it("runs dependency hooks for a filtered verification install", async () => {
+		const harness = createHarness();
+		const result = runPnpmInstall(
+			["--frozen-lockfile", "--filter", "./tools/schema-tools"],
+			{
+				...harness.options,
+				env: { HOBO_CI_SCOPE_INSTALL: "true" },
+				parallelism: 4,
+			},
+		);
+		assert.deepEqual(harness.calls[0]?.args, [
+			"install",
+			"--frozen-lockfile",
+			"--filter",
+			"./tools/schema-tools",
+			"--network-concurrency=32",
+			"--child-concurrency=8",
+		]);
+		assert.equal(harness.envs[0]?.PNPM_MAX_WORKERS, "8");
+		harness.children[0]?.finish(0);
+		assert.equal(await result, 0);
+	});
+
 	it("succeeds on the first attempt without adding flags", async () => {
 		const harness = createHarness();
 		const result = runPnpmInstall(["--frozen-lockfile"], harness.options);

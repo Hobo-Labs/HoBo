@@ -24,9 +24,9 @@ describe("fixture provenance", () => {
 	it("cites at least one intent from each of the four upstream sources", () => {
 		expect(new Set(EXISTING_INTENTS.map((entry) => entry.source))).toEqual(
 			new Set([
-				"apps/cli/test/cloud/placement.test.ts",
-				"apps/cli/test/cloud/registry.test.ts",
-				"apps/cli/test/cloud/control-plane-boundaries.test.ts",
+				"tools/control-plane-integration/test/placement.test.ts",
+				"tools/control-plane-integration/test/registry.test.ts",
+				"tools/control-plane-integration/test/control-plane-boundaries.test.ts",
 				"packages/core/control-plane/src/intent.ts",
 			]),
 		);

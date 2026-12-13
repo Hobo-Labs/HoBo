@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { sanitizeNodeOptions } from "../lib/env.ts";
+import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 import { nodeTestArguments } from "../lib/node-test-arguments.ts";
 import {
 	gitLsFiles,
@@ -17,7 +18,6 @@ import {
 
 const args = new Set(process.argv.slice(2));
 const quiet = args.has("--quiet");
-import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
 
 const categoryArg = process.argv.find((arg) => arg.startsWith("--category="));
 const category = categoryArg?.slice("--category=".length) ?? "unit";
@@ -50,6 +50,7 @@ const categories = {
 	"contract-provider": ["test/*provider*.test.ts"],
 	chaos: [
 		"packages/**/test/*chaos*.test.ts",
+		"tools/provider-conformance/test/*chaos*.test.ts",
 		"examples/cd-*/test/*chaos*.test.ts",
 	],
 	load: [
@@ -84,7 +85,8 @@ const nodeTestFiles = new Set<string>();
 const only = readFilesFrom(process.argv.slice(2));
 const manualOnly = process.argv.includes("--manual");
 const promotion =
-	process.argv.includes("--promotion") || process.env.GITHUB_ACTIONS === "true";
+	process.argv.includes("--promotion") ||
+	(process.env.GITHUB_ACTIONS === "true" && !args.has("--include-manual"));
 const listedFiles = gitLsFiles(patterns).filter(
 	(file) =>
 		(only === undefined || only.has(file)) &&

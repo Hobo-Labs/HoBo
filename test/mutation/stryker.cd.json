@@ -25,7 +25,6 @@
     "packages/cd/resolver-components/src/manifest.ts"
   ],
   "ignorePatterns": [
-    "examples/wasp-opensaas/app",
     "external",
     "apps/site",
     "evals",

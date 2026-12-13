@@ -2,10 +2,12 @@
 
 The hermetic runner is built in two steps:
 
-1. **Base** — `base/Dockerfile` (Debian digest pin, `system-packages.txt`, Docker CLI, pinned GitHub Actions runner bundle, pinned [simdjson-jq](https://github.com/simdjson/sjq) (`sjq`) under `/usr/local/bin`, Playwright's pinned Chromium headless shell under `/opt/pw-browsers` with `PLAYWRIGHT_BROWSERS_PATH`, UID 1000). Workflow shell JSON uses `sjq` (pins in `.github/action-pins.env`, install via `.github/actions/install-sjq`), not the `jq` apt package. A Playwright bump that changes the `chromium-headless-shell` revision in `playwright-core/browsers.json` fails `scripts/test/ci-runner-image-contract.test.ts` until `CI_RUNNER_PLAYWRIGHT_CHROMIUM` and the Dockerfile ARGs move with it.
+1. **Base** — `base/Dockerfile` (Debian digest pin, `system-packages.txt`, Docker CLI, pinned GitHub Actions runner bundle, pinned [simdjson-jq](https://github.com/simdjson/sjq) (`sjq`) under `/usr/local/bin`, Playwright's pinned Chromium headless shell under `/opt/pw-browsers` with `PLAYWRIGHT_BROWSERS_PATH`, UID 1000). Workflow shell JSON uses `sjq` (pins in `.github/action-pins.env`, install via `.github/actions/install-sjq`), not the `jq` apt package. The native image build installs Chromium through the exact Playwright CLI version in the root `package.json`.
 2. **Toolchain** — locked `mise install` plus `mise --locked oci build --no-mise` (the pinned mise binary is already in the base image, staged from the host by `build.sh`) from repo-root `mise.toml` / `mise.lock` (one OCI layer per tool), so every configured tool is installed from a lockfile URL and verified against its checksum.
 
-Runners outside this image (GitHub-hosted, boat dispatch, provider images without the Chromium libraries) take the hosted path in `ci-runner-preflight`: `scripts/ci/install-hosted-playwright-browser.mts` unpacks the headless shell, runs `ldd` on it and, when a library is missing, installs the Chromium section of `system-packages.txt` through `apt-get` (via `sudo -n` when not root) before failing loudly if anything is still unresolved.
+The locked toolchain requires `mise.toml`, `mise.lock` and the matching `.mise/locks/` tree. Both the candidate smoke test and the fallback Docker build copy all three. If mise reports a missing dependency sidecar, compare the files in the candidate's `/tmp/contract/.mise/locks/` with the checkout before regenerating any pins.
+
+Browser suites use `scripts/ci/chromium.sh` to pick an existing runner browser. For a missing or incompatible browser, the script runs `playwright install --only-shell chromium` and installs system libraries only if needed.
 
 Shellcheck is pinned at 0.10.0 in `mise.toml` and locked for every supported platform in `mise.lock`. The runner image contract requires every toolchain entry to have checksums and URLs for the same complete platform set.
 
@@ -24,6 +26,8 @@ Build and promote on the box:
 ```bash
 bash packages/providers/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh
 ```
+
+On a cold GitHub-hosted runner, the publisher enables Docker's containerd image store before exporting the 64 dependency layers. It preserves other daemon settings and checks the active driver after restarting Docker. A failed switch stops publication before the build. Registry hits, local image hits, self-hosted runners and hosts already using containerd skip the restart.
 
 `build.sh`, `deps/build-deps.sh` and `deps/publish-deps.sh` resolve the repository root from their own location, so they run from any working directory. Editing `deps/build-deps.sh` changes the layout recipe digest: an edit that leaves image contents and paths unchanged updates only `DEPS_LAYOUT.recipeSha256` in `scripts/lib/deps-key.mts`, while one that changes them also bumps `DEPS_LAYOUT.version`.
 

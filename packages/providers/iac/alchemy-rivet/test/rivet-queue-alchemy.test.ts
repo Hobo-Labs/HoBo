@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
+import { describeAlchemyPrimitiveSupport } from "@hobo/iac-alchemy/bindle-contract";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	describeAlchemyPrimitiveSupport,
 	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -74,6 +74,7 @@ function fixture(
 				Effect.sync(() => {
 					calls.push(main);
 				}),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		registry,
@@ -93,22 +94,21 @@ test.each([
 		supported: ["enqueue", "dequeue"],
 		unsupported: [],
 	},
-] as const)("reports only the queue actor's granted operations: $allow", ({
-	allow,
-	supported,
-	unsupported,
-}) => {
-	const f = fixture(allow);
-	const mapper = createRivetDurableQueueMapper(f.source);
-	const [queue] = describeAlchemyPrimitiveSupport(
-		[{ factory: "queue", allowVerbs: ["enqueue", "dequeue"] }],
-		{ queue: mapper },
-	);
-	expect(queue).toMatchObject({
-		supportedOperations: supported,
-		unsupportedOperations: unsupported,
-	});
-});
+] as const)(
+	"reports only the queue actor's granted operations: $allow",
+	({ allow, supported, unsupported }) => {
+		const f = fixture(allow);
+		const mapper = createRivetDurableQueueMapper(f.source);
+		const [queue] = describeAlchemyPrimitiveSupport(
+			[{ factory: "queue", allowVerbs: ["enqueue", "dequeue"] }],
+			{ queue: mapper },
+		);
+		expect(queue).toMatchObject({
+			supportedOperations: supported,
+			unsupportedOperations: unsupported,
+		});
+	},
+);
 
 test("queue source binds the exact actor, registry and semantic environment", () => {
 	const f = fixture();
@@ -242,7 +242,7 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 					{
 						resourceId: "jobs",
 						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
@@ -264,7 +264,7 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 			programId: "queue",
 			deploymentId: "d",
 			resourceId: "queue",
-			provider: "rivet",
+			provider: "fixture-host",
 			driver: "external",
 			action: "apply",
 			stackName: "Queue",
@@ -315,7 +315,7 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 		if (!product || !agreement || !candidate)
 			throw new Error("pricing fixture incomplete");
 		product.id = "actor";
-		product.providerId = "rivet";
+		product.providerId = "fixture-host";
 		agreement.productId = "actor";
 		candidate.productRef = "actor";
 		rehashScenario(scenario);

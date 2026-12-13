@@ -1,6 +1,6 @@
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { parseIsoInstant, parseScheduleId } from "@hobo/core";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createRivetSchedulerActor } from "@hobo/runtime-rivet";
 import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
@@ -90,6 +90,7 @@ it("maps a web application and its scheduler dependency to the same Alchemy reso
 		isolationDigest: digest("c"),
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: () => valid,

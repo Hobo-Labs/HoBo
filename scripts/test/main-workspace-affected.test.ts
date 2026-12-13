@@ -47,10 +47,23 @@ describe("main workspace affected-only", () => {
 		}
 	});
 
+	it("keeps a private redaction test and its readers out of unrelated CLI suites", () => {
+		const repo = readRepo();
+		const path = "tools/redaction-test-harness/test/linear-time.test.ts";
+		const selected = planDependentTests([path], repo);
+		assert.equal(selected.mode, "scoped");
+		if (selected.mode !== "scoped") return;
+		assert.deepEqual(selected.subsets.get("tools/redaction-test-harness"), [
+			"test/linear-time.test.ts",
+		]);
+		assert.ok(selected.subsets.has("packages/testing/conformance"));
+		assert.ok(!planUnits(selected, repo.workspaces).includes("apps/cli"));
+	});
+
 	it("intersects a fat planner closure with turbo affected directories", () => {
 		const repo = readRepo();
 		const fat = planDependentTests(
-			["tools/redaction-test-harness/test/linear-time.test.ts"],
+			["tools/redaction-test-harness/src/index.ts"],
 			repo,
 		);
 		assert.equal(fat.mode, "scoped");

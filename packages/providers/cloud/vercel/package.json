@@ -38,14 +38,14 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run",
 		"test:deep": "vitest run --config vitest.deep.config.ts"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/manifest-bindings": "workspace:*",
 		"@hobo/manifest-profiles": "workspace:*",
 		"@hobo/claims": "workspace:*",
@@ -54,8 +54,8 @@
 		"@hobo/secrets-locators": "workspace:*"
 	},
 	"devDependencies": {
-		"@emulators/core": "0.13.1",
-		"@emulators/vercel": "0.13.1",
+		"@emulators/core": "0.15.0",
+		"@emulators/vercel": "0.15.0",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@types/node": "^22.15.29",
 		"vitest": "^5.1.2"

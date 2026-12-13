@@ -114,7 +114,7 @@ over conflicting repository workflow guidance.
 - Always run only tests related to your changes — never full unrelated suites.
   Use file-scoped, package-scoped, or impact-scoped commands (`pnpm --filter <pkg> exec vitest run <file>`,
   `pnpm --filter <pkg> test`, `pnpm exec turbo run test --filter=./packages/<family>/<member>`,
-  `pnpm run test:changed`, `pnpm run test:affected`, `node --import tsx --test scripts/test/<file>.test.ts`,
+  `pnpm run test:changed`, `pnpm run test:affected`, `node --test scripts/test/<file>.test.ts`,
   or `pnpm run agent:check -- --staged`). Never run `pnpm test`, `pnpm run test:unit`,
   `pnpm run test:all`, `pnpm run check:all`, `pnpm run verify:full`, `pnpm run validate:final`,
   unfiltered `turbo run test`, or unfiltered root `vitest run` unless the user explicitly
@@ -130,6 +130,23 @@ over conflicting repository workflow guidance.
   TypeScript with Node type stripping, never `tsx`. Type-check with `tsrs`,
   and add no Python or other new runtime for one tool. Swap a tool only with
   measured CPU and equivalence evidence.
+- Before editing for performance, show the user a table with the measured
+  baseline, numeric projected result and projected savings in both units and
+  percent for every optimization. Keep forecasts in the final comparison.
+  Never omit a projection or use a blank, null, dash, unknown or placeholder
+  zero. Estimate a range from measured costs and state the assumptions when
+  uncertain. Show predicted regressions as negative savings. Measure a missing
+  baseline before editing. Identify the affected work,
+  assumptions, risks and how to verify the forecast. When finished, report
+  baseline, forecast, measured result and delta in a table, explain differences
+  and label any unmeasured result. Compare equivalent inputs and cache states.
+  Separate measured latency, resource cost and coverage from work counts.
+  A change in shard, worker, command, package or test count alone proves
+  neither savings nor a slowdown. Show actual concurrency, critical-path time
+  and any lost coverage. Only actual effects may be marked unmeasured when comparable
+  measurements are unavailable. Explain the gap and preserve the forecast. Never present summed concurrent durations as time saved.
+  For CI, include end-to-end time, every job, its steps and the commands inside
+  each step. Distinguish parallel work, waits and untimed commands.
 - Before changing workflows, CI lanes, runner relays, caches or CI images,
   before diagnosing a slow or red run, and before landing a pull request,
   follow `.agents/skills/ci-change/SKILL.md`. In short: a new check is a lane
@@ -138,6 +155,10 @@ over conflicting repository workflow guidance.
   `os: linux` with a `github: ubuntu-latest` fallback and never names a
   provider. Never delete the routing engine or disable a provider. Fix CI
   failures in the repository, not by handing the owner dashboard work.
+- Before publishing or updating a CI change, validate the candidate locally
+  against its actual base. Follow the clean replay and manual proof procedure
+  in the ci-change skill. Repeat it for a changed candidate or base and add a
+  regression for each missed hosted failure. Keep formal verification manual.
 - When writing or modifying EffectTS or Alchemy v2 code, use the `@effect/tsgo`
   language service (`tsconfig.base.json` enables `@effect/language-service`; run
   impact-scoped `pnpm run typecheck:effect -- --staged` or `--packages=<pkg>`),
@@ -145,7 +166,7 @@ over conflicting repository workflow guidance.
   `https://alchemy.run/llms.txt` first to locate Alchemy guide/concept pages
   instead of guessing URLs (fetch `https://alchemy.run/llms-full.txt` only when
   a specific per-resource API reference is needed), and use Alchemy Domain BDD
-  (`@alchemy.run/domain/Story` `Story.make` + `Domain.verify` +
+  (`@alchemy.run/domain/Story` `Story.make` + `await Effect.runPromise(story())` +
   `pnpm run lint:domain-boundaries`) for stateful domain models — not just
   machine IaC.
 
@@ -215,7 +236,7 @@ This repo is wired for **Claude Code**, **Cursor**, and **Codex** (plus **GitHub
 | **RTK** (`rtk-ai/rtk`) | CLI proxy/hooks | Rust Token Killer compresses noisy shell-command output before agents see it. Local, no keys. | installed by `scripts/agent/setup-tools.sh`; `rtk <cmd>`, `rtk gain` |
 | **gbrain** (`garrytan/gbrain`) | MCP server | Knowledge-graph **memory**: capture notes, hybrid search + synthesis. Fail-closed launcher `scripts/agent/mcp-gbrain.sh` (AUTH.md remediation when binary/key missing). | MCP tools after `gbrain init` + embedding key; CLI `gbrain capture/search/query` |
 | **SkillOpt** (`microsoft/SkillOpt`) | optimizer / research harness | Trains reusable markdown skills from scored rollouts and exports `best_skill.md` artifacts for multiple harnesses. Optional, not runtime config. | `skillopt-train`; `scripts/agent/skillopt-sleep.sh status|dry-run|run|adopt`; installed from microsoft/SkillOpt |
-| **anti-slop** (`dmmulroy/anti-slop`) | vendored Oxlint plugin + skill | Opinionated lint rules rejecting low-evidence/low-signal TS patterns (chained assertions, `unknown` contracts, ad hoc `typeof`, module mocking, unjustified casts). Vendored at `tools/oxlint/anti-slop/`, configured in `oxlint.config.ts`. Local, no keys. Pre-commit / `agent:check` run `lint:slop:changed` on touched TS/JS (`--deny-warnings`); full-repo `lint:slop` is opt-in because of a pre-existing backlog. Both run through the per-file lint cache (`pnpm run lint:all`; docs/development/agent-tooling.md, "Cached linting"). Each copy (tools + both skill assets) carries `MANIFEST.sha256`; `scripts/test/anti-slop-vendor.test.ts` is the drift gate (ADR-0173). | `pnpm run lint:slop:changed`; `pnpm run lint:slop`; reinstall/refresh via the `install-anti-slop` skill (all agents) |
+| **anti-slop** (`dmmulroy/anti-slop`) | vendored Oxlint plugin + skill | Opinionated lint rules rejecting low-evidence/low-signal TS patterns (chained assertions, `unknown` contracts, ad hoc `typeof`, module mocking, unjustified casts). Vendored at `tools/oxlint/anti-slop/`, configured in `oxlint.config.ts`. Local, no keys. Pre-commit / `agent:check` run one `lint:all -- --staged` (Biome and anti-slop) on touched files (warnings denied); the PR lint gate runs full-repo `lint:all` (Biome and anti-slop) with no backlog. Both run through the per-file lint cache (`pnpm run lint:all`; docs/development/agent-tooling.md, "Cached linting"). Each copy (tools + both skill assets) carries `MANIFEST.sha256`; `scripts/test/anti-slop-vendor.test.ts` is the drift gate (ADR-0173). | `pnpm run lint:slop:changed`; `pnpm run lint:slop`; reinstall/refresh via the `install-anti-slop` skill (all agents) |
 
 How they fit together: **Serena** gives agents semantic code tools, **superpowers** and the checked-in engineering skills supply workflow and review techniques, **ponytail** keeps code minimal, **impeccable** and `pnpm run design:lint` support visual quality, **headroom**, **RTK**, and **caveman** reduce token use, **gbrain** supplies memory, and **SkillOpt** supports offline improvement of reusable skills. All remain subject to the repository rules above.
 
@@ -318,29 +339,12 @@ Do not hand-edit generated files. Avoid manual barrel-file edits; prefer direct 
 
 The generated-files pre-commit guard (`scripts/checks/generated-files.mts`) accepts generated-output changes only when the same commit also touches their driving sources: protobuf/CUE schemas, WIT interfaces, or a recognized generator (schema-tools, `packages/runtime/wit` codegen + `wit-lock.json`). A regenerated `@hobo/relay` relay-assets snapshot or sandbox proxy bundle committed alone passes when its generator's `--check` confirms it matches its sources. Regenerate with the owning codegen command (`pnpm run codegen`, `pnpm --filter @hobo/runtime-wit run wit:gen`) rather than editing outputs.
 
-## Generated-art rules (Spriterrific, Higgsfield, any image/video model)
+## Generated-art rules
 
-**Skill precedence: the local `spriterrific` CLI skill beats `spriterrific-api`.**
-Same engine; the local one writes a reviewable run folder and catches a bad
-anchor before it is animated, which is where the cost is. Use the hosted API
-only when the CLI genuinely cannot run (no `FAL_KEY` in its environment, no Python, no tool) or the
-user asks for it — and say which you used.
-
-### Where assets land
-
-Three tiers, and the boundary between them is *review*, not convenience:
-
-| Tier | Path | Committed | What it is |
-|---|---|---|---|
-| Run | `media/runs/<run-id>/` | **no** (`.gitignore: runs/`) | raw generator output, prompts, provider payloads. Reproducible; large. |
-| Reference | `media/public/reference/` | yes | reviewed art you generate *from* — turnarounds, model sheets, meshes. Never served by the site. |
-| Shipped | `apps/site/public/parallax/` | yes | what the live site loads. Normalised to the sheet contract. |
-
-Promote **upward only, and only after review.** Never commit a run folder, and
-never let generator output reach `apps/site/` without passing the character lock in
-`apps/site/public/parallax/README.md`. The repo already carries one folder of
-off-model sheets (`apps/site/public/bo-actions/`, 1.28 MB, unreferenced) from
-skipping that step; do not add a second.
+Keep generator output, prompts, provider payloads and working references outside
+the repository. Review the art before committing it. Shipped parallax assets
+belong in `apps/site/public/parallax/` and must pass the character lock and
+sheet contract in `apps/site/public/parallax/README.md`.
 
 ### Visualise before promoting — and look at it
 
@@ -350,8 +354,7 @@ image with a mouth on a mouthless character are the same thing to `agent:check`.
 - **Render it and actually look**, at the size it will ship. Read the file back;
   do not infer from the prompt you sent.
 - **Play sequences, don't eyeball sheets.** A spritesheet flat tells you nothing
-  about timing. `media/` renders every sheet animated from its real frame
-  geometry — add new sheets to `media/src/data/assets.ts` and view them there.
+  about timing. Preview each sequence in the site at its real frame cadence.
 - **Compare against the reference numerically**, not by vibe: silhouette
   overlap, grey/alpha level histograms, opaque-pixel counts, feet baseline. The
   measurable checks are what caught legs shipping at grey 41–82 against the
@@ -363,11 +366,7 @@ image with a mouth on a mouthless character are the same thing to `agent:check`.
 Every reply that produces or changes an asset ends with **somewhere the user can
 look**, not a path they have to go find:
 
-- a **live URL** when it is deployed — the catalogue is
-  `https://tyler-r-kendrick.github.io/HoBo/media/`, the site is `/HoBo/`;
-- the **local page** otherwise (`pnpm --filter hobo-media run dev`), plus the
-  repo path;
-- for Spriterrific specifically, the run's own `review/index.md`.
+- Link to the deployed site when available. Otherwise provide the local preview and repository path.
 
 State plainly what is **promoted** versus what is **sitting in a run for
 review**, and if the output is off-model, say so and leave it in the run. An
@@ -395,6 +394,7 @@ These rules are harness-neutral and apply to Claude Code, Cursor, Codex, Copilot
 - Use CUE for invariants and dependent constraints: ranges, formats, cross-field relationships, state transitions, capability predicates, policy obligations, and compatibility rules.
 - Implement "Parse, don't validate": untrusted input crosses one parser boundary and becomes a refined/derivative object definition. Core functions should accept parsed/refined domain types, not raw DTOs plus repeated boolean checks.
 - Require PACT-style consumer-driven contract tests for every integration boundary: SDK/runtime, runtime/provider, CLI/API, event/projection, generated plugin/host, and external service edges.
+- HoBo does not use the `tsx` runner: no `tsx` dependency, and no `tsx` as an `--import` loader, through `npx` or `pnpm exec`, or as a binary. Run TypeScript with plain `node` (Node 24 type stripping) wherever the file has no enums, parameter properties or namespaces and imports `.ts` specifiers; otherwise use `node --import ./scripts/lib/ts-loader.mts` (oxc-transform; decorated files go through esbuild). Vitest runs tests with its own transform, and `tsrs` type-checks. `pnpm run standards:check` rejects a tracked `tsx` dependency or invocation.
 - When changing code, automation, package metadata, CI, hooks, or agent tooling, update docs/proof notes to identify the TypeScript, Protobuf, CUE, and PACT gates that protect the change, or document the tracked gap.
 
 Canonical detail lives in [the implementation architecture rules](#hobo-implementation-architecture-rules).
@@ -409,28 +409,17 @@ capture tests cover their rendered tokens and accessibility behavior.
 
 Do not create design documents or use plugin commands that generate them.
 
-## Lint budget (ratchet)
+## Lint: no budget, no baseline
 
-The repo carries a standing biome backlog — the kind that accumulates when the
-lint gate is package-scoped and nobody looks at the whole tree. It is bounded by
-a ratchet rather than cleared in one sweep, because a sweep of that size buries
-every reviewable diff and several findings need reading one at a time.
-
-```bash
-pnpm run lint:budget            # fails when findings rise above the recorded budget
-pnpm run lint:budget -- --update # lowers the budget after you fix some
-```
-
-`scripts/checks/biome-budget.json` holds the counts. `--update` **lowers** the budget
-and refuses to raise it — a ratchet you can loosen with a flag is not a ratchet.
-So new code cannot add findings, and the backlog is paid down opportunistically
-by whoever is already in the file.
+`biome check` covers `packages/`, `apps/`, `tools/`, `scripts/`, `test/` and
+`examples/` with warnings failing, and the backlog is cleared: fix every
+finding. `pnpm run lint:all` runs it and the anti-slop Oxlint pass through a
+per-file cache (see `docs/development/agent-tooling.md`, "Cached linting").
 
 Do not mass-apply `--unsafe` fixes for `lint/style/noNonNullAssertion`. Biome
 rewrites `x!.y` to `x?.y`, which turns a throw into an `undefined` — a silent
-behaviour change. Read each one: two found that way (in DPoP's `htu` check and
-the bindles regex parser) were concealing real invariant gaps, not documenting
-them.
+behaviour change. Narrow the value instead, and throw a descriptive error where
+the invariant can fail.
 
 ## Building before a repo-wide test run
 
@@ -617,10 +606,11 @@ scripts/checks/package-boundaries.mts
 scripts/dev/install-hooks.mts
 ```
 
-Invoke TypeScript repo scripts through `tsx`:
+Invoke TypeScript repo scripts with plain `node` (type stripping), or through the repo loader when the file needs a transform:
 
 ```bash
-node --import tsx scripts/checks/generated-files.mts
+node scripts/checks/generated-files.mts
+node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --check
 ```
 
 Do not add `.mjs` repo scripts. If a non-TypeScript JavaScript-family implementation file is unavoidable because of a tooling limitation, record the exception in Linear before adding it. Sanctioned exceptions: committed platform entry files under `apps/cli/fixtures/deploy/<provider>/` that the target platform ingests verbatim (ADR-0126).
@@ -781,7 +771,7 @@ Everything HoBo takes from a sibling repository is pinned in `tools/pins/sibling
 
 - `pnpm run pins:fetch [name...]`: a git pin (`ts-autocode`) is a shallow `git submodule update` of exactly the gitlink (`-- --reference <local clone>` downloads nothing that clone has); an asset pin (`mirror`, `opensesame-kit`) is a release file, hashed while it streams and kept in `${XDG_CACHE_HOME:-~/.cache}/siblings/<sha256>/`. When the pin names an `archive` (a `.tar.gz` and the `member` in it), the archive is the file verified; only then is that one regular-file member unpacked to the pin's `entry`, always `0755` (the header's mode is not used: setuid bits are dropped, a `0644` member is still made executable; the parity with `tar` covers names and bytes, not modes). The archive is read once, every byte hashed against the pin before the entry is kept. No archive name ever becomes a path. Refused, so that the reader never names other bytes than `tar -xzf` would put at the member: a member that is not a regular file; two entries that are one file on a case-insensitive file system (`mirror` and `MIRROR`, NFC and NFD spellings, or one name twice), because macOS and Windows would let the second overwrite the first; a name holding a default-ignorable code point (`mi\u200drror`), which HFS+ and some Linux casefold kernels drop; any link, anywhere; a name tar would not extract exactly as written, or not find by that name (one that starts with `/`, has an empty, `.` or `..` segment or a backslash, or is a regular file ending in `/`); an entry under the member, or anything but a directory above it; any entry type but a regular file or a data-less `3` to `6`; a numeric header field in any form but octal digits between spaces and NULs (tar reads others differently: NBSP is no space to it); pax and GNU long-name headers; and any header but POSIX ustar, GNU-format ones included. The whole gzip stream is checked, CRC and trailer included, and what is inflated only to be skipped is bounded (ADR-0169, amended 2026-10-31). An asset with no release yet is `null`: point `MIRROR_BIN` / `HOBO_OPENSESAME_KIT` at a local build.
 - `pnpm run pins:status [-- --online]`: offline drift check (gitlink against the checkout, a clean tree, `.gitmodules` against the manifest, cached bytes re-hashed); exit 1 prints what fixes each problem. Run it before trusting a lane that uses a sibling.
-- Only `packages/grounding`, `packages/training` and `packages/rewrite` of the `ts-autocode` submodule are workspace members (ADR-0128), and they are its sparse cone in `tools/pins/siblings.json`, so `pins:fetch` checks out only them and the root files: a new import from another of its packages is a workspace, lock and cone change first. After a `ts-autocode` bump, `node --import tsx --test scripts/test/ts-autocode-consumer-surface.test.ts` (`agent:check` selects it for the gitlink, `pnpm-workspace.yaml`, `tools/pins/siblings.json`, or a changed TypeScript file under `packages/` that names a `ts-autocode` module) checks every name HoBo's packages (sources and tests) import from a `ts-autocode-*` package against the pinned source, a value import against a value export, including subpath, dynamic and `import("…")` type references, and that every ts-autocode package those depend on is a workspace member too; it reads the submodule's source, so it needs the checkout, not a build. `agent:check` runs `scripts/test/ts-autocode-grounding-drift.test.ts` with it, which compiles `packages/runtime/core/src/training/granular.ts` against the pinned grounding source as it is and with each upstream change its header lists: drifts it expects to fail (`methodRef` or `intent` renamed or made optional; `contract.ref` or `params` retyped; `methodRef`, `intent`, `contract.ref`, `params`' values, `contract.input`'s values, `contract.output`, a field description's `description`, the output or its `returns` retyped to `any`; a field description's `example` removed; a field added by name or by symbol to the options, the contract, the output or a field description; the output's `returns` or `params`' values typed as a field description with a field added; `params` or `contract.input` keyed by symbols too; a declared shape given a field that is not JSON, or a symbol key on the shape, on an object one field down, on one member of a union (the shape descriptor's or `contract.output`'s) or on the shape a type-alias shape descriptor holds of itself; a metadata parameter retyped), and changes that drop nothing, which it expects to compile (a shape field holding an array of a type-alias shape; a type-alias shape descriptor that holds itself in an array, beside `null` or through a second alias; a JSON field added to input shapes only; `returns` or `params`' values typed as a union with a field description that has no `example`); changes to `packages/runtime/core/src/json.ts`, `packages/runtime/core/src/training/types.ts`, `packages/runtime/core/tsconfig.json` or `tsconfig.base.json` select both too.
+- Only `packages/grounding`, `packages/training` and `packages/rewrite` of the `ts-autocode` submodule are workspace members (ADR-0128), and they are its sparse cone in `tools/pins/siblings.json`, so `pins:fetch` checks out only them and the root files: a new import from another of its packages is a workspace, lock and cone change first. After a `ts-autocode` bump, `node --test scripts/test/ts-autocode-consumer-surface.test.ts` (`agent:check` selects it for the gitlink, `pnpm-workspace.yaml`, `tools/pins/siblings.json`, or a changed TypeScript file under `packages/` that names a `ts-autocode` module) checks every name HoBo's packages (sources and tests) import from a `ts-autocode-*` package against the pinned source, a value import against a value export, including subpath, dynamic and `import("…")` type references, and that every ts-autocode package those depend on is a workspace member too; it reads the submodule's source, so it needs the checkout, not a build. `agent:check` runs `scripts/test/ts-autocode-grounding-drift.test.ts` with it, which compiles `packages/runtime/core/src/training/granular.ts` against the pinned grounding source as it is and with each upstream change its header lists: drifts it expects to fail (`methodRef` or `intent` renamed or made optional; `contract.ref` or `params` retyped; `methodRef`, `intent`, `contract.ref`, `params`' values, `contract.input`'s values, `contract.output`, a field description's `description`, the output or its `returns` retyped to `any`; a field description's `example` removed; a field added by name or by symbol to the options, the contract, the output or a field description; the output's `returns` or `params`' values typed as a field description with a field added; `params` or `contract.input` keyed by symbols too; a declared shape given a field that is not JSON, or a symbol key on the shape, on an object one field down, on one member of a union (the shape descriptor's or `contract.output`'s) or on the shape a type-alias shape descriptor holds of itself; a metadata parameter retyped), and changes that drop nothing, which it expects to compile (a shape field holding an array of a type-alias shape; a type-alias shape descriptor that holds itself in an array, beside `null` or through a second alias; a JSON field added to input shapes only; `returns` or `params`' values typed as a union with a field description that has no `example`); changes to `packages/runtime/core/src/json.ts`, `packages/runtime/core/src/training/types.ts`, `packages/runtime/core/tsconfig.json` or `tsconfig.base.json` select both too.
 - `pnpm run pins:bump <name> <ref>`: a git pin moves and stages its gitlink; an asset pin reads the release's `SHA256SUMS`, downloads each file to check it and rewrites only its entry. A release that ships Go-named archives (`<name>_<tag>_linux_amd64.tar.gz`) instead of `<name>-<target>` is pinned by the archive. The member is the one the pin already names, else the pin's `entry`; pass `--member <path>` for another. It refuses a repository the manifest did not name, an ambiguous `.gitmodules`, a submodule path that is not a repository of its own (or whose repository was made for another upstream, or is another section's), a commit the remote does not serve, and (unless `--force`) work committed inside the submodule; an asset bump refuses to drop a target without `--drop`. Never edit a pin by hand and never `git submodule update --remote`. `HOBO_PINS_NET_TIMEOUT_MS` (default 120000, at most 600000) bounds every network wait, a whole clone included. The pins run git without a terminal and without `GIT_DIR`/`GIT_WORK_TREE`/`GIT_INDEX_FILE` and the other repository-locating variables (so they behave the same from a git hook): if your git config rewrites the https remotes to ssh, the key must be in ssh-agent and the host in `known_hosts`. A submodule path that is a symbolic link is refused. `MIRROR_BIN` / `HOBO_OPENSESAME_KIT` name a binary nobody verified: in CI (`CI`, `GITHUB_ACTIONS` or `TF_BUILD` set) `pins:status` and `pins:fetch` exit 1 while one is set, unless `HOBO_PINS_ALLOW_OVERRIDE=1`. Nothing else refuses them: a lane that reads the variable itself (the OpenSesame adapter's real-kit lane, landing separately, does) must run `pins:status` first to get the same refusal.
 
 ## Testing policy
@@ -884,11 +874,11 @@ directly. The lane keys on the `chaos` marker already present in their filenames
 Two chaos suites exist and they are **not** interchangeable. Conflating them is
 how a suite ends up proving neither half.
 
-- **`apps/cli/test/chaos-conformance.test.ts` — breadth across providers.**
+- **`tools/provider-conformance/test/chaos-conformance.test.ts` — breadth across providers.**
   Its worlds are hand-written, which is what lets it cover every provider's
   resolvers cheaply. What it cannot do is prove the provider actually answers
   that way; the fake answers the way its author believed.
-- **`apps/cli/test/pact-chaos-conformance.test.ts` — depth against the
+- **`tools/provider-conformance/test/pact-chaos-conformance.test.ts` — depth against the
   contract.** It runs `runPactChaosMatrix` over `pactBackedTransport(pact, {
   lifecycle })`: every fault at every call index, plus a double-fault scenario
   and teardown-under-fault, driving the **shipped** driver rather than a

@@ -6,10 +6,10 @@ import {
 } from "@hobo/iac-alchemy";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { cloudflareContainerMapper } from "../src/cloudflare-container-mapper.js";
+import { createWorkerd } from "./workerd.js";
 
 const image =
 	"postgres@sha256:81e77a4833487b8132fe4b00bedd39dc3f74b8641e387f19312a48f7de218c2e";
@@ -94,7 +94,7 @@ export class ${className} extends DurableObject {
  }
 }
 export default {fetch(request, env) { return env.HOST.get(env.HOST.idFromName('test')).fetch(request); }};`;
-		const simulator = new Miniflare({
+		const simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			containerEngine: {
 				localDocker: { socketPath: "unix:/var/run/docker.sock" },

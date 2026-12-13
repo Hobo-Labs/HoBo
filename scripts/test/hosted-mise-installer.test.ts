@@ -196,6 +196,7 @@ describe("hosted mise bootstrap", () => {
 			const result = f.run();
 			assert.equal(result.status, 0, result.stderr);
 			assert.ok(existsSync(f.target));
+			assert.match(readFileSync(f.used, "utf8"), /^install --locked$/mu);
 			assert.ok(
 				readFileSync(f.output, "utf8").split("\n").includes(dirname(f.target)),
 			);

@@ -1,6 +1,6 @@
 # `@hobo/ui-control-api`
 
-Local-first control-plane HTTP + SSE adapter for the HoBo Yard game UI.
+Local-first control-plane HTTP + SSE adapter for local Station management.
 
 ```ts
 import { createControlApiServer } from "@hobo/ui-control-api";
@@ -13,7 +13,7 @@ const server = await createControlApiServer({
 // GET http://127.0.0.1:8790/v1/yard/stream  (SSE)
 ```
 
-CLI: `hobo serve control` (when wired) or programmatic start above.
+CLI: `hobo serve control` or programmatic start above.
 
 PACT: `contracts/pacts/control-api.pact.json`
 

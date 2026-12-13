@@ -2,22 +2,22 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { createServer } from "node:net";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
 	DurableObjectProvider,
 	DurableObjectResource,
 	Providers,
 } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
+import { instantiateNamedBindleAsync } from "@hobo/runtime-core/bindle-named-component";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -44,25 +44,78 @@ import {
 	usage,
 	workload,
 } from "../../../../economics/pricing/test/fixtures.ts";
+import { renderNamedBindleImports } from "../../../../runtime/wit/src/named-bindings.ts";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
 import { testStateOwnership } from "./route-fixture.ts";
+import { startFixtureEngine } from "./support/rivet-test-engine.js";
+import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
-const require = createRequire(import.meta.url);
-const rivetRequire = createRequire(require.resolve("rivetkit"));
-const { getEnginePath } = rivetRequire("@rivetkit/engine-cli");
+const witRoot = fileURLToPath(
+	new URL("../../../../runtime/wit/", import.meta.url),
+);
+const requireFromWit = createRequire(join(witRoot, "package.json"));
+const { componentize } = await import(
+	pathToFileURL(requireFromWit.resolve("componentize-qjs")).href
+);
+const { transpile, writeFiles } = await import(
+	pathToFileURL(requireFromWit.resolve("@bytecodealliance/jco-transpile")).href
+);
 
-const reservePort = () =>
-	new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () =>
-			resolve([server.address().port, server]),
-		);
+async function compileNamedJobs() {
+	const imports = renderNamedBindleImports([
+		{ name: "worker", kind: "job" },
+		{ name: "reports", kind: "job" },
+	]);
+	const witPath = join(process.cwd(), "named-jobs.wit");
+	await writeFile(
+		witPath,
+		`package hobo:rivet-named-test@0.1.0; world app { ${imports} export run: async func() -> string; }`,
+	);
+	const source = `import { submit as worker } from 'worker';
+import { submit as reports } from 'reports';
+export async function run() {
+ const attemptId = 'attempt_1234567890123456';
+ const first = await worker({attemptId,payload:new Uint8Array([7])});
+ const second = await reports({attemptId,payload:new Uint8Array([9])});
+ return first.tag + ':' + second.tag;
+}`;
+	const built = await componentize({
+		witPath,
+		jsSource: source,
+		world: "app",
+		stubWasi: true,
 	});
-const ports = await Promise.all(Array.from({ length: 3 }, reservePort));
-const [enginePort, peerPort, metricsPort] = ports.map(([port]) => port);
-for (const [, server] of ports)
-	await new Promise((resolve) => server.close(resolve));
+	const binary = join(process.cwd(), "named-jobs.wasm");
+	const output = join(process.cwd(), "named-jobs-component");
+	await writeFile(binary, built.component);
+	const compiled = await transpile(binary, {
+		name: "jobs",
+		instantiation: "async",
+		asyncMode: "jspi",
+		asyncImports: ["worker#submit", "reports#submit"],
+		asyncExports: ["run"],
+		wasiShim: false,
+	});
+	if (
+		JSON.stringify(compiled.imports.sort()) !==
+		JSON.stringify(["reports", "worker"])
+	)
+		throw new Error("unexpected named job imports");
+	await writeFiles(compiled.files, { baseDir: output });
+	const { instantiate } = await import(
+		pathToFileURL(join(output, "jobs.js")).href
+	);
+	const factory = (bindings) =>
+		instantiate(
+			async (name) => WebAssembly.compile(await readFile(join(output, name))),
+			bindings,
+		);
+	return {
+		digest: `sha256:${createHash("sha256").update(built.component).digest("hex")}`,
+		imports: ["worker", "reports"],
+		instantiate: factory,
+	};
+}
 
 process.env.HOBO_TEST_TOPIC_EXPIRY = String(Date.now() + 120_000);
 const {
@@ -73,61 +126,9 @@ const {
 	registry,
 	testRivetToken: token,
 } = await import("./fixtures/rivet-bindle-job-messaging-definition.mjs");
-const logDirectory = join(process.cwd(), "log");
-const objects = join(process.cwd(), "objects");
-await mkdir(logDirectory);
-await mkdir(objects);
-const publicUrl = `http://127.0.0.1:${enginePort}`;
-const config = {
-	auth: { admin_token: token },
-	guard: { host: "127.0.0.1", port: enginePort },
-	api_peer: { host: "127.0.0.1", port: peerPort },
-	metrics: { host: "127.0.0.1", port: metricsPort },
-	topology: {
-		datacenter_label: 1,
-		datacenters: {
-			default: {
-				datacenter_label: 1,
-				is_leader: true,
-				public_url: publicUrl,
-				peer_url: `http://127.0.0.1:${peerPort}`,
-			},
-		},
-	},
-	storage: {
-		log_directory: logDirectory,
-		auto_provision_partitions: 1,
-		balancing: { enabled: false },
-		log_shard: {
-			max_disk_bytes: 268435456,
-			segment_bytes: 16777216,
-			preallocate_segments: 1,
-		},
-		cold_store: { disk_cache_bytes: 0 },
-		write_to_cold_after_ms: 500,
-		stop_timeout_ms: 1500,
-		stop_teardown_ms: 1000,
-	},
-	object_storage: { primary: { file_system: { path: objects } } },
-	telemetry: { enabled: false },
-	runtime: {
-		worker_shutdown_duration: 1,
-		guard_shutdown_duration: 1,
-		force_shutdown_duration: 5,
-	},
-};
-const configFile = join(process.cwd(), "engine.json");
-await writeFile(configFile, JSON.stringify(config));
-const engine = spawn(getEnginePath(), ["--config", configFile], {
-	stdio: ["ignore", "pipe", "pipe"],
-});
-let engineLog = "";
-for (const stream of [engine.stdout, engine.stderr]) {
-	stream.on("data", (chunk) => {
-		engineLog = (engineLog + chunk).slice(-12000);
-	});
-}
-const engineDone = once(engine, "exit");
+const engine = await startFixtureEngine(token, 0);
+const publicUrl = engine.endpoint;
+
 let runner;
 let runnerDone;
 let runnerLog = "";
@@ -135,24 +136,7 @@ let client;
 let budgetAuthority;
 let routeAuthority;
 try {
-	const startupDeadline = Date.now() + 30_000;
-	let ready = false;
-	while (Date.now() < startupDeadline) {
-		if (engine.exitCode !== null || engine.signalCode !== null)
-			throw new Error("Rivet engine exited before becoming ready");
-		try {
-			const response = await fetch(publicUrl, {
-				signal: AbortSignal.timeout(500),
-			});
-			await response.arrayBuffer();
-			ready = true;
-			break;
-		} catch {
-			await new Promise((resolve) => setTimeout(resolve, 100));
-		}
-	}
-	if (!ready)
-		throw new Error("Rivet engine did not become ready within 30 seconds");
+	await waitForHttpReady(publicUrl, engine.child);
 	const main = fileURLToPath(
 		new URL("./fixtures/rivet-bindle-job-messaging-main.mjs", import.meta.url),
 	);
@@ -268,6 +252,7 @@ try {
 			Effect.sync(() => {
 				poolMain = selected;
 			}),
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const mappers = createRivetBindleMessagingMappers({
@@ -346,7 +331,7 @@ try {
 	if (!product || !agreement || !candidate)
 		throw new Error("pricing fixture incomplete");
 	product.id = "actor";
-	product.providerId = "rivet";
+	product.providerId = "fixture-host";
 	agreement.productId = "actor";
 	candidate.productRef = "actor";
 	rehashScenario(scenario);
@@ -459,7 +444,7 @@ try {
 				{
 					resourceId: "web",
 					resourceType: "Rivet.DurableObject",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account-a",
 					productId: "actor",
 				},
@@ -479,7 +464,7 @@ try {
 		programId: "topic",
 		deploymentId: "d",
 		resourceId: "topic",
-		provider: "rivet",
+		provider: "fixture-host",
 		driver: "external",
 		action: "apply",
 		stackName: "Topic",
@@ -609,6 +594,29 @@ try {
 		token,
 		disableMetadataLookup: true,
 	});
+	process.env.RIVET_ENDPOINT = publicUrl;
+	const component = await compileNamedJobs();
+	const worker = composition.jobs.job("worker");
+	const reports = composition.jobs.job("reports");
+	const started = await instantiateNamedBindleAsync(
+		{
+			worker: { kind: "job", host: worker },
+			reports: { kind: "job", host: reports },
+		},
+		{
+			component,
+			verify: (candidate, bindings) =>
+				candidate.digest === component.digest &&
+				candidate.instantiate === component.instantiate &&
+				bindings.worker.host === worker &&
+				bindings.reports.host === reports,
+		},
+	);
+	if (
+		started.status !== "started" ||
+		(await started.value.run()) !== "accepted:accepted"
+	)
+		throw new Error("named component jobs were not routed to Rivet");
 	const actor = client.web.getOrCreate(["tenant-a"]);
 	const call = () => actor.fetch("/", { method: "GET" });
 	const firstResponse = await call();
@@ -625,6 +633,7 @@ try {
 		first.tag !== "committed" ||
 		first.queueTag !== "committed" ||
 		first.jobTag !== "accepted" ||
+		first.reportTag !== "accepted" ||
 		first.messageId !== "order-1" ||
 		JSON.stringify(second) !== JSON.stringify(first)
 	)
@@ -633,32 +642,27 @@ try {
 		);
 	const jobDeadline = Date.now() + 20_000;
 	while (
-		!runnerLog.includes("rivet-bindle-job-executed") &&
+		(!runnerLog.includes("rivet-bindle-job-executed") ||
+			!runnerLog.includes("rivet-bindle-report-executed")) &&
 		Date.now() < jobDeadline
 	)
 		await new Promise((resolve) => setTimeout(resolve, 100));
 	if (!runnerLog.includes("rivet-bindle-job-executed"))
 		throw new Error("native Rivet job was not delivered");
+	if (!runnerLog.includes("rivet-bindle-report-executed"))
+		throw new Error("native Rivet report job was not delivered");
 	process.stdout.write("rivet-bindle-job-messaging-live-ok");
 } catch (error) {
 	process.stderr.write(
-		`Rivet engine log:\n${engineLog}\nRivet pool log:\n${runnerLog}\n`,
+		`Rivet engine log:\n${engine.log}\nRivet pool log:\n${runnerLog}\n`,
 	);
 	throw error;
 } finally {
-	if (budgetAuthority) budgetAuthority.close();
-	if (routeAuthority) routeAuthority.close();
-	if (client) await client.dispose();
-	if (runner && runner.exitCode === null && runner.signalCode === null)
-		runner.kill("SIGTERM");
-	if (runnerDone) {
-		const timer = setTimeout(() => runner.kill("SIGKILL"), 5000);
-		await runnerDone;
-		clearTimeout(timer);
+	try {
+		if (budgetAuthority) budgetAuthority.close();
+		if (routeAuthority) routeAuthority.close();
+		if (client) await client.dispose();
+	} finally {
+		await engine.stop(runner, runnerDone);
 	}
-	if (engine.exitCode === null && engine.signalCode === null)
-		engine.kill("SIGTERM");
-	const timer = setTimeout(() => engine.kill("SIGKILL"), 5000);
-	await engineDone;
-	clearTimeout(timer);
 }

@@ -1,5 +1,6 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { bindle } from "@hobo/bindles";
 import { must } from "@hobo/core/total-access";
 import { describe, expect, it } from "vitest";
@@ -10,22 +11,19 @@ import {
 	waspRootFromAnnotations,
 } from "../src/index.js";
 
-const REPO_ROOT = path.resolve(
-	path.dirname(fileURLToPath(import.meta.url)),
-	"../../../../..",
-);
-
 describe("@hobo/bindles-wasp", () => {
 	it("waspApp(root) is a thin marker; bindle attaches webapp annotation", () => {
 		const definition = bindle((b) => {
 			const db = b.container({ image: "postgres:16-alpine" });
-			const web = b.web(waspApp("examples/wasp-opensaas/app")).dependsOn(db);
+			const web = b
+				.web(waspApp("packages/providers/bindles/wasp/test/fixtures/project"))
+				.dependsOn(db);
 			return { db, web };
 		});
 		const root = waspRootFromAnnotations(
 			must(definition.resources.web, "definition.resources.web").annotations,
 		);
-		expect(root).toBe("examples/wasp-opensaas/app");
+		expect(root).toBe("packages/providers/bindles/wasp/test/fixtures/project");
 		expect(
 			definition.resources.web?.annotations.some(isWaspWebAppAnnotation),
 		).toBe(true);
@@ -33,12 +31,23 @@ describe("@hobo/bindles-wasp", () => {
 		expect(JSON.stringify(definition)).not.toMatch(/sourceUrl/u);
 	});
 
-	it("discoverWaspEnv reads OpenSaaS .env examples under the real app root", async () => {
-		const discovered = await discoverWaspEnv(
-			REPO_ROOT,
-			"examples/wasp-opensaas/app",
+	it("discoverWaspEnv reads .env examples from the Wasp project fixture", async ({
+		onTestFinished,
+	}) => {
+		const root = await mkdtemp(path.join(tmpdir(), "hobo-wasp-"));
+		onTestFinished(() => rm(root, { recursive: true, force: true }));
+		const project = path.join(root, "project");
+		await mkdir(project);
+		await writeFile(
+			path.join(project, ".env.server.example"),
+			"DATABASE_URL=\nSTRIPE_API_KEY=\nAWS_S3_FILES_BUCKET=\n",
 		);
-		expect(discovered.absRoot).toContain("examples/wasp-opensaas/app");
+		await writeFile(
+			path.join(project, ".env.client.example"),
+			"REACT_APP_PUBLIC_URL=\n",
+		);
+		const discovered = await discoverWaspEnv(root, "project");
+		expect(discovered.absRoot).toBe(project);
 		expect(discovered.generalEnv).toContain("DATABASE_URL");
 		expect(discovered.serverExampleKeys).toContain("STRIPE_API_KEY");
 		expect(discovered.serverExampleKeys).toContain("AWS_S3_FILES_BUCKET");

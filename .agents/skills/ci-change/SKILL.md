@@ -16,6 +16,33 @@ For cold single-worker runs aim for under five minutes, and for workspace tests
 aim for under three. The 30x goal from the 19m 42s merge-group baseline is
 39.4s. Preserve the checks required for each path.
 
+## Local validation before every CI push
+
+1. Fetch the current base. Record its SHA and the candidate tree. Reproduce the
+   proposed merge in a disposable clean worktree with the pinned submodules
+   initialized before a frozen install. Use the actual scoped install, tool
+   versions and cold build with generated outputs absent. Never borrow another
+   checkout's node_modules or count a warm cache as cold evidence.
+2. Replay the selected owner commands and the full promotion diff with
+   `pnpm agent:check -- --promotion --base=<base-sha>`. Use an external coverage
+   flag only for a check you ran separately on that tree. Test changed image
+   inputs from their archive and check the PR and merge-group selections.
+   Run the actual lane entry points with their diff and environment. For the
+   queue, use `lane_merge_group_plan` from `scripts/ci/lanes/lib/bases.sh`
+   with the current base and no assumed checkpoint. A repo-wide result needs
+   `CI=true mise run --skip-tools ci:check-wide` even after a green PR replay.
+   This runs strict test dependency checks on the whole merged tree.
+3. Run `HOBO_Z3="$(mise which z3)" bash scripts/checks/state-machine.sh .agents/skills/verify-ci-impact-gate`
+   and affected owner models locally. Keep proofs, mutations and environment
+   tests on manual dispatch only. Include a negative control for each newly
+   observed failure before retrying. Record missing capabilities and remaining
+   hosted risks explicitly. A failed or partial replay cannot establish parity.
+4. Repeat invalidated checks after edits or a base change. Report the base,
+   tree, commands, results, counterexamples, forecast and measured times.
+   For host tuning require an authorized disposable VM, memory and durability
+   bounds, and matched end-to-end trials with equivalent checks and outputs.
+   A runner label or a file-write microbenchmark cannot establish these facts.
+
 ## 1. A new or changed check is a lane, not a job
 
 Pull-request and merge-group checks run only from `hobo-ci.yml`. Other workflows
@@ -161,6 +188,18 @@ for real ones. Known pins:
   builds on one disk. Collapse test matrices into one job instead.
 
 ## 5. A run is slow, queued, cancelled or red
+
+Before editing, report the baseline, forecast, assumptions, risks and validation
+method in a table. Separate scheduling and scope counts from latency and cost.
+For example, four shards becoming one can serialize work or leave concurrency
+unchanged. Report worker capacity, observed concurrency and coverage alongside
+the timings. For every optimization measure the baseline and project the
+numeric result and savings in units and percent before editing. Use a range
+based on measured work when uncertain. Never leave a forecast blank or use a
+null, dash, unknown or placeholder zero. Show regressions as negative savings.
+Preserve forecasts in the final table alongside actual results and explain
+differences. Only actual savings can be marked unmeasured when equivalent
+measurements are unavailable. Explain why.
 
 Include a before-and-after table for every CI performance checkpoint, including
 local checkpoints, in both the user handoff and the PR description when opened.

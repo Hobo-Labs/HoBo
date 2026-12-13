@@ -71,10 +71,8 @@ function publisherGroup(group: string, conclusion: string) {
 }
 
 describe("CI deps image push scope", () => {
-	it("is its own lane on pull requests and steps of the plan job on every main run", () => {
-		// Finding 154: on main the check takes seconds, and as a job it cost a
-		// fourth trunk pickup. Still no commit file-list filtering.
-		expect(depsLane?.events).toEqual(["pull_request"]);
+	it("runs from manual verification and stays a step of the plan job on every main run", () => {
+		expect(depsLane?.events).toEqual(["workflow_dispatch"]);
 		expect(depsLane?.needs.docker).toBe(true);
 		expect(mainPlan.if).toBe(relayIf("relay-main-gate-plan"));
 		expect(mainPlanRelay.if).toContain(
@@ -321,9 +319,7 @@ describe("exact deps layer matches", () => {
 				"node --experimental-strip-types scripts/ci/deps-layer.mts check",
 			);
 			expect(links.if).toContain("steps.deps-layer.outputs.match == 'true'");
-			expect(links.run).toBe(
-				"node --import tsx scripts/dev/ensure-ts-autocode-links.mts",
-			);
+			expect(links.run).toBe("node scripts/dev/ensure-ts-autocode-links.mts");
 			expect(install.if).toContain("steps.deps-layer.outputs.match != 'true'");
 			expect(install.run).toBe(
 				"node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false",

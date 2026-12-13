@@ -254,7 +254,7 @@ backends. Nothing else differs between them:
 | Vercel | `composeStatelessRelay` in [`@hobo/relay`](../../../../apps/relay/README.md#the-stateless-relay) | `RelayCacheStore` on the cache fleet | Vercel Queue messages (intake, lease steps) and a 15-minute schedule | Vercel Sandbox |
 | Box worker daemon | `scripts/isolated-worker-daemon-main.mts` (no HTTP; admission by polling) | `SqliteCiStore` | Its own loop | Isolated containers |
 
-The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp and secret-locator packages in its runtime dependency graph. Relay-mode configuration reads the browser-safe runner-order entry point.
+The worker imports the installed runner catalog when it reads the committed CI policy. Its self-update check watches that catalog and the Station, Yard, Camp and secret-locator packages in its runtime dependency graph. It also watches the pinned ts-autocode commit and initializes submodules in the new worktree before the frozen install so pnpm can link its workspace dependencies. Relay-mode configuration reads the browser-safe runner-order entry point.
 
 With pull admission, `hobo ci serve` feeds the Node service's inbox from
 `createGithubJobPoller` (`src/isolated-worker/github-job-poller.ts`), the same
@@ -2070,7 +2070,7 @@ route table.
 - [`schema/read-api.openapi.json`](schema/read-api.openapi.json) is the
   OpenAPI 3.1 description, generated from the route table: protobuf records
   from their descriptors, reports from the zod schemas the client parses
-  with. `node --import tsx scripts/read-api-openapi.ts` writes it and
+  with. `node --import ../../../../scripts/lib/ts-loader.mts scripts/read-api-openapi.ts` writes it and
   `--check` fails when it is stale; `test/read-api.test.ts` calls every path
   and checks each answer against the file.
 - [`contracts/read-api.pact.json`](contracts/read-api.pact.json) holds one
@@ -2328,7 +2328,7 @@ GitHub Actions relay logic stays strictly isolated inside `@hobo/ci-gh-actions`
   `GhRelayModel` (`GhMachinePool`, `GhRelayRouter`, `GhRelayJob`,
   `AnswerGhRelayJob` saga, `GhRelayJobQueuedPolicy`, `GhRunnerProtocol` &
   `GhLintSandbox` externals, and `GhRelayActivityView` / `GhMachinePoolView` /
-  `GhProviderHealthView` materialized views) verified with `Domain.verify` and
+  `GhProviderHealthView` materialized views) verified with `await Effect.runPromise(story())` and
   `Story.make` BDD tests in `test/gh-relay-domain.test.ts`.
 - **Portable Host & Rivet (`@hobo/ci-gh-actions/host`)**:
   `createGhRelayInMemoryLayer`, `createGhRelaySqliteLayer`,
@@ -2336,3 +2336,7 @@ GitHub Actions relay logic stays strictly isolated inside `@hobo/ci-gh-actions`
   `createGhPickRunnerRegistry` (RivetKit SQLite pick-runner actor with real-time
   `relayUpdated` broadcasts and scheduled stale-job rescue), verified in
   `test/gh-relay-host.test.ts`.
+
+## Store contracts
+
+The durable and relay cache suites run the same worker lifecycle, cursor and account isolation cases from `test/worker-store-contract.ts`. Journal heads, cache generations and configuration writes stay with their respective stores.

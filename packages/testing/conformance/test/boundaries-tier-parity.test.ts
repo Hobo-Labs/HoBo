@@ -419,7 +419,6 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 		"packages/cd/resolver-components",
 		"package:3",
 	],
-	["packages/rift", "apps/rift", "package:3"],
 	["packages/runtime", "packages/runtime/core", "package:3"],
 	[
 		"packages/runtimes/runtime-browser",
@@ -472,23 +471,22 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["packages/trust", "packages/manifest/trust", "contract:1"],
 	["packages/wasp", "packages/providers/bindles/wasp", "package:3"],
 	["packages/wit", "packages/runtime/wit", "contract:1"],
-	["packages/yard-world", "packages/ui/yard-world", "package:3"],
 	["packages/yards", "packages/core/yards", "package:3"],
 ];
 
 describe("package directory tier parity", () => {
-	it.each(
-		PACKAGE_DIRECTORY_TIERS,
-	)("classifies %s (moved to %s) as %s", (_from, to, tier) => {
-		const { kind, layer } = classifyPackage(to);
-		expect(`${kind}:${layer}`).toBe(tier);
-	});
+	it.each(PACKAGE_DIRECTORY_TIERS)(
+		"classifies %s (moved to %s) as %s",
+		(_from, to, tier) => {
+			const { kind, layer } = classifyPackage(to);
+			expect(`${kind}:${layer}`).toBe(tier);
+		},
+	);
 });
 
 describe("apps and tools", () => {
 	it("places an app on the same layer as the composition roots it replaces", () => {
 		expect(classifyPackage("apps/cli")).toEqual({ kind: "package", layer: 3 });
-		expect(classifyPackage("apps/rift")).toEqual({ kind: "package", layer: 3 });
 		expect(classifyPackage("apps/cli/src").kind).toBe("unknown");
 	});
 

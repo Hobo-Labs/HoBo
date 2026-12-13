@@ -2,7 +2,10 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import { alchemyTarget, createAlchemyIacProvider } from "@hobo/iac-alchemy";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -64,6 +67,7 @@ function fixture() {
 				Effect.sync(() => {
 					calls.push(main);
 				}),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		registry,
@@ -268,7 +272,7 @@ describe("Alchemy Rivet retained topic-log resource", () => {
 						{
 							resourceId: "events",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -287,7 +291,7 @@ describe("Alchemy Rivet retained topic-log resource", () => {
 				programId: "topic",
 				deploymentId: "d",
 				resourceId: "topic",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "Topic",
@@ -306,7 +310,10 @@ describe("Alchemy Rivet retained topic-log resource", () => {
 			);
 			const fixture = JSON.parse(
 				readFileSync(
-					new URL("../data-models/fixtures/valid/source.json", import.meta.url),
+					new URL(
+						"../data-models/fixtures/topic_source_claim/valid/source.json",
+						import.meta.url,
+					),
 					"utf8",
 				),
 			);

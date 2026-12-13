@@ -10,7 +10,6 @@ import {
 	inspectAtomicDocumentEngine,
 	scopeAtomicDocumentRecords,
 } from "@hobo/data-core";
-import type { BindleForAlchemy } from "@hobo/iac-alchemy";
 import {
 	acceptSynchronousTrue,
 	type BoundaryPending,
@@ -19,6 +18,7 @@ import {
 	observeOrdinaryPromise,
 	raceBoundary,
 } from "@hobo/iac-alchemy/node-runtime-boundary";
+import type { BindleForAlchemy } from "@hobo/iac-alchemy-contracts/bindle-contract";
 import {
 	type DurableQueue,
 	type DurableQueueLimits,

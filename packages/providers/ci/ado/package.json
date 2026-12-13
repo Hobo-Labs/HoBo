@@ -20,7 +20,7 @@
   },
   "scripts": {
     "build": "tsrs -p tsconfig.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.contracts.json",
+    "typecheck": "tsrs --noEmit -p tsconfig.json && tsrs -p tsconfig.contracts.json",
     "test": "vitest run",
     "test:contracts": "vitest run contracts test/live.test.ts test/production.test.ts test/edges",
     "test:coverage": "vitest run --coverage",
@@ -28,7 +28,7 @@
     "pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.12.1",
+    "@bufbuild/protobuf": "2.17.0",
     "@hobo/ci-core": "workspace:*",
     "@hobo/core": "workspace:*",
     "@hobo/data-node-sqlite": "workspace:*",

@@ -1,35 +1,14 @@
-/**
- * Examples verification against the BUILT site — the deploy gate that was
- * missing.
- *
- * Every prior Examples check drove `astro dev`, whose Vite plugin serves the
- * same-origin temporary-station APIs — so "green locally" said nothing about
- * GitHub Pages, where none of those APIs exist. This script serves `dist/`
- * over plain static HTTP (exactly what Pages does) and walks the real visitor
- * flow:
- *
- *   1. catalog: /HoBo/examples/index.json parses and carries real Bindle source
- *   2. runtime: /HoBo/examples/runtime/manifest.json is present (the ~25MB WIT
- *      bundle ships — without it the two browser-wit apps are inert)
- *   3. pool: "Deploy stations" provisions the in-page browser-wasm station;
- *      remote yards fail per-target with remediation, never aborting the pool
- *   4. ship: hello-world loads onto the station and the WIT component answers
- *      (the station posts "ready" only after a real invoke round-trip)
- *
- * Usage:
- *   node --import tsx scripts/examples-verify-dist.mts [--dist dist] [--port 0]
- *
- * Exit code 0 = the deployed artifact works; non-zero = do not publish.
- */
 import { existsSync, readFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname, join, resolve } from "node:path";
-import { chromium, type Browser } from "playwright";
+import { type Browser, chromium } from "playwright";
 
 const args = new Map<string, string>();
-for (let i = 2; i < process.argv.length; i += 2)
-	args.set(process.argv[i], process.argv[i + 1] ?? "");
+for (let i = 2; i < process.argv.length; i += 2) {
+	const flag = process.argv[i];
+	if (flag) args.set(flag, process.argv[i + 1] ?? "");
+}
 
 const DIST = resolve(args.get("--dist") ?? "dist");
 const PORT = Number(args.get("--port") ?? 0);
@@ -54,7 +33,7 @@ const TYPES: MimeByExt = {
 
 function serve(dist: string, port: number): Promise<http.Server> {
 	const server = http.createServer((req, res) => {
-		const url = decodeURIComponent((req.url ?? "/").split("?")[0]);
+		const url = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/");
 		let path = url.startsWith("/HoBo") ? url.slice("/HoBo".length) : url;
 		if (path === "" || path.endsWith("/")) path += "index.html";
 		let file = join(dist, path);
@@ -74,7 +53,9 @@ function serve(dist: string, port: number): Promise<http.Server> {
 		});
 		res.end(readFileSync(file));
 	});
-	return new Promise((ok) => server.listen(port, "127.0.0.1", () => ok(server)));
+	return new Promise((ok) =>
+		server.listen(port, "127.0.0.1", () => ok(server)),
+	);
 }
 
 const failures: string[] = [];
@@ -98,17 +79,28 @@ const catalog = (await catalogRes.json()) as readonly {
 	source: string;
 	deployKind: string;
 }[];
-check("catalog: has entries", catalog.length >= 4, `${catalog.length} apps`);
+for (const id of ["hello-world", "todo-api"]) {
+	const entries = catalog.filter((entry) => entry.id === id);
+	check(
+		`catalog: ${id} ships once as a browser app`,
+		entries.length === 1 && entries[0]?.deployKind === "browser-wit",
+	);
+}
 check(
 	"catalog: hello-world ships real Bindle source",
 	catalog.some(
-		(entry) => entry.id === "hello-world" && entry.source.includes("@hobo/bindles"),
+		(entry) =>
+			entry.id === "hello-world" && entry.source.includes("@hobo/bindles"),
 	),
 );
 
-const manifestRes = await fetch(`${origin}/HoBo/examples/runtime/manifest.json`);
+const manifestRes = await fetch(
+	`${origin}/HoBo/examples/runtime/manifest.json`,
+);
 if (STRIPPED) {
-	console.log("· runtime: HOBO_PAGES_STRIP_WIT=1 — skipping runtime + browser flow");
+	console.log(
+		"· runtime: HOBO_PAGES_STRIP_WIT=1 — skipping runtime + browser flow",
+	);
 } else {
 	check("runtime: manifest.json ships", manifestRes.ok);
 	if (manifestRes.ok) {
@@ -116,21 +108,24 @@ if (STRIPPED) {
 			assets: readonly string[];
 			assetDigests: Record<string, string>;
 		};
+		const priorFailures = failures.length;
 		for (const asset of manifest.assets) {
 			const res = await fetch(`${origin}/HoBo/examples/runtime/${asset}`, {
 				method: "HEAD",
 			});
-			if (!res.ok) check(`runtime: asset ${asset} ships`, false, `HTTP ${res.status}`);
+			if (!res.ok)
+				check(`runtime: asset ${asset} ships`, false, `HTTP ${res.status}`);
 		}
-		check("runtime: all manifest assets ship", failures.length === 0);
+		check(
+			"runtime: all manifest assets ship",
+			manifest.assets.length > 0 && failures.length === priorFailures,
+		);
 	}
 
 	let browser: Browser | null = null;
 	try {
 		const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
-		browser = await chromium.launch(
-			executablePath ? { executablePath } : {},
-		);
+		browser = await chromium.launch(executablePath ? { executablePath } : {});
 		const page = await browser.newPage();
 		page.setDefaultTimeout(180_000);
 		const pageErrors: string[] = [];
@@ -149,10 +144,9 @@ if (STRIPPED) {
 			const state = document.querySelector("[data-deploy-state]")?.textContent;
 			return state === "stations-ready" || state === "failed";
 		});
-		const poolState = await page
-			.locator("[data-deploy-state]")
-			.textContent();
-		const terminal = (await page.locator("[data-terminal]").textContent()) ?? "";
+		const poolState = await page.locator("[data-deploy-state]").textContent();
+		const terminal =
+			(await page.locator("[data-terminal]").textContent()) ?? "";
 		check(
 			"pool: stations provision on a static host",
 			poolState === "stations-ready",
@@ -167,7 +161,8 @@ if (STRIPPED) {
 		const deployApps = page.locator("[data-deploy-apps]");
 		await page.waitForFunction(
 			() =>
-				!document.querySelector<HTMLButtonElement>("[data-deploy-apps]")?.disabled,
+				!document.querySelector<HTMLButtonElement>("[data-deploy-apps]")
+					?.disabled,
 		);
 		await deployApps.click();
 		await page.waitForFunction(() => {
@@ -194,7 +189,9 @@ if (STRIPPED) {
 
 server.close();
 if (failures.length > 0) {
-	console.error(`\n${failures.length} check(s) failed — do not publish this dist.`);
+	console.error(
+		`\n${failures.length} check(s) failed — do not publish this dist.`,
+	);
 	process.exit(1);
 }
 console.log("\ndist verified: the Examples console works as deployed.");

@@ -6,7 +6,13 @@ import {
 	STORAGE_POSTGRES_METRICS,
 	type StoreMetricPoint,
 } from "../src/index.js";
-import { describeLive, liveStore, OPTS, POSTGRES_URL } from "./support/live.js";
+import {
+	describeLive,
+	freshSchema,
+	liveStore,
+	OPTS,
+	POSTGRES_URL,
+} from "./support/live.js";
 
 function recordingSink() {
 	const points: StoreMetricPoint[] = [];
@@ -110,11 +116,12 @@ describeLive("operations: telemetry, health, timeouts", () => {
 	});
 
 	it("turns a statement blocked past statement_timeout into a typed statement-timeout failure", async () => {
-		const store = liveStore({ config: { statementTimeoutMs: 200 } });
-		await store.append("locked", [{ type: "l.A", data: {} }], {
+		const schema = freshSchema();
+		await liveStore({ schema }).append("locked", [{ type: "l.A", data: {} }], {
 			...OPTS,
 			expectedSeq: 0,
 		});
+		const store = liveStore({ schema, config: { statementTimeoutMs: 200 } });
 		const blocker = new pg.Client({ connectionString: POSTGRES_URL });
 		await blocker.connect();
 		try {

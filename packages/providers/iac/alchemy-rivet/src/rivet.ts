@@ -3,18 +3,19 @@ import { isAbsolute, resolve } from "node:path";
 import { types } from "node:util";
 import { DurableObject, type Providers } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import type { PrimitiveDeclaration } from "@hobo/iac-alchemy";
+import type { PrimitiveDeclaration } from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
-	AlchemyIacError,
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	captureAlchemySourceFence,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/source-fence";
 import type { ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { AnyActorDefinition } from "rivetkit";
+import { rejectUnclaimedDockerfile } from "./rivet-pool-deployment.js";
 import {
 	isRivetHttpBinding,
 	type RivetHttpBinding,
@@ -319,6 +320,7 @@ export function createRivetPrimitiveMappers<
 							yield* host.deployExternal(freeze({ id, main, resource }));
 							checkSource(claim);
 						}),
+					deployDockerfile: rejectUnclaimedDockerfile,
 					deployCrate: (object) => host.deployCrate(object),
 				};
 				const primary = yield* DurableObject(input.declaration.name, {

@@ -1,3 +1,4 @@
+import { NoBindleError } from "@hobo/cli-shell";
 import { isJsonNumber, isJsonString } from "@hobo/core/json";
 import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import { stubResult } from "../cloud/stub.js";
@@ -6,7 +7,6 @@ import {
 	DEV_COLD_BUDGET_MS,
 	type DevRuntime,
 } from "../dev/local-camp.js";
-import { NoBindleError } from "../shell/errors.js";
 import type { CommandModule } from "../shell/registry.js";
 
 export interface DevServeResult {

@@ -1,11 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { tmpdir } from "node:os";
-import {
-	type CommandRunInput,
-	createHoboCli,
-	createLifecycleFamilyCommand,
-	type PrepareInput,
-} from "@hobo/commands";
+import type { CommandRunInput, PrepareInput } from "@hobo/cli-shell";
+import { createHoboCli, createLifecycleFamilyCommand } from "@hobo/commands";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {

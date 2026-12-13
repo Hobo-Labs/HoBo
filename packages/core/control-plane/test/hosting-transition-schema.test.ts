@@ -69,10 +69,15 @@ describe("hosting transition protobuf/CUE record corpus", () => {
 		"valid-decommission",
 		"valid-native-liability",
 		"valid-source-liability",
-	])("round-trips the real parsed valid record %s and preserves the approval digest", (name) => {
-		const wire = fromJson(HostingTransitionPlanSchema, fixture(name));
-		expect(createHostingTransitionPlan(wire).planDigest).toBe(wire.planDigest);
-	});
+	])(
+		"round-trips the real parsed valid record %s and preserves the approval digest",
+		(name) => {
+			const wire = fromJson(HostingTransitionPlanSchema, fixture(name));
+			expect(createHostingTransitionPlan(wire).planDigest).toBe(
+				wire.planDigest,
+			);
+		},
+	);
 	it.each([
 		"invalid-source-incarnation",
 		"invalid-source-combined-bound",
@@ -88,11 +93,14 @@ describe("hosting transition protobuf/CUE record corpus", () => {
 		"invalid-money-bound",
 		"invalid-movement",
 		"invalid-adoption-artifact",
-	])("rejects invalid CUE corpus record %s at the runtime parser boundary", (name) => {
-		expect(() =>
-			createHostingTransitionPlan(
-				fromJson(HostingTransitionPlanSchema, fixture(name)),
-			),
-		).toThrow();
-	});
+	])(
+		"rejects invalid CUE corpus record %s at the runtime parser boundary",
+		(name) => {
+			expect(() =>
+				createHostingTransitionPlan(
+					fromJson(HostingTransitionPlanSchema, fixture(name)),
+				),
+			).toThrow();
+		},
+	);
 });

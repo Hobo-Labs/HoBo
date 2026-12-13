@@ -1,3 +1,4 @@
+import type { Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	ge,
@@ -14,7 +15,7 @@ import {
 
 export default async function proof(): Promise<void> {
 	let expected, solver;
-	const [attempts, limit] = [Int("attempts"), Int("limit")];
+	const [attempts, limit] = [Int("attempts"), Int("limit")] as [SmtTerm, SmtTerm];
 	const initial = new Solver();
 	initial.add(ge(limit, 1), Not(le(0, limit)));
 	if ((await initial.check()) !== unsat) {

@@ -1,9 +1,5 @@
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { createServer, type Server } from "node:net";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -17,101 +13,16 @@ import { setupTest } from "rivetkit/test";
 import type { TestContext } from "vitest";
 import { createRivetBindleBucketApplication } from "../src/rivet-bindle-bucket.ts";
 import { createRivetBindleBucketMappers } from "../src/rivet-bindle-bucket-mapper.ts";
-import { createRivetAsyncKvActor } from "../src/rivet-kv.js";
-
-const require = createRequire(import.meta.url);
-const rivetRequire = createRequire(require.resolve("rivetkit"));
-const { getEnginePath } = rivetRequire("@rivetkit/engine-cli");
-
-const reservePort = (): Promise<[number, Server]> =>
-	new Promise((resolve, reject) => {
-		const server = createServer();
-		server.once("error", reject);
-		server.listen(0, "127.0.0.1", () => {
-			const address = server.address();
-			/* oxlint-disable anti-slop/no-runtime-typeof */
-			if (address === null || typeof address === "string") {
-				server.close();
-				reject(new Error("TCP test port is unavailable"));
-				return;
-			}
-			/* oxlint-enable anti-slop/no-runtime-typeof */
-			resolve([address.port, server]);
-		});
-	});
-const ports = await Promise.all([
-	reservePort(),
-	reservePort(),
-	reservePort(),
-	reservePort(),
-	reservePort(),
-]);
-const [enginePort, peerPort, metricsPort, httpPort, combinedHttpPort] = [
-	ports[0][0],
-	ports[1][0],
-	ports[2][0],
-	ports[3][0],
-	ports[4][0],
-];
-for (const [, server] of ports)
-	await new Promise((resolve) => server.close(resolve));
+import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.js";
+import { startFixtureEngine } from "./support/rivet-test-engine.js";
+import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
 const token = "local-test-token";
-const logDirectory = join(process.cwd(), "log");
-const objects = join(process.cwd(), "objects");
-await mkdir(logDirectory);
-await mkdir(objects);
-const publicUrl = `http://127.0.0.1:${enginePort}`;
-const config = {
-	auth: { admin_token: token },
-	guard: { host: "127.0.0.1", port: enginePort },
-	api_peer: { host: "127.0.0.1", port: peerPort },
-	metrics: { host: "127.0.0.1", port: metricsPort },
-	topology: {
-		datacenter_label: 1,
-		datacenters: {
-			default: {
-				datacenter_label: 1,
-				is_leader: true,
-				public_url: publicUrl,
-				peer_url: `http://127.0.0.1:${peerPort}`,
-			},
-		},
-	},
-	storage: {
-		log_directory: logDirectory,
-		auto_provision_partitions: 1,
-		balancing: { enabled: false },
-		log_shard: {
-			max_disk_bytes: 268435456,
-			segment_bytes: 16777216,
-			preallocate_segments: 1,
-		},
-		cold_store: { disk_cache_bytes: 0 },
-		write_to_cold_after_ms: 500,
-		stop_timeout_ms: 1500,
-		stop_teardown_ms: 1000,
-	},
-	object_storage: { primary: { file_system: { path: objects } } },
-	telemetry: { enabled: false },
-	runtime: {
-		worker_shutdown_duration: 1,
-		guard_shutdown_duration: 1,
-		force_shutdown_duration: 5,
-	},
-};
-const configFile = join(process.cwd(), "engine.json");
-await writeFile(configFile, JSON.stringify(config));
-const engine = spawn(getEnginePath(), ["--config", configFile], {
-	stdio: ["ignore", "pipe", "pipe"],
-});
-let engineLog = "";
-for (const stream of [engine.stdout, engine.stderr]) {
-	stream.on("data", (chunk) => {
-		engineLog = (engineLog + chunk).slice(-12000);
-	});
-}
-const engineDone = once(engine, "exit");
+const engine = await startFixtureEngine(token, 2);
+const publicUrl = engine.endpoint;
+const httpPort = engine.httpPort();
+const combinedHttpPort = engine.httpPort(1);
+
 const callbacks: Array<Parameters<TestContext["onTestFinished"]>[0]> = [];
 async function shutdownWithin(name: string, action: () => Promise<void>) {
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -157,24 +68,7 @@ const registry = setup({
 	shutdown: { gracePeriodMs: 2000, disableSignalHandlers: true },
 });
 try {
-	const startupDeadline = Date.now() + 30_000;
-	let ready = false;
-	while (Date.now() < startupDeadline) {
-		if (engine.exitCode !== null || engine.signalCode !== null)
-			throw new Error("Rivet engine exited before becoming ready");
-		try {
-			const response = await fetch(publicUrl, {
-				signal: AbortSignal.timeout(500),
-			});
-			await response.arrayBuffer();
-			ready = true;
-			break;
-		} catch {
-			await new Promise((resolve) => setTimeout(resolve, 100));
-		}
-	}
-	if (!ready)
-		throw new Error("Rivet engine did not become ready within 30 seconds");
+	await waitForHttpReady(publicUrl, engine.child);
 	const { client } = await setupTest(fixtureContext, registry);
 
 	const withinSetupDeadline = async <T,>(
@@ -405,6 +299,7 @@ try {
 		isolationDigest: `sha256:${"d".repeat(64)}`,
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: () => true,
@@ -550,7 +445,7 @@ try {
 		throw new Error("host journal did not retain the operation correlation");
 	/* oxlint-enable anti-slop/no-runtime-typeof */
 } catch (error) {
-	process.stderr.write(`Rivet engine log:\n${engineLog}\n`);
+	process.stderr.write(`Rivet engine log:\n${engine.log}\n`);
 	throw error;
 } finally {
 	try {
@@ -575,14 +470,7 @@ try {
 			}
 		}
 	} finally {
-		if (engine.exitCode === null && engine.signalCode === null)
-			engine.kill("SIGTERM");
-		const timer = setTimeout(() => engine.kill("SIGKILL"), 5000);
-		try {
-			await engineDone;
-		} finally {
-			clearTimeout(timer);
-		}
+		await engine.stop();
 	}
 }
 await new Promise<void>((resolve, reject) =>

@@ -11,10 +11,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+	ManifestArtifactKind as ArtifactKind,
+	parseBuildManifest,
+	sha256Bytes,
+} from "@hobo/app-build";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ArtifactKind } from "../src/_generated/build_manifest_pb.js";
-import { sha256Bytes } from "../src/build/events.js";
-import { parseBuildManifest } from "../src/build/parse.js";
+import { compileFixture } from "../../../../test/setup/tsrs.js";
 import { createHoboCli } from "../src/index.js";
 import { slow } from "./support/slow.js";
 
@@ -243,17 +246,7 @@ const wrongResult: Promise<{total:string;label:string}> = module.processOrder({u
 getAppModule("missing.ts");
 `,
 				);
-				const typecheck = spawnSync(
-					process.execPath,
-					[
-						join(repo, "node_modules/typescript/bin/tsc"),
-						"-p",
-						"tsconfig.json",
-					],
-					{ cwd: consumer, encoding: "utf8", timeout: 20_000 },
-				);
-				expect(typecheck.error?.message).toBeUndefined();
-				expect(typecheck.status, typecheck.stdout + typecheck.stderr).toBe(0);
+				compileFixture(join(consumer, "tsconfig.json"), true);
 				const run = spawnSync(
 					process.execPath,
 					[

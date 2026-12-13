@@ -289,6 +289,11 @@ describe("stage-sdk-artifacts", () => {
 				"@hobo-labs/runtime-rivet",
 			],
 			[
+				"@hobo/iac-alchemy-contracts",
+				"packages/providers/iac/alchemy-contracts",
+				"@hobo-labs/iac-alchemy-contracts",
+			],
+			[
 				"@hobo/iac-alchemy",
 				"packages/providers/iac/alchemy",
 				"@hobo-labs/iac-alchemy",
@@ -397,9 +402,9 @@ describe("stage-sdk-artifacts", () => {
 					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
-					JSON.stringify(staged),
 				],
 				{
+					input: JSON.stringify(staged),
 					env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
 					encoding: "utf8",
 				},
@@ -456,7 +461,7 @@ describe("stage-sdk-artifacts", () => {
 		expect(drained).toBe(true);
 	});
 
-	it("rejects duplicate worker tarball names before publishing either", () => {
+	it("rejects duplicate tarballs in a batch larger than the Linux argument limit before publishing either", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-sdk-pack-collision-"));
 		try {
 			const bin = join(dir, "bin");
@@ -478,7 +483,11 @@ describe("stage-sdk-artifacts", () => {
 			const staged = ["@hobo/core", "@hobo/policy"].map((workspaceName) => ({
 				workspaceName,
 				pkgDir: pkg,
-				staged: { name: "fixture", version: "1.0.0" },
+				staged: {
+					name: "fixture",
+					version: "1.0.0",
+					description: "x".repeat(65536),
+				},
 			}));
 			const result = spawnSync(
 				process.execPath,
@@ -488,9 +497,9 @@ describe("stage-sdk-artifacts", () => {
 					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
-					JSON.stringify(staged),
 				],
 				{
+					input: JSON.stringify(staged),
 					env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
 					encoding: "utf8",
 				},
@@ -535,9 +544,9 @@ describe("stage-sdk-artifacts", () => {
 					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
-					JSON.stringify(staged),
 				],
 				{
+					input: JSON.stringify(staged),
 					env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
 					encoding: "utf8",
 				},
@@ -584,11 +593,13 @@ describe("stage-sdk-artifacts", () => {
 		const outDir = mkdtempSync(join(tmpdir(), "hobo-sdk-order-"));
 		try {
 			const packages = SDK_PACKAGES.map((workspace) => {
-				const file = `${map.packages[workspace]!.replace("@", "").replace("/", "-")}-0.0.0-alpha.2.tgz`;
+				const publicName = map.packages[workspace];
+				if (!publicName) throw new Error(`no public npm name for ${workspace}`);
+				const file = `${publicName.replace("@", "").replace("/", "-")}-0.0.0-alpha.2.tgz`;
 				writeFileSync(join(outDir, file), "fake", "utf8");
 				return {
 					workspace,
-					public: map.packages[workspace]!,
+					public: publicName,
 					file,
 				};
 			});
@@ -631,7 +642,11 @@ describe("stage-sdk-artifacts", () => {
 		const map = {
 			...fullMap,
 			packages: Object.fromEntries(
-				SDK_PACKAGES.map((name) => [name, fullMap.packages[name]!]),
+				SDK_PACKAGES.map((name) => {
+					const publicName = fullMap.packages[name];
+					if (!publicName) throw new Error(`no public npm name for ${name}`);
+					return [name, publicName];
+				}),
 			),
 		};
 		const runtime = JSON.parse(

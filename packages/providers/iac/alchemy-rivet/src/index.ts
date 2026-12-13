@@ -1,10 +1,10 @@
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
-import {
-	AlchemyIacError,
-	type AlchemyPrimitiveInput,
-	type AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
+import type {
+	AlchemyPrimitiveInput,
+	AlchemyPrimitiveMapper,
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
 	createRivetDurableQueueActor,
 	createRivetDurableTopicActor,
@@ -58,6 +58,14 @@ export {
 	createRivetDurableObjectKvPort,
 	type RivetDurableObjectKvOptions,
 } from "./rivet-durable-object-kv.js";
+export {
+	rivetExternalEnvironmentKey,
+	verifyRivetExternalEnvironment,
+} from "./rivet-external-environment.js";
+export {
+	createRivetExternalPoolMappers,
+	type RivetExternalPoolOptions,
+} from "./rivet-external-pool-mapper.js";
 export {
 	createRivetHttpJobApplication,
 	isRivetHttpJobApplication,
@@ -115,6 +123,7 @@ export {
 	startRivetWebSocketKvActivation,
 } from "./rivet-websocket-kv-activation.js";
 export { createRivetWebSocketKvBindleMappers } from "./rivet-websocket-kv-bindle-mapper.js";
+export type { RivetWebSocketOutboundOptions } from "./rivet-websocket-outbound.js";
 export {
 	bindRivetWebSocketSessions,
 	createRivetWebSocketSessions,

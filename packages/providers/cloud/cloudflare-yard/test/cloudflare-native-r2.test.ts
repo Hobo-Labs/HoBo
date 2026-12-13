@@ -20,7 +20,6 @@ import * as Provider from "alchemy/Provider";
 import type { ResourceClass } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Miniflare } from "miniflare";
 import { describe, expect, it } from "vitest";
 import {
 	cloudflareKvNamespaceClaim,
@@ -53,6 +52,7 @@ import {
 	testStateOwnership,
 } from "./route-fixture.js";
 import { workerModuleSource } from "./worker-module-source.js";
+import { createWorkerd } from "./workerd.js";
 
 const main = join(
 	dirname(fileURLToPath(import.meta.url)),
@@ -206,35 +206,35 @@ describe("Cloudflare R2 Bindle mapping", () => {
 		}
 	});
 
-	it.each([
-		"bucket",
-		"grant",
-	] as const)("rejects and observes an asynchronous R2 %s verifier", async (field) => {
-		const rejected = Promise.reject(new Error("authority unavailable"));
-		const verifiers = {
-			verifyBucket: () => true,
-			verifyGrant: () => true,
-		};
-		Object.defineProperty(
-			verifiers,
-			field === "bucket" ? "verifyBucket" : "verifyGrant",
-			{ value: () => rejected, enumerable: true },
-		);
-		expect(() =>
-			mapBindleToAlchemy(
-				application,
-				cloudflareNativeR2BindleMappers({
-					workerModules: { web: main },
-					sourceFence,
-					...verifiers,
-				}),
-				{ assessRequirements },
-			),
-		).toThrow(
-			field === "bucket" ? "R2_BUCKET_UNVERIFIED" : "R2_GRANT_UNVERIFIED",
-		);
-		await new Promise<void>((resolve) => setImmediate(resolve));
-	});
+	it.each(["bucket", "grant"] as const)(
+		"rejects and observes an asynchronous R2 %s verifier",
+		async (field) => {
+			const rejected = Promise.reject(new Error("authority unavailable"));
+			const verifiers = {
+				verifyBucket: () => true,
+				verifyGrant: () => true,
+			};
+			Object.defineProperty(
+				verifiers,
+				field === "bucket" ? "verifyBucket" : "verifyGrant",
+				{ value: () => rejected, enumerable: true },
+			);
+			expect(() =>
+				mapBindleToAlchemy(
+					application,
+					cloudflareNativeR2BindleMappers({
+						workerModules: { web: main },
+						sourceFence,
+						...verifiers,
+					}),
+					{ assessRequirements },
+				),
+			).toThrow(
+				field === "bucket" ? "R2_BUCKET_UNVERIFIED" : "R2_GRANT_UNVERIFIED",
+			);
+			await new Promise<void>((resolve) => setImmediate(resolve));
+		},
+	);
 
 	it("scopes bucket generations and nonreused grant epochs, including A→B→A", () => {
 		const first = cloudflareR2ProxySource("r2-app", "assets", {
@@ -556,6 +556,11 @@ describe("Cloudflare R2 Bindle mapping", () => {
 				}),
 				composite: {
 					proofRef: "test:host",
+					mutableResourceTypes: [
+						"Cloudflare.KV.Namespace",
+						"Cloudflare.R2.Bucket",
+						"Cloudflare.Worker",
+					],
 					environmentDigest: `sha256:${"b".repeat(64)}`,
 					sourceRequirements: allSources,
 					verifyEnvironment: () => true,
@@ -735,7 +740,7 @@ describe("Cloudflare R2 Bindle mapping", () => {
 					},
 				),
 			);
-			const workerd = new Miniflare({
+			const workerd = createWorkerd({
 				workers: [
 					{
 						name: app.fqn,

@@ -1,6 +1,12 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { createHash } from "node:crypto";
 import { type JobPort, parseJobSubmitRequest } from "@hobo/core/job";
+import {
+	JOB_WIT_ALIAS,
+	JOB_WIT_INTERFACE,
+	type JobAsyncComponent,
+	type JobWitHost,
+} from "@hobo/runtime-wit/host/job";
 import type * as Wit from "@hobo/runtime-wit/job";
 import {
 	type AsyncComponentLifecycle,
@@ -12,21 +18,14 @@ import {
 import { synchronousResult } from "./synchronous-result.js";
 import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 
-export interface JobWitHost {
-	readonly submit: typeof Wit.submit;
-	readonly revoke: () => void;
-}
-export const JOB_WIT_INTERFACE = "hobo:job/job@0.1.0";
-export const JOB_WIT_ALIAS = "hobo:job/job";
-export type JobAsyncImports = Readonly<{
-	readonly [JOB_WIT_INTERFACE]: JobWitHost;
-	readonly [JOB_WIT_ALIAS]: JobWitHost;
-}>;
-export interface JobAsyncComponent<T> {
-	readonly digest: string;
-	readonly imports: readonly string[];
-	readonly instantiate: (imports: JobAsyncImports) => T | Promise<T>;
-}
+export {
+	JOB_WIT_ALIAS,
+	JOB_WIT_INTERFACE,
+	type JobAsyncComponent,
+	type JobAsyncImports,
+	type JobWitHost,
+} from "@hobo/runtime-wit/host/job";
+
 export function instantiateJobAsync<T>(
 	host: JobWitHost,
 	options: {
@@ -165,7 +164,7 @@ export function createJobWitHost(
 			revokeAsyncComponentHost(host);
 		},
 	});
-	registerAsyncComponentHost(host, lifecycle);
+	registerAsyncComponentHost(host, lifecycle, "job");
 	return host;
 }
 /* oxlint-enable anti-slop/no-runtime-typeof */

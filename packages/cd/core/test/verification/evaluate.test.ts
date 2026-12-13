@@ -227,28 +227,31 @@ describe("thresholds per aggregation", () => {
 		[Comparator.LTE, 0.25, VerificationVerdict.PASS],
 		[Comparator.GT, 0.25, VerificationVerdict.FAIL],
 		[Comparator.GTE, 0.25, VerificationVerdict.PASS],
-	])("comparator %s against the mean 0.25 (exact in binary)", (comparator, bound, verdict) => {
-		const spec = parsed(
-			thresholdSpec({
-				thresholds: [
-					{
-						query: query("error_rate", { unit: "ratio" }),
-						aggregation: Aggregation.MEAN,
-						comparator,
-						value: bound,
-					},
-				],
-			}),
-		);
-		const result = evaluateVerification({
-			spec,
-			cohortAware: false,
-			startedAtMs: T0,
-			atMs: WINDOW_END,
-			evidence: evidence("threshold:error_rate", [0.25, 0.25, 0.25]),
-		});
-		expect(result.verdict).toBe(verdict);
-	});
+	])(
+		"comparator %s against the mean 0.25 (exact in binary)",
+		(comparator, bound, verdict) => {
+			const spec = parsed(
+				thresholdSpec({
+					thresholds: [
+						{
+							query: query("error_rate", { unit: "ratio" }),
+							aggregation: Aggregation.MEAN,
+							comparator,
+							value: bound,
+						},
+					],
+				}),
+			);
+			const result = evaluateVerification({
+				spec,
+				cohortAware: false,
+				startedAtMs: T0,
+				atMs: WINDOW_END,
+				evidence: evidence("threshold:error_rate", [0.25, 0.25, 0.25]),
+			});
+			expect(result.verdict).toBe(verdict);
+		},
+	);
 
 	it("a ratio sample outside [0, 1] is an invalid sample, not a pass (slo-as-code: good > total fails closed)", () => {
 		const result = evaluateVerification({

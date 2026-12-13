@@ -1,12 +1,7 @@
 import {
-	AUTH_SCHEMA,
-	CAPABILITIES_SCHEMA,
-	COST_SCHEMA,
-	canonicalJson,
-	digestRef,
-	MANIFEST_SCHEMA,
-	stableDigest,
-} from "@hobo/core";
+	type ManifestBundle,
+	publishMappedManifest,
+} from "@hobo/core/provider-mapping";
 import {
 	EQUIVALENCE_CLASSES,
 	INITIAL_CAPABILITY_PORTS,
@@ -24,12 +19,7 @@ export const GCP_PROVIDER_ID = "@hobo/cloud-gcp";
 
 export const DEFAULT_REGIONS = ["us-central1", "us-east1", "europe-west1"];
 
-export type PublishedManifestDocuments = {
-	"/.well-known/capability-manifest/index.json": string;
-	"/.well-known/capability-manifest/capabilities.json": string;
-	"/.well-known/capability-manifest/auth.json": string;
-	"/.well-known/capability-manifest/cost.json": string;
-};
+export type PublishedManifestDocuments = ManifestBundle;
 
 export const COST_FACTS = {
 	"web/service": {
@@ -82,101 +72,20 @@ export function publishCapabilityManifest(
 	const providerId = input.providerId ?? GCP_PROVIDER_ID;
 	const regions = input.regions ?? DEFAULT_REGIONS;
 	const ports = input.ports ?? INITIAL_CAPABILITY_PORTS;
-	const capabilitiesDocument = {
-		schema: CAPABILITIES_SCHEMA,
+	return publishMappedManifest({
 		providerId,
-		equivalenceClasses: ports.map((port) => {
-			const mapping = EQUIVALENCE_CLASSES[port];
-			return {
-				class: port,
-				...mapping,
-				features: [...mapping.features],
-			};
-		}),
-		capabilities: ports.map((port) => {
-			const mapping = EQUIVALENCE_CLASSES[port];
-			return {
-				port: mapping.port,
-				interface: `hobo:${mapping.port}/${mapping.resourceClass}`,
-				version: "0.1.0",
-				stability: "preview",
-				features: [...mapping.features],
-				regions: [...regions],
-				resourceClass: mapping.resourceClass,
-				providerService: mapping.providerService,
-			};
-		}),
-	};
-	const authDocument = {
-		schema: AUTH_SCHEMA,
-		providerId,
-		mode: "svid-federation",
-		tokenAudience:
-			"//iam.googleapis.com/projects/-/locations/global/workloadIdentityPools/hobo",
-		exchange: "gcp:WorkloadIdentityFederation",
-		broker: {
-			issuer: "https://identity.hobo.local",
-			tokenExchange: "urn:ietf:params:oauth:grant-type:token-exchange",
+		regions,
+		ports,
+		classes: EQUIVALENCE_CLASSES,
+		rates: COST_FACTS,
+		transcribedOn: "2026-07-27",
+		auth: {
+			mode: "svid-federation",
+			tokenAudience:
+				"//iam.googleapis.com/projects/-/locations/global/workloadIdentityPools/hobo",
+			exchange: "gcp:WorkloadIdentityFederation",
 		},
-		requiredClaims: ["sub", "aud", "exp", "scope"],
-		staticSecrets: false,
-	};
-	const costDocument = {
-		schema: COST_SCHEMA,
-		providerId,
-		currency: "USD",
-		facts: ports.map((port) => {
-			const mapping = EQUIVALENCE_CLASSES[port];
-			const fact = COST_FACTS[port];
-			return {
-				port: mapping.port,
-				sku: fact.sku,
-				unit: fact.unit,
-				marginalPrice: fact.marginalPrice,
-				freeTier: {
-					unit: fact.unit,
-					included: fact.included,
-					reset: "monthly",
-				},
-				source: {
-					type: "declared-provider",
-					documentRef: digestRef(`cost:${providerId}:${fact.sku}`),
-					transcribedOn: "2026-07-27",
-				},
-			};
-		}),
-	};
-	const documents = [
-		{
-			path: "/.well-known/capability-manifest/capabilities.json",
-			schema: CAPABILITIES_SCHEMA,
-			digest: stableDigest(capabilitiesDocument),
-		},
-		{
-			path: "/.well-known/capability-manifest/auth.json",
-			schema: AUTH_SCHEMA,
-			digest: stableDigest(authDocument),
-		},
-		{
-			path: "/.well-known/capability-manifest/cost.json",
-			schema: COST_SCHEMA,
-			digest: stableDigest(costDocument),
-		},
-	];
-	const indexDocument = {
-		schema: "hobo.capability-manifest-index/v1",
-		providerId,
-		manifestSchema: MANIFEST_SCHEMA,
-		documents,
-	};
-
-	return {
-		"/.well-known/capability-manifest/index.json": canonicalJson(indexDocument),
-		"/.well-known/capability-manifest/capabilities.json":
-			canonicalJson(capabilitiesDocument),
-		"/.well-known/capability-manifest/auth.json": canonicalJson(authDocument),
-		"/.well-known/capability-manifest/cost.json": canonicalJson(costDocument),
-	};
+	});
 }
 
 export type { PublishedManifestParseResult } from "@hobo/core";

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
-	isRootEffectTsconfigPath,
+	isGlobalEffectInput,
 	listAllEffectTsgoTargets,
 	packageUsesEffect,
 	readChangedFiles,
@@ -119,13 +119,10 @@ describe("check-effect-tsgo target selection", () => {
 		});
 	});
 
-	it("treats root tsconfig edits as global Effect/Alchemy impact", () => {
-		assert.equal(isRootEffectTsconfigPath("tsconfig.base.json"), true);
-		assert.equal(isRootEffectTsconfigPath("./tsconfig.json"), true);
-		assert.equal(
-			isRootEffectTsconfigPath("packages/ci/core/tsconfig.json"),
-			false,
-		);
+	it("checks every Effect and Alchemy package when the compiler or its configuration changes", () => {
+		assert.equal(isGlobalEffectInput("tsconfig.base.json"), true);
+		assert.equal(isGlobalEffectInput("./tsconfig.json"), true);
+		assert.equal(isGlobalEffectInput("packages/ci/core/tsconfig.json"), false);
 
 		withTempWorkspace((root) => {
 			const effectPkg = join(root, "packages", "ci");
@@ -142,6 +139,12 @@ describe("check-effect-tsgo target selection", () => {
 			const fromBase = selectEffectTsgoTargets(root, ["tsconfig.base.json"]);
 			const all = listAllEffectTsgoTargets(root);
 			assert.deepEqual(fromBase, all);
+			for (const input of [
+				"tools/effect-tsgo/package.json",
+				"scripts/checks/effect-tsgo.mts",
+			]) {
+				assert.deepEqual(selectEffectTsgoTargets(root, [input]), all, input);
+			}
 			assert.deepEqual(fromBase, [
 				{
 					packageDir: "packages/ci",

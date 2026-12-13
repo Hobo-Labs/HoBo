@@ -15,12 +15,13 @@ import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import { setupTest } from "rivetkit/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hostedObjectNames } from "../../../../../test/rivet-domain-host.js";
 import {
 	type CiStationLeaseEvent,
 	createCiFleetRivetLayer,
 	createCiStationLeaseRegistry,
 } from "../src/host/ci.js";
-import { startLocalRivetTestEngine } from "./support/ci-rivet-test-engine.js";
+import { startLocalRivetTestEngine } from "./support/rivet-test-engine.js";
 
 const tempDirs: string[] = [];
 
@@ -55,20 +56,19 @@ const RunnerBackendStub = RunnerBackend.toLayer(
 );
 
 describe("@hobo/iac-alchemy-rivet/host/ci Rivet hosting (InMemory, HTTP, SQLite, Rivet)", () => {
-	it("composes CiFleet with DomainRivet.layerDurableObjects via createCiFleetRivetLayer", () => {
+	it("hosts CiFleet on a Rivet node", async () => {
 		const buildLayer = (pool: Layer.Layer<PoolHost>) =>
 			createCiFleetRivetLayer({
 				name: "CiFleet",
 				main: import.meta.url,
-				handler: "CiFleetLive",
 				pool,
 				runnerBackend: RunnerBackendStub,
 			});
-		expect(buildLayer).toBeTypeOf("function");
+		expect(await hostedObjectNames(buildLayer)).toEqual(["CiFleet"]);
 	});
 
 	it("persists CI leases in RivetKit SQLite, broadcasts events, and expires scheduled leases via setupTest", async (testCtx) => {
-		const engine = await startLocalRivetTestEngine();
+		const engine = await startLocalRivetTestEngine("hobo-rivet-test-engine-");
 		const registry = createCiStationLeaseRegistry({
 			endpoint: engine.endpoint,
 			token: engine.token,

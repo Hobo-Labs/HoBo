@@ -1,10 +1,11 @@
 {
 	"name": "@hobo/iac-alchemy-rivet",
 	"version": "0.0.1",
+	"description": "Alchemy IaC bindings for the Rivet actor runtime. Hosting and pricing are supplied separately.",
 	"license": "MIT",
 	"type": "module",
 	"engines": {
-		"node": ">=22.19.0"
+		"node": "^22.20.0 || >=24.5.0"
 	},
 	"files": [
 		"LICENSE",
@@ -66,6 +67,10 @@
 			"types": "./dist/rivet-http-wit-queue.d.ts",
 			"default": "./dist/rivet-http-wit-queue.js"
 		},
+		"./http-topic-bus/runtime": {
+			"types": "./dist/rivet-http-topic-runtime.d.ts",
+			"default": "./dist/rivet-http-topic-runtime.js"
+		},
 		"./http-topic-bus": {
 			"types": "./dist/rivet-http-topic-bus.d.ts",
 			"default": "./dist/rivet-http-topic-bus.js"
@@ -77,6 +82,14 @@
 		"./bindle-messaging-mapper": {
 			"types": "./dist/rivet-bindle-messaging-mapper.d.ts",
 			"default": "./dist/rivet-bindle-messaging-mapper.js"
+		},
+		"./external-pool-mapper": {
+			"types": "./dist/rivet-external-pool-mapper.d.ts",
+			"default": "./dist/rivet-external-pool-mapper.js"
+		},
+		"./external-environment": {
+			"types": "./dist/rivet-external-environment.d.ts",
+			"default": "./dist/rivet-external-environment.js"
 		},
 		"./bindle-kv": {
 			"types": "./dist/rivet-bindle-kv.d.ts",
@@ -122,6 +135,10 @@
 			"types": "./dist/rivet-queue-runtime.d.ts",
 			"default": "./dist/rivet-queue-runtime.js"
 		},
+		"./kv/client": {
+			"types": "./dist/rivet-kv-client.d.ts",
+			"default": "./dist/rivet-kv-client.js"
+		},
 		"./kv": {
 			"types": "./dist/rivet-kv.d.ts",
 			"default": "./dist/rivet-kv.js"
@@ -141,6 +158,10 @@
 		"./multi": {
 			"types": "./dist/rivet-multi.d.ts",
 			"default": "./dist/rivet-multi.js"
+		},
+		"./http-kv/runtime": {
+			"types": "./dist/rivet-http-kv-runtime.d.ts",
+			"default": "./dist/rivet-http-kv-runtime.js"
 		},
 		"./http-kv": {
 			"types": "./dist/rivet-http-kv.d.ts",
@@ -164,7 +185,7 @@
 		}
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/data-core": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
@@ -172,28 +193,29 @@
 		"@hobo/core": "workspace:*"
 	},
 	"peerDependencies": {
-		"@alchemy.run/rivet": "2.0.0-beta.87",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "^4.1.4",
-		"rivetkit": "3.0.0",
-		"@alchemy.run/domain": "2.0.0-beta.87"
+		"@alchemy.run/rivet": "2.0.0-beta.88",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "~4.2.0",
+		"rivetkit": "3.1.3",
+		"@alchemy.run/domain": "2.0.0-beta.88"
 	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",
-		"@alchemy.run/domain": "2.0.0-beta.87",
-		"@alchemy.run/rivet": "2.0.0-beta.87",
+		"@alchemy.run/domain": "2.0.0-beta.88",
+		"@alchemy.run/rivet": "2.0.0-beta.88",
 		"@hobo/bindles": "workspace:*",
 		"@types/node": "^24.13.2",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.4",
-		"rivetkit": "3.0.0",
+		"@types/ws": "8.18.2",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1",
+		"rivetkit": "3.1.3",
 		"vitest": "^5.1.2",
-		"ws": "8.21.0"
+		"ws": "8.23.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsrs --noEmit -p tsconfig.integration-tests.json && tsrs --noEmit -p tsconfig.live-tests.json",
 		"test": "vitest run",
 		"test:contract:consumer": "vitest run contracts/consumer"

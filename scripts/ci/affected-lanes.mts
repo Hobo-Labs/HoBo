@@ -306,7 +306,6 @@ export function affectedLanes(
 			return { mode: "all", reason: `workspace-wide input changed: ${path}` };
 		if (LOCKFILE_ONLY_GLOBAL.test(path)) {
 			lockfileChanged = true;
-			continue;
 		}
 	}
 	for (const name of [...turboPackages].sort()) {
@@ -398,6 +397,42 @@ export function cliRootFileReader(baseRef: string): ReadRootFile {
 	};
 }
 
+type UnitTask = Readonly<{
+	taskId: string;
+	task: string;
+	directory: string;
+	command: string;
+}>;
+
+export function remainingUnitTests(
+	tasks: readonly UnitTask[],
+	passed: ReadonlySet<string>,
+	manifest: (directory: string) => Record<string, string>,
+): string[] {
+	const remaining: string[] = [];
+	for (const task of tasks) {
+		if (task.task !== "test:unit" || task.command === "<NONEXISTENT>") continue;
+		const name = task.taskId.split("#")[0] ?? "";
+		if (
+			passed.has(name) &&
+			task.command.startsWith("vitest run ") &&
+			name !== "@hobo/ci-dashboard" &&
+			name !== "@hobo/data-wasm-sqlite"
+		) {
+			const scripts = manifest(task.directory);
+			if (
+				scripts.test === task.command &&
+				scripts["test:unit"] === task.command &&
+				!scripts["pretest:unit"] &&
+				!scripts["posttest:unit"]
+			)
+				continue;
+		}
+		remaining.push(task.taskId);
+	}
+	return remaining;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
 	const baseArgument = process.argv.find((argument) =>
 		argument.startsWith("--base="),
@@ -415,23 +450,34 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 		process.stdin.on("end", () => resolve(text));
 		process.stdin.on("error", reject);
 	});
-	if (process.argv.includes("--main-gate")) {
+	if (process.argv.includes("--remaining-unit-tests")) {
+		const passed = new Set(
+			(process.env.HOBO_WORKSPACE_SUITES ?? "").split(" "),
+		);
+		const ids = remainingUnitTests(
+			JSON.parse(input).tasks,
+			passed,
+			(dir) => JSON.parse(readFileSync(`${dir}/package.json`, "utf8")).scripts,
+		);
+		for (const id of ids) console.log(id);
+	} else if (process.argv.includes("--main-gate")) {
 		const scope = mainGateScope(input.split("\n"), existsSync, readRootFile);
 		if (scope.mode === "repo-wide")
 			console.error(`affected-lanes: repo-wide (${scope.reason})`);
 		process.stdout.write(`${scope.mode}\n`);
 		process.exit(0);
-	}
-	const lanes = affectedLanes(
-		input.split("\n"),
-		existsSync,
-		PACKAGE_LANE_GLOBS,
-		readRootFile,
-	);
-	if (lanes.mode === "filtered") {
-		process.stdout.write(`${lanes.filters.join("\n")}\n`);
 	} else {
-		console.error(`affected-lanes: ${lanes.mode} (${lanes.reason})`);
-		if (lanes.mode === "all") process.stdout.write("--filter=*\n");
+		const lanes = affectedLanes(
+			input.split("\n"),
+			existsSync,
+			PACKAGE_LANE_GLOBS,
+			readRootFile,
+		);
+		if (lanes.mode === "filtered") {
+			process.stdout.write(`${lanes.filters.join("\n")}\n`);
+		} else {
+			console.error(`affected-lanes: ${lanes.mode} (${lanes.reason})`);
+			if (lanes.mode === "all") process.stdout.write("--filter=*\n");
+		}
 	}
 }

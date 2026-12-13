@@ -13,7 +13,7 @@ import {
 	parseChangedFileRecords,
 	stagedChangedFileRecords,
 } from "../lib/staged-merge-files.mts";
-import { type Check, selectRelevantChecks } from "./relevant-check-policy.js";
+import { type Check, selectRelevantChecks } from "./relevant-check-policy.ts";
 
 const args = new Set(process.argv.slice(2));
 const baseArg = process.argv.find((arg) => arg.startsWith("--base="));
@@ -171,7 +171,10 @@ async function runBounded(
 		while (nextIndex < checks.length) {
 			const index = nextIndex;
 			nextIndex += 1;
-			statuses[index] = await runAsync(checks[index]!);
+			const check = checks[index];
+			if (check === undefined)
+				throw new Error(`missing check at index ${index}`);
+			statuses[index] = await runAsync(check);
 		}
 	}
 

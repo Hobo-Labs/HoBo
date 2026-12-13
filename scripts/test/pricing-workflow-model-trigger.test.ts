@@ -102,7 +102,7 @@ printf '%s\t%s\n' "\${!#}" "$TMPDIR" >> "$CALL_LOG"
 								TMPDIR: dir,
 								LANE_TMP: dir,
 								LANE_SHARD: "1",
-								LANE_SHARDS: "3",
+								LANE_SHARDS: "2",
 								HOBO_TEST_MAX_WORKERS: String(workers),
 								CALL_LOG: log,
 								PREPARE_STATUS: prepareFails ? "7" : "0",
@@ -207,6 +207,67 @@ it("partitions the production model lane exactly once and fails if a worker fail
 	}
 });
 
+it("routes Alchemy contract implementations to their integration gates without widening unit-only changes", () => {
+	for (const id of [
+		"pricing-gate",
+		"aws-emulator",
+		"cloudflare-container",
+		"cloudflare-workerd",
+	]) {
+		const paths = pricingLane(id).paths;
+		const owner = "packages/providers/iac/alchemy-contracts";
+		for (const input of [
+			"src/errors.ts",
+			"src/bindle-contract.ts",
+			"tsconfig.json",
+			"package.json",
+		]) {
+			assert.ok(
+				matchesAny(`${owner}/${input}`, paths),
+				`${id} misses ${input}`,
+			);
+		}
+		assert.ok(!matchesAny(`${owner}/test/support-report.test.ts`, paths), id);
+	}
+});
+
+it("covers shared product changes without redundant or retired push filters", () => {
+	for (const name of [
+		"aws-emulator",
+		"cloudflare-container",
+		"cloudflare-workerd",
+		"pricing-ci",
+	]) {
+		const doc = workflowDocument(
+			readFileSync(`.github/workflows/${name}.yml`, "utf8"),
+		);
+		const patterns = asList(asObject(asObject(doc.on)?.push)?.paths)?.map(
+			asText,
+		);
+		assert.ok(
+			patterns?.every(
+				(pattern): pattern is string => asText(pattern) !== undefined,
+			),
+		);
+		for (const path of [
+			"packages/core/kernel/src/index.ts",
+			"packages/core/control-plane/src/index.ts",
+			"packages/economics/broker/test/pricing-authorization.test.ts",
+		]) {
+			assert.ok(matchesAny(path, patterns), `${name}: ${path}`);
+		}
+		assert.ok(!matchesAny("media/package.json", patterns));
+		for (const glob of patterns.filter((pattern) => pattern.endsWith("/**"))) {
+			assert.ok(
+				!patterns.some(
+					(other) => other !== glob && other.startsWith(glob.slice(0, -2)),
+				),
+				`${name}: ${glob}`,
+			);
+		}
+	}
+});
+
 it("keeps the pricing models manual and affected product suites automatic", () => {
 	const workflow = workflowDocument(
 		readFileSync(".github/workflows/pricing-ci.yml", "utf8"),
@@ -224,6 +285,14 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		pushPatterns as string[],
 		pricingLane("pricing-gate").paths,
 	];
+	for (const patterns of productPatterns) {
+		assert.ok(
+			matchesAny(
+				"packages/runtime/wasm/test/wasmtime-global-setup.ts",
+				patterns,
+			),
+		);
+	}
 	const isProofInput = (path: string) =>
 		/\/model\/(?:[^/]+\.(?:cfg|tla)|check-[^/]+\.mts)$/u.test(path) ||
 		[
@@ -419,6 +488,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/AwsRolloutStrategy.tla",
 			"packages/providers/iac/alchemy/model/AwsRolloutStrategy.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts",
+			"packages/providers/cloud/cloudflare-yard/model/NotificationDispatch.tla",
+			"packages/providers/cloud/cloudflare-yard/model/NotificationDispatch.cfg",
+			"packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts",
 			"packages/providers/iac/alchemy/model/CloudflareD1Queue.tla",
 			"packages/providers/iac/alchemy/model/CloudflareD1Queue.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
@@ -526,6 +598,8 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/check-bindle-kv-scope.mts",
 			"packages/runtime/core/model/BindleStorageStartup.tla",
 			"packages/runtime/core/model/BindleStorageStartup.cfg",
+			"packages/runtime/core/model/NamedComponentBindings.tla",
+			"packages/runtime/core/model/NamedComponentBindings.cfg",
 			"packages/runtime/core/model/check-bindle-storage-startup.mts",
 			"packages/runtime/core/model/WebSocketSessions.tla",
 			"packages/runtime/core/model/WebSocketSessions.cfg",
@@ -576,6 +650,17 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/runtime/core/model/ObjectWitOutcome.tla",
 			"packages/runtime/core/model/ObjectWitOutcome.cfg",
 			"packages/runtime/core/model/check-object-wit-outcome.mts",
+			"packages/runtime/core/model/WebSocketClose.tla",
+			"packages/runtime/core/model/WebSocketClose.cfg",
+			"packages/runtime/core/model/WebSocketCloseQueue.tla",
+			"packages/runtime/core/model/WebSocketCloseQueue.cfg",
+			"packages/runtime/core/model/check-websocket-close.mts",
+			"packages/runtime/core/model/WebSocketConnect.tla",
+			"packages/runtime/core/model/WebSocketConnect.cfg",
+			"packages/runtime/core/model/check-websocket-connect.mts",
+			"packages/runtime/core/model/WebSocketOutboundEvents.tla",
+			"packages/runtime/core/model/WebSocketOutboundEvents.cfg",
+			"packages/runtime/core/model/check-websocket-outbound-events.mts",
 			"packages/runtime/core/model/BindleKvTimer.tla",
 			"packages/runtime/core/model/BindleKvTimer.cfg",
 			"packages/runtime/core/model/check-bindle-kv-timer.mts",
@@ -598,6 +683,10 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/core/kernel/model/check-messaging-exhaustion.mts",
 			"packages/providers/iac/alchemy/model/RivetNamespace.cfg",
 			"packages/providers/iac/alchemy/model/check-rivet-namespace.mts",
+			"packages/providers/iac/alchemy/model/ResourceLifecycle.tla",
+			"packages/providers/iac/alchemy/model/ResourceLifecycle.cfg",
+			"packages/providers/iac/alchemy/model/check-resource-lifecycle.mts",
+			"packages/providers/iac/alchemy/src/lifecycle-capabilities.ts",
 			"packages/providers/iac/alchemy/model/CloudflareGrant.tla",
 			"packages/providers/iac/alchemy/model/CloudflareGrant.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
@@ -684,6 +773,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"@hobo/runtime-rivet",
 		"@hobo/testing-conformance",
 		"@hobo/runtime-wit",
+		"@hobo/iac-alchemy-contracts",
 		"@hobo/iac-alchemy",
 		"@hobo/iac-alchemy-rivet",
 		"@hobo/economics-dispatcher",
@@ -728,7 +818,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"${{ github.event_name == 'workflow_dispatch' }}",
 	);
 	const listedModels = [
-		...models.script.matchAll(/^  ((?:packages|scripts)\/\S+\.(?:mts|ts))$/gmu),
+		...models.script.matchAll(
+			/^ {2}((?:packages|scripts)\/\S+\.(?:mts|ts))$/gmu,
+		),
 	].map((match) => match[1]);
 	assert.equal(
 		new Set(listedModels).size,
@@ -784,6 +876,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/runtime/core/model/check-queue-input-outcome.mts",
 		"packages/runtime/core/model/check-topic-interface-outcome.mts",
 		"packages/runtime/core/model/check-object-wit-outcome.mts",
+		"packages/runtime/core/model/check-websocket-close.mts",
+		"packages/runtime/core/model/check-websocket-connect.mts",
+		"packages/runtime/core/model/check-websocket-outbound-events.mts",
 		"packages/runtime/core/model/check-bindle-kv-timer.mts",
 		"packages/runtime/core/model/check-messaging-operation-timer.mts",
 		"packages/data/core/model/check-document-record-scope.mts",
@@ -840,6 +935,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-rivet-http-kv.mts",
 		"packages/providers/iac/alchemy/model/check-rivet-http-queue.mts",
 		"packages/providers/iac/alchemy/model/check-rivet-namespace.mts",
+		"packages/providers/iac/alchemy/model/check-resource-lifecycle.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-grants.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-secret.mts",
 		"packages/providers/iac/alchemy/model/check-cloudflare-schedule-binding.mts",
@@ -859,6 +955,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
 		"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
+		"packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
@@ -934,15 +1031,11 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		),
 	);
 	assert.ok(gateSuite);
-	assert.match(gateSuite, / -- "\$@"$/u);
 	assert.ok(
-		gateCommands.includes("rivet_suite test/rivet-composed-live.test.ts"),
+		!gate.script.includes("--exclude=test/rivet-composed-live.test.ts"),
 	);
-	assert.ok(
-		gateCommands.includes(
-			"rivet_suite --exclude=test/rivet-composed-live.test.ts",
-		),
-	);
+	assert.ok(!gate.script.includes("--filter=@hobo/rivet-composition"));
+	assert.ok(words.has("--filter=@hobo/rivet-composition"));
 	assert.ok(
 		gateCommands.includes(
 			"TURBO_HASH=prepared pnpm --filter @hobo/iac-alchemy-rivet run pretest",
@@ -955,7 +1048,11 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	const filters = (command: string) =>
 		command.split(/\s+/u).filter((word) => word.startsWith("--filter="));
 	assert.deepEqual(
-		new Set([...filters(gateTest), ...filters(gateSuite)]),
+		new Set([
+			...filters(gateTest),
+			...filters(gateSuite),
+			"--filter=@hobo/rivet-composition",
+		]),
 		new Set([...words].filter((word) => word.startsWith("--filter="))),
 	);
 	assert.ok(gateTest.startsWith("HOBO_TEST_TIMEOUT=120000 "));
@@ -963,16 +1060,35 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	assert.ok(
 		gateCommands.includes("pnpm --filter @hobo/runtime-wit run wit:check"),
 	);
-	const gatePrerequisites = gateCommands.findIndex(
-		(command) =>
-			command.includes("turbo run build") &&
-			command.includes("--filter=@hobo/bindles") &&
-			command.includes("--filter=@hobo/runtime-local"),
+	const inputs = gateCommands.find((command) =>
+		command.startsWith("integration=("),
+	);
+	assert.equal(
+		inputs,
+		"integration=( --filter @hobo/control-plane --filter @hobo/iac-alchemy-rivet --filter @hobo/bindles --filter @hobo/runtime-local )",
 	);
 	const gateIntegration = gateCommands.findIndex((command) =>
 		command.includes("test/iac-alchemy-integration.test.ts"),
 	);
-	assert.ok(gatePrerequisites >= 0 && gatePrerequisites < gateIntegration);
+	for (const prefix of [
+		'node --no-warnings scripts/dev/build-workspace.mts --verify-generated "${integration[@]}" --filter @hobo/testing-conformance',
+		'pnpm exec turbo run build "${integration[@]}"',
+	]) {
+		const prerequisite = gateCommands.findIndex((command) =>
+			command.startsWith(prefix),
+		);
+		assert.ok(prerequisite >= 0 && prerequisite < gateIntegration);
+	}
+	const gateSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
+	const notificationDispatchChecker =
+		"packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts";
+	assert.ok(gate.script.includes(notificationDispatchChecker));
+	assert.ok(
+		gateSteps?.some((step) =>
+			asText(asObject(step)?.run)?.includes(notificationDispatchChecker),
+		),
+		notificationDispatchChecker,
+	);
 	assert.equal(gate.needs.install, true);
 	assert.equal(models.needs.java, false);
 	assert.equal(models.needs.install, true);
@@ -985,14 +1101,21 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	);
 	for (const model of [
 		"packages/runtime/core/model/check-bindle-storage-startup.mts",
+		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
+		"packages/providers/iac/alchemy/model/check-resource-lifecycle.mts",
 		"packages/runtime/core/model/check-websocket-sessions.mts",
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",
 		"packages/runtime/core/model/check-websocket-callback-outcome.mts",
+		"packages/runtime/core/model/check-websocket-close.mts",
+		"packages/runtime/core/model/check-websocket-connect.mts",
+		"packages/runtime/core/model/check-websocket-outbound-events.mts",
+		"packages/providers/iac/alchemy-rivet/model/check-native-durable-kv.mts",
 	])
 		assert.equal(models.script.split(model).length - 1, 1, model);
 	for (const model of [
 		"packages/providers/iac/alchemy/model/check-runtime-effect-fence.mts",
+		"packages/providers/iac/alchemy/model/check-resource-lifecycle.mts",
 		"packages/runtime/core/model/check-websocket-sessions.mts",
 		"packages/runtime/core/model/check-websocket-admission.mts",
 		"packages/runtime/core/model/check-websocket-component-startup.mts",
@@ -1054,10 +1177,7 @@ it("selects independent AWS and Cloudflare suites on the same inputs locally and
 		const jobs = asObject(workflow.jobs);
 		const job = asObject(jobs?.[id]);
 		assert.deepEqual(job?.needs, [`relay-${id}`]);
-		assert.equal(
-			job?.["runs-on"],
-			"${{ needs.relay-" + id + ".outputs.runner }}",
-		);
+		assert.equal(job?.["runs-on"], `\${{ needs.relay-${id}.outputs.runner }}`);
 		assert.ok(
 			asList(job?.steps)?.some(
 				(step) => asObject(step)?.run === `bash scripts/ci/lanes/${id}.sh`,
@@ -1197,9 +1317,9 @@ it("runs mapped Cloudflare containers in the Docker-backed workerd lane", () => 
 		),
 	);
 	const jobs = asObject(workflow.jobs);
-	assert.equal(
-		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with)?.os,
-		"linux",
+	assert.deepEqual(
+		asObject(asObject(jobs?.["relay-cloudflare-container"])?.with),
+		{ os: "linux" },
 	);
 	const job = asObject(jobs?.["cloudflare-container"]);
 	assert.ok(
@@ -1239,7 +1359,6 @@ it("runs the core provider-boundary check when source or workspace dependencies 
 			"tools/schema-tools/package.json",
 			"examples/durable-agent/package.json",
 			"apps/site/package.json",
-			"media/package.json",
 			"external/ts-autocode",
 			"pnpm-workspace.yaml",
 			"test/iac-alchemy-core-boundary.test.ts",

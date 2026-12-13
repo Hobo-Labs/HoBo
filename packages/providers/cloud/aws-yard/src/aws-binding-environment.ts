@@ -4,7 +4,7 @@ import type { Key } from "@alchemy.run/aws/KMS";
 import type { Bucket } from "@alchemy.run/aws/S3";
 import type { Secret } from "@alchemy.run/aws/SecretsManager";
 import type { Topic } from "@alchemy.run/aws/SNS";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 import type { ResourceLike } from "alchemy/Resource";
 import type { AwsHttpGraph } from "./aws-http-graph.js";
 

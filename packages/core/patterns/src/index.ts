@@ -62,6 +62,7 @@ export {
 	type PatternIndex,
 	type PatternIndexBuildReceipt,
 } from "./sqlite-index.js";
+export { starterNameIssue } from "./starter-name.js";
 export {
 	CLI_STARTER_IDS,
 	type CliStarterId,
@@ -79,6 +80,7 @@ export {
 	validatePatternCatalog,
 	validateRenderedPattern,
 } from "./validate.js";
+export { validateScaffoldProject } from "./validate-starter.js";
 export {
 	buildHoboVocabulary,
 	type HoboVocabulary,

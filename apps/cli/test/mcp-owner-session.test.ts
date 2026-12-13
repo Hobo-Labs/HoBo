@@ -27,6 +27,7 @@ import {
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import { STORE_CHOICE_TICKET_NOTIFICATION } from "../src/mcp-store-choice.js";
 import { ownerWriteGuard } from "../src/owner-write-guard.js";
+import { typescriptLoaderFile } from "../src/typescript-loader-file.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
 
 const test = supportsOwnerGuard() ? it : it.skip;
@@ -357,7 +358,7 @@ describe("MCP owner store session", () => {
 					process.execPath,
 					[
 						"--import",
-						"tsx",
+						typescriptLoaderFile(),
 						fileURLToPath(
 							new URL("./support/owner-write-guard-child.ts", import.meta.url),
 						),
@@ -470,7 +471,7 @@ describe("MCP owner store session", () => {
 				process.execPath,
 				[
 					"--import",
-					"tsx",
+					typescriptLoaderFile(),
 					fileURLToPath(
 						new URL("./support/owner-write-guard-child.ts", import.meta.url),
 					),

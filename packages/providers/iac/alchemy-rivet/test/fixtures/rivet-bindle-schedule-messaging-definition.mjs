@@ -21,7 +21,8 @@ import { createClient } from "rivetkit/client";
 import { bindle } from "../../../../../core/bindles/src/bindle.ts";
 import { sessionReplay } from "../../../../../core/bindles/src/session-replay.ts";
 import { createRivetBindleMessagingApplication } from "../../src/rivet-bindle-messaging.ts";
-import { bindRivetBindleTopicEntrypoint } from "../../src/rivet-http-topic-bus.ts";
+import { verifyRivetExternalEnvironment } from "../../src/rivet-external-environment.ts";
+import { bindRivetBindleTopicEntrypoint } from "../../src/rivet-http-topic-runtime.ts";
 
 export const testRivetToken = "local-test-token";
 const expiry = Number(process.env.HOBO_TEST_TOPIC_EXPIRY);
@@ -29,6 +30,7 @@ if (!Number.isSafeInteger(expiry))
 	throw new Error("test operation expiry is missing");
 const digest = `sha256:${"d".repeat(64)}`;
 const calendarHour = (new Date().getUTCHours() + 12) % 24;
+const includeExternal = process.env.HOBO_TEST_EXTERNAL === "1";
 export const bus = createRivetDurableTopicBusActor({
 	actorName: "events",
 	semanticDigest: digest,
@@ -107,15 +109,20 @@ const shop = bindle("shop", (b) => {
 		.job()
 		.with(sessionReplay({ enabled: false }))
 		.allow("submit");
-	return {
+	const catalog = includeExternal
+		? b.external({ endpoints: { api: "https://catalog.example/v1" } })
+		: undefined;
+	const web = b[applicationKind]().with(sessionReplay({ enabled: false }));
+	const shared = {
 		orders,
 		jobs,
 		worker,
 		clock,
-		web: b[applicationKind]()
-			.with(sessionReplay({ enabled: false }))
-			.dependsOn(orders, jobs, worker, clock),
+		web: catalog
+			? web.dependsOn(orders, jobs, worker, clock, catalog)
+			: web.dependsOn(orders, jobs, worker, clock),
 	};
+	return catalog ? { ...shared, catalog } : shared;
 });
 const binding = {
 	actorName: "events",
@@ -235,11 +242,12 @@ export const composition = createRivetBindleMessagingApplication({
 		},
 	],
 	verifySchedule: ({ scheduler }) => scheduler === clock,
+	verifyExternal: (claim) => verifyRivetExternalEnvironment(claim, process.env),
 	now: Date.now,
 	verifyQueue: ({ queue: actor, port }) =>
 		actor === queue && port === transport,
 	application:
-		(topics, queues, _documents, _kv, _buckets, jobs, schedules) =>
+		(topics, queues, _documents, _kv, _buckets, jobs, schedules, externals) =>
 		async () => {
 			const operation = durableMessagingOperation(expiry, "publishnonce1234");
 			const result = await topics.topic("orders").publish({
@@ -278,7 +286,7 @@ export const composition = createRivetBindleMessagingApplication({
 			const stepped = await schedules
 				.scheduler("clock")
 				.cron({ scheduleId: "stepped", expr: `0 ${calendarHour} * * */2` });
-			return Response.json({
+			const response = {
 				cronTag: cron.tag,
 				steppedTag: stepped.tag,
 				scheduleTag: scheduled.tag,
@@ -286,7 +294,9 @@ export const composition = createRivetBindleMessagingApplication({
 				queueTag: enqueued.tag,
 				tag: result.tag,
 				messageId: result.tag === "committed" ? result.val.messageId : null,
-			});
+			};
+			if (includeExternal) response.external = externals.external("catalog");
+			return Response.json(response);
 		},
 });
 export const application = composition.application;

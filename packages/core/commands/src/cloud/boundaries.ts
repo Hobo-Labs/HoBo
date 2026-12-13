@@ -1,7 +1,9 @@
+import {
+	type BindleLoaderOptions,
+	loadBindleDefinition,
+} from "@hobo/app-loader";
 import { externalBoundaryViolations } from "@hobo/bindles";
-
-import type { CommandResult } from "../types/envelope.js";
-import { type BindleLoaderOptions, loadBindleDefinition } from "./loader.js";
+import type { CommandResult } from "@hobo/cli-shell";
 
 export async function externalBoundaryRefusal(
 	projectDir: string,

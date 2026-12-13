@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { IacDiff, IacExecutionProvider, JsonObject } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json";
 import type { ResourcePlan } from "../plan-types.js";
+import { isAmbientCredentialKey } from "./ambient-credential.js";
 
 // Parse, don't validate: the domain-view types below narrow the protobuf wire
 // records in data-models/cloud.proto (IacProgram, ScopedCredential, Exec*).
@@ -124,11 +125,7 @@ export interface Executor {
 	): Promise<ExecResult>;
 }
 
-export function isAmbientCredentialKey(name: string): boolean {
-	return /(?:^|_)(?:CREDENTIALS?|(?:[A-Z]+_)?KEY(?:_ID)?|TOKEN|SECRET|PASSWORD|PASSPHRASE)(?:_|$)/iu.test(
-		name,
-	);
-}
+export { isAmbientCredentialKey } from "./ambient-credential.js";
 
 export interface InProcessExecutorOptions {
 	iac: IacProvider;

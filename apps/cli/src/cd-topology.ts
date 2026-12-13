@@ -377,7 +377,7 @@ export async function loadTopologyFiles(
 				code: "cd-topology-unreadable",
 				message: `${file}: ${error instanceof Error ? error.message : String(error)}`,
 				remediation:
-					"Check the path (relative to --cwd) and that the module loads with `node --import tsx`.",
+					"Check the path (relative to --cwd) and that the module and its imports load.",
 			};
 		}
 		const parsed = parseTopologyExports(exports, {

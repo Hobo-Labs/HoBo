@@ -4,9 +4,15 @@ The SDK release stages this adapter as `@hobo-labs/iac-alchemy`. Examples below
 use the workspace name `@hobo/iac-alchemy`; external consumers use the
 corresponding `@hobo-labs/iac-alchemy` entrypoints after a release is published.
 
+The [mapper contracts](../alchemy-contracts/README.md) own the primitive
+interfaces, error constructor, source registry and existing connections.
+The corresponding SDK entry points here forward to that implementation.
+Use `/mapper-support` for Yard helpers and `/adapter-support` when inspecting
+an execution plan.
+
 Alchemy Domain models for identity, CI, CD, stations and financial routing, and their Alchemy-specific hosts, are exposed through this optional provider. The provider also owns the Alchemy SQLite domain platform. Core packages remain independent of Alchemy; the repository boundary test checks direct references and transitive workspace production dependencies.
 
-This optional IaC adapter uses the external `alchemy` 2.0 beta.87 library. The
+This optional IaC adapter uses the external `alchemy` 2.0 beta.88 library. The
 host supplies an Alchemy stack, runtime layer, runtime directory, target scope
 and an injected financial port to `createAlchemyIacProvider`. It implements the
 `IacProvider` preview, apply, destroy and refresh port. Financial policy uses
@@ -21,7 +27,7 @@ runtimes and the Rivet CD, CI and identity hosts live in
 `@alchemy.run/rivet` and `rivetkit` dependencies.
 Install the peers for the targets your application uses.
 
-With Alchemy beta.87's AWS or Cloudflare packages, TypeScript consumers using
+With Alchemy beta.88's AWS or Cloudflare packages, TypeScript consumers using
 `moduleResolution: "NodeNext"` need `skipLibCheck: true`: those packages'
 published declarations reference unavailable source files or cloud ambient
 types. This skips checking declaration files from dependencies; your own source
@@ -41,7 +47,7 @@ the selected report. Its default describes the base mappers.
 Cloudflare mappings, the Worker runtime and their Alchemy Cloudflare dependency
 live in [`@hobo/yard-cloudflare`](../../cloud/cloudflare-yard/README.md).
 The Git integration's R2 blob store still needs the optional
-`@alchemy.run/cloudflare` beta.87 peer.
+`@alchemy.run/cloudflare` beta.88 peer.
 The finite `model/IacGrant.tla` model checks grant epoch non-reuse, ownership,
 route revocation and delayed provider effects across retirement, including
 A→B→A permissions. It assumes a trusted host authenticates exclusive scope,
@@ -95,7 +101,11 @@ with `--extendedDiagnostics`) before the AWS mappers moved out, above the 2 GB
 cap of the 2-vCPU CI test shards, and five test files each ran one. Run
 `pnpm --filter @hobo/iac-alchemy build` before invoking these files directly with
 `vitest run`.
-The build and `typecheck` scripts compile two tsc projects:
+Build, typecheck and the pretest type checks use the workspace-pinned
+`tsrs`. The no-emit checks keep the separate domain, yard, capability, secret
+and model projects and their negative type assertions. Recheck their file
+lists and diagnostics when updating the compiler. The two production projects
+retain the original partition and the historical tsc heap measurements below.
 `tsconfig.build.json` (the non-domain modules, about 1.3 GB of heap) and
 `tsconfig.domain-build.json` (`src/domain` and `src/host`, about 0.6 GB).
 Together they emit the same `dist/` files as `tsconfig.json`. The AWS mappers
@@ -172,6 +182,44 @@ application logic and bindings. The provider's requirement assessment and
 mapping declarations are not a conformance proof.
 Alchemy components that generate stack actions or executable plan values remain
 subject to the plan-inspection restrictions below.
+
+For a guardrail, product experiment or WASI component implemented by your
+host, register a native Alchemy resource with a distinct type and a pinned
+implementation digest. The host supplies the Alchemy provider lifecycle.
+
+```ts
+import { hostedAlchemyPrimitive } from "@hobo-labs/iac-alchemy/hosted-primitive";
+import * as Provider from "alchemy/Provider";
+
+const trial = hostedAlchemyPrimitive("experiment", "Shop.Trial", {
+  revision: host.experimentDigest,
+  operations: ["assign", "expose"],
+  verify: host.verifyTrial,
+});
+const providers = Provider.succeed(trial.resource, host.trialLifecycle);
+const mapped = mapBindleToAlchemy(app, { experiment: trial.mapping }, {
+  assessRequirements: host.assessRequirements,
+});
+```
+
+Include `providers` in the stack. The example permits assignment and exposure.
+Requests for analysis fail before registration. Use `guardrail` with `check`
+or `wasm-component` with an empty operation list for the other resource types.
+The component host verifies the source, WIT world, endpoints and any session
+replay configuration. Each mapper is partial and accepts leaf resources only.
+A consuming mapper can bind the Alchemy output returned by
+`trial.endpoint(resource, bindleName, declaration)` to its application.
+
+The host must synchronously verify the entire frozen claim against the pinned
+implementation. Use `hostedPrimitiveDigest(claim)` to look up the exact verified
+claim by the provider's `declarationDigest`. Recheck ownership and revision in
+the lifecycle before applying changes. Source configuration stays out of the
+resource props. Object key order is immaterial to the digest. Array order
+is significant. The TypeScript lifecycle test in `test/hosted-primitive.test.ts`
+checks the provider contract against the hosted primitive Protobuf and CUE
+fixture. The provider returns a non-secret endpoint. Inventory the
+resource under the actual hosting provider and supply pricing or an explicit
+unpriced policy separately. Installing a mapping supplies no price.
 
 An existing external service can be declared with `b.external(...)` and
 represented by an Alchemy resource through `existingExternalConnection` from
@@ -262,7 +310,7 @@ programs with a desired declaration until a trusted host authority can bind that
 declaration to the configured stack. A durable operation generation, when
 present, is part of preview and execution identity.
 
-Alchemy beta.87 encodes `/` as `__` in local and bucket state keys, so the
+Alchemy beta.88 encodes `/` as `__` in local and bucket state keys, so the
 adapter accepts only portable alphanumeric, dot, hyphen and underscore FQN
 segments whose complete FQN round-trips through that encoding. Stack and stage
 must be single portable path segments. The host authenticates the mapping from
@@ -280,7 +328,7 @@ unsafe state requires a host-controlled, independently verified migration;
 state already overwritten by an earlier collision cannot be reconstructed by
 this check.
 
-Alchemy beta.87 evaluates the supplied stack program using its original state
+Alchemy beta.88 evaluates the supplied stack program using its original state
 layer before the adapter can wrap the compiled services. That program can use
 `State` directly, including writing to another stack or deleting a stage during
 preview, and it can perform arbitrary other effects. The host must run only
@@ -311,7 +359,9 @@ scan, changed plan and subject identities, and a retained hold after an uncertai
 completion. It assumes the host fences authority and state between verification
 and provider start; it does not prove the implementation or host evidence.
 
-For example, a host can supply its own pricing terms for a Rivet resource.
+For a self-hosted Rivet application, use the provider, account and product
+that cover the compute and storage. The Alchemy resource type identifies the
+runtime declaration. It does not select a billing provider or a rate card.
 The `host` values below are application-supplied configuration and verified
 authorities, not services created by the adapter:
 
@@ -330,21 +380,21 @@ const target = alchemyTarget({
   resources: [{
     resourceId: "events",
     resourceType: "Rivet.DurableObject",
-    providerId: host.rivetProviderId,
-    providerAccountRef: host.rivetAccountRef,
-    productId: host.rivetProductId,
+    providerId: host.computeProviderId,
+    providerAccountRef: host.computeAccountRef,
+    productId: host.computeProductId,
   }],
 });
 
 const financial = createIacFinancialServices({
   ...host.financialAuthorities,
   pricing: {
-    modelId: "rivet-contract",
+    modelId: "hosting-contract",
     revision: "1",
-    scenario: host.rivetQuoteScenario,
+    scenario: host.hostingQuoteScenario,
     bindings: [{ resourceId: "events", candidateIndex: 0 }],
   },
-  destroyPricing: host.rivetDestroyPricing,
+  destroyPricing: host.hostingDestroyPricing,
 });
 
 const provider = createAlchemyIacProvider({
@@ -353,6 +403,7 @@ const provider = createAlchemyIacProvider({
   target,
   financial,
 });
+await provider.preview(host.program);
 const assessment = await provider.assessPricing(host.program);
 const providerCoverage = assessment.providerCoverage.providers;
 const budgetBeforeAdmission = assessment.budget;
@@ -400,14 +451,26 @@ A zero estimate alone does not establish a zero maximum liability.
 `mapBindleToAlchemy` accepts provider-owned primitive mappers and assesses the
 Bindle's requirements, operations, annotations, dependencies and entrypoints.
 It refuses missing mappings and unbound dependencies.
+Mappers may supply `buildAfter` to order resource registration after other
+declared primitives. This ordering does not add an application dependency or
+an Alchemy plan edge: the mapper must bind every declared dependency and create
+any required native resource dependency itself. Invalid names, duplicate names,
+asynchronous results and cycles are rejected before resources are built.
+The bounded `BuildPrecedence` model checks a three-resource ordering; it does
+not prove the callback, mapper, or Alchemy implementation.
 During each mapper build, the adapter rejects changes to existing stack
 resources or actions and registrations that bypass its ownership accounting.
+Bindings may only be added to inventoried resources, and previously registered
+bindings cannot be removed or replaced during a build. The preservation check
+compares binding identities, not mutable fields within them; the host must also
+fence binding contents against mutation while planning and executing.
 It also rejects concurrent changes by another stack writer during that build;
 hosts must serialize stack mutation. These checks observe completed builds, so
 the host must prevent deferred or transient out-of-band mutations as well.
 The bounded `StackInventory` model checks rejected unreported registrations
 and removal of existing resources, assuming completed changes remain visible;
 it does not prove the mapper or host implementation.
+`StackBindings` checks binding ownership and preservation in a bounded model.
 When two declarations share one Alchemy resource, a mapper can set
 `sharedDependency` to a declared dependency's name and return that dependency's
 exact primary resource. It must return no additional resources, actions or
@@ -649,6 +712,18 @@ and `alchemy:action:<action type>` as `resourceType`; its provider account and
 product must cover the action's financial liability. The broker sees those
 scopes alongside resources when assessing and admitting the target.
 
+Resource types are retained by default. A retained type permits a fresh create
+and an unchanged plan; destroy, updates, adoption, replacement, removal,
+renames and uncertain create retries are rejected. The trusted host may supply
+`composite.mutableResourceTypes`, a bounded list of exact Alchemy resource
+types, only after verifying that each provider supports the complete mutable
+lifecycle and that its state and recovery procedures are appropriate. Both the
+environment and plan verifiers receive this list, and it is included in the
+plan digest. A prior retained type also cannot change to a different type.
+For example, a host that has verified all lifecycle operations for a test
+provider can set `mutableResourceTypes: ["Spec.Widget"]`; omitting the field
+leaves all types retained. This declaration is host authority, not a pricing
+model or a claim inferred from the provider's name.
 Every native binding also needs an explicit `bindingFinancialCoverage` host
 authority. Its synchronous `declare` callback receives the owning resource FQN,
 binding ID, planned action and fingerprint of the exact native binding. Return
@@ -689,6 +764,19 @@ model covering that subject as well as every other target scope to use bounded
 budget routing. The host must authenticate the fingerprint and coverage against
 independent provider and accounting evidence; simply echoing the observed
 fingerprint does not establish that a price covers it.
+
+Resource types are retained by default. A retained type permits a fresh create
+and an unchanged plan; destroy, updates, adoption, replacement, removal,
+renames and uncertain create retries are rejected. The trusted host may supply
+`composite.mutableResourceTypes`, a bounded list of exact Alchemy resource
+types, only after verifying that each provider supports the complete mutable
+lifecycle and that its state and recovery procedures are appropriate. Both the
+environment and plan verifiers receive this list, and it is included in the
+plan digest. A prior retained type also cannot change to a different type.
+For example, a host that has verified all lifecycle operations for a test
+provider can set `mutableResourceTypes: ["Spec.Widget"]`; omitting the field
+leaves all types retained. This declaration is host authority, not a pricing
+model or a claim inferred from the provider's name.
 
 The guard is a trusted host boundary, separate from developer pricing models.
 Its `verifyEnvironment` callback must independently authenticate the named
@@ -793,3 +881,18 @@ Import the onboarding model from `@hobo/iac-alchemy/domain/identity`. `AuthWorks
 Import `createAuthOnboardingSqliteLayer` from `@hobo/iac-alchemy/host/identity/sqlite` for durable local state. The `/host/identity` entry point also supplies the in-memory host and the signed session middleware; the Rivet host is `@hobo/iac-alchemy-rivet/host/identity`. Existing onboarding stores use the same event and saga identifiers.
 
 The consumer Pact in `contracts/pacts/issuer-bootstrap.pact.json` records the persisted bootstrap event. The adapter tests decode that payload, reject a malformed fingerprint and exercise session recovery after a process restart.
+
+
+## Domain commands and SQLite
+
+Each command names its aggregate in the branded `aggregateId` field. Pass the
+command to `send` or `Story.when` and pass the same input shape to API clients.
+SQLite persists the command fingerprint with its event range. Replaying an
+identical command ID returns the original events. Changing the input under
+that ID returns `CommandIdReused`. A vault requires a separate `keyStore` in
+`createSqliteDomainPlatform(driver, { keyStore })`. Without one, vault key
+operations fail with `VaultError`.
+
+## Yard preview tests
+
+AWS and Cloudflare plan tests use `test/yard-plan.ts` to collect the real Alchemy inventory and check missing, partial and complete pricing without admission. Each case names its expected resources, quote order and amounts. Binding coverage, source fences and provider-specific operations stay in the scenario. Vercel uses the isolated Alchemy profile with its own deploy and destroy checks.

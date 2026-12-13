@@ -99,8 +99,6 @@ describe("main train release scope uses its own conservative policy", () => {
 		"pnpm-lock.yaml",
 		"docs/future-generator.ts",
 		"docs/notes.md",
-		"media/artwork/image.webp",
-		"media/package.json",
 		"unknown-new-area/output.ts",
 	])("releases a deployable, tooling or unknown change: %s", (path) => {
 		const f = fixture();
@@ -142,7 +140,6 @@ describe("main train release scope uses its own conservative policy", () => {
 		const cli = f.runCli(f.base, head);
 		expect(cli.status, cli.stderr).toBe(0);
 		expect(cli.stdout).toContain("not-release-relevant");
-		expect(isMainTrainReleasePath("media/generator.ts")).toBe(true);
 		expect(isMainTrainReleasePath("docs/data.json")).toBe(true);
 	});
 

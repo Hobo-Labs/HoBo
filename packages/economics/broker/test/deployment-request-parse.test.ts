@@ -51,19 +51,17 @@ const build = (
 	} as never);
 
 describe("Camp placement declarations", () => {
-	it.each([
-		"",
-		" \t",
-		null,
-		4,
-	])("refuses an explicitly invalid envType %j", (envType) => {
-		expect(() =>
-			parseBindleDeploymentRequest({
-				...request(),
-				camp: { layout: { envType } },
-			}),
-		).toThrow(/env_type/);
-	});
+	it.each(["", " \t", null, 4])(
+		"refuses an explicitly invalid envType %j",
+		(envType) => {
+			expect(() =>
+				parseBindleDeploymentRequest({
+					...request(),
+					camp: { layout: { envType } },
+				}),
+			).toThrow(/env_type/);
+		},
+	);
 });
 
 describe("the provider-selection refusal", () => {
@@ -119,30 +117,20 @@ describe("the provider-selection refusal", () => {
 });
 
 describe("structural refusals", () => {
-	it.each([
-		null,
-		0,
-		true,
-		[],
-		{},
-		"",
-		"   ",
-		"x".repeat(129),
-		"😀".repeat(65),
-	])("rejects malformed objective %s instead of defaulting it", (objective) => {
-		expect(() =>
-			parseBindleDeploymentRequest({ ...request(), objective }),
-		).toThrow(/objective/u);
-	});
-	it.each([
-		null,
-		undefined,
-		7,
-		"request",
-		true,
-	])("refuses the non-object input %s", (input) => {
-		expect(() => parseBindleDeploymentRequest(input)).toThrow(TypeError);
-	});
+	it.each([null, 0, true, [], {}, "", "   ", "x".repeat(129), "😀".repeat(65)])(
+		"rejects malformed objective %s instead of defaulting it",
+		(objective) => {
+			expect(() =>
+				parseBindleDeploymentRequest({ ...request(), objective }),
+			).toThrow(/objective/u);
+		},
+	);
+	it.each([null, undefined, 7, "request", true])(
+		"refuses the non-object input %s",
+		(input) => {
+			expect(() => parseBindleDeploymentRequest(input)).toThrow(TypeError);
+		},
+	);
 
 	it("refuses an array", () => {
 		expect(() => parseBindleDeploymentRequest([])).toThrow(
@@ -385,15 +373,15 @@ describe("buildDeploymentRequestFromParts", () => {
 		expect(hosts).toEqual([...hosts].sort());
 	});
 
-	it.each([
-		"local",
-		"@hobo/provider-local-host",
-	])("treats %s as local", (providerId) => {
-		expect(
-			build({ yard: placementYard("local", providerId) }).yard.requestedLayout
-				.componentHosts.length,
-		).toBeGreaterThan(0);
-	});
+	it.each(["local", "@hobo/provider-local-host"])(
+		"treats %s as local",
+		(providerId) => {
+			expect(
+				build({ yard: placementYard("local", providerId) }).yard.requestedLayout
+					.componentHosts.length,
+			).toBeGreaterThan(0);
+		},
+	);
 
 	it("declares no component hosts for a cloud provider", () => {
 		expect(

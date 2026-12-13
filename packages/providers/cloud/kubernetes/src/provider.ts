@@ -1,15 +1,16 @@
 import type {
-	Capability,
 	CapabilityManifest,
 	CapabilityPortKind,
 	CloudProvider,
 	CostSignal,
-	Match,
 	Outputs,
-	PortRequest,
 	ProviderClient,
 	ResourcePlan,
 } from "@hobo/core";
+import {
+	bindProviderCapabilities,
+	monthlyRate,
+} from "@hobo/core/provider-mapping";
 import {
 	EQUIVALENCE_CLASSES,
 	INITIAL_CAPABILITY_PORTS,
@@ -23,42 +24,6 @@ import {
 } from "./manifest.js";
 import { PROVIDER_TARGET } from "./options.js";
 import { realizeResourcePlan } from "./realize.js";
-
-function makeCapability(classKey: InitialCapabilityPort): Capability {
-	const mapping = EQUIVALENCE_CLASSES[classKey];
-	const port = mapping.port;
-	const features: readonly string[] = mapping.features;
-	const fact = COST_FACTS[classKey];
-
-	return {
-		port,
-		satisfies(req: PortRequest): Match {
-			if (req.port !== port) {
-				return { kind: "none" };
-			}
-			const missing = (req.features ?? []).filter(
-				(feature) => !features.includes(feature),
-			);
-			return missing.length === 0
-				? { kind: "full" }
-				: { kind: "partial", missing };
-		},
-		estimateCost(_req: PortRequest): CostSignal {
-			return {
-				pricingStatus: "unknown",
-				currency: "USD",
-				sku: fact.sku,
-				unit: fact.unit,
-				marginalPrice: fact.marginalPrice,
-				freeTier: {
-					unit: fact.unit,
-					included: fact.included,
-					reset: "monthly",
-				},
-			};
-		},
-	};
-}
 
 interface PortClassMap {
 	readonly [port: string]: InitialCapabilityPort;
@@ -77,8 +42,18 @@ export function createKubernetesProvider(
 ): CloudProvider {
 	const regions = options.regions ?? DEFAULT_REGIONS;
 	const published = publishCapabilityManifest({ regions });
-	const capabilities = INITIAL_CAPABILITY_PORTS.map((classKey) =>
-		makeCapability(classKey),
+	const { capabilities } = bindProviderCapabilities(
+		EQUIVALENCE_CLASSES,
+		INITIAL_CAPABILITY_PORTS,
+		(key): CostSignal => {
+			const fact = COST_FACTS[key];
+
+			return {
+				pricingStatus: "unknown",
+				currency: "USD",
+				...monthlyRate(fact),
+			};
+		},
 	);
 
 	return {

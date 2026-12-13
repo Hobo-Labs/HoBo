@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
 import { types as utilTypes } from "node:util";
+import {
+	acceptSynchronousTrue,
+	observeUnexpectedSynchronousResult,
+} from "@hobo/iac-alchemy-contracts/synchronous-result";
 import type { StackPlan } from "alchemy/Alchemist";
 import * as Output from "alchemy/Output";
 import type { Target } from "./_generated/alchemy_iac_pb.js";
@@ -9,7 +13,8 @@ import {
 	type ObservedFinancialBinding,
 } from "./binding-financial-inventory.js";
 import { compareCodeUnits } from "./code-unit-order.js";
-import type { FinancialDecision } from "./port.js";
+import { AlchemyIacError } from "./errors.js";
+import { captureMutableResourceTypes } from "./lifecycle-capabilities.js";
 import {
 	alchemyRuntimeEffectsFor,
 	type CapturedAlchemyRuntimeEffect,
@@ -33,10 +38,6 @@ import {
 	captureAlchemySourceRequirements,
 } from "./source-fence.js";
 import { safeAlchemyFqn, safeAlchemyState } from "./state-identity.js";
-import {
-	acceptSynchronousTrue,
-	observeUnexpectedSynchronousResult,
-} from "./synchronous-result.js";
 
 const hasOwnDescriptor = Object.hasOwn;
 const isPlanProxy = utilTypes.isProxy;
@@ -141,6 +142,7 @@ export interface AlchemyCompositeGuard {
 	readonly verifyPlan: (input: AlchemyCompositeObservation) => boolean;
 
 	readonly sourceRequirements: readonly AlchemySourceRequirement[];
+	readonly mutableResourceTypes?: readonly string[];
 
 	readonly secretFingerprint?: AlchemySecretFingerprint;
 	readonly bindingFinancialCoverage?: {
@@ -164,6 +166,7 @@ export interface AlchemyCompositeEnvironment {
 	readonly proofRef: string;
 	readonly inventoryEvidenceRef: string;
 	readonly sourceRequirements: readonly AlchemySourceRequirement[];
+	readonly mutableResourceTypes: readonly string[];
 	readonly scope: readonly {
 		readonly resourceId: string;
 		readonly resourceType: string;
@@ -271,66 +274,7 @@ function fingerprintFunction(value: (...args: never[]) => void): string {
 	return `sha256:${createHash("sha256").update(source).digest("hex")}`;
 }
 
-export class AlchemyIacError extends Error {
-	readonly requiresReconciliation: boolean;
-	readonly executionOutcome: "not-started" | "unknown" | "completed";
-
-	constructor(
-		readonly code: string,
-		message: string,
-		readonly admission?: FinancialDecision,
-		readonly reservationId?: string,
-	) {
-		super(`${code}: ${message}`);
-		this.name = "AlchemyIacError";
-		this.requiresReconciliation =
-			reservationId !== undefined ||
-			code === "ADMISSION_UNSUPPORTED_EVIDENCE" ||
-			code === "APPLY_CLEANUP_UNCERTAIN" ||
-			code === "EXECUTION_DEADLINE_BEFORE_ROUTE" ||
-			code === "ROUTE_DEADLINE_UNKNOWN" ||
-			code === "ADMISSION_DEADLINE_UNKNOWN" ||
-			code === "EXECUTION_DEADLINE_AFTER_ADMISSION" ||
-			code === "PROVIDER_DEADLINE_UNKNOWN" ||
-			code === "ROUTE_COMPLETION_DEADLINE_UNKNOWN" ||
-			code === "ADMISSION_OUTCOME_UNKNOWN" ||
-			code === "ADMISSION_RECEIPT_INVALID" ||
-			code === "EXECUTION_IN_PROGRESS" ||
-			code === "EXECUTION_OUTCOME_UNRESOLVED" ||
-			code === "EXECUTION_ALREADY_CLAIMED" ||
-			code === "ROUTE_OUTCOME_UNKNOWN" ||
-			code === "ROUTE_IN_PROGRESS" ||
-			code === "ROUTE_ALREADY_FINISHED" ||
-			code === "ROUTE_PERMIT_UNVERIFIED" ||
-			admission?.status === "uncertain" ||
-			admission?.status === "replay" ||
-			admission?.budget?.reservation === "held" ||
-			admission?.budget?.reservation === "uncertain";
-		this.executionOutcome =
-			code === "PREVIEW_DEADLINE_EXCEEDED" ||
-			code === "REFRESH_DEADLINE_EXCEEDED" ||
-			code === "ADMISSION_UNSUPPORTED_EVIDENCE" ||
-			code === "EXECUTION_DEADLINE_BEFORE_ROUTE" ||
-			code === "ROUTE_DEADLINE_UNKNOWN" ||
-			code === "ADMISSION_DEADLINE_UNKNOWN" ||
-			code === "EXECUTION_DEADLINE_AFTER_ADMISSION" ||
-			code === "STATE_IDENTITY_UNVERIFIED" ||
-			code === "STATE_SCOPE_UNVERIFIED" ||
-			code === "PLAN_CHANGED_AFTER_ADMISSION" ||
-			code === "PLAN_UNINSPECTABLE_AFTER_ADMISSION"
-				? "not-started"
-				: code === "ROUTE_COMPLETION_DEADLINE_UNKNOWN" ||
-						code === "APPLY_CLEANUP_UNCERTAIN" ||
-						code === "APPLY_OUTPUT_UNREPRESENTABLE" ||
-						code === "STATE_SCOPE_UNCERTAIN" ||
-						code === "SOURCE_FENCE_UNCERTAIN" ||
-						code === "COMPOSITE_AUTHORIZATION_UNCERTAIN"
-					? "completed"
-					: this.requiresReconciliation
-						? "unknown"
-						: "not-started";
-	}
-}
+export { AlchemyIacError } from "./errors.js";
 
 let inspectionErrors: WeakMap<object, string> | undefined;
 
@@ -890,9 +834,18 @@ function inspectUnverified(
 	sourceClaims: AlchemySourceClaim[];
 	historicalSources: AlchemyHistoricalSource[];
 	historicalResources: AlchemyHistoricalResource[];
+	mutableResourceTypes: readonly string[];
 	bindingCoverage: readonly DeclaredBindingCoverage[];
 } {
 	const allowEffects = guard !== undefined;
+	const mutableResourceTypes = captureMutableResourceTypes(
+		guard?.mutableResourceTypes,
+	);
+	if (mutableResourceTypes === undefined)
+		throw inspectionFailure(
+			"LIFECYCLE_CAPABILITIES_UNVERIFIED",
+			"mutable resource types must be bounded, unique own data",
+		);
 	const requirements =
 		guard === undefined
 			? undefined
@@ -1149,7 +1102,7 @@ function inspectUnverified(
 				"the resource action is unsupported",
 			);
 		if (
-			row.resourceType === "Rivet.Namespace" &&
+			!mutableResourceTypes.includes(row.resourceType) &&
 			(plan.native.destroy === true ||
 				(row.action !== "create" && row.action !== "noop") ||
 				(row.action === "create" && previous !== undefined) ||
@@ -1157,8 +1110,8 @@ function inspectUnverified(
 				formerFqns.length !== 0)
 		)
 			throw inspectionFailure(
-				"RIVET_NAMESPACE_LIFECYCLE_UNSUPPORTED",
-				"Rivet namespaces cannot be deleted; uncertain creation, update, replacement, removal and rename are unsupported",
+				"RESOURCE_LIFECYCLE_UNSUPPORTED",
+				"resource lifecycle is retained unless the host verifies full lifecycle support for its type",
 			);
 		if (
 			previous === undefined &&
@@ -1224,12 +1177,12 @@ function inspectUnverified(
 					"the prior resource state has an invalid type, identity, or status",
 				);
 			if (
-				type.value === "Rivet.Namespace" &&
-				row.resourceType !== "Rivet.Namespace"
+				type.value !== row.resourceType &&
+				!mutableResourceTypes.includes(type.value)
 			)
 				throw inspectionFailure(
-					"RIVET_NAMESPACE_LIFECYCLE_UNSUPPORTED",
-					"a retained Rivet namespace cannot change resource type",
+					"RESOURCE_LIFECYCLE_UNSUPPORTED",
+					"a retained resource cannot change resource type",
 				);
 
 			const allowedStatuses = {
@@ -1651,6 +1604,7 @@ function inspectUnverified(
 		tenantId: target.tenantId,
 		programResourceId: target.programResourceId,
 		inventoryEvidenceRef: target.inventoryEvidenceRef,
+		mutableResourceTypes,
 		resources,
 		actions,
 		sourceClaims,
@@ -1674,6 +1628,7 @@ function inspectUnverified(
 	return {
 		digest: planDigest,
 		changes,
+		mutableResourceTypes,
 		effects,
 		sourceClaims,
 		bindingCoverage: bindingInventory.coverage,
@@ -1721,7 +1676,8 @@ function validateGuard(guard: AlchemyCompositeGuard): void {
 		guard.proofRef.length > 200 ||
 		guard.proofRef.trim() !== guard.proofRef ||
 		/[\p{Cc}]/u.test(guard.proofRef) ||
-		captureAlchemySourceRequirements(guard.sourceRequirements) === undefined
+		captureAlchemySourceRequirements(guard.sourceRequirements) === undefined ||
+		captureMutableResourceTypes(guard.mutableResourceTypes) === undefined
 	)
 		throw inspectionFailure(
 			"COMPOSITE_ENVIRONMENT_UNVERIFIED",
@@ -1750,6 +1706,14 @@ function verifyCompositeEnvironmentInternal(
 	operation: AlchemyCompositeEnvironment["operation"],
 ): void {
 	validateGuard(guard);
+	const mutableResourceTypes = captureMutableResourceTypes(
+		guard.mutableResourceTypes,
+	);
+	if (mutableResourceTypes === undefined)
+		throw inspectionFailure(
+			"LIFECYCLE_CAPABILITIES_UNVERIFIED",
+			"mutable resource types must be bounded, unique own data",
+		);
 	secretsFor(guard, target, true);
 	let accepted = false;
 	try {
@@ -1768,6 +1732,7 @@ function verifyCompositeEnvironmentInternal(
 					proofRef: guard.proofRef,
 					inventoryEvidenceRef: target.inventoryEvidenceRef,
 					sourceRequirements: guard.sourceRequirements,
+					mutableResourceTypes,
 					scope: compositeScope(target),
 				}),
 			),
@@ -1842,6 +1807,7 @@ function inspectAlchemyPlanInternal(
 		structuralDigest: inspection.digest,
 		inventoryEvidenceRef: target.inventoryEvidenceRef,
 		sourceRequirements: guard.sourceRequirements,
+		mutableResourceTypes: inspection.mutableResourceTypes,
 		scope: compositeScope(target),
 		effects: Object.freeze(
 			inspection.effects.map((effect) => Object.freeze({ ...effect })),

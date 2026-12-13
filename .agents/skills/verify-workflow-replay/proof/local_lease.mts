@@ -1,3 +1,4 @@
+import type { Term as SmtTerm, Value as SmtValue } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	Bool,
@@ -15,10 +16,10 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [first, retry, owner] = [Int("first"), Int("retry"), Int("owner")];
+	const [first, retry, owner] = [Int("first"), Int("retry"), Int("owner")] as [SmtTerm, SmtTerm, SmtTerm];
 	const pending = Int("pending");
-	const [first_live, retry_live, finished] = [Bool("first_live"), Bool("retry_live"), Bool("finished")];
-	async function check(name, assumptions, claim, expected = unsat) {
+	const [first_live, retry_live, finished] = [Bool("first_live"), Bool("retry_live"), Bool("finished")] as [SmtTerm, SmtTerm, SmtTerm];
+	async function check(name: string, assumptions: SmtValue[], claim: SmtValue, expected = unsat) {
 		const solver = new Solver();
 		solver.add(...assumptions, Not(claim));
 		const actual = await solver.check();

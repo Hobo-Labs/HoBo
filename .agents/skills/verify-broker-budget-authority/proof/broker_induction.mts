@@ -1,3 +1,4 @@
+import type { Value as SmtValue, Term as SmtTerm } from "../../../../scripts/checks/smt.mts";
 import {
 	add,
 	And,
@@ -17,12 +18,12 @@ import {
 
 export default async function proof(): Promise<void> {
 	let admission_offset;
-	const [cap, spent, held, unresolved, recovery, external, quote, released, actual] = ["cap", "spent", "held", "unresolved", "recovery", "external", "quote", "released", "actual"].map((name) => Real(name));
+	const [cap, spent, held, unresolved, recovery, external, quote, released, actual] = ["cap", "spent", "held", "unresolved", "recovery", "external", "quote", "released", "actual"].map((name) => Real(name)) as [SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm, SmtTerm];
 	const offsets = add(add(unresolved, recovery), external);
-	function invariant(new_spent, new_held) {
+	function invariant(new_spent: SmtValue, new_held: SmtValue) {
 		return And(ge(cap, 0), ge(new_spent, 0), ge(new_held, 0), ge(unresolved, 0), ge(recovery, 0), ge(external, 0), le(add(add(new_spent, new_held), offsets), cap));
 	}
-	async function prove(name, assumptions, conclusion) {
+	async function prove(name: string, assumptions: SmtValue[], conclusion: SmtValue) {
 		const witness = new Solver();
 		witness.add(...assumptions);
 		if ((await witness.check()) !== sat) {

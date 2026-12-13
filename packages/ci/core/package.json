@@ -103,13 +103,13 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.check.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p tsconfig.check.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "vitest run",
 		"test:oracles": "node --experimental-strip-types ../../../scripts/ci/check-oracles.mts --partition-sources --package . --source src/pool-authorization.ts,src/routing.ts,src/route-decision.ts,src/provider-account.ts,src/store.ts,src/usage-time.ts,src/isolated-retirement.ts,src/runner-routing/balance.ts,src/runner-routing/offers.ts,src/runner-routing/pricing.ts,src/policy.ts --pool forks --contexts 2 --config vitest.oracle.config.ts"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/economics-broker": "workspace:*",
@@ -117,11 +117,11 @@
 		"@hobo/economics-pricing": "workspace:*",
 		"@hobo/fleet-core": "workspace:*",
 		"@hobo/secrets-locators": "workspace:*",
-		"effect": "4.1.4",
+		"effect": "4.2.1",
 		"zod": "^4.1.13"
 	},
 	"devDependencies": {
-		"@types/pg": "8.15.5",
+		"@types/pg": "8.23.1",
 		"fast-check": "^4.9.0",
 		"pg": "8.22.0",
 		"testcontainers": "11.8.1",

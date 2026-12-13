@@ -1892,8 +1892,7 @@ export async function observeSelfHostedPools(
 				? await prepaidVerdict(candidate, prepaidInput)
 				: undefined;
 		const ledgerVouches =
-			early !== undefined &&
-			early.eligible &&
+			early?.eligible &&
 			early.lastPickupAtMs !== undefined &&
 			early.lastPickupAtMs <= nowMs &&
 			nowMs - early.lastPickupAtMs <= ON_DEMAND_PICKUP_MAX_AGE_MS;
@@ -2462,7 +2461,11 @@ export function parseRouteArgs(argv: readonly string[]): RouteArgs {
 		const arg = argv[index] ?? "";
 		const match = /^--(route|include-own-run|attested)(?:=(.*))?$/u.exec(arg);
 		if (!match?.[1]) throw new Error(`unknown argument ${arg}`);
-		const value = match[2] ?? argv[(index += 1)];
+		let value = match[2];
+		if (value === undefined) {
+			index += 1;
+			value = argv[index];
+		}
 		if (value === undefined) throw new Error(`${arg} needs a value`);
 		values.set(match[1], value);
 	}

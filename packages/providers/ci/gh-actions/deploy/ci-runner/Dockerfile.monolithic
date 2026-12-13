@@ -15,6 +15,7 @@ ENV PATH="/root/.local/share/mise/shims:/root/.local/bin:${PATH}"
 
 WORKDIR /opt/hobo-toolchain
 COPY mise.toml mise.lock ./
+COPY .mise/locks/ .mise/locks/
 RUN mise trust ./mise.toml \
   && mise install --locked \
   && mise exec -- node --version \

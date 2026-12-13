@@ -1,3 +1,4 @@
+import type { Term as SmtTerm, Value as SmtValue, CheckResult as SmtCheckResult } from "../../../../scripts/checks/smt.mts";
 import {
 	And,
 	at,
@@ -14,11 +15,11 @@ import {
 } from "../../../../scripts/checks/smt.mts";
 
 export default async function proof(): Promise<void> {
-	const [original, journal, effect] = [String("original"), String("journal"), String("effect")];
-	const [valid, ran] = [Bool("valid"), Bool("ran")];
+	const [original, journal, effect] = [String("original"), String("journal"), String("effect")] as [SmtTerm, SmtTerm, SmtTerm];
+	const [valid, ran] = [Bool("valid"), Bool("ran")] as [SmtTerm, SmtTerm];
 	const guards = [eq(journal, original), Implies(ran, eq(effect, original)), Implies(ran, valid)];
 	const properties = [Implies(ran, eq(effect, journal)), Implies(ran, valid)];
-	async function check(name, assumptions, claim, wanted) {
+	async function check(name: string, assumptions: SmtValue[], claim: SmtValue, wanted: SmtCheckResult) {
 		const solver = new Solver();
 		solver.add(...assumptions, Not(claim));
 		const actual = await solver.check();

@@ -45,28 +45,26 @@ it("permits the final unsigned 64-bit revision, then refuses a new reservation w
 	expect(ledger.events()).toEqual(events);
 	expect(reserve(ledger, "first", String(MAX - 1n)).ok).toBe(true);
 });
-it.each([
-	"start",
-	"release",
-	"confirm",
-	"expire",
-] as const)("refuses %s at sequence exhaustion without changing state", (action) => {
-	const ledger = createReservationLedger(view(String(MAX - 1n)));
-	expect(reserve(ledger, "first", String(MAX - 1n)).ok).toBe(true);
-	const before = ledger.snapshot(),
-		events = ledger.events();
-	const run = () =>
-		action === "start"
-			? ledger.start({ reservationId: "first" })
-			: action === "release"
-				? ledger.release({ reservationId: "first" })
-				: action === "confirm"
-					? ledger.confirm({ reservationId: "first" })
-					: ledger.expire({ now: "2026-07-03T00:00:00.000Z" });
-	expect(run).toThrow(/sequence.*exhaust/i);
-	expect(ledger.snapshot()).toEqual(before);
-	expect(ledger.events()).toEqual(events);
-});
+it.each(["start", "release", "confirm", "expire"] as const)(
+	"refuses %s at sequence exhaustion without changing state",
+	(action) => {
+		const ledger = createReservationLedger(view(String(MAX - 1n)));
+		expect(reserve(ledger, "first", String(MAX - 1n)).ok).toBe(true);
+		const before = ledger.snapshot(),
+			events = ledger.events();
+		const run = () =>
+			action === "start"
+				? ledger.start({ reservationId: "first" })
+				: action === "release"
+					? ledger.release({ reservationId: "first" })
+					: action === "confirm"
+						? ledger.confirm({ reservationId: "first" })
+						: ledger.expire({ now: "2026-07-03T00:00:00.000Z" });
+		expect(run).toThrow(/sequence.*exhaust/i);
+		expect(ledger.snapshot()).toEqual(before);
+		expect(ledger.events()).toEqual(events);
+	},
+);
 it("does not partially advance time or expire holds when there are too few remaining revisions", () => {
 	const ledger = createReservationLedger(view(String(MAX - 3n)));
 	expect(reserve(ledger, "first", String(MAX - 3n)).ok).toBe(true);
@@ -132,15 +130,12 @@ it("crosses the safe-integer boundary and preserves the revision on JSON restart
 	).toBe(true);
 	expect(restored.snapshot().seq).toBe("9007199254740993");
 });
-it.each([
-	"01",
-	"1",
-	"-1",
-	"1e18",
-	"18446744073709551616",
-])("rejects noncanonical or out of range persisted sequence %s", (seq) => {
-	expect(() => createReservationLedger(view(seq))).toThrow(/seq/i);
-});
+it.each(["01", "1", "-1", "1e18", "18446744073709551616"])(
+	"rejects noncanonical or out of range persisted sequence %s",
+	(seq) => {
+		expect(() => createReservationLedger(view(seq))).toThrow(/seq/i);
+	},
+);
 it("rejects an unsafe sequence in an imported ledger snapshot", () => {
 	expect(() => createReservationLedger(view(SAFE_MAX + 1))).toThrow(/seq/i);
 });

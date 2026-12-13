@@ -33,11 +33,14 @@ describe("@hobo/core's sortKeys is not the plan canonicalization", () => {
 			["TTLSeconds", "ttlSeconds"],
 			["ttlSeconds", "TTLSeconds"],
 		],
-	])("disagrees on %j: plan order %j, core order %j", (parameters, planOrder, coreOrder) => {
-		expect(Object.keys(parameters).sort()).toEqual(planOrder);
-		expect(Object.keys(coreSortKeys(parameters))).toEqual(coreOrder);
-		expect(planOrder).not.toEqual(coreOrder);
-	});
+	])(
+		"disagrees on %j: plan order %j, core order %j",
+		(parameters, planOrder, coreOrder) => {
+			expect(Object.keys(parameters).sort()).toEqual(planOrder);
+			expect(Object.keys(coreSortKeys(parameters))).toEqual(coreOrder);
+			expect(planOrder).not.toEqual(coreOrder);
+		},
+	);
 
 	it("the disagreement reaches the digest, because parameter keys are author-supplied", () => {
 		const parameters = { Tier: "gold", tier: "silver" };

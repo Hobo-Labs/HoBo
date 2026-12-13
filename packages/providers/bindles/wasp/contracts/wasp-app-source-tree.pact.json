@@ -24,7 +24,7 @@
 					"confirms": "client env vars must be prefixed REACT_APP_ to reach the browser bundle"
 				}
 			],
-			"fixtureNote": "The recorded file bodies are shortened stand-ins for examples/wasp-opensaas/app/.env.*.example, keeping the key names verbatim and replacing every right-hand side with an obviously fake placeholder. The parser never reads a value, which is the property the FAKE- placeholders make visible."
+			"fixtureNote": "The recorded file bodies are shortened stand-ins for a Wasp project’s example files, keeping the key names verbatim and replacing every right-hand side with an obviously fake placeholder. The parser never reads a value, which is the property the FAKE- placeholders make visible."
 		}
 	},
 	"interactions": [
@@ -107,7 +107,7 @@
 				"type": "message",
 				"body": {
 					"call": "discoverWaspEnv",
-					"root": "examples/wasp-opensaas/app"
+					"root": "packages/providers/bindles/wasp/test/fixtures/project"
 				}
 			},
 			"response": {
@@ -165,7 +165,7 @@
 				"type": "message",
 				"body": {
 					"call": "waspAnnotation",
-					"root": "examples/wasp-opensaas/app"
+					"root": "packages/providers/bindles/wasp/test/fixtures/project"
 				}
 			},
 			"response": {
@@ -174,7 +174,7 @@
 					"option": "webapp",
 					"config": {
 						"framework": "wasp",
-						"root": "examples/wasp-opensaas/app"
+						"root": "packages/providers/bindles/wasp/test/fixtures/project"
 					}
 				}
 			}

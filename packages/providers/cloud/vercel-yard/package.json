@@ -21,23 +21,23 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
-		"lint": "biome check .",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "vitest run --config ../../../../vitest.config.ts"
 	},
 	"dependencies": {
-		"@bufbuild/protobuf": "2.12.1",
+		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/cloud-vercel": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@hobo/yards": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
-		"effect": "4.1.4",
-		"alchemy": "2.0.0-beta.87",
+		"effect": "4.2.1",
+		"alchemy": "2.0.0-beta.88",
 		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^24.13.2",
-		"ws": "8.21.0",
+		"ws": "8.23.2",
 		"vitest": "^5.1.2"
 	}
 }

@@ -18,6 +18,7 @@
 		"@hobo/policy-opa": "@hobo-labs/policy-opa",
 		"@hobo/runtime-local": "@hobo-labs/runtime-local",
 		"@hobo/runtime-rivet": "@hobo-labs/runtime-rivet",
+		"@hobo/iac-alchemy-contracts": "@hobo-labs/iac-alchemy-contracts",
 		"@hobo/iac-alchemy": "@hobo-labs/iac-alchemy",
 		"@hobo/iac-alchemy-rivet": "@hobo-labs/iac-alchemy-rivet",
 		"@hobo/data-eventstore-sqlite": "@hobo-labs/data-eventstore-sqlite",

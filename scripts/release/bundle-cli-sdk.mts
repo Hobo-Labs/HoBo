@@ -40,6 +40,12 @@ const inputs = new Set([
 	"@hobo/manifest-bindings",
 	"@hobo/manifest-profiles",
 	"@hobo/cd-core",
+	"@hobo/cli-shell",
+	"@hobo/app-loader",
+	"@hobo/app-scaffold",
+	"@hobo/deployment-client",
+	"@hobo/app-build",
+	"@hobo/codegen",
 	"@hobo/commands",
 	"@hobo/control-plane",
 	"@hobo/runtime-componentize",
@@ -52,17 +58,18 @@ const inputs = new Set([
 	"@hobo/patterns",
 ]);
 const expectedDependencies = {
-	"@bufbuild/protobuf": "2.12.1",
+	"@bufbuild/protobuf": "2.17.0",
 	"@hobo/bindles": "workspace:*",
 	"@hobo/cd-core": "workspace:*",
+	"@hobo/cli-shell": "workspace:*",
+	"@hobo/app-loader": "workspace:*",
+	"@hobo/app-scaffold": "workspace:*",
+	"@hobo/deployment-client": "workspace:*",
+	"@hobo/app-build": "workspace:*",
+	"@hobo/codegen": "workspace:*",
 	"@hobo/control-plane": "workspace:*",
-	"@hobo/runtime-componentize": "workspace:*",
 	"@hobo/core": "workspace:*",
-	"@hobo/patterns": "workspace:*",
-	esbuild: "0.28.1",
 	"ts-autocode-grounding": "workspace:*",
-	"ts-autocode-training": "workspace:*",
-	typescript: "^6.0.3",
 } satisfies Record<string, string>;
 const expectedExternal = new Set([
 	"@bufbuild/protobuf",
@@ -80,8 +87,8 @@ const expectedExternal = new Set([
 	"zod",
 ]);
 const expectedComputedImports = [
-	"packages/core/commands/dist/cloud/typescript-app-loader.js:import(pathToFileURL(file).href)",
-	"packages/core/commands/dist/cloud/loader.js:import(pathToFileURL(absolute).href)",
+	"packages/core/app-loader/dist/typescript-app-loader.js:import(pathToFileURL(file).href)",
+	"packages/core/app-loader/dist/loader.js:import(pathToFileURL(absolute).href)",
 	"packages/runtime/componentize/dist/real-componentize.js:import(COMPONENTIZE_JS_SPECIFIER)",
 ];
 const licenseHash =
@@ -108,6 +115,35 @@ export function prepareCliSdkManifest(
 		throw new Error("CLI SDK bundle has an unsupported export map");
 	if (!sameEntries(manifest.dependencies ?? {}, expectedDependencies))
 		throw new Error("CLI SDK bundle has unexpected direct dependencies");
+	const codegen = readManifest(
+		join(root, "packages/core/codegen/package.json"),
+	);
+	if (
+		!sameEntries(codegen.dependencies ?? {}, {
+			"@bufbuild/protobuf": expectedDependencies["@bufbuild/protobuf"],
+			"@hobo/core": "workspace:*",
+			"@hobo/patterns": "workspace:*",
+			esbuild: "0.28.2",
+			"ts-autocode-grounding": "workspace:*",
+			"ts-autocode-training": "workspace:*",
+			typescript: "^6.0.3",
+		})
+	)
+		throw new Error("CLI SDK bundle has unexpected codegen dependencies");
+	const appBuild = readManifest(
+		join(root, "packages/core/app-build/package.json"),
+	);
+	if (
+		!sameEntries(appBuild.dependencies ?? {}, {
+			"@bufbuild/protobuf": expectedDependencies["@bufbuild/protobuf"],
+			"@hobo/codegen": "workspace:*",
+			"@hobo/core": "workspace:*",
+			"@hobo/runtime-componentize": "workspace:*",
+			esbuild: "0.28.2",
+			"ts-autocode-grounding": "workspace:*",
+		})
+	)
+		throw new Error("CLI SDK bundle has unexpected app-build dependencies");
 	const patterns = readManifest(
 		join(root, "packages/core/patterns/package.json"),
 	);
@@ -133,14 +169,14 @@ export function prepareCliSdkManifest(
 			"vocabulary",
 		],
 		dependencies: {
-			"@bufbuild/protobuf": "2.12.1",
+			"@bufbuild/protobuf": expectedDependencies["@bufbuild/protobuf"],
 			"@hobo/bindles": "workspace:*",
 			"@hobo/contracts": "workspace:*",
 			"@hobo/core": "workspace:*",
 			"@hobo/data-eventstore-sqlite": "workspace:*",
 			"@hobo/secrets-locators": "workspace:*",
 			"@types/node": "^24.13.2",
-			esbuild: "0.28.1",
+			esbuild: "0.28.2",
 			typescript: "^6.0.3",
 			zod: "^4.4.3",
 		},
@@ -209,7 +245,7 @@ export async function bundleCliSdk(
 	const trainingImporter = ts.createSourceFile(
 		"trainables.js",
 		readFileSync(
-			join(root, "packages/core/commands/dist/codegen/trainables.js"),
+			join(root, "packages/core/codegen/dist/trainables.js"),
 			"utf8",
 		),
 		ts.ScriptTarget.Latest,
@@ -250,7 +286,7 @@ export async function bundleCliSdk(
 	);
 	const lazyTypeScript = join(
 		root,
-		"packages/core/commands/dist/lazy-typescript.js",
+		"packages/core/codegen/dist/lazy-typescript.js",
 	);
 	const result = await build({
 		absWorkingDir: root,
@@ -289,10 +325,7 @@ export async function bundleCliSdk(
 							if (
 								args.path !== name ||
 								args.importer !==
-									join(
-										root,
-										"packages/core/commands/dist/codegen/trainables.js",
-									) ||
+									join(root, "packages/core/codegen/dist/trainables.js") ||
 								args.kind !== "dynamic-import"
 							)
 								throw new Error(
@@ -302,7 +335,8 @@ export async function bundleCliSdk(
 							return { path: join(trainingRoot, "dist/source.js") };
 						}
 						if (name.startsWith("@hobo/") || name === "ts-autocode-grounding") {
-							if (args.path !== name || !inputs.has(name))
+							const shellErrors = args.path === "@hobo/cli-shell/errors";
+							if ((!shellErrors && args.path !== name) || !inputs.has(name))
 								throw new Error(
 									`CLI bundle has unsupported workspace import: ${args.path}`,
 								);
@@ -313,8 +347,12 @@ export async function bundleCliSdk(
 							const entry =
 								name === "ts-autocode-grounding"
 									? "./dist/index.js"
-									: pkg.exports?.["."]?.default;
-							if (pkg.name !== name || entry !== "./dist/index.js")
+									: pkg.exports?.[shellErrors ? "./errors" : "."]?.default;
+							if (
+								pkg.name !== name ||
+								!entry ||
+								entry !== (shellErrors ? "./dist/errors.js" : "./dist/index.js")
+							)
 								throw new Error(
 									`CLI bundle has unsupported workspace export: ${name}`,
 								);
@@ -430,7 +468,7 @@ export async function bundleCliSdk(
 		"packages/core/patterns/dist/catalog.js:import.meta.url",
 		"packages/core/patterns/dist/catalog.js:import.meta.url",
 		"packages/core/patterns/dist/vocabulary.js:import.meta.url",
-		"packages/core/commands/dist/lazy-typescript.js:import.meta.url",
+		"packages/core/codegen/dist/lazy-typescript.js:import.meta.url",
 	];
 	if (
 		packages.size !== inputs.size ||

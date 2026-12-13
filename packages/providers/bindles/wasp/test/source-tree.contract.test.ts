@@ -1,19 +1,3 @@
-/**
- * Consumer-driven contract verification for the app-source-tree boundary.
- *
- * `contracts/wasp-app-source-tree.pact.json` records what this package expects
- * of a Wasp / Open SaaS application directory: two declaration files, either
- * present with text or absent. That filesystem read is the only seam here, so
- * it is the only thing faked — each interaction's recorded reply is served
- * through a stub `WaspSourceReader` and the *real* `discoverWaspEnv()` runs
- * against it.
- *
- * The suite that reads the actual `examples/wasp-opensaas/app` tree lives in
- * `wasp-app.test.ts`. This one exists so the contract is checkable without an
- * app on disk, and so the refusals — a root that escapes the repo, a
- * server-shaped key sitting in the client file — are pinned rather than
- * implied.
- */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,7 +82,7 @@ function textOf(fragment: string): string {
 }
 
 const REPO_ROOT = "/tmp/hobo-wasp-pact-repo";
-const APP_ROOT = "examples/wasp-opensaas/app";
+const APP_ROOT = "packages/providers/bindles/wasp/test/fixtures/project";
 
 /** The seam: the two recorded files, keyed by name, plus a read log. */
 function readerFor(

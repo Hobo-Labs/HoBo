@@ -70,7 +70,7 @@ import {
 	type IacRouteResolver,
 	mapBindleToAlchemy,
 } from "../packages/providers/iac/alchemy/src/index.js";
-import type { FinancialDecision } from "../packages/providers/iac/alchemy/src/port.js";
+import type { FinancialDecision } from "../packages/providers/iac/alchemy-contracts/src/port.js";
 import { createRuntimeLocalEventStore } from "../packages/runtime/local/src/eventstore/eventstore.js";
 import {
 	makeScenario,
@@ -218,7 +218,7 @@ function setup(
 			const pool = yield* RunnerPool("runner", {
 				cluster: "test-cluster",
 				main: "./dist/node.mjs",
-				rivetkitVersion: "3.0.0",
+				rivetkitVersion: "3.1.3",
 				machineType: "e2-small",
 				nodeCount: 1,
 				env: { RIVET_NAMESPACE: "test", RIVET_POOL: "default" },
@@ -506,12 +506,17 @@ function setup(
 		composite: {
 			proofRef: "host:fixture-attestation",
 			environmentDigest: `sha256:${"e".repeat(64)}`,
-			mutableResourceTypes: ["Demo.Widget", "RivetCloud.RunnerPool"],
+			mutableResourceTypes: [
+				options.rivet ? "RivetCloud.RunnerPool" : "Demo.Widget",
+			],
 			sourceRequirements: [],
 			verifyEnvironment: (input: AlchemyCompositeEnvironment) =>
 				input.tenantId === "tenant-a" &&
 				input.targetId === (options.targetId ?? "yard-a") &&
 				input.sourceDigest === `sha256:${"a".repeat(64)}` &&
+				input.mutableResourceTypes.length === 1 &&
+				input.mutableResourceTypes[0] ===
+					(options.rivet ? "RivetCloud.RunnerPool" : "Demo.Widget") &&
 				recognizesScope(input.scope),
 			verifyPlan: (input: AlchemyCompositeObservation) =>
 				recognizesScope(input.scope) &&
@@ -760,34 +765,25 @@ describe("Alchemy IaC provider against the real library", () => {
 		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 	});
 
-	it("uses the RivetKit major required by the external Rivet provider", () => {
-		const require = createRequire(
+	it("resolves the same RivetKit instance in the external provider and the runtime and pins matching WASM", () => {
+		const adapter = createRequire(
 			new URL(
 				"../packages/providers/iac/alchemy/package.json",
 				import.meta.url,
 			),
 		);
-		const rivet = JSON.parse(
-			readFileSync(require.resolve("@alchemy.run/rivet/package.json"), "utf8"),
+		const provider = createRequire(
+			adapter.resolve("@alchemy.run/rivet/package.json"),
 		);
-		const runtime = JSON.parse(
-			readFileSync(
-				new URL(
-					"../packages/providers/runtime/rivet/package.json",
-					import.meta.url,
-				),
-				"utf8",
-			),
+		const manifest = new URL(
+			"../packages/providers/runtime/rivet/package.json",
+			import.meta.url,
 		);
-		expect(rivet.dependencies.rivetkit).toEqual(expect.any(String));
-		expect(runtime.dependencies.rivetkit).toEqual(expect.any(String));
-		expect(runtime.dependencies["@rivetkit/rivetkit-wasm"]).toEqual(
-			expect.any(String),
-		);
-		expect(rivet.dependencies.rivetkit).toBe(runtime.dependencies.rivetkit);
-		expect(runtime.dependencies["@rivetkit/rivetkit-wasm"]).toBe(
-			rivet.dependencies.rivetkit,
-		);
+		const runtime = createRequire(manifest);
+		const { dependencies } = JSON.parse(readFileSync(manifest, "utf8"));
+		expect(provider.resolve("rivetkit")).toBe(runtime.resolve("rivetkit"));
+		expect(dependencies.rivetkit).toMatch(/^\d+\.\d+\.\d+$/u);
+		expect(dependencies["@rivetkit/rivetkit-wasm"]).toBe(dependencies.rivetkit);
 	});
 
 	it("returns the real Rivet resource output through the IaC provider", async () => {
