@@ -55,6 +55,10 @@
 		"./total-access": {
 			"types": "./dist/total-access.d.ts",
 			"default": "./dist/total-access.js"
+		},
+		"./delivery-coverage": {
+			"types": "./dist/ports/delivery-coverage.d.ts",
+			"default": "./dist/ports/delivery-coverage.js"
 		}
 	},
 	"publishConfig": {

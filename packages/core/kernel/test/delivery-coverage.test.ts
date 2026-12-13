@@ -1,26 +1,26 @@
-/**
- * The provider-neutral I14 coverage and resolver telemetry module. Identical
- * in every WP13 provider package (see src/delivery-coverage.ts).
- */
-import {
-	offering,
-	RESOLVER_CONTRACT,
-	type ResolveRequest,
-	ResolverError,
-	type ResourceResolver,
-	type TrafficRoutingProviderProfile,
-} from "@hobo/core";
 import { describe, expect, it } from "vitest";
 import {
-	defineHostingCoverage,
+	defineNativeHostingCoverage as defineHostingCoverage,
+	definePortableHostingCoverage,
 	HOSTING_COVERAGE_CONTRACT,
 	hostingProductRefusal,
 	instrumentResolvers,
+	instrumentResolversWithAbsence,
 	PORTABLE_TRAFFIC_OFFERING_IDS,
 	RESOLVER_DURATION_METRIC,
 	RESOLVER_OPERATIONS_METRIC,
 	type ResolverMetricPoint,
-} from "../src/delivery-coverage.js";
+} from "../src/ports/delivery-coverage.js";
+import {
+	RESOLVER_CONTRACT,
+	type ResolveRequest,
+	ResolverError,
+	type ResourceResolver,
+} from "../src/ports/resource-resolver.js";
+import {
+	offering,
+	type TrafficRoutingProviderProfile,
+} from "../src/ports/traffic-routing-offerings.js";
 
 const FLOOR: TrafficRoutingProviderProfile = {
 	provider: "other",
@@ -31,10 +31,10 @@ const ALL_ABSENT = PORTABLE_TRAFFIC_OFFERING_IDS.filter(
 	(id) => id !== "inprocess.weighted",
 ).map((offeringId) => ({ offeringId, reason: "not offered" }));
 
-function coverage(
+function coverageInput(
 	overrides: Partial<Parameters<typeof defineHostingCoverage>[0]> = {},
 ) {
-	return defineHostingCoverage({
+	return {
 		providerId: "example",
 		resolvedProductIds: ["example.b/v1", "example.a/v1"],
 		unresolved: [
@@ -47,9 +47,12 @@ function coverage(
 		profile: FLOOR,
 		absent: ALL_ABSENT,
 		...overrides,
-	});
+	};
 }
 
+function coverage(overrides?: Parameters<typeof coverageInput>[0]) {
+	return defineHostingCoverage(coverageInput(overrides));
+}
 const request: ResolveRequest = {
 	ref: { slot: "service", productId: "example.a/v1", logicalId: "app" },
 	desired: {},
@@ -139,6 +142,28 @@ describe("I14 hosting coverage document", () => {
 	});
 });
 
+describe("portable traffic fallbacks", () => {
+	it("requires a distinct non-native fallback", () => {
+		const input = coverageInput();
+		expect(() => definePortableHostingCoverage(input)).toThrow(
+			/also a native offering/u,
+		);
+		const external = coverageInput({
+			profile: { ...FLOOR, fallbacks: ["dns.weighted"] },
+		});
+		expect(definePortableHostingCoverage(external).traffic.fallbacks).toEqual([
+			"dns.weighted",
+		]);
+		expect(() =>
+			definePortableHostingCoverage(
+				coverageInput({
+					profile: { ...FLOOR, fallbacks: ["dns.weighted", "dns.weighted"] },
+				}),
+			),
+		).toThrow(/listed twice/u);
+	});
+});
+
 describe("typed product refusal (RESOLVER_PRODUCT_UNSUPPORTED)", () => {
 	it("names the reason and remediation for a catalogued unresolved product", () => {
 		const refusal = hostingProductRefusal(coverage(), "example.z/v1");
@@ -159,6 +184,42 @@ describe("typed product refusal (RESOLVER_PRODUCT_UNSUPPORTED)", () => {
 });
 
 describe("resolver telemetry", () => {
+	it("only forwards absence checks on the opted-in wrapper and preserves the receiver", async () => {
+		const points: ResolverMetricPoint[] = [];
+		const source: ResourceResolver = {
+			...resolver(),
+			directives: ["retain"],
+			async observeAbsence() {
+				return this === source;
+			},
+		};
+		const options = {
+			metrics: {
+				async metrics(batch: readonly ResolverMetricPoint[]) {
+					points.push(...batch);
+				},
+			},
+			nowMs: () => 1,
+		};
+		expect(
+			instrumentResolvers([source], options)[0]?.observeAbsence,
+		).toBeUndefined();
+		const [wrapped, plain] = instrumentResolversWithAbsence(
+			[source, resolver()],
+			options,
+		);
+		expect(plain?.observeAbsence).toBeUndefined();
+		expect(wrapped?.directives).toEqual(["retain"]);
+		expect(
+			await wrapped?.observeAbsence?.(request, async () => {
+				throw new Error("unused");
+			}),
+		).toBe(true);
+		expect(points[0]?.attributes).toMatchObject({
+			"hobo.resolver.operation": "observeAbsence",
+			"hobo.resolver.action": "absent",
+		});
+	});
 	it("returns resolvers unchanged without a sink", () => {
 		const list = [resolver()];
 		expect(instrumentResolvers(list, {})).toBe(list);
