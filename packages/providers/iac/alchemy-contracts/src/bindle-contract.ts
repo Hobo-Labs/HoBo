@@ -67,6 +67,10 @@ export interface AlchemyPrimitiveMapper<Entrypoint, Requirements, Services> {
 
 	readonly limitations?: readonly string[];
 	readonly validateGraph?: (graph: AlchemyPrimitiveGraph<Requirements>) => void;
+	readonly buildAfter?: (
+		graph: AlchemyPrimitiveGraph<Requirements>,
+		declaration: PrimitiveDeclaration,
+	) => readonly string[];
 	readonly validate?: (
 		input: AlchemyPrimitiveInput<Entrypoint, Requirements>,
 	) => void;
@@ -80,6 +84,10 @@ export interface AlchemyPrimitiveMapper<Entrypoint, Requirements, Services> {
 				Record<string, readonly ResourceLike[]>
 			>;
 			readonly priorPrimitives?: Readonly<Record<string, ResourceLike>>;
+			readonly priorDeclarations?: Readonly<
+				Record<string, PrimitiveDeclaration>
+			>;
+			readonly graph?: AlchemyPrimitiveGraph<Requirements>;
 		},
 	) => Effect.Effect<
 		AlchemyMappedPrimitive<Entrypoint, Services>,
@@ -229,7 +237,7 @@ function supportName(value: unknown): value is string {
 	);
 }
 
-function supportNames(
+export function supportNames(
 	input: unknown,
 	unique = false,
 ): readonly string[] | undefined {

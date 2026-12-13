@@ -59,6 +59,14 @@ export {
 	type RivetDurableObjectKvOptions,
 } from "./rivet-durable-object-kv.js";
 export {
+	rivetExternalEnvironmentKey,
+	verifyRivetExternalEnvironment,
+} from "./rivet-external-environment.js";
+export {
+	createRivetExternalPoolMappers,
+	type RivetExternalPoolOptions,
+} from "./rivet-external-pool-mapper.js";
+export {
 	createRivetHttpJobApplication,
 	isRivetHttpJobApplication,
 	type RivetHttpJobApplication,
