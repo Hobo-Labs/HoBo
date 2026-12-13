@@ -5,6 +5,8 @@ The hermetic runner is built in two steps:
 1. **Base** — `base/Dockerfile` (Debian digest pin, `system-packages.txt`, Docker CLI, pinned GitHub Actions runner bundle, pinned [simdjson-jq](https://github.com/simdjson/sjq) (`sjq`) under `/usr/local/bin`, Playwright's pinned Chromium headless shell under `/opt/pw-browsers` with `PLAYWRIGHT_BROWSERS_PATH`, UID 1000). Workflow shell JSON uses `sjq` (pins in `.github/action-pins.env`, install via `.github/actions/install-sjq`), not the `jq` apt package. The native image build installs Chromium through the exact Playwright CLI version in the root `package.json`.
 2. **Toolchain** — locked `mise install` plus `mise --locked oci build --no-mise` (the pinned mise binary is already in the base image, staged from the host by `build.sh`) from repo-root `mise.toml` / `mise.lock` (one OCI layer per tool), so every configured tool is installed from a lockfile URL and verified against its checksum.
 
+The locked toolchain requires `mise.toml`, `mise.lock` and the matching `.mise/locks/` tree. Both the candidate smoke test and the fallback Docker build copy all three. If mise reports a missing dependency sidecar, compare the files in the candidate's `/tmp/contract/.mise/locks/` with the checkout before regenerating any pins.
+
 Browser suites use `scripts/ci/chromium.sh` to pick an existing runner browser. For a missing or incompatible browser, the script runs `playwright install --only-shell chromium` and installs system libraries only if needed.
 
 Shellcheck is pinned at 0.10.0 in `mise.toml` and locked for every supported platform in `mise.lock`. The runner image contract requires every toolchain entry to have checksums and URLs for the same complete platform set.
