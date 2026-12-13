@@ -16,6 +16,15 @@ swaps the image and changes nothing else. The difference is register: idle's
 cycle is a hop, stand's is a breath anchored at the feet, for places where Bo
 should be present without performing.
 
+## Bo on GitHub
+
+The [README cutout](./bo-idle-cutout.png) is a still of `BoIdle` at rest
+(frame 0 of `bo-idle.png`). GitHub displays the image without the site CSS.
+The still includes the white outline around Bo, his feet and his bindle so
+the same ink drawing works on light and dark pages. Keep his fur dark in both.
+
+## Bo on the trail
+
 The trail loads all three walking and idling sheets. Going on, Bo walks on
 `bo-walk.png`; heading back to an earlier stop he turns round and walks on
 `bo-walk-left.png`, his other side drawn as its own sheet. He is never mirrored

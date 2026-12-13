@@ -66,7 +66,7 @@ await fullSkillMutants({
 			path.join(temp, "componentize"),
 		);
 		const cli = copyPackage(
-			repoPath("packages/core/commands"),
+			repoPath("packages/core/app-build"),
 			path.join(temp, "cli"),
 		);
 		const target = path.join(pkg === "cli" ? cli : component, relative);

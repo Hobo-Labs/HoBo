@@ -785,6 +785,7 @@ stageReleaseOciApp("hobo-sdk", process.argv[1], { root: process.argv[2], skipBui
 			"@hobo/runtime-local",
 			"@hobo/runtime-rivet",
 			"@hobo/ci-core",
+			"@hobo/iac-alchemy-contracts",
 			"@hobo/iac-alchemy",
 			"@hobo/iac-alchemy-rivet",
 			"@hobo/cloud-catalog",
