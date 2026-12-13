@@ -241,7 +241,7 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 					{
 						resourceId: "jobs",
 						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
@@ -263,7 +263,7 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 			programId: "queue",
 			deploymentId: "d",
 			resourceId: "queue",
-			provider: "rivet",
+			provider: "fixture-host",
 			driver: "external",
 			action: "apply",
 			stackName: "Queue",
@@ -314,7 +314,7 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 		if (!product || !agreement || !candidate)
 			throw new Error("pricing fixture incomplete");
 		product.id = "actor";
-		product.providerId = "rivet";
+		product.providerId = "fixture-host";
 		agreement.productId = "actor";
 		candidate.productRef = "actor";
 		rehashScenario(scenario);

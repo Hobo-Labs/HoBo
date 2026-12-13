@@ -357,7 +357,7 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 					{
 						resourceId: "web",
 						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
@@ -379,7 +379,7 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 			programId: "app",
 			deploymentId: "d",
 			resourceId: "app",
-			provider: "rivet",
+			provider: "fixture-host",
 			driver: "external",
 			action: "apply",
 			stackName: "KvApp",
@@ -426,7 +426,7 @@ it("maps the exact Bindle dependency to one Alchemy Rivet DurableObject", async 
 		if (!product || !agreement || !candidate)
 			throw new Error("invalid pricing fixture");
 		product.id = "actor";
-		product.providerId = "rivet";
+		product.providerId = "fixture-host";
 		agreement.productId = "actor";
 		candidate.productRef = "actor";
 		rehashScenario(scenario);

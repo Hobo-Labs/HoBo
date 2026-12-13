@@ -317,7 +317,9 @@ scan, changed plan and subject identities, and a retained hold after an uncertai
 completion. It assumes the host fences authority and state between verification
 and provider start; it does not prove the implementation or host evidence.
 
-For example, a host can supply its own pricing terms for a Rivet resource.
+For a self-hosted Rivet application, use the provider, account and product
+that cover the compute and storage. The Alchemy resource type identifies the
+runtime declaration. It does not select a billing provider or a rate card.
 The `host` values below are application-supplied configuration and verified
 authorities, not services created by the adapter:
 
@@ -336,21 +338,21 @@ const target = alchemyTarget({
   resources: [{
     resourceId: "events",
     resourceType: "Rivet.DurableObject",
-    providerId: host.rivetProviderId,
-    providerAccountRef: host.rivetAccountRef,
-    productId: host.rivetProductId,
+    providerId: host.computeProviderId,
+    providerAccountRef: host.computeAccountRef,
+    productId: host.computeProductId,
   }],
 });
 
 const financial = createIacFinancialServices({
   ...host.financialAuthorities,
   pricing: {
-    modelId: "rivet-contract",
+    modelId: "hosting-contract",
     revision: "1",
-    scenario: host.rivetQuoteScenario,
+    scenario: host.hostingQuoteScenario,
     bindings: [{ resourceId: "events", candidateIndex: 0 }],
   },
-  destroyPricing: host.rivetDestroyPricing,
+  destroyPricing: host.hostingDestroyPricing,
 });
 
 const provider = createAlchemyIacProvider({
@@ -359,6 +361,7 @@ const provider = createAlchemyIacProvider({
   target,
   financial,
 });
+await provider.preview(host.program);
 const assessment = await provider.assessPricing(host.program);
 const providerCoverage = assessment.providerCoverage.providers;
 const budgetBeforeAdmission = assessment.budget;

@@ -465,7 +465,7 @@ try {
 	if (!product || !agreement || !candidate)
 		throw new Error("pricing fixture incomplete");
 	product.id = "actor";
-	product.providerId = "rivet";
+	product.providerId = "fixture-host";
 	agreement.productId = "actor";
 	for (const item of scenario.candidate) item.productRef = "actor";
 	rehashScenario(scenario);
@@ -627,7 +627,7 @@ try {
 				{
 					resourceId: "web",
 					resourceType: "Rivet.DurableObject",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account-a",
 					productId: "actor",
 				},
@@ -636,14 +636,14 @@ try {
 							{
 								resourceId: "nodes",
 								resourceType: "Rivet.Pool",
-								providerId: "rivet",
+								providerId: "fixture-host",
 								providerAccountRef: "account-a",
 								productId: "actor",
 							},
 							{
 								resourceId: "catalog",
 								resourceType: "Partner.Catalog",
-								providerId: "rivet",
+								providerId: "fixture-host",
 								providerAccountRef: "account-a",
 								productId: "actor",
 							},
@@ -665,7 +665,7 @@ try {
 		programId: "topic",
 		deploymentId: "d",
 		resourceId: "topic",
-		provider: "rivet",
+		provider: "fixture-host",
 		driver: "external",
 		action: "apply",
 		stackName: "Topic",
@@ -701,6 +701,18 @@ try {
 	if (reconciliations !== 0)
 		throw new Error("preview reconciled the Rivet resource");
 	const assessment = await provider.assessPricing(program);
+	const coverage = assessment.providerCoverage;
+	assert.equal(coverage.basis, "declared-inventory");
+	assert.equal(coverage.providers.length, 1);
+	const [host] = coverage.providers;
+	assert.equal(host.providerId, "fixture-host");
+	assert.equal(host.status, unknownPricing ? "unavailable" : "quoted");
+	assert.deepEqual(
+		host.resources.map(({ resourceId }) => resourceId),
+		includeExternal ? ["catalog", "nodes", "web"] : ["web"],
+	);
+	if (unknownPricing) assert.equal(host.model, undefined);
+	else assert.equal(host.model.source, "developer-supplied");
 	if (unknownPricing && !allowUnpriced) {
 		if (assessment.pricing.state.case !== "unavailable")
 			throw new Error("missing pricing model was not disclosed as unavailable");

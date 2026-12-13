@@ -277,10 +277,15 @@ it("builds an external connection before a pool shared by two scheduled resource
 		await handler(new Request("https://shop.example"))
 	).json();
 	expect(denied.external).toEqual({ status: "denied", reason: "unavailable" });
+	const denyingHost = {
+		...mapperOptions.externalPool,
+		verifyPool: () => false,
+	};
 	const rejected = createRivetBindleMessagingMappers({
 		...mapperOptions,
-		externalPool: { ...mapperOptions.externalPool, verifyPool: () => false },
+		externalPool: denyingHost,
 	});
+	denyingHost.verifyPool = () => true;
 	await expect(
 		Effect.runPromise(
 			mapBindleToAlchemy(

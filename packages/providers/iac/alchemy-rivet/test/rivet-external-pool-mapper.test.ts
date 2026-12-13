@@ -98,6 +98,42 @@ it("binds the verified external resource through an inventoried native Rivet poo
 		createPoolHost,
 		verifyPool: () => true,
 	};
+	let reads = 0;
+	for (const key of Object.keys(options)) {
+		const changed = { ...options };
+		Object.defineProperty(changed, key, {
+			enumerable: true,
+			get() {
+				reads++;
+				return undefined;
+			},
+		});
+		expect(() => createRivetExternalPoolMappers(changed)).toThrow(
+			"BINDLE_GRAPH_UNSUPPORTED",
+		);
+	}
+	const types = [...options.resourceTypes];
+	Object.defineProperty(types, 1, {
+		enumerable: true,
+		get() {
+			reads++;
+			return "Rivet.Pool";
+		},
+	});
+	for (const resourceTypes of [
+		types,
+		[...options.resourceTypes, "Rivet.Pool"],
+		[...options.resourceTypes, " "],
+		[
+			...options.resourceTypes,
+			...Array.from({ length: 31 }, (_, i) => String(i)),
+		],
+	]) {
+		expect(() =>
+			createRivetExternalPoolMappers({ ...options, resourceTypes }),
+		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
+	}
+	expect(reads).toBe(0);
 	const mappers = createRivetExternalPoolMappers(options);
 	const connection = existingExternalConnection("Partner.Catalog", {
 		check: Effect.void,

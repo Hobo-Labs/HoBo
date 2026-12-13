@@ -391,7 +391,7 @@ it("gates an HTTP application's scoped topic binding on real journal provisionin
 						{
 							resourceId: "web",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -416,7 +416,7 @@ it("gates an HTTP application's scoped topic binding on real journal provisionin
 				programId: "shop",
 				deploymentId: "d",
 				resourceId: "shop",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "Shop",

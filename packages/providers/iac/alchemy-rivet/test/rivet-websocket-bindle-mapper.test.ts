@@ -471,14 +471,14 @@ it("requires pricing coverage for an additional native pool resource", async () 
 					{
 						resourceId: "websocket",
 						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
 					{
 						resourceId: "pool-namespace",
 						resourceType: "Rivet.Namespace",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
@@ -522,7 +522,7 @@ it("requires pricing coverage for an additional native pool resource", async () 
 			programId: "app",
 			deploymentId: "d",
 			resourceId: "app",
-			provider: "rivet",
+			provider: "fixture-host",
 			driver: "external",
 			action: "apply",
 			stackName: "SocketApp",
@@ -544,7 +544,7 @@ it("requires pricing coverage for an additional native pool resource", async () 
 		if (!product || !agreement || scenario.candidate.length !== 2)
 			throw new Error("pricing fixture incomplete");
 		product.id = "actor";
-		product.providerId = "rivet";
+		product.providerId = "fixture-host";
 		agreement.productId = "actor";
 		for (const candidate of scenario.candidate) candidate.productRef = "actor";
 		rehashScenario(scenario);
@@ -560,6 +560,31 @@ it("requires pricing coverage for an additional native pool resource", async () 
 			},
 		};
 		const pricing = { modelId: "terms", revision: "1", scenario };
+		const fullModel = {
+			...pricing,
+			bindings: [
+				{ resourceId: "websocket", candidateIndex: 0 },
+				{ resourceId: "pool-namespace", candidateIndex: 1 },
+			],
+		};
+		const services = createIacFinancialServices({
+			...base,
+			pricing: fullModel,
+		});
+		const differentHost = {
+			...plan,
+			resources: plan.resources.map((resource) => ({
+				...resource,
+				providerId: "other-host",
+			})),
+		};
+		expect(services.assess(differentHost)).toMatchObject({
+			quote: { ok: false, code: "PRICING_MODEL_SCOPE_MISMATCH" },
+			admissionPath: { kind: "unavailable" },
+			providerCoverage: {
+				providers: [{ providerId: "other-host", status: "unverified" }],
+			},
+		});
 		expect(
 			createIacFinancialServices({
 				...base,
@@ -572,7 +597,7 @@ it("requires pricing coverage for an additional native pool resource", async () 
 			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
 			admissionPath: { kind: "unavailable" },
 			providerCoverage: {
-				providers: [{ providerId: "rivet", status: "incomplete" }],
+				providers: [{ providerId: "fixture-host", status: "incomplete" }],
 			},
 		});
 		expect(
@@ -590,24 +615,13 @@ it("requires pricing coverage for an additional native pool resource", async () 
 			quote: { ok: false, code: "TARGET_PRICING_INCOMPLETE" },
 			admissionPath: { kind: "unavailable" },
 		});
-		expect(
-			createIacFinancialServices({
-				...base,
-				pricing: {
-					...pricing,
-					bindings: [
-						{ resourceId: "websocket", candidateIndex: 0 },
-						{ resourceId: "pool-namespace", candidateIndex: 1 },
-					],
-				},
-			}).assess(plan),
-		).toMatchObject({
+		expect(services.assess(plan)).toMatchObject({
 			quote: { ok: true },
 			admissionPath: { kind: "bounded-budget" },
 			providerCoverage: {
 				providers: [
 					{
-						providerId: "rivet",
+						providerId: "fixture-host",
 						status: "quoted",
 						model: {
 							source: "developer-supplied",

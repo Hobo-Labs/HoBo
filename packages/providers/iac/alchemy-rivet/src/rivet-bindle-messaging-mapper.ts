@@ -32,6 +32,7 @@ import {
 	isRivetSynchronousTrue,
 } from "./rivet-composition-support.js";
 import {
+	capturePoolHostOptions,
 	createRivetExternalPoolMappers,
 	type RivetExternalPoolOptions,
 } from "./rivet-external-pool-mapper.js";
@@ -330,7 +331,15 @@ export function createRivetBindleMessagingMappers<
 		RivetHttpEntrypoint,
 		Requirements
 	>([pool], verifyComposedPool);
-	const externalOptions = options.externalPool;
+	const externalOptions =
+		options.externalPool === undefined
+			? undefined
+			: capturePoolHostOptions(options.externalPool);
+	if (
+		options.externalPool !== undefined &&
+		Reflect.ownKeys(options.externalPool).length !== 3
+	)
+		return invalid();
 	const externalMappers =
 		externalOptions === undefined
 			? undefined

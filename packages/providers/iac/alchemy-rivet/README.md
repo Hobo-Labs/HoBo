@@ -4,8 +4,20 @@ The SDK release stages this extension as `@hobo-labs/iac-alchemy-rivet` and its
 runtime as `@hobo-labs/runtime-rivet`. Examples below use workspace imports;
 external consumers use the corresponding public names after a release is published.
 
-This package composes the Alchemy IaC adapter with the Rivet runtime. It
-contains no independent actor implementation or persistent service.
+RivetKit runs the actors. The runtime package provides the actor implementations,
+and this IaC package maps Bindle declarations to Alchemy resources. A
+`Rivet.DurableObject` or `Rivet.Pool` declaration alone does not identify who
+hosts the nodes or durable storage. Supply a pool host and inventory each
+billable resource under the provider, account and product that actually cover
+it. Select Rivet Cloud as a host only for an explicitly managed deployment.
+
+`describeRivetPrimitiveSupport` reports `hosting.requiresHost` and
+`hosting.builtInPricing` independently of each mapping's operations. There is
+no built-in rate card. To use budget routing, [supply a model for the hosting
+inventory](../alchemy/README.md) and inspect
+`assessment.providerCoverage.providers` on the resulting target. Missing
+pricing excludes the target from price ranking. Only explicit unpriced
+authorization can bypass budget evaluation, with unbounded exposure recorded.
 
 `createRivetSchedulerMapper` maps a standalone schedule declaration to an
 attested Rivet durable actor. The host binds the scheduler client and reconciles

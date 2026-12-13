@@ -156,7 +156,7 @@ describe("Alchemy Rivet async queue resource", () => {
 						{
 							resourceId: "jobs",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -187,7 +187,7 @@ describe("Alchemy Rivet async queue resource", () => {
 				programId: "queue",
 				deploymentId: "d",
 				resourceId: "queue",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "Queue",
