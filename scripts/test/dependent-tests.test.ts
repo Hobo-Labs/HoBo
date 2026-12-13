@@ -1036,6 +1036,24 @@ describe("workspace test shards", () => {
 });
 
 describe("workspace test shards on this repository", () => {
+	it("keeps publisher readers without treating the hosted cleanup policy as provider runtime code", () => {
+		const dir = "packages/providers/ci/gh-actions";
+		const publisher = `${dir}/deploy/ci-runner/deps/publish-deps.sh`;
+		const repo = readRepo();
+		const scoped = planDependentTests([publisher], repo);
+		assert.equal(scoped.mode, "scoped");
+		assert.ok(!scoped.full.includes(dir));
+		assert.ok(!scoped.subsets.has("apps/cli"));
+		assert.ok(
+			scoped.subsets.get(dir)?.includes("test/deps-image-scope.test.ts"),
+		);
+		const mixed = planDependentTests(
+			[publisher, publisher.replace("publish-deps", "build-deps")],
+			repo,
+		);
+		assert.equal(mixed.mode, "scoped");
+		assert.ok(mixed.full.includes(dir));
+	});
 	it("keeps CLI test file filters unambiguous", () => {
 		const prefix = "apps/cli/";
 		const files = [...readRepo().files]

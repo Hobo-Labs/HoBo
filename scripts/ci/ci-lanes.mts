@@ -11,6 +11,7 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { isProviderTestInput } from "../lib/manual-verification-tests.mts";
+import { diskTree, reach } from "./job-scope.mts";
 
 export type LaneNeeds = Readonly<{
 	install: boolean;
@@ -416,6 +417,66 @@ function onlyProviderTests(files: readonly string[]): boolean {
 	);
 }
 
+function unrelatedCliInputs(lane: Lane, paths: readonly string[]): boolean {
+	if (
+		![
+			"pricing-gate",
+			"aws-emulator",
+			"cloudflare-container",
+			"cloudflare-workerd",
+		].includes(lane.id) ||
+		!lane.paths
+	)
+		return false;
+	const patterns = lane.paths;
+	const matches = paths.filter((path) => matchesAny(path, patterns));
+	if (
+		!matches.length ||
+		!matches.every((path) =>
+			/^packages\/core\/(?:commands|cli-shell|codegen|app-build|app-loader|app-scaffold|deployment-client)\/(?:src|agent-docs|test)\//u.test(
+				path,
+			),
+		)
+	)
+		return false;
+	try {
+		const tree = diskTree();
+		const script = readFileSync(join(LANE_DIR, `${lane.id}.sh`), "utf8");
+		const filters = [...script.matchAll(/--filter(?:=|\s+)(\S+)/gu)];
+		if (filters.length !== script.split("--filter").length - 1) return false;
+		if (!filters.length) return false;
+		const roots: string[] = [];
+		for (const [, name] of filters) {
+			const workspace = tree.workspaces.find((w) => w.name === name);
+			if (!workspace) return false;
+			roots.push(`${workspace.dir}/package.json`);
+		}
+		const graph = reach(roots, tree);
+		if ("unscoped" in graph) return false;
+		const names = new Set(tree.workspaces.map((ws) => ws.name));
+		if (
+			tree.workspaces.some(
+				(ws) =>
+					graph.dirs.has(ws.dir) &&
+					ws.dependencies.some(
+						(dep) => dep.startsWith("@hobo/") && !names.has(dep),
+					),
+			)
+		)
+			return false;
+		return matches.every((path) => {
+			const dir = path.split("/").slice(0, 3).join("/");
+			return (
+				tree.isFile(path) &&
+				tree.workspaces.some((w) => w.dir === dir) &&
+				!graph.dirs.has(dir)
+			);
+		});
+	} catch {
+		return false;
+	}
+}
+
 export function plan(input: PlanInput): Plan {
 	const skipped: { id: string; reason: string }[] = [];
 	const selected: LaneRun[] = [];
@@ -475,6 +536,15 @@ export function plan(input: PlanInput): Plan {
 	if (
 		input.event === "pull_request" &&
 		input.changed &&
+		selected.some(({ lane }) => lane.id === "workspace-tests")
+	) {
+		for (const lane of new Set(selected.map((run) => run.lane))) {
+			if (unrelatedCliInputs(lane, input.changed)) covered.add(lane.id);
+		}
+	}
+	if (
+		input.event === "pull_request" &&
+		input.changed &&
 		selected.some(({ lane }) => lane.id === "workspace-tests") &&
 		onlyProviderTests(input.changed)
 	) {
@@ -499,7 +569,8 @@ export function plan(input: PlanInput): Plan {
 		if (selected.some(({ lane }) => lane.id === id))
 			skipped.push({
 				id,
-				reason: "only provider test inputs changed, covered by workspace tests",
+				reason:
+					"workspace tests cover the matching inputs outside this integration",
 			});
 	const standard = runs.filter(({ lane }) => !elevated(lane));
 	const privileged = runs.filter(({ lane }) => elevated(lane));

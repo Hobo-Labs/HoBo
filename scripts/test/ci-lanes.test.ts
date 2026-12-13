@@ -74,6 +74,45 @@ describe("ci-lanes globs", () => {
 });
 
 describe("ci-lanes planning", () => {
+	it("distinguishes CLI consumers from shared pricing and emulator inputs", () => {
+		const ids = [
+			"pricing-gate",
+			"aws-emulator",
+			"cloudflare-container",
+			"cloudflare-workerd",
+		];
+		const lanes = loadLanes().filter(
+			(lane) => ids.includes(lane.id) || lane.id === "workspace-tests",
+		);
+		const cli = "packages/core/commands/src/agent-docs/generate.ts";
+		const chosen = (changed: string[] | null) =>
+			plan({
+				lanes,
+				event: "pull_request",
+				changed,
+				attestedJobs: [],
+				scope: always,
+				targetSeconds: 480,
+				maxBuckets: 16,
+				cpus: 4,
+			}).planned.map((id) => id.split(":")[0]);
+		const docs = chosen([
+			cli,
+			"apps/site/public/llms.txt",
+			"scripts/release/stage-sdk-artifacts.mts",
+		]);
+		assert.ok(docs.includes("workspace-tests"));
+		for (const id of ids) {
+			assert.ok(!docs.includes(id), id);
+			for (const changed of [
+				null,
+				[cli, "packages/core/kernel/src/index.ts"],
+				[cli, "packages/providers/iac/alchemy/src/index.ts"],
+				[cli, "packages/core/commands/package.json"],
+			])
+				assert.ok(chosen(changed).includes(id), id);
+		}
+	});
 	it("forecasts the serialized and batched work on the actual Fabric runner", () => {
 		const specs = [
 			lane("state-machine-verification", { seconds: 23, turbo: true }),

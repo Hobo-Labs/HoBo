@@ -653,7 +653,10 @@ const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
-function privateTestInput(path: string): boolean {
+const PROVIDER = "packages/providers/ci/gh-actions";
+const PUBLISHER = `${PROVIDER}/deploy/ci-runner/deps/publish-deps.sh`;
+function privatePackageInput(path: string): boolean {
+	if (path === PUBLISHER) return true;
 	return (
 		/^packages\/core\/(?:app-build|app-loader|app-scaffold|cli-shell|commands|codegen|deployment-client)\/test\/[^/]+\.test\.ts$/u.test(
 			path,
@@ -1108,6 +1111,7 @@ export function createWalker(repo: Repo) {
 		const loadsWhatItNames = VITEST_CONFIGS.includes(posix.basename(file));
 		const named = new Set<string>();
 		const text = withoutComments(source);
+		if (text.includes("publish-deps.sh")) named.add(PUBLISHER);
 		for (const match of text.matchAll(PATH_LITERAL)) {
 			const literal = match[1] ?? "";
 			const bare = BARE_DIR.test(literal);
@@ -1170,10 +1174,12 @@ export function createWalker(repo: Repo) {
 					if (!path.startsWith(prefix)) continue;
 					if (!next.dirs.includes(dir) && isolatedTest(path)) continue;
 					if (
-						privateTestInput(path) &&
+						privatePackageInput(path) &&
 						repo.files.has(path) &&
 						repo.read(path) !== undefined &&
-						(!next.dirs.includes(dir) || CLI_PACKAGES.has(dir))
+						(!next.dirs.includes(dir) ||
+							CLI_PACKAGES.has(dir) ||
+							(path === PUBLISHER && dir === PROVIDER))
 					)
 						continue;
 					const owner = ownerOf(path);
@@ -1249,7 +1255,7 @@ export function planDependentTests(
 	const isolatedOwners = new Set<string>();
 	for (const path of changed) {
 		const owner = walker.ownerOf(path);
-		if (owner && !privateTestInput(path) && walker.isolatedTest(path)) {
+		if (owner && !privatePackageInput(path) && walker.isolatedTest(path)) {
 			isolatedOwners.add(owner.dir);
 			continue;
 		}
@@ -1258,7 +1264,7 @@ export function planDependentTests(
 			!isWorkspaceModelInput(path, owner.dir) &&
 			!(
 				(path === "packages/economics/pricing/README.md" ||
-					privateTestInput(path)) &&
+					privatePackageInput(path)) &&
 				repo.files.has(path) &&
 				repo.read(path) !== undefined
 			)
