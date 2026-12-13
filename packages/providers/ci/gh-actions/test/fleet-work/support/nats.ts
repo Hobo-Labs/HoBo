@@ -38,6 +38,7 @@ import {
 	provisionTopology,
 	startCalloutResponder,
 } from "@hobo/fleet-nats";
+import { writeCaSignedLocalhostCertificate } from "../../support/tls.js";
 import { type AuthorityKey, authorityKey } from "./world.js";
 
 function isTcpAddress(
@@ -183,73 +184,6 @@ async function freePort(): Promise<number> {
 	});
 }
 
-function openssl(args: readonly string[], cwd: string): void {
-	const result = spawnSync("openssl", [...args], { cwd, stdio: "ignore" });
-	if (result.status !== 0) throw new Error(`openssl ${args[0]} failed`);
-}
-
-function certificates(dir: string) {
-	writeFileSync(
-		join(dir, "san.cnf"),
-		"subjectAltName=IP:127.0.0.1,DNS:localhost\n",
-	);
-	const key = ["-newkey", "ed25519", "-nodes"];
-	openssl(
-		[
-			"req",
-			"-x509",
-			...key,
-			"-keyout",
-			"ca.key",
-			"-out",
-			"ca.pem",
-			"-days",
-			"1",
-			"-subj",
-			"/CN=hobo-l16-test-ca",
-		],
-		dir,
-	);
-	openssl(
-		[
-			"req",
-			...key,
-			"-keyout",
-			"server.key",
-			"-out",
-			"server.csr",
-			"-subj",
-			"/CN=localhost",
-		],
-		dir,
-	);
-	openssl(
-		[
-			"x509",
-			"-req",
-			"-in",
-			"server.csr",
-			"-CA",
-			"ca.pem",
-			"-CAkey",
-			"ca.key",
-			"-CAcreateserial",
-			"-out",
-			"server.pem",
-			"-days",
-			"1",
-			"-extfile",
-			"san.cnf",
-		],
-		dir,
-	);
-	return {
-		ca: join(dir, "ca.pem"),
-		cert: join(dir, "server.pem"),
-		key: join(dir, "server.key"),
-	};
-}
-
 export type NatsTenant = Readonly<{
 	authority: AuthorityBus;
 	authorityKey: AuthorityKey;
@@ -264,7 +198,7 @@ export async function startNatsTenant(): Promise<NatsTenant> {
 			"nats-server is not available: set HOBO_FLEET_NATS_SERVER_BIN or put nats-server on PATH",
 		);
 	const dir = mkdtempSync(join(tmpdir(), "hobo-l16-nats-"));
-	const tls = certificates(dir);
+	const tls = await writeCaSignedLocalhostCertificate(dir);
 	const previousCa = process.env.HOBO_FLEET_NATS_CA;
 	process.env.HOBO_FLEET_NATS_CA = tls.ca;
 	const operator = nkey(ROLE.operator, randomBytes(32));

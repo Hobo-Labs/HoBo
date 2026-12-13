@@ -7,17 +7,10 @@ import { expect, it } from "vitest";
 import type { JsonObject } from "../src/json.js";
 
 it("requires a complete independent quote for unknown catalog prices", () => {
-	const root = fileURLToPath(new URL("../../../../", import.meta.url));
 	const schema = fileURLToPath(
 		new URL("../data-models/broker.cue", import.meta.url),
 	);
-	const cue =
-		process.env.HOBO_CUE_BIN ||
-		join(
-			root,
-			".tools/cue/v0.14.0",
-			process.platform === "win32" ? "cue.exe" : "cue",
-		);
+	const cue = process.env.HOBO_CUE_BIN ?? "cue";
 	const directory = mkdtempSync(join(tmpdir(), "hobo-quote-receipt-cue-"));
 	const receipt = {
 		schema_version: "hobo.broker/v1",
@@ -106,17 +99,10 @@ it("requires a complete independent quote for unknown catalog prices", () => {
 });
 
 it("requires an explicit Yard cost routing strategy", () => {
-	const root = fileURLToPath(new URL("../../../../", import.meta.url));
 	const schema = fileURLToPath(
 		new URL("../data-models/yard_placement.cue", import.meta.url),
 	);
-	const cue =
-		process.env.HOBO_CUE_BIN ||
-		join(
-			root,
-			".tools/cue/v0.14.0",
-			process.platform === "win32" ? "cue.exe" : "cue",
-		);
+	const cue = process.env.HOBO_CUE_BIN ?? "cue";
 	const directory = mkdtempSync(join(tmpdir(), "hobo-yard-routing-cue-"));
 	const receipt = {
 		schema_version: "yard",
