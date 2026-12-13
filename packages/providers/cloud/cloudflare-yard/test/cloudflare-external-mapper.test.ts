@@ -7,11 +7,12 @@ import { createAlchemyTestHarness } from "@hobo/iac-alchemy/test-harness";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { application } from "./fixtures/cloudflare-external-worker.js";
+import { createWorkerd } from "./workerd.js";
 
 it.each([true, false])(
 	"checks the external connection before the Worker (available=%s)",
@@ -109,11 +110,13 @@ it.each([true, false])(
 			const source = bundle.outputFiles[0]?.text;
 			if (!source || !bindings)
 				throw new Error("Worker bundle or bindings missing");
-			const simulator = new Miniflare({
+			const simulator = createWorkerd({
 				compatibilityDate: "2026-01-01",
 				compatibilityFlags: ["nodejs_compat"],
 				modules: [{ type: "ESModule", path: "app.mjs", contents: source }],
-				bindings,
+				bindings: Schema.decodeUnknownSync(
+					Schema.Record(Schema.String, Schema.MutableJson),
+				)(bindings),
 			});
 			try {
 				const response = await simulator.dispatchFetch(

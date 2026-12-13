@@ -8,6 +8,7 @@ import {
 	createRivetPrimitiveMappers,
 	type RivetHttpSource,
 } from "./rivet.js";
+import { rejectUnclaimedDockerfile } from "./rivet-pool-deployment.js";
 import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 import { inspectRivetRegistry, rivetOwnData } from "./rivet-source-boundary.js";
 import { isRivetSynchronousTrue } from "./rivet-synchronous-authority.js";
@@ -155,6 +156,7 @@ export function createRivetMultiPoolPrimitiveMappers<
 		const deployCrate = crate.value;
 		const stableHost: PoolHost["Service"] = freeze({
 			deployExternal: (object) => applyCaptured(deployExternal, host, [object]),
+			deployDockerfile: rejectUnclaimedDockerfile,
 			deployCrate: (object) => applyCaptured(deployCrate, host, [object]),
 		});
 		const attestation = freeze({

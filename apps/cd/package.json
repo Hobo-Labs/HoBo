@@ -34,7 +34,7 @@
 		"@hobo/secrets-claim-adapters": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/iac-alchemy-contracts": "workspace:*",
-		"effect": "4.1.4",
+		"effect": "4.2.1",
 		"@hobo/yard-vercel": "workspace:*",
 		"@hobo/cli-shell": "workspace:*"
 	},

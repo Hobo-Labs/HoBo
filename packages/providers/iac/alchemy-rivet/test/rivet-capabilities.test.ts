@@ -49,6 +49,7 @@ function application(kind: (typeof kinds)[number], index: number) {
 	};
 	const poolHost: PoolHost["Service"] = {
 		deployExternal: () => Effect.void,
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	return {

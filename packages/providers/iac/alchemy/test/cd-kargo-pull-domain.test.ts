@@ -1,5 +1,5 @@
-import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
+import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Layer from "effect/Layer";
@@ -136,7 +136,9 @@ function runDeliveryFlowConformance(
 						reason: NonEmptyReason.make("conformance-rollback"),
 					});
 					return { published, converged, rolledBack };
-				}).pipe(Effect.provide(layer)),
+				})
+					.pipe(Effect.provide(layer))
+					.pipe(Effect.provide(RuntimeContext.phantom)),
 			);
 
 			expect(result.published.outcome.revision.length).toBeGreaterThan(0);
@@ -147,8 +149,8 @@ function runDeliveryFlowConformance(
 }
 
 describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release model", () => {
-	it("passes Domain.verify static model verification with Freight, Stage, and DeliveryRun", () => {
-		expect(Domain.verify(CdRelease)).toEqual([]);
+	it("builds the complete model layer and validates its definitions", async () => {
+		await Effect.runPromise(story());
 	});
 
 	it("enforces branded Kargo and pull-flow domain types and discriminated views at compile time and schema boundaries", () => {
@@ -216,8 +218,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 		await Effect.runPromise(
 			story(
 				Story.when(
-					freight,
 					new RecordFreight({
+						aggregateId: freight.id,
 						warehouseId,
 						alias: initialAlias,
 						artifacts: [artifact],
@@ -233,7 +235,9 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 						recordedAtMs: t0,
 					}),
 				),
-				Story.when(freight, new SetFreightAlias({ alias: customAlias })),
+				Story.when(
+					new SetFreightAlias({ aggregateId: freight.id, alias: customAlias }),
+				),
 				Story.then(
 					freight,
 					new FreightAliasUpdated({
@@ -242,8 +246,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					freight,
 					new ApproveFreightForStage({
+						aggregateId: freight.id,
 						stageId: prodStage,
 						approver,
 						reason: NonEmptyReason.make("bad-window"),
@@ -255,8 +259,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					new ApprovalExpiryInvalid({ approvedAtMs: t1, expiresAtMs: t0 }),
 				),
 				Story.when(
-					freight,
 					new ApproveFreightForStage({
+						aggregateId: freight.id,
 						stageId: prodStage,
 						approver,
 						reason: NonEmptyReason.make("hotfix-cve-2026"),
@@ -275,8 +279,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					freight,
 					new YankFreight({
+						aggregateId: freight.id,
 						reason: NonEmptyReason.make("regression-found"),
 						yankedAtMs: t1,
 					}),
@@ -289,8 +293,10 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					freight,
-					new SetFreightAlias({ alias: FreightAlias.make("too-late") }),
+					new SetFreightAlias({
+						aggregateId: freight.id,
+						alias: FreightAlias.make("too-late"),
+					}),
 				),
 				Story.rejected(
 					new FreightAlreadyYanked({
@@ -384,8 +390,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					prodStage,
 					new ConfigureCdStage({
+						aggregateId: prodStage.id,
 						config: {
 							...prodConfig,
 							availabilityStrategy: "quorum",
@@ -400,13 +406,20 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 						),
 					}),
 				),
-				Story.when(devStage, new ConfigureCdStage({ config: devConfig })),
+				Story.when(
+					new ConfigureCdStage({ aggregateId: devStage.id, config: devConfig }),
+				),
 				Story.then(devStage, new CdStageConfigured({ config: devConfig })),
-				Story.when(prodStage, new ConfigureCdStage({ config: prodConfig })),
+				Story.when(
+					new ConfigureCdStage({
+						aggregateId: prodStage.id,
+						config: prodConfig,
+					}),
+				),
 				Story.then(prodStage, new CdStageConfigured({ config: prodConfig })),
 				Story.when(
-					prodStage,
 					new RequestStagePromotion({
+						aggregateId: prodStage.id,
 						deliveryRunId: prodRun.id,
 						freightDigest: digest,
 						nowMs: clockMs,
@@ -423,8 +436,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					devStage,
 					new RequestStagePromotion({
+						aggregateId: devStage.id,
 						deliveryRunId: devRun.id,
 						freightDigest: digest,
 						nowMs: clockMs,
@@ -540,8 +553,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					prodStage,
 					new RequestStagePromotion({
+						aggregateId: prodStage.id,
 						deliveryRunId: prodRun.id,
 						freightDigest: digest,
 						nowMs: EpochMs.make(clockMs + 60_000),
@@ -560,8 +573,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				),
 				Story.advance("5 minutes"),
 				Story.when(
-					prodStage,
 					new RequestStagePromotion({
+						aggregateId: prodStage.id,
 						deliveryRunId: prodRun.id,
 						freightDigest: digest,
 						nowMs: afterSoakMs,
@@ -611,8 +624,10 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					flowTarget,
 				}),
 				Story.when(
-					prodRun,
-					new ApproveDeliveryRun({ approver: ApproverId.make("release-mgr") }),
+					new ApproveDeliveryRun({
+						aggregateId: prodRun.id,
+						approver: ApproverId.make("release-mgr"),
+					}),
 				),
 				Story.then(
 					prodRun,
@@ -857,8 +872,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				Story.clock(clockIso),
 				Story.given(stage, new CdStageConfigured({ config: stageConfig })),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: prClosedRun.id,
 						freightDigest: digest,
 						nowMs: clockMs,
@@ -960,8 +975,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: degradedRun.id,
 						freightDigest: digest,
 						nowMs: clockMs,
@@ -1124,8 +1139,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				Story.clock(clockIso),
 				Story.given(stage, new CdStageConfigured({ config: stageConfig })),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: r1.id,
 						freightDigest: d1,
 						nowMs: clockMs,
@@ -1165,8 +1180,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: r2,
 						freightDigest: d2,
 						nowMs: clockMs,
@@ -1183,8 +1198,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: r3.id,
 						freightDigest: d3,
 						nowMs: clockMs,
@@ -1207,8 +1222,10 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					r1,
-					new ApproveDeliveryRun({ approver: ApproverId.make("ops") }),
+					new ApproveDeliveryRun({
+						aggregateId: r1.id,
+						approver: ApproverId.make("ops"),
+					}),
 				),
 				Story.then(
 					r1,
@@ -1329,8 +1346,10 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					flowTarget,
 				}),
 				Story.when(
-					r3,
-					new ApproveDeliveryRun({ approver: ApproverId.make("ops") }),
+					new ApproveDeliveryRun({
+						aggregateId: r3.id,
+						approver: ApproverId.make("ops"),
+					}),
 				),
 				Story.then(
 					r3,
@@ -1415,8 +1434,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					stage,
 					new ReverifyStageFreight({
+						aggregateId: stage.id,
 						deliveryRunId: reverifyId,
 						nowMs: clockMs,
 					}),
@@ -1442,8 +1461,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					pending: null,
 				}),
 				Story.when(
-					stage,
 					new AbortStageVerification({
+						aggregateId: stage.id,
 						reason: NonEmptyReason.make("operator-cancelled-reverify"),
 					}),
 				),
@@ -1542,7 +1561,9 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					flowTarget: DeliveryFlowTarget.make("gitops-engine"),
 					previousRevision: null,
 				});
-			}).pipe(Effect.provide(DriftedFlow)),
+			})
+				.pipe(Effect.provide(DriftedFlow))
+				.pipe(Effect.provide(RuntimeContext.phantom)),
 		);
 
 		expect(Exit.isFailure(exit)).toBe(true);
@@ -1762,8 +1783,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				),
 				Story.given(stage, new CdStageConfigured({ config })),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: pinRun.id,
 						freightDigest: olderDigest,
 						nowMs: clockMs,
@@ -1803,8 +1824,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					],
 				} satisfies CdStageStatusState),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: blockedRun.id,
 						freightDigest: latestDigest,
 						nowMs: clockMs,
@@ -1822,8 +1843,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: clearRun.id,
 						freightDigest: latestDigest,
 						nowMs: clockMs,
@@ -1862,8 +1883,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					],
 				} satisfies CdStageStatusState),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: autoRun.id,
 						freightDigest: latestDigest,
 						nowMs: clockMs,
@@ -1990,11 +2011,11 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 						recordedAtMs: clockMs,
 					}),
 				),
-				Story.when(stage, new ConfigureCdStage({ config })),
+				Story.when(new ConfigureCdStage({ aggregateId: stage.id, config })),
 				Story.then(stage, new CdStageConfigured({ config })),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: DeliveryRunId.make("run-slot-unknown"),
 						freightDigest: appOld,
 						nowMs: clockMs,
@@ -2005,8 +2026,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 				),
 				Story.rejected(new UnknownOriginSlot({ originSlot: unknownSlot })),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: pinAppRun.id,
 						freightDigest: appOld,
 						nowMs: clockMs,
@@ -2140,8 +2161,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: DeliveryRunId.make("run-slot-app-auto-blocked"),
 						freightDigest: appNew,
 						nowMs: clockMs,
@@ -2159,8 +2180,8 @@ describe("@hobo/iac-alchemy/domain/cd Kargo-parity and pull-based CD release mod
 					}),
 				),
 				Story.when(
-					stage,
 					new RequestStagePromotion({
+						aggregateId: stage.id,
 						deliveryRunId: cfgAutoRun.id,
 						freightDigest: cfgNew,
 						nowMs: clockMs,

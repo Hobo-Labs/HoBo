@@ -10,7 +10,7 @@ Configure Cloudflare as a HoBo deployment target. Import `Yard`, supply its Work
 
 This package owns the Cloudflare Alchemy mappers and Worker runtime that HoBo Yards use. `@hobo/yard-cloudflare/mappers` provides `cloudflareBindleMappers`; `@hobo/yard-cloudflare/runtime`, `/kv` and `/r2` provide the Worker runtime and the opt-in storage adapters.
 
-Cloudflare mappings use `@alchemy.run/cloudflare` beta.87, a dependency of this package.
+Cloudflare mappings use `@alchemy.run/cloudflare` beta.88, a dependency of this package.
 
 The Cloudflare Worker runtime binds a module-exported HoBo HTTP entrypoint to
 its declared service dependencies. The default KV, R2 and queue mappings

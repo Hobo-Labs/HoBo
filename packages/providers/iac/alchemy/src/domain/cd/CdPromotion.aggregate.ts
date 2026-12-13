@@ -98,8 +98,8 @@ export class CdPromotionFailed extends Domain.Event("CdPromotionFailed", {
 export class RequestCdPromotion extends Domain.Command(
 	"RequestCdPromotion",
 	{
-		target: CdPromotionId,
 		input: {
+			aggregateId: CdPromotionId,
 			campId: CampTargetId,
 			freightDigest: FreightDigest,
 			requiresApproval: Schema.Boolean,
@@ -116,10 +116,7 @@ export class RequestCdPromotion extends Domain.Command(
 export class ApproveCdPromotion extends Domain.Command(
 	"ApproveCdPromotion",
 	{
-		target: CdPromotionId,
-		input: {
-			approver: ApproverId,
-		},
+		input: { aggregateId: CdPromotionId, approver: ApproverId },
 		events: [CdPromotionApproved],
 		rejects: [PromotionNotPendingApproval, PromotionAlreadyFinal],
 	},
@@ -129,10 +126,7 @@ export class ApproveCdPromotion extends Domain.Command(
 export class RecordCdRealization extends Domain.Command(
 	"RecordCdRealization",
 	{
-		target: CdPromotionId,
-		input: {
-			realizationRef: RealizationRef,
-		},
+		input: { aggregateId: CdPromotionId, realizationRef: RealizationRef },
 		events: [CdPromotionRealized],
 		rejects: [ApprovalRequiredBeforeRealize, PromotionAlreadyFinal],
 	},
@@ -142,8 +136,8 @@ export class RecordCdRealization extends Domain.Command(
 export class RecordCdVerification extends Domain.Command(
 	"RecordCdVerification",
 	{
-		target: CdPromotionId,
 		input: {
+			aggregateId: CdPromotionId,
 			passed: Schema.Boolean,
 			summary: NonEmptyReason,
 		},
@@ -159,8 +153,7 @@ export class RecordCdVerification extends Domain.Command(
 export class CompleteCdPromotion extends Domain.Command(
 	"CompleteCdPromotion",
 	{
-		target: CdPromotionId,
-		input: {},
+		input: { aggregateId: CdPromotionId },
 		events: [CdPromotionCompleted],
 		rejects: [VerificationRequiredBeforeComplete, PromotionAlreadyFinal],
 	},
@@ -170,10 +163,7 @@ export class CompleteCdPromotion extends Domain.Command(
 export class RollbackCdPromotion extends Domain.Command(
 	"RollbackCdPromotion",
 	{
-		target: CdPromotionId,
-		input: {
-			reason: NonEmptyReason,
-		},
+		input: { aggregateId: CdPromotionId, reason: NonEmptyReason },
 		events: [CdPromotionRolledBack],
 		rejects: [RollbackRequiresRealization, PromotionAlreadyFinal],
 	},
@@ -183,10 +173,7 @@ export class RollbackCdPromotion extends Domain.Command(
 export class FailCdPromotion extends Domain.Command(
 	"FailCdPromotion",
 	{
-		target: CdPromotionId,
-		input: {
-			reason: NonEmptyReason,
-		},
+		input: { aggregateId: CdPromotionId, reason: NonEmptyReason },
 		events: [CdPromotionFailed],
 		rejects: [],
 	},
@@ -273,6 +260,7 @@ export class CdPromotion extends Domain.Aggregate("CdPromotion", {
 	id: CdPromotionId,
 	state: CdPromotionState,
 	initial: { _tag: "Idle" },
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		RequestCdPromotion,
 		ApproveCdPromotion,

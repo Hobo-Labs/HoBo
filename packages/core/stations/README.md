@@ -283,5 +283,5 @@ EffectTS schemas and `@alchemy.run/domain` (`TrafficRoute` aggregate,
   `TrafficRoutingViewState` separate `Unregistered`, `Steady`, `TtlLowering`,
   `Ramping`, `RolledBack`, and `ReconciliationRequired`, making missing
   incumbents/challengers and out-of-range weights or TTLs unrepresentable at
-  compile time and verified via `Domain.verify(StationRouting)` plus executable
+  compile time and verified via `await Effect.runPromise(story())` plus executable
   `@alchemy.run/domain/Story` BDD scenarios.

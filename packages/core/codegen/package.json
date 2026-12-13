@@ -19,7 +19,7 @@
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
 		"@hobo/patterns": "workspace:*",
-		"esbuild": "0.28.1",
+		"esbuild": "0.28.2",
 		"ts-autocode-grounding": "workspace:*",
 		"ts-autocode-training": "workspace:*",
 		"typescript": "^6.0.3"

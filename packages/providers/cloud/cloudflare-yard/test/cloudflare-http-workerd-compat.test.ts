@@ -1,6 +1,6 @@
-import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { workerModuleSource } from "./worker-module-source.js";
+import { createWorkerd } from "./workerd.js";
 
 it("preserves Cloudflare HTTP handler behavior in workerd", async () => {
 	const names = [
@@ -65,7 +65,7 @@ export default { async fetch() {
     largeSame: largeResult === large, receiptRejected, subclassSame: subclassResult === subResponse,
     restored, usedBefore, usedAfter });
 } }`;
-	const workerd = new Miniflare({
+	const workerd = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: [
 			{ type: "ESModule", path: "app.js", contents: entry },

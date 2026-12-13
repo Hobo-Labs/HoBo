@@ -52,6 +52,7 @@ const WebSocketObject = composed
 			resourceName: "store",
 			pool: Layer.succeed(PoolHost, {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			}),
 			storageOptions: {
@@ -98,6 +99,7 @@ const WebSocketObject = composed
 					process.stdout.write("native-websocket-pool-built\n");
 					return {
 						deployExternal: () => Effect.void,
+						deployDockerfile: () => Effect.void,
 						deployCrate: () => Effect.void,
 					};
 				}),

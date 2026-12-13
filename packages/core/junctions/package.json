@@ -26,7 +26,7 @@
 		"@hobo/camps": "workspace:*",
 		"@hobo/cloud-catalog": "workspace:*",
 		"@types/node": "^22.15.29",
-		"effect": "4.1.4"
+		"effect": "4.2.1"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

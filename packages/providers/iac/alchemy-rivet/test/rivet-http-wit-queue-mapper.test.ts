@@ -124,6 +124,7 @@ function fixture() {
 				Effect.sync(() => {
 					calls.push(main);
 				}),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: () => valid,

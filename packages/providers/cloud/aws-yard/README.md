@@ -10,8 +10,8 @@ Configure AWS as a HoBo deployment target. Import `Yard`, supply its HTTP entryp
 
 This package owns the AWS Alchemy mappers and runtime adapters that HoBo Yards use. Import them from the subpaths below; `@hobo/yard-aws/mappers` composes the default infrastructure mappers.
 
-AWS mappings use `@alchemy.run/aws` beta.87, and the AWS runtime adapters use
-`@distilled.cloud/aws` 1.0.0-rc.20; both are dependencies of this package.
+AWS mappings use `@alchemy.run/aws` beta.88, and the AWS runtime adapters use
+`@distilled.cloud/aws` 1.0.0-rc.23; both are dependencies of this package.
 `describeAwsPrimitiveSupport(catalog, mappers)` reports the operations and
 limitations declared by the exact composed AWS mapper set; omitting `mappers`
 reports the default infrastructure-only mappings. A partial report does not

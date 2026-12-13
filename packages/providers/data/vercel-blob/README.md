@@ -225,7 +225,7 @@ All offline; nothing contacts Vercel.
 | `env.test.ts` | Names and presence, never a token; the store id reaches every call |
 
 The HTTP fixture above is HoBo's test emulator, not Vercel Labs' emulator.
-As of `@emulators/vercel` 0.13.1, the latter accepts only public Blob uploads,
+As of `@emulators/vercel` 0.15.0, the latter accepts only public Blob uploads,
 whereas this binding requires private uploads and origin reads. It therefore
 cannot run this conformance suite without changing the behavior under test.
 The Vercel CloudProvider uses the vendor emulator for supported project APIs

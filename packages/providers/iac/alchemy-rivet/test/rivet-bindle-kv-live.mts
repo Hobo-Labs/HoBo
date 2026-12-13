@@ -393,6 +393,7 @@ try {
 		isolationDigest: `sha256:${"d".repeat(64)}`,
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: () => true,

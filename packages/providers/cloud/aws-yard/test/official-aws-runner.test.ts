@@ -32,8 +32,10 @@ it("extracts the pinned archive in an isolated staging container and mounts its 
 		"fixture",
 		"base@sha256:abc",
 		"pinned-digest",
+		292_549_464,
 	);
 	expect(stage).toContain("none");
+	expect(stage).toContain("/tmp:rw,noexec,nosuid,nodev,size=279m");
 	expect(stage).toContain(
 		"type=volume,source=fixture,target=/stage,volume-nocopy",
 	);

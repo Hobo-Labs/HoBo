@@ -379,6 +379,7 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 				deployExternal: () => {
 					throw new Error("not executing");
 				},
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => {
 					throw new Error("not executing");
 				},
@@ -600,6 +601,7 @@ describe("Rivet HTTP application and asynchronous queue", () => {
 					Effect.sync(() => {
 						calls.push(path);
 					}),
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 			verifyPool: () => true,

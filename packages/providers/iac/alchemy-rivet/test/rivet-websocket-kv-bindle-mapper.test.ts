@@ -81,6 +81,7 @@ function setup(verifyProgram: () => boolean = () => true) {
 			yield* register(() => Effect.void);
 			return {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			};
 		}),
