@@ -287,6 +287,13 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		pricingLane("pricing-gate").paths,
 	];
 	for (const patterns of productPatterns) {
+		for (const path of [
+			"scripts/ci/lanes/pricing-gate.sh",
+			"scripts/ci/cli-shard-by-duration.ts",
+			"scripts/ci/rivet-shard-seconds.json",
+			"scripts/ci/rivet-vitest-shard.config.ts",
+		])
+			assert.ok(matchesAny(path, patterns), path);
 		assert.ok(
 			matchesAny(
 				"packages/runtime/wasm/test/wasmtime-global-setup.ts",

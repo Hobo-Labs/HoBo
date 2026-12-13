@@ -54,7 +54,10 @@ export function validateReceipt(
 		results.some(
 			(r) =>
 				!expected.includes(r.id) ||
-				!["passed", "not-needed"].includes(r.status),
+				(r.status !== "passed" &&
+					(r.status !== "not-needed" ||
+						r.id.startsWith("workspace-tests:") ||
+						r.id === "pricing-gate:1/2")),
 		)
 	)
 		throw new Error("Incomplete validation group");
@@ -105,8 +108,6 @@ if (
 		return validateReceipt(group, receipt.results);
 	});
 	verifyAssignments(claimed, passed);
-	if (results.some((r) => r.id === "pricing-gate:1/2" && r.status !== "passed"))
-		throw new Error("Missing Rivet coverage");
 	writeFileSync(
 		join(dir, "results-local.json"),
 		JSON.stringify(compatible ? results : []),

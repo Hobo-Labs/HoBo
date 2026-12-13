@@ -10,10 +10,14 @@ case "$SHARD" in
   1)
     workers="${HOBO_TEST_MAX_WORKERS:-$(nproc)}"
     if [[ ! "$workers" =~ ^[1-9][0-9]*$ ]] || [ "$workers" -lt 2 ]; then
+      rivet_args=()
+      if [[ "${HOBO_PRICING_BUILT:-}" = 1 ]]; then
+        rivet_args=(--only "--cache=local:,remote:")
+      fi
       HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test \
         --filter=@hobo/iac-alchemy-rivet \
         --continue \
-        --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
+        --concurrency="${HOBO_TURBO_CONCURRENCY:-1}" "${rivet_args[@]}"
       exit 0
     fi
     if [[ "${HOBO_PRICING_BUILT:-}" != 1 ]]; then

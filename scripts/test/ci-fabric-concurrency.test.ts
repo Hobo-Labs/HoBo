@@ -96,6 +96,10 @@ describe("Broad verification", () => {
 		])
 			assert.throws(() => validateReceipt(["a", "b"], bad));
 		assert.deepEqual(validateReceipt(["a", "b"], [b, a]), [b, a]);
+		for (const id of ["workspace-tests:0/8", "pricing-gate:1/2"])
+			assert.throws(() =>
+				validateReceipt([id], [{ id, status: "not-needed" }]),
+			);
 		verifyAssignments(["@hobo/a"], ["@hobo/a", "@hobo/b"]);
 		assert.throws(() => verifyAssignments(["@hobo/a"], ["@hobo/b"]));
 	});
