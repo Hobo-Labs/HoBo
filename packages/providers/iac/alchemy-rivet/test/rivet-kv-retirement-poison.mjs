@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
-import { createRivetAsyncKvClient } from "../src/rivet-kv.ts";
 import { rivetKvNative } from "../src/rivet-kv-boundary.ts";
+import { createRivetAsyncKvClient } from "../src/rivet-kv-client.ts";
 
 const NativePromise = Promise;
 let forgedPromises = 0;

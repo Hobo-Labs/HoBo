@@ -2,18 +2,19 @@ import {
 	manifestHostingPolicy,
 	parseDeploymentMode,
 } from "@hobo/control-plane";
-import { externalBoundaryRefusal } from "../cloud/boundaries.js";
-import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
-import { createFixtureSession, loadSession } from "../cloud/session.js";
-import { stubResult } from "../cloud/stub.js";
-import { changeSummaryLine, upWhatIf } from "../cloud/what-if.js";
 import {
+	createFixtureSession,
 	createYardClient,
+	loadSession,
 	planHostingAuthoritatively,
 	type YardPreflightRuntime,
 	type YardRuntime,
 	type YardSession,
-} from "../cloud/yard-client.js";
+} from "@hobo/deployment-client";
+import { externalBoundaryRefusal } from "../cloud/boundaries.js";
+import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
+import { stubResult } from "../cloud/stub.js";
+import { changeSummaryLine, upWhatIf } from "../cloud/what-if.js";
 import type { CommandModule } from "../shell/registry.js";
 
 export interface PlanCommandDeps {

@@ -130,6 +130,23 @@ over conflicting repository workflow guidance.
   TypeScript with Node type stripping, never `tsx`. Type-check with `tsrs`,
   and add no Python or other new runtime for one tool. Swap a tool only with
   measured CPU and equivalence evidence.
+- Before editing for performance, show the user a table with the measured
+  baseline, numeric projected result and projected savings in both units and
+  percent for every optimization. Keep forecasts in the final comparison.
+  Never omit a projection or use a blank, null, dash, unknown or placeholder
+  zero. Estimate a range from measured costs and state the assumptions when
+  uncertain. Show predicted regressions as negative savings. Measure a missing
+  baseline before editing. Identify the affected work,
+  assumptions, risks and how to verify the forecast. When finished, report
+  baseline, forecast, measured result and delta in a table, explain differences
+  and label any unmeasured result. Compare equivalent inputs and cache states.
+  Separate measured latency, resource cost and coverage from work counts.
+  A change in shard, worker, command, package or test count alone proves
+  neither savings nor a slowdown. Show actual concurrency, critical-path time
+  and any lost coverage. Only actual effects may be marked unmeasured when comparable
+  measurements are unavailable. Explain the gap and preserve the forecast. Never present summed concurrent durations as time saved.
+  For CI, include end-to-end time, every job, its steps and the commands inside
+  each step. Distinguish parallel work, waits and untimed commands.
 - Before changing workflows, CI lanes, runner relays, caches or CI images,
   before diagnosing a slow or red run, and before landing a pull request,
   follow `.agents/skills/ci-change/SKILL.md`. In short: a new check is a lane
@@ -875,11 +892,11 @@ directly. The lane keys on the `chaos` marker already present in their filenames
 Two chaos suites exist and they are **not** interchangeable. Conflating them is
 how a suite ends up proving neither half.
 
-- **`apps/cli/test/chaos-conformance.test.ts` — breadth across providers.**
+- **`tools/provider-conformance/test/chaos-conformance.test.ts` — breadth across providers.**
   Its worlds are hand-written, which is what lets it cover every provider's
   resolvers cheaply. What it cannot do is prove the provider actually answers
   that way; the fake answers the way its author believed.
-- **`apps/cli/test/pact-chaos-conformance.test.ts` — depth against the
+- **`tools/provider-conformance/test/pact-chaos-conformance.test.ts` — depth against the
   contract.** It runs `runPactChaosMatrix` over `pactBackedTransport(pact, {
   lifecycle })`: every fault at every call index, plus a double-fault scenario
   and teardown-under-fault, driving the **shipped** driver rather than a

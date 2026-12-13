@@ -31,7 +31,14 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   that checkout. The pinned checkout action uses Git's automatic parallel checkout.
   When the merge-group tree equals its base, Fabric skips the diff-driven workspace,
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
-  On an unchanged tree, dependency-layer misses install the plugin build's workspace closure.
+  Before restoring dependencies, the queue checks the successful PR's evidence against
+  the queue base, tree, runtime and CI policy. A v3 checkpoint can cover the affected
+  checks for an app, package or example change. Older receipts still cover matching
+  test shards. Missing or inconsistent evidence leaves the affected checks in place.
+  The plugin is always validated against the queue commit. When only plugin validation,
+  action-lock and secret scanning remain, dependency-layer misses install the plugin
+  build's workspace closure. Hosted runners first try a dedicated pnpm store seeded
+  on main after lockfile changes, then fall back to the general store.
   The scoped pnpm install uses symlinked executables and bounded package-fetch concurrency.
   It runs workspace preparation and resolves native binaries from the lockfile's platform
   packages. Dependency lifecycle hooks continue to run on full installs.
@@ -69,8 +76,7 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   and its `notes` name the runs; a lane whose old job never did its work in those runs keeps an
   estimate. A sharded lane's `seconds` is one shard's. A lane whose work alone passes the
   budget is split rather than trimmed: `state-machine-verification` runs three shards of the sorted
-  skills, `pricing-gate` three (`test/rivet-composed-live.test.ts`, the rest of the
-  `@hobo/iac-alchemy-rivet` suite, whose WIT queue live test needs `@hobo/runtime-wit` built (declared in `scripts/checks/test-deps-runtime-reaches.json`), and the rest of the cone),
+  skills, `pricing-gate` has a pricing integration shard and an Alchemy Rivet provider shard,
   and `pricing-models` two halves of its model list. Each pricing-model shard runs
   its assigned checkers concurrently, divides its worker budget by the number of
   shards, uses the pinned model checker, and gives each checker its own scratch
@@ -104,15 +110,64 @@ selected lanes in the validation checkout. The separate reporting job uses its
 own relay. The standalone actions lock, pricing and release workflows keep
 their push, tag, schedule or dispatch triggers as applicable.
 
-CLI, CD core, commands, and Alchemy Rivet suites use Vitest file shards when their estimated runtime
-warrants it. Every shard receives a distinct `--shard` index, and subsets pass the
-same selected file list to each index. CLI and Alchemy Rivet shards balance files using
-checked-in duration estimates with a small default for unmeasured files. The commands
-suite retains full coverage for workspace dependency changes. Package tests with
-custom commands remain unsplit.
+CLI, CD core, commands, codegen and Alchemy Rivet use Vitest file shards when
+their estimated runtime warrants it. Each shard receives a distinct `--shard`
+index. Each index receives the same selected file list. CLI, commands and
+Alchemy Rivet balance files using checked-in durations. Codegen uses Vitest's
+default partition. With the current estimates commands and codegen each
+receive two shards. The application build suite runs once. All five tasks
+share the existing worker pool. At four workers the fifth task waits for a
+slot, which must be counted in the critical path.
+
+Workspace source checks use the pinned TSRS compiler. Additional contract and
+framework checks retain their own commands. For a changed Vitest file under
+`test/`, the planner can select that file and its readers when the compiler
+only includes `src`, the package does not expose its tests, and the test
+command has no custom lifecycle or positional filters. Deleted files,
+unreadable inputs, custom commands and changes to shared build configuration
+retain broader coverage. The planner keeps separate search results for
+dependency checks and checks for direct readers outside the package graph.
+
+Verification uses the install requirements declared by each selected project
+check alongside the test graph. Site type checking includes the schema tools.
+CLI build and plugin bundle checks include the CLI dependencies. An unknown
+command or missing workspace falls back to a full frozen install.
+
+The scheduler uses per-file weights for subsets in
+`scripts/ci/commands-shard-seconds.json` and `scripts/ci/codegen-shard-seconds.json`.
+These sum passing case times by file from local, single-worker runs with the
+Vitest cache disabled. Unmeasured files and files under half a second use a
+0.2 second estimate. Package tests with custom commands remain unsplit.
 After a successful shared workspace build, available workers take the longest
 estimated test commands first across the planned shards. Each command has its
 own scratch directory and retains its shard's identity in the logs.
+One logical shard can contain independent commands from several packages.
+It uses the same bounded worker pool. Shard counts alone do not measure speed.
+The batch reads one Turbo graph for the union of selected packages. Each shard
+keeps its own file filters. An incomplete graph or a dependency on another test
+task sends the batch back to the ordinary planner.
+
+The workspace planner and test workers invoke the installed Turbo binary
+directly when available. Install-free planning retains the mise invocation.
+The worker records the executable and arguments for each test in
+`workspace-timings.jsonl`. In a shared batch, only tests that reach the WASM
+or local runtime or the CLI through the build graph need Wasmtime prewarming.
+Tests without a known build keep the normal setup. A configured Wasmtime
+binary takes precedence.
+
+On PRs, pricing shard 1 runs the complete Alchemy Rivet provider suite.
+A passing result from that shard in the same validation job lets the workspace batch
+reuse provider tests. The separate `tools/rivet-composition` workspace owns the live
+matrix and the generated WebAssembly probe. The impact planner selects these and
+the runtime Rivet package independently. Other consumers keep their prerequisite
+builds. Merge groups never use the PR-only signal. Main-branch pricing still runs
+both the provider and composition suites.
+
+The private workspaces `tools/control-plane-integration`, `tools/provider-planning`,
+`tools/provider-conformance` and `tools/service-emulators` declare test dependencies
+separately. Only the service emulator needs the GitHub relay and its Alchemy build.
+Single-provider client tests belong in the provider package. CLI tests own
+command behavior, process boundaries and CLI integration.
 The CLI topology integration tests reuse Node bytecode across subprocesses
 while giving each test its own project and home directory.
 
@@ -124,7 +179,7 @@ The assembler tries the archive format that matches Docker's image store first
 and verifies the loaded image identity.
 SDK artifact staging owns the shared SDK build before packing and verification.
 
-The pricing lane runs the composed Rivet test separately. The remaining Rivet
+The Rivet provider
 tests share the Turbo prerequisites and type checks before running in up to
 three duration-balanced Vitest processes. Each process keeps one Vitest worker
 and its own temporary state directory.
@@ -232,9 +287,9 @@ also available there, or locally as `mise run site:typecheck`,
 `mise run cli:typecheck`, and `mise run relay:typecheck`. The project task
 files under `.mise/tasks/` delegate to Turbo and the package scripts. Mise
 discovers these files automatically. Adding an orchestration task leaves the
-root toolchain inputs intact, so workspace test selection stays impact-scoped. The site uses Astro, the CLI
-uses TSRS for its build and TypeScript for its type checks and declarations,
-and Relay generates its assets before its TSRS build and Vitest tests, and uses TypeScript for its typecheck.
+root toolchain inputs intact, so workspace test selection stays impact-scoped. The site uses Astro. The CLI uses TSRS for its build and source type check,
+then TypeScript for declaration checks. Relay generates its assets before its
+TSRS build and Vitest tests and uses TypeScript for its separate check config.
 
 Fabric invokes `mise run ci:verify` for the PR and merge-group events. The same
 planner selects impact-scoped tests and the same executor batches workspace
@@ -243,6 +298,38 @@ affected Turbo build graph on package-scoped PRs. Changes to sibling pins or
 workspace-wide inputs still run the full production build. Merge groups with
 workspace-wide inputs qualify product checks through `mise run ci:check-wide`. The PR impact gate
 owns the ts-autocode consumer checks whenever pins or consumer inputs change.
+
+For a matching queue tree, the trusted lookup checks the successful PR run, both
+parents of its tested commit and the exact queue base. A complete checkpoint
+binds that commit, tree and base to the runtime. Linux self-hosted runners
+fingerprint the OS release and installed Debian packages. Missing or different
+evidence, changed CI policy or a wider workspace plan keeps fresh validation.
+The hosted installer and the RelayRunner dependency-layer fallback verify the
+same evidence before selecting dependencies. The execution step verifies it
+again against the original plan. The installer still includes dependencies for
+every outstanding lane. Secret scanning, action pin verification and impact
+validation still run.
+Two content-only edits can preserve the policy match. One is the non-executable
+`scripts/ci/README.md`. The other is `scripts/ci/lanes/pricing-models.sh` when
+the trusted lane definition lists only manual dispatch. The comparison rejects
+renames, additions, deletions, file mode changes and edits to the lane definition.
+This check only establishes eligibility. It cannot replace a matching PR receipt.
+
+Commands, app-build and codegen own their private test files. Editing a test selects
+that file and tests that directly read it. Production inputs, missing files
+and changes to shared test helpers retain broader coverage. An edit to a CLI
+adapter does not require the independent codegen suite.
+
+For changes that reach commands or codegen only through development dependencies,
+the planner follows imports and retains computed imports and registered runtime
+fixtures for the owning package. When the registry changes, both versions
+contribute tests. Missing evidence or production dependency changes retain the
+full affected suite. A subset uses at most one shard per selected file.
+
+Workspace selection follows direct readers of provider test files and the shared
+Rivet messaging fixtures. For changes confined to those inputs, the workspace
+suite owns those tests and each cloud provider retains its own emulator checks.
+Missing inputs, production changes or no workspace coverage keep the normal lanes.
 
 Other local verification commands include the following.
 

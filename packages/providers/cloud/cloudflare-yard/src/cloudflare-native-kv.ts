@@ -4,19 +4,19 @@ import { types } from "node:util";
 import { Namespace } from "@alchemy.run/cloudflare/KV/Namespace";
 import type { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 import type {
 	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 import {
-	AlchemyIacError,
 	type AlchemySourceClaim,
 	type AlchemySourceRequirement,
 	captureAlchemySourceFence,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
-import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
+} from "@hobo/iac-alchemy-contracts/source-fence";
 import * as Effect from "effect/Effect";
 import {
 	type CloudflareBindleMappingOptions,

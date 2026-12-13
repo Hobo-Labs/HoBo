@@ -12,18 +12,20 @@ import { Secret } from "@alchemy.run/cloudflare/SecretsStore/Secret";
 import { Vite } from "@alchemy.run/cloudflare/Website/Vite";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
 import {
-	AlchemyIacError,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
 	type AlchemyPrimitiveSupport,
+	describeAlchemyPrimitiveSupport,
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
+import { existingExternalReachability } from "@hobo/iac-alchemy-contracts/existing-connection";
+import {
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	captureAlchemySourceFence,
-	describeAlchemyPrimitiveSupport,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
-import { existingExternalReachability } from "@hobo/iac-alchemy/existing-connection";
+} from "@hobo/iac-alchemy-contracts/source-fence";
 import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import {
@@ -125,7 +127,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		service:
 			"HTTP Worker requires an exported bindle module and disabled session replay.",
 		external:
-			"No external mapper is selected by default. @hobo-labs/iac-alchemy/existing-connection (workspace: @hobo/iac-alchemy/existing-connection) verifies an existing connection; Worker application binding supports declared HTTPS endpoints with host verification and explicit pricing or unpriced policy.",
+			"No external mapper is selected by default. @hobo-labs/iac-alchemy/existing-connection (workspace: @hobo/iac-alchemy-contracts/existing-connection) verifies an existing connection; Worker application binding supports declared HTTPS endpoints with host verification and explicit pricing or unpriced policy.",
 		container:
 			"Opt in: @hobo-labs/yard-cloudflare/container-mapper (workspace: @hobo/yard-cloudflare/container-mapper) provisions an image and private ports; the host manages execution and ingress is unsupported.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",

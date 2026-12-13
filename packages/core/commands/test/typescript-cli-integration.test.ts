@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { assertGeneratedFresh } from "@hobo/app-build";
 import { describe, expect, it } from "vitest";
-import { assertGeneratedFresh } from "../src/build/codegen-gate.js";
 import { createHoboCli } from "../src/index.js";
 import { slow } from "./support/slow.js";
 

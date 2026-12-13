@@ -2,26 +2,18 @@
 set -euo pipefail
 SHARD="${LANE_SHARD:?LANE_SHARD is required}"
 SHARD_TOTAL="${LANE_SHARDS:?LANE_SHARDS is required}"
-if [ "$SHARD_TOTAL" -ne 3 ]; then
-  echo "pricing-gate runs as three shards: the composed Rivet live suite, the rest of @hobo/iac-alchemy-rivet, and the rest of the cone" >&2
+if [ "$SHARD_TOTAL" -ne 2 ] || [[ "$SHARD" != 0 && "$SHARD" != 1 ]]; then
+  echo "pricing-gate expects shard 0 (pricing) or 1 (Rivet) of 2" >&2
   exit 1
 fi
-rivet_suite() {
-  HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test \
-    --filter=@hobo/iac-alchemy-rivet \
-    --continue \
-    --concurrency="${HOBO_TURBO_CONCURRENCY:-1}" \
-    -- "$@"
-}
 case "$SHARD" in
-  0)
-    rivet_suite test/rivet-composed-live.test.ts
-    exit 0
-    ;;
   1)
     workers="${HOBO_TEST_MAX_WORKERS:-$(nproc)}"
     if [[ ! "$workers" =~ ^[1-9][0-9]*$ ]] || [ "$workers" -lt 2 ]; then
-      rivet_suite --exclude=test/rivet-composed-live.test.ts
+      HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run test \
+        --filter=@hobo/iac-alchemy-rivet \
+        --continue \
+        --concurrency="${HOBO_TURBO_CONCURRENCY:-1}"
       exit 0
     fi
     graph="$(pnpm exec turbo run test --filter=@hobo/iac-alchemy-rivet --dry=json)"
@@ -39,7 +31,7 @@ case "$SHARD" in
         export TMPDIR="$scratch" XDG_STATE_HOME="$scratch/state" XDG_CACHE_HOME="$scratch/cache"
         HOBO_TEST_TIMEOUT=120000 HOBO_TEST_MAX_WORKERS=1 pnpm --filter @hobo/iac-alchemy-rivet exec vitest run \
           --config=../../../../scripts/ci/rivet-vitest-shard.config.ts \
-          --exclude=test/rivet-composed-live.test.ts --shard="$shard/$count"
+          --shard="$shard/$count"
       ) > "$LANE_TMP/rivet-shard-$shard.log" 2>&1 &
       pids+=("$!")
     done
@@ -61,6 +53,7 @@ HOBO_TEST_TIMEOUT=120000 pnpm exec turbo run build test \
   --filter=@hobo/runtime-rivet \
   --filter=@hobo/testing-conformance \
   --filter=@hobo/runtime-wit \
+  --filter=@hobo/iac-alchemy-contracts \
   --filter=@hobo/iac-alchemy \
   --filter=@hobo/economics-dispatcher \
   --filter=@hobo/data-events \

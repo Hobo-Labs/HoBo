@@ -31,6 +31,8 @@
     "packages/testing/conformance/**",
     "packages/runtime/wit/**",
     "packages/providers/iac/alchemy/**",
+    "packages/providers/iac/alchemy-contracts/src/**",
+    "packages/providers/iac/alchemy-contracts/tsconfig.json",
     "packages/providers/cloud/aws-yard/**",
     "test/iac-alchemy-core-boundary.test.ts",
     "test/iac-alchemy-integration.test.ts",

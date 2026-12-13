@@ -17,6 +17,7 @@ export type Check = {
 	args: string[];
 	reason: string;
 	serial?: boolean;
+	installWorkspaces?: readonly string[];
 };
 
 export type RelevantCheckPolicyOptions = {
@@ -432,6 +433,7 @@ export function selectRelevantChecks(
 	]);
 	if (relayChecksChanged) {
 		checks.push({
+			installWorkspaces: ["@hobo/ci-gh-actions"],
 			command: "pnpm",
 			args: [
 				"--filter",
@@ -520,6 +522,7 @@ export function selectRelevantChecks(
 
 	if (workspaces.includes("apps/site")) {
 		checks.push({
+			installWorkspaces: ["@hobo/site", "@hobo/schema-tools"],
 			command: "pnpm",
 			args: [
 				"exec",
@@ -569,6 +572,7 @@ export function selectRelevantChecks(
 	);
 	if (agentPluginBundleInputs) {
 		checks.push({
+			installWorkspaces: ["@hobo/cli"],
 			command: "pnpm",
 			args: [
 				"exec",
@@ -586,6 +590,7 @@ export function selectRelevantChecks(
 	}
 	if (agentPluginBundleInputs) {
 		checks.push({
+			installWorkspaces: ["@hobo/cli"],
 			command: "pnpm",
 			args: [
 				"--filter",

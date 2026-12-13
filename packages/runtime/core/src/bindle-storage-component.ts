@@ -5,6 +5,24 @@ import {
 	DURABLE_QUEUE_WIT_INTERFACE,
 } from "@hobo/core";
 import {
+	JOB_WIT_ALIAS,
+	JOB_WIT_INTERFACE,
+	type JobAsyncImports,
+	type JobWitHost,
+} from "@hobo/runtime-wit/host/job";
+import {
+	NOTIFICATION_WIT_ALIAS,
+	NOTIFICATION_WIT_INTERFACE,
+	type NotificationAsyncImports,
+	type NotificationWitHost,
+} from "@hobo/runtime-wit/host/notification";
+import {
+	SCHEDULER_WIT_ALIAS,
+	SCHEDULER_WIT_INTERFACE,
+	type SchedulerAsyncImports,
+	type SchedulerWitHost,
+} from "@hobo/runtime-wit/host/scheduler";
+import {
 	type AsyncComponentStart,
 	startAsyncComponentSet,
 } from "./bindle-async-component.js";
@@ -29,24 +47,6 @@ import type {
 	DurableMessagingWitHost,
 } from "./durable-messaging-host.js";
 import type { DurableQueueWitHost } from "./durable-queue-host.js";
-import {
-	JOB_WIT_ALIAS,
-	JOB_WIT_INTERFACE,
-	type JobAsyncImports,
-	type JobWitHost,
-} from "./job-wit-host.js";
-import {
-	NOTIFICATION_WIT_ALIAS,
-	NOTIFICATION_WIT_INTERFACE,
-	type NotificationAsyncImports,
-	type NotificationWitHost,
-} from "./notification-wit-host.js";
-import {
-	SCHEDULER_WIT_ALIAS,
-	SCHEDULER_WIT_INTERFACE,
-	type SchedulerAsyncImports,
-	type SchedulerWitHost,
-} from "./scheduler-wit-host.js";
 import type { WebSocketWitHost } from "./websocket-wit-host.js";
 
 export type BindleStorageAsyncImports = BindleKvAsyncImports &

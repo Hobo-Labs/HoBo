@@ -10,20 +10,20 @@ import { WebFunction } from "@alchemy.run/aws/Lambda";
 import type { Bucket } from "@alchemy.run/aws/S3";
 import type { Secret } from "@alchemy.run/aws/SecretsManager";
 import type { Topic } from "@alchemy.run/aws/SNS";
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
 import type {
 	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 import {
-	AlchemyIacError,
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	type AlchemySourceRequirement,
 	captureAlchemySourceFence,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
-import { acceptSynchronousTrue } from "@hobo/iac-alchemy/node-runtime-boundary";
+} from "@hobo/iac-alchemy-contracts/source-fence";
 import type { ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import { awsBindleMappers } from "./aws.js";

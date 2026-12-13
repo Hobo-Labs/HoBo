@@ -42,6 +42,10 @@
 			"types": "./dist/source-fence.d.ts",
 			"default": "./dist/source-fence.js"
 		},
+		"./mapper-support": {
+			"types": "./dist/mapper-support.d.ts",
+			"default": "./dist/mapper-support.js"
+		},
 		"./adapter-support": {
 			"types": "./dist/adapter-support.d.ts",
 			"default": "./dist/adapter-support.js"
@@ -122,6 +126,7 @@
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/core": "workspace:*",
+		"@hobo/iac-alchemy-contracts": "workspace:*",
 		"@hobo/data-core": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
 		"@hobo/yards": "workspace:*",

@@ -2,7 +2,7 @@
 import { Buffer } from "node:buffer";
 import { types } from "node:util";
 import { JOB_MAX_PAYLOAD_BYTES, parseJobSubmitRequest } from "@hobo/core/job";
-import type { BindleForAlchemy } from "@hobo/iac-alchemy";
+import type { BindleForAlchemy } from "@hobo/iac-alchemy-contracts/bindle-contract";
 import { type AwsHttpGraph, captureAwsHttpGraph } from "./aws-http-graph.js";
 import {
 	type AwsHttpEntrypoint,

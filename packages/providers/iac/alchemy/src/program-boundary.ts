@@ -1,6 +1,6 @@
 import { types } from "node:util";
+import type { IacProgram } from "@hobo/iac-alchemy-contracts/port";
 import { AlchemyIacError, digestData } from "./plan.js";
-import type { IacProgram } from "./port.js";
 
 const hasOwnDescriptor = Object.hasOwn;
 const isProxy = types.isProxy;

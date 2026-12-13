@@ -1,9 +1,12 @@
-import type { BindleForAlchemy, PrimitiveDeclaration } from "@hobo/iac-alchemy";
 import {
 	compareCodeUnits,
 	createBoundaryDeferred,
 	observeBoundary,
 } from "@hobo/iac-alchemy/worker-boundary";
+import type {
+	BindleForAlchemy,
+	PrimitiveDeclaration,
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
 import {
 	type AsyncBucketWitHost,
 	type BindleBucketClaim,

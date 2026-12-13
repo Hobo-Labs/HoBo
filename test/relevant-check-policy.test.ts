@@ -1172,7 +1172,7 @@ test("unrelated changes do not select the ts-autocode consumer-surface test", ()
 
 test("a package source or test file that imports ts-autocode selects the consumer-surface test", () => {
 	const importing = new Set([
-		"packages/core/commands/src/codegen/text.ts",
+		"packages/core/codegen/src/text.ts",
 		"packages/runtime/core/test/define-grounding.test.ts",
 	]);
 	const importsTsAutocode = (file: string) => importing.has(file);
@@ -1183,7 +1183,7 @@ test("a package source or test file that imports ts-autocode selects the consume
 		);
 	}
 	assert.ok(
-		!plan(["packages/core/commands/src/codegen/tree.ts"], {
+		!plan(["packages/core/codegen/src/tree.ts"], {
 			importsTsAutocode,
 		}).checks.some(isTsAutocodeSurfaceTest),
 	);
@@ -1221,13 +1221,13 @@ test("a ts-autocode specifier in any quote, a template literal's included, names
 
 test("by default the policy reads a changed package file for a ts-autocode import", () => {
 	assert.ok(
-		plan(["packages/core/commands/src/codegen/trainables.ts"]).checks.some(
+		plan(["packages/core/codegen/src/trainables.ts"]).checks.some(
 			isTsAutocodeSurfaceTest,
 		),
 	);
 	for (const file of [
 		"packages/core/kernel/src/index.ts",
-		"packages/core/commands/src/codegen/no-such-file.ts",
+		"packages/core/codegen/src/no-such-file.ts",
 	]) {
 		assert.ok(!plan([file]).checks.some(isTsAutocodeSurfaceTest), file);
 	}

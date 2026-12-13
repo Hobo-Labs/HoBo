@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import {
 	mkdir,
 	mkdtemp,
@@ -7,18 +6,11 @@ import {
 	stat,
 	writeFile,
 } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import {
-	runHobo,
-	scaffoldHoboProject,
-	VALID_TEMPLATES,
-	validateScaffoldProject,
-} from "../src/index.js";
-import { parseProjectName, parseTemplateId } from "../src/types/scaffold.js";
+import { runHobo, validateScaffoldProject } from "../src/index.js";
 
 const expectedCreatedFiles = [
 	".gitignore",
@@ -95,88 +87,6 @@ describe("hobo new scaffold", () => {
 			expect(report.ok).toBe(true);
 		});
 	});
-
-	it("rejects generated bindings that do not implement the required exports", async () => {
-		await withScratch(async (cwd) => {
-			const { projectDir } = await scaffoldHoboProject({
-				cwd,
-				name: parseProjectName("missing-bindings"),
-				template: parseTemplateId("starter.cli.api"),
-			});
-			await writeFile(
-				path.join(projectDir, "src/_generated/index.ts"),
-				'const example = "export function createHobo() {}";\nexport function createTestRuntime() {}\nexport declare function createApiStore(): void;\n',
-			);
-			const report = await validateScaffoldProject(projectDir);
-			expect(report.ok).toBe(false);
-			if (!("violations" in report))
-				throw new Error("expected contract violations");
-			expect(report.violations).toEqual(
-				expect.arrayContaining([
-					"generated bindings must export createHobo",
-					"generated bindings must export createApiStore",
-				]),
-			);
-		});
-	});
-
-	it("accepts runnable generated bindings exported as arrow functions", async () => {
-		await withScratch(async (cwd) => {
-			const { projectDir } = await scaffoldHoboProject({
-				cwd,
-				name: parseProjectName("arrow-bindings"),
-				template: parseTemplateId("starter.cli.api"),
-			});
-			const generatedPath = path.join(projectDir, "src/_generated/index.ts");
-			const generated = await readFile(generatedPath, "utf8");
-			const original =
-				'export function createApiStore(): Store {\n\treturn createMemoryStore("api");\n}';
-			expect(generated).toContain(original);
-			await writeFile(
-				generatedPath,
-				generated.replace(
-					original,
-					'export const createApiStore = (): Store => createMemoryStore("api");',
-				),
-			);
-			expect((await validateScaffoldProject(projectDir)).ok).toBe(true);
-			assertGeneratedProjectRuns(projectDir);
-			assertGeneratedProjectTypechecks(projectDir);
-		});
-	});
-
-	it(
-		"creates all four templates as runnable SDK project stubs",
-		{ timeout: 120_000 },
-		async () => {
-			await withScratch(async (cwd) => {
-				expect(VALID_TEMPLATES).toEqual([
-					"starter.cli.todo",
-					"starter.cli.api",
-					"starter.cli.agent",
-					"starter.cli.fullstack",
-				]);
-
-				for (const template of VALID_TEMPLATES) {
-					const { projectDir, createdFiles } = await scaffoldHoboProject({
-						cwd,
-						// SAFETY: `name: `sample-${template}` as never,` is required at this I/O or test boundary.
-						name: parseProjectName(`sample-${template}`),
-						template,
-					});
-
-					expect(createdFiles).toEqual(expectedCreatedFiles);
-
-					const report = await validateScaffoldProject(projectDir);
-					expect(report.ok).toBe(true);
-					expect(report.template).toBe(template);
-					assertGeneratedProjectRuns(projectDir);
-					assertGeneratedProjectTypechecks(projectDir);
-				}
-			});
-		},
-		30_000,
-	);
 
 	it("prints exact next steps for human output", async () => {
 		await withScratch(async (cwd) => {
@@ -315,58 +225,3 @@ describe("hobo new scaffold", () => {
 		});
 	});
 });
-
-function subprocessReport(
-	label: string,
-	result: { readonly stdout?: string; readonly stderr?: string },
-): string {
-	const parts = [result.stdout, result.stderr]
-		.map((part) => (part ?? "").trim())
-		.filter((part) => part.length > 0);
-	return parts.length === 0
-		? `${label} failed and produced no output`
-		: `${label} failed:\n${parts.join("\n")}`;
-}
-
-function assertGeneratedProjectRuns(projectDir: string) {
-	const result = spawnSync(
-		process.execPath,
-		["--experimental-strip-types", "--test", "app.test.ts"],
-		{
-			cwd: projectDir,
-			encoding: "utf8",
-			shell: false,
-		},
-	);
-
-	expect(
-		result.status,
-		subprocessReport("generated project tests", result),
-	).toBe(0);
-}
-
-function assertGeneratedProjectTypechecks(projectDir: string) {
-	const result = spawnSync(
-		process.execPath,
-		[typescriptCliPath(), "--noEmit", "--project", "tsconfig.json"],
-		{
-			cwd: projectDir,
-			encoding: "utf8",
-			shell: false,
-		},
-	);
-
-	expect(result.error).toBeUndefined();
-	expect(result.status, subprocessReport("generated project tsc", result)).toBe(
-		0,
-	);
-}
-
-function typescriptCliPath() {
-	const require = createRequire(import.meta.url);
-	return path.join(
-		path.dirname(require.resolve("typescript/package.json")),
-		"bin",
-		"tsc",
-	);
-}

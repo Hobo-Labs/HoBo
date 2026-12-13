@@ -42,6 +42,16 @@ it("packs CLI assets with npm-preserved starter dotfiles and verifiable provenan
 		await bundleCliSdk(temp, root);
 		const provenance = await readJson(join(temp, "BUNDLE-PROVENANCE.json"));
 		assert.equal(
+			provenance.packages["@hobo/codegen"].path,
+			"packages/core/codegen",
+		);
+		assert.equal(manifest.dependencies?.["@hobo/codegen"], undefined);
+		assert.equal(
+			provenance.packages["@hobo/app-build"].path,
+			"packages/core/app-build",
+		);
+		assert.equal(manifest.dependencies?.["@hobo/app-build"], undefined);
+		assert.equal(
 			provenance.packages["ts-autocode-training"].license,
 			"0aab615b233f9f7dfdaa6b1202c1eb5e76246eb7af091dd2bce6530a2a8b2b74",
 		);
@@ -97,6 +107,12 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 		);
 		for (const name of [
 			"cd-core",
+			"cli-shell",
+			"app-loader",
+			"app-scaffold",
+			"deployment-client",
+			"app-build",
+			"codegen",
 			"commands",
 			"control-plane",
 			"data-cqrs",
@@ -166,7 +182,7 @@ it("rejects unreviewed external imports, computed imports, asset roots, and lice
 			/source contract changed/,
 		);
 		await writeFile(input, inputOriginal);
-		const loader = join(source, "packages/core/commands/dist/cloud/loader.js");
+		const loader = join(source, "packages/core/app-loader/dist/loader.js");
 		const loaderOriginal = await readFile(loader, "utf8");
 		await writeFile(
 			loader,

@@ -23,7 +23,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CANONICAL_VERBS, parseArgv } from "@hobo/commands/argv";
-import { isAmbientCredentialKey } from "@hobo/control-plane";
+import { isAmbientCredentialKey } from "@hobo/control-plane/ambient-credential";
 import {
 	CHILD_MARKER,
 	exitCodeOf,

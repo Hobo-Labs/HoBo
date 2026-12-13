@@ -8,11 +8,11 @@ import { Secret } from "@alchemy.run/aws/SecretsManager";
 import { Topic } from "@alchemy.run/aws/SNS";
 import { Queue } from "@alchemy.run/aws/SQS";
 import {
-	AlchemyIacError,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
 	describeAlchemyPrimitiveSupport,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 import * as Effect from "effect/Effect";
 
 export function describeAwsPrimitiveSupport<Entrypoint, Requirements>(

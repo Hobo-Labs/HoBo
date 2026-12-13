@@ -1,12 +1,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { parseArgv, projectScopedVerbs, UsageError } from "@hobo/cli-shell";
 import { describe, expect, it } from "vitest";
-
 import { createHoboCli } from "../src/shell/dispatch.js";
-import { UsageError } from "../src/shell/errors.js";
-import { parseArgv } from "../src/shell/parse.js";
-import { projectScopedVerbs } from "../src/shell/verbs.js";
 
 describe("CI shell routing", () => {
 	it("preserves literal search text after -- and accepts --cwd=PATH", () => {

@@ -70,8 +70,8 @@ import {
 	isRivetDocumentRecordBinding,
 } from "../src/rivet-http-document.js";
 import { bindRivetBindleTopicEntrypoint } from "../src/rivet-http-topic-bus.js";
-import { createRivetAsyncKvActor } from "../src/rivet-kv.js";
 import { createRivetKvRecordBinding } from "../src/rivet-kv-record.js";
+import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 it("binds a queue, topic and scoped documents to the same Rivet application", async () => {

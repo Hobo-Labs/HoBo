@@ -8,8 +8,8 @@ import {
 	bindRivetBindleMessagingEntrypoint,
 	createRivetBindleMessagingApplication,
 } from "../../src/rivet-bindle-messaging.ts";
-import { createRivetAsyncKvActor } from "../../src/rivet-kv.ts";
 import { createRivetKvRecordBinding } from "../../src/rivet-kv-record.ts";
+import { createRivetAsyncKvActor } from "../../src/rivet-kv-runtime.ts";
 
 export const testRivetToken = "local-test-token";
 export const environmentDigest = `sha256:${"d".repeat(64)}`;

@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
-import { createRivetAsyncKvActor } from "../src/rivet-kv.js";
 import {
 	createRivetKvRecordBinding,
 	isRivetKvRecordBinding,
 } from "../src/rivet-kv-record.js";
+import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.js";
 
 const digest = `sha256:${"d".repeat(64)}`;
 function fixture() {

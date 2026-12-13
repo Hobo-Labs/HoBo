@@ -116,6 +116,34 @@ describe("parallel workspace shards", () => {
 			assert.ok(!command.includes("@t/lib#build"));
 		}
 	});
+	it("prewarms Wasmtime only for a reachable runtime or an unknown build", () => {
+		const spec = plan("x.test.ts");
+		const regular = sharedWorkspaceCommands([spec], graph, "4");
+		assert.equal(regular?.tests[0]?.[0]?.warmWasmtime, false);
+		const [build, test] = graph([]);
+		assert.ok(build && test);
+		const wasm = {
+			...build,
+			taskId: "@hobo/runtime-wasm#build",
+			directory: "packages/runtime/wasm",
+		};
+		const transitive = sharedWorkspaceCommands(
+			[spec],
+			() => [wasm, { ...build, dependencies: [wasm.taskId] }, test],
+			"4",
+		);
+		assert.equal(transitive?.tests[0]?.[0]?.warmWasmtime, true);
+		const unknown = sharedWorkspaceCommands(
+			[spec],
+			() => [{ ...test, dependencies: [] }],
+			"4",
+		);
+		assert.equal(unknown?.tests[0]?.[0]?.warmWasmtime, true);
+		assert.equal(
+			sharedWorkspaceCommands([spec], () => [test], "4"),
+			undefined,
+		);
+	});
 	it("queues a measured slow file first without adding workspace test commands", () => {
 		const commands = sharedWorkspaceCommands(
 			[plan("a.test.ts"), plan("slow.test.ts")],
@@ -177,9 +205,14 @@ describe("parallel workspace shards", () => {
 				dependencies: ["@hobo/iac-alchemy-rivet#build"],
 			},
 		];
+		let reads = 0;
 		const commands = sharedWorkspaceCommands(
 			shards,
-			packageGraph,
+			(dirs) => {
+				assert.deepEqual(dirs, [dir]);
+				reads++;
+				return packageGraph(dirs);
+			},
 			"4",
 			durations,
 			repo,
@@ -190,11 +223,72 @@ describe("parallel workspace shards", () => {
 			["@hobo/iac-alchemy-rivet#build"],
 		);
 		assert.equal(commands.tests.flat().length, 4);
+		assert.equal(reads, 1);
 		for (const [index, command] of commands.tests.flat().entries()) {
 			assert.ok(command.args.includes(`--shard=${index + 1}/4`));
+			assert.ok(
+				command.args.includes(
+					"--config=../../../../scripts/ci/rivet-vitest-shard.config.ts",
+				),
+			);
 			assert.ok(command.args.includes("--cache=local:,remote:"));
 			assert.deepEqual(command.args.slice(-files.length), files);
 		}
+	});
+
+	it("reuses only completed pricing coverage and preserves consumers and their builds", () => {
+		const rivet = "packages/providers/iac/alchemy-rivet";
+		const other = "packages/providers/runtime/rivet";
+		const composition = "tools/rivet-composition";
+		const current: TestPlan = {
+			mode: "scoped",
+			full: [rivet, other, composition],
+			subsets: new Map(),
+			skipped: [],
+		};
+		const tasks: TestGraph = (dirs) => [
+			{
+				taskId: "@t/rivet#build",
+				task: "build",
+				directory: rivet,
+				dependencies: [],
+			},
+			...dirs.map((directory) => ({
+				taskId: `${directory}#test`,
+				task: "test",
+				directory,
+				dependencies: ["@t/rivet#build"],
+			})),
+		];
+		for (const covered of [false, true]) {
+			const commands = sharedWorkspaceCommands(
+				[current, plan("a.test.ts")],
+				tasks,
+				"4",
+				undefined,
+				undefined,
+				covered,
+			);
+			assert.ok(commands);
+			assert.ok(commands.build.includes("@t/rivet#build"));
+			assert.deepEqual(
+				commands.tests.map((group) =>
+					group.map((item) =>
+						item.args.find((arg) => arg.startsWith("--filter=")),
+					),
+				),
+				[
+					(covered ? [other, composition] : [rivet, other, composition]).map(
+						(dir) => `--filter=./${dir}`,
+					),
+					["--filter=./packages/lib"],
+				],
+			);
+		}
+		assert.equal(
+			sharedWorkspaceCommands([current], () => tasks([other]), "4"),
+			undefined,
+		);
 	});
 
 	it("dispatches each command once and prioritizes long commands across shards", () => {
@@ -306,7 +400,11 @@ describe("parallel workspace shards", () => {
 			undefined,
 		);
 	});
-	const runNativeShards = (workers: number, context: TestContext) => {
+	const runNativeShards = (
+		workers: number,
+		context: TestContext,
+		count: number,
+	) => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-native-shards-"));
 		context.after(() => rmSync(directory, { recursive: true, force: true }));
 		const cwd = join(directory, "workspace");
@@ -514,13 +612,16 @@ if (process.env.FIXTURE_MODE === "parallel") {
 		succeeded(stale);
 		assert.match(stale.stdout, /cache hit/u);
 		assert.equal(existsSync(join(cwd, "a.fixture-log")), false);
-		const command = [planner, "--parallel-shards=0,1/2"];
+		const command = [
+			planner,
+			count === 1 ? "--parallel-shards=0/1" : "--parallel-shards=0,1/2",
+		];
 		const shards = run(process.execPath, command);
 		succeeded(shards);
 		assert.equal(readFileSync(graphCalls, "utf8"), "whole graph\n");
 		assert.ok(
 			shards.stdout.includes(
-				`Running 2 commands from 2 workspace shards with ${workers} concurrent workers`,
+				`Running 2 commands from ${count} workspace shards with ${workers} concurrent workers`,
 			),
 		);
 		assert.equal(
@@ -542,14 +643,18 @@ if (process.env.FIXTURE_MODE === "parallel") {
 		assert.equal(readFileSync(join(cwd, "a.fixture-log"), "utf8"), `${a}\n`);
 		assert.equal(readFileSync(join(cwd, "b.fixture-log"), "utf8"), `${b}\n`);
 	};
-	for (const workers of [1, 2])
+	for (const [workers, count] of [
+		[1, 2],
+		[2, 2],
+		[2, 1],
+	] as const)
 		it(
-			`runs both native Turbo shards from one build with ${workers} worker(s) and isolated scratch`,
+			`runs two native Turbo tests in ${count} shard(s) from one build with ${workers} worker(s) and isolated scratch`,
 			{
 				skip: availableParallelism() < workers,
 				timeout: 60_000,
 			},
-			(context) => runNativeShards(workers, context),
+			(context) => runNativeShards(workers, context, count),
 		);
 });
 
@@ -738,6 +843,42 @@ describe("workspace inputs excluded from exported builds", () => {
 				"packages/consumer",
 			),
 		);
+	});
+
+	it("selects provider tests and shared Rivet fixture readers without pulling in unrelated live tests", () => {
+		const rivet = "packages/providers/runtime/rivet";
+		const alchemy = "packages/providers/iac/alchemy-rivet";
+		const shared = `${rivet}/test/fixtures/durable-topic-bus-conformance.ts`;
+		const tree = extend(
+			{
+				...fixture,
+				laneGlobs: ["packages/providers/runtime/*", "packages/providers/iac/*"],
+				workspaces: [
+					{ dir: rivet, name: "@t/rivet", dependencies: [] },
+					{ dir: alchemy, name: "@t/alchemy", dependencies: ["@t/rivet"] },
+				],
+			},
+			{
+				[`${rivet}/package.json`]: manifest("@t/rivet", "vitest run"),
+				[`${alchemy}/package.json`]: manifest("@t/alchemy", "vitest run"),
+				[shared]: "export {};",
+				[`${rivet}/test/bus.test.ts`]:
+					'import "./fixtures/durable-topic-bus-conformance.js";',
+				[`${rivet}/test/other.test.ts`]: "export {};",
+				[`${alchemy}/test/live.test.ts`]: 'import "@t/rivet/opaque";',
+				[`${alchemy}/test/bus.test.ts`]:
+					'import "../../../runtime/rivet/test/fixtures/durable-topic-bus-conformance.js";',
+				[`${alchemy}/test/report.test.ts`]: "export {};",
+			},
+		);
+		const planned = scoped(
+			planDependentTests([shared, `${alchemy}/test/report.test.ts`], tree),
+		);
+		assert.deepEqual(planned.full, []);
+		assert.deepEqual(planned.subsets, {
+			[rivet]: ["test/bus.test.ts"],
+			[alchemy]: ["test/bus.test.ts", "test/report.test.ts"],
+		});
 	});
 
 	it("selects CLI test files and their readers without testing every CLI consumer", () => {
@@ -1334,9 +1475,92 @@ it("partitions the complete commands suite when an input package changes", () =>
 			);
 			assert.deepEqual(
 				assignments.sort((a, b) => a - b),
-				[0, 1, 2, 3],
+				[0, 1],
 			);
 		}),
+	);
+});
+
+it("keeps generated and computed command tests when only a test dependency changes", () => {
+	const dir = "packages/core/commands";
+	const registry = "scripts/checks/test-deps-runtime-reaches.json";
+	const dependency = "packages/lib/src/client.ts";
+	const manifestPath = `${dir}/package.json`;
+	const source = {
+		name: "@hobo/commands",
+		scripts: { test: "vitest run" },
+		devDependencies: { "@t/lib": "workspace:*" },
+	};
+	const fixture: Repo = {
+		...extend(repo, {
+			[manifestPath]: JSON.stringify(source),
+			[`${dir}/test/direct.test.ts`]: 'import "@t/lib/client";',
+			[`${dir}/test/computed.test.ts`]: "await import(target);",
+			[`${dir}/test/generated.test.ts`]: "installGeneratedApp();",
+			[`${dir}/test/second.test.ts`]: 'import "@t/lib/client";',
+			[`${dir}/test/unrelated.test.ts`]: "testUsage();",
+			[registry]: JSON.stringify({
+				reaches: [
+					{
+						from: `${dir}/test/generated.test.ts`,
+						needs: ["@t/lib#build"],
+						why: "links lib",
+					},
+				],
+			}),
+		}),
+		workspaces: [
+			...repo.workspaces,
+			{ dir, name: "@hobo/commands", dependencies: ["@t/lib"] },
+		],
+	};
+	const plan = planDependentTests([dependency], fixture);
+	if (plan.mode !== "scoped") throw new Error("unexpected full plan");
+	assert.deepEqual(plan.subsets.get(dir), [
+		"test/computed.test.ts",
+		"test/direct.test.ts",
+		"test/generated.test.ts",
+		"test/second.test.ts",
+	]);
+	assert.equal(vitestShardsForUnit(plan, dir, undefined, fixture), 2);
+	const prior = JSON.stringify({
+		reaches: [
+			{
+				from: `${dir}/test/unrelated.test.ts`,
+				needs: ["@t/lib#build"],
+				why: "previous link",
+			},
+		],
+	});
+	assert.ok(
+		scoped(
+			planDependentTests([dependency, registry], {
+				...fixture,
+				readBase: (path) => (path === registry ? prior : undefined),
+			}),
+		).full.includes(dir),
+	);
+	for (const fallback of [
+		extend(fixture, {
+			[manifestPath]: JSON.stringify({
+				...source,
+				dependencies: source.devDependencies,
+			}),
+		}),
+		extend(fixture, { [registry]: "{broken" }),
+		extend(fixture, { [registry]: '{"reaches":[]}' }),
+		extend(fixture, {
+			[registry]:
+				'{"reaches":[{"from":"packages/core/commands/test/no-longer-present.test.ts"}]}',
+		}),
+	])
+		assert.ok(
+			scoped(planDependentTests([dependency], fallback)).full.includes(dir),
+		);
+	assert.ok(
+		scoped(planDependentTests([dependency, registry], fixture)).full.includes(
+			dir,
+		),
 	);
 });
 
@@ -2064,6 +2288,62 @@ describe("planDependentTests", () => {
 		});
 	});
 
+	it("scopes a source-only Vitest workspace without hiding direct or directory readers", () => {
+		const dir = "packages/app";
+		const file = `${dir}/test/pure.test.ts`;
+		const config = `${dir}/tsconfig.json`;
+		const tree = extend(repo, {
+			[config]: JSON.stringify({
+				compilerOptions: { rootDir: "src" },
+				include: ["src"],
+			}),
+			[`${dir}/test/independent.test.ts`]: "export {};",
+			[`${dir}/test/linked.test.ts`]: 'import "./pure.test.js";',
+			"packages/lib/test/reader.test.ts":
+				'import "../../app/test/pure.test.js";',
+			"packages/lib/test/scanner.test.ts": 'const dir = "packages/app/test/";',
+		});
+		const result = scoped(planDependentTests([file], tree));
+		assert.ok(!result.full.includes(dir));
+		assert.ok(result.subsets[dir]?.includes("test/pure.test.ts"));
+		assert.ok(result.subsets[dir]?.includes("test/linked.test.ts"));
+		assert.ok(!result.subsets[dir]?.includes("test/independent.test.ts"));
+		for (const reader of ["reader", "scanner"])
+			assert.ok(
+				result.full.includes("packages/lib") ||
+					result.subsets["packages/lib"]?.includes(`test/${reader}.test.ts`),
+			);
+		for (const update of [
+			{ [config]: '{"include":["src","test"]}' },
+			{ [`${dir}/package.json`]: manifest("@t/app", "vitest run test/") },
+			{
+				[`${dir}/package.json`]: manifest("@t/app", "vitest run", {
+					scripts: { test: "vitest run", pretest: "pnpm run build" },
+				}),
+			},
+			{
+				[`${dir}/package.json`]: manifest("@t/app", "vitest run", {
+					exports: { "./spec": "./test/pure.test.ts" },
+				}),
+			},
+		])
+			assert.ok(
+				scoped(planDependentTests([file], extend(tree, update))).full.includes(
+					dir,
+				),
+			);
+		assert.ok(
+			scoped(
+				planDependentTests([file, `${dir}/src/cli.ts`], tree),
+			).full.includes(dir),
+		);
+		assert.ok(
+			scoped(
+				planDependentTests([`${dir}/test/deleted.test.ts`], tree),
+			).full.includes(dir),
+		);
+	});
+
 	it("runs a changed package whole when its test or documentation changes", () => {
 		for (const changed of [
 			"packages/app/test/pure.test.ts",
@@ -2296,7 +2576,16 @@ describe("planCommands", () => {
 		);
 		assert.deepEqual(
 			planCommands({ mode: "all", reason: "lockfile" }, [], "100%", unread),
-			[["exec", "turbo", "run", "test", "--concurrency=100%"]],
+			[
+				[
+					"exec",
+					"turbo",
+					"run",
+					"test",
+					"--filter=!./tools/ci-guard",
+					"--concurrency=100%",
+				],
+			],
 		);
 	});
 
@@ -2383,7 +2672,16 @@ describe("planCommands", () => {
 		const unread: TestGraph = () => assert.fail("graph read");
 		assert.deepEqual(
 			planCommands({ mode: "all", reason: "lockfile" }, [], "1", unread, "4"),
-			[["exec", "turbo", "run", "test", "--concurrency=1"]],
+			[
+				[
+					"exec",
+					"turbo",
+					"run",
+					"test",
+					"--filter=!./tools/ci-guard",
+					"--concurrency=1",
+				],
+			],
 		);
 		assert.deepEqual(
 			planCommands(
@@ -2502,6 +2800,138 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	};
 	const plan = (path: string) => scoped(planDependentTests([path], repoTree()));
 
+	it("keeps the standalone build and compiler suites out of shell-only changes", () => {
+		const selected = plan("packages/core/cli-shell/src/render.ts");
+		assert.ok(selected.full.includes("packages/core/cli-shell"));
+		assert.ok(
+			selected.full.includes("packages/core/commands") ||
+				selected.subsets["packages/core/commands"]?.includes(
+					"test/shell.test.ts",
+				),
+		);
+		for (const owner of [
+			"packages/core/app-build",
+			"packages/core/codegen",
+			"packages/core/app-scaffold",
+			"packages/core/app-loader",
+			"packages/core/deployment-client",
+		]) {
+			assert.ok(!selected.full.includes(owner));
+			assert.equal(selected.subsets[owner], undefined);
+		}
+	});
+
+	it("keeps generated runtime fixtures without running unrelated CLI tests", () => {
+		const dir = "packages/core/commands";
+		const selected = plan("packages/runtime/core/src/notification-wit-host.ts");
+		const files = selected.subsets["packages/core/codegen"];
+		assert.ok(files?.includes("test/codegen-app-compilation.test.ts"));
+		assert.ok(files?.includes("test/generated-runtime-execution.test.ts"));
+		assert.ok(!selected.full.includes(dir));
+		assert.ok(!selected.full.includes("packages/core/app-build"));
+		assert.ok(
+			!selected.subsets["packages/core/app-build"]?.includes(
+				"test/build-real-componentize.test.ts",
+			),
+		);
+		assert.ok(!selected.subsets[dir]?.includes("test/shell.test.ts"));
+		assert.ok(plan("packages/core/kernel/src/index.ts").full.includes(dir));
+	});
+
+	it("traces live Rivet fixtures separately from provider registration and unrelated hosts", () => {
+		const { reaches } = createWalker(repoTree());
+		const root = "tools/rivet-composition/test/";
+		const provider = "packages/providers/iac/alchemy-rivet/src/";
+		const core = "packages/runtime/core/src/";
+		const matrix = `${root}rivet-composed-live.test.ts`;
+		const storage = `${root}rivet-composed-storage-component.test.ts`;
+		for (const entry of [matrix, storage]) {
+			for (const leaf of [
+				`${provider}rivet-bindle-messaging.ts`,
+				`${provider}rivet-kv-client.ts`,
+				`${provider}rivet-topic-application.ts`,
+				`${core}bindle-async-component.ts`,
+			]) {
+				assert.equal(reaches(entry, new Set([leaf]), true), leaf);
+			}
+			for (const leaf of [
+				`${core}notification-wit-host.ts`,
+				`${provider}rivet-http-job.ts`,
+			]) {
+				assert.equal(reaches(entry, new Set([leaf]), true), undefined);
+			}
+		}
+		for (const [entry, other, fixture] of [
+			[matrix, storage, "matrix-main.mjs"],
+			[storage, matrix, "storage-main.mjs"],
+		] as const) {
+			const leaf = `${root}fixtures/${fixture}`;
+			assert.equal(reaches(entry, new Set([leaf]), true), leaf);
+			assert.equal(reaches(other, new Set([leaf]), true), undefined);
+		}
+		const component = `${core}bindle-storage-component.ts`;
+		assert.equal(reaches(storage, new Set([component]), true), component);
+		assert.equal(reaches(matrix, new Set([component]), true), undefined);
+		for (const name of [
+			"rivet-bucket-record",
+			"rivet-kv-record",
+			"rivet-bindle-kv",
+			"rivet-bindle-bucket",
+			"rivet-bindle-messaging",
+		]) {
+			assert.equal(
+				reaches(
+					`${provider + name}.ts`,
+					new Set([
+						`${provider}rivet-standalone.ts`,
+						`${provider}rivet-multi.ts`,
+					]),
+					true,
+				),
+				undefined,
+				name,
+			);
+		}
+	});
+
+	it("keeps Alchemy execution checks off CD placement while retaining provider plans", () => {
+		const engine = plan(
+			"packages/providers/iac/alchemy/src/runtime-effect-fence.ts",
+		);
+		assert.ok(engine.full.includes("packages/providers/iac/alchemy"));
+		assert.ok(!engine.full.includes("apps/cli"));
+		assert.ok(
+			!engine.subsets["apps/cli"]?.includes("test/cd-placement.test.ts"),
+		);
+		assert.ok(!engine.full.includes("apps/cd"));
+		assert.equal(engine.subsets["apps/cd"], undefined);
+		for (const [dir, file] of [
+			["cloud/aws-yard", "aws-http-plan"],
+			["cloud/cloudflare-yard", "cloudflare-container-plan"],
+			["iac/alchemy-rivet", "rivet-namespace"],
+		] as const) {
+			const path = `packages/providers/${dir}`;
+			assert.ok(engine.subsets[path]?.includes(`test/${file}.test.ts`), path);
+		}
+	});
+
+	it("propagates existing connection edits through CD and the CLI", () => {
+		const owner = "packages/providers/iac/alchemy-contracts";
+		const change = plan(`${owner}/src/existing-connection.ts`);
+		assert.ok(change.full.includes(owner));
+		assert.ok(
+			change.subsets["apps/cd"]?.includes("test/vercel-connection.test.ts"),
+		);
+		assert.ok(
+			change.subsets["apps/cli"]?.includes("test/cd-placement.test.ts"),
+		);
+		assert.ok(
+			change.subsets["packages/providers/iac/alchemy"]?.includes(
+				"test/existing-connection.test.ts",
+			),
+		);
+	});
+
 	const tiered = [
 		"packages/identity/auth-md",
 		"packages/core/claims",
@@ -2523,7 +2953,17 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const withTiered = (...others: string[]) => [...tiered, ...others].sort();
 
 	const merging = [
+		"tools/control-plane-integration",
+		"tools/provider-conformance",
+		"tools/provider-planning",
+		"tools/service-emulators",
 		"packages/core/commands",
+		"packages/core/codegen",
+		"packages/core/app-loader",
+		"packages/core/app-scaffold",
+		"packages/core/cli-shell",
+		"packages/core/deployment-client",
+		"packages/core/app-build",
 		"apps/cli",
 		"packages/providers/cloud/aws-yard",
 		"packages/providers/cloud/cloudflare-yard",
@@ -2547,6 +2987,65 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			);
 		});
 
+	for (const [owner, file] of [
+		["packages/core/cli-shell", "test/shell-render.test.ts"],
+		["packages/core/app-loader", "test/http.test.ts"],
+		["packages/core/app-scaffold", "test/new.test.ts"],
+
+		["packages/core/commands", "test/shell.test.ts"],
+		["packages/core/codegen", "test/codegen-tree-safety.test.ts"],
+		["packages/core/app-build", "test/build-real-componentize.test.ts"],
+		["tools/control-plane-integration", "test/desired-state.test.ts"],
+		["tools/provider-conformance", "test/chaos-resolver.test.ts"],
+		["tools/provider-planning", "test/sdk-kv-planning.test.ts"],
+	] as const)
+		it(`limits a private test edit to ${owner}/${file}`, () => {
+			const result = plan(`${owner}/${file}`);
+			assert.deepEqual(result.full, []);
+			assert.deepEqual(result.subsets, { [owner]: [file] });
+		});
+
+	it("keeps the single custody suite in deployment-client", () => {
+		const owner = "packages/core/deployment-client";
+		const result = plan(`${owner}/test/hosting-custody.oracle.test.ts`);
+		assert.deepEqual(result.full, [owner]);
+		assert.deepEqual(result.subsets, {});
+	});
+
+	it("keeps the service emulator integration in its own test workspace", () => {
+		const dir = "tools/service-emulators";
+		assert.deepEqual(plan(`${dir}/test/service-emulators.test.ts`).full, [dir]);
+	});
+
+	it("keeps provider boundary checks for a Vercel unit test without selecting CLI consumers", () => {
+		const dir = "packages/providers/cloud/vercel";
+		const result = plan(`${dir}/test/vercel-promote.test.ts`);
+		assert.deepEqual(result.full, []);
+		assert.deepEqual(result.subsets, {
+			[dir]: ["test/vercel-promote.test.ts"],
+			"packages/testing/conformance": [
+				"test/boundaries-tier-parity.test.ts",
+				"test/boundaries.test.ts",
+			],
+		});
+	});
+
+	it("keeps the manifest tests that read relocated control-plane tests", () => {
+		const result = plan(
+			"tools/control-plane-integration/test/placement.test.ts",
+		);
+		assert.ok(
+			result.subsets["tools/manifest-round-trip"]?.includes(
+				"test/round-trip.test.ts",
+			),
+		);
+		assert.ok(
+			result.subsets["packages/manifest/declaration"]?.includes(
+				"test/provenance.test.ts",
+			),
+		);
+	});
+
 	it("runs a test that imports another package's source by relative path", () => {
 		assert.ok(
 			plan("packages/economics/broker/src/budget-signals.ts").subsets[
@@ -2558,6 +3057,8 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	for (const dir of [
 		"packages/core/kernel",
 		"packages/core/commands",
+		"packages/core/codegen",
+		"packages/core/app-build",
 		"packages/core/policy",
 	])
 		it(`runs the dependents of ${dir} when its manifest or tsconfig changes`, () => {

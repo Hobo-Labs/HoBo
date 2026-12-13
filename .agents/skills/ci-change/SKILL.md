@@ -162,6 +162,18 @@ for real ones. Known pins:
 
 ## 5. A run is slow, queued, cancelled or red
 
+Before editing, report the baseline, forecast, assumptions, risks and validation
+method in a table. Separate scheduling and scope counts from latency and cost.
+For example, four shards becoming one can serialize work or leave concurrency
+unchanged. Report worker capacity, observed concurrency and coverage alongside
+the timings. For every optimization measure the baseline and project the
+numeric result and savings in units and percent before editing. Use a range
+based on measured work when uncertain. Never leave a forecast blank or use a
+null, dash, unknown or placeholder zero. Show regressions as negative savings.
+Preserve forecasts in the final table alongside actual results and explain
+differences. Only actual savings can be marked unmeasured when equivalent
+measurements are unavailable. Explain why.
+
 Include a before-and-after table for every CI performance checkpoint, including
 local checkpoints, in both the user handoff and the PR description when opened.
 Identify the two revisions, replay input, worker count, cache state, sample

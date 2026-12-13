@@ -56,6 +56,20 @@ export function loadWorkspaceDurations(
 	return table;
 }
 
+const commandDurations = new Map<string, ReadonlyMap<string, number>>();
+
+export function commandTestSeconds(dir: string): ReadonlyMap<string, number> {
+	const cached = commandDurations.get(dir);
+	if (cached) return cached;
+	const file =
+		dir === "packages/core/codegen"
+			? "codegen-shard-seconds.json"
+			: "commands-shard-seconds.json";
+	const seconds = loadWorkspaceDurations(join(HERE, file)).seconds;
+	commandDurations.set(dir, seconds);
+	return seconds;
+}
+
 export function workspaceTestSeconds(
 	dir: string,
 	table: WorkspaceDurationTable = loadWorkspaceDurations(),

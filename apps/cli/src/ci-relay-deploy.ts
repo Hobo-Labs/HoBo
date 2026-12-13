@@ -208,20 +208,7 @@ export const CI_DEPLOY_OPTIONS = [
 	"build",
 ] as const;
 
-// The ones no other `hobo ci` command takes.
-export const CI_DEPLOY_ONLY_OPTIONS = [
-	"ref",
-	"sha",
-	"project",
-	"target",
-	"team",
-	"set",
-	"root-directory",
-	"create-project",
-	"provision",
-	"adopt",
-	"build",
-] as const;
+export { CI_DEPLOY_ONLY_OPTIONS } from "./ci-deploy-options.js";
 
 export interface CiRelayDeployInput {
 	// The relay's project directory: the one that holds `src/bindle.ts`.

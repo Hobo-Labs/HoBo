@@ -1,21 +1,16 @@
 import { resolve } from "node:path";
 
 import { toJson } from "@bufbuild/protobuf";
-import type { JsonObject } from "@hobo/core";
-import { scanAmbientTrainableClasses } from "../codegen/ambient-trainables.js";
-import { loadSourceModel } from "../codegen/engine.js";
-import { selectProjectCodegenEngine } from "../codegen/project-engine.js";
-import { runCodegen } from "../codegen/run-codegen.js";
-import {
-	buildTrainables,
-	scanTrainableDirectives,
-} from "../codegen/trainables.js";
 import {
 	type CodegenEngine,
 	CodegenError,
 	CodegenReportSchema,
+	describeTrainables,
+	runCodegen,
+	selectProjectCodegenEngine,
 	TrainableStubSchema,
-} from "../codegen/types.js";
+} from "@hobo/codegen";
+import type { JsonObject } from "@hobo/core";
 import type { CommandModule } from "../shell/registry.js";
 
 export interface StubCommandOptions {
@@ -30,26 +25,12 @@ export function createStubCommand(
 			const projectRoot = resolve(context.projectDir ?? context.cwd);
 			const engine =
 				options.engine ?? (await selectProjectCodegenEngine(projectRoot));
-			const layout = engine.layout;
 			try {
 				const result = await runCodegen(
 					{ projectRoot, check: flags.check },
 					{ engine },
 				);
-				const stubs = engine.describeTrainables
-					? await engine.describeTrainables(projectRoot)
-					: await (async () => {
-							const model = await loadSourceModel(projectRoot, layout.sources);
-							const directives = await scanTrainableDirectives(
-								projectRoot,
-								layout,
-							);
-							const ambient = await scanAmbientTrainableClasses(
-								projectRoot,
-								layout,
-							);
-							return buildTrainables(model, layout, directives, ambient).stubs;
-						})();
+				const stubs = await describeTrainables(engine, projectRoot);
 				return {
 					ok: true,
 					status: "ok",

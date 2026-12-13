@@ -7,10 +7,8 @@ import { join } from "node:path";
 import { setup } from "rivetkit";
 import { createClient } from "rivetkit/client";
 import { setupTest } from "rivetkit/test";
-import {
-	createRivetAsyncKvActor,
-	createRivetAsyncKvClient,
-} from "../src/rivet-kv.ts";
+import { createRivetAsyncKvClient } from "../src/rivet-kv-client.ts";
+import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.ts";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));

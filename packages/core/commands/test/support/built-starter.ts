@@ -1,7 +1,7 @@
 import { cp, mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
+import type { VALID_TEMPLATES } from "@hobo/app-scaffold";
 import { createHoboCli } from "../../src/index.js";
-import type { VALID_TEMPLATES } from "../../src/types/scaffold.js";
 import { RUN_SCRATCH_ENV } from "./run-scratch.js";
 
 type Template = (typeof VALID_TEMPLATES)[number];

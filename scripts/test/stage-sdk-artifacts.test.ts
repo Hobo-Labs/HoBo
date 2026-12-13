@@ -289,6 +289,11 @@ describe("stage-sdk-artifacts", () => {
 				"@hobo-labs/runtime-rivet",
 			],
 			[
+				"@hobo/iac-alchemy-contracts",
+				"packages/providers/iac/alchemy-contracts",
+				"@hobo-labs/iac-alchemy-contracts",
+			],
+			[
 				"@hobo/iac-alchemy",
 				"packages/providers/iac/alchemy",
 				"@hobo-labs/iac-alchemy",

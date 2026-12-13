@@ -50,6 +50,7 @@ const categories = {
 	"contract-provider": ["test/*provider*.test.ts"],
 	chaos: [
 		"packages/**/test/*chaos*.test.ts",
+		"tools/provider-conformance/test/*chaos*.test.ts",
 		"examples/cd-*/test/*chaos*.test.ts",
 	],
 	load: [

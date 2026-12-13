@@ -1,5 +1,5 @@
-import { createFixtureSession, persistSession } from "../cloud/session.js";
-import type { YardSession } from "../cloud/yard-client.js";
+import type { YardSession } from "@hobo/deployment-client";
+import { createFixtureSession, persistSession } from "@hobo/deployment-client";
 import type { CommandModule } from "../shell/registry.js";
 
 export interface LoginCommandDeps {

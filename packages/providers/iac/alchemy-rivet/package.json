@@ -66,6 +66,10 @@
 			"types": "./dist/rivet-http-wit-queue.d.ts",
 			"default": "./dist/rivet-http-wit-queue.js"
 		},
+		"./http-topic-bus/runtime": {
+			"types": "./dist/rivet-http-topic-runtime.d.ts",
+			"default": "./dist/rivet-http-topic-runtime.js"
+		},
 		"./http-topic-bus": {
 			"types": "./dist/rivet-http-topic-bus.d.ts",
 			"default": "./dist/rivet-http-topic-bus.js"
@@ -122,6 +126,10 @@
 			"types": "./dist/rivet-queue-runtime.d.ts",
 			"default": "./dist/rivet-queue-runtime.js"
 		},
+		"./kv/client": {
+			"types": "./dist/rivet-kv-client.d.ts",
+			"default": "./dist/rivet-kv-client.js"
+		},
 		"./kv": {
 			"types": "./dist/rivet-kv.d.ts",
 			"default": "./dist/rivet-kv.js"
@@ -141,6 +149,10 @@
 		"./multi": {
 			"types": "./dist/rivet-multi.d.ts",
 			"default": "./dist/rivet-multi.js"
+		},
+		"./http-kv/runtime": {
+			"types": "./dist/rivet-http-kv-runtime.d.ts",
+			"default": "./dist/rivet-http-kv-runtime.js"
 		},
 		"./http-kv": {
 			"types": "./dist/rivet-http-kv.d.ts",
@@ -193,7 +205,7 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsrs --noEmit -p tsconfig.integration-tests.json && tsrs --noEmit -p tsconfig.live-tests.json",
 		"test": "vitest run",

@@ -102,7 +102,7 @@ printf '%s\t%s\n' "\${!#}" "$TMPDIR" >> "$CALL_LOG"
 								TMPDIR: dir,
 								LANE_TMP: dir,
 								LANE_SHARD: "1",
-								LANE_SHARDS: "3",
+								LANE_SHARDS: "2",
 								HOBO_TEST_MAX_WORKERS: String(workers),
 								CALL_LOG: log,
 								PREPARE_STATUS: prepareFails ? "7" : "0",
@@ -204,6 +204,30 @@ it("partitions the production model lane exactly once and fails if a worker fail
 		assert.ok(failure.checkers.length > 1);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+it("routes Alchemy contract implementations to their integration gates without widening unit-only changes", () => {
+	for (const id of [
+		"pricing-gate",
+		"aws-emulator",
+		"cloudflare-container",
+		"cloudflare-workerd",
+	]) {
+		const paths = pricingLane(id).paths;
+		const owner = "packages/providers/iac/alchemy-contracts";
+		for (const input of [
+			"src/errors.ts",
+			"src/bindle-contract.ts",
+			"tsconfig.json",
+			"package.json",
+		]) {
+			assert.ok(
+				matchesAny(`${owner}/${input}`, paths),
+				`${id} misses ${input}`,
+			);
+		}
+		assert.ok(!matchesAny(`${owner}/test/support-report.test.ts`, paths), id);
 	}
 });
 
@@ -701,6 +725,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"@hobo/runtime-rivet",
 		"@hobo/testing-conformance",
 		"@hobo/runtime-wit",
+		"@hobo/iac-alchemy-contracts",
 		"@hobo/iac-alchemy",
 		"@hobo/iac-alchemy-rivet",
 		"@hobo/economics-dispatcher",
@@ -957,15 +982,11 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		),
 	);
 	assert.ok(gateSuite);
-	assert.match(gateSuite, / -- "\$@"$/u);
 	assert.ok(
-		gateCommands.includes("rivet_suite test/rivet-composed-live.test.ts"),
+		!gate.script.includes("--exclude=test/rivet-composed-live.test.ts"),
 	);
-	assert.ok(
-		gateCommands.includes(
-			"rivet_suite --exclude=test/rivet-composed-live.test.ts",
-		),
-	);
+	assert.ok(!gate.script.includes("--filter=@hobo/rivet-composition"));
+	assert.ok(words.has("--filter=@hobo/rivet-composition"));
 	assert.ok(
 		gateCommands.includes(
 			"TURBO_HASH=prepared pnpm --filter @hobo/iac-alchemy-rivet run pretest",
@@ -978,7 +999,11 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 	const filters = (command: string) =>
 		command.split(/\s+/u).filter((word) => word.startsWith("--filter="));
 	assert.deepEqual(
-		new Set([...filters(gateTest), ...filters(gateSuite)]),
+		new Set([
+			...filters(gateTest),
+			...filters(gateSuite),
+			"--filter=@hobo/rivet-composition",
+		]),
 		new Set([...words].filter((word) => word.startsWith("--filter="))),
 	);
 	assert.ok(gateTest.startsWith("HOBO_TEST_TIMEOUT=120000 "));

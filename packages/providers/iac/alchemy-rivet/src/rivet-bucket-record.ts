@@ -16,10 +16,12 @@ import { appendBounded } from "./rivet-bounded-array.js";
 import { isRivetAsyncResult } from "./rivet-composition-support.js";
 import {
 	createRivetAsyncKvClient,
+	type RivetAsyncKvTransport,
+} from "./rivet-kv-client.js";
+import {
 	isRivetAsyncKvBinding,
 	type RivetAsyncKvBinding,
-	type RivetAsyncKvTransport,
-} from "./rivet-kv.js";
+} from "./rivet-kv-runtime.js";
 
 export interface RivetBucketRecordOptions {
 	readonly actorName: string;

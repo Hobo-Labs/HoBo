@@ -4,6 +4,7 @@ import path from "node:path";
 import { canonicalManifestHash, parseManifest } from "@hobo/bindles";
 import { ArtifactKind } from "@hobo/cd-core";
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
+import { runCodegen } from "@hobo/codegen";
 import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
@@ -13,17 +14,21 @@ import {
 import { isJsonArray, isJsonObject, type JsonValue } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
 import {
+	DECLARATION_MEDIA_TYPE,
+	FREIGHT_FILE,
+	type YardDelivery,
+} from "@hobo/deployment-client";
+import {
 	createManualClock,
 	createRuntimeLocalEventStore,
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-	DECLARATION_MEDIA_TYPE,
-	FREIGHT_FILE,
-	type YardDelivery,
-} from "../src/cloud/yard-client.js";
-import { runCodegen } from "../src/codegen/run-codegen.js";
+	createFakeDelivery,
+	type FakeDelivery,
+	fakeFreightManifestCodec,
+} from "../../deployment-client/test/cd-delivery-fakes.js";
 import {
 	createBuildCommand,
 	createFixtureSession,
@@ -32,11 +37,6 @@ import {
 	writeBuildFixtureProject,
 	type YardRuntime,
 } from "../src/index.js";
-import {
-	createFakeDelivery,
-	type FakeDelivery,
-	fakeFreightManifestCodec,
-} from "./cd-delivery-fakes.js";
 
 const DECLARATION = {
 	schema: "hobo.manifest/v1",

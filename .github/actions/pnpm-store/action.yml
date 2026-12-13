@@ -12,6 +12,10 @@ inputs:
     description: restore (PRs, merge queue) or save (push to main)
     required: false
     default: restore
+  plugin-only:
+    description: Prefer the CLI and agent plugin dependency store seeded from main
+    required: false
+    default: "false"
   cold-self-hosted-cache:
     description: Allow an Actions cache restore when no shared store is mounted
     required: false
@@ -25,6 +29,7 @@ runs:
       env:
         RUNNER_ENVIRONMENT: ${{ runner.environment }}
         COLD_SELF_HOSTED_CACHE: ${{ inputs.cold-self-hosted-cache }}
+        PLUGIN_ONLY: ${{ inputs.plugin-only }}
         CACHE_MODE: ${{ inputs.mode }}
       run: |
         set -euo pipefail
@@ -66,13 +71,16 @@ runs:
           fi
         else
           use_actions_cache
+          if [ "${PLUGIN_ONLY:-false}" = "true" ]; then
+            echo "prefix=plugin-" >> "$GITHUB_OUTPUT"
+          fi
         fi
     - name: Restore pnpm store seeded by main
       if: steps.store.outputs.use-cache == 'true' && inputs.mode == 'restore'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ steps.store.outputs.path }}
-        key: pnpm-store-${{ runner.os }}-${{ steps.store.outputs.lockfile-hash }}
+        key: ${{ steps.store.outputs.prefix }}pnpm-store-${{ runner.os }}-${{ steps.store.outputs.lockfile-hash }}
         restore-keys: |
           pnpm-store-${{ runner.os }}-
     - name: Save pnpm store from main
@@ -80,4 +88,4 @@ runs:
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ steps.store.outputs.path }}
-        key: pnpm-store-${{ runner.os }}-${{ steps.store.outputs.lockfile-hash }}
+        key: ${{ steps.store.outputs.prefix }}pnpm-store-${{ runner.os }}-${{ steps.store.outputs.lockfile-hash }}

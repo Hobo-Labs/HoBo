@@ -1,7 +1,7 @@
 import { types } from "node:util";
 import { create } from "@bufbuild/protobuf";
 import { type Target, TargetSchema } from "./_generated/alchemy_iac_pb.js";
-import { AlchemyIacError } from "./plan.js";
+import { AlchemyIacError } from "./errors.js";
 
 const hasOwnDescriptor = Object.hasOwn;
 const isProxy = types.isProxy;

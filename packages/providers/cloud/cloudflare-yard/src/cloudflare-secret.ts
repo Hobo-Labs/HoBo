@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { types } from "node:util";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
-import { isAlchemyRedacted } from "@hobo/iac-alchemy/adapter-support";
+import { isAlchemyRedacted } from "@hobo/iac-alchemy/mapper-support";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 import * as Redacted from "effect/Redacted";
 
 export interface CloudflareSecretDefinition {

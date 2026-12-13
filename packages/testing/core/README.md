@@ -149,7 +149,7 @@ is treated as `mocked` unless its fidelity is explicitly supplied as
 `storeFidelity`. Create a fresh shared store for each deployment.
 Inject the appropriate port into the service under test and use
 the same object to arrange inputs and inspect results. The included CI relay
-test in [`apps/cli/test/service-emulators.test.ts`](../../../apps/cli/test/service-emulators.test.ts)
+test in [`tools/service-emulators/test/service-emulators.test.ts`](../../../tools/service-emulators/test/service-emulators.test.ts)
 passes a signed webhook through the real relay handler to a queue-backed test
 application, including a duplicate delivery. That application is in-memory:
 the test does not prove the relay's durable admission requirement.

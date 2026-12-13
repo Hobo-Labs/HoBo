@@ -56,13 +56,6 @@ import {
 	type RivetDocumentRecordBinding,
 } from "./rivet-http-document.js";
 import {
-	createRivetBindleTopicBusApplication,
-	isRivetHttpTopicBusApplication,
-	type RivetBindleTopicBusApplicationOptions,
-	type RivetHttpHandlerEntrypoint,
-	type RivetHttpTopicBusApplication,
-} from "./rivet-http-topic-bus.js";
-import {
 	isRivetKvRecordBinding,
 	type RivetKvRecordBinding,
 } from "./rivet-kv-record.js";
@@ -73,6 +66,13 @@ import {
 	type RivetHttpEntrypoint,
 	type RivetHttpRequestObservation,
 } from "./rivet-runtime.js";
+import {
+	createRivetBindleTopicBusApplication,
+	isRivetHttpTopicBusApplication,
+	type RivetBindleTopicBusApplicationOptions,
+	type RivetHttpHandlerEntrypoint,
+	type RivetHttpTopicBusApplication,
+} from "./rivet-topic-application.js";
 
 export interface RivetBindleQueueTransport {
 	readonly resourceName: string;

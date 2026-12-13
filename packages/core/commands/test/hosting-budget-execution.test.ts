@@ -2,29 +2,29 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseManifest } from "@hobo/bindles";
+import { parseArgv } from "@hobo/cli-shell";
 import type { PlanBindingAuthority } from "@hobo/control-plane";
-import { afterEach, describe, expect, it } from "vitest";
-import { persistSession } from "../src/cloud/session.js";
 import {
 	createYardClient,
+	persistSession,
 	planHostingAuthoritatively,
 	type YardRuntime,
 	type YardSession,
-} from "../src/cloud/yard-client.js";
-import { createPlanCommand } from "../src/commands/plan.js";
-import { createUpCommand } from "../src/commands/up.js";
-import { createHoboCli } from "../src/index.js";
-import { parseArgv } from "../src/shell/parse.js";
+} from "@hobo/deployment-client";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createFakeDelivery,
 	fakeFreightManifestCodec,
-} from "./cd-delivery-fakes.js";
+} from "../../deployment-client/test/cd-delivery-fakes.js";
 import {
 	hostingFixture,
 	manifest,
 	session,
 	unreachedAuthorityFields,
-} from "./support/hosting-fixture.js";
+} from "../../deployment-client/test/support/hosting-fixture.js";
+import { createPlanCommand } from "../src/commands/plan.js";
+import { createUpCommand } from "../src/commands/up.js";
+import { createHoboCli } from "../src/index.js";
 
 const dispose: (() => void)[] = [];
 afterEach(() => {

@@ -216,6 +216,12 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	"packages/runtime/core",
 	"packages/runtime/componentize",
 	"packages/testing/conformance",
+	"packages/core/cli-shell",
+	"packages/core/app-loader",
+	"packages/core/app-scaffold",
+	"packages/core/deployment-client",
+	"packages/core/app-build",
+	"packages/core/codegen",
 	"packages/core/commands",
 	"apps/cli",
 	"packages/core/policy",
@@ -500,6 +506,7 @@ function isEngineSpecificStorage(target: string): boolean {
 // providers as a distinct tier. Scoped to these EXACT edges so genuine
 // adapter->adapter and other outward imports still fail closed.
 const ACCEPTED_ADAPTER_PACKAGE_EDGES = new Set([
+	"packages/providers/iac/alchemy->packages/providers/iac/alchemy-contracts",
 	// ── Banked pre-existing edges (unenforced until the gate was repaired) ────
 	// The list shrank from 31 distinct entries to 14, over 18 deleted lines:
 	// seventeen named a target that `CONTRACT_PACKAGE_PATHS` already
@@ -1036,6 +1043,31 @@ export const canonicalWorkspaceEdges: readonly WorkspaceEdge[] = [
 	{ from: "packages/core/yards", to: "packages/core/camps" },
 	{ from: "packages/core/junctions", to: "packages/core/yards" },
 	{ from: "packages/runtime/core", to: "packages/core/kernel" },
+	{ from: "packages/core/commands", to: "packages/core/cli-shell" },
+	{ from: "packages/core/cli-shell", to: "packages/core/kernel" },
+	{ from: "packages/core/commands", to: "packages/core/app-loader" },
+	{ from: "packages/core/app-loader", to: "packages/core/app-build" },
+	{ from: "packages/core/app-loader", to: "packages/core/bindles" },
+	{ from: "packages/core/app-loader", to: "packages/core/cli-shell" },
+	{ from: "packages/core/app-loader", to: "packages/core/kernel" },
+	{ from: "packages/core/commands", to: "packages/core/app-scaffold" },
+	{ from: "packages/core/app-scaffold", to: "packages/core/cli-shell" },
+	{ from: "packages/core/app-scaffold", to: "packages/core/patterns" },
+	{ from: "packages/core/commands", to: "packages/core/deployment-client" },
+	{ from: "packages/core/deployment-client", to: "packages/core/bindles" },
+	{ from: "packages/core/deployment-client", to: "packages/core/cli-shell" },
+	{
+		from: "packages/core/deployment-client",
+		to: "packages/core/control-plane",
+	},
+	{ from: "packages/core/deployment-client", to: "packages/core/kernel" },
+	{ from: "packages/core/app-build", to: "packages/core/codegen" },
+	{ from: "packages/core/app-build", to: "packages/core/kernel" },
+	{ from: "packages/core/app-build", to: "packages/runtime/componentize" },
+	{ from: "packages/core/commands", to: "packages/core/app-build" },
+	{ from: "packages/core/codegen", to: "packages/core/kernel" },
+	{ from: "packages/core/codegen", to: "packages/core/patterns" },
+	{ from: "packages/core/commands", to: "packages/core/codegen" },
 	{ from: "packages/core/commands", to: "packages/core/kernel" },
 	{ from: "packages/core/commands", to: "packages/runtime/core" },
 	{ from: "packages/runtime/componentize", to: "packages/core/kernel" },

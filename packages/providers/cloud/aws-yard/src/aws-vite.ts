@@ -1,19 +1,21 @@
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { Vite } from "@alchemy.run/aws/Website";
+import { safeAlchemyFqn } from "@hobo/iac-alchemy/mapper-support";
 import {
-	AlchemyIacError,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
+	describeAlchemyPrimitiveSupport,
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
+import {
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	type AlchemySourceRequirement,
 	captureAlchemySourceFence,
-	describeAlchemyPrimitiveSupport,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
-import { safeAlchemyFqn } from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy-contracts/source-fence";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import { ProviderModePolicy } from "alchemy/ProviderMode";
 import { isResource, type ResourceLike } from "alchemy/Resource";
