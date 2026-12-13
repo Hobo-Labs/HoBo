@@ -85,7 +85,7 @@
 		"test": "vitest run --config ../../../vitest.config.ts"
 	},
 	"devDependencies": {
-		"@bytecodealliance/jco": "1.42.0",
+		"@bytecodealliance/jco": "1.43.0",
 		"@bytecodealliance/jco-transpile": "0.25.0",
 		"@types/node": "^22.15.29",
 		"componentize-qjs": "0.6.2",
