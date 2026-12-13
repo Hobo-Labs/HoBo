@@ -79,7 +79,6 @@ async function relay(flags: Readonly<{ [name: string]: string }>) {
 	const port = await freePort();
 	const origin = `http://127.0.0.1:${port}`;
 	const { github, paths } = recordingGithub();
-	const pages: string[] = [];
 	const running = await startRelayFromEnvironment(
 		{
 			HOBO_CI_PUBLIC_URL: origin,
@@ -94,24 +93,13 @@ async function relay(flags: Readonly<{ [name: string]: string }>) {
 			HOBO_CI_CONFIG: configPath,
 			...flags,
 		},
-		{
-			github,
-			dashboard: async (request) => {
-				const { pathname } = new URL(request.url);
-				if (pathname !== "/ci/dashboard") return undefined;
-				pages.push(pathname);
-				return new Response("<!doctype html><title>HoBo CI</title>", {
-					headers: { "content-type": "text/html; charset=utf-8" },
-				});
-			},
-		},
+		{ github },
 	);
 	await running.service.checkReadiness();
 	return {
 		running,
 		origin,
 		paths,
-		pages,
 		wiringDb: join(directory, "relay-wiring.sqlite"),
 	};
 }
@@ -171,26 +159,20 @@ function storedRuns(path: string): number {
 }
 
 describe("the relay entry's wiring", () => {
-	it("with retry and the dashboard on, folds an accepted webhook into run history and serves the page", async () => {
-		const { running, origin, pages, wiringDb } = await relay({
+	it("with retry and the read API on, folds an accepted webhook into authenticated run history", async () => {
+		const { running, origin, wiringDb } = await relay({
 			HOBO_CI_AUTO_RETRY: "1",
-			HOBO_CI_DASHBOARD: "1",
+			HOBO_CI_READ_API: "1",
 		});
 		try {
 			expect(running.wiring?.flags).toMatchObject({
 				autoRetry: true,
-				dashboard: true,
+				readApi: true,
 				relayJobs: { answer: false },
 			});
 			expect(await deliver(origin)).toBeLessThan(300);
 			await vi.waitFor(() => expect(storedRuns(wiringDb)).toBe(1));
 
-			const page = await fetch(`${origin}/ci/dashboard`);
-			expect(page.status).toBe(200);
-			expect(await page.text()).toContain("HoBo CI");
-			expect(pages).toEqual(["/ci/dashboard"]);
-			const posted = await fetch(`${origin}/ci/dashboard`, { method: "POST" });
-			expect(posted.status).toBe(404);
 			expect(await running.wiring?.afterPoll([])).toBeUndefined();
 
 			const runs = await fetch(
@@ -212,15 +194,11 @@ describe("the relay entry's wiring", () => {
 		}
 	});
 
-	it("with every flag off, has no wiring and serves no dashboard", async () => {
-		const { running, origin, pages, wiringDb, paths } = await relay({});
+	it("with every flag off, has no wiring and serves no run history", async () => {
+		const { running, origin, wiringDb, paths } = await relay({});
 		try {
 			expect(running.wiring).toBeUndefined();
 			expect(await deliver(origin)).toBeLessThan(300);
-			const page = await fetch(`${origin}/ci/dashboard`);
-			expect(page.status).toBe(404);
-			await page.body?.cancel();
-			expect(pages).toEqual([]);
 			const runs = await fetch(`${origin}/ci/accounts/self/runs`, {
 				headers: { authorization: `Bearer ${TOKEN}` },
 			});

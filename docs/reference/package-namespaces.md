@@ -73,7 +73,7 @@ their published names. [SDK release packages](../../scripts/release/sdk-package-
 | `packages/providers/runtime/` | `celld` (`@hobo/runtime-celld`), `connectivity` (`@hobo/fleet-connectivity`), `dapr` (`@hobo/runtime-dapr`), `effect-cluster` (`@hobo/runtime-effect-cluster`), `rivet` (`@hobo/runtime-rivet`) |
 | `packages/providers/secrets/` | `1password` (`@hobo/secrets-1password`), `bitwarden` (`@hobo/secrets-bitwarden`), `camp` (`@hobo/secrets-camp`), `claim-adapters` (`@hobo/secrets-claim-adapters`), `doppler` (`@hobo/secrets-doppler`), `infisical` (`@hobo/secrets-infisical`), `locators` (`@hobo/secrets-locators`), `openbao` (`@hobo/secrets-openbao`), `opensesame` (`@hobo/secrets-opensesame`) |
 | `packages/providers/training/` | `agentv` (`@hobo/training-agentv`), `ax` (`@hobo/training-ax`) |
-| `apps/` | `cd` (`@hobo/cd`), `ci-dashboard` (`@hobo/ci-dashboard`), `ci` (`@hobo/ci`), `cli` (`@hobo/cli`), `relay` (`@hobo/relay`) |
+| `apps/` | `cd` (`@hobo/cd`), `ci` (`@hobo/ci`), `cli` (`@hobo/cli`), `relay` (`@hobo/relay`) |
 | `tools/` | `agent-skills` (`@hobo/agent-skills`), `ci-guard` (`@hobo/ci-guard`), `fuzz` (`@hobo/fuzz`), `manifest-round-trip` (`@hobo/manifest-round-trip`), `redaction-test-harness` (`@hobo/redaction-test-harness`), `schema-tools` (`@hobo/schema-tools`), `stage-gate` (`@hobo/stage-gate`) |
 
 ## Namespace Rules

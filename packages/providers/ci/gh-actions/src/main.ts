@@ -66,7 +66,6 @@ export async function startRelayFromEnvironment(
 				readonly { installationId: number; repository: string }[]
 			>;
 		}) => RelayAgent | Promise<RelayAgent>;
-		dashboard?: (request: Request) => Promise<Response | undefined>;
 	} = {},
 ) {
 	const publicUrl = new URL(required(env, "HOBO_CI_PUBLIC_URL"));
@@ -187,7 +186,6 @@ export async function startRelayFromEnvironment(
 						env.HOBO_CI_WIRING_DB ??
 						join(dirname(database), "relay-wiring.sqlite"),
 					node: `relay-${hostname()}`,
-					dashboard: ports.dashboard,
 					authenticate,
 					log: relayLog,
 				})
@@ -198,7 +196,6 @@ export async function startRelayFromEnvironment(
 			agent,
 			wiring: wired && {
 				onWebhook: (webhook) => void wired.onWebhook(webhook),
-				page: (request) => wired.page(request),
 				control: (request) => wired.control(request),
 			},
 			github,

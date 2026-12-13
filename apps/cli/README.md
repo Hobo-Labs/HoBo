@@ -1176,14 +1176,12 @@ stateDiagram-v2
 
 `hobo ci serve` turns on three relay pieces of ADR-0183 only when asked:
 relay mode follows the project's `.hobo/ci.json` `relayJobs.answer` (never
-the shell), automatic retry needs `HOBO_CI_AUTO_RETRY=1`, and the dashboard
-with its read API needs `HOBO_CI_DASHBOARD=1`. The pull-admission poller runs
-relay mode's rescue and sweep after each poll without waiting for them, and
-the serve supplies the `@hobo/ci-dashboard` route. See
+the shell), automatic retry needs `HOBO_CI_AUTO_RETRY=1`, and the authenticated
+read API needs `HOBO_CI_READ_API=1`. The pull-admission poller starts relay
+mode’s rescue and sweep after each poll without waiting for them. See
 [CI.md](CI.md#host-a-local-relay) and the
 [relay wiring](../../packages/providers/ci/gh-actions/README.md#wiring-turning-the-built-pieces-on).
-`test/ci-serve.test.ts` drives the serve and its poller with each flag on
-and off. Built, not proven: no serve has claimed a check job from GitHub yet.
+`test/ci-serve.test.ts` checks relay mode with the project setting on and off. Built, not proven: no serve has claimed a check job from GitHub yet.
 
 ## Alchemy Auth & Better Auth Onboarding (`hobo login --setup | --resume | --revoke`)
 

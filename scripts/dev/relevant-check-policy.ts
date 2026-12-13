@@ -797,7 +797,6 @@ export function selectRelevantChecks(
 		/^scripts\/ci\/parity-scorecard\.mts$/u,
 		/^packages\/ci\/core\/(src|test\/support)\//u,
 		/^packages\/providers\/ci\/gh-actions\/(src|test\/support)\//u,
-		/^apps\/ci-dashboard\/(src|test\/support)\//u,
 		/^apps\/cli\/(src\/ci-|test\/support\/ci-)/u,
 	]);
 	if (behaviorChanged || (parityChanged && !options.promotion)) {
@@ -814,7 +813,6 @@ export function selectRelevantChecks(
 				"--filter=@hobo/example-cd-conformance-kit^...",
 				"--filter=@hobo/cli^...",
 				"--filter=@hobo/ci-gh-actions^...",
-				"--filter=@hobo/ci-dashboard^...",
 				"--filter=@hobo/fleet-authority...",
 				"--output-logs=new-only",
 				"--concurrency=100%",

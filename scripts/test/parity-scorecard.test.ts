@@ -423,8 +423,8 @@ describe("the committed gauntlet", () => {
 			),
 		);
 
-	it("holds 57 cases, each with exactly one scenario", () => {
-		assert.equal(cases.cases.length, 57);
+	it("holds 55 cases, each with exactly one scenario", () => {
+		assert.equal(cases.cases.length, 55);
 		assert.deepEqual(coverageProblems(cases, scenarios), []);
 	});
 

@@ -18,22 +18,15 @@ if [ "${#FILTERS[@]}" -eq 0 ]; then
 	echo "Only inert paths changed; skipping turbo impact lanes"
 	exit 0
 fi
-browser=""
 for filter in "${FILTERS[@]}"; do
 	case "$filter" in
-		'--filter=*'|--filter=./apps/ci-dashboard)
-			browser=--pinned
+		'--filter=*'|--filter=./packages/providers/data/wasm-sqlite)
+			chromium="$(bash scripts/ci/chromium.sh)"
+			export PLAYWRIGHT_CHROMIUM_PATH="$chromium"
 			break
-			;;
-		--filter=./packages/providers/data/wasm-sqlite)
-			browser=--available
 			;;
 	esac
 done
-if [[ -n "$browser" ]]; then
-	chromium="$(bash scripts/ci/chromium.sh "$browser")"
-	export PLAYWRIGHT_CHROMIUM_PATH="$chromium"
-fi
 units=(test:unit)
 if [[ "${EVENT_NAME:-}" == pull_request && -n "${HOBO_WORKSPACE_SUITES:-}" ]]; then
   pnpm exec turbo run test:unit "${FILTERS[@]}" --dry=json |

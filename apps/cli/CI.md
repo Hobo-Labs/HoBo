@@ -170,12 +170,10 @@ routes; routing happens in HoBo CI, never in a workflow) only when the
 project's `.hobo/ci.json` says `"relayJobs": { "answer": true }`; a value in
 the shell does not count. Its rescue and leftover-runner sweep then run after
 each pull-admission poll, never holding the poll up. **Automatic retry**
-needs `HOBO_CI_AUTO_RETRY=1`. **The dashboard** needs `HOBO_CI_DASHBOARD=1`:
-the page is served at `/ci/dashboard` and the read API it reads under
-`/ci/accounts/self/`, checked with the relay's account tokens. Their records
-live in `<HOBO_HOME>/ci/serve/relay-wiring.sqlite`, opened only when one is on.
-With the agent block on, the relay starts through the agent's entry and the
-dashboard page is not served. See
+needs `HOBO_CI_AUTO_RETRY=1`. **The read API** needs `HOBO_CI_READ_API=1`.
+It serves `/ci/accounts/self/` endpoints to callers with an account token and
+read access. The relay opens `<HOBO_HOME>/ci/serve/relay-wiring.sqlite` only
+when at least one of these features is enabled. See
 [the relay wiring](../../packages/providers/ci/gh-actions/README.md#wiring-turning-the-built-pieces-on).
 
 Alternatively, import a self-hosted App's key and webhook secret from files:

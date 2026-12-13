@@ -416,7 +416,6 @@ export function remainingUnitTests(
 		if (
 			passed.has(name) &&
 			task.command.startsWith("vitest run ") &&
-			name !== "@hobo/ci-dashboard" &&
 			name !== "@hobo/data-wasm-sqlite"
 		) {
 			const scripts = manifest(task.directory);

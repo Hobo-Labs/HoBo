@@ -285,9 +285,8 @@ without being asked. `design:lint` invokes `scripts/checks/visual-tokens.mts`;
 the root `test/visual-tokens.test.ts` suite pins that wiring. Rendered-surface
 design lint lives beside each owning package:
 `packages/core/mcp/test/secret-capture-design-lint.test.ts`,
-`packages/ui/connect/test/connect-ui-design-lint.test.ts`,
-`packages/observability/status-page/test/status-page-design-lint.test.ts`, and
-`apps/ci-dashboard/test/design-lint.test.ts`. See `AGENTS.md`
+`packages/ui/connect/test/connect-ui-design-lint.test.ts`, and
+`packages/observability/status-page/test/status-page-design-lint.test.ts`. See `AGENTS.md`
 “Visual quality”.
 
 Its context command uses existing source and does not contact the network. The

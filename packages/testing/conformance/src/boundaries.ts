@@ -154,7 +154,6 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	// The optional relay agent composes the relay; nothing depends on it.
 	"packages/ci/agent",
 	"packages/providers/ci/queue-agent",
-	"apps/ci-dashboard",
 	"packages/providers/ci/ado",
 	"packages/providers/ci/dagger",
 	"packages/providers/ci/cf",
