@@ -34,7 +34,7 @@ function browserWitRuntime(): AstroIntegration {
 
 export default defineConfig({
 	integrations: [browserWitRuntime()],
-	site: "https://tyler-r-kendrick.github.io",
+	site: "https://hobo-labs.github.io",
 	base: "/HoBo",
 	trailingSlash: "ignore",
 	vite: {

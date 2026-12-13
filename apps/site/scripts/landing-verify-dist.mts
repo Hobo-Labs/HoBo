@@ -21,6 +21,7 @@ const TYPES = new Map([
 	[".svg", "image/svg+xml"],
 	[".webp", "image/webp"],
 	[".txt", "text/plain"],
+	[".woff2", "font/woff2"],
 ]);
 
 function serve(dist: string, port: number): Promise<http.Server> {
@@ -54,280 +55,6 @@ function check(label: string, ok: boolean, detail = ""): void {
 	if (!ok) failures.push(label);
 }
 
-async function settle(page: Page, at = ""): Promise<void> {
-	await frames(page);
-	await page
-		.waitForFunction(
-			(want) => {
-				const trail = document.querySelector<HTMLElement>("[data-trail-page]");
-				const on = document.querySelectorAll("[data-trail-stop].is-on");
-				if (
-					trail?.dataset.travel !== "still" ||
-					on.length !== 1 ||
-					(want !== "" && on[0].id !== want)
-				)
-					return false;
-				if (
-					trail.dataset.mode === "desk" &&
-					!document.querySelector(".tst-set.is-live")
-				)
-					return false;
-				return document
-					.getAnimations()
-					.every(
-						(a) =>
-							a.playState !== "running" ||
-							a.effect?.getComputedTiming().endTime ===
-								Number.POSITIVE_INFINITY,
-					);
-			},
-			at,
-			{ polling: 50, timeout: 15_000 },
-		)
-		.catch(() =>
-			console.log(
-				`     (the trail did not settle${at ? ` at ${at}` : ""} within 15s)`,
-			),
-		);
-}
-
-async function until(page: Page, test: () => boolean): Promise<void> {
-	await page
-		.waitForFunction(test, undefined, { polling: 50, timeout: 15_000 })
-		.catch(() => undefined);
-}
-
-async function frames(page: Page): Promise<void> {
-	await page.evaluate(
-		() =>
-			new Promise<void>((done) =>
-				requestAnimationFrame(() => requestAnimationFrame(() => done())),
-			),
-	);
-}
-
-async function wheel(
-	page: Page,
-	x: number,
-	y: number,
-	groups: readonly (readonly number[])[],
-	gapMs = 0,
-): Promise<void> {
-	await page.evaluate(
-		async (arg) => {
-			for (const [i, group] of arg.groups.entries()) {
-				if (i > 0 && arg.gapMs > 0)
-					await new Promise((done) => setTimeout(done, arg.gapMs));
-				for (const dy of group) {
-					const at = document.elementFromPoint(arg.x, arg.y) ?? document.body;
-					const init = {
-						deltaY: dy,
-						clientX: arg.x,
-						clientY: arg.y,
-						bubbles: true,
-						cancelable: true,
-						composed: true,
-					};
-					if (!at.dispatchEvent(new WheelEvent("wheel", init))) continue;
-					let box: Element | null = at;
-					for (
-						;
-						box && box !== document.documentElement;
-						box = box.parentElement
-					) {
-						const flow = getComputedStyle(box).overflowY;
-						if (
-							(flow === "auto" || flow === "scroll") &&
-							(dy > 0
-								? box.scrollTop + box.clientHeight < box.scrollHeight - 1
-								: box.scrollTop > 0)
-						)
-							break;
-					}
-					if (box && box !== document.documentElement) box.scrollTop += dy;
-					else scrollBy({ top: dy, behavior: "instant" });
-				}
-			}
-		},
-		{ x, y, groups, gapMs },
-	);
-}
-
-async function fitAt(
-	page: Page,
-	origin: string,
-	width: number,
-	height: number,
-): Promise<void> {
-	await page.setViewportSize({ width, height });
-	await page.goto(`${origin}/HoBo/`, { waitUntil: "networkidle" });
-	await settle(page);
-	const count = await page.locator(".tst-mark").count();
-	for (let i = 0; i < count; i++) {
-		await page.locator(".tst-mark").nth(i).click();
-		await settle(page);
-		const report = await page.evaluate(() => {
-			const sec = document.querySelector<HTMLElement>(
-				"[data-trail-stop].is-on",
-			);
-			const header = document
-				.querySelector(".site-header")
-				?.getBoundingClientRect();
-			const band = document
-				.querySelector(".tst-route")
-				?.getBoundingClientRect();
-			if (!sec || !header || !band)
-				return { id: "?", problems: ["no active stop, header or band"] };
-			const problems: string[] = [];
-			sec.scrollTop = 0;
-			const box = sec.getBoundingClientRect();
-			if (box.top < header.bottom - 1)
-				problems.push(
-					`box starts ${Math.round(header.bottom - box.top)}px under the header`,
-				);
-			if (box.bottom > band.top + 24)
-				problems.push(
-					`box ends ${Math.round(box.bottom - band.top)}px into the band`,
-				);
-			const scrolls = getComputedStyle(sec).overflowY;
-			for (const el of sec.querySelectorAll<HTMLElement>(
-				"h1, h2, h3, p, a, li, th, td, button, code",
-			)) {
-				const r = el.getBoundingClientRect();
-				if (r.height === 0) continue;
-				if (r.top < box.top - 1)
-					problems.push(
-						`${el.tagName} "${el.textContent?.trim().slice(0, 30)}" starts ${Math.round(box.top - r.top)}px above its box`,
-					);
-				if (
-					r.bottom > box.bottom + 1 &&
-					scrolls !== "auto" &&
-					scrolls !== "scroll"
-				)
-					problems.push(
-						`${el.tagName} "${el.textContent?.trim().slice(0, 30)}" is below its box and the box does not scroll`,
-					);
-			}
-			for (const el of sec.querySelectorAll<HTMLElement>(
-				"a[href], button, [tabindex='0']",
-			)) {
-				el.focus();
-				const r = el.getBoundingClientRect();
-				const hit = document.elementFromPoint(
-					r.left + r.width / 2,
-					r.top + Math.min(r.height / 2, 8),
-				);
-				if (
-					r.top < box.top - 1 ||
-					r.bottom > box.bottom + 1 ||
-					!hit ||
-					!(el === hit || el.contains(hit))
-				)
-					problems.push(
-						`focused ${el.tagName} "${el.textContent?.trim().slice(0, 24)}" is hidden or covered`,
-					);
-			}
-			sec.scrollTop = 0;
-			const sign = document
-				.querySelector(".tst-set.is-alive .tst-sign")
-				?.getBoundingClientRect();
-			for (const label of document.querySelectorAll(".tst-route li span")) {
-				const l = label.getBoundingClientRect();
-				if (
-					!sign ||
-					l.width === 0 ||
-					getComputedStyle(label).display === "none"
-				)
-					continue;
-				if (
-					l.left < sign.right &&
-					l.right > sign.left &&
-					l.top < sign.bottom &&
-					l.bottom > sign.top
-				)
-					problems.push(
-						`the "${label.textContent}" marker label overlaps the stop's sign`,
-					);
-			}
-			return { id: sec.id, problems };
-		});
-		check(
-			`fit ${width}x${height} ${report.id}`,
-			report.problems.length === 0,
-			report.problems.slice(0, 3).join(" · "),
-		);
-	}
-}
-
-async function deskTable(
-	page: Page,
-	origin: string,
-	width: number,
-	height: number,
-): Promise<void> {
-	await page.setViewportSize({ width, height });
-	await page.goto(`${origin}/HoBo/#compare`, { waitUntil: "networkidle" });
-	await settle(page);
-	const report = await page.evaluate(() => {
-		const card = document.querySelector<HTMLElement>(
-			"[data-trail-stop].is-on .stop-card-wide",
-		);
-		const wrap = card?.querySelector<HTMLElement>(".table-wrap");
-		const table = wrap?.querySelector<HTMLElement>("table.compare");
-		if (!card || !wrap || !table)
-			return { ok: false, detail: "no comparison card on the active stop" };
-		const clipped = [...table.querySelectorAll<HTMLElement>("th, td")]
-			.filter((cell) => cell.scrollWidth > cell.clientWidth + 1)
-			.map((cell) => cell.textContent?.trim() ?? "");
-		const ok =
-			table.scrollWidth <= card.clientWidth + 1 &&
-			wrap.scrollWidth <= wrap.clientWidth + 1 &&
-			clipped.length === 0;
-		return {
-			ok,
-			detail: `table ${table.scrollWidth}px, wrap ${wrap.scrollWidth}/${wrap.clientWidth}px, card ${card.clientWidth}px${clipped.length ? `, clipped: ${clipped.slice(0, 3).join(" · ")}` : ""}`,
-		};
-	});
-	check(
-		`desk ${width}x${height}: the comparison fits its card`,
-		report.ok,
-		report.detail,
-	);
-}
-
-async function phone(page: Page, origin: string): Promise<void> {
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto(`${origin}/HoBo/`, { waitUntil: "networkidle" });
-	await settle(page);
-	const count = await page.locator(".tst-mark").count();
-	for (let i = 0; i < count; i++) {
-		await page.locator(".tst-mark").nth(i).click();
-		await settle(page);
-		const report = await page.evaluate(() => {
-			const route = document
-				.querySelector(".tst-route")
-				?.getBoundingClientRect();
-			const problems: string[] = [];
-			for (const b of document.querySelectorAll<HTMLElement>(
-				".tst-world .tst-board.is-up",
-			)) {
-				const r = b.getBoundingClientRect();
-				if (r.right < 0 || r.left > innerWidth) continue;
-				if (route && r.top < route.bottom - 6)
-					problems.push(
-						`a sign rises ${Math.round(route.bottom - r.top)}px under the trail marker`,
-					);
-			}
-			return problems;
-		});
-		check(
-			`phone 390x844 stop ${i}`,
-			report.length === 0,
-			report.slice(0, 2).join(" · "),
-		);
-	}
-}
-
 async function swipe(
 	page: Page,
 	x: number,
@@ -353,473 +80,381 @@ async function swipe(
 	await cdp.detach();
 }
 
-async function phoneTouch(browser: Browser, origin: string): Promise<void> {
-	const context = await browser.newContext({
-		viewport: { width: 390, height: 844 },
-		hasTouch: true,
-		isMobile: true,
+async function at(page: Page, step: number) {
+	await page.waitForFunction(
+		(n) =>
+			document.querySelector("#scene")?.getAttribute("data-step") === String(n),
+		step,
+	);
+}
+async function fitAt(
+	page: Page,
+	origin: string,
+	width: number,
+	height: number,
+) {
+	await page.setViewportSize({ width, height });
+	await page.emulateMedia({
+		reducedMotion: "reduce",
+		colorScheme: width < 700 ? "dark" : "light",
 	});
-	const page = await context.newPage();
-	await page.goto(`${origin}/HoBo/`, { waitUntil: "networkidle" });
-	await settle(page);
-	const shortSign = () =>
-		page.evaluate(() => {
-			for (const b of document.querySelectorAll<HTMLElement>(
-				".tst-world .tst-board.is-up",
-			)) {
-				const r = b.getBoundingClientRect();
-				if (
-					r.left >= 0 &&
-					r.right <= innerWidth &&
-					!b.querySelector(".tst-inner")?.classList.contains("is-tall")
-				)
-					return Math.round(r.top + r.height / 2);
-			}
-			return -1;
+	await page.goto(`${origin}/HoBo/`);
+	await page.evaluate(() => document.fonts.ready);
+	const size = `${width}×${height}`;
+	for (const step of [0, 1, 2, 3]) {
+		await page.locator(".stops button").nth(step).click();
+		await at(page, step);
+		const result = await page.evaluate(() => {
+			const rect = (selector: string) =>
+				(
+					document.querySelector(selector) as HTMLElement
+				).getBoundingClientRect();
+			const story = rect("#words"),
+				sign = rect(".stop:not([inert])"),
+				header = rect("#roadbook header"),
+				footer = rect("#scene footer");
+			const contained = (box: DOMRect) =>
+				box.top >= header.bottom - 1 &&
+				box.bottom <= footer.top + 1 &&
+				box.left >= -1 &&
+				box.right <= innerWidth + 1;
+			const fits =
+				contained(story) &&
+				contained(sign) &&
+				contained(rect(".bo")) &&
+				footer.bottom <= innerHeight + 1 &&
+				document.documentElement.scrollWidth === innerWidth;
+			const separate = story.right < sign.left || story.bottom < sign.top;
+			const visible = Array.from(
+				document.querySelectorAll(".stops button,.arrows button"),
+			).every((button) => {
+				const b = button.getBoundingClientRect();
+				return button.contains(
+					document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2),
+				);
+			});
+			return { fits, separate, visible, story, sign };
 		});
-	let y = await shortSign();
-	for (let i = 1; y < 0 && i < 7; i++) {
-		await page.locator(".tst-mark").nth(i).click();
-		await settle(page);
-		y = await shortSign();
-	}
-	const where = () =>
-		page.evaluate(
-			() =>
-				document.querySelector<HTMLElement>("[data-world]")?.style.transform ??
-				"",
+		check(
+			`${size} stop ${step} fits with reachable controls`,
+			result.fits && result.separate && result.visible,
+			result.fits && result.separate && result.visible
+				? ""
+				: JSON.stringify(result),
 		);
-	const before = await where();
-	await swipe(page, 200, y, y - 260);
-	await settle(page);
-	const after = await where();
+	}
 	check(
-		"phone: a swipe over a short sign moves the trail",
-		y > 0 && after !== before,
-		`sign at y ${y}, ${before} → ${after}`,
+		`${size} respects reduced motion`,
+		(await page.locator(".bo.walk,.flight").count()) === 0 &&
+			(await page.locator("#motion").isDisabled()),
 	);
-
-	await page.goto("about:blank");
-	await page.goto(`${origin}/HoBo/`, { waitUntil: "networkidle" });
-	await settle(page);
-	await page.keyboard.press("ArrowRight");
-	await settle(page);
-	const code = await page.evaluate(() => {
-		for (const pre of document.querySelectorAll<HTMLElement>(
-			".tst-world .tst-board.is-up pre",
-		)) {
-			const r = pre.getBoundingClientRect();
-			if (
-				r.left >= 0 &&
-				r.right <= innerWidth + 1 &&
-				r.top > 0 &&
-				r.bottom < innerHeight
-			)
-				return Math.round(r.top + r.height / 2);
-		}
-		return -1;
-	});
-	const onCode = await where();
-	await swipe(page, 200, code, code - 220);
-	await settle(page);
-	const offCode = await where();
-	check(
-		"phone: a swipe that starts on the code sign moves the trail",
-		code > 0 && offCode !== onCode,
-		`code at y ${code}, ${onCode} → ${offCode}`,
-	);
-
-	await page.goto("about:blank");
-	await page.goto(`${origin}/HoBo/#get-started`, { waitUntil: "networkidle" });
-	await settle(page, "get-started");
-	await page.locator("[data-next]").click({ force: true });
-	await until(
-		page,
-		() =>
-			scrollY > 100 &&
-			(document.querySelector(".site-footer")?.getBoundingClientRect().top ??
-				9999) < innerHeight,
-	);
-	const viaNext = await page.evaluate(() => ({
-		y: scrollY,
-		footer: Math.round(
-			document.querySelector(".site-footer")?.getBoundingClientRect().top ??
-				9999,
-		),
+	await page.locator(".arrows [data-next]").click();
+	await at(page, 0);
+	await page.locator("#compare").scrollIntoViewIfNeeded();
+	const table = page.locator(".table-wrap");
+	await table.focus();
+	const sides = await table.evaluate((el) => ({
+		room: el.scrollWidth - el.clientWidth,
+		tab: el.tabIndex,
 	}));
 	check(
-		"phone: Next at the last stop reaches the footer",
-		viaNext.y > 100 && viaNext.footer < 844,
-		JSON.stringify(viaNext),
+		`${size} comparison table stays on the page`,
+		sides.tab === 0 &&
+			(await page.evaluate(
+				() => document.documentElement.scrollWidth === innerWidth,
+			)),
 	);
-
-	await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-	await frames(page);
-	await swipe(page, 200, 600, 250);
-	await until(page, () => scrollY > 100);
-	const viaSwipe = await page.evaluate(() => scrollY);
-	check(
-		"phone: a swipe up at the last stop reaches the footer",
-		viaSwipe > 100,
-		`scrollY ${viaSwipe}`,
+	if (sides.room > 0) {
+		await page.keyboard.press("ArrowRight");
+		await page.waitForFunction(
+			() => (document.querySelector(".table-wrap")?.scrollLeft ?? 0) > 0,
+		);
+		await table.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+		check(
+			`${size} comparison can reach last column`,
+			await table.evaluate(
+				(el) =>
+					(
+						el.querySelector("th:last-child") as HTMLElement
+					).getBoundingClientRect().right <=
+					el.getBoundingClientRect().right + 1,
+			),
+		);
+	}
+	await table.blur();
+	await page.keyboard.press("End");
+	await page.waitForFunction(
+		() =>
+			(
+				document.querySelector(".site-footer") as HTMLElement
+			).getBoundingClientRect().bottom <=
+			innerHeight + 1,
 	);
-	await context.close();
 }
-
-async function phoneTable(
+async function touch(
 	browser: Browser,
 	origin: string,
 	width: number,
 	height: number,
-): Promise<void> {
-	const context = await browser.newContext({
+) {
+	const page = await browser.newPage({
 		viewport: { width, height },
 		hasTouch: true,
 		isMobile: true,
+		reducedMotion: "reduce",
 	});
-	const page = await context.newPage();
-	await page.goto(`${origin}/HoBo/#compare`, { waitUntil: "networkidle" });
-	await settle(page);
-	const at = `${width}x${height}`;
-	const table = () =>
-		page.evaluate(() => {
-			for (const wrap of document.querySelectorAll<HTMLElement>(
-				".tst-world .tst-board.is-up .table-wrap",
-			)) {
-				const r = wrap.getBoundingClientRect();
-				if (
-					r.width > 0 &&
-					r.left >= -1 &&
-					r.right <= innerWidth + 1 &&
-					r.top > 0 &&
-					r.bottom < innerHeight
-				) {
-					return {
-						y: Math.round(r.top + Math.min(r.height, 120) / 2),
-						x: Math.round(r.left + r.width / 2),
-					};
-				}
-			}
-			return null;
-		});
-	let spot = await table();
-	for (let i = 0; !spot && i < 4; i++) {
-		await swipe(
-			page,
-			Math.round(width / 2),
-			Math.round(height * 0.7),
-			Math.round(height * 0.7) - 260,
+	page.setDefaultTimeout(12000);
+	try {
+		await page.goto(`${origin}/HoBo/`);
+		await swipe(page, width / 2, height - 125, 110);
+		await page.waitForFunction(() => scrollY > 0);
+		check(
+			`${width} touch moves the trail`,
+			await page.evaluate(() => scrollY > 0),
 		);
-		await settle(page);
-		spot = await table();
-	}
-	check(`phone ${at}: the comparison sign is in view`, spot !== null);
-	if (!spot) {
-		await context.close();
-		return;
-	}
-	const reach = await page.evaluate(() => {
-		const wrap = [
-			...document.querySelectorAll<HTMLElement>(
-				".tst-world .tst-board.is-up .table-wrap",
-			),
-		].find((w) => {
-			const r = w.getBoundingClientRect();
-			return r.width > 0 && r.left >= -1 && r.right <= innerWidth + 1;
-		});
-		const problems: string[] = [];
-		if (!wrap)
-			return {
-				columns: 0,
-				cells: 0,
-				problems: ["no table on a sign in view"],
-				pageWide: 0,
-			};
-		const head = [...wrap.querySelectorAll<HTMLElement>("thead th")].filter(
-			(th) => getComputedStyle(th).display !== "none",
-		);
-		const cells = [...wrap.querySelectorAll<HTMLElement>("th, td")];
-		const lead =
-			wrap.querySelector<HTMLElement>("tr > :first-child")?.offsetWidth ?? 0;
-		for (const cell of cells) {
-			if (
-				getComputedStyle(cell).display === "none" ||
-				cell.getBoundingClientRect().width === 0
-			) {
-				problems.push(`hidden: ${cell.textContent?.trim()}`);
-				continue;
-			}
-			wrap.scrollLeft =
-				cell.cellIndex === 0 ? 0 : Math.max(0, cell.offsetLeft - lead - 4);
-			const w = wrap.getBoundingClientRect();
-			const c = cell.getBoundingClientRect();
-			if (c.left < w.left - 1 || c.right > w.right + 1)
-				problems.push(`out of reach: ${cell.textContent?.trim()}`);
-			if (c.left < -1 || c.right > innerWidth + 1)
-				problems.push(`off screen: ${cell.textContent?.trim()}`);
-			const hit = document
-				.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)
-				?.closest("th, td");
-			if (hit !== cell) problems.push(`covered: ${cell.textContent?.trim()}`);
+		await page.goto(`${origin}/HoBo/#compare`);
+		await page.locator(".table-wrap").scrollIntoViewIfNeeded();
+		const rect = await page.locator(".table-wrap").boundingBox();
+		if (!rect) throw new Error("Missing comparison table");
+		const y = Math.max(5, rect.y) + 55;
+		const cdp = await page.context().newCDPSession(page);
+		for (let i = 0; i < 11; i++) {
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: i === 0 ? "touchStart" : "touchMove",
+				touchPoints: [{ x: width * 0.8 - i * width * 0.06, y }],
+			});
 		}
-		wrap.scrollLeft = 0;
-		return {
-			columns: head.length,
-			cells: cells.length,
-			problems,
-			pageWide: document.documentElement.scrollWidth - innerWidth,
-		};
-	});
-	check(
-		`phone ${at}: the comparison keeps all four columns`,
-		reach.columns === 4,
-		`${reach.columns} header cells`,
-	);
-	check(
-		`phone ${at}: every header and cell is reachable by scrolling the table`,
-		reach.cells > 0 && reach.problems.length === 0,
-		reach.problems.slice(0, 3).join(" · "),
-	);
-	check(
-		`phone ${at}: no sideways page scroll`,
-		reach.pageWide <= 0,
-		`${reach.pageWide}px too wide`,
-	);
-	const where = () =>
-		page.evaluate(
-			() =>
-				document.querySelector<HTMLElement>("[data-world]")?.style.transform ??
-				"",
-		);
-	const before = await where();
-	await swipe(page, spot.x, spot.y, spot.y - 220);
-	await settle(page);
-	const after = await where();
-	check(
-		`phone ${at}: a swipe that starts on the table moves the trail`,
-		after !== before,
-		`table at y ${spot.y}, ${before} → ${after}`,
-	);
-	await context.close();
-}
-
-async function focusAndLinks(page: Page, origin: string): Promise<void> {
-	await page.setViewportSize({ width: 1440, height: 900 });
-	await page.goto(`${origin}/HoBo/`, { waitUntil: "networkidle" });
-	await settle(page);
-	await page.locator("#trailhead .btn-primary").focus();
-	await page.keyboard.press("ArrowRight");
-	await settle(page);
-	const moved = await page.evaluate(
-		() => document.activeElement?.id ?? document.activeElement?.tagName,
-	);
-	check(
-		"focus: the keyboard carries focus to the next stop's heading",
-		moved === "why-title",
-		`focus on ${moved}`,
-	);
-	const spoken = await page.evaluate(
-		() => document.querySelector("[data-stage-said]")?.textContent ?? "",
-	);
-	check(
-		"focus: a heading that takes focus is not announced twice",
-		!spoken.includes("Why"),
-		`live region: "${spoken}"`,
-	);
-	await page.locator(".tst-mark").nth(3).click();
-	await settle(page);
-	const stayed = await page.evaluate(
-		() => document.activeElement?.className ?? "",
-	);
-	check(
-		"focus: a marker click leaves focus on the marker",
-		stayed.includes("tst-mark"),
-		`focus on ${stayed}`,
-	);
-	check(
-		"links: moving on records the stop in the URL",
-		new URL(page.url()).hash === "#vocabulary",
-		page.url(),
-	);
-
-	await page.goto("about:blank");
-	await page.goto(`${origin}/HoBo/#roles`, { waitUntil: "networkidle" });
-	await settle(page);
-	const arrived = await page.evaluate(
-		() => document.querySelector("[data-trail-stop].is-on")?.id,
-	);
-	check(
-		"links: a hash names the stop on arrival",
-		arrived === "roles",
-		`at ${arrived}`,
-	);
-	await page.evaluate(() => {
-		location.hash = "#compare";
-	});
-	await settle(page, "compare");
-	const followed = await page.evaluate(
-		() => document.querySelector("[data-trail-stop].is-on")?.id,
-	);
-	check(
-		"links: a hashchange goes to the stop it names",
-		followed === "compare",
-		`at ${followed}`,
-	);
-
-	await page.goto("about:blank");
-	await page.goto(`${origin}/HoBo/`, { waitUntil: "networkidle" });
-	await settle(page);
-	await page.evaluate(() => scrollTo({ top: 40, behavior: "instant" }));
-	await frames(page);
-	await page.mouse.click(700, 200);
-	await page.keyboard.press("ArrowRight");
-	await settle(page);
-	const nudged = await page.evaluate(() =>
-		[...document.querySelectorAll("[data-trail-stop].is-on")]
-			.map((s) => s.id)
-			.join(","),
-	);
-	check(
-		"keys: a small scroll does not leave the trail inert",
-		nudged === "why",
-		`at ${nudged}`,
-	);
-
-	await page.setViewportSize({ width: 1280, height: 620 });
-	await page.goto("about:blank");
-	await page.goto(`${origin}/HoBo/#how`, { waitUntil: "networkidle" });
-	await settle(page, "how");
-	await page.evaluate(() => {
-		const sec = document.querySelector<HTMLElement>("[data-trail-stop].is-on");
-		if (sec) sec.scrollTop = sec.scrollHeight;
-	});
-	await wheel(page, 640, 300, [Array.from({ length: 14 }, () => 120)]);
-	await settle(page);
-	const burst = await page.evaluate(() => {
-		const on = [
-			...document.querySelectorAll<HTMLElement>("[data-trail-stop].is-on"),
-		];
-		const sec = on[on.length - 1];
-		const h = sec?.querySelector("h1, h2")?.getBoundingClientRect();
-		const box = sec?.getBoundingClientRect();
-		return {
-			at: sec?.id,
-			top: sec?.scrollTop,
-			inView: Boolean(
-				h && box && h.top >= box.top - 1 && h.bottom <= box.bottom + 1,
-			),
-		};
-	});
-	check(
-		"wheel: a fast burst is one step and lands at the new stop's heading",
-		burst.at === "vocabulary" && burst.inView,
-		JSON.stringify(burst),
-	);
-	await page.setViewportSize({ width: 1440, height: 900 });
-
-	const flick = [40, 90, 120, 100, 70, 45, 25, 10];
-	for (const [gapMs, label, from, to] of [
-		[250, "a quarter second apart", "vocabulary", "ai-native"],
-		[0, "back to back", "why", "vocabulary"],
-	] as const) {
-		await page.goto("about:blank");
-		await page.goto(`${origin}/HoBo/#${from}`, { waitUntil: "networkidle" });
-		await settle(page, from);
-		await wheel(page, 700, 300, [flick, flick], gapMs);
-		await settle(page);
-		const flicked = await page.evaluate(() =>
-			[...document.querySelectorAll("[data-trail-stop].is-on")]
-				.map((n) => n.id)
-				.join(","),
+		await cdp.send("Input.dispatchTouchEvent", {
+			type: "touchEnd",
+			touchPoints: [],
+		});
+		await cdp.detach();
+		await page.waitForFunction(
+			() => (document.querySelector(".table-wrap")?.scrollLeft ?? 0) > 0,
 		);
 		check(
-			`wheel: two flicks ${label} are two steps`,
-			flicked === to,
-			`${from} → ${flicked}`,
+			`${width} touch pans the comparison`,
+			await page.locator(".table-wrap").evaluate((el) => el.scrollLeft > 0),
 		);
+		await page.goto(`${origin}/HoBo/`);
+		await page.locator("#mobile").tap();
+		await page.locator("#menu [data-jump=agents]").tap();
+		await page.waitForFunction(() => document.activeElement?.id === "agents");
+		check(
+			`${width} mobile menu reaches agent instructions`,
+			await page
+				.locator("#agents")
+				.evaluate((el) => el.getBoundingClientRect().top < innerHeight),
+		);
+	} finally {
+		await page.context().close();
 	}
-
-	await page.goto("about:blank");
-	await page.goto(`${origin}/HoBo/#get-started`, { waitUntil: "networkidle" });
-	await settle(page, "get-started");
-	await page.evaluate(() =>
-		scrollTo({
-			top: document.documentElement.scrollHeight,
-			behavior: "instant",
-		}),
-	);
-	await frames(page);
-	await wheel(page, 700, 450, [Array.from({ length: 20 }, () => -120)]);
-	await settle(page);
-	const back = await page.evaluate(() => ({
-		at: [...document.querySelectorAll("[data-trail-stop].is-on")]
-			.map((n) => n.id)
-			.join(","),
-		y: scrollY,
-	}));
+}
+async function links(page: Page, origin: string) {
+	await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
+	await page.goto(`${origin}/HoBo/#roles`);
+	for (const target of [
+		"roles",
+		"compare",
+		"how",
+		"vocabulary",
+		"why",
+		"ai-native",
+		"get-started",
+		"how-title",
+		"trailhead",
+	]) {
+		await page.evaluate((id) => (location.hash = id), target);
+		await page.waitForFunction((id) => {
+			const rect = (
+				document.getElementById(id) as HTMLElement
+			).getBoundingClientRect();
+			return rect.top >= -2 && rect.top < innerHeight;
+		}, target);
+		check(`deep link #${target}`, new URL(page.url()).hash === `#${target}`);
+	}
+	const hrefs = await page
+		.locator('a[href^="/"]')
+		.evaluateAll((elements) =>
+			elements.map((e) => e.getAttribute("href") ?? ""),
+		);
+	const broken = hrefs.filter((href) => {
+		const path = href.split("#")[0];
+		return !path.startsWith("/HoBo/") || !existsSync(join(DIST, path.slice(6)));
+	});
 	check(
-		"wheel: a burst up from the footer lands on the last stop",
-		back.at === "get-started" && back.y === 0,
-		JSON.stringify(back),
+		"every internal link has a Pages target",
+		broken.length === 0,
+		broken.join(", "),
 	);
-
-	await page.goto("about:blank");
-	await page.goto(`${origin}/HoBo/#get-started`, { waitUntil: "networkidle" });
-	await settle(page, "get-started");
-	await page.locator("[data-next]").click({ force: true });
-	await until(
-		page,
-		() =>
-			scrollY > 100 &&
-			(document.querySelector(".site-footer")?.getBoundingClientRect().top ??
-				9999) < innerHeight,
-	);
-	const nextFooter = await page.evaluate(() => ({
-		y: scrollY,
-		footer: Math.round(
-			document.querySelector(".site-footer")?.getBoundingClientRect().top ??
-				9999,
-		),
-	}));
-	check(
-		"desktop: Next at the last stop reaches the footer",
-		nextFooter.y > 100 && nextFooter.footer < 900,
-		JSON.stringify(nextFooter),
-	);
-	await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-	await frames(page);
-
-	await page.keyboard.press("End");
-	await settle(page, "get-started");
-	await page.mouse.move(700, 250);
-	await page.mouse.wheel(0, 400);
-	await until(page, () => scrollY > 100);
-	const below = await page.evaluate(() => scrollY);
-	check(
-		"scroll: past the last stop the wheel reaches the footer",
-		below > 100,
-		`scrollY ${below}`,
-	);
-	await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
-
+	await page.locator("#theme").click();
 	await page.evaluate(() => localStorage.setItem("hobo-design", "cutout"));
 	await page.reload();
-	await until(
-		page,
-		() =>
-			document
-				.querySelector("[data-trail-page]")
-				?.classList.contains("is-staged") === true,
-	);
-	const currentDesign = await page.evaluate(() => ({
-		design: document.documentElement.dataset.design,
-		picker: document.querySelector("[data-set-design]"),
-	}));
 	check(
-		"legacy design preference keeps the approved landing page",
-		!currentDesign.design && !currentDesign.picker,
-		JSON.stringify(currentDesign),
+		"remembered night mode, default ink",
+		await page.evaluate(
+			() =>
+				document.documentElement.dataset.theme === "dark" &&
+				!document.documentElement.dataset.ridgeSkin,
+		),
 	);
+	await page.locator('header nav [data-open="menu"]').click();
+	check(
+		"docs navigation",
+		(await page.locator('#menu a[href^="/HoBo/"]').count()) >= 5,
+	);
+	await page.keyboard.press("Escape");
+	await page.locator('#words [data-act="primary"]:visible').focus();
+	await page.keyboard.press("ArrowRight");
+	await at(page, 1);
+	check(
+		"focus follows the action",
+		await page.evaluate(
+			() => document.activeElement?.getAttribute("data-act") === "primary",
+		),
+	);
+	await page.keyboard.press("ArrowLeft");
+	await at(page, 0);
+	await page.locator(".waysign [data-go='2']").click();
+	await at(page, 2);
+	await page.locator(".stops button").last().click();
+	await at(page, 3);
+	check(
+		"marker keeps focus",
+		await page
+			.locator(".stops button")
+			.last()
+			.evaluate((b) => b === document.activeElement),
+	);
+	await page.locator("#words [data-open]:visible").click();
+	check(
+		"quickstart includes local command and package warning",
+		((await page.locator("#local").textContent()) ?? "").includes(
+			"pnpm -C examples/try-site routing:demo",
+		) &&
+			((await page.locator("#local").textContent()) ?? "").includes("npx hobo"),
+	);
+	await page.keyboard.press("Escape");
+	await page.locator('#words [data-act="primary"]:visible').click();
+	check(
+		"cap follows the last stop",
+		(await page.locator("#amount").inputValue()) === "2" &&
+			!(await page.locator("#grant").isChecked()),
+	);
+	for (const [cap, credit, status] of [
+		[2, false, "503 · Budget exhausted"],
+		[3, false, "200 · Cloudflare Workers"],
+		[10, false, "200 · Cloudflare Workers"],
+		[1, true, "200 · AWS Lambda"],
+	] as const) {
+		await page.locator("#amount").fill(String(cap));
+		await page.locator("#grant").setChecked(credit);
+		await page.locator("#send").click();
+		check(
+			`simulated request ${cap} ${status}`,
+			(await page.locator("#arrival").textContent()) === status,
+		);
+	}
+	check("log bounded", (await page.locator("#history li").count()) === 3);
+	await page.locator("#restore").click();
+	check(
+		"reset example",
+		(await page.locator("#history li").count()) === 1 &&
+			(await page.locator("#amount").inputValue()) === "5",
+	);
+	for (const [i, text] of [
+		"bindle(",
+		"initialCredit",
+		"defineStation(",
+	].entries()) {
+		await page.locator("[data-file]").nth(i).click();
+		check(
+			`file ${i}`,
+			((await page.locator("#snippet").textContent()) ?? "").includes(text),
+		);
+	}
+}
+async function animation(page: Page, origin: string) {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.goto(`${origin}/HoBo/`);
+	await page.locator(".birds").waitFor();
+	await page
+		.locator(".puff")
+		.first()
+		.evaluate((b) => {
+			b.click();
+			b.click();
+			b.click();
+		});
+	await page.locator(".ufo").waitFor();
+	check(
+		"three bounces summon one UFO",
+		(await page.locator(".flight").count()) === 1,
+	);
+	await page.locator(".waysign [data-go='1']").click();
+	await page.locator(".bo.walk.east").waitFor();
+	await at(page, 1);
+	await page.locator(".bo:not(.walk)").waitFor();
+	await page.locator("[data-prev]").click();
+	await page.locator(".bo.west canvas").waitFor();
+	check(
+		"Bo is in front of the scenery",
+		await page.evaluate(
+			() =>
+				Number(
+					getComputedStyle(document.querySelector(".bo") as HTMLElement).zIndex,
+				) >
+				Number(
+					getComputedStyle(document.querySelector(".stop") as HTMLElement)
+						.zIndex,
+				),
+		),
+	);
+	await at(page, 0);
+	await page.locator("#motion").click();
+	await page.reload();
+	check(
+		"remembered pause",
+		(await page.locator(".flight,.bo.walk").count()) === 0 &&
+			(await page.locator("#motion").getAttribute("aria-label")) ===
+				"Resume motion",
+	);
+	await page.locator("#motion").click();
+	await page.mouse.wheel(0, 650);
+	await at(page, 1);
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.locator(".bo:not(.walk)").waitFor();
+	const bytes = await page.evaluate(() =>
+		performance
+			.getEntriesByType("resource")
+			.reduce(
+				(sum, r) => sum + (r as PerformanceResourceTiming).decodedBodySize,
+				document.documentElement.outerHTML.length,
+			),
+	);
+	check(
+		"landing resources below 400 KiB decoded",
+		bytes > 0 && bytes < 400 * 1024,
+		`${bytes} bytes`,
+	);
+}
+async function fallback(browser: Browser, origin: string) {
+	const page = await browser.newPage({ javaScriptEnabled: false });
+	try {
+		await page.goto(`${origin}/HoBo/`);
+		check(
+			"static heading and docs links",
+			(await page.locator("h1").isVisible()) &&
+				(await page.locator("noscript a").first().isVisible()),
+		);
+		await page.goto(`${origin}/HoBo/#compare`);
+		check(
+			"static comparison",
+			await page.locator("#compare table").isVisible(),
+		);
+	} finally {
+		await page.context().close();
+	}
 }
 
 const server = await serve(DIST, PORT);
@@ -833,6 +468,7 @@ try {
 	const errors: string[] = [];
 	const onPage = (run: (page: Page) => Promise<void>) => async () => {
 		const page = await open.newPage();
+		page.setDefaultTimeout(12000);
 		page.on("pageerror", (e) => errors.push(e.message));
 		try {
 			await run(page);
@@ -842,25 +478,23 @@ try {
 	};
 	const phases: (() => Promise<void>)[] = [
 		...[
-			[900, 560],
-			[1024, 600],
-			[1280, 620],
-			[1366, 657],
-			[1440, 900],
-		].map(([w, h]) => onPage((page) => fitAt(page, origin, w, h))),
-		...[
+			[320, 568],
+			[360, 740],
+			[390, 844],
+			[768, 1024],
+			[844, 390],
 			[900, 560],
 			[1024, 600],
 			[1280, 620],
 			[1280, 800],
 			[1366, 657],
 			[1440, 900],
-		].map(([w, h]) => onPage((page) => deskTable(page, origin, w, h))),
-		onPage((page) => phone(page, origin)),
-		() => phoneTouch(open, origin),
-		() => phoneTable(open, origin, 390, 844),
-		() => phoneTable(open, origin, 360, 740),
-		onPage((page) => focusAndLinks(page, origin)),
+		].map(([w, h]) => onPage((page) => fitAt(page, origin, w, h))),
+		() => touch(open, origin, 390, 844),
+		() => touch(open, origin, 360, 740),
+		onPage((page) => links(page, origin)),
+		onPage((page) => animation(page, origin)),
+		() => fallback(open, origin),
 	];
 	const lanes = Math.max(1, PHASE_LANES);
 	await Promise.all(
