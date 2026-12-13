@@ -285,6 +285,14 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		pushPatterns as string[],
 		pricingLane("pricing-gate").paths,
 	];
+	for (const patterns of productPatterns) {
+		assert.ok(
+			matchesAny(
+				"packages/runtime/wasm/test/wasmtime-global-setup.ts",
+				patterns,
+			),
+		);
+	}
 	const isProofInput = (path: string) =>
 		/\/model\/(?:[^/]+\.(?:cfg|tla)|check-[^/]+\.mts)$/u.test(path) ||
 		[
