@@ -69,6 +69,18 @@
 		"./git": {
 			"types": "./dist/git-host.d.ts",
 			"default": "./dist/git-host.js"
+		},
+		"./notification": {
+			"types": "./dist/cloudflare-notification.d.ts",
+			"default": "./dist/cloudflare-notification.js"
+		},
+		"./notification-mapper": {
+			"types": "./dist/cloudflare-notification-mapper.d.ts",
+			"default": "./dist/cloudflare-notification-mapper.js"
+		},
+		"./notification-wit": {
+			"types": "./dist/cloudflare-notification-wit.d.ts",
+			"default": "./dist/cloudflare-notification-wit.js"
 		}
 	},
 	"scripts": {
@@ -88,6 +100,7 @@
 		"@hobo/data-sqlite": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
+		"@hobo/runtime-wit": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@hobo/yards": "workspace:*"
 	},

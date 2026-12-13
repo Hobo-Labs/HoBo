@@ -419,6 +419,9 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 			"packages/providers/iac/alchemy/model/AwsRolloutStrategy.tla",
 			"packages/providers/iac/alchemy/model/AwsRolloutStrategy.cfg",
 			"packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts",
+			"packages/providers/cloud/cloudflare-yard/model/NotificationDispatch.tla",
+			"packages/providers/cloud/cloudflare-yard/model/NotificationDispatch.cfg",
+			"packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts",
 			"packages/providers/iac/alchemy/model/CloudflareD1Queue.tla",
 			"packages/providers/iac/alchemy/model/CloudflareD1Queue.cfg",
 			"packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts",
@@ -882,6 +885,7 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		"packages/providers/iac/alchemy/model/check-external-check-capacity.mts",
 		"packages/providers/iac/alchemy/model/check-external-admission.mts",
 		"packages/providers/cloud/cloudflare-yard/model/check-external-endpoint-binding.mts",
+		"packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts",
 	]) {
 		assert.ok(
 			modelSteps?.some((step) =>
@@ -996,6 +1000,16 @@ it("keeps the pricing models manual and affected product suites automatic", () =
 		command.includes("test/iac-alchemy-integration.test.ts"),
 	);
 	assert.ok(gatePrerequisites >= 0 && gatePrerequisites < gateIntegration);
+	const gateSteps = asList(asObject(jobs?.["pricing-gate"])?.steps);
+	const notificationDispatchChecker =
+		"packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts";
+	assert.ok(gate.script.includes(notificationDispatchChecker));
+	assert.ok(
+		gateSteps?.some((step) =>
+			asText(asObject(step)?.run)?.includes(notificationDispatchChecker),
+		),
+		notificationDispatchChecker,
+	);
 	assert.equal(gate.needs.install, true);
 	assert.equal(models.needs.java, false);
 	assert.equal(models.needs.install, true);
@@ -1084,10 +1098,7 @@ it("selects independent AWS and Cloudflare suites on the same inputs locally and
 		const jobs = asObject(workflow.jobs);
 		const job = asObject(jobs?.[id]);
 		assert.deepEqual(job?.needs, [`relay-${id}`]);
-		assert.equal(
-			job?.["runs-on"],
-			"${{ needs.relay-" + id + ".outputs.runner }}",
-		);
+		assert.equal(job?.["runs-on"], `\${{ needs.relay-${id}.outputs.runner }}`);
 		assert.ok(
 			asList(job?.steps)?.some(
 				(step) => asObject(step)?.run === `bash scripts/ci/lanes/${id}.sh`,
