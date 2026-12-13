@@ -36,8 +36,14 @@ The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards
 (`isJsonString`, `isJsonNumber`, `isJsonBigInt`, `isJsonBoolean`,
-`isJsonObject`, `isJsonArray`) that accept any input, and the non-throwing
-`parseJsonValue`, `parseJsonObject`, `cloneAsJson` and `asJsonObject`.
+`isJsonObject`, `isJsonArray`) that accept any input, and four conversion helpers.
+`parseJsonValue` and `parseJsonObject` return `null` and `{}` on malformed
+JSON. `cloneAsJson` and `asJsonObject` serialize their input first and can
+throw on cycles or bigint values. Runtime core, OCI, Wasm, KV, Crossplane
+and the conformance harness re-export this module. The JSON guard and
+helper tests here cover the shared implementation. KV decodes Redis replies
+locally, OCI reads the kubectl version and Crossplane parses the cluster
+claim. Their package tests cover those boundaries.
 `@hobo/core/json-value` exports the same guards typed for an already-parsed
 `JsonValue | undefined`.
 
