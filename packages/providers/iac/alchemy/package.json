@@ -90,6 +90,10 @@
 			"types": "./dist/existing-connection.d.ts",
 			"default": "./dist/existing-connection.js"
 		},
+		"./hosted-primitive": {
+			"types": "./dist/hosted-primitive.d.ts",
+			"default": "./dist/hosted-primitive.js"
+		},
 		"./host/sqlite": {
 			"types": "./dist/host/sqlite/domain-platform.d.ts",
 			"default": "./dist/host/sqlite/domain-platform.js"
