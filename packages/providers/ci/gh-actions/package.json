@@ -143,7 +143,7 @@
 		"release:build": "node scripts/build-controller-release.mts"
 	},
 	"dependencies": {
-		"@alchemy.run/domain": "2.0.0-beta.87",
+		"@alchemy.run/domain": "2.0.0-beta.88",
 		"@bufbuild/protobuf": "2.12.1",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
@@ -157,7 +157,7 @@
 		"@hobo/redaction": "workspace:*",
 		"@hobo/data-eventstore-sqlite": "workspace:*",
 		"@modelcontextprotocol/sdk": "1.30.0",
-		"effect": "4.1.4",
+		"effect": "4.2.1",
 		"yaml": "2.9.0",
 		"zod": "^4.1.13",
 		"@hobo/secrets-locators": "workspace:*",
@@ -165,8 +165,8 @@
 		"@hobo/economics-pricing": "workspace:*"
 	},
 	"peerDependencies": {
-		"@alchemy.run/rivet": "2.0.0-beta.87",
-		"rivetkit": "3.0.0"
+		"@alchemy.run/rivet": "2.0.0-beta.88",
+		"rivetkit": "3.1.3"
 	},
 	"peerDependenciesMeta": {
 		"@alchemy.run/rivet": {
@@ -177,19 +177,19 @@
 		}
 	},
 	"devDependencies": {
-		"@alchemy.run/rivet": "2.0.0-beta.87",
-		"@effect/platform-node": "4.1.4",
+		"@alchemy.run/rivet": "2.0.0-beta.88",
+		"@effect/platform-node": "4.2.1",
 		"@hobo/ci-cf": "workspace:*",
 		"@hobo/ci-dagger": "workspace:*",
 		"@hobo/data-kv": "workspace:*",
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@pact-foundation/pact": "17.1.4",
-		"@types/pg": "8.15.5",
-		"esbuild": "0.28.1",
+		"@types/pg": "8.23.1",
+		"esbuild": "0.28.2",
 		"fast-check": "^4.9.0",
 		"pg": "8.22.0",
-		"rivetkit": "3.0.0",
+		"rivetkit": "3.1.3",
 		"selfsigned": "^5.5.0",
 		"testcontainers": "11.8.1"
 	}

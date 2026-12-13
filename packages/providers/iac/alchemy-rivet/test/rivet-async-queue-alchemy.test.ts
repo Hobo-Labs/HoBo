@@ -30,6 +30,7 @@ function fixture() {
 	const registry = setup({ use: { jobs: binding.actor }, noWelcome: true });
 	const poolHost = {
 		deployExternal: () => Effect.void,
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const source = {
@@ -90,6 +91,7 @@ describe("Alchemy Rivet async queue resource", () => {
 				Effect.sync(() => {
 					deployed.push(input.main);
 				}),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		});
 		const source = {
@@ -101,6 +103,7 @@ describe("Alchemy Rivet async queue resource", () => {
 					Effect.sync(() => {
 						deployed.push(input.main);
 					}),
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 		};

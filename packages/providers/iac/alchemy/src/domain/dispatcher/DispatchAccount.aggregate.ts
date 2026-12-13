@@ -191,8 +191,8 @@ export class PendingReservationsExpired extends Domain.Event(
 export class ConfigureDispatchAccount extends Domain.Command(
 	"ConfigureDispatchAccount",
 	{
-		target: ScopedAccountId,
 		input: {
+			aggregateId: ScopedAccountId,
 			listUnitMicros: NonNegativeMicros,
 			freeHeadroom: NonNegativeUnits,
 			rateHeadroom: NonNegativeUnits,
@@ -211,8 +211,8 @@ export class ConfigureDispatchAccount extends Domain.Command(
 export class ReserveDispatch extends Domain.Command(
 	"ReserveDispatch",
 	{
-		target: ScopedAccountId,
 		input: {
+			aggregateId: ScopedAccountId,
 			reservationId: ReservationId,
 			units: PositiveUnits,
 			estimatedMicros: NonNegativeMicros,
@@ -236,10 +236,7 @@ export class ReserveDispatch extends Domain.Command(
 export class StartReservation extends Domain.Command(
 	"StartReservation",
 	{
-		target: ScopedAccountId,
-		input: {
-			reservationId: ReservationId,
-		},
+		input: { aggregateId: ScopedAccountId, reservationId: ReservationId },
 		events: [DispatchReservationStarted],
 		rejects: [
 			AccountNotConfigured,
@@ -256,8 +253,8 @@ export class StartReservation extends Domain.Command(
 export class ReleaseReservation extends Domain.Command(
 	"ReleaseReservation",
 	{
-		target: ScopedAccountId,
 		input: {
+			aggregateId: ScopedAccountId,
 			reservationId: ReservationId,
 			reason: NonEmptyReason,
 		},
@@ -277,8 +274,8 @@ export class ReleaseReservation extends Domain.Command(
 export class ConfirmReservation extends Domain.Command(
 	"ConfirmReservation",
 	{
-		target: ScopedAccountId,
 		input: {
+			aggregateId: ScopedAccountId,
 			reservationId: ReservationId,
 			settledMicros: NonNegativeMicros,
 			usageEvidenceRef: Schema.NullOr(UsageEvidenceRef),
@@ -302,10 +299,7 @@ export class ConfirmReservation extends Domain.Command(
 export class ExpirePendingReservations extends Domain.Command(
 	"ExpirePendingReservations",
 	{
-		target: ScopedAccountId,
-		input: {
-			nowMs: EpochMs,
-		},
+		input: { aggregateId: ScopedAccountId, nowMs: EpochMs },
 		events: [PendingReservationsExpired],
 		rejects: [AccountNotConfigured],
 	},
@@ -318,10 +312,7 @@ export class ExpirePendingReservations extends Domain.Command(
 export class ClearDispatchOverrun extends Domain.Command(
 	"ClearDispatchOverrun",
 	{
-		target: ScopedAccountId,
-		input: {
-			reason: NonEmptyReason,
-		},
+		input: { aggregateId: ScopedAccountId, reason: NonEmptyReason },
 		events: [DispatchOverrunCleared],
 		rejects: [AccountNotConfigured],
 	},
@@ -403,6 +394,7 @@ export class DispatchAccount extends Domain.Aggregate("DispatchAccount", {
 	id: ScopedAccountId,
 	state: DispatchAccountState,
 	initial: INITIAL_DISPATCH_ACCOUNT_STATE,
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		ConfigureDispatchAccount,
 		ReserveDispatch,

@@ -314,6 +314,7 @@ try {
 			Effect.sync(() => {
 				poolMain = selected;
 			}),
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const mapperOptions = {
@@ -381,6 +382,7 @@ try {
 								token: Redacted.make(token),
 							});
 						}).pipe(Effect.provide(context)),
+					deployDockerfile: () => Effect.void,
 					deployCrate: () => Effect.void,
 				};
 			}),

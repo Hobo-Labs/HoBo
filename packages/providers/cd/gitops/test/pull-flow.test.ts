@@ -1219,7 +1219,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		const result = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* CdReleaseApi.clientInProcess;
-				yield* client.RecordFreight(digest, {
+				yield* client.RecordFreight({
+					aggregateId: digest,
 					warehouseId,
 					alias: FreightAlias.make("amber-hawk"),
 					artifacts: [
@@ -1232,10 +1233,12 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					],
 					recordedAtMs: t0,
 				});
-				yield* client.SetFreightAlias(digest, {
+				yield* client.SetFreightAlias({
+					aggregateId: digest,
 					alias: FreightAlias.make("release-2-4-0"),
 				});
-				yield* client.ConfigureCdStage(devStage, {
+				yield* client.ConfigureCdStage({
+					aggregateId: devStage,
 					config: {
 						warehouseId,
 						upstreamStages: UniqueStageList.make([]),
@@ -1251,7 +1254,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 						triggerPullSync: true,
 					},
 				});
-				yield* client.ConfigureCdStage(prodStage, {
+				yield* client.ConfigureCdStage({
+					aggregateId: prodStage,
 					config: {
 						warehouseId: null,
 						upstreamStages: UniqueStageList.make([devStage]),
@@ -1268,7 +1272,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					},
 				});
 
-				yield* client.RequestStagePromotion(devStage, {
+				yield* client.RequestStagePromotion({
+					aggregateId: devStage,
 					deliveryRunId: devRun,
 					freightDigest: digest,
 					nowMs: t0,
@@ -1288,7 +1293,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				const { devRunView, freightAfterDev } = devSettled;
 
 				const earlyExit = yield* Effect.exit(
-					client.RequestStagePromotion(prodStage, {
+					client.RequestStagePromotion({
+						aggregateId: prodStage,
 						deliveryRunId: DeliveryRunId.make("run-prod-early"),
 						freightDigest: digest,
 						nowMs: EpochMs.make(t0 + 30_000),
@@ -1297,7 +1303,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					}),
 				);
 
-				yield* client.RequestStagePromotion(prodStage, {
+				yield* client.RequestStagePromotion({
+					aggregateId: prodStage,
 					deliveryRunId: prodRun,
 					freightDigest: digest,
 					nowMs: EpochMs.make(t0 + 60_000),
@@ -1414,7 +1421,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		const outcome = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* CdReleaseApi.clientInProcess;
-				yield* client.RecordFreight(goodDigest, {
+				yield* client.RecordFreight({
+					aggregateId: goodDigest,
 					warehouseId,
 					alias: FreightAlias.make("good-1"),
 					artifacts: [
@@ -1427,7 +1435,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					],
 					recordedAtMs: t0,
 				});
-				yield* client.RecordFreight(badDigest, {
+				yield* client.RecordFreight({
+					aggregateId: badDigest,
 					warehouseId,
 					alias: FreightAlias.make("bad-2"),
 					artifacts: [
@@ -1441,7 +1450,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					recordedAtMs: EpochMs.make(t0 + 10),
 				});
 
-				yield* client.ConfigureCdStage(prStage, {
+				yield* client.ConfigureCdStage({
+					aggregateId: prStage,
 					config: {
 						warehouseId,
 						upstreamStages: UniqueStageList.make([]),
@@ -1457,7 +1467,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 						triggerPullSync: false,
 					},
 				});
-				yield* client.RequestStagePromotion(prStage, {
+				yield* client.RequestStagePromotion({
+					aggregateId: prStage,
 					deliveryRunId: closedRun,
 					freightDigest: badDigest,
 					nowMs: t0,
@@ -1471,7 +1482,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 				const badFreightView =
 					yield* client.CdFreightCatalogView.get(badDigest);
 
-				yield* client.ConfigureCdStage(directStage, {
+				yield* client.ConfigureCdStage({
+					aggregateId: directStage,
 					config: {
 						warehouseId,
 						upstreamStages: UniqueStageList.make([]),
@@ -1487,7 +1499,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 						triggerPullSync: true,
 					},
 				});
-				yield* client.RequestStagePromotion(directStage, {
+				yield* client.RequestStagePromotion({
+					aggregateId: directStage,
 					deliveryRunId: goodRun,
 					freightDigest: goodDigest,
 					nowMs: t0,
@@ -1510,7 +1523,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					healthStatus: "Degraded",
 					revision: "sha-init-0",
 				});
-				yield* client.RequestStagePromotion(directStage, {
+				yield* client.RequestStagePromotion({
+					aggregateId: directStage,
 					deliveryRunId: degradedRun,
 					freightDigest: badDigest,
 					nowMs: EpochMs.make(t0 + 200),
@@ -1623,7 +1637,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 		const runView = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* CdReleaseApi.clientInProcess;
-				yield* client.RecordFreight(digest, {
+				yield* client.RecordFreight({
+					aggregateId: digest,
 					warehouseId,
 					alias: FreightAlias.make("octo-1"),
 					artifacts: [
@@ -1636,7 +1651,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 					],
 					recordedAtMs: t0,
 				});
-				yield* client.ConfigureCdStage(octoStage, {
+				yield* client.ConfigureCdStage({
+					aggregateId: octoStage,
 					config: {
 						warehouseId,
 						upstreamStages: UniqueStageList.make([]),
@@ -1652,7 +1668,8 @@ describe("end-to-end Kargo + Argo CD pull-based CD flows with CdRelease and plug
 						triggerPullSync: false,
 					},
 				});
-				yield* client.RequestStagePromotion(octoStage, {
+				yield* client.RequestStagePromotion({
+					aggregateId: octoStage,
 					deliveryRunId: octoRun,
 					freightDigest: digest,
 					nowMs: t0,

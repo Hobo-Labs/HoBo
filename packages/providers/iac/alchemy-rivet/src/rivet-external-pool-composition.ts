@@ -38,6 +38,7 @@ import {
 	isRivetHttpTopicBusApplication,
 	type RivetHttpTopicBusApplication,
 } from "./rivet-http-topic-bus.js";
+import { rejectUnclaimedDockerfile } from "./rivet-pool-deployment.js";
 import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 import { rivetOwnData } from "./rivet-source-boundary.js";
 
@@ -286,6 +287,7 @@ export function composeExternalPool<Requirements, Services>(
 				const stableHost: PoolHost["Service"] = Object.freeze({
 					deployExternal: (value) =>
 						Reflect.apply(deployExternal, host, [value]),
+					deployDockerfile: rejectUnclaimedDockerfile,
 					deployCrate: (value) => Reflect.apply(deployCrate, host, [value]),
 				});
 				const mapped = yield* base[source.kind]

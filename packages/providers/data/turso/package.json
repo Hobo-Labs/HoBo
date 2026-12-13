@@ -29,11 +29,11 @@
 		"@hobo/core": "workspace:*",
 		"@hobo/data-kv": "workspace:*",
 		"@libsql/client": "0.18.0",
-		"@alchemy.run/turso": "2.0.0-beta.87",
-		"@alchemy.run/sql": "2.0.0-beta.87",
+		"@alchemy.run/turso": "2.0.0-beta.88",
+		"@alchemy.run/sql": "2.0.0-beta.88",
 		"@hobo/yards": "workspace:*",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.4"
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

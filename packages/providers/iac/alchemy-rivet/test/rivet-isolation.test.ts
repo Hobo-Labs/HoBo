@@ -82,6 +82,7 @@ function pool(deployments: string[]): PoolHost["Service"] {
 			Effect.sync(() => {
 				deployments.push(main);
 			}),
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 }

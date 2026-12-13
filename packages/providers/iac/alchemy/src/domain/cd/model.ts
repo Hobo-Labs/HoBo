@@ -107,8 +107,8 @@ export const StagePromotionToDeliveryRunPolicyLive =
 			return Effect.fn(function* ({ source, event }) {
 				yield* runs
 					.send(
-						event.deliveryRunId,
 						new StartDeliveryRun({
+							aggregateId: event.deliveryRunId,
 							stageId: source.id,
 							campId: event.campId,
 							freightDigest: event.freightDigest,

@@ -16,7 +16,7 @@ import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host
 import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import { Miniflare } from "miniflare";
+import type { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
@@ -39,6 +39,7 @@ import {
 } from "../src/cloudflare-runtime.js";
 import { application as composedApplication } from "./fixtures/cloudflare-d1-worker-composition.js";
 import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-queue-app.js";
+import { createWorkerd } from "./workerd.js";
 
 function queueApp() {
 	return bindle("shop", (b) => ({
@@ -85,7 +86,7 @@ it("maps an explicit durable queue to an Alchemy D1 database without read replic
 });
 
 it("uses D1 atomic revisions to isolate queues and reject competing writes", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -139,7 +140,7 @@ it("does not treat a failed D1 response as an empty or committed result", async 
 });
 
 it("scopes each declared queue independently in a multi-queue Bindle", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -280,7 +281,7 @@ it("binds mapped D1 queues to a request-scoped Worker application", async () => 
 	expect(() => bindleCloudflareWorker(selected, "web")).toThrow(
 		"explicit queue host",
 	);
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -424,7 +425,7 @@ it("routes each queue to its mapped D1 database and rejects a swapped binding", 
 	if (!ordersResource?.FQN || !emailsResource?.FQN)
 		throw new Error("mapped databases missing");
 	expect(ordersResource.FQN).not.toBe(emailsResource.FQN);
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -600,7 +601,7 @@ it("routes one Worker across its mapped queue, topic bus and document databases"
 				},
 			),
 		);
-		simulator = new Miniflare({
+		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],
 			modules: true,
@@ -714,7 +715,7 @@ it("maps and runs a HoBo Worker with its Alchemy D1 queue binding in workerd", a
 				},
 			),
 		);
-		simulator = new Miniflare({
+		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],
 			modules: true,
@@ -758,7 +759,7 @@ it("runs the durable queue in workerd against its D1 binding across requests", a
 				},
 			),
 		);
-		simulator = new Miniflare({
+		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			workers: [
 				{
@@ -801,7 +802,7 @@ it("runs the durable queue in workerd against its D1 binding across requests", a
 });
 
 it("reconciles a lost D1 write response through the asynchronous queue host", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",

@@ -21,6 +21,7 @@ import {
 	RunnerPoolId,
 	StationId,
 } from "../src/domain/ci/index.js";
+import { readCheckpoint } from "../src/host/checkpoint.js";
 import {
 	createCiFleetInMemoryLayer,
 	createCiFleetSqliteLayer,
@@ -68,14 +69,16 @@ describe("@hobo/iac-alchemy/host/ci portable hosting (InMemory, HTTP, SQLite)", 
 		const inProcessCapacity = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* CiFleetApi.clientInProcess;
-				yield* client.ConfigureStationBudget(stationId, {
+				yield* client.ConfigureStationBudget({
+					aggregateId: stationId,
 					ceilingMicros: NonNegativeMicros.make(100_000),
 				});
-				const receipt = yield* client.RegisterRunnerPool(stationId, {
+				const receipt = yield* client.RegisterRunnerPool({
+					aggregateId: stationId,
 					spec: LOCAL_POOL,
 				});
 				return yield* client.StationCapacityView.get(stationId, {
-					atLeast: receipt,
+					atLeast: readCheckpoint(receipt),
 				});
 			}).pipe(Effect.scoped, Effect.provide(InMemoryWorld)),
 		);
@@ -96,13 +99,16 @@ describe("@hobo/iac-alchemy/host/ci portable hosting (InMemory, HTTP, SQLite)", 
 		const httpResult = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* CiFleetApi.client;
-				yield* client.ConfigureStationBudget(stationId, {
+				yield* client.ConfigureStationBudget({
+					aggregateId: stationId,
 					ceilingMicros: NonNegativeMicros.make(100_000),
 				});
-				const poolReceipt = yield* client.RegisterRunnerPool(stationId, {
+				const poolReceipt = yield* client.RegisterRunnerPool({
+					aggregateId: stationId,
 					spec: LOCAL_POOL,
 				});
-				const observedReceipt = yield* client.ObserveJobDispatch(jobId, {
+				const observedReceipt = yield* client.ObserveJobDispatch({
+					aggregateId: jobId,
 					stationId,
 					requirements: {
 						minutes: PositiveMinutes.make(3),
@@ -113,10 +119,10 @@ describe("@hobo/iac-alchemy/host/ci portable hosting (InMemory, HTTP, SQLite)", 
 					deadlineSeconds: null,
 				});
 				const capacity = yield* client.StationCapacityView.get(stationId, {
-					atLeast: poolReceipt,
+					atLeast: readCheckpoint(poolReceipt),
 				});
 				const audit = yield* client.RoutingAuditView.get(jobId, {
-					atLeast: observedReceipt,
+					atLeast: readCheckpoint(observedReceipt),
 				});
 				return { capacity, audit };
 			}).pipe(Effect.scoped, Effect.provide(HttpWorld)),
@@ -139,14 +145,16 @@ describe("@hobo/iac-alchemy/host/ci portable hosting (InMemory, HTTP, SQLite)", 
 			await Effect.runPromise(
 				Effect.gen(function* () {
 					const client = yield* CiFleetApi.clientInProcess;
-					yield* client.ConfigureStationBudget(stationId, {
+					yield* client.ConfigureStationBudget({
+						aggregateId: stationId,
 						ceilingMicros: NonNegativeMicros.make(80_000),
 					});
-					const receipt = yield* client.RegisterRunnerPool(stationId, {
+					const receipt = yield* client.RegisterRunnerPool({
+						aggregateId: stationId,
 						spec: LOCAL_POOL,
 					});
 					yield* client.StationCapacityView.get(stationId, {
-						atLeast: receipt,
+						atLeast: readCheckpoint(receipt),
 					});
 				}).pipe(Effect.scoped, Effect.provide(FirstWorld)),
 			);

@@ -15,6 +15,7 @@ function options() {
 		main: "/workspace/chat.js",
 		pool: Layer.succeed(PoolHost, {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		}),
 		definition: bindle("chat", (b) => ({

@@ -1,4 +1,3 @@
-import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
@@ -64,8 +63,8 @@ const WEIGHT_50 = decodeRampWeightPercent(50);
 const WEIGHT_100 = decodeRampWeightPercent(100);
 
 describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + BDD)", () => {
-	it("passes Domain.verify static model verification", () => {
-		expect(Domain.verify(StationRouting)).toEqual([]);
+	it("builds the complete model layer and validates its definitions", async () => {
+		await Effect.runPromise(story());
 	});
 
 	it("rejects illegal TTLs, weights, swap limits, ramp plans, and TTL evidence at the schema boundary", () => {
@@ -123,6 +122,7 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 
 		const rejectRawPrimitives = () => {
 			new RegisterTrafficIncumbent({
+				aggregateId: TrafficRouteId.make("route-1"),
 				incumbent: {
 					provider: "garage",
 					// @ts-expect-error TrafficRouteId is nominally distinct from CloudBackendId
@@ -160,8 +160,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		await Effect.runPromise(
 			story(
 				Story.when(
-					route,
 					new RegisterTrafficIncumbent({
+						aggregateId: route.id,
 						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
@@ -176,8 +176,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("noop-same-target"),
 						nowMs: decodeEpochMs(500),
@@ -190,8 +190,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: CHALLENGER_TARGET,
 						reason: budgetReason,
 						nowMs: decodeEpochMs(1_000),
@@ -305,8 +305,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					swapsCompleted: decodeNonNegativeCount(1),
 				}),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("too-soon-flipback"),
 						nowMs: decodeEpochMs(10_000),
@@ -320,8 +320,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("past-cooldown-but-at-flip-limit"),
 						nowMs: decodeEpochMs(70_000),
@@ -361,8 +361,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		await Effect.runPromise(
 			story(
 				Story.when(
-					rollbackRoute,
 					new RegisterTrafficIncumbent({
+						aggregateId: rollbackRoute.id,
 						incumbent: CHALLENGER_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
@@ -377,8 +377,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					rollbackRoute,
 					new ProposeBudgetMigration({
+						aggregateId: rollbackRoute.id,
 						to: INCUMBENT_TARGET,
 						reason: replenishReason,
 						nowMs: decodeEpochMs(1_000),
@@ -462,8 +462,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					reason: canaryFailure,
 				}),
 				Story.when(
-					reconcileRoute,
 					new RegisterTrafficIncumbent({
+						aggregateId: reconcileRoute.id,
 						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
@@ -478,8 +478,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					reconcileRoute,
 					new ProposeBudgetMigration({
+						aggregateId: reconcileRoute.id,
 						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						nowMs: decodeEpochMs(3_000),
@@ -518,8 +518,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					reason: ambiguousFailure,
 				}),
 				Story.when(
-					reconcileRoute,
 					new ProposeBudgetMigration({
+						aggregateId: reconcileRoute.id,
 						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						nowMs: decodeEpochMs(5_000),
@@ -532,8 +532,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					reconcileRoute,
 					new RegisterTrafficIncumbent({
+						aggregateId: reconcileRoute.id,
 						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
@@ -564,8 +564,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		await Effect.runPromise(
 			story(
 				Story.when(
-					route,
 					new RegisterTrafficIncumbent({
+						aggregateId: route.id,
 						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
@@ -580,8 +580,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						nowMs: decodeEpochMs(1_000),
@@ -666,8 +666,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		await Effect.runPromise(
 			story(
 				Story.when(
-					route,
 					new RegisterTrafficIncumbent({
+						aggregateId: route.id,
 						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
@@ -682,8 +682,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: CHALLENGER_TARGET,
 						reason: shiftReason,
 						nowMs: decodeEpochMs(1_000),
@@ -791,8 +791,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("inside-flip-window"),
 						nowMs: decodeEpochMs(5_500),
@@ -806,8 +806,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("after-flip-window-decay"),
 						nowMs: decodeEpochMs(6_500),
@@ -841,8 +841,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		await Effect.runPromise(
 			story(
 				Story.when(
-					route,
 					new RegisterTrafficIncumbent({
+						aggregateId: route.id,
 						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
@@ -857,8 +857,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("shift"),
 						nowMs: decodeEpochMs(1_000),
@@ -876,8 +876,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new RollbackTrafficCutover({
+						aggregateId: route.id,
 						reason: NonEmptyReason.make("canary-failed"),
 						rolledBackAtMs: decodeEpochMs(5_000),
 					}),
@@ -892,8 +892,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("too-soon-after-rollback"),
 						nowMs: decodeEpochMs(10_000),
@@ -926,8 +926,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		await Effect.runPromise(
 			story(
 				Story.when(
-					route,
 					new FlagCutoverReconciliation({
+						aggregateId: route.id,
 						reason: NonEmptyReason.make("orphan-reconcile"),
 					}),
 				),
@@ -954,8 +954,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		await Effect.runPromise(
 			story(
 				Story.when(
-					route,
 					new RegisterTrafficIncumbent({
+						aggregateId: route.id,
 						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
@@ -970,8 +970,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("budget-shift"),
 						nowMs: decodeEpochMs(1_000),
@@ -1079,16 +1079,18 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
-					new FlagCutoverReconciliation({ reason: reconcileReason }),
+					new FlagCutoverReconciliation({
+						aggregateId: route.id,
+						reason: reconcileReason,
+					}),
 				),
 				Story.then(
 					route,
 					new CutoverReconciliationRequired({ reason: reconcileReason }),
 				),
 				Story.when(
-					route,
 					new ResolveTrafficCutoverReconciliation({
+						aggregateId: route.id,
 						resolvedAtMs: decodeEpochMs(8_000),
 					}),
 				),
@@ -1102,8 +1104,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: INCUMBENT_TARGET,
 						reason: NonEmptyReason.make("inside-flip-window-after-reconcile"),
 						nowMs: decodeEpochMs(9_000),
@@ -1133,8 +1135,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		await Effect.runPromise(
 			story(
 				Story.when(
-					route,
 					new RegisterTrafficIncumbent({
+						aggregateId: route.id,
 						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
@@ -1149,8 +1151,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ProposeBudgetMigration({
+						aggregateId: route.id,
 						to: CHALLENGER_TARGET,
 						reason: NonEmptyReason.make("budget-shift"),
 						nowMs: decodeEpochMs(1_000),
@@ -1214,8 +1216,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 		await Effect.runPromise(
 			story(
 				Story.when(
-					route,
 					new RegisterTrafficIncumbent({
+						aggregateId: route.id,
 						incumbent: INCUMBENT_TARGET,
 						ttlSeconds: TTL_300,
 						policy,
@@ -1230,8 +1232,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new FlagCutoverReconciliation({
+						aggregateId: route.id,
 						reason: NonEmptyReason.make("ambiguous-dns"),
 					}),
 				),
@@ -1242,8 +1244,8 @@ describe("@hobo/iac-alchemy/domain/stations StationRouting (static invariants + 
 					}),
 				),
 				Story.when(
-					route,
 					new ResolveTrafficCutoverReconciliation({
+						aggregateId: route.id,
 						resolvedAtMs: decodeEpochMs(8_000),
 					}),
 				),

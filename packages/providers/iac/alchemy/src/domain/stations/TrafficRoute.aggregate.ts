@@ -108,8 +108,8 @@ export class CutoverReconciliationRequired extends Domain.Event(
 export class RegisterTrafficIncumbent extends Domain.Command(
 	"RegisterTrafficIncumbent",
 	{
-		target: TrafficRouteId,
 		input: {
+			aggregateId: TrafficRouteId,
 			incumbent: CloudBackendTarget,
 			ttlSeconds: TtlSeconds,
 			policy: StabilityPolicy,
@@ -126,8 +126,8 @@ export class RegisterTrafficIncumbent extends Domain.Command(
 export class ProposeBudgetMigration extends Domain.Command(
 	"ProposeBudgetMigration",
 	{
-		target: TrafficRouteId,
 		input: {
+			aggregateId: TrafficRouteId,
 			to: CloudBackendTarget,
 			reason: NonEmptyReason,
 			nowMs: EpochMs,
@@ -149,10 +149,7 @@ export class ProposeBudgetMigration extends Domain.Command(
 export class RecordTtlLowered extends Domain.Command(
 	"RecordTtlLowered",
 	{
-		target: TrafficRouteId,
-		input: {
-			evidence: LoweredTtlEvidence,
-		},
+		input: { aggregateId: TrafficRouteId, evidence: LoweredTtlEvidence },
 		events: [CutoverTtlLowered],
 		rejects: [CutoverNotInProgress, CutoverPreconditionRefused],
 	},
@@ -165,8 +162,8 @@ export class RecordTtlLowered extends Domain.Command(
 export class RecordRampStep extends Domain.Command(
 	"RecordRampStep",
 	{
-		target: TrafficRouteId,
 		input: {
+			aggregateId: TrafficRouteId,
 			targetWeightPercent: RampWeightPercent,
 		},
 		events: [CutoverRampAdvanced],
@@ -180,10 +177,7 @@ export class RecordRampStep extends Domain.Command(
 export class CompleteTrafficCutover extends Domain.Command(
 	"CompleteTrafficCutover",
 	{
-		target: TrafficRouteId,
-		input: {
-			completedAtMs: EpochMs,
-		},
+		input: { aggregateId: TrafficRouteId, completedAtMs: EpochMs },
 		events: [CutoverCompleted],
 		rejects: [CutoverNotInProgress, CutoverPreconditionRefused],
 	},
@@ -196,8 +190,8 @@ export class CompleteTrafficCutover extends Domain.Command(
 export class RollbackTrafficCutover extends Domain.Command(
 	"RollbackTrafficCutover",
 	{
-		target: TrafficRouteId,
 		input: {
+			aggregateId: TrafficRouteId,
 			reason: NonEmptyReason,
 			rolledBackAtMs: EpochMs,
 		},
@@ -212,10 +206,7 @@ export class RollbackTrafficCutover extends Domain.Command(
 export class FlagCutoverReconciliation extends Domain.Command(
 	"FlagCutoverReconciliation",
 	{
-		target: TrafficRouteId,
-		input: {
-			reason: NonEmptyReason,
-		},
+		input: { aggregateId: TrafficRouteId, reason: NonEmptyReason },
 		events: [CutoverReconciliationRequired],
 		rejects: [CutoverPreconditionRefused],
 	},
@@ -228,10 +219,7 @@ export class FlagCutoverReconciliation extends Domain.Command(
 export class ResolveTrafficCutoverReconciliation extends Domain.Command(
 	"ResolveTrafficCutoverReconciliation",
 	{
-		target: TrafficRouteId,
-		input: {
-			resolvedAtMs: EpochMs,
-		},
+		input: { aggregateId: TrafficRouteId, resolvedAtMs: EpochMs },
 		events: [CutoverReconciliationResolved],
 		rejects: [CutoverPreconditionRefused],
 	},
@@ -375,6 +363,7 @@ export class TrafficRoute extends Domain.Aggregate("TrafficRoute", {
 	id: TrafficRouteId,
 	state: TrafficRouteState,
 	initial: INITIAL_TRAFFIC_ROUTE_STATE,
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		RegisterTrafficIncumbent,
 		ProposeBudgetMigration,

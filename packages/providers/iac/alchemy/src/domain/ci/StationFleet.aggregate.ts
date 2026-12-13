@@ -104,8 +104,8 @@ export class BalancedSlotReleaseSkipped extends Domain.Event(
 export class ConfigureStationBudget extends Domain.Command(
 	"ConfigureStationBudget",
 	{
-		target: StationId,
 		input: {
+			aggregateId: StationId,
 			ceilingMicros: Schema.NullOr(NonNegativeMicros),
 		},
 		events: [StationBudgetConfigured],
@@ -117,10 +117,7 @@ export class ConfigureStationBudget extends Domain.Command(
 export class RegisterRunnerPool extends Domain.Command(
 	"RegisterRunnerPool",
 	{
-		target: StationId,
-		input: {
-			spec: RunnerPoolSpec,
-		},
+		input: { aggregateId: StationId, spec: RunnerPoolSpec },
 		events: [RunnerPoolRegistered],
 		rejects: [],
 	},
@@ -132,8 +129,8 @@ export class RegisterRunnerPool extends Domain.Command(
 export class SetRunnerPoolHealth extends Domain.Command(
 	"SetRunnerPoolHealth",
 	{
-		target: StationId,
 		input: {
+			aggregateId: StationId,
 			poolId: RunnerPoolId,
 			health: RunnerPoolHealth,
 			enabled: Schema.Boolean,
@@ -147,8 +144,8 @@ export class SetRunnerPoolHealth extends Domain.Command(
 export class ReserveBalancedSlot extends Domain.Command(
 	"ReserveBalancedSlot",
 	{
-		target: StationId,
 		input: {
+			aggregateId: StationId,
 			jobId: JobDispatchId,
 			requirements: JobRequirements,
 			excludedPoolIds: Schema.Array(RunnerPoolId),
@@ -176,8 +173,8 @@ export class ReserveBalancedSlot extends Domain.Command(
 export class ReleaseBalancedSlot extends Domain.Command(
 	"ReleaseBalancedSlot",
 	{
-		target: StationId,
 		input: {
+			aggregateId: StationId,
 			slotId: SlotId,
 			settledMicros: NonNegativeMicros,
 		},
@@ -322,6 +319,7 @@ export class StationFleet extends Domain.Aggregate("StationFleet", {
 		payerExposure: [],
 		reservations: [],
 	},
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		ConfigureStationBudget,
 		RegisterRunnerPool,
