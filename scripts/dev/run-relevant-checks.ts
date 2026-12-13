@@ -308,6 +308,12 @@ const { checks, scopes } = selectRelevantChecks({
 	workspaceTestsCoveredExternally: externalWorkspaceTests,
 	promotion: args.has("--promotion"),
 	pluginCheckCoveredExternally: mainCiPluginAttestationCovered,
+	pluginBuildCompleted:
+		args.has("--promotion") &&
+		externalWorkspaceTests &&
+		args.has("--external-plugin-check") &&
+		fs.existsSync("apps/cli/dist/bin/hobo-mcp.js") &&
+		fs.existsSync("apps/agent-plugin/bin/hobo-mcp.mjs"),
 	formatCoveredExternally: externalFormatCheck,
 	rootPackageJsonScriptsOnlyChanged: rootPackageJsonScriptsOnlyChanged(),
 });

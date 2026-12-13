@@ -49,7 +49,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   provider-planning, rivet-composition and service-emulators. Other changes in
   `tools/` still require fresh impact validation. Older receipts cover matching
   test shards. Missing or inconsistent evidence leaves the affected checks in place.
-  The plugin is always validated against the queue commit. When only plugin validation,
+  The plugin is always validated against the queue commit. When promotion follows
+  a successful plugin build in the same job, it uses the built CLI and bundle
+  for the MCP smoke test. Missing outputs keep the prerequisite build.
+  When only plugin validation,
   action-lock and secret scanning remain, dependency-layer misses install the plugin
   build's workspace closure. Hosted runners first try a dedicated pnpm store seeded
   on main after lockfile changes, then fall back to the general store.
