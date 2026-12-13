@@ -12,6 +12,14 @@ lock and capped-ring helpers; bindings in `@hobo/data-kv` and
 `TrafficRoutingPort` adds provider-neutral, tenant-scoped multi-backend routing
 intent with explicit `full | partial | none` realization and capability notes.
 
+The `@hobo/core/delivery-coverage` entrypoint checks hosting products and
+traffic coverage. Providers bind their existing `defineHostingCoverage` export
+to one of two rules. Native fallbacks must appear in the provider's offerings.
+Portable fallbacks must be distinct and absent from those offerings.
+The standard telemetry wrapper measures reconcile, delete and optional read.
+Vercel uses the variant that also forwards and measures optional absence checks.
+Each provider retains its own product list, refusals and traffic profile.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards
@@ -308,3 +316,7 @@ been accepted and must be reconciled before retry. Attempt identifiers correlate
 requests but do not promise deduplication or completion. The bounded
 `JobSubmission` model checks dispatch and disclosure under its stated transport
 and authorization assumptions; it does not prove an implementation.
+
+The shared delivery coverage suite exercises both fallback rules and verifies
+that instrumentation preserves resolver results, typed failures and method
+receivers. Provider suites still check each product catalog and traffic profile.
