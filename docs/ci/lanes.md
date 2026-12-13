@@ -353,7 +353,11 @@ This check only establishes eligibility. It cannot replace a matching PR receipt
 
 Commands, app-build and codegen own their private test files. Editing a test selects
 that file and tests that directly read it. Production inputs, missing files
-and changes to shared test helpers retain broader coverage. An edit to a CLI
+and changes to unknown helpers retain broader coverage. The six shared cloud
+and resolver helpers in the conformance test directory select their readers
+when the workspace builds only source and keeps tests private. Dependent
+workspaces still check computed imports, directory reads, configuration
+and transitive references. An edit to a CLI
 adapter does not require the independent codegen suite.
 
 For changes that reach commands or codegen only through development dependencies,

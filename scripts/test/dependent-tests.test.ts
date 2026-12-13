@@ -2346,6 +2346,55 @@ describe("planDependentTests", () => {
 		});
 	});
 
+	it("limits a shared conformance helper to its readers and keeps uncertain dependents", () => {
+		const dir = "packages/testing/conformance";
+		const helper = `${dir}/test/stack-fixture.ts`;
+		const sample = {
+			...extend(repo, {
+				[`${dir}/package.json`]: manifest("@t/conformance", "vitest run"),
+				[`${dir}/tsconfig.json`]:
+					'{"compilerOptions":{"rootDir":"src"},"include":["src"]}',
+				[helper]: "export {};",
+				[`${dir}/test/independent.test.ts`]: "export {};",
+				[`${dir}/test/consumer.test.ts`]: 'import "./stack-fixture.js";',
+				[`${dir}/src/index.ts`]: "export {};",
+				"packages/app/test/fixture.ts":
+					'import "../../testing/conformance/test/stack-fixture.js";',
+				"packages/app/test/linked.test.ts": 'import "./fixture.js";',
+				"packages/app/test/computed.test.ts": "await import(name);",
+				"packages/lib/test/list.test.ts":
+					'const dir="packages/testing/conformance/test/";',
+			}),
+			laneGlobs: ["packages/testing/*", "packages/*"],
+			workspaces: [
+				...repo.workspaces.map((ws) =>
+					ws.dir === "packages/app"
+						? { ...ws, dependencies: [...ws.dependencies, "@t/conformance"] }
+						: ws,
+				),
+				{ dir, name: "@t/conformance", dependencies: [] },
+			],
+		};
+		const plan = scoped(planDependentTests([helper], sample));
+		assert.deepEqual(plan.subsets[dir], ["test/consumer.test.ts"]);
+		for (const file of ["linked", "computed"])
+			assert.ok(plan.subsets["packages/app"]?.includes(`test/${file}.test.ts`));
+		assert.ok(plan.subsets["packages/lib"]?.includes("test/list.test.ts"));
+		for (const paths of [
+			[helper, `${dir}/src/index.ts`],
+			[`${dir}/test/cloud-redaction.ts`],
+		])
+			assert.ok(scoped(planDependentTests(paths, sample)).full.includes(dir));
+		assert.ok(
+			scoped(
+				planDependentTests([helper], {
+					...sample,
+					read: (path) => (path === helper ? undefined : sample.read(path)),
+				}),
+			).full.includes(dir),
+		);
+	});
+
 	it("scopes a source-only Vitest workspace without hiding direct or directory readers", () => {
 		const dir = "packages/app";
 		const file = `${dir}/test/pure.test.ts`;

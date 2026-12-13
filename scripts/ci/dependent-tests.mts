@@ -654,6 +654,8 @@ function isString(value: Json | undefined): value is string {
 
 const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
+const CONFORMANCE_HELPER =
+	/^packages\/testing\/conformance\/test\/(?:cloud-declarations|cloud-redaction|default-yard|resolver-conformance|stack-fixture|yard-event-fold)\.ts$/u;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
 const PROVIDER = "packages/providers/ci/gh-actions";
@@ -883,7 +885,7 @@ export function createWalker(repo: Repo) {
 		if (
 			!ws ||
 			!path.startsWith(`${ws.dir}/test/`) ||
-			!path.endsWith(".test.ts")
+			(!path.endsWith(".test.ts") && !CONFORMANCE_HELPER.test(path))
 		)
 			return false;
 		const cached = testInputs.get(path);
@@ -1264,11 +1266,13 @@ export function planDependentTests(
 	const walker = createWalker(repo);
 	const changedSet = new Set(changed);
 	const changedPackages = new Set<string>();
+	const supportOwners = new Set<string>();
 	const isolatedOwners = new Set<string>();
 	for (const path of changed) {
 		const owner = walker.ownerOf(path);
 		if (owner && !privatePackageInput(path) && walker.isolatedTest(path)) {
-			isolatedOwners.add(owner.dir);
+			if (CONFORMANCE_HELPER.test(path)) supportOwners.add(owner.dir);
+			else isolatedOwners.add(owner.dir);
 			continue;
 		}
 		if (
@@ -1284,7 +1288,9 @@ export function planDependentTests(
 			changedPackages.add(owner.dir);
 	}
 	const byName = new Map(repo.workspaces.map((ws) => [ws.name, ws]));
-	const dependents = new Set<string>();
+	const dependents = new Set<string>(
+		[...supportOwners].filter((dir) => !changedPackages.has(dir)),
+	);
 	let grew = true;
 	while (grew) {
 		grew = false;
