@@ -44,7 +44,10 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   scripts, model and integration lanes and retains action-lock, runner, CI and plugin checks.
   Before restoring dependencies, the queue checks the successful PR's evidence against
   the queue base, tree, runtime and CI policy. A v3 checkpoint can cover the affected
-  checks for an app, package or example change. Older receipts still cover matching
+  checks for an app, package or example change. It also covers private
+  `.test.ts` files in control-plane-integration, provider-conformance,
+  provider-planning, rivet-composition and service-emulators. Other changes in
+  `tools/` still require fresh impact validation. Older receipts cover matching
   test shards. Missing or inconsistent evidence leaves the affected checks in place.
   The plugin is always validated against the queue commit. When only plugin validation,
   action-lock and secret scanning remain, dependency-layer misses install the plugin

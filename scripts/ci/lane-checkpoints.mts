@@ -8,7 +8,11 @@ import {
 	mainGateScope,
 } from "./affected-lanes.mts";
 import { parseLane } from "./ci-lanes.mts";
-import { planDependentTests, readRepo } from "./dependent-tests.mts";
+import {
+	isIntegrationTest,
+	planDependentTests,
+	readRepo,
+} from "./dependent-tests.mts";
 import { parseLaneCheckpointName } from "./pr-fabric-reuse.mts";
 import { type Git, runGit } from "./proven-tree.mts";
 
@@ -224,8 +228,10 @@ export function verifiedCheckpointLanes(
 			.filter(Boolean);
 		if (
 			paths?.length &&
-			paths.every((path) =>
-				/^(?:apps|packages|examples)\/[a-zA-Z0-9_./-]+$/u.test(path),
+			paths.every(
+				(path) =>
+					isIntegrationTest(path) ||
+					/^(?:apps|packages|examples)\/[a-zA-Z0-9_./-]+$/u.test(path),
 			) &&
 			mainGateScope(paths, undefined, cliRootFileReader(base)).mode ===
 				"affected"

@@ -659,6 +659,12 @@ const TEST_SIDE =
 const PROVIDER = "packages/providers/ci/gh-actions";
 const RUNNER_README = `${PROVIDER}/deploy/ci-runner/README.md`;
 const PUBLISHER = `${PROVIDER}/deploy/ci-runner/deps/publish-deps.sh`;
+export function isIntegrationTest(path: string): boolean {
+	return /^tools\/(?:control-plane-integration|provider-conformance|provider-planning|rivet-composition|service-emulators)\/test\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+\.test\.ts$/u.test(
+		path,
+	);
+}
+
 function privatePackageInput(path: string): boolean {
 	if (path === PUBLISHER || path === RUNNER_README) return true;
 	return (
@@ -668,9 +674,10 @@ function privatePackageInput(path: string): boolean {
 		/^tools\/rivet-composition\/test\/fixtures\/(?:matrix|storage)-main\.mjs$/u.test(
 			path,
 		) ||
-		/^(?:apps\/cli|tools\/(?:control-plane-integration|provider-conformance|provider-planning|rivet-composition|service-emulators)|packages\/providers\/cloud\/vercel)\/test\/.*\.test\.ts$/u.test(
+		/^(?:apps\/cli|packages\/providers\/cloud\/vercel)\/test\/.*\.test\.ts$/u.test(
 			path,
 		) ||
+		isIntegrationTest(path) ||
 		isProviderTestInput(path)
 	);
 }
