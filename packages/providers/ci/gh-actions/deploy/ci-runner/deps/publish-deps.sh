@@ -19,6 +19,36 @@ if docker manifest inspect "$image" >/dev/null 2>&1; then
   exit 0
 fi
 
+deps_uses_containerd_image_store() {
+  [[ "$(timeout 5s docker info --format '{{json .DriverStatus}}' 2>/dev/null)" == *io.containerd.snapshotter* ]]
+}
+
+prepare_hosted_image_store() {
+  if deps_uses_containerd_image_store; then return 0; fi
+  local conf=/etc/docker/daemon.json current='{}' updated attempt
+  if sudo test -s "$conf"; then current="$(sudo cat "$conf")"; fi
+  updated="$(node -e '
+    const config = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+    const object = value => value && typeof value === "object" && !Array.isArray(value);
+    if (!object(config) || ("features" in config && !object(config.features))) {
+      throw new Error("invalid Docker daemon configuration");
+    }
+    config.features = { ...config.features, "containerd-snapshotter": true };
+    console.log(JSON.stringify(config));
+  ' <<<"$current")"
+  sudo tee "$conf" >/dev/null <<<"$updated"
+  timeout 60s sudo systemctl restart docker
+  for ((attempt=0; attempt<15; attempt++)); do
+    if deps_uses_containerd_image_store; then
+      echo "Using the containerd image store for hosted dependency export"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "Docker did not switch to the containerd image store" >&2
+  return 1
+}
+
 local_key="$(docker image inspect hobo-ci-deps:local --format '{{ index .Config.Labels "hobo.ci.deps-key" }}' 2>/dev/null || true)"
 source="$candidate"
 cache_export_marker="$(mktemp)"
@@ -32,6 +62,7 @@ if ! docker image inspect "$candidate" >/dev/null 2>&1; then
       df -h /
       sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
       df -h /
+      prepare_hosted_image_store
     fi
     # Five of ci-deps-publish.yml's 20 minutes; build, push and cache export need the rest.
     HOBO_CI_DEPS_BUILD_WAIT_MS="${HOBO_CI_DEPS_BUILD_WAIT_MS:-300000}" \
@@ -46,9 +77,6 @@ docker tag "$source" "$image"
 timeout --signal=TERM --kill-after=15s 240s docker push "$image"
 
 cache_image="ghcr.io/${repository,,}/hobo-ci-deps:buildcache"
-deps_uses_containerd_image_store() {
-  [[ "$(docker info --format '{{json .DriverStatus}}' 2>/dev/null)" == *io.containerd.snapshotter* ]]
-}
 if [ -s "$cache_export_marker" ] && deps_uses_containerd_image_store; then
   echo "deps buildcache exported during the image build"
   exit 0
