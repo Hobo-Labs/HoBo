@@ -105,21 +105,31 @@ jobs:
             .mise/locks/turbo/2.11.10/aube-lock.yaml
             .mise/locks/turbo/2.11.10/package.json
       - uses: $/.github/actions/ci-runner-preflight
+      - name: Check pricing dependencies
+        id: scope
+        if: github.event_name == 'push'
+        env:
+          PUSH_BASE: ${{ github.event.before }}
+        run: node --no-warnings scripts/ci/pricing-check.mts --scope
       - name: Fetch pinned ts-autocode
+        if: &required-pricing steps.scope.outputs.required != 'false'
         run: pnpm run pins:fetch ts-autocode
       - uses: $/.github/actions/pnpm-store
+        if: *required-pricing
         with:
           cold-self-hosted-cache: "true"
       - uses: $/.github/actions/deps-layer
+        if: *required-pricing
         with:
           pnpm-store: "false"
       - name: Check core provider boundary
-        if: matrix.suite == 'pricing'
+        if: steps.scope.outputs.required != 'false' && matrix.suite == 'pricing'
         run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
       - name: Check bounded notification dispatch scenario
-        if: matrix.suite == 'pricing'
+        if: steps.scope.outputs.required != 'false' && matrix.suite == 'pricing'
         run: node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts
       - name: Turbo cache
+        if: *required-pricing
         uses: $/.github/actions/turbo-cache
         with:
           preferred-job: pricing-${{ matrix.suite }}
@@ -127,6 +137,7 @@ jobs:
           turbo-team: ${{ vars.TURBO_TEAM }}
           remote-mode: ${{ github.event.pull_request.head.repo.fork && 'remote:ro' || 'remote:rw' }}
       - name: Build and test ${{ matrix.suite }}
+        if: *required-pricing
         env:
           HOBO_TEST_TIMEOUT: "120000"
           FILTERS: ${{ matrix.filters }}
@@ -135,13 +146,13 @@ jobs:
           read -r -a targets <<< "$FILTERS"
           node --no-warnings scripts/ci/pricing-check.mts "${targets[@]}"
       - name: Exercise Alchemy pricing and routing
-        if: matrix.suite == 'pricing'
+        if: steps.scope.outputs.required != 'false' && matrix.suite == 'pricing'
         run: pnpm exec vitest run test/iac-alchemy-integration.test.ts
       - name: Check generated messaging component bindings
-        if: matrix.suite == 'pricing'
+        if: steps.scope.outputs.required != 'false' && matrix.suite == 'pricing'
         run: pnpm --filter @hobo/runtime-wit run wit:check
       - name: Save Turbo cache
-        if: always()
+        if: always() && steps.scope.outputs.required != 'false'
         uses: $/.github/actions/turbo-cache
         with:
           mode: save

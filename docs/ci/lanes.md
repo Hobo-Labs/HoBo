@@ -167,8 +167,17 @@ A passing result from that shard in the same validation job lets the workspace b
 reuse provider tests. The separate `tools/rivet-composition` workspace owns the live
 matrix and the generated WebAssembly probe. The impact planner selects these and
 the runtime Rivet package independently. Other consumers keep their prerequisite
-builds. Merge groups never use the PR-only signal. Main-branch pricing still runs
-both the provider and composition suites.
+builds. Merge groups never use the PR-only signal. Main-branch pricing includes
+both the provider and composition suites. Before fetching dependencies, each
+matrix member checks the full push diff. A change confined to unrelated CLI
+sources or descriptive package metadata can skip these suites only if the
+workspace graph proves disconnection from every pricing root, including
+composition. Manual dispatch, uncertain diffs and dependency changes run them.
+
+Promotion keeps root typechecking for orchestration-only edits. Changes to the
+CI planner, workflow dispatcher, validation pool, lane checkpoints and manual
+verification tests alone do not require the root product test suite. Local
+checks still cover these edits and mixed product edits retain product tests.
 
 The private workspaces `tools/control-plane-integration`, `tools/provider-planning`,
 `tools/provider-conformance` and `tools/service-emulators` declare test dependencies

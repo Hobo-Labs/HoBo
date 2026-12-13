@@ -137,6 +137,24 @@ test("promotion treats manual CI fixture edits as typechecked harness changes", 
 	const fullRoot = (check: Check) => check.args.join(" ") === "run test:root";
 	const typecheck = (check: Check) => check.args.includes("typecheck:root");
 	const promotion = { promotion: true, workspaceTestsCoveredExternally: true };
+	for (const harness of [
+		"test/actions-policy.test.ts",
+		"scripts/ci/workflow.mts",
+		"scripts/ci/ci-lanes.mts",
+		"scripts/ci/lane-checkpoints.mts",
+		"scripts/ci/validation-pool.mts",
+	]) {
+		const checked = plan([...files, harness], promotion).checks;
+		assert.ok(!checked.some(fullRoot), harness);
+		assert.ok(checked.some(typecheck), harness);
+		assert.ok(plan([harness]).checks.some(fullRoot), harness);
+		assert.ok(
+			plan(
+				[harness, "test/iac-alchemy-integration.test.ts"],
+				promotion,
+			).checks.some(fullRoot),
+		);
+	}
 	const candidate = plan(files, promotion).checks;
 	assert.equal(candidate.some(fullRoot), false);
 	assert.equal(candidate.some(typecheck), true);
