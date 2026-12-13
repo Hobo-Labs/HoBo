@@ -36,14 +36,13 @@
 		"@hobo/secrets-infisical": "workspace:*",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",
-		"@hobo/commands": "workspace:*",
 		"@hobo/ui-connect": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/identity-core": "workspace:*",
-		"@hobo/data-kv": "workspace:*",
 		"undici": "7.29.0",
 		"zod": "4.3.6",
-		"@hobo/secrets-claim-adapters": "workspace:*"
+		"@hobo/secrets-claim-adapters": "workspace:*",
+		"@hobo/cli-shell": "workspace:*"
 	},
 	"optionalDependencies": {
 		"@bitwarden/sdk-napi": "1.0.0"
@@ -51,7 +50,8 @@
 	"devDependencies": {
 		"@types/node": "^22.15.29",
 		"fast-check": "^4.3.0",
-		"vitest": "^5.1.2"
+		"vitest": "^5.1.2",
+		"@hobo/commands": "workspace:*"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

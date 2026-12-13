@@ -75,7 +75,7 @@ function matches(pattern: RegExp, value: string): boolean {
 }
 
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type */
-function data(
+function parseSourceFields(
 	value: unknown,
 	keys: readonly string[],
 ): Record<string, unknown> | undefined {
@@ -157,7 +157,7 @@ export function captureAlchemySourceRequirements(
 				!item.enumerable
 			)
 				return undefined;
-			const fields = data(item.value, [
+			const fields = parseSourceFields(item.value, [
 				"resourceId",
 				"resourceType",
 				"bindleName",
@@ -202,7 +202,7 @@ export function captureAlchemySourceFence(
 	input: AlchemySourceFence | undefined,
 ): AlchemySourceFence | undefined {
 	try {
-		const fields = data(input, [
+		const fields = parseSourceFields(input, [
 			"sourceDigest",
 			"environmentDigest",
 			"proofRef",
@@ -233,7 +233,7 @@ export function captureAlchemySourceFence(
 function captureClaim(
 	input: AlchemySourceClaim,
 ): AlchemySourceClaim | undefined {
-	const fields = data(input, [
+	const fields = parseSourceFields(input, [
 		"resourceId",
 		"resourceType",
 		"bindleName",

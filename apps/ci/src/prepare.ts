@@ -3,7 +3,7 @@ import type {
 	CommandResult,
 	PrepareInput,
 	PrepareOutcome,
-} from "@hobo/commands";
+} from "@hobo/cli-shell";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import { GITHUB_APP_FORM_ORIGIN } from "@hobo/secrets-claim-adapters/connect";
 import {

@@ -1,3 +1,4 @@
+import { contract } from "../src/contract.js";
 /**
  * Every provider transport guard faces the same refusal matrix.
  *
@@ -276,15 +277,17 @@ describe.each(CASES)("$label transport guard", (guard) => {
 		expect(inner.reached()).toBe(1);
 	});
 
-	it("refuses plain http, and never sends", async () => {
+	it(contract.description, async () => {
 		const inner = spyInner();
 		const guarded = guard.wrap(inner.transport);
 		await expectRefusal(
-			guarded(request(guard.allowed.replace("https://", "http://"))),
-			"TRANSPORT_SCHEME_FORBIDDEN",
+			guarded(
+				request(guard.allowed.replace("https://", contract.request.scheme)),
+			),
+			contract.response.body.code,
 			/must use https, got http/u,
 		);
-		expect(inner.reached()).toBe(0);
+		expect(inner.reached()).toBe(contract.response.body.forwarded);
 	});
 
 	it("refuses a host the policy does not name, and never sends", async () => {

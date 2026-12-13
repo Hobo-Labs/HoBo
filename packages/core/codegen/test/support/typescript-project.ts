@@ -95,7 +95,10 @@ export async function compilePackagedConsumer(
 export async function checkProject(
 	root: string,
 	files: string[],
-	options: Record<string, unknown>,
+	options: Pick<
+		ts.CompilerOptions,
+		"rootDir" | "outDir" | "types" | "noEmit" | "skipLibCheck"
+	>,
 	inherit = false,
 ) {
 	const config = join(root, "tsconfig.consumer.json");

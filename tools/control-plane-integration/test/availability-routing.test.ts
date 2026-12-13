@@ -16,6 +16,7 @@ import {
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { describe, expect, it } from "vitest";
+import { contract } from "../src/contract.js";
 
 function postgres(
 	providerId: string,
@@ -126,9 +127,11 @@ describe("availability-aware matching", () => {
 			registry,
 			undefined,
 			undefined,
-			new Set(["neon"]),
+			new Set(contract.request.unavailable),
 		);
-		expect(outcome.ok && outcome.decision.providerId).toBe("supabase");
+		expect(outcome.ok && outcome.decision.providerId).toBe(
+			contract.response.body.providerId,
+		);
 		expect(outcome.ok && outcome.decision.rejectedCandidates).toContainEqual({
 			definitionId: "neon:sql",
 			reason: "provider-unavailable",

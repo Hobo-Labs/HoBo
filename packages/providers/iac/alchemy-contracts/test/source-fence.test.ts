@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import boundary from "../contracts/boundary.pact.json" with { type: "json" };
 import {
 	alchemySourceFor,
 	captureAlchemySourceFence,
@@ -402,4 +403,12 @@ describe("trusted source fences", () => {
 			}),
 		).toBeUndefined();
 	});
+});
+
+it.each(boundary.interactions)("$description", ({ request, response }) => {
+	const captured = captureAlchemySourceFence({
+		...request,
+		verify: () => true,
+	});
+	expect(captured !== undefined).toBe(response.body.accepted);
 });

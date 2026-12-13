@@ -29,7 +29,6 @@
 		"@hobo/codegen": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
 		"@hobo/core": "workspace:*",
-		"@hobo/patterns": "workspace:*",
 		"ts-autocode-grounding": "workspace:*",
 		"@hobo/cli-shell": "workspace:*",
 		"@hobo/app-loader": "workspace:*",
@@ -44,7 +43,6 @@
 		"@hobo/data-cqrs": "workspace:*",
 		"@hobo/cloud-cloudflare": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
-		"@hobo/fleet-core": "workspace:*",
 		"@hobo/runtime-componentize": "workspace:*",
 		"typescript": "^6.0.3"
 	},

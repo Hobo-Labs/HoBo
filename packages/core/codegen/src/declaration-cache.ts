@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { isJsonNumber } from "@hobo/core/json";
 import type ts from "typescript";
 import { typescript } from "./lazy-typescript.js";
 
@@ -43,10 +44,9 @@ export function createDeclarationCache(
 			return held.size;
 		},
 		acquire(file, options, text, languageVersion) {
-			const format =
-				typeof languageVersion === "number"
-					? undefined
-					: languageVersion.impliedNodeFormat;
+			const format = isJsonNumber(languageVersion)
+				? undefined
+				: languageVersion.impliedNodeFormat;
 			const key = `${registry.getKeyForCompilationSettings(options)}\0${format ?? ""}\0${resolve(file)}`;
 			const previous = held.get(key);
 			held.delete(key);

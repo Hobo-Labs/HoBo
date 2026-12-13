@@ -69,7 +69,6 @@
 		"@hobo/claims": "workspace:*",
 		"@hobo/commands": "workspace:*",
 		"@hobo/control-plane": "workspace:*",
-		"@hobo/testing-conformance": "workspace:*",
 		"@hobo/ui-connect": "workspace:*",
 		"@hobo/fleet-connectivity": "workspace:*",
 		"@hobo/contracts": "workspace:*",
@@ -168,7 +167,8 @@
 		"jsdom": "26.1.0",
 		"pg": "8.22.0",
 		"undici": "7.29.0",
-		"vitest": "^5.1.2"
+		"vitest": "^5.1.2",
+		"@hobo/testing-conformance": "workspace:*"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

@@ -5,8 +5,8 @@ import {
 	scanDeclaredTrainables,
 } from "ts-autocode-grounding";
 import type ts from "typescript";
-import { typescript } from "./lazy-typescript.js";
 import { isPlainIdentifier, isReservedWord } from "./identifiers.js";
+import { typescript } from "./lazy-typescript.js";
 import { MARKERS, mayHoldMarkedClass } from "./marker-prefilter.js";
 import { projectPath, scannedSources } from "./source-files.js";
 import { CodegenError, type CodegenLayout } from "./types.js";

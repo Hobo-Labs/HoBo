@@ -21,7 +21,8 @@
 		"componentize-qjs": "0.5.0",
 		"effect": "4.1.4",
 		"rivetkit": "3.0.0",
-		"vitest": "^5.1.2"
+		"vitest": "^5.1.2",
+		"ws": "8.21.0"
 	},
 	"scripts": {
 		"typecheck": "tsrs --noEmit -p tsconfig.json",

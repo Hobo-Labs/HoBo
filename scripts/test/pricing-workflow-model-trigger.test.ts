@@ -246,7 +246,7 @@ it("covers shared product changes without redundant or retired push filters", ()
 		);
 		assert.ok(
 			patterns?.every(
-				(pattern): pattern is string => typeof pattern === "string",
+				(pattern): pattern is string => asText(pattern) !== undefined,
 			),
 		);
 		for (const path of [

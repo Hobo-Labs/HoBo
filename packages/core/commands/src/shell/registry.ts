@@ -1,58 +1,8 @@
-import type {
-	CliContext,
-	CommandResult,
-	SubcommandOptions,
-} from "@hobo/cli-shell";
+import type { CommandResult, CommandRunInput } from "@hobo/cli-shell";
 import { CANONICAL_VERBS, UsageError, verbNames } from "@hobo/cli-shell";
 import { stubResult } from "../cloud/stub.js";
 
-export interface CommandRunInput {
-	readonly context: CliContext;
-	readonly flags: {
-		readonly json: boolean;
-		readonly camp: string | null;
-		readonly cwd: string;
-		readonly verbose: boolean;
-		readonly quiet: boolean;
-		readonly help: boolean;
-		readonly to: string | null;
-		readonly rollback: boolean;
-		readonly seed: boolean;
-		readonly restore: string | null;
-		readonly strategy: string | null;
-		readonly target: string | null;
-		readonly check: boolean;
-		readonly last: boolean;
-		readonly offline: boolean;
-		readonly template: string | null;
-		readonly force: boolean;
-		readonly hold: boolean;
-		readonly runtime: string | null;
-		readonly config: string | null;
-		readonly policies: string | null;
-		readonly request: string | null;
-		readonly init: boolean;
-		readonly once: boolean;
-		readonly serve: boolean;
-		readonly port: string | null;
-		readonly home: string | null;
-		readonly host: string | null;
-		readonly broker: string | null;
-		readonly brokerUri: string | null;
-		readonly anonymous: boolean;
-		readonly temporary: boolean;
-		readonly token: string | null;
-		readonly region: string | null;
-		readonly budgetId?: string | null;
-		readonly whatIf?: boolean;
-		readonly mode?: string | null;
-		readonly relay?: string | null;
-		readonly subcommandOptions?: SubcommandOptions;
-	};
-	readonly args: readonly string[];
-	readonly verb: string;
-	readonly emitProgress: (message: string) => void;
-}
+export type { CommandRunInput } from "@hobo/cli-shell";
 
 export interface CommandModule {
 	readonly help?: string;

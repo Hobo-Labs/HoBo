@@ -178,8 +178,6 @@
 	},
 	"devDependencies": {
 		"@alchemy.run/rivet": "2.0.0-beta.87",
-		"@cloudflare/workers-types": "5.20260730.1",
-		"@dagger.io/dagger": "0.21.11",
 		"@effect/platform-node": "4.1.4",
 		"@hobo/ci-cf": "workspace:*",
 		"@hobo/ci-dagger": "workspace:*",

@@ -5,6 +5,7 @@ import { parseIdempotencyKey, parseQueueName, type Queue } from "@hobo/core";
 import { runMessagingConformance } from "@hobo/testing-conformance";
 import { createTestHarness, createTopicEmulator } from "@hobo/testing-core";
 import { describe, expect, it } from "vitest";
+import { contract } from "../src/contract.js";
 
 describe("application service emulators", () => {
 	it("runs the CI relay HTTP service against a queue-backed test application", async () => {
@@ -54,13 +55,16 @@ describe("application service emulators", () => {
 				});
 			expect((await request("invalid")).status).toBe(401);
 			const accepted = await request(signature);
-			expect(accepted.status).toBe(202);
-			expect(await accepted.json()).toEqual({ status: "accepted" });
+
+			expect(accepted.status).toBe(contract.response.body.statusCode);
+			expect(await accepted.json()).toEqual({
+				status: contract.response.body.status,
+			});
 			expect(await (await request(signature)).json()).toEqual({
 				status: "duplicate",
 			});
 			expect(queue.dequeue(inbox).map((entry) => entry.body)).toEqual([
-				{ event: "workflow_job", body },
+				{ event: contract.request.event, body },
 			]);
 		} finally {
 			await harness.destroy(definition)();

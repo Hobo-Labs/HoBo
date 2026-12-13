@@ -24,7 +24,6 @@
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/secrets-infisical": "workspace:*",
 		"@hobo/bindles": "workspace:*",
-		"@hobo/commands": "workspace:*",
 		"@hobo/ui-connect": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
@@ -36,8 +35,8 @@
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/iac-alchemy-contracts": "workspace:*",
 		"effect": "4.1.4",
-		"@hobo/cloud-vercel": "workspace:*",
-		"@hobo/yard-vercel": "workspace:*"
+		"@hobo/yard-vercel": "workspace:*",
+		"@hobo/cli-shell": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/economics-backend-routing": "workspace:*",

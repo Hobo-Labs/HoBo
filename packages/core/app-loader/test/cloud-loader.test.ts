@@ -27,6 +27,7 @@ import { join } from "node:path";
 import type { CollectionContext } from "@hobo/bindles";
 import { BindleImportError } from "@hobo/cli-shell/errors";
 import { afterEach, describe, expect, it } from "vitest";
+import boundary from "../contracts/boundary.pact.json" with { type: "json" };
 import {
 	BINDLE_SOURCE_CANDIDATES,
 	compileProjectManifest,
@@ -113,9 +114,14 @@ describe("loadBindleDefinition", () => {
 	});
 
 	it("loads a definition from the default export", async () => {
-		const dir = withModule("dist/bindle.js", definitionSource());
+		const [lookup] = boundary.interactions;
+		if (!lookup) throw new Error("Missing module contract");
+		const dir = withModule(
+			lookup.request.modulePath,
+			definitionSource(undefined, lookup.request.exportName),
+		);
 		const definition = await loadBindleDefinition(dir);
-		expect(definition?.name).toBe("shop");
+		expect(definition).toMatchObject(lookup.response.body);
 	});
 
 	it("accepts a named bindle export when there is no default", async () => {

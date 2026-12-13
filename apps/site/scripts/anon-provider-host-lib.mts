@@ -86,6 +86,7 @@ export async function serveAnonHostFile(
 		) as {
 			expiresAt?: unknown;
 		};
+		// oxlint-disable-next-line anti-slop/no-runtime-typeof
 		if (typeof metadata.expiresAt !== "string") return null;
 		const expires = Date.parse(metadata.expiresAt);
 		if (!Number.isFinite(expires) || expires <= Date.now()) return null;

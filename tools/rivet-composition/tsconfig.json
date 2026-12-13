@@ -4,10 +4,11 @@
 		"types": [
 			"node"
 		],
-		"noEmit": true
+		"noEmit": true,
+		"resolveJsonModule": true
 	},
 	"include": [
-		"test/*.ts",
-		"test/*.mts"
+		"src",
+		"test"
 	]
 }

@@ -16,7 +16,7 @@ export async function startEngine(directory: string, token: string) {
 			server.once("error", reject);
 			server.listen(0, "127.0.0.1", () => {
 				const address = server.address();
-				if (!address || typeof address === "string")
+				if (!address || !(address instanceof Object))
 					reject(new Error("No TCP port assigned"));
 				else resolve([address.port, server]);
 			});

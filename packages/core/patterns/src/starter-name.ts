@@ -24,6 +24,7 @@ const RESERVED_WINDOWS_NAMES = new Set([
 ]);
 
 export function starterNameIssue(raw: string) {
+	// oxlint-disable-next-line anti-slop/no-runtime-typeof
 	if (typeof raw !== "string" || raw.trim() === "") return "empty";
 	if (raw !== raw.trim()) return "whitespace";
 	if (raw.includes("..") || raw === ".") return "traversal";

@@ -69,7 +69,6 @@ const expectedDependencies = {
 	"@hobo/codegen": "workspace:*",
 	"@hobo/control-plane": "workspace:*",
 	"@hobo/core": "workspace:*",
-	"@hobo/patterns": "workspace:*",
 	"ts-autocode-grounding": "workspace:*",
 } satisfies Record<string, string>;
 const expectedExternal = new Set([

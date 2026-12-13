@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { contract } from "../src/contract.js";
 import { buildComposedPool } from "./rivet-composed-bundle.mjs";
 
 it("runs a composed messaging and storage component through Alchemy-selected Rivet actors", {
@@ -161,8 +162,9 @@ export async function run() {
 			});
 		});
 		expect(result.timedOut, result.output).toBe(false);
-		expect(result.status, result.output).toBe(0);
-		expect(result.output).toContain("rivet-composed-live-ok");
+
+		expect(result.status, result.output).toBe(contract.response.body.status);
+		expect(result.output).toContain(contract.response.body.completionMarker);
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

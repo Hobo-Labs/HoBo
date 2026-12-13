@@ -1,4 +1,3 @@
-import { types as utilTypes } from "node:util";
 import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import {
 	type AlchemySourceFence,
@@ -37,24 +36,13 @@ export {
 	isRivetAsyncKvBinding,
 } from "./rivet-kv-runtime.js";
 
-const isProxy = utilTypes.isProxy;
-
 export type RivetAsyncKvSource = RivetStandaloneSource<RivetAsyncKvBinding>;
 
 export function bindRivetAsyncKvSource(
 	input: RivetAsyncKvSource,
 ): RivetAsyncKvSource {
 	const inputFence = rivetOwnData<AlchemySourceFence>(input, "sourceFence");
-	const verifyFence = rivetOwnData<AlchemySourceFence["verify"]>(
-		inputFence,
-		"verify",
-	);
-	const sourceFence =
-		isProxy(inputFence) ||
-		typeof verifyFence !== "function" ||
-		isProxy(verifyFence)
-			? undefined
-			: captureAlchemySourceFence(inputFence);
+	const sourceFence = captureAlchemySourceFence(inputFence);
 	if (!sourceFence)
 		throw new AlchemyIacError(
 			"RIVET_SOURCE_UNVERIFIED",

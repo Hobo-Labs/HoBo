@@ -76,9 +76,8 @@ export async function loadBindleDefinition(
 			throw new BindleImportError(absolute, error);
 		}
 
-		const definition = module.default ?? module.bindle;
-		if (definition !== undefined && isBindleDefinition(definition))
-			return definition;
+		const definition = parseBindleDefinition(module.default ?? module.bindle);
+		if (definition !== undefined) return definition;
 		if (candidate.includes("app.")) {
 			const application = httpDefinitionFromModule(
 				path.basename(projectDir),
@@ -99,6 +98,9 @@ function isUncompiledTypeScript<T>(candidate: string, error: T): boolean {
 	);
 }
 
+function parseBindleDefinition<T>(value: T) {
+	return isBindleDefinition(value) ? value : undefined;
+}
 function isBindleDefinition<T>(value: T): value is T & BindleDefinition {
 	if (value === null || !isJsonObject(value)) {
 		return false;

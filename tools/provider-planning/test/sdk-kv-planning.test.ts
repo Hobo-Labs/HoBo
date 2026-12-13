@@ -5,6 +5,7 @@ import { createGcpProvider } from "@hobo/cloud-gcp";
 import { targetFromBindleDefinition } from "@hobo/commands";
 import { createRegistryFromProviders, plan } from "@hobo/control-plane";
 import { describe, expect, it } from "vitest";
+import { contract } from "../src/contract.js";
 
 describe("SDK key-value planning", () => {
 	it.each([
@@ -14,7 +15,7 @@ describe("SDK key-value planning", () => {
 	] as const)(
 		"plans an unconstrained key-value declaration using %s",
 		(_name, provider, providerId) => {
-			const app = bindle("kv-test", (b) => ({
+			const app = bindle(contract.request.deploymentId, (b) => ({
 				cache: b.kv().allow("get", "set"),
 			}));
 			const manifest = collectBindleManifest(
@@ -22,14 +23,13 @@ describe("SDK key-value planning", () => {
 			).manifest;
 			const result = plan(
 				manifest,
-				{ deploymentId: "kv-test" },
+				contract.request,
 				createRegistryFromProviders([provider]),
 			);
 			expect(result.ok).toBe(true);
 			if (!result.ok) throw new Error(result.reason);
 			expect(result.plan.resources[0]).toMatchObject({
-				name: "cache",
-				port: "kv",
+				...contract.response.body,
 				provider: providerId,
 			});
 		},

@@ -67,7 +67,15 @@ export function createCdReleaseRivetLayer<
 		FlowErr,
 		FlowReq
 	>,
-) {
+): Layer.Layer<
+	Layer.Success<ReturnType<typeof CdRelease.layer>>,
+	FlowErr | GateErr | RealizerErr,
+	| FlowReq
+	| GateReq
+	| RealizerReq
+	| PoolReq
+	| import("@alchemy.run/rivet").Providers
+> {
 	const rivetPlatform = DomainRivet.layerDurableObjects<PoolReq>({
 		name: options.name ?? "CdRelease",
 		main: options.main,
