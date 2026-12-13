@@ -180,6 +180,35 @@ describe("fleet:vocabulary rules", () => {
 		expect(nine).toHaveLength(6);
 	});
 
+	it("allows only the named exports from a name-scoped entry", () => {
+		const tree = mkdtempSync(join(tmpdir(), "fleet-vocabulary-names-"));
+		try {
+			const src = join(tree, "packages/demo/app/src");
+			mkdirSync(src, { recursive: true });
+			writeFileSync(
+				join(src, "generated.ts"),
+				"export type FleetId = string;\nexport type FleetOther = string;\n",
+			);
+			const allow = join(tree, "allow.json");
+			writeFileSync(
+				allow,
+				JSON.stringify([
+					{
+						rule: 9,
+						path: "packages/demo/app/src/generated.ts",
+						names: ["FleetId"],
+						reason: "fixture",
+					},
+				]),
+			);
+			expect(scanVocabulary(tree, allow).map(({ name }) => name)).toEqual([
+				"FleetOther",
+			]);
+		} finally {
+			rmSync(tree, { recursive: true, force: true });
+		}
+	});
+
 	it("accepts a tree with nothing to find", () => {
 		expect(found("clean")).toEqual([]);
 	});
@@ -227,6 +256,8 @@ describe("fleet:vocabulary allowlist", () => {
 			{ rule: 2, path: "packages/fleet/p2p/**" },
 			{ rule: 3, path: "packages/fleet/core/src/**" },
 			{ rule: 4, path: "packages/fleet/core/data-models/**" },
+			{ rule: 9, path: "packages/ci/core/src/_generated/cue/ci/types.ts" },
+			{ rule: 9, path: "packages/ci/core/src/_generated/cue/ci/validate.ts" },
 			{ rule: 9, path: "packages/economics/backend-routing/src/**" },
 			{ rule: 9, path: "packages/data/postgres/src/fleet/**" },
 			{

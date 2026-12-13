@@ -21,6 +21,18 @@
 	},
 	{
 		"rule": 9,
+		"path": "packages/ci/core/src/_generated/cue/ci/types.ts",
+		"names": ["FleetId", "FleetHash", "FleetTime"],
+		"reason": "These generated types mirror existing CUE fleet helper definitions."
+	},
+	{
+		"rule": 9,
+		"path": "packages/ci/core/src/_generated/cue/ci/validate.ts",
+		"names": ["FleetId", "FleetHash", "FleetTime"],
+		"reason": "These generated validator exports mirror existing CUE fleet helper definitions."
+	},
+	{
+		"rule": 9,
 		"path": "packages/economics/backend-routing/src/**",
 		"reason": "Cost-based choosing keeps its cost types (D5)."
 	},
