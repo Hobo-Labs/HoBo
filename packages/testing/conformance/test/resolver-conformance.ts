@@ -1,19 +1,3 @@
-/**
- * Resolver conformance kit (ADR-0182 I14). Test-only and shared by
- * every provider package: each package drives its own shipped registry
- * through the same contract checks on recorded fixtures.
- *
- * What a conforming hosting resolver must show:
- * - the registry lists exactly the products the coverage document resolves;
- * - outcomes cross `parseResolveOutcome` and carry the contract stamp;
- * - reconcile is idempotent on a converged fixture (same outcome, no mutation);
- * - `read` exists and agrees with reconcile on the physical identity;
- * - lifecycle observation through core's `observeResolverLifecycle` reaches
- *   `ready` on a ready fixture (an observation, never an assumption, I5);
- * - credential material never reaches an outcome or an error (I9);
- * - every catalogued-but-unresolved product refuses with the typed
- *   `RESOLVER_PRODUCT_UNSUPPORTED` and a remediation.
- */
 import {
 	type HttpTransport,
 	observeResolverLifecycle,
@@ -23,9 +7,9 @@ import {
 	ResolverError,
 	type ResourceResolver,
 } from "@hobo/core";
+import type { HostingCoverage } from "@hobo/core/delivery-coverage";
+import { hostingProductRefusal } from "@hobo/core/delivery-coverage";
 import { describe, expect, it } from "vitest";
-import type { HostingCoverage } from "../../src/delivery-coverage.js";
-import { hostingProductRefusal } from "../../src/delivery-coverage.js";
 
 export interface ResolverConformanceFixture {
 	readonly registry: {
@@ -33,12 +17,12 @@ export interface ResolverConformanceFixture {
 		list(): readonly ResourceResolver[];
 	};
 	readonly coverage: HostingCoverage;
-	/** A request whose fixture world is already converged and ready. */
+
 	readonly request: ResolveRequest;
 	readonly transport: HttpTransport;
-	/** Count of mutating provider calls the fixture has observed so far. */
+
 	readonly mutations: () => number;
-	/** Credential material the resolver had access to; it must never leak. */
+
 	readonly secret?: string;
 }
 

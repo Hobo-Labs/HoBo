@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
 	ComputeEnvironment,
@@ -44,19 +43,12 @@ import {
 	awsDynamoKvBindleMappers,
 	withAwsDynamoKv,
 } from "../src/aws-kv-mapper.js";
+import { emulatorConnection } from "./local-fixture.js";
 
 (process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip)(
 	"reconciles all mapped Batch resources with Alchemy against the official simulator",
 	async () => {
-		const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-		if (
-			endpoint.protocol !== "https:" ||
-			!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-		)
-			throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-		const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-		if (!caPath) throw new Error("AWS Emulator CA is required");
-		const ca = await readFile(caPath);
+		const { endpoint, ca } = await emulatorConnection();
 		const credentials = {
 			accessKeyId: Redacted.make("local"),
 			secretAccessKey: Redacted.make("local"),

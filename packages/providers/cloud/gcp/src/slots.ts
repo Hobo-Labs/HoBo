@@ -32,25 +32,8 @@
  * resolution time (`YARD_BINDING_PRODUCT_UNKNOWN`), not here, so a successful
  * call to a factory below is not evidence that anything can be deployed.
  */
-import { capability, type SlotBinding, slotBinding } from "@hobo/core";
-
-/**
- * Forwards the caller's option bag to the parse boundary, dropping only keys
- * whose value is `undefined` (an omitted option must be absent, not an
- * explicit `undefined`, under `exactOptionalPropertyTypes` and JSON-safety).
- *
- * Every remaining key is passed through — including one the option types do
- * not declare — so a key smuggled past the types reaches `slotBinding()` and
- * is screened there. Cherry-picking the known keys instead would silently
- * swallow it, which is exactly the kind of quiet drop this repo refuses.
- */
-function present(options: AnySlotOptions) {
-	const out = {};
-	for (const [key, value] of Object.entries(options)) {
-		if (value !== undefined) Object.assign(out, { [key]: value });
-	}
-	return out;
-}
+import { capability } from "@hobo/core";
+import { slotProduct } from "@hobo/core/provider-mapping";
 
 /** Cloud Run ingress settings this factory can request. */
 export const CLOUD_RUN_INGRESS = Object.freeze([
@@ -72,14 +55,11 @@ export interface CloudRunOptions {
 }
 
 /** Cloud Run service — slot `web`, profile `web.hosted/v1`. */
-export function cloudRun(options?: CloudRunOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "gcp.cloud-run/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudRun = slotProduct<CloudRunOptions>(
+	"web",
+	capability.web.hosted,
+	"gcp.cloud-run/v1",
+);
 
 export interface AppEngineOptions {
 	readonly runtimeStack?: string;
@@ -89,14 +69,11 @@ export interface AppEngineOptions {
 }
 
 /** App Engine standard service — slot `web`, profile `web.hosted/v1`. */
-export function appEngine(options?: AppEngineOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "gcp.app-engine/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const appEngine = slotProduct<AppEngineOptions>(
+	"web",
+	capability.web.hosted,
+	"gcp.app-engine/v1",
+);
 
 export interface CloudStorageSiteOptions {
 	readonly mainPageSuffix?: string;
@@ -110,16 +87,11 @@ export interface CloudStorageSiteOptions {
  * but a website is a different capability from an object store, so it is its
  * own triple rather than an option on the bucket.
  */
-export function cloudStorageSite(
-	options?: CloudStorageSiteOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.static,
-		productId: "gcp.cloud-storage-site/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudStorageSite = slotProduct<CloudStorageSiteOptions>(
+	"web",
+	capability.web.static,
+	"gcp.cloud-storage-site/v1",
+);
 
 export interface ApiGatewayOptions {
 	readonly apiId?: string;
@@ -128,14 +100,11 @@ export interface ApiGatewayOptions {
 }
 
 /** API Gateway — slot `api`, profile `api.http/v1`. */
-export function apiGateway(options?: ApiGatewayOptions): SlotBinding {
-	return slotBinding({
-		slot: "api",
-		profile: capability.api.http,
-		productId: "gcp.api-gateway/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const apiGateway = slotProduct<ApiGatewayOptions>(
+	"api",
+	capability.api.http,
+	"gcp.api-gateway/v1",
+);
 
 /** Cloud Functions generations this factory can request. */
 export const CLOUD_FUNCTIONS_GENERATIONS = Object.freeze([
@@ -154,14 +123,11 @@ export interface CloudFunctionsOptions {
 }
 
 /** Cloud Functions function — slot `service`, profile `service.worker/v1`. */
-export function cloudFunctions(options?: CloudFunctionsOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "gcp.cloud-functions/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudFunctions = slotProduct<CloudFunctionsOptions>(
+	"service",
+	capability.service.worker,
+	"gcp.cloud-functions/v1",
+);
 
 export interface CloudRunJobOptions {
 	readonly tasks?: number;
@@ -172,14 +138,11 @@ export interface CloudRunJobOptions {
 }
 
 /** Cloud Run job — slot `service`, profile `service.batch/v1`. */
-export function cloudRunJob(options?: CloudRunJobOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.batch,
-		productId: "gcp.cloud-run-job/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudRunJob = slotProduct<CloudRunJobOptions>(
+	"service",
+	capability.service.batch,
+	"gcp.cloud-run-job/v1",
+);
 
 export interface CloudSqlPostgresOptions {
 	readonly tier?: string;
@@ -189,16 +152,11 @@ export interface CloudSqlPostgresOptions {
 }
 
 /** Cloud SQL for PostgreSQL — slot `data`, profile `data.postgres/v1`. */
-export function cloudSqlPostgres(
-	options?: CloudSqlPostgresOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.postgres,
-		productId: "gcp.cloud-sql-postgres/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudSqlPostgres = slotProduct<CloudSqlPostgresOptions>(
+	"data",
+	capability.data.postgres,
+	"gcp.cloud-sql-postgres/v1",
+);
 
 export interface CloudSqlMysqlOptions {
 	readonly tier?: string;
@@ -208,14 +166,11 @@ export interface CloudSqlMysqlOptions {
 }
 
 /** Cloud SQL for MySQL — slot `data`, profile `data.mysql/v1`. */
-export function cloudSqlMysql(options?: CloudSqlMysqlOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.mysql,
-		productId: "gcp.cloud-sql-mysql/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudSqlMysql = slotProduct<CloudSqlMysqlOptions>(
+	"data",
+	capability.data.mysql,
+	"gcp.cloud-sql-mysql/v1",
+);
 
 /** Firestore database modes this factory can request. */
 export const FIRESTORE_MODES = Object.freeze(["native", "datastore"] as const);
@@ -229,14 +184,11 @@ export interface FirestoreOptions {
 }
 
 /** Firestore database — slot `data`, profile `data.document/v1`. */
-export function firestore(options?: FirestoreOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.document,
-		productId: "gcp.firestore/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const firestore = slotProduct<FirestoreOptions>(
+	"data",
+	capability.data.document,
+	"gcp.firestore/v1",
+);
 
 /** Memorystore service tiers this factory can request. */
 export const MEMORYSTORE_TIERS = Object.freeze([
@@ -253,16 +205,11 @@ export interface MemorystoreRedisOptions {
 }
 
 /** Memorystore for Redis — slot `kv`, profile `kv.redis-compatible/v1`. */
-export function memorystoreRedis(
-	options?: MemorystoreRedisOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "kv",
-		profile: capability.kv.redisCompatible,
-		productId: "gcp.memorystore-redis/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const memorystoreRedis = slotProduct<MemorystoreRedisOptions>(
+	"kv",
+	capability.kv.redisCompatible,
+	"gcp.memorystore-redis/v1",
+);
 
 /** Cloud Storage classes this factory can request. */
 export const CLOUD_STORAGE_CLASSES = Object.freeze([
@@ -282,14 +229,11 @@ export interface CloudStorageOptions {
 }
 
 /** Cloud Storage bucket — slot `bucket`, profile `bucket.object/v1`. */
-export function cloudStorage(options?: CloudStorageOptions): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.object,
-		productId: "gcp.cloud-storage/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudStorage = slotProduct<CloudStorageOptions>(
+	"bucket",
+	capability.bucket.object,
+	"gcp.cloud-storage/v1",
+);
 
 export interface CloudTasksOptions {
 	readonly maxDispatchesPerSecond?: number;
@@ -298,14 +242,11 @@ export interface CloudTasksOptions {
 }
 
 /** Cloud Tasks queue — slot `queue`, profile `queue.at-least-once/v1`. */
-export function cloudTasks(options?: CloudTasksOptions): SlotBinding {
-	return slotBinding({
-		slot: "queue",
-		profile: capability.queue.atLeastOnce,
-		productId: "gcp.cloud-tasks/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudTasks = slotProduct<CloudTasksOptions>(
+	"queue",
+	capability.queue.atLeastOnce,
+	"gcp.cloud-tasks/v1",
+);
 
 export interface PubsubOptions {
 	readonly messageRetentionSeconds?: number;
@@ -314,14 +255,11 @@ export interface PubsubOptions {
 }
 
 /** Pub/Sub topic — slot `topic`, profile `topic.pubsub/v1`. */
-export function pubsub(options?: PubsubOptions): SlotBinding {
-	return slotBinding({
-		slot: "topic",
-		profile: capability.topic.pubsub,
-		productId: "gcp.pubsub-topic/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const pubsub = slotProduct<PubsubOptions>(
+	"topic",
+	capability.topic.pubsub,
+	"gcp.pubsub-topic/v1",
+);
 
 /** Secret Manager replication policies this factory can request. */
 export const SECRET_MANAGER_REPLICATION = Object.freeze([
@@ -343,32 +281,11 @@ export interface SecretManagerOptions {
  * options describe where a locator resolves, never the value it resolves to: a
  * credential-shaped property is refused by the core parse boundary.
  */
-export function secretManager(options?: SecretManagerOptions): SlotBinding {
-	return slotBinding({
-		slot: "secretRef",
-		profile: capability.secretRef.locator,
-		productId: "gcp.secret-manager/v1",
-		properties: present(options ?? {}),
-	});
-}
-
-type AnySlotOptions =
-	| ComputeEngineInstanceOptions
-	| PersistentDiskOptions
-	| CloudRunOptions
-	| AppEngineOptions
-	| CloudStorageSiteOptions
-	| ApiGatewayOptions
-	| CloudFunctionsOptions
-	| CloudRunJobOptions
-	| CloudSqlPostgresOptions
-	| CloudSqlMysqlOptions
-	| FirestoreOptions
-	| MemorystoreRedisOptions
-	| CloudStorageOptions
-	| CloudTasksOptions
-	| PubsubOptions
-	| SecretManagerOptions;
+export const secretManager = slotProduct<SecretManagerOptions>(
+	"secretRef",
+	capability.secretRef.locator,
+	"gcp.secret-manager/v1",
+);
 
 export interface ComputeEngineInstanceOptions {
 	/** A machine type such as `e2-small`. Types ending in `-metal` are bare metal, not VMs. */
@@ -384,16 +301,11 @@ export interface ComputeEngineInstanceOptions {
  * deliberately not also listed under `web.hosted/v1`; a VM can host a web
  * origin, but that row is left for the change that models its public address.
  */
-export function computeEngineInstance(
-	options?: ComputeEngineInstanceOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "gcp.compute-engine-instance/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const computeEngineInstance = slotProduct<ComputeEngineInstanceOptions>(
+	"service",
+	capability.service.worker,
+	"gcp.compute-engine-instance/v1",
+);
 
 export interface PersistentDiskOptions {
 	readonly sizeGb?: number;
@@ -407,11 +319,8 @@ export interface PersistentDiskOptions {
  * semantics, which is `bucket.filesystem/v1`. Catalog only: this package ships
  * no resolver for it.
  */
-export function persistentDisk(options?: PersistentDiskOptions): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.filesystem,
-		productId: "gcp.persistent-disk/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const persistentDisk = slotProduct<PersistentDiskOptions>(
+	"bucket",
+	capability.bucket.filesystem,
+	"gcp.persistent-disk/v1",
+);

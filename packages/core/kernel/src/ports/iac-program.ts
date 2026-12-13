@@ -72,25 +72,50 @@ function checkProgram(
 	return program;
 }
 
+type OutputReferenceError = (code: string, message: string) => Error;
+type ResourceOutputs = ReadonlyMap<string, Pick<IacResource, "outputs">>;
+export function validateBackendReferences(
+	program: { resources: JsonValue; stackOutputs?: Record<string, JsonValue> },
+	resources: ResourceOutputs,
+	ProgramError: new (code: string, message: string) => Error,
+) {
+	const reject: OutputReferenceError = (code, message) =>
+		new ProgramError(code, message);
+	for (const value of collectValues(program.resources))
+		assertOutputReference(value, resources, reject);
+	for (const value of Object.values(program.stackOutputs ?? {}))
+		assertOutputReference(value, resources, reject);
+}
 function assertOutputReference(
 	value: JsonValue,
-	resources: Map<string, IacResource>,
+	resources: ResourceOutputs,
+	reject: OutputReferenceError = (_code, message) => new Error(message),
 ): void {
 	if (!isJsonString(value) || !value.startsWith("${resources.")) {
 		return;
 	}
 	const match = OUTPUT_REF.exec(value);
 	if (!match) {
-		throw new Error(`invalid output reference ${value}`);
+		throw reject(
+			"invalid-output-reference",
+			`invalid output reference ${value}`,
+		);
 	}
 	const resourceName = match[1];
 	const outputName = match[2];
 	if (resourceName === undefined || outputName === undefined) {
-		throw new Error(`invalid output reference ${value}`);
+		throw reject(
+			"invalid-output-reference",
+			`invalid output reference ${value}`,
+		);
 	}
 	const resource = resources.get(resourceName);
-	if (resource === undefined || !resource.outputs.includes(outputName)) {
-		throw new Error(
+	if (
+		resource === undefined ||
+		!(resource.outputs ?? []).includes(outputName)
+	) {
+		throw reject(
+			"unresolved-output-reference",
 			`unresolved output reference resources.${resourceName}.outputs.${outputName}`,
 		);
 	}
@@ -114,3 +139,11 @@ function collectInMemory<T>(value: T): JsonValue[] {
 	if (!value || !isJsonObject(value)) return [cloneAsJson(value)];
 	return Object.values(value).flatMap((child) => collectInMemory(child));
 }
+
+export type { BackendFixture } from "./iac-backend.js";
+export {
+	backendConformance,
+	deepFreeze as freezeBackendRecord,
+	outputsToBindings,
+	stableJson as stableBackendJson,
+} from "./iac-backend.js";

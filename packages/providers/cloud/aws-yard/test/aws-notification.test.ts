@@ -1,8 +1,3 @@
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type AwsNotificationGrant,
@@ -10,6 +5,7 @@ import {
 	inspectAwsNotificationPublisher,
 } from "../src/aws-notification.js";
 import { createAwsNotificationWitHost } from "../src/aws-notification-wit.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const grant = {
 	topicName: "notifications",
@@ -33,18 +29,7 @@ function fixture(
 	fetch: typeof globalThis.fetch,
 	verify: () => boolean = () => true,
 ) {
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-		Layer.succeed(FetchHttpClient.Fetch, fetch),
-	);
+	const layer = localAwsLayer(fetch);
 	return createAwsNotificationPublisher({ grant, verify, layer });
 }
 
@@ -150,17 +135,7 @@ describe("AWS SNS notification submissions", () => {
 				return "notifications";
 			},
 		};
-		const layer = Layer.mergeAll(
-			Endpoint.of("http://localhost:4566"),
-			Credentials.fromCredentials(
-				{
-					accessKeyId: Redacted.make("local"),
-					secretAccessKey: Redacted.make("local"),
-				},
-				"us-east-1",
-			),
-			FetchHttpClient.layer,
-		);
+		const layer = localAwsLayer();
 		expect(() =>
 			createAwsNotificationPublisher({
 				grant: hostile,

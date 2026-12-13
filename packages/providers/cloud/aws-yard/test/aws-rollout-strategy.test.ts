@@ -6,6 +6,7 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { describeAwsPrimitiveSupport } from "../src/aws.js";
 import {
 	awsRolloutStrategyMappers,
@@ -18,15 +19,7 @@ const requirements = {
 };
 const run = (program: Effect.Effect<AlchemyBindleMapping, never, never>) =>
 	Effect.runPromise(
-		program.pipe(
-			Effect.provideService(StackContext, {
-				name: "shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
-		),
+		program.pipe(Effect.provideService(StackContext, testStack("shop"))),
 	);
 
 describe("AWS AppConfig rollout strategy mapping", () => {

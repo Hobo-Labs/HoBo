@@ -1,20 +1,17 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { Providers } from "@alchemy.run/rivet";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { describeAlchemyPrimitiveSupport } from "@hobo/iac-alchemy/bindle-contract";
 import {
-	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
 } from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, test } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
@@ -29,7 +26,6 @@ import {
 	usage,
 	workload,
 } from "../../../../economics/pricing/test/fixtures.js";
-
 import {
 	bindRivetDurableQueueSource,
 	createRivetDurableQueueActor,
@@ -38,6 +34,11 @@ import {
 	rivetDurableQueueResource,
 } from "../src/index.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 const sourceDigest = `sha256:${"a".repeat(64)}`;
 function fixture(
@@ -168,24 +169,7 @@ test("source revocation prevents the Alchemy queue resource from deploying", asy
 
 test("Alchemy previews the queue as a Rivet DurableObject with its source claim", async () => {
 	const f = fixture();
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource]),
-	).pipe(
-		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.succeed({
-						name: "jobs",
-						pool: "pool",
-						endpoint: "https://rivet.test",
-						namespace: "test",
-						token: undefined,
-					}),
-				delete: () => Effect.void,
-			}),
-		),
-	);
+	const providers = fixtureProviders("jobs", "https://rivet.test", "test");
 	const stack = Stack(
 		"Queue",
 		{ providers, state: inMemoryState() },
@@ -230,23 +214,18 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 					);
 				},
 			},
-			target: alchemyTarget({
+			target: actorTarget({
 				targetId: "yard",
 				tenantId: "tenant-a",
 				stackName: "Queue",
-				stage: "test",
+
 				programResourceId: "queue",
 				sourceDigest,
 				inventoryEvidenceRef: "inventory:1",
-				resources: [
-					{
-						resourceId: "jobs",
-						resourceType: "Rivet.DurableObject",
-						providerId: "fixture-host",
-						providerAccountRef: "account-a",
-						productId: "actor",
-					},
-				],
+
+				resourceId: "jobs",
+
+				providerAccountRef: "account-a",
 			}),
 			financial: {
 				assess: (inventory) => {
@@ -260,15 +239,9 @@ test("Alchemy previews the queue as a Rivet DurableObject with its source claim"
 				uncertain: () => {},
 			},
 		});
-		const result = await provider.preview({
-			programId: "queue",
-			deploymentId: "d",
-			resourceId: "queue",
-			provider: "fixture-host",
-			driver: "external",
-			action: "apply",
-			stackName: "Queue",
-		});
+		const result = await provider.preview(
+			previewProgram("Queue", "queue", "d"),
+		);
 		expect(result.changes).toBe(1);
 
 		const plan = financialPlans[0];

@@ -31,7 +31,8 @@
  * registered in the catalog is checked at resolution time
  * (`YARD_BINDING_PRODUCT_UNKNOWN`), not here.
  */
-import { capability, type SlotBinding, slotBinding } from "@hobo/core";
+import { capability } from "@hobo/core";
+import { slotProduct } from "@hobo/core/provider-mapping";
 
 export const SERVER_ARCHITECTURES = Object.freeze(["x86", "arm"] as const);
 
@@ -46,23 +47,17 @@ export interface CloudServerOptions {
 	readonly network?: string;
 }
 
-export function cloudServer(options?: CloudServerOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "hetzner.cloud-server/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudServer = slotProduct<CloudServerOptions>(
+	"web",
+	capability.web.hosted,
+	"hetzner.cloud-server/v1",
+);
 
-export function cloudServerWorker(options?: CloudServerOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "hetzner.cloud-server/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const cloudServerWorker = slotProduct<CloudServerOptions>(
+	"service",
+	capability.service.worker,
+	"hetzner.cloud-server/v1",
+);
 
 export const LOAD_BALANCER_ALGORITHMS = Object.freeze([
 	"round_robin",
@@ -78,14 +73,11 @@ export interface LoadBalancerOptions {
 	readonly publicInterface?: boolean;
 }
 
-export function loadBalancer(options?: LoadBalancerOptions): SlotBinding {
-	return slotBinding({
-		slot: "api",
-		profile: capability.api.http,
-		productId: "hetzner.load-balancer/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const loadBalancer = slotProduct<LoadBalancerOptions>(
+	"api",
+	capability.api.http,
+	"hetzner.load-balancer/v1",
+);
 
 export const OBJECT_STORAGE_ACLS = Object.freeze([
 	"private",
@@ -100,14 +92,11 @@ export interface ObjectStorageOptions {
 	readonly objectLock?: boolean;
 }
 
-export function objectStorage(options?: ObjectStorageOptions): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.s3Compatible,
-		productId: "hetzner.object-storage/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const objectStorage = slotProduct<ObjectStorageOptions>(
+	"bucket",
+	capability.bucket.s3Compatible,
+	"hetzner.object-storage/v1",
+);
 
 export interface StorageBoxOptions {
 	readonly plan?: string;
@@ -115,14 +104,11 @@ export interface StorageBoxOptions {
 	readonly snapshots?: boolean;
 }
 
-export function storageBox(options?: StorageBoxOptions): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.fileStorage,
-		productId: "hetzner.storage-box/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const storageBox = slotProduct<StorageBoxOptions>(
+	"bucket",
+	capability.bucket.fileStorage,
+	"hetzner.storage-box/v1",
+);
 
 export interface VolumeOptions {
 	readonly sizeGb?: number;
@@ -130,26 +116,8 @@ export interface VolumeOptions {
 	readonly automount?: boolean;
 }
 
-type AnySlotOptions =
-	| CloudServerOptions
-	| LoadBalancerOptions
-	| ObjectStorageOptions
-	| StorageBoxOptions
-	| VolumeOptions;
-
-function present(options: AnySlotOptions) {
-	const out = {};
-	for (const [key, value] of Object.entries(options)) {
-		if (value !== undefined) Object.assign(out, { [key]: value });
-	}
-	return out;
-}
-
-export function volume(options?: VolumeOptions): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.filesystem,
-		productId: "hetzner.volume/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const volume = slotProduct<VolumeOptions>(
+	"bucket",
+	capability.bucket.filesystem,
+	"hetzner.volume/v1",
+);

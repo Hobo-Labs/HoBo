@@ -192,9 +192,12 @@ export function toRegistrableProvider(
 	provider: Pick<
 		CloudProvider,
 		"id" | "regions" | "capabilities" | "capabilityManifest"
-	>,
+	> & { readonly implementationId?: string },
 ): RegistrableProvider {
 	return {
+		...(provider.implementationId === undefined
+			? undefined
+			: { implementationId: provider.implementationId }),
 		id: provider.id,
 		regions: [...provider.regions],
 		capabilities: provider.capabilities,

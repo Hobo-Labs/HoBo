@@ -18,6 +18,7 @@ import { bindRivetHttpSource } from "../src/rivet.js";
 import { createRivetMultiPoolPrimitiveMappers } from "../src/rivet-multi.js";
 import { createRivetHttpActor } from "../src/rivet-runtime.js";
 import { testStateOwnership } from "./route-fixture.js";
+import { previewFinancial, previewProgram } from "./support/preview-fixture.js";
 
 function app(name: string, kind: "web" | "api", digest: string) {
 	const entrypoint = () => () => new Response(name);
@@ -443,14 +444,7 @@ describe("Rivet multiple pool mapping", () => {
 						productId: "actor",
 					})),
 				}),
-				financial: {
-					assess: (inventory) => ({ inventory }),
-					admit: async () => {
-						throw new Error("unexpected admission");
-					},
-					revalidate: () => true,
-					uncertain: () => {},
-				},
+				financial: previewFinancial(),
 			});
 			const originalApply = Reflect.apply;
 			const getter = Object.getOwnPropertyDescriptor(
@@ -468,15 +462,7 @@ describe("Rivet multiple pool mapping", () => {
 					return originalApply(target, receiver, args);
 				});
 			restoreApply = () => spy.mockRestore();
-			const result = await provider.preview({
-				programId: "app",
-				deploymentId: "d",
-				resourceId: "app",
-				provider: "fixture-host",
-				driver: "external",
-				action: "apply",
-				stackName: "App",
-			});
+			const result = await provider.preview(previewProgram("App", "app", "d"));
 			expect(result.changes).toBe(2);
 			expect(web.deploys).toEqual(["web:/src/web.ts"]);
 			expect(callAccesses).toBe(0);

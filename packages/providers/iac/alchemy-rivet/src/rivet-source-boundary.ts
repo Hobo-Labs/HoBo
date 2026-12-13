@@ -43,6 +43,35 @@ export function rivetOwnData<Value>(
 	}
 }
 
+export function hasRivetPoolOptions<Options extends object>(
+	options: Options,
+): boolean {
+	const names = [
+		"application",
+		"bindleName",
+		"source",
+		"poolDigest",
+		"isolationDigest",
+		"poolHost",
+		"verifyPool",
+	];
+	if (
+		typeof options !== "object" ||
+		options === null ||
+		types.isProxy(options) ||
+		(Object.getPrototypeOf(options) !== Object.prototype &&
+			Object.getPrototypeOf(options) !== null) ||
+		Reflect.ownKeys(options).length !== names.length
+	)
+		return false;
+	for (const name of names) {
+		const field = Object.getOwnPropertyDescriptor(options, name);
+		if (field?.enumerable !== true || !Object.hasOwn(field, "value"))
+			return false;
+	}
+	return true;
+}
+
 export function inspectRivetRegistry(input: unknown):
 	| Readonly<{
 			readonly names: readonly string[];

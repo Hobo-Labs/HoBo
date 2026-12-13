@@ -1,10 +1,5 @@
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import type { NotificationPort } from "@hobo/core/notification";
 import type { NotificationWitHost } from "@hobo/runtime-core/notification-wit-host";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
@@ -15,6 +10,7 @@ import {
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import { createAwsNotificationPublisher } from "../src/aws-notification.js";
 import { withAwsSnsNotification } from "../src/aws-notification-mapper.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const topicArn = "arn:aws:sns:us-east-1:000000000000:alerts";
 const request = { attemptId: "abcdefghijklmnop", body: "Hello" };
@@ -114,18 +110,7 @@ it("reports an unknown component send when its request ends during dispatch", as
 	expect(await sent).toEqual({ tag: "unknown", val: request.attemptId });
 });
 function publisher(fetch: typeof globalThis.fetch) {
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-		Layer.succeed(FetchHttpClient.Fetch, fetch),
-	);
+	const layer = localAwsLayer(fetch);
 	return createAwsNotificationPublisher({ grant, verify: () => true, layer });
 }
 

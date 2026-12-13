@@ -1,8 +1,3 @@
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { describe, expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
@@ -14,22 +9,12 @@ import {
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
 import { createAwsSecretStore } from "../src/aws-secret.js";
 import { withAwsVersionedSecret } from "../src/aws-secret-mapper.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const arn = "arn:aws:secretsmanager:us-east-1:000000000000:secret:app-ABC123";
 const id = "00000000-0000-4000-8000-000000000001";
 function layer(fetch: typeof globalThis.fetch) {
-	return Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-		Layer.succeed(FetchHttpClient.Fetch, fetch),
-	);
+	return localAwsLayer(fetch);
 }
 function store(
 	fetch: typeof globalThis.fetch,

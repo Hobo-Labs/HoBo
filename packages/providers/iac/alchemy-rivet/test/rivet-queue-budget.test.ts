@@ -6,7 +6,6 @@ import { create } from "@bufbuild/protobuf";
 import { DURABLE_QUEUE_MAX_LIMITS } from "@hobo/core";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
-	alchemyTarget,
 	createAlchemyIacProvider,
 	type IacProgram,
 } from "@hobo/iac-alchemy/provider";
@@ -46,6 +45,7 @@ import {
 	createRivetDurableQueueMapper,
 } from "../src/index.js";
 import { testStateOwnership } from "./route-fixture.js";
+import { actorTarget } from "./support/preview-fixture.js";
 
 type MutableFinancialOptions = {
 	-readonly [K in keyof IacFinancialServicesOptions]: IacFinancialServicesOptions[K];
@@ -294,23 +294,18 @@ it.each([
 				stateOwnership: testStateOwnership,
 				runtimeLayer: Alchemist.layer(),
 				runtimeDirectory: join(directory, "runtime"),
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard-a",
 					tenantId: "tenant-a",
 					stackName: "Queue",
-					stage: "test",
+
 					programResourceId: "queue",
 					sourceDigest: DIGEST,
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "jobs",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account-a",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "jobs",
+
+					providerAccountRef: "account-a",
 				}),
 				composite: {
 					proofRef: "host:queue-source",

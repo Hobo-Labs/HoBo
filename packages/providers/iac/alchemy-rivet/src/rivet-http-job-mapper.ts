@@ -3,45 +3,32 @@ import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
 import type {
 	AlchemyPrimitiveGraph,
-	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
 	PrimitiveDeclaration,
 } from "@hobo/iac-alchemy/bindle-contract";
 import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
-import * as Effect from "effect/Effect";
-import { bindRivetHttpSource } from "./rivet.js";
+
 import { everyBounded, includesBounded } from "./rivet-bounded-array.js";
-import {
-	inspectRivetRegistry,
-	isRivetSynchronousTrue,
-} from "./rivet-composition-support.js";
+
 import {
 	isRivetHttpJobApplication,
 	type RivetHttpJobApplication,
 	type RivetJobHttpEntrypoint,
 } from "./rivet-http-job.js";
 import { hasDisabledJobReplay } from "./rivet-job-mapper.js";
-import {
-	createRivetMultiPoolPrimitiveMappers,
-	type RivetPoolSource,
-} from "./rivet-multi.js";
+
 import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
+import {
+	type HttpPoolOptions,
+	sharedPoolMappers,
+	verifiedHttpPool,
+} from "./rivet-shared-pool-mappers.js";
+import { hasRivetPoolOptions } from "./rivet-source-boundary.js";
 
-type JobMapperBuildInput<Requirements> = Parameters<
-	AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>["build"]
->[0];
-
-export interface RivetHttpJobMapperOptions
-	extends RivetPoolSource<RivetJobHttpEntrypoint> {
-	readonly bindleName: string;
-	readonly application: RivetHttpJobApplication;
-	readonly verifyPool: (
-		claim: RivetPoolSource<RivetJobHttpEntrypoint> & {
-			readonly application: RivetHttpJobApplication;
-		},
-	) => boolean;
-}
-
+export type RivetHttpJobMapperOptions = HttpPoolOptions<
+	RivetJobHttpEntrypoint,
+	RivetHttpJobApplication
+>;
 export function createRivetHttpJobMappers<Requirements>(
 	options: RivetHttpJobMapperOptions,
 ): Readonly<
@@ -50,43 +37,12 @@ export function createRivetHttpJobMappers<Requirements>(
 		AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 	>
 > {
-	const names = [
-		"application",
-		"bindleName",
-		"source",
-		"poolDigest",
-		"isolationDigest",
-		"poolHost",
-		"verifyPool",
-	];
-	if (
-		typeof options !== "object" ||
-		options === null ||
-		types.isProxy(options) ||
-		(Object.getPrototypeOf(options) !== Object.prototype &&
-			Object.getPrototypeOf(options) !== null) ||
-		Reflect.ownKeys(options).length !== names.length
-	)
+	if (!hasRivetPoolOptions(options))
 		throw new AlchemyIacError(
 			"RIVET_POOL_UNVERIFIED",
 			"pool options must be own data",
 		);
-	for (const name of names) {
-		const field = Object.getOwnPropertyDescriptor(options, name);
-		if (field?.enumerable !== true || !Object.hasOwn(field, "value"))
-			throw new AlchemyIacError(
-				"RIVET_POOL_UNVERIFIED",
-				"pool options must be own data",
-			);
-	}
-	const {
-		application,
-		bindleName,
-		poolDigest,
-		isolationDigest,
-		poolHost,
-		verifyPool,
-	} = options;
+	const { application, bindleName, verifyPool } = options;
 	if (
 		!isRivetHttpJobApplication(application) ||
 		typeof bindleName !== "string" ||
@@ -98,45 +54,11 @@ export function createRivetHttpJobMappers<Requirements>(
 			"RIVET_POOL_UNVERIFIED",
 			"a verified job application and pool are required",
 		);
-	const source = bindRivetHttpSource(options.source);
-	const pool = Object.freeze({ source, poolDigest, isolationDigest, poolHost });
-	const matches = () => {
-		try {
-			const registry = inspectRivetRegistry(source.registry);
-			return (
-				isRivetHttpJobApplication(application) &&
-				source.binding === application.http &&
-				source.resourceName === application.http.actorName &&
-				source.sourceFence.environmentDigest ===
-					application.job.semanticDigest &&
-				registry?.names.length === 2 &&
-				registry.actor(application.http.actorName) === application.http.actor &&
-				registry.actor(application.job.actorName) === application.job.actor
-			);
-		} catch {
-			return false;
-		}
-	};
-	const base = createRivetMultiPoolPrimitiveMappers<
+	const { base, source, matches } = verifiedHttpPool<
 		RivetJobHttpEntrypoint,
-		Requirements
-	>([pool], (entry) => {
-		if (
-			!matches() ||
-			entry.source.binding !== application.http ||
-			entry.source.registry !== source.registry
-		)
-			return false;
-		try {
-			return (
-				isRivetSynchronousTrue(
-					verifyPool(Object.freeze({ ...entry, application })),
-				) && matches()
-			);
-		} catch {
-			return false;
-		}
-	});
+		Requirements,
+		RivetHttpJobApplication
+	>(options, isRivetHttpJobApplication, (value) => value.job);
 	const applicationName = source.resourceName;
 	const jobName = application.job.actorName;
 	const boundedNames = (value: readonly string[]) => {
@@ -201,147 +123,31 @@ export function createRivetHttpJobMappers<Requirements>(
 		declaration.dependsOn.length === 0 &&
 		hasDisabledJobReplay(declaration.annotations) &&
 		namesEqual(declaration.declaredAllow, ["submit"]);
-	const validateJob = (
-		input: AlchemyPrimitiveInput<RivetHttpEntrypoint, Requirements>,
-	) => {
-		if (
-			!matches() ||
-			input.bindleName !== bindleName ||
-			!validJob(input.declaration) ||
-			input.entrypoint !== undefined ||
-			Object.keys(input.dependencyDeclarations).length !== 0
-		)
-			throw new AlchemyIacError(
-				"BINDLE_GRAPH_UNSUPPORTED",
-				"the job does not match the verified runtime",
-			);
-	};
-	const withoutDependencies = (
-		input: AlchemyPrimitiveInput<RivetHttpEntrypoint, Requirements>,
-	) => {
-		if (input.entrypoint !== application.http.entrypoint)
-			throw new AlchemyIacError(
-				"RIVET_SOURCE_MISMATCH",
-				"the application entrypoint does not match its runtime",
-			);
-		return {
-			...input,
-			entrypoint: application.http.entrypoint,
-			declaration: { ...input.declaration, dependsOn: [] },
-			dependencyDeclarations: Object.freeze({}),
-		};
-	};
-	const appMapper = (
-		kind: "api" | "web" | "service" | "ui",
-	): AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers> =>
-		Object.freeze({
-			resourceTypes: base[kind].resourceTypes,
-			operations: base[kind].operations,
-			annotations: base[kind].annotations,
-			bindsEntrypoint: true,
-			limitations: Object.freeze([
-				"Only the captured application and its one job dependency are bound in this pool.",
-			]),
-			validateGraph,
-			validate: (
-				input: AlchemyPrimitiveInput<RivetHttpEntrypoint, Requirements>,
-			) => {
-				const dependency = input.dependencyDeclarations[jobName];
-				if (
-					!matches() ||
-					input.bindleName !== bindleName ||
-					!namesEqual(input.declaration.dependsOn, ["job"]) ||
-					!namesEqual(Object.keys(input.dependencyDeclarations), [jobName]) ||
-					dependency === undefined ||
-					!validJob(dependency)
-				)
-					throw new AlchemyIacError(
-						"BINDLE_GRAPH_UNSUPPORTED",
-						"the application job dependency does not match its runtime",
-					);
-				base[kind].validate(withoutDependencies(input));
-			},
-			build: (input: JobMapperBuildInput<Requirements>) => {
-				const dependency = input.dependencyDeclarations[jobName];
-				if (
-					!matches() ||
-					input.bindleName !== bindleName ||
-					!namesEqual(input.declaration.dependsOn, ["job"]) ||
-					!namesEqual(Object.keys(input.dependencyDeclarations), [jobName]) ||
-					dependency === undefined ||
-					!validJob(dependency) ||
-					!namesEqual(Object.keys(input.dependencies), [jobName])
-				)
-					throw new AlchemyIacError(
-						"BINDLE_GRAPH_UNSUPPORTED",
-						"the application job dependency does not match its runtime",
-					);
-				base[kind].validate(withoutDependencies(input));
-				const primary = input.dependencies[jobName];
-				if (primary === undefined)
-					throw new AlchemyIacError(
-						"BINDLE_GRAPH_UNSUPPORTED",
-						"the shared job resource is missing",
-					);
-				return Effect.succeed({
-					primary,
-					resources: [],
-					sharedDependency: jobName,
-					boundDependencies: [jobName],
-					boundEntrypoint: application.http.entrypoint,
-				});
-			},
-		});
-	const job: AlchemyPrimitiveMapper<
-		RivetHttpEntrypoint,
-		Requirements,
-		Providers
-	> = Object.freeze({
-		resourceTypes: Object.freeze(["Rivet.DurableObject"]),
-		operations: Object.freeze(["submit"]),
+	const { appMapper, dependencyMapper: job } = sharedPoolMappers<
+		RivetJobHttpEntrypoint,
+		Requirements
+	>({
+		base,
+		bindleName,
+		applicationName,
+		dependencyName: jobName,
+		sourceKind: source.kind,
+		entrypoint: application.http.entrypoint,
+		matches,
+		namesEqual,
+		validateGraph,
+		validDependency: validJob,
+
 		annotations: Object.freeze(["hobo:session-replay"]),
-		bindsEntrypoint: false,
-		limitations: Object.freeze([
-			"The job shares the application's verified pool; host fencing, storage bounds and pricing coverage are required.",
+		limitations: [
 			"Job submission may be uncertain and does not report completion.",
 			"Verified delivery recovers a lost receipt; other pending attempts remain unknown.",
 			"Native delivery may retry; handlers must tolerate repeated execution.",
 			"Individual submissions do not perform budget admission.",
-		]),
-		validateGraph,
-		validate: validateJob,
-		build: (input: JobMapperBuildInput<Requirements>) => {
-			validateJob(input);
-			if (Object.keys(input.dependencies).length !== 0)
-				throw new AlchemyIacError(
-					"BINDLE_GRAPH_UNSUPPORTED",
-					"the job cannot bind dependencies",
-				);
-			const declaration: PrimitiveDeclaration = {
-				kind: source.kind,
-				name: applicationName,
-				stableId: `${source.kind}:${applicationName}`,
-				declaredAllow: [],
-				dependsOn: [],
-				annotations: [],
-			};
-			return base[source.kind]
-				.build({
-					bindleName: input.bindleName,
-					requirements: input.requirements,
-					declaration,
-					entrypoint: application.http.entrypoint,
-					dependencyDeclarations: {},
-					dependencies: {},
-				})
-				.pipe(
-					Effect.map((mapped) => ({
-						primary: mapped.primary,
-						resources: mapped.resources,
-						boundDependencies: [],
-					})),
-				);
-		},
+		],
+		dependencyKind: "job",
+		label: "job",
+		operations: Object.freeze(["submit"]),
 	});
 	return Object.freeze({
 		api: appMapper("api"),

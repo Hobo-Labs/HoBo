@@ -687,6 +687,69 @@ function fixture(
 const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
 const moto = process.env.HOBO_ALCHEMY_KMS_EMULATOR ? it : it.skip;
 
+type BudgetFixture = ReturnType<typeof fixture>;
+function budgetCase(
+	name: string,
+	setup: () => BudgetFixture,
+	exercise: (fixture: BudgetFixture) => Promise<void>,
+) {
+	official(
+		name,
+		async () => {
+			const f = setup();
+			try {
+				await exercise(f);
+			} finally {
+				f.authority.close();
+				f.routeAuthority.close();
+			}
+		},
+		30_000,
+	);
+}
+async function expectIncompleteTarget(f: BudgetFixture) {
+	const assessment = await f.provider.assessPricing(program);
+	expect(assessment).toMatchObject({
+		admissionPath: {
+			kind: "unavailable",
+			code: "TARGET_PRICING_INCOMPLETE",
+		},
+		budget: { evaluation: "not-evaluated", reservation: "not-created" },
+	});
+	await expect(f.provider.apply(program)).rejects.toMatchObject({
+		code: "TARGET_PRICING_INCOMPLETE",
+	});
+	expect(f.effects()).toBe(0);
+	expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+}
+async function expectUnpricedAdmission(f: BudgetFixture) {
+	await f.provider.assessPricing(program);
+	const result = await f.provider.applyWithAdmission(program, "request-1");
+	expect(result.admission).toMatchObject({
+		status: "admitted",
+		budget: { evaluation: "bypassed", reservation: "held" },
+	});
+	expect(f.exposuresAtEffects()).not.toHaveLength(0);
+	expect(f.mutationTargets()).toContain("DynamoDB_20120810.CreateTable");
+	expect(
+		f
+			.exposuresAtEffects()
+			.every((entry) => entry.reservedMicros === 0 && entry.unbounded === 1),
+	).toBe(true);
+	expect(f.liabilityRequests()).toBe(0);
+}
+async function expectMissingPrice(f: BudgetFixture) {
+	const assessment = await f.provider.assessPricing(program);
+	expect(assessment).toMatchObject({
+		pricing: { state: { case: "unavailable" } },
+		budget: { evaluation: "not-evaluated", reservation: "not-created" },
+	});
+	await expect(f.provider.apply(program)).rejects.toMatchObject({
+		code: "PRICING_MODEL_UNAVAILABLE",
+	});
+	expect(f.effects()).toBe(0);
+	expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
+}
 describe("budget routing for an Alchemy AWS bucket", () => {
 	async function pricedSelection(
 		f: ReturnType<typeof fixture>,
@@ -818,105 +881,79 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 			}
 		},
 	);
-	official(
+	budgetCase(
 		"does not reuse deployment pricing to destroy a mapped AWS bucket",
-		async () => {
-			const f = fixture(true, false, true);
-			try {
-				const selected = await pricedSelection(f);
-				await f.provider.applyWithAdmission(
-					program,
-					"deploy-request",
-					selected,
-				);
-				const effectsBeforeDestroy = f.effects();
-				expect(effectsBeforeDestroy).toBeGreaterThan(0);
-				const destroy = {
-					...program,
-					action: "destroy" as const,
-					operationGeneration: "generation-destroy",
-				};
-				await f.provider.preview(destroy);
-				await expect(f.provider.destroy(destroy)).rejects.toMatchObject({
-					code: "PRICING_MODEL_UNAVAILABLE",
-				});
-				expect(f.effects()).toBe(effectsBeforeDestroy);
-				expect(f.authority.read(NOW)).toMatchObject({
-					reservedMicros: 1_500_000,
-					unboundedExposureCount: 0,
-				});
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(true, false, true),
+		async (f) => {
+			const selected = await pricedSelection(f);
+			await f.provider.applyWithAdmission(program, "deploy-request", selected);
+			const effectsBeforeDestroy = f.effects();
+			expect(effectsBeforeDestroy).toBeGreaterThan(0);
+			const destroy = {
+				...program,
+				action: "destroy" as const,
+				operationGeneration: "generation-destroy",
+			};
+			await f.provider.preview(destroy);
+			await expect(f.provider.destroy(destroy)).rejects.toMatchObject({
+				code: "PRICING_MODEL_UNAVAILABLE",
+			});
+			expect(f.effects()).toBe(effectsBeforeDestroy);
+			expect(f.authority.read(NOW)).toMatchObject({
+				reservedMicros: 1_500_000,
+				unboundedExposureCount: 0,
+			});
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"refuses an unpriced destroy while a bounded reservation remains",
-		async () => {
-			const f = fixture(true, true, true);
-			try {
-				const selected = await pricedSelection(f);
-				await f.provider.applyWithAdmission(
-					program,
-					"deploy-request",
-					selected,
-				);
-				const effectsBeforeDestroy = f.effects();
-				const destroy = {
-					...program,
-					action: "destroy" as const,
-					operationGeneration: "generation-destroy",
-				};
-				await f.provider.preview(destroy);
-				await expect(f.provider.destroy(destroy)).rejects.toMatchObject({
-					code: "budget.bounded-exposure",
-				});
-				expect(f.effects()).toBe(effectsBeforeDestroy);
-				expect(f.authority.read(NOW)).toMatchObject({
-					reservedMicros: 1_500_000,
-					unboundedExposureCount: 0,
-				});
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(true, true, true),
+		async (f) => {
+			const selected = await pricedSelection(f);
+			await f.provider.applyWithAdmission(program, "deploy-request", selected);
+			const effectsBeforeDestroy = f.effects();
+			const destroy = {
+				...program,
+				action: "destroy" as const,
+				operationGeneration: "generation-destroy",
+			};
+			await f.provider.preview(destroy);
+			await expect(f.provider.destroy(destroy)).rejects.toMatchObject({
+				code: "budget.bounded-exposure",
+			});
+			expect(f.effects()).toBe(effectsBeforeDestroy);
+			expect(f.authority.read(NOW)).toMatchObject({
+				reservedMicros: 1_500_000,
+				unboundedExposureCount: 0,
+			});
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"records exposure before an authorized unpriced destroy",
-		async () => {
-			const f = fixture(false, true, true);
-			try {
-				await f.provider.assessPricing(program);
-				await f.provider.applyWithAdmission(program, "deploy-request");
-				const effectsBeforeDestroy = f.effects();
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(1);
-				const destroy = {
-					...program,
-					action: "destroy" as const,
-					operationGeneration: "generation-destroy",
-				};
-				await f.provider.preview(destroy);
-				await f.provider.destroy(destroy);
-				const exposure = f.exposuresAtEffects().slice(effectsBeforeDestroy);
-				expect(exposure.length).toBeGreaterThan(0);
-				expect(exposure.every((entry) => entry.unbounded === 2)).toBe(true);
-				expect(
-					f
-						.mutationRequests()
-						.slice(effectsBeforeDestroy)
-						.some((request) => request.startsWith("DELETE ")),
-				).toBe(true);
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(2);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(false, true, true),
+		async (f) => {
+			await f.provider.assessPricing(program);
+			await f.provider.applyWithAdmission(program, "deploy-request");
+			const effectsBeforeDestroy = f.effects();
+			expect(f.authority.read(NOW).unboundedExposureCount).toBe(1);
+			const destroy = {
+				...program,
+				action: "destroy" as const,
+				operationGeneration: "generation-destroy",
+			};
+			await f.provider.preview(destroy);
+			await f.provider.destroy(destroy);
+			const exposure = f.exposuresAtEffects().slice(effectsBeforeDestroy);
+			expect(exposure.length).toBeGreaterThan(0);
+			expect(exposure.every((entry) => entry.unbounded === 2)).toBe(true);
+			expect(
+				f
+					.mutationRequests()
+					.slice(effectsBeforeDestroy)
+					.some((request) => request.startsWith("DELETE ")),
+			).toBe(true);
+			expect(f.authority.read(NOW).unboundedExposureCount).toBe(2);
 		},
-		30_000,
 	);
 	official(
 		"reserves supplied pricing before creating and using a mapped document table",
@@ -1008,161 +1045,91 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		},
 		30_000,
 	);
-	official(
+	budgetCase(
 		"blocks a document table without pricing before any AWS Emulator mutation",
-		async () => {
-			const f = fixture(false, false, true, "document");
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(assessment).toMatchObject({
-					pricing: { state: { case: "unavailable" } },
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				await expect(f.provider.apply(program)).rejects.toMatchObject({
-					code: "PRICING_MODEL_UNAVAILABLE",
-				});
-				expect(f.effects()).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(false, false, true, "document"),
+		async (f) => {
+			const assessment = await f.provider.assessPricing(program);
+			expect(assessment).toMatchObject({
+				pricing: { state: { case: "unavailable" } },
+				budget: { evaluation: "not-evaluated", reservation: "not-created" },
+			});
+			await expect(f.provider.apply(program)).rejects.toMatchObject({
+				code: "PRICING_MODEL_UNAVAILABLE",
+			});
+			expect(f.effects()).toBe(0);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"rejects incomplete document table pricing even when unpriced use is authorized",
-		async () => {
-			const f = fixture(true, true, true, "document", false);
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(assessment).toMatchObject({
-					admissionPath: {
-						kind: "unavailable",
-						code: "TARGET_PRICING_INCOMPLETE",
-					},
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				await expect(f.provider.apply(program)).rejects.toMatchObject({
-					code: "TARGET_PRICING_INCOMPLETE",
-				});
-				expect(f.effects()).toBe(0);
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
-		},
-		30_000,
+		() => fixture(true, true, true, "document", false),
+		expectIncompleteTarget,
 	);
-	official(
+	budgetCase(
 		"records unbounded exposure before an explicitly authorized unpriced document table",
-		async () => {
-			const f = fixture(
-				false,
-				true,
-				true,
-				"document",
-				true,
-				"unpriced_documents",
-			);
-			try {
-				await f.provider.assessPricing(program);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "bypassed", reservation: "held" },
-				});
-				expect(f.exposuresAtEffects()).not.toHaveLength(0);
-				expect(f.mutationTargets()).toContain("DynamoDB_20120810.CreateTable");
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
-						),
-				).toBe(true);
-				expect(f.liabilityRequests()).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
-		},
-		30_000,
+		() => fixture(false, true, true, "document", true, "unpriced_documents"),
+		expectUnpricedAdmission,
 	);
-	official(
+	budgetCase(
 		"reserves supplied pricing before a successful AWS Emulator apply",
-		async () => {
-			const f = fixture(true, false, true);
-			try {
-				const selected = await pricedSelection(f);
-				expect(f.effects()).toBe(0);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-					selected,
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "allowed", reservation: "held" },
-				});
-				expect(f.effects()).toBeGreaterThan(0);
-				expect(f.exposuresAtEffects()).not.toHaveLength(0);
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) =>
-								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
-						),
-				).toBe(true);
-				expect(f.authority.read(NOW).reservedMicros).toBe(1_500_000);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(true, false, true),
+		async (f) => {
+			const selected = await pricedSelection(f);
+			expect(f.effects()).toBe(0);
+			const result = await f.provider.applyWithAdmission(
+				program,
+				"request-1",
+				selected,
+			);
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "allowed", reservation: "held" },
+			});
+			expect(f.effects()).toBeGreaterThan(0);
+			expect(f.exposuresAtEffects()).not.toHaveLength(0);
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) =>
+							entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+					),
+			).toBe(true);
+			expect(f.authority.read(NOW).reservedMicros).toBe(1_500_000);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"evaluates the budget for a zero-price, zero-liability AWS apply",
-		async () => {
-			const f = fixture(true, false, true, "bucket", true, "documents", {
+		() =>
+			fixture(true, false, true, "bucket", true, "documents", {
 				unitPrice: "0",
 				maximumMicros: 0,
+			}),
+		async (f) => {
+			const selected = await pricedSelection(f, true);
+			expect(f.effects()).toBe(0);
+			const result = await f.provider.applyWithAdmission(
+				program,
+				"request-zero",
+				selected,
+			);
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "allowed", reservation: "held" },
 			});
-			try {
-				const selected = await pricedSelection(f, true);
-				expect(f.effects()).toBe(0);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-zero",
-					selected,
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "allowed", reservation: "held" },
-				});
-				expect(f.exposuresAtEffects()).not.toHaveLength(0);
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) => entry.reservedMicros === 0 && entry.unbounded === 0,
-						),
-				).toBe(true);
-				expect(f.authority.read(NOW)).toMatchObject({
-					reservedMicros: 0,
-					unboundedExposureCount: 0,
-				});
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+			expect(f.exposuresAtEffects()).not.toHaveLength(0);
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) => entry.reservedMicros === 0 && entry.unbounded === 0,
+					),
+			).toBe(true);
+			expect(f.authority.read(NOW)).toMatchObject({
+				reservedMicros: 0,
+				unboundedExposureCount: 0,
+			});
 		},
-		30_000,
 	);
 	official(
 		"admits a priced mapped queue before provisioning its DynamoDB table",
@@ -1255,248 +1222,158 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		},
 		30_000,
 	);
-	official(
+	budgetCase(
 		"blocks an unpriced mapped queue before any AWS Emulator mutation",
-		async () => {
-			const f = fixture(false, false, true, "queue");
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(assessment).toMatchObject({
-					pricing: { state: { case: "unavailable" } },
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				await expect(f.provider.apply(program)).rejects.toMatchObject({
-					code: "PRICING_MODEL_UNAVAILABLE",
-				});
-				expect(f.effects()).toBe(0);
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
-		},
-		30_000,
+		() => fixture(false, false, true, "queue"),
+		expectMissingPrice,
 	);
-	official(
+	budgetCase(
 		"reserves supplied pricing before creating the shared topic bus table",
-		async () => {
-			const f = fixture(true, false, true, "topic-bus");
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(
-					assessment.inventory.resources.map((entry) => entry.resourceId),
-				).toEqual(["objects"]);
-				expect(assessment).toMatchObject({
-					admissionPath: {
-						kind: "bounded-budget",
-						budget: "evaluation-required",
-					},
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				const selected = await pricedSelection(f);
-				expect(f.effects()).toBe(0);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-					selected,
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "allowed", reservation: "held" },
-				});
-				expect(f.createdTables()).toHaveLength(1);
-				expect(f.mutationTargets()).toContain("DynamoDB_20120810.CreateTable");
-				expect(f.exposuresAtEffects()).not.toHaveLength(0);
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) =>
-								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
-						),
-				).toBe(true);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(true, false, true, "topic-bus"),
+		async (f) => {
+			const assessment = await f.provider.assessPricing(program);
+			expect(
+				assessment.inventory.resources.map((entry) => entry.resourceId),
+			).toEqual(["objects"]);
+			expect(assessment).toMatchObject({
+				admissionPath: {
+					kind: "bounded-budget",
+					budget: "evaluation-required",
+				},
+				budget: { evaluation: "not-evaluated", reservation: "not-created" },
+			});
+			const selected = await pricedSelection(f);
+			expect(f.effects()).toBe(0);
+			const result = await f.provider.applyWithAdmission(
+				program,
+				"request-1",
+				selected,
+			);
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "allowed", reservation: "held" },
+			});
+			expect(f.createdTables()).toHaveLength(1);
+			expect(f.mutationTargets()).toContain("DynamoDB_20120810.CreateTable");
+			expect(f.exposuresAtEffects()).not.toHaveLength(0);
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) =>
+							entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+					),
+			).toBe(true);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"blocks an unpriced shared topic bus before any AWS Emulator mutation",
-		async () => {
-			const f = fixture(false, false, true, "topic-bus");
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(
-					assessment.inventory.resources.map((entry) => entry.resourceId),
-				).toEqual(["objects"]);
-				expect(assessment).toMatchObject({
-					pricing: { state: { case: "unavailable" } },
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				await expect(f.provider.apply(program)).rejects.toMatchObject({
-					code: "PRICING_MODEL_UNAVAILABLE",
-				});
-				expect(f.effects()).toBe(0);
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(false, false, true, "topic-bus"),
+		async (f) => {
+			const assessment = await f.provider.assessPricing(program);
+			expect(
+				assessment.inventory.resources.map((entry) => entry.resourceId),
+			).toEqual(["objects"]);
+			expect(assessment).toMatchObject({
+				pricing: { state: { case: "unavailable" } },
+				budget: { evaluation: "not-evaluated", reservation: "not-created" },
+			});
+			await expect(f.provider.apply(program)).rejects.toMatchObject({
+				code: "PRICING_MODEL_UNAVAILABLE",
+			});
+			expect(f.effects()).toBe(0);
+			expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"rejects incomplete pricing for the shared topic bus even when unpriced use is authorized",
-		async () => {
-			const f = fixture(true, true, true, "topic-bus", false);
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(assessment).toMatchObject({
-					admissionPath: {
-						kind: "unavailable",
-						code: "TARGET_PRICING_INCOMPLETE",
-					},
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				await expect(f.provider.apply(program)).rejects.toMatchObject({
-					code: "TARGET_PRICING_INCOMPLETE",
-				});
-				expect(f.effects()).toBe(0);
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
-		},
-		30_000,
+		() => fixture(true, true, true, "topic-bus", false),
+		expectIncompleteTarget,
 	);
-	official(
+	budgetCase(
 		"records explicit unpriced exposure before creating the shared topic bus",
-		async () => {
-			const f = fixture(false, true, true, "topic-bus");
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(assessment).toMatchObject({
-					admissionPath: {
-						kind: "unpriced-policy",
-						budget: "bypassed-if-authorized",
-					},
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "bypassed", reservation: "held" },
-				});
-				expect(f.createdTables()).toHaveLength(1);
-				expect(f.exposuresAtEffects()).not.toHaveLength(0);
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
-						),
-				).toBe(true);
-				expect(f.liabilityRequests()).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(false, true, true, "topic-bus"),
+		async (f) => {
+			const assessment = await f.provider.assessPricing(program);
+			expect(assessment).toMatchObject({
+				admissionPath: {
+					kind: "unpriced-policy",
+					budget: "bypassed-if-authorized",
+				},
+				budget: { evaluation: "not-evaluated", reservation: "not-created" },
+			});
+			const result = await f.provider.applyWithAdmission(program, "request-1");
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "bypassed", reservation: "held" },
+			});
+			expect(f.createdTables()).toHaveLength(1);
+			expect(f.exposuresAtEffects()).not.toHaveLength(0);
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+					),
+			).toBe(true);
+			expect(f.liabilityRequests()).toBe(0);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"reserves supplied pricing before creating a mapped Cognito pool",
-		async () => {
-			const f = fixture(true, false, true, "auth");
-			try {
-				const selected = await pricedSelection(f);
-				expect(f.effects()).toBe(0);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-					selected,
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "allowed", reservation: "held" },
-				});
-				expect(f.mutationTargets()).toContain(
-					"AWSCognitoIdentityProviderService.CreateUserPool",
-				);
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) =>
-								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
-						),
-				).toBe(true);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(true, false, true, "auth"),
+		async (f) => {
+			const selected = await pricedSelection(f);
+			expect(f.effects()).toBe(0);
+			const result = await f.provider.applyWithAdmission(
+				program,
+				"request-1",
+				selected,
+			);
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "allowed", reservation: "held" },
+			});
+			expect(f.mutationTargets()).toContain(
+				"AWSCognitoIdentityProviderService.CreateUserPool",
+			);
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) =>
+							entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+					),
+			).toBe(true);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"denies a mapped Cognito pool without pricing or explicit unpriced policy",
-		async () => {
-			const f = fixture(false, false, true, "auth");
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(assessment).toMatchObject({
-					pricing: { state: { case: "unavailable" } },
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				await expect(f.provider.apply(program)).rejects.toMatchObject({
-					code: "PRICING_MODEL_UNAVAILABLE",
-				});
-				expect(f.effects()).toBe(0);
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
-		},
-		30_000,
+		() => fixture(false, false, true, "auth"),
+		expectMissingPrice,
 	);
-	official(
+	budgetCase(
 		"records unbounded exposure before an authorized unpriced Cognito pool",
-		async () => {
-			const f = fixture(false, true, true, "auth");
-			try {
-				await f.provider.assessPricing(program);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "bypassed", reservation: "held" },
-				});
-				expect(f.mutationTargets()).toContain(
-					"AWSCognitoIdentityProviderService.CreateUserPool",
-				);
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
-						),
-				).toBe(true);
-				expect(f.liabilityRequests()).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(false, true, true, "auth"),
+		async (f) => {
+			await f.provider.assessPricing(program);
+			const result = await f.provider.applyWithAdmission(program, "request-1");
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "bypassed", reservation: "held" },
+			});
+			expect(f.mutationTargets()).toContain(
+				"AWSCognitoIdentityProviderService.CreateUserPool",
+			);
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+					),
+			).toBe(true);
+			expect(f.liabilityRequests()).toBe(0);
 		},
-		30_000,
 	);
 	moto(
 		"reserves supplied pricing before creating a mapped KMS key",
@@ -1725,278 +1602,156 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 		},
 		30_000,
 	);
-	official(
+	budgetCase(
 		"blocks an unpriced notification topic without explicit authorization",
-		async () => {
-			const f = fixture(false, false, true, "notify");
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(assessment).toMatchObject({
-					pricing: { state: { case: "unavailable" } },
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				await expect(f.provider.apply(program)).rejects.toMatchObject({
-					code: "PRICING_MODEL_UNAVAILABLE",
-				});
-				expect(f.effects()).toBe(0);
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
-		},
-		30_000,
+		() => fixture(false, false, true, "notify"),
+		expectMissingPrice,
 	);
-	official(
+	budgetCase(
 		"records unbounded exposure before an authorized unpriced notification topic",
-		async () => {
-			const f = fixture(false, true, true, "notify");
-			try {
-				await f.provider.assessPricing(program);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "bypassed", reservation: "held" },
-				});
-				expect(f.mutationTargets()).toContain("CreateTopic");
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
-						),
-				).toBe(true);
-				expect(f.liabilityRequests()).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(false, true, true, "notify"),
+		async (f) => {
+			await f.provider.assessPricing(program);
+			const result = await f.provider.applyWithAdmission(program, "request-1");
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "bypassed", reservation: "held" },
+			});
+			expect(f.mutationTargets()).toContain("CreateTopic");
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+					),
+			).toBe(true);
+			expect(f.liabilityRequests()).toBe(0);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"reserves the budget before creating a mapped rollout strategy",
-		async () => {
-			const f = fixture(true, false, true, "rollout");
-			try {
-				const selected = await pricedSelection(f);
-				expect(f.effects()).toBe(0);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-					selected,
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "allowed", reservation: "held" },
-				});
-				expect(f.mutationRequests()).toContain("POST /deploymentstrategies");
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) =>
-								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
-						),
-				).toBe(true);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(true, false, true, "rollout"),
+		async (f) => {
+			const selected = await pricedSelection(f);
+			expect(f.effects()).toBe(0);
+			const result = await f.provider.applyWithAdmission(
+				program,
+				"request-1",
+				selected,
+			);
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "allowed", reservation: "held" },
+			});
+			expect(f.mutationRequests()).toContain("POST /deploymentstrategies");
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) =>
+							entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+					),
+			).toBe(true);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"blocks a rollout strategy with unavailable pricing before provider effects",
-		async () => {
-			const f = fixture(false, false, true, "rollout");
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(assessment).toMatchObject({
-					pricing: { state: { case: "unavailable" } },
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				await expect(f.provider.apply(program)).rejects.toMatchObject({
-					code: "PRICING_MODEL_UNAVAILABLE",
-				});
-				expect(f.effects()).toBe(0);
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
-		},
-		30_000,
+		() => fixture(false, false, true, "rollout"),
+		expectMissingPrice,
 	);
-	official(
+	budgetCase(
 		"blocks incomplete rollout pricing even when unpriced use is authorized",
-		async () => {
-			const f = fixture(true, true, true, "rollout", false);
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(assessment.admissionPath).toMatchObject({
-					kind: "unavailable",
-					code: "TARGET_PRICING_INCOMPLETE",
-				});
-				await expect(f.provider.apply(program)).rejects.toMatchObject({
-					code: "TARGET_PRICING_INCOMPLETE",
-				});
-				expect(f.effects()).toBe(0);
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(true, true, true, "rollout", false),
+		async (f) => {
+			const assessment = await f.provider.assessPricing(program);
+			expect(assessment.admissionPath).toMatchObject({
+				kind: "unavailable",
+				code: "TARGET_PRICING_INCOMPLETE",
+			});
+			await expect(f.provider.apply(program)).rejects.toMatchObject({
+				code: "TARGET_PRICING_INCOMPLETE",
+			});
+			expect(f.effects()).toBe(0);
+			expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"holds unbounded exposure before an authorized unpriced rollout strategy",
-		async () => {
-			const f = fixture(false, true, true, "rollout");
-			try {
-				await f.provider.assessPricing(program);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "bypassed", reservation: "held" },
-				});
-				expect(f.mutationRequests()).toContain("POST /deploymentstrategies");
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
-						),
-				).toBe(true);
-				expect(f.liabilityRequests()).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(false, true, true, "rollout"),
+		async (f) => {
+			await f.provider.assessPricing(program);
+			const result = await f.provider.applyWithAdmission(program, "request-1");
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "bypassed", reservation: "held" },
+			});
+			expect(f.mutationRequests()).toContain("POST /deploymentstrategies");
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+					),
+			).toBe(true);
+			expect(f.liabilityRequests()).toBe(0);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"reserves pricing before creating a mapped WebSocket API",
-		async () => {
-			const f = fixture(true, false, true, "websocket");
-			try {
-				const selected = await pricedSelection(f);
-				expect(f.effects()).toBe(0);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-					selected,
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "allowed", reservation: "held" },
-				});
-				expect(f.mutationRequests()).toContain("POST /v2/apis");
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) =>
-								entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
-						),
-				).toBe(true);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(true, false, true, "websocket"),
+		async (f) => {
+			const selected = await pricedSelection(f);
+			expect(f.effects()).toBe(0);
+			const result = await f.provider.applyWithAdmission(
+				program,
+				"request-1",
+				selected,
+			);
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "allowed", reservation: "held" },
+			});
+			expect(f.mutationRequests()).toContain("POST /v2/apis");
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) =>
+							entry.reservedMicros === 1_500_000 && entry.unbounded === 0,
+					),
+			).toBe(true);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"blocks an unpriced WebSocket API without explicit authorization",
-		async () => {
-			const f = fixture(false, false, true, "websocket");
-			try {
-				const assessment = await f.provider.assessPricing(program);
-				expect(assessment).toMatchObject({
-					pricing: { state: { case: "unavailable" } },
-					budget: { evaluation: "not-evaluated", reservation: "not-created" },
-				});
-				await expect(f.provider.apply(program)).rejects.toMatchObject({
-					code: "PRICING_MODEL_UNAVAILABLE",
-				});
-				expect(f.effects()).toBe(0);
-				expect(f.authority.read(NOW).unboundedExposureCount).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
-		},
-		30_000,
+		() => fixture(false, false, true, "websocket"),
+		expectMissingPrice,
 	);
-	official(
+	budgetCase(
 		"records unbounded exposure before an authorized unpriced WebSocket API",
-		async () => {
-			const f = fixture(false, true, true, "websocket");
-			try {
-				await f.provider.assessPricing(program);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "bypassed", reservation: "held" },
-				});
-				expect(f.mutationRequests()).toContain("POST /v2/apis");
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
-						),
-				).toBe(true);
-				expect(f.liabilityRequests()).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(false, true, true, "websocket"),
+		async (f) => {
+			await f.provider.assessPricing(program);
+			const result = await f.provider.applyWithAdmission(program, "request-1");
+			expect(result.admission).toMatchObject({
+				status: "admitted",
+				budget: { evaluation: "bypassed", reservation: "held" },
+			});
+			expect(f.mutationRequests()).toContain("POST /v2/apis");
+			expect(
+				f
+					.exposuresAtEffects()
+					.every(
+						(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
+					),
+			).toBe(true);
+			expect(f.liabilityRequests()).toBe(0);
 		},
-		30_000,
 	);
-	official(
+	budgetCase(
 		"records unbounded exposure before an explicitly authorized unpriced queue apply",
-		async () => {
-			const f = fixture(false, true, true, "queue");
-			try {
-				await f.provider.assessPricing(program);
-				const result = await f.provider.applyWithAdmission(
-					program,
-					"request-1",
-				);
-				expect(result.admission).toMatchObject({
-					status: "admitted",
-					budget: { evaluation: "bypassed", reservation: "held" },
-				});
-				expect(f.exposuresAtEffects()).not.toHaveLength(0);
-				expect(f.mutationTargets()).toContain("DynamoDB_20120810.CreateTable");
-				expect(
-					f
-						.exposuresAtEffects()
-						.every(
-							(entry) => entry.reservedMicros === 0 && entry.unbounded === 1,
-						),
-				).toBe(true);
-				expect(f.liabilityRequests()).toBe(0);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
-		},
-		30_000,
+		() => fixture(false, true, true, "queue"),
+		expectUnpricedAdmission,
 	);
 	it("retains the priced reservation when Vercel's emulator fails after creating the bucket", async () => {
 		const f = fixture(true);
@@ -2142,21 +1897,15 @@ describe("budget routing for an Alchemy AWS bucket", () => {
 			f.routeAuthority.close();
 		}
 	}, 30_000);
-	official(
+	budgetCase(
 		"routes a priced Alchemy bucket around an unpriced target using the official AWS Emulator",
-		async () => {
-			const f = fixture(true, false, true);
-			try {
-				await routePriced(f);
-				expect(
-					f.mutationRequests().some((request) => request.startsWith("PUT /")),
-				).toBe(true);
-			} finally {
-				f.authority.close();
-				f.routeAuthority.close();
-			}
+		() => fixture(true, false, true),
+		async (f) => {
+			await routePriced(f);
+			expect(
+				f.mutationRequests().some((request) => request.startsWith("PUT /")),
+			).toBe(true);
 		},
-		30_000,
 	);
 	it("rejects a priced selection without its mode before an emulator mutation", async () => {
 		const f = fixture(true);

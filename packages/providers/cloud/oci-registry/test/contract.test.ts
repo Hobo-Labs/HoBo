@@ -11,6 +11,7 @@ import {
 	type ResolveRequest,
 } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	OCI_REGISTRY_HOSTING_COVERAGE,
 	OCI_REGISTRY_IMAGE_PRODUCT_ID,
@@ -30,7 +31,6 @@ import {
 import { cueVet } from "./support/cue-vet.js";
 import { FakeRegistryWorld } from "./support/fake-registry.js";
 import { attestation, image, index } from "./support/fixtures.js";
-import { describeResolverConformance } from "./support/resolver-conformance.js";
 
 const TARGET = "registry.target.test";
 const SOURCE = "registry.source.test";

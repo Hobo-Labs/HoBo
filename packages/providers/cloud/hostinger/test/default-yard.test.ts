@@ -1,5 +1,6 @@
 import { type CapabilitySlot, capability } from "@hobo/core";
 import { describe, expect, it } from "vitest";
+import { describeDefaultYard } from "../../../../testing/conformance/test/default-yard.js";
 
 import {
 	DEFAULT_REGIONS,
@@ -58,58 +59,9 @@ describe("the Hostinger Yard is an allocatable catalog", () => {
 			]),
 		);
 	});
-
-	it("files every entry under the slot the binding itself names", () => {
-		for (const [slot, entries] of Object.entries(HOSTINGER_DEFAULT_BINDINGS)) {
-			for (const entry of entries ?? []) {
-				expect(entry.slot).toBe(slot);
-			}
-		}
-	});
-
-	it("names only published capability profiles", () => {
-		for (const entries of Object.values(HOSTINGER_DEFAULT_BINDINGS)) {
-			for (const entry of entries ?? []) {
-				expect(REAL_PROFILES).toContain(entry.profile);
-			}
-		}
-	});
-
-	it("invents no properties on a catalog entry", () => {
-		for (const entries of Object.values(HOSTINGER_DEFAULT_BINDINGS)) {
-			for (const entry of entries ?? []) {
-				expect(entry.properties).toEqual({});
-			}
-		}
-	});
-
-	it("freezes the catalog and its slot lists", () => {
-		expect(Object.isFrozen(HOSTINGER_DEFAULT_BINDINGS)).toBe(true);
-		for (const entries of Object.values(HOSTINGER_DEFAULT_BINDINGS)) {
-			expect(Object.isFrozen(entries)).toBe(true);
-		}
-	});
 });
 
 describe("hostingerYardSpec emits raw, canonical rows", () => {
-	it("carries the provider id and the published default data centres", () => {
-		const spec = hostingerYardSpec();
-		expect(spec.provider).toBe("hostinger");
-		expect(spec.regions).toEqual(DEFAULT_REGIONS);
-	});
-
-	it("takes the caller's data centres without reordering them", () => {
-		expect(hostingerYardSpec({ regions: ["sgp"] }).regions).toEqual(["sgp"]);
-	});
-
-	it("emits one row per catalog entry, dropping none", () => {
-		const declared = Object.values(HOSTINGER_DEFAULT_BINDINGS).reduce(
-			(total, entries) => total + (entries?.length ?? 0),
-			0,
-		);
-		expect(hostingerYardSpec().bindings).toHaveLength(declared);
-	});
-
 	it("keeps one product reached through two profiles as two rows", () => {
 		const rows = hostingerYardSpec().bindings.filter(
 			(row) => row.productId === "hostinger.vps/v1",
@@ -119,34 +71,12 @@ describe("hostingerYardSpec emits raw, canonical rows", () => {
 			"web.hosted/v1",
 		]);
 	});
-
-	it("sorts rows by (profile, productId, connectivityId)", () => {
-		const keys = hostingerYardSpec().bindings.map(
-			(row) =>
-				`${row.profile} ${row.productId ?? ""} ${row.connectivityId ?? ""}`,
-		);
-		expect(keys).toEqual([...keys].sort());
-	});
-
-	it("carries no duplicate (profile, productId, connectivityId) triple", () => {
-		const keys = hostingerYardSpec().bindings.map(
-			(row) =>
-				`${row.profile}|${row.productId ?? ""}|${row.connectivityId ?? ""}`,
-		);
-		expect(new Set(keys).size).toBe(keys.length);
-	});
-
-	it("omits the slot from a row, because rows key on the profile", () => {
-		for (const row of hostingerYardSpec().bindings) {
-			expect("slot" in row).toBe(false);
-		}
-	});
-
-	it("is deterministic and frozen", () => {
-		expect(hostingerYardSpec()).toEqual(hostingerYardSpec());
-		const spec = hostingerYardSpec();
-		expect(Object.isFrozen(spec)).toBe(true);
-		expect(Object.isFrozen(spec.bindings)).toBe(true);
-		expect(Object.isFrozen(spec.regions)).toBe(true);
-	});
 });
+
+describeDefaultYard(
+	"hostinger",
+	HOSTINGER_DEFAULT_BINDINGS,
+	REAL_PROFILES,
+	DEFAULT_REGIONS,
+	hostingerYardSpec,
+);

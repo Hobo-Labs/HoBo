@@ -5,8 +5,13 @@ import {
 	isUnavailablePricingUnit,
 	type JsonObject,
 	type JsonValue,
+	stableDigest,
 } from "@hobo/core";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
+import {
+	featureMatcher,
+	isProviderImplementationId,
+} from "@hobo/core/provider-mapping";
 import { defineProjection, type Projection } from "@hobo/data-cqrs";
 import {
 	CLOUD_EVENTS,
@@ -19,9 +24,15 @@ import type { ResourceDefinitionSemantics } from "./resource-definition.js";
 
 export interface RegistrableCapability {
 	port: string;
-	satisfies(req: { port: string; features?: string[] }): {
+	readonly mappingId?: string;
+	satisfies: ((req: { port: string; features?: string[] }) => {
 		kind: string;
 		missing?: string[];
+	}) & {
+		acceptsFeatureReplay?: (
+			port: string,
+			features: readonly string[],
+		) => boolean;
 	};
 	estimateCost(req: { port: string }): {
 		marginalPrice: string;
@@ -32,6 +43,7 @@ export interface RegistrableCapability {
 }
 
 export interface RegistrableProvider {
+	readonly implementationId?: string;
 	id: string;
 	regions: string[];
 	capabilities: RegistrableCapability[];
@@ -49,6 +61,9 @@ const _coreCloudProviderIsRegistrable = (
 void _coreCloudProviderIsRegistrable;
 
 export interface ResourceDefinition {
+	readonly providerManifestDigest?: string;
+	readonly mappingId?: string;
+	readonly implementationId?: string;
 	id: string;
 
 	readonly semantics?: ResourceDefinitionSemantics;
@@ -104,6 +119,9 @@ function catalogHashOf(definitions: ResourceDefinition[]): string {
 	const summary = definitions
 		.map((d) => ({
 			id: d.id,
+			mappingId: d.mappingId,
+			implementationId: d.implementationId,
+			providerManifestDigest: d.providerManifestDigest,
 			productId: d.productId,
 			providerId: d.providerId,
 			port: d.port,
@@ -137,7 +155,15 @@ function normalizedPricingStatus(
 export function definitionsFor(
 	provider: RegistrableProvider,
 ): ResourceDefinition[] {
-	const manifest = provider.capabilityManifest();
+	return snapshotDefinitions(provider, provider.capabilityManifest());
+}
+function snapshotDefinitions(
+	provider: RegistrableProvider,
+	manifest: ReturnType<RegistrableProvider["capabilityManifest"]>,
+): ResourceDefinition[] {
+	const digest = provider.implementationId
+		? stableDigest(manifest.published)
+		: undefined;
 	const capsArray =
 		(manifest.capabilities as { capabilities?: Array<JsonObject> })
 			.capabilities ?? [];
@@ -177,6 +203,15 @@ export function definitionsFor(
 					: providerStatus;
 		return {
 			id: `${provider.id}:${capability.port}`,
+			...(capability.mappingId
+				? { mappingId: capability.mappingId }
+				: undefined),
+			...(provider.implementationId && digest
+				? {
+						implementationId: provider.implementationId,
+						providerManifestDigest: digest,
+					}
+				: undefined),
 			...(isJsonString(manifestEntry?.productId) &&
 			manifestEntry.productId.length > 0
 				? { productId: manifestEntry.productId }
@@ -219,6 +254,13 @@ export function createRegistryFromProviders(
 function definitionRecord(d: ResourceDefinition): JsonObject {
 	return {
 		id: d.id,
+		...(d.mappingId ? { mappingId: d.mappingId } : undefined),
+		...(d.providerManifestDigest
+			? { providerManifestDigest: d.providerManifestDigest }
+			: undefined),
+		...(d.implementationId
+			? { implementationId: d.implementationId }
+			: undefined),
 		...(d.productId ? { productId: d.productId } : undefined),
 		providerId: d.providerId,
 		port: d.port,
@@ -231,8 +273,32 @@ function definitionRecord(d: ResourceDefinition): JsonObject {
 }
 
 export function registerProviderFact(provider: RegistrableProvider) {
-	const definitions = definitionsFor(provider).map(definitionRecord);
+	const ports = new Set<string>();
 	const manifest = provider.capabilityManifest();
+	const definitions = snapshotDefinitions(provider, manifest).map(
+		(definition, index) => {
+			if (ports.has(definition.port))
+				throw new Error(`Duplicate provider port ${definition.port}`);
+			ports.add(definition.port);
+			if (provider.implementationId !== undefined) {
+				if (
+					!isJsonString(provider.implementationId) ||
+					!isProviderImplementationId(provider.implementationId)
+				)
+					throw new Error("Expected a versioned provider implementation ID");
+			} else if (
+				!provider.capabilities[index]?.satisfies.acceptsFeatureReplay?.(
+					definition.port,
+					definition.features,
+				)
+			) {
+				throw new Error(
+					`Cannot replay ${definition.id}. Use featureMatcher or supply a versioned implementationId`,
+				);
+			}
+			return definitionRecord(definition);
+		},
+	);
 	const indexDoc =
 		manifest.published["/.well-known/capability-manifest/index.json"] ?? "";
 	const manifestIndexDigest = `sha256:${createHash("sha256").update(indexDoc).digest("hex")}`;
@@ -249,21 +315,38 @@ export function approveProviderFact(providerId: string, approvedBy?: string) {
 	);
 }
 
-function negotiateFromEntry(
-	port: string,
-	features: readonly string[],
-): ResourceDefinition["satisfies"] {
-	return (req) => {
-		if (req.port !== port) return { kind: "none" };
-		const missing = (req.features ?? []).filter(
-			(feature) => !features.includes(feature),
-		);
-		if (missing.length === 0) return { kind: "full" };
-		return { kind: "partial", missing };
-	};
+function unavailableMatcher(): CapabilityVerdict {
+	return { kind: "none" };
 }
 
-export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
+function replayMatcher(
+	definition: ResourceDefinition,
+	implementations: readonly RegistrableProvider[],
+) {
+	const candidates = implementations.filter(
+		(item) =>
+			item.id === definition.providerId &&
+			item.implementationId === definition.implementationId,
+	);
+	const [candidate] = candidates;
+	if (!candidate || candidates.length !== 1) return undefined;
+	const matches = definitionsFor(candidate).filter(
+		(item) => item.port === definition.port,
+	);
+	const [live] = matches;
+	if (
+		!live ||
+		matches.length !== 1 ||
+		catalogHashOf([live]) !== catalogHashOf([definition])
+	)
+		return undefined;
+	return live.satisfies;
+}
+
+export function parseRegisteredDefinitions<T>(
+	data: T,
+	implementations: readonly RegistrableProvider[] = [],
+): ResourceDefinition[] {
 	if (data === null || !isJsonObject(data)) return [];
 	const body = data;
 	if (!isJsonString(body.providerId) || body.providerId.length === 0) return [];
@@ -287,7 +370,23 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 		const unit = isJsonString(cost.unit) ? cost.unit : "unknown";
 		const price = isJsonString(cost.marginalPrice) ? cost.marginalPrice : "";
 
-		parsed.push({
+		if (
+			rec.implementationId !== undefined &&
+			(!isJsonString(rec.implementationId) ||
+				!isProviderImplementationId(rec.implementationId))
+		)
+			throw new Error("Invalid provider implementation ID");
+		const definition: ResourceDefinition = {
+			...(isJsonString(rec.mappingId)
+				? { mappingId: rec.mappingId }
+				: undefined),
+			...(isJsonString(rec.implementationId) &&
+			isJsonString(rec.providerManifestDigest)
+				? { providerManifestDigest: rec.providerManifestDigest }
+				: undefined),
+			...(isJsonString(rec.implementationId)
+				? { implementationId: rec.implementationId }
+				: undefined),
 			...(isJsonString(rec.productId) && rec.productId.length > 0
 				? { productId: rec.productId }
 				: undefined),
@@ -312,8 +411,12 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 					cost.pricingStatus,
 				),
 			},
-			satisfies: negotiateFromEntry(rec.port, features),
-		});
+			satisfies: featureMatcher({ port: rec.port, features }),
+		};
+		if (definition.implementationId)
+			definition.satisfies =
+				replayMatcher(definition, implementations) ?? unavailableMatcher;
+		parsed.push(definition);
 	}
 	return parsed;
 }
@@ -324,6 +427,9 @@ function compatibleRevision(
 ): boolean {
 	return (
 		previous.port === next.port &&
+		previous.implementationId === next.implementationId &&
+		(previous.mappingId === undefined ||
+			previous.mappingId === next.mappingId) &&
 		previous.features.every((feature) => next.features.includes(feature)) &&
 		previous.regions.every((region) => next.regions.includes(region))
 	);
@@ -367,6 +473,7 @@ export function resourceDefinitionRevisionFacts(
 function applyDefinitionRevision(
 	installed: Map<string, ResourceDefinition[]>,
 	event: { type: string; data?: unknown },
+	implementations: readonly RegistrableProvider[],
 ): void {
 	const data = event.data;
 	if (
@@ -375,10 +482,13 @@ function applyDefinitionRevision(
 		!isJsonString(data.definition.id)
 	)
 		return;
-	const [next] = parseRegisteredDefinitions({
-		providerId: data.providerId,
-		definitions: [data.definition],
-	});
+	const [next] = parseRegisteredDefinitions(
+		{
+			providerId: data.providerId,
+			definitions: [data.definition],
+		},
+		implementations,
+	);
 	if (!next) return;
 	const definitions = installed.get(next.providerId) ?? [];
 	const current = definitions.find((definition) => definition.id === next.id);
@@ -405,19 +515,20 @@ export interface RegistryStreamFold {
 
 export function foldRegistryStream(
 	events: Iterable<{ type: string; data?: unknown }>,
+	implementations: readonly RegistrableProvider[] = [],
 ): RegistryStreamFold {
 	const installed = new Map<string, ResourceDefinition[]>();
 	const approved = new Set<string>();
 	for (const event of events) {
 		if (event.type === CLOUD_EVENTS.ProviderRegistered) {
-			const defs = parseRegisteredDefinitions(event.data);
+			const defs = parseRegisteredDefinitions(event.data, implementations);
 			const providerId = defs[0]?.providerId;
 			if (providerId !== undefined) installed.set(providerId, defs);
 		} else if (
 			event.type === CLOUD_EVENTS.ResourceDefinitionRegistered ||
 			event.type === CLOUD_EVENTS.ResourceDefinitionUpdated
 		) {
-			applyDefinitionRevision(installed, event);
+			applyDefinitionRevision(installed, event, implementations);
 		} else if (event.type === CLOUD_EVENTS.ProviderApproved) {
 			const providerId = (event.data as { providerId?: unknown } | undefined)
 				?.providerId;
@@ -432,6 +543,7 @@ export interface EventBackedRegistryDeps {
 	store: Pick<EventStore, "read">;
 	streamId: string;
 	base?: PlannerRegistry;
+	implementations?: readonly RegistrableProvider[];
 }
 
 export function createEventBackedRegistry(
@@ -460,7 +572,15 @@ export function createEventBackedRegistry(
 		providers: () => [...new Set(combined().map((d) => d.providerId))],
 		async refresh(): Promise<void> {
 			const events = await collectStream(deps.store, deps.streamId);
-			const fold = foldRegistryStream(events);
+			const fold = foldRegistryStream(events, deps.implementations);
+			for (const [id, definitions] of fold.installed) {
+				if (
+					definitions.some(
+						(definition) => definition.satisfies === unavailableMatcher,
+					)
+				)
+					fold.approved.delete(id);
+			}
 			installedDefs = [...fold.installed.entries()]
 				.filter(([providerId]) => fold.approved.has(providerId))
 				.flatMap(([, defs]) => defs);

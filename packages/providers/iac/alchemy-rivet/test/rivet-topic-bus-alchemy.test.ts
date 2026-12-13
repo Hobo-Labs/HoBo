@@ -1,16 +1,11 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
+import { Providers } from "@alchemy.run/rivet";
+import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { describe, expect, it } from "vitest";
 import {
@@ -21,6 +16,12 @@ import {
 	rivetDurableTopicBusResource,
 } from "../src/index.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 const sourceDigest = `sha256:${"a".repeat(64)}`;
 const environmentDigest = `sha256:${"d".repeat(64)}`;
@@ -205,24 +206,7 @@ describe("Alchemy Rivet durable topic bus resource", () => {
 				throw new Error("untrusted function property");
 			},
 		});
-		const providers = Layer.effect(
-			Providers,
-			Provider.collection([DurableObjectResource]),
-		).pipe(
-			Layer.provide(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "events",
-							pool: "pool",
-							endpoint: "https://rivet.test",
-							namespace: "test",
-							token: undefined,
-						}),
-					delete: () => Effect.void,
-				}),
-			),
-		);
+		const providers = fixtureProviders("events", "https://rivet.test", "test");
 		const stack = Stack(
 			"Topic",
 			{ providers, state: inMemoryState() },
@@ -261,42 +245,24 @@ describe("Alchemy Rivet durable topic bus resource", () => {
 						);
 					},
 				},
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant",
 					stackName: "Topic",
-					stage: "test",
+
 					programResourceId: "topic",
 					sourceDigest,
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "events",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "events",
+
+					providerAccountRef: "account",
 				}),
-				financial: {
-					assess: (inventory) => ({ inventory }),
-					admit: async () => {
-						throw new Error("unexpected admission");
-					},
-					revalidate: () => true,
-					uncertain: () => {},
-				},
+				financial: previewFinancial(),
 			});
-			const result = await provider.preview({
-				programId: "topic",
-				deploymentId: "d",
-				resourceId: "topic",
-				provider: "fixture-host",
-				driver: "external",
-				action: "apply",
-				stackName: "Topic",
-			});
+			const result = await provider.preview(
+				previewProgram("Topic", "topic", "d"),
+			);
 			expect(result.changes).toBe(1);
 			expect(f.calls).toEqual([f.source.main]);
 			expect(callAccesses).toBe(0);

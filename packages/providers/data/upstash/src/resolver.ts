@@ -3,12 +3,15 @@ import {
 	claimableOperationKey,
 	claimablePublicResourceId,
 	claimableResourceRef,
-	createClaimableResourceResolver,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
 } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json-value";
+import {
+	type ClaimableConfig,
+	claimableProvider,
+} from "@hobo/manifest-bindings/claimable";
 import { parseSecretRef } from "@hobo/secrets-locators";
 import {
 	depositSecret,
@@ -22,13 +25,8 @@ import type {
 	UpstashTemporaryRedisDriver,
 } from "./driver.js";
 
-type Composition = Parameters<typeof createClaimableResourceResolver>[0];
-
 export function createUpstashTemporaryRedisResolver(
-	options: Pick<
-		Composition,
-		"scope" | "repository" | "journal" | "clock" | "retire"
-	> & {
+	options: ClaimableConfig & {
 		readonly driver: UpstashTemporaryRedisDriver;
 		readonly custody: SecretCustodyPort;
 		readonly secretResolver: SecretResolverPort;
@@ -131,82 +129,29 @@ export function createUpstashTemporaryRedisResolver(
 				);
 		return projected;
 	}
-	async function privateCall<T>(work: () => Promise<T>): Promise<T> {
-		try {
-			return await work();
-		} catch {
-			throw new Error(
-				"upstash claimable provider outcome is unconfirmed; native capability details are private",
-			);
-		}
-	}
-	async function nativeId(
-		initial: ResolveOutcome,
-		operationKey: string,
-	): Promise<string> {
-		const ref = initial.outputs.nativeIdentityRef;
-		if (!isJsonString(ref))
-			throw new Error("anonymous resource lacks native identity custody");
-		const native = (
-			await resolveSecret(config.secretResolver, parseSecretRef(ref).ref)
-		).expose();
-		if (
-			(await claimablePublicResourceId(native, operationKey)) !==
-			initial.physicalId
-		)
-			throw new Error("anonymous native identity custody changed");
-		return native;
-	}
-	const retire = config.retire;
-
-	return createClaimableResourceResolver({
-		...config,
-		...(retire
-			? {
-					retire: (request, initial, context) =>
-						privateCall(() => retire(request, initial, context)),
-				}
-			: undefined),
-		async bindingFingerprint(request) {
-			const resource = await input(request);
-			return claimablePublicResourceId(
-				"operation-binding",
-				resource.idempotencyKey,
-			);
-		},
+	return claimableProvider(config, {
+		parseSecretRef,
 		providerId: UPSTASH_PROVIDER_ID,
 		productId: UPSTASH_DEFINITION_ID,
-		async validate(request) {
-			await input(request);
-		},
 		providerIdempotentCreate: true,
-		async provision(request) {
-			return privateCall(async () =>
-				project(
-					request,
-					await config.driver.provision(await input(request)),
-					"create",
-				),
-			);
-		},
-		async observe(request, initial) {
-			return privateCall(async () => {
-				const resource = await input(request);
-				const native = await nativeId(initial, resource.idempotencyKey);
-				await config.driver.observeMetrics(native);
-				const ready = Number(initial.outputs.expiresAtMs) > config.clock();
-				return {
-					...initial,
-					action: "adopt",
-					outputs: {
-						...initial.outputs,
-						ready,
-						operationConfirmed: ready,
-						lifecycleStatus: ready ? "ready" : "unknown",
-						observedAtMs: config.clock(),
-					},
-				};
-			});
+		input,
+		resolveSecret: (ref) => resolveSecret(config.secretResolver, ref),
+		provision: async (request, resource) =>
+			project(request, await config.driver.provision(resource), "create"),
+		async observe(_request, initial, _resource, native) {
+			await config.driver.observeMetrics(native);
+			const ready = Number(initial.outputs.expiresAtMs) > config.clock();
+			return {
+				...initial,
+				action: "adopt",
+				outputs: {
+					...initial.outputs,
+					ready,
+					operationConfirmed: ready,
+					lifecycleStatus: ready ? "ready" : "unknown",
+					observedAtMs: config.clock(),
+				},
+			};
 		},
 	});
 }

@@ -1,4 +1,11 @@
 import {
+	outputsToBindings as backendBindings,
+	backendConformance,
+	freezeBackendRecord as deepFreeze,
+	stableBackendJson as stableJson,
+	validateBackendReferences,
+} from "@hobo/core/iac-program";
+import {
 	isJsonObject,
 	isJsonString,
 	type JsonObject,
@@ -345,76 +352,13 @@ export function createInMemoryCrossplaneCluster(
 }
 
 export function outputsToBindings(outputs) {
-	const bindings = {};
-
-	for (const [
-		resourceName,
-		resource,
-	] of Object.entries<CrossplaneResourceOutcome>(outputs.resources ?? {})) {
-		for (const [outputName, value] of Object.entries(resource.outputs ?? {})) {
-			bindings[`${resourceName}.${outputName}`] = value;
-			bindings[`\${resources.${resourceName}.outputs.${outputName}}`] = value;
-		}
-	}
-
-	for (const [key, value] of Object.entries(outputs.stackOutputs ?? {})) {
-		bindings[`stack.${key}`] = value;
-	}
-
-	return deepFreeze(bindings);
+	return backendBindings(outputs);
 }
 
-export async function runIacBackendConformance({ adapter, program }) {
-	const preview = await adapter.preview(program);
-	assertConformance(preview.kind === "diff" && preview.dirty, "preview-diff");
-
-	const outputs = await adapter.apply(program);
-	assertConformance(
-		outputs.kind === "outputs" && Object.keys(outputs.resources).length > 0,
-		"apply-outputs",
-	);
-	assertConformance(
-		outputs.bindings && Object.keys(outputs.bindings).length > 0,
-		"binding-outputs",
-	);
-
-	const refresh = await adapter.refresh(program);
-	assertConformance(
-		refresh.kind === "drift-report" && refresh.drifted === false,
-		"refresh-clean",
-	);
-
-	const destroy = await adapter.destroy(program);
-	assertConformance(
-		destroy.kind === "outputs" &&
-			Object.values<CrossplaneResourceOutcome>(destroy.resources).every(
-				(resource) => resource.status === "destroyed",
-			),
-		"destroy-clean",
-	);
-
-	return deepFreeze({
-		suite: "@hobo/testing-conformance/iac-backend",
-		provider: "crossplane",
-		passed: true,
-		assertions: [
-			"preview-diff",
-			"apply-outputs",
-			"binding-outputs",
-			"refresh-clean",
-			"destroy-clean",
-		],
-	});
-}
-
-function assertConformance(condition, assertion) {
-	if (!condition) {
-		throw new CrossplaneApplyError(
-			"conformance-failed",
-			`IaC backend conformance assertion failed: ${assertion}`,
-		);
-	}
-}
+export const runIacBackendConformance = backendConformance(
+	"crossplane",
+	CrossplaneApplyError,
+);
 
 export function validateIacProgram(program) {
 	if (!program || !isJsonObject(program)) {
@@ -471,24 +415,8 @@ export function validateIacProgram(program) {
 		}
 	}
 
-	for (const value of collectValues(program.resources)) {
-		validateOutputReference(value, resources);
-	}
-	for (const value of Object.values(program.stackOutputs ?? {})) {
-		validateOutputReference(value, resources);
-	}
-
+	validateBackendReferences(program, resources, CrossplaneProgramError);
 	return deepFreeze(structuredClone(program));
-}
-
-function collectValues(value) {
-	if (Array.isArray(value)) {
-		return value.flatMap((entry) => collectValues(entry));
-	}
-	if (!value || !isJsonObject(value)) {
-		return [value];
-	}
-	return Object.values(value).flatMap((child) => collectValues(child));
 }
 
 async function ensureRequiredCrds(cluster: CrossplaneClusterLike) {
@@ -641,45 +569,8 @@ function resolveValue(value, resources) {
 	return resources[resourceName].outputs[outputName];
 }
 
-function validateOutputReference(value, resources) {
-	if (!isJsonString(value) || !value.startsWith("${resources.")) {
-		return;
-	}
-
-	const match = OUTPUT_REF.exec(value);
-	if (!match) {
-		throw new CrossplaneProgramError(
-			"invalid-output-reference",
-			`invalid output reference ${value}`,
-		);
-	}
-
-	const [, resourceName, outputName] = match;
-	const resource = resources.get(resourceName);
-	if (!resource || !(resource.outputs ?? []).includes(outputName)) {
-		throw new CrossplaneProgramError(
-			"unresolved-output-reference",
-			`unresolved output reference resources.${resourceName}.outputs.${outputName}`,
-		);
-	}
-}
-
 function claimId(name) {
 	return `crossplane:claim:${name}`;
-}
-
-function stableJson(value) {
-	if (Array.isArray(value)) {
-		return `[${value.map((item) => stableJson(item)).join(",")}]`;
-	}
-	if (value && isJsonObject(value)) {
-		return `{${Object.keys(value)
-			.sort()
-			.map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`)
-			.join(",")}}`;
-	}
-
-	return JSON.stringify(value);
 }
 
 function deepMerge(left, right) {
@@ -696,16 +587,4 @@ function deepMerge(left, right) {
 
 function isPlainObject(value) {
 	return Boolean(value && isJsonObject(value) && !Array.isArray(value));
-}
-
-function deepFreeze(value) {
-	if (!value || !isJsonObject(value) || Object.isFrozen(value)) {
-		return value;
-	}
-
-	Object.freeze(value);
-	for (const child of Object.values(value)) {
-		deepFreeze(child);
-	}
-	return value;
 }

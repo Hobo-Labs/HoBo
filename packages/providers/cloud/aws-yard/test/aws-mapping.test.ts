@@ -20,6 +20,7 @@ import {
 	ATOMIC_QUEUE_MAX_BYTES,
 	ATOMIC_QUEUE_MAX_EVENTS,
 } from "../../../../runtime/core/src/atomic-queue-log.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { awsBindleMappers, describeAwsPrimitiveSupport } from "../src/aws.js";
 import {
 	awsKmsCryptographyMappers,
@@ -61,13 +62,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		const mappers = awsDynamoDocumentTableMappers();
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.records?.Type).toBe(Table.Type);
@@ -134,13 +129,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		);
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.records?.Type).toBe(Table.Type);
@@ -160,13 +149,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		);
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.key?.Type).toBe(Key.Type);
@@ -217,13 +200,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		);
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.alerts?.Type).toBe(Topic.Type);
@@ -260,13 +237,7 @@ describe("AWS Alchemy infrastructure mappings", () => {
 		// SAFETY: resource declaration only registers constructors; no AWS provider runs at this point.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(definition, awsBindleMappers(), requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.sessions?.Type).toBe(Table.Type);
@@ -452,13 +423,7 @@ describe("explicit DynamoDB KV runtime choice", () => {
 		// SAFETY: mapping registers resource constructors only; no provider is invoked.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.sessions?.Type).toBe(Table.Type);
@@ -499,13 +464,7 @@ describe("composable AWS target choices", () => {
 		// SAFETY: this constructs Alchemy resources without running a provider.
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.objects?.Type).toBe(Bucket.Type);
@@ -541,13 +500,7 @@ describe("explicit versioned AWS secret choice", () => {
 		});
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "Shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Shop")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.credentials?.Type).toBe(Secret.Type);
@@ -587,13 +540,7 @@ describe("explicit DynamoDB durable queue choice", () => {
 		);
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "Jobs",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("Jobs")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.jobs?.Type).toBe(Table.Type);
@@ -625,13 +572,7 @@ describe("explicit DynamoDB durable queue choice", () => {
 		);
 		const mapped = await Effect.runPromise(
 			mapBindleToAlchemy(selected, mappers, requirements).pipe(
-				Effect.provideService(StackContext, {
-					name: "App",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("App")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		expect(mapped.primary.jobs?.Type).toBe(Table.Type);

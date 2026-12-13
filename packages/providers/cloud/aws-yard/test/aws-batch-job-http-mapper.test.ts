@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	awsBatchJobMappers,
 	withAwsBatchJobs,
@@ -19,6 +20,7 @@ import {
 import { awsHttpBindleMappers } from "../src/aws-http-mapper.js";
 import type { AwsHttpEntrypoint } from "../src/aws-http-runtime.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
+import { httpFixture } from "./http-fixture.js";
 
 it("maps both Batch identities into the HTTP application environment", async () => {
 	const definition = bindle("shop", (b) => {
@@ -43,20 +45,7 @@ it("maps both Batch identities into the HTTP application environment", async () 
 		verifyBinding: () => true,
 	});
 	const mappers = awsHttpBindleMappers(
-		{
-			source,
-			main: fileURLToPath(import.meta.url),
-			authType: "IamAuth",
-			maxEnvironments: 2,
-			rateLimit: 100,
-			sourceFence: {
-				sourceDigest: `sha256:${"a".repeat(64)}`,
-				environmentDigest: `sha256:${"b".repeat(64)}`,
-				proofRef: "host:test",
-				verify: () => true,
-			},
-			verifySource: () => true,
-		},
+		httpFixture(source, fileURLToPath(import.meta.url)),
 		awsBatchJobMappers<AwsHttpEntrypoint, unknown>({
 			image: "public.ecr.aws/example/worker:1",
 			executionRoleArn: "arn:aws:iam::000000000000:role/job-execution",
@@ -67,13 +56,7 @@ it("maps both Batch identities into the HTTP application environment", async () 
 		mapBindleToAlchemy(selected, mappers, {
 			assessRequirements: () => ({ status: "supported" }),
 		}).pipe(
-			Effect.provideService(StackContext, {
-				name: "Shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("Shop")),
 			Effect.provideService(Stage, "test"),
 			Effect.provideService(AlchemyContext, {
 				dotAlchemy: "/tmp",
@@ -161,13 +144,7 @@ it("composes the HTTP source with an attested HoBo job source", async () => {
 		mapBindleToAlchemy(selected, mappers, {
 			assessRequirements: () => ({ status: "supported" }),
 		}).pipe(
-			Effect.provideService(StackContext, {
-				name: "Shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("Shop")),
 			Effect.provideService(Stage, "test"),
 			Effect.provideService(AlchemyContext, {
 				dotAlchemy: "/tmp",
@@ -268,13 +245,7 @@ it("maps two attested job sources to distinct HTTP queue and definition bindings
 		mapBindleToAlchemy(selected, mappers, {
 			assessRequirements: () => ({ status: "supported" }),
 		}).pipe(
-			Effect.provideService(StackContext, {
-				name: "Shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("Shop")),
 			Effect.provideService(Stage, "test"),
 			Effect.provideService(AlchemyContext, {
 				dotAlchemy: "/tmp",

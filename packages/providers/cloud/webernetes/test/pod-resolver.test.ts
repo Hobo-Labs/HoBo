@@ -17,6 +17,7 @@ import {
 } from "@hobo/core";
 import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { afterEach, describe, expect, it } from "vitest";
+import { describeResolverConformance } from "../../../../testing/conformance/test/resolver-conformance.js";
 import {
 	type ResolverMetricPoint,
 	WEBERNETES_HOSTING_COVERAGE,
@@ -31,7 +32,6 @@ import {
 	webernetesResolverRegistry,
 } from "../src/index.js";
 import { cueVet } from "./support/cue-vet.js";
-import { describeResolverConformance } from "./support/resolver-conformance.js";
 
 const DIGEST = `sha256:${"3".repeat(64)}`;
 

@@ -4,10 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
+import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -30,6 +27,12 @@ import {
 	testOperation,
 	testStateOwnership,
 } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 const digest = `sha256:${"a".repeat(64)}`;
 const environmentDigest = `sha256:${"d".repeat(64)}`;
@@ -839,24 +842,7 @@ describe("Rivet HTTP application and async key-value actor", () => {
 	it("plans an actual Alchemy Rivet DurableObject for the combined registry", async () => {
 		const f = fixture();
 		const mapper = createRivetHttpKvMappers(f.mapperOptions).web;
-		const providers = Layer.effect(
-			Providers,
-			Provider.collection([DurableObjectResource]),
-		).pipe(
-			Layer.provide(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "web",
-							pool: "pool",
-							endpoint: "https://rivet.test",
-							namespace: "test",
-							token: undefined,
-						}),
-					delete: () => Effect.void,
-				}),
-			),
-		);
+		const providers = fixtureProviders("web", "https://rivet.test", "test");
 		const stack = Stack(
 			"App",
 			{ providers, state: inMemoryState() },
@@ -889,42 +875,24 @@ describe("Rivet HTTP application and async key-value actor", () => {
 						sourceClaims.length === 1 &&
 						sourceClaims[0]?.sourcePath === f.source.main,
 				},
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant",
 					stackName: "App",
-					stage: "test",
+
 					programResourceId: "app",
 					sourceDigest: digest,
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "web",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "web",
+
+					providerAccountRef: "account",
 				}),
-				financial: {
-					assess: (inventory) => ({ inventory }),
-					admit: async () => {
-						throw new Error("unexpected admission");
-					},
-					revalidate: () => true,
-					uncertain: () => {},
-				},
+				financial: previewFinancial(),
 			});
-			const result = await provider.preview({
-				programId: "app",
-				deploymentId: "deployment",
-				resourceId: "app",
-				provider: "fixture-host",
-				driver: "external",
-				action: "apply",
-				stackName: "App",
-			});
+			const result = await provider.preview(
+				previewProgram("App", "app", "deployment"),
+			);
 			expect(result.changes).toBe(1);
 		} finally {
 			if (previous === undefined) delete process.env.ALCHEMY_HOME;
@@ -1007,23 +975,18 @@ describe("Rivet HTTP application and async key-value actor", () => {
 					requestId: requestId ?? "request",
 					operation: testOperation,
 				}),
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant",
 					stackName: "App",
-					stage: "test",
+
 					programResourceId: "app",
 					sourceDigest: digest,
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "web",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "web",
+
+					providerAccountRef: "account",
 				}),
 				composite: {
 					proofRef: "host:shared",

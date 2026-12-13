@@ -24,7 +24,8 @@
  * successful call is not evidence that the product exists in the catalog
  * today, and several of these products are not registered yet.
  */
-import { capability, type SlotBinding, slotBinding } from "@hobo/core";
+import { capability } from "@hobo/core";
+import { slotProduct } from "@hobo/core/provider-mapping";
 
 /**
  * Forwards the caller's option bag to the parse boundary, dropping only keys
@@ -36,26 +37,6 @@ import { capability, type SlotBinding, slotBinding } from "@hobo/core";
  * is screened there. Cherry-picking the known keys instead would silently
  * swallow it, which is exactly the kind of quiet drop this repo refuses.
  */
-type AnySlotOptions =
-	| AppPlatformServiceOptions
-	| AppPlatformStaticSiteOptions
-	| AppPlatformWorkerOptions
-	| AppPlatformJobOptions
-	| DropletOptions
-	| BlockStorageOptions
-	| LoadBalancerOptions
-	| ManagedDatabaseOptions
-	| SpacesOptions
-	| FunctionsOptions
-	| KubernetesNodePoolOptions;
-
-function present(options: AnySlotOptions) {
-	const out = {};
-	for (const [key, value] of Object.entries(options)) {
-		if (value !== undefined) Object.assign(out, { [key]: value });
-	}
-	return out;
-}
 
 /** How an App Platform component is reached from outside the app. */
 export const APP_PLATFORM_INGRESS = Object.freeze([
@@ -74,14 +55,11 @@ export interface AppPlatformServiceOptions {
 }
 
 /** App Platform service — slot `web`, profile `web.hosted/v1`. */
-function appPlatformService(options?: AppPlatformServiceOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "digitalocean.app-platform-service/v1",
-		properties: present(options ?? {}),
-	});
-}
+const appPlatformService = slotProduct<AppPlatformServiceOptions>(
+	"web",
+	capability.web.hosted,
+	"digitalocean.app-platform-service/v1",
+);
 
 export interface AppPlatformStaticSiteOptions {
 	readonly outputDir?: string;
@@ -95,16 +73,11 @@ export interface AppPlatformStaticSiteOptions {
  * site is a narrower profile than `web.hosted/v1`, so it sits beside the hosted
  * options rather than competing with them.
  */
-function appPlatformStaticSite(
-	options?: AppPlatformStaticSiteOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.static,
-		productId: "digitalocean.app-platform-static-site/v1",
-		properties: present(options ?? {}),
-	});
-}
+const appPlatformStaticSite = slotProduct<AppPlatformStaticSiteOptions>(
+	"web",
+	capability.web.static,
+	"digitalocean.app-platform-static-site/v1",
+);
 
 export interface AppPlatformWorkerOptions {
 	readonly instanceSizeSlug?: string;
@@ -113,14 +86,11 @@ export interface AppPlatformWorkerOptions {
 }
 
 /** App Platform worker — slot `service`, profile `service.worker/v1`. */
-function appPlatformWorker(options?: AppPlatformWorkerOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "digitalocean.app-platform-worker/v1",
-		properties: present(options ?? {}),
-	});
-}
+const appPlatformWorker = slotProduct<AppPlatformWorkerOptions>(
+	"service",
+	capability.service.worker,
+	"digitalocean.app-platform-worker/v1",
+);
 
 export interface AppPlatformJobOptions {
 	readonly instanceSizeSlug?: string;
@@ -129,14 +99,11 @@ export interface AppPlatformJobOptions {
 }
 
 /** App Platform job — slot `service`, profile `service.batch/v1`. */
-function appPlatformJob(options?: AppPlatformJobOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.batch,
-		productId: "digitalocean.app-platform-job/v1",
-		properties: present(options ?? {}),
-	});
-}
+const appPlatformJob = slotProduct<AppPlatformJobOptions>(
+	"service",
+	capability.service.batch,
+	"digitalocean.app-platform-job/v1",
+);
 
 /** App Platform namespace, so the call site reads `appPlatform.service({ … })`. */
 export const appPlatform = Object.freeze({
@@ -160,14 +127,11 @@ export interface DropletOptions {
  * genuinely different way to host a web capability from App Platform, so it is
  * its own catalog row and selection picks between them.
  */
-export function droplet(options?: DropletOptions): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "digitalocean.droplet/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const droplet = slotProduct<DropletOptions>(
+	"web",
+	capability.web.hosted,
+	"digitalocean.droplet/v1",
+);
 
 /**
  * The same Droplet product reached through the `service` slot as a
@@ -175,14 +139,11 @@ export function droplet(options?: DropletOptions): SlotBinding {
  * on `(profile, productId)`, so both coexist without colliding, and a workload
  * that needs a worker rather than a public origin matches only this one.
  */
-export function dropletWorker(options?: DropletOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "digitalocean.droplet/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const dropletWorker = slotProduct<DropletOptions>(
+	"service",
+	capability.service.worker,
+	"digitalocean.droplet/v1",
+);
 
 export interface BlockStorageOptions {
 	readonly sizeGigabytes?: number;
@@ -197,14 +158,11 @@ export interface BlockStorageOptions {
  * share; `bucket.filesystem/v1` refines `bucket.object/v1`, so a workload
  * asking for the general profile still matches.
  */
-export function blockStorage(options?: BlockStorageOptions): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.filesystem,
-		productId: "digitalocean.block-storage/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const blockStorage = slotProduct<BlockStorageOptions>(
+	"bucket",
+	capability.bucket.filesystem,
+	"digitalocean.block-storage/v1",
+);
 
 /** Load balancer algorithms this factory can request. */
 export const LOAD_BALANCER_ALGORITHMS = Object.freeze([
@@ -222,14 +180,11 @@ export interface LoadBalancerOptions {
 }
 
 /** DigitalOcean Load Balancer — slot `api`, profile `api.http/v1`. */
-export function loadBalancer(options?: LoadBalancerOptions): SlotBinding {
-	return slotBinding({
-		slot: "api",
-		profile: capability.api.http,
-		productId: "digitalocean.load-balancer/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const loadBalancer = slotProduct<LoadBalancerOptions>(
+	"api",
+	capability.api.http,
+	"digitalocean.load-balancer/v1",
+);
 
 /** Managed database engine sizes are plan slugs, kept as authored strings. */
 export interface ManagedDatabaseOptions {
@@ -241,44 +196,32 @@ export interface ManagedDatabaseOptions {
 }
 
 /** Managed PostgreSQL — slot `data`, profile `data.postgres/v1`. */
-function managedPostgres(options?: ManagedDatabaseOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.postgres,
-		productId: "digitalocean.managed-postgres/v1",
-		properties: present(options ?? {}),
-	});
-}
+const managedPostgres = slotProduct<ManagedDatabaseOptions>(
+	"data",
+	capability.data.postgres,
+	"digitalocean.managed-postgres/v1",
+);
 
 /** Managed MySQL — slot `data`, profile `data.mysql/v1`. */
-function managedMysql(options?: ManagedDatabaseOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.mysql,
-		productId: "digitalocean.managed-mysql/v1",
-		properties: present(options ?? {}),
-	});
-}
+const managedMysql = slotProduct<ManagedDatabaseOptions>(
+	"data",
+	capability.data.mysql,
+	"digitalocean.managed-mysql/v1",
+);
 
 /** Managed MongoDB — slot `data`, profile `data.document/v1`. */
-function managedMongodb(options?: ManagedDatabaseOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.document,
-		productId: "digitalocean.managed-mongodb/v1",
-		properties: present(options ?? {}),
-	});
-}
+const managedMongodb = slotProduct<ManagedDatabaseOptions>(
+	"data",
+	capability.data.document,
+	"digitalocean.managed-mongodb/v1",
+);
 
 /** Managed OpenSearch — slot `data`, profile `data.document/v1`. */
-function managedOpensearch(options?: ManagedDatabaseOptions): SlotBinding {
-	return slotBinding({
-		slot: "data",
-		profile: capability.data.document,
-		productId: "digitalocean.managed-opensearch/v1",
-		properties: present(options ?? {}),
-	});
-}
+const managedOpensearch = slotProduct<ManagedDatabaseOptions>(
+	"data",
+	capability.data.document,
+	"digitalocean.managed-opensearch/v1",
+);
 
 /** Managed-database namespace, so the call site reads `managed.postgres({ … })`. */
 export const managed = Object.freeze({
@@ -298,14 +241,11 @@ export const managed = Object.freeze({
  * workload asking for either of those still matches this row. Naming the parent
  * instead would have thrown that precision away for nothing.
  */
-export function managedValkey(options?: ManagedDatabaseOptions): SlotBinding {
-	return slotBinding({
-		slot: "kv",
-		profile: capability.kv.valkey,
-		productId: "digitalocean.managed-valkey/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const managedValkey = slotProduct<ManagedDatabaseOptions>(
+	"kv",
+	capability.kv.valkey,
+	"digitalocean.managed-valkey/v1",
+);
 
 /** Spaces canned ACLs this factory can request. */
 export const SPACES_ACLS = Object.freeze(["private", "public-read"] as const);
@@ -321,14 +261,11 @@ export interface SpacesOptions {
 /**
  * Spaces object storage — slot `bucket`, profile `bucket.s3-compatible/v1`.
  */
-export function spaces(options?: SpacesOptions): SlotBinding {
-	return slotBinding({
-		slot: "bucket",
-		profile: capability.bucket.s3Compatible,
-		productId: "digitalocean.spaces/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const spaces = slotProduct<SpacesOptions>(
+	"bucket",
+	capability.bucket.s3Compatible,
+	"digitalocean.spaces/v1",
+);
 
 export interface FunctionsOptions {
 	readonly runtime?: string;
@@ -338,14 +275,11 @@ export interface FunctionsOptions {
 }
 
 /** DigitalOcean Functions — slot `service`, profile `service.worker/v1`. */
-export function functions(options?: FunctionsOptions): SlotBinding {
-	return slotBinding({
-		slot: "service",
-		profile: capability.service.worker,
-		productId: "digitalocean.functions/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const functions = slotProduct<FunctionsOptions>(
+	"service",
+	capability.service.worker,
+	"digitalocean.functions/v1",
+);
 
 export interface KubernetesNodePoolOptions {
 	readonly size?: string;
@@ -364,13 +298,8 @@ export interface KubernetesNodePoolOptions {
  * apiserver; that division is why this factory carries node-pool shape and
  * nothing about workload objects.
  */
-export function kubernetesCluster(
-	options?: KubernetesNodePoolOptions,
-): SlotBinding {
-	return slotBinding({
-		slot: "web",
-		profile: capability.web.hosted,
-		productId: "digitalocean.kubernetes-cluster/v1",
-		properties: present(options ?? {}),
-	});
-}
+export const kubernetesCluster = slotProduct<KubernetesNodePoolOptions>(
+	"web",
+	capability.web.hosted,
+	"digitalocean.kubernetes-cluster/v1",
+);

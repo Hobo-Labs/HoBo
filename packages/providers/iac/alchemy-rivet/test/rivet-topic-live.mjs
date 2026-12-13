@@ -1,8 +1,3 @@
-import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { readFileSync } from "node:fs";
-import { mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
@@ -12,7 +7,6 @@ import {
 } from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -20,6 +14,11 @@ import { createClient } from "rivetkit/client";
 import { rivetDurableTopicResource } from "../src/index.ts";
 import { events, registry } from "./fixtures/rivet-topic-definition.mjs";
 import { testStateOwnership } from "./route-fixture.ts";
+import {
+	capturePoolHost,
+	digestPoolSources,
+	preparePoolBundle,
+} from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
@@ -28,11 +27,11 @@ const engine = await startFixtureEngine(token, 0);
 const publicUrl = engine.endpoint;
 
 let runner;
-let runnerDone;
-let runnerLog = "";
+
 let client;
 try {
 	await waitForHttpReady(publicUrl, engine.child);
+	const asset = (path) => fileURLToPath(new URL(path, import.meta.url));
 	const main = fileURLToPath(
 		new URL("./fixtures/rivet-topic-main.mjs", import.meta.url),
 	);
@@ -57,27 +56,15 @@ try {
 			import.meta.url,
 		),
 	);
-	const synchronousResult = fileURLToPath(
-		new URL(
-			"../../../../runtime/core/dist/synchronous-result.js",
-			import.meta.url,
-		),
+	const synchronousResult = asset(
+		"../../../../runtime/core/dist/synchronous-result.js",
 	);
-	const topicLog = fileURLToPath(
-		new URL(
-			"../../../runtime/rivet/dist/durable-topic-log.js",
-			import.meta.url,
-		),
+	const topicLog = asset("../../../runtime/rivet/dist/durable-topic-log.js");
+	const actorSynchronousResult = asset(
+		"../../../runtime/rivet/dist/synchronous-result.js",
 	);
-	const actorSynchronousResult = fileURLToPath(
-		new URL(
-			"../../../runtime/rivet/dist/synchronous-result.js",
-			import.meta.url,
-		),
-	);
-	const hashSources = () => {
-		const hash = createHash("sha256");
-		for (const path of [
+	const hashSources = () =>
+		digestPoolSources([
 			main,
 			definition,
 			runtime,
@@ -86,23 +73,10 @@ try {
 			synchronousResult,
 			topicLog,
 			actorSynchronousResult,
-		]) {
-			const bytes = readFileSync(path);
-			hash.update(`${bytes.length}:`);
-			hash.update(bytes);
-		}
-		return `sha256:${hash.digest("hex")}`;
-	};
+		]);
 	const sourceDigest = hashSources();
-	let poolMain;
-	const poolHost = {
-		deployExternal: ({ main: selected }) =>
-			Effect.sync(() => {
-				poolMain = selected;
-			}),
-		deployDockerfile: () => Effect.void,
-		deployCrate: () => Effect.void,
-	};
+	const pool = capturePoolHost();
+	const poolHost = pool.host;
 	const source = {
 		main,
 		resourceName: "events",
@@ -207,34 +181,10 @@ try {
 		action: "apply",
 		stackName: "Topic",
 	});
-	if (plan.changes !== 1 || poolMain !== main)
+	if (plan.changes !== 1 || pool.main !== main)
 		throw new Error("Alchemy selected the wrong pool main");
 
-	const bundleDirectory = join(process.cwd(), "pool");
-	await mkdir(bundleDirectory);
-	await symlink(
-		fileURLToPath(new URL("../node_modules", import.meta.url)),
-		join(bundleDirectory, "node_modules"),
-		process.platform === "win32" ? "junction" : "dir",
-	);
-	const bundle = (input, entryFileNames) =>
-		Effect.runPromise(
-			Bundle.build(
-				{
-					input,
-					platform: "node",
-					external: ["rivetkit", /^rivetkit\//, /^@rivetkit\/(?!effect(\/|$))/],
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: bundleDirectory,
-					format: "esm",
-					entryFileNames,
-					codeSplitting: false,
-				},
-			),
-		);
+	const { bundle, launch } = await preparePoolBundle();
 	const runnerEnv = {
 		PATH: process.env.PATH,
 		NODE_ENV: "test",
@@ -242,38 +192,9 @@ try {
 		RIVET_TOKEN: token,
 		RIVET_POOL: "default",
 	};
-	await bundle(poolMain, "node.mjs");
-	runner = spawn(process.execPath, [join(bundleDirectory, "node.mjs")], {
-		env: runnerEnv,
-		stdio: ["ignore", "pipe", "pipe"],
-	});
-	runnerDone = once(runner, "exit");
-	let announceReady;
-	const readySignal = new Promise((resolve) => {
-		announceReady = resolve;
-	});
-	for (const output of [runner.stdout, runner.stderr])
-		output.on("data", (chunk) => {
-			runnerLog = (runnerLog + chunk).slice(-12000);
-			if (runnerLog.includes("rivet-topic-pool-ready")) announceReady();
-		});
-	let readyTimer;
-	try {
-		await Promise.race([
-			readySignal,
-			runnerDone.then(() => {
-				throw new Error("Rivet topic pool exited before readiness");
-			}),
-			new Promise((_, reject) => {
-				readyTimer = setTimeout(
-					() => reject(new Error("Rivet topic pool startup timed out")),
-					30_000,
-				);
-			}),
-		]);
-	} finally {
-		clearTimeout(readyTimer);
-	}
+	await bundle(pool.main, "node.mjs");
+	runner = launch(runnerEnv, "rivet-topic-pool-ready", "topic");
+	await runner.waitForReady();
 	client = createClient({
 		endpoint: publicUrl,
 		token,
@@ -374,13 +295,13 @@ try {
 	process.stdout.write("rivet-topic-live-ok");
 } catch (error) {
 	process.stderr.write(
-		`Rivet engine log:\n${engine.log}\nRivet pool log:\n${runnerLog}\n`,
+		`Rivet engine log:\n${engine.log}\nRivet pool log:\n${runner?.log ?? ""}\n`,
 	);
 	throw error;
 } finally {
 	try {
 		if (client) await client.dispose();
 	} finally {
-		await engine.stop(runner, runnerDone);
+		await engine.stop(runner?.child, runner?.done);
 	}
 }

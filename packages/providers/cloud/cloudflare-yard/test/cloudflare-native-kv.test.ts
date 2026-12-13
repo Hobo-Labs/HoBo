@@ -19,7 +19,6 @@ import {
 } from "@hobo/runtime-core/bindle-kv-host";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Provider from "alchemy/Provider";
 import type { ResourceClass } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
@@ -59,6 +58,7 @@ import {
 	testOperation,
 	testStateOwnership,
 } from "./route-fixture.js";
+import { bundleWorker } from "./worker-bundle.js";
 import { workerModuleSource } from "./worker-module-source.js";
 import { createWorkerd } from "./workerd.js";
 
@@ -1335,22 +1335,7 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 			if (appWorker === undefined)
 				throw new Error("mapped application missing");
 			const bundleDirectory = join(directory, "worker-bundle");
-			await Effect.runPromise(
-				Bundle.build(
-					{
-						input: main,
-						platform: "node",
-						resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-						plugins: [],
-					},
-					{
-						dir: bundleDirectory,
-						format: "esm",
-						entryFileNames: "main.js",
-						codeSplitting: false,
-					},
-				),
-			);
+			await bundleWorker(main, bundleDirectory, "main.js");
 			const workerd = createWorkerd({
 				workers: [
 					{
@@ -1560,22 +1545,7 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 			if (writerProxy === undefined)
 				throw new Error("mapped writer proxy missing");
 			const writerBundle = join(directory, "writer-bundle");
-			await Effect.runPromise(
-				Bundle.build(
-					{
-						input: writerMain,
-						platform: "node",
-						resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-						plugins: [],
-					},
-					{
-						dir: writerBundle,
-						format: "esm",
-						entryFileNames: "main.js",
-						codeSplitting: false,
-					},
-				),
-			);
+			await bundleWorker(writerMain, writerBundle, "main.js");
 			const writerWorkerd = createWorkerd({
 				compatibilityDate: "2026-01-01",
 				compatibilityFlags: ["nodejs_compat"],

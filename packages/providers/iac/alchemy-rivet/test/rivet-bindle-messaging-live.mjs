@@ -1,49 +1,23 @@
-import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { readFileSync } from "node:fs";
-import { mkdir, symlink } from "node:fs/promises";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
 	DurableObjectProvider,
 	DurableObjectResource,
 	Providers,
 } from "@alchemy.run/rivet";
-import { create } from "@bufbuild/protobuf";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
-import * as Alchemist from "alchemy/Alchemist";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { createClient } from "rivetkit/client";
-import {
-	BudgetLedgerSnapshotSchema,
-	BudgetProviderAccountSchema,
-	createIacFinancialServices,
-	createSqliteBudgetAdmissionAuthority,
-	HostingPolicyProofSchema,
-	hostingQuoteDigest,
-	IacTargetLiabilityEvidenceSchema,
-} from "../../../../economics/broker/src/index.ts";
-import { createDirectRoutePort } from "../../../../economics/dispatcher/src/iac-route.ts";
-import { createSqliteIacRouteAuthority } from "../../../../economics/dispatcher/src/iac-route-sqlite.ts";
-import { rankIacTargets } from "../../../../economics/dispatcher/src/iac-target-routing.ts";
-import {
-	makeScenario,
-	perUnitCharge,
-	rehashScenario,
-	usage,
-	workload,
-} from "../../../../economics/pricing/test/fixtures.ts";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.ts";
-import { testStateOwnership } from "./route-fixture.ts";
+import { messagingBudget } from "./support/messaging-budget.js";
+
+import {
+	capturePoolHost,
+	digestPoolSources,
+	preparePoolBundle,
+} from "./support/pool-fixture.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
@@ -64,13 +38,13 @@ const engine = await startFixtureEngine(token, 0);
 const publicUrl = engine.endpoint;
 
 let runner;
-let runnerDone;
-let runnerLog = "";
+
 let client;
 let budgetAuthority;
 let routeAuthority;
 try {
 	await waitForHttpReady(publicUrl, engine.child);
+	const asset = (path) => fileURLToPath(new URL(path, import.meta.url));
 	const main = fileURLToPath(
 		new URL(`./fixtures/${fixturePrefix}-main.mjs`, import.meta.url),
 	);
@@ -95,54 +69,25 @@ try {
 			import.meta.url,
 		),
 	);
-	const synchronousResult = fileURLToPath(
-		new URL(
-			"../../../../runtime/core/dist/synchronous-result.js",
-			import.meta.url,
-		),
+	const synchronousResult = asset(
+		"../../../../runtime/core/dist/synchronous-result.js",
 	);
-	const topicLog = fileURLToPath(
-		new URL(
-			"../../../runtime/rivet/dist/durable-topic-log.js",
-			import.meta.url,
-		),
+	const topicLog = asset("../../../runtime/rivet/dist/durable-topic-log.js");
+	const actorSynchronousResult = asset(
+		"../../../runtime/rivet/dist/synchronous-result.js",
 	);
-	const actorSynchronousResult = fileURLToPath(
-		new URL(
-			"../../../runtime/rivet/dist/synchronous-result.js",
-			import.meta.url,
-		),
+	const queueRuntime = asset(
+		"../../../runtime/rivet/dist/durable-queue-actor.js",
 	);
-	const queueRuntime = fileURLToPath(
-		new URL(
-			"../../../runtime/rivet/dist/durable-queue-actor.js",
-			import.meta.url,
-		),
+	const queueHost = asset("../../../../runtime/core/dist/bindle-queue-host.js");
+	const localQueueHost = asset(
+		"../../../../runtime/core/dist/durable-queue-host.js",
 	);
-	const queueHost = fileURLToPath(
-		new URL(
-			"../../../../runtime/core/dist/bindle-queue-host.js",
-			import.meta.url,
-		),
+	const remoteQueueHost = asset(
+		"../../../../runtime/core/dist/remote-durable-queue-host.js",
 	);
-	const localQueueHost = fileURLToPath(
-		new URL(
-			"../../../../runtime/core/dist/durable-queue-host.js",
-			import.meta.url,
-		),
-	);
-	const remoteQueueHost = fileURLToPath(
-		new URL(
-			"../../../../runtime/core/dist/remote-durable-queue-host.js",
-			import.meta.url,
-		),
-	);
-	const compositionSource = fileURLToPath(
-		new URL("../src/rivet-bindle-messaging.ts", import.meta.url),
-	);
-	const boundedArray = fileURLToPath(
-		new URL("../src/rivet-bounded-array.ts", import.meta.url),
-	);
+	const compositionSource = asset("../src/rivet-bindle-messaging.ts");
+	const boundedArray = asset("../src/rivet-bounded-array.ts");
 	const kvSources = topicless
 		? [
 				"../src/rivet-kv-client.ts",
@@ -156,9 +101,8 @@ try {
 				"../../../../runtime/core/dist/bindle-kv-grants.js",
 			].map((path) => fileURLToPath(new URL(path, import.meta.url)))
 		: [];
-	const hashSources = () => {
-		const hash = createHash("sha256");
-		for (const path of [
+	const hashSources = () =>
+		digestPoolSources([
 			main,
 			definition,
 			runtime,
@@ -174,23 +118,10 @@ try {
 			compositionSource,
 			boundedArray,
 			...kvSources,
-		]) {
-			const bytes = readFileSync(path);
-			hash.update(`${bytes.length}:`);
-			hash.update(bytes);
-		}
-		return `sha256:${hash.digest("hex")}`;
-	};
+		]);
 	const sourceDigest = hashSources();
-	let poolMain;
-	const poolHost = {
-		deployExternal: ({ main: selected }) =>
-			Effect.sync(() => {
-				poolMain = selected;
-			}),
-		deployDockerfile: () => Effect.void,
-		deployCrate: () => Effect.void,
-	};
+	const pool = capturePoolHost();
+	const poolHost = pool.host;
 	const mappers = createRivetBindleMessagingMappers({
 		application: composition,
 		source: {
@@ -260,199 +191,15 @@ try {
 			assessRequirements: () => ({ status: "supported" }),
 		}).pipe(Effect.map(() => ({}))),
 	);
-	const now = "2026-01-02T00:00:00Z";
-	const validUntil = "2026-01-31T23:59:59Z";
-	const scenario = makeScenario({
-		charges: [perUnitCharge("runtime", "minute", "0.25")],
-		candidate: [workload("agreement-a", [usage("minute", "4", "minute")])],
-	});
-	const product = scenario.catalog?.products[0];
-	const agreement = scenario.state?.agreements[0];
-	const candidate = scenario.candidate[0];
-	if (!product || !agreement || !candidate)
-		throw new Error("pricing fixture incomplete");
-	product.id = "actor";
-	product.providerId = "fixture-host";
-	agreement.productId = "actor";
-	candidate.productRef = "actor";
-	rehashScenario(scenario);
-	budgetAuthority = createSqliteBudgetAdmissionAuthority({
-		path: join(process.cwd(), "budget.sqlite"),
-		now: () => now,
-		iacPricedSettlementTrust: { verify: () => false },
-		snapshot: create(BudgetLedgerSnapshotSchema, {
-			identity: {
-				tenantId: "tenant-a",
-				budgetId: "hosting",
-				periodId: "2026-01",
-				policyRevision: "r1",
-			},
-			limitMicros: 3_000_000,
-			observedAt: "2026-01-01T00:00:00Z",
-			validUntil,
-			providerAccounts: [
-				create(BudgetProviderAccountSchema, {
-					providerAccountId: "account-a",
-					limitMicros: 3_000_000,
-				}),
-			],
-		}),
-	});
-	routeAuthority = createSqliteIacRouteAuthority({
-		path: join(process.cwd(), "route.sqlite"),
-		verifyOperation: () => true,
-	});
-	const financial = createIacFinancialServices({
-		authority: budgetAuthority,
-		now: () => now,
-		pricing: {
-			modelId: "terms",
-			revision: "1",
-			scenario,
-			bindings: [{ resourceId: "web", candidateIndex: 0 }],
-		},
-		verifyLiability: () => true,
-		issueLiability: ({ inventory, priced }) =>
-			create(IacTargetLiabilityEvidenceSchema, {
-				evidenceRef: "bound:1",
-				targetId: inventory.targetId,
-				tenantId: inventory.tenantId,
-				planDigest: inventory.planDigest,
-				inventoryHash: priced.inventoryHash,
-				modelHash: priced.modelHash,
-				quoteHash: priced.quote.quoteHash,
-				maximumMicrosExact: 1_500_000n,
-				observedAt: "2026-01-01T00:00:00Z",
-				validUntil,
-				providerAccounts: [
-					{ providerAccountId: "account-a", liabilityMicros: 1_500_000 },
-				],
-			}),
-		authorize: ({ requestDigest, quote, identity }) => ({
-			gate: { effect: "allow", reasons: [], events: [] },
-			proof: create(HostingPolicyProofSchema, {
-				requestDigest,
-				quoteId: quote.quoteId,
-				quoteDigest: hostingQuoteDigest(quote),
-				identity,
-				effect: "allow",
-				policyHash: "policy:1",
-				evidenceRef: "gate:1",
-				obligationsSatisfied: true,
-			}),
-		}),
-	});
-	const route = createDirectRoutePort({
-		authority: routeAuthority,
-		hashInventory: (plan) => {
-			const hash = financial.assess(plan).inventoryHash;
-			if (!hash) throw new Error("inventory hash missing");
-			return hash;
-		},
-	});
-	process.env.ALCHEMY_HOME = join(process.cwd(), "auth");
-	const provider = createAlchemyIacProvider({
-		stateOwnership: testStateOwnership,
-		stack,
-		runtimeLayer: Alchemist.layer(),
-		runtimeDirectory: process.cwd(),
-		composite: {
-			proofRef: "host:source",
-			environmentDigest: `sha256:${"d".repeat(64)}`,
-			sourceRequirements: [
-				{
-					resourceId: "web",
-					resourceType: "Rivet.DurableObject",
-					bindleName: "shop",
-					applicationName: "web",
-					sourceKind: "rivet-http",
-					sourcePath: main,
-				},
-			],
-			verifyEnvironment: () => true,
-			verifyPlan: ({ sourceClaims }) =>
-				sourceClaims.length === 1 && sourceClaims[0]?.sourcePath === main,
-		},
-		target: alchemyTarget({
-			targetId: "yard",
-			tenantId: "tenant-a",
-			stackName: "Topic",
-			stage: "test",
-			programResourceId: "topic",
-			sourceDigest,
-			inventoryEvidenceRef: "inventory:1",
-			resources: [
-				{
-					resourceId: "web",
-					resourceType: "Rivet.DurableObject",
-					providerId: "fixture-host",
-					providerAccountRef: "account-a",
-					productId: "actor",
-				},
-			],
-		}),
-		financial,
-		route,
-		resolveRoute: ({ requestId }) => ({
-			requestId: requestId ?? "request-1",
-			operation: {
-				operationId: `sha256:${"f".repeat(64)}`,
-				authorization: "host:proof",
-			},
-		}),
-	});
-	const program = {
-		programId: "topic",
-		deploymentId: "d",
-		resourceId: "topic",
-		provider: "fixture-host",
-		driver: "external",
-		action: "apply",
-		stackName: "Topic",
-		operationGeneration: "generation-1",
-	};
-	const plan = await provider.preview(program);
-	if (plan.changes !== 1 || poolMain !== main)
+	const budget = messagingBudget(stack, main, sourceDigest);
+	budgetAuthority = budget.budgetAuthority;
+	routeAuthority = budget.routeAuthority;
+	const plan = await budget.preview();
+	if (plan.changes !== 1 || pool.main !== main)
 		throw new Error("Alchemy selected the wrong pool main");
 	if (reconciliations !== 0)
 		throw new Error("preview reconciled the Rivet resource");
-	const assessment = await provider.assessPricing(program);
-	const ranking = rankIacTargets({
-		tenantId: "tenant-a",
-		workloadRef: "workload:1",
-		action: scenario.action,
-		at: scenario.at,
-		horizon: scenario.horizon,
-		candidates: [
-			{
-				workloadRef: "workload:1",
-				inventory: assessment.inventory,
-				pricing: assessment.pricing,
-			},
-		],
-	});
-	const selected = ranking.ranking[0];
-	if (
-		ranking.coverage !== "complete" ||
-		ranking.ranking.length !== 1 ||
-		selected?.targetId !== "yard" ||
-		selected.source !== "developer-supplied" ||
-		selected.incrementalBilled.decimal !== "1" ||
-		ranking.budget.evaluation !== "not-evaluated" ||
-		ranking.budget.reservation !== "not-created" ||
-		reconciliations !== 0
-	)
-		throw new Error(
-			"priced routing did not select the Rivet target before admission",
-		);
-	const { targetId, inventoryHash, modelHash, quoteHash } = selected;
-	const outcome = await provider.applyWithAdmission(program, "request-1", {
-		kind: "priced",
-		targetId,
-		inventoryHash,
-		modelHash,
-		quoteHash,
-	});
+	const outcome = await budget.admit(() => reconciliations);
 	if (
 		outcome.admission.status !== "admitted" ||
 		outcome.admission.budget.evaluation !== "allowed" ||
@@ -464,31 +211,7 @@ try {
 	)
 		throw new Error("Rivet reconciliation did not hold the priced budget");
 
-	const bundleDirectory = join(process.cwd(), "pool");
-	await mkdir(bundleDirectory);
-	await symlink(
-		fileURLToPath(new URL("../node_modules", import.meta.url)),
-		join(bundleDirectory, "node_modules"),
-		process.platform === "win32" ? "junction" : "dir",
-	);
-	const bundle = (input, entryFileNames) =>
-		Effect.runPromise(
-			Bundle.build(
-				{
-					input,
-					platform: "node",
-					external: ["rivetkit", /^rivetkit\//, /^@rivetkit\/(?!effect(\/|$))/],
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: bundleDirectory,
-					format: "esm",
-					entryFileNames,
-					codeSplitting: false,
-				},
-			),
-		);
+	const { bundle, launch } = await preparePoolBundle();
 	const runnerEnv = {
 		PATH: process.env.PATH,
 		NODE_ENV: "test",
@@ -498,39 +221,9 @@ try {
 		HOBO_TEST_APP_KIND: process.env.HOBO_TEST_APP_KIND,
 		HOBO_TEST_TOPICLESS: process.env.HOBO_TEST_TOPICLESS,
 	};
-	await bundle(poolMain, "node.mjs");
-	runner = spawn(process.execPath, [join(bundleDirectory, "node.mjs")], {
-		env: runnerEnv,
-		stdio: ["ignore", "pipe", "pipe"],
-	});
-	runnerDone = once(runner, "exit");
-	let announceReady;
-	const readySignal = new Promise((resolve) => {
-		announceReady = resolve;
-	});
-	for (const output of [runner.stdout, runner.stderr])
-		output.on("data", (chunk) => {
-			runnerLog = (runnerLog + chunk).slice(-12000);
-			if (runnerLog.includes("rivet-bindle-messaging-pool-ready"))
-				announceReady();
-		});
-	let readyTimer;
-	try {
-		await Promise.race([
-			readySignal,
-			runnerDone.then(() => {
-				throw new Error("Rivet topic pool exited before readiness");
-			}),
-			new Promise((_, reject) => {
-				readyTimer = setTimeout(
-					() => reject(new Error("Rivet topic pool startup timed out")),
-					30_000,
-				);
-			}),
-		]);
-	} finally {
-		clearTimeout(readyTimer);
-	}
+	await bundle(pool.main, "node.mjs");
+	runner = launch(runnerEnv, "rivet-bindle-messaging-pool-ready", "topic");
+	await runner.waitForReady();
 	client = createClient({
 		endpoint: publicUrl,
 		token,
@@ -566,7 +259,7 @@ try {
 	process.stdout.write("rivet-bindle-messaging-budget-live-ok");
 } catch (error) {
 	process.stderr.write(
-		`Rivet engine log:\n${engine.log}\nRivet pool log:\n${runnerLog}\n`,
+		`Rivet engine log:\n${engine.log}\nRivet pool log:\n${runner?.log ?? ""}\n`,
 	);
 	throw error;
 } finally {
@@ -575,6 +268,6 @@ try {
 		if (routeAuthority) routeAuthority.close();
 		if (client) await client.dispose();
 	} finally {
-		await engine.stop(runner, runnerDone);
+		await engine.stop(runner?.child, runner?.done);
 	}
 }

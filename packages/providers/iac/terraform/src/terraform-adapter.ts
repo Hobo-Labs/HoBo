@@ -1,9 +1,11 @@
 import {
-	isJsonObject,
-	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "@hobo/core/json";
+	outputsToBindings as backendBindings,
+	backendConformance,
+	freezeBackendRecord as deepFreeze,
+	stableBackendJson as stableJson,
+	validateBackendReferences,
+} from "@hobo/core/iac-program";
+import { isJsonObject, isJsonString, type JsonValue } from "@hobo/core/json";
 export const PINNED_TOFU_VERSION = "1.8.3";
 export const PINNED_TERRAFORM_VERSION = "1.9.8";
 export const IAC_PROGRAM_API_VERSION = "hobo.iac-program/v1";
@@ -45,12 +47,6 @@ export class TerraformStateError extends Error {
 
 interface StoredState {
 	readonly [key: string]: JsonValue;
-}
-
-interface ResourceOutcome {
-	readonly id?: string;
-	readonly status?: string;
-	readonly outputs?: JsonObject;
 }
 
 interface ProgramOverrides {
@@ -172,8 +168,17 @@ export function createTerraformAdapter(options: AdapterOptions = {}) {
 				);
 			}
 
+			if (
+				!isJsonObject(result.outputs) ||
+				!isJsonObject(result.outputs.resources)
+			)
+				throw new TerraformApplyError(
+					"invalid-outputs",
+					"IaC apply did not return resource outputs",
+				);
 			return {
 				...result.outputs,
+				resources: result.outputs.resources,
 				bindings: outputsToBindings(result.outputs),
 			};
 		},
@@ -406,66 +411,13 @@ export function createInMemoryHclEngine(options: EngineOptions = {}) {
 }
 
 export function outputsToBindings(outputs) {
-	const bindings = {};
-
-	for (const [resourceName, resource] of Object.entries<ResourceOutcome>(
-		outputs.resources ?? {},
-	)) {
-		for (const [outputName, value] of Object.entries(resource.outputs ?? {})) {
-			bindings[`${resourceName}.${outputName}`] = value;
-			bindings[`\${resources.${resourceName}.outputs.${outputName}}`] = value;
-		}
-	}
-
-	for (const [key, value] of Object.entries(outputs.stackOutputs ?? {})) {
-		bindings[`stack.${key}`] = value;
-	}
-
-	return deepFreeze(bindings);
+	return backendBindings(outputs);
 }
 
-export async function runIacBackendConformance({ adapter, program }) {
-	const preview = await adapter.preview(program);
-	assertConformance(preview.kind === "diff" && preview.dirty, "preview-diff");
-
-	const outputs = await adapter.apply(program);
-	assertConformance(
-		outputs.kind === "outputs" && Object.keys(outputs.resources).length > 0,
-		"apply-outputs",
-	);
-	assertConformance(
-		outputs.bindings && Object.keys(outputs.bindings).length > 0,
-		"binding-outputs",
-	);
-
-	const refresh = await adapter.refresh(program);
-	assertConformance(
-		refresh.kind === "drift-report" && refresh.drifted === false,
-		"refresh-clean",
-	);
-
-	const destroy = await adapter.destroy(program);
-	assertConformance(
-		destroy.kind === "outputs" &&
-			Object.values<ResourceOutcome>(destroy.resources).every(
-				(resource) => resource.status === "destroyed",
-			),
-		"destroy-clean",
-	);
-
-	return deepFreeze({
-		suite: "@hobo/testing-conformance/iac-backend",
-		provider: "terraform",
-		passed: true,
-		assertions: [
-			"preview-diff",
-			"apply-outputs",
-			"binding-outputs",
-			"refresh-clean",
-			"destroy-clean",
-		],
-	});
-}
+export const runIacBackendConformance = backendConformance(
+	"terraform",
+	TerraformApplyError,
+);
 
 export function validateIacProgram(program) {
 	if (!program || !isJsonObject(program)) {
@@ -517,47 +469,8 @@ export function validateIacProgram(program) {
 		resources.set(resource.name, resource);
 	}
 
-	for (const value of collectValues(program.resources)) {
-		validateOutputReference(value, resources);
-	}
-	for (const value of Object.values(program.stackOutputs ?? {})) {
-		validateOutputReference(value, resources);
-	}
-
+	validateBackendReferences(program, resources, TerraformProgramError);
 	return deepFreeze(structuredClone(program));
-}
-
-function assertConformance(condition, assertion) {
-	if (!condition) {
-		throw new TerraformApplyError(
-			"conformance-failed",
-			`IaC backend conformance assertion failed: ${assertion}`,
-		);
-	}
-}
-
-function validateOutputReference(value, resources) {
-	if (!isJsonString(value) || !value.startsWith("${resources.")) {
-		return;
-	}
-
-	const match = OUTPUT_REF.exec(value);
-	if (!match) {
-		throw new TerraformProgramError(
-			"invalid-output-reference",
-			`invalid output reference ${value}`,
-		);
-	}
-
-	const [, resourceName, outputName] = match;
-	const resource = resources.get(resourceName);
-
-	if (!resource || !(resource.outputs ?? []).includes(outputName)) {
-		throw new TerraformProgramError(
-			"unresolved-output-reference",
-			`unresolved output reference resources.${resourceName}.outputs.${outputName}`,
-		);
-	}
 }
 
 function diffResource(resource, state) {
@@ -645,17 +558,6 @@ function resourceId(name) {
 	return `terraform:workspace:${name}`;
 }
 
-function collectValues(value) {
-	if (Array.isArray(value)) {
-		return value.flatMap((entry) => collectValues(entry));
-	}
-	if (!value || !isJsonObject(value)) {
-		return [value];
-	}
-
-	return Object.values(value).flatMap((child) => collectValues(child));
-}
-
 function sameChanges(left, right) {
 	if (left.length !== right.length) {
 		return false;
@@ -668,32 +570,4 @@ function sameChanges(left, right) {
 
 function sameChange(left, right) {
 	return left.op === right.op && left.resource === right.resource;
-}
-
-function stableJson(value) {
-	if (Array.isArray(value)) {
-		return `[${value.map((item) => stableJson(item)).join(",")}]`;
-	}
-	if (value && isJsonObject(value)) {
-		return `{${Object.keys(value)
-			.sort()
-			.map((key) => `${JSON.stringify(key)}:${stableJson(value[key])}`)
-			.join(",")}}`;
-	}
-
-	return JSON.stringify(value);
-}
-
-function deepFreeze(value) {
-	if (!value || !isJsonObject(value) || Object.isFrozen(value)) {
-		return value;
-	}
-
-	Object.freeze(value);
-
-	for (const child of Object.values(value)) {
-		deepFreeze(child);
-	}
-
-	return value;
 }

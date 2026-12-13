@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
 import { defineAwsBatchJobSource } from "../src/aws-batch-job-source.js";
 import {
@@ -72,13 +73,7 @@ it("binds the exact entrypoint to an attested immutable image and revalidates it
 			awsBoundBatchJobMappers(f.options),
 			requirements,
 		).pipe(
-			Effect.provideService(StackContext, {
-				name: "shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("shop")),
 		) as Effect.Effect<AlchemyBindleMapping>,
 	);
 	const definition = mapped.resources.find(
@@ -163,13 +158,7 @@ it("binds multiple exact job sources and rejects missing or duplicate sources", 
 			awsBoundBatchJobsMappers([first, second]),
 			requirements,
 		).pipe(
-			Effect.provideService(StackContext, {
-				name: "shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("shop")),
 		) as Effect.Effect<AlchemyBindleMapping>,
 	);
 	const definitions = mapping.resources.filter(
@@ -267,13 +256,7 @@ it("maps a job dependency into the attested Batch definition", async () => {
 			},
 			requirements,
 		).pipe(
-			Effect.provideService(StackContext, {
-				name: "shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("shop")),
 		) as Effect.Effect<AlchemyBindleMapping>,
 	);
 	const jobDefinition = mapped.resources.find(
