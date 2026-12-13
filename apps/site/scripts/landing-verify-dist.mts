@@ -87,6 +87,46 @@ async function at(page: Page, step: number) {
 		step,
 	);
 }
+async function checkComparison(page: Page, size: string) {
+	const reach = await page.locator(".table-wrap").evaluate((wrap) => {
+		const issues: string[] = [];
+		const cells = wrap.querySelectorAll<HTMLTableCellElement>("th, td");
+		for (const cell of cells) {
+			cell.scrollIntoView({
+				block: "center",
+				inline: "center",
+				behavior: "instant",
+			});
+			const frame = wrap.getBoundingClientRect();
+			const box = cell.getBoundingClientRect();
+			const hit = document
+				.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+				?.closest("th,td");
+			if (
+				!box.width ||
+				!box.height ||
+				box.left < Math.max(0, frame.left) - 1 ||
+				box.right > Math.min(innerWidth, frame.right) + 1 ||
+				box.top < 0 ||
+				box.bottom > innerHeight ||
+				hit !== cell
+			) {
+				issues.push(cell.textContent?.trim() ?? "Empty cell");
+			}
+		}
+		wrap.scrollLeft = 0;
+		return {
+			headers: wrap.querySelectorAll("thead th").length,
+			cells: cells.length,
+			issues,
+		};
+	});
+	check(
+		`${size} comparison keeps all four columns and every cell reachable`,
+		reach.headers === 4 && reach.cells === 32 && reach.issues.length === 0,
+		reach.issues.join(", "),
+	);
+}
 async function fitAt(
 	page: Page,
 	origin: string,
@@ -151,6 +191,7 @@ async function fitAt(
 	await page.locator(".arrows [data-next]").click();
 	await at(page, 0);
 	await page.locator("#compare").scrollIntoViewIfNeeded();
+	await checkComparison(page, size);
 	const table = page.locator(".table-wrap");
 	await table.focus();
 	const sides = await table.evaluate((el) => ({
@@ -213,6 +254,7 @@ async function touch(
 			await page.evaluate(() => scrollY > 0),
 		);
 		await page.goto(`${origin}/HoBo/#compare`);
+		await checkComparison(page, `touch ${width}×${height}`);
 		await page.locator(".table-wrap").scrollIntoViewIfNeeded();
 		const rect = await page.locator(".table-wrap").boundingBox();
 		if (!rect) throw new Error("Missing comparison table");
