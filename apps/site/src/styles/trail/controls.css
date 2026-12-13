@@ -285,8 +285,7 @@
 	opacity: 0.32;
 	cursor: default;
 }
-:where(#trailhead) .tools button,
-:where(#trailhead) .tools summary {
+:where(#trailhead) .tools button {
 	display: grid;
 	place-items: center;
 	list-style: none;
@@ -417,15 +416,6 @@
 	color: var(--bg);
 	border-color: var(--ink);
 }
-:root[data-ridge-skin="ledger"] {
-	--title-scale: 0.66;
-}
-:root[data-ridge-skin="broadsheet"] {
-	--title-scale: 0.905;
-}
-:root[data-ridge-skin="titlecard"] {
-	--title-scale: 0.77;
-}
 :where(#trailhead) .bo.walk b {
 	inset: auto auto 0 -5%;
 	width: 110%;
@@ -439,7 +429,7 @@
 :where(#trailhead) .bo.west b {
 	display: none;
 }
-:where(#trailhead) .tools :is(button, summary):hover {
+:where(#trailhead) .tools button:hover {
 	color: var(--spark);
 }
 :where(#trailhead) .scroll i .icon {
@@ -454,9 +444,6 @@
 :where(#trailhead) .arrows button:enabled {
 	box-shadow: 2px 2px var(--ink);
 }
-:root[data-ridge-skin="cutout"] :is(h1, h2) {
-	transform: rotate(-2deg);
-}
 :where(#trailhead) .stops button:hover span {
 	background: var(--ink);
 	color: var(--bg);
@@ -465,22 +452,10 @@
 :where(#trailhead) .bo.west .left-pose {
 	display: block;
 }
-:root[data-ridge-skin="titlecard"] .story {
-	text-align: center;
-}
-:root[data-ridge-skin="titlecard"] :is(.actions, .kicker, .result) {
-	justify-content: center;
-}
-:root[data-ridge-skin="cutout"] .main {
-	filter: drop-shadow(4px 4px var(--pop));
-}
 :where(#trailhead) .arrows button:enabled:hover {
 	background: var(--ink);
 	color: var(--bg);
 	border-color: var(--ink);
-}
-:root[data-ridge-skin="titlecard"] .story p {
-	margin: auto;
 }
 :where(#trailhead) #mobile {
 	display: none;
@@ -518,9 +493,6 @@
 	font-size: 17px;
 	width: 37px;
 	height: 42px;
-}
-:where(#trailhead) #designs {
-	position: relative;
 }
 :where(#trailhead) #mobile {
 	display: none;
@@ -565,16 +537,6 @@
 	position: relative;
 	background: var(--bg);
 }
-:where(#trailhead) #designs fieldset {
-	position: absolute;
-	right: -16px;
-	top: calc(100% + 5px);
-	border: 2.5px solid;
-	box-shadow: 4px 4px var(--ink);
-	background: var(--bg);
-	padding: 6px;
-	min-width: 192px;
-}
 :where(#trailhead) #chooser:before {
 	content: "";
 	position: absolute;
@@ -587,16 +549,6 @@
 :where(#trailhead) #below h2 {
 	font-size: clamp(44px, 5.2vw, 86px);
 	margin: 0 0 0.36em;
-}
-:where(#trailhead) #designs summary::-webkit-details-marker {
-	display: none;
-}
-:where(#trailhead) #designs fieldset button {
-	display: flex;
-	justify-content: start;
-	width: 100%;
-	padding: 0 14px;
-	font: 600 15px system-ui;
 }
 :where(#trailhead) :is(#chooser, .main, .plank):focus-visible {
 	--face: var(--spark);
@@ -647,14 +599,6 @@
 }
 :where(#trailhead) #below .filetabs button {
 	font-weight: 400;
-}
-:where(#trailhead) #designs fieldset button[aria-pressed="true"] {
-	background: var(--ink);
-	color: var(--bg);
-}
-:where(#trailhead) #designs fieldset button[aria-pressed="true"]:after {
-	content: "✓";
-	margin-left: auto;
 }
 :root.still-frame #trailhead * {
 	animation: none;

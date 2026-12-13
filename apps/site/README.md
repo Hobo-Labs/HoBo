@@ -110,8 +110,16 @@ tests for UI changes; raw CSS output is not its own approval.
 Scroll down to walk from the trailhead to AWS, Cloudflare and the budget cap.
 Scroll back to turn Bo around. The signs, numbered stops, and left and right arrow
 keys also move between stops. The page uses native scrolling for touch, wheel,
-Page Down and End. The existing sections from `#why` through `#get-started` follow
-the trail and remain readable without JavaScript.
+Page Down and End. Ink follows the system light or dark setting until the reader
+chooses day or night. The walk leads to the request simulator, the checkout code
+and the quickstart. The page ends there. The Docs and Examples links open their
+existing routes, which keep their own navigation and footer.
+
+Old bookmarks still land on the related part of the walk. `#why` and `#compare`
+reach the simulator, `#how`, `#vocabulary` and `#roles` reach the code examples, and
+`#ai-native` and `#get-started` reach the quickstart. Save offline downloads a
+self-contained copy of the interactive homepage. The linked docs and repository
+still require a connection.
 
 The routing example uses the estimates in `examples/try-site`. With a $5 cap,
 the $8 Lambda qualifies while its $8 credit lasts. Remove the credit and the
@@ -127,7 +135,7 @@ hidden. The font license ships at `public/fonts/chewy-LICENSE.txt`.
 
 After `pnpm --filter @hobo/site build`, run `pnpm --filter @hobo/site landing:verify-dist`.
 The release check serves the built site under `/HoBo/` and exercises the walk,
-keyboard and touch navigation, links, comparison table, request simulator,
+keyboard and touch navigation, links, the offline copy, the request simulator,
 motion settings, no-script fallback and resource budget. Set
 `PLAYWRIGHT_CHROMIUM_PATH` to use an existing Chromium executable.
 

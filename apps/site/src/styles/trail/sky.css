@@ -145,29 +145,11 @@
 :where(#trailhead) .shimmer circle:nth-of-type(even) {
 	animation-delay: -0.23s;
 }
-:root[data-ridge-skin="ledger"] .tagline {
-	--title-scale: 0.64;
-}
-:root[data-ridge-skin="broadsheet"] .tagline {
-	--title-scale: 0.91;
-}
-:root[data-ridge-skin="titlecard"] .tagline {
-	--title-scale: 0.83;
-}
-:root[data-ridge-skin="cutout"] .tagline {
-	--title-scale: 1;
-}
 :root.still-frame .puff {
 	transform: translate3d(var(--still), 0, 0);
 }
-:root[data-ridge-skin="titlecard"] .actions {
-	margin-inline: auto;
-}
 :root[data-theme="dark"] .puff img {
 	opacity: 0.76;
-}
-:where(#trailhead) #designs summary::before {
-	display: none;
 }
 :where(#trailhead) #scene .promise {
 	display: block;

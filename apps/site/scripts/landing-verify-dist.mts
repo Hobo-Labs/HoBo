@@ -87,46 +87,65 @@ async function at(page: Page, step: number) {
 		step,
 	);
 }
-async function checkComparison(page: Page, size: string) {
-	const reach = await page.locator(".table-wrap").evaluate((wrap) => {
-		const issues: string[] = [];
-		const cells = wrap.querySelectorAll<HTMLTableCellElement>("th, td");
-		for (const cell of cells) {
-			cell.scrollIntoView({
-				block: "center",
-				inline: "center",
-				behavior: "instant",
-			});
-			const frame = wrap.getBoundingClientRect();
-			const box = cell.getBoundingClientRect();
-			const hit = document
-				.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-				?.closest("th,td");
-			if (
-				!box.width ||
-				!box.height ||
-				box.left < Math.max(0, frame.left) - 1 ||
-				box.right > Math.min(innerWidth, frame.right) + 1 ||
-				box.top < 0 ||
-				box.bottom > innerHeight ||
-				hit !== cell
-			) {
-				issues.push(cell.textContent?.trim() ?? "Empty cell");
-			}
-		}
-		wrap.scrollLeft = 0;
+async function checkEnding(page: Page, size: string) {
+	const final = await page.evaluate(() => {
+		const links = Array.from(
+			document.querySelectorAll<HTMLAnchorElement>("#agents .sources a"),
+		);
+		const targets = document.querySelectorAll("#agents .sources > *");
+		const chapters = Array.from(
+			document.querySelectorAll("main section.chapter"),
+		);
 		return {
-			headers: wrap.querySelectorAll("thead th").length,
-			cells: cells.length,
-			issues,
+			sequence: chapters.map((el) => el.id).join(","),
+			headings: chapters
+				.map((el) => el.querySelector("h2")?.textContent?.trim())
+				.join("|"),
+			links: links.map((a) => a.href).join(" "),
+			visible: Array.from(targets).every((el) => {
+				const r = el.getBoundingClientRect();
+				return (
+					r.width > 0 &&
+					r.left >= 0 &&
+					r.right <= innerWidth + 1 &&
+					r.top >= 0 &&
+					r.bottom <= innerHeight + 1 &&
+					el.contains(
+						document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2),
+					)
+				);
+			}),
+			endsAtQuickstart:
+				Math.abs(
+					(document.querySelector("#agents")?.getBoundingClientRect().bottom ??
+						0) - innerHeight,
+				) < 2,
+			width: document.documentElement.scrollWidth,
+			legacy: document.querySelectorAll(
+				"main > :not(#trailhead,script,style), .site-footer, .section, .table-wrap, #designs, [data-set], [data-ridge-skin]",
+			).length,
 		};
 	});
 	check(
-		`${size} comparison keeps all four columns and every cell reachable`,
-		reach.headers === 4 && reach.cells === 32 && reach.issues.length === 0,
-		reach.issues.join(", "),
+		`${size} only the approved Ridgeline chapters`,
+		final.sequence === "sim,codeLab,agents" &&
+			final.headings === "Choose a path.|Pack once.|Take it with you." &&
+			final.legacy === 0,
+	);
+	check(
+		`${size} page ends at the quickstart links`,
+		final.endsAtQuickstart &&
+			final.visible &&
+			final.width === page.viewportSize()?.width,
+	);
+	const home = new URL(page.url()).origin;
+	check(
+		`${size} docs, examples and repository destinations`,
+		final.links ===
+			`${home}/HoBo/guide/getting-started/ ${home}/HoBo/examples/ https://github.com/Hobo-Labs/HoBo`,
 	);
 }
+
 async function fitAt(
 	page: Page,
 	origin: string,
@@ -190,47 +209,13 @@ async function fitAt(
 	);
 	await page.locator(".arrows [data-next]").click();
 	await at(page, 0);
-	await page.locator("#compare").scrollIntoViewIfNeeded();
-	await checkComparison(page, size);
-	const table = page.locator(".table-wrap");
-	await table.focus();
-	const sides = await table.evaluate((el) => ({
-		room: el.scrollWidth - el.clientWidth,
-		tab: el.tabIndex,
-	}));
-	check(
-		`${size} comparison table stays on the page`,
-		sides.tab === 0 &&
-			(await page.evaluate(
-				() => document.documentElement.scrollWidth === innerWidth,
-			)),
-	);
-	if (sides.room > 0) {
-		await page.keyboard.press("ArrowRight");
-		await page.waitForFunction(
-			() => (document.querySelector(".table-wrap")?.scrollLeft ?? 0) > 0,
-		);
-		await table.evaluate((el) => (el.scrollLeft = el.scrollWidth));
-		check(
-			`${size} comparison can reach last column`,
-			await table.evaluate(
-				(el) =>
-					(
-						el.querySelector("th:last-child") as HTMLElement
-					).getBoundingClientRect().right <=
-					el.getBoundingClientRect().right + 1,
-			),
-		);
-	}
-	await table.blur();
 	await page.keyboard.press("End");
 	await page.waitForFunction(
 		() =>
-			(
-				document.querySelector(".site-footer") as HTMLElement
-			).getBoundingClientRect().bottom <=
-			innerHeight + 1,
+			Math.abs(document.documentElement.scrollHeight - innerHeight - scrollY) <
+			2,
 	);
+	await checkEnding(page, size);
 }
 async function touch(
 	browser: Browser,
@@ -253,32 +238,8 @@ async function touch(
 			`${width} touch moves the trail`,
 			await page.evaluate(() => scrollY > 0),
 		);
-		await page.goto(`${origin}/HoBo/#compare`);
-		await checkComparison(page, `touch ${width}×${height}`);
-		await page.locator(".table-wrap").scrollIntoViewIfNeeded();
-		const rect = await page.locator(".table-wrap").boundingBox();
-		if (!rect) throw new Error("Missing comparison table");
-		const y = Math.max(5, rect.y) + 55;
-		const cdp = await page.context().newCDPSession(page);
-		for (let i = 0; i < 11; i++) {
-			await cdp.send("Input.dispatchTouchEvent", {
-				type: i === 0 ? "touchStart" : "touchMove",
-				touchPoints: [{ x: width * 0.8 - i * width * 0.06, y }],
-			});
-		}
-		await cdp.send("Input.dispatchTouchEvent", {
-			type: "touchEnd",
-			touchPoints: [],
-		});
-		await cdp.detach();
-		await page.waitForFunction(
-			() => (document.querySelector(".table-wrap")?.scrollLeft ?? 0) > 0,
-		);
-		check(
-			`${width} touch pans the comparison`,
-			await page.locator(".table-wrap").evaluate((el) => el.scrollLeft > 0),
-		);
-		await page.goto(`${origin}/HoBo/`);
+		await page.evaluate(() => window.scrollTo(0, 0));
+		await page.waitForFunction(() => scrollY === 0);
 		await page.locator("#mobile").tap();
 		await page.locator("#menu [data-jump=agents]").tap();
 		await page.waitForFunction(() => document.activeElement?.id === "agents");
@@ -295,25 +256,31 @@ async function touch(
 async function links(page: Page, origin: string) {
 	await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "light" });
 	await page.goto(`${origin}/HoBo/#roles`);
-	for (const target of [
-		"roles",
-		"compare",
-		"how",
-		"vocabulary",
-		"why",
-		"ai-native",
-		"get-started",
-		"how-title",
-		"trailhead",
-	]) {
-		await page.evaluate((id) => (location.hash = id), target);
-		await page.waitForFunction((id) => {
-			const rect = (
-				document.getElementById(id) as HTMLElement
-			).getBoundingClientRect();
-			return rect.top >= -2 && rect.top < innerHeight;
+	for (const [target, chapter] of Object.entries({
+		roles: "codeLab",
+		compare: "sim",
+		how: "codeLab",
+		vocabulary: "codeLab",
+		why: "sim",
+		"ai-native": "agents",
+		"get-started": "agents",
+		"how-title": "codeLab",
+		trailhead: "trailhead",
+	})) {
+		await page.evaluate((id) => {
+			location.hash = id;
 		}, target);
-		check(`deep link #${target}`, new URL(page.url()).hash === `#${target}`);
+		await page.waitForFunction((id) => {
+			const top = document.getElementById(id)?.getBoundingClientRect().top;
+			return top !== undefined && top >= -2 && top < innerHeight;
+		}, chapter);
+		check(
+			`bookmark #${target} reaches ${chapter}`,
+			new URL(page.url()).hash === `#${target}` &&
+				(await page
+					.locator(`#${target}`)
+					.evaluate((el, id) => el.closest(`#${id}`) !== null, chapter)),
+		);
 	}
 	const hrefs = await page
 		.locator('a[href^="/"]')
@@ -340,12 +307,24 @@ async function links(page: Page, origin: string) {
 				!document.documentElement.dataset.ridgeSkin,
 		),
 	);
-	await page.locator('header nav [data-open="menu"]').click();
 	check(
-		"docs navigation",
-		(await page.locator('#menu a[href^="/HoBo/"]').count()) >= 5,
+		"Ink has no style picker",
+		(await page.locator("#designs,[data-set],[data-ridge-skin]").count()) === 0,
 	);
-	await page.keyboard.press("Escape");
+	await page.locator("#theme").click();
+	check(
+		"Ink switches back to day",
+		(await page.locator("html").getAttribute("data-theme")) === "light",
+	);
+	await page.locator('header nav [data-jump="agents"]').click();
+	check(
+		"Agents shortcut reaches the quickstart",
+		await page
+			.locator("#agents")
+			.evaluate((el) => el === document.activeElement),
+	);
+	await page.locator("#agents [data-go]").click();
+	await at(page, 0);
 	await page.locator('#words [data-act="primary"]:visible').focus();
 	await page.keyboard.press("ArrowRight");
 	await at(page, 1);
@@ -480,6 +459,41 @@ async function animation(page: Page, origin: string) {
 		`${bytes} bytes`,
 	);
 }
+async function offline(page: Page, origin: string) {
+	await page.goto(`${origin}/HoBo/`);
+	const save = page.waitForEvent("download");
+	await page.locator("header [data-offline]").click();
+	const download = await save;
+	const html = readFileSync(await download.path(), "utf8");
+	check(
+		"download includes font license and the Ink walk",
+		download.suggestedFilename() === "HoBo-Ridgeline.html" &&
+			html.includes("Apache License") &&
+			html.includes("data:image/webp"),
+	);
+	const requests: string[] = [];
+	const file = `${origin}/offline-check`;
+	await page.route("**/*", (route) => {
+		const url = route.request().url();
+		if (url === file)
+			return route.fulfill({ contentType: "text/html", body: html });
+		requests.push(url);
+		return route.abort();
+	});
+	await page.context().setOffline(true);
+	await page.goto(file);
+	await page.locator("#arrival").getByText("200 · AWS Lambda").waitFor();
+	await page.locator("#grant").uncheck();
+	await page.locator("#send").click();
+	check(
+		"saved walk works without the server",
+		(await page.locator("#arrival").textContent()) ===
+			"200 · Cloudflare Workers" &&
+			requests.length === 0 &&
+			(await page.locator("[data-offline]").count()) === 0,
+		requests.join(", "),
+	);
+}
 async function fallback(browser: Browser, origin: string) {
 	const page = await browser.newPage({ javaScriptEnabled: false });
 	try {
@@ -489,10 +503,9 @@ async function fallback(browser: Browser, origin: string) {
 			(await page.locator("h1").isVisible()) &&
 				(await page.locator("noscript a").first().isVisible()),
 		);
-		await page.goto(`${origin}/HoBo/#compare`);
 		check(
-			"static comparison",
-			await page.locator("#compare table").isVisible(),
+			"static page has no retired sections or alternate themes",
+			(await page.locator(".section, .site-footer, #designs").count()) === 0,
 		);
 	} finally {
 		await page.context().close();
@@ -536,6 +549,7 @@ try {
 		() => touch(open, origin, 360, 740),
 		onPage((page) => links(page, origin)),
 		onPage((page) => animation(page, origin)),
+		onPage((page) => offline(page, origin)),
 		() => fallback(open, origin),
 	];
 	const lanes = Math.max(1, PHASE_LANES);

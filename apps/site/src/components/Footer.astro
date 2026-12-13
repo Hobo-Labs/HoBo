@@ -4,8 +4,6 @@ import { groupsOf, nav, sections } from "../nav";
 import BoIdle from "./BoIdle.astro";
 import Logo from "./Logo.astro";
 
-interface Props { landing?: boolean }
-const { landing } = Astro.props;
 const year = new Date().getFullYear();
 ---
 
@@ -14,7 +12,7 @@ const year = new Date().getFullYear();
 		<div class="footer-grid">
 			<div class="footer-brand">
 				<a class="brand" href={href("/")}>
-					{landing ? <span class="footer-cutout" aria-hidden="true"></span> : <Logo />}
+					<Logo />
 					<span>HoBo</span>
 				</a>
 				<p>
@@ -53,7 +51,7 @@ const year = new Date().getFullYear();
 			}
 		</div>
 		<div class="footer-note">
-			{!landing && <BoIdle size="3.25rem" class="footer-bo" />}
+			<BoIdle size="3.25rem" class="footer-bo" />
 			<span>
 				HoBo is <strong>pre-release</strong> — the surfaces documented here are
 				the contract the product is being built to.
