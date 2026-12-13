@@ -4,8 +4,20 @@ The SDK release stages this extension as `@hobo-labs/iac-alchemy-rivet` and its
 runtime as `@hobo-labs/runtime-rivet`. Examples below use workspace imports;
 external consumers use the corresponding public names after a release is published.
 
-This package composes the Alchemy IaC adapter with the Rivet runtime. It
-contains no independent actor implementation or persistent service.
+RivetKit runs the actors. The runtime package provides the actor implementations,
+and this IaC package maps Bindle declarations to Alchemy resources. A
+`Rivet.DurableObject` or `Rivet.Pool` declaration alone does not identify who
+hosts the nodes or durable storage. Supply a pool host and inventory each
+billable resource under the provider, account and product that actually cover
+it. Select Rivet Cloud as a host only for an explicitly managed deployment.
+
+`describeRivetPrimitiveSupport` reports `hosting.requiresHost` and
+`hosting.builtInPricing` independently of each mapping's operations. There is
+no built-in rate card. To use budget routing, [supply a model for the hosting
+inventory](../alchemy/README.md) and inspect
+`assessment.providerCoverage.providers` on the resulting target. Missing
+pricing excludes the target from price ranking. Only explicit unpriced
+authorization can bypass budget evaluation, with unbounded exposure recorded.
 
 `createRivetSchedulerMapper` maps a standalone schedule declaration to an
 attested Rivet durable actor. The host binds the scheduler client and reconciles
@@ -1135,8 +1147,13 @@ these decisions under their stated assumptions and do not prove Rivet itself.
 
 An application whose dependencies are external connections can bind them to a
 native Rivet pool. The connection mapper verifies reachability; the pool binding
-creates an Alchemy dependency on that verification and carries the captured
-endpoints into the node environment. For example:
+creates an Alchemy dependency on that verification. The node environment carries
+reachability and a digest covering the Bindle, application, connection, named
+endpoints and marketplace owner. A missing, inherited or stale value denies
+access. The application uses its captured endpoints only after verification.
+The external environment Protobuf and CUE contract is checked against the
+TypeScript producer and consumer in `test/rivet-external-pool-mapper.test.ts`.
+Deploy the pool binding and application together when the contract changes.
 
 Import `verifyRivetExternalEnvironment` in the application from
 `@hobo-labs/iac-alchemy-rivet/external-environment` (workspace:
@@ -1193,6 +1210,11 @@ external access.
 For a mixed pool, the messaging `verifyPool` checks both the configured host
 and the host produced by `createPoolHost`; the external pool verifier receives
 that produced host and the registered resource list.
+For the live example, the host verifies that the three native bindings
+(`web/Pool`, `nodes/web` and `nodes/hobo-external-dependencies`) are included in
+their owners’ financial scopes. Missing binding coverage stops preview even
+when the host permits unpriced execution. If a binding has an independent
+charge, declare a separate financial subject for it.
 With a supplied model covering all three resources, the target participates in
 price ranking and admission holds the verified maximum liability. Without a
 model, price ranking excludes it and admission denies it by default. An

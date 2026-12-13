@@ -1,5 +1,5 @@
 import { DurableObjectResource, Pool, Providers } from "@alchemy.run/rivet";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import { createRivetSchedulerActor } from "@hobo/runtime-rivet";
 import { inMemoryState } from "alchemy";
@@ -20,6 +20,7 @@ import {
 } from "../src/rivet-bindle-messaging.js";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.js";
 import {
+	createRivetExternalPoolMappers,
 	rivetExternalEnvironmentKey,
 	verifyRivetExternalEnvironment,
 } from "../src/rivet-external-pool-mapper.js";
@@ -160,6 +161,7 @@ it("builds an external connection before a pool shared by two scheduled resource
 							writable: true,
 						});
 				}).pipe(Effect.provide(context)),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		};
 		actualHost = host;
@@ -173,6 +175,7 @@ it("builds an external connection before a pool shared by two scheduled resource
 		isolationDigest: `sha256:${"d".repeat(64)}`,
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: ({ poolHost }: { poolHost: object }) => {
@@ -185,6 +188,13 @@ it("builds an external connection before a pool shared by two scheduled resource
 			verifyPool: () => true,
 		},
 	};
+	expect(() =>
+		createRivetExternalPoolMappers({
+			source,
+			application: app,
+			...mapperOptions.externalPool,
+		}),
+	).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 	const mappers = createRivetBindleMessagingMappers(mapperOptions);
 	const missingExternalPool = { ...mapperOptions };
 	Object.defineProperty(missingExternalPool, "externalPool", {
@@ -277,10 +287,15 @@ it("builds an external connection before a pool shared by two scheduled resource
 		await handler(new Request("https://shop.example"))
 	).json();
 	expect(denied.external).toEqual({ status: "denied", reason: "unavailable" });
+	const denyingHost = {
+		...mapperOptions.externalPool,
+		verifyPool: () => false,
+	};
 	const rejected = createRivetBindleMessagingMappers({
 		...mapperOptions,
-		externalPool: { ...mapperOptions.externalPool, verifyPool: () => false },
+		externalPool: denyingHost,
 	});
+	denyingHost.verifyPool = () => true;
 	await expect(
 		Effect.runPromise(
 			mapBindleToAlchemy(

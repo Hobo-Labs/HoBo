@@ -70,12 +70,9 @@ describe("lint scope", () => {
 			"packages/core/kernel/src/_generated/manifest_pb.ts",
 			"packages/runtime/wit/src/generated/sdk/sdk.d.ts",
 			"packages/fleet/core/contracts/api.snapshot.d.ts",
-			"examples/convex-swaghaus/src/App.tsx",
 			"tools/oxlint/anti-slop/index.ts",
 			"scripts/test/fixtures/fleet-vocabulary/rule-1/docs/example.ts",
 			"examples/try-site/.hobo/state.ts",
-			"examples/wasp-opensaas/app/src/landing-page/LandingPage.tsx",
-			"examples/wasp-opensaas/app/src/client/components/ui/button.tsx",
 			"apps/ci/src/eff-long-wordlist.ts",
 			"package.json",
 		])
@@ -86,13 +83,8 @@ describe("lint scope", () => {
 		for (const file of [
 			".github/actions/hobo-checkout/repo-checkout.mts",
 			"deploy/release/train.delivery.ts",
-			"media/src/lib/url.ts",
 			"oxlint.config.ts",
 			"vitest.config.ts",
-			"examples/wasp-opensaas/app/src/client/App.tsx",
-			"examples/wasp-opensaas/app/src/admin/dashboards/messages/MessagesPage.tsx",
-			"examples/wasp-opensaas/app/test/messages.test.ts",
-			"examples/wasp-opensaas/app/worker.js",
 			"scripts/test/fixtures/provider-region-scope.ts",
 			"packages/core/kernel/src/index.ts",
 			"apps/relay/src/_generated-assets/relay-assets.ts",
@@ -103,11 +95,9 @@ describe("lint scope", () => {
 	it("selects for each engine exactly the files Biome processes", () => {
 		const sample = [
 			"oxlint.config.ts",
-			"media/src/lib/url.ts",
 			"apps/site/src/styles/global.css",
 			"biome.json",
 			"apps/relay/src/_generated-assets/relay-assets.ts",
-			"examples/convex-swaghaus/vite.config.ts",
 			"scripts/test/fixtures/fleet-vocabulary/rule-1/docs/example.ts",
 			"packages/fleet/core/contracts/api.snapshot.d.ts",
 		].filter((file) => tracked.includes(file));

@@ -2,6 +2,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { types } from "node:util";
+import type {
+	FinancialPort,
+	IacRoutePort,
+} from "@hobo/iac-alchemy-contracts/port";
 import { inMemoryState, Resource, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
@@ -13,7 +17,6 @@ import {
 	createAlchemyIacProvider,
 } from "../src/index.js";
 import type { AlchemyCompositeGuard } from "../src/plan.js";
-import type { FinancialPort, IacRoutePort } from "../src/port.js";
 import {
 	captureAlchemySourceFence,
 	captureAlchemySourceRequirements,

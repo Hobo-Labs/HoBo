@@ -1,2 +1,1 @@
-export { parseArgv } from "./shell/parse.js";
-export { CANONICAL_VERBS } from "./shell/verbs.js";
+export { CANONICAL_VERBS, parseArgv, parseCliRequest } from "@hobo/cli-shell";

@@ -336,6 +336,7 @@ try {
 			Effect.sync(() => {
 				poolMain = selected;
 			}),
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const mappers = createRivetBindleMessagingMappers({
@@ -414,7 +415,7 @@ try {
 	if (!product || !agreement || !candidate)
 		throw new Error("pricing fixture incomplete");
 	product.id = "actor";
-	product.providerId = "rivet";
+	product.providerId = "fixture-host";
 	agreement.productId = "actor";
 	candidate.productRef = "actor";
 	rehashScenario(scenario);
@@ -527,7 +528,7 @@ try {
 				{
 					resourceId: "web",
 					resourceType: "Rivet.DurableObject",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account-a",
 					productId: "actor",
 				},
@@ -547,7 +548,7 @@ try {
 		programId: "topic",
 		deploymentId: "d",
 		resourceId: "topic",
-		provider: "rivet",
+		provider: "fixture-host",
 		driver: "external",
 		action: "apply",
 		stackName: "Topic",

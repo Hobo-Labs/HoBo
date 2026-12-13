@@ -1,33 +1,5 @@
 import type { ResourceIntent } from "../../src/index.js";
 
-/**
- * Every `ResourceIntent` value that exists in this repository today.
- *
- * These are transcribed, not invented. A schema exercised only against values
- * its own author wrote passes its own test and fails on real data, so each
- * entry below names the file it came from and an `anchor` — the distinguishing
- * fragment of the original source. `provenance.test.ts` reads each cited file
- * from disk and fails if its anchor is no longer there, which is what stops the
- * transcription from quietly drifting away from the thing it claims to mirror.
- *
- * Anchors are compared with all whitespace removed, so reformatting the cited
- * file does not break them; changing the value does.
- *
- * Three sources contribute:
- *
- *  - `packages/cloud/test/placement.test.ts` builds intents through `kvIntent()`
- *    and `criteria()` helpers. The transcribed value is the helper's output,
- *    i.e. the defaults merged with the overrides at that call site.
- *  - `packages/cloud/test/registry.test.ts` and
- *    `packages/cloud/contracts/consumer/control-plane-boundaries.test.ts` write
- *    the literals out in full.
- *  - `hello-bindle` — the only intents in the repository with a non-empty
- *    `deps`, and the only ones produced by the *production* lowering path
- *    rather than by a test helper. `packages/cloud/src/intent.ts`
- *    (`lowerManifest`) maps `packages/cloud/test/fixtures/hello-bindle.manifest.json`
- *    onto them, and `hello-bindle.test.ts` re-derives the parts of that mapping
- *    it can check without importing `@hobo/cloud`.
- */
 export type ExistingIntent = {
 	readonly id: string;
 	readonly source: string;
@@ -35,10 +7,12 @@ export type ExistingIntent = {
 	readonly value: ResourceIntent;
 };
 
-const CLOUD_PLACEMENT_TEST = "apps/cli/test/cloud/placement.test.ts";
-const CLOUD_REGISTRY_TEST = "apps/cli/test/cloud/registry.test.ts";
+const CLOUD_PLACEMENT_TEST =
+	"tools/control-plane-integration/test/placement.test.ts";
+const CLOUD_REGISTRY_TEST =
+	"tools/control-plane-integration/test/registry.test.ts";
 const CLOUD_BOUNDARY_CONTRACT =
-	"apps/cli/test/cloud/control-plane-boundaries.test.ts";
+	"tools/control-plane-integration/test/control-plane-boundaries.test.ts";
 const CLOUD_INTENT_SRC = "packages/core/control-plane/src/intent.ts";
 
 function kvIntent(overrides: Partial<ResourceIntent> = {}): ResourceIntent {

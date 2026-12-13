@@ -3,7 +3,12 @@ import {
 	AlreadyExecuted,
 	NotScheduled,
 } from "@alchemy.run/domain/Aggregate";
+import {
+	admitStreamWrite,
+	advanceStreamMeta,
+} from "@alchemy.run/domain/InMemory";
 import * as InMemoryWorkflows from "@alchemy.run/domain/InMemoryWorkflows";
+import type { KeyStore } from "@alchemy.run/domain/KeyStore";
 import {
 	type AggregateStore,
 	type Delivery,
@@ -17,15 +22,20 @@ import {
 	type PolicyStore,
 	type ProjectionStore,
 	type ReceiptJson,
+	reusedBy,
 	type SendResult,
 	type StoredEvent,
+	type StoredResult,
+	type StoredViewSnapshot,
 	type StreamEntry,
 	type StreamMeta,
 	type StreamStore,
+	sendResultOf,
+	storedResult,
 	type ViewEntry,
-	type ViewSnapshot,
 	type ViewStore,
 } from "@alchemy.run/domain/Platform";
+import { VaultError } from "@alchemy.run/domain/VaultError";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -129,15 +139,13 @@ export function initSqliteDomainTables(driver: SqliteDriver): void {
 	initSqliteDomainDurableTables(driver);
 }
 
-const ReceiptPayloadSchema = Schema.Struct({
-	stream: Schema.String,
-	version: Schema.Finite,
-	events: Schema.Array(Schema.Any),
-	reply: Schema.Any,
-});
-
 const AcceptedResultSchema = Schema.TaggedStruct("Accepted", {
-	receipt: ReceiptPayloadSchema,
+	stored: Schema.Struct({
+		version: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+		count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+		reply: Schema.Any,
+		fingerprint: Schema.optionalKey(Schema.String),
+	}),
 });
 
 const ViewSnapshotSchema = Schema.Struct({
@@ -146,6 +154,21 @@ const ViewSnapshotSchema = Schema.Struct({
 	checkpoints: Schema.Record(Schema.String, Schema.Finite),
 	seq: Schema.Finite,
 	generation: Schema.optionalKey(Schema.Finite),
+	last: Schema.optionalKey(
+		Schema.Struct({ stream: Schema.String, seq: Schema.Finite }),
+	),
+	emitted: Schema.optionalKey(
+		Schema.Record(
+			Schema.String,
+			Schema.Struct({
+				commandId: Schema.String,
+				sourceSeq: Schema.Finite,
+				after: Schema.Finite,
+				through: Schema.Finite,
+			}),
+		),
+	),
+	folded: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
 });
 
 const ViewEntrySchema = Schema.Struct({
@@ -159,6 +182,9 @@ const StreamMetaSchema = Schema.Struct({
 	seq: Schema.Finite,
 	checkpoints: Schema.Record(Schema.String, Schema.Finite),
 	origin: Schema.Tuple([Schema.Finite, Schema.Finite]),
+	generation: Schema.optionalKey(Schema.Finite),
+	roots: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
+	inherited: Schema.optionalKey(Schema.Record(Schema.String, Schema.Finite)),
 });
 
 const StreamEntrySchema = Schema.Struct({
@@ -221,6 +247,7 @@ function isSqlitePrimaryKeyConflict(cause: unknown): boolean {
 
 export interface SqliteDomainPlatformOptions {
 	readonly now?: () => number;
+	readonly keyStore?: KeyStore["Service"];
 }
 
 export function createSqliteDomainPlatform(
@@ -248,7 +275,7 @@ export function createSqliteDomainPlatform(
 		"INSERT INTO domain_events (model_name, aggregate_name, instance_id, seq, event_json, envelope_json) VALUES (?, ?, ?, ?, ?, ?)",
 	);
 	const loadEventsStmt = driver.prepare(
-		"SELECT event_json, envelope_json FROM domain_events WHERE model_name = ? AND aggregate_name = ? AND instance_id = ? ORDER BY seq ASC",
+		"SELECT event_json, envelope_json FROM domain_events WHERE model_name = ? AND aggregate_name = ? AND instance_id = ? AND seq > ? AND seq <= ? ORDER BY seq ASC",
 	);
 	const loadReceiptStmt = driver.prepare(
 		"SELECT receipt_json FROM domain_receipts WHERE model_name = ? AND aggregate_name = ? AND instance_id = ? AND command_id = ?",
@@ -352,7 +379,7 @@ export function createSqliteDomainPlatform(
 			state: unknown;
 			newVersion: number;
 			events: ReadonlyArray<StoredEvent>;
-			receipt?: { commandId: string; accepted: SendResult } | undefined;
+			receipt?: { commandId: string; accepted: StoredResult } | undefined;
 			deliveries?: ReadonlyArray<Delivery>;
 		}) => {
 			return inTransaction(() => {
@@ -434,7 +461,21 @@ export function createSqliteDomainPlatform(
 		};
 	};
 
+	const unavailableKey = (subject: string) =>
+		Effect.fail(
+			new VaultError({
+				subject,
+				reason: "SQLite domain vault requires a separate key store",
+			}),
+		);
 	const platformLayer = Layer.succeed(Platform, {
+		keys: Effect.succeed(
+			options.keyStore ?? {
+				get: unavailableKey,
+				create: unavailableKey,
+				delete: unavailableKey,
+			},
+		),
 		model: ({ modelName, id }) =>
 			Effect.gen(function* () {
 				yield* claim(modelName, id);
@@ -525,11 +566,17 @@ export function createSqliteDomainPlatform(
 								};
 							};
 
-							const readEvents = (instanceId: string): StoredEvent[] => {
+							const readEvents = (
+								instanceId: string,
+								after = 0,
+								through = Number.MAX_SAFE_INTEGER,
+							): StoredEvent[] => {
 								const rows = loadEventsStmt.all(
 									modelName,
 									kit.name,
 									instanceId,
+									after,
+									through,
 								);
 								return rows.map((row) => ({
 									event: JSON.parse(asText(row.event_json, "event_json")),
@@ -590,7 +637,7 @@ export function createSqliteDomainPlatform(
 													meta.commandId,
 												);
 												if (existingReceiptRow !== undefined) {
-													const parsed: SendResult = decodeAccepted(
+													const parsed = decodeAccepted(
 														JSON.parse(
 															asText(
 																existingReceiptRow.receipt_json,
@@ -598,9 +645,33 @@ export function createSqliteDomainPlatform(
 															),
 														),
 													);
+													if (reusedBy(parsed, meta)) {
+														return {
+															_tag: "Rejected" as const,
+															result: {
+																_tag: "Reused" as const,
+																commandId: meta.commandId,
+															},
+														};
+													}
+													const { version, count } = parsed.stored;
+													const rows = readEvents(
+														instanceId,
+														version - count,
+														version,
+													);
+													if (rows.length !== count)
+														throw new DomainPersistenceError(
+															"domain_receipts.events",
+															rows.length,
+														);
 													return {
 														_tag: "Duplicate" as const,
-														accepted: parsed,
+														accepted: sendResultOf(
+															`${kit.name}/${instanceId}`,
+															parsed,
+															rows,
+														),
 													};
 												}
 												const current = readAggregate(instanceId);
@@ -647,7 +718,12 @@ export function createSqliteDomainPlatform(
 													events: result.events,
 													receipt: {
 														commandId: meta.commandId,
-														accepted,
+														accepted: storedResult(
+															result.version,
+															result.events.length,
+															result.reply,
+															meta.fingerprint,
+														),
 													},
 													deliveries: result.deliveries,
 												});
@@ -946,10 +1022,10 @@ export function createSqliteDomainPlatform(
 							const lock = Semaphore.makeUnsafe(1);
 							const refs = new Map<
 								string,
-								SubscriptionRef.SubscriptionRef<ViewSnapshot>
+								SubscriptionRef.SubscriptionRef<StoredViewSnapshot>
 							>();
 
-							const readSnapshot = (key: string): ViewSnapshot => {
+							const readSnapshot = (key: string): StoredViewSnapshot => {
 								const row = loadViewStmt.get(modelName, kit.name, key);
 								if (row === undefined) return emptySnapshot;
 								return decodeViewSnapshot(
@@ -1160,38 +1236,29 @@ export function createSqliteDomainPlatform(
 									lock.withPermits(1)(
 										Effect.gen(function* () {
 											const current = readMeta(key);
-											if (
-												write.origin[0] < current.origin[0] ||
-												(write.origin[0] === current.origin[0] &&
-													write.origin[1] <= current.origin[1])
-											) {
-												return;
-											}
-											let seq = current.seq;
-											const entries: StreamEntry[] = write.events.map(
-												(event) => {
-													seq += 1;
-													return {
-														seq,
-														event,
-														envelope: {
-															id: `${kit.name}/${key}/${seq}`,
-															stream: `${kit.name}/${key}`,
-															seq,
-															commandId: write.commandId,
-															at: write.at,
-														},
-													};
-												},
+											const { meta, appends } = admitStreamWrite(
+												current,
+												write,
 											);
-											const nextMeta: StreamMeta = {
-												seq,
-												checkpoints: {
-													...current.checkpoints,
-													[write.source]: write.sourceSeq,
-												},
-												origin: write.origin,
-											};
+											if (!appends && meta === current) return;
+											let seq = meta.seq;
+											const entries: StreamEntry[] = (
+												appends ? write.events : []
+											).map((event) => {
+												seq += 1;
+												return {
+													seq,
+													event,
+													envelope: {
+														id: `${kit.name}/${key}/${seq}`,
+														stream: `${kit.name}/${key}`,
+														seq,
+														commandId: write.commandId,
+														at: write.at,
+													},
+												};
+											});
+											const nextMeta: StreamMeta = { ...meta, seq };
 											inTransaction(() => {
 												saveStreamStmt.run(
 													modelName,
@@ -1215,14 +1282,11 @@ export function createSqliteDomainPlatform(
 											}
 										}),
 									),
-								advance: (key, checkpoints) =>
+								advance: (key, handled) =>
 									lock.withPermits(1)(
 										Effect.gen(function* () {
 											const current = readMeta(key);
-											const nextMeta: StreamMeta = {
-												...current,
-												checkpoints: { ...current.checkpoints, ...checkpoints },
-											};
+											const nextMeta = advanceStreamMeta(current, handled);
 											saveStreamStmt.run(
 												modelName,
 												kit.name,

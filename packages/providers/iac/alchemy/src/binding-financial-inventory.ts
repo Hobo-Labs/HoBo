@@ -1,6 +1,6 @@
+import { acceptSynchronousTrue } from "@hobo/iac-alchemy-contracts/synchronous-result";
 import { compareCodeUnits } from "./code-unit-order.js";
 import { boundedFinancialReceipt } from "./financial-boundary.js";
-import { acceptSynchronousTrue } from "./synchronous-result.js";
 
 export type BindingAction = "create" | "update" | "delete" | "noop";
 

@@ -6,7 +6,6 @@ import {
 	S0_DIRECTORY_CONES,
 	S0_FILE_PATHS,
 	S0_INSTALL_REQUIRED_PATHS,
-	S0_NESTED_FILES,
 	S0_REQUIRED_PATHS,
 	s0SparseCones,
 	s0SparsePathsBlock,
@@ -192,17 +191,6 @@ describe("Main full gate S0 sparse checkout", () => {
 			"external/ts-autocode/packages/rewrite/package.json",
 		);
 		expect(mainGate).not.toContain("submodules: recursive");
-	});
-
-	it("checks out media/package.json without the media asset tree", () => {
-		expect(coneCoversPath(s0SparseCones(root), "media/package.json")).toBe(
-			true,
-		);
-		expect(coneCoversPath(s0SparseCones(root), "media/src/index.ts")).toBe(
-			false,
-		);
-		expect(S0_NESTED_FILES).toEqual(["media/package.json"]);
-		expect(S0_INSTALL_REQUIRED_PATHS).toContain("media/package.json");
 	});
 
 	it("initializes a partial working copy's cone before root files", () => {

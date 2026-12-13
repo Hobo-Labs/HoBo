@@ -1,26 +1,3 @@
-/**
- * The control-API surface, route by route and refusal by refusal.
- *
- * `control-api.test.ts` walks one happy path through the station lifecycle.
- * This covers the rest of the surface: every route the dispatcher knows, the
- * places a route reads the same value from two sources, and the four ways an
- * OTLP ingest can be turned away.
- *
- * The ingest refusals are the part worth being careful about. `/v1/otlp/...`
- * is unauthenticated and *writes* control-plane state that renders as real,
- * unbadged telemetry — so it has to be unreachable from a page the operator
- * merely visited. Two guards do that together: the request must declare
- * `application/json` (which forces a CORS preflight a browser cannot skip),
- * and any request carrying an `Origin` is refused outright. Either guard alone
- * leaves a hole, so both are pinned here, and so is the fact that a refusal
- * says *which* guard fired — an exporter misconfigured in a datacentre needs
- * to be able to tell 415 from 403 without reading this source.
- *
- * The `body.x ?? query.x` fallbacks look like conveniences and are not: the
- * CLI posts a JSON body while a browser or curl user passes a query string,
- * and a route that honoured only one of them would work for exactly one of
- * those callers.
- */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -178,11 +155,18 @@ describe("the always-on routes", () => {
 			"/v1/yard/snapshot",
 			"/v1/deployments/view",
 			"/v1/audit/credentials",
-			"/v1/otlp/v1/traces",
 		]) {
 			expect(paths).toContain(expected);
 		}
 	});
+
+	it.each(["/v1/world/snapshot", "/v1/world/stream"])(
+		"does not serve the retired %s view",
+		async (path) => {
+			const server = await start();
+			expect((await call(server.url, path)).status).toBe(404);
+		},
+	);
 
 	it("404s an unknown path and names what it could not route", async () => {
 		const { status, body } = await call((await start()).url, "/v1/nope");
@@ -413,239 +397,6 @@ describe("projection routes", () => {
 			"/v1/audit/credentials?tenant=local&yard=yard:local",
 		);
 		expect(body).toHaveProperty("ok");
-	});
-});
-
-describe("the world read model", () => {
-	it("serves an empty, non-demo snapshot by default", async () => {
-		const server = await start();
-		const { body } = await call(server.url, "/v1/world/snapshot");
-		// SAFETY: the world snapshot response contains the documented data object.
-		const data = body.data as JsonObject;
-		expect(data.demo).toBe(false);
-		expect(data.seed).toBeNull();
-	});
-
-	it("labels a demo world as demo, with its seed", async () => {
-		// The badge is the whole point: simulated telemetry that rendered
-		// unlabelled next to real telemetry would be indistinguishable from it.
-		const server = await start({ demo: true, demoSeed: 7, demoIntervalMs: 0 });
-		expect(server.demo).toBe(true);
-		expect(server.demoSeed).toBe(7);
-		const { body } = await call(server.url, "/v1/world/snapshot");
-		// SAFETY: the world snapshot response contains the documented data object.
-		expect((body.data as JsonObject).demo).toBe(true);
-	});
-
-	it("defaults a demo seed rather than running unreproducibly", async () => {
-		const server = await start({ demo: true, demoIntervalMs: 0 });
-		expect(server.demoSeed).toBe(42);
-	});
-
-	it("seeds the world from the simulator's topology", async () => {
-		// The reducer folds events onto known characters; an empty world would
-		// drop every simulated event on the floor.
-		const server = await start({ demo: true, demoIntervalMs: 0 });
-		expect(Object.keys(server.worldSnapshot()).length).toBeGreaterThan(0);
-	});
-
-	it("advances the world when ticked", async () => {
-		const server = await start({ demo: true, demoIntervalMs: 0 });
-		server.tickDemo();
-		expect(server.worldSnapshot().tick).toBeGreaterThanOrEqual(0);
-	});
-
-	it("produces no events when ticked without a simulator", async () => {
-		expect((await start()).tickDemo()).toBe(0);
-	});
-
-	it("opens the SSE stream with a snapshot before any delta", async () => {
-		// A subscriber that received only deltas would have nothing to apply them
-		// to until the first change.
-		const server = await start();
-		const res = await fetch(`${server.url}/v1/world/stream`);
-		// SAFETY: fetch provides a byte stream for this SSE response.
-		const reader = (res.body as ReadableStream<Uint8Array>).getReader();
-		const decoder = new TextDecoder();
-		let first = "";
-		while (!first.includes("world-snapshot")) {
-			const { value, done } = await reader.read();
-			if (done) break;
-			first += decoder.decode(value, { stream: true });
-		}
-		expect(first).toContain("world-snapshot");
-		await reader.cancel();
-	});
-
-	it("heartbeats the world stream so a quiet world is not mistaken for a dead one", async () => {
-		const server = await start({ streamIntervalMs: 20 });
-		const res = await fetch(`${server.url}/v1/world/stream`);
-		// SAFETY: fetch provides a byte stream for this SSE response.
-		const reader = (res.body as ReadableStream<Uint8Array>).getReader();
-		let seen = "";
-		for (let i = 0; i < 8 && !seen.includes("event: heartbeat"); i += 1) {
-			seen += new TextDecoder().decode((await reader.read()).value);
-		}
-		expect(seen).toContain("event: heartbeat");
-		await reader.cancel();
-	});
-
-	it("pushes a delta to an open stream when the world changes", async () => {
-		const server = await start({ demo: true, demoIntervalMs: 0 });
-		const res = await fetch(`${server.url}/v1/world/stream`);
-		// SAFETY: fetch provides a byte stream for this SSE response.
-		const reader = (res.body as ReadableStream<Uint8Array>).getReader();
-		await reader.read(); // snapshot
-		server.tickDemo();
-		const chunk = new TextDecoder().decode((await reader.read()).value);
-		expect(chunk).toContain("event: world");
-		await reader.cancel();
-	});
-});
-
-describe("OTLP ingest", () => {
-	const traces = { resourceSpans: [] };
-
-	it("accepts an OTLP/JSON trace batch", async () => {
-		const server = await start();
-		const { status, body } = await post(
-			server.url,
-			"/v1/otlp/v1/traces",
-			traces,
-		);
-		expect(status).toBe(200);
-		// SAFETY: the ingest response data contains the accepted count.
-		expect((body.data as JsonObject).accepted).toBe(0);
-	});
-
-	it.each(["logs", "metrics"])("accepts an OTLP/JSON %s batch", async (sig) => {
-		const server = await start();
-		const payload =
-			sig === "logs" ? { resourceLogs: [] } : { resourceMetrics: [] };
-		const { status } = await post(server.url, `/v1/otlp/v1/${sig}`, payload);
-		expect(status).toBe(200);
-	});
-
-	it("refuses an unrecognised signal name outright", async () => {
-		const { status } = await post(
-			(await start()).url,
-			"/v1/otlp/v1/profiles",
-			{},
-		);
-		expect(status).toBe(404);
-	});
-
-	it("refuses a content type that would skip the browser preflight", async () => {
-		// `text/plain` is a CORS-simple type: a page could POST it cross-origin
-		// with no preflight at all, so it must not be a way in.
-		const server = await start();
-		const res = await fetch(`${server.url}/v1/otlp/v1/traces`, {
-			method: "POST",
-			headers: { "content-type": "text/plain" },
-			body: JSON.stringify(traces),
-		});
-		expect(res.status).toBe(415);
-		// SAFETY: the error response is a JSON object with a code field.
-		expect(((await res.json()) as JsonObject).code).toBe(
-			"unsupported-media-type",
-		);
-	});
-
-	it("accepts a content type carrying a charset parameter", async () => {
-		// Real exporters send `application/json; charset=utf-8`; an exact-match
-		// check would reject every one of them.
-		const server = await start();
-		const res = await fetch(`${server.url}/v1/otlp/v1/traces`, {
-			method: "POST",
-			headers: { "content-type": "APPLICATION/JSON; charset=utf-8" },
-			body: JSON.stringify(traces),
-		});
-		expect(res.status).toBe(200);
-	});
-
-	it("refuses any request carrying a browser Origin", async () => {
-		// The second guard, independent of the first: an ingest that writes
-		// unbadged telemetry must be unreachable from a page the operator
-		// merely visited.
-		const server = await start();
-		const res = await fetch(`${server.url}/v1/otlp/v1/traces`, {
-			method: "POST",
-			headers: {
-				"content-type": "application/json",
-				origin: "https://evil.example",
-			},
-			body: JSON.stringify(traces),
-		});
-		expect(res.status).toBe(403);
-		// SAFETY: the error response is a JSON object with a code field.
-		expect(((await res.json()) as JsonObject).code).toBe(
-			"cross-origin-write-refused",
-		);
-	});
-
-	it("tells the two refusals apart, so a misconfigured exporter can be fixed", async () => {
-		const server = await start();
-		const wrongType = await fetch(`${server.url}/v1/otlp/v1/traces`, {
-			method: "POST",
-			headers: { "content-type": "text/plain" },
-			body: "{}",
-		});
-		expect(wrongType.status).not.toBe(403);
-	});
-
-	it("treats an empty Origin as absent rather than as a refusal", async () => {
-		const server = await start();
-		const res = await fetch(`${server.url}/v1/otlp/v1/traces`, {
-			method: "POST",
-			headers: { "content-type": "application/json", origin: "" },
-			body: JSON.stringify(traces),
-		});
-		expect(res.status).toBe(200);
-	});
-
-	it("rejects malformed JSON as the caller's fault, not a crash", async () => {
-		const server = await start();
-		const res = await fetch(`${server.url}/v1/otlp/v1/traces`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: "{not json",
-		});
-		expect(res.status).toBe(400);
-		// SAFETY: the error response is a JSON object with a code field.
-		expect(((await res.json()) as JsonObject).code).toBe("bad-request");
-	});
-
-	it("names the signal in a malformed-payload message", async () => {
-		const server = await start();
-		const res = await fetch(`${server.url}/v1/otlp/v1/logs`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: "{not json",
-		});
-		expect(
-			// SAFETY: the error response is a JSON object with a message field.
-			String(((await res.json()) as JsonObject).message),
-		).toContain("logs");
-	});
-
-	it("treats an empty body as an empty batch", async () => {
-		// An exporter flushing nothing is not an error.
-		const server = await start();
-		const res = await fetch(`${server.url}/v1/otlp/v1/traces`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-		});
-		expect(res.status).toBe(200);
-	});
-
-	it("treats a whitespace-only body as an empty batch", async () => {
-		const server = await start();
-		const res = await fetch(`${server.url}/v1/otlp/v1/traces`, {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: "  \n ",
-		});
-		expect(res.status).toBe(200);
 	});
 });
 

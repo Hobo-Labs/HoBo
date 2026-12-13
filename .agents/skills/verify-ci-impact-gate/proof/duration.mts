@@ -117,10 +117,8 @@ export default async function proof(): Promise<void> {
 		sat,
 	);
 
-
 	const workspaceCommands = [
-		162, 84, 957, 1252, 2661, 2089, 119, 480, 134, 26, 12, 91, 83, 2887,
-		1450,
+		162, 84, 957, 1252, 2661, 2089, 119, 480, 134, 26, 12, 91, 83, 2887, 1450,
 	];
 	const commandWorkers = workspaceCommands.map((_, index) =>
 		Int(`workspace_command_worker_${index}`),
@@ -256,9 +254,10 @@ export default async function proof(): Promise<void> {
 		sat,
 	);
 
-	const latest = assignments("latest_workspace", [
-		294, 333, 290, 488, 477, 479, 345, 298,
-	]);
+	const latest = assignments(
+		"latest_workspace",
+		[294, 333, 290, 488, 477, 479, 345, 298],
+	);
 	await check(
 		"PR 3637 fixed shards cannot finish within 777 seconds on four workers",
 		[...latest.bounds, ...latest.loads.map((load) => le(load, 777))],
@@ -531,5 +530,30 @@ export default async function proof(): Promise<void> {
 			),
 		],
 		unsat,
+	);
+
+	const total = Int("workspace_worker_seconds");
+	const span = Int("workspace_elapsed");
+	await check(
+		"Run 49048197088 cannot fit unchanged workspace work on four workers in five minutes even allowing one second of rounding per invocation",
+		[ge(total, sub(1823, 218)), le(total, mul(4, span)), le(span, 300)],
+		unsat,
+	);
+	const tuned = Int("tuned_workspace_seconds");
+	await check(
+		"Run 49048197088 with unchanged serial lanes and at most 7x workspace speedup still needs at least 946 whole seconds",
+		[ge(mul(7, tuned), 486), lt(add(sub(1362, 486), tuned), 946)],
+		unsat,
+	);
+	await check(
+		"An accelerated write phase can lose elapsed time when new overhead exceeds the savings",
+		[
+			gt(avoided, 0),
+			eq(avoided, mul(7, kept)),
+			gt(kept, 0),
+			gt(lookup, 0),
+			gt(add(kept, lookup), avoided),
+		],
+		sat,
 	);
 }

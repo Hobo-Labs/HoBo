@@ -70,8 +70,8 @@ import {
 	isRivetDocumentRecordBinding,
 } from "../src/rivet-http-document.js";
 import { bindRivetBindleTopicEntrypoint } from "../src/rivet-http-topic-bus.js";
-import { createRivetAsyncKvActor } from "../src/rivet-kv.js";
 import { createRivetKvRecordBinding } from "../src/rivet-kv-record.js";
+import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.js";
 import { testStateOwnership } from "./route-fixture.js";
 
 it("binds a queue, topic and scoped documents to the same Rivet application", async () => {
@@ -597,6 +597,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			isolationDigest: digest("c"),
 			poolHost: {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 			verifyPool: (claim: {
@@ -940,7 +941,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 						{
 							resourceId: "web",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account-a",
 							productId: "actor",
 						},
@@ -964,7 +965,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 						programId: "app",
 						deploymentId: "d",
 						resourceId: "app",
-						provider: "rivet",
+						provider: "fixture-host",
 						driver: "external",
 						action: "apply",
 						stackName: "Shop",
@@ -1014,7 +1015,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			if (!product || !agreement || !candidate)
 				throw new Error("invalid pricing fixture");
 			product.id = "actor";
-			product.providerId = "rivet";
+			product.providerId = "fixture-host";
 			agreement.productId = "actor";
 			candidate.productRef = "actor";
 			rehashScenario(scenario);

@@ -4,9 +4,9 @@ import { DeploymentStrategy } from "@alchemy.run/aws/AppConfig";
 import type {
 	AlchemyPrimitiveMapper,
 	BindleForAlchemy,
-} from "@hobo/iac-alchemy";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
-import { withAlchemyTargetSelection } from "@hobo/iac-alchemy/adapter-support";
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
+import { withAlchemyTargetSelection } from "@hobo/iac-alchemy-contracts/target-selection";
 import * as Effect from "effect/Effect";
 import { awsBindleMappers } from "./aws.js";
 

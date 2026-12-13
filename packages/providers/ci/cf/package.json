@@ -16,7 +16,7 @@
   },
   "scripts": {
     "build": "tsrs -p tsconfig.json && tsrs -p tsconfig.worker.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc -p tsconfig.worker.json",
+    "typecheck": "tsrs --noEmit -p tsconfig.json && tsc -p tsconfig.worker.json",
     "lint": "biome check .",
     "test": "vitest run",
     "typecheck:worker": "tsc -p tsconfig.worker.json",

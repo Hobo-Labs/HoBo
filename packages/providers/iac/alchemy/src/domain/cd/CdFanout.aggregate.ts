@@ -55,8 +55,8 @@ export class CdFanoutCompleted extends Domain.Event("CdFanoutCompleted", {
 export class StartCdFanout extends Domain.Command(
 	"StartCdFanout",
 	{
-		target: CdFanoutId,
 		input: {
+			aggregateId: CdFanoutId,
 			freightDigest: FreightDigest,
 			campIds: UniqueCampWave,
 			maxFailures: NonNegativeCount,
@@ -73,8 +73,8 @@ export class StartCdFanout extends Domain.Command(
 export class RecordFanoutCampOutcome extends Domain.Command(
 	"RecordFanoutCampOutcome",
 	{
-		target: CdFanoutId,
 		input: {
+			aggregateId: CdFanoutId,
 			campId: CampTargetId,
 			succeeded: Schema.Boolean,
 			reason: Schema.NullOr(NonEmptyReason),
@@ -132,6 +132,7 @@ export class CdFanout extends Domain.Aggregate("CdFanout", {
 	id: CdFanoutId,
 	state: CdFanoutState,
 	initial: { _tag: "Idle" },
+	keyOf: (command) => command.aggregateId,
 	commands: [StartCdFanout, RecordFanoutCampOutcome],
 	decide: {
 		StartCdFanout: (state, cmd) => {

@@ -494,7 +494,9 @@ describe("ci-runner image contract (repo manifests)", () => {
 		);
 		expect(ignore).toBeGreaterThan(-1);
 		expect(ignore).toBeLessThan(build.indexOf("mise trust ./mise.toml"));
-		expect(build).toContain("scripts/ci/runner-preflight.mts");
+		expect(build).toMatch(
+			/tar [^\n]*mise\.lock \.mise\/locks [^\n]*runner-preflight\.mts/u,
+		);
 		expect(build).toContain("HOBO_CI_RUNNER_CONTRACT=live");
 		const fallback = readFileSync(
 			join(
@@ -503,6 +505,7 @@ describe("ci-runner image contract (repo manifests)", () => {
 			),
 			"utf8",
 		);
+		expect(fallback).toContain("COPY .mise/locks/ .mise/locks/");
 		expect(fallback).toContain("mise install --locked");
 		const lock = readFileSync(join(root, MISE_LOCK), "utf8");
 		const lockedTools = [...lock.matchAll(/^\[\[tools\.([\w-]+)\]\]$/gm)].map(

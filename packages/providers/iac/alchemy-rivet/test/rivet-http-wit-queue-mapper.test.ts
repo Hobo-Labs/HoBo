@@ -124,6 +124,7 @@ function fixture() {
 				Effect.sync(() => {
 					calls.push(main);
 				}),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: () => valid,
@@ -233,7 +234,7 @@ test.each(["unpriced-denied", "priced", "unpriced-authorized"] as const)(
 		agreement.providerAccountRef = "account";
 		agreement.productId = "actor";
 		product.id = "actor";
-		product.providerId = "rivet";
+		product.providerId = "fixture-host";
 		candidate.productRef = "actor";
 		rehashScenario(scenario);
 		const financialOptions: IacFinancialServicesOptions = {
@@ -362,7 +363,7 @@ test.each(["unpriced-denied", "priced", "unpriced-authorized"] as const)(
 						{
 							resourceId: "web",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -379,7 +380,7 @@ test.each(["unpriced-denied", "priced", "unpriced-authorized"] as const)(
 				programId: "app",
 				deploymentId: "d",
 				resourceId: "app",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply" as const,
 				stackName: "QueueApp",
@@ -391,7 +392,7 @@ test.each(["unpriced-denied", "priced", "unpriced-authorized"] as const)(
 			expect(assessment.inventory.resources).toHaveLength(1);
 			expect(assessment.inventory.resources[0]).toMatchObject({
 				resourceId: "web",
-				providerId: "rivet",
+				providerId: "fixture-host",
 				productId: "actor",
 			});
 			if (mode === "priced") {

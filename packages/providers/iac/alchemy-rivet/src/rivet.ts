@@ -18,6 +18,7 @@ import {
 import type { ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type { AnyActorDefinition } from "rivetkit";
+import { rejectUnclaimedDockerfile } from "./rivet-pool-deployment.js";
 import {
 	isRivetHttpBinding,
 	type RivetHttpBinding,
@@ -330,6 +331,7 @@ export function createRivetPrimitiveMappers<
 							yield* host.deployExternal(freeze({ id, main, resource }));
 							checkSource(claim);
 						}),
+					deployDockerfile: rejectUnclaimedDockerfile,
 					deployCrate: (object) => host.deployCrate(object),
 				};
 				const primary = yield* DurableObject(input.declaration.name, {

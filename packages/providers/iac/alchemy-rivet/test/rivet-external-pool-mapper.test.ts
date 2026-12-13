@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { DurableObjectResource, Pool, Providers } from "@alchemy.run/rivet";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import { inMemoryState } from "alchemy";
 import * as Output from "alchemy/Output";
@@ -14,6 +15,7 @@ import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetBindleMessagingApplication } from "../src/rivet-bindle-messaging.js";
+import { encodeExternalEnvironment } from "../src/rivet-external-environment.js";
 import {
 	createRivetExternalPoolMappers,
 	rivetExternalEnvironmentKey,
@@ -73,6 +75,7 @@ it("binds the verified external resource through an inventoried native Rivet poo
 						],
 					});
 				}).pipe(Effect.provide(context)),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		};
 	});
@@ -98,6 +101,42 @@ it("binds the verified external resource through an inventoried native Rivet poo
 		createPoolHost,
 		verifyPool: () => true,
 	};
+	let reads = 0;
+	for (const key of Object.keys(options)) {
+		const changed = { ...options };
+		Object.defineProperty(changed, key, {
+			enumerable: true,
+			get() {
+				reads++;
+				return undefined;
+			},
+		});
+		expect(() => createRivetExternalPoolMappers(changed)).toThrow(
+			"BINDLE_GRAPH_UNSUPPORTED",
+		);
+	}
+	const types = [...options.resourceTypes];
+	Object.defineProperty(types, 1, {
+		enumerable: true,
+		get() {
+			reads++;
+			return "Rivet.Pool";
+		},
+	});
+	for (const resourceTypes of [
+		types,
+		[...options.resourceTypes, "Rivet.Pool"],
+		[...options.resourceTypes, " "],
+		[
+			...options.resourceTypes,
+			...Array.from({ length: 31 }, (_, i) => String(i)),
+		],
+	]) {
+		expect(() =>
+			createRivetExternalPoolMappers({ ...options, resourceTypes }),
+		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
+	}
+	expect(reads).toBe(0);
 	const mappers = createRivetExternalPoolMappers(options);
 	const connection = existingExternalConnection("Partner.Catalog", {
 		check: Effect.void,
@@ -152,16 +191,6 @@ it("binds the verified external resource through an inventoried native Rivet poo
 	const claim = app.externals.claims[0];
 	if (!claim) throw new Error("external claim missing");
 	const key = rivetExternalEnvironmentKey(claim);
-	expect(
-		verifyRivetExternalEnvironment(claim, {
-			[key]: JSON.stringify([true, claim.endpoints]),
-		}),
-	).toBe(true);
-	expect(
-		verifyRivetExternalEnvironment(claim, {
-			[key]: JSON.stringify([false, claim.endpoints]),
-		}),
-	).toBe(false);
 	expect(Object.keys(stack.bindings)).toContain("Nodes");
 	expect(Object.keys(Output.upstreamAny(stack.bindings))).toContain("catalog");
 	const poolBindings = Object.getOwnPropertyDescriptor(
@@ -182,6 +211,26 @@ it("binds the verified external resource through an inventoried native Rivet poo
 		),
 	);
 	expect(verifyRivetExternalEnvironment(claim, { [key]: resolved })).toBe(true);
+	const otherOwner = {
+		...claim,
+		managedBy: { provider: "another", via: "marketplace" as const },
+	};
+	expect(verifyRivetExternalEnvironment(otherOwner, { [key]: resolved })).toBe(
+		false,
+	);
+	expect(
+		verifyRivetExternalEnvironment(claim, Object.create({ [key]: resolved })),
+	).toBe(false);
+	reads = 0;
+	const executable = Object.defineProperty({}, key, {
+		enumerable: true,
+		get() {
+			reads++;
+			return resolved;
+		},
+	});
+	expect(verifyRivetExternalEnvironment(claim, executable)).toBe(false);
+	expect(reads).toBe(0);
 	const unavailable = await Effect.runPromise(
 		Output.evaluate(environmentValue, { catalog: { reachable: false } }).pipe(
 			Effect.provide(inMemoryState()),
@@ -220,6 +269,7 @@ it("binds the verified external resource through an inventoried native Rivet poo
 		...options,
 		createPoolHost: Effect.succeed({
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		}),
 	});
@@ -241,4 +291,61 @@ it("binds the verified external resource through an inventoried native Rivet poo
 			),
 		),
 	).rejects.toThrow("BINDLE_GRAPH_UNSUPPORTED");
+});
+
+it("matches the pool environment contract only for the declared owner and endpoints", () => {
+	const endpoints = {
+		health: "https://catalog.example/health",
+		api: "https://catalog.example/v1",
+	};
+	const base = {
+		bindleName: "shop",
+		applicationName: "web",
+		grant: { resourceName: "catalog", allow: [] as const },
+		endpoints,
+	};
+	const owned = {
+		...base,
+		managedBy: { provider: "market", via: "marketplace" as const },
+	};
+	const expected = JSON.parse(
+		readFileSync(
+			new URL(
+				"../data-models/fixtures/external_environment/valid/example.json",
+				import.meta.url,
+			),
+			"utf8",
+		),
+	);
+	const encoded = encodeExternalEnvironment(owned, true);
+	expect(encoded).toBe(JSON.stringify(expected));
+	const key = rivetExternalEnvironmentKey(owned);
+	const env = { [key]: encoded };
+	expect(
+		verifyRivetExternalEnvironment(
+			{ ...owned, endpoints: { api: endpoints.api, health: endpoints.health } },
+			env,
+		),
+	).toBe(true);
+	for (const different of [
+		base,
+		{ ...owned, managedBy: { ...owned.managedBy, provider: "other" } },
+		{ ...owned, applicationName: "other" },
+		{ ...owned, endpoints: { ...endpoints, api: endpoints.health } },
+	]) {
+		expect(verifyRivetExternalEnvironment(different, env)).toBe(false);
+		expect(
+			verifyRivetExternalEnvironment(owned, {
+				[key]: encodeExternalEnvironment(different, true),
+			}),
+		).toBe(false);
+	}
+	for (const missing of [
+		{},
+		Object.create(env),
+		new Proxy(env, {}),
+		{ [key]: encodeExternalEnvironment(owned, false) },
+		{ [key]: JSON.stringify([true, endpoints]) },
+	])
+		expect(verifyRivetExternalEnvironment(owned, missing)).toBe(false);
 });

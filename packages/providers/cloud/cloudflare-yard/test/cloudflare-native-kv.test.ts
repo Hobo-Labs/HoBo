@@ -24,7 +24,6 @@ import * as Provider from "alchemy/Provider";
 import type { ResourceClass } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Miniflare } from "miniflare";
 import { describe, expect, it, vi } from "vitest";
 import {
 	cloudflareEventualKv,
@@ -61,6 +60,7 @@ import {
 	testStateOwnership,
 } from "./route-fixture.js";
 import { workerModuleSource } from "./worker-module-source.js";
+import { createWorkerd } from "./workerd.js";
 
 const main = join(
 	dirname(fileURLToPath(import.meta.url)),
@@ -1351,7 +1351,7 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 					},
 				),
 			);
-			const workerd = new Miniflare({
+			const workerd = createWorkerd({
 				workers: [
 					{
 						name: appWorker.fqn,
@@ -1576,7 +1576,7 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 					},
 				),
 			);
-			const writerWorkerd = new Miniflare({
+			const writerWorkerd = createWorkerd({
 				compatibilityDate: "2026-01-01",
 				compatibilityFlags: ["nodejs_compat"],
 				workers: [

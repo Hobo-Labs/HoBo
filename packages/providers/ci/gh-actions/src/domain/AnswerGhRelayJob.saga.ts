@@ -123,12 +123,12 @@ type ProtocolAnswerInput = {
 
 const decodeGhProtocolRejected = Schema.decodeUnknownOption(GhProtocolRejected);
 
-function confirmProtocolAnswer(
+function confirmProtocolAnswer<R>(
 	answerJob: (
 		input: ProtocolAnswerInput,
-	) => Effect.Effect<{ readonly accepted: boolean }, unknown>,
+	) => Effect.Effect<{ readonly accepted: boolean }, unknown, R>,
 	input: ProtocolAnswerInput,
-): Effect.Effect<void, GhProtocolRejected> {
+): Effect.Effect<void, GhProtocolRejected, R> {
 	return answerJob(input).pipe(
 		Effect.flatMap((reply) =>
 			reply.accepted
@@ -206,8 +206,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 							name: "record-relay-failure",
 							execute: jobs
 								.send(
-									key,
 									new FailGhRelayJob({
+										aggregateId: key,
 										reason: reasonOf(exit.cause),
 										annotations: [reasonOf(exit.cause)],
 									}),
@@ -221,7 +221,12 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 				success: Schema.Void,
 				error: GhJobNotQueued,
 				execute: jobs
-					.send(key, new ClaimGhRelayJob({ nodeId: context.claimNodeId }))
+					.send(
+						new ClaimGhRelayJob({
+							aggregateId: key,
+							nodeId: context.claimNodeId,
+						}),
+					)
 					.pipe(Effect.asVoid),
 			});
 
@@ -286,8 +291,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 					error: GhJobNotClaimed,
 					execute: jobs
 						.send(
-							key,
 							new RecordGhCheckCompleted({
+								aggregateId: key,
 								passed: allPassed,
 								annotations,
 								summary,
@@ -327,8 +332,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 						success: RouteReplySchema,
 						execute: router
 							.send(
-								context.accountId,
 								new RouteGhJob({
+									aggregateId: context.accountId,
 									jobId: key,
 									context,
 									machines: [...machines],
@@ -363,8 +368,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 					name: "mark-route-failed",
 					execute: jobs
 						.send(
-							key,
 							new FailGhRelayJob({
+								aggregateId: key,
 								reason: decision.reason,
 								annotations: [decision.reason],
 							}),
@@ -394,8 +399,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 					error: GhJobNotClaimed,
 					execute: jobs
 						.send(
-							key,
 							new RecordGhRelayWaiting({
+								aggregateId: key,
 								step: decision.step,
 								runnerLabel: decision.runnerLabel,
 								machineId: decision.machineId,
@@ -420,8 +425,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 						error: GhMachineSlotUnavailable,
 						execute: pool
 							.send(
-								context.accountId,
 								new AcquireGhMachineSlot({
+									aggregateId: context.accountId,
 									machineId: targetMachineId,
 									jobId: key,
 									actorId: context.actorId,
@@ -435,8 +440,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 								name: "release-machine-slot-compensation",
 								execute: pool
 									.send(
-										context.accountId,
 										new ReleaseGhMachineSlot({
+											aggregateId: context.accountId,
 											machineId: targetMachineId,
 											jobId: key,
 										}),
@@ -472,8 +477,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 							error: GhJobNotClaimed,
 							execute: jobs
 								.send(
-									key,
 									new RecordGhRelayWaiting({
+										aggregateId: key,
 										step,
 										runnerLabel,
 										machineId: reread.machineId ?? fallbackMachineId,
@@ -532,8 +537,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 							error: GhJobNotClaimed,
 							execute: jobs
 								.send(
-									key,
 									new RecordGhRelayRouted({
+										aggregateId: key,
 										step,
 										runnerLabel,
 										machineId: routedMachineId,
@@ -582,8 +587,8 @@ export const AnswerGhRelayJobLive = AnswerGhRelayJob.toLayer(
 				error: GhJobNotClaimed,
 				execute: jobs
 					.send(
-						key,
 						new RecordGhRelayRouted({
+							aggregateId: key,
 							step: decision.step,
 							runnerLabel: decision.runnerLabel,
 							machineId: decision.machineId,

@@ -1,4 +1,5 @@
 import { types } from "node:util";
+import { observeUnexpectedSynchronousResult } from "@hobo/iac-alchemy-contracts/synchronous-result";
 import { isResource, type ResourceLike } from "alchemy/Resource";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
@@ -18,7 +19,6 @@ import {
 	validName,
 } from "./bindle-contract.js";
 import { AlchemyIacError } from "./errors.js";
-import { observeUnexpectedSynchronousResult } from "./synchronous-result.js";
 
 const applyEntrypoint = Reflect.apply;
 const hasOwnDescriptor = Object.hasOwn;
@@ -286,19 +286,21 @@ export function mapBindleToAlchemy<
 		if (candidate.validate !== undefined) mapper.validate = candidate.validate;
 		if (candidate.validateGraph !== undefined)
 			mapper.validateGraph = candidate.validateGraph;
-		if (candidate.buildAfter !== undefined) {
-			/* oxlint-disable anti-slop/no-runtime-typeof */
-			if (
-				typeof candidate.buildAfter !== "function" ||
-				isProxy(candidate.buildAfter)
-			)
-				throw new AlchemyIacError(
-					"BINDLE_VALIDATION_UNAVAILABLE",
-					`build precedence for ${name} is unavailable`,
-				);
-			/* oxlint-enable anti-slop/no-runtime-typeof */
-			mapper.buildAfter = candidate.buildAfter;
-		}
+		const precedenceField = Object.getOwnPropertyDescriptor(
+			candidate,
+			"buildAfter",
+		);
+		if (
+			(precedenceField === undefined && "buildAfter" in candidate) ||
+			(precedenceField !== undefined &&
+				(!hasOwnDescriptor(precedenceField, "value") ||
+					!supportCallable(precedenceField.value)))
+		)
+			throw new AlchemyIacError(
+				"BINDLE_VALIDATION_UNAVAILABLE",
+				`build precedence for ${name} is unavailable`,
+			);
+		if (precedenceField) mapper.buildAfter = precedenceField.value;
 		Object.freeze(mapper);
 		if (
 			(mapper.resourceTypes.length === 0 &&
@@ -622,6 +624,8 @@ export function mapBindleToAlchemy<
 				);
 			};
 			const dependencies: Record<string, ResourceLike> = Object.create(null);
+			const bindingDependencies: Record<string, AlchemyBindingValue> =
+				Object.create(null);
 			const priorDeclarations: Record<string, PrimitiveDeclaration> =
 				Object.create(null);
 			for (const name of Object.keys(primary)) {
@@ -633,8 +637,6 @@ export function mapBindleToAlchemy<
 					);
 				priorDeclarations[name] = previous.declaration;
 			}
-			const bindingDependencies: Record<string, AlchemyBindingValue> =
-				Object.create(null);
 			const dependencyDeclarations: Record<string, PrimitiveDeclaration> =
 				Object.create(null);
 			const dependencyResources: Record<string, readonly ResourceLike[]> =

@@ -141,7 +141,7 @@
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsrs --noEmit -p tsconfig.aws-tests.json && tsrs --noEmit -p tsconfig.aws-document-tests.json",
 		"test": "vitest run",
@@ -153,27 +153,28 @@
 		"@hobo/stations": "workspace:*",
 		"@hobo/yards": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
-		"@alchemy.run/aws": "2.0.0-beta.87",
+		"@hobo/iac-alchemy-contracts": "workspace:*",
+		"@alchemy.run/aws": "2.0.0-beta.88",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-core": "workspace:*",
 		"@hobo/runtime-core": "workspace:*",
-		"@distilled.cloud/aws": "1.0.0-rc.20"
+		"@distilled.cloud/aws": "1.0.0-rc.23"
 	},
 	"devDependencies": {
-		"@alchemy.run/docker": "2.0.0-beta.87",
-		"@effect/platform-node": "4.1.4",
-		"@emulators/aws": "0.13.1",
-		"@emulators/core": "0.13.1",
+		"@alchemy.run/docker": "2.0.0-beta.88",
+		"@effect/platform-node": "4.2.1",
+		"@emulators/aws": "0.15.0",
+		"@emulators/core": "0.15.0",
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@types/node": "^24.13.2",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.4",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1",
 		"vitest": "^5.1.2",
-		"ws": "8.21.0"
+		"ws": "8.23.2"
 	},
 	"peerDependencies": {
-		"alchemy": "2.0.0-beta.87",
-		"effect": "^4.1.4",
-		"@effect/platform-node": "^4.1.4"
+		"alchemy": "2.0.0-beta.88",
+		"effect": "~4.2.0",
+		"@effect/platform-node": "~4.2.0"
 	}
 }

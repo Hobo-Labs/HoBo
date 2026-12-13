@@ -129,6 +129,10 @@ describe("runner store prewarm", () => {
 			),
 		);
 		assert.doesNotMatch(workflow, /hobo-trunk/u);
+		assert.match(workflow, /HOBO_CI_PLUGIN_DEPENDENCIES_ONLY: "true"/u);
+		assert.match(workflow, /--frozen-lockfile --ignore-scripts/u);
+		assert.match(workflow, /mode: save\s+plugin-only: "true"/u);
+		assert.match(workflow, /submodules: .*github-hosted/u);
 		assert.match(workflow, /permissions:\n\s+contents: read\n/u);
 		assert.doesNotMatch(workflow, /secrets\.|vars\./u);
 		for (const path of [

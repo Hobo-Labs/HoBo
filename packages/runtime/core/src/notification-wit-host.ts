@@ -4,6 +4,12 @@ import {
 	type NotificationPort,
 	parseNotificationRequest,
 } from "@hobo/core/notification";
+import {
+	NOTIFICATION_WIT_ALIAS,
+	NOTIFICATION_WIT_INTERFACE,
+	type NotificationAsyncComponent,
+	type NotificationWitHost,
+} from "@hobo/runtime-wit/host/notification";
 import type * as Wit from "@hobo/runtime-wit/notification";
 import {
 	type AsyncComponentLifecycle,
@@ -16,22 +22,14 @@ import { isJsonString } from "./json.js";
 import { synchronousResult } from "./synchronous-result.js";
 import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 
-export interface NotificationWitHost {
-	readonly send: typeof Wit.send;
-	readonly revoke: () => void;
-}
-export const NOTIFICATION_WIT_INTERFACE =
-	"hobo:notification/notification@0.1.0";
-export const NOTIFICATION_WIT_ALIAS = "hobo:notification/notification";
-export type NotificationAsyncImports = Readonly<{
-	readonly [NOTIFICATION_WIT_INTERFACE]: NotificationWitHost;
-	readonly [NOTIFICATION_WIT_ALIAS]: NotificationWitHost;
-}>;
-export interface NotificationAsyncComponent<T> {
-	readonly digest: string;
-	readonly imports: readonly string[];
-	readonly instantiate: (imports: NotificationAsyncImports) => T | Promise<T>;
-}
+export {
+	NOTIFICATION_WIT_ALIAS,
+	NOTIFICATION_WIT_INTERFACE,
+	type NotificationAsyncComponent,
+	type NotificationAsyncImports,
+	type NotificationWitHost,
+} from "@hobo/runtime-wit/host/notification";
+
 export function instantiateNotificationAsync<T>(
 	host: NotificationWitHost,
 	options: {

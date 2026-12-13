@@ -59,6 +59,9 @@ describe("manual scripts verification", () => {
 		assert.ok(build >= 0);
 		assert.ok(script.indexOf("pnpm run test:scripts --include-manual") > build);
 		assert.ok(script.indexOf("pnpm run test:root --manual") > build);
+		assert.ok(
+			script.indexOf("pnpm --filter @hobo/agent-skills run test") > build,
+		);
 		assert.ok(packagesScriptsTestsImport().includes("@hobo/core"));
 	});
 

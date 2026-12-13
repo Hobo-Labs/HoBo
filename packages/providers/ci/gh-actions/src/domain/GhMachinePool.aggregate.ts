@@ -109,8 +109,8 @@ export class GhMachineSlotReleased extends Domain.Event(
 export class ConnectGhMachine extends Domain.Command(
 	"ConnectGhMachine",
 	{
-		target: GhAccountId,
 		input: {
+			aggregateId: GhAccountId,
 			machineId: GhMachineId,
 			name: Schema.NonEmptyString,
 			runsOnLabel: GhRunnerLabel,
@@ -135,8 +135,8 @@ export class ConnectGhMachine extends Domain.Command(
 export class VerifyGhMachineAdvert extends Domain.Command(
 	"VerifyGhMachineAdvert",
 	{
-		target: GhAccountId,
 		input: {
+			aggregateId: GhAccountId,
 			machineId: GhMachineId,
 			advertKeyId: GhAdvertKeyId,
 			nowMs: EpochMs,
@@ -153,10 +153,7 @@ export class VerifyGhMachineAdvert extends Domain.Command(
 export class PauseGhMachine extends Domain.Command(
 	"PauseGhMachine",
 	{
-		target: GhAccountId,
-		input: {
-			machineId: GhMachineId,
-		},
+		input: { aggregateId: GhAccountId, machineId: GhMachineId },
 		events: [GhMachinePaused],
 		rejects: [GhMachineNotFound],
 	},
@@ -169,10 +166,7 @@ export class PauseGhMachine extends Domain.Command(
 export class ResumeGhMachine extends Domain.Command(
 	"ResumeGhMachine",
 	{
-		target: GhAccountId,
-		input: {
-			machineId: GhMachineId,
-		},
+		input: { aggregateId: GhAccountId, machineId: GhMachineId },
 		events: [GhMachineResumed],
 		rejects: [GhMachineNotFound],
 	},
@@ -184,10 +178,7 @@ export class ResumeGhMachine extends Domain.Command(
 export class RemoveGhMachine extends Domain.Command(
 	"RemoveGhMachine",
 	{
-		target: GhAccountId,
-		input: {
-			machineId: GhMachineId,
-		},
+		input: { aggregateId: GhAccountId, machineId: GhMachineId },
 		events: [GhMachineRemoved],
 		rejects: [GhMachineNotFound],
 	},
@@ -200,8 +191,8 @@ export class RemoveGhMachine extends Domain.Command(
 export class AcquireGhMachineSlot extends Domain.Command(
 	"AcquireGhMachineSlot",
 	{
-		target: GhAccountId,
 		input: {
+			aggregateId: GhAccountId,
 			machineId: GhMachineId,
 			jobId: GhRelayJobId,
 			actorId: GhActorId,
@@ -222,8 +213,8 @@ export class AcquireGhMachineSlot extends Domain.Command(
 export class ReleaseGhMachineSlot extends Domain.Command(
 	"ReleaseGhMachineSlot",
 	{
-		target: GhAccountId,
 		input: {
+			aggregateId: GhAccountId,
 			machineId: GhMachineId,
 			jobId: GhRelayJobId,
 		},
@@ -285,6 +276,7 @@ export class GhMachinePool extends Domain.Aggregate("GhMachinePool", {
 	initial: {
 		machines: [],
 	},
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		ConnectGhMachine,
 		VerifyGhMachineAdvert,

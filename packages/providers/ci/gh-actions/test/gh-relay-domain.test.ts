@@ -1,5 +1,5 @@
-import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
+import { RuntimeContext } from "alchemy/RuntimeContext";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -256,8 +256,8 @@ describe("@hobo/ci-gh-actions/domain RelayRunner runs-on syntax", () => {
 });
 
 describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
-	it("passes structural Domain.verify(GhRelay) and enforces branded schemas at compile and runtime", () => {
-		expect(() => Domain.verify(GhRelay)).not.toThrow();
+	it("builds the complete model layer and validates its definitions", async () => {
+		await Effect.runPromise(story());
 
 		// @ts-expect-error GhRepoSlug requires branded slug, not plain string
 		const invalidRepo: GhRepoSlug = "octo/app";
@@ -315,7 +315,9 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						connectedAtMs: T0,
 					}),
 				),
-				Story.when(jobMatrix1, new QueueGhRelayJob({ context: ctx1 })),
+				Story.when(
+					new QueueGhRelayJob({ aggregateId: jobMatrix1.id, context: ctx1 }),
+				),
 				...routeFactsForQueuedJob(),
 				Story.then(jobMatrix1, new GhRelayJobQueued({ context: ctx1 })),
 				Story.then(
@@ -360,8 +362,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					routerRef,
 					new SyncGhProviderSpend({
+						aggregateId: routerRef.id,
 						provider: "depot",
 						spentCents: NonNegativeCents.make(5_000),
 					}),
@@ -373,7 +375,9 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						spentCents: NonNegativeCents.make(5_000),
 					}),
 				),
-				Story.when(jobMatrix2, new QueueGhRelayJob({ context: ctx2 })),
+				Story.when(
+					new QueueGhRelayJob({ aggregateId: jobMatrix2.id, context: ctx2 }),
+				),
 				...routeFactsForQueuedJob(),
 				Story.then(jobMatrix2, new GhRelayJobQueued({ context: ctx2 })),
 				Story.then(
@@ -483,16 +487,19 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					routerRef,
-					new RecordGhProviderMiss({ provider: "depot", atMs: T0 }),
+					new RecordGhProviderMiss({
+						aggregateId: routerRef.id,
+						provider: "depot",
+						atMs: T0,
+					}),
 				),
 				Story.then(
 					routerRef,
 					new GhProviderMissRecorded({ provider: "depot", atMs: T0 }),
 				),
 				Story.when(
-					routerRef,
 					new RecordGhProviderMiss({
+						aggregateId: routerRef.id,
 						provider: "depot",
 						atMs: EpochMs.make(T0 + 1_000),
 					}),
@@ -505,8 +512,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					routerRef,
 					new RecordGhProviderMiss({
+						aggregateId: routerRef.id,
 						provider: "depot",
 						atMs: EpochMs.make(T0 + 2_000),
 					}),
@@ -518,7 +525,12 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						atMs: EpochMs.make(T0 + 2_000),
 					}),
 				),
-				Story.when(jobPublic, new QueueGhRelayJob({ context: ctxPublic })),
+				Story.when(
+					new QueueGhRelayJob({
+						aggregateId: jobPublic.id,
+						context: ctxPublic,
+					}),
+				),
 				...routeFactsForQueuedJob(),
 				Story.then(jobPublic, new GhRelayJobQueued({ context: ctxPublic })),
 				Story.then(
@@ -574,14 +586,19 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						notInOrder: [],
 					}),
 				),
-				Story.when(routerRef, new ClearGhProviderHealth({ provider: "depot" })),
+				Story.when(
+					new ClearGhProviderHealth({
+						aggregateId: routerRef.id,
+						provider: "depot",
+					}),
+				),
 				Story.then(
 					routerRef,
 					new GhProviderHealthCleared({ provider: "depot" }),
 				),
 				Story.when(
-					routerRef,
 					new SyncGhMinutesUsage({
+						aggregateId: routerRef.id,
 						usedMinutes: NonNegativeMinutes.make(1_800),
 						includedMinutes: NonNegativeMinutes.make(2_000),
 						burnPerHour: NonNegativeMinutes.make(200),
@@ -596,8 +613,10 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					jobRecovered,
-					new QueueGhRelayJob({ context: ctxRecovered }),
+					new QueueGhRelayJob({
+						aggregateId: jobRecovered.id,
+						context: ctxRecovered,
+					}),
 				),
 				...routeFactsForQueuedJob(),
 				Story.then(
@@ -656,6 +675,7 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 			labels: readonly string[],
 		) =>
 			new ConnectGhMachine({
+				aggregateId: poolRef.id,
 				machineId: GhMachineId.make(machine),
 				name: "box",
 				runsOnLabel: GhRunnerLabel.make(runsOnLabel),
@@ -672,7 +692,6 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 		await Effect.runPromise(
 			story(
 				Story.when(
-					poolRef,
 					connect("m-box", "hobo-machine-m-box", [
 						"self-hosted",
 						"ubuntu-24.04",
@@ -684,10 +703,7 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						label: GhRunnerLabel.make("ubuntu-24.04"),
 					}),
 				),
-				Story.when(
-					poolRef,
-					connect("m-latest", "Ubuntu-Latest", ["self-hosted"]),
-				),
+				Story.when(connect("m-latest", "Ubuntu-Latest", ["self-hosted"])),
 				Story.rejected(
 					new GhHostedLabelAdvertised({
 						machineId: GhMachineId.make("m-latest"),
@@ -695,7 +711,6 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					poolRef,
 					connect("m-ok", "hobo-machine-m-ok", ["self-hosted", "boat"]),
 				),
 				Story.then(
@@ -749,8 +764,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					poolRef,
 					new ConnectGhMachine({
+						aggregateId: poolRef.id,
 						machineId,
 						name: "workstation",
 						runsOnLabel: GhRunnerLabel.make("hobo-machine-m-takeover"),
@@ -781,8 +796,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					poolRef,
 					new ConnectGhMachine({
+						aggregateId: poolRef.id,
 						machineId,
 						name: "workstation",
 						runsOnLabel: GhRunnerLabel.make("hobo-machine-m-takeover"),
@@ -819,8 +834,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					poolRef,
 					new VerifyGhMachineAdvert({
+						aggregateId: poolRef.id,
 						machineId,
 						advertKeyId: GhAdvertKeyId.make("key-old"),
 						nowMs: EpochMs.make(T0 + 2_000),
@@ -833,7 +848,9 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						activeKeyId: GhAdvertKeyId.make("key-new"),
 					}),
 				),
-				Story.when(compJob, new QueueGhRelayJob({ context: ctxComp })),
+				Story.when(
+					new QueueGhRelayJob({ aggregateId: compJob.id, context: ctxComp }),
+				),
 				...routeFactsForQueuedJob(),
 				Story.then(compJob, new GhRelayJobQueued({ context: ctxComp })),
 				Story.then(
@@ -898,11 +915,11 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						reason: NonEmptyReason.make("github-503"),
 					}),
 				}),
-				Story.when(poolRef, new PauseGhMachine({ machineId })),
+				Story.when(new PauseGhMachine({ aggregateId: poolRef.id, machineId })),
 				Story.then(poolRef, new GhMachinePaused({ machineId })),
-				Story.when(poolRef, new ResumeGhMachine({ machineId })),
+				Story.when(new ResumeGhMachine({ aggregateId: poolRef.id, machineId })),
 				Story.then(poolRef, new GhMachineResumed({ machineId })),
-				Story.when(poolRef, new RemoveGhMachine({ machineId })),
+				Story.when(new RemoveGhMachine({ aggregateId: poolRef.id, machineId })),
 				Story.then(poolRef, new GhMachineRemoved({ machineId })),
 				Story.view(GhAccountStatusView, poolRef, {
 					machines: [],
@@ -963,7 +980,9 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						connectedAtMs: T0,
 					}),
 				),
-				Story.when(busyJob, new QueueGhRelayJob({ context: ctxBusy })),
+				Story.when(
+					new QueueGhRelayJob({ aggregateId: busyJob.id, context: ctxBusy }),
+				),
 				...routeFactsForQueuedJob(),
 				Story.then(busyJob, new GhRelayJobQueued({ context: ctxBusy })),
 				Story.then(
@@ -1011,7 +1030,9 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						notInOrder: [],
 					}),
 				),
-				Story.when(waitJob, new QueueGhRelayJob({ context: ctxWait })),
+				Story.when(
+					new QueueGhRelayJob({ aggregateId: waitJob.id, context: ctxWait }),
+				),
 				...routeFactsForQueuedJob(),
 				Story.then(waitJob, new GhRelayJobQueued({ context: ctxWait })),
 				Story.then(
@@ -1066,8 +1087,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					routerRef,
 					new RequestGhJobAutoRetry({
+						aggregateId: routerRef.id,
 						repository: REPO,
 						runId: PositiveRunId.make(77),
 						jobName: "test",
@@ -1085,8 +1106,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					routerRef,
 					new RequestGhJobAutoRetry({
+						aggregateId: routerRef.id,
 						repository: REPO,
 						runId: PositiveRunId.make(77),
 						jobName: "test",
@@ -1094,8 +1115,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					routerRef,
 					new RequestGhJobAutoRetry({
+						aggregateId: routerRef.id,
 						repository: REPO,
 						runId: PositiveRunId.make(77),
 						jobName: "test",
@@ -1113,8 +1134,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					}),
 				),
 				Story.when(
-					routerRef,
 					new RequestGhJobAutoRetry({
+						aggregateId: routerRef.id,
 						repository: REPO,
 						runId: PositiveRunId.make(77),
 						jobName: "test",
@@ -1178,8 +1199,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 		await Effect.runPromise(
 			story(
 				Story.when(
-					mixedJob,
 					new QueueGhRelayJob({
+						aggregateId: mixedJob.id,
 						context: jobContext({
 							runsOn: [GhRunnerLabel.make("hobo-relay")],
 							checkSteps: [
@@ -1202,7 +1223,9 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 						),
 					}),
 				),
-				Story.when(checkJob, new QueueGhRelayJob({ context: ctxCheck })),
+				Story.when(
+					new QueueGhRelayJob({ aggregateId: checkJob.id, context: ctxCheck }),
+				),
 				Story.then(checkJob, new GhRelayJobQueued({ context: ctxCheck })),
 				Story.then(
 					checkJob,
@@ -1301,7 +1324,9 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					repository: REPO,
 					runId: PositiveRunId.make(42),
 				});
-			}).pipe(Effect.provide(validProtocol)),
+			})
+				.pipe(Effect.provide(validProtocol))
+				.pipe(Effect.provide(RuntimeContext.phantom)),
 		);
 		expect(protoReply).toEqual({ triggered: true });
 
@@ -1314,7 +1339,9 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					paths: [],
 					network: "none",
 				});
-			}).pipe(Effect.provide(validSandbox)),
+			})
+				.pipe(Effect.provide(validSandbox))
+				.pipe(Effect.provide(RuntimeContext.phantom)),
 		);
 		expect(sandboxReply.passed).toBe(true);
 
@@ -1339,7 +1366,9 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 					paths: [],
 					network: "none",
 				});
-			}).pipe(Effect.provide(invalidSandbox)),
+			})
+				.pipe(Effect.provide(invalidSandbox))
+				.pipe(Effect.provide(RuntimeContext.phantom)),
 		);
 		expect(Exit.isFailure(exit)).toBe(true);
 	});
@@ -1394,12 +1423,13 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 		const routed = GhRelayRouter.predict(
 			routerState,
 			new RouteGhJob({
+				aggregateId: ACCOUNT,
 				jobId,
 				context: ctx,
 				machines: [machineSnapshot(0)],
 				fleet: DEFAULT_ROUTE_FACTS.fleet,
 			}),
-			{ id: ACCOUNT, now: PREDICT_NOW },
+			{ now: PREDICT_NOW },
 		);
 		expect(routed._tag).toBe("Accepted");
 		if (routed._tag === "Accepted") {
@@ -1429,12 +1459,13 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 				],
 			},
 			new AcquireGhMachineSlot({
+				aggregateId: ACCOUNT,
 				machineId,
 				jobId,
 				actorId: ACTOR_OWNER,
 				ownerCanRead: true,
 			}),
-			{ id: ACCOUNT, now: PREDICT_NOW },
+			{ now: PREDICT_NOW },
 		);
 		expect(acquireRace).toMatchObject({
 			_tag: "Rejected",
@@ -1446,12 +1477,13 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 		const waiting = GhRelayRouter.predict(
 			routerState,
 			new RouteGhJob({
+				aggregateId: ACCOUNT,
 				jobId,
 				context: ctx,
 				machines: [machineSnapshot(1)],
 				fleet: DEFAULT_ROUTE_FACTS.fleet,
 			}),
-			{ id: ACCOUNT, now: PREDICT_NOW },
+			{ now: PREDICT_NOW },
 		);
 		expect(waiting._tag).toBe("Accepted");
 		if (waiting._tag === "Accepted") {
@@ -1464,12 +1496,13 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 		const slotReopened = GhRelayRouter.predict(
 			routerState,
 			new RouteGhJob({
+				aggregateId: ACCOUNT,
 				jobId,
 				context: ctx,
 				machines: [machineSnapshot(0)],
 				fleet: DEFAULT_ROUTE_FACTS.fleet,
 			}),
-			{ id: ACCOUNT, now: PREDICT_NOW },
+			{ now: PREDICT_NOW },
 		);
 		expect(slotReopened._tag).toBe("Accepted");
 		if (slotReopened._tag === "Accepted") {
@@ -1501,12 +1534,13 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 				],
 			},
 			new AcquireGhMachineSlot({
+				aggregateId: ACCOUNT,
 				machineId,
 				jobId,
 				actorId: ACTOR_OWNER,
 				ownerCanRead: true,
 			}),
-			{ id: ACCOUNT, now: PREDICT_NOW },
+			{ now: PREDICT_NOW },
 		);
 		expect(acquireAfterReread._tag).toBe("Accepted");
 		if (acquireAfterReread._tag === "Accepted") {
@@ -1538,12 +1572,13 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 				],
 			},
 			new AcquireGhMachineSlot({
+				aggregateId: ACCOUNT,
 				machineId,
 				jobId,
 				actorId: ACTOR_OWNER,
 				ownerCanRead: true,
 			}),
-			{ id: ACCOUNT, now: PREDICT_NOW },
+			{ now: PREDICT_NOW },
 		);
 		expect(pausedRace).toMatchObject({
 			_tag: "Rejected",
@@ -1570,12 +1605,13 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 				retries: [],
 			},
 			new RouteGhJob({
+				aggregateId: ACCOUNT,
 				jobId,
 				context: ctx,
 				machines: [],
 				fleet: null,
 			}),
-			{ id: ACCOUNT, now: PREDICT_NOW },
+			{ now: PREDICT_NOW },
 		);
 		expect(prediction._tag).toBe("Accepted");
 		if (prediction._tag === "Accepted") {
@@ -1654,12 +1690,13 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 		const prediction = GhMachinePool.predict(
 			connected,
 			new AcquireGhMachineSlot({
+				aggregateId: ACCOUNT,
 				machineId,
 				jobId,
 				actorId: ACTOR_OWNER,
 				ownerCanRead: true,
 			}),
-			{ id: ACCOUNT, now: PREDICT_NOW },
+			{ now: PREDICT_NOW },
 		);
 		expect(prediction._tag).toBe("Accepted");
 		if (prediction._tag === "Accepted") {
@@ -1676,8 +1713,8 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 		await Effect.runPromise(
 			story(
 				Story.when(
-					routerRef,
 					new RequestGhJobAutoRetry({
+						aggregateId: routerRef.id,
 						repository: REPO,
 						runId: PositiveRunId.make(90),
 						jobName: "test",
@@ -1702,7 +1739,9 @@ describe("@hobo/ci-gh-actions/domain GhRelay Alchemy Domain model", () => {
 		});
 		await Effect.runPromise(
 			story(
-				Story.when(refusedJob, new QueueGhRelayJob({ context: ctx })),
+				Story.when(
+					new QueueGhRelayJob({ aggregateId: refusedJob.id, context: ctx }),
+				),
 				Story.then(refusedJob, new GhRelayJobQueued({ context: ctx })),
 				Story.then(
 					refusedJob,

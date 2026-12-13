@@ -1,6 +1,7 @@
 import { access, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { runCodegen, writeFixtureProject } from "@hobo/codegen";
 import { serializeTrainingArtifactProgram } from "@hobo/core";
 import {
 	applyTrainingArtifact,
@@ -11,8 +12,6 @@ import {
 	type Trainable,
 } from "@hobo/runtime-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeFixtureProject } from "../src/codegen/fixture.js";
-import { runCodegen } from "../src/codegen/run-codegen.js";
 import { createHoboCli } from "../src/index.js";
 
 type Incident = {

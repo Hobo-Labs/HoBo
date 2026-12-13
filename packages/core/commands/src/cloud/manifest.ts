@@ -1,9 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-
+import { compileProjectManifest } from "@hobo/app-loader";
 import { type HoboManifest, parseManifest } from "@hobo/bindles";
 import type { JsonValue } from "@hobo/core";
-import { compileProjectManifest } from "./loader.js";
 
 export const BINDLE_MANIFEST_FILE = "hobo.bindle.json";
 

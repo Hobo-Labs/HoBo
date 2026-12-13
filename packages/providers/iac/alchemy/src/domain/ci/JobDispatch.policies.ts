@@ -40,8 +40,8 @@ export const JobObservedPolicyLive = JobObservedPolicy.toLayer(
 			const expirySeconds =
 				event.deadlineSeconds ?? UNBOUNDED_QUEUE_GUARD_SECONDS;
 			yield* jobs.schedule(
-				source,
 				new ExpireJobDispatch({
+					aggregateId: source.id,
 					reason: NonEmptyReason.make("queue-deadline-elapsed"),
 				}),
 				{ after: `${expirySeconds} seconds` },
@@ -73,8 +73,8 @@ export const JobCompletedPolicyLive = JobCompletedPolicy.toLayer(
 				slotId: event.slotId,
 			});
 			yield* fleet.send(
-				event.stationId,
 				new ReleaseBalancedSlot({
+					aggregateId: event.stationId,
 					slotId: event.slotId,
 					settledMicros: event.settledMicros,
 				}),
@@ -109,8 +109,8 @@ export const JobExpiredPolicyLive = JobExpiredPolicy.toLayer(
 				slotId: event.slotId,
 			});
 			yield* fleet.send(
-				event.stationId,
 				new ReleaseBalancedSlot({
+					aggregateId: event.stationId,
 					slotId: event.slotId,
 					settledMicros: ZERO_MICROS,
 				}),

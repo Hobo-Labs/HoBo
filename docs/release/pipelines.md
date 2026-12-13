@@ -46,7 +46,11 @@ PR OCI builds are **affected-only, keyed by build inputs**: [`scripts/release/re
 - inputs the lockfile graph cannot see, listed per image: the SDK's scope map and publish script, and the site's `examples/try-site/`, `examples/browser-runtime/`, `packages/runtime/core/` and `packages/runtime/wasm/`, which it reads by path;
 - for `hobo-mcp`, the key of `hobo-cli`, which it is built `FROM`.
 
-SDK overlay tarballs are laid into a bundled image's overlay (or a pnpm-deploy app) with [`installSdkTarballsIntoApp`](../../scripts/release/stage-release-oci-app.mts): **`tar` extract** in [`orderedSdkTarballPaths`](../../scripts/release/stage-sdk-artifacts.mts) order (`MANIFEST.json`, including **`@hobo/policy`** before **`@hobo/contracts`**). Do not run **`npm install`** on the deploy tree — npm's arborist crashes on Node 24 when reconciling tarballs against pnpm's injected **`file:`** workspace links. [`stageSdkArtifactsDir`](../../scripts/release/stage-sdk-artifacts.mts) runs a Turbo **`build`** for the full SDK allowlist before **`npm pack`** (`releaseSdkTurboBuildArgv` honors **`HOBO_TURBO_CONCURRENCY`**, default **`100%`**), so tarballs such as **`@hobo/bindles`** always ship compiled **`dist/`**. `--explain` prints which group changed per image; `--only=` and `--exclude=` filter the result, and `--all` selects every image for manual dispatch. The release lanes' `paths` cover release, toolchain and root inputs only, not package sources.
+[`stageSdkArtifactsDir`](../../scripts/release/stage-sdk-artifacts.mts) builds the full SDK allowlist with Turbo before `npm pack`. This ensures packages such as `@hobo/bindles` ship compiled `dist/` files. `releaseSdkTurboBuildArgv` honors `HOBO_TURBO_CONCURRENCY` (default `100%`). The staging process sends the package list to the packing coordinator over standard input. A large list can exceed the operating system’s size limit for one command-line argument and cause `E2BIG` before packing starts.
+
+[`installSdkTarballsIntoApp`](../../scripts/release/stage-release-oci-app.mts) extracts SDK tarballs into the bundled image overlay or pnpm-deploy app with `tar`. [`orderedSdkTarballPaths`](../../scripts/release/stage-sdk-artifacts.mts) follows `MANIFEST.json` order, including `@hobo/policy` before `@hobo/contracts`. **Do not run `npm install` on the deploy tree.** On Node 24, npm’s Arborist crashes when reconciling tarballs with pnpm’s injected `file:` workspace links.
+
+`--explain` prints which group changed per image. `--only=` and `--exclude=` filter the result. Use `--all` to select every image for manual dispatch. The release lanes’ path filters cover release, toolchain and root inputs only.
 
 ### One job per pull request, per pipeline
 
@@ -209,7 +213,7 @@ Multi-arch builds are **native-only** on `hobo` runners (amd64 or arm64 per box)
 
 [HoBo site release](../../.github/workflows/cd-site.yml) runs at 03:17 UTC daily on `main`. A maintainer can also dispatch it from `main` with `force` to republish the same revision. The freshness job compares the scheduled SHA with the built revision named by `gh-pages` before a workspace install. The workflow serializes releases and rechecks freshness before promotion.
 
-The [site Mise tasks](../../.mise/tasks/site.toml) build the workspace dependencies and the release CLI in one Turbo graph. Astro checks and builds the site while the media catalogue builds in parallel. The assembled site includes `/media/`, `.nojekyll`, and the browser WIT runtime. Its examples and landing page run against the built files before upload. The build attests a manifest binding the source SHA, site tree, and release CLI archive.
+The [site Mise tasks](../../.mise/tasks/site.toml) build the workspace dependencies and the release CLI in one Turbo graph. Astro checks and builds the site. The assembled site includes `.nojekyll`, and the browser WIT runtime. Its examples and landing page run against the built files before upload. The build attests a manifest binding the source SHA, site tree, and release CLI archive.
 
 The publish job uses the existing `github-pages` environment. It downloads the candidate by artifact ID, verifies the attestation and both digests, then runs HoBo Freight. Candidate and stable use the same artifact and Freight journal. Before stable promotion, the job checks that `gh-pages` still names the candidate revision. Each promotion has its own bounded convergence check. A rerun can retry promotion for the same revision while the freshness gate prevents an older revision from replacing a newer one.
 
@@ -261,21 +265,6 @@ Upstream [`Tyler-R-Kendrick/ts-autocode`](https://github.com/Tyler-R-Kendrick/ts
 5. Keep HoBo consumption through the pinned **git submodule sparse cone**, not through a source rebuild in the CLI pipeline or an unpinned upstream checkout.
 
 The sparse cone remains limited to the workspace members declared by HoBo's sibling-pin configuration. Publishing upstream packages does not change HoBo's source-consumption boundary by itself.
-
-## Syncing `main` into `feature/hobo-code`
-
-HoBo Code (`packages/code`, `@hobo/code`) was kept on `feature/hobo-code` after
-its removal from `main` in #1772. Its first sync recorded that removal with an
-`-s ours` merge so it would not delete the package on the feature branch.
-Later syncs needed merge commits to preserve that ancestry; squashing lost the
-record and caused a later merge to delete the package.
-
-HoBo Code and its release workflow have since been retired from the feature
-branch as well in [#2366](https://github.com/Hobo-Labs/HoBo/pull/2366). The
-preservation-only sync procedure is no longer needed. `packages/pixel-village`
-was also removed from `main` and is absent from the feature branch. References
-to their commands and integrations in historical architecture records describe
-earlier implementations.
 
 ## Related references
 

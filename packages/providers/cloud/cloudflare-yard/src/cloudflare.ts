@@ -12,18 +12,20 @@ import { Secret } from "@alchemy.run/cloudflare/SecretsStore/Secret";
 import { Vite } from "@alchemy.run/cloudflare/Website/Vite";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
 import {
-	AlchemyIacError,
 	type AlchemyPrimitiveInput,
 	type AlchemyPrimitiveMapper,
 	type AlchemyPrimitiveSupport,
+	describeAlchemyPrimitiveSupport,
+} from "@hobo/iac-alchemy-contracts/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
+import { existingExternalReachability } from "@hobo/iac-alchemy-contracts/existing-connection";
+import {
 	type AlchemySourceClaim,
 	type AlchemySourceFence,
 	captureAlchemySourceFence,
-	describeAlchemyPrimitiveSupport,
 	registerAlchemySource,
 	verifyAlchemySourceFence,
-} from "@hobo/iac-alchemy";
-import { existingExternalReachability } from "@hobo/iac-alchemy/existing-connection";
+} from "@hobo/iac-alchemy-contracts/source-fence";
 import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
 import {
@@ -31,6 +33,7 @@ import {
 	captureCloudflareFlagshipFlags,
 	cloudflareFlagshipResourceIds,
 } from "./cloudflare-flagship.js";
+import { cloudflareEmailNotificationMapper } from "./cloudflare-notification-mapper.js";
 import {
 	type CloudflareBindleEntrypoint,
 	cloudflareDependencyBindings,
@@ -93,6 +96,7 @@ export type CloudflareBindleMappers<Requirements> = Readonly<
 		| "data"
 		| "flag"
 		| "kv"
+		| "notify"
 		| "queue"
 		| "secret"
 		| "service"
@@ -125,7 +129,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		service:
 			"HTTP Worker requires an exported bindle module and disabled session replay.",
 		external:
-			"No external mapper is selected by default. @hobo-labs/iac-alchemy/existing-connection (workspace: @hobo/iac-alchemy/existing-connection) verifies an existing connection; Worker application binding supports declared HTTPS endpoints with host verification and explicit pricing or unpriced policy.",
+			"No external mapper is selected by default. @hobo-labs/iac-alchemy/existing-connection (workspace: @hobo/iac-alchemy-contracts/existing-connection) verifies an existing connection; Worker application binding supports declared HTTPS endpoints with host verification and explicit pricing or unpriced policy.",
 		container:
 			"Opt in: @hobo-labs/yard-cloudflare/container-mapper (workspace: @hobo/yard-cloudflare/container-mapper) provisions an image and private ports; the host manages execution and ingress is unsupported.",
 		"wasm-component": "The WASI component runtime and imports are not mapped.",
@@ -134,7 +138,7 @@ const CLOUD_FLARE_LIMITATIONS: Readonly<Record<string, string>> = Object.freeze(
 		crypto:
 			"Workers.SecretKey imports WebCrypto keys, but HoBo cryptographic key lifecycle and policy are not bound.",
 		notify:
-			"Email.Send is available for email, but the HoBo notification delivery port is not bound.",
+			"Email.SendEmail binds one verified sender and recipient to a Worker; sends have no automatic retry or per-send budget admission.",
 		guardrail: "No HoBo guardrail evaluation binding is implemented.",
 		ui: "HTTP Worker requires an exported bindle module and disabled session replay; UI render and drive operations are not implemented.",
 		experiment:
@@ -436,6 +440,15 @@ export function cloudflareBindleMappers<Requirements>(
 					| Output.Output<readonly [boolean, string]>
 				> = Object.create(null);
 				for (const binding of description.bindings) {
+					if (binding.kind === "notification") {
+						const dependency = input.bindingDependencies[binding.name];
+						if (dependency?.type !== "Cloudflare.Email.SendEmail")
+							throw new AlchemyIacError(
+								"BINDLE_GRAPH_UNSUPPORTED",
+								`invalid email binding for ${binding.name}`,
+							);
+						continue;
+					}
 					const dependency = input.dependencies[binding.name];
 					if (binding.kind === "flagship") {
 						const ids = cloudflareFlagshipResourceIds(
@@ -711,6 +724,7 @@ export function cloudflareBindleMappers<Requirements>(
 					return { primary, resources: [primary], boundDependencies: [] };
 				}),
 		},
+		notify: cloudflareEmailNotificationMapper(),
 		web,
 		api: http,
 		service: http,

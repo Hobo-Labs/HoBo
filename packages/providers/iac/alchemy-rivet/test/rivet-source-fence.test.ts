@@ -223,6 +223,7 @@ describe("Rivet source and dependency closure fence", () => {
 									"\n// changed during host declaration",
 								);
 						}),
+					deployDockerfile: () => Effect.void,
 					deployCrate: () => Effect.void,
 				};
 				const mapper = change.startsWith("pool-")
@@ -292,7 +293,7 @@ describe("Rivet source and dependency closure fence", () => {
 							{
 								resourceId: "web",
 								resourceType: "Rivet.DurableObject",
-								providerId: "rivet",
+								providerId: "fixture-host",
 								providerAccountRef: "account",
 								productId: "actor",
 							},
@@ -336,7 +337,7 @@ describe("Rivet source and dependency closure fence", () => {
 					programId: "app",
 					deploymentId: "d",
 					resourceId: "app",
-					provider: "rivet",
+					provider: "fixture-host",
 					driver: "external",
 					action: "apply" as const,
 					stackName: "App",

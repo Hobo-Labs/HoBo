@@ -5,11 +5,13 @@ import * as Domain from "@alchemy.run/domain";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import { NodeHttpServer } from "@effect/platform-node";
 import { createNodeSqliteDriver } from "@hobo/data-eventstore-sqlite";
+import { readCheckpoint } from "@hobo/iac-alchemy/host/checkpoint";
 import * as Effect from "effect/Effect";
 import * as HttpServer from "effect/http/HttpServer";
 import * as Layer from "effect/Layer";
 import { setupTest } from "rivetkit/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hostedObjectNames } from "../../../../../test/rivet-domain-host.js";
 import {
 	EpochMs,
 	GhAccountId,
@@ -81,7 +83,8 @@ describe("@hobo/ci-gh-actions/host portable hosting (InMemory, HTTP, SQLite, Riv
 		const inProcessStatus = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* GhRelayApi.clientInProcess;
-				const receipt = yield* client.ConnectGhMachine(ACCOUNT, {
+				const receipt = yield* client.ConnectGhMachine({
+					aggregateId: ACCOUNT,
 					machineId: GhMachineId.make("m-http-1"),
 					name: "http-box",
 					runsOnLabel: GhRunnerLabel.make("hobo-machine-m-http-1"),
@@ -95,7 +98,7 @@ describe("@hobo/ci-gh-actions/host portable hosting (InMemory, HTTP, SQLite, Riv
 					nowMs: T0,
 				});
 				return yield* client.GhAccountStatusView.get(ACCOUNT, {
-					atLeast: receipt,
+					atLeast: readCheckpoint(receipt),
 				});
 			}).pipe(Effect.scoped, Effect.provide(InMemoryWorld)),
 		);
@@ -117,7 +120,8 @@ describe("@hobo/ci-gh-actions/host portable hosting (InMemory, HTTP, SQLite, Riv
 		const httpActivity = await Effect.runPromise(
 			Effect.gen(function* () {
 				const client = yield* GhRelayApi.client;
-				yield* client.ConfigureGhRunnerOrder(ACCOUNT, {
+				yield* client.ConfigureGhRunnerOrder({
+					aggregateId: ACCOUNT,
 					repository: REPO,
 					order: {
 						steps: [
@@ -137,7 +141,8 @@ describe("@hobo/ci-gh-actions/host portable hosting (InMemory, HTTP, SQLite, Riv
 						retry: null,
 					},
 				});
-				yield* client.QueueGhRelayJob(jobId, {
+				yield* client.QueueGhRelayJob({
+					aggregateId: jobId,
 					context: {
 						accountId: ACCOUNT,
 						repository: REPO,
@@ -187,7 +192,8 @@ describe("@hobo/ci-gh-actions/host portable hosting (InMemory, HTTP, SQLite, Riv
 			await Effect.runPromise(
 				Effect.gen(function* () {
 					const client = yield* GhRelayApi.clientInProcess;
-					yield* client.QueueGhRelayJob(jobId, {
+					yield* client.QueueGhRelayJob({
+						aggregateId: jobId,
 						context: {
 							accountId: ACCOUNT,
 							repository: REPO,
@@ -247,14 +253,14 @@ describe("@hobo/ci-gh-actions/host portable hosting (InMemory, HTTP, SQLite, Riv
 		}
 	});
 
-	it("composes GhRelay onto Rivet Durable Objects via createGhRelayRivetLayer", () => {
+	it("hosts GhRelay on a Rivet node", async () => {
 		const buildLayer = (pool: Layer.Layer<PoolHost>) =>
 			createGhRelayRivetLayer({
 				main: "./dist/host/rivet.js",
 				pool,
 				...EXTERNALS,
 			});
-		expect(buildLayer).toBeTypeOf("function");
+		expect(await hostedObjectNames(buildLayer)).toEqual(["GhRelay"]);
 	});
 
 	it("persists pick-runner jobs in RivetKit SQLite, broadcasts relayUpdated events, and rescues stale queued jobs via setupTest", async (testCtx) => {

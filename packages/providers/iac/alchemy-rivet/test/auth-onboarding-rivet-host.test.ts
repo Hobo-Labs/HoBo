@@ -17,6 +17,7 @@ import type * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { setupTest } from "rivetkit/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { hostedObjectNames } from "../../../../../test/rivet-domain-host.js";
 import {
 	type CoordinatedSessionEvent,
 	createAuthOnboardingRivetLayer,
@@ -67,18 +68,17 @@ const IssuerPortStub = BetterAuthIssuerPort.toLayer(
 const SignedMiddleware = createSignedAuthSessionMiddlewareLayer(SIGNING_KEY);
 
 describe("@hobo/iac-alchemy-rivet/host/identity Rivet AuthOnboarding hosting (InMemory, HTTP, SQLite, Rivet)", () => {
-	it("composes AuthOnboarding with DomainRivet.layerDurableObjects via createAuthOnboardingRivetLayer", () => {
+	it("hosts AuthOnboarding on a Rivet node", async () => {
 		const buildLayer = (pool: Layer.Layer<PoolHost>) =>
 			createAuthOnboardingRivetLayer({
 				name: "AuthOnboarding",
 				main: import.meta.url,
-				handler: "AuthOnboardingLive",
 				pool,
 				vaultPort: VaultPortStub,
 				issuerPort: IssuerPortStub,
 				sessionMiddleware: SignedMiddleware,
 			});
-		expect(buildLayer).toBeTypeOf("function");
+		expect(await hostedObjectNames(buildLayer)).toEqual(["AuthOnboarding"]);
 	});
 
 	it("coordinates cross-box sessions in RivetKit SQLite, broadcasts revocation, and expires scheduled sessions via setupTest", async (testCtx) => {

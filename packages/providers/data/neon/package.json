@@ -32,22 +32,22 @@
 		"@hobo/redaction": "workspace:*",
 		"pg": "8.22.0",
 		"@hobo/secrets-locators": "workspace:*",
-		"@alchemy.run/neon": "2.0.0-beta.87",
-		"@alchemy.run/sql": "2.0.0-beta.87",
+		"@alchemy.run/neon": "2.0.0-beta.88",
+		"@alchemy.run/sql": "2.0.0-beta.88",
 		"@hobo/yards": "workspace:*",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.4"
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1"
 	},
 	"devDependencies": {
 		"@hobo/redaction-test-harness": "workspace:*",
 		"@types/node": "^22.15.29",
-		"@types/pg": "8.15.5",
+		"@types/pg": "8.23.1",
 		"selfsigned": "^5.5.0",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run test/",

@@ -184,6 +184,54 @@ describe("ci-lanes planning", () => {
 		);
 	});
 
+	it("leaves private provider tests to the workspace while keeping applicable emulators and falling back on uncertainty", () => {
+		const ids = [
+			"workspace-tests",
+			"pricing-gate",
+			"aws-emulator",
+			"cloudflare-container",
+			"cloudflare-workerd",
+		];
+		const selected = (changed: string[], workspace = true) =>
+			plan({
+				lanes: ids.map((id) => lane(id)),
+				event: "pull_request",
+				changed,
+				attestedJobs: [],
+				scope: (item) =>
+					item.id === "workspace-tests" && !workspace
+						? { needed: false, reason: "empty" }
+						: always(),
+				targetSeconds: 240,
+				maxBuckets: 6,
+				cpus: 4,
+			}).planned;
+		const fixture =
+			"packages/providers/runtime/rivet/test/fixtures/durable-topic-bus-conformance.ts";
+		assert.deepEqual(selected([fixture]), ["workspace-tests"]);
+		assert.deepEqual(selected([fixture], false), ids.slice(1));
+		assert.deepEqual(
+			selected([fixture, "packages/providers/runtime/rivet/src/index.ts"]),
+			ids,
+		);
+		assert.deepEqual(
+			selected(["packages/providers/runtime/rivet/test/deleted.test.ts"]),
+			ids,
+		);
+		assert.deepEqual(
+			selected([
+				"packages/providers/cloud/aws-yard/test/aws-support-exports.test.ts",
+			]),
+			["workspace-tests", "aws-emulator"],
+		);
+		assert.deepEqual(
+			selected([
+				"packages/providers/cloud/cloudflare-yard/test/cloudflare-support-report.test.ts",
+			]),
+			["workspace-tests", "cloudflare-container", "cloudflare-workerd"],
+		);
+	});
+
 	it("plans every lane when the base is unknown, and only the shards scope chose", () => {
 		const result = plan({
 			lanes: [lane("w", { shards: 8, paths: ["packages/**"] })],
@@ -429,17 +477,15 @@ describe("ci-lanes environment", () => {
 			});
 		assert.deepEqual(makePlan(base).planned, [
 			"actions-lock",
+			"artifact-trust",
 			"pr-gate-validation",
 			"secret-scan",
 		]);
 		const fallback = new Set(
 			makePlan("f".repeat(40)).planned.map((id) => id.split(":")[0]),
 		);
-		for (const id of [
-			"workspace-tests",
-			"scripts-tests",
-			"release-integration",
-		])
+		assert.equal(fallback.has("scripts-tests"), false);
+		for (const id of ["workspace-tests", "release-integration"])
 			assert.ok(fallback.has(id), id);
 	});
 
@@ -531,6 +577,55 @@ describe("ci-lanes runner", () => {
 		}
 	});
 
+	it("only reuses a successful Rivet provider shard from this PR", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-rivet-coverage-"));
+		const event = process.env.EVENT_NAME;
+		try {
+			for (const id of ["pricing-gate", "workspace-tests"]) {
+				writeFileSync(
+					join(dir, `${id}.json`),
+					JSON.stringify({ id, events: ["pull_request"], turbo: true }),
+				);
+			}
+			const workspace = "workspace-tests:0/1";
+			const checks = ["pricing-gate:0/2", "pricing-gate:1/2"];
+			for (const [name, count, code, expected] of [
+				["pull_request", 2, 0, "1"],
+				["pull_request", 1, 0, ""],
+				["pull_request", 2, 78, ""],
+				["pull_request", 2, 1, ""],
+				["merge_group", 2, 0, ""],
+			] as const) {
+				process.env.EVENT_NAME = name;
+				writeFileSync(
+					join(dir, "pricing-gate.sh"),
+					`if [ "$LANE_SHARD" = 1 ]; then exit ${code}; fi\n`,
+				);
+				writeFileSync(
+					join(dir, "workspace-tests.sh"),
+					`test "$HOBO_PRICING_RIVET_PASSED" = "${expected}"\n`,
+				);
+				const results = await runLanes(
+					[workspace, ...checks.slice(0, count)],
+					dir,
+					dir,
+					2,
+					() => true,
+					true,
+				);
+				assert.equal(results.find((r) => r.id === workspace)?.code, 0);
+				assert.equal(
+					results.some((r) => r.status === "failed"),
+					code === 1,
+				);
+			}
+		} finally {
+			if (event === undefined) delete process.env.EVENT_NAME;
+			else process.env.EVENT_NAME = event;
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("keeps the gate in the plan and reports a failed workspace batch for every member", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-batched-lanes-"));
 		try {
@@ -563,6 +658,26 @@ describe("ci-lanes runner", () => {
 					["workspace-tests:1/2", 7],
 					["pr-gate-validation", 0],
 				],
+			);
+			writeFileSync(
+				join(dir, "workspace-tests.sh"),
+				'test "$WORKSPACE_SHARD_BATCH" = "0/1" || exit 9\n',
+			);
+			const single = await runLanes(
+				["workspace-tests:0/1"],
+				dir,
+				join(dir, "single"),
+				4,
+				() => true,
+				true,
+			);
+			assert.deepEqual(
+				single.map(({ code }) => code),
+				[0],
+			);
+			writeFileSync(
+				join(dir, "workspace-tests.sh"),
+				'test "$WORKSPACE_SHARD_BATCH" = "0,1/2" || exit 9\nexit 7\n',
 			);
 			const gated = await runLanes(
 				["workspace-tests:0/2", "workspace-tests:1/2", "pr-gate-validation"],

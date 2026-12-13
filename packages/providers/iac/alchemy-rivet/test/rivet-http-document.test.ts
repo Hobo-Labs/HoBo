@@ -164,6 +164,7 @@ function fixture() {
 		isolationDigest: digest("c"),
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: () => valid,
@@ -357,7 +358,7 @@ test("the mapped application and document share one Alchemy DurableObject", asyn
 				{
 					resourceId: "web",
 					resourceType: "Rivet.DurableObject",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account",
 					productId: "actor",
 				},
@@ -377,7 +378,7 @@ test("the mapped application and document share one Alchemy DurableObject", asyn
 			programId: "app",
 			deploymentId: "d",
 			resourceId: "app",
-			provider: "rivet",
+			provider: "fixture-host",
 			driver: "external",
 			action: "apply",
 			stackName: "DocumentApp",

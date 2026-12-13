@@ -6,7 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"test": "vitest run --config ../../vitest.config.ts",
-		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"rebalance": "node --import ../../scripts/lib/ts-loader.mts src/bin/rebalance.ts",
 		"host-runner": "node --import ../../scripts/lib/ts-loader.mts src/bin/host-runner.ts",

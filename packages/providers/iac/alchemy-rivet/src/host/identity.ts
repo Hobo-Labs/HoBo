@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import * as DomainRivet from "@alchemy.run/domain/Rivet";
+import { layerObjectHost } from "@alchemy.run/rivet";
 import type { PoolHost } from "@alchemy.run/rivet/Host";
 import type { JsonValue } from "@hobo/core";
 import {
@@ -35,7 +36,6 @@ export interface AuthOnboardingRivetHostOptions<
 > {
 	readonly name?: string;
 	readonly main: string;
-	readonly handler?: string;
 	readonly pool: Layer.Layer<PoolHost, never, PoolReq>;
 	readonly vaultPort: Layer.Layer<OwnerVaultPortService, VaultErr, VaultReq>;
 	readonly issuerPort: Layer.Layer<
@@ -68,13 +68,23 @@ export function createAuthOnboardingRivetLayer<
 		MiddlewareErr,
 		MiddlewareReq
 	>,
-) {
-	const rivetPlatform = DomainRivet.layerDurableObjects<PoolReq>({
-		name: options.name ?? "AuthOnboarding",
-		main: options.main,
-		handler: options.handler ?? "default",
-		pool: options.pool,
-	});
+): Layer.Layer<
+	Layer.Success<ReturnType<typeof AuthOnboarding.layer>>,
+	IssuerErr | MiddlewareErr | VaultErr,
+	| IssuerReq
+	| MiddlewareReq
+	| VaultReq
+	| PoolReq
+	| import("@alchemy.run/rivet").Providers
+> {
+	const rivetPlatform = DomainRivet.layerDurableObjects().pipe(
+		Layer.provide(
+			layerObjectHost(options.name ?? "AuthOnboarding", {
+				main: options.main,
+				pool: options.pool,
+			}),
+		),
+	);
 	const modelLayer = AuthOnboarding.layer(AuthOnboardingHandlers).pipe(
 		Layer.provide(
 			Layer.mergeAll(rivetPlatform, options.vaultPort, options.issuerPort),

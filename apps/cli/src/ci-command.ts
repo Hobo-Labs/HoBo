@@ -36,6 +36,7 @@ import { runCiAgent37Connect } from "./ci-agent37-connect.js";
 import { runCiAppCreate, runCiAppDeposit } from "./ci-app-create.js";
 import { type CiCommand, findCiCommand } from "./ci-commands.js";
 import { runCiConnect } from "./ci-connect.js";
+import { CI_DEPLOY_ONLY_OPTIONS } from "./ci-deploy-options.js";
 import { runCiFleet } from "./ci-fleet.js";
 import {
 	defaultKubernetesTransport,
@@ -47,17 +48,7 @@ import { importGithubKey, storedGithubKey } from "./ci-github-keys.js";
 import { CI_HELP } from "./ci-help.js";
 import { runCiInit } from "./ci-init.js";
 import { runCiInsights } from "./ci-insights.js";
-import { CI_DEPLOY_ADOPT_OPTIONS, runCiRelayAdopt } from "./ci-relay-adopt.js";
-import {
-	CI_DEPLOY_ONLY_OPTIONS,
-	CI_DEPLOY_OPTIONS,
-	runCiRelayDeploy,
-} from "./ci-relay-deploy.js";
 import type { readRelayDeployToken } from "./ci-relay-deploy-credential.js";
-import {
-	CI_DEPLOY_MANAGED_OPTIONS,
-	runCiRelayManaged,
-} from "./ci-relay-managed.js";
 import type { VercelCliRunner } from "./ci-relay-provision.js";
 import { runCiRoute } from "./ci-route.js";
 import { runCiRuns } from "./ci-runs.js";
@@ -678,6 +669,9 @@ export function createCiCommand(
 				if (positionals.length !== 1)
 					return usage("hobo ci deploy takes no positional arguments.");
 				if (values.managed === true) {
+					const { CI_DEPLOY_MANAGED_OPTIONS, runCiRelayManaged } = await import(
+						"./ci-relay-managed.js"
+					);
 					const allowed = new Set<string>(CI_DEPLOY_MANAGED_OPTIONS);
 					const unsupported = Object.entries(values).find(
 						([key, value]) => value !== undefined && !allowed.has(key),
@@ -706,6 +700,9 @@ export function createCiCommand(
 					});
 				}
 				if (values.adopt === true) {
+					const { CI_DEPLOY_ADOPT_OPTIONS, runCiRelayAdopt } = await import(
+						"./ci-relay-adopt.js"
+					);
 					const adoptable = new Set<string>(CI_DEPLOY_ADOPT_OPTIONS);
 					const other = Object.entries(values).find(
 						([key, value]) => value !== undefined && !adoptable.has(key),
@@ -732,6 +729,9 @@ export function createCiCommand(
 						emitProgress,
 					});
 				}
+				const { CI_DEPLOY_OPTIONS, runCiRelayDeploy } = await import(
+					"./ci-relay-deploy.js"
+				);
 				const allowed = new Set<string>(CI_DEPLOY_OPTIONS);
 				const unsupported = Object.entries(values).find(
 					([key, value]) => value !== undefined && !allowed.has(key),

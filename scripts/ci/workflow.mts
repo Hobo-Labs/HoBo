@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, globSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Plan } from "./ci-lanes.mts";
 
 function plan(event: string, base: string): Plan {
@@ -55,7 +55,13 @@ function runLanes(lanes: string, args: readonly string[] = []): void {
 	);
 }
 
-function remainingLanes(lanes: string): string {
+export function remainingLanes(
+	event: "pull_request" | "merge_group",
+	base: string,
+	lanes: string,
+): string {
+	if (event !== "merge_group" || !process.env.PROVEN_LANE_CHECKPOINT)
+		return lanes;
 	try {
 		return execFileSync(
 			"timeout",
@@ -63,11 +69,15 @@ function remainingLanes(lanes: string): string {
 				"10s",
 				process.execPath,
 				"--no-warnings",
-				"scripts/ci/lane-checkpoints.mts",
+				fileURLToPath(new URL("./lane-checkpoints.mts", import.meta.url)),
 				"verify",
 				lanes,
 			],
-			{ encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
+			{
+				encoding: "utf8",
+				stdio: ["ignore", "pipe", "inherit"],
+				env: { ...process.env, CI_BASE: base },
+			},
 		).trimEnd();
 	} catch {
 		return lanes;
@@ -118,6 +128,49 @@ export function planVerification(
 	return selected;
 }
 
+export function pluginOnly(lanes: string): boolean {
+	const ids = new Set(lanes.split(","));
+	return (
+		ids.has("pr-gate-validation") &&
+		[...ids].every((id) =>
+			["actions-lock", "secret-scan", "pr-gate-validation"].includes(id),
+		)
+	);
+}
+
+function prepareMergeGroup(): void {
+	const { event, base } = verificationContext();
+	if (
+		event !== "merge_group" ||
+		!process.env.PROVEN_LANE_CHECKPOINT ||
+		!process.env.GITHUB_OUTPUT
+	)
+		return;
+	const planned = planVerification(event, base).planned.join(",");
+	const start = performance.now();
+	const verified = execFileSync(
+		"timeout",
+		[
+			"10s",
+			process.execPath,
+			"--no-warnings",
+			fileURLToPath(new URL("./lane-checkpoints.mts", import.meta.url)),
+			"impact",
+			planned,
+		],
+		{ encoding: "utf8", env: { ...process.env, CI_BASE: base } },
+	).trim();
+	console.log(
+		`PR impact checkpoint verified=${verified === "true"} elapsed=${Math.round(performance.now() - start)}ms`,
+	);
+	if (verified !== "true") return;
+	const remaining = remainingLanes(event, base, planned);
+	appendFileSync(
+		process.env.GITHUB_OUTPUT,
+		`verified-impact=true\nplugin-only=${pluginOnly(remaining)}\n`,
+	);
+}
+
 function verify(): void {
 	const { event, base } = verificationContext();
 	process.env.CI_BASE = base;
@@ -127,10 +180,7 @@ function verify(): void {
 	const planned = buckets.map((bucket) => bucket.lanes).join(",");
 	const output = process.env.GITHUB_OUTPUT;
 	if (output) appendFileSync(output, `planned-lanes=${planned}\n`);
-	const lanes =
-		event === "merge_group" && process.env.PROVEN_LANE_CHECKPOINT
-			? remainingLanes(planned)
-			: planned;
+	const lanes = remainingLanes(event, base, planned);
 	if (buckets.some((bucket) => bucket.docker)) dockerLogin();
 	const localCache = process.env.TURBO_CACHE_DIR || ".turbo/cache";
 	if (
@@ -179,6 +229,9 @@ if (
 	import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
 	switch (process.argv[2]) {
+		case "prepare-merge-group":
+			prepareMergeGroup();
+			break;
 		case "verify":
 			verify();
 			break;
@@ -186,6 +239,6 @@ if (
 			verifyManual();
 			break;
 		default:
-			throw new Error("Expected verify or verify-manual");
+			throw new Error("Expected prepare-merge-group, verify or verify-manual");
 	}
 }

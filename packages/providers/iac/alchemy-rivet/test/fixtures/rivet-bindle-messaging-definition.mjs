@@ -19,7 +19,7 @@ import { createClient } from "rivetkit/client";
 import { bindle } from "../../../../../core/bindles/src/bindle.ts";
 import { sessionReplay } from "../../../../../core/bindles/src/session-replay.ts";
 import { createRivetBindleMessagingApplication } from "../../src/rivet-bindle-messaging.ts";
-import { bindRivetBindleTopicEntrypoint } from "../../src/rivet-http-topic-bus.ts";
+import { bindRivetBindleTopicEntrypoint } from "../../src/rivet-http-topic-runtime.ts";
 
 export const testRivetToken = "local-test-token";
 const expiry = Number(process.env.HOBO_TEST_TOPIC_EXPIRY);

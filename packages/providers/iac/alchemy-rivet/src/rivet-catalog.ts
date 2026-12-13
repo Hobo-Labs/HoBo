@@ -31,7 +31,7 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 		"No verified Rivet Bindle WebSocket mapper was supplied. Use createRivetWebSocketBindleMapper or createRivetWebSocketKvBindleMappers from @hobo-labs/iac-alchemy-rivet (workspace: @hobo/iac-alchemy-rivet); outbound connections require an endpoint verifier and session replay remains unsupported.",
 	job: "No verified Rivet job mapper was supplied. Use createRivetJobMapper from @hobo-labs/iac-alchemy-rivet/job-mapper or createRivetHttpJobMappers from @hobo-labs/iac-alchemy-rivet/http-job-mapper; job completion is not reported.",
 	external:
-		"Supply a verified external-connection mapper and createRivetExternalPoolMappers, or pass externalPool to createRivetBindleMessagingMappers for a shared Rivet application pool.",
+		"Supply a verified external-connection mapper and createRivetExternalPoolMappers from @hobo-labs/iac-alchemy-rivet/external-pool-mapper, or pass externalPool to createRivetBindleMessagingMappers from @hobo-labs/iac-alchemy-rivet/bindle-messaging-mapper. Native pool bindings require explicit financial coverage.",
 	container:
 		"Rivet Pool and Services are available, but HoBo container image, endpoint and lifecycle requirements are not bound.",
 	"wasm-component":
@@ -47,7 +47,16 @@ const RIVET_GAPS: Readonly<Record<string, string>> = Object.freeze({
 	rollout: "HoBo rollout progression and rollback are not bound to Rivet.",
 });
 
+const hosting = reportFreeze({
+	runtime: "rivet",
+	requiresHost: true,
+	builtInPricing: false,
+	pricingWithoutModel: "unavailable",
+	modelSource: "developer-supplied",
+} as const);
+
 export interface RivetPrimitiveSupport extends AlchemyPrimitiveSupport {
+	readonly hosting: typeof hosting;
 	readonly reason: string;
 }
 
@@ -104,7 +113,7 @@ export function describeRivetPrimitiveSupport<
 					"The supplied mapper declares all catalog operations without additional limitations.";
 		}
 		const field: PropertyDescriptor = reportCreate(null);
-		field.value = { ...row, reason };
+		field.value = { ...row, reason, hosting };
 		field.enumerable = true;
 		field.configurable = true;
 		field.writable = true;

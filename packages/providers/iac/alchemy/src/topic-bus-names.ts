@@ -1,7 +1,7 @@
 import { types } from "node:util";
 import { DURABLE_TOPIC_REDUCER_LIMITS } from "@hobo/runtime-core/durable-topic-reducer";
 import { compareCodeUnits } from "./code-unit-order.js";
-import { AlchemyIacError } from "./plan.js";
+import { AlchemyIacError } from "./errors.js";
 
 /* oxlint-disable anti-slop/no-runtime-typeof */
 export function captureTopicBusNames(

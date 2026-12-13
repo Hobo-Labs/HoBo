@@ -58,7 +58,7 @@ candidate="hobo-ci-worker:${version}"
 # job container the checkout is not on the host.
 promote_candidate() {
   echo "Runner image contract (inside ${candidate}):"
-  tar -C "${root}" -cf - mise.toml mise.lock scripts/ci/runner-preflight.mts scripts/lib/ci-runner-contract.mts \
+  tar -C "${root}" -cf - mise.toml mise.lock .mise/locks scripts/ci/runner-preflight.mts scripts/lib/ci-runner-contract.mts \
     | docker run --rm -i -e HOBO_CI_RUNNER_CONTRACT=live "${candidate}" \
       sh -c 'mkdir -p /tmp/contract && tar -xf - -C /tmp/contract && cd /tmp/contract && node --no-warnings scripts/ci/runner-preflight.mts'
   docker tag "${candidate}" hobo-ci-worker:local

@@ -14,8 +14,6 @@
 	"test/ci-secret-store-connect.test.ts": 32.4,
 	"test/ci-serve.test.ts": 1.9,
 	"test/ci-up-relay.test.ts": 1.2,
-	"test/cloud/desired-state.test.ts": 1.3,
-	"test/cloud/hosting-transition.test.ts": 3.3,
 	"test/composed-temp-dirs.test.ts": 8.9,
 	"test/credential-presenter-lanes.test.ts": 1.2,
 	"test/credentials-opensesame.test.ts": 3.3,

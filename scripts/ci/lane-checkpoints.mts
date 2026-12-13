@@ -2,10 +2,15 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-import { affectedLanes, cliRootFileReader } from "./affected-lanes.mts";
+import {
+	affectedLanes,
+	cliRootFileReader,
+	mainGateScope,
+} from "./affected-lanes.mts";
+import { parseLane } from "./ci-lanes.mts";
 import { planDependentTests, readRepo } from "./dependent-tests.mts";
 import { parseLaneCheckpointName } from "./pr-fabric-reuse.mts";
-import { type Git, provenTreeBase, runGit } from "./proven-tree.mts";
+import { type Git, runGit } from "./proven-tree.mts";
 
 const CHECKPOINT_LANES = [
 	"scripts-tests",
@@ -18,8 +23,52 @@ const POLICY = [
 	".github/actions",
 	".hobo/ci.json",
 	"scripts/ci",
+	"scripts/lib/manual-verification-tests.mts",
 ];
 const SHA = /^[0-9a-f]{40}$/u;
+
+export function checkpointPolicyMatches(
+	git: Git,
+	trusted: string,
+	head: string,
+): boolean {
+	const diff = git([
+		"diff",
+		"--raw",
+		"--no-renames",
+		"--no-abbrev",
+		"-z",
+		trusted,
+		head,
+		"--",
+		...POLICY,
+	]);
+	if (diff === undefined) return false;
+	if (diff === "") return true;
+	const fields = diff.split("\0");
+	if (fields.pop() !== "" || fields.length % 2 !== 0) return false;
+	for (let i = 0; i < fields.length; i += 2) {
+		const change = /^:(100644|100755) \1 [a-f0-9]{40} [a-f0-9]{40} M$/u.exec(
+			fields[i] ?? "",
+		);
+		const path = fields[i + 1];
+		if (!change) return false;
+		if (path === "scripts/ci/README.md" && change[1] === "100644") continue;
+		if (path !== "scripts/ci/lanes/pricing-models.sh" || change[1] !== "100755")
+			return false;
+		const lane = "scripts/ci/lanes/pricing-models.json";
+		const spec = git(["show", `${trusted}:${lane}`]);
+		if (!spec) return false;
+		try {
+			const { events } = parseLane(spec, lane);
+			if (events.length !== 1 || events[0] !== "workflow_dispatch")
+				return false;
+		} catch {
+			return false;
+		}
+	}
+	return true;
+}
 
 type Result = Readonly<{ id: string; status: string }>;
 
@@ -56,35 +105,51 @@ export function completeLaneCounts(
 }
 
 function runtimeKey(env: NodeJS.ProcessEnv): readonly string[] | undefined {
-	if (
-		env.RUNNER_ENVIRONMENT !== "github-hosted" ||
-		!env.ImageOS ||
-		!env.ImageVersion
-	)
-		return undefined;
-	return [
+	const runtime = [
 		process.platform,
 		process.arch,
 		process.versions.node,
-		env.ImageOS,
-		env.ImageVersion,
 		env.HOBO_TURBO_USE_AFFECTED ?? "",
 	];
+	if (
+		env.RUNNER_ENVIRONMENT === "github-hosted" &&
+		env.ImageOS &&
+		env.ImageVersion
+	)
+		return [...runtime, "github-hosted", env.ImageOS, env.ImageVersion];
+	if (env.RUNNER_ENVIRONMENT !== "self-hosted" || process.platform !== "linux")
+		return undefined;
+	try {
+		const image = createHash("sha256");
+		for (const file of ["/etc/os-release", "/var/lib/dpkg/status"]) {
+			const data = readFileSync(file);
+			if (!data.length) return undefined;
+			image.update(data);
+		}
+		return [
+			...runtime,
+			"self-hosted",
+			env.ImageOS ?? "",
+			env.ImageVersion ?? "",
+			image.digest("hex"),
+		];
+	} catch {
+		return undefined;
+	}
 }
 
 function checkpointBinding(
 	base: string,
+	commit: string,
+	tree: string,
 	env: NodeJS.ProcessEnv,
-	git: Git,
 ): string {
 	const runtime = runtimeKey(env);
-	if (!runtime || !SHA.test(base)) return "";
-	const baseTree = git(["rev-parse", `${base}^{tree}`]);
-	return baseTree && SHA.test(baseTree)
-		? createHash("sha256")
-				.update(JSON.stringify([baseTree, runtime]))
-				.digest("hex")
-		: "";
+	if (!runtime || ![base, commit, tree].every((sha) => SHA.test(sha)))
+		return "";
+	return createHash("sha256")
+		.update(JSON.stringify([base, commit, tree, runtime]))
+		.digest("hex");
 }
 
 export function checkpointName(
@@ -98,8 +163,19 @@ export function checkpointName(
 	}>,
 ): string {
 	if (!SHA.test(input.commit)) return "";
-	const binding = checkpointBinding(input.base, input.env, input.git);
+	const tree = input.git(["rev-parse", `${input.commit}^{tree}`]);
+	if (!tree) return "";
+	const binding = checkpointBinding(input.base, input.commit, tree, input.env);
 	const counts = completeLaneCounts(input.planned, input.results);
+	const gate = "pr-gate-validation";
+	const results = input.results.filter((result) => result.id === gate);
+	if (
+		binding &&
+		input.planned.filter((id) => id === gate).length === 1 &&
+		results.length === 1 &&
+		results[0]?.status === "passed"
+	)
+		return `pr-fabric-lanes-v3-${input.commit}-${binding}-${counts.join("")}1`;
 	return binding && counts.some(Boolean)
 		? `pr-fabric-lanes-v2-${input.commit}-${binding}-${counts.join("")}`
 		: "";
@@ -122,23 +198,40 @@ export function verifiedCheckpointLanes(
 	if (
 		!match ||
 		match.commit !== proven ||
-		checkpointBinding(base, env, git) !== match.binding
-	)
-		return [];
-	if (
-		provenTreeBase({ proven, tree, base, git, verifyOnly: true }).base !==
-		proven
+		checkpointBinding(base, proven, tree, env) !== match.binding
 	)
 		return [];
 	if (git(["rev-parse", "HEAD^{tree}"]) !== tree) return [];
 	if (git(["merge-base", "--is-ancestor", base, "HEAD"]) === undefined)
 		return [];
 	const trusted = git(["merge-base", "refs/remotes/origin/main", base]);
+	if (!trusted || !checkpointPolicyMatches(git, trusted, "HEAD")) return [];
+	const impact = "pr-gate-validation";
 	if (
-		!trusted ||
-		git(["diff", "--quiet", trusted, proven, "--", ...POLICY]) === undefined
-	)
-		return [];
+		match.counts.length === 5 &&
+		planned.includes(impact) &&
+		env.HOBO_TURBO_USE_AFFECTED !== "1"
+	) {
+		const paths = git([
+			"diff",
+			"--name-only",
+			"--no-renames",
+			"-z",
+			base,
+			"HEAD",
+		])
+			?.split("\0")
+			.filter(Boolean);
+		if (
+			paths?.length &&
+			paths.every((path) =>
+				/^(?:apps|packages|examples)\/[a-zA-Z0-9_./-]+$/u.test(path),
+			) &&
+			mainGateScope(paths, undefined, cliRootFileReader(base)).mode ===
+				"affected"
+		)
+			return [impact];
+	}
 	return CHECKPOINT_LANES.flatMap((lane, index) => {
 		const count = Number(match.counts[index]);
 		if (!count || shardCount(lane, planned) !== count) return [];
@@ -159,7 +252,7 @@ function workspaceCovered(base: string, git: Git): boolean {
 	const readRootFile = cliRootFileReader(base);
 	return (
 		affectedLanes(paths, undefined, undefined, readRootFile).mode !== "all" ||
-		planDependentTests(paths, readRepo(), readRootFile).mode === "all"
+		planDependentTests(paths, readRepo(base), readRootFile).mode === "all"
 	);
 }
 
@@ -183,8 +276,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 				git,
 			}),
 		);
-	} else if (action === "verify") {
-		const planned = (args[0] ?? "").split(",");
+	} else if (action === "verify" || action === "impact") {
+		const gate = "pr-gate-validation";
+		const requested = (args[0] ?? "").split(",");
+		const planned = requested.filter((id) =>
+			action === "impact" ? id === gate : id !== gate,
+		);
 		const covered = new Set(
 			verifiedCheckpointLanes({
 				name: env.PROVEN_LANE_CHECKPOINT ?? "",
@@ -199,8 +296,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 		);
 		if (covered.size)
 			console.error(`Verified lane checkpoints: ${[...covered].join(", ")}`);
-		console.log(planned.filter((id) => !covered.has(id)).join(","));
+		console.log(
+			action === "impact"
+				? covered.has(gate)
+				: requested.filter((id) => !covered.has(id)).join(","),
+		);
 	} else {
-		throw new Error("expected record or verify");
+		throw new Error("expected record, verify or impact");
 	}
 }

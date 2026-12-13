@@ -23,24 +23,28 @@ describe("@hobo/bindles-convex", () => {
 				endpoints: { workos: "https://api.workos.com" },
 			});
 			const web = b
-				.web(convexApp("examples/convex-swaghaus"))
+				.web(
+					convexApp("packages/providers/bindles/convex/test/fixtures/project"),
+				)
 				.dependsOn(backend, auth);
 			return { backend, auth, web };
 		});
 		const root = convexRootFromAnnotations(
 			must(definition.resources.web, "definition.resources.web").annotations,
 		);
-		expect(root).toBe("examples/convex-swaghaus");
+		expect(root).toBe(
+			"packages/providers/bindles/convex/test/fixtures/project",
+		);
 		expect(
 			definition.resources.web?.annotations.some(isConvexWebAppAnnotation),
 		).toBe(true);
 		expect(JSON.stringify(definition)).not.toMatch(/hobo\/convex-/u);
 	});
 
-	it("discoverConvexEnv finds swaghaus convex/ + WorkOS auth config", async () => {
+	it("discoverConvexEnv finds the fixture’s Convex directory and WorkOS auth config", async () => {
 		const discovered = await discoverConvexEnv(
 			REPO_ROOT,
-			"examples/convex-swaghaus",
+			"packages/providers/bindles/convex/test/fixtures/project",
 		);
 		expect(discovered.hasConvexDir).toBe(true);
 		expect(discovered.hasAuthConfig).toBe(true);

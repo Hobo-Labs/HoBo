@@ -1,4 +1,4 @@
-import type { CommandResult } from "../types/envelope.js";
+import type { CommandResult } from "@hobo/cli-shell";
 
 export function stubResult(verb: string): CommandResult {
 	return {

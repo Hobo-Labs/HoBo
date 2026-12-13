@@ -289,6 +289,11 @@ describe("stage-sdk-artifacts", () => {
 				"@hobo-labs/runtime-rivet",
 			],
 			[
+				"@hobo/iac-alchemy-contracts",
+				"packages/providers/iac/alchemy-contracts",
+				"@hobo-labs/iac-alchemy-contracts",
+			],
+			[
 				"@hobo/iac-alchemy",
 				"packages/providers/iac/alchemy",
 				"@hobo-labs/iac-alchemy",
@@ -397,9 +402,9 @@ describe("stage-sdk-artifacts", () => {
 					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
-					JSON.stringify(staged),
 				],
 				{
+					input: JSON.stringify(staged),
 					env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
 					encoding: "utf8",
 				},
@@ -456,7 +461,7 @@ describe("stage-sdk-artifacts", () => {
 		expect(drained).toBe(true);
 	});
 
-	it("rejects duplicate worker tarball names before publishing either", () => {
+	it("rejects duplicate tarballs in a batch larger than the Linux argument limit before publishing either", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-sdk-pack-collision-"));
 		try {
 			const bin = join(dir, "bin");
@@ -478,7 +483,11 @@ describe("stage-sdk-artifacts", () => {
 			const staged = ["@hobo/core", "@hobo/policy"].map((workspaceName) => ({
 				workspaceName,
 				pkgDir: pkg,
-				staged: { name: "fixture", version: "1.0.0" },
+				staged: {
+					name: "fixture",
+					version: "1.0.0",
+					description: "x".repeat(65536),
+				},
 			}));
 			const result = spawnSync(
 				process.execPath,
@@ -488,9 +497,9 @@ describe("stage-sdk-artifacts", () => {
 					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
-					JSON.stringify(staged),
 				],
 				{
+					input: JSON.stringify(staged),
 					env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
 					encoding: "utf8",
 				},
@@ -535,9 +544,9 @@ describe("stage-sdk-artifacts", () => {
 					join(import.meta.dirname, "../release/stage-sdk-artifacts.mts"),
 					"--pack-all",
 					out,
-					JSON.stringify(staged),
 				],
 				{
+					input: JSON.stringify(staged),
 					env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` },
 					encoding: "utf8",
 				},

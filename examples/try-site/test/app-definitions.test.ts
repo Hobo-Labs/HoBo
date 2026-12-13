@@ -6,10 +6,6 @@ import { describe, expect, it } from "vitest";
 
 import hello, { runtime } from "../apps/hello-world/app.js";
 import helloMeta from "../apps/hello-world/meta.json" with { type: "json" };
-import opensaas from "../apps/opensaas/app.js";
-import opensaasMeta from "../apps/opensaas/meta.json" with { type: "json" };
-import swaghaus from "../apps/swaghaus/app.js";
-import swaghausMeta from "../apps/swaghaus/meta.json" with { type: "json" };
 import todosMeta from "../apps/todo-api/meta.json" with { type: "json" };
 
 const TYPESCRIPT_LOADER = fileURLToPath(
@@ -78,78 +74,5 @@ describe("try-site app definitions", () => {
 		expect(todos.list).toEqual({ items: [] });
 		expect(todos.created).toBe("ship it");
 		expect(todos.toggled).toBe("1");
-	});
-
-	it("packages OpenSaaS as waspApp(root) + Postgres OCI (not HoBo image tags)", async () => {
-		const { bindleContainerImages } = await import(
-			"../apps/opensaas/bindle-containers.js"
-		);
-		const { discoverWaspEnv, isWaspWebAppAnnotation, waspRootFromAnnotations } =
-			await import("@hobo/bindles-wasp");
-		expect(opensaasMeta.deployKind).toBe("local-bridge");
-		expect(opensaas.requirements.require).toEqual(["container", "http"]);
-		expect(opensaas.requirements.runtimes).toEqual(["oci"]);
-		const opensaasWeb = opensaas.resources.web;
-		if (opensaasWeb === undefined) {
-			throw new Error("OpenSaaS bindle has no web resource");
-		}
-		expect(opensaas.resources.db?.kind).toBe("container");
-		expect(opensaasWeb.kind).toBe("web");
-		expect(opensaas.resources.server).toBeUndefined();
-		expect(opensaas.resources.client).toBeUndefined();
-		expect(opensaasWeb.annotations.some(isWaspWebAppAnnotation)).toBe(true);
-		expect(waspRootFromAnnotations(opensaasWeb.annotations)).toBe(
-			"examples/wasp-opensaas/app",
-		);
-		const images = Object.fromEntries(
-			bindleContainerImages(opensaas).map((entry) => [entry.name, entry.image]),
-		);
-		expect(images).toEqual({ db: "postgres:16-alpine" });
-		expect(JSON.stringify(images)).not.toMatch(/hobo\/opensaas-/u);
-		const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
-		const discovered = await discoverWaspEnv(
-			repoRoot,
-			"examples/wasp-opensaas/app",
-		);
-		expect(discovered.generalEnv).toContain("DATABASE_URL");
-		expect(discovered.serverExampleKeys.length).toBeGreaterThan(5);
-	});
-
-	it("packages Swaghaus as convexApp(root) + Convex OCI container + WorkOS (no HoBo image tags)", async () => {
-		const {
-			convexRootFromAnnotations,
-			discoverConvexEnv,
-			isConvexWebAppAnnotation,
-		} = await import("@hobo/bindles-convex");
-		expect(swaghausMeta.deployKind).toBe("local-bridge");
-		expect(swaghausMeta.ui).toBe("saas");
-		const swaghausWeb = swaghaus.resources.web;
-		if (swaghausWeb === undefined) {
-			throw new Error("Swaghaus bindle has no web resource");
-		}
-		expect(swaghaus.resources.backend?.kind).toBe("container");
-		expect(swaghaus.resources.auth?.kind).toBe("external");
-		expect(swaghausWeb.kind).toBe("web");
-		expect(swaghausWeb.annotations.some(isConvexWebAppAnnotation)).toBe(true);
-		expect(convexRootFromAnnotations(swaghausWeb.annotations)).toBe(
-			"examples/convex-swaghaus",
-		);
-		expect(JSON.stringify(swaghaus)).toContain(
-			"ghcr.io/get-convex/convex-backend",
-		);
-		expect(JSON.stringify(swaghaus)).not.toMatch(/hobo\/convex-/u);
-		const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
-		const discovered = await discoverConvexEnv(
-			repoRoot,
-			"examples/convex-swaghaus",
-		);
-		expect(discovered.hasConvexDir).toBe(true);
-		expect(discovered.generalEnv).toEqual(
-			expect.arrayContaining([
-				"VITE_CONVEX_URL",
-				"VITE_WORKOS_CLIENT_ID",
-				"CONVEX_DEPLOY_KEY",
-			]),
-		);
 	});
 });

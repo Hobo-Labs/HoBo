@@ -49,6 +49,7 @@ function app(name: string, kind: "web" | "api", digest: string) {
 			Effect.sync(() => {
 				deploys.push(`${id}:${main}`);
 			}),
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	return {
@@ -437,7 +438,7 @@ describe("Rivet multiple pool mapping", () => {
 					resources: ["web", "api"].map((resourceId) => ({
 						resourceId,
 						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account",
 						productId: "actor",
 					})),
@@ -471,7 +472,7 @@ describe("Rivet multiple pool mapping", () => {
 				programId: "app",
 				deploymentId: "d",
 				resourceId: "app",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "App",

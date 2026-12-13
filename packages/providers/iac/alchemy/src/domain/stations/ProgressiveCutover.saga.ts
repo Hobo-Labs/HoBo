@@ -125,10 +125,12 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 			completedAtMs,
 		}) {
 			const flagReconciliation = (reason: NonEmptyReason) =>
-				routes.send(key, new FlagCutoverReconciliation({ reason })).pipe(
-					Effect.catchTag("CutoverPreconditionRefused", () => Effect.void),
-					Effect.asVoid,
-				);
+				routes
+					.send(new FlagCutoverReconciliation({ aggregateId: key, reason }))
+					.pipe(
+						Effect.catchTag("CutoverPreconditionRefused", () => Effect.void),
+						Effect.asVoid,
+					);
 			const lowered = yield* Activity.make({
 				name: "lower-dns-ttl",
 				success: Schema.Struct({
@@ -166,8 +168,8 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 				error: Schema.Union([CutoverNotInProgress, CutoverPreconditionRefused]),
 				execute: routes
 					.send(
-						key,
 						new RecordTtlLowered({
+							aggregateId: key,
 							evidence: decodeLoweredTtlEvidence({
 								previousTtlSeconds,
 								loweredTtlSeconds: lowered.success.appliedTtlSeconds,
@@ -223,8 +225,8 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 					]),
 					execute: routes
 						.send(
-							key,
 							new RecordRampStep({
+								aggregateId: key,
 								targetWeightPercent: applied.success.appliedWeightPercent,
 							}),
 						)
@@ -301,8 +303,8 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 						error: CutoverNotInProgress,
 						execute: routes
 							.send(
-								key,
 								new RollbackTrafficCutover({
+									aggregateId: key,
 									reason: health.success.summary,
 									rolledBackAtMs: completedAtMs,
 								}),
@@ -317,7 +319,7 @@ export const ExecuteProgressiveCutoverLive = ExecuteProgressiveCutover.toLayer(
 				name: "complete-cutover",
 				error: Schema.Union([CutoverNotInProgress, CutoverPreconditionRefused]),
 				execute: routes
-					.send(key, new CompleteTrafficCutover({ completedAtMs }))
+					.send(new CompleteTrafficCutover({ aggregateId: key, completedAtMs }))
 					.pipe(Effect.asVoid),
 			});
 		});

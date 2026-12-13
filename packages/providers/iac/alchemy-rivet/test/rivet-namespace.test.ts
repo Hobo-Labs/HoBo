@@ -348,7 +348,7 @@ function planFixture(
 			{
 				resourceId: "project",
 				resourceType: type,
-				providerId: "rivet",
+				providerId: "fixture-host",
 				providerAccountRef: "account",
 				productId: "namespace",
 			},
@@ -492,7 +492,7 @@ describe("retained Rivet namespace lifecycle", () => {
 					{
 						resourceId,
 						resourceType: "Rivet.Namespace",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account",
 						productId: "namespace",
 					},
@@ -540,7 +540,7 @@ describe("retained Rivet namespace lifecycle", () => {
 			programId: "p",
 			deploymentId: "d",
 			resourceId: "app",
-			provider: "rivet",
+			provider: "fixture-host",
 			driver: "external",
 			action: "apply" as const,
 			stackName: "App",

@@ -12,12 +12,38 @@ lock and capped-ring helpers; bindings in `@hobo/data-kv` and
 `TrafficRoutingPort` adds provider-neutral, tenant-scoped multi-backend routing
 intent with explicit `full | partial | none` realization and capability notes.
 
+The `@hobo/core/delivery-coverage` entrypoint checks hosting products and
+traffic coverage. Providers bind their existing `defineHostingCoverage` export
+to one of two rules. Native fallbacks must appear in the provider's offerings.
+Portable fallbacks must be distinct and absent from those offerings.
+The standard telemetry wrapper measures reconcile, delete and optional read.
+Vercel uses the variant that also forwards and measures optional absence checks.
+Each provider retains its own product list, refusals and traffic profile.
+
+The `@hobo/core/iac-program` entrypoint checks the Pulumi program header,
+unique resource names and output references, including nested inputs.
+Kubernetes checks in-memory values. The other seven emitters check the
+serialized resource values. Each provider exports its own target and retains
+its local program types and guard names.
+
+The `@hobo/core/provider-mapping` entrypoint matches requested features and
+builds a port index from each built-in provider's ordered equivalence classes.
+Duplicate built-in ports are rejected. Manifest registration retains the first
+mapping for each port and reports later mappings as shadowed. Providers still
+select their pricing policy, publish their own documents and realize resources.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards
 (`isJsonString`, `isJsonNumber`, `isJsonBigInt`, `isJsonBoolean`,
-`isJsonObject`, `isJsonArray`) that accept any input, and the non-throwing
-`parseJsonValue`, `parseJsonObject`, `cloneAsJson` and `asJsonObject`.
+`isJsonObject`, `isJsonArray`) that accept any input, and four conversion helpers.
+`parseJsonValue` and `parseJsonObject` return `null` and `{}` on malformed
+JSON. `cloneAsJson` and `asJsonObject` serialize their input first and can
+throw on cycles or bigint values. Runtime core, OCI, Wasm, KV, Crossplane
+and the conformance harness re-export this module. The JSON guard and
+helper tests here cover the shared implementation. KV decodes Redis replies
+locally, OCI reads the kubectl version and Crossplane parses the cluster
+claim. Their package tests cover those boundaries.
 `@hobo/core/json-value` exports the same guards typed for an already-parsed
 `JsonValue | undefined`.
 
@@ -308,3 +334,7 @@ been accepted and must be reconciled before retry. Attempt identifiers correlate
 requests but do not promise deduplication or completion. The bounded
 `JobSubmission` model checks dispatch and disclosure under its stated transport
 and authorization assumptions; it does not prove an implementation.
+
+The shared delivery coverage suite exercises both fallback rules and verifies
+that instrumentation preserves resolver results, typed failures and method
+receivers. Provider suites still check each product catalog and traffic profile.

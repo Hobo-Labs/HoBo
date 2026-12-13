@@ -88,13 +88,11 @@ describe("Examples Home Station", () => {
 		expect(multi.provision).toHaveLength(3);
 	});
 
-	it("prefers a local-bridge app when Pages omits the WIT runtime", async () => {
+	it("keeps the selected example visible when the WIT runtime is missing", async () => {
 		const catalog = await loadExamplesCatalog();
 		expect(preferShipExampleId(catalog, true)).toBe(catalog[0]?.id);
-		const preferred = preferShipExampleId(catalog, false);
-		const picked = catalog.find((entry) => entry.id === preferred);
-		expect(picked?.deployKind).toBe("local-bridge");
-		expect(SHIP_RUNTIME_MISSING_LINE).toContain("examples:bridge");
+		expect(preferShipExampleId(catalog, false)).toBe(catalog[0]?.id);
+		expect(SHIP_RUNTIME_MISSING_LINE).toContain("examples:runtime");
 	});
 
 	it("gates example deploy onto deployed stations only", async () => {
@@ -150,8 +148,6 @@ describe("Examples Home Station", () => {
 
 		expect(plans["hello-world"]).toEqual([["browser-wasm", "primary"]]);
 		expect(plans["todo-api"]).toEqual([["browser-wasm", "primary"]]);
-		expect(plans.opensaas).toEqual([["webernetes", "primary"]]);
-		expect(plans.swaghaus).toEqual([["cloudflare", "primary"]]);
 	});
 
 	it("defaults Pool selection to every hostable yard", async () => {
@@ -169,10 +165,6 @@ describe("Examples Home Station", () => {
 			catalog.find(({ id }) => id === "hello-world"),
 			"hello-world example",
 		);
-		const saas = required(
-			catalog.find(({ id }) => id === "opensaas"),
-			"opensaas example",
-		);
 
 		const stations = registeredStations(hello.topology.yards);
 		const selected = defaultSelectedStationIds(hello, stations);
@@ -189,11 +181,6 @@ describe("Examples Home Station", () => {
 		);
 
 		if (helloCf) expect(helloCf.reason).not.toBe("cannot-host");
-		expect(saas.topology.allowedYardIds).toEqual([
-			"yard:webernetes",
-			"yard:lakebed",
-			"yard:cloudflare",
-		]);
 		expect(targetPackCanHostNow("cloudflare")).toBe(true);
 		expect(() => targetPackCanHostNow("vercel")).toThrow(
 			"Unknown Environment Station target: vercel",
@@ -296,45 +283,38 @@ describe("Examples Home Station", () => {
 		expect(inFlightFinished).toBe(true);
 	});
 
-	it("keeps Stage Source focused on the last selected app (OpenSaaS over hello-world)", async () => {
+	it("keeps Stage Source focused on the last selected app (Todo API over hello-world)", async () => {
 		const catalog = await loadExamplesCatalog();
-		const selected = new Set(["hello-world", "opensaas"]);
-		expect(pickSourceFocusId(selected, "opensaas", "hello-world")).toBe(
-			"opensaas",
+		const selected = new Set(["hello-world", "todo-api"]);
+		expect(pickSourceFocusId(selected, "todo-api", "hello-world")).toBe(
+			"todo-api",
 		);
 		expect(pickSourceFocusId(selected, "hello-world", "hello-world")).toBe(
 			"hello-world",
 		);
 		expect(
-			pickSourceFocusId(new Set(["opensaas"]), "hello-world", "hello-world"),
-		).toBe("opensaas");
+			pickSourceFocusId(new Set(["todo-api"]), "hello-world", "hello-world"),
+		).toBe("todo-api");
 		const focusId = pickSourceFocusId(
 			selected,
-			"opensaas",
+			"todo-api",
 			required(catalog[0], "first catalog example").id,
 		);
 		const focus = catalog.find((example) => example.id === focusId);
-		expect(focus?.source).toContain("b.container");
-		expect(focus?.source).toContain("waspApp(");
-		expect(focus?.source).toContain("examples/wasp-opensaas/app");
-		expect(focus?.source).not.toContain("hobo/opensaas-");
-		expect(focus?.deployKind).toBe("local-bridge");
-		expect(focus?.bindleContainers.map((c) => c.name)).toEqual(["db"]);
-		expect(focus?.bindleWebApp?.framework).toBe("wasp");
-		expect(focus?.bindleWebApp?.root).toBe("examples/wasp-opensaas/app");
+		expect(focus?.source).toContain("@trainable");
 	});
 
 	it("prefers the active live host over Ship selection for Stage Source", async () => {
 		const catalog = await loadExamplesCatalog();
-		const selected = new Set(["hello-world", "opensaas"]);
+		const selected = new Set(["hello-world", "todo-api"]);
 		expect(
 			resolveStageSourceFocusId({
 				selected,
 				sourceFocusId: "hello-world",
 				fallbackId: "hello-world",
-				activeLiveExampleId: "opensaas",
+				activeLiveExampleId: "todo-api",
 			}),
-		).toBe("opensaas");
+		).toBe("todo-api");
 		const focus = catalog.find(
 			(example) =>
 				example.id ===
@@ -342,11 +322,11 @@ describe("Examples Home Station", () => {
 					selected,
 					sourceFocusId: "hello-world",
 					fallbackId: required(catalog[0], "first catalog example").id,
-					activeLiveExampleId: "opensaas",
+					activeLiveExampleId: "todo-api",
 				}),
 		);
-		expect(focus?.source).toContain("b.container");
-		expect(focus?.source).not.toContain("@trainable");
+		expect(focus?.source).toContain("b.web(");
+		expect(focus?.source).toContain("@trainable");
 	});
 
 	it("hosts browser-wasm stations in-page on static hosts with the WIT runtime", async () => {

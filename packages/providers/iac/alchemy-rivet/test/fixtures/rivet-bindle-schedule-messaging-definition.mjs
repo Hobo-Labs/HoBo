@@ -22,13 +22,14 @@ import { bindle } from "../../../../../core/bindles/src/bindle.ts";
 import { sessionReplay } from "../../../../../core/bindles/src/session-replay.ts";
 import { createRivetBindleMessagingApplication } from "../../src/rivet-bindle-messaging.ts";
 import { verifyRivetExternalEnvironment } from "../../src/rivet-external-environment.ts";
-import { bindRivetBindleTopicEntrypoint } from "../../src/rivet-http-topic-bus.ts";
+import { bindRivetBindleTopicEntrypoint } from "../../src/rivet-http-topic-runtime.ts";
 
 export const testRivetToken = "local-test-token";
 const expiry = Number(process.env.HOBO_TEST_TOPIC_EXPIRY);
 if (!Number.isSafeInteger(expiry))
 	throw new Error("test operation expiry is missing");
 const digest = `sha256:${"d".repeat(64)}`;
+const calendarHour = (new Date().getUTCHours() + 12) % 24;
 const includeExternal = process.env.HOBO_TEST_EXTERNAL === "1";
 export const bus = createRivetDurableTopicBusActor({
 	actorName: "events",
@@ -77,9 +78,10 @@ export const clock = createRivetSchedulerActor({
 	maxInFlight: 2,
 	authorize: ({ actorKey }) => actorKey[0] === "tenant-a",
 	verifyFire: () => true,
-	onFire: (_context, id) => {
-		if (id !== "nightly") throw new Error("incorrect scheduled delivery");
-		process.stdout.write("rivet-bindle-schedule-fired\n");
+	onFire: (_context, id, fire) => {
+		if (fire.name !== `hobo:${id}`)
+			throw new Error("incorrect scheduled delivery");
+		if (id === "nightly") process.stdout.write("rivet-bindle-schedule-fired\n");
 	},
 });
 let queueClient;
@@ -278,7 +280,15 @@ export const composition = createRivetBindleMessagingApplication({
 			const scheduled = await schedules
 				.scheduler("clock")
 				.every({ scheduleId: "nightly", everyMs: 5000n });
+			const cron = await schedules
+				.scheduler("clock")
+				.cron({ scheduleId: "daily", expr: "0 3 * * *" });
+			const stepped = await schedules
+				.scheduler("clock")
+				.cron({ scheduleId: "stepped", expr: `0 ${calendarHour} * * */2` });
 			const response = {
+				cronTag: cron.tag,
+				steppedTag: stepped.tag,
 				scheduleTag: scheduled.tag,
 				jobTag: submitted.tag,
 				queueTag: enqueued.tag,

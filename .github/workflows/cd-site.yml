@@ -33,8 +33,6 @@ env:
     deploy
     external
     examples
-    media
-    tools/pins
     .mise/locks
     .mise/tasks
     patches
@@ -151,7 +149,7 @@ jobs:
         with:
           main-build: "true"
           archive-platform: ${{ format('fabric-{0}-{1}', runner.os, runner.arch) }}
-      - name: Build and verify the site and media
+      - name: Build and verify the site
         run: |
           chromium="$(bash scripts/ci/chromium.sh)"
           export PLAYWRIGHT_CHROMIUM_PATH="$chromium"

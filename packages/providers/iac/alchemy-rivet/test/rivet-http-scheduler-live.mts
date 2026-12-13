@@ -293,6 +293,7 @@ for (let attempt = 1; ; attempt++) {
 			isolationDigest: `sha256:${"c".repeat(64)}`,
 			poolHost: {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			},
 			verifyPool: () => true,

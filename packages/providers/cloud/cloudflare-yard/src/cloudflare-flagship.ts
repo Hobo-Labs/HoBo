@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { types } from "node:util";
-import { AlchemyIacError } from "@hobo/iac-alchemy";
+import { AlchemyIacError } from "@hobo/iac-alchemy-contracts/errors";
 
 export interface CloudflareFlagshipBoolean {
 	readonly bindleName: string;

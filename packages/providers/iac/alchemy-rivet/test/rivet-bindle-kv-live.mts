@@ -17,7 +17,7 @@ import { setupTest } from "rivetkit/test";
 import type { TestContext } from "vitest";
 import { createRivetBindleKvApplication } from "../src/rivet-bindle-kv.ts";
 import { createRivetBindleKvMappers } from "../src/rivet-bindle-kv-mapper.ts";
-import { createRivetAsyncKvActor } from "../src/rivet-kv.js";
+import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.js";
 
 const require = createRequire(import.meta.url);
 const rivetRequire = createRequire(require.resolve("rivetkit"));
@@ -393,6 +393,7 @@ try {
 		isolationDigest: `sha256:${"d".repeat(64)}`,
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: () => true,

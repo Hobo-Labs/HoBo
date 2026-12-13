@@ -132,6 +132,7 @@ function fixture() {
 	};
 	const poolHost: PoolHost["Service"] = {
 		deployExternal: () => Effect.void,
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const mapperOptions = {
@@ -900,7 +901,7 @@ describe("Rivet HTTP application and async key-value actor", () => {
 						{
 							resourceId: "web",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -919,7 +920,7 @@ describe("Rivet HTTP application and async key-value actor", () => {
 				programId: "app",
 				deploymentId: "deployment",
 				resourceId: "app",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "App",
@@ -1018,7 +1019,7 @@ describe("Rivet HTTP application and async key-value actor", () => {
 						{
 							resourceId: "web",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -1053,7 +1054,7 @@ describe("Rivet HTTP application and async key-value actor", () => {
 				programId: "app",
 				deploymentId: "d",
 				resourceId: "app",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply" as const,
 				stackName: "App",

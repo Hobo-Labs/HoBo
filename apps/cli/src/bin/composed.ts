@@ -1,0 +1,149 @@
+import "@hobo/data-node-sqlite/install";
+import { join } from "node:path";
+import { applyEgressToProcess } from "@hobo/ci";
+import { createHoboCli, type HoboCli, type parseArgv } from "@hobo/commands";
+import { defaultHoboHome } from "../bare-metal-yard.js";
+import { openBrowser } from "../ci-github-connect.js";
+import type { DefaultYardRuntimeOptions } from "../compose.js";
+import { workingDirOf } from "../credentials-opensesame.js";
+import { launchDevInDevenv } from "../dev-devenv.js";
+import { removeOwnedDirsOnSignals } from "../owned-temp-dir.js";
+import { ciUsesYard, loadOwnerKeys } from "../owner-keys.js";
+import {
+	createRelayOwnerSessions,
+	parseRelayOrigin,
+	type RelayConfirmation,
+	relayCredentialsOnDemand,
+	relayFlagOf,
+	relayOnlyOwnerSession,
+} from "../relay-owner-session.js";
+
+const relaySessions = createRelayOwnerSessions({
+	fetch,
+	sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+	now: Date.now,
+});
+
+async function presentRelayConfirmation(confirmation: RelayConfirmation) {
+	process.stderr.write(
+		`hobo: open ${confirmation.verificationUri}, sign in as the owner of HoBo's GitHub App installation, and enter the code ${confirmation.userCode}\n`,
+	);
+	openBrowser(confirmation.verificationUri);
+}
+
+function relayOwnerSessionFor(argv: readonly string[]) {
+	const flag = relayFlagOf(argv);
+	if (flag === undefined) return undefined;
+	let origin: ReturnType<typeof parseRelayOrigin>;
+	try {
+		origin = parseRelayOrigin(flag);
+	} catch {
+		return undefined;
+	}
+	return relayOnlyOwnerSession({
+		sessions: relaySessions,
+		credentials: relayCredentialsOnDemand({
+			sessions: relaySessions,
+			origin,
+			present: presentRelayConfirmation,
+		}),
+	});
+}
+
+async function registerTypeScriptBindleSources(): Promise<void> {
+	await import("../typescript-loader.js");
+}
+
+function writeResult(result: Awaited<ReturnType<HoboCli["run"]>>): number {
+	if (result.stdout) process.stdout.write(result.stdout);
+	if (result.stderr) process.stderr.write(result.stderr);
+	return result.exitCode;
+}
+
+export async function runComposed(
+	argv: readonly string[],
+	args: readonly string[],
+	parsed: ReturnType<typeof parseArgv> | undefined,
+	options: DefaultYardRuntimeOptions,
+): Promise<number> {
+	const relayOwnerSession =
+		argv[0] === "ci" || argv[0] === "cd"
+			? relayOwnerSessionFor(argv)
+			: undefined;
+	if (!parsed) {
+		const { runFleetCli } = await import("../fleet-cli.js");
+		return runFleetCli(args.slice(1));
+	}
+	const { verb, help } = parsed;
+	const subcommand = parsed.args[0] ?? "";
+	if (!help && verb === "dev" && parsed.flags.devenv)
+		return launchDevInDevenv(
+			parsed.cwd,
+			parsed.flags.devenvProfile ?? undefined,
+			args,
+		);
+	if (!help) await registerTypeScriptBindleSources();
+	const keys = await loadOwnerKeys({
+		env: process.env,
+		cwd: workingDirOf(args, process.cwd()),
+		verb,
+		subcommand,
+		help,
+	});
+	if (keys.kind === "refused") {
+		process.stderr.write(`hobo: ${keys.message} (${keys.code})\n`);
+		return 1;
+	}
+	if (verb === "ci" && !ciUsesYard(subcommand)) {
+		const { createCiCommand } = await import("../ci-command.js");
+		return writeResult(
+			await createHoboCli({
+				commands: {
+					ci: createCiCommand(
+						relayOwnerSession !== undefined
+							? {
+									ownerCredentials: relayOwnerSession.credentials,
+									ownerEntries: relayOwnerSession.entries,
+								}
+							: {},
+					),
+				},
+			}).run(args),
+		);
+	}
+	const [
+		{ createCloudflareProvider },
+		{ createBareMetalProvider },
+		{ createComposedHoboCli },
+		{
+			bootstrapDefaultProviders,
+			createDefaultYardRuntime,
+			toRegistrableProvider,
+		},
+	] = await Promise.all([
+		import("@hobo/cloud-cloudflare"),
+		import("../local-provider.js"),
+		import("../cli.js"),
+		import("../compose.js"),
+	]);
+	removeOwnedDirsOnSignals();
+	applyEgressToProcess(process.env);
+	const runtime = createDefaultYardRuntime({
+		dataDir: join(defaultHoboHome(), "runtime"),
+		...options,
+		projectDir: workingDirOf(args, process.cwd()),
+	});
+	await bootstrapDefaultProviders(runtime, [
+		toRegistrableProvider(createCloudflareProvider()),
+		createBareMetalProvider(),
+	]);
+	const cli = createComposedHoboCli({
+		yardRuntime: runtime,
+		requireRealExecution: true,
+		relaySessions,
+		...(relayOwnerSession !== undefined
+			? { ownerSession: relayOwnerSession }
+			: undefined),
+	});
+	return writeResult(await cli.run(args));
+}

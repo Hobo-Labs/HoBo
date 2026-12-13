@@ -3,7 +3,7 @@ import {
 	createRivetBucketRecordBinding,
 	isRivetBucketRecordBinding,
 } from "../src/rivet-bucket-record.js";
-import { createRivetAsyncKvActor } from "../src/rivet-kv.js";
+import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.js";
 
 const digest = `sha256:${"d".repeat(64)}`;
 function fixture() {

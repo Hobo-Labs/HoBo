@@ -19,7 +19,7 @@ import {
 	createRivetHttpKvApplication,
 	type RivetHttpKvApplication,
 	type RivetHttpKvApplicationOptions,
-} from "./rivet-http-kv.js";
+} from "./rivet-kv-application.js";
 import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
 
 export interface RivetBindleBucketApplicationOptions

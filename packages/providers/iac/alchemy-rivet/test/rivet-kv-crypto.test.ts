@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import { describe, expect, it, vi } from "vitest";
-import { createRivetAsyncKvClient } from "../src/rivet-kv.js";
+import { createRivetAsyncKvClient } from "../src/rivet-kv-client.js";
 
 describe("Rivet KV local request failures", () => {
 	it.each(["randomUUID", "createHash"] as const)(

@@ -1,13 +1,13 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
-import {
-	AlchemyIacError,
-	type AlchemyPrimitiveGraph,
-	type AlchemyPrimitiveInput,
-	type AlchemyPrimitiveMapper,
-	type PrimitiveDeclaration,
-} from "@hobo/iac-alchemy";
+import type {
+	AlchemyPrimitiveGraph,
+	AlchemyPrimitiveInput,
+	AlchemyPrimitiveMapper,
+	PrimitiveDeclaration,
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import type { Stack } from "alchemy/Stack";
 import * as Effect from "effect/Effect";
 import { bindRivetHttpSource } from "./rivet.js";
@@ -32,9 +32,10 @@ import {
 	isRivetSynchronousTrue,
 } from "./rivet-composition-support.js";
 import {
-	createRivetExternalPoolMappers,
+	capturePoolHostOptions,
+	composeExternalPool,
 	type RivetExternalPoolOptions,
-} from "./rivet-external-pool-mapper.js";
+} from "./rivet-external-pool-composition.js";
 import {
 	isRivetHttpTopicBusApplication,
 	type RivetHttpTopicBusApplication,
@@ -330,18 +331,29 @@ export function createRivetBindleMessagingMappers<
 		RivetHttpEntrypoint,
 		Requirements
 	>([pool], verifyComposedPool);
-	const externalOptions = options.externalPool;
+	const externalOptions =
+		options.externalPool === undefined
+			? undefined
+			: capturePoolHostOptions(options.externalPool);
+	if (
+		options.externalPool !== undefined &&
+		Reflect.ownKeys(options.externalPool).length !== 3
+	)
+		return invalid();
 	const externalMappers =
 		externalOptions === undefined
 			? undefined
-			: createRivetExternalPoolMappers<Requirements, Services>({
-					...externalOptions,
-					source,
-					application,
-					verifyPool: (claim) =>
-						isRivetSynchronousTrue(externalOptions.verifyPool(claim)) &&
-						verifyComposedPool({ ...pool, poolHost: claim.poolHost }),
-				});
+			: composeExternalPool<Requirements, Services>(
+					{
+						...externalOptions,
+						source,
+						application,
+						verifyPool: (claim) =>
+							isRivetSynchronousTrue(externalOptions.verifyPool(claim)) &&
+							verifyComposedPool({ ...pool, poolHost: claim.poolHost }),
+					},
+					"composed",
+				);
 	const expectedGrant = (name: string) => {
 		const topic = findBounded(
 			captured.topics,
@@ -579,7 +591,10 @@ export function createRivetBindleMessagingMappers<
 				kind === "schedule"
 					? Object.freeze([
 							"Recurring schedules require at least five seconds and do not support explicit starts or jitter.",
-							"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields and wildcard day fields.",
+							"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields.",
+							"Day-of-month 1–31 or weekday 0–6 may use numeric or wildcard-step values, but not both; impossible dates are denied.",
+							"Weekdays also accept SUN, MON, TUE, WED, THU, FRI and SAT.",
+							"Weekday numeric or uppercase named ranges must ascend; mixed endpoints are unsupported.",
 							"Pricing must cover scheduled activity; individual registrations do not perform budget admission.",
 						])
 					: kind === "job"
@@ -666,17 +681,17 @@ export function createRivetBindleMessagingMappers<
 							},
 							entrypoint: application.application.http.entrypoint,
 							dependencyDeclarations,
-							dependencies,
 							bindingDependencies: {},
+							dependencies,
 						})
 						.pipe(
-							Effect.flatMap((mapped) => {
-								if (!mapped.primary) return invalid();
-								return Effect.succeed({
+							Effect.map((mapped) => {
+								if (mapped.primary === undefined) return invalid();
+								return {
 									primary: mapped.primary,
 									resources: mapped.resources,
-									boundDependencies: [] as const,
-								});
+									boundDependencies: [],
+								};
 							}),
 						);
 				}
@@ -698,14 +713,11 @@ export function createRivetBindleMessagingMappers<
 						dependencies: {},
 					})
 					.pipe(
-						Effect.flatMap((mapped) => {
-							if (!mapped.primary) return invalid();
-							return Effect.succeed({
-								primary: mapped.primary,
-								resources: mapped.resources,
-								boundDependencies: [] as const,
-							});
-						}),
+						Effect.map((mapped) => ({
+							primary: mapped.primary,
+							resources: mapped.resources,
+							boundDependencies: [],
+						})),
 					);
 			},
 		});

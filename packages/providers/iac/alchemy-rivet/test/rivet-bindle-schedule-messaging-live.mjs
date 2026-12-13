@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, createSecretKey } from "node:crypto";
 import { once } from "node:events";
@@ -15,12 +16,12 @@ import {
 	Providers,
 } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
+import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
-import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -246,7 +247,19 @@ try {
 	const boundedArray = fileURLToPath(
 		new URL("../src/rivet-bounded-array.ts", import.meta.url),
 	);
-	const jobSources = [
+	const componentSources = [
+		"../src/rivet-http-topic-runtime.ts",
+		"../src/rivet-topic-application.ts",
+		"../src/rivet-topic-unavailable.ts",
+		"../src/rivet-runtime.ts",
+		"../src/rivet-http-authorization.ts",
+		"../src/rivet-http-response.ts",
+		"../src/rivet-http-retirement.ts",
+		"../src/rivet-synchronous-authority.ts",
+		"../src/rivet-composition-support.ts",
+		"../src/rivet-http-document.ts",
+		"../src/rivet-kv-record.ts",
+		"../src/rivet-bucket-record.ts",
 		"../../../runtime/rivet/dist/job-actor.js",
 		"../../../runtime/rivet/dist/job-client.js",
 		"../../../runtime/rivet/dist/scheduler-actor.js",
@@ -278,7 +291,7 @@ try {
 			compositionSource,
 			externalEnvironmentSource,
 			boundedArray,
-			...jobSources,
+			...componentSources,
 		]) {
 			const bytes = readFileSync(path);
 			hash.update(`${bytes.length}:`);
@@ -301,6 +314,7 @@ try {
 			Effect.sync(() => {
 				poolMain = selected;
 			}),
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const mapperOptions = {
@@ -368,6 +382,7 @@ try {
 								token: Redacted.make(token),
 							});
 						}).pipe(Effect.provide(context)),
+					deployDockerfile: () => Effect.void,
 					deployCrate: () => Effect.void,
 				};
 			}),
@@ -452,7 +467,7 @@ try {
 	if (!product || !agreement || !candidate)
 		throw new Error("pricing fixture incomplete");
 	product.id = "actor";
-	product.providerId = "rivet";
+	product.providerId = "fixture-host";
 	agreement.productId = "actor";
 	for (const item of scenario.candidate) item.productRef = "actor";
 	rehashScenario(scenario);
@@ -572,7 +587,7 @@ try {
 		},
 	});
 	process.env.ALCHEMY_HOME = join(process.cwd(), "auth");
-	const provider = createAlchemyIacProvider({
+	const providerOptions = {
 		stateOwnership: testStateOwnership,
 		stack,
 		runtimeLayer: Alchemist.layer(),
@@ -597,8 +612,10 @@ try {
 				},
 			],
 			verifyEnvironment: () => true,
-			verifyPlan: ({ sourceClaims }) =>
-				sourceClaims.length === 1 && sourceClaims[0]?.sourcePath === main,
+			verifyPlan: ({ sourceClaims, bindingCoverage }) =>
+				sourceClaims.length === 1 &&
+				sourceClaims[0]?.sourcePath === main &&
+				bindingCoverage.length === (includeExternal ? 3 : 0),
 		},
 		target: alchemyTarget({
 			targetId: "yard",
@@ -612,7 +629,7 @@ try {
 				{
 					resourceId: "web",
 					resourceType: "Rivet.DurableObject",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account-a",
 					productId: "actor",
 				},
@@ -621,14 +638,14 @@ try {
 							{
 								resourceId: "nodes",
 								resourceType: "Rivet.Pool",
-								providerId: "rivet",
+								providerId: "fixture-host",
 								providerAccountRef: "account-a",
 								productId: "actor",
 							},
 							{
 								resourceId: "catalog",
 								resourceType: "Partner.Catalog",
-								providerId: "rivet",
+								providerId: "fixture-host",
 								providerAccountRef: "account-a",
 								productId: "actor",
 							},
@@ -645,23 +662,59 @@ try {
 				authorization: "host:proof",
 			},
 		}),
-	});
+	};
 	const program = {
 		programId: "topic",
 		deploymentId: "d",
 		resourceId: "topic",
-		provider: "rivet",
+		provider: "fixture-host",
 		driver: "external",
 		action: "apply",
 		stackName: "Topic",
 		operationGeneration: "generation-1",
 	};
+	if (includeExternal) {
+		if (!unknownPricing && !failExternal) {
+			const uncovered = createAlchemyIacProvider(providerOptions);
+			await assert.rejects(uncovered.preview(program), {
+				code: "BINDING_FINANCIAL_MISSING_COVERAGE",
+				executionOutcome: "not-started",
+			});
+			assert.equal(reconciliations, 0);
+			assert.equal(poolEnvironment, undefined);
+			assert.equal(budgetAuthority.read(now).reservedMicros, 0);
+			assert.equal(budgetAuthority.read(now).unboundedExposureCount, 0);
+		}
+		providerOptions.composite.bindingFinancialCoverage = {
+			declare: (binding) => ({ ...binding, coverage: "included" }),
+			verify: ({ ownerId, bindingId, action, coverage }) =>
+				action === "create" &&
+				coverage === "included" &&
+				((ownerId === "web" && bindingId === "Pool") ||
+					(ownerId === "nodes" &&
+						(bindingId === "web" ||
+							bindingId === "hobo-external-dependencies"))),
+		};
+	}
+	const provider = createAlchemyIacProvider(providerOptions);
 	const plan = await provider.preview(program);
 	if (plan.changes !== (includeExternal ? 3 : 1) || poolMain !== main)
 		throw new Error("Alchemy selected the wrong pool main");
 	if (reconciliations !== 0)
 		throw new Error("preview reconciled the Rivet resource");
 	const assessment = await provider.assessPricing(program);
+	const coverage = assessment.providerCoverage;
+	assert.equal(coverage.basis, "declared-inventory");
+	assert.equal(coverage.providers.length, 1);
+	const [host] = coverage.providers;
+	assert.equal(host.providerId, "fixture-host");
+	assert.equal(host.status, unknownPricing ? "unavailable" : "quoted");
+	assert.deepEqual(
+		host.resources.map(({ resourceId }) => resourceId),
+		includeExternal ? ["catalog", "nodes", "web"] : ["web"],
+	);
+	if (unknownPricing) assert.equal(host.model, undefined);
+	else assert.equal(host.model.source, "developer-supplied");
 	if (unknownPricing && !allowUnpriced) {
 		if (assessment.pricing.state.case !== "unavailable")
 			throw new Error("missing pricing model was not disclosed as unavailable");
@@ -859,6 +912,8 @@ try {
 		first.queueTag !== "committed" ||
 		first.jobTag !== "accepted" ||
 		first.scheduleTag !== "ok" ||
+		first.cronTag !== "ok" ||
+		first.steppedTag !== "ok" ||
 		first.messageId !== "order-1" ||
 		(includeExternal &&
 			(first.external?.status !== "ok" ||

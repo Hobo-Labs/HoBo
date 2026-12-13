@@ -17,7 +17,7 @@ import { sessionReplay } from "../../../../../core/bindles/src/session-replay.ts
 import {
 	bindRivetBindleTopicEntrypoint,
 	createRivetBindleTopicBusApplication,
-} from "../../src/rivet-http-topic-bus.ts";
+} from "../../src/rivet-http-topic-runtime.ts";
 
 export const testRivetToken = "local-test-token";
 const expiry = Number(process.env.HOBO_TEST_TOPIC_EXPIRY);

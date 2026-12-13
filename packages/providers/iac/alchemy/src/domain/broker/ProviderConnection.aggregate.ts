@@ -43,8 +43,8 @@ export class ProviderConnectionRevoked extends Domain.Event(
 export class AuthorizeProviderConnection extends Domain.Command(
 	"AuthorizeProviderConnection",
 	{
-		target: ProviderConnectionId,
 		input: {
+			aggregateId: ProviderConnectionId,
 			providerId: Schema.String,
 			stationId: Schema.String,
 			scopeRef: Schema.String,
@@ -58,10 +58,7 @@ export class AuthorizeProviderConnection extends Domain.Command(
 export class RevokeProviderConnection extends Domain.Command(
 	"RevokeProviderConnection",
 	{
-		target: ProviderConnectionId,
-		input: {
-			reason: Schema.String,
-		},
+		input: { aggregateId: ProviderConnectionId, reason: Schema.String },
 		events: [ProviderConnectionRevoked],
 		rejects: [ConnectionNotAuthorized, ConnectionAlreadyRevoked],
 	},
@@ -86,6 +83,7 @@ export class ProviderConnection extends Domain.Aggregate("ProviderConnection", {
 		scopeRef: null,
 		revocationReason: null,
 	},
+	keyOf: (command) => command.aggregateId,
 	commands: [AuthorizeProviderConnection, RevokeProviderConnection],
 	decide: {
 		AuthorizeProviderConnection: (state, cmd) => {

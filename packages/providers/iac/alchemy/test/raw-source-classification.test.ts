@@ -57,6 +57,7 @@ function fixture(
 			: DurableObject("web", { main: sourcePath }).pipe(
 					Effect.provideService(PoolHost, {
 						deployExternal: () => Effect.void,
+						deployDockerfile: () => Effect.void,
 						deployCrate: () => Effect.void,
 					}),
 				);

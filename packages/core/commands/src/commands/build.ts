@@ -1,6 +1,11 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { create } from "@bufbuild/protobuf";
+import type {
+	ArtifactKind as BuildArtifactKind,
+	BuildResult,
+} from "@hobo/app-build";
+import { type RunBuildOptions, runBuild } from "@hobo/app-build";
 import { canonicalManifestHash, serializeManifest } from "@hobo/bindles";
 import type { CdContext } from "@hobo/cd-core";
 import {
@@ -9,39 +14,33 @@ import {
 	FREIGHT_MANIFEST_SCHEMA,
 	FreightManifestRecordSchema,
 } from "@hobo/cd-core";
+import type { CommandResult } from "@hobo/cli-shell";
 import type { JsonObject } from "@hobo/core";
-import { BuildError, remediationFor } from "../build/errors.js";
-import type {
-	ArtifactKind as BuildArtifactKind,
-	BuildResult,
-} from "../build/parse.js";
-import { parseBuildRequestFromInvocation } from "../build/parse.js";
-import { type RunBuildOptions, runBuild } from "../build/run-build.js";
-import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
-import { createFixtureSession, loadSession } from "../cloud/session.js";
 import {
+	createFixtureSession,
 	DECLARATION_ARTIFACT,
 	DECLARATION_MEDIA_TYPE,
 	FREIGHT_FILE,
+	loadSession,
 	type YardDelivery,
 	type YardSession,
-} from "../cloud/yard-client.js";
+} from "@hobo/deployment-client";
+import { BuildError, remediationFor } from "../build/errors.js";
+import { parseBuildRequestFromInvocation } from "../build/parse.js";
+import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
 import type { CommandModule } from "../shell/registry.js";
-import type { CommandResult } from "../types/envelope.js";
 
-export { BuildCliError, BuildError } from "../build/errors.js";
 export {
+	BUILD_MANIFEST_PATH,
 	type BuildRequest,
 	type BuildResult,
 	parseBuildManifest,
-	parseBuildRequestFromInvocation,
 	parseServiceDeclaration,
-} from "../build/parse.js";
-export {
-	BUILD_MANIFEST_PATH,
 	runBuild,
 	writeBuildFixtureProject,
-} from "../build/run-build.js";
+} from "@hobo/app-build";
+export { BuildCliError, BuildError } from "../build/errors.js";
+export { parseBuildRequestFromInvocation };
 
 export const FREIGHT_ARTIFACT_KIND: Readonly<
 	Record<BuildArtifactKind, ArtifactKind>

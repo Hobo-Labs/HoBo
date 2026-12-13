@@ -1,37 +1,27 @@
 import type { CapabilityPortKind } from "@hobo/core";
+import { bindProviderCapabilities } from "@hobo/core/provider-mapping";
 import {
 	EQUIVALENCE_CLASSES,
 	INITIAL_CAPABILITY_PORTS,
-	type InitialCapabilityPort,
 } from "./equivalence.js";
 import { PROVIDER_TARGET } from "./options.js";
 import { NETLIFY_STATIC_DEPLOY_PRODUCT_ID } from "./resolvers.js";
 import type {
-	Capability,
 	CapabilityManifest,
 	CloudProvider,
 	CostSignal,
-	Match,
 	Outputs,
-	PortRequest,
 	ProviderClient,
 	ResourcePlan,
 } from "./types.js";
 
-function makeCapability(classKey: InitialCapabilityPort): Capability {
-	const mapping = EQUIVALENCE_CLASSES[classKey];
-	const port = mapping.port;
-	const features: readonly string[] = mapping.features;
-	return {
-		port,
-		satisfies(req: PortRequest): Match {
-			if (req.port !== port) return { kind: "none" };
-			const missing = (req.features ?? []).filter((f) => !features.includes(f));
-			return missing.length === 0
-				? { kind: "full" }
-				: { kind: "partial", missing };
-		},
-		estimateCost(_req: PortRequest): CostSignal {
+export function createNetlifyProvider(): CloudProvider {
+	const { capabilities, mappingFor } = bindProviderCapabilities(
+		EQUIVALENCE_CLASSES,
+		INITIAL_CAPABILITY_PORTS,
+		(key): CostSignal => {
+			const mapping = EQUIVALENCE_CLASSES[key];
+
 			return {
 				currency: "USD",
 				sku: `${PROVIDER_TARGET}:${mapping.resourceClass}`,
@@ -40,32 +30,17 @@ function makeCapability(classKey: InitialCapabilityPort): Capability {
 				pricingStatus: "unknown",
 			};
 		},
-	};
-}
-
-function classForPort(port: string): InitialCapabilityPort | undefined {
-	switch (port) {
-		case "compute":
-			return "web/service";
-		default:
-			return undefined;
-	}
-}
-
-export function createNetlifyProvider(): CloudProvider {
-	const capabilities = INITIAL_CAPABILITY_PORTS.map((key) =>
-		makeCapability(key),
 	);
 	return {
 		id: `@hobo/cloud-${PROVIDER_TARGET}`,
 		regions: ["global"],
 		capabilities,
 		realize(plan: ResourcePlan) {
-			const classKey = classForPort(plan.port);
-			if (!classKey) {
+			const mapping = mappingFor(plan.port);
+			if (!mapping) {
 				throw new Error(`${PROVIDER_TARGET} cannot realize port ${plan.port}`);
 			}
-			const mapping = EQUIVALENCE_CLASSES[classKey];
+
 			return {
 				driver: {
 					apiVersion: "hobo.driver-program/v1",
@@ -102,9 +77,9 @@ export function createNetlifyProvider(): CloudProvider {
 			};
 		},
 		client(port: CapabilityPortKind, outputs: Outputs): ProviderClient {
-			const classKey = classForPort(port);
-			if (!classKey) throw new Error(`no client for port ${port}`);
-			const mapping = EQUIVALENCE_CLASSES[classKey];
+			const mapping = mappingFor(port);
+			if (!mapping) throw new Error(`no client for port ${port}`);
+
 			return {
 				port,
 				resourceClass: mapping.resourceClass,

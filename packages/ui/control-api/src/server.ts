@@ -30,21 +30,6 @@ import {
 	stationStatus,
 	stationUp,
 } from "@hobo/management";
-import {
-	type AgentEvent,
-	applyEvent,
-	createSimulation,
-	emptyWorld,
-	mapLogsPayload,
-	mapMetricsPayload,
-	mapTracePayload,
-	type OtlpLogsRequest,
-	type OtlpMetricsRequest,
-	type OtlpTraceRequest,
-	type Simulation,
-	TraceIndex,
-	type WorldState,
-} from "@hobo/ui-yard-world";
 
 /**
  * A `/v1/cd/` request as the CD handler sees it (structurally identical to
@@ -99,19 +84,6 @@ export type ControlApiServerOptions = Readonly<{
 	streamIntervalMs?: number;
 	/** Injectable context for tests. */
 	context?: ManagementContext;
-	/**
-	 * Demo mode: run the deterministic @hobo/yard-world simulator so the world
-	 * read model is alive without a real OTLP exporter. Defaults to
-	 * `HOBO_CONTROL_DEMO=1`.
-	 */
-	demo?: boolean;
-	/** Simulator seed (default 42; env HOBO_CONTROL_DEMO_SEED). */
-	demoSeed?: number;
-	/**
-	 * Demo tick interval ms (default 1000). Set 0 to disable the timer and
-	 * drive ticks via `tickDemo()` (tests).
-	 */
-	demoIntervalMs?: number;
 }>;
 
 export type ControlApiServer = Readonly<{
@@ -121,20 +93,6 @@ export type ControlApiServer = Readonly<{
 	host: string;
 	close: () => Promise<void>;
 	context: ManagementContext;
-	/** True when the world read model is fed by the simulator. */
-	demo: boolean;
-	/** Simulator seed when demo mode is on; null otherwise. */
-	demoSeed: number | null;
-	/** Advance the demo simulator one tick; returns applied event count (0 when demo off). */
-	tickDemo: () => number;
-	/** Current world read-model snapshot (JSON-serializable). */
-	worldSnapshot: () => WorldState;
-}>;
-
-type WorldDelta = Readonly<{
-	events: readonly AgentEvent[];
-	tick: number;
-	demo: boolean;
 }>;
 
 type JsonValue =
@@ -146,13 +104,7 @@ type JsonValue =
 	| JsonValue[]
 	| { [key: string]: JsonValue };
 type JsonObject = { [key: string]: JsonValue };
-type JsonBody =
-	| ManagementResult
-	| JsonObject
-	| {
-			ok: boolean;
-			data: { world: WorldState; demo: boolean; seed: number | null };
-	  };
+type JsonBody = ManagementResult | JsonObject;
 
 /** Refuse bodies larger than this rather than buffering them into the heap. */
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
@@ -224,142 +176,6 @@ export async function createControlApiServer(
 	const context =
 		options.context ?? createManagementContext({ hoboHome: options.hoboHome });
 
-	// World read model (ADR: yard-world is the projection, control-api the host).
-	const demo = options.demo ?? process.env.HOBO_CONTROL_DEMO === "1";
-	const envSeed = Number(process.env.HOBO_CONTROL_DEMO_SEED);
-	const demoSeed = demo
-		? (options.demoSeed ?? (Number.isFinite(envSeed) ? envSeed : 42))
-		: null;
-	const demoIntervalMs = options.demoIntervalMs ?? 1000;
-	const traceIndex = new TraceIndex();
-	const worldSubscribers = new Set<(delta: WorldDelta) => void>();
-	let world: WorldState = emptyWorld();
-	let simulation: Simulation | null = null;
-	if (demo) {
-		simulation = createSimulation(demoSeed ?? 42);
-		// The simulator pre-builds its topology (stations/yards/camps/characters)
-		// in its own state; seed the read model from a clone so the reducer folds
-		// events onto known characters.
-		world = structuredClone(simulation.state);
-	}
-
-	function applyWorldEvents(events: readonly AgentEvent[]): void {
-		if (events.length === 0) return;
-		for (const event of events) world = applyEvent(world, event);
-		const delta: WorldDelta = { events, tick: world.tick, demo };
-		for (const notify of worldSubscribers) notify(delta);
-	}
-
-	function tickDemo(): number {
-		if (simulation === null) return 0;
-		const events = simulation.step();
-		applyWorldEvents(events);
-		return events.length;
-	}
-
-	const demoTimer =
-		demo && demoIntervalMs > 0 ? setInterval(tickDemo, demoIntervalMs) : null;
-	demoTimer?.unref();
-
-	function worldEnvelope() {
-		return { ok: true, data: { world, demo, seed: demoSeed } };
-	}
-
-	async function handleOtlpIngest(
-		signal: "traces" | "logs" | "metrics",
-		req: IncomingMessage,
-		res: ServerResponse,
-	): Promise<void> {
-		// Ingest WRITES control-plane state that renders as real, unbadged
-		// telemetry. A browser can issue a cross-origin POST without preflight
-		// when the content type is "simple", so require the OTLP content type
-		// and refuse any request carrying a browser Origin.
-		const contentType = String(req.headers["content-type"] ?? "");
-		if (!contentType.toLowerCase().includes("application/json")) {
-			sendJson(res, 415, {
-				ok: false,
-				code: "unsupported-media-type",
-				message: "OTLP/JSON ingest requires content-type: application/json",
-			});
-			return;
-		}
-		const origin = req.headers.origin;
-		// oxlint-disable-next-line anti-slop/no-runtime-typeof -- SAFETY: Node's header union is normalized before the origin guard.
-		if (typeof origin === "string" && origin.length > 0) {
-			sendJson(res, 403, {
-				ok: false,
-				code: "cross-origin-write-refused",
-				message:
-					"OTLP ingest does not accept cross-origin requests; point your exporter at this endpoint directly",
-			});
-			return;
-		}
-
-		let body: JsonObject;
-		try {
-			body = await readJson(req);
-		} catch (err) {
-			const tooLarge = err instanceof PayloadTooLargeError;
-			sendJson(res, tooLarge ? 413 : 400, {
-				ok: false,
-				code: tooLarge ? "payload-too-large" : "bad-request",
-				message: tooLarge
-					? `OTLP ${signal} payload exceeds ${MAX_BODY_BYTES} bytes`
-					: `malformed OTLP/JSON ${signal} payload`,
-			});
-			return;
-		}
-		const now = Date.now();
-		let events: ReturnType<typeof mapTracePayload>;
-		try {
-			// SAFETY: the route signal selects the matching OTLP request schema.
-			events =
-				signal === "traces"
-					? mapTracePayload(body as OtlpTraceRequest, world, now, traceIndex)
-					: signal === "logs"
-						? mapLogsPayload(body as OtlpLogsRequest, world, now)
-						: mapMetricsPayload(body as OtlpMetricsRequest, world, now);
-		} catch (err) {
-			// A shape the mapper did not expect is the caller's problem, not a
-			// control-plane crash that silently drops the batch.
-			sendJson(res, 400, {
-				ok: false,
-				code: "bad-request",
-				// SAFETY: mapper failures are thrown Error instances by the yard-world adapters.
-				message: `unmappable OTLP/JSON ${signal} payload: ${(err as Error).message}`,
-			});
-			return;
-		}
-		applyWorldEvents(events);
-		sendJson(res, 200, { ok: true, data: { accepted: events.length, demo } });
-	}
-
-	function handleWorldSse(res: ServerResponse, intervalMs: number): void {
-		res.writeHead(200, {
-			"content-type": "text/event-stream; charset=utf-8",
-			"cache-control": "no-cache, no-transform",
-			connection: "keep-alive",
-			"access-control-allow-origin": "*",
-		});
-		res.write(": control-api world stream\n\n");
-		res.write(
-			`event: world-snapshot\ndata: ${JSON.stringify({ world, demo, seed: demoSeed })}\n\n`,
-		);
-		const notify = (delta: WorldDelta) => {
-			res.write(`event: world\ndata: ${JSON.stringify(delta)}\n\n`);
-		};
-		worldSubscribers.add(notify);
-		const heartbeat = setInterval(() => {
-			res.write(
-				`event: heartbeat\ndata: ${JSON.stringify({ tick: world.tick, demo })}\n\n`,
-			);
-		}, intervalMs);
-		res.on("close", () => {
-			worldSubscribers.delete(notify);
-			clearInterval(heartbeat);
-		});
-	}
-
 	const server = createServer(async (req, res) => {
 		try {
 			if (!req.url || !req.method) {
@@ -416,26 +232,6 @@ export async function createControlApiServer(
 				return;
 			}
 
-			// World read model (fed by OTLP ingest and/or the demo simulator).
-			if (req.method === "GET" && path === "/v1/world/snapshot") {
-				sendJson(res, 200, worldEnvelope());
-				return;
-			}
-			if (req.method === "GET" && path === "/v1/world/stream") {
-				handleWorldSse(res, streamIntervalMs);
-				return;
-			}
-			const otlp = path.match(/^\/v1\/otlp\/v1\/(traces|logs|metrics)$/);
-			if (req.method === "POST" && otlp) {
-				await handleOtlpIngest(
-					// SAFETY: the route regexp contains exactly the three OTLP signal literals.
-					otlp[1] as "traces" | "logs" | "metrics",
-					req,
-					res,
-				);
-				return;
-			}
-
 			const result = await dispatch(req.method, path, q, req, context);
 			if (result === null) {
 				sendJson(res, 404, {
@@ -470,12 +266,7 @@ export async function createControlApiServer(
 		port: address.port,
 		url: `http://${host}:${address.port}`,
 		context,
-		demo,
-		demoSeed,
-		tickDemo,
-		worldSnapshot: () => world,
 		close: () => {
-			if (demoTimer !== null) clearInterval(demoTimer);
 			return new Promise((resolve, reject) => {
 				server.close((err) => (err ? reject(err) : resolve()));
 			});
@@ -870,19 +661,6 @@ function controlApiOpenApi() {
 			},
 			"/v1/audit/credentials": {
 				get: { summary: "credential audit projection (grant/use/revoke)" },
-			},
-			"/v1/world/snapshot": {
-				get: { summary: "yard-world read-model snapshot (demo-labeled)" },
-			},
-			"/v1/world/stream": {
-				get: { summary: "yard-world SSE (world-snapshot, then world deltas)" },
-			},
-			"/v1/otlp/v1/traces": {
-				post: { summary: "OTLP/HTTP JSON trace ingest" },
-			},
-			"/v1/otlp/v1/logs": { post: { summary: "OTLP/HTTP JSON logs ingest" } },
-			"/v1/otlp/v1/metrics": {
-				post: { summary: "OTLP/HTTP JSON metrics ingest" },
 			},
 		},
 	};

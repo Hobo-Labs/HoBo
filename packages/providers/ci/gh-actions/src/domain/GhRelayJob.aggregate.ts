@@ -74,10 +74,7 @@ export class GhRelayJobExpired extends Domain.Event("GhRelayJobExpired", {
 export class QueueGhRelayJob extends Domain.Command(
 	"QueueGhRelayJob",
 	{
-		target: GhRelayJobId,
-		input: {
-			context: GhJobContext,
-		},
+		input: { aggregateId: GhRelayJobId, context: GhJobContext },
 		events: [GhRelayJobQueued],
 		rejects: [GhCheckMixedStepsRefused],
 	},
@@ -90,10 +87,7 @@ export class QueueGhRelayJob extends Domain.Command(
 export class ClaimGhRelayJob extends Domain.Command(
 	"ClaimGhRelayJob",
 	{
-		target: GhRelayJobId,
-		input: {
-			nodeId: Schema.NonEmptyString,
-		},
+		input: { aggregateId: GhRelayJobId, nodeId: Schema.NonEmptyString },
 		events: [GhRelayJobClaimed],
 		rejects: [GhJobNotQueued],
 	},
@@ -105,8 +99,8 @@ export class ClaimGhRelayJob extends Domain.Command(
 export class RecordGhRelayRouted extends Domain.Command(
 	"RecordGhRelayRouted",
 	{
-		target: GhRelayJobId,
 		input: {
+			aggregateId: GhRelayJobId,
 			step: GhStepKey,
 			runnerLabel: GhRunnerLabel,
 			machineId: Schema.NullOr(GhMachineId),
@@ -124,8 +118,8 @@ export class RecordGhRelayRouted extends Domain.Command(
 export class RecordGhRelayWaiting extends Domain.Command(
 	"RecordGhRelayWaiting",
 	{
-		target: GhRelayJobId,
 		input: {
+			aggregateId: GhRelayJobId,
 			step: GhStepKey,
 			runnerLabel: GhRunnerLabel,
 			machineId: Schema.NullOr(GhMachineId),
@@ -143,8 +137,8 @@ export class RecordGhRelayWaiting extends Domain.Command(
 export class RecordGhCheckCompleted extends Domain.Command(
 	"RecordGhCheckCompleted",
 	{
-		target: GhRelayJobId,
 		input: {
+			aggregateId: GhRelayJobId,
 			passed: Schema.Boolean,
 			annotations: Schema.Array(NonEmptyReason),
 			summary: NonEmptyReason,
@@ -161,8 +155,8 @@ export class RecordGhCheckCompleted extends Domain.Command(
 export class FailGhRelayJob extends Domain.Command(
 	"FailGhRelayJob",
 	{
-		target: GhRelayJobId,
 		input: {
+			aggregateId: GhRelayJobId,
 			reason: NonEmptyReason,
 			annotations: Schema.Array(NonEmptyReason),
 		},
@@ -178,10 +172,7 @@ export class FailGhRelayJob extends Domain.Command(
 export class ExpireGhRelayJob extends Domain.Command(
 	"ExpireGhRelayJob",
 	{
-		target: GhRelayJobId,
-		input: {
-			reason: NonEmptyReason,
-		},
+		input: { aggregateId: GhRelayJobId, reason: NonEmptyReason },
 		events: [GhRelayJobExpired],
 		rejects: [],
 	},
@@ -242,6 +233,7 @@ export class GhRelayJob extends Domain.Aggregate("GhRelayJob", {
 	id: GhRelayJobId,
 	state: GhRelayJobState,
 	initial: { _tag: "Unobserved" },
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		QueueGhRelayJob,
 		ClaimGhRelayJob,

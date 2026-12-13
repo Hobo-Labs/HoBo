@@ -8,6 +8,10 @@
 		"dist"
 	],
 	"exports": {
+		"./ambient-credential": {
+			"types": "./dist/executor/ambient-credential.d.ts",
+			"default": "./dist/executor/ambient-credential.js"
+		},
 		".": {
 			"types": "./dist/index.d.ts",
 			"default": "./dist/index.js"

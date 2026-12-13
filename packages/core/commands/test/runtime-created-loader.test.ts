@@ -1,9 +1,9 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { loadBindleDefinition } from "@hobo/app-loader";
+import { BindleImportError } from "@hobo/cli-shell";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadBindleDefinition } from "../src/cloud/loader.js";
-import { BindleImportError } from "../src/shell/errors.js";
 
 const projects: string[] = [];
 

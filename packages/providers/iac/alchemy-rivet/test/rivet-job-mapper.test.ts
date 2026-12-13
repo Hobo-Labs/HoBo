@@ -68,6 +68,7 @@ function fixture() {
 		isolationDigest: `sha256:${"c".repeat(64)}`,
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		registry,
@@ -246,7 +247,7 @@ it("prices the exact mapped Rivet job inventory", async () => {
 					{
 						resourceId: "job",
 						resourceType: "Rivet.DurableObject",
-						providerId: "rivet",
+						providerId: "fixture-host",
 						providerAccountRef: "account-a",
 						productId: "actor",
 					},
@@ -288,7 +289,7 @@ it("prices the exact mapped Rivet job inventory", async () => {
 					programId: "job",
 					deploymentId: "d",
 					resourceId: "job",
-					provider: "rivet",
+					provider: "fixture-host",
 					driver: "external",
 					action: "apply",
 					stackName: "Schedules",
@@ -338,7 +339,7 @@ it("prices the exact mapped Rivet job inventory", async () => {
 		if (!product || !agreement || !candidate)
 			throw new Error("invalid pricing fixture");
 		product.id = "actor";
-		product.providerId = "rivet";
+		product.providerId = "fixture-host";
 		agreement.productId = "actor";
 		candidate.productRef = "actor";
 		rehashScenario(scenario);

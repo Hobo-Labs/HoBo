@@ -1,7 +1,3 @@
-/**
- * Discover Convex + WorkOS AuthKit env hints from a real app tree (swaghaus).
- * Sources: Vite env (VITE_*), convex/auth.config.ts, Convex deploy docs.
- */
 import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 

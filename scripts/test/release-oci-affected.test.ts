@@ -615,9 +615,9 @@ describe("affected release OCI images", () => {
 		expect(isBuildInput("lib/a.ts", ["src/**"])).toBe(false);
 	});
 
-	it("keeps the media workspace in the scoped release input tree", () => {
+	it("keeps the site workspace in the scoped release input tree", () => {
 		expect(
-			releaseInputGitTree("HEAD", root).files.has("media/package.json"),
+			releaseInputGitTree("HEAD", root).files.has("apps/site/package.json"),
 		).toBe(true);
 	});
 

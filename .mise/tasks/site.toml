@@ -11,12 +11,8 @@ run = "node --no-warnings scripts/release/build-release-site-prebuild.mts --with
 depends = ["pages:prerequisites"]
 run = ["pnpm --filter @hobo/site run typecheck", "pnpm --filter @hobo/site run build"]
 
-["pages:media"]
-depends = ["pages:prerequisites"]
-run = "pnpm --filter hobo-media run build"
-
 ["pages:assemble"]
-depends = ["pages:astro", "pages:media"]
+depends = ["pages:astro"]
 run = "node --no-warnings apps/site/ci/scheduled.mts assemble"
 
 ["pages:verify-dist"]

@@ -161,6 +161,7 @@ try {
 			Effect.sync(() => {
 				poolMain = selected;
 			}),
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const source = {
@@ -262,7 +263,7 @@ try {
 				{
 					resourceId: "web",
 					resourceType: "Rivet.DurableObject",
-					providerId: "rivet",
+					providerId: "fixture-host",
 					providerAccountRef: "account",
 					productId: "actor",
 				},
@@ -281,7 +282,7 @@ try {
 		programId: "queue",
 		deploymentId: "d",
 		resourceId: "queue",
-		provider: "rivet",
+		provider: "fixture-host",
 		driver: "external",
 		action: "apply",
 		stackName: "Queue",

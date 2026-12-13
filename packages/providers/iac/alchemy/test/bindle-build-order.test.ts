@@ -3,11 +3,11 @@ import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
-import {
-	type AlchemyPrimitiveGraph,
-	type AlchemyPrimitiveMapper,
-	mapBindleToAlchemy,
-} from "../src/bindle.js";
+import { mapBindleToAlchemy } from "../src/bindle.js";
+import type {
+	AlchemyPrimitiveGraph,
+	AlchemyPrimitiveMapper,
+} from "../src/bindle-contract.js";
 
 type Thing = Resource<"Spec.Thing", object, { id: string }>;
 const Thing = Resource<Thing>("Spec.Thing");
@@ -139,4 +139,23 @@ it("reports a failed precedence authority before building resources", () => {
 		mapBindleToAlchemy(definition, { thing: mapper }, requirements),
 	).toThrow("BINDLE_VALIDATION_UNAVAILABLE");
 	expect(built).toBe(false);
+});
+
+it("rejects accessor-backed build precedence without invoking it", () => {
+	let invoked = false;
+	const mapper = {
+		resourceTypes: ["Spec.Thing"],
+		operations: [],
+		annotations: [],
+		bindsEntrypoint: false,
+		get buildAfter() {
+			invoked = true;
+			return () => [];
+		},
+		build: () => Effect.die("must not build"),
+	};
+	expect(() =>
+		mapBindleToAlchemy(definition, { thing: mapper }, requirements),
+	).toThrow("BINDLE_VALIDATION_UNAVAILABLE");
+	expect(invoked).toBe(false);
 });

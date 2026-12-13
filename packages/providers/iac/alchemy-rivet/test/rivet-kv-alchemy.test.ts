@@ -54,6 +54,7 @@ function fixture() {
 				Effect.sync(() => {
 					calls.push(main);
 				}),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		registry,
@@ -433,7 +434,7 @@ describe("Alchemy Rivet async KV mapping", () => {
 						{
 							resourceId: "store",
 							resourceType: "Rivet.DurableObject",
-							providerId: "rivet",
+							providerId: "fixture-host",
 							providerAccountRef: "account",
 							productId: "actor",
 						},
@@ -452,7 +453,7 @@ describe("Alchemy Rivet async KV mapping", () => {
 				programId: "kv",
 				deploymentId: "d",
 				resourceId: "kv",
-				provider: "rivet",
+				provider: "fixture-host",
 				driver: "external",
 				action: "apply",
 				stackName: "Kv",

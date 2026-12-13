@@ -1,18 +1,19 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { externalBoundaryRefusal } from "../cloud/boundaries.js";
-import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
-import { createFixtureSession, loadSession } from "../cloud/session.js";
-import { stubResult } from "../cloud/stub.js";
-import type { DeployConfig } from "../cloud/yard-client.js";
+import type { DeployConfig } from "@hobo/deployment-client";
 import {
+	createFixtureSession,
 	createYardClient,
 	type DeliverOptions,
 	FREIGHT_FILE,
+	loadSession,
 	type ProgressEvent,
 	type YardRuntime,
 	type YardSession,
-} from "../cloud/yard-client.js";
+} from "@hobo/deployment-client";
+import { externalBoundaryRefusal } from "../cloud/boundaries.js";
+import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
+import { stubResult } from "../cloud/stub.js";
 import type { CommandModule } from "../shell/registry.js";
 import { createPlanCommand } from "./plan.js";
 
