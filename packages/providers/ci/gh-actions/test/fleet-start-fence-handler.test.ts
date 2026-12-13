@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -34,6 +34,7 @@ import {
 } from "../src/fleet/start-fence-handler.js";
 import { type GithubTransport, githubApiUrl } from "../src/github.js";
 import { createRelayHandler } from "../src/http-handler.js";
+import { writeLocalhostCertificate } from "./support/tls.js";
 
 const now = "2026-11-03T00:00:00Z";
 const secret = "a".repeat(64);
@@ -295,33 +296,14 @@ function request(
 describe("strict start-fence controller", () => {
 	it("runs the pre-job hook through HTTPS and commits the actual GitHub assignment", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "hobo-fence-e2e-"));
-		const key = join(directory, "key.pem");
-		const certificate = join(directory, "certificate.pem");
-		execFileSync(
-			"openssl",
-			[
-				"req",
-				"-x509",
-				"-newkey",
-				"rsa:2048",
-				"-sha256",
-				"-nodes",
-				"-days",
-				"1",
-				"-keyout",
-				key,
-				"-out",
-				certificate,
-				"-subj",
-				"/CN=localhost",
-				"-addext",
-				"subjectAltName=DNS:localhost,IP:127.0.0.1",
-			],
-			{ stdio: "ignore" },
-		);
+		const generated = await writeLocalhostCertificate(directory);
+		const certificate = generated.certificate;
 		const handle = relay();
 		const https = createHttpsServer(
-			{ key: readFileSync(key), cert: readFileSync(certificate) },
+			{
+				key: readFileSync(generated.key),
+				cert: readFileSync(certificate),
+			},
 			(incoming, outgoing) => {
 				const chunks: Buffer[] = [];
 				incoming.on("data", (chunk: Buffer) => chunks.push(chunk));

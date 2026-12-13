@@ -1,10 +1,11 @@
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:https";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { writeLocalhostCertificate } from "./support/tls.js";
 
 const hook = resolve("templates/fleet-pre-job-hook.sh");
 const secret = "fixture-binding-secret-0123456789abcdef";
@@ -95,32 +96,13 @@ async function runHook(overrides: Record<string, string> = {}) {
 
 beforeAll(async () => {
 	directory = mkdtempSync(join(tmpdir(), "hobo-start-fence-"));
-	const key = join(directory, "key.pem");
-	certificate = join(directory, "certificate.pem");
-	execFileSync(
-		"openssl",
-		[
-			"req",
-			"-x509",
-			"-newkey",
-			"rsa:2048",
-			"-sha256",
-			"-nodes",
-			"-days",
-			"1",
-			"-keyout",
-			key,
-			"-out",
-			certificate,
-			"-subj",
-			"/CN=localhost",
-			"-addext",
-			"subjectAltName=DNS:localhost,IP:127.0.0.1",
-		],
-		{ stdio: "ignore" },
-	);
+	const generated = await writeLocalhostCertificate(directory);
+	certificate = generated.certificate;
 	server = createServer(
-		{ key: readFileSync(key), cert: readFileSync(certificate) },
+		{
+			key: readFileSync(generated.key),
+			cert: readFileSync(certificate),
+		},
 		(request, response) => {
 			const chunks: Buffer[] = [];
 			request.on("data", (chunk: Buffer) => chunks.push(chunk));

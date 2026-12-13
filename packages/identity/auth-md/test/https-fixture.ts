@@ -1,36 +1,31 @@
-import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import type { RequestListener } from "node:http";
 import { createServer, request, type ServerOptions } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { generate } from "selfsigned";
 
 /** Real HTTPS fixture: a fresh private CA certificate trusted only by its injected transport. */
 export async function createSelfHostedHttpsFixture(handler: RequestListener) {
 	const directory = await mkdtemp(join(tmpdir(), "authmd-https-"));
 	const keyPath = join(directory, "server.key");
 	const certificatePath = join(directory, "server.pem");
-	execFileSync(
-		"openssl",
-		[
-			"req",
-			"-x509",
-			"-newkey",
-			"rsa:2048",
-			"-nodes",
-			"-days",
-			"1",
-			"-subj",
-			"/CN=localhost",
-			"-addext",
-			"subjectAltName=DNS:localhost,IP:127.0.0.1",
-			"-keyout",
-			keyPath,
-			"-out",
-			certificatePath,
+	const pems = await generate([{ name: "commonName", value: "localhost" }], {
+		algorithm: "sha256",
+		extensions: [
+			{
+				name: "subjectAltName",
+				altNames: [
+					{ type: 2, value: "localhost" },
+					{ type: 7, ip: "127.0.0.1" },
+				],
+			},
 		],
-		{ stdio: "ignore" },
-	);
+	});
+	await Promise.all([
+		writeFile(keyPath, pems.private, { mode: 0o600 }),
+		writeFile(certificatePath, pems.cert),
+	]);
 	const certificate = await readFile(certificatePath);
 	const tls: ServerOptions = {
 		key: await readFile(keyPath),
