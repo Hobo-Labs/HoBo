@@ -420,15 +420,19 @@ export function stageSdkArtifactsDir(
 			import.meta.filename,
 			"--pack-all",
 			outDir,
-			JSON.stringify(packages),
 			String(
 				sdkPackageWorkerLimit(
 					packages.map((pkg) => ({ scripts: pkg.scripts })),
 				),
 			),
 		],
-		{ cwd: root, stdio: "inherit" },
+		{
+			cwd: root,
+			input: JSON.stringify(packages),
+			stdio: ["pipe", "inherit", "inherit"],
+		},
 	);
+	if (workers.error) throw workers.error;
 	if (workers.status !== 0) throw new Error("SDK package staging failed");
 	try {
 		manifest.packages = JSON.parse(readFileSync(resultsPath, "utf8"));
@@ -455,7 +459,8 @@ function main(): void {
 		return;
 	}
 	if (outDir === "--pack-all") {
-		const [dir, serialized, limit] = process.argv.slice(3);
+		const [dir, limit] = process.argv.slice(3);
+		const serialized = readFileSync(0, "utf8");
 		if (!dir || !serialized)
 			throw new Error("missing SDK worker group arguments");
 		runPackWorkers(dir, JSON.parse(serialized), Number(limit ?? 4)).catch(
