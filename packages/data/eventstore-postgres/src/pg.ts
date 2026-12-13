@@ -55,7 +55,9 @@ export function createPgPool(config: PostgresStoreConfig): PgPoolLike {
 export function createPgListener(config: PostgresStoreConfig): PgListenerLike {
 	const client = new pg.Client(connectionSettings(config));
 	return Object.freeze({
-		connect: () => client.connect(),
+		async connect() {
+			await client.connect();
+		},
 		async query(sql: string) {
 			await client.query(sql);
 		},

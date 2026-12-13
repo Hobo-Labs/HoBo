@@ -1,4 +1,3 @@
-import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
 import * as Effect from "effect/Effect";
 import { describe, expect, it } from "vitest";
@@ -66,8 +65,8 @@ const SLOTS = (value: number) => decodeNonNegativeSlots(value);
 const EPOCH = (value: number) => decodeEpochMs(value);
 
 describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants + BDD)", () => {
-	it("passes Domain.verify static model verification", () => {
-		expect(Domain.verify(DispatchRouting)).toEqual([]);
+	it("builds the complete model layer and validates its definitions", async () => {
+		await Effect.runPromise(story());
 	});
 
 	it("rejects over-restorable holds, negative micros, zero units, unsafe sequences, and unscoped accounts at the schema boundary", () => {
@@ -125,6 +124,7 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 
 		const checkRawNumbersRejected = () => {
 			new ReserveDispatch({
+				aggregateId: scopedAccountId("runner", ProviderId.make("provider-a")),
 				reservationId: ReservationId.make("res-raw"),
 				// @ts-expect-error raw number is not PositiveUnits
 				units: 1,
@@ -316,8 +316,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 		await Effect.runPromise(
 			story(
 				Story.when(
-					runnerAccount,
 					new ConfigureDispatchAccount({
+						aggregateId: runnerAccount.id,
 						listUnitMicros: MICROS(100_000),
 						freeHeadroom: UNITS(1),
 						rateHeadroom: UNITS(10),
@@ -336,8 +336,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ReserveDispatch({
+						aggregateId: runnerAccount.id,
 						reservationId: resOne,
 						units: POS_UNITS(2),
 						estimatedMicros: MICROS(150_000),
@@ -363,8 +363,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ReserveDispatch({
+						aggregateId: runnerAccount.id,
 						reservationId: resOne,
 						units: POS_UNITS(1),
 						estimatedMicros: MICROS(0),
@@ -373,8 +373,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 				),
 				Story.rejected(new DuplicateReservation({ reservationId: resOne })),
 				Story.when(
-					runnerAccount,
 					new ReserveDispatch({
+						aggregateId: runnerAccount.id,
 						reservationId: resTwo,
 						units: POS_UNITS(2),
 						estimatedMicros: MICROS(0),
@@ -390,8 +390,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ReleaseReservation({
+						aggregateId: runnerAccount.id,
 						reservationId: resOne,
 						reason: cancelReason,
 					}),
@@ -408,8 +408,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ReleaseReservation({
+						aggregateId: runnerAccount.id,
 						reservationId: resOne,
 						reason: cancelReason,
 					}),
@@ -421,8 +421,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ReserveDispatch({
+						aggregateId: runnerAccount.id,
 						reservationId: resTwo,
 						units: POS_UNITS(2),
 						estimatedMicros: MICROS(100_000),
@@ -448,8 +448,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ConfirmReservation({
+						aggregateId: runnerAccount.id,
 						reservationId: resTwo,
 						settledMicros: MICROS(150_000),
 						usageEvidenceRef: null,
@@ -463,16 +463,18 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
-					new StartReservation({ reservationId: resTwo }),
+					new StartReservation({
+						aggregateId: runnerAccount.id,
+						reservationId: resTwo,
+					}),
 				),
 				Story.then(
 					runnerAccount,
 					new DispatchReservationStarted({ reservationId: resTwo }),
 				),
 				Story.when(
-					runnerAccount,
 					new ReleaseReservation({
+						aggregateId: runnerAccount.id,
 						reservationId: resTwo,
 						reason: cancelReason,
 					}),
@@ -484,8 +486,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ConfirmReservation({
+						aggregateId: runnerAccount.id,
 						reservationId: resTwo,
 						settledMicros: MICROS(80_000),
 						usageEvidenceRef: null,
@@ -493,8 +495,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 				),
 				Story.rejected(new UsageEvidenceRequired({ reservationId: resTwo })),
 				Story.when(
-					runnerAccount,
 					new ConfirmReservation({
+						aggregateId: runnerAccount.id,
 						reservationId: resTwo,
 						settledMicros: MICROS(80_000),
 						usageEvidenceRef: evidence,
@@ -513,8 +515,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ConfirmReservation({
+						aggregateId: runnerAccount.id,
 						reservationId: resTwo,
 						settledMicros: MICROS(80_000),
 						usageEvidenceRef: evidence,
@@ -527,8 +529,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ReserveDispatch({
+						aggregateId: runnerAccount.id,
 						reservationId: resThree,
 						units: POS_UNITS(1),
 						estimatedMicros: MICROS(0),
@@ -554,8 +556,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ReserveDispatch({
+						aggregateId: runnerAccount.id,
 						reservationId: resFour,
 						units: POS_UNITS(1),
 						estimatedMicros: MICROS(0),
@@ -571,8 +573,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ConfigureDispatchAccount({
+						aggregateId: runnerAccount.id,
 						listUnitMicros: MICROS(100_000),
 						freeHeadroom: UNITS(5),
 						rateHeadroom: UNITS(10),
@@ -587,8 +589,10 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
-					new ExpirePendingReservations({ nowMs: EPOCH(5_000) }),
+					new ExpirePendingReservations({
+						aggregateId: runnerAccount.id,
+						nowMs: EPOCH(5_000),
+					}),
 				),
 				Story.then(
 					runnerAccount,
@@ -602,8 +606,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ConfigureDispatchAccount({
+						aggregateId: runnerAccount.id,
 						listUnitMicros: MICROS(100_000),
 						freeHeadroom: UNITS(0),
 						rateHeadroom: UNITS(8),
@@ -641,8 +645,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 		await Effect.runPromise(
 			story(
 				Story.when(
-					runnerAccount,
 					new ConfigureDispatchAccount({
+						aggregateId: runnerAccount.id,
 						listUnitMicros: MICROS(100_000),
 						freeHeadroom: UNITS(0),
 						rateHeadroom: UNITS(5),
@@ -661,8 +665,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ReserveDispatch({
+						aggregateId: runnerAccount.id,
 						reservationId: overrunRes,
 						units: POS_UNITS(1),
 						estimatedMicros: MICROS(100_000),
@@ -688,16 +692,18 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
-					new StartReservation({ reservationId: overrunRes }),
+					new StartReservation({
+						aggregateId: runnerAccount.id,
+						reservationId: overrunRes,
+					}),
 				),
 				Story.then(
 					runnerAccount,
 					new DispatchReservationStarted({ reservationId: overrunRes }),
 				),
 				Story.when(
-					runnerAccount,
 					new ConfirmReservation({
+						aggregateId: runnerAccount.id,
 						reservationId: overrunRes,
 						settledMicros: MICROS(250_000),
 						usageEvidenceRef: evidence,
@@ -712,8 +718,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ConfirmReservation({
+						aggregateId: runnerAccount.id,
 						reservationId: overrunRes,
 						settledMicros: MICROS(150_000),
 						usageEvidenceRef: evidence,
@@ -732,8 +738,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ReserveDispatch({
+						aggregateId: runnerAccount.id,
 						reservationId: ReservationId.make("blocked"),
 						units: POS_UNITS(1),
 						estimatedMicros: MICROS(0),
@@ -746,16 +752,18 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
-					new ClearDispatchOverrun({ reason: reconcileReason }),
+					new ClearDispatchOverrun({
+						aggregateId: runnerAccount.id,
+						reason: reconcileReason,
+					}),
 				),
 				Story.then(
 					runnerAccount,
 					new DispatchOverrunCleared({ reason: reconcileReason }),
 				),
 				Story.when(
-					runnerAccount,
 					new ConfigureDispatchAccount({
+						aggregateId: runnerAccount.id,
 						listUnitMicros: MICROS(100_000),
 						freeHeadroom: UNITS(0),
 						rateHeadroom: UNITS(4),
@@ -774,8 +782,8 @@ describe("@hobo/iac-alchemy/domain/dispatcher DispatchRouting (static invariants
 					}),
 				),
 				Story.when(
-					runnerAccount,
 					new ReserveDispatch({
+						aggregateId: runnerAccount.id,
 						reservationId: ReservationId.make("after-clear"),
 						units: POS_UNITS(1),
 						estimatedMicros: MICROS(100_000),

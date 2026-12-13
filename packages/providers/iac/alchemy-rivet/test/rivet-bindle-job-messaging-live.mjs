@@ -336,6 +336,7 @@ try {
 			Effect.sync(() => {
 				poolMain = selected;
 			}),
+		deployDockerfile: () => Effect.void,
 		deployCrate: () => Effect.void,
 	};
 	const mappers = createRivetBindleMessagingMappers({

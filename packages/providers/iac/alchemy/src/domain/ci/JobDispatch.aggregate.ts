@@ -70,8 +70,8 @@ export class JobDispatchExpired extends Domain.Event("JobDispatchExpired", {
 export class ObserveJobDispatch extends Domain.Command(
 	"ObserveJobDispatch",
 	{
-		target: JobDispatchId,
 		input: {
+			aggregateId: JobDispatchId,
 			stationId: StationId,
 			requirements: JobRequirements,
 			deadlineSeconds: Schema.NullOr(PositiveSeconds),
@@ -85,8 +85,8 @@ export class ObserveJobDispatch extends Domain.Command(
 export class BindRunnerStart extends Domain.Command(
 	"BindRunnerStart",
 	{
-		target: JobDispatchId,
 		input: {
+			aggregateId: JobDispatchId,
 			poolId: RunnerPoolId,
 			tier: RunnerTier,
 			slotId: SlotId,
@@ -106,8 +106,8 @@ export class BindRunnerStart extends Domain.Command(
 export class CompleteJobDispatch extends Domain.Command(
 	"CompleteJobDispatch",
 	{
-		target: JobDispatchId,
 		input: {
+			aggregateId: JobDispatchId,
 			settledMicros: NonNegativeMicros,
 			conclusion: JobConclusion,
 		},
@@ -123,10 +123,7 @@ export class CompleteJobDispatch extends Domain.Command(
 export class FailJobDispatch extends Domain.Command(
 	"FailJobDispatch",
 	{
-		target: JobDispatchId,
-		input: {
-			reason: NonEmptyReason,
-		},
+		input: { aggregateId: JobDispatchId, reason: NonEmptyReason },
 		events: [JobDispatchFailed],
 		rejects: [],
 	},
@@ -138,10 +135,7 @@ export class FailJobDispatch extends Domain.Command(
 export class ExpireJobDispatch extends Domain.Command(
 	"ExpireJobDispatch",
 	{
-		target: JobDispatchId,
-		input: {
-			reason: NonEmptyReason,
-		},
+		input: { aggregateId: JobDispatchId, reason: NonEmptyReason },
 		events: [JobDispatchExpired],
 		rejects: [],
 	},
@@ -189,6 +183,7 @@ export class JobDispatch extends Domain.Aggregate("JobDispatch", {
 	id: JobDispatchId,
 	state: JobDispatchState,
 	initial: { _tag: "Unobserved" },
+	keyOf: (command) => command.aggregateId,
 	commands: [
 		ObserveJobDispatch,
 		BindRunnerStart,

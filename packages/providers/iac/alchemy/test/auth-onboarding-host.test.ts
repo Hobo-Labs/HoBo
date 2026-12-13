@@ -28,6 +28,7 @@ import {
 	TtlSeconds,
 	WorkspaceAuthId,
 } from "../src/domain/identity/index.js";
+import { readCheckpoint } from "../src/host/checkpoint.js";
 import {
 	createAuthOnboardingInMemoryLayer,
 	createAuthOnboardingSqliteLayer,
@@ -109,7 +110,8 @@ describe("@hobo/iac-alchemy/host/identity portable AuthOnboarding hosting (InMem
 					Effect.provide(authSessionClient("tampered.header")),
 				);
 
-				const started = yield* ownerClient.BeginOnboarding(workspaceId, {
+				const started = yield* ownerClient.BeginOnboarding({
+					aggregateId: workspaceId,
 					profileName: AlchemyProfileName.make("default"),
 					stage: AlchemyStageName.make("dev"),
 					vaultProvider: "owner-store",
@@ -118,18 +120,21 @@ describe("@hobo/iac-alchemy/host/identity portable AuthOnboarding hosting (InMem
 				});
 				const ownerView = yield* ownerClient.WorkspaceOnboardingView.get(
 					workspaceId,
-					{ atLeast: started },
+					{ atLeast: readCheckpoint(started) },
 				);
 				const otherDenied = yield* otherClient.WorkspaceOnboardingView.get(
 					workspaceId,
-					{ atLeast: started },
+					{ atLeast: readCheckpoint(started) },
 				).pipe(Effect.flip);
 				const agentDenied = yield* agentClient.WorkspaceOnboardingView.get(
 					workspaceId,
-					{ atLeast: started },
+					{ atLeast: readCheckpoint(started) },
 				).pipe(Effect.flip);
 				const tamperedDenied = yield* tamperedClient
-					.AuthorizeBox(workspaceId, { boxId: BoxId.make("box-2") })
+					.AuthorizeBox({
+						aggregateId: workspaceId,
+						boxId: BoxId.make("box-2"),
+					})
 					.pipe(Effect.flip);
 				return { ownerView, otherDenied, agentDenied, tamperedDenied };
 			}).pipe(Effect.scoped, Effect.provide(InMemoryWorld)),
@@ -162,21 +167,23 @@ describe("@hobo/iac-alchemy/host/identity portable AuthOnboarding hosting (InMem
 				const ownerClient = yield* AuthOnboardingApi.client.pipe(
 					Effect.provide(authSessionClient(ownerProof)),
 				);
-				const started = yield* ownerClient.BeginOnboarding(workspaceId, {
+				const started = yield* ownerClient.BeginOnboarding({
+					aggregateId: workspaceId,
 					profileName: AlchemyProfileName.make("default"),
 					stage: AlchemyStageName.make("prod"),
 					vaultProvider: "infisical",
 					signingKeyLocator: OwnerKeyLocator.make("owner://HOBO_AUTH_SECRET"),
 					initialBoxId: BoxId.make("box-http-a"),
 				});
-				yield* ownerClient.ConfigureBetterAuthIssuer(workspaceId, {
+				yield* ownerClient.ConfigureBetterAuthIssuer({
+					aggregateId: workspaceId,
 					issuerOrigin: IssuerOrigin.make("https://auth.http.example"),
 					basePath: AuthBasePath.make("/api/auth"),
 					storageKind: "sqlite-shared",
 				});
 				const readyView = yield* ownerClient.WorkspaceOnboardingView.get(
 					workspaceId,
-					{ atLeast: started },
+					{ atLeast: readCheckpoint(started) },
 				);
 				return { readyView };
 			}).pipe(Effect.scoped, Effect.provide(HttpWorld)),
@@ -216,14 +223,16 @@ describe("@hobo/iac-alchemy/host/identity portable AuthOnboarding hosting (InMem
 					const client = yield* AuthOnboardingApi.clientInProcess.pipe(
 						Effect.provide(authSessionClient(ownerProof)),
 					);
-					yield* client.BeginOnboarding(workspaceId, {
+					yield* client.BeginOnboarding({
+						aggregateId: workspaceId,
 						profileName: AlchemyProfileName.make("default"),
 						stage: AlchemyStageName.make("dev"),
 						vaultProvider: "owner-store",
 						signingKeyLocator: OwnerKeyLocator.make("owner://HOBO_AUTH_SECRET"),
 						initialBoxId: box1,
 					});
-					const estReceipt = yield* client.EstablishAuthSession(sessionId, {
+					const estReceipt = yield* client.EstablishAuthSession({
+						aggregateId: sessionId,
 						workspaceId,
 						issuerOrigin,
 						handleDigest,
@@ -233,7 +242,7 @@ describe("@hobo/iac-alchemy/host/identity portable AuthOnboarding hosting (InMem
 						allowCrossBoxReuse: true,
 					});
 					yield* client.ActiveSessionView.get(sessionId, {
-						atLeast: estReceipt,
+						atLeast: readCheckpoint(estReceipt),
 					});
 				}).pipe(Effect.scoped, Effect.provide(FirstWorld)),
 			);
@@ -254,18 +263,20 @@ describe("@hobo/iac-alchemy/host/identity portable AuthOnboarding hosting (InMem
 					const client = yield* AuthOnboardingApi.clientInProcess.pipe(
 						Effect.provide(authSessionClient(ownerProof)),
 					);
-					const restartReceipt = yield* client.ResumeAuthSession(sessionId, {
+					const restartReceipt = yield* client.ResumeAuthSession({
+						aggregateId: sessionId,
 						boxId: box1,
 						signingKeyFingerprint: FINGERPRINT_V1,
 						boxAuthorizedByWorkspace: true,
 					});
-					const crossBoxReceipt = yield* client.ResumeAuthSession(sessionId, {
+					const crossBoxReceipt = yield* client.ResumeAuthSession({
+						aggregateId: sessionId,
 						boxId: box2,
 						signingKeyFingerprint: FINGERPRINT_V1,
 						boxAuthorizedByWorkspace: true,
 					});
 					const view = yield* client.ActiveSessionView.get(sessionId, {
-						atLeast: crossBoxReceipt,
+						atLeast: readCheckpoint(crossBoxReceipt),
 					});
 					return { restartReceipt, crossBoxReceipt, view };
 				}).pipe(Effect.scoped, Effect.provide(ReopenedWorld)),

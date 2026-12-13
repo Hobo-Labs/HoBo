@@ -27,7 +27,7 @@
 		"@hobo/testing-contract-harness": "workspace:*",
 		"@hobo/data-sqlite": "workspace:*",
 		"@types/node": "^22.15.29",
-		"@types/pg": "8.15.5",
+		"@types/pg": "8.23.1",
 		"pg": "8.22.0",
 		"vitest": "^5.1.2"
 	},

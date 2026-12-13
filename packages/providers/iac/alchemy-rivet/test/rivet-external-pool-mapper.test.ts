@@ -75,6 +75,7 @@ it("binds the verified external resource through an inventoried native Rivet poo
 						],
 					});
 				}).pipe(Effect.provide(context)),
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		};
 	});
@@ -268,6 +269,7 @@ it("binds the verified external resource through an inventoried native Rivet poo
 		...options,
 		createPoolHost: Effect.succeed({
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		}),
 	});

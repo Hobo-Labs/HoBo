@@ -45,8 +45,8 @@
 		"@hobo/redaction": "workspace:*",
 		"zod": "^4.1.13",
 		"@hobo/secrets-locators": "workspace:*",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.4"
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",

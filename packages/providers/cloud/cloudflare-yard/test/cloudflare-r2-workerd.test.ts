@@ -1,6 +1,6 @@
-import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { workerModuleSource } from "./worker-module-source.js";
+import { createWorkerd } from "./workerd.js";
 
 it("runs the actual bounded object client and proxy over workerd R2 and service bindings", async () => {
 	const source = (name: string) => workerModuleSource(name);
@@ -56,7 +56,7 @@ it("runs the actual bounded object client and proxy over workerd R2 and service 
 		protocol,
 		...dependencies,
 	];
-	const workerd = new Miniflare({
+	const workerd = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		workers: [
 			{

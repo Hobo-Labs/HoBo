@@ -153,7 +153,12 @@ export const ExecuteCdPromotionLive = ExecuteCdPromotion.toLayer(
 						yield* Activity.make({
 							name: "record-realization-failure",
 							execute: promotions
-								.send(key, new FailCdPromotion({ reason: failure.reason }))
+								.send(
+									new FailCdPromotion({
+										aggregateId: key,
+										reason: failure.reason,
+									}),
+								)
 								.pipe(Effect.asVoid),
 						});
 						return null;
@@ -174,7 +179,7 @@ export const ExecuteCdPromotionLive = ExecuteCdPromotion.toLayer(
 					PromotionAlreadyFinal,
 				]),
 				execute: promotions
-					.send(key, new RecordCdRealization({ realizationRef }))
+					.send(new RecordCdRealization({ aggregateId: key, realizationRef }))
 					.pipe(Effect.asVoid),
 			});
 
@@ -202,8 +207,11 @@ export const ExecuteCdPromotionLive = ExecuteCdPromotion.toLayer(
 					]),
 					execute: promotions
 						.send(
-							key,
-							new RecordCdVerification({ passed: false, summary: reason }),
+							new RecordCdVerification({
+								aggregateId: key,
+								passed: false,
+								summary: reason,
+							}),
 						)
 						.pipe(Effect.asVoid),
 				});
@@ -223,8 +231,8 @@ export const ExecuteCdPromotionLive = ExecuteCdPromotion.toLayer(
 						name: "record-rollback-failure",
 						execute: promotions
 							.send(
-								key,
 								new FailCdPromotion({
+									aggregateId: key,
 									reason: NonEmptyReason.make(
 										`rollback-failed:${rolledBack.failure.reason}`,
 									),
@@ -239,8 +247,8 @@ export const ExecuteCdPromotionLive = ExecuteCdPromotion.toLayer(
 						name: "record-rollback-unconfirmed",
 						execute: promotions
 							.send(
-								key,
 								new FailCdPromotion({
+									aggregateId: key,
 									reason: NonEmptyReason.make(`rollback-unconfirmed:${reason}`),
 								}),
 							)
@@ -255,7 +263,7 @@ export const ExecuteCdPromotionLive = ExecuteCdPromotion.toLayer(
 						PromotionAlreadyFinal,
 					]),
 					execute: promotions
-						.send(key, new RollbackCdPromotion({ reason }))
+						.send(new RollbackCdPromotion({ aggregateId: key, reason }))
 						.pipe(Effect.asVoid),
 				});
 				return;
@@ -269,8 +277,8 @@ export const ExecuteCdPromotionLive = ExecuteCdPromotion.toLayer(
 				]),
 				execute: promotions
 					.send(
-						key,
 						new RecordCdVerification({
+							aggregateId: key,
 							passed: true,
 							summary: evaluated.success.summary,
 						}),
@@ -285,7 +293,7 @@ export const ExecuteCdPromotionLive = ExecuteCdPromotion.toLayer(
 					PromotionAlreadyFinal,
 				]),
 				execute: promotions
-					.send(key, new CompleteCdPromotion({}))
+					.send(new CompleteCdPromotion({ aggregateId: key }))
 					.pipe(Effect.asVoid),
 			});
 		});

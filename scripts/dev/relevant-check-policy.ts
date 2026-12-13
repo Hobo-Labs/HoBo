@@ -396,7 +396,7 @@ export function selectRelevantChecks(
 			command: "pnpm",
 			args: ["run", "lint:domain-boundaries"],
 			reason:
-				"Alchemy Domain packages changed; verify no raw I/O in domain, secret-shaped fields, Domain.verify, and Story BDD coverage",
+				"Alchemy Domain packages changed; verify no raw I/O in domain, secret-shaped fields, per-model layer builds, and Story BDD coverage",
 		});
 	}
 

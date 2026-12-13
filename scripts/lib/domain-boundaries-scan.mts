@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import ts from "typescript";
 import { defaultLintCacheDir } from "./lint-cache.mts";
 import { moduleFactsCache } from "./module-facts-cache.mts";
 import { readModule } from "./test-import-specifiers.mts";
@@ -185,6 +186,68 @@ function findPackagesWithDomainDir(packagesRoot: string): string[] {
 	return found.sort();
 }
 
+function domainModels(file: string, source: string): string[] {
+	const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+	const names: string[] = [];
+	function visit(node: ts.Node): void {
+		if (
+			ts.isCallExpression(node) &&
+			node.expression.getText(tree) === "Domain.Model"
+		) {
+			const parent = node.parent;
+			if (ts.isVariableDeclaration(parent))
+				names.push(parent.name.getText(tree));
+			else if (
+				ts.isExpressionWithTypeArguments(parent) &&
+				ts.isHeritageClause(parent.parent) &&
+				ts.isClassDeclaration(parent.parent.parent) &&
+				parent.parent.parent.name
+			)
+				names.push(parent.parent.parent.name.text);
+			else names.push(file);
+		}
+		ts.forEachChild(node, visit);
+	}
+	visit(tree);
+	return names;
+}
+
+function collectStoryCoverage(
+	file: string,
+	verified: Set<string>,
+	exercised: Set<string>,
+): void {
+	const source = readFileSync(file, "utf8");
+	if (!source.includes("Story.make")) return;
+	const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+	const runners = new Map<string, string>();
+	function visit(node: ts.Node): void {
+		if (
+			ts.isVariableDeclaration(node) &&
+			node.initializer &&
+			ts.isCallExpression(node.initializer) &&
+			node.initializer.expression.getText(tree) === "Story.make"
+		) {
+			const model = node.initializer.arguments[0];
+			if (model) runners.set(node.name.getText(tree), model.getText(tree));
+		}
+		if (
+			ts.isAwaitExpression(node) &&
+			ts.isCallExpression(node.expression) &&
+			node.expression.expression.getText(tree) === "Effect.runPromise"
+		) {
+			const call = node.expression.arguments[0];
+			if (call && ts.isCallExpression(call)) {
+				const model = runners.get(call.expression.getText(tree));
+				if (model)
+					(call.arguments.length === 0 ? verified : exercised).add(model);
+			}
+		}
+		ts.forEachChild(node, visit);
+	}
+	visit(tree);
+}
+
 export function checkDomainBoundaries(rootDir: string): DomainBoundaryReport {
 	const packagesRoot = join(rootDir, "packages");
 	const packageDirs = findPackagesWithDomainDir(packagesRoot);
@@ -197,7 +260,7 @@ export function checkDomainBoundaries(rootDir: string): DomainBoundaryReport {
 
 	for (const pkgDir of packageDirs) {
 		const domainFiles = listTsFiles(join(pkgDir, "src", "domain"));
-		let declaresModel = false;
+		const models = new Map<string, string>();
 
 		for (const absFile of domainFiles) {
 			const relFile = toPosix(relative(rootDir, absFile));
@@ -245,40 +308,33 @@ export function checkDomainBoundaries(rootDir: string): DomainBoundaryReport {
 				}
 			}
 
-			if (source.includes("Domain.Model(")) {
-				declaresModel = true;
+			if (source.includes("Domain.Model")) {
+				for (const model of domainModels(relFile, source))
+					models.set(model, relFile);
 			}
 		}
 
-		if (declaresModel) {
-			const relPkg = toPosix(relative(rootDir, pkgDir));
-			checkedModels.push(relPkg);
-			const testFiles = listTsFiles(join(pkgDir, "test"));
-			const testSources = testFiles.map((testFile) =>
-				readFileSync(testFile, "utf8"),
-			);
-			const hasVerifyTest = testSources.some((source) =>
-				source.includes("Domain.verify("),
-			);
-			if (!hasVerifyTest) {
+		if (models.size === 0) continue;
+		checkedModels.push(toPosix(relative(rootDir, pkgDir)));
+		const verified = new Set<string>();
+		const exercised = new Set<string>();
+		for (const file of listTsFiles(join(pkgDir, "test"))) {
+			if (file.endsWith(".test.ts"))
+				collectStoryCoverage(file, verified, exercised);
+		}
+		for (const [model, file] of models) {
+			if (!verified.has(model))
 				violations.push({
-					file: relPkg,
+					file,
 					rule: "domain-verify-required",
-					message:
-						"package declares Domain.Model(...) without a Domain.verify(...) test under test/",
+					message: `${model} needs an awaited Effect.runPromise(story()) to build and verify its model layer`,
 				});
-			}
-			const hasStoryTest = testSources.some((source) =>
-				source.includes("Story.make("),
-			);
-			if (!hasStoryTest) {
+			if (!exercised.has(model))
 				violations.push({
-					file: relPkg,
+					file,
 					rule: "domain-story-required",
-					message:
-						"package declares Domain.Model(...) without an Alchemy Domain BDD Story.make(...) test under test/",
+					message: `${model} needs an awaited Effect.runPromise(story(...steps)) using Story.make`,
 				});
-			}
 		}
 	}
 

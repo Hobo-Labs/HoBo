@@ -1,6 +1,6 @@
-import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { workerModuleSource } from "./worker-module-source.js";
+import { createWorkerd } from "./workerd.js";
 
 it("submits the provider's scoped notification through the workerd email simulator", async () => {
 	const entry = `import { createCloudflareNotificationPublisher } from './cloudflare-notification.js';
@@ -9,7 +9,7 @@ it("submits the provider's scoped notification through the workerd email simulat
 		const publisher = createCloudflareNotificationPublisher({ grant, binding: env.MAIL, verify: (actual, binding) => binding === env.MAIL && actual.sender === grant.sender && actual.recipient === grant.recipient });
 		return Response.json(await publisher.send({ attemptId: 'abcdefghijklmnop', body: 'body', subject: 'hello' }));
 	} }`;
-	const workerd = new Miniflare({
+	const workerd = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		email: {
 			send_email: [

@@ -31,6 +31,7 @@ function fixture() {
 		isolationDigest: `sha256:${"c".repeat(64)}`,
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		registry,

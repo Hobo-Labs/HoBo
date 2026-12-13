@@ -90,6 +90,7 @@ it("maps a web application and its scheduler dependency to the same Alchemy reso
 		isolationDigest: digest("c"),
 		poolHost: {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		},
 		verifyPool: () => valid,

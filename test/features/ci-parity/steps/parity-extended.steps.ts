@@ -1247,7 +1247,8 @@ When("HoBo CI claims each leg", async () => {
 	const results = await Effect.runPromise(
 		Effect.gen(function* () {
 			const client = yield* GhRelayApi.clientInProcess;
-			yield* client.ConfigureGhRunnerOrder(account, {
+			yield* client.ConfigureGhRunnerOrder({
+				aggregateId: account,
 				repository: repo,
 				order: {
 					steps: [
@@ -1262,7 +1263,8 @@ When("HoBo CI claims each leg", async () => {
 			const routed: string[] = [];
 			for (const leg of legs) {
 				const jobId = GhRelayJobId.make(`matrix-${leg}`);
-				yield* client.QueueGhRelayJob(jobId, {
+				yield* client.QueueGhRelayJob({
+					aggregateId: jobId,
 					context: {
 						accountId: account,
 						repository: repo,

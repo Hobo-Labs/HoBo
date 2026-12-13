@@ -5,7 +5,7 @@
 	"license": "MIT",
 	"type": "module",
 	"engines": {
-		"node": ">=22.19.0"
+		"node": "^22.20.0 || >=24.5.0"
 	},
 	"files": [
 		"LICENSE",
@@ -193,24 +193,24 @@
 		"@hobo/core": "workspace:*"
 	},
 	"peerDependencies": {
-		"@alchemy.run/rivet": "2.0.0-beta.87",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "^4.1.4",
-		"rivetkit": "3.0.0",
-		"@alchemy.run/domain": "2.0.0-beta.87"
+		"@alchemy.run/rivet": "2.0.0-beta.88",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "~4.2.0",
+		"rivetkit": "3.1.3",
+		"@alchemy.run/domain": "2.0.0-beta.88"
 	},
 	"devDependencies": {
 		"@hobo/testing-contract-harness": "workspace:*",
-		"@alchemy.run/domain": "2.0.0-beta.87",
-		"@alchemy.run/rivet": "2.0.0-beta.87",
+		"@alchemy.run/domain": "2.0.0-beta.88",
+		"@alchemy.run/rivet": "2.0.0-beta.88",
 		"@hobo/bindles": "workspace:*",
 		"@types/node": "^24.13.2",
 		"@types/ws": "8.18.2",
-		"alchemy": "2.0.0-beta.87",
-		"effect": "4.1.4",
-		"rivetkit": "3.0.0",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.1",
+		"rivetkit": "3.1.3",
 		"vitest": "^5.1.2",
-		"ws": "8.21.0"
+		"ws": "8.23.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",

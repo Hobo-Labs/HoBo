@@ -20,7 +20,7 @@ import {
 import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import { Miniflare } from "miniflare";
+import type { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
@@ -43,6 +43,7 @@ import {
 	cloudflareBindings,
 } from "../src/cloudflare-runtime.js";
 import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-document-app.js";
+import { createWorkerd } from "./workerd.js";
 
 async function mappedDocument() {
 	const app = bindle("shop", (b) => ({
@@ -115,7 +116,7 @@ it("binds a D1 document to a request-scoped Worker application", async () => {
 	expect(() => bindleCloudflareWorker(selected, "web")).toThrow(
 		"explicit document host",
 	);
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -183,7 +184,7 @@ it("binds a D1 document to a request-scoped Worker application", async () => {
 }, 120_000);
 
 it("quarantines an asynchronous document authorizer across Worker requests", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -295,7 +296,7 @@ it("maps and runs a Worker with its Alchemy D1 document database in workerd", as
 				},
 			),
 		);
-		simulator = new Miniflare({
+		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],
 			modules: true,
@@ -382,7 +383,7 @@ it("runs the mapped document executor inside a D1-backed Worker", async () => {
 				},
 			),
 		);
-		simulator = new Miniflare({
+		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],
 			modules: true,
@@ -406,7 +407,7 @@ it("runs the mapped document executor inside a D1-backed Worker", async () => {
 }, 120_000);
 
 it("runs the canonical document conformance suite against workerd D1", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -436,7 +437,7 @@ it("runs the canonical document conformance suite against workerd D1", async () 
 }, 120_000);
 
 it("rolls back a failed D1 batch and reports a lost committed reply as unknown", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -504,7 +505,7 @@ it("rolls back a failed D1 batch and reports a lost committed reply as unknown",
 }, 120_000);
 
 it("keeps initialization explicit, authorized, bounded and unknown after lost disclosure", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -549,7 +550,7 @@ it("keeps initialization explicit, authorized, bounded and unknown after lost di
 }, 120_000);
 
 it("keeps a timed-out initialization occupied until the underlying request settles", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -613,7 +614,7 @@ it("keeps a timed-out initialization occupied until the underlying request settl
 }, 120_000);
 
 it("keeps multiple Bindle document databases and revocations independent", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -723,7 +724,7 @@ it("keeps multiple Bindle document databases and revocations independent", async
 }, 120_000);
 
 it("quarantines unexpected asynchronous verifiers after one invocation", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",
@@ -821,7 +822,7 @@ it("quarantines unexpected asynchronous verifiers after one invocation", async (
 }, 120_000);
 
 it("reports a committed write as unknown when its record verifier becomes asynchronous", async () => {
-	const simulator = new Miniflare({
+	const simulator = createWorkerd({
 		compatibilityDate: "2026-01-01",
 		modules: true,
 		script: "export default { fetch() { return new Response('ok'); } }",

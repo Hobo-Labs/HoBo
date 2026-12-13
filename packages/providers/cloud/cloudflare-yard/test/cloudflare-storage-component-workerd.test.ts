@@ -6,8 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Effect from "effect/Effect";
-import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
+import { createWorkerd } from "./workerd.js";
 
 it.each([
 	{
@@ -173,7 +173,7 @@ export async function run() {
 					),
 				});
 			}
-			const workerd = new Miniflare({
+			const workerd = createWorkerd({
 				compatibilityDate: "2026-01-01",
 				workers: [
 					{

@@ -121,8 +121,8 @@ export class SigningKeyRotated extends Domain.Event("SigningKeyRotated", {
 }) {}
 
 export class BeginOnboarding extends Domain.Command("BeginOnboarding", {
-	target: WorkspaceAuthId,
 	input: {
+		aggregateId: WorkspaceAuthId,
 		profileName: AlchemyProfileName,
 		stage: AlchemyStageName,
 		vaultProvider: VaultProviderKind,
@@ -137,8 +137,8 @@ export class BeginOnboarding extends Domain.Command("BeginOnboarding", {
 export class ConfigureBetterAuthIssuer extends Domain.Command(
 	"ConfigureBetterAuthIssuer",
 	{
-		target: WorkspaceAuthId,
 		input: {
+			aggregateId: WorkspaceAuthId,
 			issuerOrigin: IssuerOrigin,
 			basePath: AuthBasePath,
 			storageKind: BetterAuthStorageKind,
@@ -152,8 +152,8 @@ export class ConfigureBetterAuthIssuer extends Domain.Command(
 export class CompleteIssuerBootstrap extends Domain.Command(
 	"CompleteIssuerBootstrap",
 	{
-		target: WorkspaceAuthId,
 		input: {
+			aggregateId: WorkspaceAuthId,
 			signingKeyFingerprint: SigningKeyFingerprint,
 			reusableAcrossBoxes: Schema.Boolean,
 		},
@@ -163,27 +163,21 @@ export class CompleteIssuerBootstrap extends Domain.Command(
 ) {}
 
 export class FailIssuerBootstrap extends Domain.Command("FailIssuerBootstrap", {
-	target: WorkspaceAuthId,
-	input: {
-		reason: NonEmptyReason,
-	},
+	input: { aggregateId: WorkspaceAuthId, reason: NonEmptyReason },
 	events: [IssuerBootstrapFailedEvent],
 	rejects: [WorkspaceNotProvisioning],
 }) {}
 
 export class AuthorizeBox extends Domain.Command("AuthorizeBox", {
-	target: WorkspaceAuthId,
-	input: {
-		boxId: BoxId,
-	},
+	input: { aggregateId: WorkspaceAuthId, boxId: BoxId },
 	events: [BoxAuthorized],
 	middleware: [AuthSessionMiddleware],
 	rejects: [WorkspaceNotReady, BoxAlreadyAuthorized, NotWorkspaceOwner],
 }) {}
 
 export class RotateSigningKey extends Domain.Command("RotateSigningKey", {
-	target: WorkspaceAuthId,
 	input: {
+		aggregateId: WorkspaceAuthId,
 		nextSigningKeyLocator: OwnerKeyLocator,
 	},
 	events: [SigningKeyRotated],
@@ -246,6 +240,7 @@ export class AuthWorkspace extends Domain.Aggregate(
 		id: WorkspaceAuthId,
 		state: AuthWorkspaceState,
 		initial: { _tag: "Uninitialized" },
+		keyOf: (command) => command.aggregateId,
 		commands: [
 			BeginOnboarding,
 			ConfigureBetterAuthIssuer,

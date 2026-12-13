@@ -1,7 +1,6 @@
-import * as Domain from "@alchemy.run/domain";
 import { Story } from "@alchemy.run/domain/Story";
 import * as Effect from "effect/Effect";
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 import {
 	AuthorizeProviderConnection,
 	BrokerControl,
@@ -49,8 +48,8 @@ const story = Story.make(BrokerControl, {
 });
 
 describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", () => {
-	it("passes Domain.verify static verification", () => {
-		expect(Domain.verify(BrokerControl)).toEqual([]);
+	it("builds the complete model layer and validates its definitions", async () => {
+		await Effect.runPromise(story());
 	});
 
 	it("enforces hard budget ceilings, uncertain hold retention, and threshold crossing/recovery alerts", async () => {
@@ -61,8 +60,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 		await Effect.runPromise(
 			story(
 				Story.when(
-					acct,
 					new ConfigureBudgetAccount({
+						aggregateId: acct.id,
 						ceilingMicros: 100_000,
 						alertThresholdMicros: 80_000,
 					}),
@@ -75,8 +74,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ReserveBudgetHold({
+						aggregateId: acct.id,
 						holdId: hold1,
 						providerId: "vercel",
 						amountMicros: 85_000,
@@ -97,8 +96,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ReserveBudgetHold({
+						aggregateId: acct.id,
 						holdId: hold2,
 						providerId: "cloudflare",
 						amountMicros: 20_000,
@@ -113,8 +112,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new SettleBudgetHold({
+						aggregateId: acct.id,
 						holdId: hold1,
 						settledMicros: 40_000,
 					}),
@@ -132,8 +131,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ReserveBudgetHold({
+						aggregateId: acct.id,
 						holdId: hold2,
 						providerId: "cloudflare",
 						amountMicros: 10_000,
@@ -150,8 +149,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new MarkBudgetHoldUncertain({
+						aggregateId: acct.id,
 						holdId: hold2,
 						reason: "provider-ack-timeout",
 					}),
@@ -164,16 +163,16 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new SettleBudgetHold({
+						aggregateId: acct.id,
 						holdId: hold2,
 						settledMicros: 5_000,
 					}),
 				),
 				Story.rejected(new UncertainBudgetHoldNotSettleable({ holdId: hold2 })),
 				Story.when(
-					acct,
 					new ResolveBudgetHold({
+						aggregateId: acct.id,
 						holdId: hold2,
 						evidenceRef: "evidence:cf-reconcile",
 					}),
@@ -186,8 +185,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new SettleBudgetHold({
+						aggregateId: acct.id,
 						holdId: hold2,
 						settledMicros: 5_000,
 					}),
@@ -219,8 +218,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 		await Effect.runPromise(
 			story(
 				Story.when(
-					acct,
 					new ConfigureBudgetAccount({
+						aggregateId: acct.id,
 						ceilingMicros: 50_000,
 						alertThresholdMicros: 40_000,
 					}),
@@ -233,8 +232,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ReserveBudgetHold({
+						aggregateId: acct.id,
 						holdId: boundedHold,
 						providerId: "vercel",
 						amountMicros: 10_000,
@@ -251,8 +250,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new SettleBudgetHold({
+						aggregateId: acct.id,
 						holdId: boundedHold,
 						settledMicros: 15_000,
 					}),
@@ -265,8 +264,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ReserveBudgetHold({
+						aggregateId: acct.id,
 						holdId: releaseHold,
 						providerId: "cloudflare",
 						amountMicros: 5_000,
@@ -283,16 +282,16 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ResolveBudgetHold({
+						aggregateId: acct.id,
 						holdId: releaseHold,
 						evidenceRef: "evidence:premature",
 					}),
 				),
 				Story.rejected(new BudgetHoldNotResolvable({ holdId: releaseHold })),
 				Story.when(
-					acct,
 					new MarkBudgetHoldUncertain({
+						aggregateId: acct.id,
 						holdId: releaseHold,
 						reason: "provider-ack-timeout",
 					}),
@@ -305,16 +304,16 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ReleaseBudgetHold({
+						aggregateId: acct.id,
 						holdId: releaseHold,
 						reason: "unused-after-reconcile",
 					}),
 				),
 				Story.rejected(new BudgetHoldNotReleasable({ holdId: releaseHold })),
 				Story.when(
-					acct,
 					new ResolveBudgetHold({
+						aggregateId: acct.id,
 						holdId: releaseHold,
 						evidenceRef: "evidence:unused",
 					}),
@@ -327,8 +326,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ReleaseBudgetHold({
+						aggregateId: acct.id,
 						holdId: releaseHold,
 						reason: "unused-after-reconcile",
 					}),
@@ -342,16 +341,16 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ResolveBudgetHold({
+						aggregateId: acct.id,
 						holdId: releaseHold,
 						evidenceRef: "evidence:stale",
 					}),
 				),
 				Story.rejected(new UnknownBudgetHold({ holdId: releaseHold })),
 				Story.when(
-					acct,
 					new ReserveBudgetHold({
+						aggregateId: acct.id,
 						holdId: timedHold,
 						providerId: "vercel",
 						amountMicros: 8_000,
@@ -367,9 +366,11 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 						expiresAtMs: 1_000,
 					}),
 				),
-				Story.when(acct, new ExpireBudgetHolds({ nowMs: 999 })),
+				Story.when(new ExpireBudgetHolds({ aggregateId: acct.id, nowMs: 999 })),
 				Story.then(acct),
-				Story.when(acct, new ExpireBudgetHolds({ nowMs: 1_000 })),
+				Story.when(
+					new ExpireBudgetHolds({ aggregateId: acct.id, nowMs: 1_000 }),
+				),
 				Story.then(
 					acct,
 					new BudgetHoldsExpired({
@@ -394,8 +395,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 		await Effect.runPromise(
 			story(
 				Story.when(
-					acct,
 					new ReserveBudgetHold({
+						aggregateId: acct.id,
 						holdId: BudgetHoldId.make("hold-none"),
 						providerId: "vercel",
 						amountMicros: 1_000,
@@ -408,8 +409,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ConfigureBudgetAccount({
+						aggregateId: acct.id,
 						ceilingMicros: 50_000,
 						alertThresholdMicros: 40_000,
 					}),
@@ -422,8 +423,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ReserveBudgetHold({
+						aggregateId: acct.id,
 						holdId: BudgetHoldId.make("hold-liability"),
 						providerId: "vercel",
 						amountMicros: 30_000,
@@ -440,8 +441,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					acct,
 					new ConfigureBudgetAccount({
+						aggregateId: acct.id,
 						ceilingMicros: 20_000,
 						alertThresholdMicros: 15_000,
 					}),
@@ -464,8 +465,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 		await Effect.runPromise(
 			story(
 				Story.when(
-					conn,
 					new AuthorizeProviderConnection({
+						aggregateId: conn.id,
 						providerId: "vercel",
 						stationId: "station-main",
 						scopeRef: "scope:deployments",
@@ -480,8 +481,10 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					conn,
-					new RevokeProviderConnection({ reason: "rotated-owner-grant" }),
+					new RevokeProviderConnection({
+						aggregateId: conn.id,
+						reason: "rotated-owner-grant",
+					}),
 				),
 				Story.then(
 					conn,
@@ -491,8 +494,8 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					conn,
 					new AuthorizeProviderConnection({
+						aggregateId: conn.id,
 						providerId: "vercel",
 						stationId: "station-main",
 						scopeRef: "scope:deployments",
@@ -500,8 +503,10 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 				),
 				Story.rejected(new ConnectionAlreadyRevoked({ providerId: "vercel" })),
 				Story.when(
-					ProviderConnection.ref(ProviderConnectionId.make("conn-cf-prod")),
 					new AuthorizeProviderConnection({
+						aggregateId: ProviderConnection.ref(
+							ProviderConnectionId.make("conn-cf-prod"),
+						).id,
 						providerId: "cloudflare",
 						stationId: "station-main",
 						scopeRef: "scope:deployments",
@@ -516,8 +521,10 @@ describe("@hobo/iac-alchemy/domain/broker BrokerControl Alchemy Domain model", (
 					}),
 				),
 				Story.when(
-					ProviderConnection.ref(ProviderConnectionId.make("conn-cf-prod")),
 					new AuthorizeProviderConnection({
+						aggregateId: ProviderConnection.ref(
+							ProviderConnectionId.make("conn-cf-prod"),
+						).id,
 						providerId: "cloudflare",
 						stationId: "station-edge",
 						scopeRef: "scope:deployments",

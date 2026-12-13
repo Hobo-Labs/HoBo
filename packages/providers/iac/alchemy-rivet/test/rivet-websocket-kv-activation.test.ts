@@ -78,6 +78,7 @@ it("creates a native Alchemy class with both ports and snapshots configuration",
 		applicationName: "websocket",
 		pool: Layer.succeed(PoolHost, {
 			deployExternal: () => Effect.void,
+			deployDockerfile: () => Effect.void,
 			deployCrate: () => Effect.void,
 		}),
 		nextConnection: () => ({ id: "one", metadata: { path: "/" } }),
@@ -130,6 +131,7 @@ it("rejects accessor-backed activation settings without invoking them", () => {
 			applicationName: "websocket",
 			pool: Layer.succeed(PoolHost, {
 				deployExternal: () => Effect.void,
+				deployDockerfile: () => Effect.void,
 				deployCrate: () => Effect.void,
 			}),
 			nextConnection: () => ({ id: "one", metadata: { path: "/" } }),

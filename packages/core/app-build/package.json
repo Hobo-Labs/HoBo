@@ -20,7 +20,7 @@
 		"@hobo/codegen": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/runtime-componentize": "workspace:*",
-		"esbuild": "0.28.1",
+		"esbuild": "0.28.2",
 		"ts-autocode-grounding": "workspace:*"
 	},
 	"devDependencies": {

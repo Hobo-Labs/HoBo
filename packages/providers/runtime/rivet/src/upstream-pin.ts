@@ -1,21 +1,21 @@
 export const RIVETKIT_PIN = {
 	packageName: "rivetkit",
-	version: "3.0.0",
+	version: "3.1.3",
 	license: "Apache-2.0",
-	enginesNode: ">=22.0.0",
+	enginesNode: "^22.20.0 || >=24.5.0",
 	integrity:
-		"sha512-xUa0+hD3rjvuIzzZU3Y9j6PbD1tG88+pseiwHclDejdCGMm33mLR10fuHUN82Ly45pcBigE5Nn6M1RXkHjdJJg==",
-	checkedAt: "2026-11-16",
-	source: "https://registry.npmjs.org/rivetkit/3.0.0",
+		"sha512-XLYpOMF+QnTo+htuHPIl84aRKAi7BB6PUCo4UO1mHiJKpKSyRnR24t/NOZDuf8uCPIaGqhEiX2/6Rd+DqZdswg==",
+	checkedAt: "2026-12-13",
+	source: "https://registry.npmjs.org/rivetkit/3.1.3",
 } as const;
 
 export const RIVET_ENGINE_PIN = {
 	image: "rivetdev/engine",
-	tag: "3.0.0",
+	tag: "3.1.3",
 	indexDigest:
-		"sha256:5ae3c24275eeff87ad1962f4d66fcdb85786fc1397feeeb55afc2ca1f7ccf6f2",
-	checkedAt: "2026-11-16",
-	source: "https://hub.docker.com/v2/repositories/rivetdev/engine/tags/3.0.0",
+		"sha256:b8c5a9baa498978777835076bd22121b9242995ccebc8cdac0cc10d7802a56a0",
+	checkedAt: "2026-12-13",
+	source: "https://hub.docker.com/v2/repositories/rivetdev/engine/tags/3.1.3",
 } as const;
 
 export function rivetEngineImageRef(): string {
