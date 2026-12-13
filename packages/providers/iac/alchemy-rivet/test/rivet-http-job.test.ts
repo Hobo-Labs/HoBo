@@ -1,16 +1,14 @@
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import { createRivetJobActor } from "@hobo/runtime-rivet";
-import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import { createRivetHttpJobApplication } from "../src/rivet-http-job.js";
 import { createRivetHttpJobMappers } from "../src/rivet-http-job-mapper.js";
+import { fixtureProviders } from "./support/preview-fixture.js";
 
 const digest = (value: string) => `sha256:${value.repeat(64)}`;
 it("maps a web application and its job dependency to the same Alchemy resource", async () => {
@@ -96,24 +94,8 @@ it("maps a web application and its job dependency to the same Alchemy resource",
 		};
 	});
 	const mappers = createRivetHttpJobMappers(options);
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource]),
-	).pipe(
-		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.succeed({
-						name: "web",
-						pool: "pool",
-						endpoint: "https://rivet.test",
-						namespace: "test",
-						token: undefined,
-					}),
-				delete: () => Effect.void,
-			}),
-		),
-	);
+	expect(mappers.job.annotations).toEqual(["hobo:session-replay"]);
+	const providers = fixtureProviders("web", "https://rivet.test", "test");
 	const mapped = await Effect.runPromise(
 		mapBindleToAlchemy(definition, mappers, {
 			assessRequirements: () => ({ status: "supported" }),

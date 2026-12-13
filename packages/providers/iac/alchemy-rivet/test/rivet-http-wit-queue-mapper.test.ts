@@ -5,10 +5,7 @@ import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import { create } from "@bufbuild/protobuf";
 import { DURABLE_QUEUE_MAX_LIMITS, type DurableQueue } from "@hobo/core";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
+import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
 import { createRivetDurableQueueActor } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
@@ -48,6 +45,7 @@ import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 import { createRivetHttpWitQueueApplication } from "../src/rivet-http-wit-queue.js";
 import { createRivetHttpWitQueueMappers } from "../src/rivet-http-wit-queue-mapper.js";
 import { testStateOwnership } from "./route-fixture.js";
+import { actorTarget } from "./support/preview-fixture.js";
 
 const digest = (value: string) => `sha256:${value.repeat(64)}`;
 function fixture() {
@@ -351,23 +349,18 @@ test.each(["unpriced-denied", "priced", "unpriced-authorized"] as const)(
 						sourceClaims.length === 1 &&
 						sourceClaims[0]?.sourcePath === f.options.source.main,
 				},
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant",
 					stackName: "QueueApp",
-					stage: "test",
+
 					programResourceId: "app",
 					sourceDigest: digest("a"),
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "web",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "web",
+
+					providerAccountRef: "account",
 				}),
 				financial,
 				route,

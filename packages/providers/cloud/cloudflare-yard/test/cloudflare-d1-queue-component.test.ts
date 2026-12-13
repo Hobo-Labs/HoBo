@@ -8,7 +8,6 @@ import {
 	type AlchemyBindleMapping,
 	mapBindleToAlchemy,
 } from "@hobo/iac-alchemy";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import type { Miniflare } from "miniflare";
@@ -16,6 +15,7 @@ import { expect, it } from "vitest";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { cloudflareD1DurableQueueMapper } from "../src/cloudflare-d1-queue-mapper.js";
 import { application } from "./fixtures/cloudflare-d1-queue-component-app.js";
+import { bundleWorker } from "./worker-bundle.js";
 import { createWorkerd } from "./workerd.js";
 
 it("runs a verified async queue component against D1 in workerd", async () => {
@@ -106,24 +106,10 @@ export async function run() {
 		const output = join(directory, "compiled");
 		await writeFiles(compiled.files, { baseDir: output });
 		const bundleDirectory = join(directory, "app");
-		await Effect.runPromise(
-			Bundle.build(
-				{
-					input: join(
-						root,
-						"test/fixtures/cloudflare-d1-queue-component-app.ts",
-					),
-					platform: "node",
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: bundleDirectory,
-					format: "esm",
-					entryFileNames: "main.js",
-					codeSplitting: false,
-				},
-			),
+		await bundleWorker(
+			join(root, "test/fixtures/cloudflare-d1-queue-component-app.ts"),
+			bundleDirectory,
+			"main.js",
 		);
 		const names = (await readdir(output))
 			.filter((name) => name.endsWith(".wasm"))

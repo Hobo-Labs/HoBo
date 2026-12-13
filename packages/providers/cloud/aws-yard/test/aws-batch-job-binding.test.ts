@@ -1,10 +1,5 @@
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import type { JobPort } from "@hobo/core/job";
 import type { JobWitHost } from "@hobo/runtime-core/job-wit-host";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
@@ -12,6 +7,7 @@ import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
 import { withAwsBatchJobs } from "../src/aws-batch-job-mapper.js";
 import { awsHttpBindings } from "../src/aws-http-runtime.js";
 import { defineAwsHttpSource } from "../src/aws-http-source.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const queueArn = "arn:aws:batch:us-east-1:000000000000:job-queue/jobs";
 const definitionArn =
@@ -31,18 +27,7 @@ const grant = {
 	grantEpoch: `sha256:${"b".repeat(64)}`,
 };
 function submitter(fetch: typeof globalThis.fetch) {
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-		Layer.succeed(FetchHttpClient.Fetch, fetch),
-	);
+	const layer = localAwsLayer(fetch);
 	return createAwsBatchJobSubmitter({ grant, verify: () => true, layer });
 }
 const accepted = () =>

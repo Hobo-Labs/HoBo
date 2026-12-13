@@ -33,6 +33,7 @@ import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import type { BindleRuntimeContext } from "../../../../core/bindles/src/types.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { createAwsBatchJobSubmitter } from "../src/aws-batch-job.js";
 import {
 	awsBatchJobMappers,
@@ -177,13 +178,7 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 			},
 			{ assessRequirements: () => ({ status: "supported" }) },
 		).pipe(
-			Effect.provideService(StackContext, {
-				name: "shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("shop")),
 		) as Effect.Effect<AlchemyBindleMapping>,
 	);
 	const computeResource = mapped.resources.find(
@@ -216,13 +211,7 @@ const runBatchSimulator = (simulator: "moto" | "official") => async () => {
 			}),
 			{ assessRequirements: () => ({ status: "supported" }) },
 		).pipe(
-			Effect.provideService(StackContext, {
-				name: "reports",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("reports")),
 		) as Effect.Effect<AlchemyBindleMapping>,
 	);
 	const reportCompute = reportMapping.resources.find(

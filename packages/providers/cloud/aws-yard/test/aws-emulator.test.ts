@@ -67,6 +67,7 @@ import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
 import type { BindleRuntimeContext } from "../../../../core/bindles/src/types.js";
 import { createDurableQueueWitHost } from "../../../../runtime/core/src/durable-queue-host.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { awsBindleMappers } from "../src/aws.js";
 import { createAwsKmsCryptography } from "../src/aws-cryptography.js";
 import {
@@ -129,6 +130,7 @@ import {
 	awsDynamoDurableTopicMappers,
 	withAwsDynamoDurableTopic,
 } from "../src/aws-topic-mapper.js";
+import { emulatorConnection } from "./local-fixture.js";
 
 interface TopicJournalRequest {
 	readonly operation: Readonly<Record<string, never>>;
@@ -193,13 +195,7 @@ async function mappedResources(
 		mapBindleToAlchemy(selected, mappers, {
 			assessRequirements: () => ({ status: "supported" as const }),
 		}).pipe(
-			Effect.provideService(StackContext, {
-				name: "shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("shop")),
 		) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 	);
 	const bucket = mapped.primary.objects;
@@ -229,13 +225,7 @@ async function mappedDurableQueue() {
 		mapBindleToAlchemy(selected, awsDynamoDurableQueueMappers(), {
 			assessRequirements: () => ({ status: "supported" }),
 		}).pipe(
-			Effect.provideService(StackContext, {
-				name: "shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("shop")),
 		) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 	);
 	const table = mapped.primary.jobs;
@@ -251,13 +241,7 @@ async function mappedDurableTopic() {
 		mapBindleToAlchemy(selected, awsDynamoDurableTopicMappers(), {
 			assessRequirements: () => ({ status: "supported" as const }),
 		}).pipe(
-			Effect.provideService(StackContext, {
-				name: "topic-app",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("topic-app")),
 		) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 	);
 	const table = mapped.primary.events;
@@ -278,13 +262,7 @@ async function mappedCrypto() {
 				assessRequirements: () => ({ status: "supported" }),
 			},
 		).pipe(
-			Effect.provideService(StackContext, {
-				name: "shop",
-				stage: "test",
-				resources: {},
-				bindings: {},
-				actions: {},
-			}),
+			Effect.provideService(StackContext, testStack("shop")),
 		) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 	);
 	const key = mapped.primary.key;
@@ -683,13 +661,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 			mapBindleToAlchemy(selected, mappers, {
 				assessRequirements: () => ({ status: "supported" as const }),
 			}).pipe(
-				Effect.provideService(StackContext, {
-					name: "shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("shop")),
 				Effect.provideService(Stage, "test"),
 				Effect.provideService(AlchemyContext, {
 					dotAlchemy: "/tmp",
@@ -789,15 +761,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	official(
 		"reconciles the mapped AppConfig rollout strategy through the official AWS Emulator",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			)
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const layer = Layer.mergeAll(
 				environment(endpoint.origin, "rollout"),
 				NodeHttpClient.layerUndiciOptions({
@@ -815,13 +779,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					}),
 					{ assessRequirements: () => ({ status: "supported" as const }) },
 				).pipe(
-					Effect.provideService(StackContext, {
-						name: "shop",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+					Effect.provideService(StackContext, testStack("shop")),
 				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			const strategy = mapped.primary.release;
@@ -910,13 +868,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					awsDynamoDurableTopicBusesMappers(groups),
 					{ assessRequirements: () => ({ status: "supported" as const }) },
 				).pipe(
-					Effect.provideService(StackContext, {
-						name: "shop",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+					Effect.provideService(StackContext, testStack("shop")),
 				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			const first = mapped.primary.orders;
@@ -1220,13 +1172,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					awsDynamoDocumentTableMappers(),
 					{ assessRequirements: () => ({ status: "supported" as const }) },
 				).pipe(
-					Effect.provideService(StackContext, {
-						name: "shop",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+					Effect.provideService(StackContext, testStack("shop")),
 				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			const table = mapped.primary.records;
@@ -1407,13 +1353,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				mapBindleToAlchemy(selectedHttp, httpMappers, {
 					assessRequirements: () => ({ status: "supported" as const }),
 				}).pipe(
-					Effect.provideService(StackContext, {
-						name: "shop",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+					Effect.provideService(StackContext, testStack("shop")),
 					Effect.provideService(Stage, "test"),
 					Effect.provideService(AlchemyContext, {
 						dotAlchemy: "/tmp",
@@ -1459,13 +1399,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				mapBindleToAlchemy(definition, awsBindleMappers(), {
 					assessRequirements: () => ({ status: "supported" }),
 				}).pipe(
-					Effect.provideService(StackContext, {
-						name: "shop",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+					Effect.provideService(StackContext, testStack("shop")),
 				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			const resource = mapped.primary.socket;
@@ -1517,13 +1451,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				mapBindleToAlchemy(definition, awsBindleMappers(), {
 					assessRequirements: () => ({ status: "supported" }),
 				}).pipe(
-					Effect.provideService(StackContext, {
-						name: "shop",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+					Effect.provideService(StackContext, testStack("shop")),
 				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			const resource = mapped.primary.identity;
@@ -1559,15 +1487,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	official(
 		"reconciles the mapped Secrets Manager resource through the official AWS Emulator",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			)
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const layer = Layer.mergeAll(
 				environment(endpoint.origin, "secret"),
 				NodeHttpClient.layerUndiciOptions({
@@ -1584,13 +1504,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 				mapBindleToAlchemy(selected, awsVersionedSecretBindleMappers(), {
 					assessRequirements: () => ({ status: "supported" }),
 				}).pipe(
-					Effect.provideService(StackContext, {
-						name: "shop",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+					Effect.provideService(StackContext, testStack("shop")),
 				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			const secret = mapped.primary.credentials;
@@ -1705,16 +1619,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	official(
 		"precreates the mapped S3 bucket through the official AWS Emulator",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			) {
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			}
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const layer = Layer.mergeAll(
 				environment(endpoint.origin),
 				NodeHttpClient.layerUndiciOptions({
@@ -1798,16 +1703,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	official(
 		"precreates the mapped SQS queue through the official AWS Emulator",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			) {
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			}
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const layer = Layer.mergeAll(
 				environment(endpoint.origin, "queue"),
 				NodeHttpClient.layerUndiciOptions({
@@ -2013,16 +1909,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	official(
 		"reconciles the mapped SNS topic through the official AWS Emulator",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			) {
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			}
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const layer = Layer.mergeAll(
 				environment(endpoint.origin, "topic"),
 				NodeHttpClient.layerUndiciOptions({
@@ -2191,15 +2078,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	official(
 		"reconciles a mapped durable topic journal and recovers an uncertain publish",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			)
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const layer = Layer.mergeAll(
 				environment(endpoint.origin, "kv", randomUUID().replaceAll("-", "")),
 				NodeHttpClient.layerUndiciOptions({
@@ -2472,13 +2351,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					awsDynamoDurableTopicBusMappers(["events", "dead"]),
 					{ assessRequirements: () => ({ status: "supported" as const }) },
 				).pipe(
-					Effect.provideService(StackContext, {
-						name: "topic-bus",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+					Effect.provideService(StackContext, testStack("topic-bus")),
 				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			expect(mapped.resources).toHaveLength(1);
@@ -2794,15 +2667,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	official(
 		"runs a verified storage component on mapped DynamoDB and S3 resources",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			)
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const transport = NodeHttpClient.layerUndiciOptions({
 				connect: { ca, servername: "localhost" },
 			});
@@ -2922,15 +2787,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	official(
 		"reconciles the mapped DynamoDB table through the official AWS Emulator",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			)
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const layer = Layer.mergeAll(
 				environment(endpoint.origin, "kv"),
 				NodeHttpClient.layerUndiciOptions({
@@ -3167,13 +3024,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					awsDynamoDurableTopicMappers(),
 					{ assessRequirements: () => ({ status: "supported" as const }) },
 				).pipe(
-					Effect.provideService(StackContext, {
-						name: "independent-topics",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+					Effect.provideService(StackContext, testStack("independent-topics")),
 				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			const events = mapped.primary.events;
@@ -3240,13 +3091,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 					awsDynamoDurableTopicBusMappers(["events", "dead"]),
 					{ assessRequirements: () => ({ status: "supported" as const }) },
 				).pipe(
-					Effect.provideService(StackContext, {
-						name: "topic-bus",
-						stage: "test",
-						resources: {},
-						bindings: {},
-						actions: {},
-					}),
+					Effect.provideService(StackContext, testStack("topic-bus")),
 				) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 			);
 			const table = mapped.primary.dead;
@@ -3738,15 +3583,7 @@ describe("mapped Alchemy AWS resources in emulators", () => {
 	official(
 		"binds a HoBo HTTP handler to the mapped DynamoDB and S3 resources",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			)
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const http = NodeHttpClient.layerUndiciOptions({
 				connect: { ca, servername: "localhost" },
 			});

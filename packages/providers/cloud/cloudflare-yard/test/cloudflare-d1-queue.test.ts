@@ -13,13 +13,13 @@ import {
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { createAtomicDurableQueue } from "@hobo/runtime-core/atomic-durable-queue";
 import { createDurableQueueWitHost } from "@hobo/runtime-core/durable-queue-host";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import type { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { sessionReplay } from "../../../../core/bindles/src/session-replay.js";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { createCloudflareD1DocumentExecutor } from "../src/cloudflare-d1-document.js";
 import { cloudflareD1DocumentMapper } from "../src/cloudflare-d1-document-mapper.js";
@@ -39,6 +39,7 @@ import {
 } from "../src/cloudflare-runtime.js";
 import { application as composedApplication } from "./fixtures/cloudflare-d1-worker-composition.js";
 import { application as workerApplication } from "./fixtures/cloudflare-d1-worker-queue-app.js";
+import { bundleWorker } from "./worker-bundle.js";
 import { createWorkerd } from "./workerd.js";
 
 function queueApp() {
@@ -559,13 +560,7 @@ it("routes one Worker across its mapped queue, topic bus and document databases"
 				},
 				{ assessRequirements: () => ({ status: "supported" as const }) },
 			).pipe(
-				Effect.provideService(StackContext, {
-					name: "shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("shop")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		const topic = mapped.primary.dead,
@@ -585,22 +580,7 @@ it("routes one Worker across its mapped queue, topic bus and document databases"
 				},
 			},
 		});
-		await Effect.runPromise(
-			Bundle.build(
-				{
-					input: main,
-					platform: "node",
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: directory,
-					format: "esm",
-					entryFileNames: "main.js",
-					codeSplitting: false,
-				},
-			),
-		);
+		await bundleWorker(main, directory, "main.js");
 		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],
@@ -679,13 +659,7 @@ it("maps and runs a HoBo Worker with its Alchemy D1 queue binding in workerd", a
 				},
 				{ assessRequirements: () => ({ status: "supported" as const }) },
 			).pipe(
-				Effect.provideService(StackContext, {
-					name: "shop",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("shop")),
 			) as Effect.Effect<import("@hobo/iac-alchemy").AlchemyBindleMapping>,
 		);
 		const database = mapped.primary.jobs;
@@ -699,22 +673,7 @@ it("maps and runs a HoBo Worker with its Alchemy D1 queue binding in workerd", a
 			},
 		});
 		if (!database?.FQN) throw new Error("mapped database missing");
-		await Effect.runPromise(
-			Bundle.build(
-				{
-					input: main,
-					platform: "node",
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: directory,
-					format: "esm",
-					entryFileNames: "main.js",
-					codeSplitting: false,
-				},
-			),
-		);
+		await bundleWorker(main, directory, "main.js");
 		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",
 			compatibilityFlags: ["nodejs_compat"],
@@ -741,23 +700,12 @@ it("runs the durable queue in workerd against its D1 binding across requests", a
 		const mapped = await mappedQueue();
 		const databaseId = mapped.primary.jobs?.FQN;
 		if (!databaseId) throw new Error("mapped D1 database missing");
-		await Effect.runPromise(
-			Bundle.build(
-				{
-					input: fileURLToPath(
-						new URL("./fixtures/cloudflare-d1-queue-app.ts", import.meta.url),
-					),
-					platform: "node",
-					resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-					plugins: [],
-				},
-				{
-					dir: directory,
-					format: "esm",
-					entryFileNames: "main.js",
-					codeSplitting: false,
-				},
+		await bundleWorker(
+			fileURLToPath(
+				new URL("./fixtures/cloudflare-d1-queue-app.ts", import.meta.url),
 			),
+			directory,
+			"main.js",
 		);
 		simulator = createWorkerd({
 			compatibilityDate: "2026-01-01",

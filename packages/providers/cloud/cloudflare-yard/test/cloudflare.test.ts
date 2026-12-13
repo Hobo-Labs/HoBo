@@ -28,6 +28,7 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	cloudflareBindleMappers,
 	cloudflareViteApp,
@@ -86,15 +87,7 @@ describe("real Alchemy Cloudflare mappings", () => {
 			Effect.provide(
 				mapBindleToAlchemy(uiApplication, mappers, options),
 				providers,
-			).pipe(
-				Effect.provideService(StackContext, {
-					name: "Test",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
-			),
+			).pipe(Effect.provideService(StackContext, testStack("Test"))),
 		);
 		expect(mapping.primary.panel?.Type).toBe("Cloudflare.Worker");
 		for (const operation of ["render", "drive"]) {
@@ -202,13 +195,7 @@ describe("real Alchemy Cloudflare mappings", () => {
 				await expect(
 					Effect.runPromise(
 						Effect.provide(mapped, providers).pipe(
-							Effect.provideService(StackContext, {
-								name: "Test",
-								stage: "test",
-								resources: {},
-								bindings: {},
-								actions: {},
-							}),
+							Effect.provideService(StackContext, testStack("Test")),
 						),
 					),
 				).rejects.toThrow("SOURCE_FENCE_UNVERIFIED");
@@ -272,13 +259,7 @@ describe("real Alchemy Cloudflare mappings", () => {
 				await expect(
 					Effect.runPromise(
 						Effect.provide(mapped, providers).pipe(
-							Effect.provideService(StackContext, {
-								name: "Test",
-								stage: "test",
-								resources: {},
-								bindings: {},
-								actions: {},
-							}),
+							Effect.provideService(StackContext, testStack("Test")),
 						),
 					),
 				).rejects.toThrow(reason);

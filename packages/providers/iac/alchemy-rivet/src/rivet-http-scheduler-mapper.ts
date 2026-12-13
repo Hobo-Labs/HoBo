@@ -3,44 +3,31 @@ import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
 import type {
 	AlchemyPrimitiveGraph,
-	AlchemyPrimitiveInput,
 	AlchemyPrimitiveMapper,
 	PrimitiveDeclaration,
 } from "@hobo/iac-alchemy/bindle-contract";
 import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
-import * as Effect from "effect/Effect";
-import { bindRivetHttpSource } from "./rivet.js";
+
 import { everyBounded, includesBounded } from "./rivet-bounded-array.js";
-import {
-	inspectRivetRegistry,
-	isRivetSynchronousTrue,
-} from "./rivet-composition-support.js";
+
 import {
 	isRivetHttpSchedulerApplication,
 	type RivetHttpSchedulerApplication,
 	type RivetSchedulerHttpEntrypoint,
 } from "./rivet-http-scheduler.js";
-import {
-	createRivetMultiPoolPrimitiveMappers,
-	type RivetPoolSource,
-} from "./rivet-multi.js";
+
 import type { RivetHttpEntrypoint } from "./rivet-runtime.js";
+import {
+	type HttpPoolOptions,
+	sharedPoolMappers,
+	verifiedHttpPool,
+} from "./rivet-shared-pool-mappers.js";
+import { hasRivetPoolOptions } from "./rivet-source-boundary.js";
 
-type SchedulerMapperBuildInput<Requirements> = Parameters<
-	AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>["build"]
->[0];
-
-export interface RivetHttpSchedulerMapperOptions
-	extends RivetPoolSource<RivetSchedulerHttpEntrypoint> {
-	readonly bindleName: string;
-	readonly application: RivetHttpSchedulerApplication;
-	readonly verifyPool: (
-		claim: RivetPoolSource<RivetSchedulerHttpEntrypoint> & {
-			readonly application: RivetHttpSchedulerApplication;
-		},
-	) => boolean;
-}
-
+export type RivetHttpSchedulerMapperOptions = HttpPoolOptions<
+	RivetSchedulerHttpEntrypoint,
+	RivetHttpSchedulerApplication
+>;
 export function createRivetHttpSchedulerMappers<Requirements>(
 	options: RivetHttpSchedulerMapperOptions,
 ): Readonly<
@@ -49,43 +36,12 @@ export function createRivetHttpSchedulerMappers<Requirements>(
 		AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers>
 	>
 > {
-	const names = [
-		"application",
-		"bindleName",
-		"source",
-		"poolDigest",
-		"isolationDigest",
-		"poolHost",
-		"verifyPool",
-	];
-	if (
-		typeof options !== "object" ||
-		options === null ||
-		types.isProxy(options) ||
-		(Object.getPrototypeOf(options) !== Object.prototype &&
-			Object.getPrototypeOf(options) !== null) ||
-		Reflect.ownKeys(options).length !== names.length
-	)
+	if (!hasRivetPoolOptions(options))
 		throw new AlchemyIacError(
 			"RIVET_POOL_UNVERIFIED",
 			"pool options must be own data",
 		);
-	for (const name of names) {
-		const field = Object.getOwnPropertyDescriptor(options, name);
-		if (field?.enumerable !== true || !Object.hasOwn(field, "value"))
-			throw new AlchemyIacError(
-				"RIVET_POOL_UNVERIFIED",
-				"pool options must be own data",
-			);
-	}
-	const {
-		application,
-		bindleName,
-		poolDigest,
-		isolationDigest,
-		poolHost,
-		verifyPool,
-	} = options;
+	const { application, bindleName, verifyPool } = options;
 	if (
 		!isRivetHttpSchedulerApplication(application) ||
 		typeof bindleName !== "string" ||
@@ -97,46 +53,11 @@ export function createRivetHttpSchedulerMappers<Requirements>(
 			"RIVET_POOL_UNVERIFIED",
 			"a verified schedule application and pool are required",
 		);
-	const source = bindRivetHttpSource(options.source);
-	const pool = Object.freeze({ source, poolDigest, isolationDigest, poolHost });
-	const matches = () => {
-		try {
-			const registry = inspectRivetRegistry(source.registry);
-			return (
-				isRivetHttpSchedulerApplication(application) &&
-				source.binding === application.http &&
-				source.resourceName === application.http.actorName &&
-				source.sourceFence.environmentDigest ===
-					application.scheduler.semanticDigest &&
-				registry?.names.length === 2 &&
-				registry.actor(application.http.actorName) === application.http.actor &&
-				registry.actor(application.scheduler.actorName) ===
-					application.scheduler.actor
-			);
-		} catch {
-			return false;
-		}
-	};
-	const base = createRivetMultiPoolPrimitiveMappers<
+	const { base, source, matches } = verifiedHttpPool<
 		RivetSchedulerHttpEntrypoint,
-		Requirements
-	>([pool], (entry) => {
-		if (
-			!matches() ||
-			entry.source.binding !== application.http ||
-			entry.source.registry !== source.registry
-		)
-			return false;
-		try {
-			return (
-				isRivetSynchronousTrue(
-					verifyPool(Object.freeze({ ...entry, application })),
-				) && matches()
-			);
-		} catch {
-			return false;
-		}
-	});
+		Requirements,
+		RivetHttpSchedulerApplication
+	>(options, isRivetHttpSchedulerApplication, (value) => value.scheduler);
 	const applicationName = source.resourceName;
 	const scheduleName = application.scheduler.actorName;
 	const boundedNames = (value: readonly string[]) => {
@@ -202,153 +123,33 @@ export function createRivetHttpSchedulerMappers<Requirements>(
 		declaration.dependsOn.length === 0 &&
 		declaration.annotations.length === 0 &&
 		namesEqual(declaration.declaredAllow, []);
-	const validateSchedule = (
-		input: AlchemyPrimitiveInput<RivetHttpEntrypoint, Requirements>,
-	) => {
-		if (
-			!matches() ||
-			input.bindleName !== bindleName ||
-			!validSchedule(input.declaration) ||
-			input.entrypoint !== undefined ||
-			Object.keys(input.dependencyDeclarations).length !== 0
-		)
-			throw new AlchemyIacError(
-				"BINDLE_GRAPH_UNSUPPORTED",
-				"the schedule does not match the verified runtime",
-			);
-	};
-	const withoutDependencies = (
-		input: AlchemyPrimitiveInput<RivetHttpEntrypoint, Requirements>,
-	) => {
-		if (input.entrypoint !== application.http.entrypoint)
-			throw new AlchemyIacError(
-				"RIVET_SOURCE_MISMATCH",
-				"the application entrypoint does not match its runtime",
-			);
-		return {
-			...input,
-			entrypoint: application.http.entrypoint,
-			declaration: { ...input.declaration, dependsOn: [] },
-			dependencyDeclarations: Object.freeze({}),
-		};
-	};
-	const appMapper = (
-		kind: "api" | "web" | "service" | "ui",
-	): AlchemyPrimitiveMapper<RivetHttpEntrypoint, Requirements, Providers> =>
-		Object.freeze({
-			resourceTypes: base[kind].resourceTypes,
-			operations: base[kind].operations,
-			annotations: base[kind].annotations,
-			bindsEntrypoint: true,
-			limitations: Object.freeze([
-				"Only the captured application and its one schedule dependency are bound in this pool.",
-			]),
-			validateGraph,
-			validate: (
-				input: AlchemyPrimitiveInput<RivetHttpEntrypoint, Requirements>,
-			) => {
-				const dependency = input.dependencyDeclarations[scheduleName];
-				if (
-					!matches() ||
-					input.bindleName !== bindleName ||
-					!namesEqual(input.declaration.dependsOn, ["schedule"]) ||
-					!namesEqual(Object.keys(input.dependencyDeclarations), [
-						scheduleName,
-					]) ||
-					dependency === undefined ||
-					!validSchedule(dependency)
-				)
-					throw new AlchemyIacError(
-						"BINDLE_GRAPH_UNSUPPORTED",
-						"the application schedule dependency does not match its runtime",
-					);
-				base[kind].validate(withoutDependencies(input));
-			},
-			build: (input: SchedulerMapperBuildInput<Requirements>) => {
-				const dependency = input.dependencyDeclarations[scheduleName];
-				if (
-					!matches() ||
-					input.bindleName !== bindleName ||
-					!namesEqual(input.declaration.dependsOn, ["schedule"]) ||
-					!namesEqual(Object.keys(input.dependencyDeclarations), [
-						scheduleName,
-					]) ||
-					dependency === undefined ||
-					!validSchedule(dependency) ||
-					!namesEqual(Object.keys(input.dependencies), [scheduleName])
-				)
-					throw new AlchemyIacError(
-						"BINDLE_GRAPH_UNSUPPORTED",
-						"the application schedule dependency does not match its runtime",
-					);
-				base[kind].validate(withoutDependencies(input));
-				const primary = input.dependencies[scheduleName];
-				if (primary === undefined)
-					throw new AlchemyIacError(
-						"BINDLE_GRAPH_UNSUPPORTED",
-						"the shared schedule resource is missing",
-					);
-				return Effect.succeed({
-					primary,
-					resources: [],
-					sharedDependency: scheduleName,
-					boundDependencies: [scheduleName],
-					boundEntrypoint: application.http.entrypoint,
-				});
-			},
-		});
-	const schedule: AlchemyPrimitiveMapper<
-		RivetHttpEntrypoint,
-		Requirements,
-		Providers
-	> = Object.freeze({
-		resourceTypes: Object.freeze(["Rivet.DurableObject"]),
-		operations: Object.freeze([]),
+	const { appMapper, dependencyMapper: schedule } = sharedPoolMappers<
+		RivetSchedulerHttpEntrypoint,
+		Requirements
+	>({
+		base,
+		bindleName,
+		applicationName,
+		dependencyName: scheduleName,
+		sourceKind: source.kind,
+		entrypoint: application.http.entrypoint,
+		matches,
+		namesEqual,
+		validateGraph,
+		validDependency: validSchedule,
+
 		annotations: Object.freeze([]),
-		bindsEntrypoint: false,
-		limitations: Object.freeze([
-			"The schedule shares the application's verified pool; host fencing, storage bounds and pricing coverage are required.",
+		limitations: [
 			"Intervals below five seconds, explicit start times and jitter are unsupported.",
 			"Cron uses UTC with numeric, wildcard or wildcard-step minute, hour and month fields.",
 			"Day-of-month 1–31 or weekday 0–6 may use numeric or wildcard-step values, but not both; impossible dates are denied.",
 			"Weekdays also accept SUN, MON, TUE, WED, THU, FRI and SAT.",
 			"Weekday numeric or uppercase named ranges must ascend; mixed endpoints are unsupported.",
 			"Individual scheduling calls do not perform budget admission.",
-		]),
-		validateGraph,
-		validate: validateSchedule,
-		build: (input: SchedulerMapperBuildInput<Requirements>) => {
-			validateSchedule(input);
-			if (Object.keys(input.dependencies).length !== 0)
-				throw new AlchemyIacError(
-					"BINDLE_GRAPH_UNSUPPORTED",
-					"the schedule cannot bind dependencies",
-				);
-			const declaration: PrimitiveDeclaration = {
-				kind: source.kind,
-				name: applicationName,
-				stableId: `${source.kind}:${applicationName}`,
-				declaredAllow: [],
-				dependsOn: [],
-				annotations: [],
-			};
-			return base[source.kind]
-				.build({
-					bindleName: input.bindleName,
-					requirements: input.requirements,
-					declaration,
-					entrypoint: application.http.entrypoint,
-					dependencyDeclarations: {},
-					dependencies: {},
-				})
-				.pipe(
-					Effect.map((mapped) => ({
-						primary: mapped.primary,
-						resources: mapped.resources,
-						boundDependencies: [],
-					})),
-				);
-		},
+		],
+		dependencyKind: "schedule",
+		label: "schedule",
+		operations: Object.freeze([]),
 	});
 	return Object.freeze({
 		api: appMapper("api"),

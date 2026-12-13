@@ -1,7 +1,6 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
 import {
 	DURABLE_QUEUE_MAX_LIMITS,
 	type DurableQueue,
@@ -16,7 +15,6 @@ import {
 } from "@hobo/data-core";
 import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
-	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
 } from "@hobo/iac-alchemy/provider";
@@ -35,10 +33,8 @@ import {
 } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
 import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { expect, it } from "vitest";
 import { bindle } from "../../../../core/bindles/src/bindle.js";
@@ -73,6 +69,12 @@ import { bindRivetBindleTopicEntrypoint } from "../src/rivet-http-topic-bus.js";
 import { createRivetKvRecordBinding } from "../src/rivet-kv-record.js";
 import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 it("binds a queue, topic and scoped documents to the same Rivet application", async () => {
 	const fixture = await createSqliteBusConformanceHost();
@@ -735,24 +737,7 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 			}),
 		).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 		expect(accessed).toBe(false);
-		const providers = Layer.effect(
-			Providers,
-			Provider.collection([DurableObjectResource]),
-		).pipe(
-			Layer.provide(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "web",
-							pool: "pool",
-							endpoint: "https://rivet.test",
-							namespace: "test",
-							token: undefined,
-						}),
-					delete: () => Effect.void,
-				}),
-			),
-		);
+		const providers = fixtureProviders("web", "https://rivet.test", "test");
 		const topiclessRegistry = setup({
 			use: {
 				web: topicless.application.http.actor,
@@ -929,48 +914,23 @@ it("binds a queue, topic and scoped documents to the same Rivet application", as
 					verifyEnvironment: () => true,
 					verifyPlan: ({ sourceClaims }) => sourceClaims.length === 1,
 				},
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant-a",
 					stackName: "Shop",
-					stage: "test",
+
 					programResourceId: "app",
 					sourceDigest: digest("a"),
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "web",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account-a",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "web",
+
+					providerAccountRef: "account-a",
 				}),
-				financial: {
-					assess: (plan) => {
-						plans.push(plan);
-						return { inventory: plan };
-					},
-					admit: async () => {
-						throw new Error("unexpected admission");
-					},
-					revalidate: () => true,
-					uncertain: () => {},
-				},
+				financial: previewFinancial(plans),
 			});
 			expect(
-				(
-					await provider.preview({
-						programId: "app",
-						deploymentId: "d",
-						resourceId: "app",
-						provider: "fixture-host",
-						driver: "external",
-						action: "apply",
-						stackName: "Shop",
-					})
-				).changes,
+				(await provider.preview(previewProgram("Shop", "app", "d"))).changes,
 			).toBe(1);
 			const plan = plans[0];
 			if (!plan) throw new Error("missing financial plan");

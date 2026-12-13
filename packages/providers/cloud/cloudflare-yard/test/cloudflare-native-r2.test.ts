@@ -15,7 +15,6 @@ import {
 } from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Bundle from "alchemy/Bundle/Bundle";
 import * as Provider from "alchemy/Provider";
 import type { ResourceClass } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
@@ -51,6 +50,7 @@ import {
 	testOperation,
 	testStateOwnership,
 } from "./route-fixture.js";
+import { bundleWorker } from "./worker-bundle.js";
 import { workerModuleSource } from "./worker-module-source.js";
 import { createWorkerd } from "./workerd.js";
 
@@ -724,22 +724,7 @@ describe("Cloudflare R2 Bindle mapping", () => {
 			}));
 			if (app === undefined) throw new Error("mapped application missing");
 			const bundleDirectory = join(directory, "worker-bundle");
-			await Effect.runPromise(
-				Bundle.build(
-					{
-						input: main,
-						platform: "node",
-						resolve: { conditionNames: [...Bundle.NODE_CONDITION_NAMES] },
-						plugins: [],
-					},
-					{
-						dir: bundleDirectory,
-						format: "esm",
-						entryFileNames: "main.js",
-						codeSplitting: false,
-					},
-				),
-			);
+			await bundleWorker(main, bundleDirectory, "main.js");
 			const workerd = createWorkerd({
 				workers: [
 					{

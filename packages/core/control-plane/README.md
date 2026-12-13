@@ -343,3 +343,5 @@ The published SDK package is `@hobo-labs/control-plane`.
 ## Replaying provider behavior
 
 Use `featureMatcher({ port, features })` from `@hobo/core/provider-mapping` for declarative negotiation. A provider with custom matching supplies a versioned `implementationId` such as `acme/compute/v1`. Pass installed providers to `createEventBackedRegistry({ store, streamId, implementations })`. Replay requires one matching implementation with the same provider, version and catalog definition. An unavailable or ambiguous implementation keeps the provider held. Events contain only data. Existing registrations without implementation IDs retain feature negotiation.
+
+Executable registrations retain a digest of the published documents alongside each implementation ID. A changed bundle or a missing digest leaves that provider held even if the version and ranking facts still match. Declarative providers continue to replay their recorded feature lists.

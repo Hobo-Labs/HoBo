@@ -3,12 +3,15 @@ import {
 	claimableOperationKey,
 	claimablePublicResourceId,
 	claimableResourceRef,
-	createClaimableResourceResolver,
 	RESOLVER_CONTRACT,
 	type ResolveOutcome,
 	type ResolveRequest,
 } from "@hobo/core";
 import { isJsonString } from "@hobo/core/json-value";
+import {
+	type ClaimableConfig,
+	claimableProvider,
+} from "@hobo/manifest-bindings/claimable";
 import { parseSecretRef } from "@hobo/secrets-locators";
 import { validateCreateDatabaseInput } from "./client.js";
 import {
@@ -24,13 +27,8 @@ import {
 	type NeonClaimableDatabaseDriver,
 } from "./driver.js";
 
-type Composition = Parameters<typeof createClaimableResourceResolver>[0];
-
 export function createNeonClaimableResolver(
-	options: Pick<
-		Composition,
-		"scope" | "repository" | "journal" | "clock" | "retire"
-	> & {
+	options: ClaimableConfig & {
 		readonly driver: NeonClaimableDatabaseDriver;
 		readonly custody: SecretCustodyPort;
 		readonly secretResolver: SecretResolverPort;
@@ -150,80 +148,27 @@ export function createNeonClaimableResolver(
 				);
 		return projected;
 	}
-	async function privateCall<T>(work: () => Promise<T>): Promise<T> {
-		try {
-			return await work();
-		} catch {
-			throw new Error(
-				"neon claimable provider outcome is unconfirmed; native capability details are private",
-			);
-		}
-	}
-	async function nativeId(
-		initial: ResolveOutcome,
-		operationKey: string,
-	): Promise<string> {
-		const ref = initial.outputs.nativeIdentityRef;
-		if (!isJsonString(ref))
-			throw new Error("anonymous resource lacks native identity custody");
-		const native = (
-			await resolveSecret(config.secretResolver, parseSecretRef(ref).ref)
-		).expose();
-		if (
-			(await claimablePublicResourceId(native, operationKey)) !==
-			initial.physicalId
-		)
-			throw new Error("anonymous native identity custody changed");
-		return native;
-	}
-	const retire = config.retire;
-
-	return createClaimableResourceResolver({
-		...config,
-		...(retire
-			? {
-					retire: (request, initial, context) =>
-						privateCall(() => retire(request, initial, context)),
-				}
-			: undefined),
-		async bindingFingerprint(request) {
-			const resource = await input(request);
-			return claimablePublicResourceId(
-				"operation-binding",
-				resource.idempotencyKey,
-			);
-		},
+	return claimableProvider(config, {
+		parseSecretRef,
 		providerId: NEON_PROVIDER_ID,
 		productId: NEON_DEFINITION_ID,
-		async validate(request) {
-			await input(request);
-		},
-		async provision(request) {
-			return privateCall(async () =>
-				project(
-					request,
-					await config.driver.provision(await input(request)),
-					"create",
-				),
-			);
-		},
-		async observe(request, initial) {
-			return privateCall(async () => {
-				const resource = await input(request);
-				const native = await nativeId(initial, resource.idempotencyKey);
-				const record = await config.driver.observe({
-					databaseId: native,
-					resourceRef: resource.resourceRef,
-				});
-				if (
-					(await claimablePublicResourceId(
-						record.endpoints.pooled.host,
-						resource.idempotencyKey,
-					)) !== initial.outputs.endpointFingerprint
-				)
-					throw new Error("native endpoint changed");
-				return project(request, record, "adopt");
+		input,
+		resolveSecret: (ref) => resolveSecret(config.secretResolver, ref),
+		provision: async (request, resource) =>
+			project(request, await config.driver.provision(resource), "create"),
+		async observe(request, initial, resource, native) {
+			const record = await config.driver.observe({
+				databaseId: native,
+				resourceRef: resource.resourceRef,
 			});
+			if (
+				(await claimablePublicResourceId(
+					record.endpoints.pooled.host,
+					resource.idempotencyKey,
+				)) !== initial.outputs.endpointFingerprint
+			)
+				throw new Error("native endpoint changed");
+			return project(request, record, "adopt");
 		},
 	});
 }

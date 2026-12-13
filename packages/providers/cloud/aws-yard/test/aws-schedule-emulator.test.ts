@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { AWSEnvironment } from "@alchemy.run/aws/Environment";
@@ -25,21 +24,14 @@ import { bindle } from "../../../../core/bindles/src/bindle.js";
 import { cadence } from "../../../../core/bindles/src/cadence.js";
 import { awsBindleMappers } from "../src/aws.js";
 import { awsStaticScheduleMappers } from "../src/aws-schedule.js";
+import { emulatorConnection } from "./local-fixture.js";
 
 describe("AWS static schedules in the official emulator", () => {
 	const official = process.env.HOBO_ALCHEMY_AWS_EMULATOR === "1" ? it : it.skip;
 	official(
 		"provisions the mapped queue and schedule and delivers its message",
 		async () => {
-			const endpoint = new URL(process.env.HOBO_ALCHEMY_AWS_ENDPOINT ?? "");
-			if (
-				endpoint.protocol !== "https:" ||
-				!["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)
-			)
-				throw new Error("AWS Emulator endpoint must be HTTPS loopback");
-			const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
-			if (!caPath) throw new Error("AWS Emulator CA is required");
-			const ca = await readFile(caPath);
+			const { endpoint, ca } = await emulatorConnection();
 			const credentials = {
 				accessKeyId: Redacted.make("local"),
 				secretAccessKey: Redacted.make("local"),

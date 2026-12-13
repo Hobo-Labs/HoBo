@@ -14,6 +14,7 @@ import type { TestContext } from "vitest";
 import { createRivetBindleBucketApplication } from "../src/rivet-bindle-bucket.ts";
 import { createRivetBindleBucketMappers } from "../src/rivet-bindle-bucket-mapper.ts";
 import { createRivetAsyncKvActor } from "../src/rivet-kv-runtime.js";
+import { readyStore, readyWeb } from "./support/ready-actor.js";
 import { startFixtureEngine } from "./support/rivet-test-engine.js";
 import { waitForHttpReady } from "./wait-for-http-ready.mts";
 
@@ -71,74 +72,8 @@ try {
 	await waitForHttpReady(publicUrl, engine.child);
 	const { client } = await setupTest(fixtureContext, registry);
 
-	const withinSetupDeadline = async <T,>(
-		promise: PromiseLike<T>,
-		deadline: number,
-	): Promise<T> => {
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		try {
-			return await Promise.race([
-				promise,
-				new Promise<never>((_, reject) => {
-					timer = setTimeout(
-						() => reject(new Error("Rivet setup timed out")),
-						Math.max(0, deadline - Date.now()),
-					);
-				}),
-			]);
-		} finally {
-			if (timer !== undefined) clearTimeout(timer);
-		}
-	};
-	/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters */
-	const isOverloaded = (error: unknown): boolean =>
-		typeof error === "object" &&
-		error !== null &&
-		"group" in error &&
-		error.group === "depot" &&
-		"code" in error &&
-		error.code === "overloaded";
-	/* oxlint-enable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters */
-	const resolveReady = async (actorKey: string[]) => {
-		const deadline = Date.now() + 30_000;
-		let actorId: string | undefined;
-		while (actorId === undefined) {
-			try {
-				actorId = await withinSetupDeadline(
-					client.store.getOrCreate(actorKey).resolve(),
-					deadline,
-				);
-			} catch (error) {
-				if (!isOverloaded(error) || Date.now() >= deadline) throw error;
-				await new Promise((resolve) => setTimeout(resolve, 150));
-			}
-		}
-		const handle = client.store.getForId(actorId);
-		while (Date.now() < deadline) {
-			try {
-				const response = await withinSetupDeadline(
-					handle.fetch("/health", {
-						method: "GET",
-						redirect: "error",
-						signal: AbortSignal.timeout(1_000),
-					}),
-					deadline,
-				);
-				const body = await withinSetupDeadline(response.json(), deadline);
-				if (response.status === 404 && body.error === "not-found")
-					return { actorId, handle };
-			} catch {
-				void handle;
-			}
-			await new Promise((resolve) => setTimeout(resolve, 150));
-		}
-		throw new Error(
-			"Rivet actor was not ready within the bounded setup deadline",
-		);
-	};
-
 	const actorKey = ["tenant-a", "application"];
-	const { actorId } = await resolveReady(actorKey);
+	const actorId = await readyStore(client.store, actorKey);
 	await registry.shutdown();
 	const liveClient = createClient({ endpoint: publicUrl, token });
 	fixedClient = liveClient;
@@ -333,42 +268,7 @@ try {
 	);
 	const combinedWeb = combined.web;
 	if (combinedWeb === undefined) throw new Error("web client is unavailable");
-	const deadline = Date.now() + 30_000;
-	let webId: string | undefined;
-	while (webId === undefined) {
-		try {
-			webId = await withinSetupDeadline(
-				combinedWeb.getOrCreate(["tenant-a"]).resolve(),
-				deadline,
-			);
-		} catch (error) {
-			if (!isOverloaded(error) || Date.now() >= deadline) throw error;
-			await new Promise((resolve) => setTimeout(resolve, 150));
-		}
-	}
-	const web = combinedWeb.getForId(webId);
-	let webReady = false;
-	while (Date.now() < deadline) {
-		try {
-			const response = await withinSetupDeadline(
-				web.fetch("/ready", {
-					method: "GET",
-					redirect: "error",
-					headers: { authorization: "http-test" },
-					signal: AbortSignal.timeout(1000),
-				}),
-				deadline,
-			);
-			if (response.status === 200 && (await response.text()) === "ready") {
-				webReady = true;
-				break;
-			}
-		} catch {
-			webReady = false;
-		}
-		await new Promise((resolve) => setTimeout(resolve, 150));
-	}
-	if (!webReady) throw new Error("Rivet HTTP actor did not become ready");
+	const web = await readyWeb(combinedWeb);
 	const write = await web.fetch("/write", {
 		method: "POST",
 		redirect: "error",

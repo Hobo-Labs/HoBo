@@ -1,19 +1,12 @@
-/**
- * Secret custody boundary.
- *
- * `create-db` prints a connection string to stdout. That string is deposited
- * before anything else is done with it, and the driver carries only the
- * locator afterwards.
- */
-import type {
-	ParsedSecretRef,
-	SecretRef,
-	SecretValue,
-} from "@hobo/manifest-bindings";
+import {
+	type CustodyPort,
+	type CustodyScope,
+	custodyOperations,
+} from "@hobo/manifest-bindings/claimable";
 import { parseSecretRef } from "@hobo/secrets-locators";
-
 import { PrismaProviderError } from "./errors.js";
 
+export type { SecretResolverPort } from "@hobo/manifest-bindings/claimable";
 export type SecretPurpose =
 	| "connection-string"
 	| "rotation-evidence"
@@ -21,68 +14,9 @@ export type SecretPurpose =
 	| "capability-binding"
 	| "native-resource-id";
 
-export type SecretCustodyScope = {
-	readonly providerId: string;
-	readonly resourceRef: string;
-	readonly purpose: SecretPurpose;
-	readonly labels?: Readonly<Record<string, string>>;
-};
-
-export interface SecretCustodyPort {
-	deposit(value: string, scope: SecretCustodyScope): Promise<string>;
-}
-
-export interface SecretResolverPort {
-	resolve(ref: SecretRef): Promise<SecretValue>;
-}
-
-/**
- * Deposit and parse in one step: a custody implementation that echoes the
- * plaintext back instead of a locator fails here, not three layers later.
- */
-export async function depositSecret(
-	custody: SecretCustodyPort,
-	value: string,
-	scope: SecretCustodyScope,
-): Promise<ParsedSecretRef> {
-	let raw: string;
-	try {
-		raw = await custody.deposit(value, scope);
-	} catch (cause) {
-		throw new PrismaProviderError(
-			"SECRET_CUSTODY_UNAVAILABLE",
-			`secret custody refused a ${scope.purpose} deposit for ${scope.resourceRef}`,
-			{
-				cause: cause instanceof Error ? cause : new Error(String(cause)),
-				detail: { purpose: scope.purpose, resourceRef: scope.resourceRef },
-			},
-		);
-	}
-	try {
-		return parseSecretRef(raw);
-	} catch (cause) {
-		throw new PrismaProviderError(
-			"SECRET_CUSTODY_UNAVAILABLE",
-			`secret custody returned something that is not a secret locator for ${scope.resourceRef}`,
-			{
-				cause: cause instanceof Error ? cause : new Error(String(cause)),
-				detail: { purpose: scope.purpose, resourceRef: scope.resourceRef },
-			},
-		);
-	}
-}
-
-export async function resolveSecret(
-	resolver: SecretResolverPort,
-	ref: SecretRef,
-): Promise<SecretValue> {
-	try {
-		return await resolver.resolve(ref);
-	} catch (cause) {
-		throw new PrismaProviderError(
-			"SECRET_CUSTODY_UNAVAILABLE",
-			"secret custody could not resolve a deposited credential",
-			{ cause: cause instanceof Error ? cause : new Error(String(cause)) },
-		);
-	}
-}
+export type SecretCustodyScope = CustodyScope<SecretPurpose>;
+export type SecretCustodyPort = CustodyPort<SecretPurpose>;
+export const { depositSecret, resolveSecret } = custodyOperations<
+	SecretPurpose,
+	"SECRET_CUSTODY_UNAVAILABLE"
+>(parseSecretRef, PrismaProviderError, "SECRET_CUSTODY_UNAVAILABLE");

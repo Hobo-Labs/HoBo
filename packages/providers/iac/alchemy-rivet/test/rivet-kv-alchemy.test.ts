@@ -2,16 +2,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { types as utilTypes } from "node:util";
-import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-} from "@hobo/iac-alchemy/provider";
+import { Providers } from "@alchemy.run/rivet";
+import { createAlchemyIacProvider } from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import { setup } from "rivetkit";
 import { describe, expect, it } from "vitest";
 import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
@@ -23,6 +18,12 @@ import {
 	rivetAsyncKvResource,
 } from "../src/rivet-kv.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	actorTarget,
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 const sourceDigest = `sha256:${"a".repeat(64)}`;
 const environmentDigest = `sha256:${"d".repeat(64)}`;
@@ -366,24 +367,7 @@ describe("Alchemy Rivet async KV mapping", () => {
 
 	it("previews an actual Rivet.DurableObject and exact KV source claim", async () => {
 		const f = fixture();
-		const providers = Layer.effect(
-			Providers,
-			Provider.collection([DurableObjectResource]),
-		).pipe(
-			Layer.provide(
-				Provider.succeed(DurableObjectResource, {
-					reconcile: () =>
-						Effect.succeed({
-							name: "store",
-							pool: "pool",
-							endpoint: "https://rivet.test",
-							namespace: "test",
-							token: undefined,
-						}),
-					delete: () => Effect.void,
-				}),
-			),
-		);
+		const providers = fixtureProviders("store", "https://rivet.test", "test");
 		const stack = Stack(
 			"Kv",
 			{ providers, state: inMemoryState() },
@@ -422,42 +406,22 @@ describe("Alchemy Rivet async KV mapping", () => {
 						);
 					},
 				},
-				target: alchemyTarget({
+				target: actorTarget({
 					targetId: "yard",
 					tenantId: "tenant",
 					stackName: "Kv",
-					stage: "test",
+
 					programResourceId: "kv",
 					sourceDigest,
 					inventoryEvidenceRef: "inventory:1",
-					resources: [
-						{
-							resourceId: "store",
-							resourceType: "Rivet.DurableObject",
-							providerId: "fixture-host",
-							providerAccountRef: "account",
-							productId: "actor",
-						},
-					],
+
+					resourceId: "store",
+
+					providerAccountRef: "account",
 				}),
-				financial: {
-					assess: (inventory) => ({ inventory }),
-					admit: async () => {
-						throw new Error("unexpected admission");
-					},
-					revalidate: () => true,
-					uncertain: () => {},
-				},
+				financial: previewFinancial(),
 			});
-			const result = await provider.preview({
-				programId: "kv",
-				deploymentId: "d",
-				resourceId: "kv",
-				provider: "fixture-host",
-				driver: "external",
-				action: "apply",
-				stackName: "Kv",
-			});
+			const result = await provider.preview(previewProgram("Kv", "kv", "d"));
 			expect(result.changes).toBe(1);
 			expect(f.calls).toEqual([f.source.main]);
 			expect(observed).toContainEqual(

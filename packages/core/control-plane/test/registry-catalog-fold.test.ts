@@ -1122,6 +1122,18 @@ test("requires a pinned implementation to replay custom matching", () => {
 			parseRegisteredDefinitions(fact.data, installed)[0]?.satisfies(request),
 		).toEqual({ kind: "none" });
 	}
+	const changedBundle = {
+		...implementation,
+		capabilityManifest: () => ({
+			...implementation.capabilityManifest(),
+			published: { "/.well-known/capability-manifest/index.json": '{"v":2}' },
+		}),
+	};
+	expect(
+		parseRegisteredDefinitions(fact.data, [changedBundle])[0]?.satisfies(
+			request,
+		),
+	).toEqual({ kind: "none" });
 	const [restored] = parseRegisteredDefinitions(fact.data, [implementation]);
 	expect(restored?.satisfies(request)).toEqual({ kind: "full" });
 	expect(restored?.satisfies({ ...request, features: ["blocked"] })).toEqual({

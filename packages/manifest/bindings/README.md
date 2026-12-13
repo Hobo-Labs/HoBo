@@ -139,3 +139,9 @@ most widely replicated surface in the system.
   key's structure — three segments, a named profile, at least one constraint —
   and deliberately does not re-implement the profile-id regex, so there is one
   home for that grammar.
+
+## Claimable resource bindings
+
+Neon, Prisma Postgres and Upstash use the `/claimable` module to check custody locators, protect native identifiers during observation and wrap uncertain driver outcomes. Their own modules select the permitted secret purposes, error codes, idempotency policy, inputs and observation rules. The provider tests exercise this boundary through each public adapter.
+
+The `/postgres` module constructs argument arrays for an injected process runner. The runner must avoid a shell and pass only the supplied environment. Each provider supplies its connection parser, credential patterns, errors and redaction. Neon alone exposes logical copy and execution of its source statements.

@@ -5,6 +5,7 @@ import {
 	isUnavailablePricingUnit,
 	type JsonObject,
 	type JsonValue,
+	stableDigest,
 } from "@hobo/core";
 import { isJsonNumber, isJsonObject, isJsonString } from "@hobo/core/json";
 import {
@@ -60,6 +61,7 @@ const _coreCloudProviderIsRegistrable = (
 void _coreCloudProviderIsRegistrable;
 
 export interface ResourceDefinition {
+	readonly providerManifestDigest?: string;
 	readonly mappingId?: string;
 	readonly implementationId?: string;
 	id: string;
@@ -119,6 +121,7 @@ function catalogHashOf(definitions: ResourceDefinition[]): string {
 			id: d.id,
 			mappingId: d.mappingId,
 			implementationId: d.implementationId,
+			providerManifestDigest: d.providerManifestDigest,
 			productId: d.productId,
 			providerId: d.providerId,
 			port: d.port,
@@ -152,7 +155,15 @@ function normalizedPricingStatus(
 export function definitionsFor(
 	provider: RegistrableProvider,
 ): ResourceDefinition[] {
-	const manifest = provider.capabilityManifest();
+	return snapshotDefinitions(provider, provider.capabilityManifest());
+}
+function snapshotDefinitions(
+	provider: RegistrableProvider,
+	manifest: ReturnType<RegistrableProvider["capabilityManifest"]>,
+): ResourceDefinition[] {
+	const digest = provider.implementationId
+		? stableDigest(manifest.published)
+		: undefined;
 	const capsArray =
 		(manifest.capabilities as { capabilities?: Array<JsonObject> })
 			.capabilities ?? [];
@@ -195,8 +206,11 @@ export function definitionsFor(
 			...(capability.mappingId
 				? { mappingId: capability.mappingId }
 				: undefined),
-			...(provider.implementationId
-				? { implementationId: provider.implementationId }
+			...(provider.implementationId && digest
+				? {
+						implementationId: provider.implementationId,
+						providerManifestDigest: digest,
+					}
 				: undefined),
 			...(isJsonString(manifestEntry?.productId) &&
 			manifestEntry.productId.length > 0
@@ -241,6 +255,9 @@ function definitionRecord(d: ResourceDefinition): JsonObject {
 	return {
 		id: d.id,
 		...(d.mappingId ? { mappingId: d.mappingId } : undefined),
+		...(d.providerManifestDigest
+			? { providerManifestDigest: d.providerManifestDigest }
+			: undefined),
 		...(d.implementationId
 			? { implementationId: d.implementationId }
 			: undefined),
@@ -257,26 +274,31 @@ function definitionRecord(d: ResourceDefinition): JsonObject {
 
 export function registerProviderFact(provider: RegistrableProvider) {
 	const ports = new Set<string>();
-	const definitions = definitionsFor(provider).map((definition, index) => {
-		if (ports.has(definition.port))
-			throw new Error(`Duplicate provider port ${definition.port}`);
-		ports.add(definition.port);
-		if (provider.implementationId !== undefined) {
-			if (!isProviderImplementationId(provider.implementationId))
-				throw new Error("Expected a versioned provider implementation ID");
-		} else if (
-			!provider.capabilities[index]?.satisfies.acceptsFeatureReplay?.(
-				definition.port,
-				definition.features,
-			)
-		) {
-			throw new Error(
-				`Cannot replay ${definition.id}. Use featureMatcher or supply a versioned implementationId`,
-			);
-		}
-		return definitionRecord(definition);
-	});
 	const manifest = provider.capabilityManifest();
+	const definitions = snapshotDefinitions(provider, manifest).map(
+		(definition, index) => {
+			if (ports.has(definition.port))
+				throw new Error(`Duplicate provider port ${definition.port}`);
+			ports.add(definition.port);
+			if (provider.implementationId !== undefined) {
+				if (
+					!isJsonString(provider.implementationId) ||
+					!isProviderImplementationId(provider.implementationId)
+				)
+					throw new Error("Expected a versioned provider implementation ID");
+			} else if (
+				!provider.capabilities[index]?.satisfies.acceptsFeatureReplay?.(
+					definition.port,
+					definition.features,
+				)
+			) {
+				throw new Error(
+					`Cannot replay ${definition.id}. Use featureMatcher or supply a versioned implementationId`,
+				);
+			}
+			return definitionRecord(definition);
+		},
+	);
 	const indexDoc =
 		manifest.published["/.well-known/capability-manifest/index.json"] ?? "";
 	const manifestIndexDigest = `sha256:${createHash("sha256").update(indexDoc).digest("hex")}`;
@@ -357,6 +379,10 @@ export function parseRegisteredDefinitions<T>(
 		const definition: ResourceDefinition = {
 			...(isJsonString(rec.mappingId)
 				? { mappingId: rec.mappingId }
+				: undefined),
+			...(isJsonString(rec.implementationId) &&
+			isJsonString(rec.providerManifestDigest)
+				? { providerManifestDigest: rec.providerManifestDigest }
 				: undefined),
 			...(isJsonString(rec.implementationId)
 				? { implementationId: rec.implementationId }

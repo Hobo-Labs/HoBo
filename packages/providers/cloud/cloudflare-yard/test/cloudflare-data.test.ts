@@ -15,6 +15,7 @@ import { StackContext } from "alchemy/StackContext";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { describe, expect, it } from "vitest";
+import { testStack } from "../../../../testing/conformance/test/stack-fixture.js";
 import {
 	cloudflareBindleMappers,
 	describeCloudflarePrimitiveSupport,
@@ -104,13 +105,7 @@ describe("Cloudflare data infrastructure mapping", () => {
 		);
 		const result = await Effect.runPromise(
 			Effect.provide(mapped, databaseProviders()).pipe(
-				Effect.provideService(StackContext, {
-					name: "App",
-					stage: "test",
-					resources: {},
-					bindings: {},
-					actions: {},
-				}),
+				Effect.provideService(StackContext, testStack("App")),
 			),
 		);
 		expect(result.primary.orders).toMatchObject({

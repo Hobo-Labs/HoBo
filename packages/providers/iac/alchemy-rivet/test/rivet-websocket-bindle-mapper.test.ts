@@ -40,6 +40,11 @@ import { describeRivetPrimitiveSupport } from "../src/rivet-catalog.js";
 import { createRivetWebSocketBindleMapper } from "../src/rivet-websocket-bindle-mapper.js";
 import { createRivetWebSocketDurableObject } from "../src/rivet-websocket-durable-object.js";
 import { testStateOwnership } from "./route-fixture.js";
+import {
+	fixtureProviders,
+	previewFinancial,
+	previewProgram,
+} from "./support/preview-fixture.js";
 
 function objectProviders() {
 	return Layer.effect(
@@ -507,27 +512,9 @@ it("requires pricing coverage for an additional native pool resource", async () 
 				verifyEnvironment: () => true,
 				verifyPlan: ({ sourceClaims }) => sourceClaims.length === 1,
 			},
-			financial: {
-				assess: (plan) => {
-					plans.push(plan);
-					return { inventory: plan };
-				},
-				admit: async () => {
-					throw new Error("unexpected admission");
-				},
-				revalidate: () => true,
-				uncertain: () => {},
-			},
+			financial: previewFinancial(plans),
 		});
-		await provider.preview({
-			programId: "app",
-			deploymentId: "d",
-			resourceId: "app",
-			provider: "fixture-host",
-			driver: "external",
-			action: "apply",
-			stackName: "SocketApp",
-		});
+		await provider.preview(previewProgram("SocketApp", "app", "d"));
 		const plan = plans[0];
 		if (!plan) throw new Error("missing financial plan");
 		expect(
@@ -676,23 +663,10 @@ it("maps the SDK declaration to an actual native Alchemy DurableObject", async (
 		{ websocket: mapper },
 		{ assessRequirements: () => ({ status: "supported" }) },
 	);
-	const providers = Layer.effect(
-		Providers,
-		Provider.collection([DurableObjectResource]),
-	).pipe(
-		Layer.provide(
-			Provider.succeed(DurableObjectResource, {
-				reconcile: () =>
-					Effect.succeed({
-						name: "websocket",
-						pool: "pool",
-						endpoint: "https://example.test",
-						namespace: "test",
-						token: undefined,
-					}),
-				delete: () => Effect.void,
-			}),
-		),
+	const providers = fixtureProviders(
+		"websocket",
+		"https://example.test",
+		"test",
 	);
 	const result = await Effect.runPromise(
 		Effect.provide(mapped, providers).pipe(

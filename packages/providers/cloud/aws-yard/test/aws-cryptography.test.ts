@@ -1,14 +1,10 @@
-import * as Credentials from "@alchemy.run/aws/Credentials";
-import * as Endpoint from "@alchemy.run/aws/Endpoint";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type AwsKmsGrant,
 	createAwsKmsCryptography,
 	inspectAwsKmsCryptography,
 } from "../src/aws-cryptography.js";
+import { localAwsLayer } from "./local-fixture.js";
 
 const keyId = "12345678-1234-1234-1234-123456789012";
 const keyArn = `arn:aws:kms:us-east-1:000000000000:key/${keyId}`;
@@ -32,18 +28,7 @@ function fixture(
 	verify: () => boolean = () => true,
 	scopedGrant: AwsKmsGrant = grant,
 ) {
-	const layer = Layer.mergeAll(
-		Endpoint.of("http://localhost:4566"),
-		Credentials.fromCredentials(
-			{
-				accessKeyId: Redacted.make("local"),
-				secretAccessKey: Redacted.make("local"),
-			},
-			"us-east-1",
-		),
-		FetchHttpClient.layer,
-		Layer.succeed(FetchHttpClient.Fetch, fetch),
-	);
+	const layer = localAwsLayer(fetch);
 	return createAwsKmsCryptography({ grant: scopedGrant, verify, layer });
 }
 
