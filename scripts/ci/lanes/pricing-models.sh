@@ -21,6 +21,7 @@ models=(
   packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
   packages/providers/iac/alchemy/model/check-aws-calendar-schedule.mts
   packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
+  packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
   packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts
