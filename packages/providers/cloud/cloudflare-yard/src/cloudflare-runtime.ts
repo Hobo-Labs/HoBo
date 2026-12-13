@@ -1,3 +1,4 @@
+import type { NotificationPort } from "@hobo/core/notification";
 import type { BindleForAlchemy, PrimitiveDeclaration } from "@hobo/iac-alchemy";
 import {
 	compareCodeUnits,
@@ -67,6 +68,17 @@ import {
 } from "./cloudflare-kv-protocol.js";
 import { awaitCloudflareNative } from "./cloudflare-native-await.js";
 import { observeCloudflareNativePromise } from "./cloudflare-native-promise.js";
+import {
+	type CloudflareEmailBinding,
+	type CloudflareNotificationGrant,
+	cloudflareNotificationBindingName,
+	cloudflareNotificationGrant,
+	createCloudflareNotificationPublisher,
+} from "./cloudflare-notification.js";
+import {
+	type CloudflareNotificationWitHost,
+	createCloudflareNotificationWitHost,
+} from "./cloudflare-notification-wit.js";
 import {
 	cloudflareAbortSignal,
 	cloudflareDiscardResponse,
@@ -143,6 +155,10 @@ export type CloudflareBindingDescriptor = {
 } & (
 	| { readonly kind: "service" }
 	| { readonly kind: "flagship" }
+	| {
+			readonly kind: "notification";
+			readonly grant: CloudflareNotificationGrant;
+	  }
 	| { readonly kind: "d1-queue" }
 	| { readonly kind: "d1-topic"; readonly topics: readonly string[] }
 	| { readonly kind: "d1-document" }
@@ -189,6 +205,8 @@ export interface CloudflareResources {
 		ReturnType<typeof createCloudflareFlagshipHost>["createFlagScope"]
 	>["wit"];
 	external(name: string): Readonly<Record<string, string>>;
+	notification(name: string): NotificationPort;
+	notificationWit(name: string): CloudflareNotificationWitHost;
 	data(
 		name: string,
 	): Omit<
@@ -284,11 +302,22 @@ export interface CloudflareWorkerFlagHost {
 	>["createFlagScope"];
 }
 
+export interface CloudflareWorkerNotificationHost {
+	readonly verifyNotification: (input: {
+		readonly binding: CloudflareEmailBinding;
+		readonly grant: CloudflareNotificationGrant;
+		readonly resourceName: string;
+		readonly bindleName: string;
+		readonly applicationName: string;
+	}) => boolean;
+}
+
 export type CloudflareWorkerHost = Partial<
 	CloudflareWorkerFlagHost &
 		CloudflareWorkerQueueHost &
 		CloudflareWorkerTopicHost &
-		CloudflareWorkerDocumentHost
+		CloudflareWorkerDocumentHost &
+		CloudflareWorkerNotificationHost
 >;
 
 function revokeQueueRequest(scope: {
@@ -533,6 +562,7 @@ function resources(
 		string,
 		ReturnType<CloudflareWorkerDocumentHost["createDocumentScope"]>
 	>();
+	const notificationCache = new Map<string, CloudflareNotificationWitHost>();
 	const topicScope = (name: string) => {
 		if (!request.active || queueHost?.createTopicScope === undefined)
 			throw new Error("topic request scope is unavailable");
@@ -604,6 +634,51 @@ function resources(
 			for (const endpoint of binding.endpoints)
 				endpoints[endpoint.name] = endpoint.url;
 			return Object.freeze(endpoints);
+		},
+		notificationWit(name) {
+			if (!request.active)
+				throw new Error("notification request scope is unavailable");
+			const existing = notificationCache.get(name);
+			if (existing !== undefined) return existing;
+			const host = createCloudflareNotificationWitHost(
+				result.notification(name),
+				() => request.active,
+			);
+			notificationCache.set(name, host);
+			request.scopes.push(host);
+			return host;
+		},
+		notification(name) {
+			if (!request.active || queueHost?.verifyNotification === undefined)
+				throw new Error("notification request scope is unavailable");
+			const binding = find(name, "notification");
+			if (binding.kind !== "notification" || !binding.allow.includes("send"))
+				throw new Error("notification send is not allowed");
+			const native = environment[binding.env];
+			if (typeof native !== "object" || native === null)
+				throw new Error("notification binding is unavailable");
+			const verify = queueHost.verifyNotification;
+			return createCloudflareNotificationPublisher({
+				grant: binding.grant,
+				binding: native as CloudflareEmailBinding,
+				verify: (grant, capability) => {
+					if (
+						!request.active ||
+						environment[binding.env] !== native ||
+						queueHost.verifyNotification !== verify
+					)
+						return false;
+					return Reflect.apply(verify, queueHost, [
+						{
+							binding: capability,
+							grant,
+							resourceName: name,
+							bindleName,
+							applicationName,
+						},
+					]);
+				},
+			});
 		},
 		data(name) {
 			if (!request.active || queueHost?.createDocumentScope === undefined)
@@ -1140,6 +1215,28 @@ function allowFor(declaration: PrimitiveDeclaration) {
 				namespaceEpoch: grant.namespaceEpoch,
 			} as const;
 		}
+		case "notify": {
+			const annotation = declaration.annotations[0];
+			const fields =
+				annotation && Object.getOwnPropertyDescriptors(annotation.config);
+			if (
+				declaration.annotations.length !== 1 ||
+				annotation?.provider !== "cloudflare" ||
+				annotation.option !== "send-email" ||
+				!fields ||
+				Object.keys(fields).length !== 3 ||
+				fields.runtime?.value !== "worker-js" ||
+				fields.retries?.value !== "none"
+			)
+				throw new Error(
+					"notification requires an explicit Cloudflare email target",
+				);
+			return {
+				kind: "notification",
+				verbs: ["send"],
+				grant: cloudflareNotificationGrant(fields.grant?.value),
+			} as const;
+		}
 		case "queue": {
 			const annotation = declaration.annotations[0];
 			const fields =
@@ -1264,55 +1361,63 @@ export function cloudflareDependencyBindings(
 						kind: "flagship",
 						allow: Object.freeze([...dependency.declaredAllow]),
 					})
-				: support.kind === "external"
+				: support.kind === "notification"
 					? Object.freeze({
 							...base,
-							kind: "external",
-							allow: Object.freeze([]),
-							endpoints: support.endpoints,
+							env: cloudflareNotificationBindingName(resourceName),
+							kind: "notification",
+							grant: support.grant,
+							allow: Object.freeze([...dependency.declaredAllow]),
 						})
-					: support.kind === "d1-document"
+					: support.kind === "external"
 						? Object.freeze({
 								...base,
-								kind: "d1-document",
-								allow: Object.freeze([...dependency.declaredAllow]),
+								kind: "external",
+								allow: Object.freeze([]),
+								endpoints: support.endpoints,
 							})
-						: support.kind === "d1-topic"
+						: support.kind === "d1-document"
 							? Object.freeze({
 									...base,
-									env: `HOBO_RESOURCE_${names.indexOf(support.topics[0] ?? "")}`,
-									kind: "d1-topic",
-									topics: support.topics,
+									kind: "d1-document",
 									allow: Object.freeze([...dependency.declaredAllow]),
 								})
-							: support.kind === "d1-queue"
+							: support.kind === "d1-topic"
 								? Object.freeze({
 										...base,
-										kind: "d1-queue",
+										env: `HOBO_RESOURCE_${names.indexOf(support.topics[0] ?? "")}`,
+										kind: "d1-topic",
+										topics: support.topics,
 										allow: Object.freeze([...dependency.declaredAllow]),
 									})
-								: support.kind === "r2"
+								: support.kind === "d1-queue"
 									? Object.freeze({
 											...base,
-											kind: "r2",
-											allow: support.verbs,
-											grantEpoch: support.grantEpoch,
-											bucketEpoch: support.bucketEpoch,
+											kind: "d1-queue",
+											allow: Object.freeze([...dependency.declaredAllow]),
 										})
-									: support.kind === "kv"
+									: support.kind === "r2"
 										? Object.freeze({
 												...base,
-												kind: "kv",
+												kind: "r2",
 												allow: support.verbs,
-												mode: support.mode,
 												grantEpoch: support.grantEpoch,
-												namespaceEpoch: support.namespaceEpoch,
+												bucketEpoch: support.bucketEpoch,
 											})
-										: Object.freeze({
-												...base,
-												kind: "service",
-												allow: Object.freeze(["fetch"]),
-											});
+										: support.kind === "kv"
+											? Object.freeze({
+													...base,
+													kind: "kv",
+													allow: support.verbs,
+													mode: support.mode,
+													grantEpoch: support.grantEpoch,
+													namespaceEpoch: support.namespaceEpoch,
+												})
+											: Object.freeze({
+													...base,
+													kind: "service",
+													allow: Object.freeze(["fetch"]),
+												});
 		},
 	);
 	for (const binding of bindings) {
@@ -1399,6 +1504,12 @@ export function bindleCloudflareWorker<Requirements>(
 		(queueHost === undefined || typeof queueHost.createFlagScope !== "function")
 	)
 		throw new Error("Flagship dependencies require an explicit flag host");
+	if (
+		bindings.some((binding) => binding.kind === "notification") &&
+		(queueHost === undefined ||
+			typeof queueHost.verifyNotification !== "function")
+	)
+		throw new Error("email dependencies require an explicit notification host");
 	if (
 		bindings.some((binding) => binding.kind === "d1-queue") &&
 		(queueHost === undefined ||

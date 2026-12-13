@@ -94,6 +94,8 @@ jobs:
           pnpm-store: "false"
       - name: Check core provider boundary
         run: node --experimental-strip-types --test test/iac-alchemy-core-boundary.test.ts
+      - name: Check bounded notification dispatch scenario
+        run: node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts
       - name: Turbo cache
         uses: $/.github/actions/turbo-cache
         with:
@@ -171,6 +173,7 @@ jobs:
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-static-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-calendar-schedule.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-aws-rollout-strategy.mts
+          node --experimental-strip-types packages/providers/cloud/cloudflare-yard/model/check-notification-dispatch.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-queue.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-batch.mts
           node --experimental-strip-types packages/providers/iac/alchemy/model/check-cloudflare-d1-document-init.mts

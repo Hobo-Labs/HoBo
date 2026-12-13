@@ -15,6 +15,8 @@ it("preserves Cloudflare HTTP handler behavior in workerd", async () => {
 		"cloudflare-kv-protocol",
 		"cloudflare-r2-client",
 		"cloudflare-r2-protocol",
+		"cloudflare-notification",
+		"cloudflare-notification-wit",
 		"cloudflare-runtime",
 	];
 	const modules = names.map((name) => ({
@@ -84,6 +86,12 @@ export default { async fetch() {
 				path: "@hobo/runtime-core/durable-messaging-host",
 				contents:
 					"export function composeDurableMessagingWitHosts() { throw Error('unused'); }",
+			},
+			{
+				type: "ESModule",
+				path: "@hobo/runtime-core/notification-wit-host",
+				contents:
+					"export function createNotificationWitHost() { throw Error('unused'); }",
 			},
 			{
 				type: "ESModule",
