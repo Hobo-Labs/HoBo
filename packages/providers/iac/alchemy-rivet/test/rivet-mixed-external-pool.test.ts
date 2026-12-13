@@ -20,6 +20,7 @@ import {
 } from "../src/rivet-bindle-messaging.js";
 import { createRivetBindleMessagingMappers } from "../src/rivet-bindle-messaging-mapper.js";
 import {
+	createRivetExternalPoolMappers,
 	rivetExternalEnvironmentKey,
 	verifyRivetExternalEnvironment,
 } from "../src/rivet-external-pool-mapper.js";
@@ -185,6 +186,13 @@ it("builds an external connection before a pool shared by two scheduled resource
 			verifyPool: () => true,
 		},
 	};
+	expect(() =>
+		createRivetExternalPoolMappers({
+			source,
+			application: app,
+			...mapperOptions.externalPool,
+		}),
+	).toThrow("BINDLE_GRAPH_UNSUPPORTED");
 	const mappers = createRivetBindleMessagingMappers(mapperOptions);
 	const missingExternalPool = { ...mapperOptions };
 	Object.defineProperty(missingExternalPool, "externalPool", {

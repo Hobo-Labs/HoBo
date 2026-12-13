@@ -309,7 +309,10 @@ describe("Alchemy Rivet retained topic-log resource", () => {
 			);
 			const fixture = JSON.parse(
 				readFileSync(
-					new URL("../data-models/fixtures/valid/source.json", import.meta.url),
+					new URL(
+						"../data-models/fixtures/topic_source_claim/valid/source.json",
+						import.meta.url,
+					),
 					"utf8",
 				),
 			);
