@@ -169,19 +169,21 @@ describe("the public redaction gate's linear rules", () => {
 		["secret-assignment", { alphabet: "aZ9", words: ["token=", "password:"] }],
 	]);
 
-	it.each(
-		REDACTION_RULES.map((each) => each.id),
-	)("%s grows linearly on the whole sweep", { timeout: 600_000 }, (id) => {
-		const pattern = rule(id);
-		const spec = SWEEPS.get(id);
-		if (spec === undefined) throw new Error(`no sweep for ${id}`);
-		assertSweepLinear(
-			(text) => {
-				text.replace(new RegExp(pattern.source, pattern.flags), "");
-			},
-			patternSpec(pattern, spec),
-		);
-	});
+	it.each(REDACTION_RULES.map((each) => each.id))(
+		"%s grows linearly on the whole sweep",
+		{ timeout: 600_000 },
+		(id) => {
+			const pattern = rule(id);
+			const spec = SWEEPS.get(id);
+			if (spec === undefined) throw new Error(`no sweep for ${id}`);
+			assertSweepLinear(
+				(text) => {
+					text.replace(new RegExp(pattern.source, pattern.flags), "");
+				},
+				patternSpec(pattern, spec),
+			);
+		},
+	);
 
 	it.each([
 		["a.a-", repeatedTo("a.a-")],

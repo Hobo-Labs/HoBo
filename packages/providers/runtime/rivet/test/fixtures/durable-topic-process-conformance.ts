@@ -14,7 +14,9 @@ import { createRivetDurableTopicMetadataGrant } from "../../src/durable-topic-cl
 import { signFixtureClaim } from "./durable-topic-bus-conformance.js";
 import type { RivetMessagingConformanceHost } from "./durable-topic-conformance.js";
 
-const loader = createRequire(import.meta.url).resolve("tsx");
+const loader = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
 const workerFile = fileURLToPath(
 	new URL("./durable-topic-bus-process.mjs", import.meta.url),
 );
@@ -25,6 +27,7 @@ type WorkerRequest =
 	| { kind: "advance"; delta: number }
 	| { kind: "arm-commit-barrier" }
 	| { kind: "fail-before-commit" }
+	| { kind: "dead-letter-capacity" }
 	| { kind: "release-commit-barrier" }
 	| { kind: "block-receipt"; reason: "revocation" | "capacity" | "unavailable" }
 	| {
@@ -52,7 +55,7 @@ async function startWorker(
 	afterReady?: (pid: number) => Promise<void>,
 ): Promise<Worker> {
 	const child = fork(workerFile, [directory, String(clock)], {
-		execArgv: ["--import", loader],
+		execArgv: ["--experimental-transform-types", "--import", loader],
 		stdio: ["ignore", "pipe", "pipe", "ipc"],
 	});
 	const pending = new Map<number, Pending>();
@@ -213,7 +216,10 @@ async function stopWorker(worker: Worker, allowExited = false): Promise<void> {
 }
 
 export async function createProcessBusConformanceHost(
-	options: { readonly afterRestartReady?: (pid: number) => Promise<void> } = {},
+	options: {
+		readonly afterRestartReady?: (pid: number) => Promise<void>;
+		readonly shortNames?: boolean;
+	} = {},
 ): Promise<RivetMessagingConformanceHost> {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-rivet-bus-process-"));
 	let clock = 1_000;
@@ -315,7 +321,10 @@ export async function createProcessBusConformanceHost(
 		async loseNextMutationTransport(mode) {
 			drop = mode;
 		},
-		rejectNextDeadLetterWrite: unavailable,
+		async rejectNextDeadLetterWrite() {
+			if ((await worker.call({ kind: "dead-letter-capacity" })) !== null)
+				throw new Error("invalid dead letter capacity response");
+		},
 		async blockNextReceiptLookup(reason) {
 			if ((await worker.call({ kind: "block-receipt", reason })) !== null)
 				throw new Error("invalid receipt fault response");
@@ -462,7 +471,9 @@ export async function createProcessBusConformanceHost(
 					tenant,
 					instance: "orders",
 					semanticDigest,
-					limits: RIVET_DURABLE_TOPIC_BUS_LIMITS,
+					limits: options.shortNames
+						? { ...RIVET_DURABLE_TOPIC_BUS_LIMITS, nameBytes: 16 }
+						: RIVET_DURABLE_TOPIC_BUS_LIMITS,
 					actorCapabilities: RIVET_DURABLE_TOPIC_BUS_CAPABILITIES,
 				},
 				metadataGrant: grant,

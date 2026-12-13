@@ -39,11 +39,13 @@ if (applicationKind !== "web" && applicationKind !== "ui")
 	throw new Error("test application kind must be web or ui");
 const shop = bindle("shop", (b) => {
 	const orders = b.topic().allow("publish");
+	const audit = b.topic().allow("publish");
 	return {
 		orders,
+		audit,
 		web: b[applicationKind]()
 			.with(sessionReplay({ enabled: false }))
-			.dependsOn(orders),
+			.dependsOn(orders, audit),
 	};
 });
 const binding = {
@@ -80,12 +82,19 @@ export const application = createRivetBindleTopicBusApplication({
 		applicationName: "web",
 		resources: shop.resources,
 		edges: shop.edges,
-		bindings: [{ resourceName: "orders", topic: "orders", subscriptions: [] }],
+		bindings: [
+			{ resourceName: "orders", topic: "orders", subscriptions: [] },
+			{ resourceName: "audit", topic: "audit", subscriptions: [] },
+		],
 	},
 	operations: [
 		{
 			topic: "orders",
 			operation: durableMessagingOperation(expiry, "topicorders12345"),
+		},
+		{
+			topic: "audit",
+			operation: durableMessagingOperation(expiry, "topicaudit123456"),
 		},
 	],
 	hostOptions: (port) => {
@@ -123,10 +132,29 @@ export const application = createRivetBindleTopicBusApplication({
 				attributes: [],
 			},
 		});
-		return Response.json({
-			tag: result.tag,
-			messageId: result.tag === "committed" ? result.val.messageId : null,
+		const auditOperation = durableMessagingOperation(
+			expiry,
+			"publishaudit1234",
+		);
+		const audit = await topics.topic("audit").publish({
+			operation: {
+				id: auditOperation.id,
+				expiresAtMs: BigInt(auditOperation.expiresAtMs),
+			},
+			message: {
+				id: "audit-1",
+				subject: "recorded",
+				payload: new Uint8Array([8]),
+				attributes: [],
+			},
 		});
+		const receipt = (outcome) => ({
+			tag: outcome.tag,
+			messageId: outcome.tag === "committed" ? outcome.val.messageId : null,
+			sequence:
+				outcome.tag === "committed" ? String(outcome.val.sequence) : null,
+		});
+		return Response.json({ orders: receipt(result), audit: receipt(audit) });
 	},
 });
 export const deployed = bindRivetBindleTopicEntrypoint(shop, application);

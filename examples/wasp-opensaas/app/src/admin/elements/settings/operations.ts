@@ -1,9 +1,9 @@
 import { HttpError } from "wasp/server";
-import { type SaveAdminProfile } from "wasp/server/operations";
+import type { SaveAdminProfile } from "wasp/server/operations";
 import {
   ProfileError,
-  updateAdminProfile,
   type ProfileInput,
+  updateAdminProfile,
 } from "./adminProfile";
 
 export const saveAdminProfile: SaveAdminProfile<

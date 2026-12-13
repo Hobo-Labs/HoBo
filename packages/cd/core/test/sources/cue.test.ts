@@ -3,7 +3,7 @@
 // structural refusals the parser makes, CUE makes too.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,23 +41,11 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const schema = resolve(here, "../../data-models/sources.cue");
 
-/** `cue` on PATH, else the repo-pinned binary under an ancestor's `.tools/cue/<version>/cue`. */
 function findCue(): string | undefined {
 	try {
 		execFileSync("cue", ["version"], { stdio: "ignore" });
 		return "cue";
 	} catch {
-		let directory = here;
-		while (dirname(directory) !== directory) {
-			const tools = join(directory, ".tools", "cue");
-			if (existsSync(tools)) {
-				for (const version of readdirSync(tools).sort().reverse()) {
-					const binary = join(tools, version, "cue");
-					if (existsSync(binary)) return binary;
-				}
-			}
-			directory = dirname(directory);
-		}
 		return undefined;
 	}
 }
@@ -67,8 +55,7 @@ const scratch = mkdtempSync(join(tmpdir(), "hobo-cd-sources-cue-"));
 let written = 0;
 
 function vets(definition: string, value: JsonValue): boolean {
-	if (!cue)
-		throw new Error("cue binary not found (install it via mise or .tools/cue)");
+	if (!cue) throw new Error("cue binary not found (run `mise install`)");
 	written += 1;
 	const file = join(scratch, `value-${written}.json`);
 	writeFileSync(file, JSON.stringify(value));

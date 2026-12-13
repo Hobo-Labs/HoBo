@@ -38,15 +38,11 @@ export async function getSources() {
     throw new Error("No response from Google Analytics");
   }
 
-  const activeUsersPerReferrer = response.rows
-    .map((row) => {
-      const source = row.dimensionValues?.[0]?.value;
-      const visitors = row.metricValues?.[0]?.value;
-      if (source && visitors) {
-        return { source, visitors };
-      }
-    })
-    .filter(Boolean);
+  const activeUsersPerReferrer = response.rows.flatMap((row) => {
+    const source = row.dimensionValues?.[0]?.value;
+    const visitors = row.metricValues?.[0]?.value;
+    return source && visitors ? [{ source, visitors }] : [];
+  });
 
   return activeUsersPerReferrer;
 }
@@ -80,7 +76,7 @@ async function getTotalPageViews() {
   if (!totalViewsStr) {
     throw new Error("No response from Google Analytics");
   }
-  const totalViews = parseInt(totalViewsStr);
+  const totalViews = parseInt(totalViewsStr, 10);
   return totalViews;
 }
 
@@ -122,8 +118,11 @@ async function getPrevDayViewsChangePercent() {
     return "0";
   }
 
-  const viewsFromYesterday = parseInt(viewsFromYesterdayStr);
-  const viewsFromDayBeforeYesterday = parseInt(viewsFromDayBeforeYesterdayStr);
+  const viewsFromYesterday = parseInt(viewsFromYesterdayStr, 10);
+  const viewsFromDayBeforeYesterday = parseInt(
+    viewsFromDayBeforeYesterdayStr,
+    10,
+  );
   if (viewsFromYesterday === 0 || viewsFromDayBeforeYesterday === 0) {
     return "0";
   }

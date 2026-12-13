@@ -1,6 +1,5 @@
 package hobo
 
-
 #CursorLaunchRecord: {
 	command: "cursor-agent-acp"
 	args: []

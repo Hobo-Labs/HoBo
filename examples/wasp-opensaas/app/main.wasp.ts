@@ -1,20 +1,26 @@
 import { app, page, route } from "@wasp.sh/spec";
-
-import { App } from "./src/client/App" with { type: "ref" };
-import { NotFoundPage } from "./src/client/components/NotFoundPage" with { type: "ref" };
-import { serverEnvValidationSchema } from "./src/env" with { type: "ref" };
-import { LandingPage } from "./src/landing-page/LandingPage" with { type: "ref" };
-import { jsonBodyLimitMiddlewareConfigFn } from "./src/server/jsonBodyLimit" with { type: "ref" };
-import { seedMockUsers } from "./src/server/scripts/dbSeeds" with { type: "ref" };
-
 import { adminSpec } from "./src/admin/admin.wasp";
 import { analyticsSpec } from "./src/analytics/analytics.wasp";
 import { authConfig, authSpec } from "./src/auth/auth.wasp";
+import { App } from "./src/client/App" with { type: "ref" };
+import { NotFoundPage } from "./src/client/components/NotFoundPage" with {
+  type: "ref",
+};
 import { head } from "./src/client/head.wasp";
 import { demoAiAppSpec } from "./src/demo-ai-app/demo-ai-app.wasp";
+import { serverEnvValidationSchema } from "./src/env" with { type: "ref" };
 import { fileUploadSpec } from "./src/file-upload/file-upload.wasp";
+import { LandingPage } from "./src/landing-page/LandingPage" with {
+  type: "ref",
+};
 import { paymentSpec } from "./src/payment/payment.wasp";
 import { emailSender } from "./src/server/emailSender.wasp";
+import { jsonBodyLimitMiddlewareConfigFn } from "./src/server/jsonBodyLimit" with {
+  type: "ref",
+};
+import { seedMockUsers } from "./src/server/scripts/dbSeeds" with {
+  type: "ref",
+};
 import { userSpec } from "./src/user/user.wasp";
 
 export default app({

@@ -1,6 +1,5 @@
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +11,9 @@ it("maps a web application and schedules through a real Rivet engine", {
 	const directory = await mkdtemp(
 		join(tmpdir(), "hobo-rivet-alchemy-scheduler-"),
 	);
-	const loader = createRequire(import.meta.url).resolve("tsx");
+	const loader = fileURLToPath(
+		new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+	);
 	const fixture = fileURLToPath(
 		new URL("./rivet-http-scheduler-live.mts", import.meta.url),
 	);
@@ -22,16 +23,20 @@ it("maps a web application and schedules through a real Rivet engine", {
 			output: string;
 			timedOut: boolean;
 		}>((resolve, reject) => {
-			const child = spawn(process.execPath, ["--import", loader, fixture], {
-				cwd: directory,
-				detached: process.platform !== "win32",
-				env: {
-					PATH: process.env.PATH,
-					NODE_ENV: "test",
-					TOKIO_WORKER_THREADS: "2",
-					UV_THREADPOOL_SIZE: "1",
+			const child = spawn(
+				process.execPath,
+				["--experimental-wasm-stack-switching", "--import", loader, fixture],
+				{
+					cwd: directory,
+					detached: process.platform !== "win32",
+					env: {
+						PATH: process.env.PATH,
+						NODE_ENV: "test",
+						TOKIO_WORKER_THREADS: "2",
+						UV_THREADPOOL_SIZE: "1",
+					},
 				},
-			});
+			);
 			let output = "";
 			let timedOut = false;
 			const stop = () => {

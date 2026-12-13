@@ -1,6 +1,5 @@
 package hobo
 
-
 #AgentPrincipalRecord: {
 	kind:            "agent"
 	id:              string & !=""
@@ -33,10 +32,10 @@ package hobo
 }
 
 #ConnectorManifestEntryRecord: {
-	type:                      "connector.v1"
-	protocol:                  "acp"
-	via:                       "xaa"
-	onBehalfOf:                "user"
+	type:       "connector.v1"
+	protocol:   "acp"
+	via:        "xaa"
+	onBehalfOf: "user"
 	allow: [...string]
 	observedScopes: [...string]
 	requestedScopeSource:      "usage-inferred" | "declared-narrowing"

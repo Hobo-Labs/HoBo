@@ -21,7 +21,7 @@ Install it from the pinned OCI image (`src/upstream-pin.ts`; upstream publishes
 no release assets for `v0.2.1`, only the image):
 
 ```bash
-pnpm --filter @hobo/runtime-celld run fetch:celld   # or: npx tsx scripts/dev/fetch-celld.mts
+pnpm --filter @hobo/runtime-celld run fetch:celld   # or: node scripts/dev/fetch-celld.mts
 ```
 
 `scripts/dev/fetch-celld.mts` walks image index → per-platform manifest → layers,

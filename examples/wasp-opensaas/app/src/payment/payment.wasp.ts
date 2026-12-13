@@ -6,10 +6,9 @@ import {
   getCustomerPortalUrl,
 } from "./operations" with { type: "ref" };
 import { PricingPage } from "./PricingPage" with { type: "ref" };
-import {
-  paymentsMiddlewareConfigFn,
-  paymentsWebhook,
-} from "./webhook" with { type: "ref" };
+import { paymentsMiddlewareConfigFn, paymentsWebhook } from "./webhook" with {
+  type: "ref",
+};
 
 export const paymentSpec: Spec = [
   route("PricingPageRoute", "/pricing", page(PricingPage), { prerender: true }),

@@ -12,7 +12,7 @@ import (
 #Capability: {
 	tier: #CowTier
 	available: [...#CowTier] & list.MinItems(1)
-	reason: string & !=""
+	reason:                string & !=""
 	isolatesInPlaceWrites: bool
 	if tier == "hardlink" {
 		isolatesInPlaceWrites: false
@@ -20,10 +20,10 @@ import (
 }
 
 #WorkspaceRecord: {
-	name:       #WorkspaceName
-	path:       string & !=""
-	tier:       #CowTier
-	source:     string & !=""
+	name:      #WorkspaceName
+	path:      string & !=""
+	tier:      #CowTier
+	source:    string & !=""
 	createdAt: string & !=""
 	if tier == "overlayfs" {
 		upper: string & !=""

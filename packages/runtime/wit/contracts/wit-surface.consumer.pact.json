@@ -18,6 +18,7 @@
 						"hobo:runtime/subscribe@0.1.0@experimental",
 						"hobo:queue/queue@0.1.0@experimental",
 						"hobo:scheduler/scheduler@0.1.0@experimental",
+						"hobo:notification/notification@0.1.0@experimental",
 						"hobo:blob-events/blob-events@0.1.0@experimental"
 					]
 				}

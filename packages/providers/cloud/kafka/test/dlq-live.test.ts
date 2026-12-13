@@ -75,10 +75,10 @@ describe("kafka live exhausted delivery", () => {
 			throw new Error("expected exhaustion");
 		expect(bus.capabilities.deadLetter).toBe(false);
 		expect(bus.events().map((event) => event.type)).toContain(
-			"messaging.delivery.exhausted",
+			"messaging.DeliveryExhausted",
 		);
 		expect(bus.events().map((event) => event.type)).not.toContain(
-			"messaging.dead_lettered",
+			"messaging.DeadLettered",
 		);
 		await bus.nack(error.delivery.messageId, error.delivery.leaseId);
 		const replay = await bus.consume(

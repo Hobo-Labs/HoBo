@@ -254,7 +254,9 @@ branch-protection rule is changed.
 - [`local-attest.test.ts`](../../scripts/test/local-attest.test.ts) covers
   signatures, target and base identity, trusted job policy, omitted jobs,
   per-event execution, repeated commands, failed retries, and `gh` publication
-  errors. The real upstream extension has also been exercised against a mocked
+  errors. The policy-comparison tests copy the historical lane-based Fabric
+  workflow into the test repository, where it matches the attested job plan.
+  The real upstream extension has also been exercised against a mocked
   GitHub API; neither fixture establishes a live status on GitHub. Its two
   cleanup-failure cases make the temporary Git view unremovable through its
   mode, or, for root (which ignores modes), through an immutable file

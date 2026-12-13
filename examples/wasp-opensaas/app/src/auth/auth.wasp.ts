@@ -1,20 +1,25 @@
 import {
-  page,
-  route,
   type Auth,
   type AuthMethods,
+  page,
+  route,
   type Spec,
 } from "@wasp.sh/spec";
-
-import { LoginPage } from "./LoginPage" with { type: "ref" };
-import { SignupPage } from "./SignupPage" with { type: "ref" };
-import { EmailVerificationPage } from "./email-and-pass/EmailVerificationPage" with { type: "ref" };
-import { PasswordResetPage } from "./email-and-pass/PasswordResetPage" with { type: "ref" };
-import { RequestPasswordResetPage } from "./email-and-pass/RequestPasswordResetPage" with { type: "ref" };
+import { EmailVerificationPage } from "./email-and-pass/EmailVerificationPage" with {
+  type: "ref",
+};
 import {
   getPasswordResetEmailContent,
   getVerificationEmailContent,
 } from "./email-and-pass/emails" with { type: "ref" };
+import { PasswordResetPage } from "./email-and-pass/PasswordResetPage" with {
+  type: "ref",
+};
+import { RequestPasswordResetPage } from "./email-and-pass/RequestPasswordResetPage" with {
+  type: "ref",
+};
+import { LoginPage } from "./LoginPage" with { type: "ref" };
+import { SignupPage } from "./SignupPage" with { type: "ref" };
 import {
   getDiscordAuthConfig,
   getDiscordUserFields,
@@ -42,25 +47,21 @@ const emailAuthMethod: NonNullable<AuthMethods["email"]> = {
 };
 
 // @ts-expect-error Demo purposes
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const usernameAndPasswordAuthMethod: NonNullable<
+export const usernameAndPasswordAuthMethod: NonNullable<
   AuthMethods["usernameAndPassword"]
 > = {};
 // @ts-expect-error Demo purposes
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const googleAuthMethod: NonNullable<AuthMethods["google"]> = {
+export const googleAuthMethod: NonNullable<AuthMethods["google"]> = {
   userSignupFields: getGoogleUserFields,
   configFn: getGoogleAuthConfig,
 };
 // @ts-expect-error Demo purposes
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const gitGubAuthMethod: NonNullable<AuthMethods["gitHub"]> = {
+export const gitGubAuthMethod: NonNullable<AuthMethods["gitHub"]> = {
   userSignupFields: getGitHubUserFields,
   configFn: getGitHubAuthConfig,
 };
 // @ts-expect-error Demo purposes
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const discordAuthMethod: NonNullable<AuthMethods["discord"]> = {
+export const discordAuthMethod: NonNullable<AuthMethods["discord"]> = {
   userSignupFields: getDiscordUserFields,
   configFn: getDiscordAuthConfig,
 };

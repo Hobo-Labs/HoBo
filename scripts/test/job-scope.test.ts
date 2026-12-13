@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { loadLanes } from "../ci/ci-lanes.mts";
 import {
 	jobScope,
 	reach,
@@ -98,6 +99,14 @@ describe("job-scope", () => {
 		assert.equal(scope.run, false, scope.reason);
 	});
 
+	it("uses product inputs for live data changes while keeping shared runner inputs", () => {
+		const scope = (path: string) =>
+			jobScope([path], entry, tree, { productOnly: true });
+		assert.equal(scope(".github/workflows/verification.yml").run, false);
+		assert.equal(scope(".github/actions/ci-trace/action.yml").run, true);
+		assert.equal(scope("packages/core/kernel/src/index.ts").run, true);
+	});
+
 	it("runs for workspace-wide, CI, pin and submodule inputs", () => {
 		for (const path of [
 			"pnpm-lock.yaml",
@@ -167,7 +176,7 @@ describe("job-scope", () => {
 		const scopeEntries = (lane: string) => {
 			const script = readFileSync(`scripts/ci/lanes/${lane}.scope.sh`, "utf8");
 			const match = script.match(
-				/\| node --experimental-strip-types --no-warnings scripts\/ci\/job-scope\.mts \\\n((?:\s+\S+ \\\n)*\s+[^\s)]+)\)"/u,
+				/\| node --experimental-strip-types --no-warnings scripts\/ci\/job-scope\.mts[^\n]* \\\n((?:\s+\S+ \\\n)*\s+[^\s)]+)\)"/u,
 			);
 			return (match?.[1] ?? "")
 				.split("\\")
@@ -251,5 +260,27 @@ describe("job-scope", () => {
 			},
 		);
 		assert.equal(output, "run=false\n");
+	});
+
+	it("runs the signed-artifact contract on a merge group when its base is unavailable", () => {
+		const lane = loadLanes("scripts/ci/lanes").find(
+			(entry) => entry.id === "artifact-trust",
+		);
+		assert.ok(lane);
+		assert.ok(lane.events.includes("merge_group"));
+		const output = execFileSync(
+			"bash",
+			["scripts/ci/lanes/artifact-trust.scope.sh"],
+			{
+				encoding: "utf8",
+				env: {
+					...process.env,
+					EVENT_NAME: "merge_group",
+					CI_BASE: "",
+					ROUTE_ATTESTED: "",
+				},
+			},
+		);
+		assert.match(output, /no diff base; running the check/u);
 	});
 });

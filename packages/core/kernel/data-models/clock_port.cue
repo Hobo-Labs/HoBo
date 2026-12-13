@@ -1,12 +1,12 @@
 package data_models
 
 #SleepTimer: {
-	timer_id:         string & !=""
-	run_id:           string & !=""
-	idempotency_key:  string & !=""
-	delay_ms:         int & >=0
-	scheduled_at_ms:  int & >=0
-	fire_at_ms:       int & >=0
+	timer_id:        string & !=""
+	run_id:          string & !=""
+	idempotency_key: string & !=""
+	delay_ms:        int & >=0
+	scheduled_at_ms: int & >=0
+	fire_at_ms:      int & >=0
 }
 
 #CronSchedule: {

@@ -15,7 +15,10 @@ import {
 	Providers,
 } from "@alchemy.run/rivet";
 import { PoolHost } from "@alchemy.run/rivet/Host";
-import { alchemyTarget, createAlchemyIacProvider } from "@hobo/iac-alchemy";
+import {
+	alchemyTarget,
+	createAlchemyIacProvider,
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -274,8 +277,18 @@ try {
 				},
 			],
 			verifyEnvironment: () => true,
-			verifyPlan: ({ sourceClaims }) =>
-				sourceClaims.length === 1 && sourceClaims[0]?.sourcePath === main,
+			bindingFinancialCoverage: {
+				declare: (binding) => ({ ...binding, coverage: "included" }),
+				verify: ({ ownerId, bindingId, action, coverage }) =>
+					action === "create" &&
+					coverage === "included" &&
+					((ownerId === "jobs" && bindingId === "Pool") ||
+						(ownerId === "pool" && bindingId === "jobs")),
+			},
+			verifyPlan: ({ sourceClaims, bindingCoverage }) =>
+				sourceClaims.length === 1 &&
+				sourceClaims[0]?.sourcePath === main &&
+				bindingCoverage.length === 2,
 		},
 		target: alchemyTarget({
 			targetId: "yard",

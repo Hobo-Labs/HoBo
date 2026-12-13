@@ -95,37 +95,37 @@ function fixedTargetModel(fixed: ReturnType<typeof fixedModel>) {
 }
 
 describe("whole-target pricing contract", () => {
-	it.each([
-		"12",
-		"0",
-	])("quotes an explicitly quantified fixed-only target at %s", (price) => {
-		expect(
-			quoteTargetPricing(inventory(), fixedTargetModel(fixedModel(price))),
-		).toMatchObject({
-			ok: true,
-			quote: { incremental: { billed: { decimal: price, currency: "USD" } } },
-		});
-	});
+	it.each(["12", "0"])(
+		"quotes an explicitly quantified fixed-only target at %s",
+		(price) => {
+			expect(
+				quoteTargetPricing(inventory(), fixedTargetModel(fixedModel(price))),
+			).toMatchObject({
+				ok: true,
+				quote: { incremental: { billed: { decimal: price, currency: "USD" } } },
+			});
+		},
+	);
 
-	it.each([
-		"candidate",
-		"agreement",
-	] as const)("rejects a fixed target with no explicit %s quantity", (missing) => {
-		const fixed = fixedModel();
-		const quantities =
-			missing === "candidate"
-				? fixed.candidate[0]?.quantities
-				: fixed.state?.agreements[0]?.quantities;
-		if (quantities === undefined) throw new Error("fixture missing");
-		delete quantities.instance;
-		rehashScenario(fixed);
-		expect(
-			quoteTargetPricing(inventory(), fixedTargetModel(fixed)),
-		).toMatchObject({
-			ok: false,
-			code: "TARGET_PRICING_INCOMPLETE",
-		});
-	});
+	it.each(["candidate", "agreement"] as const)(
+		"rejects a fixed target with no explicit %s quantity",
+		(missing) => {
+			const fixed = fixedModel();
+			const quantities =
+				missing === "candidate"
+					? fixed.candidate[0]?.quantities
+					: fixed.state?.agreements[0]?.quantities;
+			if (quantities === undefined) throw new Error("fixture missing");
+			delete quantities.instance;
+			rehashScenario(fixed);
+			expect(
+				quoteTargetPricing(inventory(), fixedTargetModel(fixed)),
+			).toMatchObject({
+				ok: false,
+				code: "TARGET_PRICING_INCOMPLETE",
+			});
+		},
+	);
 
 	it("rejects a fixed target whose charge does not match the workload", () => {
 		const fixed = fixedModel();
@@ -251,6 +251,35 @@ describe("whole-target pricing contract", () => {
 		expect(
 			assessTargetPricing(target, targetPricingUnavailable("no model")),
 		).toEqual(result);
+	});
+
+	it("reports a supplied zero-price model as quoted and absent pricing as unavailable", () => {
+		const target = inventory();
+		const zero = assessTargetPricing(target, fixedTargetModel(fixedModel("0")));
+		const unknown = assessTargetPricing(
+			target,
+			targetPricingUnavailable("no model"),
+		);
+		expect(zero).toMatchObject({
+			quote: { ok: true, quote: { incremental: { billed: { decimal: "0" } } } },
+			providerCoverage: {
+				basis: "declared-inventory",
+				providers: [
+					{
+						providerId: "sandbox",
+						status: "quoted",
+						model: { source: "developer-supplied" },
+					},
+				],
+			},
+		});
+		expect(unknown).toMatchObject({
+			quote: { ok: false, code: "PRICING_MODEL_UNAVAILABLE" },
+			providerCoverage: {
+				basis: "declared-inventory",
+				providers: [{ providerId: "sandbox", status: "unavailable" }],
+			},
+		});
 	});
 
 	it("identifies missing and ambiguous bindings without claiming a partial provider quote", () => {

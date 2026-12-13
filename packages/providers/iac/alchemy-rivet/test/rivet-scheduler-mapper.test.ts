@@ -2,12 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
 	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { createRivetSchedulerActor } from "@hobo/runtime-rivet";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
@@ -84,6 +84,11 @@ it("maps the verified scheduler actor to an Alchemy Rivet durable object", async
 		{ schedule: mapper },
 	);
 	expect(support?.reason).toContain("five seconds");
+	expect(support?.reason).toContain("weekday 0–6");
+	expect(support?.reason).toContain("SUN, MON, TUE, WED, THU, FRI and SAT");
+	expect(support?.reason).toContain("ranges must ascend");
+	expect(support?.reason).toContain("but not both");
+	expect(support?.reason).toContain("pricing model must cover actor execution");
 	const providers = Layer.effect(
 		Providers,
 		Provider.collection([DurableObjectResource]),

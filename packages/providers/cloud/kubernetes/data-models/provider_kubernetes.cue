@@ -49,13 +49,13 @@ package provider_kubernetes
 }
 
 #KubernetesPlacementRequest: {
-	workload_name: #Dns1123Label
-	namespace:     #Dns1123Label
-	image_ref:     #ImageRef
-	replicas:      uint32 & >=1 & <=100
+	workload_name:  #Dns1123Label
+	namespace:      #Dns1123Label
+	image_ref:      #ImageRef
+	replicas:       uint32 & >=1 & <=100
 	container_port: uint32 & >=1 & <=65535
-	requests:      #KubernetesResourceQuantity
-	limits:        #KubernetesResourceQuantity
+	requests:       #KubernetesResourceQuantity
+	limits:         #KubernetesResourceQuantity
 	labels: [#Dns1123Label]: =~"^[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$"
 
 	// A limit below its request is accepted by the apiserver and then quietly
@@ -99,8 +99,8 @@ package provider_kubernetes
 	// The surge ceiling is only an invariant because src/placement.ts renders
 	// `maxSurge: 1` explicitly rather than inheriting the 25% default. Change
 	// the renderer and this bound is a lie.
-	_updated_within_surge: true & (updated_replicas <= desired_replicas + 1)
-	_ready_within_surge:   true & (ready_replicas <= desired_replicas + 1)
+	_updated_within_surge: true & (updated_replicas <= desired_replicas+1)
+	_ready_within_surge:   true & (ready_replicas <= desired_replicas+1)
 
 	// "Available" is the only phase that is a promise, so it is the only one
 	// with teeth: every desired replica available AND the controller working
@@ -129,9 +129,9 @@ package provider_kubernetes
 	namespace: #Dns1123Label
 	// ClusterIP only, and "None" (headless) is not one of them: this record
 	// exists so callers have an address, and a headless service has none.
-	cluster_ip:  =~"^(([0-9]{1,3}\\.){3}[0-9]{1,3}|[0-9a-fA-F:]{2,45})$"
-	port:        uint32 & >=1 & <=65535
-	target_port: uint32 & >=1 & <=65535
+	cluster_ip:       =~"^(([0-9]{1,3}\\.){3}[0-9]{1,3}|[0-9a-fA-F:]{2,45})$"
+	port:             uint32 & >=1 & <=65535
+	target_port:      uint32 & >=1 & <=65535
 	cluster_dns_name: #Dns1123Subdomain & =~"\\.svc\\.cluster\\.local$"
 }
 
@@ -164,9 +164,9 @@ package provider_kubernetes
 }
 
 #KubernetesCleanupOutcome: {
-	namespace:      #Dns1123Label
-	state:          #KubernetesCleanupState
-	observed_at_ms: int & >0
+	namespace:       #Dns1123Label
+	state:           #KubernetesCleanupState
+	observed_at_ms:  int & >0
 	retained_reason: string
 
 	// Retention is a decision, so it has to name itself. Deletion is an

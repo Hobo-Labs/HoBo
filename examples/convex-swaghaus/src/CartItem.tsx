@@ -1,5 +1,5 @@
-import { api } from "../convex/_generated/api";
 import { useMutation } from "convex/react";
+import { api } from "../convex/_generated/api";
 import type { Doc } from "../convex/_generated/dataModel";
 
 export function CartItem({
@@ -17,7 +17,7 @@ export function CartItem({
 
   return (
     <div className="flex flex-row gap-4 mx-4 items-center">
-      <img className="w-20 md:w-32" src={item.image} />
+      <img className="w-20 md:w-32" src={item.image} alt={item.name} />
       <div>
         <div className="text-sm md:text-lg font-bold">{item.name}</div>
         <div className="text-sm md:text-base">{cartItem.count} in cart</div>
@@ -28,6 +28,7 @@ export function CartItem({
           </span>
         </div>
         <button
+          type="button"
           className="btn text-sm md:text-base"
           onClick={() => removeCart({ cartItemId: cartItem._id })}
         >

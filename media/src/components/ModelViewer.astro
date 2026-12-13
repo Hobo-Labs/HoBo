@@ -72,8 +72,8 @@ const posterUrl = poster ? href(poster) : undefined;
 
 <script>
 	import * as THREE from "three";
-	import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 	import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+	import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 	for (const host of document.querySelectorAll<HTMLElement>(".viewer")) {
 		const canvas = host.querySelector("canvas");

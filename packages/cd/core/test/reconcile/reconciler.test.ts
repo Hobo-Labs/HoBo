@@ -135,47 +135,45 @@ describe("createCampReconciler", () => {
 		expect(h.realizer.mutatingCalls).toEqual([]);
 	});
 
-	it.each([
-		"feed",
-		"resolved",
-		"renew",
-		"report",
-	] as const)("does not dispatch a target mutation when cancelled during %s", async (phase) => {
-		const h = harness();
-		const controller = new AbortController();
-		const original = h.transport;
-		const transport = {
-			...original,
-			feed: async function* (...args: Parameters<typeof original.feed>) {
-				for await (const change of original.feed(...args)) yield change;
-				if (phase === "feed") controller.abort();
-			},
-			resolved: async (...args: Parameters<typeof original.resolved>) => {
-				const out = await original.resolved(...args);
-				if (phase === "resolved") controller.abort();
-				return out;
-			},
-			renew: async (...args: Parameters<typeof original.renew>) => {
-				const out = await original.renew(...args);
-				if (phase === "renew") controller.abort();
-				return out;
-			},
-			report: async (...args: Parameters<typeof original.report>) => {
-				const out = await original.report(...args);
-				if (phase === "report") controller.abort();
-				return out;
-			},
-		};
-		const resolved = resolvedFor(CAMP, V1);
-		await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
-		const observation = await h
-			.reconciler("r1", "host-1", h.realizer, transport)
-			.reconcileOnce(CAMP, { ...h.ctx, signal: controller.signal });
-		expect(observation.reasons.map((entry) => entry.code)).toContain(
-			"reconcile-cancelled",
-		);
-		expect(h.realizer.mutatingCalls).toEqual([]);
-	});
+	it.each(["feed", "resolved", "renew", "report"] as const)(
+		"does not dispatch a target mutation when cancelled during %s",
+		async (phase) => {
+			const h = harness();
+			const controller = new AbortController();
+			const original = h.transport;
+			const transport = {
+				...original,
+				feed: async function* (...args: Parameters<typeof original.feed>) {
+					for await (const change of original.feed(...args)) yield change;
+					if (phase === "feed") controller.abort();
+				},
+				resolved: async (...args: Parameters<typeof original.resolved>) => {
+					const out = await original.resolved(...args);
+					if (phase === "resolved") controller.abort();
+					return out;
+				},
+				renew: async (...args: Parameters<typeof original.renew>) => {
+					const out = await original.renew(...args);
+					if (phase === "renew") controller.abort();
+					return out;
+				},
+				report: async (...args: Parameters<typeof original.report>) => {
+					const out = await original.report(...args);
+					if (phase === "report") controller.abort();
+					return out;
+				},
+			};
+			const resolved = resolvedFor(CAMP, V1);
+			await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+			const observation = await h
+				.reconciler("r1", "host-1", h.realizer, transport)
+				.reconcileOnce(CAMP, { ...h.ctx, signal: controller.signal });
+			expect(observation.reasons.map((entry) => entry.code)).toContain(
+				"reconcile-cancelled",
+			);
+			expect(h.realizer.mutatingCalls).toEqual([]);
+		},
+	);
 
 	it("does not mutate after the status report is refused", async () => {
 		const h = harness();
@@ -241,44 +239,41 @@ describe("createCampReconciler", () => {
 		).not.toContain(marker);
 	});
 
-	it.each([
-		"claim",
-		"renew",
-		"report",
-		"checkpoint",
-		"resolved",
-	] as const)("sanitizes returned %s transport refusal details", async (phase) => {
-		const h = harness();
-		const marker = "synthetic-private-transport.invalid";
-		const refusal = {
-			ok: false as const,
-			reasons: [
-				create(ReasonRecordSchema, {
-					code: marker,
-					message: marker,
-					remediation: marker,
-					subject: marker,
+	it.each(["claim", "renew", "report", "checkpoint", "resolved"] as const)(
+		"sanitizes returned %s transport refusal details",
+		async (phase) => {
+			const h = harness();
+			const marker = "synthetic-private-transport.invalid";
+			const refusal = {
+				ok: false as const,
+				reasons: [
+					create(ReasonRecordSchema, {
+						code: marker,
+						message: marker,
+						remediation: marker,
+						subject: marker,
+					}),
+				],
+			};
+			const transport = { ...h.transport, [phase]: async () => refusal };
+			const resolved = resolvedFor(CAMP, V1);
+			await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+			const observation = await h
+				.reconciler("r1", "host-1", h.realizer, transport)
+				.reconcileOnce(CAMP, h.ctx);
+			expect(observation.status).toBe(ReconcileStatus.BLOCKED);
+			expect(observation.reasons.map((entry) => entry.code)).toContain(
+				"transport-detail-redacted",
+			);
+			expect(
+				JSON.stringify({
+					observation,
+					journal: statusEvents(h.store, CAMP),
+					telemetry: h.sink.points,
 				}),
-			],
-		};
-		const transport = { ...h.transport, [phase]: async () => refusal };
-		const resolved = resolvedFor(CAMP, V1);
-		await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
-		const observation = await h
-			.reconciler("r1", "host-1", h.realizer, transport)
-			.reconcileOnce(CAMP, h.ctx);
-		expect(observation.status).toBe(ReconcileStatus.BLOCKED);
-		expect(observation.reasons.map((entry) => entry.code)).toContain(
-			"transport-detail-redacted",
-		);
-		expect(
-			JSON.stringify({
-				observation,
-				journal: statusEvents(h.store, CAMP),
-				telemetry: h.sink.points,
-			}),
-		).not.toContain(marker);
-	});
+			).not.toContain(marker);
+		},
+	);
 
 	it("reports RESOLVER_CREDENTIAL_MISSING with generic operator text", async () => {
 		const h = harness();
@@ -384,79 +379,82 @@ describe("createCampReconciler", () => {
 			"HOBO_CI_DEPLOY_NOT_READY-synthetic-private-provider.invalid",
 			"realizer-detail-redacted",
 		],
-	] as const)("sanitizes %s realizer reason %s", async (phase, code, expected) => {
-		const h = harness({
-			diagnostics: {
-				remediations: new Map([
-					["bundle-missing", "Record the bundle."],
-					["scope-unsupported", "Check the credential scope."],
-					["host-unavailable", "Check connectivity."],
-				]),
-				validateDetail: () => undefined,
-			},
-		});
-		const marker = "synthetic-private-provider.invalid";
-		h.realizer[phase] = async () =>
-			create(ReconcileObservationRecordSchema, {
-				status: ReconcileStatus.BLOCKED,
-				reasons: [
-					create(ReasonRecordSchema, {
-						code,
-						message: marker,
-						remediation: marker,
-						subject: marker,
-					}),
-				],
+	] as const)(
+		"sanitizes %s realizer reason %s",
+		async (phase, code, expected) => {
+			const h = harness({
+				diagnostics: {
+					remediations: new Map([
+						["bundle-missing", "Record the bundle."],
+						["scope-unsupported", "Check the credential scope."],
+						["host-unavailable", "Check connectivity."],
+					]),
+					validateDetail: () => undefined,
+				},
 			});
-		const resolved = resolvedFor(CAMP, V1);
-		await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
-		const observation = await h.reconciler("r1").reconcileOnce(CAMP, h.ctx);
-		expect(observation.status).toBe(ReconcileStatus.BLOCKED);
-		expect(observation.reasons[0]).toMatchObject({
-			code: expected,
-			subject: CAMP,
-		});
-		expect(observation.reasons[0]?.remediation).toBeTruthy();
-		const journal = JSON.stringify(
-			statusEvents(h.store, CAMP).map((event) => event.data),
-		);
-		expect(journal).toContain(expected);
-		expect(
-			JSON.stringify({ observation, journal, telemetry: h.sink.points }),
-		).not.toContain(marker);
-	});
+			const marker = "synthetic-private-provider.invalid";
+			h.realizer[phase] = async () =>
+				create(ReconcileObservationRecordSchema, {
+					status: ReconcileStatus.BLOCKED,
+					reasons: [
+						create(ReasonRecordSchema, {
+							code,
+							message: marker,
+							remediation: marker,
+							subject: marker,
+						}),
+					],
+				});
+			const resolved = resolvedFor(CAMP, V1);
+			await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+			const observation = await h.reconciler("r1").reconcileOnce(CAMP, h.ctx);
+			expect(observation.status).toBe(ReconcileStatus.BLOCKED);
+			expect(observation.reasons[0]).toMatchObject({
+				code: expected,
+				subject: CAMP,
+			});
+			expect(observation.reasons[0]?.remediation).toBeTruthy();
+			const journal = JSON.stringify(
+				statusEvents(h.store, CAMP).map((event) => event.data),
+			);
+			expect(journal).toContain(expected);
+			expect(
+				JSON.stringify({ observation, journal, telemetry: h.sink.points }),
+			).not.toContain(marker);
+		},
+	);
 
-	it.each([
-		"runner-host-verify-failed",
-		"realize-outcome-unknown",
-	] as const)("does not accept realizer-only code %s from a transport refusal", async (code) => {
-		const h = harness();
-		const marker = "synthetic-private-transport.invalid";
-		const transport = {
-			...h.transport,
-			claim: async () => ({
-				ok: false as const,
-				reasons: [
-					create(ReasonRecordSchema, {
-						code,
-						message: marker,
-						remediation: marker,
-						subject: marker,
-					}),
-				],
-			}),
-		};
-		const observation = await h
-			.reconciler("r1", "host-1", h.realizer, transport)
-			.reconcileOnce(CAMP, h.ctx);
-		expect(observation.reasons[0]).toMatchObject({
-			code: "transport-detail-redacted",
-			subject: CAMP,
-		});
-		expect(
-			JSON.stringify({ observation, telemetry: h.sink.points }),
-		).not.toContain(marker);
-	});
+	it.each(["runner-host-verify-failed", "realize-outcome-unknown"] as const)(
+		"does not accept realizer-only code %s from a transport refusal",
+		async (code) => {
+			const h = harness();
+			const marker = "synthetic-private-transport.invalid";
+			const transport = {
+				...h.transport,
+				claim: async () => ({
+					ok: false as const,
+					reasons: [
+						create(ReasonRecordSchema, {
+							code,
+							message: marker,
+							remediation: marker,
+							subject: marker,
+						}),
+					],
+				}),
+			};
+			const observation = await h
+				.reconciler("r1", "host-1", h.realizer, transport)
+				.reconcileOnce(CAMP, h.ctx);
+			expect(observation.reasons[0]).toMatchObject({
+				code: "transport-detail-redacted",
+				subject: CAMP,
+			});
+			expect(
+				JSON.stringify({ observation, telemetry: h.sink.points }),
+			).not.toContain(marker);
+		},
+	);
 
 	it("converges a new Set and reports ReconcileStarted → StatusObserved → Converged on the status stream", async () => {
 		const h = harness();
@@ -480,98 +478,95 @@ describe("createCampReconciler", () => {
 		expect(h.realizer.mutatingCalls).toEqual(["apply:api", "apply:db"]);
 	});
 
-	it.each([
-		"observe",
-		"converge",
-	] as const)("redacts a thrown %s error from the returned and journaled observation", async (phase) => {
-		const h = harness();
-		const marker = "synthetic-private-provider.invalid";
-		h.realizer[phase] = async () => {
-			throw new Error(marker);
-		};
-		const resolved = resolvedFor(CAMP, V1);
-		await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
-		const obs = await h.reconciler("r1").reconcileOnce(CAMP, h.ctx);
-		const recorded = JSON.stringify(
-			statusEvents(h.store, CAMP).map((event) => event.data),
-		);
-		expect(obs.status).toBe(ReconcileStatus.BLOCKED);
-		expect(obs.reasons.map((entry) => entry.code)).toContain(
-			phase === "observe" ? "realize-failed" : "realize-outcome-unknown",
-		);
-		expect(obs.reasons[0]?.remediation).toBeTruthy();
-		expect(JSON.stringify(obs)).not.toContain(marker);
-		expect(recorded).toContain(
-			phase === "observe" ? "realize-failed" : "realize-outcome-unknown",
-		);
-		expect(recorded).not.toContain(marker);
-	});
+	it.each(["observe", "converge"] as const)(
+		"redacts a thrown %s error from the returned and journaled observation",
+		async (phase) => {
+			const h = harness();
+			const marker = "synthetic-private-provider.invalid";
+			h.realizer[phase] = async () => {
+				throw new Error(marker);
+			};
+			const resolved = resolvedFor(CAMP, V1);
+			await h.desired.publish(setFor(CAMP, resolved, 1), resolved);
+			const obs = await h.reconciler("r1").reconcileOnce(CAMP, h.ctx);
+			const recorded = JSON.stringify(
+				statusEvents(h.store, CAMP).map((event) => event.data),
+			);
+			expect(obs.status).toBe(ReconcileStatus.BLOCKED);
+			expect(obs.reasons.map((entry) => entry.code)).toContain(
+				phase === "observe" ? "realize-failed" : "realize-outcome-unknown",
+			);
+			expect(obs.reasons[0]?.remediation).toBeTruthy();
+			expect(JSON.stringify(obs)).not.toContain(marker);
+			expect(recorded).toContain(
+				phase === "observe" ? "realize-failed" : "realize-outcome-unknown",
+			);
+			expect(recorded).not.toContain(marker);
+		},
+	);
 
-	it.each([
-		"claim",
-		"renew",
-		"report",
-		"checkpoint",
-		"resolved",
-	] as const)("redacts a backend failure from the %s transport refusal", async (phase) => {
-		const h = harness();
-		const marker = "synthetic-private-journal.invalid";
-		const fail = async () => {
-			throw new Error(marker);
-		};
-		const request = {
-			reconcilerId: asReconciler("r1"),
-			campId: CAMP,
-			holderId: "host-1",
-			ttlMs: 30_000,
-		};
-		const resolved = resolvedFor(CAMP, V1);
-		const set = setFor(CAMP, resolved, 1);
-		const first = await h.transport.claim(request);
-		if (!first.ok) throw new Error("fixture lease refused");
-		const lease = first.value;
-		let result: Awaited<
-			ReturnType<
-				(typeof h.transport)[
-					| "claim"
-					| "renew"
-					| "report"
-					| "checkpoint"
-					| "resolved"]
-			>
-		>;
-		if (phase === "claim") {
-			h.store.claimSubscription = fail;
-			result = await h.transport.claim(request);
-		} else if (phase === "renew") {
-			h.store.renewSubscription = fail;
-			result = await h.transport.renew(lease);
-		} else if (phase === "report") {
-			h.store.append = fail;
-			result = await h.transport.report(
-				lease,
-				create(ReconcileObservationRecordSchema, {
-					campId: CAMP,
-					reconcilerId: lease.reconcilerId,
-					fenceToken: lease.fence.toString(),
-				}),
-			);
-		} else if (phase === "checkpoint") {
-			h.store.commitCheckpoint = fail;
-			result = await h.transport.checkpoint(lease, 1n as never);
-		} else {
-			h.desired.resolved = fail;
-			result = await h.transport.resolved(lease, set);
-		}
-		expect(result.ok).toBe(false);
-		if (!result.ok) {
-			expect(result.reasons[0]?.code).toBe(
-				phase === "resolved" ? "resolved-set-missing" : "store-unavailable",
-			);
-			expect(result.reasons[0]?.remediation).toBeTruthy();
-		}
-		expect(JSON.stringify(result)).not.toContain(marker);
-	});
+	it.each(["claim", "renew", "report", "checkpoint", "resolved"] as const)(
+		"redacts a backend failure from the %s transport refusal",
+		async (phase) => {
+			const h = harness();
+			const marker = "synthetic-private-journal.invalid";
+			const fail = async () => {
+				throw new Error(marker);
+			};
+			const request = {
+				reconcilerId: asReconciler("r1"),
+				campId: CAMP,
+				holderId: "host-1",
+				ttlMs: 30_000,
+			};
+			const resolved = resolvedFor(CAMP, V1);
+			const set = setFor(CAMP, resolved, 1);
+			const first = await h.transport.claim(request);
+			if (!first.ok) throw new Error("fixture lease refused");
+			const lease = first.value;
+			let result: Awaited<
+				ReturnType<
+					(typeof h.transport)[
+						| "claim"
+						| "renew"
+						| "report"
+						| "checkpoint"
+						| "resolved"]
+				>
+			>;
+			if (phase === "claim") {
+				h.store.claimSubscription = fail;
+				result = await h.transport.claim(request);
+			} else if (phase === "renew") {
+				h.store.renewSubscription = fail;
+				result = await h.transport.renew(lease);
+			} else if (phase === "report") {
+				h.store.append = fail;
+				result = await h.transport.report(
+					lease,
+					create(ReconcileObservationRecordSchema, {
+						campId: CAMP,
+						reconcilerId: lease.reconcilerId,
+						fenceToken: lease.fence.toString(),
+					}),
+				);
+			} else if (phase === "checkpoint") {
+				h.store.commitCheckpoint = fail;
+				result = await h.transport.checkpoint(lease, 1n as never);
+			} else {
+				h.desired.resolved = fail;
+				result = await h.transport.resolved(lease, set);
+			}
+			expect(result.ok).toBe(false);
+			if (!result.ok) {
+				expect(result.reasons[0]?.code).toBe(
+					phase === "resolved" ? "resolved-set-missing" : "store-unavailable",
+				);
+				expect(result.reasons[0]?.remediation).toBeTruthy();
+			}
+			expect(JSON.stringify(result)).not.toContain(marker);
+		},
+	);
 
 	it("I4: two reconcilers with different ids on one Camp — one writes, the other is fenced out", async () => {
 		const h = harness();
@@ -748,19 +743,22 @@ describe("transport.resolved", () => {
 		["blob-digest-mismatch"],
 		["artifact-corrupt"],
 		["artifact-digest-mismatch"],
-	])("a typed %s error is resolved-set-mismatch, whatever the message says", async (code) => {
-		const h = harness();
-		const resolved = resolvedFor(CAMP, V1);
-		const set = setFor(CAMP, resolved, 1);
-		await h.desired.publish(set, resolved);
-		h.desired.resolved = async () => {
-			throw codedError(code, "bytes unavailable");
-		};
-		const out = await h.transport.resolved(await leaseFor(h), set);
-		expect(out.ok ? [] : out.reasons.map((r) => r.code)).toEqual([
-			"resolved-set-mismatch",
-		]);
-	});
+	])(
+		"a typed %s error is resolved-set-mismatch, whatever the message says",
+		async (code) => {
+			const h = harness();
+			const resolved = resolvedFor(CAMP, V1);
+			const set = setFor(CAMP, resolved, 1);
+			await h.desired.publish(set, resolved);
+			h.desired.resolved = async () => {
+				throw codedError(code, "bytes unavailable");
+			};
+			const out = await h.transport.resolved(await leaseFor(h), set);
+			expect(out.ok ? [] : out.reasons.map((r) => r.code)).toEqual([
+				"resolved-set-mismatch",
+			]);
+		},
+	);
 
 	it("an untyped error is resolved-set-missing even when its message mentions corruption", async () => {
 		const h = harness();

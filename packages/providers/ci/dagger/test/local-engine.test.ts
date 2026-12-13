@@ -20,7 +20,7 @@ it("executes real argv and binary files through the Dagger contract fixture", as
 						id: "write",
 						cwd: "sub",
 						argv: [
-							process.execPath,
+							"node",
 							"-e",
 							"require('fs').writeFileSync('../artifact.bin',Buffer.from([0,1,255]));console.log(process.env.STEP)",
 						],
@@ -30,7 +30,7 @@ it("executes real argv and binary files through the Dagger contract fixture", as
 						id: "read",
 						cwd: ".",
 						argv: [
-							process.execPath,
+							"node",
 							"-e",
 							"if(process.env.STEP)process.exit(9);console.log(require('fs').readFileSync('artifact.bin').length)",
 						],

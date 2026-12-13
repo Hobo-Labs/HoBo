@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:fs";
-import { open, realpath, stat } from "node:fs/promises";
+import { open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import {
@@ -15,6 +15,44 @@ import {
 } from "./execution.js";
 
 const maximumBytes = 1024 * 1024;
+
+async function groupHasLiveProcesses(group: number): Promise<boolean> {
+	try {
+		process.kill(-group, 0);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
+		throw error;
+	}
+	if (process.platform !== "linux") return true;
+	for (const pid of await readdir("/proc")) {
+		if (!/^\d+$/.test(pid)) continue;
+		let status: string;
+		try {
+			status = await readFile(`/proc/${pid}/stat`, "utf8");
+		} catch (error) {
+			if (
+				["ENOENT", "ESRCH"].includes(
+					(error as NodeJS.ErrnoException).code ?? "",
+				)
+			)
+				continue;
+			throw error;
+		}
+		const fields = status.slice(status.lastIndexOf(")") + 2).split(" ");
+		if (Number(fields[2]) === group && !["Z", "X"].includes(fields[0] ?? ""))
+			return true;
+	}
+	return false;
+}
+
+async function confirmGroupStopped(group: number): Promise<void> {
+	const deadline = Date.now() + 2000;
+	while (await groupHasLiveProcesses(group)) {
+		if (Date.now() >= deadline)
+			throw new Error("process group is still running");
+		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+}
 
 export function createWorkspaceBackend(options: {
 	workspace: string;
@@ -143,9 +181,20 @@ export function createWorkspaceBackend(options: {
 						failure = new Error("command could not start");
 					});
 					child.once("exit", stop);
-					child.once("close", (code) => {
+					child.once("close", async (code) => {
 						clearTimeout(escalation);
 						groupSignal("SIGKILL");
+						if (child.pid) {
+							try {
+								await confirmGroupStopped(child.pid);
+							} catch {
+								shutdownError = new Error(
+									"runner process group shutdown could not be confirmed",
+								);
+								failure = shutdownError;
+							}
+						}
+						clearTimeout(escalation);
 						commandSignal.removeEventListener("abort", aborted);
 						stopActive = undefined;
 						if (failure) {

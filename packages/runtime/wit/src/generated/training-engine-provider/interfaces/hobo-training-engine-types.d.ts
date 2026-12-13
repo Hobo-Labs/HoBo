@@ -24,7 +24,7 @@
  *
  * ## `"prompt"`
  */
-export type OpenInferenceSpanKind = 'unspecified' | 'llm' | 'chain' | 'tool' | 'retriever' | 'reranker' | 'embedding' | 'agent' | 'guardrail' | 'evaluator' | 'prompt';
+export type OpenInferenceSpanKind = "unspecified" | "llm" | "chain" | "tool" | "retriever" | "reranker" | "embedding" | "agent" | "guardrail" | "evaluator" | "prompt";
 export interface GeneratedRegionRef {
   regionId: string,
   artifactRef: string,

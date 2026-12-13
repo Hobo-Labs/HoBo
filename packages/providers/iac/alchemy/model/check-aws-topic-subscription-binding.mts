@@ -1,21 +1,12 @@
-import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-	assertTlcExited,
-	runBoundedTlc,
-} from "../../../../../scripts/lib/bounded-tlc.ts";
+	assertModelCheckExited,
+	runBoundedModelCheck,
+} from "../../../../../scripts/lib/model-check.mts";
 
-const configured = process.env.HOBO_TLA_TOOLS;
-if (!configured) throw new Error("Set HOBO_TLA_TOOLS to tla2tools 1.7.4");
-const jar = resolve(configured);
-if (
-	createHash("sha256").update(readFileSync(jar)).digest("hex") !==
-	"936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88"
-)
-	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = dirname(fileURLToPath(import.meta.url));
 const model = readFileSync(
 	join(root, "AwsTopicSubscriptionBinding.tla"),
@@ -36,8 +27,7 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 		source.replaceAll("AwsTopicSubscriptionBinding", name),
 	);
 	writeFileSync(`${path}.cfg`, cfg);
-	const result = runBoundedTlc(
-		jar,
+	const result = runBoundedModelCheck(
 		[
 			"-workers",
 			"1",
@@ -49,7 +39,7 @@ function check(name: string, source: string, cfg: string, invariant?: string) {
 		],
 		scratch,
 	);
-	assertTlcExited(result);
+	assertModelCheckExited(result);
 	const output = `${result.stdout}\n${result.stderr}`;
 	if (invariant === undefined) {
 		if (result.status !== 0 || !output.includes("No error has been found"))
@@ -73,6 +63,11 @@ try {
 		"WitnessCommitted",
 		"WitnessUnknown",
 		"WitnessCapturedEdit",
+		"WitnessCapturedDestinationEdit",
+		"WitnessEnsure",
+		"WitnessConsume",
+		"WitnessAck",
+		"WitnessNack",
 	])
 		check(
 			`AwsTopicSubscription${witness}`,
@@ -80,7 +75,7 @@ try {
 			`${config}\nINVARIANT ${witness}\n`,
 			witness,
 		);
-	const dispatch = String.raw`/\ state = "captured" /\ allowed /\ authorized /\ active /\ capturedGroup = "granted"`;
+	const dispatch = String.raw`/\ state = "captured" /\ allowed /\ authorized /\ active /\ capturedGroup = "granted" /\ DestinationGrant`;
 	if (model.split(dispatch).length !== 2)
 		throw new Error("dispatch mutation target changed");
 	for (const [index, guard] of [
@@ -88,6 +83,7 @@ try {
 		"authorized",
 		"active",
 		'capturedGroup = "granted"',
+		"DestinationGrant",
 	].entries()) {
 		const changed = model.replace(
 			dispatch,
@@ -109,7 +105,16 @@ try {
 		config,
 		"AuthorizedDispatch",
 	);
-	const accept = String.raw`/\ state = "pending" /\ allowed /\ authorized /\ active /\ capturedGroup = "granted"`;
+	check(
+		"AwsTopicSubscriptionDestinationSnapshotMutation",
+		model.replace(
+			'DestinationGrant == method # "ensure" \\/ capturedDestination = "granted"',
+			'DestinationGrant == method # "ensure" \\/ inputDestination = "granted"',
+		),
+		config,
+		"AuthorizedDispatch",
+	);
+	const accept = String.raw`/\ state = "pending" /\ allowed /\ authorized /\ active /\ capturedGroup = "granted" /\ DestinationGrant`;
 	if (model.split(accept).length !== 2)
 		throw new Error("accept mutation target changed");
 	for (const [index, guard] of ["authorized", "active"].entries()) {

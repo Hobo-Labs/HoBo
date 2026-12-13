@@ -1,10 +1,12 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { App } from "@alchemy.run/cloudflare/Flagship/App";
 import { Flag } from "@alchemy.run/cloudflare/Flagship/Flag";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
 import {
+	type AlchemyBindleMapping,
 	alchemyTarget,
 	createAlchemyIacProvider,
 	mapBindleToAlchemy,
@@ -22,6 +24,7 @@ import {
 	describeCloudflarePrimitiveSupport,
 } from "../src/cloudflare.js";
 import { cloudflareNativeR2BindleMappers } from "../src/cloudflare-native-r2.js";
+import { application as flagApplication } from "./fixtures/cloudflare-flagship-app.js";
 
 const settings = {
 	bindleName: "shop",
@@ -95,7 +98,7 @@ function providers(onApply: () => void = () => {}) {
 }
 
 describe("Cloudflare Flagship infrastructure mapping", () => {
-	it("reports a partial component mapping and no HoBo runtime operations", () => {
+	it("reports boolean evaluation and explicitly excludes flag mutation", () => {
 		const [row] = describeCloudflarePrimitiveSupport([
 			{ factory: "flag", allowVerbs: ["eval", "change"] },
 		]);
@@ -103,13 +106,13 @@ describe("Cloudflare Flagship infrastructure mapping", () => {
 			kind: "flag",
 			status: "partial",
 			resourceTypes: ["Cloudflare.Flagship.App", "Cloudflare.Flagship.Flag"],
-			supportedOperations: [],
-			unsupportedOperations: ["eval", "change"],
+			supportedOperations: ["eval"],
+			unsupportedOperations: ["change"],
 		});
-		expect(row?.reason).toMatch(/explicit.*runtime/iu);
+		expect(row?.reason).toMatch(/explicit.*host/iu);
 	});
 
-	it("requires an explicit definition and refuses runtime operations", () => {
+	it("requires an explicit definition and refuses unsupported mutation", () => {
 		expect(() =>
 			mapBindleToAlchemy(
 				bindle(),
@@ -117,7 +120,7 @@ describe("Cloudflare Flagship infrastructure mapping", () => {
 				options,
 			),
 		).toThrow(/explicit/iu);
-		for (const operation of ["eval", "change"]) {
+		for (const operation of ["change"]) {
 			expect(() =>
 				mapBindleToAlchemy(
 					bindle([operation]),
@@ -191,13 +194,71 @@ describe("Cloudflare Flagship infrastructure mapping", () => {
 		);
 	});
 
+	it("binds the actual Flagship App to the application Worker", async () => {
+		const main = fileURLToPath(
+			new URL("./fixtures/cloudflare-flagship-app.ts", import.meta.url),
+		);
+		const mapped = await Effect.runPromise(
+			mapBindleToAlchemy(
+				flagApplication,
+				cloudflareBindleMappers({
+					workerModules: { web: main },
+					flagshipFlags: [
+						{
+							bindleName: "shop",
+							resourceName: "checkout",
+							enabled: true,
+							defaultValue: false,
+						},
+					],
+					sourceFence: {
+						sourceDigest: `sha256:${"a".repeat(64)}`,
+						environmentDigest: `sha256:${"b".repeat(64)}`,
+						proofRef: "test:flagship",
+						verify: () => true,
+					},
+				}),
+				options,
+			).pipe(
+				Effect.provideService(StackContext, {
+					name: "shop",
+					stage: "test",
+					resources: {},
+					bindings: {},
+					actions: {},
+				}),
+			) as Effect.Effect<AlchemyBindleMapping>,
+		);
+		const app = mapped.resources.find(
+			(resource) => resource.Type === "Cloudflare.Flagship.App",
+		);
+		expect(app?.FQN).toBe(
+			cloudflareFlagshipResourceIds("shop", "checkout").app,
+		);
+		expect(mapped.primary.checkout?.Type).toBe("Cloudflare.Flagship.Flag");
+		expect(mapped.primary.web).toMatchObject({
+			Type: "Cloudflare.Worker",
+			Props: {
+				env: { HOBO_RESOURCE_0: app },
+				compatibility: { date: "2026-01-01", flags: ["nodejs_compat"] },
+			},
+		});
+	});
+
 	it("constructs Alchemy's actual app and boolean flag, capturing the settings", async () => {
-		const config = { ...settings };
+		const rule = {
+			priority: 2,
+			attribute: "region",
+			equals: "west",
+			value: true,
+		};
+		const config = { ...settings, rules: [rule] };
 		const mappers = cloudflareBindleMappers({
 			workerModules: {},
 			flagshipFlags: [config],
 		});
 		config.defaultValue = true;
+		rule.value = false;
 		const mapping = mapBindleToAlchemy(bindle(), mappers, options);
 		const result = await Effect.runPromise(
 			Effect.provide(mapping, providers()).pipe(
@@ -223,8 +284,51 @@ describe("Cloudflare Flagship infrastructure mapping", () => {
 				enabled: true,
 				defaultVariation: "disabled",
 				variations: { disabled: false, enabled: true },
+				rules: [
+					{
+						priority: 2,
+						conditions: [
+							{ attribute: "region", operator: "equals", value: "west" },
+						],
+						serveVariation: "enabled",
+					},
+				],
 			},
 		});
+	});
+
+	it("rejects ambiguous, malformed and unbounded targeting rules", () => {
+		const rule = {
+			priority: 1,
+			attribute: "region",
+			equals: "west",
+			value: true,
+		};
+		const sparse = [rule];
+		sparse.length = 2;
+		const accessor = { ...rule };
+		Object.defineProperty(accessor, "equals", {
+			enumerable: true,
+			get() {
+				throw new Error("getter invoked");
+			},
+		});
+		for (const rules of [
+			[rule, { ...rule, value: false }],
+			[{ ...rule, attribute: "region.path" }],
+			[{ ...rule, priority: 1000 }],
+			[{ ...rule, equals: "x".repeat(257) }],
+			Array.from({ length: 33 }, (_, priority) => ({ ...rule, priority })),
+			sparse,
+			[accessor],
+		]) {
+			expect(() =>
+				cloudflareBindleMappers({
+					workerModules: {},
+					flagshipFlags: [{ ...settings, rules }],
+				}),
+			).toThrow("FLAGSHIP_CONFIG_INVALID");
+		}
 	});
 
 	it("includes both Flagship resources in preview and the pricing inventory", async () => {

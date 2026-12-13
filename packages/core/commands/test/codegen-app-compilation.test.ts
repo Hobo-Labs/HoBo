@@ -100,86 +100,86 @@ describe("generated app declarations compile", () => {
 		{ complex: false, empty: false },
 		{ complex: true, empty: false },
 		{ complex: false, empty: true },
-	])("writes, compiles and drift-checks complex=$complex", async ({
-		complex,
-		empty,
-	}) => {
-		const root = await mkdtemp(join(projects, "project-"));
-		try {
-			await writeFixtureProject(root);
-			await writeFile(join(root, "package.json"), '{"type":"module"}');
-			if (complex) {
-				await writeFile(
-					join(root, ".hobo/sources/zod/resources.json"),
-					JSON.stringify({
-						$defs: {
-							Address: {
-								type: "object",
-								fields: {
-									city: { type: "string" },
-									tags: { type: "array", items: { type: "string" } },
+	])(
+		"writes, compiles and drift-checks complex=$complex",
+		async ({ complex, empty }) => {
+			const root = await mkdtemp(join(projects, "project-"));
+			try {
+				await writeFixtureProject(root);
+				await writeFile(join(root, "package.json"), '{"type":"module"}');
+				if (complex) {
+					await writeFile(
+						join(root, ".hobo/sources/zod/resources.json"),
+						JSON.stringify({
+							$defs: {
+								Address: {
+									type: "object",
+									fields: {
+										city: { type: "string" },
+										tags: { type: "array", items: { type: "string" } },
+									},
 								},
 							},
-						},
-						resources: {
-							"order-line": {
-								fields: {
-									"display-name": { type: "string" },
-									address: { $ref: "#/$defs/Address" },
-									forbidden: { type: "never", optional: true },
-									'quote"key': { type: "boolean" },
+							resources: {
+								"order-line": {
+									fields: {
+										"display-name": { type: "string" },
+										address: { $ref: "#/$defs/Address" },
+										forbidden: { type: "never", optional: true },
+										'quote"key': { type: "boolean" },
+									},
 								},
+								ticket: { fields: { id: { type: "string" } } },
 							},
-							ticket: { fields: { id: { type: "string" } } },
-						},
-					}),
-				);
-				await writeFile(
-					join(root, "hobo.bindle.json"),
-					JSON.stringify({
-						bindles: [
-							{
-								name: 'sales"app',
-								provider: 'custom"provider',
-								resources: ["order-line"],
-								workflows: ['order"sync'],
-								with: { "deployment-region": ["eu", "us"] },
-							},
-							{
-								name: "support",
-								provider: "camp",
-								resources: ["ticket"],
-								workflows: ["ticket.triage"],
-							},
-						],
-					}),
-				);
+						}),
+					);
+					await writeFile(
+						join(root, "hobo.bindle.json"),
+						JSON.stringify({
+							bindles: [
+								{
+									name: 'sales"app',
+									provider: 'custom"provider',
+									resources: ["order-line"],
+									workflows: ['order"sync'],
+									with: { "deployment-region": ["eu", "us"] },
+								},
+								{
+									name: "support",
+									provider: "camp",
+									resources: ["ticket"],
+									workflows: ["ticket.triage"],
+								},
+							],
+						}),
+					);
+				}
+				if (empty)
+					await writeFile(
+						join(root, "hobo.bindle.json"),
+						JSON.stringify({ bindles: [] }),
+					);
+				const written = await runCodegen({ projectRoot: root, check: false });
+				const declarations = written.written
+					.filter((path) => path.endsWith(".ts"))
+					.map((path) => join(root, path));
+				expect(generatedDiagnostics(root, declarations)).toEqual([]);
+				await expect(
+					runCodegen({ projectRoot: root, check: true }),
+				).resolves.toMatchObject({ mode: "check" });
+				const bindingPath = join(root, "src/_generated/bindings.d.ts");
+				const first = await readFile(bindingPath, "utf8");
+				await runCodegen({ projectRoot: root, check: false });
+				expect(await readFile(bindingPath, "utf8")).toBe(first);
+				await writeFile(bindingPath, "stale");
+				await expect(
+					runCodegen({ projectRoot: root, check: true }),
+				).rejects.toMatchObject({ code: "HOBO_CODEGEN_DRIFT" });
+			} finally {
+				await rm(root, { recursive: true, force: true });
 			}
-			if (empty)
-				await writeFile(
-					join(root, "hobo.bindle.json"),
-					JSON.stringify({ bindles: [] }),
-				);
-			const written = await runCodegen({ projectRoot: root, check: false });
-			const declarations = written.written
-				.filter((path) => path.endsWith(".ts"))
-				.map((path) => join(root, path));
-			expect(generatedDiagnostics(root, declarations)).toEqual([]);
-			await expect(
-				runCodegen({ projectRoot: root, check: true }),
-			).resolves.toMatchObject({ mode: "check" });
-			const bindingPath = join(root, "src/_generated/bindings.d.ts");
-			const first = await readFile(bindingPath, "utf8");
-			await runCodegen({ projectRoot: root, check: false });
-			expect(await readFile(bindingPath, "utf8")).toBe(first);
-			await writeFile(bindingPath, "stale");
-			await expect(
-				runCodegen({ projectRoot: root, check: true }),
-			).rejects.toMatchObject({ code: "HOBO_CODEGEN_DRIFT" });
-		} finally {
-			await rm(root, { recursive: true, force: true });
-		}
-	});
+		},
+	);
 	it("does not exclude authored directories sharing a generated-root prefix", async () => {
 		const root = await mkdtemp(join(tmpdir(), "hobo-codegen-scan-"));
 		try {
@@ -202,27 +202,31 @@ describe("generated app declarations compile", () => {
 		{ names: ["123"] },
 		{ names: ["resource-name"] },
 		{ names: ["order-line", "order_line"] },
-	])("refuses invalid or colliding resource type names: $names", async ({
-		names,
-	}) => {
-		const root = await mkdtemp(join(tmpdir(), "hobo-codegen-names-"));
-		try {
-			await writeFixtureProject(root);
-			await writeFile(
-				join(root, ".hobo/sources/zod/resources.json"),
-				JSON.stringify({
-					resources: Object.fromEntries(
-						names.map((name) => [name, { fields: { id: { type: "string" } } }]),
-					),
-				}),
-			);
-			await expect(
-				runCodegen({ projectRoot: root, check: false }),
-			).rejects.toMatchObject({ code: "HOBO_CODEGEN_SOURCE_PARSE" });
-		} finally {
-			await rm(root, { recursive: true, force: true });
-		}
-	});
+	])(
+		"refuses invalid or colliding resource type names: $names",
+		async ({ names }) => {
+			const root = await mkdtemp(join(tmpdir(), "hobo-codegen-names-"));
+			try {
+				await writeFixtureProject(root);
+				await writeFile(
+					join(root, ".hobo/sources/zod/resources.json"),
+					JSON.stringify({
+						resources: Object.fromEntries(
+							names.map((name) => [
+								name,
+								{ fields: { id: { type: "string" } } },
+							]),
+						),
+					}),
+				);
+				await expect(
+					runCodegen({ projectRoot: root, check: false }),
+				).rejects.toMatchObject({ code: "HOBO_CODEGEN_SOURCE_PARSE" });
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
+		},
+	);
 	it.each([
 		{ definition: { $ref: "#/$defs/missing" } },
 		{
@@ -231,26 +235,27 @@ describe("generated app declarations compile", () => {
 				fields: { child: { $ref: "missing", optional: true } },
 			},
 		},
-	])("rejects dangling definition graphs before writing output: $definition", async ({
-		definition,
-	}) => {
-		const root = await mkdtemp(join(tmpdir(), "hobo-codegen-refs-"));
-		try {
-			await writeFixtureProject(root);
-			await writeFile(
-				join(root, ".hobo/sources/zod/resources.json"),
-				JSON.stringify({
-					$defs: { Unused: definition },
-					resources: { order: { fields: { id: "string" } } },
-				}),
-			);
-			await expect(
-				runCodegen({ projectRoot: root, check: false }),
-			).rejects.toMatchObject({ code: "HOBO_CODEGEN_SOURCE_PARSE" });
-		} finally {
-			await rm(root, { recursive: true, force: true });
-		}
-	});
+	])(
+		"rejects dangling definition graphs before writing output: $definition",
+		async ({ definition }) => {
+			const root = await mkdtemp(join(tmpdir(), "hobo-codegen-refs-"));
+			try {
+				await writeFixtureProject(root);
+				await writeFile(
+					join(root, ".hobo/sources/zod/resources.json"),
+					JSON.stringify({
+						$defs: { Unused: definition },
+						resources: { order: { fields: { id: "string" } } },
+					}),
+				);
+				await expect(
+					runCodegen({ projectRoot: root, check: false }),
+				).rejects.toMatchObject({ code: "HOBO_CODEGEN_SOURCE_PARSE" });
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
+		},
+	);
 	it.each(["todo", "api", "agent", "fullstack"])(
 		"regenerates starter %s without deleting its runnable seed",
 		async (template) => {

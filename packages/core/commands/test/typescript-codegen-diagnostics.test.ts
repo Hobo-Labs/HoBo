@@ -110,34 +110,31 @@ afterAll(async () => {
 });
 
 describe("codegen source diagnostics", { timeout: slow(60_000) }, () => {
-	it.each(
-		cases,
-	)("match a whole-program check filtered to sources ($name)", async ({
-		options,
-		test,
-		global,
-	}) => {
-		const root = await project(
-			test === undefined ? {} : { "test/app.test.ts": test },
-		);
-		const isSource = isSourceOf(root);
-		const whole = program(root, options);
-		const expected = [
-			...whole.getSyntacticDiagnostics(),
-			...whole.getSemanticDiagnostics(),
-		].filter(
-			(diagnostic) => !diagnostic.file || isSource(diagnostic.file.fileName),
-		);
-		const actual = sourceDiagnostics(program(root, options), isSource);
-		expect(text(actual)).toEqual(text(expected));
-		expect(actual.length).toBeGreaterThan(0);
-		if (global)
-			expect(
-				actual.some(
-					(diagnostic) => !diagnostic.file && diagnostic.code === 2318,
-				),
-			).toBe(true);
-	});
+	it.each(cases)(
+		"match a whole-program check filtered to sources ($name)",
+		async ({ options, test, global }) => {
+			const root = await project(
+				test === undefined ? {} : { "test/app.test.ts": test },
+			);
+			const isSource = isSourceOf(root);
+			const whole = program(root, options);
+			const expected = [
+				...whole.getSyntacticDiagnostics(),
+				...whole.getSemanticDiagnostics(),
+			].filter(
+				(diagnostic) => !diagnostic.file || isSource(diagnostic.file.fileName),
+			);
+			const actual = sourceDiagnostics(program(root, options), isSource);
+			expect(text(actual)).toEqual(text(expected));
+			expect(actual.length).toBeGreaterThan(0);
+			if (global)
+				expect(
+					actual.some(
+						(diagnostic) => !diagnostic.file && diagnostic.code === 2318,
+					),
+				).toBe(true);
+		},
+	);
 
 	it("never type-checks a declaration file", async () => {
 		const root = await project();

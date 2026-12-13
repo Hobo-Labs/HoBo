@@ -81,14 +81,17 @@ describe("Vercel temporary deployment honesty", () => {
 		".env",
 		"vercel.json",
 		"package.json",
-	])("rejects unsafe or executable artifact %s before writing", async (file) => {
-		await expect(
-			materializeVercelDropStation({
-				stationId: "owned",
-				files: [{ file, data: "untrusted" }],
-			}),
-		).rejects.toThrow(/artifact/);
-	});
+	])(
+		"rejects unsafe or executable artifact %s before writing",
+		async (file) => {
+			await expect(
+				materializeVercelDropStation({
+					stationId: "owned",
+					files: [{ file, data: "untrusted" }],
+				}),
+			).rejects.toThrow(/artifact/);
+		},
+	);
 	it("uses a new isolated directory even under a caller-supplied artifact root", async () => {
 		const root = await mkdtemp(path.join(tmpdir(), "hobo-vercel-test-"));
 		try {

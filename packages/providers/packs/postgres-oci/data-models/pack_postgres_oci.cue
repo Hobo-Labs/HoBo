@@ -15,6 +15,7 @@ package packs
 #Sha256:       =~"^sha256:[0-9a-f]{64}$"
 #IsoDate:      =~"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
 #AbsolutePath: =~"^/[A-Za-z0-9._/-]+$"
+
 // The two architectures this pack publishes a pinned digest for. Narrower than
 // the framework's platform set on purpose.
 #Architecture: "linux/amd64" | "linux/arm64"
@@ -50,13 +51,13 @@ package packs
 }
 
 #PostgresDeploymentRecord: {
-	pack_id:      "pack.postgres.oci/v1"
-	pack_version: =~"^[0-9]+\\.[0-9]+\\.[0-9]+$"
-	resource_ref: string & !=""
-	image:        #PostgresImagePinRecord
-	data_volume:  #PostgresVolumeBindingRecord
-	database:     #Identifier
-	owner_role:   #Identifier
+	pack_id:         "pack.postgres.oci/v1"
+	pack_version:    =~"^[0-9]+\\.[0-9]+\\.[0-9]+$"
+	resource_ref:    string & !=""
+	image:           #PostgresImagePinRecord
+	data_volume:     #PostgresVolumeBindingRecord
+	database:        #Identifier
+	owner_role:      #Identifier
 	max_connections: uint32 & >=10 & <=10000
 	// `trust` is deliberately not a member: it turns an authenticated database
 	// into an open one, and a deployment record should not be able to express it.
@@ -90,9 +91,9 @@ package packs
 }
 
 #PostgresMigrationRecord: {
-	profile_ref:   "migration.postgres.pg-dump/v1"
-	dump:          #PostgresOperationRecord & {argv: [=~"^pg_dump$", ...string]}
-	restore:       #PostgresOperationRecord & {argv: [=~"^pg_restore$", ...string]}
+	profile_ref: "migration.postgres.pg-dump/v1"
+	dump: #PostgresOperationRecord & {argv: [=~"^pg_dump$", ...string]}
+	restore: #PostgresOperationRecord & {argv: [=~"^pg_restore$", ...string]}
 	artifact_path: #AbsolutePath
 	// `host:port/database` on both sides.
 	source_endpoint: string & !=""
@@ -105,17 +106,17 @@ package packs
 }
 
 #PostgresBindingRecord: {
-	binding_id:            string & !=""
-	resource_ref:          string & !=""
+	binding_id:             string & !=""
+	resource_ref:           string & !=""
 	capability_profile_ref: "data.postgres/v1"
-	binding_profile_ref:   "binding.postgresql/v1"
+	binding_profile_ref:    "binding.postgresql/v1"
 	// A bare hostname. A `:` or `@` here would mean a connection string was
 	// pasted into the address field.
-	host: =~"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
-	port: uint32 & >=1 & <=65535
-	tls:  bool
-	database: #Identifier
-	role:     #Identifier
+	host:                    =~"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$"
+	port:                    uint32 & >=1 & <=65535
+	tls:                     bool
+	database:                #Identifier
+	role:                    #Identifier
 	credential_secret_ref:   #SecretRef
 	certificate_secret_ref?: #SecretRef
 	image_digest:            #Sha256

@@ -28,7 +28,6 @@ describe("parseCodegenArgv defaults", () => {
 	it("falls back to <repo>/packages for a bare directory without the draft POC", async () => {
 		const root = await makeTempRepo({
 			withBufTemplate: false,
-			withCueCache: false,
 		});
 		try {
 			const invocation = parseCodegenArgv([], root);

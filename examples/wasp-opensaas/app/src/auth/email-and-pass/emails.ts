@@ -1,6 +1,6 @@
-import {
-  type GetPasswordResetEmailContentFn,
-  type GetVerificationEmailContentFn,
+import type {
+  GetPasswordResetEmailContentFn,
+  GetVerificationEmailContentFn,
 } from "wasp/server/auth";
 
 export const getVerificationEmailContent: GetVerificationEmailContentFn = ({

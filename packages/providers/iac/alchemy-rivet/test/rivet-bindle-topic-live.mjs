@@ -8,11 +8,11 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DurableObjectResource, Providers } from "@alchemy.run/rivet";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
 import {
 	alchemyTarget,
 	createAlchemyIacProvider,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+} from "@hobo/iac-alchemy/provider";
 import { inMemoryState, Stack } from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
 import * as Bundle from "alchemy/Bundle/Bundle";
@@ -392,8 +392,12 @@ try {
 		firstResponse.status !== 200 ||
 		secondResponse.status !== 200 ||
 		denied.status !== 403 ||
-		first.tag !== "committed" ||
-		first.messageId !== "order-1" ||
+		first.orders?.tag !== "committed" ||
+		first.orders.messageId !== "order-1" ||
+		first.orders.sequence !== "1" ||
+		first.audit?.tag !== "committed" ||
+		first.audit.messageId !== "audit-1" ||
+		first.audit.sequence !== "1" ||
 		JSON.stringify(second) !== JSON.stringify(first)
 	)
 		throw new Error(

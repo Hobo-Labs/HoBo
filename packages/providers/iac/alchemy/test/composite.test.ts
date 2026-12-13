@@ -38,6 +38,9 @@ function fixture(
 		sourceRevokesAtPlanOwnership?: boolean;
 		sourceRevokesAtAssessment?: boolean;
 		guardRevokesAtApply?: boolean;
+		guardRevokesAtAssessment?: boolean;
+		guardRevokesAtOwnership?: boolean;
+		guardRevokesAtPlanOwnership?: boolean;
 		sourceRevokesDuringDrift?: boolean;
 		guardRevokesDuringDrift?: boolean;
 		guardThrowsDuringDrift?: boolean;
@@ -51,6 +54,7 @@ function fixture(
 	let applied = 0;
 	let sourceAllowed = true;
 	let sourceRegistered = false;
+	let planVerified = false;
 	let guardAllowed = true;
 	let guardUnavailable = false;
 	let refreshing = false;
@@ -147,12 +151,20 @@ function fixture(
 			verify: ({ phase }) => {
 				if (options.sourceRevokesAtOwnership && phase === "apply")
 					sourceAllowed = false;
+				if (options.guardRevokesAtOwnership && phase === "apply")
+					guardAllowed = false;
 				if (
 					options.sourceRevokesAtPlanOwnership &&
 					phase === "plan" &&
 					sourceRegistered
 				)
 					sourceAllowed = false;
+				if (
+					options.guardRevokesAtPlanOwnership &&
+					phase === "plan" &&
+					planVerified
+				)
+					guardAllowed = false;
 				return true;
 			},
 		},
@@ -176,6 +188,7 @@ function fixture(
 		financial: {
 			assess: (plan) => {
 				if (options.sourceRevokesAtAssessment) sourceAllowed = false;
+				if (options.guardRevokesAtAssessment) guardAllowed = false;
 				return { plan };
 			},
 			admit: async (id) => ({
@@ -218,6 +231,7 @@ function fixture(
 			},
 			verifyPlan: ({ effects, scope, structuralDigest }) => {
 				plans++;
+				planVerified = true;
 				observed.push(`plan:${plans}`);
 				expect(structuralDigest).toMatch(/^sha256:[a-f0-9]{64}$/u);
 				expect(scope.map((row) => row.resourceId).sort()).toEqual([
@@ -290,6 +304,34 @@ describe("host-authorized Alchemy composite effects", () => {
 		expect(f.ran()).toBe(0);
 		expect(f.uncertain).toEqual(["iac:attempt"]);
 	});
+	it("does not return an assessment after its environment authorization is revoked", async () => {
+		const f = fixture({ guardRevokesAtAssessment: true });
+		await expect(f.provider.assessPricing(f.program)).rejects.toMatchObject({
+			code: "COMPOSITE_ENVIRONMENT_UNVERIFIED",
+		});
+		expect(f.applied()).toBe(0);
+	});
+	it("does not assess a plan whose environment was revoked during ownership verification", async () => {
+		const f = fixture({ guardRevokesAtPlanOwnership: true });
+		await expect(f.provider.assessPricing(f.program)).rejects.toMatchObject({
+			code: "COMPOSITE_ENVIRONMENT_UNVERIFIED",
+		});
+		expect(f.applied()).toBe(0);
+		expect(f.ran()).toBe(0);
+	});
+	it("does not dispatch if environment authorization is revoked during final ownership verification", async () => {
+		const f = fixture({ guardRevokesAtOwnership: true });
+		await f.provider.assessPricing(f.program);
+		await expect(
+			f.provider.applyWithAdmission(f.program, "attempt"),
+		).rejects.toMatchObject({
+			code: "PLAN_UNINSPECTABLE_AFTER_ADMISSION",
+			requiresReconciliation: true,
+		});
+		expect(f.applied()).toBe(0);
+		expect(f.ran()).toBe(0);
+		expect(f.uncertain).toEqual(["iac:attempt"]);
+	});
 	it.each([
 		["source", { sourceRevokesDuringDrift: true }, "COMPOSITE_PLAN_UNVERIFIED"],
 		[
@@ -302,14 +344,19 @@ describe("host-authorized Alchemy composite effects", () => {
 			{ guardThrowsDuringDrift: true },
 			"COMPOSITE_ENVIRONMENT_UNVERIFIED",
 		],
-	] as const)("fails closed when %s verification changes during the drift scan", async (_kind, options, code) => {
-		const f = fixture(options);
-		await f.provider.assessPricing(f.program);
-		await f.provider.applyWithAdmission(f.program, "attempt");
-		f.beginRefresh();
-		await expect(f.provider.refresh(f.program)).rejects.toMatchObject({ code });
-		expect(f.driftReads()).toBeGreaterThan(0);
-	});
+	] as const)(
+		"fails closed when %s verification changes during the drift scan",
+		async (_kind, options, code) => {
+			const f = fixture(options);
+			await f.provider.assessPricing(f.program);
+			await f.provider.applyWithAdmission(f.program, "attempt");
+			f.beginRefresh();
+			await expect(f.provider.refresh(f.program)).rejects.toMatchObject({
+				code,
+			});
+			expect(f.driftReads()).toBeGreaterThan(0);
+		},
+	);
 	it("retains a completed-but-uncertain hold if a no-source host authorization is revoked during apply", async () => {
 		const f = fixture({ guardRevokesAtApply: true });
 		await f.provider.assessPricing(f.program);
@@ -349,12 +396,15 @@ describe("host-authorized Alchemy composite effects", () => {
 		expect(f.observed).toEqual([
 			"environment:plan",
 			"plan:1",
+			"environment:plan",
 			"plan:2",
+			"environment:plan",
 			"plan:3",
 			"environment:plan",
 			"plan:4",
 			"environment:apply",
 			"plan:5",
+			"environment:apply",
 			"plan:6",
 			"environment:apply",
 			"plan:7",

@@ -4,7 +4,10 @@ import { dirname, join, relative, resolve } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import type { JsonObject, JsonValue } from "@hobo/core";
 import { isJsonObject, isJsonString, parseJsonValue } from "@hobo/core/json";
-import { createRealComponentize } from "@hobo/runtime-componentize";
+import {
+	createRealComponentize,
+	type SourceDateEpoch,
+} from "@hobo/runtime-componentize";
 import { recordedAppInputsMatch } from "../cloud/typescript-app-loader.js";
 import type { CodegenFixtureOptions } from "../codegen/fixture.js";
 import { recoverGeneratedTree, writeGeneratedTree } from "../codegen/tree.js";
@@ -289,7 +292,7 @@ async function buildService(input: {
 	readonly projectRoot: string;
 	readonly service: ServiceDeclaration;
 	readonly targetRuntime: TargetRuntime;
-	readonly sourceDateEpoch: string;
+	readonly sourceDateEpoch: SourceDateEpoch;
 	readonly componentize: ComponentizeFn | undefined;
 	readonly containerBuild: ContainerBuildFn | undefined;
 }): Promise<BuiltArtifact> {

@@ -25,6 +25,13 @@ export const COMPONENT_MANIFEST_SCHEMA =
 
 export type ReconcilerMode = "conductor" | "agent";
 
+const MODE_RECORD_NAME = {
+	agent: "RECONCILER_MODE_RECORD_AGENT",
+	conductor: "RECONCILER_MODE_RECORD_CONDUCTOR",
+} as const satisfies {
+	readonly [mode in ReconcilerMode]: `RECONCILER_MODE_RECORD_${Uppercase<mode>}`;
+};
+
 // domain-view: parsed derived type; wire form is EgressHostRecord.
 export interface ComponentEgressHost {
 	readonly host: string;
@@ -349,11 +356,7 @@ export function componentManifestDigest(manifest: ComponentManifest): string {
 			callTimeoutMs: manifest.limits.callTimeoutMs,
 			fuel: String(manifest.limits.fuel),
 		},
-		modes: manifest.modes.map((mode) =>
-			mode === "agent"
-				? "RECONCILER_MODE_RECORD_AGENT"
-				: "RECONCILER_MODE_RECORD_CONDUCTOR",
-		),
+		modes: manifest.modes.map((mode) => MODE_RECORD_NAME[mode]),
 	});
 	const canonical = canonicalJson(
 		toJson(ResolverComponentManifestRecordSchema, record),

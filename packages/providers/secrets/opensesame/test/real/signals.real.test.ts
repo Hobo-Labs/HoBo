@@ -1,3 +1,9 @@
+import { createRequire } from "node:module";
+
+const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
+	"@hobo/testing-contract-harness/ts-source-loader",
+);
+
 /**
  * A real process running the adapter against the real opensesame, signalled
  * while the command runs. The unit tests pass a signal to a stub; only this says
@@ -75,7 +81,14 @@ async function run(signal: NodeJS.Signals) {
 	mkdirSync(tmp);
 	const runner = spawn(
 		process.execPath,
-		["--import", "tsx", RUNNER, kit.opensesame, out],
+		[
+			"--experimental-transform-types",
+			"--import",
+			TS_SOURCE_LOADER,
+			RUNNER,
+			kit.opensesame,
+			out,
+		],
 		{
 			cwd: PACKAGE,
 			env: {

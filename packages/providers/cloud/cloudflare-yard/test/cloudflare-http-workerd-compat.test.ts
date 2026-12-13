@@ -81,6 +81,12 @@ export default { async fetch() {
 			},
 			{
 				type: "ESModule",
+				path: "@hobo/runtime-core/durable-messaging-host",
+				contents:
+					"export function composeDurableMessagingWitHosts() { throw Error('unused'); }",
+			},
+			{
+				type: "ESModule",
 				path: "cloudflare-kv-wit.js",
 				contents:
 					"export function createCloudflareKvWitHost() { throw Error('unused'); }",

@@ -10,9 +10,6 @@
  * made executable. The test suite executes what this script installs, so the
  * pin is only worth having if it is actually checked.
  *
- * Usage:
- *   NODE_OPTIONS= npx tsx scripts/fetch-celld.mts [--force] [--bin PATH]
- *
  * Environment:
  *   CELLD_BIN            install path (default /tmp/hobo-live/bin/celld,
  *                        matching the live tests' own default)

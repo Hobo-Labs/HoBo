@@ -24,7 +24,7 @@
     },
     {
       "name": "app-and-tool-package-scaffolding",
-      "description": "Deployable apps under apps/<name> and internal tooling packages under tools/<name> follow the same HoBo package layout as packages/<family>/<member>; tools/ folders that are not workspace packages are excluded.",
+      "description": "Deployable apps under apps/<name> and internal tooling packages with source under tools/<name> follow the same HoBo package layout as packages/<family>/<member>.",
       "paths": [
         "apps/{name}",
         "tools/{name}",
@@ -32,8 +32,10 @@
         "!apps/site",
         "!tools/agent-plugins",
         "!tools/ast-grep",
+        "!tools/effect-tsgo",
         "!tools/oxlint",
-        "!tools/pins"
+				"!tools/pins",
+				"!tools/vercel-cli"
       ],
       "must": {
         "haveType": "directory",

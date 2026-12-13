@@ -3,9 +3,14 @@ import { types as utilTypes } from "node:util";
 import type { StackPlan } from "alchemy/Alchemist";
 import * as Output from "alchemy/Output";
 import type { Target } from "./_generated/alchemy_iac_pb.js";
+import {
+	assessBindingFinancialInventory,
+	type DeclaredBindingCoverage,
+	type ObservedFinancialBinding,
+} from "./binding-financial-inventory.js";
 import { compareCodeUnits } from "./code-unit-order.js";
+import { AlchemyIacError } from "./errors.js";
 import { captureMutableResourceTypes } from "./lifecycle-capabilities.js";
-import type { FinancialDecision } from "./port.js";
 import {
 	alchemyRuntimeEffectsFor,
 	type CapturedAlchemyRuntimeEffect,
@@ -29,7 +34,10 @@ import {
 	captureAlchemySourceRequirements,
 } from "./source-fence.js";
 import { safeAlchemyFqn, safeAlchemyState } from "./state-identity.js";
-import { acceptSynchronousTrue } from "./synchronous-result.js";
+import {
+	acceptSynchronousTrue,
+	observeUnexpectedSynchronousResult,
+} from "./synchronous-result.js";
 
 const hasOwnDescriptor = Object.hasOwn;
 const isPlanProxy = utilTypes.isProxy;
@@ -137,6 +145,12 @@ export interface AlchemyCompositeGuard {
 	readonly mutableResourceTypes?: readonly string[];
 
 	readonly secretFingerprint?: AlchemySecretFingerprint;
+	readonly bindingFinancialCoverage?: {
+		readonly declare: (
+			binding: ObservedFinancialBinding,
+		) => DeclaredBindingCoverage;
+		readonly verify: (coverage: DeclaredBindingCoverage) => boolean;
+	};
 }
 
 export interface AlchemyCompositeEnvironment {
@@ -173,6 +187,7 @@ export interface AlchemyCompositeObservation
 	readonly structuralDigest: string;
 	readonly effects: readonly AlchemyCompositeEffect[];
 	readonly sourceClaims: readonly AlchemySourceClaim[];
+	readonly bindingCoverage: readonly DeclaredBindingCoverage[];
 	readonly historicalSources: readonly AlchemyHistoricalSource[];
 
 	readonly historicalResources: readonly AlchemyHistoricalResource[];
@@ -259,66 +274,7 @@ function fingerprintFunction(value: (...args: never[]) => void): string {
 	return `sha256:${createHash("sha256").update(source).digest("hex")}`;
 }
 
-export class AlchemyIacError extends Error {
-	readonly requiresReconciliation: boolean;
-	readonly executionOutcome: "not-started" | "unknown" | "completed";
-
-	constructor(
-		readonly code: string,
-		message: string,
-		readonly admission?: FinancialDecision,
-		readonly reservationId?: string,
-	) {
-		super(`${code}: ${message}`);
-		this.name = "AlchemyIacError";
-		this.requiresReconciliation =
-			reservationId !== undefined ||
-			code === "ADMISSION_UNSUPPORTED_EVIDENCE" ||
-			code === "APPLY_CLEANUP_UNCERTAIN" ||
-			code === "EXECUTION_DEADLINE_BEFORE_ROUTE" ||
-			code === "ROUTE_DEADLINE_UNKNOWN" ||
-			code === "ADMISSION_DEADLINE_UNKNOWN" ||
-			code === "EXECUTION_DEADLINE_AFTER_ADMISSION" ||
-			code === "PROVIDER_DEADLINE_UNKNOWN" ||
-			code === "ROUTE_COMPLETION_DEADLINE_UNKNOWN" ||
-			code === "ADMISSION_OUTCOME_UNKNOWN" ||
-			code === "ADMISSION_RECEIPT_INVALID" ||
-			code === "EXECUTION_IN_PROGRESS" ||
-			code === "EXECUTION_OUTCOME_UNRESOLVED" ||
-			code === "EXECUTION_ALREADY_CLAIMED" ||
-			code === "ROUTE_OUTCOME_UNKNOWN" ||
-			code === "ROUTE_IN_PROGRESS" ||
-			code === "ROUTE_ALREADY_FINISHED" ||
-			code === "ROUTE_PERMIT_UNVERIFIED" ||
-			admission?.status === "uncertain" ||
-			admission?.status === "replay" ||
-			admission?.budget?.reservation === "held" ||
-			admission?.budget?.reservation === "uncertain";
-		this.executionOutcome =
-			code === "PREVIEW_DEADLINE_EXCEEDED" ||
-			code === "REFRESH_DEADLINE_EXCEEDED" ||
-			code === "ADMISSION_UNSUPPORTED_EVIDENCE" ||
-			code === "EXECUTION_DEADLINE_BEFORE_ROUTE" ||
-			code === "ROUTE_DEADLINE_UNKNOWN" ||
-			code === "ADMISSION_DEADLINE_UNKNOWN" ||
-			code === "EXECUTION_DEADLINE_AFTER_ADMISSION" ||
-			code === "STATE_IDENTITY_UNVERIFIED" ||
-			code === "STATE_SCOPE_UNVERIFIED" ||
-			code === "PLAN_CHANGED_AFTER_ADMISSION" ||
-			code === "PLAN_UNINSPECTABLE_AFTER_ADMISSION"
-				? "not-started"
-				: code === "ROUTE_COMPLETION_DEADLINE_UNKNOWN" ||
-						code === "APPLY_CLEANUP_UNCERTAIN" ||
-						code === "APPLY_OUTPUT_UNREPRESENTABLE" ||
-						code === "STATE_SCOPE_UNCERTAIN" ||
-						code === "SOURCE_FENCE_UNCERTAIN" ||
-						code === "COMPOSITE_AUTHORIZATION_UNCERTAIN"
-					? "completed"
-					: this.requiresReconciliation
-						? "unknown"
-						: "not-started";
-	}
-}
+export { AlchemyIacError } from "./errors.js";
 
 let inspectionErrors: WeakMap<object, string> | undefined;
 
@@ -831,6 +787,7 @@ interface InspectedAlchemyPlan {
 	digest: string;
 	changes: number;
 	hasSourceClaims: boolean;
+	bindingCoverage: readonly DeclaredBindingCoverage[];
 	revalidateSources(): boolean;
 }
 
@@ -871,12 +828,14 @@ function inspectUnverified(
 	target: Target,
 	guard?: AlchemyCompositeGuard,
 	verifySourceCallbacks = true,
+	preverifiedBindingCoverage: readonly DeclaredBindingCoverage[] = [],
 ): InspectedAlchemyPlan & {
 	effects: AlchemyCompositeEffect[];
 	sourceClaims: AlchemySourceClaim[];
 	historicalSources: AlchemyHistoricalSource[];
 	historicalResources: AlchemyHistoricalResource[];
 	mutableResourceTypes: readonly string[];
+	bindingCoverage: readonly DeclaredBindingCoverage[];
 } {
 	const allowEffects = guard !== undefined;
 	const mutableResourceTypes = captureMutableResourceTypes(
@@ -964,7 +923,7 @@ function inspectUnverified(
 	if (
 		plan.resources.length + plan.actions.length === 0 ||
 		plan.resources.length + plan.actions.length > 256 ||
-		plan.resources.length + plan.actions.length !== target.resources.length
+		target.resources.length > 256
 	)
 		throw inspectionFailure(
 			"TARGET_INVENTORY_INCOMPLETE",
@@ -1528,6 +1487,99 @@ function inspectUnverified(
 				"deferredAdoption" in node ? node.deferredAdoption : undefined,
 		};
 	});
+	const bindingObservations: ObservedFinancialBinding[] = [];
+	for (const resource of resources) {
+		if (!Array.isArray(resource.bindings) || resource.bindings.length > 256)
+			throw inspectionFailure(
+				"TARGET_INVENTORY_INCOMPLETE",
+				"native binding inventory is invalid",
+			);
+		digest(
+			resource.bindings,
+			references,
+			allowEffects ? [] : undefined,
+			secrets,
+		);
+		for (const binding of resource.bindings) {
+			if (bindingObservations.length >= 256)
+				throw inspectionFailure(
+					"TARGET_INVENTORY_INCOMPLETE",
+					"native binding inventory exceeds its bound",
+				);
+			const fingerprint = digest(
+				binding,
+				references,
+				allowEffects ? [] : undefined,
+				secrets,
+			);
+			bindingObservations.push(
+				Object.freeze({
+					ownerId: resource.row.fqn,
+					bindingId: binding.sid,
+					action: binding.action,
+					fingerprint,
+				}),
+			);
+		}
+	}
+	const authority = guard?.bindingFinancialCoverage;
+	const declared: DeclaredBindingCoverage[] = [];
+	if (verifySourceCallbacks) {
+		if (bindingObservations.length > 0 && authority === undefined)
+			throw inspectionFailure(
+				"BINDING_FINANCIAL_MISSING_COVERAGE",
+				"native bindings require explicit financial coverage",
+			);
+		try {
+			for (const binding of bindingObservations) {
+				if (authority === undefined)
+					throw new Error("missing binding authority");
+				const declaration = authority.declare(binding);
+				observeUnexpectedSynchronousResult(declaration);
+				declared.push(declaration);
+			}
+		} catch {
+			throw inspectionFailure(
+				"BINDING_FINANCIAL_DECLARATION_UNAVAILABLE",
+				"binding financial declarations are unavailable",
+			);
+		}
+	}
+	const declarations = verifySourceCallbacks
+		? declared
+		: preverifiedBindingCoverage;
+	const verifyBindingCoverage = (coverage: DeclaredBindingCoverage) =>
+		authority === undefined ? false : authority.verify(coverage);
+	const bindingInventory = assessBindingFinancialInventory(
+		allNames,
+		bindingObservations,
+		declarations,
+		verifySourceCallbacks ? verifyBindingCoverage : () => true,
+	);
+	if (bindingInventory.status !== "coverage-complete")
+		throw inspectionFailure(
+			`BINDING_FINANCIAL_${bindingInventory.reason.toUpperCase().replaceAll("-", "_")}`,
+			`binding financial coverage is ${bindingInventory.status}: ${bindingInventory.reason}`,
+		);
+	if (scopes.length !== allNames.length + bindingInventory.subjects.length)
+		throw inspectionFailure(
+			"TARGET_INVENTORY_INCOMPLETE",
+			"target scopes must exactly match the plan and binding subjects",
+		);
+	for (const subject of bindingInventory.subjects) {
+		const scope = scopeByName.get(subject.resourceId);
+		if (
+			scope === undefined ||
+			scope.resourceType !== "alchemy:binding" ||
+			scope.providerId !== subject.providerId ||
+			scope.providerAccountRef !== subject.providerAccountRef ||
+			scope.productId !== subject.productId
+		)
+			throw inspectionFailure(
+				"BINDING_FINANCIAL_SCOPE_MISMATCH",
+				"binding financial subject does not match its target scope",
+			);
+	}
 	if (!priorStateChecks.every((check) => check()))
 		throw inspectionFailure(
 			"PLAN_UNINSPECTABLE",
@@ -1556,6 +1608,7 @@ function inspectUnverified(
 		resources,
 		actions,
 		sourceClaims,
+		bindingCoverage: bindingInventory.coverage,
 		historicalSources,
 		historicalResources,
 		cycles: [...plan.native.cycleMembers].sort(),
@@ -1578,10 +1631,18 @@ function inspectUnverified(
 		mutableResourceTypes,
 		effects,
 		sourceClaims,
+		bindingCoverage: bindingInventory.coverage,
 		historicalSources,
 		historicalResources,
 		hasSourceClaims: sourceClaims.length > 0,
 		revalidateSources: () => {
+			const rechecked = assessBindingFinancialInventory(
+				allNames,
+				bindingObservations,
+				bindingInventory.coverage,
+				verifyBindingCoverage,
+			);
+			if (rechecked.status !== "coverage-complete") return false;
 			if (secrets !== undefined && !verifyAlchemySecrets(secrets)) return false;
 			for (let index = 0; index < secretDomainContexts.length; index++) {
 				const context = secretDomainContexts[index];
@@ -1712,10 +1773,11 @@ function reinspectAlchemyPlanInternal(
 	plan: StackPlan,
 	target: Target,
 	guard: AlchemyCompositeGuard,
+	bindingCoverage: readonly DeclaredBindingCoverage[],
 ): string {
 	validateGuard(guard);
 	return authorizedPlanDigest(
-		inspectUnverified(plan, target, guard, false).digest,
+		inspectUnverified(plan, target, guard, false, bindingCoverage).digest,
 		guard,
 	);
 }
@@ -1751,6 +1813,7 @@ function inspectAlchemyPlanInternal(
 			inspection.effects.map((effect) => Object.freeze({ ...effect })),
 		),
 		sourceClaims: snapshotSourceClaims(inspection.sourceClaims),
+		bindingCoverage: inspection.bindingCoverage,
 		historicalSources: Object.freeze(
 			inspection.historicalSources.map((source) =>
 				Object.freeze({ ...source }),
@@ -1786,6 +1849,7 @@ function inspectAlchemyPlanInternal(
 		digest: authorizedPlanDigest(inspection.digest, guard),
 		changes: inspection.changes,
 		hasSourceClaims: inspection.hasSourceClaims,
+		bindingCoverage: inspection.bindingCoverage,
 		revalidateSources: () => {
 			try {
 				return (
@@ -1812,8 +1876,11 @@ export function reinspectAlchemyPlan(
 	plan: StackPlan,
 	target: Target,
 	guard: AlchemyCompositeGuard,
+	bindingCoverage: readonly DeclaredBindingCoverage[] = [],
 ): string {
-	return detached(() => reinspectAlchemyPlanInternal(plan, target, guard));
+	return detached(() =>
+		reinspectAlchemyPlanInternal(plan, target, guard, bindingCoverage),
+	);
 }
 
 export function captureAlchemyInspection(
@@ -1828,6 +1895,9 @@ export function captureAlchemyReinspection(
 	plan: StackPlan,
 	target: Target,
 	guard: AlchemyCompositeGuard,
+	bindingCoverage: readonly DeclaredBindingCoverage[] = [],
 ) {
-	return inspectResult(() => reinspectAlchemyPlanInternal(plan, target, guard));
+	return inspectResult(() =>
+		reinspectAlchemyPlanInternal(plan, target, guard, bindingCoverage),
+	);
 }

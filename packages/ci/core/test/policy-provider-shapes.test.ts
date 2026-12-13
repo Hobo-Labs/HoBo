@@ -92,19 +92,22 @@ describe("kind-specific CI policy provider shapes", () => {
 		[4, 16],
 		[4, 32],
 		[8, 64],
-	])("accepts the documented Agent37 VM shape %s vCPU / %s GB", (cpu, memory) => {
-		const policy = parseCiPolicy(
-			agent37PolicyWithPoolPatch({
-				maxBoxes: 1,
+	])(
+		"accepts the documented Agent37 VM shape %s vCPU / %s GB",
+		(cpu, memory) => {
+			const policy = parseCiPolicy(
+				agent37PolicyWithPoolPatch({
+					maxBoxes: 1,
+					size: { cpu, memory, disk: 20 },
+					allowAboveFreeTier: memory > 32,
+				}),
+				githubCiProviders,
+			);
+			expect(policy.providers[0]?.capacity.value).toMatchObject({
 				size: { cpu, memory, disk: 20 },
-				allowAboveFreeTier: memory > 32,
-			}),
-			githubCiProviders,
-		);
-		expect(policy.providers[0]?.capacity.value).toMatchObject({
-			size: { cpu, memory, disk: 20 },
-		});
-	});
+			});
+		},
+	);
 
 	it("accepts a pool above the free-tier ceiling only with explicit opt-in", () => {
 		expect(() =>

@@ -5,9 +5,11 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { describe, expect, it, vi } from "vitest";
 import {
+	type AwsNotificationGrant,
 	createAwsNotificationPublisher,
 	inspectAwsNotificationPublisher,
 } from "../src/aws-notification.js";
+import { createAwsNotificationWitHost } from "../src/aws-notification-wit.js";
 
 const grant = {
 	topicName: "notifications",
@@ -47,6 +49,42 @@ function fixture(
 }
 
 describe("AWS SNS notification submissions", () => {
+	it("binds async component calls to the exact verified publisher", async () => {
+		let body = "";
+		const publisher = fixture(async (_url, init) => {
+			body = String(init?.body);
+			return xml();
+		});
+		const verify = vi.fn(
+			(claim: AwsNotificationGrant, attemptId: string) =>
+				claim.topicName === grant.topicName && attemptId === request.attemptId,
+		);
+		const host = createAwsNotificationWitHost({
+			publisher,
+			verify,
+			maxInFlight: 1,
+			timeoutMs: 1000,
+		});
+		expect(await host.send(request)).toEqual({
+			tag: "accepted",
+			val: {
+				attemptId: request.attemptId,
+				receipt: "ed01a9e1-3456-7890-abcd-123456789012",
+			},
+		});
+		expect(new URLSearchParams(body).get("TopicArn")).toBe(
+			`arn:aws:sns:us-east-1:000000000000:${grant.topicName}`,
+		);
+		expect(verify).toHaveBeenCalled();
+		expect(() =>
+			createAwsNotificationWitHost({
+				publisher: { ...publisher },
+				verify,
+				maxInFlight: 1,
+				timeoutMs: 1000,
+			}),
+		).toThrow("aws_notification.invalid_wit_binding");
+	});
 	it("binds a frozen exact grant to a genuine publisher", () => {
 		const publisher = fixture(async () => xml());
 		const snapshot = inspectAwsNotificationPublisher(publisher);

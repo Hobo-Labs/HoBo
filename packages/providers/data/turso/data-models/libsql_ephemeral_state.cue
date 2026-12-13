@@ -1,6 +1,5 @@
 package data_models
 
-
 #EphemeralKey: =~"^[!-~]{1,512}$"
 #Incarnation:  =~"^[!-9;-~]{1,64}$"
 

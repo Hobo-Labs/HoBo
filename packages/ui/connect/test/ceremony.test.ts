@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -53,6 +53,33 @@ describe("saved settings", () => {
 		}
 	});
 
+	it.runIf(process.platform !== "win32")(
+		"creates the settings directories owner-only under a permissive umask",
+		async () => {
+			const dir = await mkdtemp(join(tmpdir(), "hobo-settings-"));
+			const previous = process.umask(0o002);
+			try {
+				await fileSettingsStore(
+					join(dir, "hobo", "projects", "locator.json"),
+				).write({
+					HOBO_SECRET_STORE: "local-vault",
+				});
+				for (const created of [
+					join(dir, "hobo"),
+					join(dir, "hobo", "projects"),
+				])
+					expect((await stat(created)).mode & 0o077).toBe(0);
+				expect(
+					(await stat(join(dir, "hobo", "projects", "locator.json"))).mode &
+						0o077,
+				).toBe(0);
+			} finally {
+				process.umask(previous);
+				await rm(dir, { recursive: true, force: true });
+			}
+		},
+	);
+
 	it("does not confuse an unreadable path with missing settings", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "hobo-settings-"));
 		try {
@@ -62,18 +89,16 @@ describe("saved settings", () => {
 		}
 	});
 
-	it.each([
-		"",
-		"null",
-		"[]",
-		'{"HOBO_SECRET_STORE":1}',
-	])("refuses malformed settings content %j instead of dropping fields", async (content) => {
-		const settings = cellSettingsStore({
-			read: async () => content,
-			write: async () => {},
-		});
-		await expect(settings.read()).rejects.toThrow();
-	});
+	it.each(["", "null", "[]", '{"HOBO_SECRET_STORE":1}'])(
+		"refuses malformed settings content %j instead of dropping fields",
+		async (content) => {
+			const settings = cellSettingsStore({
+				read: async () => content,
+				write: async () => {},
+			});
+			await expect(settings.read()).rejects.toThrow();
+		},
+	);
 });
 
 describe("configureThen", () => {

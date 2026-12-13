@@ -52,6 +52,10 @@ import {
 } from "./fixtures/cloudflare-kv-app.js";
 import { application as writerApplication } from "./fixtures/cloudflare-kv-writer-app.js";
 import {
+	includedBindingCoverage,
+	kvBindingNames,
+} from "./included-binding-coverage.js";
+import {
 	routeFixture,
 	testOperation,
 	testStateOwnership,
@@ -483,40 +487,42 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 			),
 		).toThrow("KV_GRANT_UNVERIFIED");
 	});
-	it.each([
-		"namespace",
-		"grant",
-	] as const)("rejects and observes an asynchronous KV %s verifier", async (field) => {
-		const rejected = Promise.reject(new Error("authority unavailable"));
-		const verifiers = {
-			verifyNamespace: () => true,
-			verifyGrant: () => true,
-		};
-		Object.defineProperty(
-			verifiers,
-			field === "namespace" ? "verifyNamespace" : "verifyGrant",
-			{ value: () => rejected, enumerable: true },
-		);
-		expect(() =>
-			mapBindleToAlchemy(
-				application,
-				cloudflareNativeKvBindleMappers({
-					workerModules: { web: main },
-					sourceFence: {
-						sourceDigest: `sha256:${"a".repeat(64)}`,
-						environmentDigest: `sha256:${"b".repeat(64)}`,
-						proofRef: "test:host",
-						verify: () => true,
-					},
-					...verifiers,
-				}),
-				{ assessRequirements: () => ({ status: "supported" }) },
-			),
-		).toThrow(
-			field === "namespace" ? "KV_NAMESPACE_UNVERIFIED" : "KV_GRANT_UNVERIFIED",
-		);
-		await new Promise<void>((resolve) => setImmediate(resolve));
-	});
+	it.each(["namespace", "grant"] as const)(
+		"rejects and observes an asynchronous KV %s verifier",
+		async (field) => {
+			const rejected = Promise.reject(new Error("authority unavailable"));
+			const verifiers = {
+				verifyNamespace: () => true,
+				verifyGrant: () => true,
+			};
+			Object.defineProperty(
+				verifiers,
+				field === "namespace" ? "verifyNamespace" : "verifyGrant",
+				{ value: () => rejected, enumerable: true },
+			);
+			expect(() =>
+				mapBindleToAlchemy(
+					application,
+					cloudflareNativeKvBindleMappers({
+						workerModules: { web: main },
+						sourceFence: {
+							sourceDigest: `sha256:${"a".repeat(64)}`,
+							environmentDigest: `sha256:${"b".repeat(64)}`,
+							proofRef: "test:host",
+							verify: () => true,
+						},
+						...verifiers,
+					}),
+					{ assessRequirements: () => ({ status: "supported" }) },
+				),
+			).toThrow(
+				field === "namespace"
+					? "KV_NAMESPACE_UNVERIFIED"
+					: "KV_GRANT_UNVERIFIED",
+			);
+			await new Promise<void>((resolve) => setImmediate(resolve));
+		},
+	);
 
 	it("reads binary, empty and missing values through an isolated read-only proxy", async () => {
 		const native = nativeNamespace();
@@ -775,14 +781,17 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 		["read-only", ["get", "set"]],
 		["write-only", ["get"]],
 		["write-only", ["set", "get"]],
-	] as const)("rejects incompatible %s grants %j before binding", (mode, allow) => {
-		const app = appFor(
-			mode,
-			[...allow],
-			() => async () => new Response("unused"),
-		);
-		expect(() => bindleCloudflareWorker(app, "web")).toThrow("allow list");
-	});
+	] as const)(
+		"rejects incompatible %s grants %j before binding",
+		(mode, allow) => {
+			const app = appFor(
+				mode,
+				[...allow],
+				() => async () => new Response("unused"),
+			);
+			expect(() => bindleCloudflareWorker(app, "web")).toThrow("allow list");
+		},
+	);
 
 	it("rejects invalid keys and oversized values before touching the namespace", async () => {
 		const native = nativeNamespace();
@@ -1085,6 +1094,10 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 						environmentDigest: `sha256:${"b".repeat(64)}`,
 						sourceRequirements: currentSources,
 						verifyEnvironment: () => true,
+						bindingFinancialCoverage: includedBindingCoverage([
+							[proxyId, kvBindingNames],
+							["web", ["HOBO_RESOURCE_0"]],
+						]),
 						verifyPlan: ({ sourceClaims }) => {
 							expect(sourceClaims).toHaveLength(2);
 							expect(sourceClaims).toEqual(
@@ -1479,6 +1492,11 @@ describe("Cloudflare eventual KV JavaScript subset", () => {
 						environmentDigest: `sha256:${"b".repeat(64)}`,
 						sourceRequirements: nextSources,
 						verifyEnvironment: () => true,
+						bindingFinancialCoverage: includedBindingCoverage([
+							[proxyId, kvBindingNames],
+							[writerSource.resourceId, kvBindingNames],
+							["web", ["HOBO_RESOURCE_0"]],
+						]),
 						verifyPlan: ({ scope, historicalSources }) => {
 							expect(scope.map(({ resourceId }) => resourceId)).toEqual(
 								expect.arrayContaining([proxyId, writerSource.resourceId]),

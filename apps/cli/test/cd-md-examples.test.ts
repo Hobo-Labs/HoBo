@@ -115,24 +115,25 @@ describe("CD.md examples", () => {
 			).toBe(true);
 	});
 
-	it.each(
-		DISPATCHED,
-	)("the composed CLI accepts `%s` from the repository root without a shell refusal", async (example) => {
-		const ran = await inHome(async (home) => {
-			const cli = createComposedHoboCli({
-				yardRuntime: createDefaultYardRuntime({
-					dataDir: join(home, "runtime"),
-					projectDir: REPO,
-				}),
-				requireRealExecution: true,
+	it.each(DISPATCHED)(
+		"the composed CLI accepts `%s` from the repository root without a shell refusal",
+		async (example) => {
+			const ran = await inHome(async (home) => {
+				const cli = createComposedHoboCli({
+					yardRuntime: createDefaultYardRuntime({
+						dataDir: join(home, "runtime"),
+						projectDir: REPO,
+					}),
+					requireRealExecution: true,
+				});
+				return cli.run(argvOf(example), {
+					cwd: REPO,
+					env: { PATH: process.env.PATH ?? "", HOME: home, HOBO_HOME: home },
+				});
 			});
-			return cli.run(argvOf(example), {
-				cwd: REPO,
-				env: { PATH: process.env.PATH ?? "", HOME: home, HOBO_HOME: home },
-			});
-		});
-		expect(`${ran.stdout}${ran.stderr}`).not.toMatch(SHELL_REFUSAL);
-	});
+			expect(`${ran.stdout}${ran.stderr}`).not.toMatch(SHELL_REFUSAL);
+		},
+	);
 
 	it.skipIf(BINARY_RUNS.length === 0).each(BINARY_RUNS)(
 		"the built binary accepts `%s` without a shell refusal",

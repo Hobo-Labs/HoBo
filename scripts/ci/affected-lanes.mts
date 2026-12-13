@@ -306,7 +306,6 @@ export function affectedLanes(
 			return { mode: "all", reason: `workspace-wide input changed: ${path}` };
 		if (LOCKFILE_ONLY_GLOBAL.test(path)) {
 			lockfileChanged = true;
-			continue;
 		}
 	}
 	for (const name of [...turboPackages].sort()) {

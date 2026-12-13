@@ -1,6 +1,5 @@
 package data_models
 
-
 #EphemeralKey:     =~"^[!-~]{1,512}$"
 #EphemeralVersion: =~"^[!-~]{1,128}$"
 #EphemeralTtlMs:   int & >0 & <=2592000000
@@ -26,8 +25,8 @@ package data_models
 
 #EphemeralRingRead: {
 	entries: [...#EphemeralRingEntry]
-	head:    int & >=0
-	next:    int & >=0 & <=head
+	head: int & >=0
+	next: int & >=0 & <=head
 	gaps: [...(int & >0 & <=head)]
 	reset: bool
 }

@@ -15,6 +15,10 @@ import {
 } from "../src/local-config.js";
 import { assertLocalPreparation } from "../src/local-source.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const pipeline = parsePipeline(JSON.stringify(pipelineJson));
 const sha = "1111111111111111111111111111111111111111";
 
@@ -89,7 +93,7 @@ it("prepares a frozen Git revision without uncommitted or ignored host files", (
 			process.execPath,
 			[
 				"--import",
-				"tsx",
+				TYPESCRIPT_LOADER,
 				"scripts/local.ts",
 				"prepare",
 				"--source",

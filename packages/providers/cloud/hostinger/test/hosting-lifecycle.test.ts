@@ -108,17 +108,16 @@ describe("purchased hosting identity and readiness", () => {
 			/identity|physical/i,
 		);
 	});
-	it.each([
-		"installing",
-		"running",
-		"unknown",
-	])("requires positive running state before confirmation: %s", async (state) => {
-		const transport: HttpTransport = async (call) =>
-			new URL(call.url).pathname.endsWith("/17")
-				? json(200, { id: 17, hostname: "api", state })
-				: json(200, [{ id: 17, hostname: "api", state }]);
-		const result = await resolver.read?.(request, transport);
-		expect(result?.outputs.ready).toBe(state === "running");
-		expect(result?.outputs.operationConfirmed).toBe(state === "running");
-	});
+	it.each(["installing", "running", "unknown"])(
+		"requires positive running state before confirmation: %s",
+		async (state) => {
+			const transport: HttpTransport = async (call) =>
+				new URL(call.url).pathname.endsWith("/17")
+					? json(200, { id: 17, hostname: "api", state })
+					: json(200, [{ id: 17, hostname: "api", state }]);
+			const result = await resolver.read?.(request, transport);
+			expect(result?.outputs.ready).toBe(state === "running");
+			expect(result?.outputs.operationConfirmed).toBe(state === "running");
+		},
+	);
 });

@@ -113,32 +113,25 @@ describe("accepting a valid contract", () => {
 });
 
 describe("root and schema", () => {
-	it.each([
-		null,
-		undefined,
-		42,
-		"contract",
-		true,
-		[],
-	])("rejects a non-record root (%p)", (input) => {
-		expect(codeOf(input)).toBe("parse.root");
-	});
+	it.each([null, undefined, 42, "contract", true, []])(
+		"rejects a non-record root (%p)",
+		(input) => {
+			expect(codeOf(input)).toBe("parse.root");
+		},
+	);
 
-	it.each([
-		"hobo.ciFabric/v2",
-		"",
-		null,
-		undefined,
-		1,
-	])("rejects the wrong schema (%p)", (schema) => {
-		expect(
-			codeOf(
-				broken((contract) => {
-					setField(contract, "schema", schema);
-				}),
-			),
-		).toBe("parse.schema");
-	});
+	it.each(["hobo.ciFabric/v2", "", null, undefined, 1])(
+		"rejects the wrong schema (%p)",
+		(schema) => {
+			expect(
+				codeOf(
+					broken((contract) => {
+						setField(contract, "schema", schema);
+					}),
+				),
+			).toBe("parse.schema");
+		},
+	);
 });
 
 describe("pull request gate", () => {

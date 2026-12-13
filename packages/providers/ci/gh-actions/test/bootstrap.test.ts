@@ -155,24 +155,24 @@ async function withTermIgnoringGroup(
 	}
 }
 
-it.each([
-	"timeout",
-	"success",
-])("waits for TERM-ignoring descendants after parent %s", (outcome) =>
-	withTermIgnoringGroup(async (marker, directory) => {
-		const operation = runHostProcess(
-			process.execPath,
-			["-e", TERM_HONOURING_PARENT, marker, outcome],
-			directory,
-			runnerEnvironment(process.env),
-			outcome === "timeout" ? 1000 : 15000,
-			undefined,
-			TEST_SHUTDOWN,
-		);
-		if (outcome === "timeout")
-			await expect(operation).rejects.toThrow(/timed out/);
-		else await operation;
-	}));
+it.each(["timeout", "success"])(
+	"waits for TERM-ignoring descendants after parent %s",
+	(outcome) =>
+		withTermIgnoringGroup(async (marker, directory) => {
+			const operation = runHostProcess(
+				process.execPath,
+				["-e", TERM_HONOURING_PARENT, marker, outcome],
+				directory,
+				runnerEnvironment(process.env),
+				outcome === "timeout" ? 1000 : 15000,
+				undefined,
+				TEST_SHUTDOWN,
+			);
+			if (outcome === "timeout")
+				await expect(operation).rejects.toThrow(/timed out/);
+			else await operation;
+		}),
+);
 
 it("confirms the killed group even when the event loop stalls across SIGKILL", () =>
 	withTermIgnoringGroup(async (marker, directory) => {

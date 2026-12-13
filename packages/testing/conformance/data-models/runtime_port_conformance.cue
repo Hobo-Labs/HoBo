@@ -2,28 +2,28 @@ package conformance
 
 #ConformanceCheckResult: {
 	check_id: string & !=""
-	port: string & !=""
-	tag: "local" | "camp"
-	status: "pass" | "fail"
+	port:     string & !=""
+	tag:      "local" | "camp"
+	status:   "pass" | "fail"
 }
 
 #ConformanceFailure: {
 	check_id: string & !=""
-	message: string & !=""
+	message:  string & !=""
 }
 
 #LocalCoverage: {
-	status: "pass" | "fail"
-	passed: int & >=0
-	failed: int & >=0
-	total: int & >0
-	_coverageAccountsForEveryCheck: true & (passed + failed == total)
+	status:                         "pass" | "fail"
+	passed:                         int & >=0
+	failed:                         int & >=0
+	total:                          int & >0
+	_coverageAccountsForEveryCheck: true & (passed+failed == total)
 }
 
 #RuntimePortConformanceReport: {
 	contract: "hobo.runtime-port-conformance/v1"
-	backend: string & !=""
-	status: "pass" | "fail"
+	backend:  string & !=""
+	status:   "pass" | "fail"
 	checks: [...#ConformanceCheckResult]
 	failures: [...#ConformanceFailure]
 	local_coverage: #LocalCoverage
@@ -34,7 +34,7 @@ package conformance
 }
 
 #CertifiedHostPin: {
-	kind: string & !=""
+	kind:    string & !=""
 	version: string & !=""
 }
 

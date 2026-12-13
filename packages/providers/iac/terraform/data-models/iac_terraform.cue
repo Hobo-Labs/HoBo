@@ -1,6 +1,5 @@
 package hobo
 
-
 #IacChangeOp: "IAC_CHANGE_OP_UNSPECIFIED" | "IAC_CHANGE_OP_CREATE" | "IAC_CHANGE_OP_UPDATE" | "IAC_CHANGE_OP_DELETE"
 
 #IacResourceSpec: {

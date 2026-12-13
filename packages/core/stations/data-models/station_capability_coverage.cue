@@ -40,7 +40,7 @@ package stations
 	offering_count: uint & >0
 	yard_names: [...string & !=""]
 	provider_ids: [...string & !=""]
-	expected: bool
+	expected:               bool
 	_countMatchesOfferings: offering_count == len(offerings)
 }
 

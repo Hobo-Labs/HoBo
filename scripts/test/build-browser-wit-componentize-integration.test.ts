@@ -25,17 +25,21 @@ describe("browser WIT production build integration", () => {
 		"buildBrowserWitRuntime on production env (release entry)",
 		async () => {
 			const xdg = await mkdtemp(path.join(tmpdir(), "browser-wit-xdg-"));
-			const result = spawnSync(process.execPath, ["--import", "tsx", worker], {
-				cwd: repoRoot,
-				encoding: "utf8",
-				timeout: 300_000,
-				maxBuffer: 10 * 1024 * 1024,
-				env: {
-					...process.env,
-					HOBO_RELEASE_CHECKOUT_REF: "HEAD",
-					XDG_CACHE_HOME: xdg,
+			const result = spawnSync(
+				process.execPath,
+				["--import", path.join(repoRoot, "scripts/lib/ts-loader.mts"), worker],
+				{
+					cwd: repoRoot,
+					encoding: "utf8",
+					timeout: 300_000,
+					maxBuffer: 10 * 1024 * 1024,
+					env: {
+						...process.env,
+						HOBO_RELEASE_CHECKOUT_REF: "HEAD",
+						XDG_CACHE_HOME: xdg,
+					},
 				},
-			});
+			);
 			expect(result.status, result.stderr || result.stdout).toBe(0);
 			expect(result.stdout.trim()).toMatch(/^sha256:[0-9a-f]{64}$/);
 		},

@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { types } from "node:util";
 import type { DurableQueue } from "@hobo/core";
 import { revokeAsyncComponentHost } from "./bindle-async-component.js";
@@ -266,4 +267,5 @@ function createQueueHosts<Port extends DurableQueue | DurableQueueWitHost>(
 		},
 	});
 }
+
 /* oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-object-parameters, anti-slop/no-unknown-returns, anti-slop/no-reflect-apply */

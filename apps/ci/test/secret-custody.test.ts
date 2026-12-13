@@ -24,6 +24,10 @@ import {
 	withoutSecretEnv,
 } from "../src/secret-custody.js";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 
 /** The lifecycle code that must never read a secret from the environment. */
@@ -109,7 +113,7 @@ describe("secret custody", () => {
 					process.execPath,
 					[
 						"--import",
-						"tsx",
+						TYPESCRIPT_LOADER,
 						"--input-type=module",
 						"-e",
 						'import { openInBrowser } from "./src/prepare.ts"; process.env.NODE_OPTIONS = "--no-warnings"; process.env.LD_PRELOAD = "fake-loader"; process.env.BROWSER = "fake-browser"; openInBrowser("https://example.invalid");',

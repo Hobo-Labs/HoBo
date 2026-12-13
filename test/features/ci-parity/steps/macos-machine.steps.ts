@@ -11,7 +11,6 @@ import {
 } from "../../../../packages/ci/core/src/index.js";
 import { generateMachineIdentity } from "../../../../packages/ci/core/src/runner-order/machine-identity.js";
 import { InMemoryMachineRegistry } from "../../../../packages/ci/core/src/runner-order/testing.js";
-import { testRelayJobMessage } from "../../../../packages/providers/ci/gh-actions/src/runner-order-testing.js";
 import {
 	machineRunsOnLabel,
 	registryAdvertSink,
@@ -31,6 +30,7 @@ import {
 	createMachineWorker,
 	type MachineWorker,
 } from "../../../../packages/providers/ci/gh-actions/src/machine-worker/worker.js";
+import { testRelayJobMessage } from "../../../../packages/providers/ci/gh-actions/src/runner-order-testing.js";
 import { GithubSimulator } from "../../../../packages/providers/ci/gh-actions/test/support/github-simulator/index.js";
 import {
 	type SimulatedRunnerRun,
@@ -40,7 +40,11 @@ import {
 import { FakeParityDriver, PARITY_ACCOUNT } from "./driver.js";
 
 const MACHINE_ID = "m-mac0";
-const OWNER = { accountId: PARITY_ACCOUNT, ownerId: "42", ownerLogin: "octocat" };
+const OWNER = {
+	accountId: PARITY_ACCOUNT,
+	ownerId: "42",
+	ownerLogin: "octocat",
+};
 
 type MacState = {
 	github: GithubSimulator;
@@ -100,7 +104,11 @@ Given("a connected macOS machine", async () => {
 		url: macosRunnerDownloadFor("arm64").url,
 		sha256: createHash("sha256").update(archive).digest("hex"),
 	};
-	const env = { PATH: "/usr/bin:/bin", HOME: "/Users/octocat", GH_TOKEN: "gho_cli" };
+	const env = {
+		PATH: "/usr/bin:/bin",
+		HOME: "/Users/octocat",
+		GH_TOKEN: "gho_cli",
+	};
 	mac.worker = createMachineWorker({
 		profile: {
 			id: MACHINE_ID,

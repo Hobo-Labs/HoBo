@@ -110,6 +110,9 @@ export function createCloudflareBackend(
 				const initialize =
 					previous === undefined
 						? `test ! -e .hobo-ci-workspaces && test ! -L .hobo-ci-workspaces || exit 73
+hobo_source=$(pwd -P)
+hobo_escapes=$(find . -type l -exec sh -c 'source=$1; shift; for link do target=$(readlink -f -- "$link") || { echo "$link"; continue; }; case "$target/" in "$source/"*) ;; *) echo "$link" ;; esac; done' sh "$hobo_source" {} +)
+test -z "$hobo_escapes" || exit 65
 mkdir -m 700 .hobo-ci-workspaces
 mkdir -m 700 ${quotedRoot}
 hobo_archive=$(mktemp) || exit 70

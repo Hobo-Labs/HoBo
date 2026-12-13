@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gitRepositoryEnvironment } from "@hobo/ci-agent-core/git";
 import { createGithubAppTransport } from "@hobo/ci-gh-actions/cli-serve";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { scriptedEngine } from "../../../../ci/agent/test/fixtures/engine.js";
@@ -14,6 +16,37 @@ import {
 
 const BASE = "one\ntwo\nthree\nfour\nfive\n";
 const QUEUE_LABEL = "hobo-queue";
+
+it("keeps Git hook repository and index settings out of its temporary remote", async () => {
+	const outer = mkdtempSync(join(tmpdir(), "hobo-emulated-outer-"));
+	const previousDir = process.env.GIT_DIR;
+	const previousIndex = process.env.GIT_INDEX_FILE;
+	let github: EmulatedGithub | undefined;
+	try {
+		execFileSync("git", ["init", "--quiet", outer], {
+			env: gitRepositoryEnvironment(),
+		});
+		process.env.GIT_DIR = join(outer, ".git");
+		process.env.GIT_INDEX_FILE = join(outer, "outer-index");
+		github = await startEmulatedGithub({ owner: "hobo-labs", name: "hobo" });
+		github.commit("main", { "own.txt": "emulated\n" });
+		await github.syncGitToGithub();
+		const bare = execFileSync("git", ["config", "--local", "core.bare"], {
+			cwd: outer,
+			encoding: "utf8",
+			env: gitRepositoryEnvironment(),
+		}).trim();
+		expect(bare).toBe("false");
+		expect(github.branchSha("main")).toMatch(/^[a-f0-9]{40}$/u);
+	} finally {
+		if (previousDir === undefined) delete process.env.GIT_DIR;
+		else process.env.GIT_DIR = previousDir;
+		if (previousIndex === undefined) delete process.env.GIT_INDEX_FILE;
+		else process.env.GIT_INDEX_FILE = previousIndex;
+		await github?.close();
+		rmSync(outer, { recursive: true, force: true });
+	}
+});
 
 describe("the agent against an emulated GitHub", { timeout: 120_000 }, () => {
 	let github: EmulatedGithub;

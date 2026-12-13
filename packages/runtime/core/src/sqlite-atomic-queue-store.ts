@@ -1,6 +1,7 @@
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/no-unknown-parameters */
 import { types } from "node:util";
 import type { AtomicQueueStore } from "./atomic-durable-queue.js";
+import { createTimedOperationBoundary } from "./timed-operation-boundary.js";
 
 export interface SqliteQueueDatabase {
 	execute(
@@ -57,29 +58,9 @@ export function createSqliteAtomicQueueStore(options: {
 	)
 		throw new TypeError("sqlite_queue.invalid_key");
 	const execute = database.execute.bind(database);
-	let inFlight = 0;
-	async function bounded<T>(run: () => Promise<T>): Promise<T | undefined> {
-		if (inFlight >= MAX_IN_FLIGHT) return undefined;
-		inFlight++;
-		let cancelTimer = () => {};
-		const pending = Promise.resolve()
-			.then(run)
-			.finally(() => {
-				inFlight--;
-			});
-		try {
-			return await Promise.race([
-				pending,
-				new Promise<undefined>((resolve) => {
-					const timer = setTimeout(resolve, DEADLINE_MS);
-					cancelTimer = () => clearTimeout(timer);
-				}),
-			]);
-		} catch {
-			return undefined;
-		} finally {
-			cancelTimer();
-		}
+	const boundary = createTimedOperationBoundary(MAX_IN_FLIGHT, DEADLINE_MS);
+	function bounded<T>(run: () => Promise<T>): Promise<T | undefined> {
+		return boundary.run<T | undefined>(undefined, undefined, run);
 	}
 	return Object.freeze({
 		async load() {

@@ -1,4 +1,3 @@
-import { performance } from "node:perf_hooks";
 import {
 	DURABLE_QUEUE_WIT_INTERFACE,
 	type DurableQueue,
@@ -416,7 +415,7 @@ export function createDurableQueueWitHost(
 			);
 		},
 	};
-	registerAsyncComponentHost(host, lifecycle);
+	registerAsyncComponentHost(host, lifecycle, "queue");
 	return nativeFreeze(host);
 }
 

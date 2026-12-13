@@ -1,10 +1,10 @@
 import { CD_DEFAULTS } from "@hobo/cd-core";
 import { describe, expect, it } from "vitest";
+import { ResolverComponentError } from "../src/errors.js";
 import {
 	componentManifestDigest,
 	parseComponentManifest,
-	ResolverComponentError,
-} from "../src/index.js";
+} from "../src/manifest.js";
 import { manifestJson } from "./fixtures.js";
 
 function refusal(run: () => void): ResolverComponentError {
@@ -54,6 +54,17 @@ describe("component manifest (parse, don't validate)", () => {
 		);
 		expect(componentManifestDigest(a)).toBe(componentManifestDigest(b));
 		expect(componentManifestDigest(a)).toMatch(/^sha256:[0-9a-f]{64}$/u);
+	});
+
+	it("digests distinguish agent, conductor and both modes", () => {
+		const digests = [
+			["RECONCILER_MODE_RECORD_AGENT"],
+			["RECONCILER_MODE_RECORD_CONDUCTOR"],
+			["RECONCILER_MODE_RECORD_AGENT", "RECONCILER_MODE_RECORD_CONDUCTOR"],
+		].map((modes) =>
+			componentManifestDigest(parseComponentManifest(manifestJson({ modes }))),
+		);
+		expect(new Set(digests).size).toBe(3);
 	});
 
 	it.each([

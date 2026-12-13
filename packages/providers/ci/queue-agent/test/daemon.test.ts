@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gitRepositoryEnvironment } from "@hobo/ci-agent-core/git";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
@@ -98,6 +100,38 @@ describe("standalone agent daemon", () => {
 		expect(logs.map((entry) => entry.event)).toContain("agent.stopped");
 	});
 
+	it("initializes and fetches its own repository when invoked from a Git hook", async () => {
+		const outer = join(directory, "outer");
+		execFileSync("git", ["init", "--quiet", outer], {
+			env: gitRepositoryEnvironment(),
+		});
+		const previousDir = process.env.GIT_DIR;
+		const previousIndex = process.env.GIT_INDEX_FILE;
+		try {
+			process.env.GIT_DIR = join(outer, ".git");
+			process.env.GIT_INDEX_FILE = join(outer, "outer-index");
+			const daemon = await startAgentDaemonFromEnvironment(environment(), {
+				github,
+				fetch: send,
+				remoteUrl: () => repos.remote,
+				log: () => {},
+			});
+			expect(await daemon.once()).toHaveLength(1);
+			expect(
+				execFileSync("git", ["config", "--local", "core.bare"], {
+					cwd: outer,
+					encoding: "utf8",
+					env: gitRepositoryEnvironment(),
+				}).trim(),
+			).toBe("false");
+		} finally {
+			if (previousDir === undefined) delete process.env.GIT_DIR;
+			else process.env.GIT_DIR = previousDir;
+			if (previousIndex === undefined) delete process.env.GIT_INDEX_FILE;
+			else process.env.GIT_INDEX_FILE = previousIndex;
+		}
+	});
+
 	it.each([
 		[
 			{ HOBO_CI_AGENT_REPOSITORIES: "not a repository" },
@@ -108,13 +142,16 @@ describe("standalone agent daemon", () => {
 			"missing configuration: HOBO_CI_AGENT_REPOSITORIES",
 		],
 		[{ HOBO_CI_AGENT_INTERVAL_SECONDS: "5" }, "invalid agent interval"],
-	])("refuses a bad setting before doing anything: %o", async (extra, message) => {
-		await expect(
-			startAgentDaemonFromEnvironment(environment(extra), {
-				github,
-				fetch: send,
-			}),
-		).rejects.toThrow(message);
-		expect(existsSync(join(directory, "state"))).toBe(false);
-	});
+	])(
+		"refuses a bad setting before doing anything: %o",
+		async (extra, message) => {
+			await expect(
+				startAgentDaemonFromEnvironment(environment(extra), {
+					github,
+					fetch: send,
+				}),
+			).rejects.toThrow(message);
+			expect(existsSync(join(directory, "state"))).toBe(false);
+		},
+	);
 });

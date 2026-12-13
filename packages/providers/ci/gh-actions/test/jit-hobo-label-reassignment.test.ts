@@ -14,22 +14,7 @@ import type { DockerDriver } from "../src/isolated-worker/docker-driver.js";
 import { orphanJobCandidateForLease } from "../src/isolated-worker/orphan-jobs.js";
 import * as correlationModule from "../src/jit-runner-correlation.js";
 import { jitRunnerGithubWithoutAssignments } from "./github-deregister-mock.js";
-
-function transitionFor(lease: Lease) {
-	return vi.fn(
-		async (
-			id: string,
-			_from: string[],
-			mutate: (entry: Lease) => void,
-			_event: string,
-			_at: string,
-		) => {
-			if (id !== lease.id) return undefined;
-			mutate(lease);
-			return lease;
-		},
-	);
-}
+import { identityCheckedLeaseWrites } from "./support/identity-checked-lease.js";
 
 const RELEASE_RUN = 43275965551;
 const MAIN_RUN = 43302513633;
@@ -63,7 +48,7 @@ describe("shared hobo label JIT reassignment", () => {
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
-			transition: transitionFor(lease),
+			...identityCheckedLeaseWrites(lease),
 			settle: vi.fn(),
 			withdrawQueuedJob,
 		} as SqliteCiStore & HostedRelayStore;
@@ -144,7 +129,7 @@ describe("shared hobo label JIT reassignment", () => {
 		expect(stop).not.toHaveBeenCalled();
 		expect(remove).not.toHaveBeenCalled();
 		expect(lease.actualJobId).toBe(SHARD_JOB);
-		expect(lease.originalRunId).toBe(MAIN_RUN);
+		expect(lease.originalRunId).toBe(RELEASE_RUN);
 		expect(withdrawQueuedJob).toHaveBeenCalledOnce();
 		expect(onStorageGrantRelease).toHaveBeenCalledWith(GHCR_JOB);
 		expect(log).toHaveBeenCalledWith(
@@ -185,7 +170,7 @@ describe("shared hobo label JIT reassignment", () => {
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
-			transition: transitionFor(lease),
+			...identityCheckedLeaseWrites(lease),
 			settle,
 			withdrawQueuedJob: vi.fn(async () => true),
 		} as SqliteCiStore & HostedRelayStore;
@@ -320,7 +305,7 @@ describe("shared hobo label JIT reassignment", () => {
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
-			transition: transitionFor(lease),
+			...identityCheckedLeaseWrites(lease),
 			settle,
 			withdrawQueuedJob: vi.fn(async () => true),
 		} as SqliteCiStore & HostedRelayStore;
@@ -432,7 +417,7 @@ describe("shared hobo label JIT reassignment", () => {
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
-			transition: transitionFor(lease),
+			...identityCheckedLeaseWrites(lease),
 			settle,
 			withdrawQueuedJob: vi.fn(async () => true),
 		} as SqliteCiStore & HostedRelayStore;
@@ -508,7 +493,7 @@ describe("shared hobo label JIT reassignment", () => {
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
-			transition: transitionFor(lease),
+			...identityCheckedLeaseWrites(lease),
 			settle,
 			withdrawQueuedJob: vi.fn(async () => true),
 		} as SqliteCiStore & HostedRelayStore;
@@ -580,7 +565,7 @@ describe("shared hobo label JIT reassignment", () => {
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
-			transition: transitionFor(lease),
+			...identityCheckedLeaseWrites(lease),
 			settle,
 		} as SqliteCiStore & HostedRelayStore;
 		vi.spyOn(correlationModule, "resolveRunnerAssignedJob").mockRejectedValue(
@@ -643,7 +628,7 @@ describe("shared hobo label JIT reassignment", () => {
 		const store = {
 			get: async (id: string) => (id === lease.id ? lease : undefined),
 			activeLeases: async () => [lease],
-			transition: transitionFor(lease),
+			...identityCheckedLeaseWrites(lease),
 			settle,
 			withdrawQueuedJob: vi.fn(async () => true),
 		} as SqliteCiStore & HostedRelayStore;
@@ -768,7 +753,7 @@ describe("shared hobo label JIT reassignment", () => {
 			const store = {
 				get: async (id: string) => (id === lease.id ? lease : undefined),
 				activeLeases: async () => [lease],
-				transition: transitionFor(lease),
+				...identityCheckedLeaseWrites(lease),
 				settle,
 			} as SqliteCiStore & HostedRelayStore;
 			crossJobGithubMocks(lease, "in_progress");
@@ -809,7 +794,7 @@ describe("shared hobo label JIT reassignment", () => {
 			const store = {
 				get: async (id: string) => (id === lease.id ? lease : undefined),
 				activeLeases: async () => [lease],
-				transition: transitionFor(lease),
+				...identityCheckedLeaseWrites(lease),
 				settle,
 				withdrawQueuedJob: vi.fn(async () => true),
 			} as SqliteCiStore & HostedRelayStore;
@@ -860,7 +845,7 @@ describe("shared hobo label JIT reassignment", () => {
 			const store = {
 				get: async (id: string) => (id === lease.id ? lease : undefined),
 				activeLeases: async () => [lease],
-				transition: transitionFor(lease),
+				...identityCheckedLeaseWrites(lease),
 				settle,
 				withdrawQueuedJob: vi.fn(async () => true),
 			} as SqliteCiStore & HostedRelayStore;
@@ -916,7 +901,7 @@ describe("shared hobo label JIT reassignment", () => {
 			const store = {
 				get: async (id: string) => (id === lease.id ? lease : undefined),
 				activeLeases: async () => [lease],
-				transition: transitionFor(lease),
+				...identityCheckedLeaseWrites(lease),
 				settle,
 			} as SqliteCiStore & HostedRelayStore;
 			vi.spyOn(correlationModule, "resolveRunnerAssignedJob").mockRejectedValue(
@@ -986,7 +971,7 @@ describe("shared hobo label JIT reassignment", () => {
 			const store = {
 				get: async (id: string) => (id === lease.id ? lease : undefined),
 				activeLeases: async () => [lease],
-				transition: transitionFor(lease),
+				...identityCheckedLeaseWrites(lease),
 				settle,
 			} as SqliteCiStore & HostedRelayStore;
 			vi.spyOn(correlationModule, "resolveRunnerAssignedJob").mockRejectedValue(

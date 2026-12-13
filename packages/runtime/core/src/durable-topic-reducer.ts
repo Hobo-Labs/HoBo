@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 /* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-unsafe-dictionary-type -- SAFETY: persisted and incoming JSON are parsed and bounded before use. */
 import { DURABLE_MESSAGING_LIMITS } from "@hobo/core";
 

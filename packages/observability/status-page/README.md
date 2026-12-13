@@ -68,6 +68,8 @@ static site is the **read store**, rebuildable from zero. Types follow
   `statuspage.Published` audit event.
 - **Static site writer** (`src/site.ts`): the only IO module — writes
   `index.html` + `api/v2/*.json` per page plus a portfolio directory.
+  `writeStatusSite` accepts only a `StatusSitePlan`, which only
+  `planStatusSite` can build after checking every slug.
 
 ## Design requirements
 
@@ -150,8 +152,8 @@ host's job; this package projects and renders.
 - Incidents referencing unregistered components still render.
 - Public publishes recompute the banner from public components only, and
   refuse an empty allowlist.
-- Site writer validates all slugs before touching the filesystem, including
-  traversal and duplicate checks. Later filesystem failures can leave partial
+- Site writer cannot touch the filesystem until `planStatusSite` has
+  validated all slugs, including traversal and duplicate checks. Later filesystem failures can leave partial
   output and require a retry or cleanup.
 
 ## Honest scope

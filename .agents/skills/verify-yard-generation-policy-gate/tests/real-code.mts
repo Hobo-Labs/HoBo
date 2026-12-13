@@ -1,6 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { leavePackageSuiteToWorkspaceTests } from '../../../../scripts/lib/package-suite.mts';
+
+leavePackageSuiteToWorkspaceTests('BROKER_GENERATION_POLICY_VERIFY_PACKAGE_ROOT');
 
 const root = process.env.BROKER_GENERATION_POLICY_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/economics/broker');
 const config = fileURLToPath(new URL('../models/vitest.config.mts', import.meta.url));

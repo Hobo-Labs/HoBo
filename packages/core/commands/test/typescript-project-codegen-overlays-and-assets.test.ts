@@ -25,71 +25,73 @@ afterEach(() => {
 describe("TypeScript app codegen executes the compiler-inferred app contract: source overlays, assets and CommonJS", {
 	timeout: slow(60_000),
 }, () => {
-	it.each([
-		"missing",
-		"invalid",
-	])("uses canonical source overlays for a %s imported seed without mutating authored inputs during generation", async (state) => {
-		const root = await mkdtemp(join(tmpdir(), "hobo-ts-imprint-overlay-"));
-		try {
-			await write(root, "package.json", JSON.stringify({ type: "module" }));
-			await write(
-				root,
-				"tsconfig.json",
-				JSON.stringify({
-					compilerOptions: {
-						target: "ES2022",
-						module: "ESNext",
-						moduleResolution: "Bundler",
-						strict: true,
-						types: [],
-						allowImportingTsExtensions: true,
-						noEmit: true,
-					},
-					include: ["app.ts", "src/**/*.ts"],
-				}),
-			);
-			const authored = `import {calculate} from "./src/_generated/index.ts"; export function run(items: readonly {price: number; count: number}[]) {return calculate(items);}`;
-			const canonical =
-				"export function calculate(items: readonly {price: number; count: number}[]): number {return items.reduce((sum,item) => sum + item.price * item.count, 0);}";
-			await write(root, "app.ts", authored);
-			if (state === "invalid")
-				await write(root, "src/_generated/index.ts", "const [broken seed");
-			const engine = createTypeScriptProjectCodegenEngine({
-				sourceOverrides: { "src/_generated/index.ts": canonical },
-			});
-			await runCodegen({ projectRoot: root, check: false }, { engine });
-			await runCodegen({ projectRoot: root, check: true }, { engine });
-			expect(await readFile(join(root, "app.ts"), "utf8")).toBe(authored);
-			if (state === "invalid")
+	it.each(["missing", "invalid"])(
+		"uses canonical source overlays for a %s imported seed without mutating authored inputs during generation",
+		async (state) => {
+			const root = await mkdtemp(join(tmpdir(), "hobo-ts-imprint-overlay-"));
+			try {
+				await write(root, "package.json", JSON.stringify({ type: "module" }));
+				await write(
+					root,
+					"tsconfig.json",
+					JSON.stringify({
+						compilerOptions: {
+							target: "ES2022",
+							module: "ESNext",
+							moduleResolution: "Bundler",
+							strict: true,
+							types: [],
+							allowImportingTsExtensions: true,
+							noEmit: true,
+						},
+						include: ["app.ts", "src/**/*.ts"],
+					}),
+				);
+				const authored = `import {calculate} from "./src/_generated/index.ts"; export function run(items: readonly {price: number; count: number}[]) {return calculate(items);}`;
+				const canonical =
+					"export function calculate(items: readonly {price: number; count: number}[]): number {return items.reduce((sum,item) => sum + item.price * item.count, 0);}";
+				await write(root, "app.ts", authored);
+				if (state === "invalid")
+					await write(root, "src/_generated/index.ts", "const [broken seed");
+				const engine = createTypeScriptProjectCodegenEngine({
+					sourceOverrides: { "src/_generated/index.ts": canonical },
+				});
+				await runCodegen({ projectRoot: root, check: false }, { engine });
+				await runCodegen({ projectRoot: root, check: true }, { engine });
+				expect(await readFile(join(root, "app.ts"), "utf8")).toBe(authored);
+				if (state === "invalid")
+					expect(
+						await readFile(join(root, "src/_generated/index.ts"), "utf8"),
+					).toBe("const [broken seed");
+				else
+					await expect(
+						readFile(join(root, "src/_generated/index.ts"), "utf8"),
+					).rejects.toMatchObject({ code: "ENOENT" });
+				const generated = (await import(
+					pathToFileURL(
+						join(root, "src/_generated/app-imprint/runtime/appModule0.mjs"),
+					).href
+				)) as {
+					run(items: readonly { price: number; count: number }[]): number;
+				};
 				expect(
-					await readFile(join(root, "src/_generated/index.ts"), "utf8"),
-				).toBe("const [broken seed");
-			else
-				await expect(
-					readFile(join(root, "src/_generated/index.ts"), "utf8"),
-				).rejects.toMatchObject({ code: "ENOENT" });
-			const generated = (await import(
-				pathToFileURL(
-					join(root, "src/_generated/app-imprint/runtime/appModule0.mjs"),
-				).href
-			)) as { run(items: readonly { price: number; count: number }[]): number };
-			expect(
-				generated.run([
-					{ price: 7, count: 3 },
-					{ price: 2, count: 4 },
-				]),
-			).toBe(29);
-			const manifest = JSON.parse(
-				await readFile(
-					join(root, ".hobo/generated/app-imprint/codegen-manifest.json"),
-					"utf8",
-				),
-			);
-			expect(manifest.sourceDigests["src/_generated/index.ts"]).toBeDefined();
-		} finally {
-			await rm(root, { recursive: true, force: true });
-		}
-	});
+					generated.run([
+						{ price: 7, count: 3 },
+						{ price: 2, count: 4 },
+					]),
+				).toBe(29);
+				const manifest = JSON.parse(
+					await readFile(
+						join(root, ".hobo/generated/app-imprint/codegen-manifest.json"),
+						"utf8",
+					),
+				);
+				expect(manifest.sourceDigests["src/_generated/index.ts"]).toBeDefined();
+			} finally {
+				await rm(root, { recursive: true, force: true });
+			}
+		},
+	);
 	it(
 		"preserves binary file-loader assets through codegen drift checks and native artifact packaging with CSS and JSON imports",
 		async () => {

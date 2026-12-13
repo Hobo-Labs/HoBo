@@ -1,7 +1,7 @@
 package runtime_browser
 
 #BrowserPersistenceStatus: {
-	mode:   "opfs-sahpool" | "transient-memory" | "unavailable"
+	mode:    "opfs-sahpool" | "transient-memory" | "unavailable"
 	reason?: string
 }
 

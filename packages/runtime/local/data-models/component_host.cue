@@ -7,7 +7,7 @@ package component_host
 #LinkTransport: "in-process"
 
 #ComponentDescriptor: {
-	id:      string & !=""
+	id: string & !=""
 	imports: [...#InterfaceId]
 	leases?: [...string & !=""]
 }
@@ -17,12 +17,12 @@ package component_host
 }
 
 #LinkRecord: {
-	component_id:      string & !=""
-	import_interface:  #InterfaceId
-	provider_id:       string & !=""
-	export_interface:  #InterfaceId
-	boundary_mode:     #BoundaryMode | *"live"
-	transport:         #LinkTransport | *"in-process"
+	component_id:     string & !=""
+	import_interface: #InterfaceId
+	provider_id:      string & !=""
+	export_interface: #InterfaceId
+	boundary_mode:    #BoundaryMode | *"live"
+	transport:        #LinkTransport | *"in-process"
 }
 
 #ComponentLoaded: {
@@ -31,22 +31,22 @@ package component_host
 }
 
 #LinkEstablished: {
-	component_id:      string & !=""
-	import_interface:  #InterfaceId
-	provider_id:       string & !=""
-	export_interface:  #InterfaceId
-	boundary_mode:     #BoundaryMode | *"live"
-	transport:         #LinkTransport | *"in-process"
+	component_id:     string & !=""
+	import_interface: #InterfaceId
+	provider_id:      string & !=""
+	export_interface: #InterfaceId
+	boundary_mode:    #BoundaryMode | *"live"
+	transport:        #LinkTransport | *"in-process"
 }
 
 #LinkCalled: {
-	component_id:      string & !=""
-	import_interface:  #InterfaceId
-	provider_id:       string & !=""
-	export_interface:  #InterfaceId
-	operation:         string & !=""
-	boundary_mode:     #BoundaryMode | *"live"
-	transport:         #LinkTransport | *"in-process"
+	component_id:     string & !=""
+	import_interface: #InterfaceId
+	provider_id:      string & !=""
+	export_interface: #InterfaceId
+	operation:        string & !=""
+	boundary_mode:    #BoundaryMode | *"live"
+	transport:        #LinkTransport | *"in-process"
 }
 
 #ComponentInvoked: {

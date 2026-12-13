@@ -1,8 +1,4 @@
-import {
-	isJsonObject,
-	isJsonString,
-	type JsonValue,
-} from "../json-inspect.js";
+import { isJsonObject, isJsonString, type JsonValue } from "../json-inspect.js";
 
 type BridgeGlobal = typeof globalThis & {
 	HOBO_EXAMPLES_BRIDGE_URL?: string;
@@ -71,7 +67,9 @@ export function resolveLocalBridgeBase(
 	return picked.replace(/\/$/u, "");
 }
 
-export function applyLocalBridgeUrlOverride(raw: string | null | undefined): string {
+export function applyLocalBridgeUrlOverride(
+	raw: string | null | undefined,
+): string {
 	const trimmed = raw?.trim();
 	if (!trimmed) return resolveLocalBridgeBase();
 	const normalized = trimmed.replace(/\/$/u, "");
@@ -106,7 +104,8 @@ export async function probeLocalBridge(
 			ok: body.ok === true,
 			docker: body.docker === true,
 		};
-		if (isJsonString(body.composeProject)) health.composeProject = body.composeProject;
+		if (isJsonString(body.composeProject))
+			health.composeProject = body.composeProject;
 		if (isJsonString(body.remediation)) health.remediation = body.remediation;
 		return health;
 	} catch {
@@ -147,7 +146,9 @@ export async function provisionStationViaLocalBridge(
 	const body = isJsonObject(parsed) ? parsed : {};
 	if (!response.ok) {
 		const error = isJsonString(body.error) ? body.error : undefined;
-		const remediation = isJsonString(body.remediation) ? body.remediation : undefined;
+		const remediation = isJsonString(body.remediation)
+			? body.remediation
+			: undefined;
 		const detail = remediation
 			? `${error ?? "station provision failed"} — ${remediation}`
 			: (error ?? `Local bridge station provision failed (${response.status})`);
@@ -184,7 +185,9 @@ export async function deployViaLocalBridge(
 	const body = isJsonObject(parsed) ? parsed : {};
 	if (!response.ok) {
 		const error = isJsonString(body.error) ? body.error : undefined;
-		const remediation = isJsonString(body.remediation) ? body.remediation : undefined;
+		const remediation = isJsonString(body.remediation)
+			? body.remediation
+			: undefined;
 		const detail = remediation
 			? `${error ?? "deploy failed"} — ${remediation}`
 			: (error ?? `Local bridge deploy failed (${response.status})`);
@@ -212,14 +215,12 @@ export async function stopLocalBridgeDeploy(
 	await fetch(`${baseUrl}/stop`, {
 		method: "POST",
 		signal: AbortSignal.timeout(60_000),
-	}).catch(() => {
-	});
+	}).catch(() => {});
 }
 
 export function createBridgeStationHost(clientUrl: string): BridgeStationHost {
 	return {
 		url: clientUrl,
-		revoke() {
-		},
+		revoke() {},
 	};
 }

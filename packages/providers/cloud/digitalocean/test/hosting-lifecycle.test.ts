@@ -202,20 +202,19 @@ describe("hosting identity and readiness", () => {
 			/identity|physical/i,
 		);
 	});
-	it.each([
-		"new",
-		"active",
-		"unknown",
-	])("requires explicit active state for readiness: %s", async (status) => {
-		const transport: HttpTransport = async () =>
-			json(200, {
-				droplet: { id: 17, name: "api", status },
-				droplets: [{ id: 17, name: "api", status }],
-			});
-		const result = await resolver.read?.(request, transport);
-		expect(result?.outputs.ready).toBe(status === "active");
-		expect(result?.outputs.operationConfirmed).toBe(status === "active");
-	});
+	it.each(["new", "active", "unknown"])(
+		"requires explicit active state for readiness: %s",
+		async (status) => {
+			const transport: HttpTransport = async () =>
+				json(200, {
+					droplet: { id: 17, name: "api", status },
+					droplets: [{ id: 17, name: "api", status }],
+				});
+			const result = await resolver.read?.(request, transport);
+			expect(result?.outputs.ready).toBe(status === "active");
+			expect(result?.outputs.operationConfirmed).toBe(status === "active");
+		},
+	);
 	it("does not adopt from an exhausted list before uniqueness is proven", async () => {
 		const limited = digitaloceanResolvers({
 			resolveCredential: async () => "fixture-access",

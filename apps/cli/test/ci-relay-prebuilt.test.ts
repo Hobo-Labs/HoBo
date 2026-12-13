@@ -933,33 +933,36 @@ describe("hobo ci deploy --build prebuilt: staged production recovery", () => {
 		["an unreadable promotion read-back", "read-error"],
 		["a promotion read-back naming no production deployment", "read-missing"],
 		["a promotion error after Vercel promoted", "promote-error"],
-	] as const)("treats %s as possibly promoted, verifies the public relay, and rolls back on failure", async (_name, fault) => {
-		const home = freshHome();
-		const clock = steppingClock();
-		const vercel = prebuiltVercel();
-		expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
-		const ran = await production(home, clock, vercel, {
-			fetch: withFault(vercel, fault),
-			probe: liveUnhealthy,
-		});
-		expect(ran.exitCode).toBe(1);
-		expect(ran.envelope).toMatchObject({
-			ok: false,
-			code: "HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED",
-		});
-		expect(ran.data).toMatchObject({ rollback: "completed" });
-		expect(vercel.state.sent).toContain(
-			`POST /v10/projects/${PROJECT_ID}/promote/dpl_staged`,
-		);
-		expect(vercel.state.sent).toContain(
-			`POST /v10/projects/${PROJECT_ID}/promote/dpl_live`,
-		);
-		expect(vercel.state.sent.some((line) => line.includes("/rollback/"))).toBe(
-			false,
-		);
-		expect(vercel.state.production).toBe("dpl_live");
-		expect(JSON.stringify(ran.envelope)).not.toContain(TOKEN);
-	});
+	] as const)(
+		"treats %s as possibly promoted, verifies the public relay, and rolls back on failure",
+		async (_name, fault) => {
+			const home = freshHome();
+			const clock = steppingClock();
+			const vercel = prebuiltVercel();
+			expect((await stage(home, vercel, clock)).ran.exitCode).toBe(0);
+			const ran = await production(home, clock, vercel, {
+				fetch: withFault(vercel, fault),
+				probe: liveUnhealthy,
+			});
+			expect(ran.exitCode).toBe(1);
+			expect(ran.envelope).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_DEPLOY_LIVE_VERIFICATION_FAILED",
+			});
+			expect(ran.data).toMatchObject({ rollback: "completed" });
+			expect(vercel.state.sent).toContain(
+				`POST /v10/projects/${PROJECT_ID}/promote/dpl_staged`,
+			);
+			expect(vercel.state.sent).toContain(
+				`POST /v10/projects/${PROJECT_ID}/promote/dpl_live`,
+			);
+			expect(
+				vercel.state.sent.some((line) => line.includes("/rollback/")),
+			).toBe(false);
+			expect(vercel.state.production).toBe("dpl_live");
+			expect(JSON.stringify(ran.envelope)).not.toContain(TOKEN);
+		},
+	);
 
 	it("refuses without rolling back when Vercel refused the promotion and production still serves the earlier build", async () => {
 		const home = freshHome();

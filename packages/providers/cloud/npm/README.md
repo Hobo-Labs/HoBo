@@ -154,7 +154,8 @@ the registry routing probes above did not perform a successful write.
 `pnpm --filter @hobo/cloud-npm test` runs offline against a recorded npm
 registry world (`test/support/world.ts`) and real `npm pack` fixtures
 (`test/fixtures/*.tgz`). The CUE lane needs the pinned `cue` binary
-(`.tools/cue/v0.14.0` or `HOBO_CUE_BIN`) and skips visibly without it. The
+(mise-pinned on `PATH` via `mise install`, or `HOBO_CUE_BIN`) and skips visibly
+without it. The
 live lane is read-only and skips visibly unless `HOBO_NPM_LIVE_REGISTRY`,
 `HOBO_NPM_LIVE_TOKEN`, `HOBO_NPM_LIVE_PACKAGE`, `HOBO_NPM_LIVE_VERSION`,
 `HOBO_NPM_LIVE_DIST_TAG` and `HOBO_NPM_LIVE_TARBALL` are set. Adding

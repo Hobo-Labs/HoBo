@@ -63,8 +63,9 @@ export function inlineScripts(
 export function withLifecycle(
 	steps: BuildSteps,
 	scripts: Readonly<Record<string, string>>,
+	verifyGenerated = false,
 ): BuildSteps {
-	return {
+	const build = {
 		pre: [
 			...(scripts.prebuild === undefined
 				? []
@@ -79,6 +80,16 @@ export function withLifecycle(
 				: inlineScripts(scripts.postbuild, scripts)),
 		],
 	};
+	const verify = scripts["build:verify-generated"];
+	if (!verifyGenerated || verify === undefined) return build;
+	const checks = inlineScripts(verify, scripts);
+	if (
+		build.configs.length === 0 ||
+		checks.length !== build.pre.length ||
+		!build.pre.every((step, index) => `${step} --check` === checks[index])
+	)
+		throw new Error("generated-file checks must cover every precompile step");
+	return { pre: [], configs: build.configs, post: [...checks, ...build.post] };
 }
 
 export type WorkspacePackage = Readonly<{
@@ -116,7 +127,10 @@ export function turboBuildEdges(turboJson: string): Map<string, string[]> {
 	return edges;
 }
 
-export function readWorkspace(root: string = REPO_ROOT): WorkspacePackage[] {
+export function readWorkspace(
+	root: string = REPO_ROOT,
+	verifyGenerated = false,
+): WorkspacePackage[] {
 	const turboPath = join(root, "turbo.json");
 	const edges = existsSync(turboPath)
 		? turboBuildEdges(readFileSync(turboPath, "utf8"))
@@ -152,6 +166,7 @@ export function readWorkspace(root: string = REPO_ROOT): WorkspacePackage[] {
 							),
 						),
 						manifest.scripts,
+						verifyGenerated,
 					),
 	}));
 }
@@ -159,6 +174,7 @@ export function readWorkspace(root: string = REPO_ROOT): WorkspacePackage[] {
 export function selectBuild(
 	packages: readonly WorkspacePackage[],
 	requested: readonly string[],
+	includePackagesWithoutBuild = false,
 ): WorkspacePackage[] {
 	const byName = new Map(packages.map((pkg) => [pkg.name, pkg]));
 	const seeds =
@@ -187,6 +203,7 @@ export function selectBuild(
 		order.push(pkg);
 	};
 	for (const pkg of seeds) visit(pkg);
+	if (includePackagesWithoutBuild) return order;
 	return order.filter(
 		(pkg) =>
 			pkg.steps.pre.length + pkg.steps.configs.length + pkg.steps.post.length >
@@ -501,6 +518,7 @@ export async function buildWorkspace(
 		builders?: number;
 		clean?: boolean;
 		noCheck?: boolean;
+		verifyGenerated?: boolean;
 	}> = {},
 ): Promise<void> {
 	const root = options.root ?? REPO_ROOT;
@@ -509,7 +527,7 @@ export async function buildWorkspace(
 		String(options.builders ?? availableParallelism()),
 		...(options.noCheck ? ["--noCheck"] : []),
 	];
-	const workspace = readWorkspace(root);
+	const workspace = readWorkspace(root, options.verifyGenerated);
 	const plan = planBuild(root, selectBuild(workspace, options.packages ?? []));
 	const all = [...plan.projects.values()].flat();
 	for (const path of options.clean
@@ -568,20 +586,25 @@ export async function buildWorkspace(
 	]);
 }
 
-export function parseArgs(argv: readonly string[]): {
+type BuildArguments = {
 	packages: string[];
 	clean: boolean;
 	noCheck: boolean;
+	verifyGenerated?: boolean;
 	builders?: number;
-} {
+};
+
+export function parseArgs(argv: readonly string[]): BuildArguments {
 	const packages: string[] = [];
 	let clean = false;
 	let noCheck = false;
+	let verifyGenerated = false;
 	let builders: number | undefined;
 	for (let index = 0; index < argv.length; index++) {
 		const arg = argv[index];
 		if (arg === "--clean") clean = true;
 		else if (arg === "--no-check") noCheck = true;
+		else if (arg === "--verify-generated") verifyGenerated = true;
 		else if (arg === "--filter" || arg === "--package") {
 			const value = argv[++index];
 			if (value === undefined) throw new Error(`${arg} needs a package name`);
@@ -592,9 +615,10 @@ export function parseArgs(argv: readonly string[]): {
 				throw new Error("--builders needs a positive integer");
 		} else throw new Error(`unknown argument ${arg}`);
 	}
-	return builders === undefined
-		? { packages, clean, noCheck }
-		: { packages, clean, noCheck, builders };
+	const options: BuildArguments = { packages, clean, noCheck };
+	if (verifyGenerated) options.verifyGenerated = true;
+	if (builders !== undefined) options.builders = builders;
+	return options;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

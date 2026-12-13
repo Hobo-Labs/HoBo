@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	ChangeKind,
 	HookKind,
@@ -652,6 +652,8 @@ describe("promotion saga (WP6)", () => {
 
 	it("hooks: BEFORE_APPLY runbook failure rejects before apply and ON_FAILURE runs", async () => {
 		const h = harness();
+		const reuse = vi.fn(async () => undefined);
+		h.rollouts.passingVerificationFor = reuse;
 		h.pipelines.define("shop", [
 			pipelineNode("dev", {
 				campIds: ["dev-1"],
@@ -699,6 +701,8 @@ describe("promotion saga (WP6)", () => {
 		);
 		expect(again.ok && again.value.state).toBe(PromotionState.PROMOTED);
 		expect(h.suites.runs).toEqual(["smoke"]);
+		expect(reuse).not.toHaveBeenCalled();
+		expect(h.verification.started).toHaveLength(1);
 		expect(h.freight.qualifiedList.map((q) => [q.campId, q.node])).toEqual([
 			["dev-1", "dev"],
 		]);

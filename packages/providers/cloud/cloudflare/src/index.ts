@@ -17,6 +17,14 @@ export {
 	materializeCorsRelayModule,
 } from "./bootstrap-cors-relay.js";
 export {
+	CF_CLI_VERSION,
+	CF_TEMPORARY_DEPLOY_ARGS,
+	CF_WRANGLER_BUNDLER_VERSION,
+	type CfTemporaryDeployInput,
+	deployTemporaryWithCf,
+	parseCfTemporaryOutput,
+} from "./cf-temporary.js";
+export {
 	CONVEX_API_PORT,
 	CONVEX_BACKEND_OCI_IMAGE,
 	CONVEX_HTTP_ACTIONS_PORT,
@@ -292,8 +300,3 @@ export {
 	cloudflareTransportPolicy,
 	guardedCloudflareTransport,
 } from "./transport.js";
-export {
-	deployTemporaryWithWrangler,
-	parseWranglerTemporaryOutput,
-	type WranglerTemporaryDeployInput,
-} from "./wrangler-temporary.js";

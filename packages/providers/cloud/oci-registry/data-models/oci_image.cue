@@ -36,8 +36,8 @@ import "list"
 	ready:              manifestPresent && tagsConverged
 	operationConfirmed: ready
 	operationTerminal:  ready
-	absenceConfirmed: false
-	lifecycleStatus:  "ready" | "pending"
+	absenceConfirmed:   false
+	lifecycleStatus:    "ready" | "pending"
 	if ready {lifecycleStatus: "ready"}
 	if !ready {lifecycleStatus: "pending"}
 	referrers?: [...#Digest] & list.UniqueItems()

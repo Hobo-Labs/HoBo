@@ -162,18 +162,17 @@ describe("hosting identity and readiness", () => {
 			/identity|physical/i,
 		);
 	});
-	it.each([
-		"starting",
-		"running",
-		"unknown",
-	])("exposes confirmed readiness only when running: %s", async (status) => {
-		const transport: HttpTransport = async () =>
-			json(200, {
-				server: { id: 17, name: "api", status },
-				servers: [{ id: 17, name: "api", status }],
-			});
-		const result = await resolver.read?.(request, transport);
-		expect(result?.outputs.ready).toBe(status === "running");
-		expect(result?.outputs.operationConfirmed).toBe(status === "running");
-	});
+	it.each(["starting", "running", "unknown"])(
+		"exposes confirmed readiness only when running: %s",
+		async (status) => {
+			const transport: HttpTransport = async () =>
+				json(200, {
+					server: { id: 17, name: "api", status },
+					servers: [{ id: 17, name: "api", status }],
+				});
+			const result = await resolver.read?.(request, transport);
+			expect(result?.outputs.ready).toBe(status === "running");
+			expect(result?.outputs.operationConfirmed).toBe(status === "running");
+		},
+	);
 });

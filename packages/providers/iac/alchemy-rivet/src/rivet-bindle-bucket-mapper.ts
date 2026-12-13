@@ -1,13 +1,13 @@
 /* oxlint-disable anti-slop/no-runtime-typeof */
 import { types } from "node:util";
 import type { Providers } from "@alchemy.run/rivet";
-import {
-	AlchemyIacError,
-	type AlchemyPrimitiveGraph,
-	type AlchemyPrimitiveInput,
-	type AlchemyPrimitiveMapper,
-	type PrimitiveDeclaration,
-} from "@hobo/iac-alchemy";
+import type {
+	AlchemyPrimitiveGraph,
+	AlchemyPrimitiveInput,
+	AlchemyPrimitiveMapper,
+	PrimitiveDeclaration,
+} from "@hobo/iac-alchemy/bindle-contract";
+import { AlchemyIacError } from "@hobo/iac-alchemy/errors";
 import * as Effect from "effect/Effect";
 import { bindRivetHttpSource } from "./rivet.js";
 import {
@@ -242,13 +242,17 @@ export function createRivetBindleBucketMappers<Requirements>(
 				.build({
 					...appInput(input),
 					dependencies: {},
+					bindingDependencies: {},
 				})
 				.pipe(
-					Effect.map((mapped) => ({
-						primary: mapped.primary,
-						resources: mapped.resources,
-						boundDependencies: [],
-					})),
+					Effect.map((mapped) => {
+						if (mapped.binding !== undefined) return invalid();
+						return {
+							primary: mapped.primary,
+							resources: mapped.resources,
+							boundDependencies: [],
+						};
+					}),
 				);
 		},
 	});

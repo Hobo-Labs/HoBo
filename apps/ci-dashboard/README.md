@@ -114,8 +114,7 @@ neither stored nor sent), so the package test vets them the same way.
 
 The browser test launches the browser CI launches: Playwright's own Chromium
 headless shell, which the CI runner image bakes in and a GitHub-hosted job
-downloads at the same pinned revision (`CI_RUNNER_PLAYWRIGHT_CHROMIUM` in
-`scripts/lib/ci-runner-contract.mts`). `PLAYWRIGHT_CHROMIUM_PATH` may name
+installs through the same Playwright version pinned in the workspace. `PLAYWRIGHT_CHROMIUM_PATH` may name
 another binary; a system Chrome is never tried. Without a browser the test is
 skipped and says so on a workstation, and fails under `CI=true` or
 `HOBO_REQUIRE_BROWSER=1`, so a CI host never reports the accessibility and

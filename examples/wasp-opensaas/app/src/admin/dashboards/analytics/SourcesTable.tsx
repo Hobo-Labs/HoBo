@@ -1,4 +1,4 @@
-import { type PageViewSource } from "wasp/entities";
+import type { PageViewSource } from "wasp/entities";
 
 export function SourcesTable({
   sources,

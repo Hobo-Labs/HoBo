@@ -11,7 +11,7 @@ import "strings"
 	timeoutMs:      int & >=1 & <=30000
 }
 
-#ObjectKey: string & strings.MinRunes(1) & strings.MaxRunes(950) & =~"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$"
+#ObjectKey:  string & strings.MinRunes(1) & strings.MaxRunes(950) & =~"^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$"
 #StrongETag: string & strings.MinRunes(3) & strings.MaxRunes(256) & =~"^\"[!#-~]+\"$"
 
 #ConditionalWrite: {

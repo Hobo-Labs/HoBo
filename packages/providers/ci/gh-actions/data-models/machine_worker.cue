@@ -1,6 +1,5 @@
 package ghactions
 
-
 #MachineId:   string & =~"^[a-z0-9][a-z0-9-]{0,62}$"
 #MachineTime: number & >=0
 
@@ -50,4 +49,4 @@ package ghactions
 }
 
 #MachineWorkerRecord: #StoredMachine | #WorkerEvent
-#MachineWorker: *#MachineWorkerRecord | #Onboarding
+#MachineWorker:       *#MachineWorkerRecord | #Onboarding

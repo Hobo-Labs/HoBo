@@ -48,6 +48,7 @@ import "strings"
 	if rrule != _|_ {
 		_parts: [for part in strings.Split(strings.TrimPrefix(rrule, "RRULE:"), ";") {part & #RrulePart}]
 	}
+
 	// A single occurrence needs an end or a duration.
 	if rrule == _|_ if durationMs == _|_ {
 		endsAt: #Timestamp

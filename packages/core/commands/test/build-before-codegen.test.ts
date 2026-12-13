@@ -39,19 +39,20 @@ describe("hobo build on a project codegen has not generated", {
 	it.each([
 		{ request: "the default runtime", args: [] },
 		{ request: "an explicit wasm runtime", args: ["--runtime", "wasm"] },
-	])("asks for codegen in a fresh clone of a built starter, for $request", async ({
-		args,
-	}) => {
-		const project = await copyBuiltStarter(
-			"starter.cli.api",
-			await mkdtemp(join(root, "clone-")),
-		);
-		await rm(join(project, ".hobo"), { recursive: true, force: true });
-		expect(await build(project, ...args)).toMatchObject({
-			ok: false,
-			code: "HOBO_BUILD_CODEGEN_DRIFT",
-		});
-	});
+	])(
+		"asks for codegen in a fresh clone of a built starter, for $request",
+		async ({ args }) => {
+			const project = await copyBuiltStarter(
+				"starter.cli.api",
+				await mkdtemp(join(root, "clone-")),
+			);
+			await rm(join(project, ".hobo"), { recursive: true, force: true });
+			expect(await build(project, ...args)).toMatchObject({
+				ok: false,
+				code: "HOBO_BUILD_CODEGEN_DRIFT",
+			});
+		},
+	);
 
 	it("asks for codegen in a plain TypeScript project with no hobo.bindle.json", async () => {
 		const project = await mkdtemp(join(root, "plain-"));

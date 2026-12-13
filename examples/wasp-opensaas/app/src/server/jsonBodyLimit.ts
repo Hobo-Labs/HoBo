@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import express from "express";
-import { type MiddlewareConfigFn } from "wasp/server";
+import type { MiddlewareConfigFn } from "wasp/server";
 import { maxProfilePhotoBytes } from "../admin/elements/settings/adminProfile";
 
 const profileJsonLimitChars = Math.ceil(maxProfilePhotoBytes / 3) * 4 + 8192;

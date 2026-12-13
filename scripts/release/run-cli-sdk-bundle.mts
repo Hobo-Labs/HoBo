@@ -8,11 +8,11 @@ import {
 } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { packageDirsByName } from "../lib/workspace-packages.mts";
 import { bundleCliDeclarations } from "./bundle-cli-declarations.mts";
 import { bundleCliSdk, prepareCliSdkManifest } from "./bundle-cli-sdk.mts";
 import { loadNpmScopeMap } from "./npm-publish-scope.mts";
 import { rewriteStagedSdkDirectory } from "./rewrite-sdk-specifiers.mts";
-import { packageDirsByName } from "../lib/workspace-packages.mts";
 
 const workspacePackages = [
 	"economics-backend-routing",
@@ -163,7 +163,8 @@ export async function runCliSdkBundle(
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-	if (process.argv.length !== 4)
+	const [, , root, staging] = process.argv;
+	if (process.argv.length !== 4 || root === undefined || staging === undefined)
 		throw new Error("usage: run-cli-sdk-bundle.mts <root> <staging>");
-	await runCliSdkBundle(process.argv[2]!, process.argv[3]!);
+	await runCliSdkBundle(root, staging);
 }

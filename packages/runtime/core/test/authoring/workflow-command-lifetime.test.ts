@@ -1,4 +1,3 @@
-import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { WorkflowFailure } from "../../src/errors.js";
 import { isJsonObject } from "../../src/json.js";
@@ -336,28 +335,23 @@ describe("workflow command lifetimes", () => {
 	});
 
 	it("accepts awaited sibling commands under varied interleavings", async () => {
-		await fc.assert(
-			fc.asyncProperty(
-				fc.integer({ min: 0, max: 4 }),
-				fc.integer({ min: 0, max: 4 }),
-				async (left, right) => {
-					const wf = defineWorkflow({
-						name: "awaited-siblings",
-						async run(ctx) {
-							const work = (name: string, count: number) =>
-								ctx.step(name, async () => {
-									for (let i = 0; i < count; i++) await Promise.resolve();
-									return ctx.step(`${name}-child`, () => name);
-								});
-							return Promise.all([work("left", left), work("right", right)]);
-						},
-					});
-					const engine = createWorkflowEngine();
-					const result = await engine.start(wf, null);
-					expect(result.result).toEqual(["left", "right"]);
-				},
-			),
-			{ seed: 614463, numRuns: 100 },
-		);
+		for (const left of [0, 1, 2, 3, 4]) {
+			for (const right of [0, 1, 2, 3, 4]) {
+				const wf = defineWorkflow({
+					name: "awaited-siblings",
+					async run(ctx) {
+						const work = (name: string, count: number) =>
+							ctx.step(name, async () => {
+								for (let i = 0; i < count; i++) await Promise.resolve();
+								return ctx.step(`${name}-child`, () => name);
+							});
+						return Promise.all([work("left", left), work("right", right)]);
+					},
+				});
+				const engine = createWorkflowEngine();
+				const result = await engine.start(wf, null);
+				expect(result.result).toEqual(["left", "right"]);
+			}
+		}
 	});
 });

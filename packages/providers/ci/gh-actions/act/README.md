@@ -24,9 +24,9 @@ runner-label skip or dry-run cannot produce a green result.
 Run from the HoBo repository root with Node 24+, bash, git and act v0.2.89:
 
 ```sh
-node --import tsx packages/providers/ci/gh-actions/scripts/act-install.ts \
+node packages/providers/ci/gh-actions/scripts/act-install.ts \
   --directory /tmp/hobo-ci-tools
-node --import tsx packages/providers/ci/gh-actions/scripts/act-harness.ts \
+node --import ./scripts/lib/ts-loader.mts packages/providers/ci/gh-actions/scripts/act-harness.ts \
   --act /tmp/hobo-ci-tools/act --evidence /tmp/hobo-ci-act-evidence
 ```
 

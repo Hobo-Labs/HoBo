@@ -8,6 +8,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { expect, it } from "vitest";
 
+const TYPESCRIPT_LOADER = fileURLToPath(
+	new URL("../../../../scripts/lib/ts-loader.mts", import.meta.url),
+);
+
 const execute = promisify(execFile);
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const witRoot = join(root, "..", "wit");
@@ -113,7 +117,12 @@ console.log('messaging-storage-component-ok');`,
 		);
 		const { stdout } = await execute(
 			process.execPath,
-			["--experimental-wasm-stack-switching", "--import", "tsx", driver],
+			[
+				"--experimental-wasm-stack-switching",
+				"--import",
+				TYPESCRIPT_LOADER,
+				driver,
+			],
 			{ cwd: root, timeout: 60_000, maxBuffer: 2_000_000 },
 		);
 		expect(stdout).toContain("messaging-storage-component-ok");

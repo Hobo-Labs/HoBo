@@ -1,11 +1,5 @@
 import { execFileSync } from "node:child_process";
-import {
-	existsSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	writeFileSync,
-} from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,17 +26,6 @@ const schema = fileURLToPath(
 function findCue(): string | undefined {
 	if (process.env.HOBO_CUE_BIN && existsSync(process.env.HOBO_CUE_BIN))
 		return process.env.HOBO_CUE_BIN;
-	let dir = fileURLToPath(new URL(".", import.meta.url));
-	for (let i = 0; i < 12; i++) {
-		const tools = join(dir, ".tools", "cue");
-		if (existsSync(tools)) {
-			for (const version of readdirSync(tools).sort().reverse()) {
-				const bin = join(tools, version, "cue");
-				if (existsSync(bin)) return bin;
-			}
-		}
-		dir = join(dir, "..");
-	}
 	try {
 		return (
 			execFileSync("which", ["cue"], { encoding: "utf8" }).trim() || undefined

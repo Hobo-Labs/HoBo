@@ -1,6 +1,5 @@
 package data_models
 
-
 #HttpsUrl: string & =~"^https://[^/@?#\\s]+(/[^?#\\s]*)?$"
 
 #GitHost:      "GIT_HOST_GITHUB" | "GIT_HOST_GITLAB" | "GIT_HOST_GITEA" | "GIT_HOST_BITBUCKET"

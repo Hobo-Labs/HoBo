@@ -161,8 +161,12 @@ describe("merge-group label capture, emulated", () => {
 	});
 
 	it("reproduces the 2026-12-07 outage on the workflows before the fix", async () => {
+		const legacyFabric = readFileSync(
+			join(import.meta.dirname, "fixtures/legacy-hobo-fabric.yml"),
+			"utf8",
+		);
 		const rejected = await rejectedCaptures(
-			beforeTheFix(currentWorkflows()),
+			beforeTheFix(new Map([["hobo-ci.yml", legacyFabric]])),
 			"merge_group",
 		);
 		const names = new Set(rejected.map((capture) => capture.name));

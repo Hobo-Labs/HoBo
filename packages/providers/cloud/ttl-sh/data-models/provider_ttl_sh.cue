@@ -53,10 +53,10 @@ import "list"
 #TtlShHandoffAcknowledgement: {
 	// Long enough to be an answer rather than a placeholder. "yes" is not an
 	// acceptance and "n/a" is not a location.
-	accepted_by:           string & !="" & =~"^.{8,512}$"
-	reason:                string & =~"^.{8,512}$"
-	durable_copy_location: string & =~"^.{8,512}$"
-	promotion_target:      #TtlShOwnerRegistry
+	accepted_by:            string & !="" & =~"^.{8,512}$"
+	reason:                 string & =~"^.{8,512}$"
+	durable_copy_location:  string & =~"^.{8,512}$"
+	promotion_target:       #TtlShOwnerRegistry
 	promote_within_minutes: uint32 & >=1 & <=1440
 }
 
@@ -69,7 +69,7 @@ import "list"
 	// combination is optional, because "reproducible, and nobody wrote down how"
 	// is the state that turns a vanished artifact into an incident.
 	if kind != "TTL_SH_PAYLOAD_KIND_ACCEPTED_TEMPORARY_HANDOFF" {
-		reproduced_by: string & =~"^.{8,512}$"
+		reproduced_by:    string & =~"^.{8,512}$"
 		acknowledgement?: _|_
 	}
 	if kind == "TTL_SH_PAYLOAD_KIND_ACCEPTED_TEMPORARY_HANDOFF" {
@@ -121,7 +121,7 @@ import "list"
 	pull_reference: =~"^ttl\\.sh/[0-9a-f-]{36,71}:[1-9][0-9]{0,3}[mh]$"
 
 	// The pull reference is derived, never independently supplied.
-	_derived: true & (pull_reference == "ttl.sh/" + name + ":" + ttl.text)
+	_derived: true & (pull_reference == "ttl.sh/"+name+":"+ttl.text)
 
 	// A UUID name is per-deployment; a content-addressed name is the digest.
 	if name_kind == "TTL_SH_NAME_KIND_UUID" {
@@ -149,8 +149,8 @@ import "list"
 
 	// The lease is exactly the requested TTL after the push, and can never
 	// outlive the documented ceiling.
-	_lease:   true & (expires_at_ms == pushed_at_ms + reference.ttl.minutes*60000)
-	_ceiling: true & (expires_at_ms <= pushed_at_ms + 1440*60000)
+	_lease:   true & (expires_at_ms == pushed_at_ms+reference.ttl.minutes*60000)
+	_ceiling: true & (expires_at_ms <= pushed_at_ms+1440*60000)
 }
 
 #TtlShProvisionReceipt: {
@@ -185,7 +185,7 @@ import "list"
 	// caller still holds the artifact it pushed.
 	migration_profiles: [] | *[]
 
-	_lease: true & (expires_at_ms == pushed_at_ms + ttl.minutes*60000)
+	_lease: true & (expires_at_ms == pushed_at_ms+ttl.minutes*60000)
 }
 
 #TtlShProviderFact: {

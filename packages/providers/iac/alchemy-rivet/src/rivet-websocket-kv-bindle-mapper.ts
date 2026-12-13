@@ -95,7 +95,7 @@ export function createRivetWebSocketKvBindleMappers<
 	>
 > {
 	const identity = inspectRivetWebSocketDurableObject(options.object);
-	if (!identity || identity.kind !== "websocket-kv" || !identity.kv)
+	if (identity?.kind !== "websocket-kv" || !identity.kv)
 		throw new AlchemyIacError(
 			"RIVET_SOURCE_INVALID",
 			"a composed native WebSocket and key-value class is required",
@@ -242,13 +242,22 @@ export function createRivetWebSocketKvBindleMappers<
 			build: (input: BuildInput) => {
 				validateKv(input);
 				if (!same(recordKeys(own(input, "dependencies")), [])) return invalid();
-				return base.build({ ...appInput(input), dependencies: {} }).pipe(
-					Effect.map((result) => ({
-						primary: result.primary,
-						resources: result.resources,
-						boundDependencies: [],
-					})),
-				);
+				return base
+					.build({
+						...appInput(input),
+						dependencies: {},
+						bindingDependencies: {},
+					})
+					.pipe(
+						Effect.map((result) => {
+							if (!result.primary) return invalid();
+							return {
+								primary: result.primary,
+								resources: result.resources,
+								boundDependencies: [],
+							};
+						}),
+					);
 			},
 		});
 	const websocket: AlchemyPrimitiveMapper<

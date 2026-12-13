@@ -8,6 +8,7 @@
   "include": [
     "src",
     "test/**/*.oracle.test.ts",
+    "test/lease-progress.type-tests.ts",
     "vitest.oracle.config.ts"
   ]
 }

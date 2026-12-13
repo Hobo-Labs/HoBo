@@ -630,6 +630,9 @@ export class FakeGate implements DeployGate {
 }
 
 export class FakeRollouts implements RolloutOrchestrator {
+	passingVerificationFor?: NonNullable<
+		RolloutOrchestrator["passingVerificationFor"]
+	>;
 	readonly plans: RolloutPlanRecord[] = [];
 	readonly rollbacks: string[] = [];
 	status: RolloutStatus = "promoted";

@@ -493,12 +493,15 @@ describe("defineStation() — registration, not containment", () => {
 		{ providerId: "example" },
 		{ kind: "yard", providerId: "example" },
 		{ ...yardA },
-	])("refuses IDs and lookalike objects on the Station authoring boundary", (input) => {
-		expect(() =>
-			// @ts-expect-error
-			defineStation("edge", { yards: [input] }),
-		).toThrow(/configured provider Yards/u);
-	});
+	])(
+		"refuses IDs and lookalike objects on the Station authoring boundary",
+		(input) => {
+			expect(() =>
+				// @ts-expect-error
+				defineStation("edge", { yards: [input] }),
+			).toThrow(/configured provider Yards/u);
+		},
+	);
 
 	it("refuses non-Yard registrations", () => {
 		expect(() =>
