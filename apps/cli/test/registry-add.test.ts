@@ -628,3 +628,28 @@ describe("hobo registry add: only manifest registrations are refreshable", () =>
 		expect(body.source).toBe("provider-manifest/v1");
 	});
 });
+
+it.each([false, true])(
+	"keeps shadowed GPU pricing off the CPU mapping, priced first = %s",
+	async (priced) => {
+		const { run, runtime } = cli();
+		const source = readFileSync(MANIFEST, "utf8").replace(
+			"    - id: compute/gpu",
+			`    - { id: compute/cpu, port: compute, providerService: acme.cpu, features: [cpu]${priced ? ", products: [pg-flex]" : ""} }
+    - id: compute/gpu`,
+		);
+		const file = tempManifest("cpu.yaml", source);
+		const added = await run("registry", "add", file);
+		expect(added.data.shadowedMappings).toEqual(["compute/gpu"]);
+		expect((await run("registry", "add", file)).ok).toBe(true);
+		await runtime.registry.refresh?.();
+		const cpu = runtime.registry
+			.definitions()
+			.find((d) => d.id === "acme-cloud:compute");
+		expect(cpu?.features).toEqual(["cpu"]);
+		expect(cpu?.cost).toMatchObject({
+			pricingStatus: "unknown",
+			sku: priced ? "acme-cloud/pg-flex" : "acme-cloud:compute",
+		});
+	},
+);

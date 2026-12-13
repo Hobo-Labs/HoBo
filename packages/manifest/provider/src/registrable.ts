@@ -1,10 +1,11 @@
 import type { CapabilityManifest } from "@hobo/core";
-import { matchPortFeatures } from "@hobo/core/provider-mapping";
+import { featureMatcher } from "@hobo/core/provider-mapping";
 import type { ParsedProviderManifest } from "./parse.js";
-import { toCapabilityManifest, toCostDocument } from "./publish.js";
+import { activeMappings, toCapabilityManifest } from "./publish.js";
 
 export type ManifestCapability = {
 	readonly port: string;
+	readonly mappingId: string;
 	satisfies(req: { port: string; features?: string[] }): {
 		kind: string;
 		missing?: string[];
@@ -37,24 +38,15 @@ export function providerFromManifest(
 	manifest: ParsedProviderManifest,
 ): ManifestProvider {
 	const published = toCapabilityManifest(manifest);
-	const facts = toCostDocument(manifest).facts as readonly CostFact[];
-	const mappings = manifest.capabilities?.mappings ?? [];
+	const facts = published.cost.facts as readonly CostFact[];
+	const { active, shadowedMappings, regions } = activeMappings(manifest);
 	const capabilities: ManifestCapability[] = [];
-	const shadowedMappings: string[] = [];
-	const regions = new Set(manifest.capabilities?.regions ?? []);
-
-	for (const mapping of mappings) {
-		for (const region of mapping.regions) regions.add(region);
-		if (capabilities.some((capability) => capability.port === mapping.port)) {
-			shadowedMappings.push(mapping.id);
-			continue;
-		}
+	for (const mapping of active.values()) {
 		const fact = facts.find((candidate) => candidate.port === mapping.port);
 		capabilities.push({
 			port: mapping.port,
-			satisfies(req) {
-				return matchPortFeatures(mapping, req);
-			},
+			mappingId: mapping.id,
+			satisfies: featureMatcher(mapping),
 			estimateCost() {
 				return {
 					marginalPrice: fact?.marginalPrice ?? "0",
@@ -68,7 +60,7 @@ export function providerFromManifest(
 
 	return {
 		id: published.providerId,
-		regions: [...regions],
+		regions,
 		capabilities,
 		shadowedMappings,
 		capabilityManifest: () => published,

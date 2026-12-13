@@ -239,3 +239,5 @@ and its `registry-catalog` projection builds the materialized view.
   discovered, authenticated against, ranked, and quoted, but provisioning
   resources still needs a `realize()` implementation or a Resource Pack.
 - The example provider and its prices are fictional.
+
+The first mapping for each port owns its ranking price. An unpriced mapping stays unknown even when a shadowed mapping names a priced product. The full billing catalog keeps all products. Re-register an existing manifest to refresh its stored definitions after correcting a shadowed price.

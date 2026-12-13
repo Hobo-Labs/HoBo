@@ -1,4 +1,5 @@
 import { parseManifest } from "@hobo/bindles";
+import { featureMatcher } from "@hobo/core/provider-mapping";
 import { describe, expect, it } from "vitest";
 import { matchResource } from "../src/planner/matching.js";
 import { plan } from "../src/planner/plan.js";
@@ -26,7 +27,7 @@ function provider(
 		capabilities: [
 			{
 				port: "compute",
-				satisfies: () => ({ kind: "full" }),
+				satisfies: featureMatcher({ port: "compute", features: ["http"] }),
 				estimateCost: () => ({
 					sku: id,
 					unit: options.unit ?? "hour",

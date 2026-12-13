@@ -13,6 +13,7 @@ import {
 	registerProviderFact,
 	registryCatalogProjection,
 } from "@hobo/control-plane";
+import { featureMatcher } from "@hobo/core/provider-mapping";
 import {
 	createManualClock,
 	createRuntimeLocalEventStore,
@@ -73,10 +74,7 @@ function fixtureProvider(id: string, ports: string[]): RegistrableProvider {
 		regions: ["local"],
 		capabilities: ports.map((port) => ({
 			port,
-			satisfies: (req) =>
-				req.port === port
-					? { kind: "full" }
-					: { kind: "none", missing: [req.port] },
+			satisfies: featureMatcher({ port, features: [] }),
 			estimateCost: () => ({
 				marginalPrice: "0",
 				sku: `${id}-${port}`,

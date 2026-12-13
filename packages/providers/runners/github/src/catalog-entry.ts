@@ -1,4 +1,5 @@
 import { type JsonObject, parseJsonObject } from "@hobo/core/json";
+import { featureMatcher } from "@hobo/core/provider-mapping";
 import {
 	COST_FACTS,
 	DEFAULT_REGIONS,
@@ -56,17 +57,7 @@ export function createGithubRunnerCatalogEntry(): GithubRunnerCatalogEntry {
 			const fact = COST_FACTS[category];
 			return {
 				port,
-				satisfies(req: { port: string; features?: string[] }) {
-					if (req.port !== port) {
-						return { kind: "none" };
-					}
-					const missing = (req.features ?? []).filter(
-						(feature) => !features.includes(feature),
-					);
-					return missing.length === 0
-						? { kind: "full" }
-						: { kind: "partial", missing };
-				},
+				satisfies: featureMatcher({ port, features }),
 				estimateCost() {
 					return {
 						marginalPrice: fact.marginalPrice,
