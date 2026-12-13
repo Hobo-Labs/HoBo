@@ -1,0 +1,116 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { buildWorkspace } from "../dev/build-workspace.mts";
+
+type Task = {
+	task: string;
+	taskId: string;
+	dependencies: string[];
+	cache: { status: string };
+};
+export function coldBuildProjects(tasks: Task[]): string[] {
+	const builds = tasks.filter((t) => t.task === "build");
+	const ids = new Set(builds.map((t) => t.taskId));
+	if (
+		!builds.length ||
+		builds.some((t) => t.cache.status !== "MISS") ||
+		tasks.some(
+			(t) =>
+				!["build", "test"].includes(t.task) ||
+				t.dependencies.some((dep) => !ids.has(dep)),
+		)
+	)
+		return [];
+	return builds.map((t) => t.taskId.split("#")[0] ?? "");
+}
+
+export function integrationProjects(filters: readonly string[]) {
+	return filters.includes("--filter=@hobo/economics-pricing")
+		? ["@hobo/bindles", "@hobo/runtime-local", "@hobo/iac-alchemy-rivet"]
+		: [];
+}
+
+if (
+	process.argv[1] &&
+	import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+	const filters = process.argv.slice(2);
+	if (
+		!filters.length ||
+		filters.some((s) => !/^--filter=@hobo\/[a-z0-9-]+$/u.test(s))
+	)
+		throw new Error("Missing or invalid pricing workspace");
+	const rivet =
+		filters.length === 1 && filters[0] === "--filter=@hobo/iac-alchemy-rivet";
+	const integration = integrationProjects(filters);
+	const args = ["exec", "turbo", "run", "build", "test", ...filters];
+	const { tasks } = JSON.parse(
+		execFileSync("pnpm", [...args, "--dry=json"], {
+			maxBuffer: 64 * 1024 * 1024,
+			encoding: "utf8",
+		}),
+	);
+	const packages = coldBuildProjects(tasks);
+	console.time("Pricing build");
+	if (packages.length)
+		await buildWorkspace({
+			packages: [...packages, ...integration],
+			builders: Math.min(availableParallelism(), 4),
+			verifyGenerated: true,
+		});
+	else if (integration.length)
+		execFileSync(
+			"pnpm",
+			[
+				"exec",
+				"turbo",
+				"run",
+				"build",
+				...integration.map((p) => `--filter=${p}`),
+			],
+			{ stdio: "inherit" },
+		);
+	console.timeEnd("Pricing build");
+	if (rivet) {
+		execFileSync("bash", ["scripts/ci/lanes/pricing-gate.sh"], {
+			stdio: "inherit",
+			env: {
+				...process.env,
+				LANE_TMP: mkdtempSync(join(tmpdir(), "pricing-")),
+				LANE_SHARD: "1",
+				LANE_SHARDS: "2",
+				HOBO_PRICING_BUILT: packages.length ? "1" : "",
+			},
+		});
+		process.exit(0);
+	}
+	const command = packages.length
+		? [
+				"exec",
+				"turbo",
+				"run",
+				"test",
+				"--only",
+				"--cache=local:,remote:",
+				...filters,
+			]
+		: args;
+	const workers = Math.max(
+		1,
+		Math.min(
+			availableParallelism(),
+			Number(process.env.HOBO_TEST_MAX_WORKERS) || 1,
+		),
+	);
+	const jobs = Math.min(2, workers, filters.length);
+	execFileSync("pnpm", [...command, "--continue", `--concurrency=${jobs}`], {
+		stdio: "inherit",
+		env: {
+			...process.env,
+			HOBO_TEST_MAX_WORKERS: String(Math.floor(workers / jobs)),
+		},
+	});
+}

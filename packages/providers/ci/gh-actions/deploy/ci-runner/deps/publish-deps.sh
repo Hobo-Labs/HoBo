@@ -59,9 +59,14 @@ if ! docker image inspect "$candidate" >/dev/null 2>&1; then
   else
     echo "No local deps image for ${key}; building before GHCR publish"
     if [ "${RUNNER_ENVIRONMENT:-}" = "github-hosted" ]; then
-      df -h /
-      sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-      df -h /
+      read -r inodes bytes < <(node --experimental-strip-types --no-warnings --import ./scripts/lib/ts-source-resolve.mts scripts/ci/deps-build-headroom-defaults.mts)
+      inodes="${HOBO_CI_DEPS_BUILD_INODE_HEADROOM:-$inodes}"
+      bytes="${HOBO_CI_DEPS_BUILD_BYTE_HEADROOM:-$bytes}"
+      [[ "$inodes" =~ ^[0-9]+$ && "$bytes" =~ ^[0-9]+$ ]] || exit 2
+      if ! df -B1 --output=iavail,avail / | awk -v i="$inodes" -v b="$bytes" 'NR == 2 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $1 >= i && $2 >= b { enough=1 } END { exit !enough }'; then
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+        df -h /
+      fi
       prepare_hosted_image_store
     fi
     # Five of ci-deps-publish.yml's 20 minutes; build, push and cache export need the rest.

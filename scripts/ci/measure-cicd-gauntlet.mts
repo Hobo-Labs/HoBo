@@ -427,8 +427,8 @@ export function measureGauntlet(input: GauntletInput) {
 			: null;
 	if (durationSeconds === null)
 		errors.push("End-to-end duration cannot be established");
-	if (durationSeconds !== null && durationSeconds >= 600)
-		errors.push("CI and CD took at least 600 seconds");
+	if (durationSeconds !== null && durationSeconds >= 300)
+		errors.push("CI and CD took at least 300 seconds");
 	if (
 		input.cache.state !== "warm" ||
 		!input.cache.evidence.some((value) => value.trim() !== "")
@@ -460,7 +460,7 @@ export function measureGauntlet(input: GauntletInput) {
 		ciRun: ci.run.html_url ?? ci.run.id,
 		cdRuns: input.cd.map((entry) => entry.run.html_url ?? entry.run.id),
 		durationSeconds,
-		limitSeconds: 600,
+		limitSeconds: 300,
 		queue,
 		cache: input.cache,
 		deployables,

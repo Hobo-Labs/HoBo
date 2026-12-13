@@ -181,10 +181,10 @@ export default async function proof(): Promise<void> {
 		[
 			completedPath,
 			ne(
-				lt(sub(report, trigger), 600),
+				lt(sub(report, trigger), 300),
 				And(
-					lt(add(readyA, handoff), add(trigger, 600)),
-					lt(add(readyB, handoff), add(trigger, 600)),
+					lt(add(readyA, handoff), add(trigger, 300)),
+					lt(add(readyB, handoff), add(trigger, 300)),
 				),
 			),
 		],
@@ -194,12 +194,12 @@ export default async function proof(): Promise<void> {
 		"Successful individually sub-budget serial jobs can miss the path deadline",
 		[
 			eq(setup, 0),
-			eq(shardA, 360),
-			eq(shardB, 360),
+			eq(shardA, 180),
+			eq(shardB, 180),
 			eq(handoff, 0),
-			lt(shardA, 600),
-			lt(shardB, 600),
-			ge(sum([setup, shardA, shardB, handoff]), 600),
+			lt(shardA, 300),
+			lt(shardB, 300),
+			ge(sum([setup, shardA, shardB, handoff]), 300),
 		],
 		sat,
 	);

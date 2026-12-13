@@ -5,7 +5,7 @@ description: Use before changing HoBo's GitHub Actions workflows, CI lanes, runn
 
 # Changing CI and landing work
 
-Every CI path has one wall-clock target of **under ten minutes**. Start at the
+Every CI path has one wall-clock target of **under five minutes**. Start at the
 triggering run's creation and finish at the last required result. Include
 runner waits, setup, retries and downstream workflow handoffs. Count parallel
 work once. This applies to PRs, merge groups, main, manual runs and each
@@ -50,8 +50,8 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
 
 - Add `scripts/ci/lanes/<id>.sh` and `<id>.json`, and an optional
   `<id>.scope.sh`. The planner `scripts/ci/ci-lanes.mts` packs lanes first-fit
-  into up to 16 buckets with a default packing target of 480 s of estimated
-  lane work. Fabric collects the planned lanes into one validation job.
+  into up to 16 buckets with a default packing target of 180 s of estimated
+  lane work. Full eight-shard plans can distribute existing lanes across RelayRunner workers.
 - `<id>.scope.sh` runs with Node and no `node_modules`. It exits 78 when the
   change does not need the lane, and may print `shards=[…]`.
 - A lane script never repeats checkout, preflight, the turbo cache, the pnpm
@@ -62,7 +62,7 @@ keep push, tag, schedule and dispatch triggers. Read `docs/ci/lanes.md` first.
   checkout, preflight, store restore and install, read through the Actions API.
   Name those runs in `notes`.
 - A lane whose own work passes 480 s is split into shards, never trimmed and
-  never given a longer timeout. The 480 s planner limit is existing behavior.
+  never given a longer timeout. Reserve 120 seconds of the 300-second path for setup and reporting.
   Include work before and after validation when budgeting the complete path.
 - A lane needing more than read permissions is marked `privileged` and runs
   in the one privileged job; do not widen the standard buckets.
@@ -185,7 +185,7 @@ for real ones. Known pins:
 - The `release-contract` job's attestation pins are a human review gate; do
   not edit them to get green.
 - Release image matrices stay matrices: collapsing them serializes docker
-  builds on one disk. Collapse test matrices into one job instead.
+  builds on one disk. Keep focused changes local to one job. For broad changes, account for each additional runner and the time to collect results.
 
 ## 5. A run is slow, queued, cancelled or red
 

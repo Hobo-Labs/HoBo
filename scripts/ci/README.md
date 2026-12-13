@@ -520,7 +520,7 @@ same constructor when they resolve the same core version.
 
 Run `node scripts/ci/measure-cicd-gauntlet.mts evidence.json` to measure from
 CI workflow creation through the last CI or CD workflow or job completion.
-The limit is strictly less than 600 seconds. The process exits 1 when the
+The limit is strictly less than 300 seconds. The process exits 1 when the
 recorded evidence does not pass and 2 when the input is unusable.
 
 The input combines GitHub Actions run and complete job API responses under

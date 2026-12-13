@@ -44,6 +44,7 @@
     "packages/data/events/test/pricing-upcaster-gate.test.ts",
     "packages/data/events/corpus/golden-replay-baseline.json",
     "packages/economics/dispatcher/**",
+    "scripts/ci/pricing-check.mts",
     ".github/workflows/pricing-ci.yml",
     "!packages/**/model/*.tla",
     "!packages/**/model/*.cfg",

@@ -910,7 +910,7 @@ describe("lane CLI output", () => {
 
 describe("lane bucket packing", () => {
 	const turboLanes = Array.from({ length: MAX_BUCKETS - 2 }, (_, i) =>
-		lane(`t${i}`, { seconds: 300, turbo: true }),
+		lane(`t${i}`, { seconds: LANE_BUDGET_SECONDS, turbo: true }),
 	);
 	const budgeted = (lanes: readonly Lane[]) =>
 		plan({
@@ -925,7 +925,7 @@ describe("lane bucket packing", () => {
 		});
 
 	it("uses a default packing target below the end-to-end target", () => {
-		assert.equal(RUN_LIMIT_SECONDS, 600);
+		assert.equal(RUN_LIMIT_SECONDS, 300);
 		assert.ok(LANE_BUDGET_SECONDS < RUN_LIMIT_SECONDS);
 	});
 
@@ -970,7 +970,10 @@ describe("lane bucket packing", () => {
 	it("packs lanes that fit together into the same bucket", () => {
 		const result = budgeted(
 			Array.from({ length: 6 }, (_, i) =>
-				lane(`s${i}`, { seconds: 150, turbo: true }),
+				lane(`s${i}`, {
+					seconds: Math.floor(LANE_BUDGET_SECONDS / 3),
+					turbo: true,
+				}),
 			),
 		);
 		assert.equal(result.buckets.length, 2);

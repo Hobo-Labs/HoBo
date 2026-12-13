@@ -137,7 +137,8 @@ export function planUnitLoadSeconds(
 		return packageSeconds;
 	const totalFiles = countPackageTestFiles(repo, unit);
 	if (totalFiles <= subset.length) return packageSeconds;
-	if (unit === COMMANDS || unit === CODEGEN) {
+	const proportional = (packageSeconds * subset.length) / totalFiles;
+	if (unit === COMMANDS || unit === CODEGEN || unit === "apps/cli") {
 		const weights = commandTestSeconds(unit);
 		const seconds = subset.reduce(
 			(total, file) => total + (weights.get(file) ?? 0.2),
@@ -145,13 +146,14 @@ export function planUnitLoadSeconds(
 		);
 		return Math.min(
 			packageSeconds,
-			Math.max(durations.defaultSeconds, seconds),
+			Math.max(
+				durations.defaultSeconds,
+				seconds,
+				unit === "apps/cli" ? proportional : 0,
+			),
 		);
 	}
-	return Math.max(
-		durations.defaultSeconds,
-		(packageSeconds * subset.length) / totalFiles,
-	);
+	return Math.max(durations.defaultSeconds, proportional);
 }
 
 const APP_BUILD = "packages/core/app-build";
@@ -655,9 +657,10 @@ const TEST_FILE = /\.(?:test|spec)\.(?:[cm]?[jt]s|[jt]sx)$/;
 const TEST_SIDE =
 	/(?:^|\/)(?:test|tests|e2e|__tests__)\/|\.(?:test|spec)\.[^/]+$/;
 const PROVIDER = "packages/providers/ci/gh-actions";
+const RUNNER_README = `${PROVIDER}/deploy/ci-runner/README.md`;
 const PUBLISHER = `${PROVIDER}/deploy/ci-runner/deps/publish-deps.sh`;
 function privatePackageInput(path: string): boolean {
-	if (path === PUBLISHER) return true;
+	if (path === PUBLISHER || path === RUNNER_README) return true;
 	return (
 		/^packages\/core\/(?:app-build|app-loader|app-scaffold|cli-shell|commands|codegen|deployment-client)\/test\/[^/]+\.test\.ts$/u.test(
 			path,
@@ -1180,7 +1183,8 @@ export function createWalker(repo: Repo) {
 						repo.read(path) !== undefined &&
 						(!next.dirs.includes(dir) ||
 							CLI_PACKAGES.has(dir) ||
-							(path === PUBLISHER && dir === PROVIDER))
+							((path === PUBLISHER || path === RUNNER_README) &&
+								dir === PROVIDER))
 					)
 						continue;
 					const owner = ownerOf(path);
@@ -2021,7 +2025,8 @@ async function runWorkspaceShards(
 		durations,
 		repo,
 		process.env.EVENT_NAME === "pull_request" &&
-			process.env.HOBO_PRICING_RIVET_PASSED === "1",
+			(process.env.HOBO_PRICING_RIVET_PASSED === "1" ||
+				process.env.HOBO_PRICING_RIVET_ASSIGNED === "1"),
 	);
 	if (!shared) {
 		console.log("Workspace shards will use the serial planner on this runner");
@@ -2232,6 +2237,34 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 			: cliRootFileReader(baseArgument.slice("--base=".length)),
 	);
 	plan = alignPlanWithTurboAffectedFromEnv(plan, repo.workspaces);
+	const whole = args.find((arg) => arg.startsWith("--whole-suites="));
+	if (whole) {
+		const count = Number(whole.split("=")[1]);
+		if (!Number.isSafeInteger(count) || count < 1 || count > 8)
+			throw new Error("Invalid suite assignment size");
+		const durations = loadWorkspaceDurations();
+		const shards = Array.from({ length: count }, (_, i) => i);
+		const plans = shardTestPlans(
+			plan,
+			repo.workspaces,
+			shards,
+			shards.length,
+			durations,
+			turboTestGraph,
+			repo,
+		);
+		const shared = sharedWorkspaceCommands(
+			plans,
+			turboTestGraph,
+			buildConcurrencyFromEnv(),
+			durations,
+			repo,
+			args.includes("--rivet-owner"),
+		);
+		for (const command of shared?.tests.flat() ?? [])
+			if (command.wholeSuite) console.log(command.wholeSuite);
+		process.exit(0);
+	}
 	if (sharedArg) {
 		const matched = /^--parallel-shards=(\d+(?:,\d+)*)\/(\d+)$/u.exec(
 			sharedArg,
