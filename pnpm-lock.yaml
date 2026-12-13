@@ -14807,10 +14807,6 @@ packages:
     resolution: {integrity: sha512-D6bTRWh6KahHTK/m4WnjPQyEinNPf9eFLEZSEoj7d6fTibspnAVYfzHvirL7u/aoX5d9YYfIkBVAhmigUELk9w==}
     engines: {node: '>=20.0.0'}
 
-  eventsource@4.1.1:
-    dependencies:
-      eventsource-parser: 3.1.0
-
   execa@3.2.0:
     resolution: {integrity: sha512-kJJfVbI/lZE1PZYDI5VPxp8zXPO9rtxOkhpZ0jMKha56AI9y2gGVC6bkukStQf0ka5Rh15BA5m7cCCH4jmHqkw==}
     engines: {node: ^8.12.0 || >=9.7.0}
@@ -27703,6 +27699,10 @@ snapshots:
   eventsource-parser@3.1.0: {}
 
   eventsource@3.0.7:
+    dependencies:
+      eventsource-parser: 3.1.0
+
+  eventsource@4.1.1:
     dependencies:
       eventsource-parser: 3.1.0
 
