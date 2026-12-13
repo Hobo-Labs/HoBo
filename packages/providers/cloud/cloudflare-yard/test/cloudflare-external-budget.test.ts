@@ -1,33 +1,24 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { existingExternalConnection } from "@hobo/iac-alchemy/existing-connection";
 import { inMemoryState, Stack } from "alchemy";
-import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
+import {
+	previewMappedResources,
+	withPlanDirectory,
+} from "../../../iac/alchemy/test/yard-plan.js";
 import { cloudflareBindleMappers } from "../src/cloudflare.js";
 import { application } from "./fixtures/cloudflare-external-worker.js";
 import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";
 import { includedBindingCoverage } from "./included-binding-coverage.js";
-import { testStateOwnership } from "./route-fixture.js";
 
 it("accounts for both the Worker and external service before either effect", async () => {
-	const directory = mkdtempSync(join(tmpdir(), "hobo-cf-external-budget-"));
-	const previous = process.env.ALCHEMY_HOME;
-	process.env.ALCHEMY_HOME = join(directory, "auth");
-	try {
+	await withPlanDirectory("hobo-cf-external-budget-", async (directory) => {
 		let checks = 0;
 		const external = existingExternalConnection("Example.Catalog", {
 			timeoutMs: 3000,
@@ -82,28 +73,16 @@ it("accounts for both the Worker and external service before either effect", asy
 			{ providers, state: inMemoryState() },
 			mapped.pipe(Effect.map(() => ({}))),
 		);
-		const observed: FinancialPlan[] = [];
-		const provider = createAlchemyIacProvider({
+		const plan = await previewMappedResources({
 			stack,
-			stateOwnership: testStateOwnership,
-			runtimeLayer: Alchemist.layer(),
-			runtimeDirectory: join(directory, "runtime"),
-			target: alchemyTarget({
-				targetId: "yard",
-				tenantId: "tenant-a",
-				stackName: "Demo",
-				stage: "test",
-				programResourceId: "app",
-				sourceDigest: `sha256:${"a".repeat(64)}`,
-				inventoryEvidenceRef: "inventory:1",
-				resources: ["catalog", "web"].map((resourceId) => ({
-					resourceId,
-					resourceType: resourceId === "web" ? Worker.Type : "Example.Catalog",
-					providerId: "cloudflare",
-					providerAccountRef: "account-a",
-					productId: "synthetic",
-				})),
-			}),
+			dir: directory,
+			vendor: "cloudflare",
+			productId: "synthetic",
+			expectedChanges: 2,
+			resources: ["catalog", "web"].map((resourceId) => [
+				resourceId,
+				resourceId === "web" ? Worker.Type : "Example.Catalog",
+			]),
 			composite: {
 				proofRef: "host:test",
 				environmentDigest: `sha256:${"b".repeat(64)}`,
@@ -122,38 +101,11 @@ it("accounts for both the Worker and external service before either effect", asy
 						"sha256:754682fda93b2a93d011212ab2e0746c262aa9e5de35f5d41f9dc4a073f4d7bb" &&
 					sourceClaims.length === 1,
 			},
-			financial: {
-				assess: (inventory) => {
-					observed.push(inventory);
-					return { inventory };
-				},
-				admit: async () => {
-					throw new Error("unexpected admission");
-				},
-				revalidate: () => false,
-				uncertain: () => {},
-			},
 		});
-		const preview = await provider.preview({
-			programId: "p",
-			deploymentId: "d",
-			resourceId: "app",
-			provider: "cloudflare",
-			driver: "external",
-			action: "apply",
-			stackName: "Demo",
-		});
-		expect(preview.changes).toBe(2);
 		expect(checks).toBe(0);
-		const plan = observed[0];
-		if (!plan) throw new Error("financial preview missing");
 		expect(
 			plan.resources.map((resource) => resource.resourceId).sort(),
 		).toEqual(["catalog", "web"]);
 		expectCompleteCloudflarePricing(plan, ["catalog", "web"]);
-	} finally {
-		if (previous === undefined) delete process.env.ALCHEMY_HOME;
-		else process.env.ALCHEMY_HOME = previous;
-		rmSync(directory, { recursive: true, force: true });
-	}
+	});
 }, 120_000);

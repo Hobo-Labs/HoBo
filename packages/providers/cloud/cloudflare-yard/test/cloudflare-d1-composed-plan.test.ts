@@ -1,23 +1,18 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Database } from "@alchemy.run/cloudflare/D1/Database";
 import { Providers } from "@alchemy.run/cloudflare/Providers";
 import { Worker } from "@alchemy.run/cloudflare/Workers/Worker";
-import {
-	alchemyTarget,
-	createAlchemyIacProvider,
-	type FinancialPlan,
-	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
+import { mapBindleToAlchemy } from "@hobo/iac-alchemy";
 import { inMemoryState, Stack } from "alchemy";
-import * as Alchemist from "alchemy/Alchemist";
 import * as Provider from "alchemy/Provider";
-import type { ResourceClass, ResourceLike } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
+import {
+	previewMappedResources,
+	stub,
+	withPlanDirectory,
+} from "../../../iac/alchemy/test/yard-plan.js";
 import {
 	cloudflareBindleMappers,
 	describeCloudflarePrimitiveSupport,
@@ -28,15 +23,6 @@ import { cloudflareD1TopicBusMapper } from "../src/cloudflare-d1-topic-bus.js";
 import { application } from "./fixtures/cloudflare-d1-worker-composition.js";
 import { expectCompleteCloudflarePricing } from "./fixtures/cloudflare-financial-spec.js";
 import { includedBindingCoverage } from "./included-binding-coverage.js";
-import { testStateOwnership } from "./route-fixture.js";
-
-function stub<R extends ResourceLike>(resource: ResourceClass<R>) {
-	return Provider.succeed(resource, {
-		precreate: () => Effect.die(new Error("unexpected provider effect")),
-		reconcile: () => Effect.die(new Error("unexpected provider effect")),
-		delete: () => Effect.void,
-	});
-}
 
 it("reports the selected D1 operations and their host and budget limits", () => {
 	const report = describeCloudflarePrimitiveSupport(
@@ -71,10 +57,7 @@ it("reports the selected D1 operations and their host and budget limits", () => 
 });
 
 it("requires pricing for every physical resource in a composed Worker", async () => {
-	const dir = mkdtempSync(join(tmpdir(), "hobo-composed-plan-"));
-	const prior = process.env.ALCHEMY_HOME;
-	process.env.ALCHEMY_HOME = join(dir, "auth");
-	try {
+	await withPlanDirectory("hobo-composed-plan-", async (dir) => {
 		const main = fileURLToPath(
 			new URL(
 				"./fixtures/cloudflare-d1-worker-composition.ts",
@@ -117,28 +100,18 @@ it("requires pricing for every physical resource in a composed Worker", async ()
 			{ providers, state: inMemoryState() },
 			program.pipe(Effect.map(() => ({}))),
 		);
-		const observed: FinancialPlan[] = [];
-		const provider = createAlchemyIacProvider({
+		const plan = await previewMappedResources({
 			stack,
-			stateOwnership: testStateOwnership,
-			runtimeLayer: Alchemist.layer(),
-			runtimeDirectory: join(dir, "runtime"),
-			target: alchemyTarget({
-				targetId: "yard",
-				tenantId: "tenant-a",
-				stackName: "Demo",
-				stage: "test",
-				programResourceId: "app",
-				sourceDigest: `sha256:${"a".repeat(64)}`,
-				inventoryEvidenceRef: "inventory:1",
-				resources: ["dead", "jobs", "records", "web"].map((resourceId) => ({
-					resourceId,
-					resourceType: resourceId === "web" ? Worker.Type : Database.Type,
-					providerId: "cloudflare",
-					providerAccountRef: "account-a",
-					productId: "synthetic",
-				})),
-			}),
+			dir,
+			vendor: "cloudflare",
+			productId: "synthetic",
+			resources: [
+				["dead", Database.Type],
+				["jobs", Database.Type],
+				["records", Database.Type],
+				["web", Worker.Type],
+			],
+			expectedChanges: 4,
 			composite: {
 				proofRef: "host:test",
 				environmentDigest: `sha256:${"b".repeat(64)}`,
@@ -153,37 +126,10 @@ it("requires pricing for every physical resource in a composed Worker", async ()
 					sourceClaims.length === 1 &&
 					bindingCoverage.length === 3,
 			},
-			financial: {
-				assess: (inventory) => {
-					observed.push(inventory);
-					return { inventory };
-				},
-				admit: async () => {
-					throw Error("unexpected admission");
-				},
-				revalidate: () => false,
-				uncertain: () => {},
-			},
 		});
-		const preview = await provider.preview({
-			programId: "p",
-			deploymentId: "d",
-			resourceId: "app",
-			provider: "cloudflare",
-			driver: "external",
-			action: "apply",
-			stackName: "Demo",
-		});
-		expect(preview.changes).toBe(4);
-		const plan = observed[0];
-		if (!plan) throw Error("financial preview missing");
 		expect(
 			plan.resources.map((resource) => resource.resourceId).sort(),
 		).toEqual(["dead", "jobs", "records", "web"]);
 		expectCompleteCloudflarePricing(plan, ["dead", "jobs", "records", "web"]);
-	} finally {
-		if (prior === undefined) delete process.env.ALCHEMY_HOME;
-		else process.env.ALCHEMY_HOME = prior;
-		rmSync(dir, { recursive: true, force: true });
-	}
+	});
 }, 120_000);
