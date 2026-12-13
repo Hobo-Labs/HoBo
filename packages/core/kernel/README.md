@@ -20,6 +20,12 @@ The standard telemetry wrapper measures reconcile, delete and optional read.
 Vercel uses the variant that also forwards and measures optional absence checks.
 Each provider retains its own product list, refusals and traffic profile.
 
+The `@hobo/core/iac-program` entrypoint checks the Pulumi program header,
+unique resource names and output references, including nested inputs.
+Kubernetes checks in-memory values. The other seven emitters check the
+serialized resource values. Each provider exports its own target and retains
+its local program types and guard names.
+
 The `@hobo/core/json` entrypoint holds the JSON boundary helpers that HoBo
 packages share instead of carrying their own copies: the `JsonValue`,
 `JsonObject`, `JsonBag` and `StringBag` types, tag-based guards
