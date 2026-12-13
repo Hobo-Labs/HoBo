@@ -11,6 +11,7 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { isProviderTestInput } from "../lib/manual-verification-tests.mts";
+import { diskTree, reach } from "./job-scope.mts";
 
 export type LaneNeeds = Readonly<{
 	install: boolean;
@@ -416,6 +417,66 @@ function onlyProviderTests(files: readonly string[]): boolean {
 	);
 }
 
+function unrelatedCliInputs(lane: Lane, paths: readonly string[]): boolean {
+	if (
+		![
+			"pricing-gate",
+			"aws-emulator",
+			"cloudflare-container",
+			"cloudflare-workerd",
+		].includes(lane.id) ||
+		!lane.paths
+	)
+		return false;
+	const patterns = lane.paths;
+	const matches = paths.filter((path) => matchesAny(path, patterns));
+	if (
+		!matches.length ||
+		!matches.every((path) =>
+			/^packages\/core\/(?:commands|cli-shell|codegen|app-build|app-loader|app-scaffold|deployment-client)\/(?:src|agent-docs|test)\//u.test(
+				path,
+			),
+		)
+	)
+		return false;
+	try {
+		const tree = diskTree();
+		const script = readFileSync(join(LANE_DIR, `${lane.id}.sh`), "utf8");
+		const filters = [...script.matchAll(/--filter(?:=|\s+)(\S+)/gu)];
+		if (filters.length !== script.split("--filter").length - 1) return false;
+		if (!filters.length) return false;
+		const roots: string[] = [];
+		for (const [, name] of filters) {
+			const workspace = tree.workspaces.find((w) => w.name === name);
+			if (!workspace) return false;
+			roots.push(`${workspace.dir}/package.json`);
+		}
+		const graph = reach(roots, tree);
+		if ("unscoped" in graph) return false;
+		const names = new Set(tree.workspaces.map((ws) => ws.name));
+		if (
+			tree.workspaces.some(
+				(ws) =>
+					graph.dirs.has(ws.dir) &&
+					ws.dependencies.some(
+						(dep) => dep.startsWith("@hobo/") && !names.has(dep),
+					),
+			)
+		)
+			return false;
+		return matches.every((path) => {
+			const dir = path.split("/").slice(0, 3).join("/");
+			return (
+				tree.isFile(path) &&
+				tree.workspaces.some((w) => w.dir === dir) &&
+				!graph.dirs.has(dir)
+			);
+		});
+	} catch {
+		return false;
+	}
+}
+
 export function plan(input: PlanInput): Plan {
 	const skipped: { id: string; reason: string }[] = [];
 	const selected: LaneRun[] = [];
@@ -475,6 +536,15 @@ export function plan(input: PlanInput): Plan {
 	if (
 		input.event === "pull_request" &&
 		input.changed &&
+		selected.some(({ lane }) => lane.id === "workspace-tests")
+	) {
+		for (const lane of new Set(selected.map((run) => run.lane))) {
+			if (unrelatedCliInputs(lane, input.changed)) covered.add(lane.id);
+		}
+	}
+	if (
+		input.event === "pull_request" &&
+		input.changed &&
 		selected.some(({ lane }) => lane.id === "workspace-tests") &&
 		onlyProviderTests(input.changed)
 	) {
@@ -499,7 +569,8 @@ export function plan(input: PlanInput): Plan {
 		if (selected.some(({ lane }) => lane.id === id))
 			skipped.push({
 				id,
-				reason: "only provider test inputs changed, covered by workspace tests",
+				reason:
+					"workspace tests cover the matching inputs outside this integration",
 			});
 	const standard = runs.filter(({ lane }) => !elevated(lane));
 	const privileged = runs.filter(({ lane }) => elevated(lane));
@@ -738,12 +809,26 @@ export function estimateFabricExecution(
 	return { seconds: Math.max(serial, independent), serial, independent };
 }
 
+function completedSuites(report: string): string[] {
+	if (!report.endsWith("\n")) return [];
+	return report.split("\n").filter((name) => /^@hobo\/[a-z0-9-]+$/u.test(name));
+}
+
 function runOne(
 	run: string,
 	dir: string,
 	root: string,
-	workspaceBatch?: string,
-	pricingRivetPassed = false,
+	{
+		workspaceBatch,
+		pricingRivetPassed,
+		suites = [],
+		onPassed,
+	}: {
+		workspaceBatch?: string;
+		pricingRivetPassed?: boolean;
+		suites?: readonly string[];
+		onPassed?: ((report: string) => void) | undefined;
+	} = {},
 ): Promise<LaneResult> {
 	const [id, shardSpec] = run.split(":");
 	const [shard, shards] = (shardSpec ?? "").split("/");
@@ -771,6 +856,12 @@ function runOne(
 		LANE_ARTIFACTS: artifacts,
 		WORKSPACE_SHARD_BATCH: workspaceBatch ?? "",
 		HOBO_PRICING_RIVET_PASSED: pricingRivetPassed ? "1" : "",
+		HOBO_REPORT_WORKSPACE_SUITES: onPassed ? "1" : "",
+		HOBO_PRICING_EXCLUSIONS:
+			run === "pricing-gate:0/2"
+				? suites.map((name) => `--filter=!${name}`).join(" ")
+				: "",
+		HOBO_WORKSPACE_SUITES: run === "pr-affected" ? suites.join(" ") : "",
 	};
 	if (shardSpec !== undefined) {
 		env.LANE_SHARD = shard;
@@ -780,19 +871,24 @@ function runOne(
 	return new Promise((resolve) => {
 		const child = spawn("bash", [join(dir, `${laneId}.sh`)], {
 			env,
-			stdio: ["ignore", "pipe", "pipe"],
+			stdio: ["ignore", "pipe", "pipe", onPassed ? "pipe" : "ignore"],
+		});
+		let report = "";
+		child.stdio[3]?.on("data", (chunk: Buffer) => {
+			report += chunk.toString();
 		});
 		const timer = setTimeout(
 			() => child.kill("SIGTERM"),
 			lane.timeout_minutes * 60_000,
 		);
-		child.stdout.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
-		child.stderr.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
+		child.stdout?.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
+		child.stderr?.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
 		child.on("close", (code, signal) => {
 			clearTimeout(timer);
 			const exit = code ?? (signal ? 124 : 1);
 			const status =
 				exit === 0 ? "passed" : exit === NOT_NEEDED ? "not-needed" : "failed";
+			if (status === "passed") onPassed?.(report);
 			const text = existsSync(log) ? readFileSync(log, "utf8") : "";
 			process.stdout.write(
 				`::group::${status === "failed" ? "❌" : status === "passed" ? "✅" : "➖"} ${lane.name} (${run}) ${Math.round((Date.now() - started) / 1000)}s\n${text}\n::endgroup::\n`,
@@ -847,6 +943,14 @@ export async function runLanes(
 		if (result.status === "failed") failed = true;
 	};
 	const serialDone = (async () => {
+		let suites: string[] = [];
+		const collect =
+			process.env.EVENT_NAME === "pull_request" &&
+			(serial.includes("pricing-gate:0/2") || serial.includes("pr-affected"))
+				? (report: string) => {
+						suites = completedSuites(report);
+					}
+				: undefined;
 		for (const run of serial) {
 			if (stopOnFailure && failed) break;
 			if (batch && workspace.includes(run)) {
@@ -858,11 +962,15 @@ export async function runLanes(
 						console.log(
 							"The Alchemy Rivet provider suite passed in pricing. The workspace batch retains separate composition coverage.",
 						);
-					const result = await runOne(run, dir, root, batch, covered);
+					const result = await runOne(run, dir, root, {
+						workspaceBatch: batch,
+						pricingRivetPassed: covered,
+						onPassed: collect,
+					});
 					for (const id of workspace) record({ ...result, id });
 				}
 			} else {
-				record(await runOne(run, dir, root));
+				record(await runOne(run, dir, root, { suites }));
 			}
 		}
 	})();

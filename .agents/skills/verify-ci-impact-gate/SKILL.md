@@ -74,6 +74,11 @@ the workspace compiler rejects omitted, reordered and non-checking generators.
 The watchdog model specifies which finished replays qualify. Runtime measurements
 establish whether the real workflow satisfies that budget.
 
+`SuiteReuse` checks that the pricing and affected lanes can credit only
+completed whole suites in this PR batch. It models different commands,
+unit lifecycle hooks, browser contexts and integration checks as distinct.
+Run the lane and planner tests to verify the implementation against those cases.
+
 `WorkspaceCheckpoints` checks that tests start after one successful shared
 build, use scratch outside a checkout or `.git` marker, and cannot pass through
 a stale `--only` cache hit. A successful gate includes all required shards and

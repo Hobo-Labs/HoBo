@@ -9,6 +9,22 @@ tags: [hobo, ci, performance, maintenance]
 
 How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows down.
 
+- **Keep CLI clients out of provider integration.** PRs such as #3851 can hit the
+  broad core path pattern through CLI sources. Keep workspace tests and the
+  release checks. Skip pricing and cloud integrations only when every matching
+  edit belongs to an audited CLI client outside the lane's transitive package
+  inputs. Unresolved targets, manifests, deletions and shared kernel edits keep
+  the original selection.
+- **Keep deployment policy separate from runtime inputs.** The hosted
+  `publish-deps.sh` affects its direct readers and deployment-directory tests.
+  The isolated worker invokes `build-deps.sh`, so its consumers still run.
+- **Scope the pricing lane on Alchemy PRs.** Use Turbo's `--affected` in
+  intersection with the existing package filters only for a verified Alchemy
+  delta. Keep conformance, integration prerequisites, root checks and WIT
+  verification. Uncertain bases and mixed product changes run the full set.
+  Validate changes manually with the CI impact model and the TypeScript
+  planner, dependency selection and pricing workflow tests. No wire schema,
+  CUE data constraint or PACT interaction changes here.
 - **Pull requests and merge groups run lanes, not per-check jobs.** Every PR and merge-group check is a lane (`scripts/ci/lanes/<id>.sh`), planned from the diff by the route job and packed into a few bucket jobs that check out, preflight and install once; see [CI lanes](lanes.md). A small change runs Route runners, one bucket, the privileged lane job when an image lane is planned, and PR impact gate. The job names below that predate lanes (`pr_gate_plan`, `pr_gate_validation`, `workspace_tests`, `pr_affected`, `scripts-tests`, `pr-offpath`, `ci-guard`, `secret-scan`, `artifact-trust`, `ci-deps-image`, `dev-cold-loop-gate`, `data-live`, `merge-group-smoke`, `state-machine-verification`) are now lanes of the same id, with hyphens.
 - **Pull request CI runs when ready for review.** Draft PRs skip entry and aggregate jobs, including when a label is applied. Review and validate the change locally, then mark it ready for review to start its applicable CI and release checks. Land it only after the ready-state checks pass. If a gate fails, keep the PR ready and push the fix to the same branch, which re-runs CI; never convert it back to draft. While the merge queue or the runners are broken, land through the admin bypass (see `AGENTS.md`). Required gates still reject failed, cancelled, or unverifiably skipped prerequisites on ready PRs and merge groups. Non-PR workflows keep their existing triggers.
 - **CI stays inside the shared `GITHUB_TOKEN` REST budget.** Every workflow in the repository draws on one installation rate limit, and on 2026-12-05 the stranded-run reroute sweep spent it: it ran on every `HoBo CI Fabric` request and completion (60–80 times an hour) and each run read a page of runs plus one jobs page per unfinished routed run (about 24 reads), so required checks such as `actions lock` failed with `API rate limit exceeded for installation`. The sweep wakes on every Fabric completion and when a merge-group run is requested. Other Fabric requests skip runner allocation and carry a run title that excludes them from the sweep election. While recovery is in progress, only the latest pending Fabric wakeup of each kind is kept: merge-group completion, which also checks for orphaned queue branches, or a sweep alone. Each wakeup uses one runner and one setup for both scripts. A failed orphan check still allows the sweep to run. The sweep runs until an eligible `workflow_run` succeeds in the five-minute window. Scheduled and dispatched runs always sweep and wait their turn for the shared recovery job. It also reads no jobs pages while every reroutable run started less than five minutes ago, since none of their jobs can have waited long enough to be stranded. The route job sends repeated reads as conditional requests with the page's ETag, so the polls it makes while waiting for a probe cost nothing when the page has not changed (`304` answers are not charged). `actions-lock.yml` retries the extension install and `--verify` with growing waits when GitHub answers with a rate limit or a 5xx. When the route job's public-repository read answers 403 or 429, it takes the public-compute evidence from the `repository` object of the event payload GitHub wrote for the run (same id, owner id, visibility, archived and disabled checks), so a throttled read sends a PR batch or merge group to `ubuntu-24.04` instead of failing the required `Route runners` job; any other failed read still fails closed.
@@ -526,6 +542,54 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   selection to the verifier. Over 30 `main` commits, 16 selected 2 to 42 of the 79 skills and 14 ran all.
   `scripts/test/state-machine-scope.test.ts` pins the walk on an in-memory tree and checks that the
   repository's own skills scope without giving up.
+
+## Reuse within one pull request job
+
+The workspace planner reports whole package suites over a dedicated pipe only
+after the shared build and every test command succeed. The scheduler discards
+the report on failure or cancellation. File selections, Vitest slices, missing
+tasks and the serial fallback never earn credit. No report survives a job or
+enters the merge queue.
+
+Pricing excludes those package tests but keeps boundary, dispatch, integration
+and WIT checks. The affected lane asks Turbo for the selected unit tasks and
+keeps every distinct command. A matching Vitest command with a unit lifecycle
+hook or a separate browser environment still runs. Builds, lint, type checks,
+schema and consumer contracts retain their original filters. When changing
+these rules, compare executable task IDs and hashes with and without the
+report, then run the manual CI impact model and lane tests locally.
+
+The CLI protocol tests exercise the shipped MCP executable. The registered
+launcher still starts from a source checkout. A Turbo test can bundle directly
+when the CLI build exists. Direct runs without a prepared build retain the
+normal build path.
+
+The Turso database clock tests share no databases. Six real expiration waits
+can overlap in a single Vitest worker. The ten-second TTL and delayed refresh
+remain unchanged.
+
+| Local workload | Baseline | Forecast | Measured | Observed saving |
+| --- | ---: | ---: | ---: | ---: |
+| 36 no-emit configurations, summed wall | 128.22 s | 8–14 s | 11.37 s | 116.85 s (91%) |
+| Same configurations, process CPU | 248.51 s | 15–25 s | 17.45 s | 231.06 s (93%) |
+| Turso, 128 tests, one worker | 102.09 s | 22–40 s | 26.46–28.36 s | 73.73–75.63 s (72–74%) |
+
+These are component measurements. The compiler comparison counted each
+configuration once, including optional checks. It required matching repository
+inputs, successful checks and detection of an invalid assignment and an
+unused error directive. Relay still uses TypeScript for its incompatible check.
+In a full-coverage dry run, Turbo retained 659 of 701 executable tasks with
+unchanged hashes. The difference was 42 duplicate unit tasks. Parallel test
+durations cannot be added to estimate a workflow speedup.
+
+On the Alchemy-only PR replay at `703859582`, pricing shard zero took
+168.85 seconds with Turbo result caching disabled. Reusing the completed
+workspace suite cut that to 92.51 seconds. On the cold build route, the
+conformance and integration targets have the same 43 distinct build projects
+as their combined Turbo graph. Building the union with the existing workspace
+builder reduced the shard to 41.73 seconds. This replay already had the
+workspace build outputs. It measures the marginal cost of the pricing lane
+after that build, excluding checkout, bootstrap and the other lanes.
 
 ## The ci-gh-actions test suite
 
