@@ -2,12 +2,12 @@ import {
 	AUTH_SCHEMA,
 	CAPABILITIES_SCHEMA,
 	COST_SCHEMA,
-	canonicalJson,
 	digestRef,
-	MANIFEST_INDEX_SCHEMA,
-	MANIFEST_SCHEMA,
-	stableDigest,
 } from "@hobo/core";
+import {
+	type ManifestBundle,
+	publishManifestBundle,
+} from "@hobo/core/provider-mapping";
 
 export const AGENT37_PROVIDER_ID = "@hobo/runners-agent37";
 export const AGENT37_CAPABILITY = "ci/runner";
@@ -45,12 +45,7 @@ export const AGENT37_COST_FACTS = Object.freeze(
 	),
 );
 
-export type Agent37PublishedManifestDocuments = {
-	"/.well-known/capability-manifest/index.json": string;
-	"/.well-known/capability-manifest/capabilities.json": string;
-	"/.well-known/capability-manifest/auth.json": string;
-	"/.well-known/capability-manifest/cost.json": string;
-};
+export type Agent37PublishedManifestDocuments = ManifestBundle;
 
 export type Agent37ManifestInput = {
 	readonly providerId?: string;
@@ -102,34 +97,5 @@ export function publishCapabilityManifest(
 			},
 		})),
 	};
-	const documents = [
-		{
-			path: "/.well-known/capability-manifest/capabilities.json",
-			schema: CAPABILITIES_SCHEMA,
-			digest: stableDigest(capabilities),
-		},
-		{
-			path: "/.well-known/capability-manifest/auth.json",
-			schema: AUTH_SCHEMA,
-			digest: stableDigest(auth),
-		},
-		{
-			path: "/.well-known/capability-manifest/cost.json",
-			schema: COST_SCHEMA,
-			digest: stableDigest(cost),
-		},
-	];
-	const index = {
-		schema: MANIFEST_INDEX_SCHEMA,
-		providerId,
-		manifestSchema: MANIFEST_SCHEMA,
-		documents,
-	};
-	return {
-		"/.well-known/capability-manifest/index.json": canonicalJson(index),
-		"/.well-known/capability-manifest/capabilities.json":
-			canonicalJson(capabilities),
-		"/.well-known/capability-manifest/auth.json": canonicalJson(auth),
-		"/.well-known/capability-manifest/cost.json": canonicalJson(cost),
-	};
+	return publishManifestBundle(providerId, capabilities, auth, cost);
 }

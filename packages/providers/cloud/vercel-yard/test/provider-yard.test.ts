@@ -1,25 +1,14 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { createAlchemyTestHarness } from "@hobo/iac-alchemy/test-harness";
 import { configureYard } from "@hobo/iac-alchemy/yard";
 import { yard as yardCatalog } from "@hobo/yards/catalog";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { beforeAll, describe, expect, it } from "vitest";
+import setup from "../../../iac/alchemy/test/alchemy-home.setup.js";
 import { relayServiceOf, VercelYardRuntime, Yard } from "../src/index.js";
 import type { VercelCloudProviderOptions } from "../src/provider/index.js";
 
-beforeAll(async () => {
-	const directory = await mkdtemp(join(tmpdir(), "hobo-vercel-yard-auth-"));
-	const previous = process.env.ALCHEMY_HOME;
-	process.env.ALCHEMY_HOME = directory;
-	return async () => {
-		if (previous === undefined) delete process.env.ALCHEMY_HOME;
-		else process.env.ALCHEMY_HOME = previous;
-		await rm(directory, { recursive: true, force: true });
-	};
-});
+beforeAll(() => setup());
 
 describe("Vercel Yard", () => {
 	it("builds the hosted service through its native resolver and keeps provider operations on the imported mapping", () => {

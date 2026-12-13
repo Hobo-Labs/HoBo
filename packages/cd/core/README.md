@@ -57,6 +57,10 @@ Frozen contract files (changed only with an ADR-0182 amendment):
 `CD_DEFAULTS`), `src/ports.ts` and `src/index.ts`. Generated code is in
 `src/_generated/`.
 
+### Shared test journal
+
+Feed and reconciliation suites use `test/journal.ts` for clock control, append fencing and checkpoints. Feed tests also collapse duplicates in a batch and reject late renewal. Reconciliation can interrupt an append to exercise races.
+
 ### Testing notification delivery
 
 Use the recording CDEvents sink with the real notification port to exercise

@@ -1,9 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { NodeHttpClient } from "@effect/platform-node";
@@ -22,21 +20,13 @@ import {
 } from "../src/aws-http-runtime.js";
 import { createAwsDynamoKvStore } from "../src/aws-kv.js";
 import { withAwsDynamoKv } from "../src/aws-kv-mapper.js";
+import { compileProbe, witRoot } from "./component-probe.js";
 
 const endpoint = process.env.HOBO_ALCHEMY_AWS_ENDPOINT;
 const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
 const tableName = process.argv[2];
 if (!endpoint || !caPath || !tableName)
 	throw new Error("emulator settings missing");
-const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const witRoot = resolve(packageRoot, "../../../runtime/wit");
-const requireFromWit = createRequire(join(witRoot, "package.json"));
-const { componentize } = await import(
-	pathToFileURL(requireFromWit.resolve("componentize-qjs")).href
-);
-const { transpile, writeFiles } = await import(
-	pathToFileURL(requireFromWit.resolve("@bytecodealliance/jco-transpile")).href
-);
 const directory = await mkdtemp(join(tmpdir(), "hobo-aws-kv-component-"));
 try {
 	const original = await readFile(
@@ -55,27 +45,13 @@ export async function run() {
  const denied = await remove('component-key');
  return written.tag + ':' + read.tag + ':' + read.val[0] + ':' + denied.tag + ':' + denied.val;
 }`;
-	const built = await componentize({
+	const { built, instantiate } = await compileProbe(
+		directory,
 		witPath,
-		jsSource: guest,
-		world: "bridge-test",
-		stubWasi: true,
-	});
-	const binary = join(directory, "probe.wasm");
-	await writeFile(binary, built.component);
-	const compiled = await transpile(binary, {
-		name: "probe",
-		instantiation: "async",
-		asyncMode: "jspi",
-		asyncImports: ["get", "set", "delete"].map(
+		guest,
+		["get", "set", "delete"].map(
 			(operation) => `${BINDLE_KV_WIT_INTERFACE}#${operation}`,
 		),
-		asyncExports: ["run"],
-		wasiShim: false,
-	});
-	await writeFiles(compiled.files, { baseDir: directory });
-	const { instantiate } = await import(
-		pathToFileURL(join(directory, "probe.js")).href
 	);
 	const credentials = {
 		accessKeyId: Redacted.make("local"),

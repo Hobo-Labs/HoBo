@@ -1,9 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { NodeHttpClient } from "@effect/platform-node";
@@ -22,6 +20,7 @@ import {
 } from "../src/aws-http-runtime.js";
 import { createAwsNotificationPublisher } from "../src/aws-notification.js";
 import { withAwsSnsNotification } from "../src/aws-notification-mapper.js";
+import { compileProbe, witRoot } from "./component-probe.js";
 
 const endpoint = process.env.HOBO_ALCHEMY_AWS_ENDPOINT;
 const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
@@ -35,15 +34,6 @@ if (
 	!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
 )
 	throw new Error("AWS emulator must use loopback HTTPS");
-const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const witRoot = resolve(packageRoot, "../../../runtime/wit");
-const requireFromWit = createRequire(join(witRoot, "package.json"));
-const { componentize } = await import(
-	pathToFileURL(requireFromWit.resolve("componentize-qjs")).href
-);
-const { transpile, writeFiles } = await import(
-	pathToFileURL(requireFromWit.resolve("@bytecodealliance/jco-transpile")).href
-);
 const directory = await mkdtemp(
 	join(tmpdir(), "hobo-aws-notification-component-"),
 );
@@ -63,26 +53,9 @@ export async function run() {
  const denied = await send({attemptId:'bad',body:'denied'});
  return accepted.tag + ':' + denied.tag + ':' + (denied.val || '');
 }`;
-	const built = await componentize({
-		witPath,
-		jsSource: guest,
-		world: "bridge-test",
-		stubWasi: true,
-	});
-	const binary = join(directory, "probe.wasm");
-	await writeFile(binary, built.component);
-	const compiled = await transpile(binary, {
-		name: "probe",
-		instantiation: "async",
-		asyncMode: "jspi",
-		asyncImports: [`${NOTIFICATION_WIT_INTERFACE}#send`],
-		asyncExports: ["run"],
-		wasiShim: false,
-	});
-	await writeFiles(compiled.files, { baseDir: directory });
-	const { instantiate } = await import(
-		pathToFileURL(join(directory, "probe.js")).href
-	);
+	const { built, instantiate } = await compileProbe(directory, witPath, guest, [
+		`${NOTIFICATION_WIT_INTERFACE}#send`,
+	]);
 	const layer = Layer.mergeAll(
 		Endpoint.of(endpoint),
 		Credentials.fromCredentials(

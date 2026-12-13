@@ -1,5 +1,6 @@
 /* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-conditional-empty-object-spread -- SQL row shape is validated before each cast; conformance tests cover transitions */
-import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+
+import { randomUUID } from "node:crypto";
 import { clone, create } from "@bufbuild/protobuf";
 import { openSqlite, type SqliteConnection } from "@hobo/core/sqlite";
 import { z } from "zod";
@@ -30,6 +31,25 @@ import {
 	WorkerDeliverySchema,
 	WorkerObservationSchema,
 } from "../_generated/fleet_pb.js";
+import {
+	authorizedClaim,
+	checkAdmission,
+	checkAssignment,
+	checkExistingClaim,
+	checkGroup,
+	checkOffer,
+	checkReservationPlan,
+	checkReservationRevision,
+	checkSettlement,
+	checkStartGroup,
+	checkUnboundSlot,
+	leaseDuration,
+	mergeDemand,
+	positiveInteger,
+	rejectReservation,
+	requireFleetRecord,
+	reservationRecords,
+} from "./fleet-decisions.js";
 import {
 	executionAccountId,
 	executionKeyId,
@@ -69,22 +89,6 @@ const TIME = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 
 function body(row: unknown): string {
 	return Body.parse(row).body;
-}
-
-function positiveInteger(value: number, field: string): void {
-	if (!Number.isSafeInteger(value) || value <= 0 || value > 0xffffffff)
-		rejectFleet(
-			AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
-			`invalid ${field}`,
-		);
-}
-
-function leaseDuration(value: number): void {
-	if (!Number.isSafeInteger(value) || value < 1 || value > 300000)
-		rejectFleet(
-			AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
-			"invalid delivery lease",
-		);
 }
 
 export class SqliteStrictFleetStore implements StrictFleetStore {
@@ -546,27 +550,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				);
 				return { demand, duplicate: false };
 			}
-			if (
-				existing.policyRevision !== demand.policyRevision ||
-				existing.requiredProfileId !== demand.requiredProfileId
-			)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_DEMAND_CONFLICT,
-					"demand identity changed policy or profile",
-				);
-			const updated = clone(CiDemandSchema, existing);
-			updated.lastObservedAt =
-				Date.parse(existing.lastObservedAt) >= Date.parse(demand.lastObservedAt)
-					? existing.lastObservedAt
-					: demand.lastObservedAt;
-			const deliveries = new Set(updated.sourceDeliveryIds);
-			for (const deliveryId of demand.sourceDeliveryIds)
-				deliveries.add(deliveryId);
-			updated.sourceDeliveryIds = [...deliveries].sort();
-			if (existing.state === "observed" && demand.state === "eligible")
-				transitionCiDemand("observed", "eligible");
-			if (existing.state === "observed" && demand.state === "eligible")
-				updated.state = "eligible";
+			const updated = mergeDemand(existing, demand);
 			for (const deliveryId of demand.sourceDeliveryIds)
 				this.db
 					.prepare(
@@ -588,38 +572,12 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 
 	reserveCapacity(input: ReserveCapacityInput): Promise<RunnerSlot> {
 		return this.tx(() => {
-			positiveInteger(input.expectedPolicyRevision, "policy revision");
-			if (
-				!Number.isSafeInteger(input.expectedCapacitySeq) ||
-				input.expectedCapacitySeq < 0
-			)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
-					"invalid capacity sequence",
-				);
+			checkReservationRevision(input);
 			const key = executionKeyId(input.demandKey, this.codec);
 			const demand = this.demandInside(key);
-			if (!demand)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"demand not found",
-				);
+			requireFleetRecord(demand, "demand");
 			const current = this.currentIncarnationSync();
-			if (!current || input.slot.incarnationId !== current.id)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_INCARNATION_STALE,
-					"slot belongs to a stale controller incarnation",
-				);
-			if (
-				input.slot.state !== "reserved" ||
-				input.slot.accountId !== executionAccountId(input.demandKey) ||
-				input.slot.profileId !== demand.requiredProfileId ||
-				demand.policyRevision !== input.expectedPolicyRevision
-			)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_POLICY_REVISION_CONFLICT,
-					"admission snapshot does not match demand",
-				);
+			checkAdmission(input, demand, current);
 			if (
 				!["observed", "eligible"].includes(demand.state) ||
 				this.claimInside(key)
@@ -629,57 +587,11 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					"demand is not available for admission",
 				);
 			const offer = this.offerInside(input.slot.offerId);
-			if (!offer || offer.accountId !== input.slot.accountId)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"Offer admission not found",
-				);
-			if (offer.state !== "active")
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_OFFER_REVOKED,
-					"Offer is revoked",
-				);
-			if (
-				offer.policyRevision !== input.expectedPolicyRevision ||
-				offer.observationHash !== input.slot.offerObservationHash
-			)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_OFFER_OBSERVATION_CONFLICT,
-					"Offer observation or policy changed before admission",
-				);
+			checkOffer(input, offer);
 			const profile = this.profileInside(input.slot.profileId);
-			if (!profile)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"execution profile not found",
-				);
-			if (profile.guarantee !== "start-fenced")
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_GUARANTEE_REQUIRED,
-					"strict admission requires a start-fenced profile",
-				);
-			if (
-				input.effect.subjectType !== "runner-slot" ||
-				input.effect.subjectId !== input.slot.id ||
-				input.effect.state !== "planned" ||
-				input.outbox.effectId !== input.effect.id ||
-				input.outbox.state !== "pending"
-			)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_RECORD,
-					"reservation effect/outbox linkage is invalid",
-				);
+			checkReservationPlan(input, profile);
 			const group = this.capacityInside(input.slot.capacityGroupId);
-			if (!group)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"capacity group not found",
-				);
-			if (group.accountId !== executionAccountId(input.demandKey))
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_INELIGIBLE,
-					"capacity group account does not match demand account",
-				);
+			checkGroup(input, group);
 			const openSlot = this.db
 				.prepare(
 					`SELECT id FROM fleet_runner_slots
@@ -704,29 +616,10 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				).changes;
 			if (reserved !== 1) {
 				const latest = this.capacityInside(group.id);
-				if (latest?.seq !== input.expectedCapacitySeq)
-					rejectFleet(
-						AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_CONFLICT,
-						"capacity sequence changed before admission",
-					);
-				if (latest?.state !== "active")
-					rejectFleet(
-						AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_INELIGIBLE,
-						"capacity group is not active",
-					);
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_EXHAUSTED,
-					"capacity group has insufficient units",
-				);
+				rejectReservation(input, latest);
 			}
 			const at = this.now();
-			const slot = clone(RunnerSlotSchema, input.slot);
-			slot.createdAt = at;
-			const effect = clone(EffectSchema, input.effect);
-			effect.createdAt = at;
-			const outbox = clone(OutboxSchema, input.outbox);
-			outbox.createdAt = at;
-			outbox.availableAt = at;
+			const { slot, effect, outbox } = reservationRecords(input, at);
 			this.db
 				.prepare(
 					`INSERT INTO fleet_runner_slots(id,account_id,offer_id,profile_id,runner_name,state,
@@ -824,11 +717,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	): Promise<RunnerSlot> {
 		return this.tx(() => {
 			const slot = this.slotInside(id);
-			if (!slot)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"runner slot not found",
-				);
+			requireFleetRecord(slot, "runner slot");
 			if (slot.state !== expected)
 				rejectFleet(
 					AssignmentRejectionCode.FLEET_REJECTION_CODE_INVALID_TRANSITION,
@@ -909,11 +798,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		positiveInteger(input.ownerEpoch, "owner epoch");
 		return this.tx(() => {
 			const effect = this.effectInside(input.effectId);
-			if (!effect)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"effect not found",
-				);
+			requireFleetRecord(effect, "effect");
 			this.assertEffectIncarnationCurrent(effect);
 			const now = this.now();
 			const activeRow = this.db
@@ -1063,11 +948,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		return this.tx(() => {
 			this.fenceInside(input);
 			const effect = this.effectInside(input.effectId);
-			if (!effect)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"effect not found",
-				);
+			requireFleetRecord(effect, "effect");
 			this.assertEffectIncarnationCurrent(effect);
 			transitionEffect(
 				effect.state as import("./state-machine.js").EffectState,
@@ -1097,11 +978,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		return this.tx(() => {
 			const delivery = this.fenceInside(input);
 			const effect = this.effectInside(input.effectId);
-			if (!effect)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"effect not found",
-				);
+			requireFleetRecord(effect, "effect");
 			this.assertEffectIncarnationCurrent(effect);
 			const nextEffect =
 				input.outcome === "confirmed"
@@ -1158,29 +1035,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 		input: ParsedStartBindingInput,
 	): void {
 		const current = this.currentIncarnationSync();
-		if (!current || slot.incarnationId !== current.id)
-			rejectFleet(
-				AssignmentRejectionCode.FLEET_REJECTION_CODE_INCARNATION_STALE,
-				"runner slot incarnation is stale",
-			);
-		if (
-			slot.accountId !== input.assignment.accountId ||
-			slot.runnerName !== input.assignment.runnerName ||
-			slot.profileId !== input.assignment.profileId ||
-			demand.requiredProfileId !== slot.profileId ||
-			slot.accountId !== executionAccountId(input.key)
-		)
-			rejectFleet(
-				AssignmentRejectionCode.FLEET_REJECTION_CODE_ASSIGNMENT_MISMATCH,
-				"verified assignment does not match slot or demand",
-			);
-		const expected = Buffer.from(slot.bindingSecretHash, "hex");
-		const actual = createHash("sha256").update(input.bindingSecret).digest();
-		if (expected.length !== actual.length || !timingSafeEqual(expected, actual))
-			rejectFleet(
-				AssignmentRejectionCode.FLEET_REJECTION_CODE_BINDING_SECRET_MISMATCH,
-				"binding secret does not match slot",
-			);
+		checkAssignment(input, slot, demand, current);
 		const offer = this.offerInside(slot.offerId);
 		if (offer?.state !== "active")
 			rejectFleet(
@@ -1188,16 +1043,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 				"Offer is revoked",
 			);
 		const group = this.capacityInside(slot.capacityGroupId);
-		if (!group || ["paused", "revoked"].includes(group.state))
-			rejectFleet(
-				AssignmentRejectionCode.FLEET_REJECTION_CODE_CAPACITY_INELIGIBLE,
-				"worker or capacity group is not start-eligible",
-			);
-		if (group.state === "quarantined")
-			rejectFleet(
-				AssignmentRejectionCode.FLEET_REJECTION_CODE_QUARANTINED,
-				"capacity group is quarantined",
-			);
+		checkStartGroup(group);
 		const profile = this.profileInside(slot.profileId);
 		if (profile?.guarantee !== "start-fenced")
 			rejectFleet(
@@ -1211,30 +1057,13 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	): Promise<{ claim: ExecutionClaim; idempotent: boolean }> {
 		return this.tx(() => {
 			const slot = this.slotInside(input.slotId);
-			if (!slot)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"runner slot not found",
-				);
+			requireFleetRecord(slot, "runner slot");
 			const key = executionKeyId(input.key, this.codec);
 			const existing = this.claimInside(key);
 			if (existing) {
-				if (
-					existing.id !== input.claimId ||
-					existing.runnerSlotId !== slot.id ||
-					(existing.state !== "start-authorized" &&
-						existing.state !== "running")
-				)
-					rejectFleet(
-						AssignmentRejectionCode.FLEET_REJECTION_CODE_EXECUTION_ALREADY_CLAIMED,
-						"actual job is already claimed",
-					);
+				checkExistingClaim(existing, input, slot);
 				const demand = this.demandInside(key);
-				if (!demand)
-					rejectFleet(
-						AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-						"actual demand not found",
-					);
+				requireFleetRecord(demand, "actual demand");
 				this.verifyStart(slot, demand, input);
 				if (existing.profileId !== input.assignment.profileId)
 					rejectFleet(
@@ -1249,22 +1078,9 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					"claim id is already used by another execution",
 				);
 			const demand = this.demandInside(key);
-			if (!demand)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"actual demand not found",
-				);
+			requireFleetRecord(demand, "actual demand");
 			this.verifyStart(slot, demand, input);
-			if (slot.state === "bound")
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_SLOT_ALREADY_BOUND,
-					"runner slot is already bound to another job",
-				);
-			if (slot.state !== "registered")
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_SLOT_NOT_REGISTERED,
-					"runner slot is not registered",
-				);
+			checkUnboundSlot(slot);
 			const slotClaim = this.db
 				.prepare(
 					"SELECT key FROM fleet_execution_claims WHERE runner_slot_id=?",
@@ -1276,18 +1092,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 					"runner slot already has an execution claim",
 				);
 			const at = this.now();
-			const claim = create(ExecutionClaimSchema, {
-				id: input.claimId,
-				key: input.key,
-				runnerSlotId: slot.id,
-				state: "start-authorized",
-				profileId: slot.profileId,
-				policyHash: slot.policyHash,
-				offerId: slot.offerId,
-				quoteHash: slot.quoteHash,
-				startAuthorizedAt: at,
-				incarnationId: slot.incarnationId,
-			});
+			const claim = authorizedClaim(input, slot, at);
 			this.db
 				.prepare(
 					"INSERT INTO fleet_execution_claims(id,key,runner_slot_id,state,start_authorized_at,body) VALUES(?,?,?,?,?,?)",
@@ -1372,40 +1177,12 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 	}> {
 		return this.tx(() => {
 			const initial = this.claimByIdInside(input.claimId);
-			if (!initial)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"execution claim not found",
-				);
+			requireFleetRecord(initial, "execution claim");
 			const slot = this.slotInside(initial.runnerSlotId);
-			if (!slot)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"claimed runner slot not found",
-				);
+			requireFleetRecord(slot, "claimed runner slot");
 			const claim = this.claimByIdInside(input.claimId);
-			if (!claim)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-					"execution claim not found",
-				);
-			const terminal = ["completed", "failed", "cancelled"].includes(
-				claim.state,
-			);
-			if (terminal && claim.state !== input.state)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_SETTLEMENT_CONFLICT,
-					"execution claim already has a different terminal outcome",
-				);
-			if (
-				input.actualStartedAt &&
-				claim.actualStartedAt &&
-				input.actualStartedAt !== claim.actualStartedAt
-			)
-				rejectFleet(
-					AssignmentRejectionCode.FLEET_REJECTION_CODE_SETTLEMENT_CONFLICT,
-					"actual start time is already pinned",
-				);
+			requireFleetRecord(claim, "execution claim");
+			const terminal = checkSettlement(claim, input);
 			let settled = false;
 			if (!terminal || claim.state === "uncertain") {
 				transitionExecutionClaim(
@@ -1471,11 +1248,7 @@ export class SqliteStrictFleetStore implements StrictFleetStore {
 							"capacity release would make reserved units negative",
 						);
 					const currentGroup = this.capacityInside(slot.capacityGroupId);
-					if (!currentGroup)
-						rejectFleet(
-							AssignmentRejectionCode.FLEET_REJECTION_CODE_NOT_FOUND,
-							"capacity group not found",
-						);
+					requireFleetRecord(currentGroup, "capacity group");
 					const group = clone(CapacityGroupSchema, currentGroup);
 					group.reservedUnits -= slot.capacityCostUnits;
 					group.seq += 1;

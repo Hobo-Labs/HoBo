@@ -1,9 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { join } from "node:path";
 import * as Credentials from "@alchemy.run/aws/Credentials";
 import * as Endpoint from "@alchemy.run/aws/Endpoint";
 import { NodeHttpClient } from "@effect/platform-node";
@@ -26,6 +24,7 @@ import { createAwsDynamoKvStore } from "../src/aws-kv.js";
 import { createAwsTopicAtomicStore } from "../src/aws-queue-atomic-store.js";
 import { withAwsDynamoDurableTopicBus } from "../src/aws-topic-bus-mapper.js";
 import { withAwsDynamoDurableTopic } from "../src/aws-topic-mapper.js";
+import { compileProbe, witRoot } from "./component-probe.js";
 
 const endpoint = process.env.HOBO_ALCHEMY_AWS_ENDPOINT;
 const caPath = process.env.HOBO_ALCHEMY_AWS_CA;
@@ -42,15 +41,6 @@ if (
 	!["localhost", "127.0.0.1", "[::1]"].includes(emulator.hostname)
 )
 	throw new Error("AWS emulator must use loopback HTTPS");
-const packageRoot = dirname(dirname(fileURLToPath(import.meta.url)));
-const witRoot = resolve(packageRoot, "../../../runtime/wit");
-const requireFromWit = createRequire(join(witRoot, "package.json"));
-const { componentize } = await import(
-	pathToFileURL(requireFromWit.resolve("componentize-qjs")).href
-);
-const { transpile, writeFiles } = await import(
-	pathToFileURL(requireFromWit.resolve("@bytecodealliance/jco-transpile")).href
-);
 const directory = await mkdtemp(join(tmpdir(), "hobo-aws-topic-component-"));
 try {
 	const original = await readFile(
@@ -74,27 +64,13 @@ export async function run() {
  const denied = await publish({operation:op('abcdefghijklmn02'),topic:'other',message:{id:'forbidden',subject:'created',payload:new Uint8Array([9]),attributes:[]}});
  return bounds.tag + ':' + allowed.tag + (second ? ':' + second.tag : '') + ':' + denied.tag;
 }`;
-	const built = await componentize({
+	const { built, instantiate } = await compileProbe(
+		directory,
 		witPath,
-		jsSource: guest,
-		world: "bridge-test",
-		stubWasi: true,
-	});
-	const binary = join(directory, "probe.wasm");
-	await writeFile(binary, built.component);
-	const compiled = await transpile(binary, {
-		name: "probe",
-		instantiation: "async",
-		asyncMode: "jspi",
-		asyncImports: ["limits", "publish"].map(
+		guest,
+		["limits", "publish"].map(
 			(name) => `${DURABLE_MESSAGING_WIT_INTERFACE}#${name}`,
 		),
-		asyncExports: ["run"],
-		wasiShim: false,
-	});
-	await writeFiles(compiled.files, { baseDir: directory });
-	const { instantiate } = await import(
-		pathToFileURL(join(directory, "probe.js")).href
 	);
 	const layer = Layer.mergeAll(
 		Endpoint.of(endpoint),
