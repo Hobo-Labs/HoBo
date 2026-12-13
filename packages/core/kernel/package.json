@@ -63,6 +63,10 @@
 		"./iac-program": {
 			"types": "./dist/ports/iac-program.d.ts",
 			"default": "./dist/ports/iac-program.js"
+		},
+		"./provider-mapping": {
+			"types": "./dist/ports/provider-mapping.d.ts",
+			"default": "./dist/ports/provider-mapping.js"
 		}
 	},
 	"publishConfig": {

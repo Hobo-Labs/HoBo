@@ -1,4 +1,5 @@
 import type { CapabilityManifest } from "@hobo/core";
+import { matchPortFeatures } from "@hobo/core/provider-mapping";
 import type { ParsedProviderManifest } from "./parse.js";
 import { toCapabilityManifest, toCostDocument } from "./publish.js";
 
@@ -52,13 +53,7 @@ export function providerFromManifest(
 		capabilities.push({
 			port: mapping.port,
 			satisfies(req) {
-				if (req.port !== mapping.port) return { kind: "none" };
-				const missing = (req.features ?? []).filter(
-					(feature) => !mapping.features.includes(feature),
-				);
-				return missing.length === 0
-					? { kind: "full" }
-					: { kind: "partial", missing };
+				return matchPortFeatures(mapping, req);
 			},
 			estimateCost() {
 				return {
