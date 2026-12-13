@@ -8,7 +8,7 @@ describe("real process runner", () => {
 			[
 				process.execPath,
 				"-e",
-				"process.stdin.on('data', d => process.stdout.write(JSON.stringify({argument:process.argv[1],environment:process.env,stdin:String(d)})))",
+				"delete process.env.LD_LIBRARY_PATH; process.stdin.on('data', d => process.stdout.write(JSON.stringify({argument:process.argv[1],environment:process.env,stdin:String(d)})))",
 				marker,
 			],
 			{ env: { HOBO_FIXTURE_VALUE: "bound" }, stdin: "input", timeoutMs: 5000 },

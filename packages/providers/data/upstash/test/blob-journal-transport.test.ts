@@ -1,6 +1,5 @@
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import {
 	createServer,
 	type IncomingMessage,
@@ -15,6 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TransportRequest } from "@hobo/core";
+import { generate } from "selfsigned";
 import { describe, expect, it } from "vitest";
 import type { JournalHttpRequest } from "../src/blob-journal-http.js";
 import {
@@ -129,27 +129,20 @@ describe("Upstash journal transport", () => {
 		try {
 			const keyPath = join(directory, "server.key"),
 				certificatePath = join(directory, "server.crt");
-			execFileSync(
-				"openssl",
-				[
-					"req",
-					"-x509",
-					"-newkey",
-					"rsa:2048",
-					"-nodes",
-					"-keyout",
-					keyPath,
-					"-out",
-					certificatePath,
-					"-days",
-					"1",
-					"-subj",
-					"/CN=localhost",
-					"-addext",
-					"subjectAltName=IP:127.0.0.1",
-				],
-				{ stdio: "ignore" },
+			const pems = await generate(
+				[{ name: "commonName", value: "localhost" }],
+				{
+					algorithm: "sha256",
+					extensions: [
+						{
+							name: "subjectAltName",
+							altNames: [{ type: 7, ip: "127.0.0.1" }],
+						},
+					],
+				},
 			);
+			writeFileSync(keyPath, pems.private, { mode: 0o600 });
+			writeFileSync(certificatePath, pems.cert);
 			const certificate = readFileSync(certificatePath);
 			const server = createHttpsServer(
 				{ key: readFileSync(keyPath), cert: certificate },

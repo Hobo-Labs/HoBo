@@ -559,11 +559,7 @@ it("validates real funded wire receipts and rejects inconsistent financial evide
 	const schema = fileURLToPath(
 		new URL("../data-models/yard_placement.cue", import.meta.url),
 	);
-	const cue =
-		process.env.HOBO_CUE_BIN ||
-		fileURLToPath(
-			new URL("../../../../.tools/cue/v0.14.0/cue", import.meta.url),
-		);
+	const cue = process.env.HOBO_CUE_BIN ?? "cue";
 	const vet = (value: JsonObject) => {
 		const file = join(directory, "receipt.json");
 		writeFileSync(file, JSON.stringify(value));

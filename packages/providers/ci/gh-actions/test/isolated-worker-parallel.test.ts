@@ -499,7 +499,7 @@ describe("cli docker driver parallel helpers", () => {
 		const bin = join(dir, "docker");
 		writeFileSync(
 			bin,
-			`#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/argv"\ncat > "${dir}/stdin"\n`,
+			`#!/bin/sh\nprintf '%s\\n' "$@" > "${dir}/argv"\nIFS= read -r content || [ -n "$content" ]\nprintf '%s' "$content" > "${dir}/stdin"\n`,
 		);
 		chmodSync(bin, 0o755);
 		const driver = createCliDockerDriver({ binary: bin, env: {} });
@@ -551,7 +551,7 @@ describe("cli docker driver parallel helpers", () => {
 			// Fake docker: `exec <id> test -e <path>`; container "gone" fails like docker (125).
 			writeFileSync(
 				bin,
-				`#!/bin/sh\n[ "$2" = gone ] && exit 125\nshift 2\nexec "$@"\n`,
+				`#!/bin/sh\n[ "$2" = gone ] && exit 125\nshift 2\n[ "$1" = test ] && [ "$2" = -e ] && [ "$#" -eq 3 ] || exit 2\n[ -e "$3" ]\n`,
 			);
 			chmodSync(bin, 0o755);
 			const driver = createCliDockerDriver({ binary: bin, env: {} });

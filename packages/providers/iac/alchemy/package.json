@@ -156,7 +156,8 @@
 		"ws": "8.21.0",
 		"vitest": "^5.1.2",
 		"@types/node": "^24.13.2",
-		"@alchemy.run/cloudflare": "2.0.0-beta.87"
+		"@alchemy.run/cloudflare": "2.0.0-beta.87",
+		"typescript": "^6.0.3"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.build.json && tsrs -p tsconfig.domain-build.json",
